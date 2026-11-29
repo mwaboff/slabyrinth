@@ -323,7 +323,8 @@ test("an older copy is updated at start with a quiet notice; one put there later
     const dialog = page.getByRole("dialog", { name: "TaleSpire add-on" });
     await expect(dialog).toBeVisible();
     writeFileSync(manifestFile, JSON.stringify({ ...manifest, version: "0.0.2" }));
-    // the dialog's Check again looks at once
+    // the dialog's Check again looks at once (without it the dialog waits for main's next look, up to 10 s away)
+    await dialog.getByRole("button", { name: "Check again" }).click();
     await expect(dialog.getByText("Update TaleSpire add-on", { exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     const prompt = page.getByRole("dialog", { name: "Update the TaleSpire add-on?" });
