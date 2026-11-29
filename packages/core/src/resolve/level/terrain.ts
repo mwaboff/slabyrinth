@@ -250,6 +250,7 @@ function applyTerrain(
       }
       if (op.kerb === true && !road)
         paths.pendingKerbs.push({ cells: new Set(touched), material: op.material, seed, anchors, natural });
+      paths.drawn.push({ op, cells: touched.slice() });
       break;
     }
     case "height": {

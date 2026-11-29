@@ -390,6 +390,23 @@ export class StructureWork {
     return this.reservedMask !== null && this.reservedMask[i] === 1;
   }
 
+  private held: Set<string> | null = null;
+
+  /**
+   * Is the global cell one a structure keeps as it laid it: a building's footprint or the cells it reserves (its wall
+   * ring, the approach before each door, porches, plinth, chimneys), or an enclosure's yard? Known from the planning on,
+   * so a terrain stage after the pads (generator 7's ways up) leaves them and their heights alone.
+   */
+  holdsCell(x: number, y: number): boolean {
+    if (this.held === null) {
+      const held = new Set<string>();
+      for (const b of this.buildings) for (const k of [...b.cellSet, ...b.reserve]) held.add(k);
+      for (const e of this.enclosures) for (const k of e.cellSet) held.add(k);
+      this.held = held;
+    }
+    return this.held.has(key(x, y));
+  }
+
   /**
    * Every building's canopies and awnings over its street front (resolve/building/canopy.ts, the answer realize lays
    * them by), at the heights `finish` gives the building: read once the pads are known (after `afterTerrain`).

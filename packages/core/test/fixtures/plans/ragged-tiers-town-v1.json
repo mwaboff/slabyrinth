@@ -1,0 +1,71 @@
+{
+  "schema": "slabyrinth/plan@1",
+  "generator": 7,
+  "id": "3f9c1a72-58d4-4b0e-a6e3-91c7d2f40b18",
+  "title": "Ragged tiers town",
+  "summary": "Ways-up proof: a hill town on three terraces 3 tiles apart (two ragged height ops with polygon outlines), a jittered dirt road climbing from the south edge through both cliffs and turning east under the top terrace's manor, a footpath squeezed up behind a shed, and two stairs ops whose top ends sit on the drawn (not the built) edges; buildings on every terrace.",
+  "kind": "town",
+  "seed": 6021,
+  "theme": "wood_town",
+  "links": [],
+  "levels": [
+    {
+      "id": "g",
+      "name": "Hollin Rise",
+      "elevation": 0,
+      "bounds": { "x": 0, "y": 0, "w": 60, "h": 60 },
+      "base": { "type": "ground", "material": "grass" },
+      "areas": [],
+      "openings": [],
+      "walls": [],
+      "features": [
+        { "id": "well", "type": "well", "at": [10, 16] },
+        { "id": "barrels_a", "type": "barrel", "at": [9, 12] },
+        { "id": "barrels_b", "type": "barrel", "at": [10, 12] },
+        { "id": "cart", "type": "cart", "at": [36, 40] },
+        { "id": "statue", "type": "statue", "at": [44, 8] },
+        { "id": "bench", "type": "bench", "at": [50, 26] }
+      ],
+      "labels": [],
+      "terrain": [
+        {
+          "id": "middle_tier",
+          "op": "height",
+          "shape": { "type": "polygon", "points": [[0, 0], [60, 0], [60, 34], [44, 36], [30, 33], [16, 37], [0, 35]] },
+          "set": 3
+        },
+        {
+          "id": "top_tier",
+          "op": "height",
+          "shape": { "type": "polygon", "points": [[0, 0], [60, 0], [60, 15], [46, 18], [32, 14], [20, 17], [0, 15]] },
+          "set": 6
+        },
+        {
+          "id": "road",
+          "op": "path",
+          "points": [[30, 59], [30, 46], [26, 38], [25, 28], [28, 21], [29, 13], [42, 11], [52, 11]],
+          "width": 3,
+          "jitter": 1,
+          "material": "dirt"
+        },
+        {
+          "id": "back_lane",
+          "op": "path",
+          "points": [[12, 22], [9, 17], [9, 12]],
+          "width": 1,
+          "material": "dirt"
+        },
+        { "id": "west_steps", "op": "stairs", "from": [12, 40], "to": [12, 37], "width": 3 },
+        { "id": "east_steps", "op": "stairs", "from": [50, 21], "to": [50, 17], "width": 3 }
+      ],
+      "structures": [
+        { "id": "cooper", "name": "Cooper's house", "use": "house", "style": "cottage", "seed": 31, "wings": [{ "x": 19, "y": 47, "w": 7, "h": 5, "ridge": "ns" }], "storeys": [{}], "front": "E" },
+        { "id": "smithy", "name": "Smithy", "use": "workshop", "style": "cottage", "seed": 32, "wings": [{ "x": 35, "y": 45, "w": 8, "h": 6, "ridge": "ew" }], "storeys": [{ "walls": "stone" }], "front": "W" },
+        { "id": "inn", "name": "The Rise Inn", "use": "inn", "style": "cottage", "seed": 33, "wings": [{ "x": 32, "y": 23, "w": 10, "h": 7, "ridge": "ew" }], "storeys": [{ "walls": "stone" }, {}], "front": "W" },
+        { "id": "chandler", "name": "Chandler", "use": "shop", "style": "cottage", "seed": 34, "wings": [{ "x": 13, "y": 23, "w": 7, "h": 6, "ridge": "ns" }], "storeys": [{}, {}], "front": "E" },
+        { "id": "manor", "name": "Hollin manor", "use": "house", "style": "cottage", "seed": 35, "wings": [{ "x": 24, "y": 2, "w": 10, "h": 7, "ridge": "ew" }], "storeys": [{ "walls": "stone" }, {}], "front": "S" },
+        { "id": "shed", "name": "Lane shed", "use": "cottage", "style": "cottage", "seed": 36, "wings": [{ "x": 4, "y": 2, "w": 5, "h": 4, "ridge": "ew" }], "storeys": [{}], "front": "S" }
+      ]
+    }
+  ]
+}

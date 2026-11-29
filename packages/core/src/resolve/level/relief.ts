@@ -19,10 +19,15 @@ import { isNaturalGround } from "../materials";
 import { breakStraightSteps, chamferCorners, organicTiers, roughenLumps } from "../organic";
 import type { ResolveGrid } from "./grid";
 import { maxOf, minOf } from "../../util/lists";
+import { MAX_STEP_QUARTERS } from "../playability";
+import { WAYS_UP, nearestRiseHint, stairsSpan } from "./waysUp";
 
-/** What the relief ops leave on the resolved level. Written only here; read by feature placement and the output. */
+/**
+ * What the relief ops leave on the resolved level. Written here, and by a path's ways up (resolve/level/waysUp.ts: a
+ * graded slope is a ramp); read by feature placement and the output.
+ */
 export class ReliefRecords {
-  /** Rock ramps laid by stairs ops in style "ramp" (generator 2). */
+  /** Rock ramps laid by stairs ops in style "ramp" (generator 2), and a path's graded slopes (generator 7). */
   readonly ramps: NonNullable<ResolvedLevel["ramps"]> = [];
   /** Outcrops: the cells they raised and their peak (generator 3 dresses them). */
   readonly outcrops: NonNullable<ResolvedLevel["outcrops"]> = [];
@@ -322,19 +327,45 @@ export function applyStairsOp(
     });
     return;
   }
-  const n = Math.abs(tx - fx) + Math.abs(ty - fy);
+  const len = Math.abs(tx - fx) + Math.abs(ty - fy);
   const dx = Math.sign(tx - fx);
   const dy = Math.sign(ty - fy);
   const [lo, hi] = bandOffsets(op.width ?? 1);
+  // generator 7 (`stairsFindRise`): the flight runs from step k0 to k1 of its line (from = 0, to = len); laid across
+  // the rise it was meant for where that is not between its ends (resolve/level/waysUp.ts stairsSpan)
+  let k0 = 0;
+  let k1 = len;
+  let noRise = false;
+  if (work.profile.stairsFindRise && len > 0) {
+    const line = { ox: fx, oy: fy, dx, dy, px: dx === 0 ? 1 : 0, py: dx === 0 ? 0 : 1 };
+    const cols = Array.from({ length: hi - lo + 1 }, (_, k) => lo + k);
+    const span = stairsSpan(work, line, cols, len);
+    if (span === "none") noRise = true;
+    else if (span !== "drawn" && "blocked" in span)
+      work.issue(
+        "warning",
+        "stairs_invalid",
+        `stairs "${op.id}": the rise along its line lies past its ends, and a flight across it would reach into the building ground at ${span.blocked[0]},${span.blocked[1]}`,
+        {
+          path,
+          elementId: op.id,
+          hint: "put the stairs across the rise where nothing is built: both ends on open ground, the low one below the cliff and the high one above it",
+        },
+      );
+    else if (span !== "drawn") ({ s: k0, e: k1 } = span);
+  }
+  const n = k1 - k0;
   let placed = 0;
+  let climbed = 0;
   for (let o = lo; o <= hi; o++) {
     const ox = dx === 0 ? o : 0;
     const oy = dx === 0 ? 0 : o;
-    const a = work.idx(fx + ox, fy + oy);
-    const b = work.idx(tx + ox, ty + oy);
+    const a = work.idx(fx + ox + dx * k0, fy + oy + dy * k0);
+    const b = work.idx(fx + ox + dx * k1, fy + oy + dy * k1);
     if (a < 0 || b < 0 || work.state[a] !== CELL.OPEN || work.state[b] !== CELL.OPEN || n === 0) continue;
     const h0 = work.deckHeightOf(a) ?? (work.height[a] as number);
     const h1 = work.deckHeightOf(b) ?? (work.height[b] as number);
+    if (Math.abs(h1 - h0) > MAX_STEP_QUARTERS) climbed++;
     if (Math.abs(h1 - h0) > 4 * n) {
       work.issue(
         "warning",
@@ -349,7 +380,7 @@ export function applyStairsOp(
     }
     const seq: number[] = [a];
     for (let k = 1; k < n; k++) {
-      const i = work.idx(fx + ox + dx * k, fy + oy + dy * k);
+      const i = work.idx(fx + ox + dx * (k0 + k), fy + oy + dy * (k0 + k));
       if (i < 0) break;
       if (work.state[i] !== CELL.OPEN) {
         work.state[i] = CELL.OPEN;
@@ -377,6 +408,13 @@ export function applyStairsOp(
         elementId: op.id,
         hint: "put both ends on floor cells (the cells in between may be anything)",
       },
+    );
+  else if (noRise && climbed === 0)
+    work.issue(
+      "warning",
+      "no_effect",
+      `stairs "${op.id}" climb nothing: both ends stand at one height and no rise lies along its line within ${WAYS_UP.reach} cells of either end`,
+      { path, elementId: op.id, hint: nearestRiseHint(work, op.from, op.to) },
     );
 }
 

@@ -34,6 +34,7 @@ import { stepKerbs, stepPavementFronts, stepRoads } from "./level/paths";
 import { stepRoomFloors, stepRoomRecipes, stepWallFootRubble } from "./level/rooms";
 import type { ResolveLevelState } from "./level/state";
 import { checkUnderSurvivors, stepOutline, stepTerrain } from "./level/terrain";
+import { stepPathWaysUp } from "./level/waysUp";
 
 /** Steps 1–6: the level's cells, terrain, edges and openings, before the links between levels. */
 export function runPhase1(s: ResolveLevelState): void {
@@ -48,6 +49,7 @@ export function runPhase1(s: ResolveLevelState): void {
   stepTerrain(work, "over", terrain);
   work.structs?.afterTerrain(work);
   stepCaveRelief(work);
+  stepPathWaysUp(work, s.paths, s.relief);
   stepPavementFronts(work, s.paths);
   stepOutline(work, s.paths);
   stepBridges(work, s.bridges, s.chasms);

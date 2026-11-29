@@ -27,6 +27,8 @@ import { isPassage, isSecret } from "../gen/openingKinds";
 import { OPPOSITE, SIDES, SIDE_STEP as DIRS } from "../gen/gridGeometry";
 import { sideEdgeIndex } from "./levelGrid";
 import { entryLevelId, linkKindInfo } from "../plan/links";
+import { generatorProfile } from "../plan/generator";
+import { minOf } from "../util/lists";
 import { exhaustive } from "../util/never";
 import { MAX_LEVEL_SIDE } from "../plan/sizeTiers";
 
@@ -62,7 +64,24 @@ export interface LevelCell {
   cell: number;
 }
 
-const MAX_STEP_QUARTERS = 2; // a 0.5-tile step can be walked; more needs stairs
+/** A 0.5-tile step can be walked; more needs stairs (quarter tiles). The one walkable step of the walks over a map. */
+export const MAX_STEP_QUARTERS = 2;
+
+/**
+ * A stairs op across a rise (generator 7's hints): from the low cell `low` to the high cell `high` beside it, a cell of
+ * run per tile of rise (`riseQ` in quarter tiles), with the edge in the middle of the run.
+ */
+export function stairsAcross(low: Vec2, high: Vec2, riseQ: number): { from: Vec2; to: Vec2 } {
+  const dx = high[0] - low[0];
+  const dy = high[1] - low[1];
+  const n = Math.max(1, Math.ceil(Math.abs(riseQ) / 4));
+  const back = Math.floor((n - 1) / 2);
+  const on = n - 1 - back;
+  return {
+    from: [low[0] - dx * back, low[1] - dy * back],
+    to: [high[0] + dx * on, high[1] + dy * on],
+  };
+}
 
 /**
  * What one step of a walk reads of a level: its cells, its two edge grids and its openings' kinds. A ResolvedLevel is
@@ -549,6 +568,7 @@ export function checkPlayability(
   const walks = structuralWalks(ctx);
   const waysIn = countWaysIn(ctx);
   const blamed = want("reachability") ? checkAreaReach(ctx, walks, waysIn) : new Set<string>();
+  if (want("reachability")) checkGroundReach(ctx);
   if (want("openings")) checkOpeningUse(ctx, waysIn, blamed);
   if (want("links")) checkLinkUse(ctx);
   if (want("passages")) checkCorridorPlugs(ctx, blamed);
@@ -793,6 +813,254 @@ function checkAreaReach(
     });
   }
   return blamed;
+}
+
+/** The open-ground walk (checkGroundReach). */
+const GROUND_WALK = {
+  /** A piece of open ground nobody reaches is named when it has at least this many cells (and holds something). */
+  minCells: 12,
+  /** ... and holds a path when this many of its cells are a path's: a length of road, not the frayed edge of one. */
+  minPathCells: 6,
+  /** At most this many things are named in one warning. */
+  names: 4,
+} as const;
+
+/** Open ground: an open cell of no area (or of a zone) a person can stand on. */
+function openGround(d: LevelData, i: number, m: WalkMode): boolean {
+  const a = d.l.cells.area[i] as number;
+  if (a > 0 && d.l.areas[a - 1]?.kind !== "zone") return false;
+  return standable(d.l, i, d.deep, d.lava, m);
+}
+
+/**
+ * Where people come onto a level of open ground: the open-ground cells at the board's edge (the bounds, or beside the
+ * void of a natural outline) that a path reaches; where no path reaches the edge, the edge's lowest dry ground (within a
+ * walkable step of it), the ground the map sits in. A terrace that meets the board edge higher up is not a way in.
+ */
+function groundEntries(d: LevelData, m: WalkMode): number[] {
+  const edge: number[] = [];
+  const { w, h } = d;
+  for (let i = 0; i < w * h; i++) {
+    if (!openGround(d, i, m)) continue;
+    const lx = i % w;
+    const ly = (i - lx) / w;
+    const off = (j: number): boolean => d.l.cells.state[j] === CELL.VOID;
+    const border =
+      lx === 0 ||
+      ly === 0 ||
+      lx === w - 1 ||
+      ly === h - 1 ||
+      off(i - 1) ||
+      off(i + 1) ||
+      off(i - w) ||
+      off(i + w);
+    if (border) edge.push(i);
+  }
+  const flag = (i: number, f: number): boolean => ((d.l.cells.flags[i] as number) & f) !== 0;
+  const paths = edge.filter((i) => flag(i, CELL_FLAG.PATH) && !flag(i, CELL_FLAG.WATER));
+  if (paths.length > 0) return paths;
+  // dry land: a brook or a river leaving the board is no way in (its bed lies under its banks)
+  const dry = edge.filter((i) => !flag(i, CELL_FLAG.WATER));
+  const low = minOf(dry.map((i) => d.l.cells.height[i] as number));
+  return dry.filter((i) => (d.l.cells.height[i] as number) <= low + MAX_STEP_QUARTERS);
+}
+
+/**
+ * (b2) Generator 7 (`groundWalkCheck`): on a level of open ground (base "ground"), can a character on foot get from where
+ * people come onto the map (groundEntries, and the plan's entrances) to every building door, every keyed place and
+ * every sizeable piece of ground that holds a building, a path or a placed feature? The walk is the shared one
+ * (WalkGraph: a flight of steps, a slope's half-tile steps, a ladder and a level link are ways; furniture aside and water
+ * swum, as the structural walk). Each piece of open ground it cannot reach is one warning naming what is cut off, with a
+ * stairs op across the nearest rise between it and the reached ground, at the edge as built, as the fix.
+ */
+function checkGroundReach(ctx: PlayCtx): void {
+  const { g, plan, issue, levelPath, at, areaName, out } = ctx;
+  if (!generatorProfile(plan).groundWalkCheck) return;
+  const ground = g.levels.filter((d) => plan.levels[levelPath(d.l.id)]?.base.type === "ground");
+  if (ground.length === 0) return;
+  const mode: WalkMode = { secret: true, ignoreWater: true, ignoreFeatures: true };
+  // the plan's walk starts on a level of open ground are all its open ground (no keyed room), its first keyed room (a
+  // building on one terrace) or the outside of every door: there the board's edges say where people come in, and the
+  // plan's starts count on its other levels only
+  // (a level whose board edge holds no open ground keeps the plan's own starts)
+  const planStarts = g.starts(entryLevelId(plan));
+  const edges = new Map(ground.map((d) => [d.li, groundEntries(d, mode)]));
+  const starts = planStarts.filter(([li]) => (edges.get(li)?.length ?? 0) === 0);
+  for (const [li, cells] of edges) for (const i of cells) starts.push([li, i]);
+  const reached = g.flood(starts, mode);
+  const named = new Set(
+    out
+      .filter((i) => i.code === "unreachable" || i.code === "area_sealed")
+      .map((i) => `${i.levelId ?? ""}|${i.elementId ?? ""}`),
+  );
+  for (const d of ground) {
+    const r = reached[d.li] as Uint8Array;
+    const cut = (i: number): boolean => i >= 0 && r[i] !== 1 && openGround(d, i, mode);
+    // the pieces of open ground nobody reaches
+    const piece = new Int32Array(d.w * d.h).fill(-1);
+    const pieces: number[][] = [];
+    for (let i0 = 0; i0 < d.w * d.h; i0++) {
+      if (piece[i0] !== -1 || !cut(i0)) continue;
+      const cells = [i0];
+      piece[i0] = pieces.length;
+      for (let k = 0; k < cells.length; k++)
+        for (const s of SIDES) {
+          const [j, pass] = g.step(d, cells[k] as number, s, mode);
+          if (pass && cut(j) && piece[j] === -1) {
+            piece[j] = pieces.length;
+            cells.push(j);
+          }
+        }
+      pieces.push(cells);
+    }
+    // what each piece holds: building doors (their outside cells), the plan's own features, path cells, buildings
+    const buildingOf = (id: string | null): string | null => {
+      const a = id === null ? undefined : d.l.areas.find((x) => x.id === id);
+      return a ? (a.building ?? (a.kind === "building" ? a.id : null)) : null;
+    };
+    const holds = pieces.map(() => ({ doors: new Set<string>(), features: [] as string[], at: -1 }));
+    for (const o of d.l.openings) {
+      if (!isPassage(o.kind)) continue;
+      // a door between a building's room and the open ground (the null side)
+      if ((o.sides[0] === null) === (o.sides[1] === null)) continue;
+      const inner = o.sides[0] === null ? 1 : 0;
+      const b = buildingOf(o.sides[inner]);
+      if (b === null) continue;
+      const outside = openingSideCells(g, d, o)[inner === 0 ? 1 : 0].filter((i) => i >= 0);
+      if (outside.some((i) => r[i] === 1)) continue;
+      const p = outside.map((i) => piece[i] as number).find((k) => k >= 0);
+      const hold = p !== undefined ? holds[p] : undefined;
+      if (!hold) continue;
+      hold.doors.add(b);
+      if (hold.at < 0) hold.at = outside[0] as number;
+    }
+    for (const f of d.l.features) {
+      if (f.generatedBy !== undefined) continue;
+      const i = g.idx(d, f.at[0], f.at[1]);
+      const hold = i >= 0 ? holds[piece[i] as number] : undefined;
+      if (!hold) continue;
+      hold.features.push(f.id);
+      if (hold.at < 0) hold.at = i;
+    }
+    const doorsNamed = new Set<string>();
+    pieces.forEach((cells, p) => {
+      const hold = holds[p] as (typeof holds)[number];
+      const pathCells = cells.filter((i) => ((d.l.cells.flags[i] as number) & CELL_FLAG.PATH) !== 0);
+      const besideBuilding = cells.some((i) =>
+        SIDES.some((s) => {
+          const [j] = stepEdge(d.l, i, s, mode);
+          return j >= 0 && buildingOf(d.l.areaIds[(d.l.cells.area[j] as number) - 1] ?? null) !== null;
+        }),
+      );
+      const sizeable = cells.length >= GROUND_WALK.minCells;
+      const path = pathCells.length >= GROUND_WALK.minPathCells;
+      if (hold.doors.size === 0 && !(sizeable && (path || hold.features.length > 0 || besideBuilding)))
+        return;
+      for (const b of hold.doors) doorsNamed.add(b);
+      const things = [
+        ...[...hold.doors].map((b) => `the door of "${b}"`),
+        ...hold.features.map((f) => `"${f}"`),
+        ...(path ? [`${pathCells.length} cells of path`] : []),
+        ...(besideBuilding && hold.doors.size === 0 ? ["the back of a building"] : []),
+      ];
+      const list =
+        things.length > GROUND_WALK.names
+          ? `${things.slice(0, GROUND_WALK.names).join(", ")} and ${things.length - GROUND_WALK.names} more`
+          : things.join(", ");
+      const anchor = hold.at >= 0 ? hold.at : (pathCells[0] ?? cells[0] ?? 0);
+      const fix = wayOnto(ctx, d, cells, r, mode, anchor);
+      issue(
+        d,
+        "warning",
+        "unreachable",
+        `The ground at ${at(g.xy(d, anchor))} (${cells.length} cells) can't be reached on foot from where people come onto the map${fix.rise ?? ""}. It holds ${list}.`,
+        fix.hint,
+        [...hold.doors][0] ?? hold.features[0],
+        g.xy(d, anchor),
+      );
+    });
+    // keyed places nobody walks to that no warning above or before names
+    d.l.areas.forEach((a, ai) => {
+      if (a.key === undefined || a.kind === "zone" || a.cellCount === 0) return;
+      if (named.has(`${d.l.id}|${a.id}`)) return;
+      const b = buildingOf(a.id);
+      if (b !== null && doorsNamed.has(b)) return;
+      const cells: number[] = [];
+      d.l.cells.area.forEach((v, i) => {
+        if (v === ai + 1 && standable(d.l, i, d.deep, d.lava, mode)) cells.push(i);
+      });
+      if (cells.length === 0 || cells.some((i) => r[i] === 1)) return;
+      const fix = wayOnto(ctx, d, cells, r, mode, cells[0] as number);
+      issue(
+        d,
+        "warning",
+        "unreachable",
+        `${cap(areaName(d, a.id))} can't be reached on foot from where people come onto the map${fix.rise ?? ""}.`,
+        fix.hint,
+        a.id,
+        a.anchor,
+      );
+    });
+  }
+}
+
+/**
+ * The fix for cut-off cells (checkGroundReach): the nearest rise between them and the reached ground (a cut cell beside
+ * a reached one more than a walkable step apart, on a path first), as a stairs op across it; with no rise, the nearest
+ * reached ground to join it to.
+ */
+function wayOnto(
+  ctx: PlayCtx,
+  d: LevelData,
+  cells: readonly number[],
+  reached: Uint8Array,
+  m: WalkMode,
+  near: number,
+): { hint: string; rise?: string } {
+  const { g, at } = ctx;
+  const [nx, ny] = g.xy(d, near);
+  const own = new Set(cells);
+  // a rise to the reached ground first, else to other ground (itself cut off: the way on is a way up there too)
+  let best: { low: number; high: number; q: number; score: number } | null = null;
+  for (const i of cells)
+    for (const s of SIDES) {
+      const [j, pass] = g.step(d, i, s, m);
+      if (pass || j < 0 || own.has(j) || !g.walkable(d, j, m)) continue;
+      const q = (d.l.cells.height[i] as number) - (d.l.cells.height[j] as number);
+      if (Math.abs(q) <= MAX_STEP_QUARTERS) continue;
+      const [x, y] = g.xy(d, i);
+      const onPath = ((d.l.cells.flags[i] as number) & (d.l.cells.flags[j] as number) & CELL_FLAG.PATH) !== 0;
+      const score =
+        Math.abs(x - nx) + Math.abs(y - ny) - (onPath ? 1000 : 0) - (reached[j] === 1 ? 10000 : 0);
+      if (!best || score < best.score)
+        best = { low: q > 0 ? j : i, high: q > 0 ? i : j, q: Math.abs(q), score };
+    }
+  if (best) {
+    const low = g.xy(d, best.low);
+    const high = g.xy(d, best.high);
+    const { from, to } = stairsAcross(low, high, best.q);
+    return {
+      rise: `: the ${best.q / 4}-tile rise between ${at(low)} and ${at(high)} has no way up`,
+      hint: `add a stairs op from [${from[0]},${from[1]}] to [${to[0]},${to[1]}] (width 2 or 3) across that rise, where its edge was built, or run a path over it (a path gets a slope, steps or a ladder there)`,
+    };
+  }
+  let join: number = -1;
+  let dist = Infinity;
+  for (let j = 0; j < d.w * d.h; j++) {
+    if (reached[j] !== 1 || !g.walkable(d, j, m)) continue;
+    const [x, y] = g.xy(d, j);
+    const k = Math.abs(x - nx) + Math.abs(y - ny);
+    if (k < dist) {
+      dist = k;
+      join = j;
+    }
+  }
+  return {
+    hint:
+      join >= 0
+        ? `join it to the ground people reach at ${at(g.xy(d, join))}: a path, a bridge, an opening or a level link`
+        : "give the map a way in: a path to the board edge, or an opening to @outside",
+  };
 }
 
 /** (a) Door approaches and (f) doors that lead nowhere. */

@@ -694,6 +694,22 @@ const SWITCHES = {
     7,
     "A roof end always closes. Every wall-like part of a building (the gable fill under a roof's free ends, a ground storey's footing course, the corbel course under an overhang) ends its role chain in the theme's own wall, as storey walls do (palette/roles.ts wallPartChain): the gable of a plaster storey in a timber town had no piece at all, while the storey under it fell back to the theme's wall. And a rise under the roof shorter than every piece of the chain (the cell beside each eave, a tile and a half under a deck) is closed by one piece set with its top at the roof's underside and its foot reaching down over the storey's own wall below, never over a door or window there (compile/realize/structures/pieces.ts stackEdge `reachDown`, courses.ts `solid`): it stood open on every gable, shed side and lean-to end of a kit with only two-tile walls; a short piece of the style (its wall_short, over_door or footing) is tried first. And a face of a pitched volume on the building's outline whose outside cell another volume's roof ends up covering once the roofs are merged (a one-cell lean-to under the house's eave, a wing's eave where the main roof's overhang won the valley) is filled up to that roof, not its own dropped one (resolve/roof.ts mergedRoofUnderside, compile/realize/structures/roofs.ts).",
   ),
+  stairsFindRise: on(
+    7,
+    "A stairs op is a way up along its line: where its ends stand at one height or the rise is not between them for its whole width (a ragged height edge wandered up to 3 cells off the drawn outline the ends were put on), it is laid as one straight flight for its whole width across the nearest rise along its line within 6 cells past either end, with at least a cell of run per tile of rise; with no rise in reach it warns no_effect and names the nearest rise's cells and a from and to across it (resolve/level/waysUp.ts stairsSpan).",
+  ),
+  pathWaysUp: on(
+    7,
+    "A path op whose painted cells cross a rise of more than half a tile gets a way up over its width at the real edge (one straight band, where the ragged edge differs per column), its kind chosen by the rise, the free run along the path either side of the edge (no building, its wall ring or door approach, water, bridge, link or placed feature) and the route: a graded slope in half-tile steps where there is run for it (a road or a path 3 or more wide at a cart's 2.5 cells per tile; a narrower foot path at 2, and only up a bank of 1.5 tiles or less), a flight of steps where there is less (a cell per tile), a ladder against the face of its middle column where there is room for neither (resolve/level/waysUp.ts stepPathWaysUp; a slope is recorded as one of the level's ramps).",
+  ),
+  laddersOnTallSteps: on(
+    7,
+    "A stair edge rising more than 1.25 tiles (a path's ladder way up, a stairs op steeper than a tile per cell) is climbed by a stack of the theme's ladder standing against the face in the lower cell, up to the higher floor (compile/realize/links.ts layStairEdges); before, a step piece stood at its foot, or nothing.",
+  ),
+  groundWalkCheck: on(
+    7,
+    "Playability walks the open ground of a level on base ground from where people come onto it (the board-edge cells of its paths, else the board edge's lowest dry ground; and the plan's entrances, not the outside of every door): a building door, a keyed place, or a piece of open ground of 12 cells or more beside a building or holding a placed feature or 6 cells of path that the walk (steps, slopes, ladders and links count; water is swum) does not reach is warned unreachable, naming what is cut off, with a stairs op across the nearest rise at its real edge as the fix (resolve/playability.ts checkGroundReach).",
+  ),
 } as const satisfies Record<string, SwitchDeclaration>;
 
 /** The name of a behaviour switch: a key of SWITCHES, so a misspelt `profile.name` is a compile error. */
