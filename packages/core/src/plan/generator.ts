@@ -13,12 +13,12 @@ import { GENERATOR_VERSIONS, type GeneratorVersion } from "../contracts/plan";
  *   - VOCABULARY: plan words a generator understands beyond the base set.
  *
  * A switch is on in its first generator and in every later one, by construction, so the SWITCHES table read top to
- * bottom is the changelog of the generators. Generators 1 to 5 are released: what they turn on is frozen, and so is
- * their output (test/golden/generator2, generator3, generator4, generator5). New behaviour is a new switch that starts
- * in the open generator, 6 (test/golden/generator6 follows it). A later generator never switches an old behaviour
- * off: it adds a new switch for the new behaviour, and the code reads the new one first. Opening generator 7 (after 6
- * is released) means adding a version to GENERATOR_VERSIONS (contracts/plan.ts); the compiler then asks for its
- * VOCABULARY entry, and new switches start in 7.
+ * bottom is the changelog of the generators. Generators 1 to 6 are released: what they turn on is frozen, and so is
+ * their output (test/golden/generator2 to generator6). New behaviour is a new switch that starts in the open
+ * generator; none is open after 0.5.0, so the next behaviour change first opens generator 7. A later generator never
+ * switches an old behaviour off: it adds a new switch for the new behaviour, and the code reads the new one first.
+ * Opening generator 7 means adding a version to GENERATOR_VERSIONS (contracts/plan.ts); the compiler then asks for
+ * its VOCABULARY entry, and new switches start in 7.
  *
  * Palette roles carry their own first generator (`minGenerator` in the palette data, palette/resolve.ts): palettes
  * are data, generated and user-written, so they name a version rather than a switch. A test keeps the roles of the
@@ -655,7 +655,7 @@ const SWITCHES = {
     "characterCascade",
   ),
 
-  // ── generator 6 (open) ──
+  // ── generator 6 (released in 0.5.0) ──
   restSurfaces: on(
     6,
     "A thing set on a piece (a jug on a workbench, books on a desk, a candle on an altar, goods on a stall's table) stands on the piece's real top surface, measured from the game's meshes (palette/restHeights.ts, written by `npm run render -- rests`), not on its collider box's top, which reaches its highest point (a bench's raised back: the jugs hung 0.35 over the work top); a piece never measured keeps its box top (palette/restSurface.ts, read by the palette view's `rest` and compile/stalls.ts).",

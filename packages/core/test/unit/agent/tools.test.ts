@@ -11,7 +11,14 @@ import {
   validateToolInput,
 } from "../../../src/agent";
 import { h64hex } from "../../../src/util";
-import { DP_1_0_0, DP_1_1_0, DP_1_2_0, DP_1_3_0, DP_1_4_0 } from "../../../src/agent/designPrinciples.frozen";
+import {
+  DP_1_0_0,
+  DP_1_1_0,
+  DP_1_2_0,
+  DP_1_3_0,
+  DP_1_4_0,
+  DP_1_5_0,
+} from "../../../src/agent/designPrinciples.frozen";
 import { DESIGN_PRINCIPLES_VERSION } from "../../../src/agent/designPrinciples";
 import { TOOLS_VERSION } from "../../../src/agent/prompt";
 
@@ -20,7 +27,7 @@ const SP_1_1_0_HASH = "2176e2d9b0362e06";
 
 describe("working tool list (tools-1.11.0; published versions are pinned by hash below)", () => {
   it("working versions are the ones last opened", () => {
-    // generator 6 opened sp-1.15.0, dp-1.5.0, tools-1.11.0 (the 0.4.0 texts are pinned below)
+    // generator 6 opened sp-1.15.0, dp-1.5.0, tools-1.11.0; released in 0.5.0, so generator 7 opens the next ones
     expect(SYSTEM_PROMPT_VERSION).toBe("sp-1.15.0");
     expect(DESIGN_PRINCIPLES_VERSION).toBe("dp-1.5.0");
     expect(TOOLS_VERSION).toBe("tools-1.11.0");
@@ -129,6 +136,23 @@ describe("released in 0.4.0: sp-1.14.0, dp-1.4.0, tools-1.10.0 (frozen with gene
     const frozen = serializeTools(toolsForConversation(true, "tools-1.10.0"));
     expect(h64hex(frozen)).toBe("dc1a240414b9222c");
     expect(toolsForConversation(false, "tools-1.10.0").map((t) => t.name)).not.toContain("view_map_image");
+  });
+});
+
+describe("released in 0.5.0: sp-1.15.0, dp-1.5.0, tools-1.11.0 (frozen with generator 6)", () => {
+  it("sp-1.15.0 is byte-identical to the release", () => {
+    expect(h64hex(systemPromptFor("sp-1.15.0") ?? "")).toBe("c690dcd40178d086");
+  });
+  it("dp-1.5.0 is byte-identical to the release (the words of dp-1.4.0) and sp-1.15.0 carries it", () => {
+    expect(h64hex(DP_1_5_0)).toBe("8afea61ec9f53ad8");
+    expect(systemPromptFor("sp-1.15.0")).toContain(DP_1_5_0);
+  });
+  it("tools-1.11.0 is byte-identical to the release and served from its frozen copy", () => {
+    const frozen = serializeTools(toolsForConversation(true, "tools-1.11.0"));
+    expect(h64hex(frozen)).toBe("4e62727aa7e7ce41");
+    const names = toolsForConversation(false, "tools-1.11.0").map((t) => t.name);
+    expect(names).not.toContain("view_map_image");
+    expect(names).not.toContain("view_build_3d");
   });
 });
 

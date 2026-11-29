@@ -36,8 +36,10 @@ export const PLAN_SCHEMA = "slabyrinth/plan@1" as const;
  *  5: rooms furnished by kind, buildings split into rooms, light, upkeep and wealth per place, street treatments,
  *     wear and ruins, halls and cells, ships from the ship kit, a review by room kind. Released in 0.4.0 and frozen
  *     since (test/golden/generator5 pins it).
- *  6: unreleased, open for new work (test/golden/generator6 follows it). Until a switch starts in it, it builds
- *     exactly like 5.
+ *  6: things stand on the real tops of furniture, floors laid from pieces that cover their cells, headroom under an
+ *     upper storey, rails on raised deck edges, tiles turned in quarter turns and stored where the game draws them.
+ *     Released in 0.5.0 and frozen since (test/golden/generator6 pins it). No generator is open: the next behaviour
+ *     change first adds generator 7.
  *  What each version does is its profile in plan/generator.ts (`generatorProfile(plan)`): new behaviour is a named
  *  switch, off in the released profiles and on from the open generator; code reads the switch, never the number.
  */

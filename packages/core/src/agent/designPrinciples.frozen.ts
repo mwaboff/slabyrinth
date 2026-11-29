@@ -122,3 +122,9 @@ Judge every draft by these.
 - A wrong object is worse than none. Use what the asset packs actually have.
 - Vary like things on purpose. When you place several buildings, groves or rooms, give each its own role, size and silhouette. What you leave unset the generator varies for you, drawing each building's form, trims and wear from a few options, so never force every house into one pattern.
 Before you finish, read the DESIGN REVIEW in the tool result and revise once for the notes that matter. Do not loop on it.`;
+
+/**
+ * dp-1.5.0, released in 0.5.0 inside sp-1.15.0 (generator 6), frozen. It opened with generator 6 as a copy of
+ * dp-1.4.0 and no word of it changed before the release, so it is that text.
+ */
+export const DP_1_5_0 = DP_1_4_0;
