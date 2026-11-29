@@ -46,6 +46,8 @@ export interface PendingKerb {
 
 /** The level's paths: queued by the path ops (terrain.ts), finished by this module, then read-only. */
 export class PathRecords {
+  /** Every path op as drawn, with the cells it painted (generator 7's ways up read them: resolve/level/waysUp.ts). */
+  readonly drawn: Array<{ op: Extract<TerrainOp, { op: "path" }>; cells: number[] }> = [];
   readonly pendingRoads: PendingRoad[] = [];
   readonly pendingKerbs: PendingKerb[] = [];
   /** Roads with their carriageway, pavements, kerb lines and crossings (ResolvedLevel.roads), after the edges. */
