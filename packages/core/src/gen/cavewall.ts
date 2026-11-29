@@ -23,6 +23,7 @@
  */
 import { subSeed } from "../util/hash";
 import { createPrng } from "../util/prng";
+import { quarterTurn } from "../util/turn";
 import { NEIGHBOURS4 as D4, cellKey as key } from "./gridGeometry";
 import { ValueNoise } from "./noise";
 import { massDepth, massFoot } from "./solidMass";
@@ -39,6 +40,11 @@ export interface WallShape {
   weight?: number;
   /** Foot stones only: the lift (negative = sunk into the floor). */
   lift?: number;
+  /**
+   * The game draws this piece at quarter turns only (a tile: an in-between turn is drawn as the quarter turn below
+   * it, docs/decisions.md), so the plan turns it in quarter turns and its outline here is the one the game draws.
+   */
+  quarterTurns?: boolean;
 }
 
 /** A rock cell beside the floor (the realizer's wall column). */
@@ -106,6 +112,12 @@ export const CAVE_WALL = {
   minNewSmall: 1,
   /** Neighbouring pieces overlap by at least this much (tiles): a sample point counts as covered this far inside a piece. */
   overlap: 0.1,
+  /**
+   * The same for pieces turned in quarter turns only (WallShape.quarterTurns): they line up square, so the notches of
+   * their lumpy meshes line up too and show as holes through the rock from above, where pieces at every turn hid each
+   * other's. A rock's mesh stops short of its box; this much inside it, the rock is there.
+   */
+  squareOverlap: 0.3,
   /** Cells this deep (or more) from the floor, and this far from the level edge, are closed by a flat cap at the
    * plateau height instead of towers (when the theme has cap sheets). */
   capDepth: 5,
@@ -152,7 +164,14 @@ interface Rect {
   rot: number;
   w: number;
   d: number;
+  /** How far inside the piece a point counts as covered by it (default CAVE_WALL.overlap). */
+  lap?: number;
 }
+
+const lapOf = (r: Rect): number => r.lap ?? CAVE_WALL.overlap;
+/** The overlap a shape's pieces are laid with, as a Rect's field. */
+const lapFor = (shape: WallShape): { lap?: number } =>
+  shape.quarterTurns === true ? { lap: CAVE_WALL.squareOverlap } : {};
 
 function toLocal(r: Rect, px: number, py: number): [number, number] {
   const a = (r.rot * Math.PI) / 180;
@@ -351,7 +370,7 @@ function startCaveWall(input: CaveWallInput) {
         for (let k = 0; k < SUB * SUB; k++) {
           if (covered[cell * SUB * SUB + k]) continue;
           const [px, py] = pointAt(cell, k);
-          if (inRect(r, px, py, -CAVE_WALL.overlap)) n++;
+          if (inRect(r, px, py, -lapOf(r))) n++;
         }
       }
     return n;
@@ -366,7 +385,7 @@ function startCaveWall(input: CaveWallInput) {
         const cell = idx(x, y);
         for (let k = 0; k < SUB * SUB; k++) {
           const [px, py] = pointAt(cell, k);
-          if (inRect(r, px, py, -CAVE_WALL.overlap)) {
+          if (inRect(r, px, py, -lapOf(r))) {
             covered[cell * SUB * SUB + k] = 1;
             if (solid) reach[cell * SUB * SUB + k] = Math.max(reach[cell * SUB * SUB + k] as number, top);
           }
@@ -384,7 +403,9 @@ function startCaveWall(input: CaveWallInput) {
     }
     return list[list.length - 1] as WallShape;
   };
-  const snap = (deg: number): number => (((Math.round(deg / 15) * 15) % 360) + 360) % 360;
+  /** A turn the game can draw the shape at: a 15° step, or a quarter turn for a piece drawn at quarter turns only. */
+  const snap = (deg: number, shape: WallShape): number =>
+    shape.quarterTurns === true ? quarterTurn(deg) : (((Math.round(deg / 15) * 15) % 360) + 360) % 360;
 
   const course0 = mass.filter((s) => s.h >= CAVE_WALL.minCourse0);
   const small = mass.filter((s) => s.h >= CAVE_WALL.minCourse0 && s.w * s.d <= 2.2);
@@ -420,15 +441,16 @@ function startCaveWall(input: CaveWallInput) {
           wallAngle(cellX, cellY) +
             rng.range(-CAVE_WALL.turnSteps, CAVE_WALL.turnSteps) * 15 +
             (broad ? 90 : 0),
+          shape,
         );
-      } else rot = rng.range(0, 11) * 15;
+      } else rot = snap(rng.range(0, 11) * 15, shape);
       // the point lies near the piece's upper-left (the sweep has covered what lies above and to the left); a piece
       // closing a face cell may lie any way round it
       const [hx, hy] = extent(rot, shape.w, shape.d);
       const cx = anywhere ? px + (rng.next() - 0.5) * hx * 1.6 : px + hx * (0.15 + rng.next() * 0.75);
       const cy = anywhere ? py + (rng.next() - 0.5) * hy * 1.6 : py + hy * (0.15 + rng.next() * 0.75);
-      const r: Rect = { cx, cy, rot, w: shape.w, d: shape.d };
-      if (!inRect(r, px, py, -CAVE_WALL.overlap) || !outlineFits(input.rock, r)) continue;
+      const r: Rect = { cx, cy, rot, w: shape.w, d: shape.d, ...lapFor(shape) };
+      if (!inRect(r, px, py, -lapOf(r)) || !outlineFits(input.rock, r)) continue;
       const gain = newArea(r);
       if (gain < minNew) continue;
       if (!best || gain * (0.85 + rng.next() * 0.3) > best.gain) best = { r, shape, gain };
@@ -584,7 +606,7 @@ function raiseTowers(w: CaveWall): void {
         const r: Rect = {
           cx: cur.cx + Math.cos(ang) * shift,
           cy: cur.cy + Math.sin(ang) * shift,
-          rot: snap(cur.rot + rng.range(-2, 2) * 15),
+          rot: snap(cur.rot + rng.range(-2, 2) * 15, shape),
           w: shape.w,
           d: shape.d,
         };
@@ -696,7 +718,7 @@ function placeFootStones({
       // the stone's long side lies along the wall (turned within 30°), standing wholly on the floor against it
       const angle = (Math.atan2(ty, tx) * 180) / Math.PI;
       const turn = rng.range(-2, 2) * 15;
-      const rot = snap(angle + (sh.w >= sh.d ? 0 : 90) + turn);
+      const rot = snap(angle + (sh.w >= sh.d ? 0 : 90) + turn, sh);
       const a = ((rot - angle) * Math.PI) / 180;
       const ext = sh.w * Math.abs(Math.sin(a)) + sh.d * Math.abs(Math.cos(a));
       const reach = 0.5 + ext / 2 + 0.2;
@@ -766,7 +788,7 @@ function raiseLayers(w: CaveWall, shuffled: ReadonlyArray<[number, number, numbe
         for (let k = 0; k < PTS; k++) {
           const [px, py] = pointAt(cell, k);
           if (!inRect(r, px, py)) continue;
-          list.push({ p: cell * PTS + k, inner: inRect(r, px, py, -CAVE_WALL.overlap) });
+          list.push({ p: cell * PTS + k, inner: inRect(r, px, py, -lapOf(r)) });
         }
       }
     return list;
@@ -782,8 +804,8 @@ function raiseLayers(w: CaveWall, shuffled: ReadonlyArray<[number, number, numbe
       const shape = weightedPick(mass);
       const rot =
         d <= 2
-          ? snap(wallAngle(cellX, cellY) + rng.range(-CAVE_WALL.turnSteps, CAVE_WALL.turnSteps) * 15)
-          : rng.range(0, 11) * 15;
+          ? snap(wallAngle(cellX, cellY) + rng.range(-CAVE_WALL.turnSteps, CAVE_WALL.turnSteps) * 15, shape)
+          : snap(rng.range(0, 11) * 15, shape);
       const [hx, hy] = extent(rot, shape.w, shape.d);
       // a piece closing a face cell may lie any way round its middle; the sweep's lie near the point's upper left
       const r: Rect = at
@@ -793,6 +815,7 @@ function raiseLayers(w: CaveWall, shuffled: ReadonlyArray<[number, number, numbe
             rot,
             w: shape.w,
             d: shape.d,
+            ...lapFor(shape),
           }
         : {
             cx: px + hx * (0.15 + rng.next() * 0.75),
@@ -800,8 +823,9 @@ function raiseLayers(w: CaveWall, shuffled: ReadonlyArray<[number, number, numbe
             rot,
             w: shape.w,
             d: shape.d,
+            ...lapFor(shape),
           };
-      if (!inRect(r, px, py, -CAVE_WALL.overlap) || !outlineFits(input.rock, r)) continue;
+      if (!inRect(r, px, py, -lapOf(r)) || !outlineFits(input.rock, r)) continue;
       const pts0 = under(r);
       let base = Infinity;
       let ok = true;
