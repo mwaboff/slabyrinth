@@ -69,13 +69,14 @@ export async function startEngine(d: EngineDeps): Promise<StartedEngine> {
 
 /** The model's 3D pictures: the tools contract's shot names are the scene rules' names. */
 function renderWith(v: Pick<View3dService, "render3d">): NonNullable<EngineHost["render3d"]> {
-  return (req, signal) =>
+  return (req, signal, wait) =>
     v.render3d(
       {
         ...(req.shots ? { shots: [...req.shots] } : {}),
         ...(req.max !== undefined ? { max: req.max } : {}),
       },
       signal,
+      wait,
     );
 }
 

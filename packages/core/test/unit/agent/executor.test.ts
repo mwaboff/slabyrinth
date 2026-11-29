@@ -4,7 +4,9 @@ import {
   INVALID_JSON_KEY,
   PICTURE_BUDGET_CODE,
   createToolExecutor,
+  noLookContent,
   pictureVersionOf,
+  saysWhenNoLook,
   withoutPicture,
   defaultExecutorPorts,
   invalidJsonInput,
@@ -395,6 +397,20 @@ describe("other tools", () => {
     expect(text(refused)).toContain("the GM allows 2");
     expect(text(refused)).toContain("next message");
     expect(asked).toHaveLength(1);
+  });
+
+  it("the no-look line: never taken for a picture, told from tools-1.12.0 on only", () => {
+    const line = noLookContent(4, { kind: "budget" });
+    expect(line).toEqual([
+      {
+        type: "text",
+        text: "NO 3D PICTURE of plan v4: this message's 3D pictures are used up.\nThe app did not look at your first draft in 3D. You may ask for one with view_build_3d after the GM's next message.",
+      },
+    ]);
+    expect(pictureVersionOf(line)).toBeNull();
+    for (const v of ["tools-1.11.0", "tools-1.7.0", "tools-1.0.0", "tools-unset", undefined])
+      expect(saysWhenNoLook(v), String(v)).toBe(false);
+    for (const v of ["tools-1.12.0", "tools-1.13.2", "tools-2.0.0"]) expect(saysWhenNoLook(v), v).toBe(true);
   });
 
   it("compile_preview says one slab when it fits", async () => {
