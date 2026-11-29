@@ -6,6 +6,7 @@ import { useBuild } from "../stores/build";
 import { useChat } from "../stores/chat";
 import { useMap } from "../stores/map";
 import { orderedLevels, phaseOf, switchProject, useProject } from "../stores/project";
+import { unsentText } from "../stores/queue";
 import { useView3d } from "../stores/view3d";
 
 function fail(lead: string, e: unknown): void {
@@ -39,7 +40,22 @@ export function reportUnhandled(e: unknown): void {
   fail("Something didn't work.", e);
 }
 
+/**
+ * Queued messages never follow the GM out of a project: none is sent, and their words are already in that project's
+ * saved draft (the composer saves the queue with it). This says so, once, when a queue is left behind.
+ */
+function noteUnsentQueue(): void {
+  const n = useChat.getState().queue.length;
+  if (n === 0) return;
+  useApp.getState().toast({
+    lead: n === 1 ? "1 queued message wasn't sent." : `${n} queued messages weren't sent.`,
+    body: "They're in that map's message box, ready when you go back.",
+    ms: 6000,
+  });
+}
+
 export function openSnapshot(snap: ProjectSnapshot): void {
+  if (useProject.getState().snap?.projectId !== snap.projectId) noteUnsentQueue();
   useMap.getState().reset();
   useView3d.getState().resetView();
   useBuild.getState().reset();
@@ -95,8 +111,13 @@ export async function newProject(prompt?: string): Promise<void> {
 
 export async function goHome(): Promise<void> {
   if (useProject.getState().snap) {
-    const draft = useChat.getState().draft;
-    useProject.getState().saveUi({ composerDraft: { text: draft, references: [] } });
+    const chat = useChat.getState();
+    useProject
+      .getState()
+      .saveUi({ composerDraft: { text: unsentText(chat.queue, chat.draft), references: [] } });
+    noteUnsentQueue();
+    // nothing queued here may be sent once the project is closed
+    chat.clearQueue();
     await switchProject(() => tryCall("project:close", {}));
   }
   useProject.getState().setSnapshot(null);

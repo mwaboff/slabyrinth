@@ -722,14 +722,171 @@
   background: var(--surface-2);
 }
 
-/* the stop button names itself: icon plus "Stop" */
-.send--stop {
+/* the stop and queue buttons name themselves: icon plus word */
+.send--stop,
+.send--queue {
   width: auto;
   display: inline-flex;
   align-items: center;
   gap: var(--s6);
   padding: 0 var(--s10) 0 var(--s8);
   font: var(--t-small-m);
+}
+
+.send--queue {
+  font-weight: 600;
+}
+
+/* ───── message queue: what was sent while Claude was working, waiting above the composer ───── */
+.queue {
+  background: var(--surface-2);
+  border-radius: var(--r-6);
+  margin-bottom: var(--s8);
+  overflow: hidden;
+}
+
+.queue__h {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s8);
+  padding: var(--s8) var(--s6) var(--s8) var(--s12);
+}
+
+.queue__status {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+
+.queue__title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s6);
+  font: var(--t-small-strong);
+  color: var(--ink);
+}
+
+.queue__text {
+  font: var(--t-meta);
+  color: var(--muted);
+}
+
+.queue__acts {
+  display: flex;
+  gap: var(--s4);
+  flex: none;
+}
+
+/* paused: the reason reads as a sentence, the two ways on sit under it */
+.queue--paused .queue__h {
+  flex-direction: column;
+  background: var(--warning-tint);
+  padding-right: var(--s12);
+}
+
+.queue--paused .queue__title,
+.queue--paused .queue__title .icon {
+  color: var(--warning);
+}
+
+.queue--paused .queue__text {
+  font: var(--t-small);
+  color: var(--ink-2);
+}
+
+.queue__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 204px;
+  overflow-y: auto;
+}
+
+.qitem {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  gap: var(--s8);
+  align-items: start;
+  padding: var(--s6) var(--s6) var(--s6) var(--s12);
+  border-top: var(--line-w) solid var(--line);
+}
+
+/* the gold rail marks the one that goes next */
+.qitem--next {
+  box-shadow: inset var(--rail-w) 0 0 var(--accent);
+}
+
+.qitem__n {
+  font: 600 12.5px/22px var(--f-ui);
+  color: var(--muted);
+  text-align: right;
+}
+
+.qitem__body {
+  min-width: 0;
+}
+
+.qitem__refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s4);
+  margin: 1px 0 var(--s4);
+}
+
+.qitem__text {
+  font: var(--t-reading-m);
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.qitem__tools {
+  display: flex;
+}
+
+.qitem__tools .iconbtn:disabled {
+  opacity: 0.35;
+}
+
+.qitem__edit {
+  display: block;
+  resize: none;
+  min-height: 40px;
+}
+
+.qitem__editacts {
+  display: flex;
+  align-items: center;
+  gap: var(--s6);
+  margin: var(--s6) 0 var(--s2);
+}
+
+.qitem__edithint {
+  margin-left: auto;
+  font: var(--t-meta);
+  color: var(--muted);
+}
+
+/* the collapsed chat still says that messages are waiting */
+.railq {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 var(--s6);
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--surface-3);
+  color: var(--ink-2);
+  font: var(--t-badge);
+}
+
+.railq--paused {
+  background: var(--warning-tint);
+  color: var(--warning);
 }
 
 /* working card: the live "what is it doing" line at the end of the thread */

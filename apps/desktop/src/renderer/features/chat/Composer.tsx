@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../../ui/Icon";
 import { useDismiss } from "../../ui/dismiss";
 import { useChat } from "../../stores/chat";
+import { QUEUE_LIMIT, unsentText } from "../../stores/queue";
 import { phaseOf, useProject } from "../../stores/project";
 import { EFFORT_LABEL, shortModelName, useSettings } from "../../stores/settings";
 import { useApp } from "../../stores/app";
@@ -10,6 +11,7 @@ import { call, errorMessage, tryCall } from "../../bridge/client";
 import { roundCost, roundSeconds, money } from "../../lib/format";
 import { EffortControl, ModelList, capsOf, snapEffort } from "./ModelControls";
 import { findRoomByKey } from "../stage/selectRoom";
+import { QueueAnnouncer, QueueTray } from "./QueueTray";
 import type { EffortLevel } from "../../../main/agent/provider/types";
 
 function ModelPopover({
@@ -112,6 +114,32 @@ const PLACEHOLDER = {
   plan: "Ask for changes — click a room to point at it…",
   build: "Ask for changes (you'll re-approve and rebuild)…",
 };
+/** While Claude is working the composer stays open: what is sent now waits its turn in the queue. */
+const PLACEHOLDER_BUSY = "Write the next message. Enter adds it to the queue…";
+
+/**
+ * Keeps the project's saved draft in step with everything written and not sent: the queued messages first, then the
+ * composer text. Closing the project or the app keeps the words (they come back in the message box) and sends none.
+ * Mounted with the chat pane, collapsed or not, so a queue that empties while the pane is a rail is saved too.
+ */
+export function useSaveUnsent(): void {
+  const draft = useChat((s) => s.draft);
+  const refs = useChat((s) => s.refs);
+  const queue = useChat((s) => s.queue);
+  const saveUi = useProject((s) => s.saveUi);
+  useEffect(() => {
+    saveUi({
+      composerDraft: {
+        text: unsentText(queue, draft),
+        references: refs.map((r) => ({
+          type: r.type === "room" ? "room" : r.type,
+          id: r.id,
+          levelId: r.levelId,
+        })),
+      },
+    });
+  }, [draft, refs, queue, saveUi]);
+}
 
 export function Composer() {
   const snap = useProject((s) => s.snap);
@@ -129,11 +157,11 @@ export function Composer() {
   const focusTick = useChat((s) => s.focusTick);
   const send = useChat((s) => s.send);
   const stop = useChat((s) => s.stop);
+  const queue = useChat((s) => s.queue);
   const models = useSettings((s) => s.models);
   const providers = useSettings((s) => s.providers);
   const settings = useSettings((s) => s.settings);
   const hasKey = useSettings((s) => s.secrets[sel?.providerId ?? "anthropic"]?.hasKey ?? true);
-  const saveUi = useProject((s) => s.saveUi);
   const [popOpen, setPopOpen] = useState(false);
   const [confirm, setConfirm] = useState<number | null>(null);
   const ta = useRef<HTMLTextAreaElement>(null);
@@ -170,18 +198,6 @@ export function Composer() {
       clearTimeout(t);
     };
   }, [draft, sel, phase, setEstimate]);
-  useEffect(() => {
-    saveUi({
-      composerDraft: {
-        text: draft,
-        references: refs.map((r) => ({
-          type: r.type === "room" ? "room" : r.type,
-          id: r.id,
-          levelId: r.levelId,
-        })),
-      },
-    });
-  }, [draft, refs, saveUi]);
   // grow to 8 lines, then scroll
   useLayoutEffect(() => {
     const el = ta.current;
@@ -196,15 +212,23 @@ export function Composer() {
   const estCost = est?.costUsd ?? null;
   const over = caps.hasCost && limit !== null && estCost !== null && estCost > limit;
   const picked = Object.keys(answers).length > 0;
-  const canSend = live === null && !inFlight && hasKey && (draft.trim() !== "" || picked);
+  // A turn is running (or one is on its way): what the GM sends now waits in the queue.
+  const busy = live !== null || inFlight;
+  const queueFull = queue.length >= QUEUE_LIMIT;
+  const canQueue = busy && hasKey && draft.trim() !== "" && !queueFull;
+  const canSend = !busy && hasKey && (draft.trim() !== "" || picked);
 
   const doSend = async (force = false): Promise<void> => {
-    if (!canSend) return;
+    if (busy ? !canQueue : !canSend) return;
     if (over && !force) {
       setConfirm(estCost);
       return;
     }
     setConfirm(null);
+    if (busy) {
+      useChat.getState().enqueueDraft();
+      return;
+    }
     try {
       await send();
     } catch (e) {
@@ -251,7 +275,7 @@ export function Composer() {
           </p>
           <div className="card-actions">
             <button className="btn btn--sm btn--primary" autoFocus onClick={() => void doSend(true)}>
-              Send
+              {busy ? "Add to queue" : "Send"}
             </button>
             <button
               className="btn btn--sm"
@@ -272,6 +296,8 @@ export function Composer() {
           </div>
         </div>
       )}
+      <QueueAnnouncer />
+      <QueueTray />
       <div className={`cbox${!hasKey ? " cbox--disabled" : ""}`}>
         {refs.length > 0 && (
           <div className="crefs" aria-label="References">
@@ -302,7 +328,9 @@ export function Composer() {
           rows={2}
           value={draft}
           disabled={!hasKey}
-          placeholder={hasKey ? PLACEHOLDER[phase] : "Add your API key to start chatting."}
+          placeholder={
+            !hasKey ? "Add your API key to start chatting." : busy ? PLACEHOLDER_BUSY : PLACEHOLDER[phase]
+          }
           onChange={(e) => {
             onChange(e.target.value);
           }}
@@ -316,6 +344,10 @@ export function Composer() {
             } else if (e.key === "Backspace" && draft === "" && refs.length > 0) {
               const lastRef = refs.at(-1);
               if (lastRef) removeRef(lastRef.id);
+            } else if (e.key === "ArrowUp" && draft === "" && queue.length > 0) {
+              // Up in an empty box opens the last queued message, the one just written
+              e.preventDefault();
+              useChat.getState().setQueueEditing(queue.at(-1)?.id ?? null);
             }
           }}
         />
@@ -337,13 +369,19 @@ export function Composer() {
               <Icon name="down" size="xs" />
             </button>
           )}
-          <span
-            className={`hint${over ? " hint--warn" : ""}`}
-            title="Estimate based on your recent turns. Actual cost appears on each reply."
-          >
-            {live ? "You can keep typing; send when the reply finishes." : hint()}
-          </span>
-          {live ? (
+          {busy && queueFull ? (
+            <span className="hint hint--warn" title="Remove a queued message, or wait for one to be sent.">
+              The queue is full.
+            </span>
+          ) : (
+            <span
+              className={`hint${over ? " hint--warn" : ""}`}
+              title="Estimate based on your recent turns. Actual cost appears on each reply."
+            >
+              {busy && draft.trim() === "" ? "" : hint()}
+            </span>
+          )}
+          {live && (
             <button
               className="send send--stop"
               aria-label="Stop (Esc)"
@@ -352,6 +390,22 @@ export function Composer() {
             >
               <Icon name="stop" />
               <span className="send__label">Stop</span>
+            </button>
+          )}
+          {busy ? (
+            <button
+              className="send send--queue"
+              aria-label="Add to queue (Enter)"
+              title={
+                queueFull
+                  ? "The queue is full"
+                  : "Add this message to the queue (Enter). It is sent when the reply finishes."
+              }
+              disabled={!canQueue}
+              onClick={() => void doSend()}
+            >
+              <Icon name="plus" />
+              <span className="send__label">Queue</span>
             </button>
           ) : (
             <button
