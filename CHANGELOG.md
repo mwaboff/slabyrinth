@@ -7,6 +7,8 @@ Release notes, which the app shows under "What's new" when it offers that update
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-28
+
 ### Added
 
 - **Changes per message.** Choose how many times Claude may change the map for one message before it asks you (Settings › AI › Changes per message, default 4). When Claude reaches that limit, the chat says so, with what the message has cost so far: Keep going or That's enough.
@@ -29,8 +31,17 @@ Release notes, which the app shows under "What's new" when it offers that update
 - Jars and candles on a tall shelf no longer poke into the floor of the storey above.
 - Ships' raised decks are railed along their front edge, and a gangway no longer leaves a barge's bow open.
 - Market stall lanterns hang from the awning instead of in mid-air, and no rocks are strewn over a deep harbour bed nobody can see.
+- Cave rock and a fallen wall's rubble blocks are turned only the ways TaleSpire can draw them, so the rock band round a cave is closed and its pieces land exactly where they were planned.
 - A build that fails now says what happened and offers Build again.
 - Stopping a build is no longer reported as an error.
+- Maps you made with earlier versions rebuild unchanged. The fixes above are for new maps.
+
+### Known limits
+
+- The 3D view and Claude's 3D look are new. They have been checked against TaleSpire with test maps, but not yet through long use in the app; if a piece looks wrong in 3D and right in the game, the game is right.
+- In the 3D view, cave rock of a map made with an earlier version is drawn at angles TaleSpire does not use, so that rock looks a little different there than in the game.
+- A level still holds at most 32 buildings.
+- The AI still cannot place a ship.
 
 ## [0.4.0] - 2026-11-24
 
@@ -187,7 +198,8 @@ The first release.
   version exists, and links to its release page. You can turn the check off in Settings ▸ About.
 - Windows installer and portable build, Linux AppImage. The builds are not code-signed yet.
 
-[Unreleased]: https://github.com/mwaboff/slabyrinth/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/mwaboff/slabyrinth/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/mwaboff/slabyrinth/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/mwaboff/slabyrinth/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/mwaboff/slabyrinth/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/mwaboff/slabyrinth/compare/v0.1.2...v0.2.0
