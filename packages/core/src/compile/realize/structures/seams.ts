@@ -4,7 +4,7 @@
  * an overhang, a skirt of slope on the host's exposed roof cells).
  *   ledge      seam_ledge.<style> → floor.<material>
  *   battlement crenel.<style> → crenel.default, else a parapet course (wall.parapet → wall.low_wall)
- *   corbel     corbel.<style> → facade.<style> → wall.<style>
+ *   corbel     corbel.<style> → facade.<style> → wall.<style> (→ the theme's wall, generator 7 `closedRoofEnds`)
  * Reads: the storeys and volumes. Writes: wall, floor and roof placements.
  */
 import type { ResolvedVolume } from "../../../contracts/resolved";
@@ -15,7 +15,7 @@ import {
   defaultPartRole,
   floorRole,
   partRole,
-  wallRole,
+  wallPartChain,
 } from "../../../palette/roles";
 import { PART_FALLBACK_KITS, partWalls } from "../../../resolve/building/parts";
 import { ringLayer } from "../../../resolve/roof";
@@ -88,7 +88,8 @@ export function layLips(b: StructureCtx, vols: readonly ResolvedVolume[]): void 
       if (hostCells.has(key(f.x, f.y))) continue;
       stackEdge(
         b,
-        [partRole("corbel", walls), partRole("facade", walls), wallRole(walls)],
+        // generator 7 (`closedRoofEnds`): a corbel style the theme has no piece of falls back to the theme's wall
+        wallPartChain(walls, "corbel", b.lv.ctx.profile.closedRoofEnds),
         "wall",
         f,
         sp.floorTop - 1.5,

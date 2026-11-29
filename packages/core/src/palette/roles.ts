@@ -143,6 +143,30 @@ export type BuildingPart =
   | "ruin_cap"
   | "ruin_tree";
 
+/**
+ * The roles a wall-like part of a building is built of in a style: the part's own piece (`gable.<style>`; none: the
+ * storey wall itself), the style's facade and wall, and last the theme's own wall, where every storey wall's chain ends.
+ * So a part in a style the theme has no piece of (a plaster storey in a timber town) still closes, in the wall the
+ * storey under it fell back to. `themeWall` false is the chain without that last link (generators before 7's
+ * `closedRoofEnds`, for the gable fill, footing and corbel courses).
+ */
+export function wallPartChain(style: string, part?: BuildingPart, themeWall = true): RoleName[] {
+  return [
+    ...(part !== undefined ? [partRole(part, style)] : []),
+    partRole("facade", style),
+    wallRole(style),
+    ...(themeWall ? [THEME_WALL_ROLE] : []),
+  ];
+}
+
+/**
+ * A style's pieces shorter than its wall, for a remainder a whole wall piece does not fit: its short wall, the course
+ * over a door, its footing course (the same material, a course high).
+ */
+export function wallShortChain(style: string): RoleName[] {
+  return [partRole("wall_short", style), partRole("over_door", style), partRole("footing", style)];
+}
+
 /** The style word of a part's palette-wide piece (`chimney.default`, `roof.default.deck`). */
 export const DEFAULT_PART = "default";
 /** A building part in a style: `<part>.<style>`. */
