@@ -75,6 +75,8 @@ async function rig(
     deadlines?: { buildMs?: number; requestMs?: number };
     /** The reader's decoder (default: the synthetic install's, which reads every piece). */
     extract?: BundleExtractor;
+    /** A piece reader that takes its job and never answers (a very slow first read). */
+    stuckReader?: boolean;
   } = {},
 ): Promise<Rig> {
   const cacheDir = await tempDir("slab-v3d-");
@@ -89,7 +91,8 @@ async function rig(
     cacheDir,
     installPath: () => Promise.resolve(o.uuids ? SYNTH_INSTALL : null),
     enabled: () => true,
-    spawn: () => inProcessPort<MeshWorkerRequest, MeshWorkerResponse>(meshHandler),
+    spawn: () =>
+      inProcessPort<MeshWorkerRequest, MeshWorkerResponse>(meshHandler, { never: o.stuckReader === true }),
     emit: emit,
     logger: memoryLogger(),
   });
@@ -332,6 +335,45 @@ describe("the model's 3D pictures", () => {
     expect(p.captions).toHaveLength(1);
     expect(p.captions[0]).toMatch(/What the last change touched: annex/);
     r.svc.dispose();
+  });
+
+  it("without a wait, pieces not read yet are boxes; they are read for the next picture", async () => {
+    const ids = await uuidsOf(FIXTURE_PLAN);
+    const r = await rig([FIXTURE_PLAN], { uuids: ids });
+    const first = await r.svc.render3d({ shots: ["overview"], max: 1 });
+    expect(first.captions[0]).toMatch(/boxes: \d+/);
+    await r.meshes.warm([]);
+    r.svc.dispose();
+  });
+
+  it("with a wait, pieces not read yet are read first (with progress) and the picture has their shapes", async () => {
+    const ids = await uuidsOf(FIXTURE_PLAN);
+    const r = await rig([FIXTURE_PLAN], { uuids: ids });
+    const progress: Array<[number, number]> = [];
+    const pic = await r.svc.render3d({ shots: ["overview"], max: 1 }, undefined, {
+      ms: 60_000,
+      onProgress: (done, total) => progress.push([done, total]),
+    });
+    expect(pic.captions[0]).not.toMatch(/boxes/);
+    expect(progress[0]).toEqual([0, 0]);
+    expect(progress.at(-1)?.[0]).toBe(progress.at(-1)?.[1]);
+    expect(progress.length).toBeGreaterThan(1);
+    r.svc.dispose();
+  });
+
+  it("past the wait's bound the picture is taken with boxes; Stop during the wait ends it", async () => {
+    const ids = await uuidsOf(FIXTURE_PLAN);
+    const r = await rig([FIXTURE_PLAN], { uuids: ids, stuckReader: true });
+    const pic = await r.svc.render3d({ shots: ["overview"], max: 1 }, undefined, { ms: 30 });
+    expect(pic.captions[0]).toMatch(/boxes: \d+/);
+    const s = await rig([FIXTURE_PLAN], { uuids: ids, stuckReader: true });
+    const stop = new AbortController();
+    const waiting = s.svc.render3d({ shots: ["overview"] }, stop.signal, { ms: 60_000 });
+    await new Promise((res) => setTimeout(res, 30));
+    stop.abort();
+    await expect(waiting).rejects.toMatchObject({ code: "cancelled" });
+    r.svc.dispose();
+    s.svc.dispose();
   });
 });
 

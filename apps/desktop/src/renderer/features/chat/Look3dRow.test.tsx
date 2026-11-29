@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { picturesContent, withoutPicture } from "@slabyrinth/core/agent";
+import { noLookContent, picturesContent, withoutPicture } from "@slabyrinth/core/agent";
 import { Look3dRow, look3dOf, viewWords } from "./Look3dRow";
 
 afterEach(cleanup);
@@ -66,5 +66,27 @@ describe("Claude looked at the map in 3D", () => {
     render(<Look3dRow look={gone} />);
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.getByText(/no longer kept/)).toBeTruthy();
+  });
+
+  it("a look that could not be made says why, read from core's no-look line", () => {
+    const none = look3dOf({
+      ...result([
+        { type: "text", text: '{"status":"applied"}' },
+        ...noLookContent(1, { kind: "failed", what: "timeout" }),
+      ]),
+      name: "create_plan",
+    });
+    expect(none).toEqual({
+      version: 1,
+      views: [],
+      png: null,
+      missing: "the picture could not be made: the 3D view took too long",
+    });
+    if (!none) throw new Error("no line");
+    render(<Look3dRow look={none} />);
+    expect(
+      screen.getByText("No 3D look at v1: the picture could not be made: the 3D view took too long."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
   });
 });

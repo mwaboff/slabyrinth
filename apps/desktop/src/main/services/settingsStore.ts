@@ -5,13 +5,14 @@ import type { AppSettings } from "../../shared/project";
 import { emptyUsage } from "../../shared/schemas/common";
 import { BASE_URL_PROVIDERS, settingsSchema, type SettingsPatch } from "../../shared/schemas/settings";
 import { applySettingsPatch, deepMerge } from "../../shared/settingsPatch";
+import { DEFAULT_MODEL_ID } from "../agent/provider/anthropic/models";
 import type { Cost, Usage } from "../agent/provider/types";
 import type { Logger } from "../logger";
 import { writeFileAtomic } from "../util/atomicWrite";
 
 /**
  * SettingsStore: userData/settings.json, schema "slabyrinth/settings@1" (architecture §6.4).
- * Defaults follow docs/decisions.md: dark theme, Home on launch, Opus 5.5 at medium, spend warnings
+ * Defaults follow docs/decisions.md: dark theme, Home on launch, Sonnet 5.5 at medium, spend warnings
  * $1 per action and $10 per project. Main-only feature flags live next to the settings under the
  * extension key "x-featureFlags" and never reach the renderer.
  */
@@ -35,7 +36,8 @@ export type FeatureFlag = keyof typeof FEATURE_FLAGS;
 export function defaultSettings(projectsFolder: string): AppSettings {
   return {
     schema: "slabyrinth/settings@1",
-    defaultSelection: { providerId: "anthropic", modelId: "claude-opus-5-5", effort: "medium" },
+    // new projects only: a settings file keeps the default it saved (settings files always hold the field)
+    defaultSelection: { providerId: "anthropic", modelId: DEFAULT_MODEL_ID, effort: "medium" },
     providers: {
       anthropic: { enabled: true },
       lmstudio: { enabled: false, baseUrl: "http://localhost:1234/v1" },

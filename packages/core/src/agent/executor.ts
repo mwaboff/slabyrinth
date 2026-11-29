@@ -28,11 +28,15 @@ export { compilePreviewText, PREVIEW_CAPS } from "./toolRun/compilePreview";
 export { completeAuthoredPlan } from "./toolRun/planTools";
 export {
   DROPPED_PICTURE_TEXT,
+  NO_LOOK_HEADER,
   PICTURE_BUDGET_CODE,
   PICTURES_HEADER,
+  noLookContent,
   pictureVersionOf,
   picturesContent,
+  saysWhenNoLook,
   withoutPicture,
+  type NoLookReason,
   type PictureCause,
 } from "./toolRun/view3dTool";
 export {

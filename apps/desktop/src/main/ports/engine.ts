@@ -93,9 +93,14 @@ export interface EngineHost {
   /**
    * 3D pictures of the head version (the scene worker's software renderer): one numbered sheet with a caption per
    * view. Absent where there is no scene worker (headless tests). The engine decides whether the model may use it
-   * (Settings, image input, the per-message picture budget).
+   * (Settings, image input, the per-message picture budget). `wait`: pieces whose game shapes are not read yet are
+   * read first, at most `wait.ms` (with progress), instead of being drawn as boxes.
    */
-  render3d?(req: Render3dRequest, signal: AbortSignal): Promise<Render3dResult>;
+  render3d?(
+    req: Render3dRequest,
+    signal: AbortSignal,
+    wait?: { ms: number; onProgress?: (done: number, total: number) => void },
+  ): Promise<Render3dResult>;
   /** MAIN ONLY: decrypted API key (null if none). Never log, emit or persist it. */
   getApiKey(providerId: ProviderId): Promise<string | null>;
   getSettings(): AppSettings;

@@ -17,7 +17,7 @@
  *    stale picture goes;
  *  - otherwise, while it is warm, at most KEEP_STALE_WARM stale pictures stay; beyond that the oldest go.
  */
-import { pictureVersionOf, withoutPicture } from "@slabyrinth/core/agent";
+import { pictureVersionOf, withoutPicture, type NoLookReason } from "@slabyrinth/core/agent";
 import type { ChatItem } from "./provider/types";
 
 /** The sheet's size (shared/view3dPictures.ts SHEET_SIZE; kept here so main's engine does not import the renderer's). */
@@ -79,6 +79,31 @@ export function trimStalePictures(items: ChatItem[], head: number, cacheCold: bo
     it.results[p.result] = { ...r, content: withoutPicture(r.content) };
   }
   return drop.length;
+}
+
+/**
+ * How long a model picture waits for pieces whose game shapes are not read yet (a new install, or a game update): the
+ * first read of a draft's pieces takes about 45 s for 31 bundles on the owner's PC, so this leaves room for a slower
+ * one. Past it the picture is taken with boxes for the rest (its captions count them) and the reading goes on.
+ */
+export const PIECES_WAIT_MS = 150_000;
+
+/**
+ * The chat's working line while the first-draft look is made: null before any wait, then the pieces being read
+ * ((0, 0): the read is waiting its turn or starting; then bundles read of the job's total).
+ */
+export function piecesLabel(done: number | null, total = 0): string {
+  if (done === null) return "Looking at the first draft in 3D";
+  const of = total > 0 ? `: ${String(Math.min(done, total))} of ${String(total)}` : "";
+  return `Reading TaleSpire's 3D pieces for the first look (once after each game update)${of}`;
+}
+
+/** What a failed picture was, in the fixed words core gives the model (never the error's own text, with its paths). */
+export function failedLook(message: string): Extract<NoLookReason, { kind: "failed" }>["what"] {
+  if (/didn't answer in time/i.test(message)) return "timeout";
+  if (/too big/i.test(message)) return "too_big";
+  if (/restarted/i.test(message)) return "restarted";
+  return "error";
 }
 
 /** The conversation has already had its first draft (a create_plan call that was applied). */

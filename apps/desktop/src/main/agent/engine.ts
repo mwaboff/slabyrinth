@@ -33,7 +33,10 @@ import {
   conversationHasTool,
   outstandingIssues,
   PICTURE_BUDGET_CODE,
+  noLookContent,
   picturesContent,
+  saysWhenNoLook,
+  type NoLookReason,
   type Render3dShot,
   type ToolResultContent,
 } from "@slabyrinth/core/agent";
@@ -51,7 +54,16 @@ import { EnginePortError, type ConversationEngine, type EngineHost } from "../po
 import { DEADLINES, withDeadline } from "../util/deadline";
 import { ZERO_USAGE, addCost, addUsage, costOf, promptTokens, ratesFor } from "./cost";
 import { errorInfo, isRetryableKind } from "./provider/errors";
-import { CACHE_COLD_MS, SHEET_TOKENS, hadFirstDraft, hasStalePictures, trimStalePictures } from "./pictures";
+import {
+  CACHE_COLD_MS,
+  PIECES_WAIT_MS,
+  SHEET_TOKENS,
+  failedLook,
+  hadFirstDraft,
+  hasStalePictures,
+  piecesLabel,
+  trimStalePictures,
+} from "./pictures";
 import { SIZE_TIER_PREFIX, sizeTierText, withSizeTier } from "./sizeTierText";
 import { createDefaultRegistry } from "./provider/registry";
 import { EFFORT_LEVELS } from "./provider/types";
@@ -140,6 +152,11 @@ export function lastMarkerEffort(
     if (it?.type === "marker" && it.selection.modelId === modelId) return it.selection.effort;
   }
   return undefined;
+}
+
+/** Whether the turn was stopped (read through a call: an earlier check does not narrow it after an await). */
+function stopped(signal: AbortSignal): boolean {
+  return signal.aborted;
 }
 
 /** Tool calls of an assistant item. */
@@ -1038,38 +1055,67 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     this.append(t.conversationId, t.turnId, [item, ...extra], { [item.id]: this.meta(t, item, status) });
   }
 
-  /** 3D pictures are on with a budget, the host can make them, the model reads images and the tools offer them. */
-  private picturesAllowed(conv: Readonly<Conversation>, d: ModelDescriptor | undefined): boolean {
+  /**
+   * Why the model may not have 3D pictures now, or null when it may (3D on with a budget, the host can make them, the
+   * model reads images and the tools offer them). "no_tool": the conversation's tools have no view_build_3d.
+   */
+  private noPictures(
+    conv: Readonly<Conversation>,
+    d: ModelDescriptor | undefined,
+  ): NoLookReason | { kind: "no_tool" } | null {
+    if (!conversationHasTool("view_build_3d", conv.imageToolEnabled, conv.toolsVersion))
+      return { kind: "no_tool" };
     const settings = agentSettings(this.host.getSettings());
-    return (
-      settings.view3d &&
-      settings.maxPicturesPerTurn > 0 &&
-      this.host.render3d !== undefined &&
-      (d?.imageInput ?? false) &&
-      // the JSON protocol drops images from tool results (core jsonProtocol): no picture would reach the model
-      conv.toolMode === "native" &&
-      conversationHasTool("view_build_3d", conv.imageToolEnabled, conv.toolsVersion)
-    );
+    if (!settings.view3d) return { kind: "off" };
+    if (settings.maxPicturesPerTurn <= 0) return { kind: "none_allowed" };
+    // the JSON protocol drops images from tool results (core jsonProtocol): no picture would reach the model
+    if (!(d?.imageInput ?? false) || conv.toolMode !== "native") return { kind: "no_images" };
+    if (this.host.render3d === undefined) return { kind: "unavailable" };
+    return null;
+  }
+
+  private picturesAllowed(conv: Readonly<Conversation>, d: ModelDescriptor | undefined): boolean {
+    return this.noPictures(conv, d) === null;
   }
 
   /**
    * The model's 3D pictures for this turn: null when 3D is off in Settings, the picture budget is 0, the host has no
    * scene worker, or the conversation's tools have no view_build_3d (a conversation on a released tools version).
    * Each picture made counts against the message's budget (a failed one does not); past it the call refuses in plain
-   * words with PICTURE_BUDGET_CODE, which the tool hands back to the model as text.
+   * words with PICTURE_BUDGET_CODE, which the tool hands back to the model as text. Pieces whose game shapes are not
+   * read yet are read first (at most PIECES_WAIT_MS); `progress` shows that wait in the chat's working line.
    */
-  private render3dFor(t: TurnState, signal: AbortSignal): NonNullable<AgentToolContext["render3d"]> | null {
+  private render3dFor(
+    t: TurnState,
+    signal: AbortSignal,
+    progress = false,
+  ): NonNullable<AgentToolContext["render3d"]> | null {
     const host = this.host;
     const conv = this.project().conversations.find((c) => c.id === t.conversationId);
     if (!conv || !this.picturesAllowed(conv, t.descriptor)) return null;
     const limit = agentSettings(host.getSettings()).maxPicturesPerTurn;
+    const wait = {
+      ms: PIECES_WAIT_MS,
+      ...(progress
+        ? {
+            onProgress: (done: number, total: number) => {
+              this.emit({
+                type: "progress",
+                turnId: t.turnId,
+                step: "checking",
+                label: piecesLabel(done, total),
+              });
+            },
+          }
+        : {}),
+    };
     return async (req) => {
       if (t.pictures >= limit)
         throw Object.assign(
           new Error(`no more 3D pictures for this message (the GM allows ${String(limit)} per message)`),
           { code: PICTURE_BUDGET_CODE },
         );
-      const r = await (host.render3d?.(req, signal) ??
+      const r = await (host.render3d?.(req, signal, wait) ??
         Promise.reject(new Error("3D pictures aren't available right now")));
       t.pictures++;
       return r;
@@ -1079,8 +1125,11 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
   /**
    * The app's one look after a conversation's first draft (generator 6 on: only conversations whose tools offer
    * view_build_3d): an overview, and up to three levels from above on a map of several levels, inside the message's
-   * picture budget. Appended to the create_plan result. Nothing when pictures are not available, the budget is spent,
-   * the turn was stopped or the scene could not be made (logged): the model can still ask.
+   * picture budget. Appended to the create_plan result. The working line says so meanwhile, including the wait for
+   * pieces not read yet. When no picture can be made (pictures off or none allowed, a model without image input, the
+   * budget spent, the scene could not be made) the result says so in one plain line for the model and the GM's look
+   * row (tools-1.12.0 on; a conversation on a released tools version gets nothing, as before) and the log has why.
+   * Nothing at all when the turn was stopped or this is not the conversation's first draft.
    */
   private async firstDraftLook(
     t: TurnState,
@@ -1091,19 +1140,32 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     const conv = this.project().conversations.find((c) => c.id === t.conversationId);
     if (!conv || t.firstLookTaken === true || hadFirstDraft(conv.items) || signal.aborted) return [];
     t.firstLookTaken = true;
-    const render = this.render3dFor(t, signal);
-    if (!render) return [];
+    const tell = saysWhenNoLook(conv.toolsVersion);
+    const blocked = this.noPictures(conv, t.descriptor);
+    if (blocked?.kind === "no_tool") return [];
+    const render = blocked === null ? this.render3dFor(t, signal, true) : null;
+    if (!render) {
+      const reason: NoLookReason = blocked ?? { kind: "unavailable" };
+      this.host.logger.info("no first-draft 3D look", { reason: reason.kind });
+      return tell ? noLookContent(version, reason) : [];
+    }
     const levels =
       plan.levels.length > 1 ? plan.levels.slice(0, 3).map((l): Render3dShot => `level:${l.id}`) : [];
     const shots: Render3dShot[] = ["overview", ...levels];
+    this.emit({ type: "progress", turnId: t.turnId, step: "checking", label: piecesLabel(null) });
     try {
       const r = await render({ shots, max: shots.length });
       return picturesContent(version, r, "first_draft");
     } catch (err) {
-      this.host.logger.warn("the first-draft 3D look was skipped", {
-        message: err instanceof Error ? err.message : String(err),
-      });
-      return [];
+      const message = err instanceof Error ? err.message : String(err);
+      this.host.logger.warn("the first-draft 3D look was skipped", { message });
+      // Stop while the picture was being made: the turn ends, nothing to say
+      if (stopped(signal)) return [];
+      const reason: NoLookReason =
+        (err as { code?: unknown } | null)?.code === PICTURE_BUDGET_CODE
+          ? { kind: "budget" }
+          : { kind: "failed", what: failedLook(message) };
+      return tell ? noLookContent(version, reason) : [];
     }
   }
 

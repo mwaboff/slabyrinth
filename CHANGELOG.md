@@ -7,6 +7,15 @@ Release notes, which the app shows under "What's new" when it offers that update
 
 ## [Unreleased]
 
+### Changed
+
+- On a new install, new maps start on Claude Sonnet 5.5 at Balanced effort. If you already use Slabyrinth, your default model in Settings stays as it is, and maps you already have keep their model.
+- Claude's first look at a new draft in 3D waits for TaleSpire's piece shapes to be read (once after each game update), and the chat says so while it waits, so the look shows real shapes instead of boxes.
+
+### Fixed
+
+- When Claude can't get its 3D look at a first draft, the chat says why ("No 3D look at v1: …"), and Claude is told so it can ask for one later.
+
 ## [0.5.0] - 2026-11-28
 
 ### Added

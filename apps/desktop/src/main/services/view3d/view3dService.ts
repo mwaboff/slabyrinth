@@ -42,6 +42,17 @@ export interface Render3dOut {
   suggestions: string;
 }
 
+/**
+ * How a model picture waits for pieces not read yet (the first look on a new install, or after a game update, would
+ * otherwise be all boxes): read them first, at most `ms`, then lay the scene out again from the cache. Past the bound
+ * the picture is taken with what is read (the captions count the boxes) and the reading goes on in the background.
+ */
+export interface PiecesWait {
+  ms: number;
+  /** Bundles read so far of the job's total; (0, 0) when the wait starts (the read may queue behind another). */
+  onProgress?: (done: number, total: number) => void;
+}
+
 /** Who a scene worker serves: the 3D tab, the model's pictures, or the packaged-app self check. */
 export type SceneOwner = "view" | "model" | "check";
 
@@ -335,9 +346,10 @@ export class View3dService implements View3dApi {
   /**
    * One sheet of 3D views of the head version for the model's tools (ToolContext.render3d): the views named, or the
    * ranked rules' choice, at most `max` (1..4). The scene is kept for the next call while the version stays the head.
-   * Runs in the model's own worker: `signal` (Stop in chat) never touches the 3D tab's scene.
+   * Runs in the model's own worker: `signal` (Stop in chat) never touches the 3D tab's scene. With `wait`, pieces not
+   * read yet are read first (PiecesWait); without it they are boxes in these pictures and are read for the next look.
    */
-  async render3d(req: Render3dArgs, signal?: AbortSignal): Promise<Render3dOut> {
+  async render3d(req: Render3dArgs, signal?: AbortSignal, wait?: PiecesWait): Promise<Render3dOut> {
     const { version, plan } = this.planAt({});
     const key = this.planKey(plan);
     const old = this.modelScene;
@@ -346,18 +358,21 @@ export class View3dService implements View3dApi {
     if (!rec || rec.version !== version || rec.planKey !== key) {
       if (old !== null) await this.close(old);
       sceneId = `m${String(++this.sceneSeq)}`;
-      const built = await this.build(
-        "model",
-        sceneId,
-        plan,
-        this.previousOf(version),
-        signal,
-        () => undefined,
-      );
+      const layout = (): Promise<BuiltScene> =>
+        this.build("model", sceneId, plan, this.previousOf(version), signal, () => undefined);
+      let built = await layout();
+      if (built.pending.length > 0) {
+        const reading = this.deps.meshes.warm(built.pending, wait?.onProgress);
+        // laid out again (same scene id: the worker replaces it) once every piece waiting has been read
+        if (wait && (await this.waitFor(reading, wait, signal))) built = await layout();
+      }
       this.scenes.set(sceneId, { version, buildId: null, owner: "model", planKey: key });
       this.modelScene = sceneId;
-      // the shapes not read yet are boxes in these pictures; read them for the next look
-      if (built.pending.length > 0) void this.deps.meshes.warm(built.pending);
+      this.deps.logger.info("model 3d scene laid out", {
+        instances: built.header.counts.instances,
+        boxes: built.header.counts.boxes,
+        pending: built.pending.length,
+      });
     }
     const r = await this.lanes.model.request(
       {
@@ -371,6 +386,44 @@ export class View3dService implements View3dApi {
     );
     if (r.type !== "pictures") throw new AppFailure("internal", "Unexpected 3D reply.");
     return { png: r.png, captions: r.captions, suggestions: r.suggestions };
+  }
+
+  /** Waits for `reading` (never rejects) at most `wait.ms`: true when it finished; Stop rejects with "cancelled". */
+  private waitFor(reading: Promise<void>, wait: PiecesWait, signal?: AbortSignal): Promise<boolean> {
+    wait.onProgress?.(0, 0);
+    return new Promise<boolean>((resolve, reject) => {
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const onAbort = (): void => {
+        end(() => {
+          reject(new AppFailure("cancelled", "Stopped."));
+        });
+      };
+      const end = (fn: () => void): void => {
+        if (timer) clearTimeout(timer);
+        timer = null;
+        signal?.removeEventListener("abort", onAbort);
+        fn();
+      };
+      if (signal?.aborted) {
+        reject(new AppFailure("cancelled", "Stopped."));
+        return;
+      }
+      signal?.addEventListener("abort", onAbort, { once: true });
+      timer = setTimeout(() => {
+        this.deps.logger.warn("pieces not read in time for the model's picture; boxes for the rest", {
+          ms: wait.ms,
+        });
+        end(() => {
+          resolve(false);
+        });
+      }, wait.ms);
+      void reading.then(() => {
+        if (timer !== null)
+          end(() => {
+            resolve(true);
+          });
+      });
+    });
   }
 
   /**
