@@ -63,7 +63,7 @@ describe("the composer while Claude is working", () => {
     render(<Composer />);
     start();
     const box = screen.getByLabelText("Message Slabyrinth");
-    expect(box).toHaveAttribute("placeholder", "Write the next message. Enter adds it to the queue…");
+    expect(box).toHaveAttribute("placeholder", "Write the next message. Enter queues it…");
     await userEvent.type(box, "Make the hall bigger{Enter}");
     expect(texts()).toEqual(["Make the hall bigger"]);
     expect(box).toHaveValue("");
@@ -256,7 +256,7 @@ describe("a held queue", () => {
     expect(queueStatus({ ...base, running: true })).toMatchObject({
       paused: false,
       title: "2 messages queued",
-      text: "They send one at a time, each when the reply before it finishes.",
+      text: "One sends after each reply finishes.",
     });
     for (const wait of [
       "stopped",

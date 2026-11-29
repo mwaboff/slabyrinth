@@ -156,7 +156,7 @@ A structured summary of what's been agreed. The user and the AI own it jointly.
 | Avoid | Tag list | instant-death traps |
 
 Behaviour:
-- **Collapsed** (the default once a plan exists): two or three summary lines. Click or `Ctrl+Shift+B` to expand.
+- **Collapsed** (the default in every phase, since 2026-11-29: the open form took nearly half the chat pane, and all of it in the smallest window): two or three summary lines, or "Nothing settled yet" before anything is. Click, **Edit**, the Brief step or `Ctrl+Shift+B` to expand.
 - **Expanded**: inline form fields. User edits save at once and post a small system line in the thread ("You changed Levels: 2 → 3"). They **don't** trigger generation; the next AI turn gets the updated brief. If a plan exists, a hint appears under the card: "Brief changed since v7. Ask Slabyrinth to apply it, or [Redraw from brief]."
 - **AI updates** come in as a structured tool call, not parsed from prose. The changed field gets an accent underline for 1.5s, and the AI message ends with a line such as "Brief updated: Levels → 2".
 - Fields the AI filled show a small "AI" marker until the user touches them. The user's value always wins.
@@ -221,8 +221,18 @@ Four starter cards follow. Clicking one fills the composer without sending it:
 - AI text streams in token by token. While a plan is being produced, a **progress row** sits under the message text: spinner, current step and elapsed time. Steps: "Reading the brief", "Laying out Level 1", "Placing doors and stairs", "Furnishing", "Writing GM notes", "Checking the plan". **[DEP: arch]** The app must emit step events; without them, show "Drafting the plan…" and the elapsed time.
 - The Send button becomes **Stop** in the same place, and Esc in the composer also stops. Stopping keeps any streamed text, labels the message "Stopped" and offers **Retry**. A partial plan is never applied.
 - Hover toolbar on every AI message: **Retry** (re-runs the turn; the earlier answer stays reachable through a "‹ 1/2 ›" switcher) and **Copy text**.
-- The user can keep typing during a generation, but can't send.
+- The user can keep typing during a generation, and what they send waits in the **queue** (§5.6a).
 - After 60s the progress row adds "Large plans can take up to 2 minutes."
+
+### 5.6a The message queue
+
+While a turn runs, Enter (or the **Queue** button beside Stop) adds the message, with the reference chips on it, to a list above the composer instead of being refused. With nothing running, Enter sends at once as before.
+
+- **One per turn, in order.** When the running reply **finishes cleanly**, the first queued message is sent; the next waits for that reply.
+- **Any other end holds the queue**, says why, and offers **Send next now** and **Clear queue**: the GM stopped the reply; the turn failed; Claude reached the changes-per-message limit; Claude asked a question (a queued message must not answer the card by accident); the reply was cut short or declined; the next message could not be sent. The queue runs again by itself once a later reply finishes cleanly (after the GM answers the card, presses Keep going or Retry, or sends something else).
+- **Each queued message** can be edited in place (Enter saves, Esc cancels; saving it empty removes it; reference chips can be taken off while editing), moved earlier or later (buttons, or `Alt+Up` / `Alt+Down`), and removed. `Up` in an empty composer opens the last one. A message that is open for editing is not sent until the edit ends. At most 10 wait at once.
+- **Leaving sends nothing.** The queue lives in memory. Closing or switching the map, or quitting, sends none of it; the unsent words (queued messages in order, then the draft) are the map's saved draft and come back in the composer, and a toast says how many messages were not sent.
+- Screen readers hear a message added, the queue pausing with its reason, and the queue emptying; every control on a queued message names its number.
 
 ### 5.7 Composer
 

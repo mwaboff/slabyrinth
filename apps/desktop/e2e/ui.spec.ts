@@ -141,7 +141,9 @@ test("the real UI: setup → brief → plan → map → edit → history → app
       await expect(page.getByText(/The whole map, every level, in one slab/)).toBeVisible();
       await shot(page, "real-05-build.png");
 
-      await page.getByRole("button", { name: "Copy", exact: true }).click();
+      // TaleSpire isn't found in the test run, so there is one copy button (no second one that does the same)
+      await expect(page.getByRole("button", { name: "Copy", exact: true })).toHaveCount(0);
+      await page.getByRole("button", { name: "Copy slab", exact: true }).click();
       await expect(page.getByText("Slab copied.", { exact: true })).toBeVisible();
       // The copied text: re-derive the build shown (same version, deterministic) and decode it with core's codec.
       const snap = unwrap(await invoke(page, "project:snapshot", undefined));

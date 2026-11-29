@@ -45,10 +45,7 @@ export function queueStatus(a: {
     return {
       paused: false,
       title: queuedCount(a.count),
-      text:
-        a.count === 1
-          ? "It sends when this reply finishes."
-          : "They send one at a time, each when the reply before it finishes.",
+      text: a.count === 1 ? "It sends when this reply finishes." : "One sends after each reply finishes.",
     };
   if (a.wait !== null)
     return {
@@ -215,7 +212,7 @@ function QueueRow({
                   move(-1);
                 }}
               >
-                <Icon name="up" size="sm" />
+                <Icon name="chevUp" size="sm" />
               </button>
               <button
                 className="iconbtn iconbtn--sm"

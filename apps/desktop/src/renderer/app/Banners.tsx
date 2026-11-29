@@ -9,15 +9,9 @@ import { pickTaleSpireFolder } from "./folders";
 import { AddonUpdatedNotice } from "../features/talespire/AddonUpdate";
 import { useProject } from "../stores/project";
 import { tierAboveSetting, tierSize } from "../../shared/sizeTier";
+import { useTsBannerShown } from "./tsBanner";
 
-/** Is the "TaleSpire wasn't found" banner on screen (so other surfaces need not say it again)? */
-export function useTsBannerShown(): boolean {
-  const route = useApp((s) => s.route);
-  const missing = useApp((s) => s.banners.tsMissing);
-  const dismissed = useApp((s) => s.tsBannerDismissed);
-  const suppressed = useSettings((s) => s.settings?.suppressAssetWarning === true);
-  return route !== "setup" && route !== "boot" && missing && !dismissed && !suppressed;
-}
+export { useTsBannerShown } from "./tsBanner";
 
 export function Banners() {
   const route = useApp((s) => s.route);
@@ -52,8 +46,8 @@ export function Banners() {
         <div className="banner banner--danger" role="alert">
           <Icon name="error" className="banner__icon" />
           <span className="banner__text">
-            <b>Couldn't save "{banners.saveFailed}".</b> Slabyrinth can't write to the projects folder. Your
-            work is kept in memory — choose another location.
+            <b>Couldn't save "{banners.saveFailed}".</b> Slabyrinth can't write to the maps folder. Your work
+            is kept in memory — choose another location.
           </span>
           <span className="banner__actions">
             <button
@@ -68,7 +62,7 @@ export function Banners() {
                 useApp.getState().openSettings("projects");
               }}
             >
-              Change projects folder
+              Change maps folder
             </button>
           </span>
         </div>

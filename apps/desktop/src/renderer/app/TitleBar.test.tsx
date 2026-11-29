@@ -27,32 +27,32 @@ afterEach(() => {
 describe("ProjectName", () => {
   it("blur saves a changed name", async () => {
     await userEvent.click(openEditor());
-    const input = screen.getByRole("textbox", { name: "Project name" });
+    const input = screen.getByRole("textbox", { name: "Map name" });
     await userEvent.clear(input);
     await userEvent.type(input, "Ash Crown");
     await userEvent.click(document.body);
     expect(renameProject).toHaveBeenCalledTimes(1);
     expect(renameProject).toHaveBeenCalledWith("Ash Crown");
-    expect(screen.queryByRole("textbox", { name: "Project name" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Map name" })).toBeNull();
   });
 
   it("Enter saves once and leaves edit mode", async () => {
     await userEvent.click(openEditor());
-    const input = screen.getByRole("textbox", { name: "Project name" });
+    const input = screen.getByRole("textbox", { name: "Map name" });
     await userEvent.clear(input);
     await userEvent.type(input, "Ash Crown{Enter}");
     expect(renameProject).toHaveBeenCalledTimes(1);
     expect(renameProject).toHaveBeenCalledWith("Ash Crown");
-    expect(screen.queryByRole("textbox", { name: "Project name" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Map name" })).toBeNull();
   });
 
   it("Escape cancels: restores the old name and does not save", async () => {
     await userEvent.click(openEditor());
-    const input = screen.getByRole("textbox", { name: "Project name" });
+    const input = screen.getByRole("textbox", { name: "Map name" });
     await userEvent.clear(input);
     await userEvent.type(input, "Ash Crown{Escape}");
     expect(renameProject).not.toHaveBeenCalled();
-    expect(screen.queryByRole("textbox", { name: "Project name" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Map name" })).toBeNull();
     expect(screen.getByRole("button", { name: OLD })).toBeInTheDocument();
   });
 
@@ -65,7 +65,7 @@ describe("ProjectName", () => {
 
   it("blur with empty or whitespace-only text restores the old name", async () => {
     await userEvent.click(openEditor());
-    const input = screen.getByRole("textbox", { name: "Project name" });
+    const input = screen.getByRole("textbox", { name: "Map name" });
     await userEvent.clear(input);
     await userEvent.type(input, "   ");
     await userEvent.click(document.body);

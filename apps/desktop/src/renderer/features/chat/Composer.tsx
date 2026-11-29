@@ -115,7 +115,7 @@ const PLACEHOLDER = {
   build: "Ask for changes (you'll re-approve and rebuild)…",
 };
 /** While Claude is working the composer stays open: what is sent now waits its turn in the queue. */
-const PLACEHOLDER_BUSY = "Write the next message. Enter adds it to the queue…";
+const PLACEHOLDER_BUSY = "Write the next message. Enter queues it…";
 
 /**
  * Keeps the project's saved draft in step with everything written and not sent: the queued messages first, then the

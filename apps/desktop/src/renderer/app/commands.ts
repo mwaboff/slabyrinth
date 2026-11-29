@@ -5,7 +5,7 @@ import { useApp } from "../stores/app";
 import { useBuild } from "../stores/build";
 import { useChat } from "../stores/chat";
 import { useMap, ZOOM_STEPS } from "../stores/map";
-import { orderedLevels, phaseOf, useProject } from "../stores/project";
+import { orderedLevels, useProject } from "../stores/project";
 import { useView3d } from "../stores/view3d";
 import { inTextField } from "../ui/dismiss";
 import { copyRoomKey, goHome, newProject, openProject, redo, run, undo } from "./actions";
@@ -63,8 +63,8 @@ function switchLevel(delta: number | { index: number }): void {
 
 export const COMMANDS: Command[] = [
   { id: "home", group: "File", label: "Home", keys: "Ctrl+Shift+H", run: () => void goHome() },
-  { id: "new", group: "File", label: "New project", keys: "Ctrl+N", run: () => void newProject() },
-  { id: "open", group: "File", label: "Open project…", keys: "Ctrl+O", run: () => void openProject() },
+  { id: "new", group: "File", label: "New map", keys: "Ctrl+N", run: () => void newProject() },
+  { id: "open", group: "File", label: "Open map…", keys: "Ctrl+O", run: () => void openProject() },
   {
     id: "saveAs",
     group: "File",
@@ -90,14 +90,14 @@ export const COMMANDS: Command[] = [
   {
     id: "roomkey",
     group: "File",
-    label: "Export room key (Markdown)",
+    label: "Copy room key (Markdown)",
     enabled: () => inProject() && hasPlan(),
     run: () => void copyRoomKey(),
   },
   {
     id: "close",
     group: "File",
-    label: "Close project",
+    label: "Close map",
     keys: "Ctrl+W",
     enabled: inProject,
     run: () => void goHome(),
@@ -192,9 +192,7 @@ export const COMMANDS: Command[] = [
     keys: "Ctrl+Shift+B",
     enabled: inProject,
     run: () => {
-      useApp
-        .getState()
-        .setBriefOpen(!(useApp.getState().briefOpen ?? phaseOf(useProject.getState().snap) === "brief"));
+      useApp.getState().setBriefOpen(!(useApp.getState().briefOpen ?? false));
     },
   },
   {
@@ -276,6 +274,9 @@ export const COMMANDS: Command[] = [
 export const EXTRA_KEYS: Array<[string, string]> = [
   ["/", "Focus composer"],
   ["Enter / Shift+Enter", "Send / new line"],
+  ["Enter (while Claude works)", "Add to the queue"],
+  ["Up (empty message box)", "Edit the last queued message"],
+  ["Alt+Up / Alt+Down (queued message)", "Move it earlier / later"],
   ["Esc", "Stop · clear selection · close popover"],
   ["Alt+1…9, PgUp/PgDn", "Switch level"],
   ["V · Space (hold)", "Select tool · temporary pan"],

@@ -37,9 +37,12 @@ export function ShortcutSheet() {
     >
       <div className="dialog shortcuts" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">
         <h2>Keyboard shortcuts</h2>
-        <Rows rows={rows} />
-        <h3 className="eyebrow shortcuts__h">3D view (click the view first)</h3>
-        <Rows rows={KEY_CONTROLS.map((c) => [c.keys, c.does] as const)} />
+        {/* The list scrolls between the title and Done, so the sheet opens at its top (Done has the focus). */}
+        <div className="shortcuts__body" tabIndex={0} role="group" aria-label="All shortcuts">
+          <Rows rows={rows} />
+          <h3 className="eyebrow shortcuts__h">3D view (click the view first)</h3>
+          <Rows rows={KEY_CONTROLS.map((c) => [c.keys, c.does] as const)} />
+        </div>
         <div className="dialog__actions">
           <button className="btn btn--primary" autoFocus onClick={close}>
             Done
