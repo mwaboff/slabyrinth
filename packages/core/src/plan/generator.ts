@@ -690,6 +690,10 @@ const SWITCHES = {
   ),
 
   // ── generator 7 (open) ──
+  closedRoofEnds: on(
+    7,
+    "A roof end always closes. Every wall-like part of a building (the gable fill under a roof's free ends, a ground storey's footing course, the corbel course under an overhang) ends its role chain in the theme's own wall, as storey walls do (palette/roles.ts wallPartChain): the gable of a plaster storey in a timber town had no piece at all, while the storey under it fell back to the theme's wall. And a rise under the roof shorter than every piece of the chain (the cell beside each eave, a tile and a half under a deck) is closed by one piece set with its top at the roof's underside and its foot reaching down over the storey's own wall below, never over a door or window there (compile/realize/structures/pieces.ts stackEdge `reachDown`, courses.ts `solid`): it stood open on every gable, shed side and lean-to end of a kit with only two-tile walls; a short piece of the style (its wall_short, over_door or footing) is tried first. And a face of a pitched volume on the building's outline whose outside cell another volume's roof ends up covering once the roofs are merged (a one-cell lean-to under the house's eave, a wing's eave where the main roof's overhang won the valley) is filled up to that roof, not its own dropped one (resolve/roof.ts mergedRoofUnderside, compile/realize/structures/roofs.ts).",
+  ),
 } as const satisfies Record<string, SwitchDeclaration>;
 
 /** The name of a behaviour switch: a key of SWITCHES, so a misspelt `profile.name` is a compile error. */

@@ -3,7 +3,7 @@
  * steps, spires, flat tops with their parapets), the attic deck, the gable fill under free gable ends, and dormers.
  *   roof       roof pieces of the layer's kit (roofPiece.ts; facing.front = the eave side at rot 0)
  *   deck       roof.<kit>.deck → roof.default.deck → floor.<material>
- *   gable fill gable.<style> → facade.<style> → wall.<style>
+ *   gable fill gable.<style> → facade.<style> → wall.<style> (→ the theme's wall, generator 7 `closedRoofEnds`)
  *   parapet    parapet.<style> → wall.<style>
  * Reads: the volume, the building's chimneys, the merged valleys (generator 3). Writes: roof, deck, gable and parapet
  * placements (layer "roof"). Returns each volume's top and flat top.
@@ -12,10 +12,19 @@ import type { Side, WallStyle } from "../../../contracts/plan";
 import type { ResolvedStructure, ResolvedVolume } from "../../../contracts/resolved";
 import { SIDE_STEP, SIDES } from "../../../gen/gridGeometry";
 import { footprint, lenFilter } from "../../../palette/filters";
-import { DEFAULT_PART, floorRole, partRole, roofRole, wallRole } from "../../../palette/roles";
+import {
+  DEFAULT_PART,
+  floorRole,
+  partRole,
+  roofRole,
+  wallPartChain,
+  wallRole,
+  wallShortChain,
+} from "../../../palette/roles";
 import {
   gableRoof,
   hipRoof,
+  mergedRoofUnderside,
   mergeRoofs,
   type Rect,
   ringLayer,
@@ -27,6 +36,7 @@ import { isPitchedRoof } from "../../../resolve/roofTypes";
 import { h32Utf16 } from "../../../util/hash";
 import { exhaustive } from "../../../util/never";
 import type { StructureCtx } from "./context";
+import type { WallSpan } from "./courses";
 import {
   cellOfKey,
   edgePiece,
@@ -68,6 +78,19 @@ export function roofValleys(
   );
 }
 
+/**
+ * The roof built over each cell once a building's roofs are merged (`roofValleys`): its owner ("<volume>#<wing>") and
+ * its underside's height (resolve/roof.ts mergedRoofUnderside).
+ */
+export function roofUndersides(st: ResolvedStructure, vols: readonly ResolvedVolume[]): RoofCover {
+  return mergedRoofUnderside(
+    roofOwners([...vols], new Set(st.chimneys.map((c) => key(c.at[0], c.at[1]))), st.roofFill === true),
+  );
+}
+
+/** The roof over each cell ("x,y"): which roof owns it and how high its underside is there. */
+export type RoofCover = ReadonlyMap<string, { readonly owner: string; readonly height: number }>;
+
 /** The stacked roof layers of one volume; returns the top height and the flat top (for clutter and masts) if any. */
 export function layRoof(
   b: StructureCtx,
@@ -77,8 +100,24 @@ export function layRoof(
   tag: string,
   foreign: ReadonlySet<string>,
   merge: ReadonlyMap<string, RoofPiece[]> | undefined,
+  /** Generator 7: the top storey's whole walls ("x,y,face" → the heights each spans: courses.ts `solid`). */
+  solid?: ReadonlyMap<string, WallSpan>,
+  /** Generator 7: the roof built over each cell once the building's roofs are merged (`roofUndersides`). */
+  cover?: RoofCover,
 ): { top: number; flat: FlatTop | null } {
   const { st } = b;
+  // generator 7 (`closedRoofEnds`): the fill falls back to the theme's wall, a rise shorter than a piece is closed, and
+  // a face on the building's outline under another volume's roof is filled up to that roof
+  const closed = b.lv.ctx.profile.closedRoofEnds;
+  const filled = new Set<string>();
+  const building = new Set(st.cells.map(([x, y]) => key(x, y)));
+  /** The roof over a face's outside cell when it is another volume's, the cell outside every building. */
+  const otherRoof = (x: number, y: number): number | undefined => {
+    const k = key(x, y);
+    const c = closed ? cover?.get(k) : undefined;
+    if (!c || c.owner.startsWith(`${v.id}#`) || building.has(k) || foreign.has(k)) return undefined;
+    return c.height;
+  };
   const cells = setOf(top.cells);
   const wallTop = top.wallTop;
   const topStyle = top.walls;
@@ -91,15 +130,26 @@ export function layRoof(
     const [dx, dy] = SIDE_STEP[face];
     if (!cells.has(key(fx, fy)) || cells.has(key(fx + dx, fy + dy))) return;
     if (chimneyWall.has(faceKey(fx, fy, face)) || topStyle === null) return;
+    // generator 7: the fill stands on the wall's highest piece (an upper course's last piece may stand past the wall
+    // top) and its last piece may reach down onto that wall
+    const wall = closed ? solid?.get(faceKey(fx, fy, face)) : undefined;
+    const reachDown = wall?.from;
+    if (closed) filled.add(faceKey(fx, fy, face));
     stackEdge(
       b,
-      [partRole("gable", topStyle), partRole("facade", topStyle), wallRole(topStyle)],
+      wallPartChain(topStyle, "gable", closed),
       "wall",
       { x: fx, y: fy, face },
-      wallTop,
-      t,
+      Math.max(wallTop, wall?.to ?? wallTop),
+      Math.max(t, otherRoof(fx + dx, fy + dy) ?? t),
       { id: `${tag}~gable`, layer: "roof" },
-      { shortRoles: [partRole("over_door", topStyle), partRole("gable_short", topStyle)] },
+      {
+        // generator 7: the style's own short gable piece, then every piece of it shorter than its wall
+        shortRoles: closed
+          ? [partRole("gable_short", topStyle), ...wallShortChain(topStyle)]
+          : [partRole("over_door", topStyle), partRole("gable_short", topStyle)],
+        ...(reachDown !== undefined ? { reachDown } : {}),
+      },
     );
   };
   const n = v.roof.layers.length;
@@ -257,6 +307,16 @@ export function layRoof(
         exhaustive(layer.type, "roof type");
     }
   });
+  // generator 7: a face of a pitched volume's top storey on the building's outline whose outside cell another volume's
+  // roof covers (a wing's or a lean-to's eave under the main roof's overhang, where the merge left the higher roof) is
+  // closed up to that roof, as an end is: the room under both roofs is one
+  if (closed && cover && isPitchedRoof(v.roof.layers[0]?.type))
+    for (const f of faceCells(cells)) {
+      if (filled.has(faceKey(f.x, f.y, f.face))) continue;
+      const [dx, dy] = SIDE_STEP[f.face];
+      const over = otherRoof(f.x + dx, f.y + dy);
+      if (over !== undefined && over > wallTop + 0.05) gableFill(f.x, f.y, f.face, over);
+    }
   return { top: roofTop, flat };
 }
 

@@ -3,6 +3,10 @@
  * hull round its decks; plan.ts `boundaries`, which leave out every planned opening, gangway and stair), short
  * horizontal rays cross the side at a few heights every `runStep`. A stretch where no structural piece stops the rays,
  * wider than `gapMin`, is a gap a person could see (or fall) through: one finding per stretch.
+ *
+ * The same wall line goes on above a top storey's wall top wherever a roof stands over it (a gable end, a shed's side):
+ * there the rays look in from the open past the roof's overhang, at the heights the roof measured over each point leaves
+ * room for, so an open roof end is a gap like any other, whatever the roof's kind or the building's shape.
  */
 import { maxOf, minOf } from "@slabyrinth/core";
 import { objectOf } from "@slabyrinth/core/objects";
@@ -17,6 +21,33 @@ interface Stretch {
   from: number;
   to: number;
   heights: Set<number>;
+}
+
+/**
+ * The heights a roof run is probed at, at one point `at` of its line: where the roof measured over the point just inside
+ * stands more than a seam above the height (the room under a roof, not the slope's own seam and not above the roof), and
+ * the eye outside is in the open there (nothing over it: not under another roof, in another building or a lean-to).
+ */
+function roofHeights(
+  input: CheckInput,
+  run: PlanBoundary,
+  at: { x: number; z: number },
+  eye: { x: number; z: number },
+  sky: number,
+  skip: (j: number) => boolean,
+): number[] {
+  const { space } = input;
+  const n = run.outward;
+  const lo = minOf(run.heights);
+  const inside = { x: at.x - n.x * T.rayInside, z: at.z - n.z * T.rayInside };
+  const over = space.column(inside.x, inside.z, lo, sky, skip).map((hit) => hit.at);
+  if (over.length === 0) return [];
+  const overEye = space.column(eye.x, eye.z, lo, sky, skip).map((hit) => hit.at);
+  return run.heights.filter((h) => {
+    const above = over.filter((y) => y > h);
+    if (above.length === 0 || minOf(above) - h <= T.roofSeam) return false;
+    return !overEye.some((y) => y > h);
+  });
 }
 
 /** The clear stretches of one boundary: sample positions (distance along it) open at one height or more. */
@@ -42,13 +73,23 @@ function clearStretches(
   const stretches: Stretch[] = [];
   let cur: Stretch | null = null;
   const count = Math.max(1, Math.floor(length / T.runStep));
+  const sky = scene.bounds.max.y + 1;
   for (let k = 0; k < count; k++) {
     const t = (k + 0.5) * (length / count);
     const open = new Set<number>();
-    for (const h of run.heights) {
-      const o = { x: run.a.x + u.x * t - n.x * T.rayInside, y: h, z: run.a.z + u.z * t - n.z * T.rayInside };
-      if (space.ray(o, n, reach, skip) === null) open.add(h);
-    }
+    const at = { x: run.a.x + u.x * t, z: run.a.z + u.z * t };
+    if (run.kind === "roof") {
+      // from an eye in the open past the overhang, in through the wall line to just inside it
+      const eye = { x: at.x + n.x * T.roofEyeOut, z: at.z + n.z * T.roofEyeOut };
+      const back = { x: -n.x, y: 0, z: -n.z };
+      for (const h of roofHeights(input, run, at, eye, sky, skip))
+        if (space.ray({ x: eye.x, y: h, z: eye.z }, back, T.roofEyeOut + T.rayInside, skip) === null)
+          open.add(h);
+    } else
+      for (const h of run.heights) {
+        const o = { x: at.x - n.x * T.rayInside, y: h, z: at.z - n.z * T.rayInside };
+        if (space.ray(o, n, reach, skip) === null) open.add(h);
+      }
     if (open.size > 0) {
       const lo = t - length / count / 2;
       const hi = t + length / count / 2;
@@ -112,7 +153,8 @@ export const shellGapCheck: SceneCheck = {
           const c1 = i + 1;
           return c1 > s.from && c0 < s.to;
         });
-        const what = run.kind === "wall" ? "wall" : "rail or hull";
+        const what =
+          run.kind === "wall" ? "wall" : run.kind === "roof" ? "wall under its roof" : "rail or hull";
         out.push({
           code: "shell_gap",
           severity: width >= T.gapFault ? "fault" : "warn",

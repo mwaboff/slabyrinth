@@ -55,6 +55,7 @@ export const STORED_PLANS = [
   "dungeon-complex-v1",
   "cell-rows-town-v1",
   "stated-character-v1",
+  "gable-ends-street-v1",
 ] as const;
 
 /** Every plan in test/unit/gen/fixtures/. */
