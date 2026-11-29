@@ -74,6 +74,23 @@ export const CHECK_THRESHOLDS = {
   gapBoxRise: 0.25,
   /** The pieces either side of a gap: those of the enclosure within this of it. */
   gapSideReach: 0.5,
+  /** A roof space is probed from this far above its storey's wall top (under the lowest eave and deck) ... */
+  roofProbeFrom: 0.3,
+  /** ... every this far up ... */
+  roofProbeStep: 0.5,
+  /**
+   * ... to its rect's longer side plus this (a deck, the overhang each side: a shed rises across its whole span, a gable
+   * or hip half of it), wherever the roof is measured over the point.
+   */
+  roofReach: 2.5,
+  /** A roof-space ray looks in from this far outside the wall line: past a roof's one-cell overhang, in the open. */
+  roofEyeOut: 1.5,
+  /**
+   * A height is in the roof space only where the roof over it is more than this above it: the triangle between a course
+   * of gable and the slope over the next cell (a tile of rise per cell, every pitched kit) is the roof's own seam, open
+   * in every generator's gables and hidden by the overhang, not a gap.
+   */
+  roofSeam: 1.1,
 
   // ── clashes ──
   /** Sample spacing over two pieces' shared plan area. */
