@@ -22,7 +22,7 @@ const switchesOn = (p: GeneratorProfile): string[] =>
     .sort();
 
 /** What each released generator turned on, by name (in addition to the one before it). Never edit these lists. */
-const RELEASED: Record<1 | 2 | 3 | 4 | 5, readonly string[]> = {
+const RELEASED: Record<1 | 2 | 3 | 4 | 5 | 6, readonly string[]> = {
   1: [],
   2: [
     "buildings",
@@ -209,6 +209,16 @@ const RELEASED: Record<1 | 2 | 3 | 4 | 5, readonly string[]> = {
     "wholeFloorEdges",
     "windowSpanClosed",
   ],
+  6: [
+    "hangUnderCover",
+    "measuredFloorCover",
+    "railedDeckEdges",
+    "restSurfaces",
+    "seenCover",
+    "storeyHeadroom",
+    "tilesStoredByFootprint",
+    "unevenTops",
+  ],
 };
 
 /**
@@ -294,7 +304,7 @@ describe("generator profiles", () => {
 
   it("the released generators turn on exactly what they shipped with", () => {
     let on: string[] = [];
-    for (const v of [1, 2, 3, 4, 5] as const) {
+    for (const v of [1, 2, 3, 4, 5, 6] as const) {
       on = [...on, ...RELEASED[v]].sort();
       expect(switchesOn(GENERATOR_PROFILES[v]), `generator ${v}`).toEqual(on);
     }
@@ -312,7 +322,7 @@ describe("generator profiles", () => {
         ...GENERATOR_PROFILES[v].vocabulary.areaFields,
       ]).toEqual([]);
     }
-    for (const v of [4, 5] as const) {
+    for (const v of [4, 5, 6] as const) {
       expect(GENERATOR_PROFILES[v].openingOutline).toEqual({
         grain: 2.2,
         cut: 0.36,

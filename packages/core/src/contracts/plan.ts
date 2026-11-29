@@ -38,15 +38,16 @@ export const PLAN_SCHEMA = "slabyrinth/plan@1" as const;
  *     since (test/golden/generator5 pins it).
  *  6: things stand on the real tops of furniture, floors laid from pieces that cover their cells, headroom under an
  *     upper storey, rails on raised deck edges, tiles turned in quarter turns and stored where the game draws them.
- *     Released in 0.5.0 and frozen since (test/golden/generator6 pins it). No generator is open: the next behaviour
- *     change first adds generator 7.
+ *     Released in 0.5.0 and frozen since (test/golden/generator6 pins it).
+ *  7: unreleased, open for new work (test/golden/generator7 follows it): a way up wherever a path or stairs meets a
+ *     rise, a walk check over open ground, roof ends closed in every wall style.
  *  What each version does is its profile in plan/generator.ts (`generatorProfile(plan)`): new behaviour is a named
  *  switch, off in the released profiles and on from the open generator; code reads the switch, never the number.
  */
-export const GENERATOR_VERSION = 6 as const;
+export const GENERATOR_VERSION = 7 as const;
 /** Generator versions a reader accepts. */
-export type GeneratorVersion = 1 | 2 | 3 | 4 | 5 | 6;
-export const GENERATOR_VERSIONS: readonly GeneratorVersion[] = [1, 2, 3, 4, 5, 6];
+export type GeneratorVersion = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+export const GENERATOR_VERSIONS: readonly GeneratorVersion[] = [1, 2, 3, 4, 5, 6, 7];
 
 // ───────────────────────────── primitives ─────────────────────────────
 

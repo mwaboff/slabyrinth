@@ -15,10 +15,10 @@ import { GENERATOR_VERSIONS, type GeneratorVersion } from "../contracts/plan";
  * A switch is on in its first generator and in every later one, by construction, so the SWITCHES table read top to
  * bottom is the changelog of the generators. Generators 1 to 6 are released: what they turn on is frozen, and so is
  * their output (test/golden/generator2 to generator6). New behaviour is a new switch that starts in the open
- * generator; none is open after 0.5.0, so the next behaviour change first opens generator 7. A later generator never
- * switches an old behaviour off: it adds a new switch for the new behaviour, and the code reads the new one first.
- * Opening generator 7 means adding a version to GENERATOR_VERSIONS (contracts/plan.ts); the compiler then asks for
- * its VOCABULARY entry, and new switches start in 7.
+ * generator, 7 (test/golden/generator7 follows it). A later generator never switches an old behaviour off: it adds a
+ * new switch for the new behaviour, and the code reads the new one first. Opening generator 8 (after 7 is released)
+ * means adding a version to GENERATOR_VERSIONS (contracts/plan.ts); the compiler then asks for its VOCABULARY entry,
+ * and new switches start in 8.
  *
  * Palette roles carry their own first generator (`minGenerator` in the palette data, palette/resolve.ts): palettes
  * are data, generated and user-written, so they name a version rather than a switch. A test keeps the roles of the
@@ -688,6 +688,8 @@ const SWITCHES = {
     6,
     "A thing hung under a cover hangs from the cover's real underside over its point, measured from the game's meshes seen from below (palette/hangGrids.ts, written by `npm run render -- rests`; compile/restOn.ts undersideAt): a market stall's lantern hangs from the lowest canopy piece over it (compile/stalls.ts), not from its box's underside, under which a sloping cloth awning leaves 0.65 of air (the lanterns hung in mid-air), nor from its top surface, which a thick canopy's underside is below; a canopy never measured keeps the box's underside.",
   ),
+
+  // ── generator 7 (open) ──
 } as const satisfies Record<string, SwitchDeclaration>;
 
 /** The name of a behaviour switch: a key of SWITCHES, so a misspelt `profile.name` is a compile error. */
@@ -758,6 +760,7 @@ const VOCABULARY: Readonly<Record<GeneratorVersion, VocabularyDeclaration>> = {
   4: { featureTypes: ["clutter", "shelf_line"], levelFields: ["roomDress"], areaFields: ["purpose"] },
   5: { featureTypes: [], levelFields: [], areaFields: [] },
   6: { featureTypes: [], levelFields: [], areaFields: [] },
+  7: { featureTypes: [], levelFields: [], areaFields: [] },
 };
 
 /** The plan vocabulary one generator understands (what it added and what the generators before it did). */
