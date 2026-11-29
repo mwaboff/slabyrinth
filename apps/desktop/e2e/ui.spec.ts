@@ -206,7 +206,7 @@ test("the real UI: setup → brief → plan → map → edit → history → app
       const settings = page.getByRole("dialog", { name: "Settings" });
       const models = settings.getByRole("radiogroup", { name: "Default model" });
       await expect(models.getByRole("radio")).not.toHaveCount(0);
-      await expect(models.getByRole("radio", { name: /Opus/ })).toHaveAttribute("aria-checked", "true");
+      await expect(models.getByRole("radio", { name: /Sonnet/ })).toHaveAttribute("aria-checked", "true");
       await expect(settings.getByRole("radiogroup", { name: "Effort" })).toBeVisible();
       await settings.getByRole("button", { name: "Appearance" }).click();
       await settings.getByRole("radio", { name: "Light" }).click();

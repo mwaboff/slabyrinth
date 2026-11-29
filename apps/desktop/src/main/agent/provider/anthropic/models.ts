@@ -11,7 +11,8 @@ import type { EffortLevel, ModelDescriptor, Pricing } from "../types";
 import { EFFORT_LEVELS } from "../types";
 
 export const PRICING_AS_OF = "2026-11 (bundled price table)";
-export const DEFAULT_MODEL_ID = "claude-opus-5-5";
+/** The model new projects start on (AppSettings.defaultSelection on a fresh install; owner 2026-11-29). */
+export const DEFAULT_MODEL_ID = "claude-sonnet-5-5";
 
 /** Anthropic-only facts the adapter needs per model (never seen by the engine). */
 export interface AnthropicModelSpec {

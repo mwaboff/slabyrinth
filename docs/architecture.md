@@ -600,9 +600,9 @@ Phases are **derived** from data, as the UX specifies: brief (no version), plan,
 
 | Model | Effort levels | Default effort | Thinking | Server fallbacks | Price in / out / cache read per MTok |
 |---|---|---|---|---|---|
-| `claude-opus-5-5` (default) | low…max | **medium** | always (adaptive) | `"default"` | $4 / $20 / $0.20 |
+| `claude-opus-5-5` | low…max | **medium** | always (adaptive) | `"default"` | $4 / $20 / $0.20 |
 | `claude-fable-5-2` | low…max | high | always | `"default"` | $8 / $40 / $0.20 |
-| `claude-sonnet-5-5` | low…max | high | adaptive (cannot disable) | `"default"` | $2 / $10 / $0.10 |
+| `claude-sonnet-5-5` (default for new projects, at medium; decisions.md 2026-11-29) | low…max | high | adaptive (cannot disable) | `"default"` | $2 / $10 / $0.10 |
 | `claude-haiku-5-5` | low…max | **medium** | adaptive | none (not offered) | $0.10 / $0.50 (≤100K prompt), $0.50 / $2.50 above |
 
 - Cache writes: 1.25× (5 m) or 2× (1 h) of input.

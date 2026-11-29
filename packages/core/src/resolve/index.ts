@@ -48,6 +48,8 @@ export {
 } from "./ruin";
 export { GROWTH_LEVELS, growthMeasures, type GrowthLevel, type GrowthMeasures } from "./growth";
 export { mergeRoofs, roofOwners, roofProportion, type RoofProportion } from "./roof";
+// a building's volumes, each with its storeys and roof (scene checks: the roof space over each top storey)
+export { volumesOf } from "./structureFaces";
 export {
   designSignature,
   structureSignature,

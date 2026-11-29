@@ -448,13 +448,11 @@ function cellCourse(p: RoofPiece, x: number, y: number): number {
   }
 }
 
-/**
- * Where roofs meet (a cross wing, a lean-to against a house, two wings of one volume) the higher surface owns each cell:
- * the valley runs where two surfaces are level. A piece wholly in its own roof's cells stays, one wholly in another's is
- * dropped, and a run-2 slope piece that is partly covered becomes one-cell slopes on the cells it keeps, so no cell of
- * any outline is left uncovered. Ties go to the roof listed first. Returns the pieces to build per roof id.
- */
-export function mergeRoofs(roofs: readonly RoofOwner[]): Map<string, RoofPiece[]> {
+/** Each cell's owning roof (index into `roofs`) and the height of its underside there: the higher surface wins. */
+function cellOwners(roofs: readonly RoofOwner[]): {
+  owner: Map<string, number>;
+  height: Map<string, number>;
+} {
   const owner = new Map<string, number>();
   const height = new Map<string, number>();
   roofs.forEach((r, i) => {
@@ -471,6 +469,31 @@ export function mergeRoofs(roofs: readonly RoofOwner[]): Map<string, RoofPiece[]
         }
       }
   });
+  return { owner, height };
+}
+
+/**
+ * The roof built over each cell ("x,y") once roofs are merged (`mergeRoofs`): the roof that owns the cell (its id) and
+ * the height of its underside at the cell's outer edge. A wall end under a roof is closed up to this, whichever roof
+ * it is.
+ */
+export function mergedRoofUnderside(
+  roofs: readonly RoofOwner[],
+): Map<string, { readonly owner: string; readonly height: number }> {
+  const { owner, height } = cellOwners(roofs);
+  const out = new Map<string, { owner: string; height: number }>();
+  for (const [k, i] of owner) out.set(k, { owner: roofs[i]?.id ?? "", height: height.get(k) ?? 0 });
+  return out;
+}
+
+/**
+ * Where roofs meet (a cross wing, a lean-to against a house, two wings of one volume) the higher surface owns each cell:
+ * the valley runs where two surfaces are level. A piece wholly in its own roof's cells stays, one wholly in another's is
+ * dropped, and a run-2 slope piece that is partly covered becomes one-cell slopes on the cells it keeps, so no cell of
+ * any outline is left uncovered. Ties go to the roof listed first. Returns the pieces to build per roof id.
+ */
+export function mergeRoofs(roofs: readonly RoofOwner[]): Map<string, RoofPiece[]> {
+  const { owner } = cellOwners(roofs);
   const out = new Map<string, RoofPiece[]>();
   roofs.forEach((r, i) => {
     const mine: RoofPiece[] = [];

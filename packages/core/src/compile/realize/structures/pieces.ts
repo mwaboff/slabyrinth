@@ -80,8 +80,10 @@ export function edgePiece(
 /**
  * Covers [lo, hi] on one edge with a role's 1-long pieces: tall pieces from the bottom while they fit, then short
  * pieces (shortRoles, when shorter), and a last piece aligned to hi for the remainder. With allowBelow the last
- * piece may reach below lo (into the ground or the course below, same plane); without it a remainder that does not
- * fit is left open (never cover a window or door below).
+ * piece may reach below lo (into the ground or the course below, same plane); with reachDown it may reach down to that
+ * height (the foot of the solid wall under lo, generator 7 `closedRoofEnds`) by no more than the gap it closes above lo
+ * (a piece doubling more wall than it closes would z-fight over a band taller than the gap); without either a
+ * remainder that does not fit is left open (never cover a window or door below).
  */
 export function stackEdge(
   b: StructureCtx,
@@ -91,7 +93,7 @@ export function stackEdge(
   lo: number,
   hi: number,
   part: Part,
-  opts: { shortRoles?: readonly RoleName[]; allowBelow?: boolean } = {},
+  opts: { shortRoles?: readonly RoleName[]; allowBelow?: boolean; reachDown?: number } = {},
 ): boolean {
   if (hi - lo < 0.05) return true;
   const pickV = (rs: readonly RoleName[] | undefined): ResolvedVariant | undefined => {
@@ -118,7 +120,11 @@ export function stackEdge(
     }
   if (hi - yy > 0.2) {
     const fin = short ?? tall;
-    if (fin && (hi - fin.unitHeight >= lo - EPS || opts.allowBelow))
+    const foot = hi - (fin?.unitHeight ?? 0);
+    // (reaching down doubles the wall below in its own plane: never more of it than the gap the piece closes)
+    const reaches =
+      opts.reachDown !== undefined && foot >= opts.reachDown - EPS && lo - foot <= hi - lo + EPS;
+    if (fin && (foot >= lo - EPS || opts.allowBelow || reaches))
       edgePiece(b, fin, role, f, 1, hi - fin.unitHeight, part);
   }
   return true;

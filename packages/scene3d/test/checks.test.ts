@@ -346,6 +346,82 @@ describe("shell gaps", () => {
     ]);
     expect(codes(scene, planOf({ boundaries: [boundary] }), "shell_gap")).toEqual([]);
   });
+
+  // the wall line of a roof end (x 0..4 at z 0, outside to -z) over a storey whose wall top is 2.5: a gable roof of
+  // one-tile courses on a deck, its underside 4 over the outer cells and 5 over the middle ones, overhanging a cell
+  const roofRun = {
+    ...run,
+    kind: "roof" as const,
+    b: { x: 4, y: 0, z: 0 },
+    outward: { x: 0, y: 0, z: -1 },
+    heights: [2.8, 3.3, 3.8, 4.3, 4.8, 5.3],
+    cells: [0, 1, 2, 3].map((x) => [x, 0] as const),
+  };
+  const roofOver = (x: number, under: number): Spec => ({
+    name: "roof",
+    min: [x, under, -1],
+    max: [x + 1, under + 0.3, 5],
+    role: null,
+    cls: "roof",
+    layer: "roof",
+    element: "house",
+  });
+  const gable = [roofOver(0, 4), roofOver(1, 5), roofOver(2, 5), roofOver(3, 4)];
+  const storeyWall: Spec = {
+    name: "wall",
+    min: [0, 0.5, -0.1],
+    max: [4, 2.5, 0.1],
+    role: "wall",
+    cls: "wall",
+  };
+  const fill = (x: number, top: number): Spec => ({
+    name: "fill",
+    min: [x, 2.5, -0.1],
+    max: [x + 1, top, 0.1],
+    role: "wall",
+    cls: "wall",
+    layer: "roof",
+  });
+
+  it("finds a roof end left open between the wall top and the roof, named as the building's wall under its roof", () => {
+    const f = codes(sceneOf([storeyWall, ...gable]), planOf({ boundaries: [roofRun] }), "shell_gap");
+    expect(f).toHaveLength(1);
+    expect(f[0]?.severity).toBe("fault");
+    expect(f[0]?.where.elementId).toBe("house");
+    expect(f[0]?.message).toContain("house's wall under its roof");
+    expect(f[0]?.measure["width"]).toBeGreaterThan(3.5);
+  });
+
+  it("finds an end closed but for the cell beside one eave", () => {
+    const scene = sceneOf([storeyWall, ...gable, fill(1, 5), fill(2, 5), fill(3, 4)]);
+    const f = codes(scene, planOf({ boundaries: [roofRun] }), "shell_gap");
+    expect(f).toHaveLength(1);
+    expect(f[0]?.measure["width"]).toBeCloseTo(1, 1);
+  });
+
+  it("passes an end filled up to the roof, and the roof's own seam under a slope (a course or less)", () => {
+    const closed = sceneOf([storeyWall, ...gable, fill(0, 4), fill(1, 5), fill(2, 5), fill(3, 4)]);
+    expect(codes(closed, planOf({ boundaries: [roofRun] }), "shell_gap")).toEqual([]);
+    // each fill a course short of the roof over it: the triangle under a slope, not a gap
+    const seams = sceneOf([storeyWall, ...gable, fill(0, 3), fill(1, 4), fill(2, 4), fill(3, 3)]);
+    expect(codes(seams, planOf({ boundaries: [roofRun] }), "shell_gap")).toEqual([]);
+  });
+
+  it("is quiet where nothing is over the wall line (no roof) and where the eye outside is itself under a roof", () => {
+    expect(codes(sceneOf([storeyWall]), planOf({ boundaries: [roofRun] }), "shell_gap")).toEqual([]);
+    // a lean-to's roof over the whole end, out to where the eye stands: the end is inside the lean-to, not seen
+    const leanTo: Spec = {
+      name: "lean",
+      min: [-1, 6.5, -4],
+      max: [5, 6.8, 0],
+      role: null,
+      cls: "roof",
+      layer: "roof",
+    };
+    expect(
+      codes(sceneOf([storeyWall, ...gable, leanTo]), planOf({ boundaries: [roofRun] }), "shell_gap"),
+    ).toEqual([]);
+  });
 });
 
 describe("surfaces", () => {

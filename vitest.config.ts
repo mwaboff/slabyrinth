@@ -6,6 +6,13 @@ import react from "@vitejs/plugin-react";
  * with `test.projects`. Run one project with `npx vitest run --project <name>` or
  * `npm test -w <workspace>`.
  */
+
+/**
+ * A test builds whole maps, and the run shares the PC with the game, the app and other checkouts: under that load a
+ * build that takes a second alone has passed Vitest's default of 5 s and failed as a timeout, a different test each
+ * run. The limit is for a hung test, so it is set well clear of a slow one.
+ */
+const TEST_TIMEOUT_MS = 30_000;
 export default defineConfig({
   test: {
     passWithNoTests: false,
@@ -15,6 +22,7 @@ export default defineConfig({
           name: "core",
           root: "./packages/core",
           environment: "node",
+          testTimeout: TEST_TIMEOUT_MS,
           include: ["test/**/*.test.ts", "src/**/*.test.ts"],
         },
       },
@@ -23,6 +31,7 @@ export default defineConfig({
           name: "render-canvas",
           root: "./packages/render-canvas",
           environment: "node",
+          testTimeout: TEST_TIMEOUT_MS,
           include: ["test/**/*.test.ts", "src/**/*.test.ts"],
         },
       },
@@ -31,6 +40,7 @@ export default defineConfig({
           name,
           root: `./packages/${name}`,
           environment: "node" as const,
+          testTimeout: TEST_TIMEOUT_MS,
           include: ["test/**/*.test.ts"],
         },
       })),
@@ -41,6 +51,7 @@ export default defineConfig({
           name: "desktop-main",
           root: "./apps/desktop",
           environment: "node",
+          testTimeout: TEST_TIMEOUT_MS,
           include: [
             "src/main/**/*.test.ts",
             "src/preload/**/*.test.ts",
@@ -57,6 +68,7 @@ export default defineConfig({
           name: "desktop-renderer",
           root: "./apps/desktop",
           environment: "jsdom",
+          testTimeout: TEST_TIMEOUT_MS,
           include: ["src/renderer/**/*.test.{ts,tsx}"],
           setupFiles: ["./src/renderer/test/setup.ts"],
           css: true,
@@ -68,6 +80,7 @@ export default defineConfig({
           name: "symbiotes",
           root: "./symbiotes",
           environment: "node",
+          testTimeout: TEST_TIMEOUT_MS,
           include: ["test/**/*.test.js"],
         },
       },

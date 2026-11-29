@@ -18,9 +18,12 @@ export interface Look3d {
   views: string[];
   /** The picture (base64 PNG), or null when it is no longer kept. */
   png: string | null;
+  /** Set when the app's look could not be made: why, in plain words (core view3dTool's no-look line). */
+  missing?: string;
 }
 
 const HEADER = /^3D PICTURE of plan v(\d+)\b/;
+const NO_LOOK = /^NO 3D PICTURE of plan v(\d+): (.*?)\.?$/;
 
 /** "The whole map from the south-west (boxes: 79)" → "the whole map from the south-west". */
 export function viewWords(caption: string): string {
@@ -37,7 +40,13 @@ export function look3dOf(result: ToolResult | undefined): Look3d | null {
   if (!result) return null;
   const at = result.content.findIndex((c) => c.type === "text" && HEADER.test(c.text));
   const head = result.content[at];
-  if (at < 0 || head?.type !== "text") return null;
+  if (at < 0 || head?.type !== "text") {
+    for (const c of result.content) {
+      const m = c.type === "text" ? NO_LOOK.exec(c.text.split("\n")[0] ?? "") : null;
+      if (m) return { version: Number(m[1]), views: [], png: null, missing: m[2] ?? "" };
+    }
+    return null;
+  }
   const [first = "", ...captions] = head.text.split("\n");
   const version = Number(HEADER.exec(first)?.[1] ?? 0);
   const image = result.content.slice(at + 1).find((c) => c.type === "image");
@@ -51,6 +60,14 @@ export function look3dOf(result: ToolResult | undefined): Look3d | null {
 export function Look3dRow({ look }: { look: Look3d }) {
   const [open, setOpen] = useState(false);
   const what = look.views.length > 0 ? `: ${look.views.join(", ")}` : "";
+  if (look.missing !== undefined)
+    return (
+      <div className="look3d">
+        <p className="look3d__line">
+          No 3D look at v{look.version}: {look.missing}.
+        </p>
+      </div>
+    );
   return (
     <div className="look3d">
       <p className="look3d__line">

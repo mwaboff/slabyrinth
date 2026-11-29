@@ -2,7 +2,7 @@
  * Realize, a building storey's walls: the footing course, the main course (length-2 pieces along runs), the openings
  * with their fillers above, and the outer corner posts.
  *   walls      facade.<style> → wall.<style> → wall.wall
- *   footing    footing.<style> → facade.<style> → wall.<style>
+ *   footing    footing.<style> → facade.<style> → wall.<style> (→ the theme's wall, generator 7 `closedRoofEnds`)
  *   posts      facade_post.<style> → wall_post.<style> → wall_post.wall
  *   doors      opening.<kind>.<use family> (designed ground storeys) → opening.<kind>.<style> → opening.<kind>;
  *              over the leaf over_door.<style> → footing.<footing style> → the wall chain
@@ -18,12 +18,12 @@ import { hasLeaf, isGap, isOpenWithoutPiece, isWindow } from "../../../gen/openi
 import { lenFilter } from "../../../palette/filters";
 import {
   THEME_POST_ROLE,
-  THEME_WALL_ROLE,
   openingRole,
   partRole,
   postRole,
   styledOpeningRole,
-  wallRole,
+  wallPartChain,
+  wallShortChain,
 } from "../../../palette/roles";
 import { EPS } from "../level";
 import { groundTop, info, type StructureCtx } from "./context";
@@ -78,14 +78,24 @@ export interface CourseArgs {
    * corner post stands only where none round the corner is. Absent, the storey's own cells alone are asked.
    */
   filled?: (x: number, y: number) => boolean;
+  /**
+   * Filled by the courses (a hand-off, like `windows`): for each face ("x,y,face") of plain wall standing whole up to
+   * the storey's top, the heights its pieces span: from its foot to the top of its highest piece (an upper course's
+   * last whole piece may stand past the storey's top). What stands on the wall (the gable fill) starts at that top and
+   * may reach down onto the wall, never below its foot; a face with an opening is not listed (its lintel and leaf are
+   * the opening's pieces: nothing reaches over them).
+   */
+  solid?: Map<string, WallSpan>;
+}
+
+/** The heights a face's built wall spans: its lowest piece's foot and its highest piece's top. */
+export interface WallSpan {
+  readonly from: number;
+  readonly to: number;
 }
 
 /** The wall chain of a style: its facade, its wall, the theme's wall. */
-const wallChain = (style: WallStyle): RoleName[] => [
-  partRole("facade", style),
-  wallRole(style),
-  THEME_WALL_ROLE,
-];
+const wallChain = (style: WallStyle): RoleName[] => wallPartChain(style);
 
 /** The post chain of a style. */
 const postChain = (style: WallStyle): RoleName[] => [
@@ -121,7 +131,8 @@ export function layCourses(b: StructureCtx, a: CourseArgs): void {
       if (op && !isWindow(op.kind)) continue;
       stackEdge(
         b,
-        [partRole("footing", fs), partRole("facade", fs), wallRole(fs)],
+        // generator 7 (`closedRoofEnds`): a footing style the theme has no piece of falls back to the theme's wall
+        wallPartChain(fs, "footing", b.lv.ctx.profile.closedRoofEnds),
         "wall",
         f,
         lowAt(f),
@@ -186,12 +197,24 @@ function layMainCourse(
           capAt(f.x, f.y, f.face),
           n === 2 ? capAt(next.x, next.y, next.face) : Infinity,
         );
+        let built: { from: number; to: number } | null = null;
         if (a.ground) {
           // from the top down: the lowest piece may reach into the ground outside (a broken one below the floor)
           const count = Math.max(1, Math.ceil((capped - lo) / v.unitHeight - EPS));
           for (let k = 0; k < count; k++)
             edgePiece(b, v, "wall", f, n, capped - (count - k) * v.unitHeight, part);
-        } else if (capped > floorTop + 0.2) upperCourse(b, v, f, n, floorTop - 0.5, capped, a.walls, part);
+          built = { from: capped - count * v.unitHeight, to: capped };
+        } else if (capped > floorTop + 0.2)
+          built = {
+            from: floorTop - 0.5,
+            to: upperCourse(b, v, f, n, floorTop - 0.5, capped, a.walls, part),
+          };
+        // (a column broken off below the storey's top is no whole wall)
+        if (built !== null && capped >= top - EPS)
+          for (let c = 0; c < n; c++) {
+            const e = alongFace(f, c);
+            a.solid?.set(faceKey(e.x, e.y, e.face), built);
+          }
         placed = n;
         break;
       }
@@ -336,7 +359,8 @@ function layCornerPosts(b: StructureCtx, a: CourseArgs, mainBase: number): void 
 /**
  * An upper storey's wall course on one run of n face cells: full pieces from the floor up, then short pieces
  * (wall_short / over_door / footing of the style) for a remainder, else one more full piece aligned to the top
- * (overlapping its own course, never the storey below).
+ * (overlapping its own course, never the storey below; on a course lower than a piece it stands past the top).
+ * Returns the top of its highest piece.
  */
 function upperCourse(
   b: StructureCtx,
@@ -347,17 +371,13 @@ function upperCourse(
   top: number,
   style: WallStyle,
   part: Part,
-): void {
+): number {
   const u = v.unitHeight;
   const full = Math.max(0, Math.floor((top - lo) / u + EPS));
   for (let k = 0; k < full; k++) edgePiece(b, v, "wall", f, n, lo + k * u, part);
   let y = lo + full * u;
-  if (top - y <= 0.2) return;
-  const shortRoles = [
-    partRole("wall_short", style),
-    partRole("over_door", style),
-    partRole("footing", style),
-  ];
+  if (top - y <= 0.2) return y;
+  const shortRoles = wallShortChain(style);
   for (const len of n === 2 ? [2, 1] : [1]) {
     const r = b.lookup(shortRoles, lenFilter(len), true);
     const sv = r
@@ -370,5 +390,8 @@ function upperCourse(
     }
     break;
   }
-  if (top - y > 0.2) edgePiece(b, v, "wall", f, n, Math.max(lo, top - u), part);
+  if (top - y <= 0.2) return y;
+  const last = Math.max(lo, top - u);
+  edgePiece(b, v, "wall", f, n, last, part);
+  return Math.max(y, last + u);
 }

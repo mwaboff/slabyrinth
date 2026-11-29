@@ -47,6 +47,85 @@ export function picturesContent(
 }
 
 /**
+ * The line a first draft's create_plan result carries when the app's one look could not be made (tools-1.12.0 on,
+ * `saysWhenNoLook`): the header, why in a few plain words (also what the GM's look row shows), and what the model may
+ * do. It never starts with PICTURES_HEADER, so it is never taken for a picture (the renderer's Look3dRow reads it).
+ */
+export const NO_LOOK_HEADER = "NO 3D PICTURE of plan v";
+
+/** Why the app's look at a first draft was not made, worded for the model and the GM alike. */
+export type NoLookReason =
+  | { kind: "off" }
+  | { kind: "none_allowed" }
+  | { kind: "no_images" }
+  | { kind: "unavailable" }
+  | { kind: "budget" }
+  | { kind: "failed"; what: keyof typeof FAILED_WORDS };
+
+/** How a picture that was tried failed, in fixed words (an error's own text, with its paths, never reaches the model). */
+const FAILED_WORDS = {
+  timeout: "the 3D view took too long",
+  too_big: "the map is too big to show in 3D on this PC",
+  restarted: "the 3D view was restarted",
+  error: "the 3D view failed inside the app",
+} as const;
+
+function noLookWhy(r: NoLookReason): { why: string; next: string } {
+  const ask = "You may ask for one with view_build_3d.";
+  switch (r.kind) {
+    case "off":
+      return {
+        why: "3D pictures are turned off (Settings › AI › 3D view)",
+        next: 'view_build_3d is off too: check the draft with view_map_image or view_plan (format "ascii").',
+      };
+    case "none_allowed":
+      return {
+        why: "no 3D pictures are allowed per message (Settings › AI › 3D view)",
+        next: 'view_build_3d is off too: check the draft with view_map_image or view_plan (format "ascii").',
+      };
+    case "no_images":
+      return {
+        why: "the model in use does not read pictures",
+        next: 'check the draft with view_plan (format "ascii").',
+      };
+    case "unavailable":
+      return { why: "3D pictures are not available in this session", next: ask };
+    case "budget":
+      return {
+        why: "this message's 3D pictures are used up",
+        next: "You may ask for one with view_build_3d after the GM's next message.",
+      };
+    case "failed":
+      return { why: `the picture could not be made: ${FAILED_WORDS[r.what]}`, next: ask };
+  }
+}
+
+/** The no-look line appended to a first draft's create_plan result (see NO_LOOK_HEADER). */
+export function noLookContent(version: number, reason: NoLookReason): ToolResultContent[] {
+  const { why, next } = noLookWhy(reason);
+  return [
+    {
+      type: "text",
+      text: `${NO_LOOK_HEADER}${String(version)}: ${why}.\nThe app did not look at your first draft in 3D. ${next}`,
+    },
+  ];
+}
+
+const TOOLS_RE = /^tools-(\d+)\.(\d+)\.(\d+)$/;
+
+/**
+ * Whether a conversation on `toolsVersion` is told when the first-draft look could not be made (tools-1.12.0 on).
+ * Released tool versions (tools-1.11.0 and older) and an unparseable version get exactly what they got before: no
+ * line at all.
+ */
+export function saysWhenNoLook(toolsVersion: string | undefined): boolean {
+  const m = TOOLS_RE.exec(toolsVersion ?? "");
+  if (!m) return false;
+  const [major, minor] = [Number(m[1]), Number(m[2])];
+  return major > 1 || (major === 1 && minor >= 12);
+}
+
+/**
  * The plan version the 3D picture in a tool result shows (the text block that starts with PICTURES_HEADER: the whole
  * result of view_build_3d, or the look appended to a first draft's create_plan result), or null when it has none.
  */

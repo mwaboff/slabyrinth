@@ -243,7 +243,7 @@ export class FakeState {
 function initialSettings(scenario: FakeScenario, recent: string[]): AppSettings {
   return {
     schema: "slabyrinth/settings@1",
-    defaultSelection: { providerId: "anthropic", modelId: "claude-opus-5-5", effort: "medium" },
+    defaultSelection: { providerId: "anthropic", modelId: "claude-sonnet-5-5", effort: "medium" },
     providers: {
       anthropic: { enabled: true },
       lmstudio: { enabled: false, baseUrl: "http://localhost:1234/v1" },
