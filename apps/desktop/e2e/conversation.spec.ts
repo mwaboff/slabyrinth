@@ -120,7 +120,7 @@ test("real engine end to end: brief → questions → plan → edits → approve
       saved.filePath = snap.filePath ?? "";
       expect(snap.conversation.selection).toEqual({
         providerId: "anthropic",
-        modelId: "claude-opus-5-5",
+        modelId: "claude-sonnet-5-5",
         effort: "medium",
       });
 
