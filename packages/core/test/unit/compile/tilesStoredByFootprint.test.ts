@@ -49,9 +49,18 @@ describe("tilesStoredByFootprint is independent of every other generator-6 switc
       profile6.tilesStoredByFootprint = false;
       const off = build(name);
       expect(off.errors).toEqual([]);
-      const rest = (b: typeof on): string[] =>
-        b.lines.filter((_, i) => !ofCaveWall(b.placements[i] as Placement));
-      expect(rest(off)).toEqual(rest(on));
+      // everything else is the same pieces at the same turns; one that settles beside the rock may be nudged
+      const rest = (b: typeof on): Placement[] => b.placements.filter((p) => !ofCaveWall(p));
+      const [a, b] = [rest(on), rest(off)];
+      expect(b.map((p) => `${p.asset} r${String(p.rot)}`)).toEqual(
+        a.map((p) => `${p.asset} r${String(p.rot)}`),
+      );
+      const moved = a.map((p, i) => {
+        const q = b[i] as Placement;
+        return Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z);
+      });
+      expect(Math.max(0, ...moved)).toBeLessThan(0.5);
+      expect(moved.filter((d) => d > 0).length).toBeLessThanOrEqual(a.length / 100);
       if (name === "sea-grotto") expect(off.lines).not.toEqual(on.lines);
       else expect(off.lines).toEqual(on.lines);
     },

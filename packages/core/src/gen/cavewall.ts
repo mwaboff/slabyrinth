@@ -112,6 +112,12 @@ export const CAVE_WALL = {
   minNewSmall: 1,
   /** Neighbouring pieces overlap by at least this much (tiles): a sample point counts as covered this far inside a piece. */
   overlap: 0.1,
+  /**
+   * The same for pieces turned in quarter turns only (WallShape.quarterTurns): they line up square, so the notches of
+   * their lumpy meshes line up too and show as holes through the rock from above, where pieces at every turn hid each
+   * other's. A rock's mesh stops short of its box; this much inside it, the rock is there.
+   */
+  squareOverlap: 0.3,
   /** Cells this deep (or more) from the floor, and this far from the level edge, are closed by a flat cap at the
    * plateau height instead of towers (when the theme has cap sheets). */
   capDepth: 5,
@@ -158,7 +164,14 @@ interface Rect {
   rot: number;
   w: number;
   d: number;
+  /** How far inside the piece a point counts as covered by it (default CAVE_WALL.overlap). */
+  lap?: number;
 }
+
+const lapOf = (r: Rect): number => r.lap ?? CAVE_WALL.overlap;
+/** The overlap a shape's pieces are laid with, as a Rect's field. */
+const lapFor = (shape: WallShape): { lap?: number } =>
+  shape.quarterTurns === true ? { lap: CAVE_WALL.squareOverlap } : {};
 
 function toLocal(r: Rect, px: number, py: number): [number, number] {
   const a = (r.rot * Math.PI) / 180;
@@ -357,7 +370,7 @@ function startCaveWall(input: CaveWallInput) {
         for (let k = 0; k < SUB * SUB; k++) {
           if (covered[cell * SUB * SUB + k]) continue;
           const [px, py] = pointAt(cell, k);
-          if (inRect(r, px, py, -CAVE_WALL.overlap)) n++;
+          if (inRect(r, px, py, -lapOf(r))) n++;
         }
       }
     return n;
@@ -372,7 +385,7 @@ function startCaveWall(input: CaveWallInput) {
         const cell = idx(x, y);
         for (let k = 0; k < SUB * SUB; k++) {
           const [px, py] = pointAt(cell, k);
-          if (inRect(r, px, py, -CAVE_WALL.overlap)) {
+          if (inRect(r, px, py, -lapOf(r))) {
             covered[cell * SUB * SUB + k] = 1;
             if (solid) reach[cell * SUB * SUB + k] = Math.max(reach[cell * SUB * SUB + k] as number, top);
           }
@@ -436,8 +449,8 @@ function startCaveWall(input: CaveWallInput) {
       const [hx, hy] = extent(rot, shape.w, shape.d);
       const cx = anywhere ? px + (rng.next() - 0.5) * hx * 1.6 : px + hx * (0.15 + rng.next() * 0.75);
       const cy = anywhere ? py + (rng.next() - 0.5) * hy * 1.6 : py + hy * (0.15 + rng.next() * 0.75);
-      const r: Rect = { cx, cy, rot, w: shape.w, d: shape.d };
-      if (!inRect(r, px, py, -CAVE_WALL.overlap) || !outlineFits(input.rock, r)) continue;
+      const r: Rect = { cx, cy, rot, w: shape.w, d: shape.d, ...lapFor(shape) };
+      if (!inRect(r, px, py, -lapOf(r)) || !outlineFits(input.rock, r)) continue;
       const gain = newArea(r);
       if (gain < minNew) continue;
       if (!best || gain * (0.85 + rng.next() * 0.3) > best.gain) best = { r, shape, gain };
@@ -775,7 +788,7 @@ function raiseLayers(w: CaveWall, shuffled: ReadonlyArray<[number, number, numbe
         for (let k = 0; k < PTS; k++) {
           const [px, py] = pointAt(cell, k);
           if (!inRect(r, px, py)) continue;
-          list.push({ p: cell * PTS + k, inner: inRect(r, px, py, -CAVE_WALL.overlap) });
+          list.push({ p: cell * PTS + k, inner: inRect(r, px, py, -lapOf(r)) });
         }
       }
     return list;
@@ -802,6 +815,7 @@ function raiseLayers(w: CaveWall, shuffled: ReadonlyArray<[number, number, numbe
             rot,
             w: shape.w,
             d: shape.d,
+            ...lapFor(shape),
           }
         : {
             cx: px + hx * (0.15 + rng.next() * 0.75),
@@ -809,8 +823,9 @@ function raiseLayers(w: CaveWall, shuffled: ReadonlyArray<[number, number, numbe
             rot,
             w: shape.w,
             d: shape.d,
+            ...lapFor(shape),
           };
-      if (!inRect(r, px, py, -CAVE_WALL.overlap) || !outlineFits(input.rock, r)) continue;
+      if (!inRect(r, px, py, -lapOf(r)) || !outlineFits(input.rock, r)) continue;
       const pts0 = under(r);
       let base = Infinity;
       let ok = true;

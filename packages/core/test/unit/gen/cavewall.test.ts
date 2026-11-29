@@ -260,6 +260,41 @@ describe("cave wall mass: planning", () => {
   });
 });
 
+describe("cave wall mass: pieces the game draws at quarter turns only (WallShape.quarterTurns)", () => {
+  const sc = scene();
+  const shapes = SHAPES.filter((s) => s.family !== "cap").map((s) => ({ ...s, quarterTurns: true }));
+  const plan = planCaveWall({ ...sc.input(9), shapes, solidCaveRock: true });
+  const mass = plan.pieces.filter((p) => p.family === "A");
+
+  it("are turned in quarter turns", () => {
+    expect(mass.length).toBeGreaterThan(100);
+    expect(mass.filter((p) => p.rot % 90 !== 0)).toEqual([]);
+  });
+
+  // pieces that line up square hide no notch of each other's lumpy meshes by chance: they must overlap by more
+  it("overlap well: most points of the rock lie 0.3 inside a piece, where its mesh is", () => {
+    const rects = mass.map((p) => {
+      const s = shapes.find((q) => q.id === p.shape) as WallShape;
+      const along = p.rot % 180 === 0;
+      return { cx: p.cx, cy: p.cy, hx: (along ? s.w : s.d) / 2 - 0.3, hy: (along ? s.d : s.w) / 2 - 0.3 };
+    });
+    let all = 0;
+    let deep = 0;
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        if (!sc.rock(x, y)) continue;
+        for (let k = 0; k < 16; k++) {
+          const px = x + ((k % 4) + 0.5) / 4;
+          const py = y + (Math.floor(k / 4) + 0.5) / 4;
+          all++;
+          if (rects.some((r) => Math.abs(px - r.cx) <= r.hx && Math.abs(py - r.cy) <= r.hy)) deep++;
+        }
+      }
+    // 0.91 with CAVE_WALL.squareOverlap; 0.83 when such pieces overlap no more than pieces at every turn
+    expect(deep / all).toBeGreaterThan(0.88);
+  });
+});
+
 describe("cave wall review measures: the first try fails them, the planner passes", () => {
   const sc = scene();
   const bad = massMeasures(input(sc, firstTry(sc)));
