@@ -153,9 +153,10 @@ export const KNOWN_WARNINGS: Readonly<Record<string, Readonly<Record<string, num
     // 12; 6 once the street draw (`readableNeighbours`, `themeOwnRange`) stood other buildings at the line ends; 5
     // with `linesClearCanopies`; 7 with `roofFormsFit` alone (28c65b2); 5 with `wealthLooks` too (measured at 150
     // seeds, switches off one at a time: the street's redrawn walls and roofs move which line ends stand on a
-    // building; the same few seeds' kind of fault, a different set; the playability switches change none of it)
-    verify_line_unanchored: 5,
-    verify_prop_floating: 5,
+    // building; the same few seeds' kind of fault, a different set; the playability switches change none of it);
+    // 4 at the latest 150-seed measure (cause not read)
+    verify_line_unanchored: 4,
+    verify_prop_floating: 4,
     // 7 (lines into banners and porch roofs), 13 with the building rooms, 7 (the room pieces in a wing's post), 2 with
     // `postsAtBuildingCorners`, 1 with `wallsUnderCeiling` (a partition no longer pokes through the floor above): a
     // line's lantern in a roof; 2 with `roofFormsFit` alone, 1 with `wealthLooks` too (seed 2950288811, the same
