@@ -215,7 +215,7 @@ describe("any other end holds the queue", () => {
     expect(chat().queueWait).toBe("question");
   });
 
-  it("'Send next now' sends the first one anyway, and the queue runs again after that reply", async () => {
+  it("Resume sends the first one now, and the queue runs again after that reply", async () => {
     start();
     queueUp("Make the hall bigger");
     queueUp("Add a balcony");
@@ -223,30 +223,95 @@ describe("any other end holds the queue", () => {
     await flush();
     expect(chat().queueWait).toBe("stopped");
 
-    await chat().sendNextQueued();
+    await chat().resumeQueue();
     expect(sent().map((s) => s.text)).toEqual(["Make the hall bigger"]);
     expect(chat().queue.map((m) => m.text)).toEqual(["Add a balcony"]);
-    const t2 = start();
     expect(chat().queueWait).toBeNull();
+    const t2 = start();
     finish(t2);
     await flush();
     expect(sent().map((s) => s.text)).toEqual(["Make the hall bigger", "Add a balcony"]);
   });
 
-  it("a turn the GM starts another way (Retry, Keep going, a new message) lets the queue run when it ends cleanly", async () => {
+  it("a paused queue stays paused through later clean replies (Keep going, Retry, a new message) until Resume", async () => {
     start();
     queueUp("Add a balcony");
     finish("t1", "revision_limit", true);
     await flush();
     expect(chat().queueWait).toBe("limit");
-    // "Keep going"
+    // "Keep going": that turn finishes cleanly, and the queue is still paused
     await chat().continueTurn(4);
     const t2 = start();
+    expect(chat().queueWait).toBe("limit");
+    finish(t2);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(chat().queueWait).toBe("limit");
+    // a message the GM sends directly goes at once (it is not queued), and changes nothing about the pause
+    chat().setDraft("Something else first");
+    await chat().send();
+    const t3 = start();
+    finish(t3);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(sent().map((s) => s.text)).toEqual(["Something else first"]);
+    expect(chat()).toMatchObject({ queueWait: "limit" });
+    expect(chat().queue.map((m) => m.text)).toEqual(["Add a balcony"]);
+
+    await chat().resumeQueue();
+    expect(sent().map((s) => s.text)).toEqual(["Something else first", "Add a balcony"]);
+  });
+
+  it("Resume during a reply lifts the pause; the first one goes when that reply finishes cleanly", async () => {
+    start();
+    queueUp("Add a balcony");
+    finish("t1", "cancelled");
+    await flush();
+    // the GM retries (or sends something): a reply is running, the queue still paused
+    const t2 = start();
+    expect(chat().queueWait).toBe("stopped");
+    await chat().resumeQueue();
     expect(chat().queueWait).toBeNull();
     expect(sent()).toHaveLength(0);
     finish(t2);
     await flush();
     expect(sent().map((s) => s.text)).toEqual(["Add a balcony"]);
+  });
+
+  it("a later reply that also ends badly gives the pause its newer reason", async () => {
+    start();
+    queueUp("Add a balcony");
+    finish("t1", "cancelled");
+    await flush();
+    const t2 = start();
+    chat().dispatch({
+      type: "turn_failed",
+      turnId: t2,
+      error: { code: "provider", message: "Connection lost." },
+      canRetry: true,
+    });
+    expect(chat().queueWait).toBe("failed");
+  });
+
+  it("messages queued while the queue is paused wait behind the pause too", async () => {
+    start();
+    queueUp("Add a balcony");
+    finish("t1", "cancelled");
+    await flush();
+    const t2 = start();
+    queueUp("Light the braziers");
+    finish(t2);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(sent()).toHaveLength(0);
+    expect(chat().queue).toHaveLength(2);
+  });
+
+  it("an edit that changes the references sends the message with the new ones", async () => {
+    const t1 = start();
+    queueUp("About these rooms", [hall]);
+    const id = chat().queue[0]?.id ?? "";
+    chat().editQueued(id, "About these rooms", []);
+    finish(t1);
+    await flush();
+    expect(sent()).toEqual([{ text: "About these rooms" }]);
   });
 
   it("an emptied queue has nothing left to wait for", async () => {

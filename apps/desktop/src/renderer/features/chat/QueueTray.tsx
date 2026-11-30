@@ -1,26 +1,37 @@
 /**
  * The queue above the composer: the messages the GM sent while Claude was working, in the order they will go. Each
- * can be edited, moved and removed until it is sent. When the reply before them did not end cleanly the tray says why
- * and gives the two ways on: send the next one now, or clear the queue.
+ * can be edited, moved and removed until it is sent. When a reply did not end cleanly the queue pauses: the tray says
+ * why and stays that way, through later replies too, until the GM resumes the queue or clears it.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../../ui/Icon";
 import { errorMessage } from "../../bridge/client";
 import { useApp } from "../../stores/app";
 import { useChat } from "../../stores/chat";
-import type { QueueWait, QueuedMessage } from "../../stores/queue";
+import type { ComposerRef, QueueWait, QueuedMessage } from "../../stores/queue";
 
-/** Why nothing was sent, said to the GM. */
-const WAIT_TEXT: Record<QueueWait, string> = {
-  stopped: "You stopped the reply, so nothing more was sent.",
-  failed: "The last reply failed, so nothing more was sent.",
-  limit: "Claude reached the changes-per-message limit and is waiting for your answer above.",
-  question:
-    "Claude asked you a question. Answer it above, or send the next message and Claude uses its defaults.",
-  cut_short: "The last reply was cut short, so nothing more was sent.",
-  declined: "Claude declined the last message, so nothing more was sent.",
+/**
+ * Why the queue paused. The pause outlasts the reply that caused it, so each reason says what happened then
+ * ("a reply"), not what the last reply did.
+ */
+const WAIT_REASON: Record<QueueWait, string> = {
+  stopped: "You stopped a reply.",
+  failed: "A reply failed.",
+  limit: "Claude reached the changes-per-message limit.",
+  question: "Claude asked you a question.",
+  cut_short: "A reply was cut short.",
+  declined: "Claude declined a message.",
   send_failed: "The next message couldn't be sent.",
 };
+
+/** The paused queue's sentence: why, and that only Resume moves it on. */
+export function pausedText(wait: QueueWait, detail: string | null = null): string {
+  if (wait === "send_failed")
+    return `${WAIT_REASON[wait]}${detail !== null ? ` ${detail}` : ""} Resume to try again.`;
+  if (wait === "question")
+    return `${WAIT_REASON[wait]} Nothing more is sent until you resume; if you resume before answering, Claude uses its defaults.`;
+  return `${WAIT_REASON[wait]} Nothing more is sent until you resume.`;
+}
 
 export function queuedCount(n: number): string {
   return n === 1 ? "1 message queued" : `${String(n)} messages queued`;
@@ -41,17 +52,18 @@ export function queueStatus(a: {
   detail: string | null;
   editingFirst: boolean;
 }): QueueStatus {
+  // paused comes first: it holds while a reply is running too
+  if (a.wait !== null)
+    return {
+      paused: true,
+      title: "Queue paused",
+      text: pausedText(a.wait, a.detail),
+    };
   if (a.running)
     return {
       paused: false,
       title: queuedCount(a.count),
       text: a.count === 1 ? "It sends when this reply finishes." : "One sends after each reply finishes.",
-    };
-  if (a.wait !== null)
-    return {
-      paused: true,
-      title: "Queue paused",
-      text: a.detail !== null ? `${WAIT_TEXT[a.wait]} ${a.detail}` : WAIT_TEXT[a.wait],
     };
   if (a.editingFirst)
     return {
@@ -63,6 +75,101 @@ export function queueStatus(a: {
 }
 
 type Tool = "up" | "down" | "edit" | "remove";
+
+/**
+ * The edit box of one queued message. It is mounted only while the message is open, so it always starts from the
+ * message as it is; its text and its references are applied together on Save and dropped together on Cancel.
+ */
+function QueueEdit({
+  m,
+  n,
+  onDone,
+}: {
+  m: QueuedMessage;
+  n: number;
+  /** Saved with these (null: cancelled, nothing changes). */
+  onDone: (saved: { text: string; refs: ComposerRef[] } | null) => void;
+}) {
+  const [text, setText] = useState(m.text);
+  const [refs, setRefs] = useState(m.refs);
+  const box = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+  }, []);
+  // the edit box grows with its text, up to six lines
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${String(Math.min(el.scrollHeight + 2, 22 * 6 + 18))}px`;
+  }, [text]);
+  return (
+    <>
+      {refs.length > 0 && (
+        <div className="qitem__refs" aria-label={`References on queued message ${String(n)}`}>
+          {refs.map((r) => (
+            <span key={r.id} className="ref">
+              {r.key !== undefined && <span className="badge">{r.key}</span>}
+              {r.label}
+              <button
+                className="ref__x"
+                aria-label={`Remove reference to ${r.label}`}
+                onClick={() => {
+                  setRefs(refs.filter((x) => x.id !== r.id));
+                  box.current?.focus();
+                }}
+              >
+                <Icon name="x" size="xs" />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+      <textarea
+        ref={box}
+        className="textarea qitem__edit"
+        aria-label={`Edit queued message ${String(n)}`}
+        rows={1}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            onDone({ text, refs });
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            onDone(null);
+          }
+        }}
+      />
+      <div className="qitem__editacts">
+        <button
+          className="btn btn--sm"
+          onClick={() => {
+            onDone({ text, refs });
+          }}
+        >
+          Save
+        </button>
+        <button
+          className="btn btn--sm btn--ghost"
+          onClick={() => {
+            onDone(null);
+          }}
+        >
+          Cancel
+        </button>
+        <span className="qitem__edithint">Enter saves · Esc cancels</span>
+      </div>
+    </>
+  );
+}
 
 function QueueRow({
   m,
@@ -76,32 +183,15 @@ function QueueRow({
   onFocusAfter: (id: string | null, tool: Tool) => void;
 }) {
   const editing = useChat((s) => s.queueEditing === m.id);
-  const [text, setText] = useState(m.text);
-  const box = useRef<HTMLTextAreaElement>(null);
   const n = index + 1;
   const chat = useChat.getState;
 
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (!editing || !el) return;
-    el.focus();
-    el.setSelectionRange(el.value.length, el.value.length);
-  }, [editing]);
-  // the edit box grows with its text, up to six lines
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (!editing || !el) return;
-    el.style.height = "auto";
-    el.style.height = `${String(Math.min(el.scrollHeight + 2, 22 * 6 + 18))}px`;
-  }, [editing, text]);
-
   const open = (): void => {
-    setText(m.text);
     chat().setQueueEditing(m.id);
   };
-  const close = (save: boolean): void => {
-    const emptied = save && text.trim() === "";
-    if (save) chat().editQueued(m.id, text);
+  const close = (saved: { text: string; refs: ComposerRef[] } | null): void => {
+    const emptied = saved !== null && saved.text.trim() === "";
+    if (saved !== null) chat().editQueued(m.id, saved.text, saved.refs);
     onFocusAfter(emptied ? null : m.id, "edit");
     chat().setQueueEditing(null);
   };
@@ -129,73 +219,24 @@ function QueueRow({
         {n}
       </span>
       <div className="qitem__body">
-        {m.refs.length > 0 && (
-          <div className="qitem__refs" aria-label={`References on queued message ${String(n)}`}>
-            {m.refs.map((r) => (
-              <span key={r.id} className="ref">
-                {r.key !== undefined && <span className="badge">{r.key}</span>}
-                {r.label}
-                {editing && (
-                  <button
-                    className="ref__x"
-                    aria-label={`Remove reference to ${r.label}`}
-                    onClick={() => {
-                      chat().removeQueuedRef(m.id, r.id);
-                    }}
-                  >
-                    <Icon name="x" size="xs" />
-                  </button>
-                )}
-              </span>
-            ))}
-          </div>
-        )}
         {editing ? (
-          <>
-            <textarea
-              ref={box}
-              className="textarea qitem__edit"
-              aria-label={`Edit queued message ${String(n)}`}
-              rows={1}
-              value={text}
-              onChange={(e) => {
-                setText(e.target.value);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  close(true);
-                } else if (e.key === "Escape") {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  close(false);
-                }
-              }}
-            />
-            <div className="qitem__editacts">
-              <button
-                className="btn btn--sm"
-                onClick={() => {
-                  close(true);
-                }}
-              >
-                Save
-              </button>
-              <button
-                className="btn btn--sm btn--ghost"
-                onClick={() => {
-                  close(false);
-                }}
-              >
-                Cancel
-              </button>
-              <span className="qitem__edithint">Enter saves · Esc cancels</span>
-            </div>
-          </>
+          <QueueEdit m={m} n={n} onDone={close} />
         ) : (
-          <p className="qitem__text" title={m.text}>
-            {m.text}
-          </p>
+          <>
+            {m.refs.length > 0 && (
+              <div className="qitem__refs" aria-label={`References on queued message ${String(n)}`}>
+                {m.refs.map((r) => (
+                  <span key={r.id} className="ref">
+                    {r.key !== undefined && <span className="badge">{r.key}</span>}
+                    {r.label}
+                  </span>
+                ))}
+              </div>
+            )}
+            <p className="qitem__text" title={m.text}>
+              {m.text}
+            </p>
+          </>
         )}
       </div>
       {!editing && (
@@ -287,10 +328,10 @@ export function QueueTray() {
     detail,
     editingFirst: queue[0]?.id === editing,
   });
-  const sendNext = (): void => {
+  const resume = (): void => {
     useChat
       .getState()
-      .sendNextQueued()
+      .resumeQueue()
       .catch((e: unknown) => {
         useApp.getState().toast({ lead: "Couldn't send.", body: errorMessage(e), tone: "error" });
       });
@@ -310,16 +351,15 @@ export function QueueTray() {
           {status.paused && (
             <button
               className="btn btn--sm"
-              disabled={queue[0]?.id === editing}
               title={
-                queue[0]?.id === editing
-                  ? "Finish editing the first message"
-                  : "Send the first queued message"
+                running
+                  ? "Lift the pause: the first queued message goes when this reply finishes"
+                  : "Lift the pause and send the first queued message now"
               }
-              onClick={sendNext}
+              onClick={resume}
             >
-              <Icon name="send" size="sm" />
-              Send next now
+              <Icon name="play" size="sm" />
+              Resume queue
             </button>
           )}
           <button
@@ -363,7 +403,8 @@ export function QueueAnnouncer() {
   useEffect(() => {
     const was = prev.current;
     prev.current = { count, wait };
-    if (wait !== null && wait !== was.wait && count > 0) setText(`Queue paused. ${WAIT_TEXT[wait]}`);
+    if (wait !== null && wait !== was.wait && count > 0) setText(`Queue paused. ${pausedText(wait)}`);
+    else if (wait === null && was.wait !== null && count > 0) setText("Queue resumed.");
     else if (count > was.count) setText(`Added to the queue. ${queuedCount(count)}.`);
     else if (count < was.count) setText(count === 0 ? "The queue is empty." : `${queuedCount(count)}.`);
   }, [count, wait]);

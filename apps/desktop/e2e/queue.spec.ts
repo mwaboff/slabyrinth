@@ -1,7 +1,8 @@
 /**
  * The message queue in the real app (real engine, IPC and UI; scripted provider in place of Anthropic; hidden window):
  *  (a) while Claude works, Enter queues instead of being blocked; a queued message is edited and the queue reordered;
- *      each clean reply sends the next one, one per turn; a reply the GM stops holds the queue until "Send next now".
+ *      each clean reply sends the next one, one per turn; a reply the GM stops pauses the queue, and it stays paused
+ *      (through a later clean reply too) until the GM presses "Resume queue".
  *  (b) leaving the project sends nothing: the queued words are in that project's message box when the GM comes back.
  */
 import { existsSync, readFileSync } from "node:fs";
@@ -46,12 +47,13 @@ test.afterEach(() => {
   cleanRun(run);
 });
 
-test("Queue: Enter queues while Claude works, an edit and a reorder stick, clean replies send one each, Stop holds", async () => {
+test("Queue: Enter queues while Claude works, an edit and a reorder stick, clean replies send one each, Stop pauses until Resume", async () => {
   test.setTimeout(180_000);
   run = newRun("slabyrinth-e2e-queue-", [
     reply("A crypt under the abbey: tell me more when you like.", 6000),
     reply("The hall is bigger now.", 8000),
     { kind: "hang" },
+    reply("The braziers stay as they are."),
     reply("A balcony over the nave."),
   ]);
   const { app, page } = await launch(run);
@@ -110,23 +112,40 @@ test("Queue: Enter queues while Claude works, an edit and a reorder stick, clean
       .poll(() => userTexts(run))
       .toEqual(["A crypt under a ruined abbey", "Make the hall bigger", "Light the braziers"]);
 
-    // ── the GM stops it: the queue holds and says why; nothing more is sent ──
+    // ── the GM stops it: the queue pauses and says why; nothing more is sent ──
     await page.getByRole("button", { name: "Stop (Esc)" }).click();
     await expect(tray.getByText("Queue paused")).toBeVisible();
-    await expect(tray.getByText("You stopped the reply, so nothing more was sent.")).toBeVisible();
+    await expect(tray.getByText("You stopped a reply. Nothing more is sent until you resume.")).toBeVisible();
     const before = requests(run);
     await page.waitForTimeout(1500);
     expect(requests(run)).toBe(before);
     await expect(rows).toHaveText(["1Add a balcony"]);
 
-    // ── "Send next now" is the way on ──
-    await tray.getByRole("button", { name: "Send next now" }).click();
+    // ── a message sent directly goes at once; its clean reply does not restart the paused queue ──
+    await expect(page.getByRole("button", { name: "Send (Enter)" })).toBeVisible();
+    await composer.fill("Never mind the braziers");
+    await composer.press("Enter");
+    await expect(thread.getByText("The braziers stay as they are.")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("button", { name: "Send (Enter)" })).toBeVisible();
+    await page.waitForTimeout(1500);
+    await expect(tray.getByText("Queue paused")).toBeVisible();
+    await expect(rows).toHaveText(["1Add a balcony"]);
+    expect(userTexts(run)).toEqual([
+      "A crypt under a ruined abbey",
+      "Make the hall bigger",
+      "Light the braziers",
+      "Never mind the braziers",
+    ]);
+
+    // ── "Resume queue" is the way on ──
+    await tray.getByRole("button", { name: "Resume queue" }).click();
     await expect(thread.getByText("A balcony over the nave.")).toBeVisible({ timeout: 30_000 });
     await expect(tray).toHaveCount(0);
     expect(userTexts(run)).toEqual([
       "A crypt under a ruined abbey",
       "Make the hall bigger",
       "Light the braziers",
+      "Never mind the braziers",
       "Add a balcony",
     ]);
   } finally {

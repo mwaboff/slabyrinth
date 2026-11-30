@@ -9,7 +9,7 @@ Release notes, which the app shows under "What's new" when it offers that update
 
 ### Added
 
-- **Queue messages while Claude works.** Keep writing while Claude is busy: Enter adds the message to a queue above the message box, and each one is sent when the reply before it finishes. Edit, reorder or remove queued messages before they go. If a reply is stopped, fails, reaches the changes-per-message limit or ends with a question, the queue pauses and says why, with Send next now and Clear queue. Closing the map sends nothing: the words go back into its message box.
+- **Queue messages while Claude works.** Keep writing while Claude is busy: Enter adds the message to a queue above the message box, and each one is sent when the reply before it finishes. Edit, reorder or remove queued messages before they go. If a reply is stopped, fails, reaches the changes-per-message limit or ends with a question, the queue pauses, says why, and stays paused until you press Resume queue (or Clear queue). Closing the map sends nothing: the words go back into its message box.
 
 ### Changed
 

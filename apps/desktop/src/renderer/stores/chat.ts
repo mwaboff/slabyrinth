@@ -12,7 +12,6 @@ import {
   enqueue,
   moveQueued,
   removeQueued,
-  removeQueuedRef,
   turnEnd,
   type ComposerRef,
   type QueueWait,
@@ -47,7 +46,10 @@ interface ChatStore extends ChatState {
    * project that closes takes none of them with it, and none is sent after it closed.
    */
   queue: QueuedMessage[];
-  /** Why the queue is not moving (null while a turn runs, or when nothing holds it). Cleared when a turn starts. */
+  /**
+   * Why the queue is paused (null: it is not). Set when a turn ends any way but cleanly with messages waiting, or when
+   * one could not be sent; it stays through later turns until the GM resumes the queue or empties it.
+   */
   queueWait: QueueWait | null;
   /** The error behind queueWait "send_failed", in the GM's words. */
   queueWaitDetail: string | null;
@@ -80,15 +82,18 @@ interface ChatStore extends ChatState {
   }) => Promise<boolean>;
   /** Moves the composer's text and references to the end of the queue. False when there was nothing or no room. */
   enqueueDraft: () => boolean;
-  editQueued: (id: string, text: string) => void;
+  /** A new text for a queued message, and its references when the edit changed them (an empty text removes it). */
+  editQueued: (id: string, text: string, refs?: readonly ComposerRef[]) => void;
   removeQueued: (id: string) => void;
-  removeQueuedRef: (id: string, refId: string) => void;
   moveQueued: (id: string, delta: -1 | 1) => void;
   clearQueue: () => void;
   /** Opens a queued message for editing (null: the edit ended). An edit that ends lets a waiting queue move on. */
   setQueueEditing: (id: string | null) => void;
-  /** The GM's "Send next now": sends the first queued message whatever held the queue. */
-  sendNextQueued: () => Promise<void>;
+  /**
+   * The GM's "Resume queue": the only way a paused queue moves again. With nothing running the first message goes now;
+   * during a reply it goes when that reply finishes cleanly.
+   */
+  resumeQueue: () => Promise<void>;
   stop: () => Promise<void>;
   retry: (selection?: ModelSelection) => Promise<void>;
   /** Continue; allowance = the new turn's revision limit ("Keep going" on the limit card). */
@@ -152,7 +157,7 @@ let switching = 0;
 onProjectSwitch((phase) => {
   switching += phase === "begin" ? 1 : -1;
   // a reply that ended cleanly during a switch that came to nothing (a cancelled Open dialog): the queue moves on now
-  if (switching === 0) void sendQueued(false);
+  if (switching === 0) void sendQueued();
 });
 let busyTimer: ReturnType<typeof setTimeout> | null = null;
 let busyTries = 0;
@@ -164,17 +169,15 @@ function clearBusyRetry(): void {
 }
 
 /**
- * Sends the first queued message. `asked`: the GM pressed "Send next now" (otherwise this is the queue moving on by
- * itself after a clean reply, which a message still being edited or a reason to wait stops).
+ * Sends the first queued message, when it may go: nothing is running, the queue is not paused, the message is not
+ * open for editing and the open project is not changing. Called after a clean reply, when an edit ends and on Resume.
  */
-async function sendQueued(asked: boolean): Promise<void> {
+async function sendQueued(): Promise<void> {
   const st = useChat.getState();
   const head = st.queue[0];
   if (head === undefined || st.live !== null || st.inFlight) return;
-  if (head.id === st.queueEditing) return;
-  if (!asked && (st.queueWait !== null || switching > 0)) return;
+  if (head.id === st.queueEditing || st.queueWait !== null || switching > 0) return;
   const gen = generation;
-  useChat.setState({ queueWait: null, queueWaitDetail: null });
   let sent: boolean;
   try {
     sent = await st.send({ text: head.text, refs: head.refs });
@@ -198,7 +201,7 @@ async function sendQueued(asked: boolean): Promise<void> {
   if (busyTimer !== null) clearTimeout(busyTimer);
   busyTimer = setTimeout(() => {
     busyTimer = null;
-    if (gen === generation) void sendQueued(asked);
+    if (gen === generation) void sendQueued();
   }, BUSY_RETRY_MS);
 }
 
@@ -249,15 +252,10 @@ export const useChat = create<ChatStore>((set, get) => ({
     const before = get();
     const next = chatReducer(before, e);
     if (next !== before) set({ items: next.items, live: next.live, last: next.last });
-    if (e.type === "turn_started")
-      set({
-        selection: e.selection,
-        inFlight: false,
-        retryError: null,
-        queueWait: null,
-        queueWaitDetail: null,
-      });
-    // The running turn just ended: a clean end sends the next queued message, any other end leaves the queue waiting.
+    // a paused queue stays paused through new turns: only Resume (or emptying it) lifts the pause
+    if (e.type === "turn_started") set({ selection: e.selection, inFlight: false, retryError: null });
+    // The running turn just ended: a clean end sends the next queued message (unless the queue is paused), any other
+    // end pauses the queue with its reason.
     if (
       (e.type === "turn_finished" || e.type === "turn_failed") &&
       before.live !== null &&
@@ -265,7 +263,7 @@ export const useChat = create<ChatStore>((set, get) => ({
       get().queue.length > 0
     ) {
       const end = turnEnd(e, pendingQuestions(next.items) !== null);
-      if (end === "clean") void sendQueued(false);
+      if (end === "clean") void sendQueued();
       else set(holdQueue(end));
     }
   },
@@ -345,16 +343,13 @@ export const useChat = create<ChatStore>((set, get) => ({
     set({ queue, draft: "", refs: [] });
     return true;
   },
-  editQueued: (id, text) => {
-    const queue = editQueued(get().queue, id, text);
+  editQueued: (id, text, refs) => {
+    const queue = editQueued(get().queue, id, text, refs);
     set(queue.length === 0 ? { queue, ...EMPTY_QUEUE } : { queue });
   },
   removeQueued: (id) => {
     const queue = removeQueued(get().queue, id);
     set(queue.length === 0 ? { queue, ...EMPTY_QUEUE } : { queue });
-  },
-  removeQueuedRef: (id, refId) => {
-    set({ queue: removeQueuedRef(get().queue, id, refId) });
   },
   moveQueued: (id, delta) => {
     set({ queue: moveQueued(get().queue, id, delta) });
@@ -366,11 +361,12 @@ export const useChat = create<ChatStore>((set, get) => ({
   setQueueEditing: (id) => {
     set({ queueEditing: id });
     // a clean reply may have ended while the first message was open: it goes now
-    if (id === null) void sendQueued(false);
+    if (id === null) void sendQueued();
   },
-  sendNextQueued: () => {
+  resumeQueue: () => {
     clearBusyRetry();
-    return sendQueued(true);
+    set({ queueWait: null, queueWaitDetail: null });
+    return sendQueued();
   },
   stop: async () => {
     const live = get().live;

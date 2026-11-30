@@ -163,7 +163,7 @@ describe("a queued message", () => {
     expect(texts()).toEqual(["second"]);
   });
 
-  it("loses a reference only when the GM takes it off in an edit", async () => {
+  it("loses a reference only when the GM takes it off in an edit and saves", async () => {
     render(<QueueTray />);
     start();
     act(() => {
@@ -171,9 +171,34 @@ describe("a queued message", () => {
     });
     queued("Bigger");
     expect(screen.queryByRole("button", { name: "Remove reference to Hall" })).toBeNull();
+    // taken off, then cancelled: the message keeps it
     await userEvent.click(screen.getByRole("button", { name: "Edit queued message 1" }));
     await userEvent.click(screen.getByRole("button", { name: "Remove reference to Hall" }));
-    expect(chat().queue[0]?.refs).toEqual([]);
+    expect(screen.getByRole("textbox", { name: "Edit queued message 1" })).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(chat().queue[0]?.refs).toEqual([hall]);
+    expect(screen.getByLabelText("References on queued message 1")).toHaveTextContent("2Hall");
+    // taken off and saved, with the text: both change together
+    await userEvent.click(screen.getByRole("button", { name: "Edit queued message 1" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove reference to Hall" }));
+    await userEvent.type(
+      screen.getByRole("textbox", { name: "Edit queued message 1" }),
+      ", all of it{Enter}",
+    );
+    expect(chat().queue[0]).toMatchObject({ text: "Bigger, all of it", refs: [] });
+  });
+
+  it("opens for editing as it is now, not as a cancelled edit left it", async () => {
+    render(<QueueTray />);
+    start();
+    queued("first", "second");
+    await userEvent.click(screen.getByRole("button", { name: "Edit queued message 2" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Edit queued message 2" }), " thoughts{Escape}");
+    // opened again another way (Up in the empty composer does this)
+    act(() => {
+      chat().setQueueEditing(chat().queue[1]?.id ?? null);
+    });
+    expect(screen.getByRole("textbox", { name: "Edit queued message 2" })).toHaveValue("second");
   });
 
   it("moves by button and by Alt+arrow, and focus follows it", async () => {
@@ -216,39 +241,72 @@ describe("a queued message", () => {
   });
 });
 
-describe("a held queue", () => {
-  it("says why and gives the two ways on: send the next one now, or clear", async () => {
+describe("a paused queue", () => {
+  it("says why and gives the two ways on: resume, or clear", async () => {
     render(<QueueTray />);
     start();
     queued("Make the hall bigger", "Add a balcony");
-    expect(screen.queryByRole("button", { name: "Send next now" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Resume queue" })).toBeNull();
     finish("t1", "cancelled");
     const tray = screen.getByRole("region", { name: "Queued messages" });
     expect(within(tray).getByText("Queue paused")).toBeInTheDocument();
-    expect(within(tray).getByText("You stopped the reply, so nothing more was sent.")).toBeInTheDocument();
+    expect(
+      within(tray).getByText("You stopped a reply. Nothing more is sent until you resume."),
+    ).toBeInTheDocument();
     expect(sent()).toEqual([]);
 
-    await userEvent.click(within(tray).getByRole("button", { name: "Send next now" }));
+    await userEvent.click(within(tray).getByRole("button", { name: "Resume queue" }));
     expect(sent()).toEqual(["Make the hall bigger"]);
     expect(texts()).toEqual(["Add a balcony"]);
 
     start("t2");
     finish("t2", "revision_limit", true);
     expect(
-      screen.getByText("Claude reached the changes-per-message limit and is waiting for your answer above."),
+      screen.getByText(
+        "Claude reached the changes-per-message limit. Nothing more is sent until you resume.",
+      ),
     ).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Clear queue" }));
     expect(texts()).toEqual([]);
     expect(screen.queryByRole("region", { name: "Queued messages" })).toBeNull();
   });
 
-  it("does not offer to send a message that is still being edited", async () => {
+  it("still says it is paused while a later reply runs, and after that reply finishes", () => {
+    render(<QueueTray />);
+    start();
+    queued("Make the hall bigger");
+    finish("t1", "cancelled");
+    start("t2");
+    expect(screen.getByText("Queue paused")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Resume queue" })).toBeInTheDocument();
+    finish("t2", "end_turn");
+    expect(screen.getByText("Queue paused")).toBeInTheDocument();
+    expect(sent()).toEqual([]);
+  });
+
+  it("resumed during a reply, it goes back to waiting for that reply", async () => {
+    render(<QueueTray />);
+    start();
+    queued("Make the hall bigger");
+    finish("t1", "cancelled");
+    start("t2");
+    await userEvent.click(screen.getByRole("button", { name: "Resume queue" }));
+    expect(screen.queryByText("Queue paused")).toBeNull();
+    expect(screen.getByText("It sends when this reply finishes.")).toBeInTheDocument();
+    expect(sent()).toEqual([]);
+  });
+
+  it("resumed while its first message is being edited, sends that message when the edit ends", async () => {
     render(<QueueTray />);
     start();
     queued("Make the hall bigger");
     finish("t1", "cancelled");
     await userEvent.click(screen.getByRole("button", { name: "Edit queued message 1" }));
-    expect(screen.getByRole("button", { name: "Send next now" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Resume queue" }));
+    expect(sent()).toEqual([]);
+    expect(screen.getByText("The first one sends when you finish editing it.")).toBeInTheDocument();
+    await userEvent.type(screen.getByRole("textbox", { name: "Edit queued message 1" }), " please{Enter}");
+    expect(sent()).toEqual(["Make the hall bigger please"]);
   });
 
   it("has words for every state", () => {
@@ -272,8 +330,16 @@ describe("a held queue", () => {
       expect(s.text.length).toBeGreaterThan(20);
     }
     expect(queueStatus({ ...base, wait: "send_failed", detail: "No key." }).text).toBe(
-      "The next message couldn't be sent. No key.",
+      "The next message couldn't be sent. No key. Resume to try again.",
     );
+    expect(queueStatus({ ...base, wait: "question" }).text).toBe(
+      "Claude asked you a question. Nothing more is sent until you resume; if you resume before answering, Claude uses its defaults.",
+    );
+    // paused wins over running: the pause holds through later replies
+    expect(queueStatus({ ...base, running: true, wait: "stopped" })).toMatchObject({
+      paused: true,
+      title: "Queue paused",
+    });
     expect(queueStatus({ ...base, count: 1, editingFirst: true })).toMatchObject({
       paused: false,
       title: "1 message queued",
@@ -290,7 +356,14 @@ describe("for a screen reader", () => {
     queued("Make the hall bigger");
     expect(live).toHaveTextContent("Added to the queue. 1 message queued.");
     finish("t1", "cancelled");
-    expect(live).toHaveTextContent("Queue paused. You stopped the reply, so nothing more was sent.");
+    expect(live).toHaveTextContent(
+      "Queue paused. You stopped a reply. Nothing more is sent until you resume.",
+    );
+    start("t2");
+    act(() => {
+      void chat().resumeQueue();
+    });
+    expect(live).toHaveTextContent("Queue resumed.");
     act(() => {
       chat().clearQueue();
     });

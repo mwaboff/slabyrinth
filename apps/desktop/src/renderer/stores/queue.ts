@@ -3,7 +3,8 @@
  * The chat store holds the list and does the sending; nothing here touches IPC or the saved project.
  *
  * The rule: a queued message is sent only when the reply before it finished cleanly. Any other end (stopped, failed,
- * the changes-per-message limit, a question card, a reply cut short or declined) leaves the queue waiting for the GM.
+ * the changes-per-message limit, a question card, a reply cut short or declined) pauses the queue, and it stays
+ * paused until the GM resumes it or empties it.
  */
 import type { ChatEvent } from "../../shared/ipc";
 
@@ -70,20 +71,23 @@ export function enqueue(
   return [...queue, { id: `q${String(counter)}`, text: clean, refs: [...refs] }];
 }
 
-/** A new text for one message. Saving an empty text removes the message (there would be nothing to send). */
-export function editQueued(queue: readonly QueuedMessage[], id: string, text: string): QueuedMessage[] {
+/**
+ * A new text for one message, and its references when the edit changed them (left out: they stay as they were).
+ * Saving an empty text removes the message (there would be nothing to send).
+ */
+export function editQueued(
+  queue: readonly QueuedMessage[],
+  id: string,
+  text: string,
+  refs?: readonly ComposerRef[],
+): QueuedMessage[] {
   const clean = text.trim();
   if (clean === "") return removeQueued(queue, id);
-  return queue.map((m) => (m.id === id ? { ...m, text: clean } : m));
+  return queue.map((m) => (m.id === id ? { ...m, text: clean, refs: refs ? [...refs] : m.refs } : m));
 }
 
 export function removeQueued(queue: readonly QueuedMessage[], id: string): QueuedMessage[] {
   return queue.filter((m) => m.id !== id);
-}
-
-/** Takes one reference off a queued message. */
-export function removeQueuedRef(queue: readonly QueuedMessage[], id: string, refId: string): QueuedMessage[] {
-  return queue.map((m) => (m.id === id ? { ...m, refs: m.refs.filter((r) => r.id !== refId) } : m));
 }
 
 /** Moves one message earlier (delta -1) or later (+1). The ends stay where they are. */
@@ -99,6 +103,9 @@ export function moveQueued(queue: readonly QueuedMessage[], id: string, delta: -
   return next;
 }
 
+/** The longest text project:setUiState takes for ui.composerDraft.text (shared/schemas/ipc.ts). */
+export const SAVED_DRAFT_LIMIT = 100_000;
+
 /**
  * Everything the GM wrote and has not sent, as one text: the queued messages in order, then the composer draft. This
  * is what is saved as the project's unsent draft, so closing the project or the app loses no words and sends none.
@@ -106,5 +113,9 @@ export function moveQueued(queue: readonly QueuedMessage[], id: string, delta: -
 export function unsentText(queue: readonly QueuedMessage[], draft: string): string {
   // nothing queued: the draft exactly as typed, as it has always been saved
   if (queue.length === 0) return draft;
-  return [...queue.map((m) => m.text), draft.trim()].filter((t) => t !== "").join("\n\n");
+  // main refuses a saved draft longer than this (the limit of the existing field): a cut text is kept, a refused one is not
+  return [...queue.map((m) => m.text), draft.trim()]
+    .filter((t) => t !== "")
+    .join("\n\n")
+    .slice(0, SAVED_DRAFT_LIMIT);
 }

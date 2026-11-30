@@ -5,8 +5,8 @@ import {
   editQueued,
   enqueue,
   moveQueued,
+  SAVED_DRAFT_LIMIT,
   removeQueued,
-  removeQueuedRef,
   turnEnd,
   unsentText,
   type ComposerRef,
@@ -95,10 +95,26 @@ describe("queue edits", () => {
     expect(texts(editQueued(q, q[0]?.id ?? "", "  "))).toEqual(["second"]);
   });
 
-  it("removes a message, and a reference from a message", () => {
+  it("removes a message", () => {
     const q = enqueue(queueOf("first"), "second", [hall, altar]) ?? [];
     expect(texts(removeQueued(q, q[0]?.id ?? ""))).toEqual(["second"]);
-    expect(removeQueuedRef(q, q[1]?.id ?? "", "hall")[1]?.refs).toEqual([altar]);
+  });
+
+  it("an edit can change a message's references along with its text", () => {
+    const q = enqueue(queueOf("first"), "second", [hall, altar]) ?? [];
+    const id = q[1]?.id ?? "";
+    const next = editQueued(q, id, "second, without the hall", [altar]);
+    expect(next[1]).toMatchObject({ id, text: "second, without the hall", refs: [altar] });
+    // the caller's list is not kept
+    const mine = [hall];
+    const again = editQueued(q, id, "second", mine);
+    mine.push(altar);
+    expect(again[1]?.refs).toEqual([hall]);
+  });
+
+  it("cuts the saved text to what the saved draft can hold", () => {
+    const long = "x".repeat(SAVED_DRAFT_LIMIT);
+    expect(unsentText(queueOf(long), "and more")).toHaveLength(SAVED_DRAFT_LIMIT);
   });
 
   it("moves a message earlier or later; the ends stay put", () => {
