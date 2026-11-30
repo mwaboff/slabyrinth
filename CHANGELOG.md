@@ -11,6 +11,7 @@ Release notes, which the app shows under "What's new" when it offers that update
 
 - On a new install, new maps start on Claude Sonnet 5.5 at Balanced effort. If you already use Slabyrinth, your default model in Settings stays as it is, and maps you already have keep their model.
 - Claude's first look at a new draft in 3D waits for TaleSpire's piece shapes to be read (once after each game update), and the chat says so while it waits, so the look shows real shapes instead of boxes.
+- Claude now walks a new map the way a character would, from where people come onto it to every door, terrace and raised floor, and gives each change of height a way up: it lays stairs across the real edge of a rise, runs paths over a rise instead of beside it, and acts on the warning when a place can't be reached on foot. It also checks its first draft in 3D (or asks for a look when the app couldn't take one) before calling the draft done.
 
 ### Fixed
 

@@ -389,7 +389,7 @@ const terrainSchema: JsonSchema = {
       required: ["id", "op", "width", "material"],
       additionalProperties: false,
       description:
-        "Road, trail, track or stream bed of a material along a line: give points (cell centres), or connect (area ids, feature ids or [x,y] cells joined in order, winding with jitter). kerb edges it with kerb pieces.",
+        "Road, trail, track or stream bed of a material along a line: give points (cell centres), or connect (area ids, feature ids or [x,y] cells joined in order, winding with jitter). kerb edges it with kerb pieces. Generator 7: where it crosses a rise it gets a way up there by itself (a slope, steps or a ladder, by the run free of buildings in front of and behind the edge).",
       properties: {
         id,
         op: { const: "path" },
@@ -573,7 +573,7 @@ const terrainSchema: JsonSchema = {
       required: ["id", "op", "from", "to"],
       additionalProperties: false,
       description:
-        "A straight flight of steps between two floor cells on one row or column, at any two heights (ledge to floor, into a dry chasm, up to a terrace or plateau). The cells between step evenly; every step is walkable.",
+        "A straight flight of steps between two floor cells on one row or column, at any two heights (ledge to floor, into a dry chasm, up to a terrace or plateau). The cells between step evenly; every step is walkable. Give it at least a cell of run per tile of climb; a step of more than 1.25 tiles is built as a ladder. Generator 7: stairs whose ends do not climb are laid across the nearest rise within 6 cells along their line, so put the ends well either side of a ragged edge.",
       properties: {
         id,
         op: { const: "stairs" },
@@ -1510,8 +1510,8 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
       "view, and the faults measured on the real pieces in view (gaps in walls, floors and roofs, pieces floating, buried or running " +
       "into each other, things facing a wall, ways too narrow to walk), each with its level, element and square and whether a plan " +
       "change can fix it. Pieces are flat " +
-      "colours by kind (wall, floor, roof, door or window, stairs, prop), not the game's look; a piece the app has not read from the " +
-      "game yet is a box of its real size. Only a few pictures are allowed per GM message, so ask for the views you need. Views: " +
+      "colours by kind (wall, floor, roof, door or window, stairs, prop), not the game's look; a piece the app could not read from the " +
+      "game is a box of its real size (a caption counts them as boxes), not a fault in the map. Only a few pictures are allowed per GM message, so ask for the views you need. Views: " +
       "overview (the whole map), level:<level id> (that level from above, everything over it hidden), front:<id> (a building, " +
       "structure or object from the side its doors face), interior:<id> (inside it, roofs and upper storeys hidden), flagged (where " +
       "the last design review pointed), changed (what the last version changed). Leave shots out to let the app choose.",

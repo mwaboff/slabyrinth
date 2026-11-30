@@ -537,7 +537,38 @@ const SP_1_15_0 = SP_1_15_0_REVISIONS.reduce((text, [from, to]) => revise(text, 
  * live DESIGN_PRINCIPLES) and the revisions below. Principles go in designPrinciples.ts, how-to here, field facts in
  * tools.ts; say each thing once. Freeze a copy of all three when generator 7 ships.
  */
-const SP_1_16_0_REVISIONS: ReadonlyArray<readonly [string, string]> = [[DP_1_5_0, DESIGN_PRINCIPLES]];
+const SP_1_16_0_REVISIONS: ReadonlyArray<readonly [string, string]> = [
+  [DP_1_5_0, DESIGN_PRINCIPLES],
+  // ways up (generator 7 stairsFindRise, laddersOnTallSteps; numbers from resolve/level/waysUp.ts WAYS_UP and
+  // compile/realize/links.ts): a stairs op finds the real rise, a step too tall for a stair piece is a ladder
+  [
+    "- Wherever two heights meet and people should cross, add a stairs terrain op from a floor cell on one height to a floor cell on the other, on one row or column (at most 1 tile of climb per cell). Anything higher than 0.5 without stairs is a cliff.",
+    "- Wherever two heights meet and people should cross, add a stairs terrain op from a floor cell on one height to a floor cell on the other, on one row or column, with at least a cell of run per tile of climb: a steeper flight is warned, and a step of more than 1.25 tiles is built as a ladder. Anything higher than 0.5 without a way up is a cliff. A ragged edge wanders up to about 3 cells from the line you drew, so start the stairs well out on the low ground and end them well onto the high ground instead of on the drawn edge. Stairs whose ends do not climb are laid across the nearest rise within 6 cells along their line; if there is none, the warning names the nearest one.",
+  ],
+  // paths (generator 7 pathWaysUp): a path over a rise gets its own way up
+  [
+    "Never leave a path stub that joins nothing.",
+    "Never leave a path stub that joins nothing. A path that crosses a rise gets its own way up at the edge as built: a slope where there is run for it (a road 3 or more cells wide grades at 2.5 cells per tile; a narrower foot path takes a slope only up a bank of 1.5 tiles or less and climbs anything higher by steps), steps with less run, a ladder with none. So draw the path across the edge, not along its foot or its lip (a path that only runs beside a cliff gets no way up), and keep the ground in front of and behind the edge free of buildings, door approaches and placed features so there is run.",
+  ],
+  // the walk over open ground (generator 7 groundWalkCheck, resolve/playability.ts checkGroundReach)
+  [
+    "- Some findings are deliberate:",
+    "- On open ground the walk starts where people come onto the map: where paths meet the board edge, or without one the lowest ground along it (a terrace that meets the edge higher up is no way in). A warning with code unreachable that names a piece of ground, the rise that has no way up and what it cuts off (a door, features, a length of path) means nobody can walk there. Its hint gives a from and to across that rise as built: add a stairs op there, or run a path over the edge.\n- Some findings are deliberate:",
+  ],
+  // the first-draft look (tools-1.12.0 saysWhenNoLook: a picture or a "NO 3D PICTURE" line) and when to look later
+  [
+    "The app gives you one overview after your first draft.",
+    'After your first draft the create_plan result ends with the app\'s look (an overview, and up to three levels from above) or with a line starting "NO 3D PICTURE of plan vN:" that says why there is none.',
+  ],
+  [
+    "- By default, do not look. Look only when the GM or the design review points at how something looks or how its parts meet, or before you tell the GM such a fault is fixed; at most one look per round of edits.",
+    '- With the picture, check it before you call the draft done. Without one, never write as if you had looked; when the line says you may ask for one, call view_build_3d once before you call a draft with several levels, stairs, roofs or raised floors done. Later, look when the GM or the design review points at how something looks or how its parts meet, after you reshape the terrain, and once with shots ["changed"] after fixing a measured fault, before you tell the GM it is fixed; at most one look per round of edits.',
+  ],
+  [
+    "and a box is a piece the app has not read yet: judge shapes and joins, not looks.",
+    'and a box (the "boxes" a caption counts) is a piece the app could not read from the game, not a fault in the map: judge shapes and joins, not looks.',
+  ],
+];
 const SP_1_16_0 = SP_1_16_0_REVISIONS.reduce((text, [from, to]) => revise(text, from, to), SP_1_15_0);
 
 export const SYSTEM_PROMPT_VERSION = "sp-1.16.0";
