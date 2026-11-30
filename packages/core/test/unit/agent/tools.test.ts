@@ -21,6 +21,9 @@ import {
 } from "../../../src/agent/designPrinciples.frozen";
 import { DESIGN_PRINCIPLES_VERSION } from "../../../src/agent/designPrinciples";
 import { TOOLS_VERSION } from "../../../src/agent/prompt";
+import { NO_LOOK_HEADER } from "../../../src/agent/toolRun/view3dTool";
+import { SWITCH_DECLARATIONS } from "../../../src/plan/generator";
+import { WAYS_UP } from "../../../src/resolve/level/waysUp";
 
 /** Hash of the published sp-1.1.0 text (frozen). */
 const SP_1_1_0_HASH = "2176e2d9b0362e06";
@@ -56,6 +59,38 @@ describe("working tool list (tools-1.12.0; published versions are pinned by hash
     // its guidance is in the working prompt only
     expect(SYSTEM_PROMPT).toContain("# Looking at the build in 3D");
     expect(systemPromptFor("sp-1.14.0")).not.toContain("view_build_3d");
+  });
+
+  it("sp-1.16.0, dp-1.6.0 and tools-1.12.0 teach generator 7's ways up, the walk and the first-draft look; 0.5.0's texts do not", () => {
+    const released = systemPromptFor("sp-1.15.0") ?? "";
+    // walk the map as a character (a principle) and the open-ground walk check (how-to)
+    expect(DESIGN_PRINCIPLES).toMatch(/Walk it as a character/);
+    expect(SYSTEM_PROMPT).toMatch(/A warning with code unreachable that names a piece of ground/);
+    // the numbers are the generator's (WAYS_UP, the tallest stair piece in compile/realize/links.ts)
+    expect(SYSTEM_PROMPT).toContain(`nearest rise within ${WAYS_UP.reach} cells along their line`);
+    expect(SYSTEM_PROMPT).toContain("wanders up to about 3 cells from the line you drew");
+    expect(SYSTEM_PROMPT).toContain("a step of more than 1.25 tiles is built as a ladder");
+    expect(SYSTEM_PROMPT).toContain(
+      `a road ${WAYS_UP.cartWidth} or more cells wide grades at ${WAYS_UP.cartGrade} cells per tile`,
+    );
+    expect(SYSTEM_PROMPT).toContain(`only up a bank of ${WAYS_UP.footSlopeMaxQ / 4} tiles or less`);
+    expect(SWITCH_DECLARATIONS.laddersOnTallSteps.description).toContain("more than 1.25 tiles");
+    // the first-draft look: a picture or the app's no-look line, never "do not look" by default
+    expect(SYSTEM_PROMPT).toContain(`"${NO_LOOK_HEADER}N:"`);
+    expect(SYSTEM_PROMPT).toContain('shots ["changed"]');
+    expect(SYSTEM_PROMPT).not.toMatch(/By default, do not look/);
+    expect(released).toMatch(/By default, do not look/);
+    for (const taught of [
+      /Walk it as a character/,
+      /NO 3D PICTURE/,
+      /gets its own way up/,
+      /wanders up to about/,
+    ])
+      expect(released).not.toMatch(taught);
+    const tools = serializeTools(toolsForConversation(true));
+    expect(tools).toMatch(/a step of more than 1.25 tiles is built as a ladder/);
+    expect(tools).toMatch(/where it crosses a rise it gets a way up there by itself/);
+    expect(serializeTools(toolsForConversation(true, "tools-1.11.0"))).not.toMatch(/crosses a rise/);
   });
 
   it("schemas have sorted keys at every level", () => {
