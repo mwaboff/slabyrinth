@@ -15,6 +15,9 @@ const PATHS = {
     </>
   ),
   down: <path d="M4 6l4 4 4-4" />,
+  // the pair of "down": collapse, move earlier
+  chevUp: <path d="M4 10l4-4 4 4" />,
+  // an arrow with a stem: a direction (north on the map), not a collapse
   up: <path d="M8 13V3M4 7l4-4 4 4" />,
   check: <path d="M3 8.5l3 3 7-7" />,
   x: <path d="M4 4l8 8M12 4l-8 8" />,

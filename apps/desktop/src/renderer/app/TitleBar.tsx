@@ -32,7 +32,7 @@ export function ProjectName() {
     return (
       <input
         className="input projname__input"
-        aria-label="Project name"
+        aria-label="Map name"
         value={value}
         maxLength={60}
         autoFocus
@@ -51,7 +51,7 @@ export function ProjectName() {
   return (
     <button
       className="projname__btn"
-      title="Rename project"
+      title="Rename this map"
       onClick={() => {
         ended.current = false;
         setValue(name);
@@ -191,7 +191,7 @@ function CostMeter() {
         className={`cost${over ? " cost--warn" : ""}`}
         aria-expanded={open}
         aria-haspopup="dialog"
-        title="Spend on this project (estimate)"
+        title="Spend on this map (estimate)"
         onClick={() => {
           setOpen(!open);
         }}
@@ -202,7 +202,7 @@ function CostMeter() {
         <div ref={pop} className="popover costpop" role="dialog" aria-label="Spending">
           <span className="eyebrow">Spending</span>
           <div className="costpop__totals">
-            <span>This project</span>
+            <span>This map</span>
             <b>{money(amount)}</b>
             <span>All time</span>
             <b>{money(allTime + amount)}</b>

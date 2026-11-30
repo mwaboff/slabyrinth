@@ -275,7 +275,6 @@ test("app screenshots for the landing page (scripted map)", async () => {
     await expect(card.getByText("Which tier are the players?")).toBeVisible({ timeout: 20_000 });
     await card.getByRole("button", { name: "Tier 2" }).click();
     await card.getByRole("button", { name: "Flooded cistern" }).click();
-    await page.getByRole("button", { name: /Collapse brief/ }).click();
     await shotWebp(page, cdp, "step-talk");
     await card.getByRole("button", { name: "Send answers" }).click();
     const approve1 = page.getByRole("button", { name: /Approve plan v1/ });

@@ -7,15 +7,25 @@ Release notes, which the app shows under "What's new" when it offers that update
 
 ## [Unreleased]
 
+### Added
+
+- **Queue messages while Claude works.** Keep writing while Claude is busy: Enter adds the message to a queue above the message box, and each one is sent when the reply before it finishes. Edit, reorder or remove queued messages before they go. If a reply is stopped, fails, reaches the changes-per-message limit or ends with a question, the queue pauses, says why, and stays paused until you press Resume queue (or Clear queue). Closing the map sends nothing: the words go back into its message box.
+
 ### Changed
 
 - On a new install, new maps start on Claude Sonnet 5.5 at Balanced effort. If you already use Slabyrinth, your default model in Settings stays as it is, and maps you already have keep their model.
 - Claude's first look at a new draft in 3D waits for TaleSpire's piece shapes to be read (once after each game update), and the chat says so while it waits, so the look shows real shapes instead of boxes.
 - Claude now walks a new map the way a character would, from where people come onto it to every door, terrace and raised floor, and gives each change of height a way up: it lays stairs across the real edge of a rise, runs paths over a rise instead of beside it, and acts on the warning when a place can't be reached on foot. It also checks its first draft in 3D (or asks for a look when the app couldn't take one) before calling the draft done.
+- The brief at the top of the chat is a short summary until you open it, so the conversation has the room.
+- The menu, title bar and Settings say "map" where they said "project", and File › Copy room key (Markdown) is named for what it does.
+- With TaleSpire not found, the Build tab has one Copy slab button and says the install is missing once.
 
 ### Fixed
 
 - When Claude can't get its 3D look at a first draft, the chat says why ("No 3D look at v1: …"), and Claude is told so it can ask for one later.
+- History and Edit notes open at the default window size (they did nothing while the room key was collapsed).
+- The starting points (Drowned crypt, Wizard's tower…) show in a new map's chat.
+- The keyboard shortcut sheet opens at its top.
 
 ## [0.5.0] - 2026-11-28
 

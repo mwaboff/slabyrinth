@@ -49,6 +49,8 @@ interface MapState {
   previewVersion: number | null;
   historyOpen: boolean;
   keyCollapsed: boolean;
+  /** The room key was a rail when History opened (so closing History collapses the panel again). */
+  keyRailBeforeHistory: boolean;
   keyFilter: string;
   editRoomId: string | null;
   legendOpen: boolean;
@@ -99,6 +101,7 @@ const initial = {
   previewVersion: null,
   historyOpen: false,
   keyCollapsed: false,
+  keyRailBeforeHistory: false,
   keyFilter: "",
   editRoomId: null,
   legendOpen: true,
@@ -152,16 +155,28 @@ export const useMap = create<MapState>((set, get) => ({
     set({ previewVersion });
   },
   setHistory: (historyOpen) => {
-    set({ historyOpen });
+    const st = get();
+    if (historyOpen === st.historyOpen) return;
+    // History lives in the side panel: opening it opens the panel when the room key is a rail (below 1500 px it
+    // starts as one), and closing it puts the rail back as it was.
+    if (historyOpen) set({ historyOpen, keyCollapsed: false, keyRailBeforeHistory: st.keyCollapsed });
+    else set({ historyOpen, keyCollapsed: st.keyRailBeforeHistory, keyRailBeforeHistory: false });
   },
   toggleKey: (open) => {
-    set({ keyCollapsed: open === undefined ? !get().keyCollapsed : !open });
+    const keyCollapsed = open === undefined ? !get().keyCollapsed : !open;
+    // collapsing the panel closes History with it (it would stay "open" where nobody can see it)
+    set(keyCollapsed ? { keyCollapsed, historyOpen: false, keyRailBeforeHistory: false } : { keyCollapsed });
   },
   setKeyFilter: (keyFilter) => {
     set({ keyFilter });
   },
   editRoom: (editRoomId) => {
-    set({ editRoomId });
+    // the notes are edited in the room key: asking to edit shows it (it may be a rail, or behind History)
+    set(
+      editRoomId === null
+        ? { editRoomId }
+        : { editRoomId, keyCollapsed: false, historyOpen: false, keyRailBeforeHistory: false },
+    );
   },
   setLegend: (legendOpen) => {
     set({ legendOpen });

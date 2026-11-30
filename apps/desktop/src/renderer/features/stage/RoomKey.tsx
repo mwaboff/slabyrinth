@@ -147,7 +147,7 @@ function Legend({ list }: { list: DisplayList }) {
             setOpen(!open);
           }}
         >
-          <Icon name={open ? "down" : "up"} size="sm" />
+          <Icon name={open ? "down" : "chevUp"} size="sm" />
         </button>
       </div>
       {open && (

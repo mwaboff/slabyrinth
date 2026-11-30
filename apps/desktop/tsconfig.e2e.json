@@ -11,6 +11,7 @@
     "e2e/**/*.ts",
     "playwright.config.ts",
     "playwright.site.config.ts",
+    "playwright.uxpass.config.ts",
     "src/shared/**/*.ts",
     "src/main/agent/provider/types.ts",
     "src/main/logger.ts",

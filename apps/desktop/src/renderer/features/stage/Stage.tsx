@@ -607,7 +607,7 @@ function StatusBar({ plan }: { plan: MapPlan | null }) {
         v && (
           <>
             <span className="dotsep">·</span>
-            <span>
+            <span className="statusbar__shrink">
               v{v.number} by {v.author === "ai" ? "Slabyrinth" : v.author === "user" ? "you" : "restore"} ·{" "}
               {relativeTime(v.createdAt)}
             </span>
@@ -617,7 +617,7 @@ function StatusBar({ plan }: { plan: MapPlan | null }) {
       <span className="statusbar__sp" />
       <AssetChip />
       <AddonIndicator />
-      <span className="muted">
+      <span className="muted statusbar__shrink">
         {plan.levels.length} level{plan.levels.length === 1 ? "" : "s"}
         {estChunks !== null ? ` · ${slabEstimate(estChunks)}` : ""}
       </span>
@@ -820,7 +820,10 @@ export function MapContent({ plan, version }: { plan: MapPlan; version: number }
           }}
         >
           <Icon name="left" />
-          <span className="keyrail__n">
+          <span className="keyrail__label" aria-hidden="true">
+            Room key
+          </span>
+          <span className="keyrail__n" aria-hidden="true">
             {resolvedLevel?.areas.filter((a) => a.key !== undefined).length ?? 0}
           </span>
         </button>

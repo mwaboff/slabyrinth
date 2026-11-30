@@ -6,7 +6,7 @@ import { useRef } from "react";
 import { Icon } from "../../ui/Icon";
 import { useModal } from "../../ui/modal";
 import { useTaleSpireLink } from "../../stores/talespireLink";
-import { TALESPIRE_SYMBIOTES_SETTING, setupSteps, type StepState } from "./addonView";
+import { TALESPIRE_SYMBIOTES_SETTING, primaryAction, setupSteps, type StepState } from "./addonView";
 import {
   ActionError,
   FolderRow,
@@ -135,7 +135,7 @@ function AddonDialogBody() {
 
           <section className="tssec" aria-labelledby="ts-folder">
             <h3 id="ts-folder">Folder</h3>
-            <FolderRow />
+            <FolderRow quiet />
             {!installFailed && <ManualInstall />}
           </section>
 
@@ -157,7 +157,11 @@ function AddonDialogBody() {
             <Icon name="retry" size="sm" />
             Check again
           </button>
-          <button className="btn btn--primary" onClick={close}>
+          {/* gold only when nothing is left to set up: until then the step's own button is the one to press */}
+          <button
+            className={`btn${primaryAction(addon, link) === null ? " btn--primary" : ""}`}
+            onClick={close}
+          >
             Done
           </button>
         </div>

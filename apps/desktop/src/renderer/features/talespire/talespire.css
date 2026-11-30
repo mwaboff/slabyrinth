@@ -85,6 +85,11 @@
   font-weight: 500;
 }
 
+.tsind.tsind--quiet .tsind__label {
+  color: var(--ink-2);
+  font-weight: 400;
+}
+
 /* ───── shared rows ───── */
 .tsnow {
   display: flex;

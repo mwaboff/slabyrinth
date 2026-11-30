@@ -347,7 +347,7 @@ function errorCopy(err: AppError): {
   if (k === "not_found")
     return {
       title: "That model is no longer available on your key.",
-      body: "Pick another model to continue; your project is unchanged.",
+      body: "Pick another model to continue; your map is unchanged.",
       actions: ["switch"],
     };
   return { title: "Something went wrong with that reply.", body: "Nothing was changed.", actions: ["retry"] };
@@ -888,15 +888,34 @@ export function Thread() {
       aria-live="off"
       onScroll={onScroll}
     >
-      {entries.length === 0 && (
-        <div className="msg-ai">
-          <Mark size={24} className="avatar" />
-          <div className="msg-ai__body">
-            <div className="msg-ai__text">
-              <RichText text="**Let's build a map.** Tell me what you're running — a dungeon, a tower, a town, a stretch of forest — and anything you already know: the game, the party, the mood. I'll sketch a plan you can poke at before anything goes into TaleSpire." />
+      {!hasUser && live === null && (
+        <>
+          <div className="msg-ai">
+            <Mark size={24} className="avatar" />
+            <div className="msg-ai__body">
+              <div className="msg-ai__text">
+                <RichText text="**Let's build a map.** Tell me what you're running — a dungeon, a tower, a town, a stretch of forest — and anything you already know: the game, the party, the mood. I'll sketch a plan you can poke at before anything goes into TaleSpire." />
+              </div>
             </div>
           </div>
-        </div>
+          {/* Somewhere to start: a starter fills the composer, it is not sent until the GM presses Enter. */}
+          <div className="starters" role="group" aria-label="Starting points">
+            {STARTERS.map((s) => (
+              <button
+                key={s.title}
+                className="starter"
+                title={s.prompt}
+                onClick={() => {
+                  setDraft(s.prompt);
+                  focus();
+                }}
+              >
+                <b>{s.title}</b>
+                {s.short}
+              </button>
+            ))}
+          </div>
+        </>
       )}
       {entries.map((e, i) => (
         <Fragment key={e.kind === "user" ? e.item.id : e.kind === "ai" ? (e.items[0]?.id ?? `ai${i}`) : e.id}>
@@ -924,28 +943,7 @@ export function Thread() {
               <RichText text={e.item.text} />
             </div>
           )}
-          {e.kind === "ai" && (
-            <>
-              <AiMessage items={e.items} isLastTurn={e === lastAiTurn && hasUser} />
-              {i === 0 && !hasUser && (
-                <div className="starters">
-                  {STARTERS.map((s) => (
-                    <button
-                      key={s.title}
-                      className="starter"
-                      onClick={() => {
-                        setDraft(s.prompt);
-                        focus();
-                      }}
-                    >
-                      <b>{s.title}</b>
-                      {s.short}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </>
-          )}
+          {e.kind === "ai" && <AiMessage items={e.items} isLastTurn={e === lastAiTurn && hasUser} />}
           {e.kind === "sys" && <div className="sys">{e.text}</div>}
           {e.kind === "build" && <BuildCard version={e.version} slabs={e.slabs} at={e.at} />}
           {i === recapIndex && (

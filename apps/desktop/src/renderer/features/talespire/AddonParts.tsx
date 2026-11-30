@@ -5,6 +5,7 @@
 import "./talespire.css";
 import { Icon } from "../../ui/Icon";
 import { useApp } from "../../stores/app";
+import { useTsBannerShown } from "../../app/tsBanner";
 import { useTaleSpireLink, type LinkAction } from "../../stores/talespireLink";
 import {
   OPEN_SYMBIOTES_DIRECTORY_HINT,
@@ -35,10 +36,12 @@ export function AddonIndicator() {
   const open = useTaleSpireLink((s) => s.openDialog);
   // the dialog announces the state itself while it is open
   const dialogOpen = useTaleSpireLink((s) => s.dialogOpen);
+  // TaleSpire itself wasn't found and the banner says so: its add-on folder being missing is the same news, said quietly
+  const quiet = useTsBannerShown() && sum.key === "not_found";
   return (
     <>
       <button
-        className={`tsind tsind--${sum.light}`}
+        className={`tsind tsind--${sum.light}${quiet ? " tsind--quiet" : ""}`}
         title={`${sum.detail} Click for the TaleSpire add-on.`}
         aria-label={`TaleSpire add-on: ${sum.label}`}
         aria-haspopup="dialog"
@@ -165,8 +168,12 @@ export function VersionRow({ showPrimary = true }: { showPrimary?: boolean }) {
   );
 }
 
-/** The Symbiotes folder: where it is, how it was found, change it, open it; the warnings and the copy left elsewhere. */
-export function FolderRow() {
+/**
+ * The Symbiotes folder: where it is, how it was found, change it, open it; the warnings and the copy left elsewhere.
+ * `quiet`: the surface around it already has the main button for a folder that wasn't found (the add-on dialog's
+ * setup step), so "Change location…" is not a second gold one.
+ */
+export function FolderRow({ quiet = false }: { quiet?: boolean }) {
   const addon = useTaleSpireLink((s) => s.addon);
   const busy = useTaleSpireLink((s) => s.busy);
   const platform = useApp((s) => s.platform);
@@ -181,8 +188,14 @@ export function FolderRow() {
       <dl className="tsfacts">
         <dt>Symbiotes folder</dt>
         <dd>
-          {addon.folder !== null ? <code className="tspath">{addon.folder}</code> : <span>Not found</span>}
-          <span className="tag">{folderSourceLabel(addon.folderSource)}</span>
+          {addon.folder !== null ? (
+            <>
+              <code className="tspath">{addon.folder}</code>
+              <span className="tag">{folderSourceLabel(addon.folderSource)}</span>
+            </>
+          ) : (
+            <span>Not found</span>
+          )}
         </dd>
       </dl>
       {addon.folderWarning !== null && (
@@ -210,7 +223,7 @@ export function FolderRow() {
       )}
       <div className="tsbtns">
         <button
-          className={`btn btn--sm${notFound ? " btn--primary" : ""}`}
+          className={`btn btn--sm${notFound && !quiet ? " btn--primary" : ""}`}
           disabled={busy !== null}
           onClick={() => void st.chooseFolder()}
         >
