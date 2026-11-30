@@ -6,15 +6,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatEvent, Result, SlabyrinthApi } from "../../shared/ipc";
 import type { ChatItem } from "../../main/agent/provider/types";
 import { setBridge } from "../bridge/client";
+import { useApp } from "./app";
 import { useChat } from "./chat";
-import { switchProject } from "./project";
+import { switchProject, useProject } from "./project";
 
 const sel = { providerId: "anthropic", modelId: "claude-opus-5-5", effort: "medium" as const };
 const hall = { type: "room" as const, id: "hall", levelId: "l1", label: "Hall", key: "2" };
 
 let calls: Array<[string, unknown]>;
-/** What chat:send answers, in order; the last one repeats. */
+/** What chat:send (and the other turn-starting calls) answer, in order; the last one repeats. */
 let answers: Array<Result<unknown>>;
+/** The project main holds (what project:snapshot answers); null: none is open. */
+let mainProject: string | null;
 let turn = 0;
 
 beforeEach(() => {
@@ -22,19 +25,30 @@ beforeEach(() => {
   calls = [];
   turn = 0;
   answers = [{ ok: true, value: { turnId: "sent" } }];
+  mainProject = "map-a";
   setBridge({
     invoke: (channel: string, req: unknown) => {
       calls.push([channel, req]);
+      if (channel === "project:snapshot")
+        return Promise.resolve(
+          mainProject === null
+            ? { ok: false, error: { code: "not_found", message: "No project is open." } }
+            : { ok: true, value: { projectId: mainProject } },
+        );
       const next = answers.length > 1 ? answers.shift() : answers[0];
       return Promise.resolve(next);
     },
     on: () => () => undefined,
     send: () => undefined,
   } as unknown as SlabyrinthApi);
+  // the open project, as this window knows it
+  useProject.setState({ snap: { projectId: "map-a" } as never });
+  useApp.setState({ chatCollapsed: false });
   useChat.getState().hydrate([], {}, sel, null);
 });
 afterEach(() => {
   vi.useRealTimers();
+  useProject.setState({ snap: null });
 });
 
 const chat = () => useChat.getState();
@@ -109,12 +123,12 @@ describe("a clean end", () => {
     const t1 = start();
     queueUp("Make the hall bigger");
     const id = chat().queue[0]?.id ?? "";
-    chat().setQueueEditing(id);
+    chat().openQueueEdit(id);
     finish(t1);
     await flush();
     expect(sent()).toHaveLength(0);
-    chat().editQueued(id, "Make the hall much bigger");
-    chat().setQueueEditing(null);
+    chat().changeQueueEdit({ text: "Make the hall much bigger" });
+    chat().closeQueueEdit(true);
     await flush();
     expect(sent().map((s) => s.text)).toEqual(["Make the hall much bigger"]);
   });
@@ -325,7 +339,146 @@ describe("any other end holds the queue", () => {
     queueUp("Another");
     finish("t2", "cancelled");
     chat().clearQueue();
-    expect(chat()).toMatchObject({ queue: [], queueWait: null, queueEditing: null });
+    expect(chat()).toMatchObject({ queue: [], queueWait: null, queueEdit: null, queueProjectId: null });
+  });
+});
+
+describe("one edit at a time, held in the store", () => {
+  /** [A, B] queued during a turn, A open with new text typed, and the turn ended cleanly: A waits for its edit. */
+  async function firstOpenAndTurnOver(): Promise<[string, string]> {
+    const t1 = start();
+    queueUp("Make the hall bigger");
+    queueUp("Add a balcony");
+    const [a, b] = chat().queue.map((m) => m.id) as [string, string];
+    chat().openQueueEdit(a);
+    chat().changeQueueEdit({ text: "Make the hall much bigger" });
+    finish(t1);
+    await flush();
+    expect(sent()).toHaveLength(0);
+    return [a, b];
+  }
+
+  it("opening a second message saves the first edit, and the first message goes", async () => {
+    const [, b] = await firstOpenAndTurnOver();
+    chat().openQueueEdit(b);
+    expect(chat().queueEdit).toMatchObject({ id: b, text: "Add a balcony" });
+    await flush();
+    // the typed text was kept, and the queue did not stall behind an edit that is no longer open
+    expect(sent().map((s) => s.text)).toEqual(["Make the hall much bigger"]);
+    expect(chat().queue.map((m) => m.text)).toEqual(["Add a balcony"]);
+    // B is still open: it does not go when the next reply finishes
+    const t2 = start();
+    finish(t2);
+    await flush();
+    expect(sent()).toHaveLength(1);
+  });
+
+  it("opening the message that is already open keeps what was typed", async () => {
+    const [a] = await firstOpenAndTurnOver();
+    chat().openQueueEdit(a);
+    expect(chat().queueEdit).toMatchObject({ id: a, text: "Make the hall much bigger" });
+    await flush();
+    expect(sent()).toHaveLength(0);
+  });
+
+  it("collapsing the chat saves the open edit, so the first message is not held by an edit nobody can see", async () => {
+    await firstOpenAndTurnOver();
+    useApp.getState().toggleChat(false);
+    expect(chat().queueEdit).toBeNull();
+    await flush();
+    expect(sent().map((s) => s.text)).toEqual(["Make the hall much bigger"]);
+  });
+
+  it("removing the message being edited lets the one behind it go", async () => {
+    const [a] = await firstOpenAndTurnOver();
+    chat().removeQueued(a);
+    expect(chat().queueEdit).toBeNull();
+    await flush();
+    expect(sent().map((s) => s.text)).toEqual(["Add a balcony"]);
+  });
+
+  it("moving another message in front of the one being edited lets it go", async () => {
+    const [, b] = await firstOpenAndTurnOver();
+    chat().moveQueued(b, -1);
+    await flush();
+    expect(sent().map((s) => s.text)).toEqual(["Add a balcony"]);
+    expect(chat().queueEdit?.text).toBe("Make the hall much bigger");
+  });
+
+  it("a cancelled edit changes nothing and lets the message go as it was", async () => {
+    await firstOpenAndTurnOver();
+    chat().closeQueueEdit(false);
+    await flush();
+    expect(sent().map((s) => s.text)).toEqual(["Make the hall bigger"]);
+  });
+});
+
+describe("the queue belongs to the map it was made in", () => {
+  it("is stamped with the open project at its first message", () => {
+    start();
+    queueUp("Make the hall bigger");
+    expect(chat().queueProjectId).toBe("map-a");
+  });
+
+  it("sends nothing when main holds another project, whatever this window believes", async () => {
+    const t1 = start();
+    queueUp("Make the hall bigger", [hall]);
+    // main moved on (a path this window has not caught up with); the renderer still shows map A
+    mainProject = "map-b";
+    finish(t1);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(sent()).toHaveLength(0);
+    expect(chat()).toMatchObject({ queueWait: "send_failed" });
+    expect(chat().queueWaitDetail).toMatch(/not the open one/);
+    // Resume cannot push it through either
+    await chat().resumeQueue();
+    expect(sent()).toHaveLength(0);
+  });
+
+  it("sends nothing when no project is open in main", async () => {
+    const t1 = start();
+    queueUp("Make the hall bigger");
+    mainProject = null;
+    finish(t1);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(sent()).toHaveLength(0);
+  });
+
+  it("a switch that succeeded: the message held during it is not sent when the switch ends", async () => {
+    const t1 = start();
+    queueUp("Make the hall bigger", [hall]);
+    let done: () => void = () => undefined;
+    const switching = switchProject(
+      () =>
+        new Promise<void>((r) => {
+          done = r;
+        }),
+    );
+    // map A's turn ends cleanly while the Open dialog is up
+    finish(t1);
+    await flush();
+    expect(sent()).toHaveLength(0);
+    // the GM picks map B: main holds B from here on, this window has not been told yet
+    mainProject = "map-b";
+    done();
+    await switching;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(sent()).toHaveLength(0);
+  });
+
+  it("asks main once per send, not once per caller", async () => {
+    const t1 = start();
+    queueUp("Make the hall bigger");
+    const id = chat().queue[0]?.id ?? "";
+    chat().openQueueEdit(id);
+    finish(t1);
+    await flush();
+    // two things re-evaluate the queue in the same breath
+    chat().closeQueueEdit(false);
+    void chat().resumeQueue();
+    await flush();
+    expect(sent()).toHaveLength(1);
+    expect(chat().queueWait).toBeNull();
   });
 });
 
@@ -365,6 +518,8 @@ describe("leaving the project", () => {
     setBridge({
       invoke: (channel: string, req: unknown) => {
         calls.push([channel, req]);
+        if (channel === "project:snapshot")
+          return Promise.resolve({ ok: true, value: { projectId: "map-a" } });
         return new Promise<Result<unknown>>((r) => {
           answer = r;
         });

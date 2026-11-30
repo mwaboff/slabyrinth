@@ -6,7 +6,8 @@ import type { ChatMessageMeta } from "../../shared/project";
 import type { ChatItem, Cost, EffortLevel, ModelSelection } from "../../main/agent/provider/types";
 import { BridgeError, call, errorMessage, tryCall } from "../bridge/client";
 import { addCosts, chatReducer, emptyChat, pendingQuestions, type ChatState } from "./chatReducer";
-import { onProjectSwitch } from "./project";
+import { useApp } from "./app";
+import { onProjectSwitch, useProject } from "./project";
 import {
   editQueued,
   enqueue,
@@ -53,8 +54,16 @@ interface ChatStore extends ChatState {
   queueWait: QueueWait | null;
   /** The error behind queueWait "send_failed", in the GM's words. */
   queueWaitDetail: string | null;
-  /** The queued message open for editing: it is not sent until the edit is saved or cancelled. */
-  queueEditing: string | null;
+  /**
+   * The project the queue was made in (set with its first message). A queued message is sent only while main's open
+   * project is this one: the queue belongs to its map, whatever the renderer believes is open at that moment.
+   */
+  queueProjectId: string | null;
+  /**
+   * The queued message open for editing, with the text and references as edited so far. It is not sent while open.
+   * One at a time: opening another saves this one first, and so does collapsing the chat (the edit box goes away).
+   */
+  queueEdit: { id: string; text: string; refs: ComposerRef[] } | null;
   hydrate: (
     items: ChatItem[],
     meta: Record<string, ChatMessageMeta>,
@@ -87,8 +96,15 @@ interface ChatStore extends ChatState {
   removeQueued: (id: string) => void;
   moveQueued: (id: string, delta: -1 | 1) => void;
   clearQueue: () => void;
-  /** Opens a queued message for editing (null: the edit ended). An edit that ends lets a waiting queue move on. */
-  setQueueEditing: (id: string | null) => void;
+  /**
+   * Opens a queued message for editing. An edit already open on another message is saved first. Whenever the edited
+   * message changes the queue looks again at what may be sent.
+   */
+  openQueueEdit: (id: string) => void;
+  /** The open edit's text or references as the GM changes them. */
+  changeQueueEdit: (patch: { text?: string; refs?: ComposerRef[] }) => void;
+  /** Ends the open edit: saved (an empty text removes the message) or dropped. Then the queue may move on. */
+  closeQueueEdit: (save: boolean) => void;
   /**
    * The GM's "Resume queue": the only way a paused queue moves again. With nothing running the first message goes now;
    * during a reply it goes when that reply finishes cleanly.
@@ -121,10 +137,16 @@ export function refsToSelection(refs: readonly ComposerRef[]): MapSelection | un
 }
 
 /** The queue's side state when nothing is left in it. */
-const EMPTY_QUEUE = { queueWait: null, queueWaitDetail: null, queueEditing: null } as const;
+const EMPTY_QUEUE = {
+  queueWait: null,
+  queueWaitDetail: null,
+  queueEdit: null,
+  queueProjectId: null,
+} as const;
 
 const LOST_START = "The message before these didn't start.";
 const STILL_BUSY = "Slabyrinth is still finishing the last reply.";
+const OTHER_MAP = "These messages were written in a map that is not the open one.";
 /** How often, and how far apart, a queued send that main answered "busy" is tried again before the queue waits. */
 const BUSY_RETRIES = 5;
 const BUSY_RETRY_MS = 300;
@@ -168,19 +190,49 @@ function clearBusyRetry(): void {
   busyTries = 0;
 }
 
-/**
- * Sends the first queued message, when it may go: nothing is running, the queue is not paused, the message is not
- * open for editing and the open project is not changing. Called after a clean reply, when an edit ends and on Resume.
- */
-async function sendQueued(): Promise<void> {
+/** The first queued message, if it may go now as far as this window knows. */
+function readyToSend(): QueuedMessage | null {
   const st = useChat.getState();
   const head = st.queue[0];
-  if (head === undefined || st.live !== null || st.inFlight) return;
-  if (head.id === st.queueEditing || st.queueWait !== null || switching > 0) return;
+  if (head === undefined || st.live !== null || st.inFlight) return null;
+  if (head.id === st.queueEdit?.id || st.queueWait !== null || switching > 0) return null;
+  return head;
+}
+
+/** A queued send is asking main which project is open (one at a time). */
+let confirming = false;
+
+/**
+ * Sends the first queued message, when it may go: nothing is running, the queue is not paused, the message is not
+ * open for editing, the open project is not changing, and the project main holds is the one the queue was made in.
+ * Every queued send goes through here (after a clean reply, when an edit ends or changes, on Resume, after a switch
+ * that came to nothing), so that last check covers them all: a switch of project that this window has not caught up
+ * with yet (the Open dialog closed on another map a moment ago) can never get this map's messages.
+ */
+async function sendQueued(): Promise<void> {
+  if (confirming || readyToSend() === null) return;
   const gen = generation;
+  const madeIn = useChat.getState().queueProjectId;
+  confirming = true;
+  let open: string | null;
+  try {
+    const snap = await tryCall("project:snapshot", undefined);
+    open = snap.ok ? snap.value.projectId : null;
+  } finally {
+    confirming = false;
+  }
+  // another project was hydrated meanwhile: its state is not this queue's to touch
+  if (gen !== generation) return;
+  if (madeIn === null || open !== madeIn) {
+    useChat.setState(holdQueue("send_failed", OTHER_MAP));
+    return;
+  }
+  // the wait was a round trip: look again at what may go (the GM may have paused, edited, reordered or sent meanwhile)
+  const head = readyToSend();
+  if (head === null) return;
   let sent: boolean;
   try {
-    sent = await st.send({ text: head.text, refs: head.refs });
+    sent = await useChat.getState().send({ text: head.text, refs: head.refs });
   } catch (e) {
     if (gen === generation) useChat.setState(holdQueue("send_failed", errorMessage(e)));
     return;
@@ -188,7 +240,8 @@ async function sendQueued(): Promise<void> {
   if (gen !== generation) return;
   if (sent) {
     busyTries = 0;
-    useChat.setState({ queue: removeQueued(useChat.getState().queue, head.id) });
+    const queue = removeQueued(useChat.getState().queue, head.id);
+    useChat.setState(queue.length === 0 ? { queue, ...EMPTY_QUEUE } : { queue });
     return;
   }
   // "busy": main has not let go of the turn that just ended. Try again shortly, then give the GM the control.
@@ -340,7 +393,10 @@ export const useChat = create<ChatStore>((set, get) => ({
     const st = get();
     const queue = enqueue(st.queue, st.draft, st.refs);
     if (queue === null) return false;
-    set({ queue, draft: "", refs: [] });
+    // the queue is this project's from its first message on
+    const queueProjectId =
+      st.queue.length === 0 ? (useProject.getState().snap?.projectId ?? null) : st.queueProjectId;
+    set({ queue, queueProjectId, draft: "", refs: [] });
     return true;
   },
   editQueued: (id, text, refs) => {
@@ -349,19 +405,45 @@ export const useChat = create<ChatStore>((set, get) => ({
   },
   removeQueued: (id) => {
     const queue = removeQueued(get().queue, id);
-    set(queue.length === 0 ? { queue, ...EMPTY_QUEUE } : { queue });
+    if (queue.length === 0) set({ queue, ...EMPTY_QUEUE });
+    else if (get().queueEdit?.id === id) {
+      // its edit goes with it, and the message behind it may be free to go
+      set({ queue, queueEdit: null });
+      void sendQueued();
+    } else set({ queue });
   },
   moveQueued: (id, delta) => {
     set({ queue: moveQueued(get().queue, id, delta) });
+    // a new first message may be free to go (the old first one was open for editing)
+    void sendQueued();
   },
   clearQueue: () => {
     clearBusyRetry();
     set({ queue: [], ...EMPTY_QUEUE });
   },
-  setQueueEditing: (id) => {
-    set({ queueEditing: id });
+  openQueueEdit: (id) => {
+    const open = get().queueEdit;
+    if (open?.id === id) return;
+    // one edit at a time: the one already open is saved, not thrown away
+    let queue = get().queue;
+    if (open) queue = editQueued(queue, open.id, open.text, open.refs);
+    const m = queue.find((x) => x.id === id);
+    const queueEdit = m ? { id: m.id, text: m.text, refs: [...m.refs] } : null;
+    set(queue.length === 0 ? { queue, ...EMPTY_QUEUE } : { queue, queueEdit });
+    // the message that was open may be the first one, free to go now
+    void sendQueued();
+  },
+  changeQueueEdit: (patch) => {
+    const open = get().queueEdit;
+    if (open) set({ queueEdit: { ...open, ...patch } });
+  },
+  closeQueueEdit: (save) => {
+    const open = get().queueEdit;
+    if (!open) return;
+    const queue = save ? editQueued(get().queue, open.id, open.text, open.refs) : get().queue;
+    set(queue.length === 0 ? { queue, ...EMPTY_QUEUE } : { queue, queueEdit: null });
     // a clean reply may have ended while the first message was open: it goes now
-    if (id === null) void sendQueued();
+    void sendQueued();
   },
   resumeQueue: () => {
     clearBusyRetry();
@@ -421,3 +503,9 @@ export const useChat = create<ChatStore>((set, get) => ({
     set({ selection: r.selection });
   },
 }));
+
+// The edit box lives in the chat pane. When the pane collapses to its rail the box is gone, so the open edit is saved:
+// the first message must never stay held by an edit nobody can see.
+useApp.subscribe((s, prev) => {
+  if (s.chatCollapsed && !prev.chatCollapsed) useChat.getState().closeQueueEdit(true);
+});

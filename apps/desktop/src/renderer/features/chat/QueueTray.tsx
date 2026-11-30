@@ -77,21 +77,28 @@ export function queueStatus(a: {
 type Tool = "up" | "down" | "edit" | "remove";
 
 /**
- * The edit box of one queued message. It is mounted only while the message is open, so it always starts from the
- * message as it is; its text and its references are applied together on Save and dropped together on Cancel.
+ * The edit box of one queued message. What is typed and which references are kept live in the chat store
+ * (`queueEdit`), which holds the rules: one edit at a time, opening another saves this one, and so does collapsing the
+ * chat. Text and references are applied together on Save and dropped together on Cancel.
  */
 function QueueEdit({
-  m,
   n,
+  text,
+  refs,
   onDone,
 }: {
-  m: QueuedMessage;
   n: number;
-  /** Saved with these (null: cancelled, nothing changes). */
-  onDone: (saved: { text: string; refs: ComposerRef[] } | null) => void;
+  text: string;
+  refs: ComposerRef[];
+  /** true: save; false: cancel, nothing changes. */
+  onDone: (save: boolean) => void;
 }) {
-  const [text, setText] = useState(m.text);
-  const [refs, setRefs] = useState(m.refs);
+  const setText = (t: string): void => {
+    useChat.getState().changeQueueEdit({ text: t });
+  };
+  const setRefs = (r: ComposerRef[]): void => {
+    useChat.getState().changeQueueEdit({ refs: r });
+  };
   const box = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     const el = box.current;
@@ -140,11 +147,11 @@ function QueueEdit({
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault();
-            onDone({ text, refs });
+            onDone(true);
           } else if (e.key === "Escape") {
             e.preventDefault();
             e.stopPropagation();
-            onDone(null);
+            onDone(false);
           }
         }}
       />
@@ -152,7 +159,7 @@ function QueueEdit({
         <button
           className="btn btn--sm"
           onClick={() => {
-            onDone({ text, refs });
+            onDone(true);
           }}
         >
           Save
@@ -160,7 +167,7 @@ function QueueEdit({
         <button
           className="btn btn--sm btn--ghost"
           onClick={() => {
-            onDone(null);
+            onDone(false);
           }}
         >
           Cancel
@@ -182,18 +189,18 @@ function QueueRow({
   count: number;
   onFocusAfter: (id: string | null, tool: Tool) => void;
 }) {
-  const editing = useChat((s) => s.queueEditing === m.id);
+  const edit = useChat((s) => (s.queueEdit?.id === m.id ? s.queueEdit : null));
+  const editing = edit !== null;
   const n = index + 1;
   const chat = useChat.getState;
 
   const open = (): void => {
-    chat().setQueueEditing(m.id);
+    chat().openQueueEdit(m.id);
   };
-  const close = (saved: { text: string; refs: ComposerRef[] } | null): void => {
-    const emptied = saved !== null && saved.text.trim() === "";
-    if (saved !== null) chat().editQueued(m.id, saved.text, saved.refs);
+  const close = (save: boolean): void => {
+    const emptied = save && (edit?.text.trim() ?? "") === "";
     onFocusAfter(emptied ? null : m.id, "edit");
-    chat().setQueueEditing(null);
+    chat().closeQueueEdit(save);
   };
   const move = (delta: -1 | 1): void => {
     const to = index + delta;
@@ -219,8 +226,8 @@ function QueueRow({
         {n}
       </span>
       <div className="qitem__body">
-        {editing ? (
-          <QueueEdit m={m} n={n} onDone={close} />
+        {edit !== null ? (
+          <QueueEdit n={n} text={edit.text} refs={edit.refs} onDone={close} />
         ) : (
           <>
             {m.refs.length > 0 && (
@@ -301,7 +308,7 @@ export function QueueTray() {
   const running = useChat((s) => s.live !== null || s.inFlight);
   const wait = useChat((s) => s.queueWait);
   const detail = useChat((s) => s.queueWaitDetail);
-  const editing = useChat((s) => s.queueEditing);
+  const editing = useChat((s) => s.queueEdit?.id ?? null);
   const list = useRef<HTMLOListElement>(null);
   /** Where keyboard focus goes once the list has re-rendered after a move, an edit or a removal. */
   const focusAfter = useRef<{ id: string | null; tool: Tool; index: number } | null>(null);

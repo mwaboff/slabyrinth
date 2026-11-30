@@ -347,7 +347,8 @@ export function Composer() {
             } else if (e.key === "ArrowUp" && draft === "" && queue.length > 0) {
               // Up in an empty box opens the last queued message, the one just written
               e.preventDefault();
-              useChat.getState().setQueueEditing(queue.at(-1)?.id ?? null);
+              const lastQueued = queue.at(-1);
+              if (lastQueued) useChat.getState().openQueueEdit(lastQueued.id);
             }
           }}
         />

@@ -3,11 +3,13 @@
  * can be edited, moved and removed by keyboard with a spoken label, and a held queue says why and offers the two ways on.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ChatEvent, SlabyrinthApi } from "../../../shared/ipc";
 import { setBridge } from "../../bridge/client";
+import { useApp } from "../../stores/app";
 import { useChat } from "../../stores/chat";
+import { useProject } from "../../stores/project";
 import { QUEUE_LIMIT } from "../../stores/queue";
 import { Composer } from "./Composer";
 import { QueueAnnouncer, QueueTray, queueStatus } from "./QueueTray";
@@ -23,15 +25,20 @@ beforeEach(() => {
       calls.push([channel, req]);
       if (channel === "chat:estimate")
         return Promise.resolve({ ok: false, error: { code: "x", message: "" } });
+      // the queue asks main which map is open before each of its sends
+      if (channel === "project:snapshot") return Promise.resolve({ ok: true, value: { projectId: "map-a" } });
       return Promise.resolve({ ok: true, value: { turnId: "sent" } });
     },
     on: () => () => undefined,
     send: () => undefined,
   } as unknown as SlabyrinthApi);
+  useProject.setState({ snap: { projectId: "map-a" } as never });
+  useApp.setState({ chatCollapsed: false });
   useChat.getState().hydrate([], {}, sel, null);
 });
 afterEach(() => {
   useChat.getState().hydrate([], {}, sel, null);
+  useProject.setState({ snap: null });
 });
 
 const chat = () => useChat.getState();
@@ -144,7 +151,7 @@ describe("a queued message", () => {
     expect(box).toHaveFocus();
     await userEvent.type(box, ", twice the size{Enter}");
     expect(texts()).toEqual(["Make the hall bigger, twice the size", "Add a balcony"]);
-    expect(chat().queueEditing).toBeNull();
+    expect(chat().queueEdit).toBeNull();
     expect(screen.getByRole("button", { name: "Edit queued message 1" })).toHaveFocus();
 
     await userEvent.click(screen.getByRole("button", { name: "Edit queued message 2" }));
@@ -188,6 +195,50 @@ describe("a queued message", () => {
     expect(chat().queue[0]).toMatchObject({ text: "Bigger, all of it", refs: [] });
   });
 
+  it("opening another message saves the one that was open, and the queue does not stall behind it", async () => {
+    render(<QueueTray />);
+    start();
+    queued("first", "second");
+    await userEvent.click(screen.getByRole("button", { name: "Edit queued message 1" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Edit queued message 1" }), " and more");
+    // the reply ends cleanly while the first message is open: it waits for the edit
+    finish("t1", "end_turn");
+    expect(screen.getByText("The first one sends when you finish editing it.")).toBeInTheDocument();
+    expect(sent()).toEqual([]);
+    // the other row's Edit is still there to press
+    await userEvent.click(screen.getByRole("button", { name: "Edit queued message 2" }));
+    await waitFor(() => {
+      expect(sent()).toEqual(["first and more"]);
+    });
+    expect(screen.getByRole("textbox", { name: "Edit queued message 1" })).toHaveValue("second");
+    expect(screen.getByRole("textbox", { name: "Edit queued message 1" })).toHaveFocus();
+    expect(texts()).toEqual(["second"]);
+  });
+
+  it("what is typed in an edit survives the tray going away and coming back", async () => {
+    const { unmount } = render(<QueueTray />);
+    start();
+    queued("first");
+    await userEvent.click(screen.getByRole("button", { name: "Edit queued message 1" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Edit queued message 1" }), " draft");
+    unmount();
+    render(<QueueTray />);
+    expect(screen.getByRole("textbox", { name: "Edit queued message 1" })).toHaveValue("first draft");
+  });
+
+  it("collapsing the chat saves the open edit", async () => {
+    render(<QueueTray />);
+    start();
+    queued("first");
+    await userEvent.click(screen.getByRole("button", { name: "Edit queued message 1" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Edit queued message 1" }), " kept");
+    act(() => {
+      useApp.getState().toggleChat(false);
+    });
+    expect(texts()).toEqual(["first kept"]);
+    expect(chat().queueEdit).toBeNull();
+  });
+
   it("opens for editing as it is now, not as a cancelled edit left it", async () => {
     render(<QueueTray />);
     start();
@@ -196,7 +247,7 @@ describe("a queued message", () => {
     await userEvent.type(screen.getByRole("textbox", { name: "Edit queued message 2" }), " thoughts{Escape}");
     // opened again another way (Up in the empty composer does this)
     act(() => {
-      chat().setQueueEditing(chat().queue[1]?.id ?? null);
+      chat().openQueueEdit(chat().queue[1]?.id ?? "");
     });
     expect(screen.getByRole("textbox", { name: "Edit queued message 2" })).toHaveValue("second");
   });
