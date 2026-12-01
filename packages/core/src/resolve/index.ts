@@ -29,6 +29,7 @@ export {
   checkPlayability,
   walkReachability,
   walkPathsFrom,
+  walkedPlace,
   WalkGraph,
   type WalkCell,
   type WalkPaths,
