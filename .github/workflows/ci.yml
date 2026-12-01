@@ -71,7 +71,8 @@ jobs:
   # (150 seeds in 202 s), so ~160 s there; a runner is up to about twice as slow, so ~5-6 minutes plus install.
   sweep:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # (11 to 15 minutes on a hosted runner with the object fixtures; a slow runner once ran out at 15)
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

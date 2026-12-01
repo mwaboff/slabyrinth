@@ -134,6 +134,7 @@ function planOf(p: Partial<PlanFacts>): PlanFacts {
     spans: new Set(),
     bodies: new Set(),
     levelBase: [0],
+    waterPlane: [-Infinity],
     cellAt: (li, x, z) =>
       cells.find((c) => c.levelIndex === li && c.x0 === Math.floor(x) && c.z0 === Math.floor(z)) ?? null,
     ...p,

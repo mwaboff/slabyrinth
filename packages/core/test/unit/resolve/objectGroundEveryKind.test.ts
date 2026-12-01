@@ -121,7 +121,9 @@ function plan(kind: AreaKind, bare: boolean): MapPlan {
             at: [22, 13],
             heading: 90,
             boardFrom: "left",
-            body: { length: 20, form: "deep" },
+            // (the kit's deep hull, 8 wide: its keel half a tile over the level below; unstated, a 20-long body is
+            // a narrow planked hull, objects/body.ts `hullProportions`)
+            body: { length: 20, form: "deep", beam: 8 },
             parts: [
               { id: "hull", make: "shell" },
               { id: "mast", make: "mast", at: { along: 0.5 }, size: { height: 14 } },

@@ -7,7 +7,15 @@
  */
 import type { Arrangement } from "../../arrange/piece";
 import { transform } from "../../arrange/transform";
-import type { ObjectBay, ObjectMake, ObjectSails, ObjectFitting } from "../../contracts/plan";
+import type {
+  ObjectBay,
+  ObjectDeck,
+  ObjectFitting,
+  ObjectMake,
+  ObjectPart,
+  ObjectRig,
+  ObjectSails,
+} from "../../contracts/plan";
 import { deckAt, type BodyFrame } from "../body";
 import type { ObjectKit } from "../kit";
 import type { BuiltObject, Condition, Part, Space, Surface } from "../recipe";
@@ -25,14 +33,16 @@ export type ComposedFitting = ObjectFitting | "hatch" | "cargo" | "shelter" | "s
 export interface ComposedPart {
   readonly id: string;
   readonly make: ObjectMake;
-  readonly at?: { readonly along: number } | { readonly on: string; readonly where: "foot" };
-  readonly size?: { readonly height: number };
+  readonly at?:
+    | { readonly along: number; readonly across?: number; readonly deck?: ObjectDeck }
+    | { readonly on: string; readonly where: "foot" };
+  readonly size?: { readonly height?: number; readonly length?: number; readonly width?: number };
   readonly repeat?: { readonly count?: number; readonly pitch?: number };
   readonly opts?: {
     readonly sails?: ObjectSails;
     readonly bay?: ObjectBay;
     readonly fitting?: ComposedFitting;
-  };
+  } & Omit<NonNullable<ObjectPart["opts"]>, "sails" | "bay" | "fitting">;
 }
 
 /** A mast resolved: its station on the frame (whole tiles), height over its deck, yards bottom up, sails. */
@@ -46,6 +56,10 @@ export interface ResolvedMast {
   readonly height: number;
   readonly yards: readonly { readonly y: number; readonly length: number }[];
   readonly sails: ObjectSails;
+  /** How its sails hang: across the body on yards, along it on a boom and gaff, battened panels, or none. */
+  readonly rig: ObjectRig;
+  /** The share of its height it stands to when broken (stated, else a derelict body's at random), else null. */
+  readonly broken: number | null;
 }
 
 export interface MakerContext {
@@ -64,6 +78,8 @@ export interface MakerContext {
    * (empty when nothing) and the actual reason. Read by the composed recipe (objects/composed.ts).
    */
   readonly notes: Map<string, { readonly built: string; readonly why: string }>;
+  /** What a part by hint became, in the plan's words ("Barrel 01", 0.6 x 0.6 x 0.8 tiles, facing out), by part id. */
+  readonly made: Map<string, string>;
   /** Builds a whole small object (a ship's boat) through the same makers. */
   readonly buildWhole: (parts: readonly ComposedPart[], body: WholeBody) => BuiltObject;
 }

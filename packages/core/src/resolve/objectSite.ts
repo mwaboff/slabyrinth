@@ -28,6 +28,7 @@ import type {
   LevelId,
   LevelLink,
   MapPlan,
+  ObjectStoreyUse,
   Opening,
   PlanIssue,
   RoomPurpose,
@@ -39,16 +40,20 @@ import {
   CELL,
   CELL_FLAG,
   type ResolvedArrangement,
+  type ResolvedCharacter,
   type ResolvedLevel,
   type ResolvedPlan,
 } from "../contracts/resolved";
 import { planPointOf, type Placed } from "../arrange";
+import { elementCharacter, wealthIndex } from "./character";
+import type { Wealth } from "../objects/body";
 import { placedBox } from "../arrange/piece";
 import { SIDE_STEP, SIDES } from "../gen/gridGeometry";
 import { forEachMaskCell } from "../gen/mask";
 import { shell } from "../gen/pieceFacts";
 import { rasterizeShape } from "../gen/shapes";
 import type { RoomKind } from "../gen/roomPurpose";
+import type { BuildingKindRow } from "../gen/buildingProgramme";
 import {
   AFLOAT,
   WAY_GAP,
@@ -57,12 +62,15 @@ import {
   composed,
   composedLayout,
   composedParamsOf,
+  type ComposedParams,
   createKit,
   formKind,
   objectTurn,
   placeObject,
   VESSEL_CABINS,
   VESSEL_HOLDS,
+  VESSEL_STOREYS,
+  storeyId,
   wholeCellsInside,
   siteAreaId,
   siteGroundId,
@@ -71,6 +79,9 @@ import {
   type PlacedObject,
 } from "../objects";
 import { createPlanRoles } from "../palette/planRoles";
+import { isDecked } from "../plan/composedObjects";
+import { insetConvex } from "../objects/outline";
+import { cellsInside } from "../objects/place";
 import { generatorProfile } from "../plan/generator";
 import type { ResolvePalettes } from "../palette/resolve";
 import { cloneJson } from "../util/canonical";
@@ -92,6 +103,16 @@ export type ObjectSpec = ComposedObject & {
 };
 
 /** A site as expanded: the built object, where it stands, and the plan elements it added. */
+/**
+ * How people come aboard a body: across a gangway (or straight over the rail onto the quay beside it); "open" for a
+ * body with no deck to walk (a rowing boat); "at_sea" when no dry ground of its level lies within reach on either
+ * side (its decks are their own island: legitimate, nothing to report); "none" with the true cause and its fix when
+ * ground lies near but the build could not lay a way (the wrong side, past the gangway's reach, at another height).
+ */
+export type Boarding =
+  | { readonly kind: "gangway" | "open" | "at_sea" }
+  | { readonly kind: "none"; readonly why: string; readonly hint: string };
+
 export interface ObjectSite {
   readonly spec: ObjectSpec;
   readonly built: BuiltObject;
@@ -137,6 +158,8 @@ export interface ObjectSite {
   readonly mainDeck: AreaId | null;
   /** The gangway's cells (deck edge outward, the landing last), empty when none. */
   readonly gangway: readonly Vec2[];
+  /** How people come aboard (`Boarding`). */
+  readonly boarding: Boarding;
   /** Plan cells the object stands in on every level of it (its footprint and keep-clear ring). */
   readonly blocked: readonly Vec2[];
 }
@@ -161,23 +184,25 @@ function maskOf(cells: readonly Vec2[]): Area["shape"] {
 
 /**
  * What a person reads for a level the site stage adds, by the storeys it holds: the decks below (the holds and their
- * rooms) or the raised decks over the deck level.
+ * rooms), the upper decks of a hull of wall storeys (its upper storeys and main deck over the deck level), or the
+ * raised decks over its main deck.
  */
-type SiteLevelTag = "below" | "above" | "bed";
+type SiteLevelTag = "below" | "upper" | "above" | "bed";
 const ADDED_LEVEL_NAME: Readonly<Record<SiteLevelTag, string>> = {
   below: "below decks",
+  upper: "upper decks",
   above: "raised decks",
   // (the floor of the plan's own water under its objects: a model reads its water area's bed, never a site's level)
   bed: "its water's bed",
 };
-/** The most levels of one kind one plan level may get (one per hull depth or deck height: at most 6 objects). */
-const MAX_BEDS = 6;
+/** The most levels of one kind one plan level may get (one per hull depth or deck height of its objects). */
+const MAX_BEDS = 12;
 
 /** The names of the levels the site stage may add for the objects on each of the plan's levels, by their ids. */
 export function siteLevelNames(plan: Pick<MapPlan, "levels">): Map<string, string> {
   const out = new Map<string, string>();
   for (const lv of plan.levels)
-    for (const tag of ["below", "above", "bed"] as const) {
+    for (const tag of ["below", "upper", "above", "bed"] as const) {
       out.set(`${lv.id}~${tag}`, `${lv.name}, ${ADDED_LEVEL_NAME[tag]}`);
       for (let k = 2; k <= MAX_BEDS; k++)
         out.set(`${lv.id}~${tag}${k}`, `${lv.name}, ${ADDED_LEVEL_NAME[tag]}`);
@@ -245,6 +270,42 @@ function sharedEdges(a: readonly Vec2[], b: ReadonlySet<string>): Array<{ at: Ve
   return out;
 }
 
+/** An object's condition by its place's upkeep (gen/buildingCondition.ts scale: intact .. ruined). */
+const OBJECT_CONDITION_OF: Readonly<Record<ResolvedCharacter["condition"], "new" | "worn" | "derelict">> = {
+  intact: "new",
+  weathered: "worn",
+  ramshackle: "worn",
+  ruined: "derelict",
+};
+
+/**
+ * What an object takes from the character of the place it stands in (the area under its centre, else its level: asked
+ * of the plan resolved without objects, `elementCharacter`): its wealth, and its condition unless it states its own.
+ */
+function placeLook(
+  L0: ResolvedLevel | undefined,
+  spec: ObjectSpec,
+): { condition?: "new" | "worn" | "derelict"; wealth?: Wealth } {
+  if (!L0) return {};
+  const lx = spec.at[0] - L0.bounds.x;
+  const ly = spec.at[1] - L0.bounds.y;
+  const inside = lx >= 0 && ly >= 0 && lx < L0.bounds.w && ly < L0.bounds.h;
+  const area = inside ? L0.areaIds[(L0.cells.area[ly * L0.bounds.w + lx] as number) - 1] : undefined;
+  const c = (area !== undefined ? elementCharacter(L0, area) : null) ?? elementCharacter(L0, L0.id);
+  if (!c) return {};
+  return {
+    wealth: wealthIndex(c),
+    ...(spec.condition === undefined ? { condition: OBJECT_CONDITION_OF[c.condition] } : {}),
+  };
+}
+
+/** What an open storey's deck is called aboard, by its use (a storey of rooms is named by its rooms). */
+const STOREY_NAMES: Readonly<Record<ObjectStoreyUse, string>> = {
+  gun_deck: "Gun deck",
+  berth: "Berth deck",
+  hold: "Hold",
+};
+
 /**
  * The deck below split into the vessel's rooms: the largest rectangle of its cells (the parallel midship body) goes
  * to the splitter, entered on the face toward the stern (the hold, the public room, takes the after part; the rooms
@@ -253,7 +314,7 @@ function sharedEdges(a: readonly Vec2[], b: ReadonlySet<string>): Array<{ at: Ve
 function holdRooms(
   cells: readonly Vec2[],
   layout: VesselLayout,
-  kind: "ship" | "barge",
+  row: BuildingKindRow,
   seed: number,
 ): {
   rooms: Array<{ name: string; kind: RoomKind; cells: Vec2[] }>;
@@ -299,16 +360,14 @@ function holdRooms(
     kind: "barn",
     seed,
   };
-  const split = splitGroundStorey(g, VESSEL_HOLDS[kind]);
-  const rooms = (
-    split?.rooms ?? [
-      { name: VESSEL_HOLDS[kind].single.name, kind: VESSEL_HOLDS[kind].single.kind, cells: rect },
-    ]
-  ).map((r) => ({
-    name: r.name,
-    kind: r.kind,
-    cells: [...r.cells],
-  }));
+  const split = splitGroundStorey(g, row);
+  const rooms = (split?.rooms ?? [{ name: row.single.name, kind: row.single.kind, cells: rect }]).map(
+    (r) => ({
+      name: r.name,
+      kind: r.kind,
+      cells: [...r.cells],
+    }),
+  );
   // the ends: each cell joins the room of the nearest rectangle cell it reaches through the hold's cells (breadth first)
   const owner = new Map<string, number>();
   rooms.forEach((r, i) => {
@@ -351,10 +410,11 @@ function offTheQuay(
   turn: number,
   landing: ReadonlySet<string>,
   side: 1 | -1,
+  under: (p: readonly [number, number]) => readonly Vec2[] = () => [],
 ): readonly [number, number] {
   const hits = (p: readonly [number, number]): boolean =>
-    placeObject(built, { id: "berth", anchor: { at: p, base: 0, turn } }).footprint.some((c) =>
-      landing.has(key(c)),
+    [...placeObject(built, { id: "berth", anchor: { at: p, base: 0, turn } }).footprint, ...under(p)].some(
+      (c) => landing.has(key(c)),
     );
   if (!hits(asked)) return asked;
   // the whole-cell step toward the moored side (the largest port-ward station), taken the other way
@@ -375,19 +435,109 @@ function offTheQuay(
   return asked;
 }
 
+/**
+ * Why a decked body afloat has no way aboard, from what lies off each side of the deck on its bottom's rim: ground
+ * past the gangway's reach, ground only on the other side, ground at another height; or none near at all (at sea).
+ */
+function whyNotBoarded(
+  deck: readonly Vec2[],
+  side: 1 | -1,
+  layout: VesselLayout,
+  landing: ReadonlySet<string>,
+  L0: ResolvedLevel | undefined,
+): Boarding {
+  const name = (s: 1 | -1): string => (s === 1 ? "left" : "right");
+  if (deck.length === 0)
+    return {
+      kind: "none",
+      why: "it has no deck at its level's floor to board from",
+      hint: "give it a main deck (a decked form) or a storey over its hold",
+    };
+  const inDeck = new Set(deck.map(key));
+  // the fewest cells a way would cross off side `s` to dry ground at the deck's level (`land`) or at any height (`dry`)
+  const off = (s: 1 | -1): { land: number; dry: number } => {
+    let land = Infinity;
+    let dry = Infinity;
+    for (const c of deck) {
+      const out = SIDES.find((q) => {
+        const [dx, dy] = SIDE_STEP[q];
+        return s * (layout.station([c[0] + dx, c[1] + dy]).z - layout.station(c).z) > 0.5;
+      });
+      if (!out) continue;
+      const [dx, dy] = SIDE_STEP[out];
+      let cur: Vec2 = [c[0] + dx, c[1] + dy];
+      if (inDeck.has(key(cur))) continue;
+      for (let d = 0; d <= SEA_SEARCH; d++, cur = [cur[0] + dx, cur[1] + dy]) {
+        if (landing.has(key(cur))) {
+          land = Math.min(land, d);
+          break;
+        }
+        if (underAt(L0, cur) === "dry") {
+          dry = Math.min(dry, d);
+          break;
+        }
+      }
+    }
+    return { land, dry };
+  };
+  const mine = off(side);
+  const other = off(side === 1 ? -1 : 1);
+  if (mine.land <= GANGWAY_REACH)
+    return {
+      kind: "none",
+      why: `every cell of its deck's edge toward the ground off its ${name(side)} side holds a ladder`,
+      hint: "move a mast or the object a cell along the bank",
+    };
+  if (mine.land < Infinity)
+    return {
+      kind: "none",
+      why: `dry ground lies ${mine.land} cells off its ${name(side)} side, past a gangway's reach of ${GANGWAY_REACH}`,
+      hint: `move it ${mine.land - GANGWAY_REACH} cells toward that ground`,
+    };
+  if (other.land < Infinity) {
+    const s = name(side === 1 ? -1 : 1);
+    return {
+      kind: "none",
+      why: `boardFrom "${name(side)}" faces open water; dry ground lies ${other.land} cells off its ${s} side`,
+      hint: `write boardFrom "${s}"${other.land > GANGWAY_REACH ? ` and move it ${other.land - GANGWAY_REACH} cells toward that ground` : ""}`,
+    };
+  }
+  if (Math.min(mine.dry, other.dry) < Infinity)
+    return {
+      kind: "none",
+      why: "the dry ground beside it is not at its level's floor: a gangway steps half a tile at most",
+      hint: "make the bank's floor level with the level's floor (floorHeight 0 near the object), or move the object beside such ground",
+    };
+  return { kind: "at_sea" };
+}
+
 /** How many cells a gangway may cross between the hull and the quay; further, the vessel has none. */
 export const GANGWAY_REACH = 3;
 
+/** How far (cells) from a deck's edge dry ground counts as near: past it a body is at sea. */
+export const SEA_SEARCH = GANGWAY_REACH + BERTH_SHIFT;
+
 /**
- * The cells a gangway may land on, per level: the plan's own dry ground (every area with a floor that is not water),
- * before any object adds its decks.
+ * The cells a gangway may land on, per level: the plan's own dry ground (every open area with a floor that is not
+ * water, and the level's base ground no area covers, within a walkable step of the level's floor), before any object
+ * adds its decks. The base ground is read from the plan resolved without its objects (`ground`).
  */
 const LANDING_KINDS: ReadonlySet<string> = new Set(["courtyard", "zone", "bridge"]);
 
-function landingsOf(plan: MapPlan): Map<LevelId, Set<string>> {
+function landingsOf(plan: MapPlan, ground: ReadonlyMap<LevelId, ResolvedLevel>): Map<LevelId, Set<string>> {
   const out = new Map<LevelId, Set<string>>();
   for (const lv of plan.levels) {
     const s = new Set<string>();
+    const L = ground.get(lv.id);
+    if (L)
+      for (let i = 0; i < L.bounds.w * L.bounds.h; i++) {
+        const f = L.cells.flags[i] as number;
+        if (L.cells.state[i] !== CELL.OPEN || (f & (CELL_FLAG.NO_FLOOR | CELL_FLAG.WATER)) !== 0) continue;
+        if (Math.abs((L.cells.height[i] ?? 0) / 4) > 0.5) continue;
+        const a = L.areas[(L.cells.area[i] as number) - 1];
+        if (a && !LANDING_KINDS.has(a.kind)) continue;
+        s.add(key([L.bounds.x + (i % L.bounds.w), L.bounds.y + Math.floor(i / L.bounds.w)]));
+      }
     const clip = {
       x0: lv.bounds.x,
       y0: lv.bounds.y,
@@ -434,7 +584,8 @@ function cellsBelow(
   const out = new Map<string, Vec2>();
   for (const p of built.parts)
     for (const q of p.pieces) {
-      if (anchor.base + q.y >= under) continue;
+      // (a piece standing at the level's floor, a wale on the rim, is over it, not under it)
+      if (anchor.base + q.y >= under - 0.01) continue;
       const b = placedBox(q);
       const corners = [
         planPointOf(anchor.at, anchor.turn, b.min.x, b.min.z),
@@ -447,6 +598,27 @@ function cellsBelow(
       for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) out.set(key([x, y]), [x, y]);
     }
   return [...out.values()].sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+}
+
+/**
+ * The cells the water gives way to under a hull (generator 7, `bedUnderWater`): its footprint and the cells its pieces
+ * under the deck stand in, but only those whose centre lies within three quarters of a tile of its outline (a plank's
+ * box along a pointed bow's facet spans the corner cells round it: the cut was a rectangle). Before, every such cell.
+ */
+function hullCut(
+  plan: Pick<MapPlan, "generator">,
+  built: BuiltObject,
+  placed: PlacedObject,
+  anchor: { readonly at: readonly [number, number]; readonly base: number; readonly turn: number },
+  under: number,
+): Vec2[] {
+  const below = cellsBelow(built, anchor, under);
+  if (!generatorProfile(plan.generator).bedUnderWater) return unionCells(placed.footprint, below);
+  const near = new Set(cellsInside(insetConvex(built.footprint, -0.75), anchor.at, anchor.turn).map(key));
+  return unionCells(
+    placed.footprint,
+    below.filter((c) => near.has(key(c))),
+  );
 }
 
 /** Two cell lists as one, each cell once, in row order. */
@@ -481,6 +653,8 @@ function settle(
   own: ReadonlySet<string>,
   ground: ReadonlyMap<LevelId, ResolvedLevel>,
   addArea: (lv: Level, a: Area) => void,
+  inside: ReadonlySet<string> = new Set(),
+  shallow = false,
 ): Settled {
   const L0 = ground.get(deckLevel.id);
   const water: Vec2[] = [];
@@ -490,6 +664,17 @@ function settle(
     const u = underAt(L0, c);
     if (u === "water") water.push(c);
     else if (u === "dry") dry.push(c);
+  }
+  // generator 7 (`bedUnderWater`): under a body with no rooms aboard (an open boat, a raft: `shallow`) the water gives
+  // way only where its keel would be buried in the water's floor; over deeper water it floats with the floor whole
+  const floorTop = (c: Vec2): number => {
+    if (!L0) return Infinity;
+    const i = (c[1] - L0.bounds.y) * L0.bounds.w + (c[0] - L0.bounds.x);
+    return L0.elevation + 0.5 + (L0.cells.height[i] ?? 0);
+  };
+  if (shallow && generatorProfile(plan.generator).bedUnderWater) {
+    const buried = water.filter((c) => keel < floorTop(c) + 0.05);
+    water.splice(0, water.length, ...buried);
   }
   if (water.length === 0) return { dry, bed: null };
   addArea(deckLevel, {
@@ -501,15 +686,31 @@ function settle(
     walls: "none",
   });
   // (the bed's floor top a quarter tile or more under the keel, on the quarter-tile grid)
-  const bed = levelAt(plan, deckLevel, Math.floor((keel - 0.25 - 0.5) * 4) / 4, "bed");
-  addArea(bed, {
-    id: siteGroundId(spec.id, "bed"),
-    kind: "courtyard",
-    name: "Bed under the hull",
-    shape: maskOf(water),
-    floor: "mud",
-    walls: "none",
-  });
+  // generator 7 (`bedUnderWater`): never over the water's own floor round the hull (an open boat's keel is shallow:
+  // its bed at the keel stood as a ring of mud above the water tiles)
+  const underKeel = Math.floor((keel - 0.25 - 0.5) * 4) / 4;
+  const waterFloor =
+    L0 && generatorProfile(plan.generator).bedUnderWater
+      ? minOf(
+          water.map((c) => {
+            const i = (c[1] - L0.bounds.y) * L0.bounds.w + (c[0] - L0.bounds.x);
+            return L0.elevation + (L0.cells.height[i] ?? 0);
+          }),
+        )
+      : Infinity;
+  const bed = levelAt(plan, deckLevel, Math.min(underKeel, Math.floor(waterFloor * 4) / 4), "bed");
+  // never under the hull's own floors inside it (a barge's hold under its open waist): the hold's floor stands on the
+  // hull's bottom, a step over the bed, and would fill the bed's open cells
+  const bedCells = water.filter((c) => !inside.has(key(c)));
+  if (bedCells.length > 0)
+    addArea(bed, {
+      id: siteGroundId(spec.id, "bed"),
+      kind: "courtyard",
+      name: "Bed under the hull",
+      shape: maskOf(bedCells),
+      floor: "mud",
+      walls: "none",
+    });
   return { dry, bed };
 }
 
@@ -536,27 +737,65 @@ function expandVessel(
   // the rooms aboard are walled in wood where the theme has wood walls of their own, else in the theme's own wall (a
   // style the theme lacks is built with its plain wall anyway, and reported as a substitution the plan never asked for)
   const wood = roles.resolve(theme, "wall.wood");
-  const roomWall = wood.resolution?.role === "wall.wood" ? { wallStyle: "wood" as const } : {};
+  // generator 7 (`hullTimberRooms`): rooms aboard are of the hull's timber, a theme without wood walls borrowing them
+  // from the catalog's first theme that has them (never stone inside a planked hull)
+  const woodTheme =
+    wood.resolution?.role === "wall.wood" || !generatorProfile(plan.generator).hullTimberRooms
+      ? undefined
+      : Object.keys(palettes.palettes)
+          .sort()
+          .find((t) => roles.resolve(t, "wall.wood").resolution?.role === "wall.wood");
+  const roomWall =
+    wood.resolution?.role === "wall.wood"
+      ? { wallStyle: "wood" as const }
+      : woodTheme !== undefined
+        ? { wallStyle: "wood" as const, theme: woodTheme }
+        : {};
   const moored = spec.boardFrom === "right" ? "starboard" : "port";
-  const params = composedParamsOf(spec, spec.seed ?? `${String(plan.seed)}:${spec.id}`);
-  const { frame: design, masts } = composedLayout(params, kit);
-  if (design.form === "open")
-    return plainVessel(plan, spec, deckLevel, buildObject(composed, params, kit), design, plane, ground);
-  const kind = formKind(design.form) as "ship" | "barge";
-  const first = buildObject(composed, params, kit);
-  const turn = objectTurn(first, spec.heading);
+  // the place's character reaches the object as it reaches a building (resolve/character.ts): its condition when the
+  // object states none, its wealth on its trim and fittings
+  const params0: ComposedParams = {
+    ...composedParamsOf(spec, spec.seed ?? `${String(plan.seed)}:${spec.id}`),
+    ...placeLook(ground.get(deckLevel.id), spec),
+  };
+  const unsunk = composedLayout(params0, kit);
+  // an open body and a raft have no rooms aboard: placed whole on the water (a raft's platform is its deck)
+  if (!isDecked(unsunk.frame))
+    return plainVessel(
+      plan,
+      spec,
+      deckLevel,
+      buildObject(composed, params0, kit),
+      unsunk.frame,
+      plane,
+      ground,
+    );
+  const kind = formKind(unsunk.frame.form) as "ship" | "barge";
   // a decked body afloat is moored: moved off the quay it would stand on, boarded by a gangway (setting "water")
-  const afloat = AFLOAT[design.setting];
-  const at = afloat ? offTheQuay(first, spec.at, turn, landing, moored === "port" ? 1 : -1) : spec.at;
-  const layout = new VesselLayout(at, turn);
+  const afloat = AFLOAT[unsunk.frame.setting];
   const E = deckLevel.elevation;
   // afloat, its waterline lies ON the board's one plane: a body whose own deck height would hold its waterline above
   // the plane (a flat barge beside a deep ship, whose deeper hull sets the plane) sinks to it, its decks `sink` under
   // the level's floor (on the quarter-tile grid, so within an eighth of a tile of the plane)
-  const sink = afloat && plane !== undefined ? Math.round((plane - (E + 0.5 - design.deck)) * 4) / 4 : 0;
-  // a frame height (relative to the main deck) → the level whose floor is there
+  const sink = afloat && plane !== undefined ? Math.round((plane - (E + 0.5 - unsunk.frame.rim)) * 4) / 4 : 0;
+  // (a planked body sunk: its raised decks lifted back by the sink, over its cabins' storey-tall walls)
+  const params = unsunk.frame.hull === null && sink < 0 ? { ...params0, raisedLift: -sink } : params0;
+  const { frame: design, masts } = params === params0 ? unsunk : composedLayout(params, kit);
+  const first = buildObject(composed, params, kit);
+  const turn = objectTurn(first, spec.heading);
+  // (moved off the quay by every cell the hull takes under the level's floor: its outline and the skin round it, the
+  // same cells the check for dry floor under it reads)
+  const skin = (p: readonly [number, number]): Vec2[] =>
+    cellsBelow(first, { at: p, base: E + sink + 0.5 - design.rim, turn }, E);
+  const at = afloat ? offTheQuay(first, spec.at, turn, landing, moored === "port" ? 1 : -1, skin) : spec.at;
+  const layout = new VesselLayout(at, turn);
+  // a frame height (relative to the deck on the bottom's rim, which stands at the level's floor) → the level whose
+  // floor is there: below it the decks below, over it the hull's upper storeys and main deck, then the raised decks
+  const topDeck = design.deck - design.rim;
   const levelFor = (dy: number): Level =>
-    dy === 0 ? deckLevel : levelAt(plan, deckLevel, E + sink + dy, dy < 0 ? "below" : "above");
+    dy === 0
+      ? deckLevel
+      : levelAt(plan, deckLevel, E + sink + dy, dy < 0 ? "below" : dy <= topDeck ? "upper" : "above");
   // the floor height of an area aboard on `lv`: the main deck's level carries the sink, a level of its own does not
   const aboardHeight = (lv: Level): number => (lv === deckLevel ? sink : 0);
   const cellsOf = (poly: BuiltObject["surfaces"][number]["polygon"]): Vec2[] =>
@@ -607,8 +846,27 @@ function expandVessel(
   const space = new Map(first.spaces.map((s) => [s.id, s]));
   const mainName = design.openHold ? "Foredeck" : "Main deck";
   const main = surf.get("deck");
-  const mainCells = main ? cellsOf(main.polygon) : [];
-  deckArea(deckLevel, siteAreaId(spec.id, "deck"), mainName, mainCells);
+  const mainLevel = levelFor(topDeck);
+  // the houses on the main deck (objects/makers/onDeck.ts): rooms on the deck's level, their cells out of the deck's
+  const deckAll = main ? cellsOf(main.polygon) : [];
+  const houses = first.spaces
+    .filter((s) => s.id.startsWith("house:"))
+    .map((s) => {
+      const inDeck = new Set(deckAll.map(key));
+      return {
+        part: s.id.slice("house:".length),
+        cells: cellsOf(s.polygon).filter((q) => inDeck.has(key(q))),
+      };
+    })
+    .filter((h) => h.cells.length > 0);
+  const housed = new Set(houses.flatMap((h) => h.cells.map(key)));
+  const mainCells = deckAll.filter((q) => !housed.has(key(q)));
+  deckArea(mainLevel, siteAreaId(spec.id, "deck"), mainName, mainCells);
+  const houseRooms = houses.map((h) => {
+    const id = siteAreaId(spec.id, `house-${h.part}`);
+    room(mainLevel, id, "Deckhouse", "storeroom", h.cells);
+    return { id, cells: h.cells };
+  });
   const raised: Array<{ end: "aft" | "fore"; surface: string; space: string; name: string }> = [
     {
       end: "aft",
@@ -629,7 +887,7 @@ function expandVessel(
     const s = surf.get(r.surface);
     const c = space.get(r.space);
     if (!s || !c) continue;
-    const upper = levelFor(s.y - design.deck);
+    const upper = levelFor(s.y - design.rim);
     const deckCells = cellsOf(s.polygon);
     deckArea(upper, siteAreaId(spec.id, r.surface), r.name, deckCells);
     const cabin = VESSEL_CABINS[kind][r.end];
@@ -637,29 +895,55 @@ function expandVessel(
     // a cabin is covered by its raised deck: only the cells under it
     const under = new Set(deckCells.map(key));
     const cells = cellsOf(c.polygon).filter((q) => under.has(key(q)));
-    room(levelFor(c.floorY - design.deck), id, cabin.name, cabin.kind, cells);
+    room(levelFor(c.floorY - design.rim), id, cabin.name, cabin.kind, cells);
     if (cells.length > 0) cabins.push({ end: r.end, id, cells, upper, deckCells: under });
   }
 
-  // ── the deck below: the vessel's programme ──
-  const holdSpace = space.get("hold");
-  const holdLevel = holdSpace ? levelFor(holdSpace.floorY - design.deck) : deckLevel;
-  const holdCells = holdSpace ? cellsOf(holdSpace.polygon) : [];
-  const split = holdRooms(holdCells, layout, kind, seedOf(plan, spec));
-  const holdIds: AreaId[] = [];
-  split.rooms.forEach((r, i) => {
-    const id = siteAreaId(spec.id, `hold-${i + 1}`);
-    room(holdLevel, id, r.name, r.kind, r.cells);
-    holdIds.push(id);
+  // ── the storeys inside, bottom up: the deck below (the hold space) and the wall storeys over it, each by its use ──
+  const uses = design.storeys.map((s) => s.use);
+  const berthed = uses.includes("berth");
+  const decksInside: Array<{ level: Level; cells: Vec2[]; landing: Vec2[]; doorways: Set<string> }> = [];
+  design.storeys.forEach((st, k) => {
+    const sp = space.get(k === 0 ? "hold" : storeyId(k));
+    if (!sp) return;
+    const lv = levelFor(sp.floorY - design.rim);
+    const cells = cellsOf(sp.polygon);
+    const name = STOREY_NAMES[st.use];
+    if (st.use === "gun_deck") {
+      // an open deck: the deck's cells (inside the hull's walls), the guns at its ports (the shell's)
+      const deckSurf = k === 0 ? sp : (surf.get(storeyId(k)) ?? sp);
+      const open = cellsOf(deckSurf.polygon);
+      deckArea(lv, siteAreaId(spec.id, k === 0 ? "hold-1" : `storey-${k}`), name, open);
+      decksInside.push({ level: lv, cells: open, landing: open, doorways: new Set() });
+      return;
+    }
+    // rooms: the hold is the vessel's own row unless a berth deck houses the crew (then stores); a berth deck its row
+    const row =
+      st.use === "berth" ? VESSEL_STOREYS.berth : berthed ? VESSEL_STOREYS.stores : VESSEL_HOLDS[kind];
+    const split = holdRooms(cells, layout, row, seedOf(plan, spec) + k);
+    const prefix = k === 0 ? "hold" : `storey-${k}`;
+    split.rooms.forEach((r, i) => {
+      room(lv, siteAreaId(spec.id, `${prefix}-${i + 1}`), r.name, r.kind, r.cells);
+    });
+    split.doorways.forEach((dw, i) =>
+      lv.openings.push({
+        id: `${spec.id}~${prefix}door-${i + 1}`,
+        kind: dw.kind,
+        at: { x: dw.at[0], y: dw.at[1], side: dw.side },
+        width: Math.min(3, Math.max(1, dw.width)) as 1 | 2 | 3,
+      }),
+    );
+    const doorways = new Set(
+      split.doorways.flatMap((dw) => {
+        const [dx, dy] = SIDE_STEP[dw.side];
+        return [key(dw.at), key([dw.at[0] + dx, dw.at[1] + dy])];
+      }),
+    );
+    // the ladders land in the public room (the splitter's first), then anywhere on the deck
+    const pub = split.rooms[0]?.cells ?? [];
+    decksInside.push({ level: lv, cells: split.rooms.flatMap((r) => r.cells), landing: pub, doorways });
   });
-  split.doorways.forEach((dw, i) =>
-    holdLevel.openings.push({
-      id: `${spec.id}~holddoor-${i + 1}`,
-      kind: dw.kind,
-      at: { x: dw.at[0], y: dw.at[1], side: dw.side },
-      width: Math.min(3, Math.max(1, dw.width)) as 1 | 2 | 3,
-    }),
-  );
+  const holdLevel = decksInside[0]?.level ?? deckLevel;
 
   // ── doors from the main deck into the cabins, ladders between decks ──
   const mainSet = new Set(mainCells.map(key));
@@ -678,11 +962,31 @@ function expandVessel(
       kind: "door",
       at: { x: mid.at[0], y: mid.at[1], side: mid.side },
     };
-    deckLevel.openings.push(op);
+    mainLevel.openings.push(op);
     doorCells.add(key(mid.at));
     const [dx, dy] = SIDE_STEP[mid.side];
     doorCells.add(key([mid.at[0] + dx, mid.at[1] + dy]));
     joined.add(cab.id);
+  }
+  // each house: a door onto the main deck, on its side nearest the centre line (the deck's way along), its middle
+  for (const h of houseRooms) {
+    const edges = sharedEdges(h.cells, mainSet);
+    if (edges.length === 0) continue;
+    edges.sort(
+      (p, q) =>
+        Math.abs(layout.station(p.at).z) - Math.abs(layout.station(q.at).z) ||
+        layout.station(p.at).x - layout.station(q.at).x,
+    );
+    const near = edges.filter((e) => e.side === (edges[0] as { side: Side }).side);
+    const mid = near[Math.floor(near.length / 2)] as { at: Vec2; side: Side };
+    mainLevel.openings.push({
+      id: `${h.id}~door`,
+      kind: "door",
+      at: { x: mid.at[0], y: mid.at[1], side: mid.side },
+    });
+    doorCells.add(key(mid.at));
+    const [dx, dy] = SIDE_STEP[mid.side];
+    doorCells.add(key([mid.at[0] + dx, mid.at[1] + dy]));
   }
   // a ladder from a cell of `from` (best first) up to `to` (cells above, on the next level up)
   const ladder = (
@@ -692,19 +996,15 @@ function expandVessel(
     upper: Level,
     above: ReadonlySet<string>,
     avoid: (c: Vec2) => boolean,
+    never: (c: Vec2) => boolean = () => false,
   ): Vec2 | null => {
-    const c = from.find((q) => above.has(key(q)) && !avoid(q)) ?? from.find((q) => above.has(key(q)));
+    // (`avoid` is given up when nothing else is left; `never` is not: a cell another ladder already takes)
+    const ok = (q: Vec2): boolean => above.has(key(q)) && !never(q);
+    const c = from.find((q) => ok(q) && !avoid(q)) ?? from.find(ok);
     if (!c) return null;
     links.push({ id, kind: "ladder", from: { level: lower.id, at: [c[0], c[1]] }, to: { level: upper.id } });
     return c;
   };
-  // the main hatch: from the hold (its public room first, nearest its middle, clear of the masts and the doorways)
-  const doorwayCells = new Set(
-    split.doorways.flatMap((dw) => {
-      const [dx, dy] = SIDE_STEP[dw.side];
-      return [key(dw.at), key([dw.at[0] + dx, dw.at[1] + dy])];
-    }),
-  );
   const byMiddle = (cells: readonly Vec2[]): Vec2[] => {
     const mx = cells.reduce((s, c) => s + c[0], 0) / Math.max(1, cells.length);
     const my = cells.reduce((s, c) => s + c[1], 0) / Math.max(1, cells.length);
@@ -713,27 +1013,39 @@ function expandVessel(
         Math.hypot(p[0] - mx, p[1] - my) - Math.hypot(q[0] - mx, q[1] - my) || p[1] - q[1] || p[0] - q[0],
     );
   };
-  const pub = split.rooms[0];
-  const holdAll = split.rooms.flatMap((r) => r.cells);
-  if (holdSpace && pub && mainCells.length > 0) {
-    const order = [...byMiddle(pub.cells), ...byMiddle(holdAll)];
+  // the hatches: a ladder from each deck inside up to the one over it, the last up to the main deck (each from its
+  // public room first, nearest its middle, clear of the masts, the doorways and the ladder that came up into it; the
+  // main hatch never in front of a cabin's door)
+  const chain = [
+    ...decksInside,
+    { level: mainLevel, cells: mainCells, landing: mainCells, doorways: doorCells },
+  ];
+  let arrived: string | null = null;
+  for (let k = 0; k + 1 < chain.length; k++) {
+    const lo = chain[k] as (typeof chain)[number];
+    const hi = chain[k + 1] as (typeof chain)[number];
+    if (lo.cells.length === 0 || hi.cells.length === 0) continue;
+    const top = k + 2 === chain.length;
     const c = ladder(
-      `${spec.id}~hatch`,
-      holdLevel,
-      order,
-      deckLevel,
-      mainSet,
-      // (never in front of a cabin's door from the main deck: the ladder would stand in its way)
-      (q) => mastNear(q) || doorwayCells.has(key(q)) || doorCells.has(key(q)),
+      k === 0 && top ? `${spec.id}~hatch` : `${spec.id}~hatch-${k + 1}`,
+      lo.level,
+      [...byMiddle(lo.landing), ...byMiddle(lo.cells)],
+      hi.level,
+      new Set(hi.cells.map(key)),
+      (q) => mastNear(q),
+      // (never in a doorway or in front of a door, never where the ladder below came up)
+      (q) => lo.doorways.has(key(q)) || hi.doorways.has(key(q)) || key(q) === arrived,
     );
-    if (c) clear.push(layout.station(c).x);
+    arrived = c ? key(c) : null;
+    if (c && top) clear.push(layout.station(c).x);
   }
-  // a cabin no door joins to the main deck is reached from the hold below it
+  // a cabin no door joins to the main deck is reached from the deck inside below it
+  const below = decksInside[decksInside.length - 1];
   for (const cab of cabins) {
-    if (joined.has(cab.id) || !holdSpace) continue;
+    if (joined.has(cab.id) || !below) continue;
     const under = new Set(cab.cells.map(key));
-    ladder(`${cab.id}~hatch`, holdLevel, byMiddle(holdAll), deckLevel, under, (q) =>
-      doorwayCells.has(key(q)),
+    ladder(`${cab.id}~hatch`, below.level, byMiddle(below.cells), mainLevel, under, (q) =>
+      below.doorways.has(key(q)),
     );
   }
   // each cabin: a ladder up through its raised deck, beside its after or forward wall, off the door's line
@@ -746,62 +1058,87 @@ function expandVessel(
         p[1] - q[1] ||
         p[0] - q[0],
     );
-    const usedBelow = new Set(links.filter((l) => l.to.level === deckLevel.id).map((l) => key(l.from.at)));
+    const usedBelow = new Set(links.filter((l) => l.to.level === mainLevel.id).map((l) => key(l.from.at)));
+    // (a ladder needs floor beside it at its foot: never a cell in a tapering end's tip, with no cabin cell around it)
+    const inCabin = new Set(cab.cells.map(key));
+    const beside = (q: Vec2): number =>
+      SIDES.filter((s) => inCabin.has(key([q[0] + SIDE_STEP[s][0], q[1] + SIDE_STEP[s][1]]))).length;
     ladder(
       `${cab.id}~ladder`,
-      deckLevel,
+      mainLevel,
       order,
       cab.upper,
       cab.deckCells,
-      (q) => doorCells.has(key(q)) || usedBelow.has(key(q)),
+      (q) => doorCells.has(key(q)) || beside(q) < 2,
+      (q) => usedBelow.has(key(q)),
     );
   }
 
-  // ── the gangway: from the main deck's edge on the moored side, square across, to the quay it is moored to ──
+  // ── the gangway: from the edge of the deck on the bottom's rim (the main deck of a one-storey hull, else the second
+  // storey through an entry port in its side) on the moored side, square across, to the quay it is moored to ──
   const side = moored === "port" ? 1 : -1;
   const gangway: Vec2[] = [];
   let gangwayAt: number | null = null;
-  if (mainCells.length > 0 && afloat) {
+  const rimDeck = topDeck === 0 ? mainCells : (decksInside[1]?.cells ?? []);
+  if (rimDeck.length > 0 && afloat) {
     const used = new Set(links.map((l) => key(l.from.at)));
     // generator 6 (`railedDeckEdges`): a way crosses the rail only where it takes away one short rail piece at most
-    const railCut = generatorProfile(plan.generator).railedDeckEdges;
-    const candidates = byMiddle(mainCells).filter(
+    // (an entry port in a storey's side crosses no rail)
+    const railCut = generatorProfile(plan.generator).railedDeckEdges && topDeck === 0;
+    // (clear of the masts, the hatches and the long rail pieces first; on a deck too short for that, any of its cells:
+    // every decked body is boarded when ground lies within reach)
+    const clearOf = byMiddle(rimDeck).filter(
       (c) =>
         !mastNear(c) &&
         !clear.some((x) => Math.abs(x - layout.station(c).x) < 1.2) &&
         !(railCut && bulwarkOpening(first, layout.station(c).x, side) > WAY_GAP),
     );
+    const rest = byMiddle(rimDeck).filter((c) => !clearOf.includes(c));
     // the row across the deck at a candidate's station, its outermost cell on the moored side
     const outermost = (c: Vec2): Vec2 | null => {
       const sx = layout.station(c).x;
-      const row = mainCells.filter((q) => Math.abs(layout.station(q).x - sx) < 0.25);
+      const row = rimDeck.filter((q) => Math.abs(layout.station(q).x - sx) < 0.25);
       const best = row.sort((p, q) => side * (layout.station(q).z - layout.station(p).z))[0];
       return best ?? null;
     };
     // the shortest crossing to the landing (the level's own dry ground at deck height), nearest midships first; the
     // landing's cell stays the quay's (the gangway is only the cells between)
-    let best: { cells: Vec2[]; at: number } | null = null;
-    for (const c of candidates) {
-      const edge = outermost(c);
-      if (!edge || used.has(key(edge))) continue;
-      const step = SIDES.map((s) => SIDE_STEP[s]).find(([dx, dy]) => {
-        const n: Vec2 = [edge[0] + dx, edge[1] + dy];
-        return side * (layout.station(n).z - layout.station(edge).z) > 0.5;
-      });
-      if (!step) continue;
-      const cells: Vec2[] = [];
-      let cur: Vec2 = [edge[0] + step[0], edge[1] + step[1]];
-      while (!landing.has(key(cur)) && cells.length < GANGWAY_REACH) {
-        cells.push(cur);
-        cur = [cur[0] + step[0], cur[1] + step[1]];
+    let best: { cells: Vec2[]; at: number; edge: Vec2; out: Side } | null = null;
+    for (const candidates of [clearOf, rest]) {
+      for (const c of candidates) {
+        const edge = outermost(c);
+        if (!edge || used.has(key(edge))) continue;
+        const out = SIDES.find((s) => {
+          const [dx, dy] = SIDE_STEP[s];
+          const n: Vec2 = [edge[0] + dx, edge[1] + dy];
+          return side * (layout.station(n).z - layout.station(edge).z) > 0.5;
+        });
+        if (!out) continue;
+        const step = SIDE_STEP[out];
+        const cells: Vec2[] = [];
+        let cur: Vec2 = [edge[0] + step[0], edge[1] + step[1]];
+        while (!landing.has(key(cur)) && cells.length < GANGWAY_REACH) {
+          cells.push(cur);
+          cur = [cur[0] + step[0], cur[1] + step[1]];
+        }
+        if (!landing.has(key(cur))) continue;
+        if (!best || cells.length < best.cells.length)
+          best = { cells, at: layout.station(edge).x, edge, out };
+        if (best.cells.length <= 1) break;
       }
-      if (!landing.has(key(cur))) continue;
-      if (!best || cells.length < best.cells.length) best = { cells, at: layout.station(edge).x };
-      if (best.cells.length <= 1) break;
+      if (best) break;
     }
     if (best) {
       pushAll(gangway, best.cells);
       gangwayAt = best.at;
+      // an entry port into a storey of rooms: a door in the room's side where the gangway comes aboard
+      const rimUse = design.storeys[1]?.use;
+      if (topDeck !== 0 && rimUse !== undefined && rimUse !== "gun_deck")
+        deckLevel.openings.push({
+          id: `${spec.id}~entry`,
+          kind: "door",
+          at: { x: best.edge[0], y: best.edge[1], side: best.out },
+        });
     }
     if (gangway.length > 0)
       addArea(deckLevel, {
@@ -817,6 +1154,11 @@ function expandVessel(
     if (gangwayAt !== null) clear.push(gangwayAt);
   }
   pushAll(plan.links, links);
+  const boarding: Boarding = !afloat
+    ? { kind: "open" }
+    : gangwayAt !== null
+      ? { kind: "gangway" }
+      : whyNotBoarded(rimDeck, side, layout, landing, ground.get(deckLevel.id));
 
   // ── the object, built again with its lanes and its gangway port ──
   const built = buildObject(
@@ -824,7 +1166,7 @@ function expandVessel(
     { ...params, clear, ...(gangwayAt !== null ? { gangway: { x: gangwayAt, side } } : {}) },
     kit,
   );
-  const base = E + sink + 0.5 - design.deck;
+  const base = E + sink + 0.5 - design.rim;
   const placed = placeObject(built, { id: spec.id, anchor: { at, base, turn } });
   const gangSet = new Set(gangway.map(key));
   const blocked = [...placed.footprint, ...placed.keepClear].filter((c) => !gangSet.has(key(c)));
@@ -841,8 +1183,18 @@ function expandVessel(
       ...gangway,
     ].map(key),
   );
-  const hullCells = unionCells(placed.footprint, cellsBelow(built, { at, base, turn }, E));
-  const settled = settle(plan, spec, deckLevel, hullCells, keel, own, ground, addArea);
+  const hullCells = hullCut(plan, built, placed, { at, base, turn }, E);
+  // the cells of the site's floors on its levels under the deck level (the hold's rooms and decks)
+  const inside = new Set(
+    [...decks, ...rooms]
+      .filter(
+        (a) =>
+          (plan.levels.find((l) => l.id === a.level)?.elevation ?? deckLevel.elevation) < deckLevel.elevation,
+      )
+      .flatMap((a) => a.cells)
+      .map(key),
+  );
+  const settled = settle(plan, spec, deckLevel, hullCells, keel, own, ground, addArea, inside);
   const under = plan.levels
     .filter((l) => l.elevation <= keel + 0.05)
     .sort((a, b) => b.elevation - a.elevation)[0];
@@ -878,6 +1230,7 @@ function expandVessel(
     decks,
     mainDeck: mainCells.length > 0 ? siteAreaId(spec.id, "deck") : null,
     gangway,
+    boarding,
     blocked,
   };
 }
@@ -911,16 +1264,24 @@ function plainVessel(
   );
   const keel = base - design.draft;
   const areas = new Map<LevelId, Set<AreaId>>();
-  const hullCells = unionCells(
-    placed.footprint,
-    cellsBelow(built, { at, base, turn }, level.elevation + 0.5),
+  const hullCells = hullCut(plan, built, placed, { at, base, turn }, level.elevation + 0.5);
+  const settled = settle(
+    plan,
+    spec,
+    level,
+    hullCells,
+    keel,
+    new Set(),
+    ground,
+    (lv, a) => {
+      lv.areas.push(a);
+      const s = areas.get(lv.id) ?? new Set<AreaId>();
+      s.add(a.id);
+      areas.set(lv.id, s);
+    },
+    new Set(),
+    true,
   );
-  const settled = settle(plan, spec, level, hullCells, keel, new Set(), ground, (lv, a) => {
-    lv.areas.push(a);
-    const s = areas.get(lv.id) ?? new Set<AreaId>();
-    s.add(a.id);
-    areas.set(lv.id, s);
-  });
   // its pieces stand with the level its keel is over: its bed in the plan's own water, else the highest of the plan's
   // own at or under it (not a level another object's site added for its decks: `levelAt`'s "<level>~below"), else its own
   const under = plan.levels
@@ -944,6 +1305,7 @@ function plainVessel(
     decks: [],
     mainDeck: null,
     gangway: [],
+    boarding: { kind: "open" },
     blocked,
   };
 }
@@ -970,9 +1332,9 @@ export function expandObjectSites(
   palettes: ResolvePalettes,
 ): { plan: MapPlan; sites: ObjectSite[] } {
   const out = cloneJson(plan);
-  const landings = landingsOf(plan);
-  // what the plan has without its objects: where its water is, and its surface
+  // what the plan has without its objects: where its water is, and its surface; its dry ground to board from
   const ground = groundOf(plan, palettes);
+  const landings = landingsOf(plan, ground);
   // the board's one water plane: the lowest waterline of the decked bodies (their main decks stand at a level's floor;
   // the plan's water under them must lie deep enough to set its surface there), else the surface of the plan's own
   // water an open body floats in; an open body floats on it
@@ -984,7 +1346,7 @@ export function expandObjectSites(
       params,
       createKit(createPlanRoles(palettes, plan.generator), lv.theme ?? plan.theme),
     );
-    return frame.form === "open" || !AFLOAT[frame.setting] ? [] : [lv.elevation + 0.5 - frame.deck];
+    return !isDecked(frame) || !AFLOAT[frame.setting] ? [] : [lv.elevation + 0.5 - frame.rim];
   });
   const surfaces = specs.flatMap((s) => {
     const w = waterUnder(s, ground);

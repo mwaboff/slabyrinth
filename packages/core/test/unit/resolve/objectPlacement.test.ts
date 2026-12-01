@@ -126,6 +126,10 @@ const PARTS: Record<ObjectForm, ObjectPart[]> = {
     { id: "helm", make: "fitting", opts: { fitting: "helm" } },
     { id: "lamps", make: "fitting", opts: { fitting: "lantern" } },
   ],
+  raft: [
+    { id: "deck", make: "shell" },
+    { id: "load", make: "fitting", at: { along: 0.5 }, opts: { hint: "barrel" } },
+  ],
 };
 
 /** Every id an issue may name: the plan's elements, its objects and their parts ("ship.main"). */
@@ -194,7 +198,11 @@ describe("composed objects placed by the plan word", () => {
     expect(foreign(plan, issues)).toEqual([]);
     const cut = issues.filter((i) => i.code === "unreachable");
     expect(cut.map((i) => [i.elementId, i.path])).toEqual([["ship", "/levels/1/objects/0"]]);
-    expect(cut[0]?.hint).toMatch(/use the other side, turn the object, or move it/);
+    // (the true cause: ground lies on the other side)
+    expect(cut[0]?.message).toMatch(
+      /boardFrom "right" faces open water; dry ground lies \d+ cells off its left side/,
+    );
+    expect(cut[0]?.hint).toMatch(/write boardFrom "left"/);
   });
 
   it("checks placement on the whole footprint: off the map, over another object, over a room", () => {
@@ -262,13 +270,12 @@ describe("composed objects placed by the plan word", () => {
         .flatMap((l) => (l.arrangements ?? []).filter(isObjectBody))
         .reduce((n, a) => n + a.pieces.length, 0);
     expect(bodies(one)).toBeGreaterThan(0);
-    // every level of the landing's objects (the decks below and above; the lighter's half a tile under the ship's, its
-    // waterline on the ship's plane), not the bed's
+    // every level of the landing's objects (the decks below and above; the lighter's hold half a tile under the ship's,
+    // its waterline on the ship's plane, its raised deck lifted back to the ship's), not the bed's
     expect(one.levels.map((l) => l.id)).toEqual([
       "landing~below2",
       "landing~below",
       "landing",
-      "landing~above2",
       "landing~above",
     ]);
     expect(bodies(one)).toBeLessThanOrEqual(bodies(all));
@@ -334,8 +341,16 @@ describe("composed objects placed by the plan word", () => {
         "flat f_oars refused",
         "deep f_thwarts refused",
         "deep f_oars refused",
+        // a raft is a platform: none of the fittings where they belong on a hull (its things go by hint)
+        "raft f_lantern refused",
+        "raft f_capstan refused",
+        "raft f_boat refused",
+        "raft f_thwarts refused",
+        "raft f_oars refused",
+        "raft b_guns refused",
+        "raft b_stores refused",
       ].sort(),
     );
-    expect(seen.length).toBe(3 * (1 + OBJECT_FITTINGS.length - 1 + OBJECT_BAYS.length + 4));
+    expect(seen.length).toBe(OBJECT_FORMS.length * (1 + OBJECT_FITTINGS.length - 1 + OBJECT_BAYS.length + 4));
   });
 });

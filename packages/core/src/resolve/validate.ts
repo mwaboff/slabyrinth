@@ -19,6 +19,7 @@ import { type PlayabilityOptions, checkPlayability } from "./playability";
 import { objectIssues } from "./objects";
 import { resolvePlan } from "./resolvePlan";
 import { pushAll } from "../util/lists";
+import { areaObject } from "../objects/siteIds";
 
 /** Codes the resolver may emit that WP1's own (structural) checks already cover — dropped to avoid duplicates. */
 const WP1_CODES = new Set<PlanIssueCode>(["ref_unknown", "link_mismatch"]);
@@ -85,10 +86,14 @@ function disconnectedAreas(plan: MapPlan, lvl: ResolvedLevel): PlanIssue[] {
   const out: PlanIssue[] = [];
   const li = levelPath(plan, lvl.id);
   const w = lvl.bounds.w;
+  // generator 7 (`composedObjects`): a hull lying in an area (its water cut, its decks over it) does not split it: the
+  // object's own areas are walked through
+  const objectAreas = new Set(lvl.areaIds.flatMap((id, ai) => (areaObject(id) !== null ? [ai + 1] : [])));
+  const throughObjects = lvl.cells.area.flatMap((a, i) => (objectAreas.has(a) ? [i] : []));
   lvl.areaIds.forEach((id, ai) => {
     const cells = areaCells(lvl, ai);
-    if (cells.length <= 1) return;
-    const set = new Set(cells);
+    if (cells.length <= 1 || areaObject(id) !== null) return;
+    const set = new Set([...cells, ...throughObjects]);
     const seen = new Set<number>([cells[0] as number]);
     const stack = [cells[0] as number];
     while (stack.length > 0) {
@@ -101,14 +106,16 @@ function disconnectedAreas(plan: MapPlan, lvl: ResolvedLevel): PlanIssue[] {
         }
       }
     }
-    if (seen.size < set.size) {
-      const stray = cells.find((c) => !seen.has(c)) as number;
+    const own = new Set(cells);
+    const lost = cells.filter((c) => !seen.has(c));
+    if (lost.length > 0 && own.size > 0) {
+      const stray = lost[0] as number;
       const cell: Vec2 = [lvl.bounds.x + (stray % w), lvl.bounds.y + Math.floor(stray / w)];
       const areaIndex = plan.levels[li]?.areas.findIndex((a) => a.id === id) ?? -1;
       out.push({
         severity: "warning",
         code: "area_disconnected",
-        message: `area "${id}" is split into separate pieces (${set.size - seen.size} of ${set.size} cells cut off, e.g. ${cell[0]},${cell[1]})`,
+        message: `area "${id}" is split into separate pieces (${lost.length} of ${own.size} cells cut off, e.g. ${cell[0]},${cell[1]})`,
         levelId: lvl.id,
         elementId: id,
         cell,

@@ -28,6 +28,14 @@ import {
   OBJECT_MAKES,
   OBJECT_RAISED,
   OBJECT_SAILS,
+  OBJECT_STOREY_USES,
+  OBJECT_DECKS,
+  OBJECT_RIGS,
+  OBJECT_SIDES,
+  OBJECT_ROW_PLACES,
+  OBJECT_FACINGS,
+  OBJECT_HOUSE_WALLS,
+  OBJECT_HOUSE_ROOFS,
   OPENING_KINDS,
   PLAN_LIMITS,
   PLACE_CONDITIONS,
@@ -678,9 +686,22 @@ export const ObjectPartSchema = z.strictObject({
   id: IdSchema,
   make: z.enum(OBJECT_MAKES),
   at: z
-    .union([z.strictObject({ along: unit }), z.strictObject({ on: IdSchema, where: z.literal("foot") })])
+    .union([
+      z.strictObject({
+        along: unit,
+        across: z.number().min(-8).max(8).exactOptional(),
+        deck: z.enum(OBJECT_DECKS).exactOptional(),
+      }),
+      z.strictObject({ on: IdSchema, where: z.literal("foot") }),
+    ])
     .exactOptional(),
-  size: z.strictObject({ height: z.number().min(3).max(60) }).exactOptional(),
+  size: z
+    .strictObject({
+      height: z.number().min(1.5).max(60).exactOptional(),
+      length: z.number().min(1).max(12).exactOptional(),
+      width: z.number().min(1).max(12).exactOptional(),
+    })
+    .exactOptional(),
   repeat: z
     .strictObject({
       count: z.int().min(1).max(12).exactOptional(),
@@ -692,6 +713,14 @@ export const ObjectPartSchema = z.strictObject({
       sails: z.enum(OBJECT_SAILS).exactOptional(),
       bay: z.enum(OBJECT_BAYS).exactOptional(),
       fitting: z.enum(OBJECT_FITTINGS).exactOptional(),
+      hint: z.string().min(2).max(40).exactOptional(),
+      rig: z.enum(OBJECT_RIGS).exactOptional(),
+      broken: z.number().min(0.2).max(0.9).exactOptional(),
+      side: z.enum(OBJECT_SIDES).exactOptional(),
+      place: z.enum(OBJECT_ROW_PLACES).exactOptional(),
+      facing: z.enum(OBJECT_FACINGS).exactOptional(),
+      walls: z.enum(OBJECT_HOUSE_WALLS).exactOptional(),
+      roof: z.enum(OBJECT_HOUSE_ROOFS).exactOptional(),
     })
     .exactOptional(),
 });
@@ -700,7 +729,15 @@ export const ObjectBodySchema = z.strictObject({
   form: z.enum(OBJECT_FORMS),
   beam: z.number().min(1.5).max(16).exactOptional(),
   back: z.enum(OBJECT_ENDS).exactOptional(),
+  front: z.enum(OBJECT_ENDS).exactOptional(),
+  freeboard: z.number().min(0.25).max(3).exactOptional(),
+  sheer: z.number().min(0).max(3).exactOptional(),
   raised: z.array(z.enum(OBJECT_RAISED)).max(2).exactOptional(),
+  storeys: z
+    .array(z.strictObject({ use: z.enum(OBJECT_STOREY_USES) }))
+    .min(1)
+    .max(4)
+    .exactOptional(),
 });
 export const ComposedObjectSchema = z.strictObject({
   id: IdSchema,

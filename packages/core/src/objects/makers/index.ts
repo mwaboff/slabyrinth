@@ -9,6 +9,7 @@ import { makeBayRow } from "./bayRow";
 import type { Maker } from "./context";
 import { makeFitting } from "./fitting";
 import { makeMast } from "./mast";
+import { makeHouse, makePole, makeRow } from "./onDeck";
 import { makeShell } from "./shell";
 import { makeSpar } from "./spar";
 
@@ -19,6 +20,9 @@ export const MAKERS: Readonly<Record<ObjectMake, Maker>> = {
   band: makeBand,
   bay_row: makeBayRow,
   fitting: makeFitting,
+  row: makeRow,
+  house: makeHouse,
+  pole: makePole,
 };
 
 export type { ComposedFitting, ComposedPart, Maker, MakerContext, ResolvedMast } from "./context";

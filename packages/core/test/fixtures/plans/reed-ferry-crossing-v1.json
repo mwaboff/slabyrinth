@@ -1,0 +1,181 @@
+{
+  "schema": "slabyrinth/plan@1",
+  "generator": 7,
+  "id": "reed-ferry-crossing-v1",
+  "title": "Reed Ferry Crossing",
+  "summary": "A river landing: a market barge with a deckhouse and a fore-and-aft sail, and a cable ferry raft carrying a cart.",
+  "kind": "town",
+  "seed": 41,
+  "theme": "wood_town",
+  "entryLevel": "landing",
+  "levels": [
+    {
+      "id": "landing",
+      "name": "Landing",
+      "elevation": 0,
+      "outline": "rect",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "w": 46,
+        "h": 22
+      },
+      "base": {
+        "type": "ground",
+        "material": "dirt"
+      },
+      "areas": [
+        {
+          "id": "quay",
+          "kind": "courtyard",
+          "name": "Quay",
+          "shape": {
+            "type": "rect",
+            "x": 0,
+            "y": 0,
+            "w": 46,
+            "h": 5
+          },
+          "floor": "flagstone",
+          "walls": "none"
+        },
+        {
+          "id": "river",
+          "kind": "courtyard",
+          "name": "River",
+          "shape": {
+            "type": "rect",
+            "x": 0,
+            "y": 5,
+            "w": 46,
+            "h": 17
+          },
+          "floor": "water_deep",
+          "walls": "none",
+          "floorHeight": -1.5
+        }
+      ],
+      "openings": [],
+      "walls": [],
+      "features": [],
+      "terrain": [],
+      "labels": [],
+      "objects": [
+        {
+          "id": "barge",
+          "at": [
+            13,
+            10
+          ],
+          "heading": 90,
+          "boardFrom": "left",
+          "body": {
+            "length": 18,
+            "form": "flat",
+            "back": "square"
+          },
+          "parts": [
+            {
+              "id": "hull",
+              "make": "shell"
+            },
+            {
+              "id": "mast",
+              "make": "mast",
+              "at": {
+                "along": 0.6
+              },
+              "size": {
+                "height": 10
+              },
+              "opts": {
+                "rig": "fore_and_aft",
+                "sails": "set"
+              }
+            },
+            {
+              "id": "stall",
+              "make": "house",
+              "at": {
+                "along": 0.78
+              },
+              "size": {
+                "length": 2.5,
+                "width": 3
+              }
+            },
+            {
+              "id": "lamps",
+              "make": "row",
+              "opts": {
+                "hint": "lantern"
+              },
+              "repeat": {
+                "count": 2,
+                "pitch": 3
+              }
+            },
+            {
+              "id": "goods",
+              "make": "fitting",
+              "at": {
+                "along": 0.92
+              },
+              "opts": {
+                "hint": "barrel"
+              }
+            }
+          ]
+        },
+        {
+          "id": "ferry",
+          "at": [
+            34,
+            9
+          ],
+          "heading": 90,
+          "boardFrom": "left",
+          "body": {
+            "length": 10,
+            "form": "raft",
+            "beam": 6
+          },
+          "parts": [
+            {
+              "id": "deck",
+              "make": "shell"
+            },
+            {
+              "id": "rails",
+              "make": "row",
+              "opts": {
+                "hint": "fence"
+              }
+            },
+            {
+              "id": "cart",
+              "make": "fitting",
+              "at": {
+                "along": 0.5
+              },
+              "opts": {
+                "hint": "cart"
+              }
+            },
+            {
+              "id": "post",
+              "make": "pole",
+              "at": {
+                "along": 0.95
+              },
+              "size": {
+                "height": 4
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "links": []
+}

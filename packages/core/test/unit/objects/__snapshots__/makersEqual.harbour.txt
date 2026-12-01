@@ -7,10 +7,10 @@
 ## links 26cf2d3c64ba3a04
 ## site brig: anchor {"at":[21,14],"base":-0.75,"turn":90} hull harbour rooms Captain's cabin@quay:30, Hold@quay~below:66, Galley@quay~below:33, Crew berth@quay~below:33 decks Main deck@quay:130, Quarterdeck@quay~above:36 gangway [[22,10],[22,9]] blocked 33b08aa29ebd3efb
 ## site barge: anchor {"at":[58,13],"base":-0.65,"turn":90} hull harbour rooms Bargee's cabin@quay:30, Open hold@quay~below2:48 decks Foredeck@quay:28, Cabin roof@quay~above2:36 gangway [[63,10],[63,9]] blocked 33e22d783819f97b
-## instance harbour brig: base -0.7500 turn 90 cells 274 | 86 | 63cda9bdc9e52bf9
-## instance harbour barge: base -0.6500 turn 90 cells 132 | 44 | af658006752fb8bc
-## instance quay brig@quay: base -0.7500 turn 90 cells 105 | 103 | 20bc7b9659adfe24
-## instance quay barge@quay: base -0.6500 turn 90 cells 42 | 27 | 3a1e0e4f3335662f
+## instance harbour brig: base -0.7500 turn 90 cells 274 | 90 | abf5b59ef6a00167
+## instance harbour barge: base -0.6500 turn 90 cells 132 | 46 | dec5dac64d28fb39
+## instance quay brig@quay: base -0.7500 turn 90 cells 103 | 103 | 4720c3777ff26348
+## instance quay barge@quay: base -0.6500 turn 90 cells 40 | 27 | 80bf880b24e73973
 ## instance quay~above2 barge@quay~above2: base -0.6500 turn 90 cells 7 | 3 | 4e88838876cfd397
 ## instance quay~above brig@quay~above: base -0.7500 turn 90 cells 9 | 4 | 9608c82e9155c4d2
-## resolved levels d3804c668545d706
+## resolved levels 83f448aa26889cee

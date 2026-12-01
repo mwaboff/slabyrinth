@@ -21,6 +21,7 @@ import { fromPool, fromVariant, type ArrangePiece } from "../arrange/piece";
 import type { PlanRoles } from "../palette/planRoles";
 import { drawsFreely } from "../palette/traitPools";
 import { measurePiece, type MeasureId, type MeasureRange, type TraitShape } from "../palette/traits";
+import { hintRank, hintWords, type HintPlace } from "../util/hintRank";
 import { own } from "../util/own";
 
 /** One stand-in: what it is, the roles that name it, the shape it must have, the measures wanted, its plainer form. */
@@ -228,6 +229,12 @@ export const STAND_INS = {
     target: { length: 1, height: 0.45 },
     simplify: "cloth",
   },
+  growth: {
+    doc: "a clump of weed or creeper growth (a neglected thing's waterline, a ruin's foot)",
+    roles: ["ruin_growth.default", "feature.vines", "feature.undergrowth"],
+    shape: { trait: "clutter", kind: "prop", where: { height: [0.2, 1.5] } },
+    target: { height: 0.6 },
+  },
   // ── the ship kit (generator 5): the game's own ship pieces, asked first by the vessel recipe ──
   shipDeck: {
     doc: "a 2 x 2 ship deck tile",
@@ -395,6 +402,46 @@ export const STAND_INS = {
     target: { length: 1, height: 2 },
     kit: true,
   },
+  shipGunport: {
+    doc: "a ship's wall tile with a gun port, 1 long, its frame deep enough for a gun's muzzle",
+    roles: ["ship.wall_porthole"],
+    shape: {
+      trait: "panel",
+      kind: "tile",
+      // (its frame runs 1.5 deep through the wall: its length in plan; 1 along the wall: its width)
+      where: { length: [1.2, 1.8], height: [1.9, 2.1], width: [0.9, 1.1] },
+    },
+    target: { length: 1.5, height: 2, width: 1 },
+    kit: true,
+  },
+  shipWallFiller: {
+    doc: "a narrow ship's wall tile, half a cell long and 2 tall (closes a run of walls)",
+    roles: ["ship.wall"],
+    shape: { trait: "post", kind: "tile", where: { length: [0.4, 0.6], height: [1.9, 2.1] } },
+    target: { length: 0.5, height: 2 },
+    kit: true,
+  },
+  shipWallCurved: {
+    doc: "a ship's wall curved through a quarter round, 4 x 4 and 2 tall (a hull storey's side round a bow)",
+    roles: ["ship.wall_curved"],
+    shape: { trait: "block", kind: "tile", where: { length: [3.5, 4.5], width: [3.5, 4.5] } },
+    target: { length: 4, width: 4, height: 2 },
+    kit: true,
+  },
+  shipDeckEdge: {
+    doc: "a ship's floor edge tile, 2 long, 1 across and half a tile thick (the band between a hull's storeys)",
+    roles: ["ship.deck_edge"],
+    shape: { trait: "slab", kind: "tile", where: { length: [1.9, 2.1], width: [0.9, 1.1] } },
+    target: { length: 2, width: 1, height: 0.5 },
+    kit: true,
+  },
+  shipKeelStrip: {
+    doc: "a flat ship's floor block 2 x 2 and a tile thick (the strip between a widened hull's halves at the keel)",
+    roles: ["ship.deck_base"],
+    shape: { trait: "block", kind: "tile", where: { length: [1.9, 2.1], width: [1.9, 2.1] } },
+    target: { length: 2, width: 2, height: 1 },
+    kit: true,
+  },
   shipWindow: {
     doc: "a ship's wall tile with a window, 1 long (a cabin's side)",
     roles: ["ship.wall_window"],
@@ -512,6 +559,42 @@ function fromRoles(
     if (pieces.length > 0) return { pieces, role: res.role };
   }
   return { pieces: [], role: "" };
+}
+
+export { hintWords } from "../util/hintRank";
+
+/** The largest thing (tiles across, tall) a part by hint stands on a deck as: never a building or a terrain piece. */
+const HINT_MAX = { across: 6, tall: 8 } as const;
+
+/**
+ * A stock piece by free words (a part by hint): the palettes' pieces of the theme (then the default theme) whose name
+ * holds every word of the hint, of a size a thing on a deck can be, ranked as a custom feature's are (util/hintRank.ts:
+ * a whole thing over a part or a pile, a thing a person stands beside on a deck, the size asked, the plainest name),
+ * the theme's own first. Null when no name holds them.
+ */
+export function findByHint(
+  roles: PlanRoles,
+  theme: ThemeId,
+  hint: string,
+  place: HintPlace = { onDeck: true },
+): ArrangePiece | null {
+  if (hintWords(hint).length === 0) return null;
+  const home = roles.paletteTheme(theme);
+  let best: { piece: ArrangePiece; score: number } | null = null;
+  for (const role of roles.roleNames(theme)) {
+    const res = roles.resolve(theme, role).resolution;
+    if (!res) continue;
+    for (const v of res.variants) {
+      if (v.parts !== undefined) continue;
+      const g = v.geom.size;
+      const rank = hintRank(hint, v.name ?? "", g, place);
+      if (rank === null) continue;
+      if (Math.max(g.x, g.z) > HINT_MAX.across || g.y > HINT_MAX.tall) continue;
+      const score = (res.paletteId === home ? 0 : 1000) + rank;
+      if (!best || score < best.score) best = { piece: fromVariant(res.paletteId, res.role, v), score };
+    }
+  }
+  return best?.piece ?? null;
 }
 
 /** The stand-in in the theme (see the file header), or null when nothing stands in for it. */

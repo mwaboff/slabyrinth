@@ -50,7 +50,12 @@ const BARGE: ObjectPart[] = [
   { id: "hull", make: "shell" },
   { id: "lamps", make: "fitting", opts: { fitting: "lantern" } },
 ];
-const PARTS: Record<ObjectForm, ObjectPart[]> = { deep: SHIP, flat: BARGE, open: BOAT };
+const PARTS: Record<ObjectForm, ObjectPart[]> = {
+  deep: SHIP,
+  flat: BARGE,
+  open: BOAT,
+  raft: [{ id: "deck", make: "shell" }],
+};
 
 /** A ground level: a quay along the north, the water south of it at `depth` (floorHeight), the objects in it. */
 function harbour(
@@ -658,7 +663,12 @@ describe("no text reaches the model or the GM with a site-made id, a path, a pie
 
 describe("a hull through a floor under it asks for deeper water, not to move the floor above it", () => {
   it("the lighter's keel in the cove's floor: the fix is the water's depth", () => {
-    const r = resolvePlan(loadPlan("tern-cove-landing-v1"), cat);
+    // (the kit's barge, 8 wide and deeper: its keel reaches the cove's floor; unstated, the 16-long lighter is a
+    // shallower planked hull, objects/body.ts `hullProportions`)
+    const plan = loadPlan("tern-cove-landing-v1");
+    for (const lv of plan.levels)
+      for (const o of lv.objects ?? []) if (o.id === "lighter") o.body = { ...o.body, beam: 8 };
+    const r = resolvePlan(plan, cat);
     const found = r.issues.filter((i) => i.code === "object_overlaps_structure" && i.elementId === "lighter");
     expect(found.map((i) => i.hint)).toEqual([expect.stringMatching(/^deepen the water under it/)]);
     expect(found[0]?.message).toMatch(/reaches down through the floor of level "cove" under it/);

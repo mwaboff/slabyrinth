@@ -38,6 +38,8 @@ export interface PlanRoles {
   resolve(theme: ThemeId, role: RoleName, filter?: VariantFilter): ResolveOutcome;
   /** The theme's pieces of a shape across its roles (asked as `paletteTheme(theme)`; palette/traitPools.ts); memoized. */
   pool(theme: ThemeId, query: TraitQuery): TraitPool;
+  /** Every role the theme's palette and the default theme's list (the roles a piece may be looked up in by name). */
+  roleNames(theme: ThemeId): readonly RoleName[];
 }
 
 /** The theme a catalog asks for a theme it has no palette for: `generic` when it has one, else its first palette. */
@@ -70,6 +72,10 @@ export function createPlanRoles(catalog: ResolvePalettes, generator: number): Pl
         answers.set(k, r);
       }
       return r;
+    },
+    roleNames(theme) {
+      const of = (t: ThemeId): string[] => Object.keys(own(catalog.palettes, t)?.roles ?? {});
+      return [...new Set([...of(paletteTheme(theme)), ...of(defaultTheme)])].sort();
     },
     pool(theme, query) {
       const t = paletteTheme(theme);

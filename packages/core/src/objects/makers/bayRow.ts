@@ -29,12 +29,19 @@ function guns(p: ComposedPart, ctx: MakerContext): Part[] {
   const { frame: d, kit } = ctx;
   const main = ctx.surfaces.find((s) => s.id === "deck");
   const cannon = kit.piece("shipCannon");
-  if (!main || !cannon || !d.hull) return [];
+  if (!main || !cannon) return [];
   const count = p.repeat?.count ?? 3;
   const pitch = p.repeat?.pitch ?? 4;
   const xs = main.polygon.map((q) => q[0]);
+  // along the straight midship, on any hull: where the deck is nearly its full width (the kit's hull: short of its
+  // bow block; a planked one: short of its taper), and wide enough for a gun each side
+  const widest = maxOf(xs.map((x) => halfWidthAt(main.polygon, x)));
+  const room = (x: number): boolean =>
+    halfWidthAt(main.polygon, x) >= Math.max(0.85 * widest, cannon.measures.length + 0.1) &&
+    (!d.hull || x <= d.plan.length / 2 - d.hull.end - 1);
   const out: Placed[] = [];
-  for (let x = minOf(xs) + 2; x <= d.plan.length / 2 - d.hull.end - 1 && out.length < 2 * count; x += pitch) {
+  for (let x = minOf(xs) + 2; x <= maxOf(xs) - 1 && out.length < 2 * count; x += pitch) {
+    if (!room(x)) continue;
     if (ctx.busy.some((b) => Math.abs(b - x) < GUN_CLEAR)) continue;
     const z = halfWidthAt(main.polygon, x) - cannon.measures.length / 2 - 0.05;
     out.push(

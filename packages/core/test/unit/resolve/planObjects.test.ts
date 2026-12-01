@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { MapPlan } from "../../../src/contracts/plan";
-import { isObjectBody } from "../../../src/objects";
+import { isObjectBody, objectOf } from "../../../src/objects";
 import { loadPalettes } from "../../../src/palette";
 import { STRUCTURE_ONLY, validatePlan } from "../../../src/plan";
 import { resolvePlan } from "../../../src/resolve";
@@ -47,16 +47,18 @@ describe("Level.objects is built (generator 7)", () => {
     expect(canonicalJson(word.links)).toBe(canonicalJson(beside.links));
     const bodies = word.levels.flatMap((l) => (l.arrangements ?? []).filter(isObjectBody));
     expect(new Set(bodies.map((a) => a.recipe))).toEqual(new Set(["object:composed"]));
-    expect(bodies.some((a) => a.id === "brig") && bodies.some((a) => a.id === "barge")).toBe(true);
+    // (an instance of each object's own body, however its pieces were split among instances)
+    expect(
+      bodies.some((a) => objectOf(a.id) === "brig") && bodies.some((a) => objectOf(a.id) === "barge"),
+    ).toBe(true);
     // the decks below and above are the site's levels, not the plan's: the plan still has its two
     expect(harbourWithWord().levels.map((l) => l.id)).toEqual(["harbour", "quay"]);
-    // (the barge's decks half a tile under the brig's: its waterline on the brig's plane)
+    // (the barge's hold half a tile under the brig's: its waterline on the brig's plane; its raised deck lifted back)
     expect(word.levels.map((l) => l.id)).toEqual([
       "harbour",
       "quay~below2",
       "quay~below",
       "quay",
-      "quay~above2",
       "quay~above",
     ]);
     const areas = word.levels.flatMap((l) => l.areas.map((a) => a.id));

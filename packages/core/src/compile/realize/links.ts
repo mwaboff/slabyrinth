@@ -215,6 +215,12 @@ function layVerticalLink(lv: RealizeLevel, lk: Link, v: ResolvedVariant, role: s
   const upView = facts.grid(lk.toLevel);
   const upperTop = upView ? upView.top(cx, cy) : elev + c.height + 0.5 + lk.rise;
   const count = Math.max(1, Math.ceil((upperTop - base) / v.unitHeight - EPS));
+  // generator 7 (`laddersEndAtDeck`): the stack's last piece is set down so its top is the upper floor's (it overlaps
+  // the one under it), never standing proud of the deck it serves
+  const yAt = (s: number): number =>
+    lv.ctx.profile.laddersEndAtDeck && s === count - 1 && count > 1
+      ? Math.max(base, Math.min(base + s * v.unitHeight, upperTop - v.unitHeight))
+      : base + s * v.unitHeight;
   const src: Placement["source"] = { cell: [cx, cy], elementId: lk.id };
   if (role !== roleName && !coversLink) {
     addDiag({
@@ -229,12 +235,11 @@ function layVerticalLink(lv: RealizeLevel, lk: Link, v: ResolvedVariant, role: s
   }
   if (v.geom.originAt === "minCorner") {
     const m = frame.rectMin(cx, cy, cols, rows);
-    for (let s = 0; s < count; s++) emit(v, "link", m.x, base + s * v.unitHeight, m.z, deg, src);
+    for (let s = 0; s < count; s++) emit(v, "link", m.x, yAt(s), m.z, deg, src);
   } else {
     const centre = frame.point(cx + cols / 2, cy + rows / 2);
     const off = rotateXZ(v.geom.boundsCenter.x, v.geom.boundsCenter.z, deg * frame.o.rotSense);
-    for (let s = 0; s < count; s++)
-      emit(v, "link", centre.x - off.x, base + s * v.unitHeight, centre.z - off.z, deg, src);
+    for (let s = 0; s < count; s++) emit(v, "link", centre.x - off.x, yAt(s), centre.z - off.z, deg, src);
   }
 }
 

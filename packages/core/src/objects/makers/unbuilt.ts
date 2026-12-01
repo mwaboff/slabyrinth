@@ -43,5 +43,11 @@ export function unbuiltWhy(p: ComposedPart, ctx: MakerContext): string {
         default:
           return "the theme has no piece for it";
       }
+    case "row":
+    case "house":
+      // (each says its own why: objects/makers/onDeck.ts)
+      return "the theme has no piece for it";
+    case "pole":
+      return "the theme has no pole piece";
   }
 }

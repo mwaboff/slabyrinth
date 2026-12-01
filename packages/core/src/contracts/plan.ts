@@ -622,11 +622,11 @@ export interface OverheadLine {
 /**
  * A thing built whole: a body and the parts that make it (a composition of parts, never a kind of vehicle). Its body
  * is built by its one `shell` part; every other part is made by the maker its `make` names, at a place along the body
- * or on another part. Every object floats: a decked body's main deck stands at this level's floor and its waterline
- * under it; the board's one water plane (which the GM raises) is the lowest of those waterlines, and an open body
- * floats on it. A decked body's decks and rooms (its hold one storey under the main deck, a cabin under each raised
- * deck) are areas the object adds on this level and on the levels a storey (2.5 tiles) under and over it, furnished
- * and walked like any room. Never plan levels or rooms of your own for its decks.
+ * or on another part. Every object floats: a decked body's deck on its bottom's rim stands at this level's floor and
+ * its waterline under it; the board's one water plane (which the GM raises) is the lowest of those waterlines, and an
+ * open body floats on it. A decked body's decks and rooms (its storeys, a cabin under each raised deck) are areas the
+ * object adds on this level and on levels a storey (2.5 tiles) apart under and over it, furnished and walked like any
+ * room, with ladders between them. Never plan levels or rooms of your own for its decks.
  *
  * The body's frame: `along` runs from the back (0) to the front (1) as a share of the length. Only what the build
  * honours is accepted; the lists grow as the makers do (generator 7 is open).
@@ -638,8 +638,10 @@ export interface ComposedObject {
   /** Where the front points, degrees clockwise from north. Quarter turns only: the body's deck tiles turn no finer. */
   heading: ObjectHeading;
   /**
-   * Default "new". "worn" weathers a plank-banded shell's planking (the ship kit's hull has no worn look); "derelict"
-   * does too and breaks every mast at half its height, keeping its lowest yard only and no sails.
+   * Default: the condition of the place it lies in (the area under it, else its level): intact is "new", weathered
+   * or ramshackle "worn", ruined "derelict". "worn" weathers a plank-banded shell's planking (the ship kit's hull has no worn look); "derelict"
+   * does too and breaks every mast at a height of its own (0.35 to 0.65 of it; a mast's `opts.broken` says where),
+   * keeping one yard under the break at most and no sails.
    */
   condition?: ObjectCondition;
   /**
@@ -661,9 +663,11 @@ export type ObjectCondition = (typeof OBJECT_CONDITIONS)[number];
  * A body's form: "open" a low open hull with no deck to walk and no rooms (a rowing boat: seats and oars are its
  * fittings); "flat" a low decked hull whose waist lies open over its hold, a raised deck at the back over a cabin and
  * a short deck at the front (a barge); "deep" a high-sided decked hull, its main deck railed over the hold (a ship).
- * A decked body (flat or deep) has its hold one storey under the main deck, split into rooms by its form.
+ * A decked body (flat or deep) has its hold one storey under the main deck, split into rooms by its form. "raft" a
+ * deck with no hull: a flat platform of deck tiles on floats (logs or barrels) just over the water, square ended, no
+ * hold, no raised decks; things stand on it (houses, rows, fittings by hint) and people board it as a deck.
  */
-export const OBJECT_FORMS = ["open", "flat", "deep"] as const;
+export const OBJECT_FORMS = ["open", "flat", "deep", "raft"] as const;
 export type ObjectForm = (typeof OBJECT_FORMS)[number];
 /** The shape of the back end in plan: "square" (a transom, the default), "round" or "pointed" (a second bow). */
 export const OBJECT_ENDS = ["square", "round", "pointed"] as const;
@@ -673,22 +677,58 @@ export const OBJECT_RAISED = ["back", "front"] as const;
 export type ObjectRaised = (typeof OBJECT_RAISED)[number];
 
 /**
- * The body. In a theme with the ship kit, a flat or deep body with a square back, no stated beam, no raised front and
- * a length of 10, 12, 14 … (4 + 2n + 4: the kit's bow, side sections and stern) is built from the kit's hull tiles,
- * beam 8; any other body's sides are planked bands on 15° facets.
+ * What a storey inside a decked body is for: "hold" stores (and, with no "berth" storey, the crew's berth and galley
+ * beside them); "berth" the crew's quarters (a mess, a berth, a galley); "gun_deck" an open deck with a row of gun ports
+ * along each side, a gun behind each (the ship kit's hull only; never the bottom storey, which lies under the water).
+ */
+export const OBJECT_STOREY_USES = ["hold", "berth", "gun_deck"] as const;
+export type ObjectStoreyUse = (typeof OBJECT_STOREY_USES)[number];
+
+/** One storey inside a decked body: 2.5 tiles, a deck to walk under the one above. */
+export interface ObjectStorey {
+  use: ObjectStoreyUse;
+}
+
+/**
+ * The body. In a theme with the ship kit, a flat or deep body with no raised front, a length of 10, 12, 14 … (4 + 2n +
+ * 4: the kit's bow, side sections and stern) and a beam the kit builds (8, or 10 with a flat strip between its halves)
+ * is built from the kit's hull tiles: a square back is the kit's transom, a round or pointed back its bow turned aft;
+ * any other body's sides are planked bands on 15° facets.
  */
 export interface ObjectBody {
   /** Tiles, 4..60. */
   length: number;
   form: ObjectForm;
-  /** Full width in tiles, 1.5..16; default 0.36 (open), 0.34 (flat) or 0.27 (deep) of the length. */
+  /**
+   * Full width in tiles, 1.5..16; default 0.36 (open), 0.34 (flat) or 0.27 (deep) of the length, on the kit's hull
+   * the kit's beam nearest to that.
+   */
   beam?: number;
   back?: ObjectEnd;
+  /** The front end's shape in plan: "pointed" (the default), "round", or "square" (a punt's or a pram's square bow). */
+  front?: ObjectEnd;
+  /**
+   * How high the side stands over the water to the main deck, tiles 0.25..3; default by form (open 0.3, flat 0.65,
+   * deep 1.25). A stated freeboard builds a planked hull (the kit's hull has its own).
+   */
+  freeboard?: number;
+  /**
+   * How far the side's top rises from the waist to each end, tiles 0..3; default by form (open 0.3, flat 0.15, deep
+   * 0.2). A stated sheer builds a planked hull.
+   */
+  sheer?: number;
   /**
    * Raised decks over the ends (each a cabin under it), default ["back"] on a decked body. A flat body has exactly
    * ["back"]; an open body none.
    */
   raised?: ObjectRaised[];
+  /**
+   * The storeys inside a deep body under its main deck, bottom up, 1..4 (default one: [{use: "hold"}]). The bottom
+   * storey is the hold in the hull's bottom; each storey over it adds a wall storey (2.5 tall) to the hull, so a taller
+   * hull is more storeys. The storey on the bottom's rim (the main deck of a one-storey hull, else the second storey)
+   * stands at this level's floor; people board there. A flat body has one storey, its hold; an open body none.
+   */
+  storeys?: ObjectStorey[];
 }
 
 /**
@@ -699,9 +739,20 @@ export interface ObjectBody {
  * front end, 0.3 of the length (the ship kit's own on its hull); no other field. "band": a rubbing strake round a
  * plank-banded shell at the deck line (none on the ship kit's hull); no other field. "bay_row": one station repeated
  * along both sides of the main deck from the back deck's break forward (`opts.bay`, `repeat`), a station skipped where
- * a mast, a hatch, a way across or another station stands. "fitting": one thing by `opts.fitting`, where it belongs.
+ * a mast, a hatch, a way across or another station stands. "fitting": one thing by `opts.fitting`, where it belongs;
+ * or a thing by `opts.hint` (free words, matched by name to a piece of the theme's palettes, ranked as a custom
+ * feature's matches are: a whole thing of a deck's size first) at
+ * `at: { along, across?, deck? }`, facing `opts.facing`; the build says what it became (`object_part_made`). "row": a
+ * thing (`opts.hint`) repeated along the side (`opts.side`: both, the default, left or right; `repeat` count and pitch),
+ * facing out, `opts.place` "on" the rail (the default), "outside" it, or "over" it (lying across it, half outboard).
+ * "house": a small house or shelter on the main deck at `at.along` (`at.across` off the centre line), `size` length,
+ * width and height; `opts.walls` "walled" (a room with a door onto the deck, the default) or "open" (on corner posts),
+ * `opts.roof` "roof" (the default), "canopy" or "none". "pole": a bare upright (a funnel, a flagpole) at `at.along`,
+ * `size.height`; no rig. A mast's `opts.rig`: "square" (yards across, the default), "fore_and_aft" (one slanted yard
+ * along the body), "panel" (stiffened panel sails one over another) or "bare" (no yards); `opts.broken` breaks it at
+ * that share of its height (a derelict body's masts break at about half).
  */
-export const OBJECT_MAKES = ["shell", "mast", "spar", "band", "bay_row", "fitting"] as const;
+export const OBJECT_MAKES = ["shell", "mast", "spar", "band", "bay_row", "fitting", "row", "house", "pole"] as const;
 export type ObjectMake = (typeof OBJECT_MAKES)[number];
 export const OBJECT_SAILS = ["furled", "set", "none"] as const;
 export type ObjectSails = (typeof OBJECT_SAILS)[number];
@@ -724,21 +775,59 @@ export type ObjectBay = (typeof OBJECT_BAYS)[number];
 export const OBJECT_FITTINGS = ["coils", "helm", "anchor", "capstan", "lantern", "boat", "thwarts", "oars"] as const;
 export type ObjectFitting = (typeof OBJECT_FITTINGS)[number];
 
-/** Where a part stands: a share along the body (0 back .. 1 front, on the centre line), or on another part. */
-export type ObjectPlace = { along: number } | { on: string; where: "foot" };
+/** Which deck a part stands on: the main deck (the default), the raised deck at the back, or at the front. */
+export const OBJECT_DECKS = ["main", "back", "front"] as const;
+export type ObjectDeck = (typeof OBJECT_DECKS)[number];
+export const OBJECT_RIGS = ["square", "fore_and_aft", "panel", "bare"] as const;
+export type ObjectRig = (typeof OBJECT_RIGS)[number];
+export const OBJECT_SIDES = ["both", "left", "right"] as const;
+export const OBJECT_ROW_PLACES = ["on", "outside", "over"] as const;
+export const OBJECT_FACINGS = ["forward", "aft", "out", "in"] as const;
+export const OBJECT_HOUSE_WALLS = ["walled", "open"] as const;
+export const OBJECT_HOUSE_ROOFS = ["roof", "canopy", "none"] as const;
+
+/**
+ * Where a part stands: a share along the body (0 back .. 1 front), `across` tiles off the centre line (+ left, looking
+ * forward; a fitting by hint and a house), on a `deck`; or on another part.
+ */
+export type ObjectPlace = { along: number; across?: number; deck?: ObjectDeck } | { on: string; where: "foot" };
 
 export interface ObjectPart {
   /** Unique within the object; other parts attach to it by this id. */
   id: string;
   make: ObjectMake;
-  /** A mast's place (required, `along`); a "coils" fitting's (required, `on` a mast); no other part takes one. */
+  /**
+   * A mast's or a pole's place (required, `along`); a house's (required, `along`, optionally `across`); a fitting by hint
+   * (required: `along`, optionally `across` and `deck`); a "coils" fitting's (required, `on` a mast).
+   */
   at?: ObjectPlace;
-  /** A mast's height over its deck, tiles 3..60 (required for a mast; no other part takes a size). */
-  size?: { height: number };
-  /** A bay row's stations per side and their spacing along the body: count 1..12, pitch 1..8 tiles. */
+  /**
+   * A mast's or a pole's height over its deck, tiles 3..60 (required); a house's length, width (1..12) and height
+   * (1.5..4, required all three). No other part takes a size.
+   */
+  size?: { height?: number; length?: number; width?: number };
+  /** A bay row's or a row's stations per side and their spacing along the body: count 1..12, pitch 1..8 tiles. */
   repeat?: { count?: number; pitch?: number };
-  /** Per maker: a mast's `sails` (default "furled"), a bay row's `bay` (required), a fitting's `fitting` (required). */
-  opts?: { sails?: ObjectSails; bay?: ObjectBay; fitting?: ObjectFitting };
+  /**
+   * Per maker: a mast's `sails` (default "furled"), `rig` and `broken`; a bay row's `bay` (required); a fitting's
+   * `fitting` or `hint` (one of them, required) and `facing`; a row's `hint` (required), `side` and `place`; a house's
+   * `walls` and `roof`.
+   */
+  opts?: {
+    sails?: ObjectSails;
+    bay?: ObjectBay;
+    fitting?: ObjectFitting;
+    /** Free words naming a stock piece (2..40 characters). */
+    hint?: string;
+    rig?: ObjectRig;
+    /** The share of the mast's height it breaks at, 0.2..0.9. */
+    broken?: number;
+    side?: (typeof OBJECT_SIDES)[number];
+    place?: (typeof OBJECT_ROW_PLACES)[number];
+    facing?: (typeof OBJECT_FACINGS)[number];
+    walls?: (typeof OBJECT_HOUSE_WALLS)[number];
+    roof?: (typeof OBJECT_HOUSE_ROOFS)[number];
+  };
 }
 
 // ───────────────────────────── structures (generator 2, additive 2026-11-20) ─────────────────────────────
@@ -1091,7 +1180,8 @@ export type PlanIssueCode =
   | "feature_moved"           // a feature was moved to where it belongs (a vehicle on a pavement or across a road → the kerb lane); info
   | "object_invalid"          // a composed object that cannot be built as written (a part with a field its maker does not take, attached to nothing, off the map…)
   | "object_part_unbuilt"     // a part of a composed object its maker built nothing for, or less than it asked (no piece in the theme, no room for it…); warning with why
-  | "object_overlaps_structure"; // a composed object's pieces rise through a floor of the map that is not its own (a bridge, a walkway over the hull)
+  | "object_overlaps_structure" // a composed object's pieces rise through a floor of the map that is not its own (a bridge, a walkway over the hull)
+  | "object_part_made";       // what a composed object's part by hint became: the piece's name, its size and which way it faces; info
 
 export interface PlanIssue {
   severity: Severity;

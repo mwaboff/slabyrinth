@@ -73,6 +73,38 @@ export const VESSEL_HOLDS: Readonly<Record<Exclude<VesselKind, "boat">, Building
   },
 };
 
+/** The crew's mess: the public room of a berth deck (the ladders land in it; the berth and the galley open off it). */
+const MESS = (share: readonly [number, number]): ProgrammeRoom =>
+  R("Mess deck", "dining", "public", share, 9);
+
+/**
+ * A storey's rooms by its use when the body has storeys of its own (objects/body.ts `storeys`): a hold under a berth
+ * deck is stores only (the crew sleeps on the berth deck); a berth deck is the crew's mess, berth and galley. A hold
+ * with no berth deck over it is the vessel's own row (`VESSEL_HOLDS`: it houses the crew too). A gun deck is one open
+ * deck, no rooms.
+ */
+export const VESSEL_STOREYS: Readonly<Record<"stores" | "berth", BuildingKindRow>> = {
+  stores: {
+    words: /(?!)/,
+    programmes: [{ id: "hold-store", weight: 1, minCells: 40, rooms: [HOLD([0.7, 0.8]), STORE([0.2, 0.3])] }],
+    zones: [HOLD([0.7, 0.8]), STORE([0.2, 0.3])],
+    single: HOLD([1, 1]),
+  },
+  berth: {
+    words: /(?!)/,
+    programmes: [
+      {
+        id: "mess-berth-galley",
+        weight: 1,
+        minCells: 40,
+        rooms: [MESS([0.35, 0.45]), BERTH([0.35, 0.45]), GALLEY([0.12, 0.18])],
+      },
+    ],
+    zones: [MESS([0.5, 0.6]), BERTH([0.4, 0.5])],
+    single: BERTH([1, 1]),
+  },
+};
+
 /** A cabin on the main deck under a raised deck: its name (classifier words) and what it is furnished as. */
 export interface CabinRoom {
   readonly name: string;

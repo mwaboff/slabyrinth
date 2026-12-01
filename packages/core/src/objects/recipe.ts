@@ -94,6 +94,8 @@ export interface Draft {
   readonly spaces: readonly Space[];
   /** A composed object's parts its makers built nothing for, and why (objects/composed.ts). */
   readonly unbuilt?: readonly UnbuiltPart[];
+  /** What a composed object's parts by free words became (part id -> the piece, its size and facing, in words). */
+  readonly made?: ReadonlyMap<string, string>;
 }
 
 /** A part a maker built nothing for: its id and why, in the plan's words. */
@@ -137,6 +139,8 @@ export interface BuiltObject {
   readonly over: boolean;
   /** Draft.unbuilt of the level of detail built (none for a recipe that does not record it). */
   readonly unbuilt: readonly UnbuiltPart[];
+  /** Draft.made of the level of detail built (empty for a recipe that does not record it). */
+  readonly made: ReadonlyMap<string, string>;
 }
 
 const isCore = (slot: string): boolean => (CORE_SLOTS as readonly string[]).includes(slot);
@@ -198,6 +202,7 @@ export function buildObject<P extends ObjectParams>(
     count,
     over: count > budget,
     unbuilt: chosen.draft.unbuilt ?? [],
+    made: chosen.draft.made ?? new Map(),
   };
 }
 

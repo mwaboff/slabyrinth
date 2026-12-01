@@ -12,6 +12,8 @@
  */
 import type { MapPlan, PlanIssue, Severity, Vec2 } from "../contracts/plan";
 import type { ResolvedPlan } from "../contracts/resolved";
+import { planPointOf } from "../arrange";
+import { placedBox } from "../arrange/piece";
 import { forEachMaskCell } from "../gen/mask";
 import { rasterizeShape } from "../gen/shapes";
 import { areaObject, builtLevelIn, isSiteGround, planLevelOf } from "../objects/siteIds";
@@ -19,7 +21,13 @@ import { LevelGrid } from "./levelGrid";
 import type { ResolvePalettes } from "../palette/resolve";
 import { maxOf } from "../util/lists";
 import type { CompileDiagnostic, CompileEstimate } from "../contracts/compiler";
-import { resolveWithObjects, siteLevelNames, type ObjectSite, type ObjectSpec } from "./objectSite";
+import {
+  resolveWithObjects,
+  siteLevelNames,
+  type Boarding,
+  type ObjectSite,
+  type ObjectSpec,
+} from "./objectSite";
 import type { ResolveOptions } from "./resolvePlan";
 import { resolvedHash } from "./resolvePlan";
 
@@ -69,6 +77,26 @@ function objectsAt(plan: MapPlan): Map<string, ObjectAt> {
 const key = (c: Vec2): string => `${c[0]},${c[1]}`;
 const round = (n: number): string => String(Math.round(n * 100) / 100);
 
+/** The plan cells under the corners of every piece of a site's object (what reaches past its hull). */
+function reachOf(s: ObjectSite): Vec2[] {
+  const { at, turn } = s.anchor;
+  const out: Vec2[] = [];
+  for (const p of s.built.parts)
+    for (const q of p.pieces) {
+      const bx = placedBox(q);
+      for (const [x, z] of [
+        [bx.min.x, bx.min.z],
+        [bx.min.x, bx.max.z],
+        [bx.max.x, bx.min.z],
+        [bx.max.x, bx.max.z],
+      ] as const) {
+        const pp = planPointOf(at, turn, x, z);
+        out.push([Math.floor(pp[0]), Math.floor(pp[1])]);
+      }
+    }
+  return out;
+}
+
 /** Placement errors on an object's whole footprint (see the file header), by object id. */
 function placementIssues(plan: MapPlan, resolved: ResolvedPlan, sites: readonly ObjectSite[]): PlanIssue[] {
   const where = objectsAt(plan);
@@ -89,7 +117,8 @@ function placementIssues(plan: MapPlan, resolved: ResolvedPlan, sites: readonly 
     const lv = plan.levels.find((l) => l.id === s.spec.level);
     if (!lv) continue;
     const b = lv.bounds;
-    const foot = s.placed.footprint;
+    // (the whole thing: its hull and every piece that reaches past it, a bowsprit over the bow among them)
+    const foot = [...s.placed.footprint, ...reachOf(s)];
     const past = (f: (c: Vec2) => number): number => Math.max(0, maxOf(foot.map(f)));
     const west = past((c) => b.x - c[0]);
     const east = past((c) => c[0] - (b.x + b.w - 1));
@@ -199,6 +228,34 @@ function unbuiltIssues(plan: MapPlan, sites: readonly ObjectSite[]): PlanIssue[]
             ? `object "${s.spec.id}" part "${u.part}" was built ${u.built}, not as asked: ${u.why}`
             : `object "${s.spec.id}" part "${u.part}" was built from nothing: ${u.why}`,
         hint: `remove the part, or change what it needs`,
+        elementId: s.spec.id,
+        levelId: s.spec.level,
+        ...(at ? { path: `${at.path}/parts/${pi}` } : {}),
+      };
+    });
+  });
+}
+
+/** What a part of each kind takes, said when it became something not meant (only the fields that kind takes). */
+const MADE_HINT: Readonly<Record<string, string>> = {
+  fitting:
+    "if that is not the thing meant, write other words in opts.hint, or move it (at.along, at.across, at.deck)",
+  row: "if that is not the thing meant, write other words in opts.hint, or change opts.side, opts.place or repeat",
+  house: "if that is not the house meant, change its size (length, width, height), opts.walls or opts.roof",
+};
+
+/** An info for every part by free words: the stock piece it became, its size and its facing (asked versus built). */
+function madeIssues(plan: MapPlan, sites: readonly ObjectSite[]): PlanIssue[] {
+  const where = objectsAt(plan);
+  return sites.flatMap((s) => {
+    const at = where.get(s.spec.id);
+    return [...s.built.made].map(([part, what]): PlanIssue => {
+      const pi = s.spec.parts.findIndex((p) => p.id === part);
+      return {
+        severity: "info",
+        code: "object_part_made",
+        message: `object "${s.spec.id}" part "${part}" became ${what}`,
+        hint: MADE_HINT[s.spec.parts[pi]?.make ?? "fitting"] ?? MADE_HINT.fitting ?? "",
         elementId: s.spec.id,
         levelId: s.spec.level,
         ...(at ? { path: `${at.path}/parts/${pi}` } : {}),
@@ -386,7 +443,8 @@ export function objectIssues(
     if (owner !== null && misplaced.has(owner) && is.code !== "object_invalid") continue;
     // (the water cut under a hull and the bed under its keel are nobody's place: nothing is said about them)
     if (owner !== null && isSiteGround(is.elementId)) continue;
-    if (owner !== null && is.code === "unreachable") {
+    // (a deck or room aboard nobody reaches; the object's own boarding warning says its cause and passes through)
+    if (owner !== null && is.code === "unreachable" && is.elementId !== owner) {
       unreachable.set(
         owner,
         is.severity === "error" || unreachable.get(owner) === "error" ? "error" : is.severity,
@@ -419,19 +477,48 @@ export function objectIssues(
     if (!at && mapped.path !== undefined && /\/-1(\/|$)/.test(mapped.path)) delete mapped.path;
     out.push(mapped);
   }
+  // the decks of a body with no way aboard: at sea they are their own island (nothing to say); with ground near, its
+  // boarding warning (placementIssues) already says the true cause. Only a boarded body's decks cut off are reported.
+  const boarding = BOARDING.get(resolved);
   for (const [owner, severity] of unreachable) {
+    const b = boarding?.get(owner);
+    if (b !== undefined && b.kind !== "gangway") continue;
     const at = objects.get(owner) as ObjectAt;
     out.push({
       severity,
       code: "unreachable",
-      message: `object "${owner}": its decks and rooms cannot be reached from the map: no gangway reaches dry ground of level "${at.level}" from its main deck`,
-      hint: "boardFrom faces open water or no dry ground lies within 3 cells of that side: use the other side, turn the object, or move it beside a quay or a shore",
+      message: `object "${owner}": some of its decks and rooms cannot be reached from its gangway`,
+      hint: "a deck aboard has no ladder to it: give the body fewer storeys or raised decks, or move its masts off the hatches",
       elementId: owner,
       levelId: at.level,
       path: at.path,
     });
   }
   return out;
+}
+
+/** How each object of a resolved plan is boarded (resolvePlanObjects writes it; objectIssues reads it). */
+const BOARDING = new WeakMap<ResolvedPlan, ReadonlyMap<string, Boarding>>();
+
+/** A warning for a decked body with ground near but no way aboard: its true cause and fix (none at sea). */
+function boardingIssues(plan: MapPlan, sites: readonly ObjectSite[]): PlanIssue[] {
+  const where = objectsAt(plan);
+  return sites.flatMap((s): PlanIssue[] => {
+    const b = s.boarding;
+    if (b.kind !== "none") return [];
+    const at = where.get(s.spec.id);
+    return [
+      {
+        severity: "warning",
+        code: "unreachable",
+        message: `object "${s.spec.id}": nobody can come aboard: ${b.why}`,
+        hint: b.hint,
+        elementId: s.spec.id,
+        levelId: s.spec.level,
+        ...(at ? { path: at.path } : {}),
+      },
+    ];
+  });
 }
 
 /**
@@ -533,9 +620,13 @@ export function resolvePlanObjects(
 ): ResolvedPlan {
   const { levels: only, ...rest } = opts;
   const r = resolveWithObjects(withoutObjects(plan), specs, palettes, rest);
+  const boarding = new Map(r.sites.map((s) => [s.spec.id, s.boarding] as const));
+  BOARDING.set(r.resolved, boarding);
   const issues = objectIssues(plan, r.resolved, [
     ...placementIssues(plan, r.resolved, r.sites),
+    ...boardingIssues(plan, r.sites),
     ...unbuiltIssues(plan, r.sites),
+    ...madeIssues(plan, r.sites),
     ...r.resolved.issues,
   ]);
   const keep = only ? new Set(only) : null;
@@ -548,5 +639,6 @@ export function resolvePlanObjects(
     hash: "",
   };
   out.hash = resolvedHash(out);
+  BOARDING.set(out, boarding);
   return out;
 }
