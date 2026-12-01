@@ -28,7 +28,19 @@ export { pieceClass, roleClass } from "./scene/classify";
 export type { ClassInput, PieceFacts } from "./scene/classify";
 export { pieceLookup } from "./scene/pieces";
 export type { PieceInfo, PieceLookup } from "./scene/pieces";
-export { assembleScene, sceneFromBuild, sceneFromSlab } from "./scene/build";
+export { NO_TRUE_COLOUR, assembleScene, sceneFromBuild, sceneFromSlab } from "./scene/build";
+export { LEGIBLE_FLOOR, deltaE, legible, linearToRgb, rgbToLab, toLinear, toSrgb } from "./geom/colourSpace";
+export { COLOUR_FILE_VERSION, decodeColourFile, encodeColourFile } from "./source/colourFile";
+export { COLOUR_MIP, prefabColour, surfaceColour, triangleMean } from "./unity/surface";
+export type { PrefabColour, SubmeshColour, SurfaceInput, SurfaceSource } from "./unity/surface";
+export {
+  TEXTURE_FORMAT_NAMES,
+  decodeBC1Block,
+  decodeBC4Block,
+  decodeMip,
+  decodableFormat,
+} from "./unity/texture";
+export type { Pixels, TextureInfo } from "./unity/texture";
 export type { SceneOptions, ScenePiece } from "./scene/build";
 export { boxMesh, placementOffset } from "./scene/place";
 export { directionFrom, frameBox, frameableBox, viewBasis } from "./raster/camera";

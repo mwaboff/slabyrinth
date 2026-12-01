@@ -12,12 +12,14 @@ import {
   encodeMeshFile,
   quantised,
   installMeshSource,
+  linearToRgb,
   meshBox,
+  toLinear,
   type MeshCache,
   type MeshData,
   type MeshLookup,
 } from "../src/index";
-import { cratePrefab, serializedFile, unityFsBundle } from "./synthetic/unity";
+import { cratePrefab, serializedFile, texturedQuadPrefab, unityFsBundle } from "./synthetic/unity";
 
 const INSTALL = "/ts";
 const PACK = "/ts/Taleweaver/d71427a1-5535-4fa7-82d7-4ca1e75edbfd";
@@ -28,6 +30,7 @@ const BROKEN = "aaaaaaaa-0000-4000-8000-000000000004";
 const OLD = "aaaaaaaa-0000-4000-8000-000000000005";
 const LOST = "aaaaaaaa-0000-4000-8000-000000000006";
 const NOWHERE = "aaaaaaaa-0000-4000-8000-0000000000ff";
+const QUAD = "aaaaaaaa-0000-4000-8000-000000000007";
 
 const part = (bundle: string, asset: string, x = 0) => ({
   LoaderData: { BundleId: bundle, AssetName: asset },
@@ -59,6 +62,12 @@ function fakeInstall(): {
   );
   put(`${PACK}/Assets/props_b`, bundle(serializedFile(cratePrefab("lid", [0, 0, 0]))));
   put(`${PACK}/Assets/props_old`, bundle(serializedFile(cratePrefab("old", [0, 0, 0]), 21)));
+  put(
+    `${PACK}/Assets/props_t`,
+    bundle(
+      serializedFile(texturedQuadPrefab("quad", { left: [200, 40, 40], right: [0, 0, 0], tint: [0, 1, 0] })),
+    ),
+  );
   const index = {
     Name: "Fixture",
     Tiles: [],
@@ -69,6 +78,7 @@ function fakeInstall(): {
       prop(BROKEN, [part("props_a", "no_such_prefab")]),
       prop(OLD, [part("props_old", "old")]),
       prop(LOST, [part("props_gone", "x")]),
+      prop(QUAD, [part("props_t", "quad")]),
     ],
   };
   put(`${PACK}/index.json`, new TextEncoder().encode(JSON.stringify(index)));
@@ -146,6 +156,42 @@ describe("mesh cache file", () => {
     );
     for (const f of [file, mesh])
       for (let n = 0; n < f.length; n++) expect(decodeCacheFile(f.subarray(0, n), "k1")).toBeNull();
+  });
+});
+
+describe("install mesh source, colour mode", () => {
+  it("the default mode reads, writes and returns nothing about colour", async () => {
+    const { fs } = fakeInstall();
+    const cache = memoryCache();
+    const got = await installMeshSource({ fs, installPath: INSTALL, cache }).load([QUAD, CRATE]);
+    expect(meshOf(got.get(QUAD)).colours).toBeUndefined();
+    expect([...cache.store.keys()].some((k) => k.endsWith(".colour"))).toBe(false);
+  });
+
+  it("reads each piece's colours once, caches them beside the mesh, and answers the next run from the cache", async () => {
+    const { fs, reads } = fakeInstall();
+    const cache = memoryCache();
+    // a first run without colour fills the mesh cache only
+    await installMeshSource({ fs, installPath: INSTALL, cache }).load([QUAD, CRATE]);
+    reads.length = 0;
+    // the colour run reads the bundles again (the meshes are cached, their colours not), once
+    const src = installMeshSource({ fs, installPath: INSTALL, cache, colour: true });
+    const got = await src.load([QUAD, CRATE]);
+    const c = meshOf(got.get(QUAD)).colours;
+    // half the quad the texture's left texel (200, 40, 40), half the green tint, by area in linear light
+    expect(c?.rgb).toEqual(linearToRgb(toLinear(200) / 2, (toLinear(40) + 1) / 2, toLinear(40) / 2));
+    expect(c?.vertex.length).toBe(meshOf(got.get(QUAD)).positions.length);
+    // the crate has no materials in this synthetic bundle: a mesh without colours, recorded so it is not read again
+    expect(meshOf(got.get(CRATE)).colours).toBeUndefined();
+    expect(reads.filter((r) => r.includes("/Assets/")).length).toBe(2);
+    expect([...cache.store.keys()].filter((k) => k.endsWith(".colour")).length).toBe(2);
+    reads.length = 0;
+    const again = installMeshSource({ fs, installPath: INSTALL, cache, colour: true });
+    const got2 = await again.load([QUAD, CRATE]);
+    expect(meshOf(got2.get(QUAD)).colours).toEqual(c);
+    expect(meshOf(got2.get(CRATE)).colours).toBeUndefined();
+    expect(reads.filter((r) => r.includes("/Assets/"))).toEqual([]);
+    expect(again.stats).toMatchObject({ cacheHits: 2, extracted: 0 });
   });
 });
 

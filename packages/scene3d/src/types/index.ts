@@ -22,7 +22,33 @@ export type PieceGeom = PaletteVariant["geom"];
 export interface MeshData {
   positions: Float32Array;
   indices: Uint32Array;
+  /** The colours its surface shows (the colour view), when they were read; never part of the mesh cache file. */
+  colours?: MeshColours;
 }
+
+/**
+ * A mesh's true colours (its albedo textures averaged over its triangles: unity/surface.ts), sRGB. `vertex` and
+ * `submesh` hold 3 bytes per vertex of the mesh, in its vertex order.
+ */
+export interface MeshColours {
+  /** Per vertex: the mean of the textured triangles that meet at it (the "low-res texture" look). */
+  vertex: Uint8Array;
+  /** Per vertex: its sub-mesh's (material's) colour. */
+  submesh: Uint8Array;
+  /** The whole piece's area-weighted colour. */
+  rgb: Rgb;
+  /** Surface area the colour was averaged over (square tiles). */
+  area: number;
+}
+
+/**
+ * How pictures are coloured: "kind" (one plain colour per class of piece: scene/colour.ts, the default) or "true"
+ * (the colours the game's textures give each piece, where they were read; others keep a neutral grey).
+ */
+export type ColourMode = "kind" | "true";
+
+/** Which of a mesh's true colours the raster draws: per vertex (default), per sub-mesh, or the piece's one colour. */
+export type SurfaceDetail = "vertex" | "submesh" | "piece";
 
 /** Why a piece is drawn as a box of its real size instead of its game mesh. */
 export type FallbackReason =
@@ -128,6 +154,10 @@ export interface Scene {
   fallbacks: Fallback[];
   /** `MeshSource.label` of the source the scene was built with. */
   meshSource: string;
+  /** How its pieces are coloured (absent: "kind"). In "true", meshes with colours are drawn with them. */
+  colourMode?: ColourMode;
+  /** In "true": which of a mesh's colours are drawn (absent: "vertex"). */
+  surfaceDetail?: SurfaceDetail;
 }
 
 /** A camera: perspective (fovDeg) or orthographic (halfHeight, world units from the centre to the top edge). */

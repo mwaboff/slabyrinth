@@ -84,6 +84,8 @@ export async function openMeshes(o: {
   locate?: () => Promise<string | null>;
   /** false: answer from the mesh cache only, never reading a bundle (a --jobs worker, whose parent warmed the cache). */
   coldRead?: boolean;
+  /** Also read each piece's true colours (--colour true), cached beside its mesh. */
+  colour?: boolean;
   log: (s: string) => void;
 }): Promise<Meshes> {
   if (o.boxes)
@@ -111,6 +113,7 @@ export async function openMeshes(o: {
     installPath,
     cache: diskMeshCache(MESH_CACHE_DIR),
     ...(o.coldRead === false ? { coldRead: false } : {}),
+    ...(o.colour ? { colour: true } : {}),
     onProgress: (n, total, bundle) => {
       if (done === 0) o.log(`reading TaleSpire's pieces (once per game update; seconds per bundle)…`);
       done = n;

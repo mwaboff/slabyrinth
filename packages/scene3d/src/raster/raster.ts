@@ -4,6 +4,9 @@
  * gaps show). Orthographic or perspective. Deterministic: the same scene and shot give the same bytes (no time, no
  * randomness, a fixed order of work).
  *
+ * In the true-colour view (Scene.colourMode "true") a mesh that carries colours is drawn with a colour per vertex
+ * (or per sub-mesh), interpolated across each triangle and multiplied by the same flat shading, so shape still reads.
+ *
  * Cheap level of detail: a piece whose box covers fewer than LOD_BOX_PX pixels on screen is drawn as its box (12
  * triangles), and a piece wholly outside the picture is skipped.
  */
@@ -203,6 +206,62 @@ export function renderScene(
     }
   };
 
+  /** fill, with a colour per corner (r, g, b each) interpolated across the triangle (the true-colour view). */
+  const fillShaded = (
+    x0: number,
+    y0: number,
+    k0: number,
+    x1: number,
+    y1: number,
+    k1: number,
+    x2: number,
+    y2: number,
+    k2: number,
+    ii: number,
+    c: Float64Array,
+  ): void => {
+    const area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
+    if (area === 0 || !Number.isFinite(area)) return;
+    const minX = Math.max(0, Math.floor(Math.min(x0, x1, x2)));
+    const maxX = Math.min(W - 1, Math.ceil(Math.max(x0, x1, x2)));
+    const minY = Math.max(0, Math.floor(Math.min(y0, y1, y2)));
+    const maxY = Math.min(H - 1, Math.ceil(Math.max(y0, y1, y2)));
+    if (minX > maxX || minY > maxY) return;
+    const ia2 = 1 / area;
+    const A0 = (y1 - y2) * ia2;
+    const B0 = (x2 - x1) * ia2;
+    const C0 = (x1 * y2 - x2 * y1) * ia2;
+    const A1 = (y2 - y0) * ia2;
+    const B1 = (x0 - x2) * ia2;
+    const C1 = (x2 * y0 - x0 * y2) * ia2;
+    for (let y = minY; y <= maxY; y++) {
+      const py = y + 0.5;
+      let w0 = A0 * (minX + 0.5) + B0 * py + C0;
+      let w1 = A1 * (minX + 0.5) + B1 * py + C1;
+      let k = y * W + minX;
+      for (let x = minX; x <= maxX; x++, k++, w0 += A0, w1 += A1) {
+        const w2 = 1 - w0 - w1;
+        if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+        const d = w0 * k0 + w1 * k1 + w2 * k2;
+        if (d <= (depth[k] ?? Infinity)) continue;
+        depth[k] = d;
+        idAt[k] = ii;
+        for (let ch = 0; ch < 3; ch++)
+          rgba[k * 4 + ch] = Math.min(
+            255,
+            Math.round(w0 * (c[ch] ?? 0) + w1 * (c[3 + ch] ?? 0) + w2 * (c[6 + ch] ?? 0)),
+          );
+      }
+    }
+  };
+  /** Per-corner colours of the triangle being drawn (shaded), and of a near-plane cut's corners. */
+  const corners = new Float64Array(9);
+  const surfaceOf = (m: MeshData): Uint8Array | null => {
+    if (scene.colourMode !== "true" || !m.colours) return null;
+    const detail = scene.surfaceDetail ?? "vertex";
+    return detail === "vertex" ? m.colours.vertex : detail === "submesh" ? m.colours.submesh : null;
+  };
+
   const order = opts.only ? [...opts.only].sort((p, q) => p - q) : null;
   const count = order ? order.length : scene.instances.length;
   for (let n = 0; n < count; n++) {
@@ -267,6 +326,7 @@ export function renderScene(
       proj.project(wx, wy, wz, screen, i * 3);
     }
     const [cr, cg, cb] = inst.colour;
+    const surf = asBox ? null : surfaceOf(mesh);
     const I = mesh.indices;
     for (let ti = 0; ti + 2 < I.length; ti += 3) {
       const ia = (I[ti] ?? 0) * 3;
@@ -303,9 +363,22 @@ export function renderScene(
       if (nl === 0) continue;
       trianglesDrawn++;
       const lit = 0.34 + 0.66 * Math.abs((nx * LIGHT.x + ny * LIGHT.y + nz * LIGHT.z) / nl);
-      const r = Math.min(255, Math.round(cr * lit));
-      const g = Math.min(255, Math.round(cg * lit));
-      const bl = Math.min(255, Math.round(cb * lit));
+      let r = Math.min(255, Math.round(cr * lit));
+      let g = Math.min(255, Math.round(cg * lit));
+      let bl = Math.min(255, Math.round(cb * lit));
+      if (surf) {
+        const vs = [ia / 3, ib / 3, ic / 3];
+        for (let v = 0; v < 3; v++)
+          for (let ch = 0; ch < 3; ch++) corners[v * 3 + ch] = (surf[(vs[v] ?? 0) * 3 + ch] ?? 0) * lit;
+        if (!clipped) {
+          fillShaded(x0, y0, k0, x1, y1, k1, x2, y2, k2, ii, corners);
+          continue;
+        }
+        // a cut triangle (rare: a perspective shot inside a room) takes its corners' mean
+        r = Math.min(255, Math.round(((corners[0] ?? 0) + (corners[3] ?? 0) + (corners[6] ?? 0)) / 3));
+        g = Math.min(255, Math.round(((corners[1] ?? 0) + (corners[4] ?? 0) + (corners[7] ?? 0)) / 3));
+        bl = Math.min(255, Math.round(((corners[2] ?? 0) + (corners[5] ?? 0) + (corners[8] ?? 0)) / 3));
+      }
       if (!clipped) {
         fill(x0, y0, k0, x1, y1, k1, x2, y2, k2, ii, r, g, bl);
         continue;

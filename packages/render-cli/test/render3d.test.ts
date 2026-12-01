@@ -372,6 +372,7 @@ describe("render 3d", () => {
     expect((await run(["3d", "--fixture", "single-room", "--jobs", "0"])).code).toBe(2);
     expect((await run(["3d", "--fixture", "single-room", "--compare", "nothing"])).code).toBe(2);
     expect((await run(["3d", "--fixture", "single-room", "--check-pictures", "x"])).code).toBe(2);
+    expect((await run(["3d", "--fixture", "single-room", "--colour", "rainbow"])).code).toBe(2);
     expect(lookups).toBe(before);
   });
 

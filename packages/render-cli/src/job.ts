@@ -24,6 +24,7 @@ import {
   shownBounds,
   topShot,
   type Camera,
+  type ColourMode,
   type Cutaway,
   type Fallback,
   type ObjectPlan,
@@ -108,6 +109,13 @@ export function sizeOf(a: Args): { width: number; height: number } {
   if (!m || width < 16 || height < 16 || width > 8192 || height > 8192)
     throw new UsageError(`--size ${s}: <width>x<height>, 16 to 8192 each`);
   return { width, height };
+}
+
+/** `--colour kind | true` (default kind: one plain colour per class of piece, as before). */
+export function colourModeOf(a: Args): ColourMode {
+  const c = flag(a, "colour") ?? "kind";
+  if (c !== "kind" && c !== "true") throw new UsageError(`--colour ${c}: kind or true`);
+  return c;
 }
 
 /** `--compare generator:<n> | seed:<n> | <plan file>`. */
@@ -246,8 +254,11 @@ export async function openRunner(
   compare: CompareSpec | null,
 ): Promise<Runner> {
   const installFlag = flag(a, "install");
+  const colour = colourModeOf(a);
+  const sceneOpts = colour === "true" ? { colour } : {};
   const meshes: Meshes = await openMeshes({
     boxes: has(a, "boxes"),
+    ...(colour === "true" ? { colour: true } : {}),
     installFlag: installFlag === undefined ? undefined : resolve(env.cwd, installFlag),
     appData: env.appData,
     ...(env.locate ? { locate: env.locate } : {}),
@@ -273,7 +284,7 @@ export async function openRunner(
   ): Promise<{ built: Built; scene: Scene; plan: ReturnType<typeof variant> }> => {
     const plan = variant(input.plan, o);
     const built = buildPlan(plan, palettes, input.objects);
-    const scene = await sceneFromBuild(built.resolved, built.set, lookup, meshes.source);
+    const scene = await sceneFromBuild(built.resolved, built.set, lookup, meshes.source, sceneOpts);
     return { built, scene, plan };
   };
 
@@ -345,7 +356,7 @@ export async function openRunner(
           })),
         };
       } else {
-        scene = await sceneFromSlab(input.assets, lookup, meshes.source);
+        scene = await sceneFromSlab(input.assets, lookup, meshes.source, sceneOpts);
         base = { input: input.name, kind: "slab" };
       }
       const sceneMs = performance.now() - tb - buildMs;
