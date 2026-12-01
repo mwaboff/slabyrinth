@@ -209,8 +209,34 @@ function halfToFloat(h: number): number {
   return s * 2 ** (e - 15) * (1 + f / 1024);
 }
 
-/** A Mesh object's positions and triangle indices (submeshes of triangles only). */
+/** A Mesh object's positions and triangle indices (submeshes of triangles only, in order, merged). */
 export function meshGeometry(lb: LoadedBundle, mesh: Obj): MeshData {
+  const s = meshSurface(lb, mesh, false);
+  let n = 0;
+  for (const t of s.submeshes) n += t.length;
+  const indices = new Uint32Array(n);
+  let at = 0;
+  for (const t of s.submeshes) {
+    indices.set(t, at);
+    at += t.length;
+  }
+  return { positions: s.positions, indices };
+}
+
+/** A mesh's surface: positions, its first UV set (when asked for and present) and each sub-mesh's triangles. */
+export interface MeshSurface {
+  positions: Float32Array;
+  /** u, v per vertex (null when not asked for or the mesh has none). */
+  uv: Float32Array | null;
+  /** Each sub-mesh's triangle vertex indices, in the mesh's sub-mesh order (a non-triangle one is empty). */
+  submeshes: Uint32Array[];
+}
+
+/** The Unity VertexFormat numbers of a UV channel this reader decodes: float32, float16, unorm8, unorm16. */
+const UV_FORMATS = new Set([0, 1, 2, 4]);
+
+/** A Mesh object's surface (meshGeometry's reading, plus UV set 0 when `withUv`). */
+export function meshSurface(lb: LoadedBundle, mesh: Obj, withUv: boolean): MeshSurface {
   if (num(mesh, "m_MeshCompression") !== 0) throw new UnsupportedFormat("compressed mesh");
   const vd = obj(mesh, "m_VertexData");
   const channels = objList(vd, "m_Channels");
@@ -243,12 +269,13 @@ export function meshGeometry(lb: LoadedBundle, mesh: Obj): MeshData {
   const stride = strideOf(ps);
   if (stride < num(pc, "offset") + posBytes) throw new DecodeError("vertex stride shorter than its position");
   const n = checkedCount("mesh vertices", num(vd, "m_VertexCount"), stride, data.length);
+  const streamStart: number[] = [];
   let pos = 0;
-  let base = -1;
   for (let s = 0; s < streams; s++) {
-    if (s === ps) base = pos + num(pc, "offset");
+    streamStart.push(pos);
     pos = (pos + strideOf(s) * n + 15) & ~15;
   }
+  const base = (streamStart[ps] ?? -1) + num(pc, "offset");
   if (base < 0 || (n > 0 && base + stride * (n - 1) + posBytes > data.length))
     throw new DecodeError("vertex data shorter than its vertices");
   const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
@@ -259,32 +286,84 @@ export function meshGeometry(lb: LoadedBundle, mesh: Obj): MeshData {
       positions[i * 3 + k] =
         fmt === 0 ? dv.getFloat32(o + 4 * k, true) : halfToFloat(dv.getUint16(o + 2 * k, true));
   }
+  // UV set 0 is channel 4 (position, normal, tangent, colour, then the UV sets)
+  let uv: Float32Array | null = null;
+  const uc = channels[4];
+  if (withUv && uc && dims(uc) >= 2 && UV_FORMATS.has(num(uc, "format"))) {
+    const uf = num(uc, "format");
+    const us = num(uc, "stream");
+    const ustride = strideOf(us);
+    const size = FORMAT_SIZE[uf] ?? 4;
+    const ubase = (streamStart[us] ?? -1) + num(uc, "offset");
+    if (ubase < 0 || (n > 0 && ubase + ustride * (n - 1) + 2 * size > data.length))
+      throw new DecodeError("vertex data shorter than its UVs");
+    uv = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++)
+      for (let k = 0; k < 2; k++) {
+        const o = ubase + ustride * i + size * k;
+        uv[i * 2 + k] =
+          uf === 0
+            ? dv.getFloat32(o, true)
+            : uf === 1
+              ? halfToFloat(dv.getUint16(o, true))
+              : uf === 2
+                ? dv.getUint8(o) / 255
+                : dv.getUint16(o, true) / 65535;
+      }
+  }
   const ib = bytes(mesh, "m_IndexBuffer");
   const wide = num(mesh, "m_IndexFormat") === 1;
   const idv = new DataView(ib.buffer, ib.byteOffset, ib.byteLength);
-  const tris: number[] = [];
+  const submeshes: Uint32Array[] = [];
   for (const sm of objList(mesh, "m_SubMeshes")) {
-    if (num(sm, "topology") !== 0) continue; // triangles only
+    if (num(sm, "topology") !== 0) {
+      submeshes.push(new Uint32Array(0)); // triangles only
+      continue;
+    }
     const w = wide ? 4 : 2;
     const firstByte = checkedRange("submesh", num(sm, "firstByte"), num(sm, "indexCount") * w, ib.length);
     if (firstByte % w !== 0) throw new DecodeError("submesh starts inside an index");
     const first = firstByte / w;
     const count = num(sm, "indexCount");
     const baseVertex = num(sm, "baseVertex");
+    const tris = new Uint32Array(count);
     for (let i = 0; i < count; i++) {
       const v =
         (wide ? idv.getUint32((first + i) * 4, true) : idv.getUint16((first + i) * 2, true)) + baseVertex;
       if (!(v >= 0 && v < n)) throw new DecodeError("index outside the vertices");
-      tris.push(v);
+      tris[i] = v;
     }
+    submeshes.push(tris);
   }
-  return { positions, indices: Uint32Array.from(tris) };
+  return { positions, uv, submeshes };
 }
+
+/** One drawn mesh of a prefab: the Mesh object, its transform into the root's space and its renderer. */
+export interface PrefabRenderer {
+  mesh: Obj;
+  matrix: Affine;
+  renderer: Obj;
+}
+
+/** The local object a PPtr value points at (0 = none or in another file). */
+export const localPptr = (p: Obj[string] | undefined): bigint => pptrOf(p);
 
 /** Every active, enabled mesh renderer under a prefab root (LOD 1+ skipped), in the root's space. */
 export function prefabGeometry(lb: LoadedBundle, rootGo: bigint): MeshData {
   const positions: number[] = [];
   const indices: number[] = [];
+  for (const r of prefabRenderers(lb, rootGo)) {
+    const g = meshGeometry(lb, r.mesh);
+    const base = positions.length / 3;
+    applyAll(r.matrix, g.positions, positions);
+    for (const i of g.indices) indices.push(i + base);
+  }
+  return { positions: Float32Array.from(positions), indices: Uint32Array.from(indices) };
+}
+
+/** The drawn meshes under a prefab root, in the order prefabGeometry joins them (its vertices follow this order). */
+export function prefabRenderers(lb: LoadedBundle, rootGo: bigint): PrefabRenderer[] {
+  const out: PrefabRenderer[] = [];
   const skip = new Set<bigint>();
   const seen = new Set<bigint>();
   const visit = (goId: bigint, parent: Affine, depth: number): void => {
@@ -308,12 +387,7 @@ export function prefabGeometry(lb: LoadedBundle, rootGo: bigint): MeshData {
     const mr = componentOf(lb, go, CLASS.MeshRenderer);
     if (mf && mr && mr.o["m_Enabled"] !== false && !skip.has(mr.id)) {
       const mesh = lb.get(pptr(mf.o, "m_Mesh"));
-      if (mesh) {
-        const g = meshGeometry(lb, mesh);
-        const base = positions.length / 3;
-        applyAll(m, g.positions, positions);
-        for (const i of g.indices) indices.push(i + base);
-      }
+      if (mesh) out.push({ mesh, matrix: m, renderer: mr.o });
     }
     for (const child of objList(tr.o, "m_Children")) {
       const ct = lb.get(pptrOf(child));
@@ -321,5 +395,5 @@ export function prefabGeometry(lb: LoadedBundle, rootGo: bigint): MeshData {
     }
   };
   visit(rootGo, IDENTITY, 0);
-  return { positions: Float32Array.from(positions), indices: Uint32Array.from(indices) };
+  return out;
 }

@@ -19,16 +19,20 @@ import {
 } from "@slabyrinth/core";
 import type {
   Box3,
+  ColourMode,
   Fallback,
   MeshData,
   MeshLookup,
   MeshSource,
   PieceGeom,
+  Rgb,
   Scene,
   SceneInstance,
   SceneLevel,
+  SurfaceDetail,
   Vec3,
 } from "../types/index";
+import { legible } from "../geom/colourSpace";
 import { pieceClass } from "./classify";
 import { pieceColour } from "./colour";
 import { cuboid, meshBox } from "../geom/mesh";
@@ -61,6 +65,40 @@ const UNKNOWN_GEOM: PieceGeom = {
   boundsCenter: { x: 0, y: 0.25, z: 0 },
 };
 
+/**
+ * A piece's share of surface drawn in its by-kind colour in the true-colour view: all of it when its colours were not
+ * read (a box, a source or piece without them), else its fallback area over its whole area.
+ */
+export function fallbackShareOf(m: MeshData | undefined, stand: "mesh" | "box"): number {
+  const c = m?.colours;
+  if (stand === "box" || !c) return 1;
+  const all = c.area + c.fallbackArea;
+  return all > 0 ? c.fallbackArea / all : 1;
+}
+
+/** A mesh's colours as the true-colour view shows them (scene/../geom `legible`: dark ones lifted), memoised per colour. */
+function shownColours(m: MeshData, memo: Map<number, Rgb>): MeshData {
+  const c = m.colours;
+  if (!c) return m;
+  const lift = (src: Uint8Array): Uint8Array => {
+    const out = new Uint8Array(src.length);
+    for (let i = 0; i + 2 < src.length; i += 3) {
+      const key = ((src[i] ?? 0) << 16) | ((src[i + 1] ?? 0) << 8) | (src[i + 2] ?? 0);
+      let v = memo.get(key);
+      if (!v) memo.set(key, (v = legible([src[i] ?? 0, src[i + 1] ?? 0, src[i + 2] ?? 0])));
+      out[i] = v[0];
+      out[i + 1] = v[1];
+      out[i + 2] = v[2];
+    }
+    return out;
+  };
+  return {
+    positions: m.positions,
+    indices: m.indices,
+    colours: { ...c, vertex: lift(c.vertex), submesh: lift(c.submesh), rgb: legible(c.rgb) },
+  };
+}
+
 /** Builds the scene of `pieces` (in their order) on `levels` (lowest first). */
 export async function assembleScene(
   origin: Scene["origin"],
@@ -68,7 +106,10 @@ export async function assembleScene(
   levels: ReadonlyArray<{ id: string; name: string }>,
   lookup: PieceLookup,
   source: MeshSource,
+  colour: Pick<SceneOptions, "colour" | "surfaceDetail"> = {},
 ): Promise<Scene> {
+  const trueColour = colour.colour === "true";
+  const liftMemo = new Map<number, Rgb>();
   const uuids = [...new Set(pieces.map((p) => p.uuid.toLowerCase()))].sort();
   const found: ReadonlyMap<string, MeshLookup> = await source.load(uuids);
   const meshes = new Map<string, MeshData>();
@@ -92,7 +133,7 @@ export async function assembleScene(
     let geom: PieceGeom;
     if (hit.kind === "mesh") {
       meshKey = uuid;
-      if (!meshes.has(uuid)) meshes.set(uuid, hit.mesh);
+      if (!meshes.has(uuid)) meshes.set(uuid, trueColour ? shownColours(hit.mesh, liftMemo) : hit.mesh);
       geom = hit.geom ?? p.geom ?? info.geom ?? UNKNOWN_GEOM;
     } else {
       const g = p.geom ?? info.geom;
@@ -117,6 +158,9 @@ export async function assembleScene(
     const aabb = placedBox(localBox(meshKey, mesh), p.rotDeg, at);
     const li = levelIndex.get(p.levelId) ?? 0;
     const cls = pieceClass({ role: p.role, layer: p.layer, material: p.material, facts: info.facts, geom });
+    const kindColour = pieceColour(cls, uuid);
+    const stand = hit.kind === "mesh" ? ("mesh" as const) : ("box" as const);
+    const share = trueColour ? fallbackShareOf(mesh, stand) : 0;
     instances.push({
       uuid,
       name,
@@ -125,14 +169,15 @@ export async function assembleScene(
       at,
       aabb,
       colourClass: cls,
-      colour: pieceColour(cls, uuid),
+      colour: trueColour && share < 1 ? (mesh.colours?.rgb ?? kindColour) : kindColour,
+      ...(trueColour ? { kindColour, fallbackShare: share } : {}),
       levelId: p.levelId,
       levelIndex: li,
       layer: p.layer,
       role: p.role,
       elementId: p.elementId,
       cell: p.cell,
-      stand: hit.kind === "mesh" ? "mesh" : "box",
+      stand,
     });
     const lb = levelBoxes[li];
     if (lb) growBox(lb, aabb);
@@ -152,6 +197,12 @@ export async function assembleScene(
     bounds,
     fallbacks: [...fallbacks.values()].sort((a, b) => b.count - a.count || a.uuid.localeCompare(b.uuid)),
     meshSource: source.label,
+    ...(trueColour
+      ? {
+          colourMode: "true" as const,
+          ...(colour.surfaceDetail ? { surfaceDetail: colour.surfaceDetail } : {}),
+        }
+      : {}),
   };
 }
 
@@ -162,6 +213,13 @@ export interface SceneOptions {
    * rotSense turns a stored rotation into the world turn (core `worldTurn`), as realize places the piece.
    */
   orientation?: OrientationCalibration;
+  /**
+   * How pieces are coloured (default "kind": by class). "true": the colours the source read from the game's textures
+   * (the source must have been opened to read them), dark ones lifted to stay legible; a piece without them is grey.
+   */
+  colour?: ColourMode;
+  /** In "true": per vertex (default), per sub-mesh, or one colour per piece. */
+  surfaceDetail?: SurfaceDetail;
 }
 
 /** The scene of a build: every realized placement, in the set's order, coloured by role, layer and material. */
@@ -205,6 +263,7 @@ export function sceneFromBuild(
     levels.map((l) => ({ id: l.id, name: l.name })),
     lookup,
     source,
+    opts,
   );
 }
 
@@ -229,5 +288,5 @@ export function sceneFromSlab(
     geom: null,
     name: null,
   }));
-  return assembleScene("slab", pieces, [{ id: "slab", name: "Slab" }], lookup, source);
+  return assembleScene("slab", pieces, [{ id: "slab", name: "Slab" }], lookup, source, opts);
 }
