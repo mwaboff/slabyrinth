@@ -4,7 +4,7 @@
  * hulls in a harbour of the plan's own water.
  */
 import { describe, expect, it } from "vitest";
-import type { MapPlan, ObjectBody } from "../../../src/contracts/plan";
+import type { MapPlan, ObjectBody, ObjectPart } from "../../../src/contracts/plan";
 import { loadPalettes } from "../../../src/palette";
 import { validatePlan } from "../../../src/plan";
 import { planRules } from "../../../src/resolve";
@@ -189,4 +189,49 @@ describe("the cut and the bed under a hull", () => {
       });
       expect(far).toEqual([]);
     });
+});
+
+describe("only the body's shell places an object in the map (review of PR 13, item 2)", () => {
+  // (moored close to the quay: each part of every maker, outboard and off the object too)
+  const PARTS: ObjectPart[] = [
+    { id: "m", make: "mast", at: { along: 0.5 }, size: { height: 8 } },
+    { id: "s", make: "spar" },
+    { id: "g", make: "bay_row", opts: { bay: "stores" } },
+    { id: "b", make: "fitting", opts: { fitting: "boat", place: "outside", side: "left" } },
+    { id: "a", make: "fitting", opts: { fitting: "anchor" } },
+    { id: "r", make: "row", opts: { hint: "barrel", place: "outside" } },
+    { id: "h", make: "house", at: { along: 0.3 }, size: { length: 2, width: 2 } },
+    { id: "p", make: "pole", at: { along: 0.7 }, size: { height: 3 } },
+    {
+      id: "moor",
+      make: "line",
+      from: { along: 0.8, height: 0.5 },
+      to: { along: 0.9, across: 6, height: -1 },
+      opts: { sag: 0.1 },
+    },
+    {
+      id: "moor2",
+      make: "line",
+      from: { along: 0.1, height: 0.5 },
+      to: { along: 0, across: -6, height: -1.4 },
+    },
+  ];
+  for (const body of [
+    { length: 8, form: "raft" },
+    { length: 22, form: "deep", raised: [] },
+  ] as ObjectBody[])
+    for (const part of PARTS)
+      it(`${body.form}: adding ${part.make} ${part.id} keeps the verdict and the cut`, () => {
+        const verdict = (parts: ObjectPart[]): string => {
+          const p = harbour(body);
+          const o = p.levels[0]?.objects?.[0];
+          if (!o) throw new Error("fixture");
+          o.at = [20, 8];
+          o.parts = [{ id: "hull", make: "shell" }, ...parts];
+          const ex = expandObjectSites(withoutObjects(p), planObjectSpecs(p), cat);
+          const water = ex.plan.levels.flatMap((l) => l.areas).find((a) => a.id.endsWith("water"));
+          return JSON.stringify([ex.sites[0]?.dry ?? "none", water?.shape ?? null]);
+        };
+        expect(verdict([part])).toBe(verdict([]));
+      });
 });

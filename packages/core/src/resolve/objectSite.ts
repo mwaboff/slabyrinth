@@ -617,16 +617,29 @@ function hullCut(
   anchor: { readonly at: readonly [number, number]; readonly base: number; readonly turn: number },
   under: number,
 ): Vec2[] {
-  const below = cellsBelow(built, anchor, under);
-  if (!generatorProfile(plan.generator).bedUnderWater) return unionCells(placed.footprint, below);
+  if (!generatorProfile(plan.generator).bedUnderWater)
+    return unionCells(placed.footprint, cellsBelow(built, anchor, under));
+  const hull = bodyOnly(built);
+  const below = cellsBelow(hull, anchor, under);
   const keep = new Set(cellsInside(insetConvex(built.footprint, -0.1), anchor.at, anchor.turn).map(key));
-  for (const p of built.parts)
+  for (const p of hull.parts)
     for (const q of p.pieces) {
       if (anchor.base + q.y >= under - 0.01) continue;
       const pp = planPointOf(anchor.at, anchor.turn, q.x, q.z);
       keep.add(key([Math.floor(pp[0]), Math.floor(pp[1])]));
     }
   return unionCells(placed.footprint, below).filter((c) => keep.has(key(c)));
+}
+
+/**
+ * The object as its body alone (generator 7): only the shell places it in the map (objects/recipe.ts Part.body): a
+ * rope to the quay, a boat slung outboard or a fitting over the side is not hull, so it neither cuts the water, nor
+ * stands the object on dry floor, nor moves its berth. A recipe that marks no body part is all body.
+ */
+function bodyOnly(built: BuiltObject): BuiltObject {
+  return built.parts.some((p) => p.body === true)
+    ? { ...built, parts: built.parts.filter((p) => p.body === true) }
+    : built;
 }
 
 /** Two cell lists as one, each cell once, in row order. */
@@ -795,7 +808,11 @@ function expandVessel(
   // (moved off the quay by every cell the hull takes under the level's floor: its outline and the skin round it, the
   // same cells the check for dry floor under it reads)
   const skin = (p: readonly [number, number]): Vec2[] =>
-    cellsBelow(first, { at: p, base: E + sink + 0.5 - design.rim, turn }, E);
+    cellsBelow(
+      generatorProfile(plan.generator).bedUnderWater ? bodyOnly(first) : first,
+      { at: p, base: E + sink + 0.5 - design.rim, turn },
+      E,
+    );
   const at = afloat ? offTheQuay(first, spec.at, turn, landing, moored === "port" ? 1 : -1, skin) : spec.at;
   const layout = new VesselLayout(at, turn);
   // a frame height (relative to the deck on the bottom's rim, which stands at the level's floor) → the level whose

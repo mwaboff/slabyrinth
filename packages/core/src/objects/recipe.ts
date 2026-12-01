@@ -54,6 +54,11 @@ export interface Part {
   readonly kind: PartKind;
   readonly hold: Hold;
   readonly pieces: Arrangement;
+  /**
+   * The body's shell (a composed object's `shell` and `band` parts): only these define where the object stands in the
+   * map (its ground, the water cut under it, whether it is afloat), never a rope, a boat slung outboard or a fitting.
+   */
+  readonly body?: true;
 }
 
 /** A walkable top: a polygon in the object's frame (x, z) at the height `y` a mini stands on. */

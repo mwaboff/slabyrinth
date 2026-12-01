@@ -293,7 +293,13 @@ export function composedDraft(params: ComposedParams, kit: ObjectKit, lod: numbe
         kit,
       ),
   };
-  const made = params.parts.map((p) => ({ p, parts: MAKERS[p.make](p, ctx) }));
+  // (the shell's and the strake's parts are the body: only they place the object in the map, recipe.ts Part.body)
+  const made = params.parts.map((p) => ({
+    p,
+    parts: MAKERS[p.make](p, ctx).map((q): Part =>
+      p.make === "shell" || p.make === "band" ? { ...q, body: true } : q,
+    ),
+  }));
   // every part its maker built nothing for, and why (the net under the plan word's rules: objects/makers/unbuilt.ts)
   // a mast the build moved (off an open waist, clear of a cabin's door) says where it stands
   for (const m of masts)
