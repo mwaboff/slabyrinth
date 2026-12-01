@@ -167,7 +167,8 @@ type SiteLevelTag = "below" | "above" | "bed";
 const ADDED_LEVEL_NAME: Readonly<Record<SiteLevelTag, string>> = {
   below: "below decks",
   above: "raised decks",
-  bed: "the bed under the hulls",
+  // (the floor of the plan's own water under its objects: a model reads its water area's bed, never a site's level)
+  bed: "its water's bed",
 };
 /** The most levels of one kind one plan level may get (one per hull depth or deck height: at most 6 objects). */
 const MAX_BEDS = 6;
@@ -1119,15 +1120,25 @@ function overlapIssues(site: ObjectSite, levels: readonly ResolvedLevel[]): Plan
         hits.set(L.id, h);
       }
     }
-  return [...hits].map(([levelId, h]) => ({
-    severity: "warning",
-    code: "object_overlaps_structure",
-    message: `object "${site.spec.id}": ${h.n} of its pieces rise through the floor of level "${levelId}" (e.g. its ${h.part} at ${h.cell[0]},${h.cell[1]}), which is not the object's own`,
-    hint: "move the object out from under that floor, lower its masts (size.height), or move the floor",
-    elementId: site.spec.id,
-    levelId,
-    cell: h.cell,
-  }));
+  return [...hits].map(([levelId, h]) => {
+    // a floor under the waterline is the ground the hull floats over: its keel reaches down into it (the water there is
+    // too shallow); one over it is a floor the masts or decks rise through
+    const L = levels.find((l) => l.id === levelId);
+    const under = L !== undefined && L.elevation + 0.5 < site.waterline;
+    return {
+      severity: "warning" as const,
+      code: "object_overlaps_structure" as const,
+      message: under
+        ? `object "${site.spec.id}": its hull reaches down through the floor of level "${levelId}" under it (${h.n} of its pieces, e.g. its ${h.part} at ${h.cell[0]},${h.cell[1]}): the water there is too shallow for it`
+        : `object "${site.spec.id}": ${h.n} of its pieces rise through the floor of level "${levelId}" (e.g. its ${h.part} at ${h.cell[0]},${h.cell[1]}), which is not the object's own`,
+      hint: under
+        ? `deepen the water under it (lower that floor of level "${levelId}": its area's floorHeight, or a height op there), or move the object over deeper water`
+        : "move the object out from under that floor, lower its masts (size.height), or move the floor",
+      elementId: site.spec.id,
+      levelId,
+      cell: h.cell,
+    };
+  });
 }
 
 /**
