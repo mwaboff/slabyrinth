@@ -21,7 +21,8 @@ import { fromPool, fromVariant, type ArrangePiece } from "../arrange/piece";
 import type { PlanRoles } from "../palette/planRoles";
 import { drawsFreely } from "../palette/traitPools";
 import { measurePiece, type MeasureId, type MeasureRange, type TraitShape } from "../palette/traits";
-import { hintRank, hintWords, type HintPlace } from "../util/hintRank";
+import { hintRank, hintWords, type HintPlace } from "../palette/hintRank";
+import { roleFamily } from "../palette/roles";
 import { own } from "../util/own";
 
 /** One stand-in: what it is, the roles that name it, the shape it must have, the measures wanted, its plainer form. */
@@ -575,16 +576,17 @@ function fromRoles(
   return { pieces: [], role: "" };
 }
 
-export { hintWords } from "../util/hintRank";
+export { hintWords } from "../palette/hintRank";
 
 /** The largest thing (tiles across, tall) a part by hint stands on a deck as: never a building or a terrain piece. */
 const HINT_MAX = { across: 6, tall: 8 } as const;
 
 /**
  * A stock piece by free words (a part by hint): the palettes' pieces of the theme (then the default theme) whose name
- * holds every word of the hint, of a size a thing on a deck can be, ranked as a custom feature's are (util/hintRank.ts:
- * a whole thing over a part or a pile, a thing a person stands beside on a deck, the size asked, the plainest name),
- * the theme's own first. Null when no name holds them.
+ * holds every word of the hint, of a size a thing on a deck can be, ranked as a custom feature's are (palette/hintRank.ts:
+ * by the facts its palette role and size give: the role that names the thing, a whole thing over a part of a structure,
+ * the place's own family, a thing a person stands beside on a deck, the size asked, the plainest name), the theme's own
+ * first. Null when no name holds them.
  */
 export function findByHint(
   roles: PlanRoles,
@@ -601,10 +603,13 @@ export function findByHint(
     for (const v of res.variants) {
       if (v.parts !== undefined) continue;
       const g = v.geom.size;
-      const rank = hintRank(hint, v.name ?? "", g, place);
+      const rank = hintRank(hint, { name: v.name ?? "", size: g, role: res.role }, place);
       if (rank === null) continue;
       if (Math.max(g.x, g.z) > HINT_MAX.across || g.y > HINT_MAX.tall) continue;
-      const score = (res.paletteId === home ? 0 : 1000) + rank;
+      // (the theme's own first; a piece of the place's own family, the ship kit aboard, counts as its own)
+      const own_ =
+        res.paletteId === home || (place.family !== undefined && roleFamily(res.role) === place.family);
+      const score = (own_ ? 0 : 1000) + rank;
       if (!best || score < best.score) best = { piece: fromVariant(res.paletteId, res.role, v), score };
     }
   }

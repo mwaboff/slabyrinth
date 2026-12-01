@@ -56,6 +56,7 @@ import type { RoomKind } from "../gen/roomPurpose";
 import type { BuildingKindRow } from "../gen/buildingProgramme";
 import {
   AFLOAT,
+  SETTING_FAMILY,
   WAY_GAP,
   buildObject,
   bulwarkOpening,
@@ -740,7 +741,8 @@ function expandVessel(
   if (!deckLevel) throw new Error(`object ${spec.id}: no level ${spec.level}`);
   const theme = deckLevel.theme ?? plan.theme;
   const roles = createPlanRoles(palettes, plan.generator);
-  const kit = createKit(roles, theme);
+  // (every body is set afloat today, objects/body.ts BodySetting: its parts by hint rank the ship kit's pieces first)
+  const kit = createKit(roles, theme, [], SETTING_FAMILY.water);
   // the rooms aboard are walled in wood where the theme has wood walls of their own, else in the theme's own wall (a
   // style the theme lacks is built with its plain wall anyway, and reported as a substitution the plan never asked for)
   const wood = roles.resolve(theme, "wall.wood");

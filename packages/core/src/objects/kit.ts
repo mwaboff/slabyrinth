@@ -47,7 +47,13 @@ export const OBJECT_KITS: Readonly<Record<string, readonly string[]>> = {
  * A kit for the theme, preferring the kit families `prefer` (an object's own, `OBJECT_KITS`). The memo lives as long
  * as the kit (one build).
  */
-export function createKit(roles: PlanRoles, theme: ThemeId, prefer: readonly string[] = []): ObjectKit {
+export function createKit(
+  roles: PlanRoles,
+  theme: ThemeId,
+  prefer: readonly string[] = [],
+  /** The role family of the place its parts by hint stand in (a vessel's deck: "ship"; objects/body.ts SETTING_FAMILY). */
+  hintFamily?: string,
+): ObjectKit {
   const asked = new Map<StandInId, StandIn | null>();
   const hinted = new Map<string, ArrangePiece | null>();
   const formOf = (id: StandInId): StandIn | null => {
@@ -81,7 +87,14 @@ export function createKit(roles: PlanRoles, theme: ThemeId, prefer: readonly str
     asked,
     byHint: (hint) => {
       const k = hint.toLowerCase();
-      if (!hinted.has(k)) hinted.set(k, findByHint(roles, theme, hint));
+      if (!hinted.has(k))
+        hinted.set(
+          k,
+          findByHint(roles, theme, hint, {
+            onDeck: true,
+            ...(hintFamily !== undefined ? { family: hintFamily } : {}),
+          }),
+        );
       return hinted.get(k) ?? null;
     },
   };

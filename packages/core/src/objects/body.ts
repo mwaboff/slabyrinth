@@ -287,6 +287,12 @@ export type BodySetting = "water";
 /** Whether a body of a setting floats (its waterline on the board's water plane, moored with a gangway). */
 export const AFLOAT: Readonly<Record<BodySetting, boolean>> = { water: true };
 
+/**
+ * The palette role family of the things a body of a setting carries (a vessel's deck: the ship kit's `ship.*`): a part
+ * by hint ranks that family's pieces first (palette/hintRank.ts), so "wheel" aboard is the ship's wheel, not a cart's.
+ */
+export const SETTING_FAMILY: Readonly<Record<BodySetting, string>> = { water: "ship" };
+
 /** The frame every maker reads (see the file header). */
 export interface BodyFrame {
   readonly setting: BodySetting;

@@ -11,7 +11,7 @@
 import type { ArrangePiece, Placed, XZ } from "../../arrange/piece";
 import { maxOf, minOf, pushAll } from "../../util/lists";
 import { OBJECT_BAYS, OBJECT_FITTINGS, OBJECT_MAKES } from "../../contracts/plan";
-import { hintWords } from "../../util/hintRank";
+import { hintWords } from "../../palette/hintRank";
 import { STOREY, sideAt, type BodyFrame } from "../body";
 import { floorOver } from "../deck";
 import { pieceFacts } from "../../gen/pieceFacts";

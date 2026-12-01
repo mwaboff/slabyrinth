@@ -740,7 +740,7 @@ const SWITCHES = {
   ),
   hintRanking: on(
     7,
-    "A custom feature's hint picks among the catalog's matches by the ranking a composed object's part by hint uses (util/hintRank.ts): a whole thing over a part or a pile of one, then the size asked, then the plainest name. Before, the catalog search's own order (its first match of a plausible size).",
+    "A custom feature's hint picks among the catalog's matches by the ranking a composed object's part by hint uses (palette/hintRank.ts), on the facts the catalog and the palettes hold: a whole thing (a prop, a role that names it) over a part of a structure, a tile or a pile of one, then the size asked, then the plainest name. Before, the catalog search's own order (its first match of a plausible size).",
   ),
   mastsOwnBreak: on(
     7,
