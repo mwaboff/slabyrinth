@@ -41,6 +41,7 @@ import {
   OBJECT_SAILS,
   OBJECT_SIDES,
   OBJECT_STOREY_USES,
+  OBJECT_WHERES,
 } from "../contracts/plan";
 
 export * from "./toolContract";
@@ -808,6 +809,41 @@ const volumeJson: JsonSchema = {
     ridge: { type: "string", enum: ["ew", "ns"] },
   },
 };
+/** One end of a line: on another part, or a point in the object's frame (it may lie off the object: a bollard). */
+const lineEndSchema: JsonSchema = {
+  oneOf: [
+    {
+      type: "object",
+      required: ["on", "where"],
+      additionalProperties: false,
+      properties: {
+        on: { ...str, description: "A mast, pole, spar or house of this object." },
+        where: { type: "string", enum: [...OBJECT_WHERES] },
+      },
+    },
+    {
+      type: "object",
+      required: ["along"],
+      additionalProperties: false,
+      properties: {
+        along: {
+          type: "number",
+          minimum: -1,
+          maximum: 2,
+          description: "0 the back .. 1 the front; beyond: off it.",
+        },
+        across: {
+          type: "number",
+          minimum: -30,
+          maximum: 30,
+          description: "Tiles off the centre line, + left.",
+        },
+        height: { type: "number", minimum: -5, maximum: 60, description: "Tiles over the main deck." },
+      },
+    },
+  ],
+};
+
 /** Generator 7: a composed object (contracts/plan.ts ComposedObject), the plan word's fields and no others. */
 const objectPartSchema: JsonSchema = {
   type: "object",
@@ -822,7 +858,7 @@ const objectPartSchema: JsonSchema = {
       type: "string",
       enum: [...OBJECT_MAKES],
       description:
-        "shell: the body itself (exactly one, no other field). mast: an upright with yards and sails, sized from the body (needs at.along; size.height overrides the body's; opts.sails, opts.rig, opts.broken). spar: a bowsprit from the front end (no other field). band: a rubbing strake round a planked shell (no other field). bay_row: one station repeated along both sides of the main deck (needs opts.bay; repeat optional). fitting: one thing where it belongs (opts.fitting), or a thing named in free words (opts.hint) at at.along, at.across, at.deck, facing opts.facing; object_part_made says what it became. row: a thing (opts.hint) repeated along the side, facing out (opts.side, opts.place, repeat). house: a small house or shelter on the main deck (at.along, at.across, size.length and size.width; size.height when opts.walls is open; opts.roof). pole: a bare upright, no rig (at.along, size.height).",
+        "shell: the body itself (exactly one, no other field). mast: an upright with yards and sails, sized from the body (needs at.along; size.height overrides the body's; opts.sails, opts.rig, opts.broken). spar: a bowsprit from the front end (no other field). band: a rubbing strake round a planked shell (no other field). bay_row: one station repeated along both sides of the main deck (needs opts.bay; repeat optional). fitting: one thing where it belongs (opts.fitting), or a thing named in free words (opts.hint) at at.along, at.across, at.deck, facing opts.facing; object_part_made says what it became. row: a thing (opts.hint) repeated along the side, facing out (opts.side, opts.place, repeat). house: a small house or shelter on the main deck (at.along, at.across, size.length and size.width; size.height when opts.walls is open; opts.roof). pole: a bare upright, no rig (at.along, size.height). line: a rope between two points, from and to (shrouds, stays, a mooring line, a washing line), each on a part (a mast's or pole's foot, mid or top, a yard's end, the rail beside it) or a point { along, across, height } that may lie off the object; opts.sag, opts.side, opts.hint.",
     },
     at: {
       oneOf: [
@@ -837,7 +873,7 @@ const objectPartSchema: JsonSchema = {
               minimum: -8,
               maximum: 8,
               description:
-                "Tiles off the centre line, + to the left looking forward (a fitting by hint, a house).",
+                "Tiles off the centre line, + to the left looking forward (a fitting by hint, a house, a pole).",
             },
             deck: {
               type: "string",
@@ -871,6 +907,8 @@ const objectPartSchema: JsonSchema = {
         width: { type: "number", minimum: 1, maximum: 12, description: "A house's width across the body." },
       },
     },
+    from: { ...lineEndSchema, description: "Where a line starts (a line only)." },
+    to: { ...lineEndSchema, description: "Where a line ends (a line only)." },
     repeat: {
       type: "object",
       additionalProperties: false,
@@ -927,6 +965,12 @@ const objectPartSchema: JsonSchema = {
           type: "string",
           enum: [...OBJECT_HOUSE_ROOFS],
           description: "A house's roof (default roof).",
+        },
+        sag: {
+          type: "number",
+          minimum: 0,
+          maximum: 0.3,
+          description: "A line's sag at its middle, a share of its span (default 0.03).",
         },
       },
     },

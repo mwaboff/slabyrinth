@@ -49,5 +49,8 @@ export function unbuiltWhy(p: ComposedPart, ctx: MakerContext): string {
       return "the theme has no piece for it";
     case "pole":
       return "the theme has no pole piece";
+    case "line":
+      // (the maker says its own why: objects/makers/line.ts)
+      return "the theme has no rope piece";
   }
 }

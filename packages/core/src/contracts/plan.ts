@@ -750,12 +750,29 @@ export interface ObjectBody {
  * facing out, `opts.place` "on" the rail (the default), "outside" it, or "over" it (lying across it, half outboard).
  * "house": a small house or shelter on the main deck at `at.along` (`at.across` off the centre line), `size` length,
  * width and height; `opts.walls` "walled" (a room with a door onto the deck, the default) or "open" (on corner posts),
- * `opts.roof` "roof" (the default), "canopy" or "none". "pole": a bare upright (a funnel, a flagpole) at `at.along`,
+ * `opts.roof` "roof" (the default), "canopy" or "none". "pole": a bare upright (a funnel, a flagpole) at `at.along` (`at.across` off the centre line),
  * `size.height`; no rig. A mast's `opts.rig`: "square" (yards across, the default), "fore_and_aft" (one slanted yard
  * along the body), "panel" (stiffened panel sails one over another) or "bare" (no yards); `opts.broken` breaks it at
- * that share of its height (a derelict body's masts break at about half).
+ * that share of its height (a derelict body's masts break at about half). "line": a rope between two points, `from`
+ * and `to` (shrouds, stays, a mooring line, a washing line, an anchor cable: one maker), each a point on another part
+ * (`{ on, where }`: a mast's or a pole's foot, mid or top, a mast's lowest yard end, the rail beside it; a spar's
+ * end) or a point in the object's frame (`{ along, across?, height? }`, along -1..2 and across -30..30 so a point may
+ * lie off the object: a quay's bollard; height over the main deck); `opts.sag` (0..0.3 of the span, default 0.03),
+ * `opts.side` both (mirrored across the centre line) or one side, `opts.hint` the rope's piece. A run too short for
+ * any rope piece, or with none in the theme, builds nothing and says so.
  */
-export const OBJECT_MAKES = ["shell", "mast", "spar", "band", "bay_row", "fitting", "row", "house", "pole"] as const;
+export const OBJECT_MAKES = [
+  "shell",
+  "mast",
+  "spar",
+  "band",
+  "bay_row",
+  "fitting",
+  "row",
+  "house",
+  "pole",
+  "line",
+] as const;
 export type ObjectMake = (typeof OBJECT_MAKES)[number];
 export const OBJECT_SAILS = ["furled", "set", "none"] as const;
 export type ObjectSails = (typeof OBJECT_SAILS)[number];
@@ -794,6 +811,13 @@ export const OBJECT_HOUSE_ROOFS = ["roof", "canopy", "none"] as const;
  * forward; a fitting by hint and a house), on a `deck`; or on another part.
  */
 export type ObjectPlace = { along: number; across?: number; deck?: ObjectDeck } | { on: string; where: "foot" };
+/** Where on another part a line is fixed (a mast's or pole's foot, mid or top; a yard's end; the rail beside it). */
+export const OBJECT_WHERES = ["foot", "mid", "top", "end", "rim"] as const;
+export type ObjectWhere = (typeof OBJECT_WHERES)[number];
+/** One end of a line: a point on another part, or a point in the object's frame (it may lie off the object). */
+export type ObjectLineEnd =
+  | { on: string; where: ObjectWhere }
+  | { along: number; across?: number; height?: number };
 
 export interface ObjectPart {
   /** Unique within the object; other parts attach to it by this id. */
@@ -811,6 +835,9 @@ export interface ObjectPart {
   size?: { height?: number; length?: number; width?: number };
   /** A bay row's or a row's stations per side and their spacing along the body: count 1..12, pitch 1..8 tiles. */
   repeat?: { count?: number; pitch?: number };
+  /** A line's two ends (required both, a line only). */
+  from?: ObjectLineEnd;
+  to?: ObjectLineEnd;
   /**
    * Per maker: a mast's `sails` (default "furled"), `rig` and `broken`; a bay row's `bay` (required); a fitting's
    * `fitting` or `hint` (one of them, required) and `facing`; a row's `hint` (required), `side` and `place`; a house's
@@ -830,6 +857,8 @@ export interface ObjectPart {
     facing?: (typeof OBJECT_FACINGS)[number];
     walls?: (typeof OBJECT_HOUSE_WALLS)[number];
     roof?: (typeof OBJECT_HOUSE_ROOFS)[number];
+    /** A line's sag at its middle, a share of its span, 0..0.3. */
+    sag?: number;
   };
 }
 

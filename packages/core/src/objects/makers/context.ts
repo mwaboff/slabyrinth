@@ -11,6 +11,7 @@ import type {
   ObjectBay,
   ObjectDeck,
   ObjectFitting,
+  ObjectLineEnd,
   ObjectMake,
   ObjectPart,
   ObjectRig,
@@ -38,6 +39,9 @@ export interface ComposedPart {
     | { readonly on: string; readonly where: "foot" };
   readonly size?: { readonly height?: number; readonly length?: number; readonly width?: number };
   readonly repeat?: { readonly count?: number; readonly pitch?: number };
+  /** A line's two ends. */
+  readonly from?: ObjectLineEnd;
+  readonly to?: ObjectLineEnd;
   readonly opts?: {
     readonly sails?: ObjectSails;
     readonly bay?: ObjectBay;

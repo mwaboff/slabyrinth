@@ -280,21 +280,37 @@ export function composedDraft(params: ComposedParams, kit: ObjectKit, lod: numbe
       });
   // the raised ends the hull had no room for are the shell's note
   const shell = params.parts.find((p) => p.make === "shell");
-  if (shell && d.dropped.length > 0)
-    ctx.notes.set(shell.id, {
+  // (every way the shell came out short of what was asked, said together on it)
+  const shellSaid: Array<{ built: string; why: string }> = [];
+  if (d.dropped.length > 0)
+    shellSaid.push({
       built: `without its raised ${d.dropped.join(" and ")}`,
       why: `the hull has no room for it: a raised deck takes ${String(RAISED_MIN)} tiles of the length and the main deck between them at least ${String(WAIST_MIN)}`,
     });
+  // the kit's hull has one curved end: a pointed end asked of it is built curved, and said
+  const pointedEnds = [
+    ...(d.hull && params.front === "pointed" ? ["front"] : []),
+    ...(d.hull && params.back === "pointed" ? ["back"] : []),
+  ];
+  if (pointedEnds.length > 0)
+    shellSaid.push({
+      built: `with the ship kit's curved end for its pointed ${pointedEnds.join(" and ")}`,
+      why: 'the ship kit has one curved end (a round one); write "round", or state a beam off the kit\'s (not 8 or 10) for a planked hull with a pointed end',
+    });
   // a planked gun deck in a theme with no gun piece is a closed storey: said on the shell
   if (
-    shell &&
     !d.hull &&
     d.storeys.some((s) => s.use === "gun_deck") &&
     !(kit.piece("shipCannon") ?? kit.piece("gun"))
   )
-    ctx.notes.set(shell.id, {
+    shellSaid.push({
       built: "with its gun deck closed (no ports, no guns)",
       why: "the theme has no gun piece (the ship kit's cannon)",
+    });
+  if (shell && shellSaid.length > 0)
+    ctx.notes.set(shell.id, {
+      built: shellSaid.map((n) => n.built).join(", and "),
+      why: shellSaid.map((n) => n.why).join("; "),
     });
   // (a part built short of what it asked is reported the same way, with how much was built: the maker's own note)
   const unbuilt = made.flatMap((m) => {
