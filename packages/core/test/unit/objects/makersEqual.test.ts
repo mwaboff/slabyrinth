@@ -37,7 +37,8 @@ function lines(name: string, o: BuiltObject): string[] {
 const CASES: Array<[string, keyof typeof kits, Omit<VesselParams, "seed">]> = [];
 for (const k of ["plain", "ship"] as const)
   for (const size of [6, 9, 14, 16, 22, 30, 40])
-    for (const interior of [false, true]) CASES.push([`${k} ${size}${interior ? " rooms" : ""}`, k, { size, interior }]);
+    for (const interior of [false, true])
+      CASES.push([`${k} ${size}${interior ? " rooms" : ""}`, k, { size, interior }]);
 CASES.push(
   ["plain 30 derelict", "plain", { size: 30, condition: "derelict" }],
   ["plain 30 worn", "plain", { size: 30, condition: "worn" }],
@@ -50,7 +51,11 @@ CASES.push(
   ["plain 8 mast", "plain", { size: 8, masts: 1 }],
   ["plain 40 no raised", "plain", { size: 40, raisedDecks: false }],
   ["ship 30 clear gangway", "ship", { size: 30, interior: true, clear: [2, -6], gangway: { x: 2, side: 1 } }],
-  ["ship 16 barge clear", "ship", { size: 16, kind: "barge", interior: true, clear: [4], gangway: { x: 4, side: 1 } }],
+  [
+    "ship 16 barge clear",
+    "ship",
+    { size: 16, kind: "barge", interior: true, clear: [4], gangway: { x: 4, side: 1 } },
+  ],
 );
 
 describe("the vessel through the makers builds what the vessel recipe built", () => {
