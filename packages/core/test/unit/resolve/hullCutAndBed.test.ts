@@ -10,6 +10,9 @@ import { validatePlan } from "../../../src/plan";
 import { planRules } from "../../../src/resolve";
 import { expandObjectSites } from "../../../src/resolve/objectSite";
 import { planObjectSpecs, withoutObjects } from "../../../src/resolve/objects";
+import { planPointOf } from "../../../src/arrange";
+import { insetConvex } from "../../../src/objects/outline";
+import { cellsInside } from "../../../src/objects/place";
 
 const cat = loadPalettes();
 const FLOOR = -1.5;
@@ -114,6 +117,49 @@ describe("a hull in a canal does not split the canal (review of PR 11, item 11)"
     const issues = validatePlan(p, planRules(cat)).issues;
     expect(issues.filter((i) => i.code === "area_disconnected").map((i) => i.message)).toEqual([]);
   });
+});
+
+describe("between a hull and the water round it only water shows (forms x sizes)", () => {
+  const SWEEP: ObjectBody[] = [];
+  for (const length of [6, 10, 16, 22, 28]) {
+    SWEEP.push({ length, form: "open" }, { length, form: "raft" });
+    if (length >= 10) SWEEP.push({ length, form: "flat", back: "round" }, { length, form: "flat" });
+    if (length >= 16)
+      SWEEP.push(
+        { length, form: "deep", back: "pointed" },
+        { length, form: "deep", back: "round", beam: 6 },
+        { length, form: "deep" },
+      );
+  }
+  for (const body of SWEEP)
+    it(`${body.form} ${String(body.length)}${body.back ? ` ${body.back}` : ""}${body.beam ? ` beam ${String(body.beam)}` : ""}: no cut cell outside the hull`, () => {
+      const p = harbour(body);
+      const ex = expandObjectSites(withoutObjects(p), planObjectSpecs(p), cat);
+      const site = ex.sites[0];
+      if (!site) throw new Error("the object was not placed");
+      const water = ex.plan.levels.flatMap((l) => l.areas).find((a) => a.id.endsWith("water"));
+      if (!water || water.shape.type !== "cells") return;
+      // a cut cell's centre lies inside the hull's outline (a tenth of a tile out), or a piece under the deck stands
+      // centred in it (the overlap check's cell): never a ring of whole cells round the hull showing the bed from above
+      const { at, turn, base } = site.anchor;
+      const ok = new Set(
+        cellsInside(insetConvex(site.built.footprint, -0.1), at, turn).map(([x, y]) => `${x},${y}`),
+      );
+      for (const part of site.built.parts)
+        for (const q of part.pieces)
+          if (base + q.y < site.deckTop - 0.01) {
+            const [px, py] = planPointOf(at, turn, q.x, q.z);
+            ok.add(`${Math.floor(px)},${Math.floor(py)}`);
+          }
+      const out: string[] = [];
+      water.shape.rows.forEach((row, ry) => {
+        Array.from(row).forEach((ch, rx) => {
+          const k = `${water.shape.type === "cells" ? water.shape.x + rx : 0},${water.shape.type === "cells" ? water.shape.y + ry : 0}`;
+          if (ch === "#" && !ok.has(k)) out.push(k);
+        });
+      });
+      expect(out).toEqual([]);
+    });
 });
 
 describe("the cut and the bed under a hull", () => {

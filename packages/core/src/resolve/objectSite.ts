@@ -80,14 +80,14 @@ import {
 } from "../objects";
 import { createPlanRoles } from "../palette/planRoles";
 import { isDecked } from "../plan/composedObjects";
-import { insetConvex } from "../objects/outline";
-import { cellsInside } from "../objects/place";
 import { generatorProfile } from "../plan/generator";
 import type { ResolvePalettes } from "../palette/resolve";
 import { cloneJson } from "../util/canonical";
 import { h32Utf16 } from "../util/hash";
 import { maxOf, minOf, pushAll } from "../util/lists";
 import { rotateXZ } from "../util/turn";
+import { insetConvex } from "../objects/outline";
+import { cellsInside } from "../objects/place";
 import { splitGroundStorey, type GroundStorey } from "./building/rooms";
 import { isWater } from "./materials";
 import { waterRangeOf } from "./level/waterSurface";
@@ -601,9 +601,13 @@ function cellsBelow(
 }
 
 /**
- * The cells the water gives way to under a hull (generator 7, `bedUnderWater`): its footprint and the cells its pieces
- * under the deck stand in, but only those whose centre lies within three quarters of a tile of its outline (a plank's
- * box along a pointed bow's facet spans the corner cells round it: the cut was a rectangle). Before, every such cell.
+ * The cells the water gives way to under a hull (generator 7, `bedUnderWater`): of its footprint and the cells its
+ * pieces under the deck stand in, those whose centre lies inside its outline (a tenth of a tile out) and those a piece
+ * under the deck is centred in (a stem past the outline, the kit's bow blocks: the cells the overlap check reads,
+ * `overlapIssues`). A cell the hull only grazes keeps the water's floor up to the hull's side: whole cells cannot follow
+ * an outline, and a ring of cut cells round it showed the bed from above and its holes from the side (a plank's box
+ * along a pointed bow's facet spans the corner cells round it). Before (generator 7 to this change), every such cell
+ * within three quarters of a tile of the outline.
  */
 function hullCut(
   plan: Pick<MapPlan, "generator">,
@@ -614,11 +618,14 @@ function hullCut(
 ): Vec2[] {
   const below = cellsBelow(built, anchor, under);
   if (!generatorProfile(plan.generator).bedUnderWater) return unionCells(placed.footprint, below);
-  const near = new Set(cellsInside(insetConvex(built.footprint, -0.75), anchor.at, anchor.turn).map(key));
-  return unionCells(
-    placed.footprint,
-    below.filter((c) => near.has(key(c))),
-  );
+  const keep = new Set(cellsInside(insetConvex(built.footprint, -0.1), anchor.at, anchor.turn).map(key));
+  for (const p of built.parts)
+    for (const q of p.pieces) {
+      if (anchor.base + q.y >= under - 0.01) continue;
+      const pp = planPointOf(anchor.at, anchor.turn, q.x, q.z);
+      keep.add(key([Math.floor(pp[0]), Math.floor(pp[1])]));
+    }
+  return unionCells(placed.footprint, below).filter((c) => keep.has(key(c)));
 }
 
 /** Two cell lists as one, each cell once, in row order. */

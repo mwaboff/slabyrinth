@@ -19,7 +19,7 @@ plans/example-b@7 gen=7 resolved=c7c046a1180a78c2 assets=1089 diag=0e/0w/9i slab
 plans/gable-ends-street-v1 gen=7 resolved=ea401fd5d85e249c assets=3931 diag=0e/0w/14i slab=a676a938a57999f9 diagnostics=5ff2dacdc1d4f466 review=0a1fe63ace8a8003 reviewNoBuild=10ed7acd3da4b492
 plans/ground-and-walls-v1 gen=5 resolved=fd663584aec14807 assets=3445 diag=0e/0w/13i slab=4e1753d1dec24b4a diagnostics=441170a2911e2349 review=f76746b7ba9bb90d reviewNoBuild=dad862a30ba419f4
 plans/ground-and-walls-v1@7 gen=7 resolved=d71dfc9d0253ed81 assets=3503 diag=0e/0w/13i slab=6dc9ad7880abb128 diagnostics=441170a2911e2349 review=f76746b7ba9bb90d reviewNoBuild=dad862a30ba419f4
-plans/gull-wharf-natural-v1 gen=7 resolved=4695ebac16656805 assets=2084 diag=0e/0w/6i slab=a3eb5c3f1d22ddf5 diagnostics=c37cbb509ffcbf0a review=536c8dabef6376f5 reviewNoBuild=536c8dabef6376f5
+plans/gull-wharf-natural-v1 gen=7 resolved=d35d5526372abe56 assets=2087 diag=0e/0w/6i slab=425b693cd61f6a26 diagnostics=c37cbb509ffcbf0a review=536c8dabef6376f5 reviewNoBuild=536c8dabef6376f5
 plans/heartroot-rift-v7 gen=3 resolved=40c66133bade6eb1 assets=1954 diag=0e/2w/12i slab=6d984741759f8a5e diagnostics=d714677e7ee77aad review=316583868c761ee9 reviewNoBuild=2c4358fbf273ffc2
 plans/heartroot-rift-v7@7 gen=7 resolved=4d30bec254d0f18f assets=2121 diag=0e/0w/12i slab=b8b96466f4f343e0 diagnostics=7458d294a7cab02b review=4040b93c24edbc02 reviewNoBuild=4040b93c24edbc02
 plans/inn-interior-v1 gen=4 resolved=6c671838602667c7 assets=811 diag=0e/0w/17i slab=1c739a390b8cbbb7 diagnostics=bca22cf4bbe1da45 review=940cc043acf6b733 reviewNoBuild=940cc043acf6b733
@@ -45,7 +45,7 @@ plans/purpose-lineup-v1@7 gen=7 resolved=7da6a28ca6d950a7 assets=408 diag=0e/0w/
 plans/ragged-tiers-town-v1 gen=7 resolved=c538d63c00d82022 assets=3847 diag=0e/0w/7i slab=3ed54b8b95e8ae23 diagnostics=b107825f20668cd7 review=14588c984dff4bd1 reviewNoBuild=c9df04aa4a47753b
 plans/railed-terrace-v1 gen=5 resolved=4cfdcc91bf7b92e2 assets=283 diag=0e/0w/0i slab=47d4fc46339218c2 diagnostics=4f53cda18c2baa0c review=cef8216725cf2dbc reviewNoBuild=cef8216725cf2dbc
 plans/railed-terrace-v1@7 gen=7 resolved=36109759f907a48c assets=283 diag=0e/0w/0i slab=47d4fc46339218c2 diagnostics=4f53cda18c2baa0c review=cef8216725cf2dbc reviewNoBuild=cef8216725cf2dbc
-plans/reed-ferry-crossing-v1 gen=7 resolved=27fa906ec99759f0 assets=2407 diag=0e/0w/5i slab=f2a39a3b68bc0706 diagnostics=9eff44d4bcea7af5 review=4c917ce25b472917 reviewNoBuild=4c917ce25b472917
+plans/reed-ferry-crossing-v1 gen=7 resolved=699c31f1e7548a1a assets=2428 diag=0e/0w/5i slab=298e0c62c8e87371 diagnostics=9eff44d4bcea7af5 review=4c917ce25b472917 reviewNoBuild=4c917ce25b472917
 plans/single-room gen=1 resolved=8b159cc1ba85b982 assets=35 diag=0e/0w/0i slab=0711758754d588a1 diagnostics=4f53cda18c2baa0c review=6545b8ebfc83662d reviewNoBuild=6545b8ebfc83662d
 plans/single-room@7 gen=7 resolved=ee24c490ca5d7643 assets=100 diag=0e/0w/2i slab=90dc9b36ecb315f5 diagnostics=b3c99a9eec64b205 review=602717892506c777 reviewNoBuild=602717892506c777
 plans/smugglers-grotto-v3 gen=4 resolved=856fbdd7ea756c14 assets=1851 diag=0e/0w/8i slab=abc785954f8561eb diagnostics=b029d804243cecfb review=d1ab75235336746b reviewNoBuild=d1ab75235336746b
