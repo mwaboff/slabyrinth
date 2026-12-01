@@ -389,7 +389,12 @@ function expandVessel(
   const deckLevel = plan.levels.find((l) => l.id === spec.level);
   if (!deckLevel) throw new Error(`object ${spec.id}: no level ${spec.level}`);
   const theme = deckLevel.theme ?? plan.theme;
-  const kit = createKit(createPlanRoles(palettes, plan.generator), theme);
+  const roles = createPlanRoles(palettes, plan.generator);
+  const kit = createKit(roles, theme);
+  // the rooms aboard are walled in wood where the theme has wood walls of their own, else in the theme's own wall (a
+  // style the theme lacks is built with its plain wall anyway, and reported as a substitution the plan never asked for)
+  const wood = roles.resolve(theme, "wall.wood");
+  const roomWall = wood.resolution?.role === "wall.wood" ? { wallStyle: "wood" as const } : {};
   const moored = spec.boardFrom === "right" ? "starboard" : "port";
   const params = composedParamsOf(spec, spec.seed ?? `${String(plan.seed)}:${spec.id}`);
   const { frame: design, masts } = composedLayout(params, kit);
@@ -427,7 +432,7 @@ function expandVessel(
       shape: maskOf(cells),
       floor: "wood_plank",
       walls: "auto",
-      wallStyle: "wood",
+      ...roomWall,
       ...(purpose !== undefined ? { purpose } : {}),
       tags: ["aboard"],
     });

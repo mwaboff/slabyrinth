@@ -9169,12 +9169,10 @@ plans/tern-cove-landing-v1 landing feature desk 2
 plans/tern-cove-landing-v1 landing feature rug 2
 plans/tern-cove-landing-v1 landing feature shelf_line 9
 plans/tern-cove-landing-v1 diag info footprint_mismatch 2
-plans/tern-cove-landing-v1 diag info verify_material_substituted 2
 plans/tern-cove-landing-v1 diag info verify_prop_nudged 2
 plans/tern-cove-landing-v1 diag info verify_props_overlap 1
 plans/tern-cove-landing-v1 diag info verify_water_level 2
 plans/tern-cove-landing-v1 review blank_lot 1
-plans/tern-cove-landing-v1 review pieces_substituted 1
 plans/three-step-glen-v1 glen pieces feature 311
 plans/three-step-glen-v1 glen pieces fill 368
 plans/three-step-glen-v1 glen pieces floor 591

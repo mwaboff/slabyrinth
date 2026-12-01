@@ -52,7 +52,7 @@ plans/stall-lineup-v1 gen=4 resolved=1656737fb30ca673 assets=349 diag=0e/0w/1i s
 plans/stall-lineup-v1@7 gen=7 resolved=3de6577b1faac436 assets=349 diag=0e/0w/1i slab=2fb51cab8ace088d diagnostics=5cabb936d5a5e18c review=64c879e62b522f97 reviewNoBuild=64c879e62b522f97
 plans/stated-character-v1 gen=5 resolved=385bf03440d55445 assets=2911 diag=0e/0w/10i slab=34a10e8a96e030e7 diagnostics=69661557b7c74848 review=743233d8acdf8645 reviewNoBuild=b9d45b05d51cf480
 plans/stated-character-v1@7 gen=7 resolved=aba0b70a6bbf8142 assets=2948 diag=0e/0w/10i slab=4c35c11fc89d8c85 diagnostics=69661557b7c74848 review=743233d8acdf8645 reviewNoBuild=b9d45b05d51cf480
-plans/tern-cove-landing-v1 gen=7 resolved=c2f804a65c4ba4f8 assets=1116 diag=0e/0w/9i slab=975a052c8d1ec0d7 diagnostics=82396343f8455a57 review=ea217809a030300e reviewNoBuild=57b00aa64bdef34e
+plans/tern-cove-landing-v1 gen=7 resolved=26450d39c7f7c9eb assets=1116 diag=0e/0w/7i slab=975a052c8d1ec0d7 diagnostics=716165f9a4a4003b review=57b00aa64bdef34e reviewNoBuild=57b00aa64bdef34e
 plans/three-step-glen-v1 gen=3 resolved=2cbba20d1d883807 assets=1499 diag=0e/0w/11i slab=a991a23a0f37b57f diagnostics=408244a409890eb2 review=d6abe9ac30efd0e2 reviewNoBuild=d6abe9ac30efd0e2
 plans/three-step-glen-v1@7 gen=7 resolved=b1bc60037b863868 assets=1551 diag=0e/0w/11i slab=792bca2a6d0064dd diagnostics=6704f6da2810cc1c review=74946521ded45511 reviewNoBuild=74946521ded45511
 plans/two-quarters-v1 gen=5 resolved=c1491d137bae0afa assets=4245 diag=0e/0w/22i slab=84f846c7e9614e12 diagnostics=403ed09944662d21 review=7785aee8bc12187e reviewNoBuild=287f42c7fed5768b
