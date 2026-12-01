@@ -1,0 +1,80 @@
+{
+  "schema": "slabyrinth/plan@1",
+  "generator": 7,
+  "id": "b3f1c6e2-4a87-4d19-9c35-7e2a0d58f1a4",
+  "title": "tern-cove-landing-v1",
+  "kind": "town",
+  "seed": 4417,
+  "theme": "wood_town",
+  "summary": "A timber landing on a cove: a two-masted ship moored with her left side to the wharf, bow east, and a flat lighter moored bow west, her right side to the wharf. Composed objects (generator 7): each is a body and its parts.",
+  "entryLevel": "landing",
+  "levels": [
+    {
+      "id": "cove",
+      "name": "Cove bed",
+      "elevation": -5.5,
+      "bounds": { "x": 0, "y": 0, "w": 56, "h": 28 },
+      "base": { "type": "ground", "material": "mud" },
+      "areas": [],
+      "openings": [],
+      "walls": [],
+      "features": [],
+      "terrain": [],
+      "labels": []
+    },
+    {
+      "id": "landing",
+      "name": "Landing",
+      "elevation": 0,
+      "bounds": { "x": 0, "y": 0, "w": 56, "h": 28 },
+      "base": { "type": "void" },
+      "areas": [
+        { "id": "wharf", "kind": "courtyard", "name": "Wharf", "shape": { "type": "rect", "x": 0, "y": 0, "w": 56, "h": 8 }, "floor": "bridge_wood", "walls": "none" }
+      ],
+      "openings": [],
+      "walls": [],
+      "features": [
+        { "id": "w_crate1", "type": "crate", "at": [8, 2] },
+        { "id": "w_crate2", "type": "crate", "at": [9, 2] },
+        { "id": "w_barrel1", "type": "barrel", "at": [31, 1] },
+        { "id": "w_barrel2", "type": "barrel", "at": [32, 1] }
+      ],
+      "terrain": [],
+      "labels": [],
+      "objects": [
+        {
+          "id": "tern",
+          "at": [22, 13],
+          "heading": 90,
+          "boardFrom": "left",
+          "body": { "length": 28, "form": "deep", "raised": ["back"] },
+          "parts": [
+            { "id": "hull", "make": "shell" },
+            { "id": "foremast", "make": "mast", "at": { "along": 0.75 }, "size": { "height": 22 }, "opts": { "sails": "furled" } },
+            { "id": "mainmast", "make": "mast", "at": { "along": 0.36 }, "size": { "height": 25 }, "opts": { "sails": "furled" } },
+            { "id": "bowsprit", "make": "spar" },
+            { "id": "fore_coils", "make": "fitting", "at": { "on": "foremast", "where": "foot" }, "opts": { "fitting": "coils" } },
+            { "id": "main_coils", "make": "fitting", "at": { "on": "mainmast", "where": "foot" }, "opts": { "fitting": "coils" } },
+            { "id": "guns", "make": "bay_row", "repeat": { "count": 1 }, "opts": { "bay": "guns" } },
+            { "id": "stores", "make": "bay_row", "opts": { "bay": "stores" } },
+            { "id": "helm", "make": "fitting", "opts": { "fitting": "helm" } },
+            { "id": "anchor", "make": "fitting", "opts": { "fitting": "anchor" } },
+            { "id": "lanterns", "make": "fitting", "opts": { "fitting": "lantern" } }
+          ]
+        },
+        {
+          "id": "lighter",
+          "at": [46, 12],
+          "heading": 270,
+          "boardFrom": "right",
+          "body": { "length": 16, "form": "flat" },
+          "parts": [
+            { "id": "hull", "make": "shell" },
+            { "id": "lanterns", "make": "fitting", "opts": { "fitting": "lantern" } }
+          ]
+        }
+      ]
+    }
+  ],
+  "links": []
+}

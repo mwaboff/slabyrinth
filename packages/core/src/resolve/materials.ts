@@ -36,6 +36,11 @@ export interface MaterialInfo {
    */
   built: boolean;
   /**
+   * Ground people walk on (generator 7, switch `waterIsNoPlace`): deep water is swum or sailed and lava is death, so the
+   * walk never asks a way on foot onto either. Shallow water is waded: it is walked.
+   */
+  walked: boolean;
+  /**
    * How pale the material's floor usually is: the last answer of resolve/interiorFloors.ts floorTone, a guess from the
    * pieces, used only where the palette's floor variants carry no tone. Absent for a floor that is never toned.
    */
@@ -50,6 +55,7 @@ const row = (flags: Partial<MaterialInfo> = {}): MaterialInfo => ({
   cliffGround: false,
   deckSpan: "arch",
   built: false,
+  walked: true,
   ...flags,
 });
 /** Natural ground: winds, cliffs as rock, a deck of it is a natural span. */
@@ -75,8 +81,8 @@ export const MATERIAL_INFO: Record<Material, MaterialInfo> = {
   // a swamp deck reads as built, not as a natural land bridge
   swamp: ground({ deckSpan: "arch", tone: "mid" }),
   water_shallow: row({ water: true, liquid: true }),
-  water_deep: row({ water: true, liquid: true }),
-  lava: row({ liquid: true, hazard: true, cliffGround: true, tone: "dark" }),
+  water_deep: row({ water: true, liquid: true, walked: false }),
+  lava: row({ liquid: true, hazard: true, cliffGround: true, walked: false, tone: "dark" }),
   bridge_wood: row({ deckSpan: "plank", tone: "mid" }),
   asphalt: row({ tone: "dark" }),
   concrete: row({ tone: "mid" }),

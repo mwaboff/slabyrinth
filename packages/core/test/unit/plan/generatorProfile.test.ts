@@ -352,7 +352,7 @@ describe("generator profiles", () => {
           );
     expect(VOCABULARY_SINCE).toEqual({
       featureTypes: { clutter: 4, shelf_line: 4 },
-      levelFields: { roomDress: 4 },
+      levelFields: { roomDress: 4, objects: 7 },
       areaFields: { purpose: 4 },
     });
   });

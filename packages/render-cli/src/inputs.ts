@@ -31,8 +31,11 @@ export const FIXTURE_DIRS = [
   join(REPO_ROOT, "packages", "core", "test", "unit", "gen", "fixtures"),
 ];
 
+/** Objects placed as sites on a plan: given whole, or made for the palettes the build uses (a code fixture's preset). */
+export type ObjectsInput = readonly ObjectSpec[] | ((palettes: PaletteCatalog) => ObjectSpec[]);
+
 export type Input =
-  | { kind: "plan"; name: string; plan: MapPlan; objects?: readonly ObjectSpec[] }
+  | { kind: "plan"; name: string; plan: MapPlan; objects?: ObjectsInput }
   | { kind: "slab"; name: string; assets: SlabAsset[] };
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -47,8 +50,8 @@ function planOrThrow(raw: unknown, where: string): MapPlan {
 }
 
 /**
- * Stored scenes built in code (core's test fixtures that place objects no plan word asks for yet): name → the module
- * under packages/core/test/fixtures and how to read its plan and object specs.
+ * Stored scenes built in code (core's test fixtures that place objects on a plan below the plan word's generator):
+ * name → the module under packages/core/test/fixtures and how to read its plan and object specs.
  */
 const CODE_FIXTURES: Readonly<
   Record<string, { file: string; read: (m: Record<string, unknown>) => { plan: unknown; objects: unknown } }>
@@ -57,7 +60,7 @@ const CODE_FIXTURES: Readonly<
     file: "harbour.ts",
     read: (m) => ({
       plan: typeof m["harbourPlan"] === "function" ? (m["harbourPlan"] as () => unknown)() : null,
-      objects: m["HARBOUR_SPECS"],
+      objects: m["harbourSpecs"],
     }),
   },
 };
@@ -76,20 +79,24 @@ export function fixtureNames(): string[] {
   ].sort();
 }
 
-/** Object specs as a plan file or a code fixture gives them (checked for the fields the site stage reads). */
-function objectsOrThrow(raw: unknown, where: string): ObjectSpec[] {
+/**
+ * Object specs as a plan file or a code fixture gives them: a list (checked for the fields the site stage reads: the
+ * plan word's object and its level), or a code fixture's function of the palettes.
+ */
+function objectsOrThrow(raw: unknown, where: string): ObjectsInput {
+  if (typeof raw === "function") return raw as (palettes: PaletteCatalog) => ObjectSpec[];
   if (!Array.isArray(raw)) throw new Error(`${where}: "objects" is not a list`);
   return raw.map((o, i) => {
     if (
       !isRecord(o) ||
       typeof o["id"] !== "string" ||
-      o["kind"] !== "vessel" ||
       typeof o["level"] !== "string" ||
       !Array.isArray(o["at"]) ||
       typeof o["heading"] !== "number" ||
-      typeof o["size"] !== "number"
+      !isRecord(o["body"]) ||
+      !Array.isArray(o["parts"])
     )
-      throw new Error(`${where}: objects[${i}] is not an object spec (id, kind, level, at, heading, size)`);
+      throw new Error(`${where}: objects[${i}] is not an object spec (id, level, at, heading, body, parts)`);
     return o as unknown as ObjectSpec;
   });
 }
@@ -162,14 +169,11 @@ export interface Built {
 }
 
 /**
- * resolve → realize → verify, as compile does (verify may nudge props); no chunking. Objects (vessels) go through the
- * site stage first, as a future plan field would pass them.
+ * resolve → realize → verify, as compile does (verify may nudge props); no chunking. Objects given beside the plan go
+ * through the site stage first, the path the plan word `Level.objects` takes.
  */
-export function buildPlan(
-  plan: MapPlan,
-  palettes: PaletteCatalog,
-  objects: readonly ObjectSpec[] = [],
-): Built {
+export function buildPlan(plan: MapPlan, palettes: PaletteCatalog, given: ObjectsInput = []): Built {
+  const objects = typeof given === "function" ? given(palettes) : given;
   const withObjects = objects.length > 0 ? resolveWithObjects(plan, objects, palettes) : null;
   const resolved = withObjects ? withObjects.resolved : resolvePlan(plan, palettes);
   const built = withObjects ? withObjects.plan : plan;

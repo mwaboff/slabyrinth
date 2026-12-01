@@ -23,6 +23,7 @@ import { createDisplayCtx } from "./display/context";
 import { bridgeItems, cliffItems, gridItems, ledgeItems } from "./display/edges";
 import { planLabelItems, roomLabelItems, waterLevelItems, zoneItems } from "./display/labels";
 import { featureItems, linkItems, openingItems, stepItems } from "./display/marks";
+import { objectItems } from "./display/objects";
 import { roofItems } from "./display/roofs";
 import { floorItems, groundItems, heightItems, waterItems } from "./display/surfaces";
 import { wallItems } from "./display/walls";
@@ -112,6 +113,7 @@ export function buildDisplayList(
     ...linkItems(c),
     ...featureItems(c),
     ...roofItems(c),
+    ...objectItems(c),
     ...zoneItems(c),
     ...roomLabelItems(c),
     ...waterLevelItems(c),

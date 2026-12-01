@@ -16,7 +16,7 @@ import { resolvePlan } from "../../../src/resolve";
 import { resolveWithObjects } from "../../../src/resolve/objectSite";
 import { interiorNotes } from "../../../src/review/interiors";
 import type { StoredPlan } from "../../fixtures";
-import { HARBOUR_SPECS, harbourPlan } from "../../fixtures/harbour";
+import { harbourPlan, harbourSpecs } from "../../fixtures/harbour";
 import { sweepPlan, sweepSeeds } from "../../sweep/seeds";
 
 const pal = bundledPalettes();
@@ -31,7 +31,7 @@ const off = (): void => {
 
 /** The galley's light features and the review's unlit note. */
 function galley(): { lights: string[]; unlit: string[] } {
-  const h = resolveWithObjects(harbourPlan(), HARBOUR_SPECS, loadPalettes());
+  const h = resolveWithObjects(harbourPlan(), harbourSpecs(loadPalettes()), loadPalettes());
   const L = h.resolved.levels
     .flatMap((l) => l.areas.map((a) => ({ l, a })))
     .find((x) => x.a.name === "Galley");

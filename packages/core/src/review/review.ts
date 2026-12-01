@@ -82,6 +82,7 @@ import {
   over,
 } from "./thresholds";
 import { maxOf, minOf, pushAll } from "../util/lists";
+import { isSiteGround, planLevelOf } from "../objects/siteIds";
 
 export type DesignNoteCode =
   | "opening_over_nothing"
@@ -363,9 +364,21 @@ export function reviewDesign(
     const H = L.bounds.h;
     const walkable = new Uint8Array(W * H);
     let walkCount = 0;
+    // a floor more than a tile under the level's water surface (the board's water plane: a harbour's bed under moored
+    // hulls) is hidden by the water the GM raises: nobody walks it and nobody sees it
+    const drowned = (i: number): boolean =>
+      L.waterLevel !== undefined && L.elevation + (L.cells.height[i] ?? 0) / 4 + 0.5 < L.waterLevel - 1;
+    // the ground a composed object stands in (the water cut under its hull, the bed under its keel) is nobody's place:
+    // the review does not judge it
+    const ground = new Set(L.areas.flatMap((a, k) => (isSiteGround(a.id) ? [k + 1] : [])));
     for (let i = 0; i < W * H; i++) {
       const f = L.cells.flags[i] as number;
-      if (L.cells.state[i] === CELL.OPEN && (f & (CELL_FLAG.NO_FLOOR | CELL_FLAG.WATER)) === 0) {
+      if (
+        L.cells.state[i] === CELL.OPEN &&
+        (f & (CELL_FLAG.NO_FLOOR | CELL_FLAG.WATER)) === 0 &&
+        !drowned(i) &&
+        !ground.has(L.cells.area[i] as number)
+      ) {
         walkable[i] = 1;
         walkCount++;
       }
@@ -460,7 +473,7 @@ export function reviewDesign(
   if (gen.qualityNotes) pushAll(notes, qualityNotes(plan, resolved, gives));
   // generator 5: how a complex of rooms is laid out (dead ends, size mix, corridors, ways in, ways back)
   pushAll(notes, layoutNotes(plan, resolved));
-  pushAll(notes, substitutionNotes(opts.diagnostics ?? [], resolved.levels[0]?.id ?? ""));
+  pushAll(notes, substitutionNotes(opts.diagnostics ?? [], planLevelOf(resolved.levels[0]?.id ?? "")));
   pushAll(notes, briefNotes(opts.brief, plan, resolved, REVIEW.brief.weight));
   const ranked = notes.sort(
     (a, b) => b.score - a.score || a.levelId.localeCompare(b.levelId) || a.code.localeCompare(b.code),
@@ -621,8 +634,11 @@ function stackedLevels(c: Ctx): DesignNote[] {
   if (!r || !c.gen.levelsJudgedTogether) return [];
   const out: DesignNote[] = [];
   const need = (c.plan.levels.find((l) => l.id === c.L.id)?.wallHeight ?? 2) + 0.5 + LEVEL_AIR;
+  // (a level a composed object's site added holds that object's own storeys, a storey apart by design: generator 7)
+  const ownLevel = (id: string): boolean => c.plan.levels.some((l) => l.id === id);
   for (const up of r.levels) {
     if (up.elevation <= c.L.elevation || up.elevation - c.L.elevation >= need - 1e-9) continue;
+    if (!ownLevel(up.id) || !ownLevel(c.L.id)) continue;
     // only levels that really lie over this one (open floor in both on at least a fifth of the smaller)
     let both = 0;
     let mine = 0;

@@ -30,6 +30,7 @@ import { KIND_LABEL, freeId, listElements } from "./elements";
 import type { ElementLocation } from "./elements";
 import { linkGeometry, linkKindInfo } from "./links";
 import { withWings } from "./building";
+import { objectProblems } from "./composedObjects";
 import { MapPlanSchema } from "./schema";
 import { boxesIntersect, polylineProblems, shapeCellBox, shapeProblems } from "./shapes";
 import type { CellBox } from "./shapes";
@@ -215,6 +216,7 @@ export function structuralChecks(
   plan.levels.forEach((level, li) => {
     checkLevelContents(plan, level, li, sink);
   });
+  checkObjects(plan, sink);
   checkLinks(plan, sink);
   if (ctx.themes !== undefined) checkThemes(plan, ctx.themes, sink);
   return sink.issues;
@@ -249,6 +251,30 @@ function checkIds(plan: MapPlan, elements: readonly ElementLocation[], sink: Iss
       `${near !== undefined ? `did you mean "${near}"? ` : ""}levels: ${listForHint(ids)}`,
     );
   }
+}
+
+/**
+ * Composed objects (generator 7): the body's centre on its level, and every rule the schema cannot hold
+ * (plan/composedObjects.ts `objectProblems`). Their ids are plan elements' (checkIds).
+ */
+function checkObjects(plan: MapPlan, sink: IssueSink): void {
+  plan.levels.forEach((level, li) => {
+    const lb = levelBox(level);
+    (level.objects ?? []).forEach((obj, oi) => {
+      const path = `/levels/${li}/objects/${oi}`;
+      const extra = { elementId: obj.id, levelId: level.id };
+      if (!cellIn(lb, obj.at))
+        sink.error(
+          "bounds_exceeded",
+          `${path}/at`,
+          `object "${obj.id}" at [${obj.at.join(",")}] is outside level "${level.id}" (${boundsText(level)})`,
+          `move it to e.g. [${clampCell(lb, obj.at).join(",")}]`,
+          { ...extra, cell: obj.at },
+        );
+      for (const p of objectProblems(obj))
+        sink.error("object_invalid", path + p.path, p.message, p.hint, extra);
+    });
+  });
 }
 
 /** Where a plan larger than the active size tier can go: the next tier up, by the setting's name. */

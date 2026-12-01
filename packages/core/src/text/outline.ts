@@ -6,8 +6,10 @@
  */
 import type {
   Area,
+  ComposedObject,
   Feature,
   Level,
+  ObjectPart,
   LevelId,
   MapPlan,
   PlanIssue,
@@ -18,7 +20,9 @@ import type {
 } from "../contracts/plan";
 import type { ResolvedArea, ResolvedLevel, ResolvedOpening, ResolvedPlan } from "../contracts/resolved";
 import { openingTests } from "../gen/openingKinds";
+import { areaObject, isObjectBody, isSiteGround, objectOf } from "../objects/siteIds";
 import { withWings } from "../plan/building";
+import { objectForm, objectRaised } from "../plan/composedObjects";
 import { generatorProfile, type GeneratorProfile } from "../plan/generator";
 import { entryLevelId, isRunLink } from "../plan/links";
 import { isRoomArea } from "../plan/validate";
@@ -301,11 +305,63 @@ function structureLine(
   return `${plan.join(" ")} -> ${built.join(", ")}${notes}`;
 }
 
+/** A part as written: its maker and the fields it was given. */
+function partToken(p: ObjectPart): string {
+  const at =
+    p.at === undefined ? "" : "along" in p.at ? ` along=${n(p.at.along)}` : ` on=${p.at.on}.${p.at.where}`;
+  const opts = Object.entries(p.opts ?? {})
+    .map(([k, v]) => ` ${k}=${v}`)
+    .join("");
+  const rep = p.repeat
+    ? ` repeat=${p.repeat.count ?? "fit"}${p.repeat.pitch !== undefined ? `x${n(p.repeat.pitch)}` : ""}`
+    : "";
+  return `${p.id}:${p.make}${at}${p.size ? ` height=${n(p.size.height)}` : ""}${rep}${opts}`;
+}
+
+/**
+ * A composed object (generator 7): its body and parts as written, then what was built: the pieces of its body on each
+ * level, and its decks and rooms aboard by name and level (the site stage's areas, `<object>~<part>`).
+ */
+function objectLines(o: ComposedObject, resolved: ResolvedPlan | null): string[] {
+  const b = o.body;
+  const head = `  OBJECT ${o.id} at ${xy(o.at)} heading=${o.heading} body ${n(b.length)} ${objectForm(b)}${b.beam !== undefined ? ` beam=${n(b.beam)}` : ""}${b.back ? ` back=${b.back}` : ""} raised=${objectRaised(b).join("+") || "none"}${o.condition ? ` ${o.condition}` : ""}${o.boardFrom ? ` boardFrom=${o.boardFrom}` : ""}`;
+  const pieces = (resolved?.levels ?? []).flatMap((l) =>
+    (l.arrangements ?? [])
+      .filter((a) => isObjectBody(a) && objectOf(a.id) === o.id)
+      .map((a) => ({ level: l.name, n: a.pieces.length })),
+  );
+  const aboard = (resolved?.levels ?? []).flatMap((l) =>
+    // (its decks and rooms; not the ground it stands in, the water cut under its hull and the bed under its keel)
+    l.areas
+      .filter((a) => areaObject(a.id) === o.id && !isSiteGround(a.id))
+      .map((a) => `${a.name ?? a.id} (${l.name})`),
+  );
+  const built =
+    pieces.length === 0
+      ? " -> not built"
+      : ` -> ${pieces.reduce((s, x) => s + x.n, 0)} pieces; aboard: ${aboard.join(", ") || "none"}`;
+  // what each part built when it is less than it asked (the build's object_part_unbuilt warnings)
+  const asBuilt = (i: number): string => {
+    const is = (resolved?.issues ?? []).find(
+      (x) =>
+        x.code === "object_part_unbuilt" && x.elementId === o.id && x.path?.endsWith(`/parts/${i}`) === true,
+    );
+    if (!is) return "";
+    const short = /was built (.+?), not as asked: /.exec(is.message)?.[1];
+    return short !== undefined ? ` -> built ${short}` : " -> built nothing";
+  };
+  const parts = o.parts.map((p, i) => `${partToken(p)}${asBuilt(i)}`);
+  const out = [`${head}${built}`];
+  for (let i = 0; i < parts.length; i += 4) out.push(`    PARTS ${parts.slice(i, i + 4).join(" · ")}`);
+  return out;
+}
+
 function levelLines(
   level: Level,
   lvl: ResolvedLevel | undefined,
   noteChars: number,
   profile: GeneratorProfile,
+  resolved: ResolvedPlan | null = null,
 ): string[] {
   const out: string[] = [];
   const base = level.base.type === "ground" ? `ground:${level.base.material}` : level.base.type;
@@ -321,6 +377,7 @@ function levelLines(
   if (level.notes) out.push(`  notes ${q(truncate(level.notes, noteChars))}`);
   for (const a of level.areas) out.push(areaLine(a, lvl, noteChars, profile));
   for (const st of level.structures ?? []) out.push(structureLine(st, lvl, noteChars, profile));
+  for (const ob of level.objects ?? []) pushAll(out, objectLines(ob, resolved));
   for (const o of level.openings) {
     const where = o.between
       ? `${o.between[0]}|${o.between[1]} @${n(o.position ?? 0.5)}`
@@ -371,6 +428,7 @@ export function outlineView(plan: MapPlan, resolved: ResolvedPlan | null, opts: 
         resolved?.levels.find((l) => l.id === level.id),
         noteChars,
         profile,
+        resolved,
       ),
     );
   }

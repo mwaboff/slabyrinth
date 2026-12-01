@@ -21,6 +21,7 @@ import {
   fillRole,
   floorRole,
 } from "../../palette/roles";
+import { areaObject } from "../../objects/siteIds";
 import { BARE_ROCK, isCliffGround, isWater } from "../../resolve/materials";
 import { BAND, type RockBand } from "./cliffBand";
 import type { GroundUnderDecks } from "./floors";
@@ -48,6 +49,8 @@ export function layRaisedFill(lv: RealizeLevel, band: RockBand, groundUnder: Gro
       const i = V.index(x, y);
       const c = V.cell(x, y);
       if (!c.floor || (c.flags & CELL_FLAG.BRIDGE) !== 0) continue; // decks have open air beneath
+      // a composed object's deck or room aboard stands on its hull, never on fill (its hold is under it)
+      if (c.area > 0 && areaObject(L.areaIds[c.area - 1]) !== null) continue;
       const minN = Math.min(groundOf(x, y - 1), groundOf(x + 1, y), groundOf(x, y + 1), groundOf(x - 1, y));
       if (outcropCells.has(i)) {
         // a rock column from the ground around it up to its top (no floor tile): reads as rock, not a tiled box

@@ -58,7 +58,8 @@ in the same PR and say why.
   `plan/gate.ts`; a place's light, condition and wealth from `characterAt` / `elementCharacter`, never its words.
 - Before writing a walk, list or lookup, find the shared one: `resolve/levelGrid.ts` (cells, edges, themes),
   `resolve/wallFaces.ts`, `resolve/anchors/` (zones, faces, frames), `resolve/recipes/keepClear.ts`,
-  `resolve/recipes/footing.ts`, `palette/planRoles.ts`, `palette/roles.ts`, `palette/filters.ts`, `palette/traits.ts`,
+  `resolve/recipes/footing.ts`, `objects/body.ts` (an object's frame), `objects/makers/` (`MAKERS`, one per `make`),
+  `plan/composedObjects.ts` (an object's defaults and rules), `palette/planRoles.ts`, `palette/roles.ts`, `palette/filters.ts`, `palette/traits.ts`,
   `palette/traitPools.ts`, `objects/lexicon.ts` (stand-ins), `util/hash.ts`, `util/turn.ts`, `util/visibleCover.ts`,
   `util/sunk.ts`, and the trait tables (`gen/catalog.ts`, `gen/openingKinds.ts`, `gen/wallStyles.ts`,
   `resolve/materials.ts`, `resolve/roofTypes.ts`, `plan/links.ts`, `gen/roomPurpose.ts`, `gen/roomTraits.ts`,

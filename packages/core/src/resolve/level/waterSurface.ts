@@ -6,6 +6,7 @@
  */
 import type { PlanIssue, Vec2 } from "../../contracts/plan";
 import { CELL, CELL_FLAG, type ResolvedLevel } from "../../contracts/resolved";
+import { planLevelOf } from "../../objects/siteIds";
 import type { ChasmRecords } from "./chasms";
 import type { ReadOnly, ResolveGrid } from "./grid";
 
@@ -176,7 +177,9 @@ export function capWaterUnderOtherFloors(levels: ResolvedLevel[], issues: PlanIs
     let dry = Infinity;
     let at: { level: string; cell: Vec2 } | null = null;
     for (const M of levels) {
-      if (M === L) continue;
+      // (a level a composed object's site built, its hold or its bed, is inside the hull: the hull is the object's and
+      // floats on the plane, so it never lowers it; objects/siteIds.ts planLevelOf)
+      if (M === L || planLevelOf(M.id) !== M.id) continue;
       for (const [x, y] of foot) {
         const lx = x - M.bounds.x;
         const ly = y - M.bounds.y;

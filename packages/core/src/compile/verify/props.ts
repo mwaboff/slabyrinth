@@ -13,6 +13,7 @@ import type { ResolvedFeature, ResolvedLevel } from "../../contracts/resolved";
 import { EDGE } from "../../contracts/resolved";
 import { featureInfo, isBandRock } from "../../gen/catalog";
 import { SIDE_STEP } from "../../gen/gridGeometry";
+import { isObjectBody } from "../../objects/siteIds";
 import type { LevelGrid } from "../../resolve/levelGrid";
 import type { VerifyCtx } from "./context";
 import { overlap1, type Solid, type SolidIndex } from "./grid";
@@ -187,6 +188,10 @@ function checkProp(lv: PropLevel, s: Solid): void {
     checkWallMount(lv, s, f, f.wall, pc);
     return;
   }
+  // a composed object's own piece stands on the object (its hull, its decks, its masts: the recipe's rest and fastened
+  // holds, held by the objects tests), not on the level's floor: a boat afloat over the water, a deck over the hold
+  const inst = s.arranged ? ctx.arrangementOf(L.id, s.p.source.elementId) : undefined;
+  if (inst !== undefined && isObjectBody(inst)) return;
   // organic dressing (rocks, mushrooms, trees) at random 15° turns may clip a corner into rock walls: harmless. An
   // arrangement's piece is set as part of its instance (a trim may touch a wall on purpose) and never moved alone.
   // (its outline before any nudge, as its centre: what it was set on is judged where it was set)

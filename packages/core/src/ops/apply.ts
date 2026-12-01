@@ -12,12 +12,14 @@
  */
 import type {
   Area,
+  ComposedObject,
   ElementId,
   Feature,
   Level,
   LevelId,
   LevelLink,
   MapPlan,
+  ObjectPart,
   PlanIssue,
   Structure,
   Vec2,
@@ -40,6 +42,8 @@ import {
   PlanOpSchema,
   StampRefSchema,
   StructureSchema,
+  ComposedObjectSchema,
+  ObjectPartSchema,
   TerrainOpSchema,
   WallRunSchema,
 } from "../plan/schema";
@@ -305,11 +309,17 @@ function applyOne(d: Draft, op: PlanOp): void {
       opAddFeatures(d, op.level, op.features);
       return;
     case "update":
-      opUpdate(d, op.id, op.set);
+      if (objectPart(d, op.id)) opUpdatePart(d, op.id, op.set);
+      else opUpdate(d, op.id, op.set);
       return;
-    case "remove":
-      opRemove(d, removalIds(d, op.ids, op.where), op.keepDependents ?? false);
+    case "remove": {
+      const parts = op.ids.filter((id) => objectPart(d, id));
+      for (const id of parts) opRemovePart(d, id);
+      const rest = op.ids.filter((id) => !parts.includes(id));
+      if (rest.length > 0 || op.where !== undefined)
+        opRemove(d, removalIds(d, rest, op.where), op.keepDependents ?? false);
       return;
+    }
     case "move":
       opMove(d, op);
       return;
@@ -425,6 +435,9 @@ function opAdd(d: Draft, el: NewElement): void {
     case "structure":
       (level.structures ??= []).push(el.value);
       break;
+    case "object":
+      (level.objects ??= []).push(el.value);
+      break;
   }
   d.markAdded(el.value.id);
   d.dirty.add(level.id);
@@ -466,6 +479,7 @@ const LEVEL_LIST_FIELDS = new Set<string>([
   "labels",
   "stamps",
   "structures",
+  "objects",
 ]);
 
 function schemaFor(kind: ElementKind): z.ZodType {
@@ -490,6 +504,8 @@ function schemaFor(kind: ElementKind): z.ZodType {
       return StampRefSchema;
     case "structure":
       return StructureSchema;
+    case "object":
+      return ComposedObjectSchema;
   }
 }
 
@@ -607,6 +623,83 @@ function opUpdate(d: Draft, id: ElementId, set: Record<string, unknown>): void {
   dirtyFor(d, found, parsed.data as Record<string, unknown>);
   writeElement(d.plan, loc, parsed.data);
   d.markUpdated(id);
+}
+
+// ───────────────────────────── a composed object's parts ─────────────────────────────
+
+/**
+ * A part of a composed object addressed as "<object>.<part>" (generator 7): the object's level, the object, and the
+ * part's index in it (-1 when the object has no part of that id). Null for any other id (element ids never hold a dot).
+ */
+function objectPart(
+  d: Draft,
+  ref: string,
+): { level: Level; object: ComposedObject; part: number; partId: string } | null {
+  const dot = ref.indexOf(".");
+  if (dot <= 0) return null;
+  const found = d.find(ref.slice(0, dot));
+  if (found === undefined || found.loc.kind !== "object" || found.level === undefined) return null;
+  const object = (found.level.objects ?? [])[found.loc.index] as ComposedObject;
+  const partId = ref.slice(dot + 1);
+  return { level: found.level, object, part: object.parts.findIndex((p) => p.id === partId), partId };
+}
+
+const partsOf = (o: ComposedObject): string => o.parts.map((p) => `"${p.id}"`).join(", ");
+
+/** Shallow-merges `set` into one part of an object (null deletes an optional field), held to the part schema. */
+function opUpdatePart(d: Draft, ref: string, set: Record<string, unknown>): void {
+  const t = objectPart(d, ref) as NonNullable<ReturnType<typeof objectPart>>;
+  if (t.part < 0) {
+    d.err(
+      "unknown_id",
+      "/id",
+      `object "${t.object.id}" has no part "${t.partId}"`,
+      `its parts: ${partsOf(t.object)}; to add a part, update "${t.object.id}" with set: { "parts": [...every part, the new one] }`,
+    );
+    return;
+  }
+  if ("id" in set && set.id !== t.partId) {
+    d.err(
+      "immutable_field",
+      "/set/id",
+      `part ids cannot change ("${ref}")`,
+      "remove the part and add a new one",
+    );
+    return;
+  }
+  const merged: Record<string, unknown> = { ...(t.object.parts[t.part] as ObjectPart) };
+  for (const [k, v] of Object.entries(set)) {
+    if (v === null) Reflect.deleteProperty(merged, k);
+    else merged[k] = v;
+  }
+  const parsed = ObjectPartSchema.safeParse(merged);
+  if (!parsed.success) {
+    for (const issue of parsed.error.issues) {
+      const pi = zodIssueToPlanIssue(issue, merged, ObjectPartSchema);
+      d.err("invalid_value", `/set${pi.path ?? ""}`, pi.message, pi.hint);
+    }
+    return;
+  }
+  t.object.parts[t.part] = parsed.data;
+  d.dirty.add(t.level.id);
+  d.markUpdated(t.object.id);
+}
+
+/** Removes one part of an object; validation then refuses an object left without its shell or with a part on it. */
+function opRemovePart(d: Draft, ref: string): void {
+  const t = objectPart(d, ref) as NonNullable<ReturnType<typeof objectPart>>;
+  if (t.part < 0) {
+    d.err(
+      "unknown_id",
+      "/ids",
+      `object "${t.object.id}" has no part "${t.partId}"`,
+      `its parts: ${partsOf(t.object)}`,
+    );
+    return;
+  }
+  t.object.parts.splice(t.part, 1);
+  d.dirty.add(t.level.id);
+  d.markUpdated(t.object.id);
 }
 
 function opReshape(d: Draft, id: ElementId, shape: Area["shape"]): void {
@@ -838,6 +931,8 @@ function translated(
     }
     case "structure":
       return translateStructure(el as unknown as Structure, dx, dy) as unknown as Record<string, unknown>;
+    case "object":
+      return { ...el, at: tr(el.at as Vec2, dx, dy) };
     case "level":
       return { ...el };
   }

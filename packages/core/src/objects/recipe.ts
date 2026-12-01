@@ -92,6 +92,16 @@ export interface Draft {
   readonly clearance: number;
   readonly surfaces: readonly Surface[];
   readonly spaces: readonly Space[];
+  /** A composed object's parts its makers built nothing for, and why (objects/composed.ts). */
+  readonly unbuilt?: readonly UnbuiltPart[];
+}
+
+/** A part a maker built nothing for: its id and why, in the plan's words. */
+export interface UnbuiltPart {
+  readonly part: string;
+  readonly why: string;
+  /** What was built when it is less than the part asked ("2 a side of the 12 asked"); absent when nothing was. */
+  readonly built?: string;
 }
 
 export interface SlotDef {
@@ -125,6 +135,8 @@ export interface BuiltObject {
   readonly count: number;
   /** Still over the budget with only core and silhouette parts left at the coarsest detail. */
   readonly over: boolean;
+  /** Draft.unbuilt of the level of detail built (none for a recipe that does not record it). */
+  readonly unbuilt: readonly UnbuiltPart[];
 }
 
 const isCore = (slot: string): boolean => (CORE_SLOTS as readonly string[]).includes(slot);
@@ -185,6 +197,7 @@ export function buildObject<P extends ObjectParams>(
     budget,
     count,
     over: count > budget,
+    unbuilt: chosen.draft.unbuilt ?? [],
   };
 }
 

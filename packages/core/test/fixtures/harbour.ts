@@ -3,13 +3,18 @@
  * the board on level "quay" (elevation 0), the harbour basin's bed (mud) on level "harbour" deep under it (a ship's
  * keel rests on it), under the wharf too, and two vessels moored port side to the wharf, bows east: a brig (30 long: a
  * hold, crew berth and galley below, the captain's cabin aft under the quarterdeck) and a barge (16 long: a cabin aft,
- * an open hold, a foredeck). Their decks below stand on a level the site stage adds one storey under the quay. No plan word asks for objects yet: the specs go to the site stage directly
- * (resolve/objectSite.ts `resolveWithObjects`), as a future plan field would pass them.
+ * an open hold, a foredeck). Their decks below stand on a level the site stage adds one storey under the quay. The plan
+ * is generator 5, below the plan word `Level.objects`: the vessels are written by the vessel preset as that word's
+ * objects (objects/vessel.ts `vesselObject`) and go to the site stage directly (resolve/objectSite.ts
+ * `resolveWithObjects`), the path the plan word takes.
  *
  * The board water is a TaleSpire board setting (never in the slab): the vessels' waterline is about 0.75 under the quay
  * top; the GM raises the water plane there.
  */
+import type { PaletteCatalog } from "../../src/contracts/compiler";
 import type { MapPlan } from "../../src/contracts/plan";
+import { createKit, vesselObject, type VesselParams } from "../../src/objects";
+import { createPlanRoles } from "../../src/palette/planRoles";
 import type { ObjectSpec } from "../../src/resolve/objectSite";
 
 /** The board: 72 x 26 cells. The quay is rows 0-8, the basin rows 9-25. */
@@ -17,26 +22,26 @@ export const HARBOUR_SIZE = { w: 72, h: 26 } as const;
 /** The quay's last row (the landing row of each gangway). */
 export const QUAY_EDGE = 8;
 
-export const HARBOUR_SPECS: readonly ObjectSpec[] = [
-  {
-    id: "brig",
-    kind: "vessel",
-    level: "quay",
-    at: [21, 14],
-    heading: 90,
-    size: 30,
-    options: { kind: "ship", moored: "port" },
-  },
-  {
-    id: "barge",
-    kind: "vessel",
-    level: "quay",
-    at: [58, 12],
-    heading: 90,
-    size: 16,
-    options: { kind: "barge", moored: "port" },
-  },
-];
+/** A vessel by the preset (`size`, `kind` ...), moored by its left side to the quay: an object spec on level "quay". */
+export function vesselSpec(
+  palettes: PaletteCatalog,
+  place: { id: string; at: readonly [number, number]; heading: 0 | 90 | 180 | 270; level?: string },
+  p: Omit<VesselParams, "seed" | "interior" | "clear" | "gangway" | "condition">,
+): ObjectSpec {
+  const kit = createKit(createPlanRoles(palettes, 5), "wood_town");
+  return {
+    ...vesselObject({ id: place.id, at: place.at, heading: place.heading, boardFrom: "left" }, p, kit),
+    level: place.level ?? "quay",
+  };
+}
+
+/** The brig and the barge, moored port side to the wharf. */
+export function harbourSpecs(palettes: PaletteCatalog): ObjectSpec[] {
+  return [
+    vesselSpec(palettes, { id: "brig", at: [21, 14], heading: 90 }, { size: 30, kind: "ship" }),
+    vesselSpec(palettes, { id: "barge", at: [58, 12], heading: 90 }, { size: 16, kind: "barge" }),
+  ];
+}
 
 export function harbourPlan(): MapPlan {
   const bounds = { x: 0, y: 0, w: HARBOUR_SIZE.w, h: HARBOUR_SIZE.h };

@@ -678,7 +678,7 @@ const SWITCHES = {
   ),
   railedDeckEdges: on(
     6,
-    "Every edge of an object's raised walking surface with a drop below it is railed, with gaps only where a way crosses: a vessel's raised deck is railed across its break over the main deck too (its ladder comes up through the deck; objects/vessel.ts kitHullParts), a gangway crosses the bulwark only where it takes away no more than one short rail piece (objects/vessel.ts bulwarkOpening, resolve/objectSite.ts), never through the curved bow fence (the barge's bow stood 4 tiles open on the moored side), and the rail on its side is laid up to its cell and on from it; a rail across the hull closes its ends with the side's short pieces. objects/facing.ts openDeckEdges is the check: a unit test holds every recipe of OBJECT_RECIPES to it across its sizes and seeds (test/unit/objects/railedEdges.test.ts); verify does not run it on a build (it has no code for it).",
+    "Every edge of an object's raised walking surface with a drop below it is railed, with gaps only where a way crosses: a vessel's raised deck is railed across its break over the main deck too (its ladder comes up through the deck; objects/makers/shell.ts kitHullParts), a gangway crosses the bulwark only where it takes away no more than one short rail piece (objects/composed.ts bulwarkOpening, resolve/objectSite.ts), never through the curved bow fence (the barge's bow stood 4 tiles open on the moored side), and the rail on its side is laid up to its cell and on from it; a rail across the hull closes its ends with the side's short pieces. objects/facing.ts openDeckEdges is the check: a unit test holds every recipe of OBJECT_RECIPES to it across its sizes and seeds (test/unit/objects/railedEdges.test.ts); verify does not run it on a build (it has no code for it).",
   ),
   seenCover: on(
     6,
@@ -705,6 +705,18 @@ const SWITCHES = {
   laddersOnTallSteps: on(
     7,
     "A stair edge rising more than 1.25 tiles (a path's ladder way up, a stairs op steeper than a tile per cell) is climbed by a stack of the theme's ladder standing against the face in the lower cell, up to the higher floor (compile/realize/links.ts layStairEdges); before, a step piece stood at its foot, or nothing.",
+  ),
+  composedObjects: on(
+    7,
+    "A level's `objects` (a body and its parts: the plan word `Level.objects`) are built: each is placed as a site (resolve/objects.ts, resolve/objectSite.ts), its body and parts made by the makers of the composed recipe (objects/composed.ts, objects/makers/), its storeys the decks and rooms aboard (a hold storey under the main deck, a cabin under each raised deck) on the levels a storey under and over the object's own, never plan levels of the model's; the board's water plane is the lowest waterline.",
+  ),
+  waterIsNoPlace: on(
+    7,
+    "An area whose every floor cell is water (a harbour, a moat, a lake, written as an area with a water floor and a floorHeight under its banks) is swum or sailed, not walked to: playability never reports it sealed or unreachable (resolve/playability.ts checkAreaReach); and the open-ground walk asks a way on foot only onto ground people walk on, the floor material's `walked` trait (resolve/materials.ts: not deep water, not lava), so a numbered water area or a piece of deep water under its banks never asks for stairs (checkGroundReach). Before, a harbour's water half a tile or more under its quay was an unreachable room.",
+  ),
+  oneWaterPlane: on(
+    7,
+    "The paste instructions say the board's water level once when every level with water asks for the same plane (a harbour's bed and the hold of a moored ship share the one plane TaleSpire has), without a level id; levels that ask for different planes are each named as before (compile/chunk.ts finishBundle).",
   ),
   groundWalkCheck: on(
     7,
@@ -780,7 +792,7 @@ const VOCABULARY: Readonly<Record<GeneratorVersion, VocabularyDeclaration>> = {
   4: { featureTypes: ["clutter", "shelf_line"], levelFields: ["roomDress"], areaFields: ["purpose"] },
   5: { featureTypes: [], levelFields: [], areaFields: [] },
   6: { featureTypes: [], levelFields: [], areaFields: [] },
-  7: { featureTypes: [], levelFields: [], areaFields: [] },
+  7: { featureTypes: [], levelFields: ["objects"], areaFields: [] },
 };
 
 /** The plan vocabulary one generator understands (what it added and what the generators before it did). */

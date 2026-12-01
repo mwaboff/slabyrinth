@@ -21,6 +21,7 @@ import { emptyDeadEnds, mapLayout, type LevelLayout } from "./layout";
 import { noteAction } from "./noteActions";
 import type { DesignNote } from "./review";
 import { REVIEW, capped } from "./thresholds";
+import { planLevelOf } from "../objects/siteIds";
 
 const T = REVIEW.layout;
 const rank = (weight: number, n: number): number => weight * capped(0.8 + n / 3);
@@ -111,7 +112,7 @@ export function layoutNotes(plan: MapPlan, resolved: ResolvedPlan): DesignNote[]
     const at = m.levels[0]?.rooms[0];
     out.push({
       code: "entrances_few",
-      levelId: at?.levelId ?? resolved.levels[0]?.id ?? "",
+      levelId: at?.levelId ?? planLevelOf(resolved.levels[0]?.id ?? ""),
       score: T.weights.entrances,
       ...(at ? { cell: at.cell } : {}),
       elementIds: [],

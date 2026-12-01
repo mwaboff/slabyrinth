@@ -533,6 +533,23 @@ const SP_1_15_0_REVISIONS: ReadonlyArray<readonly [string, string]> = [
 const SP_1_15_0 = SP_1_15_0_REVISIONS.reduce((text, [from, to]) => revise(text, from, to), SP_1_14_0);
 
 /**
+ * Composed objects (generator 7, `Level.objects`; owner sign-off 2026-11-30): when to write an object, what it can
+ * build today and what not, how to think about its parts, and which makers and fittings exist (contracts/plan.ts,
+ * plan/composedObjects.ts, objects/makers/). Every sentence is held to the code by test/unit/agent/objectsText.test.ts.
+ */
+export const OBJECTS_GUIDANCE = `# Things built whole: ships, barges, boats
+
+- A ship, a barge or a rowing boat is an object: write it in its level's \`objects\` as a body and its parts. Never build one from rooms, walls and custom features.
+- Only floating things can be objects today: a ship, a barge, a boat, moored on water beside dry ground of their level. For a cart or a wagon use the cart or wagon feature; a siege engine, an airship or a spacecraft cannot be built yet: tell the GM so.
+- Put water under a hull: on the object's level, an area with floor water_deep beside the quay, its floorHeight -1.5 or lower for a ship (deep), -1 or lower for a barge (flat), -0.5 or lower for a boat alone; or write the object on a level of open air over a lower level that is the harbour's bed. The app cuts the water under the hull and lays a bed under its keel; over dry floor, or over water too shallow for it, an object is an error that says what to change.
+- Think first what makes the thing: what moves it (masts), where it is steered (a helm), where people come aboard (boardFrom, the side toward the quay), what repeats along its sides (a bay_row of guns or stores), what stands above it (masts and their yards) and what marks each end (a bowsprit forward, a raised deck aft).
+- The body: length, form, and optionally beam, back (square, round, pointed) and raised (back, front). form open is a rowing boat with no deck or rooms; flat is a barge, its waist open over the hold, a raised deck aft over a cabin; deep is a ship, a railed main deck over the hold. A flat or deep body gets its decks and rooms by itself (its hold one storey under the main deck, a cabin under each raised deck) on levels the app adds a storey under and over the object's level: never add plan levels or rooms for them. Write the object on the quay's level: its main deck stands at that level's floor, a barge beside a ship half a tile lower (every hull rides on the one water).
+- Its width: a flat or deep body on the ship kit's hull is 8 tiles wide, 4 each side of at, whatever its length; any other body is its beam wide, by default 0.27 of its length (deep), 0.34 (flat) or 0.36 (open).
+- The parts, each made by one of these makers: shell (exactly one: the body itself), mast (at: {along: 0 at the back to 1 at the front}, size: {height}, opts.sails furled, set or none; it stands on the nearest whole tile, and two tiles clear of a raised deck's break, where a cabin's door opens), spar (a bowsprit), band (a rubbing strake on a planked hull), bay_row (opts.bay guns or stores, along both sides of the main deck; repeat {count, pitch}) and fitting (opts.fitting: coils round a mast's foot with at: {on: <mast id>, where: "foot"}; helm; anchor; capstan; lantern; boat, a ship's boat on a deep body; thwarts and oars on an open body). Only masts and coils take at; every other part stands where it belongs.
+- Place it: at is the cell under the body's centre, heading where its front points (0, 90, 180 or 270). Keep the whole hull on the map and clear of rooms, buildings and other objects, and face boardFrom toward dry ground within 3 cells of the hull: the app moves a decked hull up to 8 cells off the quay and lays a gangway. For the gangway to reach, at may lie at most half the width plus 3 cells out from the bank's last dry cell on the boardFrom side: 7 cells for a kit hull; nearer, the app moves the hull out until it clears the bank. TaleSpire's water is one plane the GM raises: every object floats on it, and the paste instructions say where to set it.
+- Guns and a capstan stand only on the ship kit's hull (a flat or deep body with a square back, no stated beam, no raised front and a length of 10, 12, 14 and so on, in a theme with the ship kit); a helm and an anchor are the kit's pieces too. A warning object_part_unbuilt names a part that came out empty, short of its repeat count or moved, with what was built and why: remove the part or change what it needs. condition derelict breaks every mast at half its height with its lowest yard only and no sails. Change an object with edit_plan: update or remove it by its id, and one part by "<object id>.<part id>".`;
+
+/**
  * sp-1.16.0 (WORKING, opened with generator 7; unreleased): sp-1.15.0 with the working principles (dp-1.6.0, the
  * live DESIGN_PRINCIPLES) and the revisions below. Principles go in designPrinciples.ts, how-to here, field facts in
  * tools.ts; say each thing once. Freeze a copy of all three when generator 7 ships.
@@ -564,6 +581,8 @@ const SP_1_16_0_REVISIONS: ReadonlyArray<readonly [string, string]> = [
     "- By default, do not look. Look only when the GM or the design review points at how something looks or how its parts meet, or before you tell the GM such a fault is fixed; at most one look per round of edits.",
     '- With the picture, check it before you call the draft done. Without one, never write as if you had looked; when the line says you may ask for one, call view_build_3d once before you call a draft with several levels, stairs, roofs or raised floors done. Later, look when the GM or the design review points at how something looks or how its parts meet, after you reshape the terrain, and once with shots ["changed"] after fixing a measured fault, before you tell the GM it is fixed; at most one look per round of edits.',
   ],
+  // composed objects (generator 7 composedObjects), before the 3D pictures
+  ["# Looking at the build in 3D", `${OBJECTS_GUIDANCE}\n\n# Looking at the build in 3D`],
   [
     "and a box is a piece the app has not read yet: judge shapes and joins, not looks.",
     'and a box (the "boxes" a caption counts) is a piece the app could not read from the game, not a fault in the map: judge shapes and joins, not looks.',

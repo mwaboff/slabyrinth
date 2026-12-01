@@ -15,7 +15,8 @@ export type ElementKind =
   | "label"
   | "link"
   | "stamp"
-  | "structure";
+  | "structure"
+  | "object";
 
 /** Level list field that holds each per-level element kind. */
 export const LEVEL_LIST_OF = {
@@ -27,6 +28,7 @@ export const LEVEL_LIST_OF = {
   label: "labels",
   stamp: "stamps",
   structure: "structures",
+  object: "objects",
 } as const;
 export type LevelListKind = keyof typeof LEVEL_LIST_OF;
 export type LevelListField = (typeof LEVEL_LIST_OF)[LevelListKind];
@@ -40,6 +42,7 @@ export const LEVEL_LIST_KINDS: readonly LevelListKind[] = [
   "label",
   "stamp",
   "structure",
+  "object",
 ];
 
 export interface ElementLocation {
@@ -66,11 +69,15 @@ export const KIND_LABEL: Record<ElementKind, string> = {
   link: "link",
   stamp: "stamp",
   structure: "structure",
+  object: "object",
 };
 
-/** DiffKind for an element kind. DiffKind has no "stamp": a stamp change is reported as a change of its level. */
+/**
+ * DiffKind for an element kind. DiffKind has no "stamp" or "object": a change of either is reported as a change of
+ * its level.
+ */
 export function diffKindOf(kind: ElementKind): DiffKind {
-  return kind === "stamp" ? "level" : kind;
+  return kind === "stamp" || kind === "object" ? "level" : kind;
 }
 
 /**
