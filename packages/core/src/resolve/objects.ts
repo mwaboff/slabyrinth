@@ -236,6 +236,14 @@ function unbuiltIssues(plan: MapPlan, sites: readonly ObjectSite[]): PlanIssue[]
   });
 }
 
+/** What a part of each kind takes, said when it became something not meant (only the fields that kind takes). */
+const MADE_HINT: Readonly<Record<string, string>> = {
+  fitting:
+    "if that is not the thing meant, write other words in opts.hint, or move it (at.along, at.across, at.deck)",
+  row: "if that is not the thing meant, write other words in opts.hint, or change opts.side, opts.place or repeat",
+  house: "if that is not the house meant, change its size (length, width, height), opts.walls or opts.roof",
+};
+
 /** An info for every part by free words: the stock piece it became, its size and its facing (asked versus built). */
 function madeIssues(plan: MapPlan, sites: readonly ObjectSite[]): PlanIssue[] {
   const where = objectsAt(plan);
@@ -247,7 +255,7 @@ function madeIssues(plan: MapPlan, sites: readonly ObjectSite[]): PlanIssue[] {
         severity: "info",
         code: "object_part_made",
         message: `object "${s.spec.id}" part "${part}" became ${what}`,
-        hint: "if that is not the thing meant, change the part (other words in opts.hint, its size or its place)",
+        hint: MADE_HINT[s.spec.parts[pi]?.make ?? "fitting"] ?? MADE_HINT.fitting ?? "",
         elementId: s.spec.id,
         levelId: s.spec.level,
         ...(at ? { path: `${at.path}/parts/${pi}` } : {}),

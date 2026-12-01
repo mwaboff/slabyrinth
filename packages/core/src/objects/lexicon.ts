@@ -21,6 +21,7 @@ import { fromPool, fromVariant, type ArrangePiece } from "../arrange/piece";
 import type { PlanRoles } from "../palette/planRoles";
 import { drawsFreely } from "../palette/traitPools";
 import { measurePiece, type MeasureId, type MeasureRange, type TraitShape } from "../palette/traits";
+import { hintRank, hintWords, type HintPlace } from "../util/hintRank";
 import { own } from "../util/own";
 
 /** One stand-in: what it is, the roles that name it, the shape it must have, the measures wanted, its plainer form. */
@@ -560,37 +561,36 @@ function fromRoles(
   return { pieces: [], role: "" };
 }
 
-/** The words of a hint a piece's name must hold: each of three letters or more, a plural's s dropped. */
-export function hintWords(hint: string): string[] {
-  return hint
-    .toLowerCase()
-    .split(/[^a-z]+/)
-    .filter((w) => w.length >= 3)
-    .map((w) => (w.length > 3 && w.endsWith("s") ? w.slice(0, -1) : w));
-}
+export { hintWords } from "../util/hintRank";
 
 /** The largest thing (tiles across, tall) a part by hint stands on a deck as: never a building or a terrain piece. */
 const HINT_MAX = { across: 6, tall: 8 } as const;
 
 /**
- * A stock piece by free words (a part by hint, as a custom feature's hint is read): the palettes' pieces of the theme
- * (then the default theme) whose name holds every word of the hint, of a size a thing on a deck can be; the theme's
- * own first, then the plainest name (the fewest other words). Null when no name holds them.
+ * A stock piece by free words (a part by hint): the palettes' pieces of the theme (then the default theme) whose name
+ * holds every word of the hint, of a size a thing on a deck can be, ranked as a custom feature's are (util/hintRank.ts:
+ * a whole thing over a part or a pile, a thing a person stands beside on a deck, the size asked, the plainest name),
+ * the theme's own first. Null when no name holds them.
  */
-export function findByHint(roles: PlanRoles, theme: ThemeId, hint: string): ArrangePiece | null {
-  const words = hintWords(hint);
-  if (words.length === 0) return null;
+export function findByHint(
+  roles: PlanRoles,
+  theme: ThemeId,
+  hint: string,
+  place: HintPlace = { onDeck: true },
+): ArrangePiece | null {
+  if (hintWords(hint).length === 0) return null;
   const home = roles.paletteTheme(theme);
   let best: { piece: ArrangePiece; score: number } | null = null;
   for (const role of roles.roleNames(theme)) {
     const res = roles.resolve(theme, role).resolution;
     if (!res) continue;
     for (const v of res.variants) {
-      const name = (v.name ?? "").toLowerCase();
-      if (v.parts !== undefined || !words.every((w) => name.includes(w))) continue;
+      if (v.parts !== undefined) continue;
       const g = v.geom.size;
+      const rank = hintRank(hint, v.name ?? "", g, place);
+      if (rank === null) continue;
       if (Math.max(g.x, g.z) > HINT_MAX.across || g.y > HINT_MAX.tall) continue;
-      const score = (res.paletteId === home ? 0 : 1000) + name.length;
+      const score = (res.paletteId === home ? 0 : 1000) + rank;
       if (!best || score < best.score) best = { piece: fromVariant(res.paletteId, res.role, v), score };
     }
   }

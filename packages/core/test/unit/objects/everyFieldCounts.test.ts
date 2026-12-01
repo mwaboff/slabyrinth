@@ -137,9 +137,7 @@ describe("every field of the object word changes the build, or validation names 
       for (const [field, s] of Object.entries(ObjectBodySchema.shape as unknown as Record<string, Schema>)) {
         if (field === "form" || field === "length") continue;
         const vs = values(s);
-        const seen = new Set(
-          vs.map((v) => outcome(obj({ ...bodyOf(form), [field]: v }), field)),
-        );
+        const seen = new Set(vs.map((v) => outcome(obj({ ...bodyOf(form), [field]: v }), field)));
         // (refusals count as named; every value either differs or is refused, one may be the default)
         const refused = vs.filter(
           (v) => outcome(obj({ ...bodyOf(form), [field]: v }), field) === "refused",

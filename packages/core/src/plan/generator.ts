@@ -718,6 +718,18 @@ const SWITCHES = {
     7,
     "A body's hull follows its own proportions (objects/body.ts): with no stated beam the ship kit's hull builds it only when the form's own beam (a share of its length) is near the kit's narrowest, so a short body is a narrow planked hull, never widened into a tub; a body with rooms aboard is never narrower than 4. Before, every decked body on the kit's grid was 8 wide.",
   ),
+  laddersEndAtDeck: on(
+    7,
+    "A ladder (a vertical link) ends at the floor it serves: the last piece of its stack is set down to overlap the one under it so its top is the upper floor's (compile/realize/links.ts layVerticalLink). Before, a stack of whole pieces could stand up to a piece's height proud of the deck it climbs to.",
+  ),
+  hullTimberRooms: on(
+    7,
+    "The rooms aboard a decked body (its cabins, hold rooms and houses on deck) are walled in wood in every theme: a theme with no wood wall of its own borrows the catalog's first theme that has one (resolve/objectSite.ts). Before, they took such a theme's own wall (stone in a city).",
+  ),
+  hintRanking: on(
+    7,
+    "A custom feature's hint picks among the catalog's matches by the ranking a composed object's part by hint uses (util/hintRank.ts): a whole thing over a part or a pile of one, then the size asked, then the plainest name. Before, the catalog search's own order (its first match of a plausible size).",
+  ),
   mastsOwnBreak: on(
     7,
     "A derelict body's masts each break at a height of their own, 0.35 to 0.65 of it by the object's seed (objects/composed.ts resolveMasts); a mast's stated `opts.broken` breaks it there on any body. Before, every derelict mast stood at half its height.",

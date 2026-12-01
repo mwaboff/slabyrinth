@@ -690,7 +690,20 @@ function expandVessel(
   // the rooms aboard are walled in wood where the theme has wood walls of their own, else in the theme's own wall (a
   // style the theme lacks is built with its plain wall anyway, and reported as a substitution the plan never asked for)
   const wood = roles.resolve(theme, "wall.wood");
-  const roomWall = wood.resolution?.role === "wall.wood" ? { wallStyle: "wood" as const } : {};
+  // generator 7 (`hullTimberRooms`): rooms aboard are of the hull's timber, a theme without wood walls borrowing them
+  // from the catalog's first theme that has them (never stone inside a planked hull)
+  const woodTheme =
+    wood.resolution?.role === "wall.wood" || !generatorProfile(plan.generator).hullTimberRooms
+      ? undefined
+      : Object.keys(palettes.palettes)
+          .sort()
+          .find((t) => roles.resolve(t, "wall.wood").resolution?.role === "wall.wood");
+  const roomWall =
+    wood.resolution?.role === "wall.wood"
+      ? { wallStyle: "wood" as const }
+      : woodTheme !== undefined
+        ? { wallStyle: "wood" as const, theme: woodTheme }
+        : {};
   const moored = spec.boardFrom === "right" ? "starboard" : "port";
   // the place's character reaches the object as it reaches a building (resolve/character.ts): its condition when the
   // object states none, its wealth on its trim and fittings
