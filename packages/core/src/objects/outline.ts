@@ -60,6 +60,8 @@ export interface BodyPlan {
   readonly halfBeam: number;
   /** Half the width of the stern (back, −x) end: 0 for a point, `halfBeam` for a square end. */
   readonly sternHalf: number;
+  /** Half the width of the bow (front, +x) end: 0 (the default) for a point, up to `halfBeam` for a square end. */
+  readonly bowHalf?: number;
   /** How far the bow (+x) tapers from the full width to its point. */
   readonly bowTaper: number;
   /** How far the stern tapers from the full width to its end. */
@@ -76,7 +78,7 @@ export interface BodyPlan {
  */
 export function bodySide(b: BodyPlan): XZ[] {
   const half = b.length / 2;
-  const bow = taperFacets(b.bowTaper, b.halfBeam, b.bowFacets ?? 2);
+  const bow = taperFacets(b.bowTaper, Math.max(0, b.halfBeam - (b.bowHalf ?? 0)), b.bowFacets ?? 2);
   const stern = taperFacets(b.sternTaper, Math.max(0, b.halfBeam - b.sternHalf), b.sternFacets ?? 2);
   const xs = -half + (stern[stern.length - 1]?.[0] ?? 0);
   const xb = half - (bow[bow.length - 1]?.[0] ?? 0);

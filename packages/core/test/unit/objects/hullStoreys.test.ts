@@ -6,7 +6,8 @@
  */
 import { describe, expect, it } from "vitest";
 import type { ComposedObject, MapPlan, ObjectEnd, ObjectStoreyUse } from "../../../src/contracts/plan";
-import { isSiteGround } from "../../../src/objects";
+import { composedLayout, composedParamsOf, createKit, isSiteGround } from "../../../src/objects";
+import { createPlanRoles } from "../../../src/palette/planRoles";
 import { loadPalettes } from "../../../src/palette";
 import { validatePlan } from "../../../src/plan";
 import { planRules } from "../../../src/resolve";
@@ -15,6 +16,13 @@ import { planObjectSpecs, withoutObjects } from "../../../src/resolve/objects";
 
 const cat = loadPalettes();
 const rules = planRules(cat);
+
+const kit = createKit(createPlanRoles(cat, 7), "wood_town");
+/** The row of the body's centre: a cell off the bank (its last dry row 7) past half its width as the build makes it. */
+function mooredRow(body: ComposedObject["body"]): number {
+  const o: ComposedObject = { id: "o", at: [0, 0], heading: 90, body, parts: [{ id: "s", make: "shell" }] };
+  return 8 + Math.ceil(composedLayout(composedParamsOf(o, "s"), kit).frame.plan.halfBeam);
+}
 
 function harbour(body: ComposedObject["body"]): MapPlan {
   const W = body.length + 26;
@@ -63,7 +71,7 @@ function harbour(body: ComposedObject["body"]): MapPlan {
         objects: [
           {
             id: "hull",
-            at: [Math.round(W / 2), 13],
+            at: [Math.round(W / 2), mooredRow(body)],
             heading: 90,
             boardFrom: "left",
             body,
@@ -159,7 +167,7 @@ describe("hulls of storeys build and are walked, over generated bodies", () => {
 
   it("a round or pointed back is the kit's bow turned aft: no transom tiles", () => {
     for (const back of ["round", "pointed"] as const) {
-      const plan = harbour({ length: 20, form: "deep", back });
+      const plan = harbour({ length: 30, form: "deep", back });
       const ex = expandObjectSites(withoutObjects(plan), planObjectSpecs(plan), cat);
       const names = (ex.sites[0]?.built.parts ?? []).flatMap((p) =>
         p.pieces.map((q) => q.piece.variant.name ?? ""),

@@ -29,7 +29,6 @@ import {
   DECK_FLOOR,
   KIT_RAIL,
   SHIP_KIT_FRAME,
-  STOREY,
   courseRun,
   coursesOf,
   deckOutline,
@@ -75,19 +74,23 @@ function kitHullParts(d: BodyFrame, kit: ObjectKit, h: KitHull): Part[] {
   const ends: Placed[] = [];
   const xb = half - h.end / 2;
   const xs = -half + h.end / 2;
-  // a round or pointed back is the kit's bow turned aft (rule: identity cues at the ends; the kit has one bow shape)
+  // each end is the kit's curved bow or its square transom, at either end (turned half round at the other): a round or
+  // pointed back is the bow turned aft, a square front the transom turned forward (rule: identity cues at the ends)
   const bowStern = d.stern !== "transom";
+  const bowCurved = d.front !== "transom";
   // a widened hull: the halves set apart by the flat strips (objects/body.ts kitBeams)
   const widened = hb > h.half + 1e-9;
   // the halves on their sides: "L" on the side `leftSide` says
   const zl = F.leftSide * (hb - h.half / 2);
-  ends.push(at(h.bowL, xb, y, zl, F.halfYaw), at(h.bowR, xb, y, -zl, F.halfYaw));
+  if (bowCurved) ends.push(at(h.bowL, xb, y, zl, F.halfYaw), at(h.bowR, xb, y, -zl, F.halfYaw));
+  else ends.push(at(h.sternL, xb, y, -zl, F.halfYaw + 180), at(h.sternR, xb, y, zl, F.halfYaw + 180));
   if (bowStern) ends.push(at(h.bowL, xs, y, -zl, F.halfYaw + 180), at(h.bowR, xs, y, zl, F.halfYaw + 180));
   else ends.push(at(h.sternL, xs, y, zl, F.halfYaw), at(h.sternR, xs, y, -zl, F.halfYaw));
   if (widened) {
-    if (h.bowFill) ends.push(at(h.bowFill, xb, y, 0, F.halfYaw));
+    if (bowCurved && h.bowFill) ends.push(at(h.bowFill, xb, y, 0, F.halfYaw));
+    else if (!bowCurved && h.rudder) ends.push(at(h.rudder, xb, y, 0, F.rudderYaw + 180));
     if (bowStern && h.bowFill) ends.push(at(h.bowFill, xs, y, 0, F.halfYaw + 180));
-    else if (h.rudder) ends.push(at(h.rudder, xs, y, 0, F.rudderYaw));
+    else if (!bowStern && h.rudder) ends.push(at(h.rudder, xs, y, 0, F.rudderYaw));
   }
   for (let x = -half + h.end; x < half - h.end - 0.01; x += h.section) {
     const cx = x + h.section / 2;
@@ -104,7 +107,8 @@ function kitHullParts(d: BodyFrame, kit: ObjectKit, h: KitHull): Part[] {
   const rails = kit.standIn("shipRail")?.pieces ?? [];
   const railStern = kit.standIn("shipRailStern")?.pieces.filter((p) => p.variant.variant === undefined) ?? [];
   const bowRail = kit.piece("shipRailBow");
-  const zr = hb - KIT_RAIL / 2;
+  // (the rails and the raised decks' sides stand on the highest wall storey: in by its tumblehome)
+  const zr = hb - KIT_RAIL / 2 - TUMBLE_STEP * Math.max(0, d.storeys.length - 2);
   const rail: Placed[] = [];
   // generator 6 (`railedDeckEdges`): a rail is open only where a way crosses it: the run on the gangway's side is laid
   // up to its cell and on from it (short pieces close the rest), not laid whole and cut by whole pieces after
@@ -121,8 +125,8 @@ function kitHullParts(d: BodyFrame, kit: ObjectKit, h: KitHull): Part[] {
   const sides = (a: number, b: number, yy: number): void => {
     pushAll(rail, run(a, b, yy, 1, F.facePortYaw), run(a, b, yy, -1, F.facePortYaw + 180));
   };
-  const bowStart = half - h.end;
-  // (a bow-shaped stern carries its own curved ends: the straight sides stop at its block)
+  // (a curved end carries its own walls and rails round its block: the straight sides stop at it; a square one runs on)
+  const bowStart = bowCurved ? half - h.end : half;
   const sternStart = bowStern ? -half + h.end : -half;
   const aftX = d.aft?.x ?? sternStart;
   // (measured: the fences stand on the hull's rim, 5 up, under the deck's floor top)
@@ -157,10 +161,15 @@ function kitHullParts(d: BodyFrame, kit: ObjectKit, h: KitHull): Part[] {
     );
     if (gap > 0.01) crossRail(aft ? -half + KIT_RAIL / 2 : half - KIT_RAIL / 2, yy, gap, aft ? -1 : 1);
   };
-  if (!d.fore) bowEnd(xb, rim, false);
-  const sternRail = (yy: number, from: number): void => {
-    if (bowStern) bowEnd(xs, yy - (yy === d.deck ? DECK_FLOOR : 0), true);
-    else crossRail(-half + KIT_RAIL / 2, yy, from, -1);
+  // the rail round an end at a deck's top `yy`: the curved bulwark round a curved end (on the rim under the main deck's
+  // floor), a rail across a square one
+  const endRail = (aft: boolean, yy: number): void => {
+    if (aft ? bowStern : bowCurved) bowEnd(aft ? xs : xb, yy - (yy === d.deck ? DECK_FLOOR : 0), aft);
+    else crossRail(aft ? -half + KIT_RAIL / 2 : half - KIT_RAIL / 2, yy, hb - KIT_RAIL, aft ? -1 : 1);
+  };
+  if (!d.fore) endRail(false, d.deck);
+  const sternRail = (yy: number): void => {
+    endRail(true, yy);
   };
   const parts: Part[] = [];
   pushAll(parts, storeys);
@@ -187,10 +196,10 @@ function kitHullParts(d: BodyFrame, kit: ObjectKit, h: KitHull): Part[] {
   if (d.fore) {
     // a forecastle: its sides of the kit's walls to the bow block, the quarter-round walls round the bow, the rails
     // and the curved bulwark on its deck, a rail across its break
-    const walls = [...raisedSides(d.fore.x, bowStart), ...curvedEnd(d, kit, h, d.deck, false)];
+    const walls = [...raisedSides(d.fore.x, bowStart), ...endWalls(d, kit, h, d.deck, false, false)];
     if (walls.length > 0) parts.push(part("raised sides", "mass", walls));
     sides(d.fore.x, bowStart, d.fore.y);
-    bowEnd(xb, d.fore.y, false);
+    endRail(false, d.fore.y);
     if (generatorProfile(kit.generator).railedDeckEdges)
       crossRail(d.fore.x + KIT_RAIL / 2, d.fore.y, hb - KIT_RAIL, -1);
   }
@@ -207,12 +216,12 @@ function kitHullParts(d: BodyFrame, kit: ObjectKit, h: KitHull): Part[] {
     if (gallery) pushAll(walls, gallery.place(-half, d.deck, hb));
     if (walls.length > 0) parts.push(part("raised sides", "mass", walls));
     sides(sternStart, aftX, top);
-    sternRail(top, hb - KIT_RAIL);
+    sternRail(top);
     // generator 6 (`railedDeckEdges`): every edge of a raised walking surface with a drop below it is railed, so the
     // raised deck's break over the main deck too (its ladder comes up through the deck, not across this edge)
     if (generatorProfile(kit.generator).railedDeckEdges)
       crossRail(aftX - KIT_RAIL / 2, top, hb - KIT_RAIL, 1);
-  } else sternRail(d.deck, hb - KIT_RAIL);
+  } else sternRail(d.deck);
   // the body's condition on every construction of it: rails and walls broken out, weed at the waterline
   const wear = WEAR[d.condition];
   const broken = (ps: Arrangement, share: number, k: string): Placed[] =>
@@ -283,6 +292,44 @@ function curvedEnd(d: BodyFrame, kit: ObjectKit, h: KitHull, y0: number, aft: bo
   return out;
 }
 
+/**
+ * A storey's walls round one end from `y0`: the quarter-round walls round a curved end; across a square one the kit's
+ * walls, its face outward, a window every other bay when `windows`.
+ */
+function endWalls(
+  d: BodyFrame,
+  kit: ObjectKit,
+  h: KitHull,
+  y0: number,
+  aft: boolean,
+  windows: boolean,
+): Placed[] {
+  const curved = aft ? d.stern !== "transom" : d.front !== "transom";
+  if (curved) return curvedEnd(d, kit, h, y0, aft);
+  const wall = kit.piece("shipWall");
+  const window = kit.piece("shipWindow");
+  const filler = kit.piece("shipWallFiller");
+  if (!wall) return [];
+  const hb = d.plan.halfBeam;
+  const x = aft ? -d.plan.length / 2 + KIT_RAIL / 2 : d.plan.length / 2 - KIT_RAIL / 2;
+  const out: Placed[] = [];
+  for (let z = -hb + KIT_RAIL, n = 0; z < hb - KIT_RAIL - 0.01; n++) {
+    const want = windows && n % 2 === 1 ? window : wall;
+    const p = [want, wall, window, filler].find(
+      (q): q is ArrangePiece => q !== null && z + along(q) <= hb - KIT_RAIL + 0.01,
+    );
+    if (!p) break;
+    out.push(at(p, x, y0, z + along(p) / 2, SHIP_KIT_FRAME.facePortYaw + (aft ? -90 : 90)));
+    z += along(p);
+  }
+  return out;
+}
+
+/** How far each wall storey over the rim one stands in from the one under it (tiles: tumblehome). */
+const TUMBLE_STEP = 0.25;
+/** How far the wale stands proud of the side (tiles). */
+const WALE_PROUD = 0.25;
+
 /** What stands in a wall storey's side at each bay, by the storey's use: gun ports, portholes, or plain walls. */
 const BAY_OPENING: Readonly<Record<ObjectStoreyUse, "shipGunport" | "shipPorthole" | null>> = {
   gun_deck: "shipGunport",
@@ -310,7 +357,9 @@ function wallStoreys(d: BodyFrame, kit: ObjectKit, h: KitHull): Part[] {
   const band = kit.piece("shipDeckEdge");
   const cannon = kit.piece("shipCannon");
   const a = bowStern ? -half + h.end : -half;
-  const b = half - h.end;
+  const b = d.front !== "transom" ? half - h.end : half;
+  // a square stern carries its lights: the kit's stern gallery on every storey (its walls a storey tall), else windows
+  const gallery = bowStern ? null : galleryOf(kit);
   const g = d.gangway;
   const walls: Placed[] = [];
   const bands: Placed[] = [];
@@ -336,16 +385,21 @@ function wallStoreys(d: BodyFrame, kit: ObjectKit, h: KitHull): Part[] {
     const y0 = s.floorY;
     const opening = BAY_OPENING[s.use];
     const open = opening ? kit.piece(opening) : null;
+    // the side leans in a little each storey up (tumblehome: the storey over the rim one stands a quarter tile in, the
+    // next half a tile), the band over the joint hiding the step
+    const inset = TUMBLE_STEP * i;
+    // (the gallery's sides take its depth at a square stern)
+    const from = gallery ? a + gallery.depth : a;
     for (const side of [1, -1] as const) {
       const yaw = side === 1 ? F.facePortYaw : F.facePortYaw + 180;
       // the entry port: the rim storey's side left open one cell where the gangway comes aboard
       const spans: Array<[number, number]> =
-        i === 0 && g && g.side === side && g.x > a && g.x < b
+        i === 0 && g && g.side === side && g.x > from && g.x < b
           ? [
-              [a, g.x - 0.5],
+              [from, g.x - 0.5],
               [g.x + 0.5, b],
             ]
-          : [[a, b]];
+          : [[from, b]];
       for (const [lo, hi] of spans)
         lay(
           lo,
@@ -353,7 +407,7 @@ function wallStoreys(d: BodyFrame, kit: ObjectKit, h: KitHull): Part[] {
           y0,
           (n) => (n % 2 === 1 ? open : wall),
           (p, c) => {
-            walls.push(at(p, c, y0, side * zr, yaw));
+            walls.push(at(p, c, y0, side * (zr - inset), yaw));
             // a gun behind each gun port, on the storey's floor, its muzzle in the port
             if (p === open && s.use === "gun_deck" && cannon)
               guns.push(
@@ -361,32 +415,30 @@ function wallStoreys(d: BodyFrame, kit: ObjectKit, h: KitHull): Part[] {
                   cannon,
                   c,
                   y0,
-                  side * (hb - KIT_RAIL - cannon.measures.length / 2 + 0.3),
+                  side * (hb - inset - KIT_RAIL - cannon.measures.length / 2 + 0.3),
                   side === 1 ? yawFacing(cannon, [0, 1]) : yawFacing(cannon, [0, -1], 180),
                 ),
               );
           },
         );
-      // the band between this storey and the next: the floor's edge tiles in the side's outer cell
-      if (band && i < ups.length - 1)
+      // the wale: a band of the floor's edge tiles standing proud of the side at the joint under each wall storey (the
+      // bottom's rim, and between storeys), a heavier line at every deck
+      if (band)
         pushAll(
           bands,
-          tileRun([band], a, b, y0 + STOREY - DECK_FLOOR, side * (hb - band.variant.geom.size.z / 2), yaw),
+          tileRun(
+            [band],
+            a,
+            b,
+            y0 - DECK_FLOOR,
+            side * (hb - inset + WALE_PROUD - band.variant.geom.size.z / 2),
+            yaw,
+          ),
         );
     }
-    if (bowStern) pushAll(walls, curvedEnd(d, kit, h, y0, true));
-    else
-      // across the transom, its face aft: windows on a berth
-      lay(
-        -hb + KIT_RAIL,
-        hb - KIT_RAIL,
-        y0,
-        (n) => (s.use === "berth" && n % 2 === 1 ? window : wall),
-        (p, c) => {
-          walls.push(at(p, -half + KIT_RAIL / 2, y0, c, F.facePortYaw - 90));
-        },
-      );
-    pushAll(walls, curvedEnd(d, kit, h, y0, false));
+    if (gallery) pushAll(walls, gallery.place(-half, y0, hb));
+    else pushAll(walls, endWalls(d, kit, h, y0, true, true));
+    pushAll(walls, endWalls(d, kit, h, y0, false, false));
   });
   return [
     part(

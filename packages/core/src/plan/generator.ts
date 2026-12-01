@@ -714,6 +714,10 @@ const SWITCHES = {
     7,
     "An area whose every floor cell is water (a harbour, a moat, a lake, written as an area with a water floor and a floorHeight under its banks) is swum or sailed, not walked to: playability never reports it sealed or unreachable (resolve/playability.ts checkAreaReach); and the open-ground walk asks a way on foot only onto ground people walk on, the floor material's `walked` trait (resolve/materials.ts: not deep water, not lava), so a numbered water area or a piece of deep water under its banks never asks for stairs (checkGroundReach). Before, a harbour's water half a tile or more under its quay was an unreachable room.",
   ),
+  hullProportions: on(
+    7,
+    "A body's hull follows its own proportions (objects/body.ts): with no stated beam the ship kit's hull builds it only when the form's own beam (a share of its length) is near the kit's narrowest, so a short body is a narrow planked hull, never widened into a tub; a body with rooms aboard is never narrower than 4. Before, every decked body on the kit's grid was 8 wide.",
+  ),
   oneWaterPlane: on(
     7,
     "The paste instructions say the board's water level once when every level with water asks for the same plane (a harbour's bed and the hold of a moored ship share the one plane TaleSpire has), without a level id; levels that ask for different planes are each named as before (compile/chunk.ts finishBundle).",

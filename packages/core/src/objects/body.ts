@@ -28,6 +28,7 @@ import {
 import { transform } from "../arrange/transform";
 import type { ObjectEnd, ObjectForm, ObjectStoreyUse } from "../contracts/plan";
 import { DECKED_BEAM_MIN } from "../plan/composedObjects";
+import { generatorProfile } from "../plan/generator";
 import { pieceFacts } from "../gen/pieceFacts";
 import { hashUnitMixed } from "../util/hash";
 import { maxOf } from "../util/lists";
@@ -217,12 +218,24 @@ export interface BodySpec {
   /** Full width; default by form. */
   readonly beam?: number;
   readonly back: ObjectEnd;
+  /** The front end's shape in plan (default pointed). */
+  readonly front?: ObjectEnd;
+  /** How high the side stands over the waterline to the main deck (tiles); default by form. A planked hull only. */
+  readonly freeboard?: number;
+  /** How far the side's top rises from the waist to each end (tiles); default by form. A planked hull only. */
+  readonly sheer?: number;
   readonly raised: { readonly back: boolean; readonly front: boolean };
   /**
    * The storeys inside a decked body with rooms, bottom up (default one hold): the bottom one in the hull's bottom,
    * each further one a wall storey over it (plan/composedObjects.ts `objectStoreys`).
    */
   readonly storeys?: readonly ObjectStoreyUse[];
+  /**
+   * How much higher than a storey a planked body's raised decks stand over its main deck (a site sinking the body's
+   * decks under its level's floor lifts them back by as much, so the cabins' walls, a storey tall from the level's
+   * floor, stay under them).
+   */
+  readonly raisedLift?: number;
   /** How far the hull reaches below the waterline (default 0.3: into the floor it stands on). */
   readonly draft?: number;
   /**
@@ -280,6 +293,8 @@ export interface BodyFrame {
   readonly form: ObjectForm;
   readonly plan: BodyPlan;
   readonly stern: SternForm;
+  /** The front end's form (a square front is a transom at the bow: a punt's, a pram's). */
+  readonly front: SternForm;
   readonly draft: number;
   /** The main (weather) deck's top: the top of the hull's highest storey. */
   readonly deck: number;
@@ -316,6 +331,9 @@ export interface BodyFrame {
   readonly tumble: number;
 }
 
+/** A body's default beam as a share of its length, by form (the training's L/B: an open boat 2.8, a ship 3.7). */
+export const BEAM_SHARE: Readonly<Record<ObjectForm, number>> = { open: 0.36, flat: 0.34, deep: 0.27 };
+
 const STERN_OF: Readonly<Record<ObjectEnd, SternForm>> = {
   square: "transom",
   round: "round",
@@ -340,10 +358,18 @@ function sternPlan(
  * Whether the kit's grid hull builds this body: decked, no raised front, a length on the kit's grid (a bow block, whole
  * side sections, a stern block) and a beam it builds (`kitBeams`), or none stated.
  */
-export function kitBuilds(hull: KitHull, b: BodySpec): boolean {
+export function kitBuilds(hull: KitHull, b: BodySpec, generator: number): boolean {
+  // generator 7 (`hullProportions`): unstated, the body's own beam must be near the kit's narrowest (a short body is
+  // never widened into a tub)
+  const own = BEAM_SHARE[b.form] * b.length;
+  const proportioned = !generatorProfile(generator).hullProportions || own >= 2 * hull.half - 1;
   return (
     b.form !== "open" &&
-    (b.beam === undefined || kitBeams(hull, b.back).some((w) => Math.abs(w - (b.beam ?? 0)) < 1e-9)) &&
+    b.freeboard === undefined &&
+    b.sheer === undefined &&
+    (b.beam === undefined
+      ? proportioned
+      : kitBeams(hull, b.back).some((w) => Math.abs(w - (b.beam ?? 0)) < 1e-9)) &&
     Math.abs(kitGridLength(hull, b.length) - b.length) < 1e-9
   );
 }
@@ -352,7 +378,7 @@ export function kitBuilds(hull: KitHull, b: BodySpec): boolean {
 export function bodyFrame(b: BodySpec, kit?: ObjectKit): BodyFrame {
   const plain = plainFrame(b);
   const hull = kit && b.form !== "open" ? kitHullOf(kit) : null;
-  return fitEnds(hull && kitBuilds(hull, b) ? onKitGrid(plain, b, hull) : plain);
+  return fitEnds(hull && kit && kitBuilds(hull, b, kit.generator) ? onKitGrid(plain, b, hull) : plain);
 }
 
 /** The shortest main deck (tiles) left between raised decks: room to board, a hatch and a way past it. */
@@ -427,6 +453,8 @@ function onKitGrid(d: BodyFrame, b: BodySpec, hull: KitHull): BodyFrame {
   const deck = d.interior ? d.deck : hull.height + DECK_FLOOR - (b.draft ?? 0.3);
   const rim = d.interior ? d.rim : deck;
   const bowStern = b.back !== "square";
+  // a square front is the kit's transom turned forward
+  const sternBow = b.front === "square";
   // the raised deck's break stands at least 2 over the hold (between the side tiles, forward of the stern block), so
   // the cabin under it has the hold below to be reached from
   const aft = d.aft
@@ -443,8 +471,9 @@ function onKitGrid(d: BodyFrame, b: BodySpec, hull: KitHull): BodyFrame {
     plan: {
       length: L,
       halfBeam: hb,
-      bowTaper: hull.end,
-      bowFacets: 2,
+      ...(sternBow
+        ? { bowHalf: hb, bowTaper: 0.05, bowFacets: 1 }
+        : { bowHalf: 0, bowTaper: hull.end, bowFacets: 2 }),
       // (measured: the kit's stern quarters are square in plan, the rounding below the rim: the decks reach the corners;
       // a bow turned aft tapers as the bow does)
       ...(bowStern
@@ -452,6 +481,7 @@ function onKitGrid(d: BodyFrame, b: BodySpec, hull: KitHull): BodyFrame {
         : { sternHalf: hb, sternTaper: 0.05, sternFacets: 1 }),
     },
     stern: bowStern ? STERN_OF[b.back] : "transom",
+    front: sternBow ? "transom" : STERN_OF[b.front ?? "pointed"],
     draft: hull.height + DECK_FLOOR - rim,
     deck,
     rim,
@@ -475,6 +505,13 @@ function plainFrame(b: BodySpec, roomsAboard = b.interior === true): BodyFrame {
   const draft = b.draft ?? 0.3;
   const interior = b.interior === true && form !== "open";
   const stern = STERN_OF[b.back];
+  const front = STERN_OF[b.front ?? "pointed"];
+  // the front's plan by its form: the form's own point, a half round, or a square end (the stern's rule, forward)
+  const bowPlan = (hb: number, share: number, taper: number, facets: number): Partial<BodyPlan> => {
+    if (front === "pointed") return { bowTaper: taper, bowFacets: facets };
+    const s = sternPlan(front, hb, share, taper);
+    return { bowHalf: s.sternHalf, bowTaper: s.sternTaper, bowFacets: s.sternFacets ?? 1 };
+  };
   // (a body with rooms aboard is never narrower than its decks and hold need: plan/composedObjects.ts)
   const decked = (w: number): number => (roomsAboard ? Math.max(DECKED_BEAM_MIN, w) : w);
   const common = {
@@ -492,6 +529,7 @@ function plainFrame(b: BodySpec, roomsAboard = b.interior === true): BodyFrame {
     hull: null,
     tumble: TUMBLEHOME,
     stern,
+    front,
     storeys: [],
     dropped: [],
   };
@@ -503,14 +541,11 @@ function plainFrame(b: BodySpec, roomsAboard = b.interior === true): BodyFrame {
     const rim = base.deck;
     const uses = b.storeys && b.storeys.length > 0 ? b.storeys : (["hold"] as const);
     const deck = rim + (uses.length - 1) * STOREY;
-    const up = (r: Raised | null): Raised | null => (r ? { x: r.x, y: deck + STOREY } : null);
+    const raisedY = deck + STOREY + (b.raisedLift ?? 0);
+    const up = (r: Raised | null): Raised | null => (r ? { x: r.x, y: raisedY } : null);
     // a flat body: a cabin aft under a raised deck, the hold open to the sky from it to a short foredeck
     const aft =
-      form === "flat"
-        ? b.raised.back
-          ? { x: Math.round(-0.25 * L), y: deck + STOREY }
-          : null
-        : up(base.aft);
+      form === "flat" ? (b.raised.back ? { x: Math.round(-0.25 * L), y: raisedY } : null) : up(base.aft);
     const openHold: readonly [number, number] | null =
       form === "flat" && aft ? [aft.x, Math.round(0.06 * L)] : null;
     return {
@@ -533,16 +568,16 @@ function plainFrame(b: BodySpec, roomsAboard = b.interior === true): BodyFrame {
         length: L,
         halfBeam: hb,
         bowTaper: 0.36 * L,
-        bowFacets: 3,
+        ...bowPlan(hb, 0.45, 0.36 * L, 3),
         ...sternPlan(stern, hb, 0.45, 0.3 * L),
       },
       // a light open boat: a shallow keel course into the water, a low gunwale (few courses)
       draft: b.draft ?? 0.15,
-      deck: 0.3,
-      rim: 0.3,
+      deck: b.freeboard ?? 0.3,
+      rim: b.freeboard ?? 0.3,
       above: 0.35,
       railed: false,
-      sheerRise: 0.3,
+      sheerRise: b.sheer ?? 0.3,
       fore: null,
       aft: null,
     };
@@ -555,34 +590,34 @@ function plainFrame(b: BodySpec, roomsAboard = b.interior === true): BodyFrame {
         length: L,
         halfBeam: hb,
         bowTaper: 0.14 * L,
-        bowFacets: 4,
+        ...bowPlan(hb, 0.85, 0.14 * L, 4),
         ...sternPlan(stern, hb, 0.85, 0.2 * L),
       },
-      deck: 0.65,
-      rim: 0.65,
+      deck: b.freeboard ?? 0.65,
+      rim: b.freeboard ?? 0.65,
       above: 0.3,
       railed: false,
-      sheerRise: 0.15,
+      sheerRise: b.sheer ?? 0.15,
       fore: null,
       aft: null,
     };
   }
   const hb = (b.beam ?? decked(0.27 * L)) / 2;
-  const deck = 1.25;
+  const deck = b.freeboard ?? 1.25;
   return {
     ...common,
     plan: {
       length: L,
       halfBeam: hb,
       bowTaper: 0.3 * L,
-      bowFacets: 2,
+      ...bowPlan(hb, 0.62, 0.3 * L, 2),
       ...sternPlan(stern, hb, 0.62, 0.3 * L),
     },
     deck,
     rim: deck,
     above: 0.15,
     railed: true,
-    sheerRise: 0.2,
+    sheerRise: b.sheer ?? 0.2,
     fore: b.raised.front ? { x: Math.round(0.3 * L), y: deck + 1 } : null,
     aft: b.raised.back ? { x: Math.round(-0.3 * L), y: deck + 1 } : null,
   };

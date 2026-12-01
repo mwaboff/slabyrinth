@@ -151,17 +151,17 @@ describe("the objects text says what the code does", () => {
       };
       return 2 * composedLayout(composedParamsOf(spec, "s"), kit).frame.plan.halfBeam;
     };
-    // the kit hull: 8 or 10 wide, the one nearer the form's own beam (0.27 or 0.34 of its length); any other body its
-    // default share of its length
+    // the kit hull: 8 or 10 wide, the one nearer the form's own beam (0.27 or 0.34 of its length), only when that is 7
+    // or more; a shorter body its own share of its length (a decked one at least 4)
     expect([
       width("deep", 10),
       width("deep", 26),
       width("deep", 40),
       width("flat", 16),
       width("flat", 30),
-    ]).toEqual([8, 8, 10, 8, 10]);
+    ]).toEqual([DECKED_BEAM_MIN, 8, 10, 0.34 * 16, 10]);
     expect(OBJECTS_GUIDANCE).toContain(
-      "ship kit's hull is 8 or 10 tiles wide (beam 8 or 10; unstated, the one nearer its form's own beam)",
+      "ship kit's hull is 8 or 10 tiles wide (beam 8 or 10; unstated, the kit builds it only when its form's own beam is 7 or more",
     );
     // (21 long: off the kit's grid, and wide enough that the decked least does not hold)
     expect(
@@ -225,7 +225,7 @@ describe("the objects text says what the code does", () => {
                 at: [25, 7 + out],
                 heading: 90,
                 boardFrom: "left",
-                body: { length: 20, form: "deep" },
+                body: { length: 26, form: "deep" },
                 parts: [{ id: "hull", make: "shell" }],
               },
             ],

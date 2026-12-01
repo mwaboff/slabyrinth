@@ -701,6 +701,9 @@ export const ObjectBodySchema = z.strictObject({
   form: z.enum(OBJECT_FORMS),
   beam: z.number().min(1.5).max(16).exactOptional(),
   back: z.enum(OBJECT_ENDS).exactOptional(),
+  front: z.enum(OBJECT_ENDS).exactOptional(),
+  freeboard: z.number().min(0.25).max(3).exactOptional(),
+  sheer: z.number().min(0).max(3).exactOptional(),
   raised: z.array(z.enum(OBJECT_RAISED)).max(2).exactOptional(),
   storeys: z
     .array(z.strictObject({ use: z.enum(OBJECT_STOREY_USES) }))

@@ -62,6 +62,7 @@ import {
   composed,
   composedLayout,
   composedParamsOf,
+  type ComposedParams,
   createKit,
   formKind,
   objectTurn,
@@ -405,10 +406,11 @@ function offTheQuay(
   turn: number,
   landing: ReadonlySet<string>,
   side: 1 | -1,
+  under: (p: readonly [number, number]) => readonly Vec2[] = () => [],
 ): readonly [number, number] {
   const hits = (p: readonly [number, number]): boolean =>
-    placeObject(built, { id: "berth", anchor: { at: p, base: 0, turn } }).footprint.some((c) =>
-      landing.has(key(c)),
+    [...placeObject(built, { id: "berth", anchor: { at: p, base: 0, turn } }).footprint, ...under(p)].some(
+      (c) => landing.has(key(c)),
     );
   if (!hits(asked)) return asked;
   // the whole-cell step toward the moored side (the largest port-ward station), taken the other way
@@ -578,7 +580,8 @@ function cellsBelow(
   const out = new Map<string, Vec2>();
   for (const p of built.parts)
     for (const q of p.pieces) {
-      if (anchor.base + q.y >= under) continue;
+      // (a piece standing at the level's floor, a wale on the rim, is over it, not under it)
+      if (anchor.base + q.y >= under - 0.01) continue;
       const b = placedBox(q);
       const corners = [
         planPointOf(anchor.at, anchor.turn, b.min.x, b.min.z),
@@ -684,25 +687,40 @@ function expandVessel(
   const moored = spec.boardFrom === "right" ? "starboard" : "port";
   // the place's character reaches the object as it reaches a building (resolve/character.ts): its condition when the
   // object states none, its wealth on its trim and fittings
-  const params = {
+  const params0: ComposedParams = {
     ...composedParamsOf(spec, spec.seed ?? `${String(plan.seed)}:${spec.id}`),
     ...placeLook(ground.get(deckLevel.id), spec),
   };
-  const { frame: design, masts } = composedLayout(params, kit);
-  if (design.form === "open")
-    return plainVessel(plan, spec, deckLevel, buildObject(composed, params, kit), design, plane, ground);
-  const kind = formKind(design.form) as "ship" | "barge";
-  const first = buildObject(composed, params, kit);
-  const turn = objectTurn(first, spec.heading);
+  const unsunk = composedLayout(params0, kit);
+  if (unsunk.frame.form === "open")
+    return plainVessel(
+      plan,
+      spec,
+      deckLevel,
+      buildObject(composed, params0, kit),
+      unsunk.frame,
+      plane,
+      ground,
+    );
+  const kind = formKind(unsunk.frame.form) as "ship" | "barge";
   // a decked body afloat is moored: moved off the quay it would stand on, boarded by a gangway (setting "water")
-  const afloat = AFLOAT[design.setting];
-  const at = afloat ? offTheQuay(first, spec.at, turn, landing, moored === "port" ? 1 : -1) : spec.at;
-  const layout = new VesselLayout(at, turn);
+  const afloat = AFLOAT[unsunk.frame.setting];
   const E = deckLevel.elevation;
   // afloat, its waterline lies ON the board's one plane: a body whose own deck height would hold its waterline above
   // the plane (a flat barge beside a deep ship, whose deeper hull sets the plane) sinks to it, its decks `sink` under
   // the level's floor (on the quarter-tile grid, so within an eighth of a tile of the plane)
-  const sink = afloat && plane !== undefined ? Math.round((plane - (E + 0.5 - design.rim)) * 4) / 4 : 0;
+  const sink = afloat && plane !== undefined ? Math.round((plane - (E + 0.5 - unsunk.frame.rim)) * 4) / 4 : 0;
+  // (a planked body sunk: its raised decks lifted back by the sink, over its cabins' storey-tall walls)
+  const params = unsunk.frame.hull === null && sink < 0 ? { ...params0, raisedLift: -sink } : params0;
+  const { frame: design, masts } = params === params0 ? unsunk : composedLayout(params, kit);
+  const first = buildObject(composed, params, kit);
+  const turn = objectTurn(first, spec.heading);
+  // (moved off the quay by every cell the hull takes under the level's floor: its outline and the skin round it, the
+  // same cells the check for dry floor under it reads)
+  const skin = (p: readonly [number, number]): Vec2[] =>
+    cellsBelow(first, { at: p, base: E + sink + 0.5 - design.rim, turn }, E);
+  const at = afloat ? offTheQuay(first, spec.at, turn, landing, moored === "port" ? 1 : -1, skin) : spec.at;
+  const layout = new VesselLayout(at, turn);
   // a frame height (relative to the deck on the bottom's rim, which stands at the level's floor) → the level whose
   // floor is there: below it the decks below, over it the hull's upper storeys and main deck, then the raised decks
   const topDeck = design.deck - design.rim;

@@ -50,10 +50,14 @@ export interface ComposedParams extends ObjectParams {
   readonly form: ObjectForm;
   readonly beam?: number;
   readonly back: ObjectEnd;
+  readonly front?: ObjectEnd;
+  readonly freeboard?: number;
+  readonly sheer?: number;
   readonly raised: BodySpec["raised"];
   readonly storeys?: BodySpec["storeys"];
   readonly wealth?: BodySpec["wealth"];
   readonly draft?: number;
+  readonly raisedLift?: number;
   readonly interior?: boolean;
   readonly clear?: readonly number[];
   readonly gangway?: BodySpec["gangway"];
@@ -67,10 +71,14 @@ export function bodySpecOf(p: ComposedParams): BodySpec {
     form: p.form,
     ...(p.beam !== undefined ? { beam: p.beam } : {}),
     back: p.back,
+    ...(p.front !== undefined ? { front: p.front } : {}),
+    ...(p.freeboard !== undefined ? { freeboard: p.freeboard } : {}),
+    ...(p.sheer !== undefined ? { sheer: p.sheer } : {}),
     raised: p.raised,
     ...(p.storeys !== undefined ? { storeys: p.storeys } : {}),
     ...(p.wealth !== undefined ? { wealth: p.wealth } : {}),
     ...(p.draft !== undefined ? { draft: p.draft } : {}),
+    ...(p.raisedLift !== undefined ? { raisedLift: p.raisedLift } : {}),
     ...(p.interior !== undefined ? { interior: p.interior } : {}),
     ...(p.clear !== undefined ? { clear: p.clear } : {}),
     ...(p.gangway !== undefined ? { gangway: p.gangway } : {}),
@@ -92,6 +100,9 @@ export function composedParamsOf(obj: ComposedObject, seed: string | number): Co
     form: objectForm(b),
     ...(b.beam !== undefined ? { beam: b.beam } : {}),
     back: b.back ?? "square",
+    ...(b.front !== undefined ? { front: b.front } : {}),
+    ...(b.freeboard !== undefined ? { freeboard: b.freeboard } : {}),
+    ...(b.sheer !== undefined ? { sheer: b.sheer } : {}),
     raised: { back: raised.includes("back"), front: raised.includes("front") },
     ...(isDecked(b) ? { storeys: objectStoreys(b) } : {}),
     interior: isDecked(b),

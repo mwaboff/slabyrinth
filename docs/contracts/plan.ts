@@ -701,6 +701,18 @@ export interface ObjectBody {
    */
   beam?: number;
   back?: ObjectEnd;
+  /** The front end's shape in plan: "pointed" (the default), "round", or "square" (a punt's or a pram's square bow). */
+  front?: ObjectEnd;
+  /**
+   * How high the side stands over the water to the main deck, tiles 0.25..3; default by form (open 0.3, flat 0.65,
+   * deep 1.25). A stated freeboard builds a planked hull (the kit's hull has its own).
+   */
+  freeboard?: number;
+  /**
+   * How far the side's top rises from the waist to each end, tiles 0..3; default by form (open 0.3, flat 0.15, deep
+   * 0.2). A stated sheer builds a planked hull.
+   */
+  sheer?: number;
   /**
    * Raised decks over the ends (each a cabin under it), default ["back"] on a decked body. A flat body has exactly
    * ["back"]; an open body none.
