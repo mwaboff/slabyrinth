@@ -8,7 +8,7 @@ import type { CompileDiagnosticCode } from "../../contracts/compiler";
 import { BUILD_CONSTANTS } from "../../contracts/plan";
 import type { ResolvedLevel } from "../../contracts/resolved";
 import { shell } from "../../gen/pieceFacts";
-import { areaObject, objectOf } from "../../objects/siteIds";
+import { areaObject, isObjectBody, objectOf } from "../../objects/siteIds";
 import type { VerifyCtx } from "./context";
 import type { Solid, SolidIndex } from "./grid";
 import { POKE_TOLERANCE } from "./limits";
@@ -36,8 +36,12 @@ export function checkLevelAbove(ctx: VerifyCtx, solids: SolidIndex): void {
       const c = gu.cell(Math.floor(pc.px), Math.floor(pc.py));
       if (!c.floor) continue;
       // a hollow shell (a hull's planking, gen/pieceFacts.ts) rises round its OWN object's floors (its decks and rooms,
-      // objects/siteIds.ts), not through them; any other floor above it (a bridge, a quay, a building's) it pierces
-      const owner = shell(s.name) ? objectOf(s.p.source.elementId) : null;
+      // objects/siteIds.ts), not through them; any other floor above it (a bridge, a quay, a building's) it pierces.
+      // Every piece of a composed object's body (generator 7: its deck stores, its masts) stands in its own object's
+      // storeys the same way (the site stage puts each piece with the level whose floor carries it)
+      const inst = ctx.arrangementOf(L.id, s.p.source.elementId);
+      const body = inst !== undefined && isObjectBody(inst);
+      const owner = shell(s.name) || body ? objectOf(s.p.source.elementId) : null;
       if (owner !== null && areaObject(U.areas[c.area - 1]?.id) === owner) continue;
       hits.push(s);
     }
