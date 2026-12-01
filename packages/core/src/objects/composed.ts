@@ -16,7 +16,14 @@ import type { ComposedObject, ObjectEnd, ObjectForm } from "../contracts/plan";
 import { isDecked, objectForm, objectRaised } from "../plan/composedObjects";
 import { bodyFrame, deckInset, decksOf, sideAt, type BodyFrame, type BodySpec } from "./body";
 import type { ObjectKit } from "./kit";
-import { MAKERS, yardsOf, type ComposedPart, type MakerContext, type ResolvedMast } from "./makers";
+import {
+  MAKERS,
+  unbuiltWhy,
+  yardsOf,
+  type ComposedPart,
+  type MakerContext,
+  type ResolvedMast,
+} from "./makers";
 import { closedOutline } from "./outline";
 import {
   buildObject,
@@ -198,13 +205,18 @@ export function composedDraft(params: ComposedParams, kit: ObjectKit, lod: numbe
         kit,
       ),
   };
-  const parts = mergeNamed(params.parts.flatMap((p) => MAKERS[p.make](p, ctx)))
+  const made = params.parts.map((p) => ({ p, parts: MAKERS[p.make](p, ctx) }));
+  // every part its maker built nothing for, and why (the net under the plan word's rules: objects/makers/unbuilt.ts)
+  const unbuilt = made
+    .filter((m) => m.parts.every((q) => q.pieces.length === 0))
+    .map((m) => ({ part: m.p.id, why: unbuiltWhy(m.p, ctx) }));
+  const parts = mergeNamed(made.flatMap((m) => m.parts))
     .filter((p) => p.pieces.length > 0)
     .map((p, i) => ({ p, i, o: PACK_FIRST.indexOf(p.name) }))
     .sort((a, b) => (a.o < 0 ? 99 : a.o) - (b.o < 0 ? 99 : b.o) || a.i - b.i)
     .map(({ p }) => p);
   return turnDraft(
-    { parts, footprint: closedOutline(sideAt(d, d.deck)), clearance: 1, surfaces, spaces },
+    { parts, footprint: closedOutline(sideAt(d, d.deck)), clearance: 1, surfaces, spaces, unbuilt },
     -90,
   );
 }

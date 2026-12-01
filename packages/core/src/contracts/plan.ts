@@ -622,10 +622,11 @@ export interface OverheadLine {
 /**
  * A thing built whole: a body and the parts that make it (a composition of parts, never a kind of vehicle). Its body
  * is built by its one `shell` part; every other part is made by the maker its `make` names, at a place along the body
- * or on another part. The body's main deck stands at this level's floor and its waterline under it (the board's one
- * water plane, which the GM raises); its storeys are the decks and rooms aboard: areas the object adds on this level
- * and on the levels a storey (2.5 tiles) under and over it, furnished and walked like any room. Never plan levels of
- * your own for its decks.
+ * or on another part. Every object floats: a decked body's main deck stands at this level's floor and its waterline
+ * under it; the board's one water plane (which the GM raises) is the lowest of those waterlines, and an open body
+ * floats on it. A decked body's decks and rooms (its hold one storey under the main deck, a cabin under each raised
+ * deck) are areas the object adds on this level and on the levels a storey (2.5 tiles) under and over it, furnished
+ * and walked like any room. Never plan levels or rooms of your own for its decks.
  *
  * The body's frame: `along` runs from the back (0) to the front (1) as a share of the length. Only what the build
  * honours is accepted; the lists grow as the makers do (generator 7 is open).
@@ -660,7 +661,7 @@ export type ObjectCondition = (typeof OBJECT_CONDITIONS)[number];
  * A body's form: "open" a low open hull with no deck to walk and no rooms (a rowing boat: seats and oars are its
  * fittings); "flat" a low decked hull whose waist lies open over its hold, a raised deck at the back over a cabin and
  * a short deck at the front (a barge); "deep" a high-sided decked hull, its main deck railed over the hold (a ship).
- * Default by length: under 9 open, under 20 flat, else deep.
+ * A decked body (flat or deep) has its hold one storey under the main deck, split into rooms by its form.
  */
 export const OBJECT_FORMS = ["open", "flat", "deep"] as const;
 export type ObjectForm = (typeof OBJECT_FORMS)[number];
@@ -670,9 +671,6 @@ export type ObjectEnd = (typeof OBJECT_ENDS)[number];
 /** A raised deck over one end, a storey over the main deck, with a cabin under it. */
 export const OBJECT_RAISED = ["back", "front"] as const;
 export type ObjectRaised = (typeof OBJECT_RAISED)[number];
-/** A storey's use: "hold" the rooms one storey under the main deck (split by the body's form), "deck" the main deck. */
-export const OBJECT_STOREY_USES = ["hold", "deck"] as const;
-export type ObjectStoreyUse = (typeof OBJECT_STOREY_USES)[number];
 
 /**
  * The body. In a theme with the ship kit, a flat or deep body with a square back, no stated beam, no raised front and
@@ -682,7 +680,7 @@ export type ObjectStoreyUse = (typeof OBJECT_STOREY_USES)[number];
 export interface ObjectBody {
   /** Tiles, 4..60. */
   length: number;
-  form?: ObjectForm;
+  form: ObjectForm;
   /** Full width in tiles, 1.5..16; default 0.36 (open), 0.34 (flat) or 0.27 (deep) of the length. */
   beam?: number;
   back?: ObjectEnd;
@@ -691,19 +689,11 @@ export interface ObjectBody {
    * ["back"]; an open body none.
    */
   raised?: ObjectRaised[];
-  /**
-   * The storeys inside, bottom up. A flat or deep body has the hold one storey under its main deck:
-   * [{ "use": "hold" }, { "use": "deck" }] (the default; no other layout is built yet); an open body has none.
-   */
-  storeys?: ObjectStorey[];
-}
-export interface ObjectStorey {
-  use: ObjectStoreyUse;
 }
 
 /**
  * The makers. "shell": the body (hull, rails, decks, the raised decks and their cabins); exactly one, it takes no
- * other field. "mast": an upright with its yards and sails at `at.along`, `size.height` from its deck to its head
+ * other field. "mast": an upright with its yards and sails at `at.along` (the nearest whole tile), `size.height` from its deck to its head
  * (one yard, three from 12 up, the lowest 1.4 x the beam), `opts.sails`; over a flat body's open waist it steps on
  * the deck just forward of it. "spar": a bowsprit forward and up from the
  * front end, 0.3 of the length (the ship kit's own on its hull); no other field. "band": a rubbing strake round a
@@ -716,18 +706,20 @@ export type ObjectMake = (typeof OBJECT_MAKES)[number];
 export const OBJECT_SAILS = ["furled", "set", "none"] as const;
 export type ObjectSails = (typeof OBJECT_SAILS)[number];
 /**
- * A bay row's station: "guns" the ship kit's cannon, muzzles out over the rail (none without the kit; default 3 a
- * side, 4 apart); "stores" a barrel, crate or coil against each rail (default as many as fit, 2.2 apart).
+ * A bay row's station (a decked body): "guns" the ship kit's cannon on the kit's hull, muzzles out over the rail
+ * (default 3 a side, 4 apart); "stores" a barrel, crate or coil against each rail (default as many as fit, 2.2 apart).
+ * A part a maker builds nothing for (no piece in the theme, not the kit's hull, no free station) is reported by the
+ * build as `object_part_unbuilt`, with why.
  */
 export const OBJECT_BAYS = ["guns", "stores"] as const;
 export type ObjectBay = (typeof OBJECT_BAYS)[number];
 /**
  * A fitting, each where it belongs: "coils" belaying fittings round a mast's foot (`at: { on: <mast>, where: "foot" }`);
  * "helm" just aft of the raised back deck's break on it, else 2.5 from the back; "anchor" a pair hung at the bow;
- * "capstan" on the centre line between the back deck's break and the tallest mast; "lantern" on the rail, one each
- * side at the back and one at the bow; "boat" a ship's boat in the longest clear stretch of the deep body's waist;
- * "thwarts" two seats across an open body; "oars" a pair each side of an open body. Helm, anchor and capstan are the
- * ship kit's pieces (none without it). Only "coils" takes `at`.
+ * "capstan" on the centre line between the back deck's break and the tallest mast (on the ship kit's hull); "lantern"
+ * on the rail of a decked body, one each side at the back and one at the bow; "boat" a ship's boat in the longest
+ * clear stretch of a deep body's waist; "thwarts" two seats across an open body; "oars" a pair each side of an open
+ * body. Helm, anchor and capstan are the ship kit's pieces (none without it). Only "coils" takes `at`.
  */
 export const OBJECT_FITTINGS = ["coils", "helm", "anchor", "capstan", "lantern", "boat", "thwarts", "oars"] as const;
 export type ObjectFitting = (typeof OBJECT_FITTINGS)[number];
@@ -1097,7 +1089,8 @@ export type PlanIssueCode =
   | "line_unanchored"         // an overhead line has no wall or free post cell at one end (dropped), or is not straight
   | "opening_no_floor_below"  // a floor_opening with solid rock, void or no floor under it on the level below (generator 3)
   | "feature_moved"           // a feature was moved to where it belongs (a vehicle on a pavement or across a road → the kerb lane); info
-  | "object_invalid";         // a composed object that cannot be built as written (a part with a field its maker does not take, attached to nothing…)
+  | "object_invalid"          // a composed object that cannot be built as written (a part with a field its maker does not take, attached to nothing, off the map…)
+  | "object_part_unbuilt";    // a part of a composed object its maker built nothing for (no piece in the theme, no room for it…); warning with why
 
 export interface PlanIssue {
   severity: Severity;

@@ -213,8 +213,19 @@ export interface Raised {
   readonly y: number;
 }
 
+/**
+ * Where a body is set. Only "water" is built today (it floats, its waterline on the board's one water plane, moored
+ * beside dry ground with a gangway); a body on the ground or in the air is a later value of this, read where it differs
+ * (resolve/objectSite.ts), never a word of the plan yet.
+ */
+export type BodySetting = "water";
+
+/** Whether a body of a setting floats (its waterline on the board's water plane, moored with a gangway). */
+export const AFLOAT: Readonly<Record<BodySetting, boolean>> = { water: true };
+
 /** The frame every maker reads (see the file header). */
 export interface BodyFrame {
+  readonly setting: BodySetting;
   readonly form: ObjectForm;
   readonly plan: BodyPlan;
   readonly stern: SternForm;
@@ -342,6 +353,7 @@ function plainFrame(b: BodySpec): BodyFrame {
   const interior = b.interior === true && form !== "open";
   const stern = STERN_OF[b.back];
   const common = {
+    setting: "water" as const,
     form,
     draft,
     condition,

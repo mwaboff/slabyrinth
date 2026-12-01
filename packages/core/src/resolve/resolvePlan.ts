@@ -15,8 +15,7 @@ import { linkFloorOpenings } from "./level/floorOpenings";
 import type { ResolveGrid } from "./level/grid";
 import { toResolved } from "./level/output";
 import { capWaterUnderOtherFloors } from "./level/waterSurface";
-import { resolveWithObjects } from "./objectSite";
-import { planObjectSpecs, withoutObjects } from "./objects";
+import { planObjectSpecs, resolvePlanObjects } from "./objects";
 import { ResolveLevelState } from "./level/state";
 import { type ThemeDefaults, themeDefaults as themeDefaultsOf } from "./themes";
 import type { ResolvePalettes } from "../palette/resolve";
@@ -51,7 +50,7 @@ export function resolvePlan(
   // the plan without them, with their decks and rooms added, and places their pieces
   if (profile.composedObjects) {
     const specs = planObjectSpecs(plan);
-    if (specs.length > 0) return resolveWithObjects(withoutObjects(plan), specs, palettes, opts).resolved;
+    if (specs.length > 0) return resolvePlanObjects(plan, specs, palettes, opts);
   }
   const issues: PlanIssue[] = [];
   const palette = resolveView(plan, palettes);

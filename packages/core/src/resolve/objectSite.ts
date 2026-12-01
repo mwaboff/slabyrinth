@@ -33,7 +33,7 @@ import type {
   Side,
   Vec2,
 } from "../contracts/plan";
-import { ROOM_PURPOSES } from "../contracts/plan";
+import { MATERIALS, ROOM_PURPOSES } from "../contracts/plan";
 import {
   CELL,
   CELL_FLAG,
@@ -48,6 +48,7 @@ import { shell } from "../gen/pieceFacts";
 import { rasterizeShape } from "../gen/shapes";
 import type { RoomKind } from "../gen/roomPurpose";
 import {
+  AFLOAT,
   WAY_GAP,
   buildObject,
   bulwarkOpening,
@@ -139,13 +140,22 @@ function maskOf(cells: readonly Vec2[]): Area["shape"] {
   return { type: "cells", x: x0, y: y0, rows };
 }
 
+/**
+ * What a person reads for a level the site stage adds, by the storeys it holds: the decks below (the holds and their
+ * rooms) or the raised decks over the deck level.
+ */
+const ADDED_LEVEL_NAME: Readonly<Record<"below" | "above", string>> = {
+  below: "below decks",
+  above: "raised decks",
+};
+
 /** The level at `elevation`: the plan's own, else a new empty one (void base, the deck level's bounds and theme). */
-function levelAt(plan: MapPlan, deck: Level, elevation: number, tag: string): Level {
+function levelAt(plan: MapPlan, deck: Level, elevation: number, tag: "below" | "above"): Level {
   const found = plan.levels.find((l) => l.elevation === elevation);
   if (found) return found;
   const made: Level = {
     id: `${deck.id}~${tag}`,
-    name: `${deck.name} (${tag})`,
+    name: `${deck.name}, ${ADDED_LEVEL_NAME[tag]}`,
     elevation,
     bounds: { ...deck.bounds },
     base: { type: "void" },
@@ -334,6 +344,8 @@ export const GANGWAY_REACH = 3;
  * The cells a gangway may land on, per level: the plan's own dry ground (every area with a floor that is not water),
  * before any object adds its decks.
  */
+const LANDING_KINDS: ReadonlySet<string> = new Set(["courtyard", "zone", "bridge"]);
+
 function landingsOf(plan: MapPlan): Map<LevelId, Set<string>> {
   const out = new Map<LevelId, Set<string>>();
   for (const lv of plan.levels) {
@@ -345,7 +357,11 @@ function landingsOf(plan: MapPlan): Map<LevelId, Set<string>> {
       y1: lv.bounds.y + lv.bounds.h - 1,
     };
     for (const a of lv.areas) {
-      if (a.floor === "none" || (a.floor !== undefined && isWater(a.floor))) continue;
+      // (a room, a building, a corridor or a cave is not a quay: a hull is never shifted into one, nor boarded from it)
+      if (!LANDING_KINDS.has(a.kind)) continue;
+      // (a floor the schema does not know is not dry ground: validation refuses the plan, resolve must not throw)
+      if (a.floor === "none" || (a.floor !== undefined && (!MATERIALS.includes(a.floor) || isWater(a.floor))))
+        continue;
       forEachMaskCell(rasterizeShape(a.shape, { planSeed: plan.seed, clip }), (x, y) => s.add(key([x, y])));
     }
     out.set(lv.id, s);
@@ -359,6 +375,7 @@ function expandVessel(
   spec: ObjectSpec,
   palettes: ResolvePalettes,
   landing: ReadonlySet<string>,
+  plane: number | undefined,
 ): ObjectSite {
   const deckLevel = plan.levels.find((l) => l.id === spec.level);
   if (!deckLevel) throw new Error(`object ${spec.id}: no level ${spec.level}`);
@@ -368,11 +385,13 @@ function expandVessel(
   const params = composedParamsOf(spec, spec.seed ?? `${String(plan.seed)}:${spec.id}`);
   const { frame: design, masts } = composedLayout(params, kit);
   if (design.form === "open")
-    return plainVessel(plan, spec, deckLevel, buildObject(composed, params, kit), design);
+    return plainVessel(plan, spec, deckLevel, buildObject(composed, params, kit), design, plane);
   const kind = formKind(design.form) as "ship" | "barge";
   const first = buildObject(composed, params, kit);
   const turn = objectTurn(first, spec.heading);
-  const at = offTheQuay(first, spec.at, turn, landing, moored === "port" ? 1 : -1);
+  // a decked body afloat is moored: moved off the quay it would stand on, boarded by a gangway (setting "water")
+  const afloat = AFLOAT[design.setting];
+  const at = afloat ? offTheQuay(first, spec.at, turn, landing, moored === "port" ? 1 : -1) : spec.at;
   const layout = new VesselLayout(at, turn);
   const E = deckLevel.elevation;
   // a frame height (relative to the main deck) → the level whose floor is there
@@ -532,7 +551,8 @@ function expandVessel(
       order,
       deckLevel,
       mainSet,
-      (q) => mastNear(q) || doorwayCells.has(key(q)),
+      // (never in front of a cabin's door from the main deck: the ladder would stand in its way)
+      (q) => mastNear(q) || doorwayCells.has(key(q)) || doorCells.has(key(q)),
     );
     if (c) clear.push(layout.station(c).x);
   }
@@ -569,7 +589,7 @@ function expandVessel(
   const side = moored === "port" ? 1 : -1;
   const gangway: Vec2[] = [];
   let gangwayAt: number | null = null;
-  if (mainCells.length > 0) {
+  if (mainCells.length > 0 && afloat) {
     const used = new Set(links.map((l) => key(l.from.at)));
     // generator 6 (`railedDeckEdges`): a way crosses the rail only where it takes away one short rail piece at most
     const railCut = generatorProfile(plan.generator).railedDeckEdges;
@@ -671,24 +691,32 @@ function plainVessel(
   spec: ObjectSpec,
   level: Level,
   built: BuiltObject,
-  design: { readonly deck: number },
+  design: { readonly deck: number; readonly draft: number },
+  plane: number | undefined,
 ): ObjectSite {
   const turn = objectTurn(built, spec.heading);
   const at = spec.at;
-  const base = level.elevation + 0.5 - design.deck;
+  // afloat on the board's one water plane (the decked bodies' waterline) when there is one, else at the level's floor
+  const base = plane ?? level.elevation + 0.5 - design.deck;
   const placed = placeObject(built, { id: spec.id, anchor: { at, base, turn } });
   const blocked = [...placed.footprint, ...placed.keepClear];
   const blockSet = new Set(blocked.map(key));
   level.features = level.features.filter(
     (f) => !blockSet.has(key([Math.floor(f.at[0]), Math.floor(f.at[1])])),
   );
+  // its pieces stand with the level its keel is over: the highest of the plan's own at or under it (not a level another
+  // object's site added for its decks: `levelAt`'s "<level>~below"), else its own
+  const keel = base - design.draft;
+  const under = plan.levels
+    .filter((l) => l.elevation <= keel + 0.05 && !l.id.includes("~"))
+    .sort((a, b) => b.elevation - a.elevation)[0];
   return {
     spec,
     built,
     placed,
     anchor: { at, base, turn },
     deckElevation: level.elevation,
-    hullLevel: level.id,
+    hullLevel: under && under.elevation < level.elevation ? under.id : level.id,
     areas: new Map(),
     rooms: [],
     decks: [],
@@ -709,7 +737,20 @@ export function expandObjectSites(
 ): { plan: MapPlan; sites: ObjectSite[] } {
   const out = cloneJson(plan);
   const landings = landingsOf(plan);
-  const sites = specs.map((s) => expandVessel(out, s, palettes, landings.get(s.level) ?? new Set()));
+  // the board's one water plane: the lowest waterline of the decked bodies (their main decks stand at a level's floor);
+  // an open body floats on it
+  const lines = specs.flatMap((s) => {
+    const lv = plan.levels.find((l) => l.id === s.level);
+    if (!lv) return [];
+    const params = composedParamsOf(s, s.seed ?? `${String(plan.seed)}:${s.id}`);
+    const { frame } = composedLayout(
+      params,
+      createKit(createPlanRoles(palettes, plan.generator), lv.theme ?? plan.theme),
+    );
+    return frame.form === "open" || !AFLOAT[frame.setting] ? [] : [lv.elevation + 0.5 - frame.deck];
+  });
+  const plane = lines.length > 0 ? minOf(lines) : undefined;
+  const sites = specs.map((s) => expandVessel(out, s, palettes, landings.get(s.level) ?? new Set(), plane));
   return { plan: out, sites };
 }
 

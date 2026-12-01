@@ -16,6 +16,7 @@ import type { ResolvePalettes } from "../palette/resolve";
 import { entryLevelId, linkKindInfo } from "../plan/links";
 import { edgeIndex, sideEdgeIndex } from "./levelGrid";
 import { type PlayabilityOptions, checkPlayability } from "./playability";
+import { objectIssues } from "./objects";
 import { resolvePlan } from "./resolvePlan";
 import { pushAll } from "../util/lists";
 
@@ -64,7 +65,8 @@ export function geometryChecks(
     pushAll(issues, narrowCorridors(plan, lvl));
   }
   pushAll(issues, checkPlayability(plan, resolved, ctx.playability));
-  return issues;
+  // generator 7: an issue about an element a composed object's site made is the object's (resolve/objects.ts)
+  return objectIssues(plan, resolved, issues);
 }
 
 function levelPath(plan: MapPlan, levelId: string): number {

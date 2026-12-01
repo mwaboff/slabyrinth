@@ -335,8 +335,11 @@ describe("the harbour builds clean", () => {
     expect(s?.mainDeck).toBeNull();
     expect(s?.areas.size).toBe(0);
     expect(r.plan.levels.flatMap((l) => l.areas).some((a) => a.id.startsWith("skiff"))).toBe(false);
-    const quay = r.resolved.levels.find((l) => l.id === "quay");
-    expect((quay?.arrangements ?? []).filter((a) => a.id === "skiff").length).toBeGreaterThan(0);
+    // afloat on the board's one water plane, the brig's waterline (TaleSpire has one water plane): its pieces stand
+    // with the basin's level, under it
+    expect(s?.anchor.base).toBe(r.sites.find((x) => x.spec.id === "brig")?.anchor.base);
+    const basin = r.resolved.levels.find((l) => l.id === "harbour");
+    expect((basin?.arrangements ?? []).filter((a) => a.id === "skiff").length).toBeGreaterThan(0);
     const found = verifyBuild(r.resolved, realize(r.resolved, cat), cat).diagnostics.filter(
       (d) => d.severity === "error",
     );

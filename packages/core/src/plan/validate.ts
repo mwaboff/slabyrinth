@@ -216,7 +216,7 @@ export function structuralChecks(
   plan.levels.forEach((level, li) => {
     checkLevelContents(plan, level, li, sink);
   });
-  checkObjects(plan, new Set(elements.map((e) => e.id)), sink);
+  checkObjects(plan, sink);
   checkLinks(plan, sink);
   if (ctx.themes !== undefined) checkThemes(plan, ctx.themes, sink);
   return sink.issues;
@@ -254,27 +254,15 @@ function checkIds(plan: MapPlan, elements: readonly ElementLocation[], sink: Iss
 }
 
 /**
- * Composed objects (generator 7): ids unique across the plan, the body's centre on its level, and every rule the
- * schema cannot hold (plan/composedObjects.ts `objectProblems`).
+ * Composed objects (generator 7): the body's centre on its level, and every rule the schema cannot hold
+ * (plan/composedObjects.ts `objectProblems`). Their ids are plan elements' (checkIds).
  */
-function checkObjects(plan: MapPlan, elementIds: ReadonlySet<string>, sink: IssueSink): void {
-  const seen = new Set<string>();
+function checkObjects(plan: MapPlan, sink: IssueSink): void {
   plan.levels.forEach((level, li) => {
     const lb = levelBox(level);
     (level.objects ?? []).forEach((obj, oi) => {
       const path = `/levels/${li}/objects/${oi}`;
       const extra = { elementId: obj.id, levelId: level.id };
-      if (elementIds.has(obj.id) || seen.has(obj.id)) {
-        const used = new Set([...elementIds, ...seen]);
-        sink.error(
-          "id_duplicate",
-          `${path}/id`,
-          `object id "${obj.id}" is already used in this plan`,
-          `ids are unique across the whole plan; rename it, e.g. "${freeId(`${obj.id}_2`, used)}"`,
-          extra,
-        );
-      }
-      seen.add(obj.id);
       if (!cellIn(lb, obj.at))
         sink.error(
           "bounds_exceeded",

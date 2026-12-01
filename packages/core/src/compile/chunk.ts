@@ -531,12 +531,24 @@ function finishBundle(b: {
       message: `Level ${w.levelId} has water. TaleSpire keeps water as one board-wide water plane that a slab cannot carry: after pasting, set the water level to about ${w.aboveBase} tiles (${w.aboveBase * 5} ft) above the bottom of the pasted slab — anywhere between ${w.min} and ${w.max} fills the channels without flooding the banks: raise the water until it just covers the stream bed and stop while it is still below the banks. If you paste the slab with its bottom on the board's ground (0), that is ${w.aboveBase} tiles above the board's zero. Raising the water also surrounds the whole map with water.`,
       hint: "Use TaleSpire's water tool. The channels are built with their bed, so they also look right without water.",
     });
-  const waterNote = waterLevels.length
+  // generator 7 (`oneWaterPlane`): TaleSpire has one water plane, so levels that ask for the same one are told once
+  // (a harbour's bed and the hold of a moored ship), and a map with one plane says it without a level
+  const one = (set as Partial<RealizedSet>).facts?.profile.oneWaterPlane === true;
+  const planes = one
+    ? [...new Map(waterLevels.map((w) => [`${w.aboveBase}|${w.min}|${w.max}`, w])).values()].map((w) => ({
+        ...w,
+        levelId: waterLevels
+          .filter((o) => o.aboveBase === w.aboveBase && o.min === w.min && o.max === w.max)
+          .map((o) => o.levelId)
+          .join(", "),
+      }))
+    : waterLevels;
+  const waterNote = planes.length
     ? "\n\n" +
-      waterLevels
+      planes
         .map(
           (w) =>
-            `Water (level ${w.levelId}): set TaleSpire's water level to about ${w.aboveBase} tiles (${w.aboveBase * 5} ft) above the bottom of the slab, anywhere between ${w.min} and ${w.max} (raise it until it just covers the stream bed, and stop below the banks); pasted with its bottom at the board's ground that is ${w.aboveBase} above the board's zero. The water plane covers the whole board, so the map will be surrounded by water.`,
+            `Water${one && planes.length === 1 ? "" : ` (level ${w.levelId})`}: set TaleSpire's water level to about ${w.aboveBase} tiles (${w.aboveBase * 5} ft) above the bottom of the slab, anywhere between ${w.min} and ${w.max} (raise it until it just covers the stream bed, and stop below the banks); pasted with its bottom at the board's ground that is ${w.aboveBase} above the board's zero. The water plane covers the whole board, so the map will be surrounded by water.`,
         )
         .join("\n")
     : "";

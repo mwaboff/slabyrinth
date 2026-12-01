@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import type { ComposedObject, MapPlan } from "../../../src/contracts/plan";
 import { STRUCTURE_ONLY, validatePlan } from "../../../src/plan";
-import { objectForm, objectRaised, objectStoreys } from "../../../src/plan/composedObjects";
+import { objectForm, objectRaised } from "../../../src/plan/composedObjects";
 import { loadPlan } from "../../fixtures";
 
 const sloop = (): ComposedObject => ({
@@ -79,17 +79,46 @@ describe("Level.objects", () => {
 
   it("refuses body layouts that are not built, and a body without exactly one shell", () => {
     const flat = sloop();
-    flat.body = { length: 16, form: "flat", raised: ["back", "front"], storeys: [{ use: "deck" }] };
+    flat.body = { length: 16, form: "flat", raised: ["back", "front"] };
     flat.parts = flat.parts.filter((p) => p.make !== "shell");
     const found = issues(planWith(7, flat));
     expect(found.map((i) => i.path)).toEqual([
       "/levels/0/objects/0/body/raised",
-      "/levels/0/objects/0/body/storeys",
       "/levels/0/objects/0/parts",
     ]);
     const open = sloop();
-    open.body = { length: 6, raised: ["back"] };
+    open.body = { length: 6, form: "open", raised: ["back"] };
+    open.parts = [{ id: "hull", make: "shell" }];
     expect(issues(planWith(7, open)).map((i) => i.path)).toEqual(["/levels/0/objects/0/body/raised"]);
+    // a body states its form: none by length (a later body with no form must not become a boat)
+    const formless = { ...sloop(), body: { length: 22 } } as unknown as ComposedObject;
+    expect(issues(planWith(7, formless)).map((i) => [i.code, i.path])).toEqual([
+      ["schema", "/levels/0/objects/0/body/form"],
+    ]);
+  });
+
+  it("refuses a fitting or a bay row the body's form never carries, saying which forms do", () => {
+    const open = sloop();
+    open.body = { length: 6, form: "open" };
+    open.parts = [
+      { id: "hull", make: "shell" },
+      { id: "boat", make: "fitting", opts: { fitting: "boat" } },
+      { id: "lamp", make: "fitting", opts: { fitting: "lantern" } },
+      { id: "guns", make: "bay_row", opts: { bay: "guns" } },
+      { id: "oars", make: "fitting", opts: { fitting: "oars" } },
+    ];
+    const found = issues(planWith(7, open));
+    expect(found.map((i) => i.path)).toEqual([
+      "/levels/0/objects/0/parts/1/opts/fitting",
+      "/levels/0/objects/0/parts/2/opts/fitting",
+      "/levels/0/objects/0/parts/3/opts/bay",
+    ]);
+    expect(found[0]?.message).toMatch(/only on a deep body; this body is open/);
+    const deck = sloop();
+    deck.parts.push({ id: "seats", make: "fitting", opts: { fitting: "thwarts" } });
+    expect(issues(planWith(7, deck)).map((i) => i.hint)).toEqual([
+      'remove the part, or change the body\'s form to "open"',
+    ]);
   });
 
   it("holds object ids unique across the plan and the body's centre on its level", () => {
@@ -101,11 +130,9 @@ describe("Level.objects", () => {
     ]);
   });
 
-  it("gives a body its defaults by form", () => {
-    expect([6, 14, 30].map((length) => objectForm({ length }))).toEqual(["open", "flat", "deep"]);
-    expect(objectRaised({ length: 30 })).toEqual(["back"]);
-    expect(objectRaised({ length: 6 })).toEqual([]);
-    expect(objectStoreys({ length: 14 }).map((s) => s.use)).toEqual(["hold", "deck"]);
-    expect(objectStoreys({ length: 6 })).toEqual([]);
+  it("gives a body its raised decks by form", () => {
+    expect(objectForm({ form: "flat" })).toBe("flat");
+    expect(objectRaised({ length: 30, form: "deep" })).toEqual(["back"]);
+    expect(objectRaised({ length: 6, form: "open" })).toEqual([]);
   });
 });

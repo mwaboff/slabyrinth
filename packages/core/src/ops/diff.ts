@@ -14,7 +14,7 @@
 import type { Area, AreaId, ElementId, Level, LevelId, MapPlan, Vec2 } from "../contracts/plan";
 import type { DiffKind, PlanDiff } from "../contracts/ops";
 import { canonicalJson } from "../util/canonical";
-import { LEVEL_LIST_OF, listElements } from "../plan/elements";
+import { LEVEL_LIST_OF, diffKindOf, listElements } from "../plan/elements";
 import type { ElementKind, ElementLocation } from "../plan/elements";
 import { across, shapeHasCell } from "./geometry";
 
@@ -64,9 +64,7 @@ function elementRecord(plan: MapPlan, loc: ElementLocation): Record<string, unkn
   return list[loc.index] as Record<string, unknown>;
 }
 
-function diffKind(kind: ElementKind): DiffKind {
-  return kind === "stamp" ? "level" : kind;
-}
+const diffKind = (kind: ElementKind): DiffKind => diffKindOf(kind);
 
 function ref(e: Entry): { id: ElementId; kind: DiffKind; levelId?: LevelId } {
   const out: { id: ElementId; kind: DiffKind; levelId?: LevelId } = {

@@ -12,29 +12,33 @@ import type {
   ObjectMake,
   ObjectPart,
   ObjectRaised,
-  ObjectStorey,
 } from "../contracts/plan";
 
-/** A body's form when the plan leaves it out: by length (under 9 open, under 20 flat, else deep). */
-export function objectForm(body: Pick<ObjectBody, "length" | "form">): ObjectForm {
-  return body.form ?? (body.length < 9 ? "open" : body.length < 20 ? "flat" : "deep");
-}
+/** A body's form (stated: a later body that leaves it out must not become a boat by its length). */
+export const objectForm = (body: Pick<ObjectBody, "form">): ObjectForm => body.form;
 
-/** Whether a body is decked (has a main deck to walk and rooms under it). */
-export const isDecked = (body: Pick<ObjectBody, "length" | "form">): boolean => objectForm(body) !== "open";
+/** Whether a body is decked (has a main deck to walk and rooms under it: its hold one storey under the main deck). */
+export const isDecked = (body: Pick<ObjectBody, "form">): boolean => body.form !== "open";
 
 /** The raised decks a body has: as written, else ["back"] on a decked body and none on an open one. */
 export function objectRaised(body: ObjectBody): readonly ObjectRaised[] {
   return body.raised ?? (isDecked(body) ? ["back"] : []);
 }
 
-/** The one storey layout built: a decked body's hold under its main deck; an open body has none. */
-export const DECKED_STOREYS: readonly ObjectStorey[] = [{ use: "hold" }, { use: "deck" }];
-
-/** The storeys a body has: as written, else the layout of its form. */
-export function objectStoreys(body: ObjectBody): readonly ObjectStorey[] {
-  return body.storeys ?? (isDecked(body) ? DECKED_STOREYS : []);
-}
+/**
+ * Which forms a fitting or a bay row is built on (validation refuses the others): the boat stows in a deep body's waist,
+ * seats and oars are an open body's, a lantern hangs on a decked body's rail, and guns and a capstan stand on the ship
+ * kit's hull, which only a decked body can be.
+ */
+const FORMS_OF: Readonly<Record<string, readonly ObjectForm[]>> = {
+  boat: ["deep"],
+  thwarts: ["open"],
+  oars: ["open"],
+  lantern: ["flat", "deep"],
+  capstan: ["flat", "deep"],
+  guns: ["flat", "deep"],
+  stores: ["flat", "deep"],
+};
 
 export interface ObjectProblem {
   /** JSON pointer below the object, e.g. "/parts/2/at". */
@@ -94,21 +98,6 @@ export function objectProblems(obj: ComposedObject): ObjectProblem[] {
       `object "${obj.id}": a flat body is built with a raised deck at the back only`,
       'write raised: ["back"] (or leave it out), or use form "deep" for other raised decks',
     );
-  if (body.storeys !== undefined) {
-    const uses = body.storeys.map((s) => s.use).join(",");
-    if (!decked && body.storeys.length > 0)
-      say(
-        "/body/storeys",
-        `object "${obj.id}": an open body has no storeys`,
-        'remove storeys, or make the body decked (form "flat" or "deep")',
-      );
-    if (decked && uses !== DECKED_STOREYS.map((s) => s.use).join(","))
-      say(
-        "/body/storeys",
-        `object "${obj.id}": the storeys built are the hold under the main deck, nothing else yet`,
-        'write storeys: [{ "use": "hold" }, { "use": "deck" }], or leave storeys out',
-      );
-  }
 
   // ── the parts ──
   const ids = new Map<string, number>();
@@ -157,6 +146,15 @@ function partProblems(
   const need = (ok: boolean, path: string, what: string): void => {
     if (!ok) say(path, `${label} needs ${what}`, NEEDS[p.make]);
   };
+  // a fitting or a bay row the body's form never carries
+  const word = p.make === "fitting" ? p.opts?.fitting : p.make === "bay_row" ? p.opts?.bay : undefined;
+  const forms = word !== undefined ? FORMS_OF[word] : undefined;
+  if (word !== undefined && forms !== undefined && !forms.includes(obj.body.form))
+    say(
+      `${base}/opts/${p.make === "fitting" ? "fitting" : "bay"}`,
+      `${label}: a ${word} is built only on a ${forms.join(" or ")} body; this body is ${obj.body.form}`,
+      `remove the part, or change the body's form to ${forms.map((f) => `"${f}"`).join(" or ")}`,
+    );
   switch (p.make) {
     case "mast":
       need(p.at !== undefined && "along" in p.at, `${base}/at`, 'at: { "along": 0..1 }');

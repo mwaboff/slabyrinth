@@ -28,7 +28,6 @@ import {
   OBJECT_MAKES,
   OBJECT_RAISED,
   OBJECT_SAILS,
-  OBJECT_STOREY_USES,
   OPENING_KINDS,
   PLAN_LIMITS,
   PLACE_CONDITIONS,
@@ -698,14 +697,10 @@ export const ObjectPartSchema = z.strictObject({
 });
 export const ObjectBodySchema = z.strictObject({
   length: z.number().min(4).max(60),
-  form: z.enum(OBJECT_FORMS).exactOptional(),
+  form: z.enum(OBJECT_FORMS),
   beam: z.number().min(1.5).max(16).exactOptional(),
   back: z.enum(OBJECT_ENDS).exactOptional(),
   raised: z.array(z.enum(OBJECT_RAISED)).max(2).exactOptional(),
-  storeys: z
-    .array(z.strictObject({ use: z.enum(OBJECT_STOREY_USES) }))
-    .max(2)
-    .exactOptional(),
 });
 export const ComposedObjectSchema = z.strictObject({
   id: IdSchema,
@@ -804,6 +799,7 @@ export const NewElementSchema = z.discriminatedUnion("kind", [
   }),
   z.strictObject({ kind: z.literal("label"), level: IdSchema, value: LabelSchema }),
   z.strictObject({ kind: z.literal("structure"), level: IdSchema, value: StructureSchema }),
+  z.strictObject({ kind: z.literal("object"), level: IdSchema, value: ComposedObjectSchema }),
   z.strictObject({ kind: z.literal("link"), value: LevelLinkSchema }),
   z.strictObject({ kind: z.literal("level"), value: NewLevelSchema }),
 ]);
