@@ -23,12 +23,39 @@ export {
   readTopCover,
 } from "./geom/restSurface";
 export type { RestGrid, RestReading, TopCover } from "./geom/restSurface";
-export { COLOUR_CLASSES, colourClass, pieceColour } from "./scene/colour";
+export { COLOUR_CLASSES, colourClass, pieceColour, trueColourReport } from "./scene/colour";
+export type { TrueColourReport } from "./scene/colour";
 export { pieceClass, roleClass } from "./scene/classify";
 export type { ClassInput, PieceFacts } from "./scene/classify";
 export { pieceLookup } from "./scene/pieces";
 export type { PieceInfo, PieceLookup } from "./scene/pieces";
-export { assembleScene, sceneFromBuild, sceneFromSlab } from "./scene/build";
+export { assembleScene, fallbackShareOf, sceneFromBuild, sceneFromSlab } from "./scene/build";
+export { LEGIBLE_FLOOR, deltaE, legible, linearToRgb, rgbToLab, toLinear, toSrgb } from "./geom/colourSpace";
+export { COLOUR_FILE_VERSION, colourKey, decodeColourFile, encodeColourFile } from "./source/colourFile";
+export {
+  COLOUR_MIP,
+  COLOUR_RECIPE,
+  classifyMaterial,
+  prefabColour,
+  surfaceColour,
+  triangleMean,
+} from "./unity/surface";
+export type {
+  MaterialClass,
+  PrefabColour,
+  SubmeshColour,
+  SurfaceFamily,
+  SurfaceInput,
+  SurfaceLook,
+} from "./unity/surface";
+export {
+  TEXTURE_FORMAT_NAMES,
+  decodeBC1Block,
+  decodeBC4Block,
+  decodeMip,
+  decodableFormat,
+} from "./unity/texture";
+export type { Pixels, TextureInfo } from "./unity/texture";
 export type { SceneOptions, ScenePiece } from "./scene/build";
 export { boxMesh, placementOffset } from "./scene/place";
 export { directionFrom, frameBox, frameableBox, viewBasis } from "./raster/camera";

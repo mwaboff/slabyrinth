@@ -66,6 +66,7 @@ interface IndexJson {
     plan?: { seed: number; generator: number };
     fallbacks: Array<{ reason: string; count: number }>;
     shots: Array<{ id: string; file: string; rule: string; instancesDrawn: number }>;
+    colour?: { pieces: number; fallbackPieces: number; wholeFallbackPieces: number; waterSheets: number };
   }>;
 }
 const readIndex = (dir: string): IndexJson =>
@@ -318,6 +319,47 @@ describe("render 3d", () => {
     expect(readIndex(out).renders.map((x) => x.input)).toEqual(["two-rooms-door", "single-room"]);
   });
 
+  it("--colour true in --jobs workers: each render reports what is drawn in by-kind colour", async () => {
+    const out = join(tmp, "jobs-colour");
+    const seen: WorkerData[] = [];
+    const r = await runRender(
+      [
+        "3d",
+        "--fixture",
+        "two-rooms-door,single-room",
+        "--jobs",
+        "2",
+        "--colour",
+        "true",
+        "--shots",
+        "top",
+        "--size",
+        "32x24",
+        "--out",
+        out,
+      ],
+      { out: () => undefined, err: () => undefined },
+      {
+        cwd: tmp,
+        appData: null,
+        locate: () => Promise.resolve(null),
+        spawnWorker: (data) => {
+          seen.push(data);
+          return inThread(data);
+        },
+      },
+    );
+    expect(r).toBe(0);
+    expect(seen.every((d) => d.argv.includes("--colour=true"))).toBe(true);
+    // no install: every piece is a box, so every piece is wholly in its by-kind colour, and says so
+    for (const x of readIndex(out).renders) {
+      expect(x.colour?.pieces).toBe(x.instances);
+      expect(x.colour?.wholeFallbackPieces).toBe(x.instances);
+    }
+    // the by-kind default writes no colour report at all
+    expect(readIndex(join(tmp, "jobs")).renders.every((x) => x.colour === undefined)).toBe(true);
+  });
+
   it("stops every other render thread when one fails", async () => {
     const stopped: number[] = [];
     let next = 0;
@@ -372,6 +414,7 @@ describe("render 3d", () => {
     expect((await run(["3d", "--fixture", "single-room", "--jobs", "0"])).code).toBe(2);
     expect((await run(["3d", "--fixture", "single-room", "--compare", "nothing"])).code).toBe(2);
     expect((await run(["3d", "--fixture", "single-room", "--check-pictures", "x"])).code).toBe(2);
+    expect((await run(["3d", "--fixture", "single-room", "--colour", "rainbow"])).code).toBe(2);
     expect(lookups).toBe(before);
   });
 

@@ -12,7 +12,15 @@ import { UsageError, flag, has, seedList, type Args } from "./args";
 import { findingsTable, summaryTable } from "./checks";
 import { runJobsInWorkers, type SpawnWorker } from "./batch";
 import { REPO_ROOT, fixtureNames, loadFixture, loadPlanFile, loadSlabFile, type Input } from "./inputs";
-import { compareSpec, openRunner, shotOptions, type Job, type JobOutput, type RenderRecord } from "./job";
+import {
+  colourModeOf,
+  compareSpec,
+  openRunner,
+  shotOptions,
+  type Job,
+  type JobOutput,
+  type RenderRecord,
+} from "./job";
 
 export interface Io {
   out: (s: string) => void;
@@ -44,6 +52,9 @@ options:
                                      compare-<shot>.png (before | after, the same cameras) and, with the checks,
                                      the findings that are new, fixed and unchanged
   --jobs <n>                         renders in n worker threads (default 1)
+  --colour kind|true                 kind (default): one plain colour per class of piece; true: each piece's own
+                                     colours from the game's textures (read once, cached beside its mesh), lit the
+                                     same way; dark colours are lifted to stay legible, unread pieces are grey
   --boxes                            draw every piece as a box (no install needed)
   --install <folder>                 the TaleSpire folder (default: found as the catalog finds it)
   --out <folder>                     default docs/internal/renders/<input>-<time> (git-ignored)
@@ -95,6 +106,7 @@ export async function render3d(a: Args, io: Io, env: RenderEnv): Promise<number>
   if (!Number.isInteger(threads) || threads < 1 || threads > 64) throw new UsageError("--jobs: 1 to 64");
   const compare = compareSpec(a, cwd, inputs);
   shotOptions(a);
+  colourModeOf(a);
   const outFlag = flag(a, "out");
   const label = inputs.length === 1 ? (inputs[0]?.name ?? "run") : "batch";
   const out = outFlag

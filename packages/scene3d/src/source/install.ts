@@ -10,9 +10,12 @@
  * one at a time and each is released before the next.
  */
 import { h64hex, joinPath, type ReadonlyFs } from "@slabyrinth/core";
-import type { FallbackReason, MeshData, MeshLookup, MeshSource } from "../types/index";
+import { linearToRgb, toLinear } from "../geom/colourSpace";
+import type { FallbackReason, MeshColours, MeshData, MeshLookup, MeshSource } from "../types/index";
 import { UnsupportedFormat } from "../unity/errors";
 import { LoadedBundle, applyAll, findPrefabRoot, prefabGeometry, trs } from "../unity/prefab";
+import { prefabColour } from "../unity/surface";
+import { colourKey, decodeColourFile, encodeColourFile } from "./colourFile";
 import {
   MESH_FILE_VERSION,
   decodeCacheFile,
@@ -27,32 +30,113 @@ import { readPackIndex, type PackAsset, type PackIndex } from "./packIndex";
 /** Bumped when extraction changes what a mesh holds: every cached mesh is then read again. */
 export const EXTRACTOR_VERSION = 1;
 
+/** The record of a piece whose colours could not be read: grey, no area (read back as "no colours"). */
+function noColours(m: MeshData): MeshColours {
+  const n = m.positions.length / 3;
+  const grey = new Uint8Array(n * 3).fill(128);
+  return {
+    vertex: grey,
+    submesh: grey,
+    alpha: new Uint8Array(n).fill(255),
+    fallback: new Uint8Array(n).fill(1),
+    rgb: [128, 128, 128],
+    area: 0,
+    fallbackArea: 0,
+  };
+}
+
+/** The mesh with its colours, unless none were read (a recorded "no colours" has no area at all). */
+function withColours(m: MeshData, c: MeshColours | null): MeshData {
+  return c && c.area + c.fallbackArea > 0 ? { ...m, colours: c } : m;
+}
+
+/** A piece's colour side file, beside its mesh file. */
+const colourPath = (meshPath: string): string => meshPath.replace(/\.mesh$/, ".colour");
+
 /** Where meshes are cached between runs (CLI: .cache/meshes; app: userData/meshes). Paths are relative, "/"-separated. */
 export interface MeshCache {
   read(path: string): Promise<Uint8Array | null>;
   write(path: string, bytes: Uint8Array): Promise<void>;
 }
 
-/** Reads the named prefabs out of one bundle file: a mesh each, or why not. Throws when the bundle is unreadable. */
+/**
+ * Reads the named prefabs out of one bundle file: a mesh each, or why not. Throws when the bundle is unreadable. With
+ * `colour`, each mesh also carries its true colours when they could be read (a mesh without them is still a mesh).
+ */
 export type BundleExtractor = (
   bundle: Uint8Array,
   assetNames: readonly string[],
+  opts?: { colour?: boolean },
 ) => Map<string, MeshData | Error>;
 
 /** The Unity readers (unity/): the default extractor. */
-export const unityExtractor: BundleExtractor = (bytes, names) => {
+export const unityExtractor: BundleExtractor = (bytes, names, opts = {}) => {
   const lb = new LoadedBundle(bytes);
   const out = new Map<string, MeshData | Error>();
   for (const name of names) {
     try {
       const root = findPrefabRoot(lb, name);
-      out.set(name, root === undefined ? new Error(`no prefab ${name}`) : prefabGeometry(lb, root));
+      if (root === undefined) {
+        out.set(name, new Error(`no prefab ${name}`));
+        continue;
+      }
+      const mesh = prefabGeometry(lb, root);
+      if (opts.colour) {
+        try {
+          const c = prefabColour(lb, root);
+          if (c.vertexRgb.length === mesh.positions.length)
+            mesh.colours = {
+              vertex: c.vertexRgb,
+              submesh: c.submeshRgb,
+              alpha: c.alpha,
+              fallback: c.fallback,
+              rgb: c.rgb,
+              area: c.area,
+              fallbackArea: c.fallbackArea,
+            };
+        } catch {
+          // its colours could not be read: the mesh stands without them (its by-kind colour, counted)
+        }
+      }
+      out.set(name, mesh);
     } catch (e) {
       out.set(name, e instanceof Error ? e : new Error(String(e)));
     }
   }
   return out;
 };
+
+/** The colours of a piece of several parts: joined in vertex order, the whole an area-weighted mean (linear light). */
+function joinColours(parts: ReadonlyArray<MeshColours | undefined>): MeshColours | undefined {
+  if (parts.length === 0 || parts.some((p) => p === undefined)) return undefined;
+  const ps = parts as readonly MeshColours[];
+  if (ps.length === 1) return ps[0];
+  const n = ps.reduce((s, p) => s + p.alpha.length, 0);
+  const vertex = new Uint8Array(n * 3);
+  const submesh = new Uint8Array(n * 3);
+  const alpha = new Uint8Array(n);
+  const fallback = new Uint8Array(n);
+  let at = 0;
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  let area = 0;
+  let fallbackArea = 0;
+  for (const p of ps) {
+    vertex.set(p.vertex, at * 3);
+    submesh.set(p.submesh, at * 3);
+    alpha.set(p.alpha, at);
+    fallback.set(p.fallback, at);
+    at += p.alpha.length;
+    r += toLinear(p.rgb[0]) * p.area;
+    g += toLinear(p.rgb[1]) * p.area;
+    b += toLinear(p.rgb[2]) * p.area;
+    area += p.area;
+    fallbackArea += p.fallbackArea;
+  }
+  const rgb = area > 0 ? linearToRgb(r / area, g / area, b / area) : (ps[0]?.rgb ?? [128, 128, 128]);
+  return { vertex, submesh, alpha, fallback, rgb, area, fallbackArea };
+}
 
 export interface InstallSourceOptions {
   fs: ReadonlyFs;
@@ -66,6 +150,12 @@ export interface InstallSourceOptions {
    * opened beyond the pack indexes and the bundles' sizes (a host reads the rest in the background). Default true.
    */
   coldRead?: boolean;
+  /**
+   * true: also read each piece's true colours (the colour view), cached in a `.colour` side file beside its mesh
+   * (source/colourFile.ts); a piece whose mesh is cached but whose colours are not is read again once. Default false:
+   * nothing about colour is read, written or returned.
+   */
+  colour?: boolean;
 }
 
 export interface InstallStats {
@@ -107,7 +197,8 @@ export function installMeshSource(o: InstallSourceOptions): InstallMeshSource {
       return statCache.get(path) ?? null;
     };
     // 1. index, bundles present, source key, cache
-    const todo: Array<{ uuid: string; asset: PackAsset; key: string; path: string }> = [];
+    /** A piece to read; `cached` when only its colours are missing (its cached mesh answers if the read fails). */
+    const todo: Array<{ uuid: string; asset: PackAsset; key: string; path: string; cached?: MeshData }> = [];
     for (const uuid of uuids) {
       const asset = idx.assets.get(uuid.toLowerCase());
       if (!asset) {
@@ -135,18 +226,31 @@ export function installMeshSource(o: InstallSourceOptions): InstallMeshSource {
       const path = `v${EXTRACTOR_VERSION}/${asset.packId}/${uuid.toLowerCase()}.mesh`;
       const cached = o.cache ? await o.cache.read(path) : null;
       const entry = cached ? decodeCacheFile(cached, key) : null;
-      if (entry?.kind === "mesh") {
+      let colours: MeshColours | null = null;
+      if (entry?.kind === "mesh" && o.colour && o.cache) {
+        const bytes = await o.cache.read(colourPath(path));
+        colours = bytes ? decodeColourFile(bytes, colourKey(key), entry.mesh.positions.length / 3) : null;
+      }
+      if (entry?.kind === "mesh" && (!o.colour || colours)) {
         stats.cacheHits++;
-        out.set(uuid, { kind: "mesh", mesh: entry.mesh, geom: asset.geom });
+        out.set(uuid, { kind: "mesh", mesh: withColours(entry.mesh, colours), geom: asset.geom });
       } else if (entry?.kind === "failed") {
         // read before and found unreadable: a box with its reason until the bundle changes (the key with it)
         stats.cacheHits++;
         box(uuid, entry.reason, entry.detail);
-      } else todo.push({ uuid, asset, key, path });
+      } else if (entry?.kind === "mesh") todo.push({ uuid, asset, key, path, cached: entry.mesh });
+      else todo.push({ uuid, asset, key, path });
     }
     if (todo.length === 0) return out;
+    /** A piece whose colours could not be read now: its cached mesh without them (by-kind colour), else a box. */
+    const uncoloured = (t: (typeof todo)[number], reason: FallbackReason, detail?: string): void => {
+      if (t.cached) {
+        stats.cacheHits++;
+        out.set(t.uuid, { kind: "mesh", mesh: t.cached, geom: t.asset.geom });
+      } else box(t.uuid, reason, detail);
+    };
     if (o.coldRead === false) {
-      for (const t of todo) box(t.uuid, "not-read-yet");
+      for (const t of todo) uncoloured(t, "not-read-yet");
       return out;
     }
 
@@ -184,7 +288,9 @@ export function installMeshSource(o: InstallSourceOptions): InstallMeshSource {
       }
       if (bytes) {
         try {
-          const got = extract(bytes, [...w.names].sort());
+          const got = o.colour
+            ? extract(bytes, [...w.names].sort(), { colour: true })
+            : extract(bytes, [...w.names].sort());
           stats.bundlesRead++;
           for (const name of w.names) {
             const g = got.get(name);
@@ -205,6 +311,7 @@ export function installMeshSource(o: InstallSourceOptions): InstallMeshSource {
     for (const t of todo) {
       const positions: number[] = [];
       const indices: number[] = [];
+      const partColours: Array<MeshColours | undefined> = [];
       let failure: PrefabFailure | null = null;
       for (const p of t.asset.parts) {
         const g = prefabs.get(`${bundlePath(t.asset, p.bundleId)}\n${p.assetName}`);
@@ -212,6 +319,7 @@ export function installMeshSource(o: InstallSourceOptions): InstallMeshSource {
           failure = g ?? { reason: "decode-failed", detail: `${p.bundleId}/${p.assetName}`, lasting: false };
           break;
         }
+        partColours.push(g.colours);
         const base = positions.length / 3;
         const m = trs(
           [p.position.x, p.position.y, p.position.z],
@@ -222,6 +330,11 @@ export function installMeshSource(o: InstallSourceOptions): InstallMeshSource {
         for (const i of g.indices) indices.push(i + base);
       }
       if (failure) {
+        // a piece re-read only for its colours keeps its cached mesh (its good mesh file stays as it is)
+        if (t.cached) {
+          uncoloured(t, failure.reason, failure.detail);
+          continue;
+        }
         // recorded under the key a mesh would have had: the next run, cache-only or not, answers it without the bundle
         if (o.cache && failure.lasting && recordedFailure(failure.reason))
           await o.cache.write(t.path, encodeFailureFile(failure, t.key));
@@ -229,9 +342,27 @@ export function installMeshSource(o: InstallSourceOptions): InstallMeshSource {
         continue;
       }
       const mesh: MeshData = { positions: Float32Array.from(positions), indices: Uint32Array.from(indices) };
-      if (o.cache) await o.cache.write(t.path, encodeMeshFile(mesh, t.key));
+      if (o.cache && !t.cached) await o.cache.write(t.path, encodeMeshFile(mesh, t.key));
       stats.extracted++;
-      out.set(t.uuid, { kind: "mesh", mesh: quantised(mesh), geom: t.asset.geom });
+      const drawn = t.cached ?? quantised(mesh);
+      if (o.colour) {
+        const joined = joinColours(partColours);
+        const colours =
+          joined &&
+          joined.alpha.length * 3 === drawn.positions.length &&
+          joined.area + joined.fallbackArea > 0
+            ? joined
+            : undefined;
+        // recorded either way (none read: area 0), so a piece is not read again for colours it does not have
+        if (o.cache)
+          await o.cache.write(
+            colourPath(t.path),
+            encodeColourFile(colours ?? noColours(drawn), colourKey(t.key)),
+          );
+        out.set(t.uuid, { kind: "mesh", mesh: withColours(drawn, colours ?? null), geom: t.asset.geom });
+        continue;
+      }
+      out.set(t.uuid, { kind: "mesh", mesh: drawn, geom: t.asset.geom });
     }
     return out;
   }

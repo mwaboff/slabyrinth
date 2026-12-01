@@ -24,6 +24,7 @@ import {
   shownBounds,
   topShot,
   type Camera,
+  type ColourMode,
   type Cutaway,
   type Fallback,
   type ObjectPlan,
@@ -31,6 +32,8 @@ import {
   type RenderedImage,
   type Scene,
   type ShotSpec,
+  type TrueColourReport,
+  trueColourReport,
 } from "@slabyrinth/scene3d";
 import { UsageError, flag, has, numbers, type Args } from "./args";
 import { checkScene, findingRecord, type ChecksRecord, type FindingRecord } from "./checks";
@@ -83,6 +86,8 @@ export interface RenderRecord {
   shots: ShotRecord[];
   checks?: ChecksRecord;
   compare?: CompareRecord;
+  /** With --colour true: what in the pictures is drawn in by-kind colour, not true colour (what not to trust). */
+  colour?: TrueColourReport;
 }
 
 export interface JobOutput {
@@ -108,6 +113,13 @@ export function sizeOf(a: Args): { width: number; height: number } {
   if (!m || width < 16 || height < 16 || width > 8192 || height > 8192)
     throw new UsageError(`--size ${s}: <width>x<height>, 16 to 8192 each`);
   return { width, height };
+}
+
+/** `--colour kind | true` (default kind: one plain colour per class of piece, as before). */
+export function colourModeOf(a: Args): ColourMode {
+  const c = flag(a, "colour") ?? "kind";
+  if (c !== "kind" && c !== "true") throw new UsageError(`--colour ${c}: kind or true`);
+  return c;
 }
 
 /** `--compare generator:<n> | seed:<n> | <plan file>`. */
@@ -246,8 +258,11 @@ export async function openRunner(
   compare: CompareSpec | null,
 ): Promise<Runner> {
   const installFlag = flag(a, "install");
+  const colour = colourModeOf(a);
+  const sceneOpts = colour === "true" ? { colour } : {};
   const meshes: Meshes = await openMeshes({
     boxes: has(a, "boxes"),
+    ...(colour === "true" ? { colour: true } : {}),
     installFlag: installFlag === undefined ? undefined : resolve(env.cwd, installFlag),
     appData: env.appData,
     ...(env.locate ? { locate: env.locate } : {}),
@@ -273,7 +288,7 @@ export async function openRunner(
   ): Promise<{ built: Built; scene: Scene; plan: ReturnType<typeof variant> }> => {
     const plan = variant(input.plan, o);
     const built = buildPlan(plan, palettes, input.objects);
-    const scene = await sceneFromBuild(built.resolved, built.set, lookup, meshes.source);
+    const scene = await sceneFromBuild(built.resolved, built.set, lookup, meshes.source, sceneOpts);
     return { built, scene, plan };
   };
 
@@ -345,7 +360,7 @@ export async function openRunner(
           })),
         };
       } else {
-        scene = await sceneFromSlab(input.assets, lookup, meshes.source);
+        scene = await sceneFromSlab(input.assets, lookup, meshes.source, sceneOpts);
         base = { input: input.name, kind: "slab" };
       }
       const sceneMs = performance.now() - tb - buildMs;
@@ -403,6 +418,8 @@ export async function openRunner(
         ms: { build: Math.round(buildMs), scene: Math.round(sceneMs), shots: Math.round(shotsMs) },
         shots,
       };
+      const colourReport = trueColourReport(scene);
+      if (colourReport) record.colour = colourReport;
       const objects: ObjectPlan[] = built?.objects ?? [];
       let findings: ReturnType<typeof checkScene>["findings"] = [];
       if (check) {
@@ -459,7 +476,7 @@ export async function openRunner(
       }
       const seedText = base.plan ? ` seed ${String(base.plan.seed)}` : "";
       io.err(
-        `${input.name}${seedText}: ${String(scene.instances.length)} pieces, ${String(boxes)} as boxes (${String(scene.fallbacks.length)} kinds); ${String(shots.length)} picture(s)${record.checks ? `, ${String(record.checks.findings.length)} finding(s)` : ""} in ${String(Math.round(performance.now() - tb))} ms`,
+        `${input.name}${seedText}: ${String(scene.instances.length)} pieces, ${String(boxes)} as boxes (${String(scene.fallbacks.length)} kinds); ${String(shots.length)} picture(s)${record.checks ? `, ${String(record.checks.findings.length)} finding(s)` : ""}${colourReport ? `; true colour: ${String(colourReport.fallbackPieces)} piece(s) partly or wholly in by-kind colour (${String(colourReport.wholeFallbackPieces)} wholly), ${String(colourReport.waterSheets)} water sheet(s)` : ""} in ${String(Math.round(performance.now() - tb))} ms`,
       );
       return { n: job.n, record, overview };
     },
