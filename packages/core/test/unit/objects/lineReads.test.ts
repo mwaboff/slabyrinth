@@ -77,6 +77,23 @@ describe("a line reads as one line or is not built", () => {
     });
   }
 
+  it("a gentle stay from a mizzen top touches piece to piece as seen, not a staircase of dashes (review of PR 13)", () => {
+    const kit = createKit(roles, "wood_town");
+    const pieces = {
+      rope: kit.piece("shipRope"),
+      sloped: kit.mix("shipRopeSloped"),
+      upright: kit.piece("pole"),
+    };
+    for (const drop of [0.8, 1.5, 2.2]) {
+      const run = lineRun(pieces, { x: 0, y: 9, z: 0 }, { x: 10, y: 9 - drop, z: 0 }, 0.03);
+      expect(run.pieces.length, run.why).toBeGreaterThan(0);
+      // (the gap between one rope's body and the next's, as a share of the rope's thickness)
+      expect(Math.max(...lineJoins(run.pieces.map((q) => segmentOf(q))))).toBeLessThanOrEqual(
+        LINE_READS.join,
+      );
+    }
+  });
+
   it("a stay from a masthead to the bow is a sloped rope or nothing, never level rods up the slope", () => {
     const kit = createKit(roles, "wood_town");
     const pieces = {

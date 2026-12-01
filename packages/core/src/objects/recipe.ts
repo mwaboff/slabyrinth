@@ -304,7 +304,8 @@ export function unflicker(parts: readonly Part[]): Part[] {
   return parts.map((p) => ({
     ...p,
     pieces: p.pieces.map((q) => {
-      if (q.piece.variant.geom.size.y > FLAT) return q;
+      // (a line's pieces overlap each other to read as one: lifting one would break the line into dashes)
+      if (q.piece.variant.geom.size.y > FLAT || p.hold === "line") return q;
       const base = placedBox(q);
       const { size } = q.piece.variant.geom;
       const foot = turnedFootprint(q.x, q.z, size.x, size.z, q.yaw);

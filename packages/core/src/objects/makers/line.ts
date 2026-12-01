@@ -42,8 +42,6 @@ export interface Point3 {
   readonly z: number;
 }
 
-/** The most a level rope piece steps in height from the one before it (tiles). */
-const STEP = 0.25;
 /** The shortest run a rope piece lays along, as a share of its own length. */
 const SHORTEST = 0.6;
 /** The most pieces one run takes. */
@@ -51,11 +49,13 @@ const MAX_PIECES = 120;
 
 /**
  * What reads as one continuous line (tiles, degrees): each piece's axis within `turn` of the line's direction where it
- * lies (a level rope's `levelTurn`) and no farther than `stray` from the line (its sag included), each piece's surface within `join` of the next
- * one's, and the first and last within `end` of the line's ends. A run whose pieces cannot keep to these is not built
- * (level rods up a steep run, or upright ones stepping across a slanting one, read as debris in the air, not a rope).
+ * lies (a level rope's `levelTurn`) and no farther than `stray` from the line (its sag included), each piece touching
+ * the next as seen (the gap between one's body and the next's at most `join` of the thinner one's thickness: a rope
+ * 0.13 thick stepped 0.25 is a staircase of dashes), and the first and last within `end` of the line's ends. A run whose
+ * pieces cannot keep to these is laid another way or not built (level rods up a steep run, or upright ones stepping
+ * across a slanting one, read as debris in the air, not a rope). The same for every kind of piece.
  */
-export const LINE_READS = { turn: 8, levelTurn: 15, join: 0.15, end: 0.5, stray: 0.5 } as const;
+export const LINE_READS = { turn: 8, levelTurn: 15, join: 0.25, end: 0.5, stray: 0.5 } as const;
 
 /** A piece's own axis (palette/lineAxis.ts): measured from its mesh when it was, else its box's longest side. */
 export function axisOf(piece: ArrangePiece): PieceAxis {
@@ -93,7 +93,9 @@ export function segmentOf(q: Placed, axis: PieceAxis = axisOf(q.piece)): LineSeg
     const r = rotateXZ(p[0], p[2], q.yaw);
     return { x: q.x + r.x, y: q.y + p[1], z: q.z + r.z };
   };
-  return { a: end(axis.lo), b: end(axis.hi), thick: axis.thick };
+  // (what is seen: the rope's body, the thinner of its measured girth, knots and blocks included, and its box)
+  const { x, y, z } = q.piece.variant.geom.size;
+  return { a: end(axis.lo), b: end(axis.hi), thick: Math.min(axis.thick, x, y, z) };
 }
 
 const sub = (p: Point3, q: Point3): Point3 => ({ x: p.x - q.x, y: p.y - q.y, z: p.z - q.z });
@@ -126,11 +128,16 @@ function segmentGap(s: LineSegment, t: LineSegment): number {
   return best;
 }
 
-/** How far apart each piece of a line laid in order stands from the next, surface to surface (0 when they touch). */
+/**
+ * How far apart each piece of a line laid in order stands from the next as seen: the gap between their bodies, as a
+ * share of the thinner one's thickness (0 when they touch). LINE_READS.join is the most that reads as one line.
+ */
 export function lineJoins(segs: readonly LineSegment[]): number[] {
   return segs.slice(1).map((t, k) => {
     const s = segs[k] as LineSegment;
-    return Math.max(0, segmentGap(s, t) - (s.thick + t.thick) / 2);
+    return (
+      Math.max(0, segmentGap(s, t) - (s.thick + t.thick) / 2) / Math.max(0.01, Math.min(s.thick, t.thick))
+    );
   });
 }
 
@@ -170,13 +177,11 @@ export function lineBreak(segs: readonly LineSegment[], curve: readonly Point3[]
     const off = Math.max(toCurve(s.a), toCurve(s.b), toCurve(lerp(s.a, s.b, 0.5)));
     if (off > LINE_READS.stray)
       return `its piece ${String(k + 1)} would stand ${off.toFixed(2)} off the line (a piece's own slope must be near the run's)`;
-    const next = segs[k + 1];
-    if (next) {
-      const gap = segmentGap(s, next) - (s.thick + next.thick) / 2;
-      if (gap > LINE_READS.join)
-        return `its pieces ${String(k + 1)} and ${String(k + 2)} would stand ${gap.toFixed(2)} apart`;
-    }
   }
+  const joins = lineJoins(segs);
+  const k = joins.findIndex((j) => j > LINE_READS.join);
+  if (k >= 0)
+    return `its pieces ${String(k + 1)} and ${String(k + 2)} would show a gap of ${(joins[k] ?? 0).toFixed(1)} times the rope's thickness`;
   // (laid from either end)
   const ends = Math.min(
     Math.max(toSegment(a, first.a, first.b), toSegment(b, last.a, last.b)),
@@ -368,7 +373,7 @@ export function lineRun(
 
 /**
  * A level rope from `a` to `b`: as many pieces as cover the run end to end (each overlapping the next a little) and as
- * many more as keep each step of height a quarter tile or less, each turned along the run's plan direction and set at
+ * many more as keep each step of height within the rope's thickness, each turned along the run's plan direction and set at
  * the height of the sagging curve at its middle.
  */
 function levelRun(rope: ArrangePiece, a: Point3, b: Point3, sag: number): Placed[] {
@@ -379,7 +384,10 @@ function levelRun(rope: ArrangePiece, a: Point3, b: Point3, sag: number): Placed
   const span = Math.hypot(H, dy);
   const len = rope.measures.length;
   // the pieces' middles from half a piece in from one end to half a piece in from the other (none reaches past an
-  // end), as many as cover the run and keep each step of height under STEP where the sag's curve is steepest (an end)
+  // end), as many as cover the run and keep each step of height within the rope's own thickness where the sag's curve is
+  // steepest (an end), so each piece touches the next as seen (LINE_READS.join)
+  const g = rope.variant.geom.size;
+  const STEP = Math.min(g.x, g.y, g.z) * (1 + LINE_READS.join / 2);
   const t0 = H > len ? len / (2 * H) : 0.5;
   const D = sag * span;
   const steepest = Math.max(Math.abs(dy - 4 * D), Math.abs(dy + 4 * D));
@@ -573,7 +581,8 @@ export function makeLine(p: ComposedPart, ctx: MakerContext): Part[] {
     p.id,
     `a line ${(Math.round(span * 10) / 10).toString()} long of "${name}" (${String(out.length / sides.length)} pieces${sides.length > 1 ? " a side" : ""}), ${level ? sagSaid : "straight along its pieces' own slope"}${moved ? `; ${moved}` : ""}`,
   );
-  return [part(p.id, "rigging", out, { rung: 100, kind: "detail", hold: "fastened" })];
+  // (kept whole when a level's budget thins its pieces: a line with every other piece thinned is dashes in the air)
+  return [part(p.id, "rigging", out, { rung: 100, kind: "silhouette", hold: "line" })];
 }
 
 /** The height range an end fixed to an upright part may slide along (its foot to its top), or null. */
