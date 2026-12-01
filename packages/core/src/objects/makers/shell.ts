@@ -529,10 +529,12 @@ function hullParts(d: BodyFrame, kit: ObjectKit, lod: number): Part[] {
   const hull: Placed[] = [];
   const capped: { y: number; pts: XZ[] }[] = [];
   const top = courses.length - 1;
+  // a planked gun deck's ports: the courses across a port's height run in stretches between the ports
+  const ports = plankedPorts(d, kit);
   courses.forEach((c, k) => {
     const h = c.piece.variant.geom.size.y;
     const next = courses[k + 1];
-    const exists = (x: number): boolean => c.y + h <= shellTop(d, x) + 0.02;
+    const exists = (x: number): boolean => c.y + h <= shellTop(d, x) + 0.02 && !ports.open(x, c.y, c.y + h);
     const capHere = (x: number): boolean =>
       exists(x) && !(next && next.y + next.piece.variant.geom.size.y <= shellTop(d, x) + 0.02);
     const caps = intervals(capHere, -half - 1, half + 2);
@@ -596,9 +598,7 @@ function hullParts(d: BodyFrame, kit: ObjectKit, lod: number): Part[] {
   };
   const open = (q: Placed): boolean => inside(q) && !inGangway(d, q);
   const worn = d.condition === "derelict" ? { empty: 0.06, maxEmptyRun: 1 } : {};
-  // a planked gun deck's ports: its planks cut away at each port, a gun behind it with its muzzle in the opening
-  const ports = plankedPorts(d, kit);
-  const kept = hull.filter(open).filter((q) => !ports.cuts(q));
+  const kept = hull.filter(open);
   const parts = [
     part(
       "hull",
@@ -622,19 +622,24 @@ function hullParts(d: BodyFrame, kit: ObjectKit, lod: number): Part[] {
 }
 
 /** How far apart (tiles) a planked gun deck's ports stand, and the opening's height over its floor. */
-const PORT_PITCH = 2.5;
+const PORT_PITCH = 3;
 const PORT_SILL = 0.5;
 const PORT_HEAD = 1.4;
+/** Half a port's width: the stretch between two ports holds one plank (2 long) and a little. */
+const PORT_HALF = 0.45;
 
 /**
  * A planked hull's gun ports (the kit's wall storeys have their own): on every gun deck storey, a port each side every
- * `PORT_PITCH` along the stretch where the side runs full width, the planks across it cut away (`cuts`), a gun on the
+ * `PORT_PITCH` along the stretch where the side runs full width, the courses across it left open there (`open`), a gun on the
  * deck behind each, its muzzle in the opening facing out. None without a gun piece (the side stays whole).
  */
-function plankedPorts(d: BodyFrame, kit: ObjectKit): { cuts: (q: Placed) => boolean; guns: Placed[] } {
+function plankedPorts(
+  d: BodyFrame,
+  kit: ObjectKit,
+): { open: (x: number, y0: number, y1: number) => boolean; guns: Placed[] } {
   const gun = kit.piece("shipCannon") ?? kit.piece("gun");
   const decks = d.hull || !gun ? [] : d.storeys.filter((s) => s.use === "gun_deck");
-  if (!gun || decks.length === 0) return { cuts: () => false, guns: [] };
+  if (!gun || decks.length === 0) return { open: () => false, guns: [] };
   const outline = closedOutline(sideAt(d, d.deck));
   const full = (x: number): boolean => halfWidthAt(outline, x) >= 0.85 * d.plan.halfBeam;
   const half = d.plan.length / 2;
@@ -652,13 +657,10 @@ function plankedPorts(d: BodyFrame, kit: ObjectKit): { cuts: (q: Placed) => bool
       // the muzzle in the opening: the gun's front at the side's outer face
       guns.push(at(gun, w.x, w.floor, side * (hw - glen / 2 + 0.15), yawFacing(gun, [0, side])));
     }
-  const cuts = (q: Placed): boolean => {
-    const b = placedBox(q);
-    return windows.some(
-      (w) => b.min.x < w.x + 0.5 && b.max.x > w.x - 0.5 && b.min.y < w.y1 && b.max.y > w.y0,
-    );
-  };
-  return { cuts, guns };
+  // (a course across a port's height leaves the port's width open: half a tile each side of it)
+  const open = (x: number, y0: number, y1: number): boolean =>
+    windows.some((w) => Math.abs(x - w.x) < PORT_HALF && y0 < w.y1 && y1 > w.y0);
+  return { open, guns };
 }
 
 /** A post at every joint where the side turns (the C6 plug), from the waterline to the side's top. */

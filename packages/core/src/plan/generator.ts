@@ -718,6 +718,10 @@ const SWITCHES = {
     7,
     "A body's hull follows its own proportions (objects/body.ts): with no stated beam the ship kit's hull builds it only when the form's own beam (a share of its length) is near the kit's narrowest, so a short body is a narrow planked hull, never widened into a tub; a body with rooms aboard is never narrower than 4. Before, every decked body on the kit's grid was 8 wide.",
   ),
+  bedUnderWater: on(
+    7,
+    "The bed laid under a hull in the plan's own water is never higher than that water's own floor round it (resolve/objectSite.ts settle): an open boat's shallow keel no longer stands a ring of mud above the water tiles. Before, the bed was a quarter tile under the keel whatever the water's floor.",
+  ),
   laddersEndAtDeck: on(
     7,
     "A ladder (a vertical link) ends at the floor it serves: the last piece of its stack is set down to overlap the one under it so its top is the upper floor's (compile/realize/links.ts layVerticalLink). Before, a stack of whole pieces could stand up to a piece's height proud of the deck it climbs to.",

@@ -211,7 +211,8 @@ function assetClass(facts: PieceFacts, geom: PieceGeom | null | undefined): Colo
 export function pieceClass(p: ClassInput): ColourClass {
   if (p.role === "marker") return "marker";
   if (p.layer === "roof") return "roof";
-  if (p.material !== null && materialInfo(p.material).water) return "water";
+  // (the water's own floor tiles; a hull or anything else standing over water keeps its own class)
+  if (p.material !== null && materialInfo(p.material).water && p.role === "floor") return "water";
   switch (p.role) {
     case "wall":
     case "wall_post":

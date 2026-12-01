@@ -6,6 +6,7 @@
  * field without a host part here fails the test).
  */
 import { describe, expect, it } from "vitest";
+import { placedBox } from "../../../src/arrange/piece";
 import type { ComposedObject, ObjectBody, ObjectForm, ObjectPart } from "../../../src/contracts/plan";
 import { OBJECT_FORMS } from "../../../src/contracts/plan";
 import { buildObject, composed, composedParamsOf, createKit } from "../../../src/objects";
@@ -119,9 +120,22 @@ describe("a planked gun deck has its ports and guns", () => {
     expect(guns.length).toBeGreaterThanOrEqual(8);
     expect(guns.filter((q) => q.x < 0).length).toBe(guns.length / 2);
     expect(two("berth").parts.some((p) => p.name === "gun deck guns")).toBe(false);
-    const planks = (b: ReturnType<typeof buildObject>): number =>
-      b.parts.find((p) => p.name === "hull")?.pieces.length ?? 0;
-    expect(planks(two("gun_deck"))).toBeLessThan(planks(two("berth")));
+    // each gun's port is open: no plank of the side across its muzzle's height at its station, on its side
+    const shut = (b: ReturnType<typeof buildObject>, g: (typeof guns)[number]): boolean =>
+      (b.parts.find((p) => p.name === "hull")?.pieces ?? []).some((q) => {
+        const x = placedBox(q);
+        return (
+          Math.sign(x.min.x + x.max.x) === Math.sign(g.x) &&
+          x.min.z < g.z + 0.3 &&
+          x.max.z > g.z - 0.3 &&
+          x.min.y < g.y + 1.1 &&
+          x.max.y > g.y + 0.8
+        );
+      });
+    const gunDeck = two("gun_deck");
+    expect(guns.filter((g) => shut(gunDeck, g))).toEqual([]);
+    // (the same stations on a berth deck are planked shut)
+    expect(guns.filter((g) => shut(two("berth"), g)).length).toBe(guns.length);
   });
 });
 

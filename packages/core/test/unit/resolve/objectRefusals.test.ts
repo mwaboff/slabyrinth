@@ -93,14 +93,11 @@ describe("what the model wrote and an object refused is said, with the object an
     const river = (OBJECT_SETTINGS[0] as readonly [string, () => MapPlan])[1]();
     const lv = river.levels[0] as MapPlan["levels"][number];
     lv.terrain = [{ id: "wet", op: "dress", area: "water", preset: "overgrown", density: 0.9 }];
-    // (the kit's barge, 8 wide: wide enough that the dress always meets it; unstated, a 14-long barge is a narrow
-    // planked hull, objects/body.ts `hullProportions`)
-    const heron = lv.objects?.find((o) => o.id === "heron");
-    if (heron) heron.body = { ...heron.body, beam: 8 };
+    // (generator 7, `bedUnderWater`: the water gives way to the hull only along its outline, so the water's dress may
+    // now meet none of it; when it does, it is a note naming the object)
     const said = about(river, "wet");
-    expect(said.filter((s) => /fell on object/.test(s))).toEqual([
-      expect.stringMatching(/^info no_effect: dress "wet": .*fell on object "heron".* \| .*move the object/),
-    ]);
+    for (const s of said.filter((x) => /fell on object/.test(x)))
+      expect(s).toMatch(/^info no_effect: dress "wet": .*fell on object "heron".* \| .*move the object/);
     expect(said.join()).not.toMatch(/beside it/);
   });
 

@@ -80,6 +80,8 @@ import {
 } from "../objects";
 import { createPlanRoles } from "../palette/planRoles";
 import { isDecked } from "../plan/composedObjects";
+import { insetConvex } from "../objects/outline";
+import { cellsInside } from "../objects/place";
 import { generatorProfile } from "../plan/generator";
 import type { ResolvePalettes } from "../palette/resolve";
 import { cloneJson } from "../util/canonical";
@@ -598,6 +600,27 @@ function cellsBelow(
   return [...out.values()].sort((a, b) => a[1] - b[1] || a[0] - b[0]);
 }
 
+/**
+ * The cells the water gives way to under a hull (generator 7, `bedUnderWater`): its footprint and the cells its pieces
+ * under the deck stand in, but only those whose centre lies within three quarters of a tile of its outline (a plank's
+ * box along a pointed bow's facet spans the corner cells round it: the cut was a rectangle). Before, every such cell.
+ */
+function hullCut(
+  plan: Pick<MapPlan, "generator">,
+  built: BuiltObject,
+  placed: PlacedObject,
+  anchor: { readonly at: readonly [number, number]; readonly base: number; readonly turn: number },
+  under: number,
+): Vec2[] {
+  const below = cellsBelow(built, anchor, under);
+  if (!generatorProfile(plan.generator).bedUnderWater) return unionCells(placed.footprint, below);
+  const near = new Set(cellsInside(insetConvex(built.footprint, -0.75), anchor.at, anchor.turn).map(key));
+  return unionCells(
+    placed.footprint,
+    below.filter((c) => near.has(key(c))),
+  );
+}
+
 /** Two cell lists as one, each cell once, in row order. */
 function unionCells(a: readonly Vec2[], b: readonly Vec2[]): Vec2[] {
   const m = new Map<string, Vec2>();
@@ -631,6 +654,7 @@ function settle(
   ground: ReadonlyMap<LevelId, ResolvedLevel>,
   addArea: (lv: Level, a: Area) => void,
   inside: ReadonlySet<string> = new Set(),
+  shallow = false,
 ): Settled {
   const L0 = ground.get(deckLevel.id);
   const water: Vec2[] = [];
@@ -640,6 +664,17 @@ function settle(
     const u = underAt(L0, c);
     if (u === "water") water.push(c);
     else if (u === "dry") dry.push(c);
+  }
+  // generator 7 (`bedUnderWater`): under a body with no rooms aboard (an open boat, a raft: `shallow`) the water gives
+  // way only where its keel would be buried in the water's floor; over deeper water it floats with the floor whole
+  const floorTop = (c: Vec2): number => {
+    if (!L0) return Infinity;
+    const i = (c[1] - L0.bounds.y) * L0.bounds.w + (c[0] - L0.bounds.x);
+    return L0.elevation + 0.5 + (L0.cells.height[i] ?? 0);
+  };
+  if (shallow && generatorProfile(plan.generator).bedUnderWater) {
+    const buried = water.filter((c) => keel < floorTop(c) + 0.05);
+    water.splice(0, water.length, ...buried);
   }
   if (water.length === 0) return { dry, bed: null };
   addArea(deckLevel, {
@@ -651,7 +686,19 @@ function settle(
     walls: "none",
   });
   // (the bed's floor top a quarter tile or more under the keel, on the quarter-tile grid)
-  const bed = levelAt(plan, deckLevel, Math.floor((keel - 0.25 - 0.5) * 4) / 4, "bed");
+  // generator 7 (`bedUnderWater`): never over the water's own floor round the hull (an open boat's keel is shallow:
+  // its bed at the keel stood as a ring of mud above the water tiles)
+  const underKeel = Math.floor((keel - 0.25 - 0.5) * 4) / 4;
+  const waterFloor =
+    L0 && generatorProfile(plan.generator).bedUnderWater
+      ? minOf(
+          water.map((c) => {
+            const i = (c[1] - L0.bounds.y) * L0.bounds.w + (c[0] - L0.bounds.x);
+            return L0.elevation + (L0.cells.height[i] ?? 0);
+          }),
+        )
+      : Infinity;
+  const bed = levelAt(plan, deckLevel, Math.min(underKeel, Math.floor(waterFloor * 4) / 4), "bed");
   // never under the hull's own floors inside it (a barge's hold under its open waist): the hold's floor stands on the
   // hull's bottom, a step over the bed, and would fill the bed's open cells
   const bedCells = water.filter((c) => !inside.has(key(c)));
@@ -1136,7 +1183,7 @@ function expandVessel(
       ...gangway,
     ].map(key),
   );
-  const hullCells = unionCells(placed.footprint, cellsBelow(built, { at, base, turn }, E));
+  const hullCells = hullCut(plan, built, placed, { at, base, turn }, E);
   // the cells of the site's floors on its levels under the deck level (the hold's rooms and decks)
   const inside = new Set(
     [...decks, ...rooms]
@@ -1217,16 +1264,24 @@ function plainVessel(
   );
   const keel = base - design.draft;
   const areas = new Map<LevelId, Set<AreaId>>();
-  const hullCells = unionCells(
-    placed.footprint,
-    cellsBelow(built, { at, base, turn }, level.elevation + 0.5),
+  const hullCells = hullCut(plan, built, placed, { at, base, turn }, level.elevation + 0.5);
+  const settled = settle(
+    plan,
+    spec,
+    level,
+    hullCells,
+    keel,
+    new Set(),
+    ground,
+    (lv, a) => {
+      lv.areas.push(a);
+      const s = areas.get(lv.id) ?? new Set<AreaId>();
+      s.add(a.id);
+      areas.set(lv.id, s);
+    },
+    new Set(),
+    true,
   );
-  const settled = settle(plan, spec, level, hullCells, keel, new Set(), ground, (lv, a) => {
-    lv.areas.push(a);
-    const s = areas.get(lv.id) ?? new Set<AreaId>();
-    s.add(a.id);
-    areas.set(lv.id, s);
-  });
   // its pieces stand with the level its keel is over: its bed in the plan's own water, else the highest of the plan's
   // own at or under it (not a level another object's site added for its decks: `levelAt`'s "<level>~below"), else its own
   const under = plan.levels
