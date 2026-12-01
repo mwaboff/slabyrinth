@@ -1,5 +1,5 @@
 /** compile_preview: the build's size and its build-level checks, with the substitution note when the generator reviews. */
-import type { CompileDiagnostic, CompileEstimate } from "../../contracts/compiler";
+import type { CompileDiagnostic, CompileEstimate, CustomPieceReport } from "../../contracts/compiler";
 import { generatorProfile } from "../../plan/generator";
 import { designReviewText, substitutionNotes } from "../../review";
 import { validateToolInput } from "../inputs";
@@ -87,6 +87,48 @@ export function compilePreviewText(version: number, est: CompileEstimate): strin
     if (repaired.length > PREVIEW_CAPS.repaired)
       out["moreRepaired"] = repaired.length - PREVIEW_CAPS.repaired;
   }
+  const custom = customPieceLines(est.customPieces ?? []);
+  if (custom.lines.length > 0) {
+    out["customPieces"] = custom.lines;
+    if (custom.cut > 0) out["moreCustomPieces"] = custom.cut;
+  }
   if (noteCounts.size > 0) out["notes"] = Object.fromEntries([...noteCounts.entries()].sort());
   return JSON.stringify(out);
+}
+
+/** Caps for the custom-piece lines: groups shown, and ids named per group. */
+export const CUSTOM_PIECE_CAPS = { groups: 12, ids: 6 } as const;
+
+/**
+ * One line per group of custom features that became the same thing (hint, asset, cells, facing), the ones that matched
+ * nothing first: what the model needs to judge the piece without placing probes (name, size as placed, cells, the side
+ * its front faces). `cut`: the groups past the cap.
+ */
+export function customPieceLines(reports: readonly CustomPieceReport[]): { lines: string[]; cut: number } {
+  const groups = new Map<string, { r: CustomPieceReport; ids: string[] }>();
+  for (const r of reports) {
+    const a = r.asset;
+    const key = a
+      ? `${r.hint}|${a.name}|${a.covers.join("x")}|${a.faces}`
+      : `${r.hint}|-|${r.nearestWrongSize ?? ""}`;
+    const g = groups.get(key) ?? { r, ids: [] };
+    g.ids.push(r.elementId);
+    groups.set(key, g);
+  }
+  const ordered = [...groups.values()].sort(
+    (p, q) => Number(p.r.asset !== undefined) - Number(q.r.asset !== undefined),
+  );
+  const lines = ordered.slice(0, CUSTOM_PIECE_CAPS.groups).map(({ r, ids }) => {
+    const shown = ids.slice(0, CUSTOM_PIECE_CAPS.ids).join(", ");
+    const more = ids.length > CUSTOM_PIECE_CAPS.ids ? ` +${ids.length - CUSTOM_PIECE_CAPS.ids}` : "";
+    const head = `"${r.hint}"${ids.length > 1 ? ` ×${ids.length}` : ""} (${shown}${more})`;
+    const a = r.asset;
+    if (!a)
+      return `${head}: matched nothing, so nothing was placed${r.nearestWrongSize !== undefined ? ` (the nearest name, "${r.nearestWrongSize}", is the wrong size for the feature's size)` : ""}; try another hint or a feature type`;
+    const front = a.frontMeasured
+      ? `its front faces ${a.faces}`
+      : `its +z side faces ${a.faces} (its real front is not measured: check it in 3D if it matters)`;
+    return `${head} → "${a.name}": ${a.size.we} W-E × ${a.size.ns} N-S × ${a.size.tall} tall as placed, covering ${a.covers[0]}×${a.covers[1]} cells; ${front}`;
+  });
+  return { lines, cut: Math.max(0, ordered.length - CUSTOM_PIECE_CAPS.groups) };
 }

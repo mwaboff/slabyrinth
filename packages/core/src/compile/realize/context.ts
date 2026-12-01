@@ -7,6 +7,7 @@
  */
 import type {
   CompileDiagnostic,
+  CustomPieceReport,
   OrientationCalibration,
   PaletteCatalog,
   PaletteFacing,
@@ -87,6 +88,8 @@ export interface RealizeCtx {
    * no later reader derives a turn again from an orientation that may not be the build's.
    */
   readonly turns: Map<Placement, number>;
+  /** What each custom feature's hint became, in the order realize met them (realize/features.ts writes). */
+  readonly customPieces: CustomPieceReport[];
   /**
    * The role answers and the per-level facts (grid, faces, claims) of this build, shared with verify through the set
    * (compile/buildFacts.ts); links read the level above's grid from it.
@@ -281,6 +284,7 @@ export function createRealizeCtx(
     subs,
     placed: new Map(),
     turns: new Map(),
+    customPieces: [],
     facts,
     lookup,
     pick,

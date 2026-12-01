@@ -568,6 +568,12 @@ const SP_1_16_0_REVISIONS: ReadonlyArray<readonly [string, string]> = [
     "and a box is a piece the app has not read yet: judge shapes and joins, not looks.",
     'and a box (the "boxes" a caption counts) is a piece the app could not read from the game, not a fault in the map: judge shapes and joins, not looks.',
   ],
+  // what a custom piece became (compile_preview customPieces; the estimate never carried the info-level
+  // custom_resolved / custom_unresolved notes the released text names)
+  [
+    "and compile_preview reports what each custom feature became (custom_resolved: name, height, footprint) or that nothing matched (custom_unresolved). Read those lines and change the hint or the type if the asset is wrong.",
+    "and compile_preview's customPieces lines say what each custom feature became (the asset's name, its size and cells as placed, and the side its front faces) or that nothing matched. Read them after placing custom features and change the hint, size, rot or type if the asset is wrong; there is no need to place test pieces to learn what a hint finds.",
+  ],
 ];
 const SP_1_16_0 = SP_1_16_0_REVISIONS.reduce((text, [from, to]) => revise(text, from, to), SP_1_15_0);
 

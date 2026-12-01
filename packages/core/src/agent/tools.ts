@@ -306,14 +306,19 @@ const featureSchema: JsonSchema = {
         "Generator 4: clutter is the small things a room's dressing stands on its furniture (variant table, study, store, tools or shelf) and shelf_line a wall shelf plank for them (needs wall); a room dressed by default or by a preset already has both.",
     },
     at: vec2,
-    rot: { type: "integer", enum: [0, 90, 180, 270] },
+    rot: {
+      type: "integer",
+      enum: [0, 90, 180, 270],
+      description:
+        "Quarter turns clockwise seen from above (north up). A piece with a front (furniture, a custom piece) faces south (+y) at 0, west at 90, north at 180, east at 270; a wall-mounted piece faces out of its wall. Pieces without a front (logs, rubble, rocks, trees) are only turned by it, and some ignore it. compile_preview's customPieces says which side a custom piece faces as built; check others in the 3D look.",
+    },
     size: {
       type: "array",
       items: int,
       minItems: 2,
       maxItems: 2,
       description:
-        "Cells [w, h]. Leave it off for a named type (the piece keeps its own footprint). For custom, the size of the thing: only an asset within about nine times its area either way is taken.",
+        "Cells [w, h] before rot: at rot 90 or 270 the feature covers h cells west-east and w north-south. Leave it off for a named type (the piece keeps its own footprint). For custom, the size of the thing: only an asset within about nine times its area either way is taken. On a footprint longer one way than the other, a piece is turned a further quarter when that lays its long side along the footprint's.",
     },
     wall: side,
     lift: height,
@@ -1540,7 +1545,9 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
     streamInput: false,
     description:
       "Estimate the TaleSpire build without exporting: asset count and slab chunk count per level, and anything that cannot be built with " +
-      "the current themes (missing assets, unsupported features). Call before telling the GM the map is ready to build, or when asked about size.",
+      "the current themes (missing assets, unsupported features), and for each custom feature the asset its hint became (customPieces: name, size " +
+      "and cells as placed, the side it faces) or that it matched nothing. Call before telling the GM the map is " +
+      "ready to build, when asked about size, and after placing custom features.",
     inputSchema: {
       type: "object",
       required: [],
