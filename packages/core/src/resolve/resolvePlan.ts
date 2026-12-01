@@ -38,6 +38,11 @@ export interface ResolveOptions {
    * beds would stand over it).
    */
   waterPlaneEverywhere?: boolean;
+  /**
+   * The cells composed objects' hulls stand in, by level id, each cell ("x,y") with its object's id
+   * (resolve/objectSite.ts `objectGround`): the level's own passes keep out of them (ResolveGrid.objectAt).
+   */
+  objectGround?: ReadonlyMap<LevelId, ReadonlyMap<string, string>>;
 }
 
 /**
@@ -72,17 +77,18 @@ export function resolvePlan(
   };
   // what the levels decide about the map's complex of rooms, in plan order (resolve/level/deadEnds.ts)
   const complex = { plainDeadEnds: 0 };
-  const works: ResolveLevelState[] = plan.levels.map(
-    (_, levelIndex) =>
-      new ResolveLevelState({
-        plan,
-        levelIndex,
-        themeDefaults,
-        issues,
-        palette,
-        complex,
-      }),
-  );
+  const works: ResolveLevelState[] = plan.levels.map((lv, levelIndex) => {
+    const objectGround = opts.objectGround?.get(lv.id);
+    return new ResolveLevelState({
+      plan,
+      levelIndex,
+      themeDefaults,
+      issues,
+      palette,
+      complex,
+      ...(objectGround !== undefined ? { objectGround } : {}),
+    });
+  });
   const byId = new Map<string, ResolveGrid>();
   for (const { grid } of works) if (!byId.has(grid.level.id)) byId.set(grid.level.id, grid);
 

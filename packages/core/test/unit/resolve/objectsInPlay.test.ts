@@ -28,6 +28,8 @@ import { minOf } from "../../../src/util/lists";
 import { isSiteGround, objectOf } from "../../../src/objects";
 import { reviewDesign } from "../../../src/review/review";
 import { loadPlan } from "../../fixtures";
+import { OBJECT_SETTINGS } from "../../fixtures/objectSettings";
+import type { CompileDiagnostic } from "../../../src/contracts/compiler";
 
 const cat = loadPalettes();
 const rules = planRules(cat);
@@ -499,10 +501,52 @@ function pointsInto(plan: MapPlan, path: string): boolean {
   return true;
 }
 
-describe("no text reaches the model or the GM with a site-made id or a path the plan lacks", () => {
+/** Every catalog piece's display name (palette variants), the words a sentence about an object never uses. */
+const PIECE_NAMES: ReadonlySet<string> = new Set(
+  Object.values(cat.palettes)
+    .flatMap((p) =>
+      Object.values(p.roles).flatMap((r) =>
+        r.variants.flatMap((v) => [v.name, ...(v.parts ?? []).map((q) => q.name)]),
+      ),
+    )
+    .filter((n): n is string => n !== undefined && n.length >= 4),
+);
+
+describe("no text reaches the model or the GM with a site-made id, a path, a piece or a fix the plan lacks", () => {
   const plans: Array<[string, MapPlan]> = [
     ["tern cove", loadPlan("tern-cove-landing-v1")],
     ["gull wharf", loadPlan("gull-wharf-natural-v1")],
+    ...OBJECT_SETTINGS.map(([n, make]): [string, MapPlan] => [n, make()]),
+    [
+      // a bridge on a level over the raised decks crossing the vessel: build findings where it meets them (a floor
+      // tile in the decks' cells, the hull's pieces up through its floor)
+      "a bridge over a vessel",
+      (() => {
+        const p = harbour([ship({ body: { length: 26, form: "deep", raised: ["back"] } })]);
+        p.levels.push({
+          id: "span",
+          name: "Canal span",
+          elevation: 4,
+          bounds: { x: 0, y: 0, w: 60, h: 34 },
+          base: { type: "void" },
+          areas: [
+            {
+              id: "footbridge",
+              kind: "bridge",
+              name: "Footbridge",
+              shape: { type: "rect", x: 12, y: 2, w: 3, h: 26 },
+              floor: "wood_plank",
+            },
+          ],
+          openings: [],
+          walls: [],
+          features: [],
+          terrain: [],
+          labels: [],
+        });
+        return p;
+      })(),
+    ],
     ["no gangway", harbour([ship({ boardFrom: "right" })])],
     ["shallow water", harbour([ship()], 0)],
     [
@@ -544,12 +588,24 @@ describe("no text reaches the model or the GM with a site-made id or a path the 
       const said = (d: { message: string; hint?: string; levelId?: string; elementId?: string }): string =>
         `${d.message} ${d.hint ?? ""} ${d.levelId ?? ""} ${d.elementId ?? ""}`;
       const resolved = resolvePlan(plan, cat);
+      // what is said about an object: never a catalog piece (its makers and its rooms' furnisher chose them, not the
+      // model), never a fix the plan cannot make (an id it lacks), always its id
+      const objects = new Set(plan.levels.flatMap((l) => (l.objects ?? []).map((o) => o.id)));
+      const aboutObjects: CompileDiagnostic[] = [];
       for (const levelLayout of ["stacked", "side_by_side"] as const) {
         const opts = { levelLayout, grouping: "per-level" as const, fill: 0.1 };
         for (const bundle of [
           createCompilePlan({ resolvePlan })(plan, cat, slabCodec, opts),
           compileResolved(resolved, cat, slabCodec, { ...opts, plan }),
-        ])
+        ]) {
+          // (about an object by its id, or by where it is: a level its site added, named "<level>, raised decks")
+          aboutObjects.push(
+            ...bundle.diagnostics.filter(
+              (d) =>
+                [d.elementId, ...(d.elementIds ?? [])].some((id) => id !== undefined && objects.has(id)) ||
+                /, (below decks|raised decks|its water's bed)\b/.test(d.message),
+            ),
+          );
           texts.push(
             bundle.instructions,
             ...bundle.diagnostics.map(said),
@@ -559,13 +615,54 @@ describe("no text reaches the model or the GM with a site-made id or a path the 
             ...bundle.levelPlacement.map((p) => p.levelId),
             ...bundle.stats.perLevel.map((p) => p.levelId),
           );
+        }
       }
       const est = estimate(resolved, cat, { plan });
       texts.push(...est.diagnostics.map(said), ...est.perLevel.map((p) => p.levelId));
       const all = texts.join("\n");
-      expect(all.match(/\b[a-z][a-z0-9_]*~+[a-z0-9]/g) ?? [], name).toEqual([]);
+      // (a site-made id: an object's element "<object>~~<part>...", its pieces "<object>#n" / "<object>@<level>", a level
+      // the site added "<level>~below|above|bed"; the level's own generated ids, "<level>~bands0#3", are the plan's)
+      const siteMade = new RegExp(
+        `\\b[a-z][a-z0-9_]*~~[a-z0-9]|\\b(${[...objects].join("|") || "\\$none"})[~#@][a-z0-9]|\\b[a-z][a-z0-9_]*~(below|above|bed)\\d*\\b`,
+      );
+      expect(
+        all
+          .split("\n")
+          .filter((l) => siteMade.test(l))
+          .map((l) => l.slice(0, 300)),
+        name,
+      ).toEqual([]);
       expect(foreignPaths(plan, all), name).toEqual([]);
+      // a site-made level is named by the plan level it belongs to, never as something the plan lacks
+      expect(all, name).not.toMatch(/under the hulls/);
+      // every sentence that names a piece of an object's, or a place aboard, names no catalog piece
+      const aboard = all
+        .split(/\n|\\n|","/)
+        .filter((l) => / aboard /.test(l) || [...objects].some((o) => l.includes(`(${o})`)));
+      const named = (t: string): string[] =>
+        [...PIECE_NAMES].filter((n) => t.includes(`"${n}"`) || t.includes(`\\"${n}\\"`));
+      expect(
+        aboard.filter((l) => named(l).length > 0),
+        name,
+      ).toEqual([]);
+      const owned = (d: CompileDiagnostic): boolean =>
+        [d.elementId, ...(d.elementIds ?? [])].some((id) => id !== undefined && objects.has(id));
+      for (const d of [...aboutObjects, ...est.diagnostics.filter(owned)]) {
+        expect(named(`${d.message} ${d.hint ?? ""} ${d.repaired ?? ""}`), `${name}: ${d.message}`).toEqual(
+          [],
+        );
+        expect(d.assets, `${name}: ${d.message}`).toBeUndefined();
+      }
     });
+});
+
+describe("a hull through a floor under it asks for deeper water, not to move the floor above it", () => {
+  it("the lighter's keel in the cove's floor: the fix is the water's depth", () => {
+    const r = resolvePlan(loadPlan("tern-cove-landing-v1"), cat);
+    const found = r.issues.filter((i) => i.code === "object_overlaps_structure" && i.elementId === "lighter");
+    expect(found.map((i) => i.hint)).toEqual([expect.stringMatching(/^deepen the water under it/)]);
+    expect(found[0]?.message).toMatch(/reaches down through the floor of level "cove" under it/);
+  });
 });
 
 describe("an object's own pieces in verify; the quay never throws", () => {

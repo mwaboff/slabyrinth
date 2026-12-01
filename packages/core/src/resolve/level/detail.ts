@@ -29,6 +29,7 @@ export function stepDetailRecipes(
     palette: work.ctx.palette,
     budget,
     words,
+    ...(work.holdsObjects ? { objectAt: (x: number, y: number) => work.objectAt(work.idx(x, y)) } : {}),
   });
   if (records.all.length > 0) level.arrangements = records.all;
 }

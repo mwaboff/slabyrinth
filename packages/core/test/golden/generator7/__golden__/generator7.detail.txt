@@ -4307,12 +4307,11 @@ plans/gull-wharf-natural-v1 harbour~below part kestrel~~hold-3~room#5 1
 plans/gull-wharf-natural-v1 harbour~below part kestrel~~hold-3~room#6 1
 plans/gull-wharf-natural-v1 harbour~below part kestrel~~hold-3~room#7 1
 plans/gull-wharf-natural-v1 harbour~below part kestrel~~hold-3~room#8 1
-plans/gull-wharf-natural-v1 harbour~bed2 pieces feature 144
+plans/gull-wharf-natural-v1 harbour~bed2 pieces feature 141
 plans/gull-wharf-natural-v1 harbour~bed2 pieces floor 17
-plans/gull-wharf-natural-v1 harbour~bed2 layer site 161
+plans/gull-wharf-natural-v1 harbour~bed2 layer site 158
 plans/gull-wharf-natural-v1 harbour~bed2 part floor:floor.mud 17
 plans/gull-wharf-natural-v1 harbour~bed2 part kestrel@harbour~bed2 1
-plans/gull-wharf-natural-v1 harbour~bed2 part layeredGround@zone:dinghy~~bed#5,1 3
 plans/gull-wharf-natural-v1 harbour pieces feature 119
 plans/gull-wharf-natural-v1 harbour pieces fill 489
 plans/gull-wharf-natural-v1 harbour pieces floor 997
@@ -4375,7 +4374,6 @@ plans/gull-wharf-natural-v1 diag info verify_props_overlap 1
 plans/gull-wharf-natural-v1 diag info verify_water_level 1
 plans/gull-wharf-natural-v1 review blank_lot 1
 plans/gull-wharf-natural-v1 review dead_space 1
-plans/gull-wharf-natural-v1 review straight_natural 1
 plans/heartroot-rift-v7 l1 pieces feature 329
 plans/heartroot-rift-v7 l1 pieces fill 494
 plans/heartroot-rift-v7 l1 pieces floor 509

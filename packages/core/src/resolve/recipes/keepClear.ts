@@ -12,6 +12,9 @@
  *             piece in it.
  *   fixtures  what a building's record says it hangs on its walls and before its doors (door lights, entrance strips,
  *             porches, a canopy or awning, balconies, a fire escape, service pipes, a shop sign): no piece in it.
+ *   object    generator 7: a composed object's ground (resolve/level/grid.ts `ResolveGrid.objectAt`: its hull's
+ *             footprint, decks, rooms, gangway, the water cut and bed under it), at any height: no piece (its makers and
+ *             its rooms' furnisher dress it).
  *
  * Underfoot pieces (a recipe's flat or low ground cover, walked over) skip `open` and may lie over open floor, but take
  * no lane or apron cell at all, not even against a wall.
@@ -49,7 +52,7 @@ export interface PlanBox {
 }
 
 /** Why a box was refused (for tests and the proof). */
-export type ClearReason = "way" | "lane" | "open" | "feature" | "fixture";
+export type ClearReason = "way" | "lane" | "open" | "feature" | "fixture" | "object";
 
 const overlap = (a0: number, a1: number, b0: number, b1: number): number =>
   Math.min(a1, b1) - Math.max(a0, b0);
@@ -70,6 +73,11 @@ export class KeepClear {
      * absent, its cells.
      */
     outlineOf?: (f: ResolvedFeature) => { w: number; d: number } | null,
+    /**
+     * Generator 7 (`composedObjects`): the composed object whose ground plan cell (x, y) is, or null (resolve/level/grid.ts
+     * `ResolveGrid.objectAt`). Absent: no cell is.
+     */
+    private readonly objectAt?: (x: number, y: number) => string | null,
   ) {
     const n = g.w * g.h;
     for (let i = 0; i < n; i++)
@@ -134,6 +142,9 @@ export class KeepClear {
     const g = this.g;
     for (let y = Math.floor(b.y0 + TOUCH); y < b.y1 - TOUCH; y++)
       for (let x = Math.floor(b.x0 + TOUCH); x < b.x1 - TOUCH; x++) {
+        // an object's ground (its hull, decks, rooms, the cut and bed under it) is dressed by its makers and its rooms'
+        // furnisher, never by a detail recipe (moss, cover stones and wall trims are the level's look, not a deck's)
+        if ((this.objectAt?.(x, y) ?? null) !== null) return "object";
         const i = g.index(x, y);
         if (i < 0 || !g.cell(x, y).floor) continue;
         const top = g.top(x, y);

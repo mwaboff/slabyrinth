@@ -712,7 +712,7 @@ const SWITCHES = {
   ),
   waterIsNoPlace: on(
     7,
-    "An area whose every floor cell is water (a harbour, a moat, a lake, written as an area with a water floor and a floorHeight under its banks) is swum or sailed, not walked to: playability never reports it sealed or unreachable (resolve/playability.ts checkAreaReach); and the open-ground walk asks a way on foot only onto ground people walk on, the floor material's `walked` trait (resolve/materials.ts: not deep water, not lava), so a numbered water area or a piece of deep water under its banks never asks for stairs (checkGroundReach). Before, a harbour's water half a tile or more under its quay was an unreachable room.",
+    "An area whose floor is not walked (a harbour, a moat, a lake, a lava pool: the floor material most of its cells have, deep water or lava by the `walked` trait of resolve/materials.ts, whatever rocks or an outcrop stand in it) is swum or sailed, not walked to: it is never the walk's start, even keyed first (resolve/playability.ts WalkGraph.starts), never reported sealed or unreachable by playability or by verify (checkAreaReach, compile/verify/reachability.ts), never named as the area to open a door into (neighbourArea), and never asked for a way up as a keyed place (checkGroundReach); and the open-ground walk asks a way on foot only onto ground people walk on, so a piece of deep water under its banks never asks for stairs. Before, a harbour's water half a tile or more under its quay was an unreachable room; keyed first it was the walk's start, so every quay and jetty beyond it was unreachable; an outcrop in it made it a room again, whose hint was a door into the water.",
   ),
   oneWaterPlane: on(
     7,

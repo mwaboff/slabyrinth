@@ -14,7 +14,7 @@ import type { CompileDiagnosticCode } from "../../contracts/compiler";
 import type { LevelId } from "../../contracts/plan";
 import type { ResolvedPlan } from "../../contracts/resolved";
 import { entryLevelId, isRunLink } from "../../plan/links";
-import { walkPathsFrom, type WalkCell, type WalkPaths } from "../../resolve";
+import { walkPathsFrom, walkedPlace, type WalkCell, type WalkPaths } from "../../resolve";
 import type { VerifyCtx } from "./context";
 import type { Solid } from "./grid";
 import type { LinkVerdicts } from "./links";
@@ -86,6 +86,8 @@ export function checkReachability(ctx: VerifyCtx, blocks: BuildBlocks): void {
     for (const area of L.areas) {
       if (area.kind === "zone") continue;
       const ai = L.areaIds.indexOf(area.id) + 1;
+      // generator 7 (`waterIsNoPlace`): a place nobody walks to (a harbour's water) is never reported cut off
+      if (ctx.profile.waterIsNoPlace && !walkedPlace(L, ai - 1)) continue;
       let inBase = false;
       let inReal = false;
       for (let i = 0; i < L.cells.area.length; i++) {

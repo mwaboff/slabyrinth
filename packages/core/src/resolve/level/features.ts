@@ -21,6 +21,7 @@ import type { GeneratedPlacement, PlacementGrid } from "../../gen/placementGrid"
 import { THEME_WALL_STYLE } from "../../gen/wallStyles";
 import { wallRole } from "../../palette/roles";
 import { linkLandingsOnLevel } from "../../plan/links";
+import { areaObject } from "../../objects/siteIds";
 import type { ChasmRecords } from "./chasms";
 import type { ReadOnly, ResolveGrid } from "./grid";
 import { type PathRecords, parkVehicle } from "./paths";
@@ -193,6 +194,7 @@ export class FeatureWork {
    * a placer whose pieces may stand there, with the reason, written at the call site.
    */
   addGenerated(f: ResolvedFeature, opts: { occupy?: boolean; wayIn?: { mayStand: string } } = {}): boolean {
+    if (this.onObjectGround(f)) return false;
     if (
       opts.wayIn === undefined &&
       f.blocking &&
@@ -308,6 +310,22 @@ export class FeatureWork {
     if (!this.work.profile.waysInKeepClear) return false;
     const info = featureInfo(type);
     if (!info.blocking || info.wallMounted) return false;
+    return this.reachCells(type, at, size, variant, pose).some((i) => this.inWayIn(i));
+  }
+
+  /**
+   * The cells (local indices, inside the level) a piece of this type anchored at `at` with this footprint stands in or
+   * reaches over with its real outline round the footprint's middle: the widest variant the anchor cell's theme builds
+   * it with (a tree's crown is wider than its cell), turned any way; set square (generator 5, `exactWayInReach`), exactly
+   * its outline there.
+   */
+  private reachCells(
+    type: FeatureType,
+    at: readonly [number, number],
+    size: readonly [number, number],
+    variant?: string,
+    pose?: { rotFine: number; offset?: readonly [number, number] },
+  ): number[] {
     const theme = this.work.pieceTheme(this.work.idx(at[0], at[1]));
     const ext = this.work.ctx.palette.roomPiece(theme, type, variant);
     // turned any way (a scattered piece turns in steps of 15°): half its outline's diagonal
@@ -331,11 +349,53 @@ export class FeatureWork {
     }
     // a cell the outline only grazes (a hundredth of a tile) does not count
     const EPS = 0.01;
+    const out: number[] = [];
     for (let y = Math.floor(cy - ry + EPS); y < cy + ry - EPS; y++)
-      for (let x = Math.floor(cx - rx + EPS); x < cx + rx - EPS; x++)
-        if (this.inWayIn(this.work.idx(x, y))) return true;
+      for (let x = Math.floor(cx - rx + EPS); x < cx + rx - EPS; x++) {
+        const i = this.work.idx(x, y);
+        if (i >= 0) out.push(i);
+      }
+    return out;
+  }
+
+  /**
+   * Generator 7 (`composedObjects`): would a generated feature stand in, or reach with its real outline over, the ground
+   * of a composed object (ResolveGrid.objectAt: its decks, rooms, gangway, the water cut and bed under its hull, its
+   * hull's footprint) that is not the place it was generated for? Only what furnishes an object's own places (a room
+   * aboard's furnisher, `<object>~~<part>~...`) stands in that object; the level's scatter, dress ops, rock bands and
+   * rubble never do. `addGenerated` refuses it, so every placer is held to it.
+   */
+  private onObjectGround(f: ResolvedFeature): boolean {
+    if (!this.work.holdsObjects) return false;
+    const own = areaObject(f.generatedBy);
+    const cells = this.work.footprint(f.at, f.size).cells;
+    const info = featureInfo(f.type);
+    // (any piece's real outline, blocking or not: a fern's fronds reach into a hull as a tree's crown does)
+    const reach = !info.wallMounted
+      ? this.reachCells(f.type, f.at, f.size, f.variant, {
+          rotFine: f.rotFine,
+          ...(f.offset !== undefined ? { offset: f.offset } : {}),
+        })
+      : [];
+    for (const i of [...cells, ...reach]) {
+      const o = this.work.objectAt(i);
+      if (o !== null && o !== own) {
+        if (f.generatedBy !== undefined) {
+          const by = this.objectRefusals.get(f.generatedBy) ?? new Map<string, number>();
+          by.set(o, (by.get(o) ?? 0) + 1);
+          this.objectRefusals.set(f.generatedBy, by);
+        }
+        return true;
+      }
+    }
     return false;
   }
+
+  /**
+   * The generated features each generator (a dress or scatter op's id, a stage's) had refused on a composed object's
+   * ground, by object (`onObjectGround`): the level tells the model of its own ops' (resolve/level/dressing.ts).
+   */
+  readonly objectRefusals = new Map<string, Map<string, number>>();
 
   /**
    * Both side cells of every passage of the level, and its links' landings (built on first ask: the openings are final

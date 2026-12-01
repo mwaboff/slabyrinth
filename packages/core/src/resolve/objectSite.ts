@@ -167,7 +167,8 @@ type SiteLevelTag = "below" | "above" | "bed";
 const ADDED_LEVEL_NAME: Readonly<Record<SiteLevelTag, string>> = {
   below: "below decks",
   above: "raised decks",
-  bed: "the bed under the hulls",
+  // (the floor of the plan's own water under its objects: a model reads its water area's bed, never a site's level)
+  bed: "its water's bed",
 };
 /** The most levels of one kind one plan level may get (one per hull depth or deck height: at most 6 objects). */
 const MAX_BEDS = 6;
@@ -1084,7 +1085,34 @@ export function placeObjectSites(resolved: ResolvedPlan, sites: readonly ObjectS
       ...(instances.length > 0 ? { arrangements: [...(lv.arrangements ?? []), ...instances] } : {}),
     };
   });
-  const issues = [...resolved.issues, ...sites.flatMap((s) => overlapIssues(s, resolved.levels))];
+  // the plan's own dress and scatter ops whose pieces stood by a hull, where nothing of the map stands: said, per op
+  // (a site-made or automatic generator, "<level>~bands0", "<area>~room", stays silent)
+  const ringIssues: PlanIssue[] = [];
+  resolved.levels.forEach((lv, k) => {
+    const after = new Set(levels[k]?.features ?? []);
+    const dropped = new Map<string, number>();
+    for (const f of lv.features)
+      if (f.generatedBy !== undefined && !/[~#@]/.test(f.generatedBy) && !after.has(f))
+        dropped.set(f.generatedBy, (dropped.get(f.generatedBy) ?? 0) + 1);
+    const near = sites
+      .filter((s) => s.areas.has(lv.id) || s.hullLevel === lv.id)
+      .map((s) => `"${s.spec.id}"`)
+      .join(" and ");
+    for (const [op, n] of dropped)
+      ringIssues.push({
+        severity: "info",
+        code: "no_effect",
+        message: `"${op}": ${n} of its pieces stood right beside object ${near} (the cells kept clear round its hull) and were left out`,
+        hint: `the rest of it took effect; to have it all, move the object (its at)`,
+        elementId: op,
+        levelId: lv.id,
+      });
+  });
+  const issues = [
+    ...resolved.issues,
+    ...ringIssues,
+    ...sites.flatMap((s) => overlapIssues(s, resolved.levels)),
+  ];
   const out: ResolvedPlan = { ...resolved, levels, issues, hash: "" };
   out.hash = resolvedHash(out);
   return out;
@@ -1119,15 +1147,51 @@ function overlapIssues(site: ObjectSite, levels: readonly ResolvedLevel[]): Plan
         hits.set(L.id, h);
       }
     }
-  return [...hits].map(([levelId, h]) => ({
-    severity: "warning",
-    code: "object_overlaps_structure",
-    message: `object "${site.spec.id}": ${h.n} of its pieces rise through the floor of level "${levelId}" (e.g. its ${h.part} at ${h.cell[0]},${h.cell[1]}), which is not the object's own`,
-    hint: "move the object out from under that floor, lower its masts (size.height), or move the floor",
-    elementId: site.spec.id,
-    levelId,
-    cell: h.cell,
-  }));
+  return [...hits].map(([levelId, h]) => {
+    // a floor under the waterline is the ground the hull floats over: its keel reaches down into it (the water there is
+    // too shallow); one over it is a floor the masts or decks rise through
+    const L = levels.find((l) => l.id === levelId);
+    const under = L !== undefined && L.elevation + 0.5 < site.waterline;
+    return {
+      severity: "warning" as const,
+      code: "object_overlaps_structure" as const,
+      message: under
+        ? `object "${site.spec.id}": its hull reaches down through the floor of level "${levelId}" under it (${h.n} of its pieces, e.g. its ${h.part} at ${h.cell[0]},${h.cell[1]}): the water there is too shallow for it`
+        : `object "${site.spec.id}": ${h.n} of its pieces rise through the floor of level "${levelId}" (e.g. its ${h.part} at ${h.cell[0]},${h.cell[1]}), which is not the object's own`,
+      hint: under
+        ? `deepen the water under it (lower that floor of level "${levelId}": its area's floorHeight, or a height op there), or move the object over deeper water`
+        : "move the object out from under that floor, lower its masts (size.height), or move the floor",
+      elementId: site.spec.id,
+      levelId,
+      cell: h.cell,
+    };
+  });
+}
+
+/**
+ * The cells each object's hull stands in, by level: its footprint on every level from the one its keel stands on up to
+ * the one under its main deck (the plan's own levels among them: a basin's bed under a ship moored over open air). On
+ * its deck's level its own areas are its ground (decks, rooms, gangway, the water cut under the hull): the rest of its
+ * footprint there is what the site read as open air or dry floor, and stays the plan's. With the cells of its own areas
+ * this is the object's ground, which the level's own passes keep out of (resolve/level/grid.ts `ResolveGrid.objectAt`).
+ */
+export function objectGround(
+  plan: Pick<MapPlan, "levels">,
+  sites: readonly ObjectSite[],
+): Map<LevelId, Map<string, string>> {
+  const out = new Map<LevelId, Map<string, string>>();
+  for (const s of sites) {
+    const floor = plan.levels.find((l) => l.id === s.hullLevel)?.elevation ?? s.deckElevation;
+    // (the hull's outline and every cell its pieces under the deck reach over: a bow's overhang)
+    const cells = unionCells(s.placed.footprint, cellsBelow(s.built, s.anchor, s.deckElevation + 0.5));
+    for (const lv of plan.levels) {
+      if (lv.elevation < floor || lv.elevation >= s.deckElevation) continue;
+      const m = out.get(lv.id) ?? new Map<string, string>();
+      for (const c of cells) if (!m.has(key(c))) m.set(key(c), s.spec.id);
+      out.set(lv.id, m);
+    }
+  }
+  return out;
 }
 
 /** The plan resolved with its objects placed as sites (see the file header). */
@@ -1145,6 +1209,7 @@ export function resolveWithObjects(
     resolvePlan(ex.plan, palettes, {
       ...opts,
       ...(plane !== undefined ? { waterPlane: plane, waterPlaneEverywhere: true } : {}),
+      objectGround: objectGround(ex.plan, ex.sites),
     }),
     ex.sites,
   );

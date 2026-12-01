@@ -150,7 +150,9 @@ function layRockMass(
           c.floor &&
           (c.flags & (CELL_FLAG.PATH | CELL_FLAG.LINK | CELL_FLAG.WATER | CELL_FLAG.NO_FLOOR)) === 0 &&
           !taken.has(`${x},${y}`) &&
-          !edgeBlocked.has(`${x},${y}`)
+          !edgeBlocked.has(`${x},${y}`) &&
+          // (never on a composed object's ground: resolve/levelGrid.ts LevelGrid.objectAt)
+          V.objectAt(x, y) === null
         );
       },
       shapes,
