@@ -25,12 +25,31 @@ import { hashUnitMixed } from "../../util/hash";
 import { minOf, pushAll } from "../../util/lists";
 import { DECK_FLOOR, KIT_RAIL, deckAt, shellTop, sideAt, type BodyFrame } from "../body";
 import { yawFacing } from "../facing";
-import { kitOr } from "../kit";
+import { kitOr, type ObjectKit } from "../kit";
+import { hintFitting } from "./onDeck";
 import { closedOutline, halfWidthAt } from "../outline";
 import { at, part, piecesOf, type Part } from "../recipe";
 import { mainMasts, onDeck, type ComposedPart, type MakerContext } from "./context";
 
+/**
+ * The top of the side's rail at station x: the kit's rail tile's top over the deck there, else the planked side's top
+ * with its railing and cap rail.
+ */
+export function railTopAt(d: BodyFrame, kit: ObjectKit, x: number): number {
+  const kitRail = kit.piece("shipRail");
+  const plank = kit.piece("plank");
+  // (a raft has no rail: its deck's edge)
+  if (d.form === "raft") return deckAt(d, x);
+  return d.hull && kitRail
+    ? deckAt(d, x) - (deckAt(d, x) === d.deck ? DECK_FLOOR : 0) + kitRail.variant.geom.size.y
+    : shellTop(d, x) +
+        (d.railed ? (kit.piece("rail")?.variant.geom.size.y ?? 0) - 0.02 : 0) +
+        (plank?.variant.geom.size.y ?? 0.15) -
+        0.02;
+}
+
 export function makeFitting(p: ComposedPart, ctx: MakerContext): Part[] {
+  if (p.opts?.hint !== undefined) return hintFitting(p, ctx);
   switch (p.opts?.fitting) {
     case "coils":
       return coils(p, ctx);
@@ -262,17 +281,8 @@ function lanterns(ctx: MakerContext): Part[] {
   const { frame: d, kit } = ctx;
   const lantern = kit.piece(kitOr(kit, "shipLantern", "lantern"));
   if (!lantern || d.form === "open") return [];
-  const plank = kit.piece("plank");
   const half = d.plan.length / 2;
-  // (the kit's bulwark: its rail tile's top over the deck there)
-  const kitRail = kit.piece("shipRail");
-  const capTop = (x: number): number =>
-    d.hull && kitRail
-      ? deckAt(d, x) - (deckAt(d, x) === d.deck ? DECK_FLOOR : 0) + kitRail.variant.geom.size.y
-      : shellTop(d, x) +
-        (d.railed ? (kit.piece("rail")?.variant.geom.size.y ?? 0) - 0.02 : 0) +
-        (plank?.variant.geom.size.y ?? 0.15) -
-        0.02;
+  const capTop = (x: number): number => railTopAt(d, kit, x);
   // by the place's wealth: a poor body hangs its stern pair only, a modest one a bow light too, a wealthy one a pair
   // amidships, a lavish one a pair every 4 tiles along its waist
   const stations: Array<{ x: number; sides: number[]; rail: boolean }> = [

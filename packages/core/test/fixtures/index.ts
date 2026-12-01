@@ -59,6 +59,7 @@ export const STORED_PLANS = [
   "ragged-tiers-town-v1",
   "tern-cove-landing-v1",
   "gull-wharf-natural-v1",
+  "reed-ferry-crossing-v1",
 ] as const;
 
 /** Every plan in test/unit/gen/fixtures/. */

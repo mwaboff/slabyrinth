@@ -48,7 +48,12 @@ const BARGE: ObjectPart[] = [
   { id: "hull", make: "shell" },
   { id: "lamps", make: "fitting", opts: { fitting: "lantern" } },
 ];
-const PARTS: Record<ObjectForm, ObjectPart[]> = { deep: SHIP, flat: BARGE, open: BOAT };
+const PARTS: Record<ObjectForm, ObjectPart[]> = {
+  deep: SHIP,
+  flat: BARGE,
+  open: BOAT,
+  raft: [{ id: "deck", make: "shell" }],
+};
 
 /** A ground level: a quay along the north, the water south of it at `depth` (floorHeight), the objects in it. */
 function harbour(

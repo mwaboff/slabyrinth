@@ -126,6 +126,10 @@ const PARTS: Record<ObjectForm, ObjectPart[]> = {
     { id: "helm", make: "fitting", opts: { fitting: "helm" } },
     { id: "lamps", make: "fitting", opts: { fitting: "lantern" } },
   ],
+  raft: [
+    { id: "deck", make: "shell" },
+    { id: "load", make: "fitting", at: { along: 0.5 }, opts: { hint: "barrel" } },
+  ],
 };
 
 /** Every id an issue may name: the plan's elements, its objects and their parts ("ship.main"). */
@@ -337,8 +341,16 @@ describe("composed objects placed by the plan word", () => {
         "flat f_oars refused",
         "deep f_thwarts refused",
         "deep f_oars refused",
+        // a raft is a platform: none of the fittings where they belong on a hull (its things go by hint)
+        "raft f_lantern refused",
+        "raft f_capstan refused",
+        "raft f_boat refused",
+        "raft f_thwarts refused",
+        "raft f_oars refused",
+        "raft b_guns refused",
+        "raft b_stores refused",
       ].sort(),
     );
-    expect(seen.length).toBe(3 * (1 + OBJECT_FITTINGS.length - 1 + OBJECT_BAYS.length + 4));
+    expect(seen.length).toBe(OBJECT_FORMS.length * (1 + OBJECT_FITTINGS.length - 1 + OBJECT_BAYS.length + 4));
   });
 });

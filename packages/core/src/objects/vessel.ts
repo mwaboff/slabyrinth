@@ -69,7 +69,7 @@ export const VESSEL_FORM: Readonly<Record<VesselKind, ObjectForm>> = {
 };
 /** The vessel kind a form is read as by the vessel tables (objects/vesselProgramme.ts). */
 export const formKind = (form: ObjectForm): VesselKind =>
-  form === "open" ? "boat" : form === "flat" ? "barge" : "ship";
+  form === "open" || form === "raft" ? "boat" : form === "flat" ? "barge" : "ship";
 const END_OF: Readonly<Record<SternForm, ObjectEnd>> = {
   transom: "square",
   round: "round",
@@ -198,7 +198,7 @@ export function vesselDesign(
 ): BodyFrame & { readonly masts: ResolvedMast[] } {
   const c = vesselPreset(p, kit);
   const frame = bodyFrame(bodySpecOf(c), kit);
-  return { ...frame, masts: resolveMasts(frame, c.parts) };
+  return { ...frame, masts: resolveMasts(frame, c.parts, kit?.generator ?? 0) };
 }
 
 /** The vessel preset as a recipe: the composed recipe over the preset's body and parts. */

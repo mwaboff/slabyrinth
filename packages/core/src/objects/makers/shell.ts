@@ -452,8 +452,76 @@ function wallStoreys(d: BodyFrame, kit: ObjectKit, h: KitHull): Part[] {
 }
 
 /** The hull side: courses (mass), plug posts at the facet joints, the cap rail and the bulwark railing (face). */
+/**
+ * A raft's floats: logs (the heavy timber, else planks) laid lengthwise side by side under its deck, their tops at the
+ * deck's underside, their bottoms in the water; worn and derelict rafts lose some.
+ */
+function raftParts(d: BodyFrame, kit: ObjectKit): Part[] {
+  const log = kit.piece("timber") ?? kit.piece("plank");
+  if (!log) return [];
+  const half = d.plan.length / 2;
+  const w = log.measures.width;
+  const h = log.variant.geom.size.y;
+  // (under the deck's planks: raftDeck)
+  const y = d.deck - (kit.piece("plank")?.variant.geom.size.y ?? DECK_FLOOR) - h + 0.02;
+  const out: Placed[] = [];
+  const n = Math.max(2, Math.floor((2 * d.plan.halfBeam) / (w + 0.05)));
+  for (let k = 0; k < n; k++) {
+    const z = -d.plan.halfBeam + w / 2 + (k * (2 * d.plan.halfBeam - w)) / (n - 1);
+    pushAll(
+      out,
+      transform(
+        run(lengthwise(log), {
+          path: polyline([
+            [-half + 0.1, z],
+            [half - 0.1, z],
+          ]),
+          overlap: 0.05,
+        }),
+        {
+          dy: y,
+        },
+      ),
+    );
+  }
+  const wear = WEAR[d.condition];
+  const kept =
+    wear.rail > 0 ? vary(out, { seed: `${d.seed}:floats`, empty: wear.rail / 2, maxEmptyRun: 1 }) : out;
+  return [part("floats", "mass", kept)];
+}
+
+/** A raft's deck: planks across it side by side, their tops at the deck; null without a plank (floor tiles then). */
+function raftDeck(d: BodyFrame, kit: ObjectKit, surfaces: readonly Surface[]): Placed[] | null {
+  const plank = kit.piece("plank");
+  const deck = surfaces.find((s) => s.id === "deck");
+  if (!plank || !deck) return null;
+  const w = plank.measures.width;
+  const h = plank.variant.geom.size.y;
+  const half = d.plan.length / 2;
+  const hb = d.plan.halfBeam;
+  const out: Placed[] = [];
+  for (let x = -half + w / 2; x <= half - w / 2 + 1e-9; x += w + 0.01)
+    pushAll(
+      out,
+      transform(
+        run(lengthwise(plank), {
+          path: polyline([
+            [x, -hb + 0.05],
+            [x, hb - 0.05],
+          ]),
+          overlap: 0.05,
+        }),
+        {
+          dy: d.deck - h,
+        },
+      ),
+    );
+  return out;
+}
+
 function hullParts(d: BodyFrame, kit: ObjectKit, lod: number): Part[] {
   if (d.hull) return kitHullParts(d, kit, d.hull);
+  if (d.form === "raft") return raftParts(d, kit);
   const plank = kit.piece("plank");
   const courses = coursesOf(d, kit);
   if (!plank || courses.length === 0) return [];
@@ -560,8 +628,8 @@ function plugs(d: BodyFrame, kit: ObjectKit): Placed[] {
 
 /** Stem and stern posts (stacked poles leaning with the stem, a short post on a small hull), and the keel. */
 function supportParts(d: BodyFrame, kit: ObjectKit): Part[] {
-  // the kit's hull tiles carry their own stem, sternpost and keel
-  if (d.hull) return [];
+  // the kit's hull tiles carry their own stem, sternpost and keel; a raft's floats are its frame
+  if (d.hull || d.form === "raft") return [];
   const parts: Part[] = [];
   const half = d.plan.length / 2;
   const stack = (xAt: (y: number) => number, from: number, to: number): Placed[] => {
@@ -632,6 +700,9 @@ function deckParts(
     small: kitOr(kit, "shipDeckSmall", "deckSmall"),
     big: kitOr(kit, "shipDeck", "deck"),
   };
+  // a raft's deck is planks laid across its floats (timber in any theme, never a floor tile's stone)
+  const plankDeck = d.form === "raft" ? raftDeck(d, kit, surfaces) : null;
+  if (plankDeck) return [part("decks", "deck", plankDeck, { rung: 50, kind: "interior" })];
   const tiles = surfaces
     .flatMap((s) => floorOver(s.polygon, s.y, kit, `${d.seed}:deck`, deckTiles, { wholeCells: !d.interior }))
     .filter((q) => !inGangway(d, q));

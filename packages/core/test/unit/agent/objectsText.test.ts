@@ -9,13 +9,21 @@ import { OBJECTS_GUIDANCE } from "../../../src/agent/prompt";
 import { TOOL_DEFINITIONS } from "../../../src/agent/tools";
 import {
   OBJECT_BAYS,
+  OBJECT_DECKS,
   OBJECT_ENDS,
+  OBJECT_FACINGS,
   OBJECT_FITTINGS,
   OBJECT_FORMS,
   OBJECT_HEADINGS,
+  OBJECT_HOUSE_ROOFS,
+  OBJECT_HOUSE_WALLS,
   OBJECT_MAKES,
   OBJECT_RAISED,
+  OBJECT_RIGS,
+  OBJECT_ROW_PLACES,
   OBJECT_SAILS,
+  OBJECT_SIDES,
+  OBJECT_STOREY_USES,
   FEATURE_TYPES,
   type ComposedObject,
   type MapPlan,
@@ -31,6 +39,7 @@ import {
 import { loadPalettes } from "../../../src/palette";
 import { createPlanRoles } from "../../../src/palette/planRoles";
 import { DECKED_BEAM_MIN, objectProblems, objectRaised } from "../../../src/plan/composedObjects";
+import { ObjectBodySchema, ObjectPartSchema } from "../../../src/plan/schema";
 import { RAISED_MIN, RAISED_WIDTH, WAIST_MIN } from "../../../src/objects/body";
 import { BERTH_SHIFT, GANGWAY_REACH, expandObjectSites } from "../../../src/resolve/objectSite";
 import { planObjectSpecs, withoutObjects } from "../../../src/resolve/objects";
@@ -101,7 +110,39 @@ describe("the objects text says what the code does", () => {
     expect(json).toContain('"object":{');
     expect(json).toContain('"kind":{"const":"object"}');
     expect(edit?.description).toContain('"<object id>.<part id>"');
-    expect(json).toMatch(/derelict does too and breaks every mast at half its height/);
+    expect(json).toMatch(
+      /derelict does too and breaks every mast at a height of its own \(0\.35 to 0\.65 of it\)/,
+    );
+  });
+
+  it("the tool schema offers every field the plan schema accepts on an object's body and parts", () => {
+    // (before, the body's storeys, front, freeboard and sheer were in the plan word but not in the tool: the model could
+    // not write them)
+    const json = JSON.stringify(TOOL_DEFINITIONS.find((t) => t.name === "edit_plan"));
+    const keysOf = (shape: Record<string, unknown>): string[] => Object.keys(shape);
+    const partShape = ObjectPartSchema.shape as Record<string, unknown>;
+    const fields = [
+      ...keysOf(ObjectBodySchema.shape),
+      ...keysOf(partShape),
+      ...keysOf((ObjectPartSchema.shape.opts.unwrap() as { shape: Record<string, unknown> }).shape),
+      ...keysOf((ObjectPartSchema.shape.size.unwrap() as { shape: Record<string, unknown> }).shape),
+      "across",
+      "deck",
+    ];
+    for (const f of fields) expect(json, f).toContain(`"${f}":{`);
+    for (const w of [
+      ...words(OBJECT_RIGS),
+      ...words(OBJECT_DECKS),
+      ...words(OBJECT_SIDES),
+      ...words(OBJECT_ROW_PLACES),
+      ...words(OBJECT_FACINGS),
+      ...words(OBJECT_HOUSE_WALLS),
+      ...words(OBJECT_HOUSE_ROOFS),
+      ...words(OBJECT_STOREY_USES),
+    ]) {
+      expect(json, w).toContain(`"${w}"`);
+      expect(OBJECTS_GUIDANCE, w).toMatch(new RegExp(`\\b${w}\\b`));
+    }
   });
 
   it("gives the water depths the build asks for, and points carts and wagons at features that exist", () => {
@@ -141,7 +182,7 @@ describe("the objects text says what the code does", () => {
   it("gives each form's width and how far out the gangway reaches, as the build measures them", () => {
     const cat = loadPalettes();
     const kit = createKit(createPlanRoles(cat, 7), "wood_town");
-    const width = (form: "open" | "flat" | "deep", length: number): number => {
+    const width = (form: "open" | "flat" | "deep" | "raft", length: number): number => {
       const spec = {
         id: "o",
         at: [0, 0] as [number, number],
@@ -165,14 +206,16 @@ describe("the objects text says what the code does", () => {
     );
     // (21 long: off the kit's grid, and wide enough that the decked least does not hold)
     expect(
-      [width("deep", 21) / 21, width("flat", 21) / 21, width("open", 10) / 10].map((r) => r.toFixed(2)),
-    ).toEqual(["0.27", "0.34", "0.36"]);
+      [width("deep", 21) / 21, width("flat", 21) / 21, width("open", 10) / 10, width("raft", 10) / 10].map(
+        (r) => r.toFixed(2),
+      ),
+    ).toEqual(["0.27", "0.34", "0.36", "0.60"]);
     expect([width("deep", 9), width("open", 9)].map((w) => w.toFixed(2))).toEqual([
       DECKED_BEAM_MIN.toFixed(2),
       (0.36 * 9).toFixed(2),
     ]);
     expect(OBJECTS_GUIDANCE).toContain(
-      `0.27 of its length (deep), 0.34 (flat) or 0.36 (open), a decked body at least ${DECKED_BEAM_MIN}`,
+      `0.27 of its length (deep), 0.34 (flat), 0.36 (open) or 0.6 (raft), a decked body at least ${DECKED_BEAM_MIN}`,
     );
     // the gangway: a kit hull's centre at most half its width + GANGWAY_REACH out from the bank's last dry row
     const reach = 8 / 2 + GANGWAY_REACH;

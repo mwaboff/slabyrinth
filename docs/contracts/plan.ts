@@ -639,7 +639,8 @@ export interface ComposedObject {
   heading: ObjectHeading;
   /**
    * Default "new". "worn" weathers a plank-banded shell's planking (the ship kit's hull has no worn look); "derelict"
-   * does too and breaks every mast at half its height, keeping its lowest yard only and no sails.
+   * does too and breaks every mast at a height of its own (0.35 to 0.65 of it; a mast's `opts.broken` says where),
+   * keeping one yard under the break at most and no sails.
    */
   condition?: ObjectCondition;
   /**
@@ -661,9 +662,11 @@ export type ObjectCondition = (typeof OBJECT_CONDITIONS)[number];
  * A body's form: "open" a low open hull with no deck to walk and no rooms (a rowing boat: seats and oars are its
  * fittings); "flat" a low decked hull whose waist lies open over its hold, a raised deck at the back over a cabin and
  * a short deck at the front (a barge); "deep" a high-sided decked hull, its main deck railed over the hold (a ship).
- * A decked body (flat or deep) has its hold one storey under the main deck, split into rooms by its form.
+ * A decked body (flat or deep) has its hold one storey under the main deck, split into rooms by its form. "raft" a
+ * deck with no hull: a flat platform of deck tiles on floats (logs or barrels) just over the water, square ended, no
+ * hold, no raised decks; things stand on it (houses, rows, fittings by hint) and people board it as a deck.
  */
-export const OBJECT_FORMS = ["open", "flat", "deep"] as const;
+export const OBJECT_FORMS = ["open", "flat", "deep", "raft"] as const;
 export type ObjectForm = (typeof OBJECT_FORMS)[number];
 /** The shape of the back end in plan: "square" (a transom, the default), "round" or "pointed" (a second bow). */
 export const OBJECT_ENDS = ["square", "round", "pointed"] as const;
@@ -735,9 +738,19 @@ export interface ObjectBody {
  * front end, 0.3 of the length (the ship kit's own on its hull); no other field. "band": a rubbing strake round a
  * plank-banded shell at the deck line (none on the ship kit's hull); no other field. "bay_row": one station repeated
  * along both sides of the main deck from the back deck's break forward (`opts.bay`, `repeat`), a station skipped where
- * a mast, a hatch, a way across or another station stands. "fitting": one thing by `opts.fitting`, where it belongs.
+ * a mast, a hatch, a way across or another station stands. "fitting": one thing by `opts.fitting`, where it belongs;
+ * or a thing by `opts.hint` (free words, matched to a stock piece by its name as a custom feature's are) at
+ * `at: { along, across?, deck? }`, facing `opts.facing`; the build says what it became (`object_part_made`). "row": a
+ * thing (`opts.hint`) repeated along the side (`opts.side`: both, the default, left or right; `repeat` count and pitch),
+ * facing out, `opts.place` "on" the rail (the default), "outside" it, or "over" it (lying across it, half outboard).
+ * "house": a small house or shelter on the main deck at `at.along` (`at.across` off the centre line), `size` length,
+ * width and height; `opts.walls` "walled" (a room with a door onto the deck, the default) or "open" (on corner posts),
+ * `opts.roof` "roof" (the default), "canopy" or "none". "pole": a bare upright (a funnel, a flagpole) at `at.along`,
+ * `size.height`; no rig. A mast's `opts.rig`: "square" (yards across, the default), "fore_and_aft" (one slanted yard
+ * along the body), "panel" (stiffened panel sails one over another) or "bare" (no yards); `opts.broken` breaks it at
+ * that share of its height (a derelict body's masts break at about half).
  */
-export const OBJECT_MAKES = ["shell", "mast", "spar", "band", "bay_row", "fitting"] as const;
+export const OBJECT_MAKES = ["shell", "mast", "spar", "band", "bay_row", "fitting", "row", "house", "pole"] as const;
 export type ObjectMake = (typeof OBJECT_MAKES)[number];
 export const OBJECT_SAILS = ["furled", "set", "none"] as const;
 export type ObjectSails = (typeof OBJECT_SAILS)[number];
@@ -760,21 +773,59 @@ export type ObjectBay = (typeof OBJECT_BAYS)[number];
 export const OBJECT_FITTINGS = ["coils", "helm", "anchor", "capstan", "lantern", "boat", "thwarts", "oars"] as const;
 export type ObjectFitting = (typeof OBJECT_FITTINGS)[number];
 
-/** Where a part stands: a share along the body (0 back .. 1 front, on the centre line), or on another part. */
-export type ObjectPlace = { along: number } | { on: string; where: "foot" };
+/** Which deck a part stands on: the main deck (the default), the raised deck at the back, or at the front. */
+export const OBJECT_DECKS = ["main", "back", "front"] as const;
+export type ObjectDeck = (typeof OBJECT_DECKS)[number];
+export const OBJECT_RIGS = ["square", "fore_and_aft", "panel", "bare"] as const;
+export type ObjectRig = (typeof OBJECT_RIGS)[number];
+export const OBJECT_SIDES = ["both", "left", "right"] as const;
+export const OBJECT_ROW_PLACES = ["on", "outside", "over"] as const;
+export const OBJECT_FACINGS = ["forward", "aft", "out", "in"] as const;
+export const OBJECT_HOUSE_WALLS = ["walled", "open"] as const;
+export const OBJECT_HOUSE_ROOFS = ["roof", "canopy", "none"] as const;
+
+/**
+ * Where a part stands: a share along the body (0 back .. 1 front), `across` tiles off the centre line (+ left, looking
+ * forward; a fitting by hint and a house), on a `deck`; or on another part.
+ */
+export type ObjectPlace = { along: number; across?: number; deck?: ObjectDeck } | { on: string; where: "foot" };
 
 export interface ObjectPart {
   /** Unique within the object; other parts attach to it by this id. */
   id: string;
   make: ObjectMake;
-  /** A mast's place (required, `along`); a "coils" fitting's (required, `on` a mast); no other part takes one. */
+  /**
+   * A mast's or a pole's place (required, `along`); a house's (required, `along`, optionally `across`); a fitting by hint
+   * (required: `along`, optionally `across` and `deck`); a "coils" fitting's (required, `on` a mast).
+   */
   at?: ObjectPlace;
-  /** A mast's height over its deck, tiles 3..60 (required for a mast; no other part takes a size). */
-  size?: { height: number };
-  /** A bay row's stations per side and their spacing along the body: count 1..12, pitch 1..8 tiles. */
+  /**
+   * A mast's or a pole's height over its deck, tiles 3..60 (required); a house's length, width (1..12) and height
+   * (1.5..4, required all three). No other part takes a size.
+   */
+  size?: { height?: number; length?: number; width?: number };
+  /** A bay row's or a row's stations per side and their spacing along the body: count 1..12, pitch 1..8 tiles. */
   repeat?: { count?: number; pitch?: number };
-  /** Per maker: a mast's `sails` (default "furled"), a bay row's `bay` (required), a fitting's `fitting` (required). */
-  opts?: { sails?: ObjectSails; bay?: ObjectBay; fitting?: ObjectFitting };
+  /**
+   * Per maker: a mast's `sails` (default "furled"), `rig` and `broken`; a bay row's `bay` (required); a fitting's
+   * `fitting` or `hint` (one of them, required) and `facing`; a row's `hint` (required), `side` and `place`; a house's
+   * `walls` and `roof`.
+   */
+  opts?: {
+    sails?: ObjectSails;
+    bay?: ObjectBay;
+    fitting?: ObjectFitting;
+    /** Free words naming a stock piece (2..40 characters). */
+    hint?: string;
+    rig?: ObjectRig;
+    /** The share of the mast's height it breaks at, 0.2..0.9. */
+    broken?: number;
+    side?: (typeof OBJECT_SIDES)[number];
+    place?: (typeof OBJECT_ROW_PLACES)[number];
+    facing?: (typeof OBJECT_FACINGS)[number];
+    walls?: (typeof OBJECT_HOUSE_WALLS)[number];
+    roof?: (typeof OBJECT_HOUSE_ROOFS)[number];
+  };
 }
 
 // ───────────────────────────── structures (generator 2, additive 2026-11-20) ─────────────────────────────
@@ -1127,7 +1178,8 @@ export type PlanIssueCode =
   | "feature_moved"           // a feature was moved to where it belongs (a vehicle on a pavement or across a road → the kerb lane); info
   | "object_invalid"          // a composed object that cannot be built as written (a part with a field its maker does not take, attached to nothing, off the map…)
   | "object_part_unbuilt"     // a part of a composed object its maker built nothing for, or less than it asked (no piece in the theme, no room for it…); warning with why
-  | "object_overlaps_structure"; // a composed object's pieces rise through a floor of the map that is not its own (a bridge, a walkway over the hull)
+  | "object_overlaps_structure" // a composed object's pieces rise through a floor of the map that is not its own (a bridge, a walkway over the hull)
+  | "object_part_made";       // what a composed object's part by hint became: the piece's name, its size and which way it faces; info
 
 export interface PlanIssue {
   severity: Severity;

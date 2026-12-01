@@ -308,14 +308,21 @@ function structureLine(
 /** A part as written: its maker and the fields it was given. */
 function partToken(p: ObjectPart): string {
   const at =
-    p.at === undefined ? "" : "along" in p.at ? ` along=${n(p.at.along)}` : ` on=${p.at.on}.${p.at.where}`;
+    p.at === undefined
+      ? ""
+      : "along" in p.at
+        ? ` along=${n(p.at.along)}${p.at.across !== undefined ? ` across=${n(p.at.across)}` : ""}${p.at.deck !== undefined ? ` deck=${p.at.deck}` : ""}`
+        : ` on=${p.at.on}.${p.at.where}`;
+  const size = (["height", "length", "width"] as const)
+    .flatMap((k) => (p.size?.[k] !== undefined ? [` ${k}=${n(p.size[k])}`] : []))
+    .join("");
   const opts = Object.entries(p.opts ?? {})
     .map(([k, v]) => ` ${k}=${v}`)
     .join("");
   const rep = p.repeat
     ? ` repeat=${p.repeat.count ?? "fit"}${p.repeat.pitch !== undefined ? `x${n(p.repeat.pitch)}` : ""}`
     : "";
-  return `${p.id}:${p.make}${at}${p.size ? ` height=${n(p.size.height)}` : ""}${rep}${opts}`;
+  return `${p.id}:${p.make}${at}${size}${rep}${opts}`;
 }
 
 /**

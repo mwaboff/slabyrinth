@@ -29,6 +29,13 @@ import {
   OBJECT_RAISED,
   OBJECT_SAILS,
   OBJECT_STOREY_USES,
+  OBJECT_DECKS,
+  OBJECT_RIGS,
+  OBJECT_SIDES,
+  OBJECT_ROW_PLACES,
+  OBJECT_FACINGS,
+  OBJECT_HOUSE_WALLS,
+  OBJECT_HOUSE_ROOFS,
   OPENING_KINDS,
   PLAN_LIMITS,
   PLACE_CONDITIONS,
@@ -679,9 +686,22 @@ export const ObjectPartSchema = z.strictObject({
   id: IdSchema,
   make: z.enum(OBJECT_MAKES),
   at: z
-    .union([z.strictObject({ along: unit }), z.strictObject({ on: IdSchema, where: z.literal("foot") })])
+    .union([
+      z.strictObject({
+        along: unit,
+        across: z.number().min(-8).max(8).exactOptional(),
+        deck: z.enum(OBJECT_DECKS).exactOptional(),
+      }),
+      z.strictObject({ on: IdSchema, where: z.literal("foot") }),
+    ])
     .exactOptional(),
-  size: z.strictObject({ height: z.number().min(3).max(60) }).exactOptional(),
+  size: z
+    .strictObject({
+      height: z.number().min(1.5).max(60).exactOptional(),
+      length: z.number().min(1).max(12).exactOptional(),
+      width: z.number().min(1).max(12).exactOptional(),
+    })
+    .exactOptional(),
   repeat: z
     .strictObject({
       count: z.int().min(1).max(12).exactOptional(),
@@ -693,6 +713,14 @@ export const ObjectPartSchema = z.strictObject({
       sails: z.enum(OBJECT_SAILS).exactOptional(),
       bay: z.enum(OBJECT_BAYS).exactOptional(),
       fitting: z.enum(OBJECT_FITTINGS).exactOptional(),
+      hint: z.string().min(2).max(40).exactOptional(),
+      rig: z.enum(OBJECT_RIGS).exactOptional(),
+      broken: z.number().min(0.2).max(0.9).exactOptional(),
+      side: z.enum(OBJECT_SIDES).exactOptional(),
+      place: z.enum(OBJECT_ROW_PLACES).exactOptional(),
+      facing: z.enum(OBJECT_FACINGS).exactOptional(),
+      walls: z.enum(OBJECT_HOUSE_WALLS).exactOptional(),
+      roof: z.enum(OBJECT_HOUSE_ROOFS).exactOptional(),
     })
     .exactOptional(),
 });

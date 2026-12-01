@@ -79,6 +79,7 @@ import {
   type PlacedObject,
 } from "../objects";
 import { createPlanRoles } from "../palette/planRoles";
+import { isDecked } from "../plan/composedObjects";
 import { generatorProfile } from "../plan/generator";
 import type { ResolvePalettes } from "../palette/resolve";
 import { cloneJson } from "../util/canonical";
@@ -628,6 +629,7 @@ function settle(
   own: ReadonlySet<string>,
   ground: ReadonlyMap<LevelId, ResolvedLevel>,
   addArea: (lv: Level, a: Area) => void,
+  inside: ReadonlySet<string> = new Set(),
 ): Settled {
   const L0 = ground.get(deckLevel.id);
   const water: Vec2[] = [];
@@ -649,14 +651,18 @@ function settle(
   });
   // (the bed's floor top a quarter tile or more under the keel, on the quarter-tile grid)
   const bed = levelAt(plan, deckLevel, Math.floor((keel - 0.25 - 0.5) * 4) / 4, "bed");
-  addArea(bed, {
-    id: siteGroundId(spec.id, "bed"),
-    kind: "courtyard",
-    name: "Bed under the hull",
-    shape: maskOf(water),
-    floor: "mud",
-    walls: "none",
-  });
+  // never under the hull's own floors inside it (a barge's hold under its open waist): the hold's floor stands on the
+  // hull's bottom, a step over the bed, and would fill the bed's open cells
+  const bedCells = water.filter((c) => !inside.has(key(c)));
+  if (bedCells.length > 0)
+    addArea(bed, {
+      id: siteGroundId(spec.id, "bed"),
+      kind: "courtyard",
+      name: "Bed under the hull",
+      shape: maskOf(bedCells),
+      floor: "mud",
+      walls: "none",
+    });
   return { dry, bed };
 }
 
@@ -692,7 +698,8 @@ function expandVessel(
     ...placeLook(ground.get(deckLevel.id), spec),
   };
   const unsunk = composedLayout(params0, kit);
-  if (unsunk.frame.form === "open")
+  // an open body and a raft have no rooms aboard: placed whole on the water (a raft's platform is its deck)
+  if (!isDecked(unsunk.frame))
     return plainVessel(
       plan,
       spec,
@@ -778,9 +785,27 @@ function expandVessel(
   const space = new Map(first.spaces.map((s) => [s.id, s]));
   const mainName = design.openHold ? "Foredeck" : "Main deck";
   const main = surf.get("deck");
-  const mainCells = main ? cellsOf(main.polygon) : [];
   const mainLevel = levelFor(topDeck);
+  // the houses on the main deck (objects/makers/onDeck.ts): rooms on the deck's level, their cells out of the deck's
+  const deckAll = main ? cellsOf(main.polygon) : [];
+  const houses = first.spaces
+    .filter((s) => s.id.startsWith("house:"))
+    .map((s) => {
+      const inDeck = new Set(deckAll.map(key));
+      return {
+        part: s.id.slice("house:".length),
+        cells: cellsOf(s.polygon).filter((q) => inDeck.has(key(q))),
+      };
+    })
+    .filter((h) => h.cells.length > 0);
+  const housed = new Set(houses.flatMap((h) => h.cells.map(key)));
+  const mainCells = deckAll.filter((q) => !housed.has(key(q)));
   deckArea(mainLevel, siteAreaId(spec.id, "deck"), mainName, mainCells);
+  const houseRooms = houses.map((h) => {
+    const id = siteAreaId(spec.id, `house-${h.part}`);
+    room(mainLevel, id, "Deckhouse", "storeroom", h.cells);
+    return { id, cells: h.cells };
+  });
   const raised: Array<{ end: "aft" | "fore"; surface: string; space: string; name: string }> = [
     {
       end: "aft",
@@ -881,6 +906,26 @@ function expandVessel(
     const [dx, dy] = SIDE_STEP[mid.side];
     doorCells.add(key([mid.at[0] + dx, mid.at[1] + dy]));
     joined.add(cab.id);
+  }
+  // each house: a door onto the main deck, on its side nearest the centre line (the deck's way along), its middle
+  for (const h of houseRooms) {
+    const edges = sharedEdges(h.cells, mainSet);
+    if (edges.length === 0) continue;
+    edges.sort(
+      (p, q) =>
+        Math.abs(layout.station(p.at).z) - Math.abs(layout.station(q.at).z) ||
+        layout.station(p.at).x - layout.station(q.at).x,
+    );
+    const near = edges.filter((e) => e.side === (edges[0] as { side: Side }).side);
+    const mid = near[Math.floor(near.length / 2)] as { at: Vec2; side: Side };
+    mainLevel.openings.push({
+      id: `${h.id}~door`,
+      kind: "door",
+      at: { x: mid.at[0], y: mid.at[1], side: mid.side },
+    });
+    doorCells.add(key(mid.at));
+    const [dx, dy] = SIDE_STEP[mid.side];
+    doorCells.add(key([mid.at[0] + dx, mid.at[1] + dy]));
   }
   // a ladder from a cell of `from` (best first) up to `to` (cells above, on the next level up)
   const ladder = (
@@ -1078,7 +1123,17 @@ function expandVessel(
     ].map(key),
   );
   const hullCells = unionCells(placed.footprint, cellsBelow(built, { at, base, turn }, E));
-  const settled = settle(plan, spec, deckLevel, hullCells, keel, own, ground, addArea);
+  // the cells of the site's floors on its levels under the deck level (the hold's rooms and decks)
+  const inside = new Set(
+    [...decks, ...rooms]
+      .filter(
+        (a) =>
+          (plan.levels.find((l) => l.id === a.level)?.elevation ?? deckLevel.elevation) < deckLevel.elevation,
+      )
+      .flatMap((a) => a.cells)
+      .map(key),
+  );
+  const settled = settle(plan, spec, deckLevel, hullCells, keel, own, ground, addArea, inside);
   const under = plan.levels
     .filter((l) => l.elevation <= keel + 0.05)
     .sort((a, b) => b.elevation - a.elevation)[0];
@@ -1222,7 +1277,7 @@ export function expandObjectSites(
       params,
       createKit(createPlanRoles(palettes, plan.generator), lv.theme ?? plan.theme),
     );
-    return frame.form === "open" || !AFLOAT[frame.setting] ? [] : [lv.elevation + 0.5 - frame.rim];
+    return !isDecked(frame) || !AFLOAT[frame.setting] ? [] : [lv.elevation + 0.5 - frame.rim];
   });
   const surfaces = specs.flatMap((s) => {
     const w = waterUnder(s, ground);

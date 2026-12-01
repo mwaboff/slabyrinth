@@ -718,6 +718,10 @@ const SWITCHES = {
     7,
     "A body's hull follows its own proportions (objects/body.ts): with no stated beam the ship kit's hull builds it only when the form's own beam (a share of its length) is near the kit's narrowest, so a short body is a narrow planked hull, never widened into a tub; a body with rooms aboard is never narrower than 4. Before, every decked body on the kit's grid was 8 wide.",
   ),
+  mastsOwnBreak: on(
+    7,
+    "A derelict body's masts each break at a height of their own, 0.35 to 0.65 of it by the object's seed (objects/composed.ts resolveMasts); a mast's stated `opts.broken` breaks it there on any body. Before, every derelict mast stood at half its height.",
+  ),
   oneWaterPlane: on(
     7,
     "The paste instructions say the board's water level once when every level with water asks for the same plane (a harbour's bed and the hold of a moored ship share the one plane TaleSpire has), without a level id; levels that ask for different planes are each named as before (compile/chunk.ts finishBundle).",

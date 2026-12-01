@@ -18,8 +18,12 @@ import type {
 /** A body's form (stated: a later body that leaves it out must not become a boat by its length). */
 export const objectForm = (body: Pick<ObjectBody, "form">): ObjectForm => body.form;
 
-/** Whether a body is decked (has a main deck to walk and rooms under it: its hold one storey under the main deck). */
-export const isDecked = (body: Pick<ObjectBody, "form">): boolean => body.form !== "open";
+/**
+ * Whether a body is decked (has a main deck to walk and rooms under it: its hold one storey under the main deck). A
+ * raft's platform is its only floor: no hold, no raised decks.
+ */
+export const isDecked = (body: Pick<ObjectBody, "form">): boolean =>
+  body.form !== "open" && body.form !== "raft";
 
 /** The raised decks a body has: as written, else ["back"] on a decked body and none on an open one. */
 export function objectRaised(body: ObjectBody): readonly ObjectRaised[] {
@@ -60,24 +64,54 @@ export interface ObjectProblem {
 }
 
 /** The fields of a part beyond id and make, and which makers take each. */
-const TAKES: Readonly<Record<"at" | "size" | "repeat" | "sails" | "bay" | "fitting", readonly ObjectMake[]>> =
-  {
-    at: ["mast", "fitting"],
-    size: ["mast"],
-    repeat: ["bay_row"],
-    sails: ["mast"],
-    bay: ["bay_row"],
-    fitting: ["fitting"],
-  };
+const TAKES: Readonly<
+  Record<
+    | "at"
+    | "size"
+    | "repeat"
+    | "sails"
+    | "bay"
+    | "fitting"
+    | "hint"
+    | "rig"
+    | "broken"
+    | "side"
+    | "place"
+    | "facing"
+    | "walls"
+    | "roof",
+    readonly ObjectMake[]
+  >
+> = {
+  at: ["mast", "fitting", "house", "pole"],
+  size: ["mast", "house", "pole"],
+  repeat: ["bay_row", "row"],
+  sails: ["mast"],
+  bay: ["bay_row"],
+  fitting: ["fitting"],
+  hint: ["fitting", "row"],
+  rig: ["mast"],
+  broken: ["mast"],
+  side: ["row"],
+  place: ["row"],
+  facing: ["fitting"],
+  walls: ["house"],
+  roof: ["house"],
+};
 
 /** What one maker needs, said to the model. */
 const NEEDS: Readonly<Record<ObjectMake, string>> = {
   shell: "a shell takes only id and make (the body describes it)",
-  mast: 'a mast needs at: { "along": 0..1 } and size: { "height": 3..60 }, optionally opts.sails',
+  mast: 'a mast needs at: { "along": 0..1 } and size: { "height": 3..60 }, optionally opts.sails, opts.rig and opts.broken',
   spar: "a spar takes only id and make (a bowsprit from the front end, 0.3 of the length)",
   band: "a band takes only id and make (a rubbing strake at the deck line)",
   bay_row: 'a bay row needs opts.bay ("guns" or "stores"), optionally repeat { count, pitch }',
-  fitting: 'a fitting needs opts.fitting; only "coils" takes at: { "on": <mast id>, "where": "foot" }',
+  fitting:
+    'a fitting needs opts.fitting (only "coils" takes at: { "on": <mast id>, "where": "foot" }) or opts.hint with at: { "along": 0..1, "across"?, "deck"? } and optionally opts.facing',
+  row: "a row needs opts.hint, optionally opts.side, opts.place and repeat { count, pitch }",
+  house:
+    'a house needs at: { "along": 0..1, "across"? } and size: { "length", "width" } (and "height" when opts.walls is "open"), optionally opts.walls and opts.roof',
+  pole: 'a pole needs at: { "along": 0..1 } and size: { "height": 3..60 }',
 };
 
 /** Everything the schema cannot hold about one object (see the file header). */
@@ -88,7 +122,7 @@ export function objectProblems(obj: ComposedObject): ObjectProblem[] {
   };
   const { body } = obj;
   const form = objectForm(body);
-  const decked = form !== "open";
+  const decked = isDecked(body);
 
   // ── the body ──
   const raised = body.raised ?? [];
@@ -101,7 +135,7 @@ export function objectProblems(obj: ComposedObject): ObjectProblem[] {
   if (!decked && raised.length > 0)
     say(
       "/body/raised",
-      `object "${obj.id}": an open body has no deck to raise`,
+      `object "${obj.id}": ${form === "raft" ? "a raft has only its platform" : "an open body has no deck to raise"}`,
       'remove raised, or make the body decked (form "flat" or "deep")',
     );
   if (form === "flat" && body.raised !== undefined && !(raised.length === 1 && raised[0] === "back"))
@@ -120,7 +154,7 @@ export function objectProblems(obj: ComposedObject): ObjectProblem[] {
   if (!decked && storeys.length > 0)
     say(
       "/body/storeys",
-      `object "${obj.id}": an open body has no storeys inside it`,
+      `object "${obj.id}": ${form === "raft" ? "a raft" : "an open body"} has no storeys inside it`,
       'remove storeys, or make the body decked (form "deep")',
     );
   if (form === "flat" && body.storeys !== undefined && !(storeys.length === 1 && storeys[0]?.use === "hold"))
@@ -176,6 +210,14 @@ function partProblems(
     ["sails", p.opts?.sails, `${base}/opts/sails`],
     ["bay", p.opts?.bay, `${base}/opts/bay`],
     ["fitting", p.opts?.fitting, `${base}/opts/fitting`],
+    ["hint", p.opts?.hint, `${base}/opts/hint`],
+    ["rig", p.opts?.rig, `${base}/opts/rig`],
+    ["broken", p.opts?.broken, `${base}/opts/broken`],
+    ["side", p.opts?.side, `${base}/opts/side`],
+    ["place", p.opts?.place, `${base}/opts/place`],
+    ["facing", p.opts?.facing, `${base}/opts/facing`],
+    ["walls", p.opts?.walls, `${base}/opts/walls`],
+    ["roof", p.opts?.roof, `${base}/opts/roof`],
   ];
   for (const [field, value, path] of fields)
     if (value !== undefined && !TAKES[field].includes(p.make))
@@ -192,17 +234,71 @@ function partProblems(
       `${label}: a ${word} is built only on a ${forms.join(" or ")} body; this body is ${obj.body.form}`,
       `remove the part, or change the body's form to ${forms.map((f) => `"${f}"`).join(" or ")}`,
     );
+  const along = p.at !== undefined && "along" in p.at;
+  // a place across or on a deck is a fitting by hint's or a house's (a house stands on the main deck)
+  if (p.at !== undefined && "along" in p.at) {
+    const byHint = p.make === "fitting" && p.opts?.hint !== undefined;
+    if (p.at.across !== undefined && !byHint && p.make !== "house")
+      say(`${base}/at/across`, `${label} does not take at.across`, `remove it: ${NEEDS[p.make]}`);
+    if (p.at.deck !== undefined && !byHint)
+      say(`${base}/at/deck`, `${label} does not take at.deck`, `remove it: ${NEEDS[p.make]}`);
+  }
+  // the size fields each maker takes
+  const sizeFields = (allowed: readonly ("height" | "length" | "width")[]): void => {
+    for (const k of ["height", "length", "width"] as const)
+      if (p.size?.[k] !== undefined && !allowed.includes(k))
+        say(`${base}/size/${k}`, `${label} does not take size.${k}`, `remove it: ${NEEDS[p.make]}`);
+  };
   switch (p.make) {
     case "mast":
-      need(p.at !== undefined && "along" in p.at, `${base}/at`, 'at: { "along": 0..1 }');
-      need(p.size !== undefined, `${base}/size`, 'size: { "height": 3..60 }');
+    case "pole":
+      need(along, `${base}/at`, 'at: { "along": 0..1 }');
+      need(p.size?.height !== undefined, `${base}/size`, 'size: { "height": 3..60 }');
+      sizeFields(["height"]);
+      if (p.size?.height !== undefined && p.size.height < 3)
+        say(`${base}/size/height`, `${label} is too short to stand (under 3)`, NEEDS[p.make]);
       break;
     case "bay_row":
       need(p.opts?.bay !== undefined, `${base}/opts/bay`, 'opts.bay ("guns" or "stores")');
       break;
+    case "row":
+      need(p.opts?.hint !== undefined, `${base}/opts/hint`, "opts.hint (the thing repeated, in a few words)");
+      break;
+    case "house": {
+      need(along, `${base}/at`, 'at: { "along": 0..1 }');
+      need(
+        p.size?.length !== undefined && p.size.width !== undefined,
+        `${base}/size`,
+        "size.length and size.width",
+      );
+      const open = p.opts?.walls === "open";
+      sizeFields(open ? ["height", "length", "width"] : ["length", "width"]);
+      if (open)
+        need(p.size?.height !== undefined, `${base}/size/height`, "size.height (1.5..4) for an open house");
+      if (p.size?.height !== undefined && (p.size.height < 1.5 || p.size.height > 4))
+        say(`${base}/size/height`, `${label}: an open house stands 1.5 to 4 tall`, NEEDS.house);
+      break;
+    }
     case "fitting": {
       const f = p.opts?.fitting;
-      need(f !== undefined, `${base}/opts/fitting`, "opts.fitting");
+      const hint = p.opts?.hint;
+      need(f !== undefined || hint !== undefined, `${base}/opts/fitting`, "opts.fitting or opts.hint");
+      if (f !== undefined && hint !== undefined)
+        say(
+          `${base}/opts/hint`,
+          `${label} names both a fitting and a hint`,
+          "keep one: opts.fitting for a fitting where it belongs, opts.hint for a thing of your choosing at a place",
+        );
+      if (hint !== undefined) {
+        need(along, `${base}/at`, 'at: { "along": 0..1 } (a thing by hint stands where you put it)');
+        break;
+      }
+      if (p.opts?.facing !== undefined)
+        say(
+          `${base}/opts/facing`,
+          `${label}: a ${f ?? "fitting"} faces where it belongs`,
+          `remove opts.facing`,
+        );
       if (f === "coils") {
         if (p.at === undefined || !("on" in p.at))
           say(

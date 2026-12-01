@@ -331,8 +331,16 @@ export interface BodyFrame {
   readonly tumble: number;
 }
 
-/** A body's default beam as a share of its length, by form (the training's L/B: an open boat 2.8, a ship 3.7). */
-export const BEAM_SHARE: Readonly<Record<ObjectForm, number>> = { open: 0.36, flat: 0.34, deep: 0.27 };
+/**
+ * A body's default beam as a share of its length, by form (the training's L/B: an open boat 2.8, a ship 3.7); a raft's
+ * platform is near square.
+ */
+export const BEAM_SHARE: Readonly<Record<ObjectForm, number>> = {
+  open: 0.36,
+  flat: 0.34,
+  deep: 0.27,
+  raft: 0.6,
+};
 
 const STERN_OF: Readonly<Record<ObjectEnd, SternForm>> = {
   square: "transom",
@@ -365,6 +373,7 @@ export function kitBuilds(hull: KitHull, b: BodySpec, generator: number): boolea
   const proportioned = !generatorProfile(generator).hullProportions || own >= 2 * hull.half - 1;
   return (
     b.form !== "open" &&
+    b.form !== "raft" &&
     b.freeboard === undefined &&
     b.sheer === undefined &&
     (b.beam === undefined
@@ -377,7 +386,7 @@ export function kitBuilds(hull: KitHull, b: BodySpec, generator: number): boolea
 /** The frame of a body (see the file header); the kit's grid hull when the palettes have it and it builds the body. */
 export function bodyFrame(b: BodySpec, kit?: ObjectKit): BodyFrame {
   const plain = plainFrame(b);
-  const hull = kit && b.form !== "open" ? kitHullOf(kit) : null;
+  const hull = kit && b.form !== "open" && b.form !== "raft" ? kitHullOf(kit) : null;
   return fitEnds(hull && kit && kitBuilds(hull, b, kit.generator) ? onKitGrid(plain, b, hull) : plain);
 }
 
@@ -503,7 +512,7 @@ function plainFrame(b: BodySpec, roomsAboard = b.interior === true): BodyFrame {
   const seed = String(b.seed);
   const condition = b.condition ?? "new";
   const draft = b.draft ?? 0.3;
-  const interior = b.interior === true && form !== "open";
+  const interior = b.interior === true && form !== "open" && form !== "raft";
   const stern = STERN_OF[b.back];
   const front = STERN_OF[b.front ?? "pointed"];
   // the front's plan by its form: the form's own point, a half round, or a square end (the stern's rule, forward)
@@ -578,6 +587,35 @@ function plainFrame(b: BodySpec, roomsAboard = b.interior === true): BodyFrame {
       above: 0.35,
       railed: false,
       sheerRise: b.sheer ?? 0.3,
+      fore: null,
+      aft: null,
+    };
+  }
+  if (form === "raft") {
+    // a platform on floats: square at both ends, its deck a little over the water on logs laid lengthwise under it, no
+    // sides (nothing stands over the deck but what is put on it)
+    const hb = (b.beam ?? BEAM_SHARE.raft * L) / 2;
+    return {
+      ...common,
+      plan: {
+        length: L,
+        halfBeam: hb,
+        bowHalf: hb,
+        bowTaper: 0.05,
+        bowFacets: 1,
+        sternHalf: hb,
+        sternTaper: 0.05,
+      },
+      stern: "transom",
+      front: "transom",
+      draft: b.draft ?? 0.3,
+      deck: b.freeboard ?? 0.35,
+      rim: b.freeboard ?? 0.35,
+      above: 0,
+      railed: false,
+      sheerRise: 0,
+      rake: 0,
+      tumble: 0,
       fore: null,
       aft: null,
     };

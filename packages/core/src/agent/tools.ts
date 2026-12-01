@@ -26,13 +26,21 @@ import {
   PLACE_WEALTHS,
   OBJECT_BAYS,
   OBJECT_CONDITIONS,
+  OBJECT_DECKS,
   OBJECT_ENDS,
+  OBJECT_FACINGS,
   OBJECT_FITTINGS,
   OBJECT_FORMS,
   OBJECT_HEADINGS,
+  OBJECT_HOUSE_ROOFS,
+  OBJECT_HOUSE_WALLS,
   OBJECT_MAKES,
   OBJECT_RAISED,
+  OBJECT_RIGS,
+  OBJECT_ROW_PLACES,
   OBJECT_SAILS,
+  OBJECT_SIDES,
+  OBJECT_STOREY_USES,
 } from "../contracts/plan";
 
 export * from "./toolContract";
@@ -814,7 +822,7 @@ const objectPartSchema: JsonSchema = {
       type: "string",
       enum: [...OBJECT_MAKES],
       description:
-        "shell: the body itself (exactly one, no other field). mast: an upright with yards and sails (needs at.along and size.height; opts.sails). spar: a bowsprit from the front end (no other field). band: a rubbing strake round a planked shell (no other field). bay_row: one station repeated along both sides of the main deck (needs opts.bay; repeat optional). fitting: one thing where it belongs (needs opts.fitting).",
+        "shell: the body itself (exactly one, no other field). mast: an upright with yards and sails (needs at.along and size.height; opts.sails, opts.rig, opts.broken). spar: a bowsprit from the front end (no other field). band: a rubbing strake round a planked shell (no other field). bay_row: one station repeated along both sides of the main deck (needs opts.bay; repeat optional). fitting: one thing where it belongs (opts.fitting), or a thing named in free words (opts.hint) at at.along, at.across, at.deck, facing opts.facing; object_part_made says what it became. row: a thing (opts.hint) repeated along the side, facing out (opts.side, opts.place, repeat). house: a small house or shelter on the main deck (at.along, at.across, size.length and size.width; size.height when opts.walls is open; opts.roof). pole: a bare upright, no rig (at.along, size.height).",
     },
     at: {
       oneOf: [
@@ -824,6 +832,18 @@ const objectPartSchema: JsonSchema = {
           additionalProperties: false,
           properties: {
             along: { type: "number", minimum: 0, maximum: 1, description: "0 the back .. 1 the front." },
+            across: {
+              type: "number",
+              minimum: -8,
+              maximum: 8,
+              description:
+                "Tiles off the centre line, + to the left looking forward (a fitting by hint, a house).",
+            },
+            deck: {
+              type: "string",
+              enum: [...OBJECT_DECKS],
+              description: "The deck a fitting by hint stands on (default main).",
+            },
           },
         },
         {
@@ -834,14 +854,20 @@ const objectPartSchema: JsonSchema = {
         },
       ],
       description:
-        "A mast's place (along) or a coils fitting's mast (on, where: foot); no other part takes one.",
+        "A mast's, a pole's or a house's place (along), a fitting by hint's (along, across, deck), or a coils fitting's mast (on, where: foot); no other part takes one.",
     },
     size: {
       type: "object",
-      required: ["height"],
       additionalProperties: false,
       properties: {
-        height: { type: "number", minimum: 3, maximum: 60, description: "A mast's height over its deck." },
+        height: {
+          type: "number",
+          minimum: 1.5,
+          maximum: 60,
+          description: "A mast's or a pole's height over its deck (3 or more); an open house's (1.5 to 4).",
+        },
+        length: { type: "number", minimum: 1, maximum: 12, description: "A house's length along the body." },
+        width: { type: "number", minimum: 1, maximum: 12, description: "A house's width across the body." },
       },
     },
     repeat: {
@@ -859,6 +885,48 @@ const objectPartSchema: JsonSchema = {
         sails: { type: "string", enum: [...OBJECT_SAILS] },
         bay: { type: "string", enum: [...OBJECT_BAYS] },
         fitting: { type: "string", enum: [...OBJECT_FITTINGS] },
+        hint: {
+          type: "string",
+          minLength: 2,
+          maxLength: 40,
+          description:
+            "Free words naming a stock piece (a fitting by hint, a row's thing), matched by its name.",
+        },
+        rig: {
+          type: "string",
+          enum: [...OBJECT_RIGS],
+          description:
+            "A mast's sail: square (yards across, the default), fore_and_aft (a boom and gaff along the body), panel (a tall sail on battens), bare (no yards).",
+        },
+        broken: {
+          type: "number",
+          minimum: 0.2,
+          maximum: 0.9,
+          description: "A mast broken at this share of its height, no sails over the break.",
+        },
+        side: { type: "string", enum: [...OBJECT_SIDES], description: "A row's side (default both)." },
+        place: {
+          type: "string",
+          enum: [...OBJECT_ROW_PLACES],
+          description: "A row on the rail (default), hung outside it, or lying over it half outboard.",
+        },
+        facing: {
+          type: "string",
+          enum: [...OBJECT_FACINGS],
+          description:
+            "Which way a fitting by hint faces (default forward; out and in by the side it stands on).",
+        },
+        walls: {
+          type: "string",
+          enum: [...OBJECT_HOUSE_WALLS],
+          description:
+            "A house walled (a room with a door onto the deck, on a decked body only; the default) or open on corner posts.",
+        },
+        roof: {
+          type: "string",
+          enum: [...OBJECT_HOUSE_ROOFS],
+          description: "A house's roof (default roof).",
+        },
       },
     },
   },
@@ -880,7 +948,7 @@ const objectSchema: JsonSchema = {
       type: "string",
       enum: [...OBJECT_CONDITIONS],
       description:
-        "Default new. worn weathers a planked hull (the ship kit's hull has no worn look); derelict does too and breaks every mast at half its height, keeping its lowest yard only and no sails.",
+        "Default new. worn weathers a planked hull (the ship kit's hull has no worn look); derelict does too and breaks every mast at a height of its own (0.35 to 0.65 of it), keeping one yard under the break at most and no sails.",
     },
     boardFrom: {
       type: "string",
@@ -897,11 +965,40 @@ const objectSchema: JsonSchema = {
           type: "string",
           enum: [...OBJECT_FORMS],
           description:
-            "open: a rowing boat, no deck or rooms. flat: a barge, a raised deck aft over a cabin, the waist open over the hold. deep: a ship, a railed main deck over the hold. A decked body has its hold one storey under the main deck.",
+            "open: a rowing boat, no deck or rooms. flat: a barge, a raised deck aft over a cabin, the waist open over the hold. deep: a ship, a railed main deck over the hold. raft: a platform of planks on log floats, square at both ends, no rail, hold or raised decks. A decked body (flat, deep) has its hold one storey under the main deck.",
         },
         beam: { type: "number", minimum: 1.5, maximum: 16 },
         back: { type: "string", enum: [...OBJECT_ENDS] },
+        front: {
+          type: "string",
+          enum: [...OBJECT_ENDS],
+          description: "The front end's shape (default pointed).",
+        },
+        freeboard: {
+          type: "number",
+          minimum: 0.25,
+          maximum: 3,
+          description: "How high the side stands over the water to the main deck (a planked hull only).",
+        },
+        sheer: {
+          type: "number",
+          minimum: 0,
+          maximum: 3,
+          description: "How far the side's top rises from the waist to each end (a planked hull only).",
+        },
         raised: { type: "array", items: { type: "string", enum: [...OBJECT_RAISED] }, maxItems: 2 },
+        storeys: {
+          type: "array",
+          minItems: 1,
+          maxItems: 4,
+          items: {
+            type: "object",
+            required: ["use"],
+            additionalProperties: false,
+            properties: { use: { type: "string", enum: [...OBJECT_STOREY_USES] } },
+          },
+          description: "A deep body's storeys inside, bottom up (default one hold).",
+        },
       },
     },
     parts: { type: "array", items: objectPartSchema, minItems: 1, maxItems: 40 },

@@ -4,14 +4,17 @@
  * straight yard per level, shrinking upward (1.4, 0.98, 0.7 x the beam: spars overhang the beam by 40 %); sails one
  * pale surface or furled (set sails only from the kit's sails or a cloth piece the palette marks light, `paleCloth`,
  * panels edge to edge in two staggered layers; otherwise every yard carries a furled roll); a pennant from the tallest
- * masthead; on the kit's hull the shrouds and their ratlines. A derelict body's masts stand at half height with their
- * lowest yard only and no sails.
+ * masthead; on the kit's hull the shrouds and their ratlines. Its rig (`opts.rig`) sets how the sail hangs: square
+ * (yards across), panel (battens across, a tall sail between them), fore-and-aft (a boom and gaff along the body) or
+ * bare. A broken mast (stated, or a derelict body's) stands to its break with its lowest yard under it and no sails.
  */
 import { run } from "../../arrange/along";
 import { layer, twin } from "../../arrange/copies";
 import { polyline } from "../../arrange/path";
 import { lengthwise, type ArrangePiece, type Arrangement, type Placed } from "../../arrange/piece";
 import { transform } from "../../arrange/transform";
+import type { ObjectRig } from "../../contracts/plan";
+import { generatorProfile } from "../../plan/generator";
 import { maxOf, pushAll } from "../../util/lists";
 import { DECK_FLOOR, SHIP_KIT_FRAME, deckAt, type BodyFrame } from "../body";
 import { kitOr, type ObjectKit } from "../kit";
@@ -21,8 +24,22 @@ import type { ComposedPart, MakerContext, ResolvedMast } from "./context";
 /** Yard lengths over the beam, lowest first (overhang 40 %, then 0.7 and 0.5 of the longest). */
 export const YARD_RATIOS = [1.4, 0.98, 0.7] as const;
 
-/** A mast's yards: three levels from 12 tall up, else one; lengths YARD_RATIOS x the beam. */
-export function yardsOf(height: number, beam: number): ResolvedMast["yards"] {
+/** How far apart (tiles) a panel rig's battens stand: each panel of its sail about a cloth piece deep. */
+const BATTEN_PITCH = 1.4;
+
+/**
+ * A mast's yards across the body, by its rig: square, three levels from 12 tall up, else one, lengths YARD_RATIOS x
+ * the beam; panel, a batten every `BATTEN_PITCH` from a quarter of the height to near the head, 0.8 x the beam (a tall
+ * sail of stiffened panels); fore-and-aft and bare, none (a fore-and-aft sail hangs on its boom and gaff, along).
+ */
+export function yardsOf(height: number, beam: number, rig: ObjectRig = "square"): ResolvedMast["yards"] {
+  if (rig === "fore_and_aft" || rig === "bare") return [];
+  if (rig === "panel") {
+    const out: { y: number; length: number }[] = [];
+    for (let y = 0.25 * height; y <= 0.9 * height + 1e-9; y += BATTEN_PITCH)
+      out.push({ y, length: 0.8 * beam });
+    return out;
+  }
   const levels = height >= 12 ? [0.35, 0.6, 0.82] : [0.82];
   return levels.map((f, k) => ({ y: f * height, length: (YARD_RATIOS[k] ?? 0.7) * beam }));
 }
@@ -69,13 +86,14 @@ export function sailPanels(cloth: ArrangePiece, length: number, rows: number): A
 }
 
 /** A mast of the ship kit's sections: the base at the foot, mid sections stacked, the top section last. */
-function kitMast(kit: ObjectKit, x: number, foot: number, height: number): Placed[] | null {
+function kitMast(kit: ObjectKit, x: number, foot: number, height: number, stump: boolean): Placed[] | null {
   const pieces = kit.standIn("shipMast")?.pieces ?? [];
   const named = (v: string): ArrangePiece | undefined => pieces.find((p) => p.variant.variant === v);
   const mid = named("mid") ?? pieces[0];
   if (!mid) return null;
   const base = named("base") ?? mid;
-  const top = named("top") ?? mid;
+  // (a broken mast ends in a mid section, square across: no masthead over its break)
+  const top = stump ? mid : (named("top") ?? mid);
   const out: Placed[] = [at(base, x, foot, 0)];
   let y = base.variant.geom.size.y - 0.05;
   const topH = top.variant.geom.size.y;
@@ -91,11 +109,11 @@ function mastParts(d: BodyFrame, kit: ObjectKit, m: ResolvedMast, all: readonly 
   const foot = deckAt(d, m.x);
   const len = pole.variant.geom.size.y;
   const w = pole.measures.length;
-  const broken = d.condition === "derelict";
-  const height = broken ? 0.5 * m.height : m.height;
+  const broken = m.broken !== null;
+  const height = m.broken !== null ? m.broken * m.height : m.height;
   const lowTop = m.height >= 8 ? 0.4 * m.height : 0;
   // the ship kit's mast sections first; else poles stacked, a 2 x 2 bundle of them for the lower 40 % when tall
-  const fromKit = kitMast(kit, m.x, foot, height);
+  const fromKit = kitMast(kit, m.x, foot, height, broken && generatorProfile(kit.generator).mastsOwnBreak);
   const mast: Placed[] = fromKit ?? [];
   let y = 0;
   const pitch = 1.15 * w;
@@ -114,7 +132,8 @@ function mastParts(d: BodyFrame, kit: ObjectKit, m: ResolvedMast, all: readonly 
   const name = `mast ${m.index + 1}`;
   const parts: Part[] = [part(name, "top", mast)];
   const hatch = kit.piece("hatch");
-  if (hatch && lowTop > 0)
+  // (the top stands on the mast: none over a break under it)
+  if (hatch && lowTop > 0 && lowTop < height - 0.3)
     parts.push(
       part(`${name} top`, "stowage", [at(hatch, ux, foot + lowTop, uz)], { rung: 100, kind: "detail" }),
     );
@@ -136,8 +155,14 @@ function mastParts(d: BodyFrame, kit: ObjectKit, m: ResolvedMast, all: readonly 
       }),
     );
   }
+  if (plank && m.rig === "fore_and_aft")
+    pushAll(parts, foreAndAft(d, kit, m, plank, ux, foot, height, broken, name));
   if (plank) {
-    const levels = broken ? m.yards.slice(0, 1) : m.yards;
+    // a broken mast keeps its lowest yard (generator 7, `mastsOwnBreak`: only one under the break)
+    const under = generatorProfile(kit.generator).mastsOwnBreak
+      ? m.yards.filter((yd) => yd.y < height - 0.3)
+      : m.yards;
+    const levels = broken ? under.slice(0, 1) : m.yards;
     // one straight spar square across the body, centred on the mast's axis
     const yards = levels.flatMap((yd) =>
       transform(
@@ -156,11 +181,14 @@ function mastParts(d: BodyFrame, kit: ObjectKit, m: ResolvedMast, all: readonly 
       ),
     );
     parts.push(part(`${name} yards`, "top", yards, { hold: "fastened" }));
-    pushAll(parts, sailParts(d, kit, m.sails, ux, foot, broken ? [] : levels, name));
+    if (m.rig === "panel" && m.sails === "set" && !broken)
+      pushAll(parts, panelSail(kit, ux, foot, levels, name));
+    else pushAll(parts, sailParts(d, kit, m.sails, ux, foot, broken ? [] : levels, name));
   }
   const shroud = kit.piece("shipShrouds");
-  const lowest = m.yards[0];
-  if (shroud && d.hull && lowest && !broken) {
+  // (a mast with no yards stays to 0.6 of its height)
+  const lowest = m.yards[0] ?? { y: 0.6 * m.height };
+  if (shroud && d.hull && !broken) {
     // the standing rigging: each side a shroud with its ratlines from the rail's top up toward the mast, piece on
     // piece (each climbs its height and its depth inward), stopping short of the mast and of the lowest yard. Its foot
     // stands ON the rail (rule: a part's foot on the surface actually under it): the first piece's outer, lower end
@@ -182,6 +210,97 @@ function mastParts(d: BodyFrame, kit: ObjectKit, m: ResolvedMast, all: readonly 
       parts.push(part(`${name} shrouds`, "rigging", out, { rung: 100, kind: "detail", hold: "fastened" }));
   }
   return parts;
+}
+
+/**
+ * A fore-and-aft rig: a boom low along the body aft of the mast and a gaff near its head, the sail between them along
+ * the centre line (set: the kit's sail or a pale cloth, panels edge to edge; furled: rolled along the boom). Its
+ * length is the lesser of 0.45 of the body and 0.6 of the mast; a broken mast keeps its boom only.
+ */
+function foreAndAft(
+  d: BodyFrame,
+  kit: ObjectKit,
+  m: ResolvedMast,
+  plank: ArrangePiece,
+  x: number,
+  foot: number,
+  height: number,
+  broken: boolean,
+  name: string,
+): Part[] {
+  const len = Math.min(0.45 * d.plan.length, 0.6 * m.height);
+  const boomY = foot + Math.min(1.8, 0.3 * height);
+  const gaffY = foot + 0.85 * m.height;
+  const spar = (y: number, l: number): Arrangement =>
+    transform(
+      run(lengthwise(plank), {
+        path: polyline([
+          [x - 0.2, 0],
+          [x - 0.2 - l, 0],
+        ]),
+        overlap: 0.005,
+      }),
+      { dy: y },
+    );
+  const spars = [...spar(boomY, len), ...(broken ? [] : spar(gaffY, 0.8 * len))];
+  const parts: Part[] = [part(`${name} boom`, "top", spars, { hold: "fastened" })];
+  if (broken || m.sails === "none") return parts;
+  const cloth = m.sails === "set" ? (kit.piece("shipSail") ?? paleCloth(kit.mix("cloth"))) : null;
+  if (cloth) {
+    const ch = cloth.variant.geom.size.y;
+    const rows = Math.max(1, Math.min(8, Math.floor((gaffY - boomY - 0.1) / (ch - 0.05))));
+    const sail = transform(sailPanels(cloth, 0.8 * len, rows), {
+      turn: 90,
+      dx: x - 0.2 - 0.4 * len,
+      dy: gaffY,
+    });
+    parts.push(part(`${name} sails`, "sails", sail, { rung: 100, kind: "detail", hold: "fastened" }));
+    return parts;
+  }
+  const roll = kit.piece("shipFurled") ?? kit.piece(kitOr(kit, "shipRope", "rope"));
+  if (roll) {
+    const lash = run(lengthwise(roll), {
+      path: polyline([
+        [x - 0.4, 0],
+        [x - 0.2 - 0.95 * len, 0],
+      ]),
+      overlap: 0.05,
+    });
+    parts.push(
+      part(
+        `${name} furled sails`,
+        "sails",
+        transform(lash, { dy: boomY + plank.variant.geom.size.y - 0.02 }),
+        {
+          rung: 100,
+          kind: "detail",
+          hold: "fastened",
+        },
+      ),
+    );
+  }
+  return parts;
+}
+
+/**
+ * A panel rig's set sail: one sail from its top batten down to its lowest (the battens lie across it), of the kit's sail
+ * or a pale cloth, as many rows as fill the drop, as wide as the battens less a little; none without such a cloth.
+ */
+function panelSail(
+  kit: ObjectKit,
+  x: number,
+  foot: number,
+  battens: readonly { y: number; length: number }[],
+  name: string,
+): Part[] {
+  const top = battens[battens.length - 1];
+  const low = battens[0];
+  const cloth = kit.piece("shipSail") ?? paleCloth(kit.mix("cloth"));
+  if (!top || !low || !cloth) return [];
+  const ch = cloth.variant.geom.size.y;
+  const rows = Math.max(1, Math.floor((top.y - low.y + 0.1) / (ch - 0.05)));
+  const sail = transform(sailPanels(cloth, 0.95 * top.length, rows), { dx: x + 0.25, dy: foot + top.y });
+  return [part(`${name} sails`, "sails", sail, { rung: 100, kind: "detail", hold: "fastened" })];
 }
 
 /** Furled rolls lashed along every yard; set sails (one pale cloth, two layers) under all but the lowest. */

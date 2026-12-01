@@ -235,6 +235,26 @@ function unbuiltIssues(plan: MapPlan, sites: readonly ObjectSite[]): PlanIssue[]
   });
 }
 
+/** An info for every part by free words: the stock piece it became, its size and its facing (asked versus built). */
+function madeIssues(plan: MapPlan, sites: readonly ObjectSite[]): PlanIssue[] {
+  const where = objectsAt(plan);
+  return sites.flatMap((s) => {
+    const at = where.get(s.spec.id);
+    return [...s.built.made].map(([part, what]): PlanIssue => {
+      const pi = s.spec.parts.findIndex((p) => p.id === part);
+      return {
+        severity: "info",
+        code: "object_part_made",
+        message: `object "${s.spec.id}" part "${part}" became ${what}`,
+        hint: "if that is not the thing meant, change the part (other words in opts.hint, its size or its place)",
+        elementId: s.spec.id,
+        levelId: s.spec.level,
+        ...(at ? { path: `${at.path}/parts/${pi}` } : {}),
+      };
+    });
+  });
+}
+
 /** The object a site-made element id belongs to ("tern~hold-1", "tern#2", "tern@landing"), else null. */
 function ownerOf(id: string | undefined, objects: ReadonlyMap<string, ObjectAt>): string | null {
   if (id === undefined) return null;
@@ -470,6 +490,7 @@ export function resolvePlanObjects(
     ...placementIssues(plan, r.resolved, r.sites),
     ...boardingIssues(plan, r.sites),
     ...unbuiltIssues(plan, r.sites),
+    ...madeIssues(plan, r.sites),
     ...r.resolved.issues,
   ]);
   const keep = only ? new Set(only) : null;

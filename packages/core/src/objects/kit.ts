@@ -7,7 +7,7 @@ import type { ThemeId } from "../contracts/plan";
 import type { ArrangePiece } from "../arrange/piece";
 import type { PlanRoles } from "../palette/planRoles";
 import { hashUnitMixed } from "../util/hash";
-import { findStandIn, STAND_INS, type StandIn, type StandInDef, type StandInId } from "./lexicon";
+import { findByHint, findStandIn, STAND_INS, type StandIn, type StandInDef, type StandInId } from "./lexicon";
 
 export interface ObjectKit {
   readonly theme: ThemeId;
@@ -23,6 +23,8 @@ export interface ObjectKit {
   mix(id: StandInId): readonly ArrangePiece[];
   /** Every stand-in asked so far and what it found, in asking order. */
   readonly asked: ReadonlyMap<StandInId, StandIn | null>;
+  /** A stock piece by free words (objects/lexicon.ts `findByHint`), or null; memoized. */
+  byHint(hint: string): ArrangePiece | null;
 }
 
 /**
@@ -47,6 +49,7 @@ export const OBJECT_KITS: Readonly<Record<string, readonly string[]>> = {
  */
 export function createKit(roles: PlanRoles, theme: ThemeId, prefer: readonly string[] = []): ObjectKit {
   const asked = new Map<StandInId, StandIn | null>();
+  const hinted = new Map<string, ArrangePiece | null>();
   const formOf = (id: StandInId): StandIn | null => {
     const forms: Readonly<Record<string, string>> | undefined = (STAND_INS[id] as StandInDef).forms;
     for (const family of prefer) {
@@ -76,5 +79,10 @@ export function createKit(roles: PlanRoles, theme: ThemeId, prefer: readonly str
     },
     mix,
     asked,
+    byHint: (hint) => {
+      const k = hint.toLowerCase();
+      if (!hinted.has(k)) hinted.set(k, findByHint(roles, theme, hint));
+      return hinted.get(k) ?? null;
+    },
   };
 }

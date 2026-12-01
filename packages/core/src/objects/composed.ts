@@ -14,6 +14,9 @@
 import { placedBox } from "../arrange/piece";
 import type { ComposedObject, ObjectEnd, ObjectForm } from "../contracts/plan";
 import { isDecked, objectForm, objectRaised, objectStoreys } from "../plan/composedObjects";
+import { generatorProfile } from "../plan/generator";
+import { hashUnitMixed } from "../util/hash";
+import { houseSpaces } from "./makers/onDeck";
 import {
   RAISED_MIN,
   WAIST_MIN,
@@ -115,12 +118,18 @@ export function composedParamsOf(obj: ComposedObject, seed: string | number): Co
 const BREAK_CLEAR = 2;
 
 /** The masts resolved on the frame (see the file header), in part order. */
-export function resolveMasts(d: BodyFrame, parts: readonly ComposedPart[]): ResolvedMast[] {
+export function resolveMasts(
+  d: BodyFrame,
+  parts: readonly ComposedPart[],
+  generator: number,
+): ResolvedMast[] {
   const L = d.plan.length;
   const out: ResolvedMast[] = [];
   for (const p of parts) {
-    if (p.make !== "mast" || p.at === undefined || !("along" in p.at) || p.size === undefined) continue;
+    if (p.make !== "mast" || p.at === undefined || !("along" in p.at) || p.size?.height === undefined)
+      continue;
     const asked = Math.round(p.at.along * L - L / 2);
+    const rig = p.opts?.rig ?? "square";
     let x = asked;
     const oh = d.openHold;
     const margin = d.hull ? 2 : 1;
@@ -136,8 +145,17 @@ export function resolveMasts(d: BodyFrame, parts: readonly ComposedPart[]): Reso
       x,
       ...(x !== asked ? { askedX: asked } : {}),
       height: p.size.height,
-      yards: yardsOf(p.size.height, 2 * d.plan.halfBeam),
+      yards: yardsOf(p.size.height, 2 * d.plan.halfBeam, rig),
       sails: p.opts?.sails ?? "furled",
+      rig,
+      // a stated break, else a derelict body's masts at a height of their own (0.35..0.65 of it)
+      broken:
+        p.opts?.broken ??
+        (d.condition !== "derelict"
+          ? null
+          : generatorProfile(generator).mastsOwnBreak
+            ? 0.35 + 0.3 * hashUnitMixed("broken", d.seed, p.id)
+            : 0.5),
     });
   }
   return out;
@@ -149,7 +167,7 @@ export function composedLayout(
   kit: ObjectKit,
 ): { frame: BodyFrame; masts: ResolvedMast[] } {
   const frame = bodyFrame(bodySpecOf(p), kit);
-  return { frame, masts: resolveMasts(frame, p.parts) };
+  return { frame, masts: resolveMasts(frame, p.parts, kit.generator) };
 }
 
 /** The parts listed first, in this order (see the file header). */
@@ -215,7 +233,7 @@ export function composedDraft(params: ComposedParams, kit: ObjectKit, lod: numbe
   const d = bodyFrame(bodySpecOf(params), kit);
   // the deck stops at the bulwark: inside the planking, or inside the kit's rail tiles
   const { surfaces, spaces } = decksOf(d, deckInset(d, kit));
-  const masts = resolveMasts(d, params.parts);
+  const masts = resolveMasts(d, params.parts, kit.generator);
   const ctx: MakerContext = {
     frame: d,
     kit,
@@ -226,6 +244,7 @@ export function composedDraft(params: ComposedParams, kit: ObjectKit, lod: numbe
     masts,
     busy: [...masts.map((m) => m.x), ...d.clear],
     notes: new Map(),
+    made: new Map(),
     buildWhole: (parts, body) =>
       buildObject(
         composed,
@@ -270,13 +289,23 @@ export function composedDraft(params: ComposedParams, kit: ObjectKit, lod: numbe
       ? [{ part: m.p.id, why: note.why, built: note.built }]
       : [];
   });
+  // the walled houses on deck are rooms the site lays (resolve/objectSite.ts), with rooms aboard only
+  const allSpaces = d.interior ? [...spaces, ...houseSpaces(params.parts, d, surfaces)] : spaces;
   const parts = mergeNamed(made.flatMap((m) => m.parts))
     .filter((p) => p.pieces.length > 0)
     .map((p, i) => ({ p, i, o: PACK_FIRST.indexOf(p.name) }))
     .sort((a, b) => (a.o < 0 ? 99 : a.o) - (b.o < 0 ? 99 : b.o) || a.i - b.i)
     .map(({ p }) => p);
   return turnDraft(
-    { parts, footprint: closedOutline(sideAt(d, d.deck)), clearance: 1, surfaces, spaces, unbuilt },
+    {
+      parts,
+      footprint: closedOutline(sideAt(d, d.deck)),
+      clearance: 1,
+      surfaces,
+      spaces: allSpaces,
+      unbuilt,
+      made: ctx.made,
+    },
     -90,
   );
 }
