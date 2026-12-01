@@ -36,11 +36,16 @@ function asset(uuid: string, name: string, size: { x: number; y: number; z: numb
   };
 }
 
-/** The kit boat's stern (its uuid is the one the bundled ship.boat role lists), a mast and a chest. */
+/**
+ * The kit boat's stern (one part of the bundled ship.boat role's bow, mid and stern), the Barrel the bundled ship.cargo
+ * role lists among crates (alternatives, not parts), a mast, a long bench and a chest.
+ */
 const CATALOG: CatalogAsset[] = [
   asset("315c1426-d496-466a-a7ed-b35da700dd2e", "boat small v1 back", { x: 2.3749, y: 1.4431, z: 1.9984 }),
+  asset("6b834055-c529-4c15-a3e1-eaf72d7aef4b", "Barrel", { x: 0.6132, y: 0.7583, z: 0.6243 }),
   asset("aaaaaaaa-0000-4000-8000-000000000001", "Ship Mast base", { x: 0.4, y: 1.5, z: 0.4 }),
   asset("aaaaaaaa-0000-4000-8000-000000000002", "Leather Chest", { x: 0.9, y: 0.6, z: 0.6 }),
+  asset("aaaaaaaa-0000-4000-8000-000000000003", "Long Bench", { x: 2.1, y: 0.5, z: 0.4 }),
 ];
 
 /** The bundled palettes, every piece present, with the hand catalog's name search for custom hints. */
@@ -69,6 +74,7 @@ function frigatePlan(): MapPlan {
           { id: "mast_a", type: "custom", at: [1, 4], hint: "mast" },
           { id: "mast_b", type: "custom", at: [5, 4], hint: "mast" },
           { id: "jib", type: "custom", at: [6, 5], hint: "flying jib" },
+          { id: "cask", type: "custom", at: [3, 4], hint: "barrel" },
         ],
       },
     ],
@@ -91,7 +97,7 @@ function ctx(plan: MapPlan): AgentToolContext {
 }
 
 describe("compile_preview reports what each custom feature became", () => {
-  it("names the asset, its size and cells, the side it faces and its kit set; says when a hint matched nothing", async () => {
+  it("names the asset, its size and cells and the side it faces; says when a hint matched nothing", async () => {
     const out = await createToolExecutor()(ctx(frigatePlan()), "compile_preview", {});
     expect(out.ok).toBe(true);
     const text = out.content.map((c) => (c.type === "text" ? c.text : "")).join("\n");
@@ -104,12 +110,32 @@ describe("compile_preview reports what each custom feature became", () => {
     expect(mast).toMatch(/0\.4 W-E × 0\.4 N-S × 1\.5 tall as placed, covering 1×1 cells/);
     // at rot 0 the piece's front side (unmeasured: its +z side) is turned to face south
     expect(mast).toMatch(/its \+z side faces S \(its real front is not measured/);
-    // the boat is the stern of the kit's three-piece boat, and the model is told so
     const boat = lines.find((l) => l.startsWith('"boat" (boat) → "boat small v1 back"'));
     expect(boat).toMatch(/covering 2×2 cells/);
-    expect(boat).toContain(
-      'one piece of the kit set ship.boat (this is "stern"), whose other pieces are "boat small v1 front" (bow), "boat small v1 mid" (mid)',
-    );
+    // no set is claimed from a palette role: ship.cargo lists the Barrel among crates (alternatives) and ship.boat lists
+    // the stern beside its bow and mid (parts), and nothing in the data tells the two apart
+    const barrel = lines.find((l) => l.startsWith('"barrel" (cask) → "Barrel"'));
+    expect(barrel).toBeDefined();
+    for (const l of [boat, barrel]) expect(l).not.toMatch(/kit|other pieces|Crate|boat small v1 (front|mid)/);
+  });
+
+  it("a long custom piece at rot 90 reports its size and cells across", async () => {
+    const plan = frigatePlan();
+    const l1 = plan.levels[0];
+    if (!l1) throw new Error("no level");
+    const turned: MapPlan = {
+      ...plan,
+      levels: [
+        { ...l1, features: [{ id: "b", type: "custom", at: [2, 2], size: [2, 1], hint: "bench", rot: 90 }] },
+      ],
+    };
+    const est = await ctx(turned).estimate(turned, undefined);
+    const a = est?.customPieces?.[0]?.asset;
+    expect(a?.name).toBe("Long Bench");
+    // unturned 2.1 west-east by 0.4: at rot 90 it lies north-south and covers 1 column by 2 rows
+    expect(a?.size).toEqual({ we: 0.4, ns: 2.1, tall: 0.5 });
+    expect(a?.covers).toEqual([1, 2]);
+    expect(a?.faces).toBe("W");
   });
 
   it("a feature turned a quarter reports its size and cells across, and the side it faces then", async () => {

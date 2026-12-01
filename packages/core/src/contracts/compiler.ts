@@ -665,8 +665,6 @@ export interface CustomPieceReport {
     faces: Side;
     /** True when the front is measured on the piece; false when its +z side is taken for its front. */
     frontMeasured: boolean;
-    /** A palette kit set it is one piece of (a boat's stern, of bow, mid and stern): the set's role and other pieces. */
-    kitSet?: { role: RoleName; variant?: string; others: Array<{ name: string; variant?: string }> };
   };
   /** When nothing was placed: the nearest name match, which was the wrong size. */
   nearestWrongSize?: string;

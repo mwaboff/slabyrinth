@@ -102,7 +102,7 @@ export const CUSTOM_PIECE_CAPS = { groups: 12, ids: 6 } as const;
 /**
  * One line per group of custom features that became the same thing (hint, asset, cells, facing), the ones that matched
  * nothing first: what the model needs to judge the piece without placing probes (name, size as placed, cells, the side
- * its front faces, the kit set it is one piece of). `cut`: the groups past the cap.
+ * its front faces). `cut`: the groups past the cap.
  */
 export function customPieceLines(reports: readonly CustomPieceReport[]): { lines: string[]; cut: number } {
   const groups = new Map<string, { r: CustomPieceReport; ids: string[] }>();
@@ -128,10 +128,7 @@ export function customPieceLines(reports: readonly CustomPieceReport[]): { lines
     const front = a.frontMeasured
       ? `its front faces ${a.faces}`
       : `its +z side faces ${a.faces} (its real front is not measured: check it in 3D if it matters)`;
-    const kit = a.kitSet
-      ? `; one piece of the kit set ${a.kitSet.role}${a.kitSet.variant !== undefined ? ` (this is "${a.kitSet.variant}")` : ""}, whose other pieces are ${a.kitSet.others.map((o) => `"${o.name}"${o.variant !== undefined ? ` (${o.variant})` : ""}`).join(", ")}`
-      : "";
-    return `${head} → "${a.name}": ${a.size.we} W-E × ${a.size.ns} N-S × ${a.size.tall} tall as placed, covering ${a.covers[0]}×${a.covers[1]} cells; ${front}${kit}`;
+    return `${head} → "${a.name}": ${a.size.we} W-E × ${a.size.ns} N-S × ${a.size.tall} tall as placed, covering ${a.covers[0]}×${a.covers[1]} cells; ${front}`;
   });
   return { lines, cut: Math.max(0, ordered.length - CUSTOM_PIECE_CAPS.groups) };
 }

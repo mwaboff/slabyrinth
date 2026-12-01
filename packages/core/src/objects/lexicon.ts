@@ -15,7 +15,7 @@
  * first; the candidates within `NEAR` of the best are the mix a recipe may vary over. A piece from another palette than
  * the theme's is "borrowed". Pure function of the palettes: memoized per kit (objects/kit.ts).
  */
-import type { Palette, PaletteVariant, RoleName } from "../contracts/compiler";
+import type { RoleName } from "../contracts/compiler";
 import type { ThemeId } from "../contracts/plan";
 import { fromPool, fromVariant, type ArrangePiece } from "../arrange/piece";
 import type { PlanRoles } from "../palette/planRoles";
@@ -442,40 +442,6 @@ export const STAND_INS = {
 
 export type StandInId = keyof typeof STAND_INS;
 export const STAND_IN_IDS = Object.keys(STAND_INS) as StandInId[];
-
-/** The roles of the kit stand-ins (`kit`): each names one thing of a kit, its pieces listed by their variant. */
-const KIT_ROLES: readonly RoleName[] = STAND_IN_IDS.flatMap((k) => {
-  const def: StandInDef = STAND_INS[k];
-  return def.kit === true ? def.roles : [];
-});
-
-/** One piece of a kit set, by name and the variant its role lists it as. */
-export interface KitPiece {
-  readonly name: string;
-  readonly variant?: string;
-}
-
-/**
- * The kit set a piece is one of (the kit boat's stern, of bow, mid and stern): the first kit role, in any palette
- * (themes in id order), that lists the asset among other pieces. Null when no kit role lists it with another piece.
- */
-export function kitSetOf(
-  palettes: Readonly<Record<ThemeId, Palette>>,
-  asset: string,
-): { role: RoleName; piece: KitPiece; others: KitPiece[] } | null {
-  const pieceOf = (v: PaletteVariant): KitPiece => ({
-    name: v.name ?? v.asset,
-    ...(v.variant !== undefined ? { variant: v.variant } : {}),
-  });
-  for (const theme of Object.keys(palettes).sort())
-    for (const role of KIT_ROLES) {
-      const variants = own(palettes[theme]?.roles ?? {}, role)?.variants ?? [];
-      const self = variants.find((v) => v.asset === asset);
-      const others = variants.filter((v) => v.asset !== asset);
-      if (self && others.length > 0) return { role, piece: pieceOf(self), others: others.map(pieceOf) };
-    }
-  return null;
-}
 
 /** Where a stand-in's pieces came from. */
 export type StandInSource = "role" | "pool";

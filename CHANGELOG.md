@@ -22,7 +22,7 @@ Release notes, which the app shows under "What's new" when it offers that update
 
 ### Fixed
 
-- When you ask for something Slabyrinth has no ready-made piece for (a mast, a sail, a ship's boat), Claude now learns which TaleSpire piece it found: its name, size, which way it faces, and when it is only one part of a bigger piece (the back half of a boat). It no longer spends turns placing test pieces to find out, and it is told plainly when nothing matched.
+- When you ask for something Slabyrinth has no ready-made piece for (a mast, a sail, a ship's boat), Claude now learns which TaleSpire piece it found: its name, its size and which way it faces. It no longer spends turns placing test pieces to find out, and it is told plainly when nothing matched.
 - When Claude can't get its 3D look at a first draft, the chat says why ("No 3D look at v1: …"), and Claude is told so it can ask for one later.
 - History and Edit notes open at the default window size (they did nothing while the room key was collapsed).
 - The starting points (Drowned crypt, Wizard's tower…) show in a new map's chat.

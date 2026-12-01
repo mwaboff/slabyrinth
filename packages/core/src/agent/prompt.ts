@@ -572,7 +572,7 @@ const SP_1_16_0_REVISIONS: ReadonlyArray<readonly [string, string]> = [
   // custom_resolved / custom_unresolved notes the released text names)
   [
     "and compile_preview reports what each custom feature became (custom_resolved: name, height, footprint) or that nothing matched (custom_unresolved). Read those lines and change the hint or the type if the asset is wrong.",
-    "and compile_preview's customPieces lines say what each custom feature became (the asset's name, its size and cells as placed, the side its front faces, and the kit's other pieces when it is one piece of a kit, such as a boat's stern) or that nothing matched. Read them after placing custom features and change the hint, size, rot or type if the asset is wrong; there is no need to place test pieces to learn what a hint finds.",
+    "and compile_preview's customPieces lines say what each custom feature became (the asset's name, its size and cells as placed, and the side its front faces) or that nothing matched. Read them after placing custom features and change the hint, size, rot or type if the asset is wrong; there is no need to place test pieces to learn what a hint finds.",
   ],
 ];
 const SP_1_16_0 = SP_1_16_0_REVISIONS.reduce((text, [from, to]) => revise(text, from, to), SP_1_15_0);

@@ -11,7 +11,6 @@ import { EDGE, type ResolvedFeature } from "../../contracts/resolved";
 import { featureInfo, isBandRock, isLandmark } from "../../gen/catalog";
 import { stallPieceOf } from "../../gen/market";
 import { frontSide, glows } from "../../gen/pieceFacts";
-import { kitSetOf } from "../../objects/lexicon";
 import { roomTakesGlow } from "../../gen/roomTraits";
 import { featureRoles } from "../../gen/surfaces";
 import { footprintFromGeom, type ResolvedVariant, type RoleResolution } from "../../palette/resolve";
@@ -441,10 +440,11 @@ function noteFootprint(lv: RealizeLevel, f: ResolvedFeature, v: ResolvedVariant,
 /**
  * What a custom feature became, as placed (RealizeCtx.customPieces, which compile_preview tells the model): the asset's
  * name, its size and cells after the turn, the plan side its front faces (measured on the piece, gen/pieceFacts.ts, else
- * the calibration's default front, its +z side) and the kit set it is one piece of (objects/lexicon.ts).
+ * the calibration's default front, its +z side). Whether the piece is one part of a multi-part thing (a boat's stern) is
+ * not said: no data tells a role's parts from its alternatives (a variant tag is free text, "stern" and "crate" alike).
  */
 function reportCustomPiece(lv: RealizeLevel, f: ResolvedFeature, asset: FeatureAsset, deg: number): void {
-  const { frame, facingOf, palettes } = lv.ctx;
+  const { frame, facingOf } = lv.ctx;
   const { v } = asset;
   const quarter = Math.round(deg / 90) % 2 === 1;
   const s = v.geom.size;
@@ -453,7 +453,6 @@ function reportCustomPiece(lv: RealizeLevel, f: ResolvedFeature, asset: FeatureA
     ? [v.footprint[1], v.footprint[0]]
     : [v.footprint[0], v.footprint[1]];
   const front = facingOf(v, "feature", asset.role).front ?? "N";
-  const kit = kitSetOf(palettes.palettes, v.uuid);
   const tenth = (n: number): number => Math.round(n * 10) / 10;
   lv.ctx.customPieces.push({
     levelId: lv.L.id,
@@ -465,15 +464,6 @@ function reportCustomPiece(lv: RealizeLevel, f: ResolvedFeature, asset: FeatureA
       covers,
       faces: frame.worldSide(frame.dirAfter(front, Math.round(deg / 15))),
       frontMeasured: frontSide(v.name) !== undefined,
-      ...(kit
-        ? {
-            kitSet: {
-              role: kit.role,
-              ...(kit.piece.variant !== undefined ? { variant: kit.piece.variant } : {}),
-              others: kit.others.map((o) => ({ ...o })),
-            },
-          }
-        : {}),
     },
   });
 }

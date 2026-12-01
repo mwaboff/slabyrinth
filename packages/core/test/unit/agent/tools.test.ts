@@ -95,7 +95,13 @@ describe("working tool list (tools-1.12.0; published versions are pinned by hash
 
   it("tools-1.12.0 says what a feature's rot means and that size is before the turn; tools-1.11.0 does not", () => {
     const tools = serializeTools(toolsForConversation(true));
-    expect(tools).toContain("0 = the piece's front faces south (+y), 90 west, 180 north, 270 east");
+    expect(tools).toContain(
+      "A piece with a front (furniture, a custom piece) faces south (+y) at 0, west at 90",
+    );
+    // inherit-rule pieces (logs, rubble, rocks) are turned from rest, fixed ones not at all: no front claim for them
+    expect(tools).toContain(
+      "Pieces without a front (logs, rubble, rocks, trees) are only turned by it, and some ignore it",
+    );
     expect(tools).toContain("Cells [w, h] before rot: at rot 90 or 270 the feature covers h cells west-east");
     expect(tools).toContain("customPieces: name, size and cells as placed");
     const released = serializeTools(toolsForConversation(true, "tools-1.11.0"));

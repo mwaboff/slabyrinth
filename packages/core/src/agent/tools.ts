@@ -310,7 +310,7 @@ const featureSchema: JsonSchema = {
       type: "integer",
       enum: [0, 90, 180, 270],
       description:
-        "Quarter turns clockwise seen from above (north up). 0 = the piece's front faces south (+y), 90 west, 180 north, 270 east. A wall-mounted piece faces out of its wall whatever rot says, and furniture that stands against a wall is turned away from a wall it would face. A custom piece's front is the asset's +z side unless the app has measured it; compile_preview's customPieces says which side it faces as built.",
+        "Quarter turns clockwise seen from above (north up). A piece with a front (furniture, a custom piece) faces south (+y) at 0, west at 90, north at 180, east at 270; a wall-mounted piece faces out of its wall. Pieces without a front (logs, rubble, rocks, trees) are only turned by it, and some ignore it. compile_preview's customPieces says which side a custom piece faces as built; check others in the 3D look.",
     },
     size: {
       type: "array",
@@ -318,7 +318,7 @@ const featureSchema: JsonSchema = {
       minItems: 2,
       maxItems: 2,
       description:
-        "Cells [w, h] before rot: at rot 90 or 270 the feature covers h cells west-east and w north-south. Leave it off for a named type (the piece keeps its own footprint). For custom, the size of the thing: only an asset within about nine times its area either way is taken, and an asset longer one way than the other is laid with its long side along the long side of the turned footprint.",
+        "Cells [w, h] before rot: at rot 90 or 270 the feature covers h cells west-east and w north-south. Leave it off for a named type (the piece keeps its own footprint). For custom, the size of the thing: only an asset within about nine times its area either way is taken. On a footprint longer one way than the other, a piece is turned a further quarter when that lays its long side along the footprint's.",
     },
     wall: side,
     lift: height,
@@ -1546,7 +1546,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
     description:
       "Estimate the TaleSpire build without exporting: asset count and slab chunk count per level, and anything that cannot be built with " +
       "the current themes (missing assets, unsupported features), and for each custom feature the asset its hint became (customPieces: name, size " +
-      "and cells as placed, the side it faces, the kit set it is one piece of) or that it matched nothing. Call before telling the GM the map is " +
+      "and cells as placed, the side it faces) or that it matched nothing. Call before telling the GM the map is " +
       "ready to build, when asked about size, and after placing custom features.",
     inputSchema: {
       type: "object",
