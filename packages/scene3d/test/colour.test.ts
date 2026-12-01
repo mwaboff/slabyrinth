@@ -20,6 +20,7 @@ import {
   surfaceColour,
   toLinear,
   triangleMean,
+  trueColourReport,
   type MeshColours,
   type Pixels,
   type Rgb,
@@ -194,8 +195,10 @@ describe("the UV-weighted average", () => {
           material: "a",
           texture: "t",
           format: 4,
-          albedo: {
+          look: {
             kind: "texture",
+            family: "albedo",
+            alpha: 1,
             px,
             wrap,
             mean,
@@ -214,8 +217,10 @@ describe("the UV-weighted average", () => {
           material: "b",
           texture: "t",
           format: 4,
-          albedo: {
+          look: {
             kind: "texture",
+            family: "albedo",
+            alpha: 1,
             px,
             wrap,
             mean,
@@ -275,8 +280,8 @@ describe("a textured prefab read from a bundle", () => {
     const root = findPrefabRoot(lb, "quad");
     expect(root).toBeDefined();
     const c = prefabColour(lb, root ?? 0n);
-    expect(c.submeshes.map((s) => [s.material, s.source, s.rgb])).toEqual([
-      ["mat_textured", "texture", [200, 40, 40]],
+    expect(c.submeshes.map((s) => [s.material, s.family, s.rgb])).toEqual([
+      ["mat_textured", "albedo", [200, 40, 40]],
       ["mat_plain", "tint", [0, 255, 0]],
     ]);
     // the vertices follow prefabGeometry's order and count
@@ -289,8 +294,11 @@ describe("the colour side file", () => {
   const colours: MeshColours = {
     vertex: Uint8Array.from([1, 2, 3, 4, 5, 6]),
     submesh: Uint8Array.from([7, 8, 9, 7, 8, 9]),
+    alpha: Uint8Array.from([255, 140]),
+    fallback: Uint8Array.from([0, 1]),
     rgb: [10, 11, 12],
     area: 2.5,
+    fallbackArea: 0.5,
   };
 
   it("round-trips, and is a miss for another key, version or vertex count", () => {
@@ -313,8 +321,11 @@ describe("the raster in the two colour modes", () => {
     colours: {
       vertex: Uint8Array.from([255, 0, 0, 255, 0, 0, 0, 0, 255, 0, 0, 255]),
       submesh: Uint8Array.from([0, 255, 0, 0, 255, 0, 0, 255, 0, 0, 255, 0]),
+      alpha: new Uint8Array(4).fill(255),
+      fallback: new Uint8Array(4),
       rgb: [128, 0, 128] as Rgb,
       area: 16,
+      fallbackArea: 0,
     },
   };
   const inst: SceneInstance = {
@@ -388,7 +399,7 @@ describe("the raster in the two colour modes", () => {
     expect(c[1]).toBeGreaterThan((c[0] ?? 0) + 50);
   });
 
-  it("a scene built in true mode without colours keeps every piece a neutral grey box", async () => {
+  it("a scene built in true mode without colours draws every piece in its by-kind colour, counted", async () => {
     const { assembleScene, pieceLookup } = await import("../src/index");
     const s = await assembleScene(
       "slab",
@@ -413,6 +424,8 @@ describe("the raster in the two colour modes", () => {
       { colour: "true" },
     );
     expect(s.colourMode).toBe("true");
-    expect(s.instances[0]?.colour).toEqual([112, 112, 116]);
+    expect(s.instances[0]?.colour).toEqual(s.instances[0]?.kindColour);
+    expect(s.instances[0]?.fallbackShare).toBe(1);
+    expect(trueColourReport(s)).toMatchObject({ pieces: 1, fallbackPieces: 1, wholeFallbackPieces: 1 });
   });
 });

@@ -23,16 +23,31 @@ export {
   readTopCover,
 } from "./geom/restSurface";
 export type { RestGrid, RestReading, TopCover } from "./geom/restSurface";
-export { COLOUR_CLASSES, colourClass, pieceColour } from "./scene/colour";
+export { COLOUR_CLASSES, colourClass, pieceColour, trueColourReport } from "./scene/colour";
+export type { TrueColourReport } from "./scene/colour";
 export { pieceClass, roleClass } from "./scene/classify";
 export type { ClassInput, PieceFacts } from "./scene/classify";
 export { pieceLookup } from "./scene/pieces";
 export type { PieceInfo, PieceLookup } from "./scene/pieces";
-export { NO_TRUE_COLOUR, assembleScene, sceneFromBuild, sceneFromSlab } from "./scene/build";
+export { assembleScene, fallbackShareOf, sceneFromBuild, sceneFromSlab } from "./scene/build";
 export { LEGIBLE_FLOOR, deltaE, legible, linearToRgb, rgbToLab, toLinear, toSrgb } from "./geom/colourSpace";
-export { COLOUR_FILE_VERSION, decodeColourFile, encodeColourFile } from "./source/colourFile";
-export { COLOUR_MIP, prefabColour, surfaceColour, triangleMean } from "./unity/surface";
-export type { PrefabColour, SubmeshColour, SurfaceInput, SurfaceSource } from "./unity/surface";
+export { COLOUR_FILE_VERSION, colourKey, decodeColourFile, encodeColourFile } from "./source/colourFile";
+export {
+  COLOUR_MIP,
+  COLOUR_RECIPE,
+  classifyMaterial,
+  prefabColour,
+  surfaceColour,
+  triangleMean,
+} from "./unity/surface";
+export type {
+  MaterialClass,
+  PrefabColour,
+  SubmeshColour,
+  SurfaceFamily,
+  SurfaceInput,
+  SurfaceLook,
+} from "./unity/surface";
 export {
   TEXTURE_FORMAT_NAMES,
   decodeBC1Block,

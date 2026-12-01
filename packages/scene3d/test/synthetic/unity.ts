@@ -505,17 +505,38 @@ export function texturedQuadPrefab(
     tint: [number, number, number];
     /** Material colour of the textured material (ignored by the reader: the game's shader does not tint). */
     texturedColor?: [number, number, number];
+    /** The texture's image data is cut short (a texture that cannot be decoded). */
+    badTexture?: boolean;
+    /** The UVs as half floats in a second vertex stream (positions alone in stream 0). */
+    uvStream1Half?: boolean;
   },
 ): SynthObject[] {
   const ref = (k: bigint): V => ({ m_FileID: 0, m_PathID: k });
   const none: V = { m_FileID: 0, m_PathID: 0n };
-  const verts = [
-    [0, 0, 0, 0.05, 0.1],
-    [1, 0, 0, 0.45, 0.1],
-    [1, 0, 1, 0.45, 0.9],
-    [0, 0, 1, 0.05, 0.9],
-  ].flat();
-  const vertexBytes = new Uint8Array(new Float32Array(verts).buffer);
+  const pos = [
+    [0, 0, 0],
+    [1, 0, 0],
+    [1, 0, 1],
+    [0, 0, 1],
+  ];
+  const uvs = [
+    [0.05, 0.1],
+    [0.45, 0.1],
+    [0.45, 0.9],
+    [0.05, 0.9],
+  ];
+  let vertexBytes: Uint8Array;
+  let uvChannel: V;
+  if (o.uvStream1Half) {
+    // stream 0: 4 positions (48 bytes, already 16-aligned); stream 1: 4 half2 UVs
+    const p = new Uint8Array(new Float32Array(pos.flat()).buffer);
+    const u = new Uint8Array(new Uint16Array(uvs.flat().map(toHalf)).buffer);
+    vertexBytes = Uint8Array.from([...p, ...u]);
+    uvChannel = { stream: 1, offset: 0, format: 1, dimension: 2 };
+  } else {
+    vertexBytes = new Uint8Array(new Float32Array(pos.flatMap((p, i) => [...p, ...(uvs[i] ?? [])])).buffer);
+    uvChannel = { stream: 0, offset: 12, format: 0, dimension: 2 };
+  }
   const indexBytes = new Uint8Array(new Uint16Array([0, 1, 2, 0, 2, 3]).buffer);
   const dim0 = { stream: 0, offset: 0, format: 0, dimension: 0 };
   const texEnv = (first: string, tex: V): V => ({
@@ -565,13 +586,7 @@ export function texturedQuadPrefab(
         m_IndexBuffer: indexBytes,
         m_VertexData: {
           m_VertexCount: 4,
-          m_Channels: [
-            { stream: 0, offset: 0, format: 0, dimension: 3 },
-            dim0,
-            dim0,
-            dim0,
-            { stream: 0, offset: 12, format: 0, dimension: 2 },
-          ],
+          m_Channels: [{ stream: 0, offset: 0, format: 0, dimension: 3 }, dim0, dim0, dim0, uvChannel],
           m_DataSize: vertexBytes,
         },
         m_StreamData: { offset: 0n, size: 0, path: "" },
@@ -614,11 +629,21 @@ export function texturedQuadPrefab(
         m_MipCount: 1,
         m_ColorSpace: 1,
         m_TextureSettings: { m_WrapU: 1, m_WrapV: 1 },
-        "image data": Uint8Array.from([...o.left, 255, ...o.right, 255]),
+        "image data": o.badTexture
+          ? Uint8Array.from([1, 2])
+          : Uint8Array.from([...o.left, 255, ...o.right, 255]),
         m_StreamData: { offset: 0n, size: 0, path: "" },
       },
     },
   ];
+}
+
+/** A number as an IEEE half float (normal range only: enough for UVs in 0..1). */
+function toHalf(v: number): number {
+  if (v === 0) return 0;
+  const e = Math.floor(Math.log2(Math.abs(v)));
+  const m = Math.round((Math.abs(v) / 2 ** e - 1) * 1024);
+  return (v < 0 ? 0x8000 : 0) | ((e + 15) << 10) | (m & 0x3ff);
 }
 
 /** The objects of one prefab: a root GameObject `name` at `position` with a unit cube mesh, and a child scaled 2×. */

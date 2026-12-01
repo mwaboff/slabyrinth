@@ -181,17 +181,46 @@ describe("install mesh source, colour mode", () => {
     // half the quad the texture's left texel (200, 40, 40), half the green tint, by area in linear light
     expect(c?.rgb).toEqual(linearToRgb(toLinear(200) / 2, (toLinear(40) + 1) / 2, toLinear(40) / 2));
     expect(c?.vertex.length).toBe(meshOf(got.get(QUAD)).positions.length);
-    // the crate has no materials in this synthetic bundle: a mesh without colours, recorded so it is not read again
-    expect(meshOf(got.get(CRATE)).colours).toBeUndefined();
+    // the crate's renderers name no materials in this synthetic bundle: every surface a fallback, recorded so
+    const crate = meshOf(got.get(CRATE)).colours;
+    expect(crate?.area).toBe(0);
+    expect(crate?.fallbackArea).toBeGreaterThan(0);
+    expect([...(crate?.fallback ?? [])].every((f) => f === 1)).toBe(true);
     expect(reads.filter((r) => r.includes("/Assets/")).length).toBe(2);
     expect([...cache.store.keys()].filter((k) => k.endsWith(".colour")).length).toBe(2);
     reads.length = 0;
     const again = installMeshSource({ fs, installPath: INSTALL, cache, colour: true });
     const got2 = await again.load([QUAD, CRATE]);
     expect(meshOf(got2.get(QUAD)).colours).toEqual(c);
-    expect(meshOf(got2.get(CRATE)).colours).toBeUndefined();
+    expect(meshOf(got2.get(CRATE)).colours).toEqual(crate);
     expect(reads.filter((r) => r.includes("/Assets/"))).toEqual([]);
     expect(again.stats).toMatchObject({ cacheHits: 2, extracted: 0 });
+  });
+
+  it("a cached mesh whose colours cannot be read now stays a mesh (without colours), never a box", async () => {
+    const { fs, files } = fakeInstall();
+    const cache = memoryCache();
+    await installMeshSource({ fs, installPath: INSTALL, cache }).load([QUAD]);
+    // cache-only (a --jobs worker): the mesh, without colours
+    const cold = await installMeshSource({
+      fs,
+      installPath: INSTALL,
+      cache,
+      colour: true,
+      coldRead: false,
+    }).load([QUAD]);
+    expect(cold.get(QUAD)).toMatchObject({ kind: "mesh" });
+    expect(meshOf(cold.get(QUAD)).colours).toBeUndefined();
+    // the bundle is now unreadable (locked, or broken): the cached mesh still answers, and its good file stays
+    const path = `${PACK}/Assets/props_t`;
+    const f = files.get(path);
+    // (same size and time, so the source key and the cached mesh still hold)
+    if (f) files.set(path, { bytes: new Uint8Array(f.bytes.length).fill(7), mtimeMs: f.mtimeMs });
+    const meshFiles = [...cache.store].filter(([k]) => k.endsWith(".mesh"));
+    const got = await installMeshSource({ fs, installPath: INSTALL, cache, colour: true }).load([QUAD]);
+    expect(got.get(QUAD)).toMatchObject({ kind: "mesh" });
+    expect(meshOf(got.get(QUAD)).colours).toBeUndefined();
+    expect([...cache.store].filter(([k]) => k.endsWith(".mesh"))).toEqual(meshFiles);
   });
 });
 

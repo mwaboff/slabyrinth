@@ -7,11 +7,14 @@
  * ((x + 0.5) / w, (y + 0.5) / h) with no flip.
  *
  * Formats decoded: the uncompressed 8-bit ones (Alpha8, R8, RGB24, RGBA32, ARGB32, BGRA32, RGB565) and the block ones
- * BC1 (DXT1), BC3 (DXT5), BC4 and BC7. Anything else (crunched, ETC/ASTC, half and float) is UnsupportedFormat.
+ * BC1 (DXT1), BC3 (DXT5) and BC4. Anything else (BC7, crunched, ETC/ASTC, half and float) is UnsupportedFormat: the
+ * stock catalog (2026-12) has 1,194 BC3, 591 BC1, 11 RGB24 and 6 Alpha8 textures and none of those.
+ *
+ * Texels are returned as stored; a texture whose `m_ColorSpace` is 0 (linear) is marked `linear` by the colour reader
+ * (unity/surface.ts) so its values are averaged as linear light, not decoded from sRGB.
  */
 import { checkedRange, checkedSize } from "./bounded";
 import { DecodeError, UnsupportedFormat } from "./errors";
-
 import { isObj, num, str, bytes, type Obj } from "./serialized";
 
 /** Unity's TextureFormat numbers this reader knows by name (for reports), decoded or not. */
@@ -58,6 +61,8 @@ export interface Pixels {
   height: number;
   /** RGBA8, row 0 at v = 0. */
   rgba: Uint8Array;
+  /** The values are linear light (a linear-colour-space texture), not sRGB-encoded. Absent: sRGB. */
+  linear?: boolean;
 }
 
 /** A Texture2D's header facts (read from its type tree). */

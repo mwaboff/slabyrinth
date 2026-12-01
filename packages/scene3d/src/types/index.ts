@@ -35,10 +35,16 @@ export interface MeshColours {
   vertex: Uint8Array;
   /** Per vertex: its sub-mesh's (material's) colour. */
   submesh: Uint8Array;
-  /** The whole piece's area-weighted colour. */
+  /** Per vertex: opacity 0..255 (255 opaque; water and glass are drawn see-through). */
+  alpha: Uint8Array;
+  /** Per vertex: 1 where its colour is a fallback (nothing in the material says it): drawn in the by-kind colour. */
+  fallback: Uint8Array;
+  /** The area-weighted colour of the surfaces whose colour is known. */
   rgb: Rgb;
   /** Surface area the colour was averaged over (square tiles). */
   area: number;
+  /** Surface area whose colour is a fallback (square tiles). */
+  fallbackArea: number;
 }
 
 /**
@@ -123,6 +129,13 @@ export interface SceneInstance {
   aabb: Box3;
   colourClass: ColourClass;
   colour: Rgb;
+  /**
+   * In the true-colour view: its by-kind colour (scene/colour.ts), drawn on the surfaces whose true colour is a
+   * fallback. Absent in the by-kind view.
+   */
+  kindColour?: Rgb;
+  /** In the true-colour view: part (0..1 of its surface) or all of it is drawn in its by-kind colour. */
+  fallbackShare?: number;
   levelId: string;
   /** Index into `Scene.levels` (lowest level 0). */
   levelIndex: number;

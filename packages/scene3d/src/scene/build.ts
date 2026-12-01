@@ -65,8 +65,16 @@ const UNKNOWN_GEOM: PieceGeom = {
   boundsCenter: { x: 0, y: 0.25, z: 0 },
 };
 
-/** sRGB a piece shows in the true-colour view when its colours were not read (a box, or a source without them). */
-export const NO_TRUE_COLOUR: Rgb = [112, 112, 116];
+/**
+ * A piece's share of surface drawn in its by-kind colour in the true-colour view: all of it when its colours were not
+ * read (a box, a source or piece without them), else its fallback area over its whole area.
+ */
+export function fallbackShareOf(m: MeshData | undefined, stand: "mesh" | "box"): number {
+  const c = m?.colours;
+  if (stand === "box" || !c) return 1;
+  const all = c.area + c.fallbackArea;
+  return all > 0 ? c.fallbackArea / all : 1;
+}
 
 /** A mesh's colours as the true-colour view shows them (scene/../geom `legible`: dark ones lifted), memoised per colour. */
 function shownColours(m: MeshData, memo: Map<number, Rgb>): MeshData {
@@ -87,7 +95,7 @@ function shownColours(m: MeshData, memo: Map<number, Rgb>): MeshData {
   return {
     positions: m.positions,
     indices: m.indices,
-    colours: { vertex: lift(c.vertex), submesh: lift(c.submesh), rgb: legible(c.rgb), area: c.area },
+    colours: { ...c, vertex: lift(c.vertex), submesh: lift(c.submesh), rgb: legible(c.rgb) },
   };
 }
 
@@ -150,6 +158,9 @@ export async function assembleScene(
     const aabb = placedBox(localBox(meshKey, mesh), p.rotDeg, at);
     const li = levelIndex.get(p.levelId) ?? 0;
     const cls = pieceClass({ role: p.role, layer: p.layer, material: p.material, facts: info.facts, geom });
+    const kindColour = pieceColour(cls, uuid);
+    const stand = hit.kind === "mesh" ? ("mesh" as const) : ("box" as const);
+    const share = trueColour ? fallbackShareOf(mesh, stand) : 0;
     instances.push({
       uuid,
       name,
@@ -158,14 +169,15 @@ export async function assembleScene(
       at,
       aabb,
       colourClass: cls,
-      colour: trueColour ? (mesh.colours?.rgb ?? NO_TRUE_COLOUR) : pieceColour(cls, uuid),
+      colour: trueColour && share < 1 ? (mesh.colours?.rgb ?? kindColour) : kindColour,
+      ...(trueColour ? { kindColour, fallbackShare: share } : {}),
       levelId: p.levelId,
       levelIndex: li,
       layer: p.layer,
       role: p.role,
       elementId: p.elementId,
       cell: p.cell,
-      stand: hit.kind === "mesh" ? "mesh" : "box",
+      stand,
     });
     const lb = levelBoxes[li];
     if (lb) growBox(lb, aabb);

@@ -256,6 +256,8 @@ export function renderScene(
   };
   /** Per-corner colours of the triangle being drawn (shaded), and of a near-plane cut's corners. */
   const corners = new Float64Array(9);
+  /** See-through triangles (water, glass) held back until every opaque one is drawn (see `blend`). */
+  const deferred: number[][] = [];
   const surfaceOf = (m: MeshData): Uint8Array | null => {
     if (scene.colourMode !== "true" || !m.colours) return null;
     const detail = scene.surfaceDetail ?? "vertex";
@@ -327,6 +329,7 @@ export function renderScene(
     }
     const [cr, cg, cb] = inst.colour;
     const surf = asBox ? null : surfaceOf(mesh);
+    if (scene.colourMode === "true" && inst.colourClass === "water") waterSurface(inst, proj, deferred);
     const I = mesh.indices;
     for (let ti = 0; ti + 2 < I.length; ti += 3) {
       const ia = (I[ti] ?? 0) * 3;
@@ -368,8 +371,22 @@ export function renderScene(
       let bl = Math.min(255, Math.round(cb * lit));
       if (surf) {
         const vs = [ia / 3, ib / 3, ic / 3];
-        for (let v = 0; v < 3; v++)
-          for (let ch = 0; ch < 3; ch++) corners[v * 3 + ch] = (surf[(vs[v] ?? 0) * 3 + ch] ?? 0) * lit;
+        const fb = mesh.colours?.fallback;
+        const al = mesh.colours?.alpha;
+        const kind = inst.kindColour ?? inst.colour;
+        let seeThrough = 0;
+        for (let v = 0; v < 3; v++) {
+          const vi = vs[v] ?? 0;
+          const useKind = (fb?.[vi] ?? 0) === 1;
+          for (let ch = 0; ch < 3; ch++)
+            corners[v * 3 + ch] = (useKind ? (kind[ch] ?? 0) : (surf[vi * 3 + ch] ?? 0)) * lit;
+          seeThrough += (al?.[vi] ?? 255) / 255;
+        }
+        if (!clipped && seeThrough < 3 - 1e-6) {
+          // water and glass: drawn after every opaque surface, blended over what is under them
+          deferred.push([x0, y0, k0, x1, y1, k1, x2, y2, k2, ...corners, seeThrough / 3, ii]);
+          continue;
+        }
         if (!clipped) {
           fillShaded(x0, y0, k0, x1, y1, k1, x2, y2, k2, ii, corners);
           continue;
@@ -407,7 +424,76 @@ export function renderScene(
     }
   }
   outline(rgba, idAt, W, H);
+  // see-through surfaces last, in the order met: each blended over the opaque picture where it is in front of it
+  // (no depth written, so layers of water all show), leaving the id under it to the opaque surface it covers
+  for (const t of deferred) blend(t, W, H, depth, rgba);
   return { width: W, height: H, rgba, idAt, stats: { instancesDrawn, boxesDrawn, trianglesDrawn } };
+}
+
+/** How opaque the water surface over a water cell's bed is drawn in the true-colour view. */
+export const WATER_SURFACE_ALPHA = 0.6;
+/** How far above its bed tile's top the water surface is drawn (tiles): the GM sets the real level in the game. */
+const WATER_LIFT = 0.05;
+
+/**
+ * The water over a water cell's bed tile in the true-colour view. TaleSpire's water is a board setting the GM raises,
+ * not a piece, so no slab holds its colour: it is drawn as a see-through sheet a hair over the bed in the piece's
+ * by-kind water colour (counted as a fallback), so the bed shows through and the water still reads as water.
+ */
+function waterSurface(inst: SceneInstance, proj: Projector, deferred: number[][]): void {
+  const b = inst.aabb;
+  const y = b.max.y + WATER_LIFT;
+  const pts = new Float64Array(12);
+  const xs = [b.min.x, b.max.x, b.max.x, b.min.x];
+  const zs = [b.min.z, b.min.z, b.max.z, b.max.z];
+  for (let i = 0; i < 4; i++) proj.project(xs[i] ?? 0, y, zs[i] ?? 0, pts, i * 3);
+  if (pts.some((v) => Number.isNaN(v))) return;
+  const lit = 0.34 + 0.66 * Math.abs(LIGHT.y);
+  const c = inst.kindColour ?? inst.colour;
+  const shade = [0, 1, 2].map((ch) => (c[ch] ?? 0) * lit);
+  for (const [p, q, r] of [
+    [0, 1, 2],
+    [0, 2, 3],
+  ] as const)
+    deferred.push([
+      ...pts.subarray(p * 3, p * 3 + 3),
+      ...pts.subarray(q * 3, q * 3 + 3),
+      ...pts.subarray(r * 3, r * 3 + 3),
+      ...shade,
+      ...shade,
+      ...shade,
+      WATER_SURFACE_ALPHA,
+    ]);
+}
+
+/**
+ * Blends one deferred see-through triangle (screen x, y, depth key per corner, then 9 shaded corner colour values,
+ * then its opacity) over the picture wherever it is nearer than what is drawn.
+ */
+function blend(t: readonly number[], W: number, H: number, depth: Float32Array, rgba: Uint8Array): void {
+  const [x0 = 0, y0 = 0, k0 = 0, x1 = 0, y1 = 0, k1 = 0, x2 = 0, y2 = 0, k2 = 0] = t;
+  const a = t[18] ?? 1;
+  const area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
+  if (area === 0 || !Number.isFinite(area)) return;
+  const minX = Math.max(0, Math.floor(Math.min(x0, x1, x2)));
+  const maxX = Math.min(W - 1, Math.ceil(Math.max(x0, x1, x2)));
+  const minY = Math.max(0, Math.floor(Math.min(y0, y1, y2)));
+  const maxY = Math.min(H - 1, Math.ceil(Math.max(y0, y1, y2)));
+  for (let y = minY; y <= maxY; y++)
+    for (let x = minX; x <= maxX; x++) {
+      const px = x + 0.5;
+      const py = y + 0.5;
+      const w0 = ((x1 - px) * (y2 - py) - (x2 - px) * (y1 - py)) / area;
+      const w1 = ((x2 - px) * (y0 - py) - (x0 - px) * (y2 - py)) / area;
+      const w2 = 1 - w0 - w1;
+      if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+      const k = y * W + x;
+      if (w0 * k0 + w1 * k1 + w2 * k2 <= (depth[k] ?? Infinity)) continue;
+      for (let ch = 0; ch < 3; ch++) {
+        const c = w0 * (t[9 + ch] ?? 0) + w1 * (t[12 + ch] ?? 0) + w2 * (t[15 + ch] ?? 0);
+        rgba[k * 4 + ch] = Math.min(255, Math.round(a * c + (1 - a) * (rgba[k * 4 + ch] ?? 0)));
+      }
+    }
 }
 
 /**

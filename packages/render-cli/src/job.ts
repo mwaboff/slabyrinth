@@ -32,6 +32,8 @@ import {
   type RenderedImage,
   type Scene,
   type ShotSpec,
+  type TrueColourReport,
+  trueColourReport,
 } from "@slabyrinth/scene3d";
 import { UsageError, flag, has, numbers, type Args } from "./args";
 import { checkScene, findingRecord, type ChecksRecord, type FindingRecord } from "./checks";
@@ -84,6 +86,8 @@ export interface RenderRecord {
   shots: ShotRecord[];
   checks?: ChecksRecord;
   compare?: CompareRecord;
+  /** With --colour true: what in the pictures is drawn in by-kind colour, not true colour (what not to trust). */
+  colour?: TrueColourReport;
 }
 
 export interface JobOutput {
@@ -414,6 +418,8 @@ export async function openRunner(
         ms: { build: Math.round(buildMs), scene: Math.round(sceneMs), shots: Math.round(shotsMs) },
         shots,
       };
+      const colourReport = trueColourReport(scene);
+      if (colourReport) record.colour = colourReport;
       const objects: ObjectPlan[] = built?.objects ?? [];
       let findings: ReturnType<typeof checkScene>["findings"] = [];
       if (check) {
@@ -470,7 +476,7 @@ export async function openRunner(
       }
       const seedText = base.plan ? ` seed ${String(base.plan.seed)}` : "";
       io.err(
-        `${input.name}${seedText}: ${String(scene.instances.length)} pieces, ${String(boxes)} as boxes (${String(scene.fallbacks.length)} kinds); ${String(shots.length)} picture(s)${record.checks ? `, ${String(record.checks.findings.length)} finding(s)` : ""} in ${String(Math.round(performance.now() - tb))} ms`,
+        `${input.name}${seedText}: ${String(scene.instances.length)} pieces, ${String(boxes)} as boxes (${String(scene.fallbacks.length)} kinds); ${String(shots.length)} picture(s)${record.checks ? `, ${String(record.checks.findings.length)} finding(s)` : ""}${colourReport ? `; true colour: ${String(colourReport.fallbackPieces)} piece(s) partly or wholly in by-kind colour (${String(colourReport.wholeFallbackPieces)} wholly), ${String(colourReport.waterSheets)} water sheet(s)` : ""} in ${String(Math.round(performance.now() - tb))} ms`,
       );
       return { n: job.n, record, overview };
     },
