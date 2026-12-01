@@ -359,6 +359,24 @@ export class WalkGraph {
     return this.step(d, i, side, { secret: true, ignoreFeatures: true })[1];
   }
 
+  /** `place` answers, per level and area index. */
+  private readonly places = new Map<string, boolean>();
+
+  /**
+   * Is area `ai` (its index in the level's areas) a place people walk on? Generator 7 (`waterIsNoPlace`): `walkedPlace`,
+   * its floor's `walked` trait. A place that is not walked (a harbour, a moat, a lake, a lava pool; the water cut and
+   * bed an object stands in) is never the walk's start, never a room that must be reached or entered through an
+   * opening, and is never named as the way to one. Before generator 7 every area is.
+   */
+  place(d: LevelData, ai: number): boolean {
+    const k = `${d.li}:${ai}`;
+    const known = this.places.get(k);
+    if (known !== undefined) return known;
+    const out = !generatorProfile(this.resolved).waterIsNoPlace || walkedPlace(d.l, ai);
+    this.places.set(k, out);
+    return out;
+  }
+
   /** Can a person stand on this cell? */
   walkable(d: LevelData, i: number, m: WalkMode): boolean {
     if (!standable(d.l, i, d.deep, d.lava, m)) return false;
@@ -425,7 +443,8 @@ export class WalkGraph {
 
   /**
    * Entry points: the entry level's lowest-key area and the outside side of every "@outside" opening. `entry` is the
-   * plan's entry level (plan/links.ts `entryLevelId`, the one rule).
+   * plan's entry level (plan/links.ts `entryLevelId`, the one rule). An area that is no place on foot (`place`: a
+   * harbour's water keyed first) is never the start.
    */
   starts(entry: LevelId | undefined): Array<[number, number]> {
     const out: Array<[number, number]> = [];
@@ -433,7 +452,9 @@ export class WalkGraph {
     if (ed) {
       const keyed = ed.l.areas
         .map((a, ai) => ({ a, ai }))
-        .filter((x) => x.a.key !== undefined && x.a.cellCount > 0 && x.a.kind !== "zone")
+        .filter(
+          (x) => x.a.key !== undefined && x.a.cellCount > 0 && x.a.kind !== "zone" && this.place(ed, x.ai),
+        )
         .sort((p, q) => keyOrder(p.a.key as string, q.a.key as string));
       const first = keyed[0];
       if (first) ed.l.cells.area.forEach((a, i) => (a === first.ai + 1 ? out.push([ed.li, i]) : undefined));
@@ -443,7 +464,9 @@ export class WalkGraph {
         );
       // no keyed area and no open ground: the first (non-zone) area in plan order is the entrance
       if (out.length === 0) {
-        const firstArea = ed.l.areas.findIndex((a) => a.kind !== "zone" && a.cellCount > 0);
+        const firstArea = ed.l.areas.findIndex(
+          (a, ai) => a.kind !== "zone" && a.cellCount > 0 && this.place(ed, ai),
+        );
         if (firstArea >= 0)
           ed.l.cells.area.forEach((a, i) =>
             a === firstArea + 1 && ed.l.cells.state[i] === CELL.OPEN ? out.push([ed.li, i]) : undefined,
@@ -712,13 +735,23 @@ function checkAreaReach(
       });
       // (the water cut under a hull and the bed under its keel are the ground an object stands in, nobody's place)
       if (cells.length === 0 || isStart.has(ai + 1) || isSiteGround(a.id)) return;
-      // generator 7 (`waterIsNoPlace`): an area of water only (a harbour, a moat, a lake) is swum or sailed, nobody
-      // walks to it: it is never reported sealed or unreachable
-      if (
-        generatorProfile(plan).waterIsNoPlace &&
-        cells.every((i) => ((d.l.cells.flags[i] as number) & CELL_FLAG.WATER) !== 0)
-      )
+      // generator 7 (`waterIsNoPlace`): an area that is no place on foot (a harbour, a moat, a lake, rocks standing in
+      // it or not) is swum or sailed, nobody walks to it: it is never reported sealed or unreachable
+      if (!g.place(d, ai)) {
+        // a numbered one is meant as a place: the model is told once that nobody is asked to walk to it
+        if (a.key !== undefined)
+          issue(
+            d,
+            "info",
+            "unreachable",
+            `${cap(areaName(d, a.id))} is water (or lava) nobody walks: it is swum or sailed, so no way on foot to it is asked for.`,
+            `fine for a harbour, a lake or a moat; if people walk in it, give it a floor they walk on (water_shallow is waded), or take its key off`,
+            a.id,
+            a.anchor,
+            `/levels/${levelPath(d.l.id)}/areas/${plan.levels[levelPath(d.l.id)]?.areas.findIndex((p) => p.id === a.id) ?? -1}`,
+          );
         return;
+      }
       const name = areaName(d, a.id);
       const intended = a.key !== undefined;
       const path = `/levels/${levelPath(d.l.id)}/areas/${plan.levels[levelPath(d.l.id)]?.areas.findIndex((p) => p.id === a.id) ?? -1}`;
@@ -807,6 +840,8 @@ function checkAreaReach(
         );
       } else {
         const nb = neighbourArea(g, d, cells, r);
+        // generator 7 (`waterIsNoPlace`): the walk swam up to the ground it lies on, so water nobody walks lies between
+        const across = nb === null && generatorProfile(plan).waterIsNoPlace && acrossWater(d, cells, r);
         issue(
           d,
           severity,
@@ -814,7 +849,9 @@ function checkAreaReach(
           `${cap(name)} can't be reached from the entrance.`,
           nb !== null
             ? `add an opening between ["${a.id}", "${nb}"]`
-            : "connect it with a corridor (route), an opening, or a level link",
+            : across
+              ? "it lies across water (or lava) nobody walks: span it with a bridge (an area of kind bridge from the reached ground), or move it onto the reached side"
+              : "connect it with a corridor (route), an opening, or a level link",
           a.id,
           a.anchor,
           path,
@@ -823,6 +860,53 @@ function checkAreaReach(
     });
   }
   return blamed;
+}
+
+/**
+ * Is area `ai` (its index in the level's areas) a place people walk on: is its floor, the material most of its floor
+ * cells have (the area's own, whatever an outcrop or a path left on it), ground people walk on (resolve/materials.ts
+ * `walked`: not deep water, not lava)? The water cut and the bed an object stands in never are (objects/siteIds.ts
+ * `isSiteGround`); an area with no floor cell is. The walks ask it through `WalkGraph.place` (generator 7,
+ * `waterIsNoPlace`).
+ */
+export function walkedPlace(l: ResolvedLevel, ai: number): boolean {
+  if (isSiteGround(l.areaIds[ai])) return false;
+  const count = new Map<number, number>();
+  l.cells.area.forEach((v, i) => {
+    if (v !== ai + 1 || l.cells.state[i] !== CELL.OPEN) return;
+    if (((l.cells.flags[i] as number) & CELL_FLAG.NO_FLOOR) !== 0) return;
+    const m = l.cells.material[i] as number;
+    count.set(m, (count.get(m) ?? 0) + 1);
+  });
+  // (the most cells, the lowest material on a tie: deterministic)
+  const floor = [...count].sort((p, q) => q[1] - p[1] || p[0] - q[0])[0];
+  const name = floor !== undefined ? l.materials[floor[0] - 1] : undefined;
+  return name === undefined || !materialHas(name, (m) => !m.walked);
+}
+
+/**
+ * Is the walked ground these cells stand on (the unreached walked cells joined to them side by side) bounded by water
+ * or lava nobody walks (`walkedAt`), with no reached walked ground beside it? Then no door or stairs on land joins it to
+ * the map: a bridge is the way across.
+ */
+function acrossWater(d: LevelData, cells: readonly number[], reached: Uint8Array): boolean {
+  const seen = new Set(cells);
+  const queue = [...cells];
+  let water = false;
+  for (let k = 0; k < queue.length; k++) {
+    const i = queue[k] as number;
+    const lx = i % d.w;
+    for (const [dx, dy] of Object.values(DIRS)) {
+      if (lx + dx < 0 || lx + dx >= d.w) continue;
+      const j = i + dy * d.w + dx;
+      if (j < 0 || j >= d.w * d.h || seen.has(j) || d.l.cells.state[j] !== CELL.OPEN) continue;
+      seen.add(j);
+      if (!walkedAt(d.l, j)) water = true;
+      else if (reached[j] === 1) return false;
+      else queue.push(j);
+    }
+  }
+  return water;
 }
 
 /** Is a cell's floor ground people walk on (resolve/materials.ts `walked`)? A cell of no known material is. */
@@ -1002,7 +1086,7 @@ function checkGroundReach(ctx: PlayCtx): void {
     });
     // keyed places nobody walks to that no warning above or before names
     d.l.areas.forEach((a, ai) => {
-      if (a.key === undefined || a.kind === "zone" || a.cellCount === 0) return;
+      if (a.key === undefined || a.kind === "zone" || a.cellCount === 0 || !g.place(d, ai)) return;
       if (named.has(`${d.l.id}|${a.id}`)) return;
       const b = buildingOf(a.id);
       if (b !== null && doorsNamed.has(b)) return;
@@ -1541,15 +1625,20 @@ function findBlocker(
   return { what: "built geometry", cell };
 }
 
-/** A reached area (or "@outside") sharing an edge with these cells, for the opening hint. */
+/**
+ * A reached area (or "@outside") sharing an edge with these cells, for the opening hint: a place people walk on (a door
+ * into a harbour's water, or onto open water outside, is no way in; WalkGraph.place).
+ */
 function neighbourArea(g: WalkGraph, d: LevelData, cells: number[], reached: Uint8Array): AreaId | null {
   const set = new Set(cells);
   const out = new Set<string>();
+  const onFoot = generatorProfile(g.resolved).waterIsNoPlace;
   for (const i of cells)
     for (const s of SIDES) {
       const [j] = g.step(d, i, s, { secret: true });
       if (j < 0 || set.has(j) || reached[j] !== 1) continue;
       const a = d.l.cells.area[j] as number;
+      if (onFoot && (a > 0 ? !g.place(d, a - 1) : !walkedAt(d.l, j))) continue;
       out.add(a > 0 ? (d.l.areaIds[a - 1] as string) : "@outside");
     }
   return [...out].sort()[0] ?? null;

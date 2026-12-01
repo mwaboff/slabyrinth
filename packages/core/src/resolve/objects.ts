@@ -16,7 +16,8 @@ import { planPointOf } from "../arrange";
 import { placedBox } from "../arrange/piece";
 import { forEachMaskCell } from "../gen/mask";
 import { rasterizeShape } from "../gen/shapes";
-import { builtLevelIn, isSiteGround, planLevelOf } from "../objects/siteIds";
+import { areaObject, builtLevelIn, isSiteGround, planLevelOf } from "../objects/siteIds";
+import { LevelGrid } from "./levelGrid";
 import type { ResolvePalettes } from "../palette/resolve";
 import { maxOf } from "../util/lists";
 import type { CompileDiagnostic, CompileEstimate } from "../contracts/compiler";
@@ -263,14 +264,26 @@ function ownerOf(id: string | undefined, objects: ReadonlyMap<string, ObjectAt>)
 }
 
 /**
- * A text with every site-made id in the plan's words: an object's own element "tern~cabin-aft~door" reads "tern's cabin
- * aft door", a level the site stage added "landing~below" reads by its name ("Landing, below decks").
+ * A text with every site-made id in the plan's words: an element of a place aboard reads as that place by its name when
+ * `areaNames` knows it ("tern~~cabin-aft~room#3" reads "the captain's cabin aboard tern"), else by its id's words
+ * ("tern's cabin aft door"); an object's own pieces on any level ("tern@landing", "tern#2") read as the object; a level
+ * the site stage added ("landing~below") reads by its name ("Landing, below decks").
  */
-export function scrubSiteIds(text: string, plan: MapPlan, levelNames: ReadonlyMap<string, string>): string {
+export function scrubSiteIds(
+  text: string,
+  plan: MapPlan,
+  levelNames: ReadonlyMap<string, string>,
+  areaNames: ReadonlyMap<string, string> = new Map(),
+): string {
   const objects = objectsAt(plan);
   return text.replace(/\b([a-z][a-z0-9_]*)([~#@][A-Za-z0-9_~#@-]+)/g, (whole, head: string) => {
     if (levelNames.has(whole)) return levelNames.get(whole) as string;
     if (!objects.has(head)) return whole;
+    const place = /^[^~#@]+~~[^~#@]+/.exec(whole)?.[0];
+    const name = place !== undefined ? areaNames.get(place) : undefined;
+    if (name !== undefined) return `the ${name.charAt(0).toLowerCase()}${name.slice(1)} aboard ${head}`;
+    // (its pieces as instances: "tern#2", "tern@landing", "lighter@canal~above")
+    if (!whole.includes("~~") && /^[^~#@]+(#\d+)?(@[^#]*)?$/.test(whole)) return head;
     const words = whole
       .slice(head.length + 1)
       .replace(/#\d+$/, "")
@@ -278,6 +291,68 @@ export function scrubSiteIds(text: string, plan: MapPlan, levelNames: ReadonlyMa
       .trim();
     return words ? `${head}'s ${words}` : head;
   });
+}
+
+/** The names of the places a composed object's site laid (`<object>~~<part>`), by area id, from a resolved plan. */
+export function siteAreaNames(resolved: Pick<ResolvedPlan, "levels"> | undefined): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const L of resolved?.levels ?? [])
+    for (const a of L.areas)
+      if (a.name !== undefined && areaObject(a.id) !== null && !isSiteGround(a.id)) out.set(a.id, a.name);
+  return out;
+}
+
+/** Every id and name the plan writes (levels, areas, features, objects and their parts, ops, links, openings). */
+function planVocabulary(plan: MapPlan): Set<string> {
+  const out = new Set<string>();
+  const walk = (v: unknown): void => {
+    if (Array.isArray(v)) for (const x of v) walk(x);
+    else if (v !== null && typeof v === "object")
+      for (const [k, x] of Object.entries(v)) {
+        if ((k === "id" || k === "name" || k === "label") && typeof x === "string") out.add(x);
+        else walk(x);
+      }
+  };
+  walk(plan.levels);
+  walk(plan.links);
+  return out;
+}
+
+/**
+ * What the model or the GM can do about a build problem inside a composed object: its pieces and its places aboard are
+ * made by its makers from its body and parts, so the fix is the object's own words.
+ */
+const objectFix = (id: string): string =>
+  `it is part of object "${id}", which its makers build from its body and parts: move the object (its at or heading), or change or remove the part that makes it (edit_plan on ${id}.<part id>)`;
+
+/**
+ * A build diagnostic about a composed object in the plan's words: the catalog pieces it names (the model never chose
+ * them: the makers and the rooms aboard did) read "a piece", its site-made ids read as the object and its named places,
+ * and a hint that names something the plan does not have is replaced by the object's own fix (`objectFix`).
+ */
+function objectDiagnostic(
+  d: CompileDiagnostic,
+  owner: string,
+  words: (t: string) => string,
+  vocabulary: ReadonlySet<string>,
+): CompileDiagnostic {
+  const pieces = (t: string): string => {
+    let s = t;
+    for (const a of [...new Set(d.assets ?? [])].sort((p, q) => q.length - p.length))
+      if (!vocabulary.has(a)) s = s.split(`"${a}"`).join("a piece").split(a).join("a piece");
+    // (any other quoted name the plan does not write is a piece's)
+    return s.replace(/"([^"]+)"/g, (whole, inner: string) =>
+      vocabulary.has(inner) || /[~#@]/.test(inner) ? whole : "a piece",
+    );
+  };
+  const out: CompileDiagnostic = { ...d, message: words(pieces(d.message)) };
+  delete out.assets;
+  if (d.repaired !== undefined) out.repaired = words(pieces(d.repaired));
+  if (d.hint !== undefined) {
+    const said = words(pieces(d.hint));
+    out.hint = said === d.hint ? said : objectFix(owner);
+  }
+  return out;
 }
 
 /** Does a JSON pointer name something in the plan? */
@@ -307,11 +382,23 @@ function planPath(plan: MapPlan, path: string): string {
  * plan has (shortened to its deepest part that exists). Used by the tool executor (agent/executor.ts) and the build
  * (compile/compile.ts), so every view, issue, note, diagnostic and paste step passes through it.
  */
-export function planWords(plan: MapPlan): ((text: string) => string) | null {
+export function planWords(
+  plan: MapPlan,
+  resolved?: Pick<ResolvedPlan, "levels">,
+): ((text: string) => string) | null {
   if (objectsAt(plan).size === 0) return null;
   const names = siteLevelNames(plan);
+  // (with the resolved plan at hand, a place aboard reads by its name)
+  const places = siteAreaNames(resolved);
+  const objects = objectsAt(plan);
+  // a catalog piece named with the site-made element it belongs to ("Candle" (tern~~cabin-aft~room#3)) is one the
+  // object's makers or its rooms' furnisher chose, never the model: it reads "a piece"
+  const piece = (text: string): string =>
+    text.replace(/"[^"]+" \(([a-z][a-z0-9_]*)([~#@][^)\s]*)?\)/g, (whole, head: string, rest?: string) =>
+      objects.has(head) ? `a piece (${head}${rest ?? ""})` : whole,
+    );
   return (text) =>
-    scrubSiteIds(text, plan, names).replace(/\/levels\/-?\d+(?:\/[A-Za-z]+\/-?\d+)*/g, (p) =>
+    scrubSiteIds(piece(text), plan, names, places).replace(/\/levels\/-?\d+(?:\/[A-Za-z]+\/-?\d+)*/g, (p) =>
       planPath(plan, p),
     );
 }
@@ -330,6 +417,7 @@ export function objectIssues(
   if (objects.size === 0) return [...issues];
   const planLevels = new Set(plan.levels.map((l) => l.id));
   const levelNames = new Map(resolved.levels.filter((l) => !planLevels.has(l.id)).map((l) => [l.id, l.name]));
+  const places = siteAreaNames(resolved);
   const misplaced = new Set(
     issues
       .filter((i) => i.code === "object_invalid" && i.elementId !== undefined)
@@ -362,10 +450,17 @@ export function objectIssues(
         : (at?.level ?? (is.levelId !== undefined ? planLevelOf(is.levelId) : undefined));
     const rest: PlanIssue = { ...is };
     delete rest.cell;
+    // a hint about a site-made element asks for a change the plan cannot write: the object's own fix instead
+    const hint = is.hint !== undefined ? scrubSiteIds(is.hint, plan, levelNames, places) : undefined;
     const mapped: PlanIssue = {
       ...rest,
-      message: scrubSiteIds(is.message, plan, levelNames),
-      ...(is.hint !== undefined ? { hint: scrubSiteIds(is.hint, plan, levelNames) } : {}),
+      message: scrubSiteIds(is.message, plan, levelNames, places),
+      ...(hint !== undefined
+        ? {
+            hint:
+              hint !== is.hint && owner !== null && is.code !== "object_invalid" ? objectFix(owner) : hint,
+          }
+        : {}),
       ...(owner !== null ? { elementId: owner } : {}),
       ...(level !== undefined ? { levelId: level } : {}),
       ...(at ? { path: is.path?.startsWith(at.path) ? is.path : at.path } : {}),
@@ -420,23 +515,52 @@ function boardingIssues(plan: MapPlan, sites: readonly ObjectSite[]): PlanIssue[
 
 /**
  * Build diagnostics in the plan's own words (the estimate's and the build's): a diagnostic about a site-made element
- * names its object, its level is the plan level, its words pass `planWords`.
+ * names its object, its level is the plan level, its words pass `planWords`; one about an element an object owns (its
+ * pieces, its places aboard and what furnishes them) is the object's (`objectDiagnostic`: no catalog piece the model
+ * did not choose, a fix in the plan's terms). `resolved` names the places aboard.
  */
 export function diagnosticsInPlanWords(
   plan: MapPlan,
   diags: readonly CompileDiagnostic[],
+  resolved?: Pick<ResolvedPlan, "levels">,
 ): CompileDiagnostic[] {
   const objects = objectsAt(plan);
-  const words = planWords(plan);
+  const words = planWords(plan, resolved);
   if (objects.size === 0 || words === null) return [...diags];
+  const vocabulary = planVocabulary(plan);
   const owner = (id: string): string => ownerOf(id, objects) ?? id;
+  // WHERE a diagnostic is: a cell of an object's ground (levelGrid.ts LevelGrid.objectAt), or a level its site added
+  const grids = new Map<string, LevelGrid>();
+  const where = (d: CompileDiagnostic): string | undefined => {
+    if (d.levelId === undefined) return undefined;
+    const L = resolved?.levels.find((l) => l.id === d.levelId);
+    if (L !== undefined && d.cell !== undefined) {
+      const g = grids.get(L.id) ?? new LevelGrid(L);
+      grids.set(L.id, g);
+      const o = g.objectAt(d.cell[0], d.cell[1]);
+      if (o !== null) return o;
+    }
+    if (planLevelOf(d.levelId) === d.levelId) return undefined;
+    // (a level the site added holds only its objects' places: the object on its plan level)
+    return [...objects.values()].find((o) => o.level === planLevelOf(d.levelId ?? ""))?.id;
+  };
   return diags.map((d): CompileDiagnostic => {
+    const object =
+      [d.elementId, ...(d.elementIds ?? [])]
+        .map((id) => (id === undefined ? null : objects.has(id) ? id : ownerOf(id, objects)))
+        .find((o): o is string => o !== null) ?? where(d);
+    const base: CompileDiagnostic =
+      object !== undefined
+        ? objectDiagnostic(d, object, words, vocabulary)
+        : { ...d, message: words(d.message), ...(d.hint !== undefined ? { hint: words(d.hint) } : {}) };
     const out: CompileDiagnostic = {
-      ...d,
-      message: words(d.message),
-      ...(d.hint !== undefined ? { hint: words(d.hint) } : {}),
+      ...base,
       ...(d.levelId !== undefined ? { levelId: planLevelOf(d.levelId) } : {}),
-      ...(d.elementId !== undefined ? { elementId: owner(d.elementId) } : {}),
+      ...(d.elementId !== undefined
+        ? { elementId: owner(d.elementId) }
+        : object !== undefined
+          ? { elementId: object }
+          : {}),
       ...(d.elementIds !== undefined ? { elementIds: [...new Set(d.elementIds.map(owner))] } : {}),
     };
     if (d.levelId !== undefined && planLevelOf(d.levelId) !== d.levelId) delete out.cell;
@@ -448,11 +572,15 @@ export function diagnosticsInPlanWords(
  * A build estimate in the plan's own words (compile_preview): a diagnostic about a site-made element names its object,
  * its words read the site's levels by name, and a site-made level's pieces count with the plan level its object is on.
  */
-export function estimateInPlanWords(plan: MapPlan, est: CompileEstimate): CompileEstimate {
+export function estimateInPlanWords(
+  plan: MapPlan,
+  est: CompileEstimate,
+  resolved?: Pick<ResolvedPlan, "levels">,
+): CompileEstimate {
   const objects = objectsAt(plan);
   if (objects.size === 0) return est;
   const planLevel = planLevelOf;
-  const diagnostics = diagnosticsInPlanWords(plan, est.diagnostics);
+  const diagnostics = diagnosticsInPlanWords(plan, est.diagnostics, resolved);
   const perLevel = new Map<string, CompileEstimate["perLevel"][number]>();
   for (const l of est.perLevel) {
     const id = planLevel(l.levelId);

@@ -4307,12 +4307,11 @@ plans/gull-wharf-natural-v1 harbour~below part kestrel~~hold-3~room#5 1
 plans/gull-wharf-natural-v1 harbour~below part kestrel~~hold-3~room#6 1
 plans/gull-wharf-natural-v1 harbour~below part kestrel~~hold-3~room#7 1
 plans/gull-wharf-natural-v1 harbour~below part kestrel~~hold-3~room#8 1
-plans/gull-wharf-natural-v1 harbour~bed2 pieces feature 144
+plans/gull-wharf-natural-v1 harbour~bed2 pieces feature 141
 plans/gull-wharf-natural-v1 harbour~bed2 pieces floor 17
-plans/gull-wharf-natural-v1 harbour~bed2 layer site 161
+plans/gull-wharf-natural-v1 harbour~bed2 layer site 158
 plans/gull-wharf-natural-v1 harbour~bed2 part floor:floor.mud 17
 plans/gull-wharf-natural-v1 harbour~bed2 part kestrel@harbour~bed2 1
-plans/gull-wharf-natural-v1 harbour~bed2 part layeredGround@zone:dinghy~~bed#5,1 3
 plans/gull-wharf-natural-v1 harbour pieces feature 119
 plans/gull-wharf-natural-v1 harbour pieces fill 489
 plans/gull-wharf-natural-v1 harbour pieces floor 997
@@ -4375,7 +4374,6 @@ plans/gull-wharf-natural-v1 diag info verify_props_overlap 1
 plans/gull-wharf-natural-v1 diag info verify_water_level 1
 plans/gull-wharf-natural-v1 review blank_lot 1
 plans/gull-wharf-natural-v1 review dead_space 1
-plans/gull-wharf-natural-v1 review straight_natural 1
 plans/heartroot-rift-v7 l1 pieces feature 329
 plans/heartroot-rift-v7 l1 pieces fill 494
 plans/heartroot-rift-v7 l1 pieces floor 509
@@ -8253,13 +8251,10 @@ plans/reed-ferry-crossing-v1 landing~below part barge~~hold-1~room#7 1
 plans/reed-ferry-crossing-v1 landing~below part barge~~hold-1~room#8 1
 plans/reed-ferry-crossing-v1 landing~below part barge~~hold-1~room#9 1
 plans/reed-ferry-crossing-v1 landing~below part floor:floor.wood_plank 16
-plans/reed-ferry-crossing-v1 landing~bed2 pieces feature 359
+plans/reed-ferry-crossing-v1 landing~bed2 pieces feature 355
 plans/reed-ferry-crossing-v1 landing~bed2 pieces floor 17
-plans/reed-ferry-crossing-v1 landing~bed2 layer site 376
+plans/reed-ferry-crossing-v1 landing~bed2 layer site 372
 plans/reed-ferry-crossing-v1 landing~bed2 part floor:floor.mud 17
-plans/reed-ferry-crossing-v1 landing~bed2 part layeredGround@zone:ferry~~bed#3,0 1
-plans/reed-ferry-crossing-v1 landing~bed2 part layeredGround@zone:ferry~~bed#3,1 2
-plans/reed-ferry-crossing-v1 landing~bed2 part layeredGround@zone:ferry~~bed#4,1 1
 plans/reed-ferry-crossing-v1 landing pieces feature 48
 plans/reed-ferry-crossing-v1 landing pieces fill 423
 plans/reed-ferry-crossing-v1 landing pieces floor 677
@@ -8307,7 +8302,6 @@ plans/reed-ferry-crossing-v1 diag info footprint_mismatch 2
 plans/reed-ferry-crossing-v1 diag info verify_prop_nudged 3
 plans/reed-ferry-crossing-v1 diag info verify_water_level 1
 plans/reed-ferry-crossing-v1 review dead_space 1
-plans/reed-ferry-crossing-v1 review straight_natural 1
 plans/single-room l1 pieces feature 5
 plans/single-room l1 pieces floor 12
 plans/single-room l1 pieces wall 14

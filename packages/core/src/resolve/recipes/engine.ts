@@ -61,6 +61,8 @@ export interface RecipeRunCtx {
   readonly families?: readonly TreatmentFamily[];
   /** What the plan says of each building (treatments.ts reads its condition state and role from them). */
   readonly words?: ReadonlyMap<string, BuildingWords>;
+  /** Generator 7: the composed object whose ground a plan cell is (ResolveGrid.objectAt); absent, none. */
+  readonly objectAt?: (x: number, y: number) => string | null;
 }
 
 /** What a run did, for tests and proofs. */
@@ -134,7 +136,7 @@ export function runRecipes(
         return p ? { w: p.wMax, d: p.dMax } : null;
       }
     : undefined;
-  const clear = new KeepClear(level, anchors.grid, anchors.of("zone"), heightOf, outlineOf);
+  const clear = new KeepClear(level, anchors.grid, anchors.of("zone"), heightOf, outlineOf, run.objectAt);
   const rctx: RecipeCtx = { level, anchors, roles, profile };
   const treatments = drawTreatments({
     planSeed: run.planSeed,

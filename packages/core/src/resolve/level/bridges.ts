@@ -258,6 +258,8 @@ function layBridge(work: ResolveGrid, r: ReadOnly<BridgeRequest>, out: BridgeRec
       }
   }
   for (const i of cells) {
+    // (no deck is laid through a composed object's ground: ResolveGrid.objectAt)
+    if (work.objectAt(i) !== null) continue;
     work.state[i] = CELL.OPEN;
     work.height[i] = deck + (prof[along(i)] ?? 0);
     work.mat[i] = r.floorMat;
@@ -341,6 +343,7 @@ function layBridge(work: ResolveGrid, r: ReadOnly<BridgeRequest>, out: BridgeRec
     }
   }
   for (const i of broken) {
+    if (work.objectAt(i) !== null) continue;
     work.flags[i] = (work.flags[i] as number) | CELL_FLAG.NO_FLOOR;
     work.mat[i] = 0;
   }

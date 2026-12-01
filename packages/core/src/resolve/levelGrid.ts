@@ -26,6 +26,7 @@
 import type { Side, ThemeId, Material } from "../contracts/plan";
 import { CELL, CELL_FLAG, EDGE, type EdgeGrid, type ResolvedLevel } from "../contracts/resolved";
 import { GENERIC_THEME } from "../palette/resolve";
+import { areaObject, isObjectBody, objectOf } from "../objects/siteIds";
 
 /**
  * Is an area (a resolved one, or the resolver's AreaInfo) part of a building's ground storey: the building's own area,
@@ -184,6 +185,8 @@ export class LevelGrid implements GridSize {
   readonly h: number;
   /** `outcropCells`, once asked. */
   private outcrops: ReadonlySet<number> | undefined;
+  /** `objectAt`'s cells, once asked. */
+  private objects: ReadonlyMap<number, string> | undefined;
 
   /**
    * `defaultTheme` is the theme of a cell outside the level or without one (the realizer's palette fallback; readers
@@ -329,6 +332,34 @@ export class LevelGrid implements GridSize {
       ),
     );
     return this.outcrops;
+  }
+
+  /**
+   * The composed object whose ground plan cell (x, y) of the finished level is, or null: a cell of one of its own areas
+   * (decks, rooms aboard, gangway, the water cut and bed it stands in) or one its body's pieces cover on this level. The
+   * resolved level's reading of resolve/level/grid.ts `ResolveGrid.objectAt`, for the passes after resolve (realize,
+   * verify, the review): nothing of the level's own is laid there.
+   */
+  objectAt(x: number, y: number): string | null {
+    if (this.objects === undefined) {
+      const m = new Map<number, string>();
+      const L = this.level;
+      for (let i = 0; i < L.cells.area.length; i++) {
+        const o = areaObject(L.areaIds[(L.cells.area[i] ?? 0) - 1]);
+        if (o !== null) m.set(i, o);
+      }
+      for (const a of L.arrangements ?? []) {
+        if (!isObjectBody(a)) continue;
+        const o = objectOf(a.id);
+        if (o === null) continue;
+        for (const [cx, cy] of a.cells) {
+          const i = this.index(cx, cy);
+          if (i >= 0 && !m.has(i)) m.set(i, o);
+        }
+      }
+      this.objects = m;
+    }
+    return this.objects.get(this.index(x, y)) ?? null;
   }
 
   /** Absolute walkable floor top of (x, y): elevation + floor thickness (0.5) + the cell's height. */
