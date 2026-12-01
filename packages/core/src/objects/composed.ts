@@ -31,6 +31,7 @@ import type { ObjectKit } from "./kit";
 import {
   MAKERS,
   unbuiltWhy,
+  mastHeightOf,
   yardsOf,
   type ComposedPart,
   type MakerContext,
@@ -121,13 +122,17 @@ const BREAK_CLEAR = 2;
 export function resolveMasts(
   d: BodyFrame,
   parts: readonly ComposedPart[],
-  generator: number,
+  /** The generator whose switches apply (none: a preset outside a plan, as the oldest builds it). */
+  generator?: number,
 ): ResolvedMast[] {
   const L = d.plan.length;
   const out: ResolvedMast[] = [];
   for (const p of parts) {
-    if (p.make !== "mast" || p.at === undefined || !("along" in p.at) || p.size?.height === undefined)
-      continue;
+    const sized = generator !== undefined && generatorProfile(generator).mastsFromBody;
+    if (p.make !== "mast" || p.at === undefined || !("along" in p.at)) continue;
+    // a stated height, else (generator 7, `mastsFromBody`) the body's for a mast at its place along
+    const height = p.size?.height ?? (sized ? mastHeightOf(d, p.at.along) : undefined);
+    if (height === undefined) continue;
     const asked = Math.round(p.at.along * L - L / 2);
     const rig = p.opts?.rig ?? "square";
     let x = asked;
@@ -144,8 +149,8 @@ export function resolveMasts(
       index: out.length,
       x,
       ...(x !== asked ? { askedX: asked } : {}),
-      height: p.size.height,
-      yards: yardsOf(p.size.height, 2 * d.plan.halfBeam, rig),
+      height,
+      yards: yardsOf(height, 2 * d.plan.halfBeam, rig, sized),
       sails: p.opts?.sails ?? "furled",
       rig,
       // a stated break, else a derelict body's masts at a height of their own (0.35..0.65 of it)
@@ -153,7 +158,7 @@ export function resolveMasts(
         p.opts?.broken ??
         (d.condition !== "derelict"
           ? null
-          : generatorProfile(generator).mastsOwnBreak
+          : generator !== undefined && generatorProfile(generator).mastsOwnBreak
             ? 0.35 + 0.3 * hashUnitMixed("broken", d.seed, p.id)
             : 0.5),
     });

@@ -732,9 +732,12 @@ export interface ObjectBody {
 
 /**
  * The makers. "shell": the body (hull, rails, decks, the raised decks and their cabins); exactly one, it takes no
- * other field. "mast": an upright with its yards and sails at `at.along` (the nearest whole tile), `size.height` from its deck to its head
- * (one yard, three from 12 up, the lowest 1.4 x the beam), `opts.sails`; over a flat body's open waist it steps on
- * the deck just forward of it. "spar": a bowsprit forward and up from the
+ * other field. "mast": an upright with its yards and sails at `at.along` (the nearest whole tile), `size.height` from
+ * its deck to its head (unstated: 0.8 of a decked body's length, 0.65 of an open boat's or a raft's, less toward the
+ * ends), sized from the body: its girth about a ninth of the beam, in stages thinning upward with a top at each
+ * doubling (one stage under 8 tall, two under 16, else three), its yards 1 under 8 tall, 2 under 16, 3 under 30, else
+ * 4, the lowest 1.4 x the beam and each above 0.72 of the one under it; `opts.sails`; over a flat body's open waist it
+ * steps on the deck just forward of it. "spar": a bowsprit forward and up from the
  * front end, 0.3 of the length (the ship kit's own on its hull); no other field. "band": a rubbing strake round a
  * plank-banded shell at the deck line (none on the ship kit's hull); no other field. "bay_row": one station repeated
  * along both sides of the main deck from the back deck's break forward (`opts.bay`, `repeat`), a station skipped where
@@ -800,7 +803,7 @@ export interface ObjectPart {
    */
   at?: ObjectPlace;
   /**
-   * A mast's or a pole's height over its deck, tiles 3..60 (required); a house's length, width (1..12) and height
+   * A mast's or a pole's height over its deck, tiles 3..60 (a pole's required, a mast's else its body's); a house's length, width (1..12) and height
    * (1.5..4, required all three). No other part takes a size.
    */
   size?: { height?: number; length?: number; width?: number };

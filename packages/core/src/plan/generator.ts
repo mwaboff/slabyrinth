@@ -718,6 +718,10 @@ const SWITCHES = {
     7,
     "A body's hull follows its own proportions (objects/body.ts): with no stated beam the ship kit's hull builds it only when the form's own beam (a share of its length) is near the kit's narrowest, so a short body is a narrow planked hull, never widened into a tub; a body with rooms aboard is never narrower than 4. Before, every decked body on the kit's grid was 8 wide.",
   ),
+  mastsFromBody: on(
+    7,
+    "A mast is sized from its body (objects/makers/mast.ts): its girth from the beam (a thin pole on a small boat, the ship kit's mast only where the body is broad enough for it), its height when unstated from the length and its place along (the tallest near the middle), stages that thin upward and overlap at a doubling with a top there, and yards whose count and lengths step down with height in proportion to the beam (a panel rig's battens by its height). Before, the kit's mast stood on any body, every tall mast had the same three yards and a panel rig battens every 1.4.",
+  ),
   mastsOwnBreak: on(
     7,
     "A derelict body's masts each break at a height of their own, 0.35 to 0.65 of it by the object's seed (objects/composed.ts resolveMasts); a mast's stated `opts.broken` breaks it there on any body. Before, every derelict mast stood at half its height.",

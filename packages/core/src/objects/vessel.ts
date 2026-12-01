@@ -198,7 +198,7 @@ export function vesselDesign(
 ): BodyFrame & { readonly masts: ResolvedMast[] } {
   const c = vesselPreset(p, kit);
   const frame = bodyFrame(bodySpecOf(c), kit);
-  return { ...frame, masts: resolveMasts(frame, c.parts, kit?.generator ?? 0) };
+  return { ...frame, masts: resolveMasts(frame, c.parts, kit?.generator) };
 }
 
 /** The vessel preset as a recipe: the composed recipe over the preset's body and parts. */

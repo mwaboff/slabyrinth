@@ -822,7 +822,7 @@ const objectPartSchema: JsonSchema = {
       type: "string",
       enum: [...OBJECT_MAKES],
       description:
-        "shell: the body itself (exactly one, no other field). mast: an upright with yards and sails (needs at.along and size.height; opts.sails, opts.rig, opts.broken). spar: a bowsprit from the front end (no other field). band: a rubbing strake round a planked shell (no other field). bay_row: one station repeated along both sides of the main deck (needs opts.bay; repeat optional). fitting: one thing where it belongs (opts.fitting), or a thing named in free words (opts.hint) at at.along, at.across, at.deck, facing opts.facing; object_part_made says what it became. row: a thing (opts.hint) repeated along the side, facing out (opts.side, opts.place, repeat). house: a small house or shelter on the main deck (at.along, at.across, size.length and size.width; size.height when opts.walls is open; opts.roof). pole: a bare upright, no rig (at.along, size.height).",
+        "shell: the body itself (exactly one, no other field). mast: an upright with yards and sails, sized from the body (needs at.along; size.height overrides the body's; opts.sails, opts.rig, opts.broken). spar: a bowsprit from the front end (no other field). band: a rubbing strake round a planked shell (no other field). bay_row: one station repeated along both sides of the main deck (needs opts.bay; repeat optional). fitting: one thing where it belongs (opts.fitting), or a thing named in free words (opts.hint) at at.along, at.across, at.deck, facing opts.facing; object_part_made says what it became. row: a thing (opts.hint) repeated along the side, facing out (opts.side, opts.place, repeat). house: a small house or shelter on the main deck (at.along, at.across, size.length and size.width; size.height when opts.walls is open; opts.roof). pole: a bare upright, no rig (at.along, size.height).",
     },
     at: {
       oneOf: [
@@ -864,7 +864,8 @@ const objectPartSchema: JsonSchema = {
           type: "number",
           minimum: 1.5,
           maximum: 60,
-          description: "A mast's or a pole's height over its deck (3 or more); an open house's (1.5 to 4).",
+          description:
+            "A mast's (optional: else the body's) or a pole's height over its deck (3 or more); an open house's (1.5 to 4).",
         },
         length: { type: "number", minimum: 1, maximum: 12, description: "A house's length along the body." },
         width: { type: "number", minimum: 1, maximum: 12, description: "A house's width across the body." },

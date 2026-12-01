@@ -4240,9 +4240,9 @@ plans/ground-and-walls-v1@7 review pieces_substituted 1
 plans/ground-and-walls-v1@7 review roof_squat 1
 plans/ground-and-walls-v1@7 review roofs_alike 1
 plans/ground-and-walls-v1@7 review straight_natural 1
-plans/gull-wharf-natural-v1 harbour~bed pieces feature 72
+plans/gull-wharf-natural-v1 harbour~bed pieces feature 76
 plans/gull-wharf-natural-v1 harbour~bed pieces floor 59
-plans/gull-wharf-natural-v1 harbour~bed layer site 131
+plans/gull-wharf-natural-v1 harbour~bed layer site 135
 plans/gull-wharf-natural-v1 harbour~bed part floor:floor.mud 59
 plans/gull-wharf-natural-v1 harbour~below pieces feature 53
 plans/gull-wharf-natural-v1 harbour~below pieces floor 27
@@ -4313,14 +4313,14 @@ plans/gull-wharf-natural-v1 harbour~bed2 layer site 161
 plans/gull-wharf-natural-v1 harbour~bed2 part floor:floor.mud 17
 plans/gull-wharf-natural-v1 harbour~bed2 part kestrel@harbour~bed2 1
 plans/gull-wharf-natural-v1 harbour~bed2 part layeredGround@zone:dinghy~~bed#5,1 3
-plans/gull-wharf-natural-v1 harbour pieces feature 119
+plans/gull-wharf-natural-v1 harbour pieces feature 139
 plans/gull-wharf-natural-v1 harbour pieces fill 489
 plans/gull-wharf-natural-v1 harbour pieces floor 997
 plans/gull-wharf-natural-v1 harbour pieces link 2
 plans/gull-wharf-natural-v1 harbour pieces opening 1
 plans/gull-wharf-natural-v1 harbour pieces wall 12
 plans/gull-wharf-natural-v1 harbour pieces wall_post 4
-plans/gull-wharf-natural-v1 harbour layer site 1624
+plans/gull-wharf-natural-v1 harbour layer site 1644
 plans/gull-wharf-natural-v1 harbour part floor:floor.flagstone 100
 plans/gull-wharf-natural-v1 harbour part floor:floor.wood_plank 41
 plans/gull-wharf-natural-v1 harbour part kestrel~~cabin-aft~door 1
@@ -8260,14 +8260,14 @@ plans/reed-ferry-crossing-v1 landing~bed2 part floor:floor.mud 17
 plans/reed-ferry-crossing-v1 landing~bed2 part layeredGround@zone:ferry~~bed#3,0 1
 plans/reed-ferry-crossing-v1 landing~bed2 part layeredGround@zone:ferry~~bed#3,1 2
 plans/reed-ferry-crossing-v1 landing~bed2 part layeredGround@zone:ferry~~bed#4,1 1
-plans/reed-ferry-crossing-v1 landing pieces feature 48
+plans/reed-ferry-crossing-v1 landing pieces feature 53
 plans/reed-ferry-crossing-v1 landing pieces fill 423
 plans/reed-ferry-crossing-v1 landing pieces floor 677
 plans/reed-ferry-crossing-v1 landing pieces link 2
 plans/reed-ferry-crossing-v1 landing pieces opening 1
 plans/reed-ferry-crossing-v1 landing pieces wall 12
 plans/reed-ferry-crossing-v1 landing pieces wall_post 8
-plans/reed-ferry-crossing-v1 landing layer site 1171
+plans/reed-ferry-crossing-v1 landing layer site 1176
 plans/reed-ferry-crossing-v1 landing part barge~~cabin-aft~ladder 2
 plans/reed-ferry-crossing-v1 landing part barge~~cabin-aft~room#0 1
 plans/reed-ferry-crossing-v1 landing part barge~~cabin-aft~room#1 1
@@ -9243,10 +9243,10 @@ plans/stated-character-v1@7 review drop_trap_dead 1
 plans/stated-character-v1@7 review pieces_substituted 1
 plans/stated-character-v1@7 review roof_squat 1
 plans/stated-character-v1@7 review straight_natural 1
-plans/tern-cove-landing-v1 cove pieces feature 85
+plans/tern-cove-landing-v1 cove pieces feature 89
 plans/tern-cove-landing-v1 cove pieces floor 344
 plans/tern-cove-landing-v1 cove pieces ledge 79
-plans/tern-cove-landing-v1 cove layer site 508
+plans/tern-cove-landing-v1 cove layer site 512
 plans/tern-cove-landing-v1 cove part floor:floor.mud 344
 plans/tern-cove-landing-v1 landing~below2 pieces feature 1067
 plans/tern-cove-landing-v1 landing~below2 pieces floor 14
@@ -9351,13 +9351,13 @@ plans/tern-cove-landing-v1 landing~below part tern~~hold-3~room#6 1
 plans/tern-cove-landing-v1 landing~below part tern~~hold-3~room#7 1
 plans/tern-cove-landing-v1 landing~below part tern~~hold-3~room#8 1
 plans/tern-cove-landing-v1 landing~below part tern~~hold-3~room#9 1
-plans/tern-cove-landing-v1 landing pieces feature 125
+plans/tern-cove-landing-v1 landing pieces feature 144
 plans/tern-cove-landing-v1 landing pieces floor 166
 plans/tern-cove-landing-v1 landing pieces link 4
 plans/tern-cove-landing-v1 landing pieces opening 1
 plans/tern-cove-landing-v1 landing pieces wall 19
 plans/tern-cove-landing-v1 landing pieces wall_post 8
-plans/tern-cove-landing-v1 landing layer site 323
+plans/tern-cove-landing-v1 landing layer site 342
 plans/tern-cove-landing-v1 landing part floor:floor.bridge_wood 112
 plans/tern-cove-landing-v1 landing part floor:floor.wood_plank 54
 plans/tern-cove-landing-v1 landing part lighter~~cabin-aft~ladder 2

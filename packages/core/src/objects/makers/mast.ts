@@ -16,7 +16,7 @@ import { transform } from "../../arrange/transform";
 import type { ObjectRig } from "../../contracts/plan";
 import { generatorProfile } from "../../plan/generator";
 import { maxOf, pushAll } from "../../util/lists";
-import { DECK_FLOOR, SHIP_KIT_FRAME, deckAt, type BodyFrame } from "../body";
+import { DECK_FLOOR, SHIP_KIT_FRAME, STOREY, deckAt, type BodyFrame } from "../body";
 import { kitOr, type ObjectKit } from "../kit";
 import { at, part, type Part } from "../recipe";
 import type { ComposedPart, MakerContext, ResolvedMast } from "./context";
@@ -32,8 +32,14 @@ const BATTEN_PITCH = 1.4;
  * the beam; panel, a batten every `BATTEN_PITCH` from a quarter of the height to near the head, 0.8 x the beam (a tall
  * sail of stiffened panels); fore-and-aft and bare, none (a fore-and-aft sail hangs on its boom and gaff, along).
  */
-export function yardsOf(height: number, beam: number, rig: ObjectRig = "square"): ResolvedMast["yards"] {
+export function yardsOf(
+  height: number,
+  beam: number,
+  rig: ObjectRig = "square",
+  fromBody = false,
+): ResolvedMast["yards"] {
   if (rig === "fore_and_aft" || rig === "bare") return [];
+  if (fromBody) return yardsFromBody(height, beam, rig);
   if (rig === "panel") {
     const out: { y: number; length: number }[] = [];
     for (let y = 0.25 * height; y <= 0.9 * height + 1e-9; y += BATTEN_PITCH)
@@ -85,6 +91,109 @@ export function sailPanels(cloth: ArrangePiece, length: number, rows: number): A
   return layer(one, { normal: "x", proud: -0.04, shift: (0.92 * cw) / 2 });
 }
 
+/**
+ * Yards from the body (generator 7, `mastsFromBody`): a square rig's count by height (1 under 8, 2 under 16, 3 under
+ * 30, else 4), spread from 0.35 of the height to 0.85, the lowest 1.4 x the beam and each above 0.72 of the one
+ * under it; a panel rig's battens a quarter of the height plus one (3 to 8 of them), 0.8 x the beam.
+ */
+function yardsFromBody(height: number, beam: number, rig: ObjectRig): ResolvedMast["yards"] {
+  if (rig === "panel") {
+    const n = Math.max(3, Math.min(8, Math.round(0.25 * height) + 1));
+    const step = (0.9 - 0.25) / (n - 1);
+    return Array.from({ length: n }, (_, k) => ({ y: (0.25 + k * step) * height, length: 0.8 * beam }));
+  }
+  const n = height < 8 ? 1 : height < 16 ? 2 : height < 30 ? 3 : 4;
+  return Array.from({ length: n }, (_, k) => ({
+    y: (n === 1 ? 0.75 : 0.35 + (0.5 * k) / (n - 1)) * height,
+    length: 1.4 * 0.72 ** k * beam,
+  }));
+}
+
+/** A mast's girth at the deck (tiles) as its body sets it: about a ninth of the beam, 0.2 to 1.4. */
+export const mastGirth = (beam: number): number => Math.max(0.2, Math.min(1.4, 0.11 * beam));
+
+/**
+ * A mast's height when the plan states none (generator 7): from the body's length (0.8 of it on a decked body, 0.65
+ * on an open boat or a raft, 3 to 60), less toward the ends, so the tallest stands near the middle.
+ */
+export function mastHeightOf(d: BodyFrame, along: number): number {
+  const decked = d.form === "flat" || d.form === "deep";
+  const base =
+    (decked ? 0.8 : 0.65) * d.plan.length + (decked ? STOREY * Math.max(0, d.storeys.length - 1) : 0);
+  const h = base * (1 - 1.2 * (along - 0.5) ** 2);
+  return Math.round(Math.max(3, Math.min(60, h)) * 4) / 4;
+}
+
+/**
+ * A mast's stages from the body (generator 7): one under 8 tall; a lower mast to 0.6 and a topmast from 0.5 under 16;
+ * else a lower mast to 0.45, a topmast from 0.38 to 0.75 and a topgallant from 0.68. Each overlaps the one under it
+ * at a doubling, where a top stands (at the lower one's head, less a little).
+ */
+export function mastStages(height: number): Array<{ from: number; to: number }> {
+  if (height < 8) return [{ from: 0, to: height }];
+  if (height < 16)
+    return [
+      { from: 0, to: 0.6 * height },
+      { from: 0.5 * height, to: height },
+    ];
+  return [
+    { from: 0, to: 0.45 * height },
+    { from: 0.38 * height, to: 0.75 * height },
+    { from: 0.68 * height, to: height },
+  ];
+}
+
+/**
+ * A mast of poles sized from the body: each stage stacked from its foot to its head, the lowest a 2 x 2 bundle when
+ * the girth wants it, each stage above set just forward of the one under it (the doubling), a top at each doubling.
+ * Returns the mast's pieces, the tops' pieces and where its head stands (x, z).
+ */
+function stagedMast(
+  kit: ObjectKit,
+  x: number,
+  foot: number,
+  height: number,
+  full: number,
+  girth: number,
+): { mast: Placed[]; tops: Placed[]; head: [number, number] } {
+  const pole = kit.piece("pole");
+  const post = kit.piece("post") ?? pole;
+  const hatch = kit.piece("hatch");
+  if (!pole || !post) return { mast: [], tops: [], head: [x, 0] };
+  const w = pole.measures.length;
+  const bundle = girth >= 1.8 * w;
+  const mast: Placed[] = [];
+  const tops: Placed[] = [];
+  let hx = x;
+  mastStages(full).forEach((s, k) => {
+    if (s.from >= height - 0.3) return;
+    const to = Math.min(s.to, height);
+    // the upper stages forward of the one under them, by the lower's half girth and theirs
+    const sx = k === 0 ? x : hx + (k === 1 && bundle ? 1.15 * w : w) * 0.9;
+    const piece = k >= 2 ? post : pole;
+    const len = piece.variant.geom.size.y;
+    const at4 = k === 0 && bundle;
+    for (let y = s.from; y < to - 0.3; y += len - 0.35) {
+      const yy = Math.min(y, to - len);
+      if (at4)
+        for (const [dx, dz] of [
+          [-0.5, -0.5],
+          [0.5, -0.5],
+          [-0.5, 0.5],
+          [0.5, 0.5],
+        ] as const)
+          mast.push(at(pole, sx + dx * 1.15 * w, foot + Math.max(s.from, yy), dz * 1.15 * w));
+      else mast.push(at(piece, sx, foot + Math.max(s.from, yy), 0));
+    }
+    // a top at the doubling, where this stage's head and the next's foot overlap
+    const next = mastStages(full)[k + 1];
+    if (hatch && next && next.from < height - 0.3)
+      tops.push(at(hatch, (sx + sx + w) / 2, foot + next.from, 0));
+    hx = sx;
+  });
+  return { mast, tops, head: [hx, 0] };
+}
+
 /** A mast of the ship kit's sections: the base at the foot, mid sections stacked, the top section last. */
 function kitMast(kit: ObjectKit, x: number, foot: number, height: number, stump: boolean): Placed[] | null {
   const pieces = kit.standIn("shipMast")?.pieces ?? [];
@@ -111,13 +220,24 @@ function mastParts(d: BodyFrame, kit: ObjectKit, m: ResolvedMast, all: readonly 
   const w = pole.measures.length;
   const broken = m.broken !== null;
   const height = m.broken !== null ? m.broken * m.height : m.height;
+  const sized = generatorProfile(kit.generator).mastsFromBody;
   const lowTop = m.height >= 8 ? 0.4 * m.height : 0;
-  // the ship kit's mast sections first; else poles stacked, a 2 x 2 bundle of them for the lower 40 % when tall
-  const fromKit = kitMast(kit, m.x, foot, height, broken && generatorProfile(kit.generator).mastsOwnBreak);
-  const mast: Placed[] = fromKit ?? [];
+  // generator 7 (`mastsFromBody`): the kit's mast only on a body broad enough for it, else poles in stages
+  const girth = mastGirth(2 * d.plan.halfBeam);
+  // (its widest section, the base)
+  const kitBase = Math.max(
+    0,
+    maxOf((kit.standIn("shipMast")?.pieces ?? []).map((p) => p.variant.geom.size.x)),
+  );
+  const kitFits = !sized || kitBase <= 1.3 * girth;
+  const fromKit = kitFits
+    ? kitMast(kit, m.x, foot, height, broken && generatorProfile(kit.generator).mastsOwnBreak)
+    : null;
+  const staged = sized && !fromKit ? stagedMast(kit, m.x, foot, height, m.height, girth) : null;
+  const mast: Placed[] = fromKit ?? staged?.mast ?? [];
   let y = 0;
   const pitch = 1.15 * w;
-  if (!fromKit)
+  if (!fromKit && !staged)
     for (; y < lowTop - 0.3; y += len - 0.35)
       for (const [dx, dz] of [
         [-0.5, -0.5],
@@ -128,12 +248,14 @@ function mastParts(d: BodyFrame, kit: ObjectKit, m: ResolvedMast, all: readonly 
         mast.push(at(pole, m.x + dx * pitch, foot + y, dz * pitch));
   const [ux, uz] = y > 0 ? [m.x + pitch / 2, pitch / 2] : [m.x, 0];
   if (y > 0) y -= 0.6;
-  if (!fromKit) for (; y < height - 0.3; y += len - 0.35) mast.push(at(pole, ux, foot + y, uz));
+  if (!fromKit && !staged) for (; y < height - 0.3; y += len - 0.35) mast.push(at(pole, ux, foot + y, uz));
   const name = `mast ${m.index + 1}`;
   const parts: Part[] = [part(name, "top", mast)];
   const hatch = kit.piece("hatch");
+  if (staged && staged.tops.length > 0)
+    parts.push(part(`${name} top`, "stowage", staged.tops, { rung: 100, kind: "detail" }));
   // (the top stands on the mast: none over a break under it)
-  if (hatch && lowTop > 0 && lowTop < height - 0.3)
+  else if (!staged && hatch && lowTop > 0 && lowTop < height - 0.3)
     parts.push(
       part(`${name} top`, "stowage", [at(hatch, ux, foot + lowTop, uz)], { rung: 100, kind: "detail" }),
     );

@@ -102,7 +102,7 @@ const TAKES: Readonly<
 /** What one maker needs, said to the model. */
 const NEEDS: Readonly<Record<ObjectMake, string>> = {
   shell: "a shell takes only id and make (the body describes it)",
-  mast: 'a mast needs at: { "along": 0..1 } and size: { "height": 3..60 }, optionally opts.sails, opts.rig and opts.broken',
+  mast: 'a mast needs at: { "along": 0..1 }, optionally size: { "height": 3..60 } (else the body sets it), opts.sails, opts.rig and opts.broken',
   spar: "a spar takes only id and make (a bowsprit from the front end, 0.3 of the length)",
   band: "a band takes only id and make (a rubbing strake at the deck line)",
   bay_row: 'a bay row needs opts.bay ("guns" or "stores"), optionally repeat { count, pitch }',
@@ -253,7 +253,8 @@ function partProblems(
     case "mast":
     case "pole":
       need(along, `${base}/at`, 'at: { "along": 0..1 }');
-      need(p.size?.height !== undefined, `${base}/size`, 'size: { "height": 3..60 }');
+      // (a mast's height, unstated, is its body's: objects/makers/mast.ts mastHeightOf)
+      if (p.make === "pole") need(p.size?.height !== undefined, `${base}/size`, 'size: { "height": 3..60 }');
       sizeFields(["height"]);
       if (p.size?.height !== undefined && p.size.height < 3)
         say(`${base}/size/height`, `${label} is too short to stand (under 3)`, NEEDS[p.make]);
