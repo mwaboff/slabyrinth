@@ -3,20 +3,22 @@
  * - a line fixed to another part ends on a piece of that part, for every maker that can be anchored and every anchor
  *   name it takes: its anchor points are read from what that part's own maker built (makers/line.ts `lineEnd`), never
  *   from a copy of its numbers (the stay to a planked bowsprit ended in mid-air);
- * - a stated point on the object stands over the deck actually there (a raised end's), one off the object over the map
- *   surface actually there where the object is placed (a quay of its own height beside a moored raft or hull, the
- *   water), else the floor of the level it stands at: height 0 rests on it. (The case before asked only a point off
- *   the front of a flush hull, which the level's floor and the deck on the rim answer alike.)
+ * - a stated point on the object stands over the deck actually there (a raised end's), one off the object on the top a
+ *   figure or a rope would meet there where the object is placed: a quay of its own height, the dry ground, else the
+ *   water's plane, never the bed under the water, on both ways a plan lays water (test/fixtures/waterLayouts.ts: water
+ *   painted on the level, or open air over a bed level, where the end once dropped to the bed and every mooring line
+ *   "climbed" 31-54°); else the floor of the level it stands at. Height 0 rests on it.
  */
 import { describe, expect, it } from "vitest";
 import { planPointOf } from "../../../src/arrange";
 import { placedBox } from "../../../src/arrange/piece";
-import type { MapPlan, ObjectBody, ObjectLineEnd, ObjectPart } from "../../../src/contracts/plan";
+import type { ComposedObject, ObjectBody, ObjectLineEnd, ObjectPart } from "../../../src/contracts/plan";
 import { composedDraft, composedParamsOf, createKit } from "../../../src/objects";
 import { loadPalettes } from "../../../src/palette";
 import { createPlanRoles } from "../../../src/palette/planRoles";
 import { expandObjectSites } from "../../../src/resolve/objectSite";
 import { planObjectSpecs } from "../../../src/resolve/objects";
+import { SCENE_LAND_EDGE, SCENE_QUAY_EDGE, WATER_LAYOUTS, waterScene } from "../../fixtures/waterLayouts";
 
 const kit = createKit(createPlanRoles(loadPalettes(), 7), "wood_town");
 const draft = (body: ObjectBody, parts: ObjectPart[]) =>
@@ -91,100 +93,71 @@ describe("a stated point stands over what is under it", () => {
     expect(d.anchors?.get("l")?.length).toBe(2);
   });
 
-  it("off the object, placed in a map: on the quay, at its own height, or on the water", () => {
-    for (const quayHeight of [1, -0.5])
-      for (const form of ["raft", "deep"] as const) {
-        const plan = harbour(quayHeight, form);
-        const ex = expandObjectSites(plan, planObjectSpecs(plan), loadPalettes());
-        const site = ex.sites[0];
-        expect(site).toBeDefined();
-        if (!site) continue;
-        // (a line each side: one end over the quay to the north, one over the water to the south)
-        const off = ["moor_left", "moor_right"].flatMap(
-          (id) => site.built.anchors?.get(id)?.slice(1, 2) ?? [],
-        );
-        expect(off.length).toBe(2);
-        const surface = off.map((p) => {
-          const c = planPointOf(site.anchor.at, site.anchor.turn, p.x, p.z);
-          return { y: site.anchor.base + p.y, quay: c[1] < 8 };
-        });
-        const quay = surface.find((s) => s.quay);
-        const sea = surface.find((s) => !s.quay);
-        // (the quay's floor top: its height over the level's floor and the floor's half tile; the water at the plane)
-        expect(quay?.y, `${form} at quay ${String(quayHeight)}`).toBeCloseTo(quayHeight + 0.5, 6);
-        expect(sea?.y, `${form} at quay ${String(quayHeight)}`).toBeCloseTo(site.waterline, 6);
-      }
-  });
-});
-
-/** A quay along the north edge at `quayHeight` over the level's floor, the sea south of it, a body moored in it. */
-function harbour(quayHeight: number, form: "raft" | "deep"): MapPlan {
-  return {
-    schema: "slabyrinth/plan@1",
-    generator: 7,
-    id: "moor",
-    title: "moor",
-    kind: "town",
-    seed: 3,
-    theme: "wood_town",
-    entryLevel: "port",
-    links: [],
-    levels: [
-      {
-        id: "port",
-        name: "Port",
-        elevation: 0,
-        outline: "rect",
-        bounds: { x: 0, y: 0, w: 60, h: 40 },
-        base: { type: "ground", material: "dirt" },
-        areas: [
-          {
-            id: "quay",
-            kind: "courtyard",
-            name: "Quay",
-            shape: { type: "rect", x: 0, y: 0, w: 60, h: 8 },
-            floor: "flagstone",
-            walls: "none",
-            floorHeight: quayHeight,
-          },
-          {
-            id: "sea",
-            kind: "courtyard",
-            name: "Sea",
-            shape: { type: "rect", x: 0, y: 8, w: 60, h: 32 },
-            floor: "water_deep",
-            walls: "none",
-            floorHeight: -3,
-          },
-        ],
-        openings: [],
-        walls: [],
-        features: [],
-        terrain: [],
-        labels: [],
-        objects: [
-          {
-            id: "boat",
-            at: [30, form === "raft" ? 12 : 16],
-            heading: 90,
-            body:
-              form === "raft"
-                ? { length: 8, form: "raft", beam: 4 }
-                : { length: 20, form: "deep", raised: [] },
-            parts: [
-              { id: "hull", make: "shell" },
-              ...(["left", "right"] as const).map((side): ObjectPart => ({
-                id: `moor_${side}`,
-                make: "line",
-                from: { along: 0.5, across: 0, height: 1 },
-                // (a hull is moored off the quay: it stands a few cells south of where it was asked)
-                to: { along: 0.5, across: form === "raft" ? 7 : 16, height: 0 },
-                opts: { side },
-              })),
-            ],
-          },
-        ],
-      },
-    ],
+  /** A raft or a hull, bows east, with a line to a point over the quay (north), the water (south) and the shore (west). */
+  const moored = (form: "raft" | "deep"): ComposedObject => {
+    const raft = form === "raft";
+    const to = (id: string, end: ObjectLineEnd, side?: "right"): ObjectPart => ({
+      id,
+      make: "line",
+      from: { along: 0.5, across: 0, height: 1 },
+      to: end,
+      ...(side ? { opts: { side } } : {}),
+    });
+    return {
+      id: "boat",
+      at: raft ? [16, 14] : [30, 22],
+      heading: 90,
+      body: raft ? { length: 8, form: "raft", beam: 4 } : { length: 20, form: "deep", raised: [] },
+      parts: [
+        { id: "hull", make: "shell" },
+        // (a hull at sea stands where the site puts it, a few cells off where it was asked)
+        to("to_quay", { along: 0.5, across: raft ? 8 : 22, height: 0 }),
+        to("to_water", { along: 0.5, across: 8, height: 0 }, "right"),
+        to("to_land", { along: raft ? -1 : -0.9, across: 0, height: 0 }),
+      ],
+    };
   };
-}
+
+  for (const layout of WATER_LAYOUTS)
+    it(`off the object, placed in a map (${layout}): on the quay at its own height, the shore, or the water, never the bed`, () => {
+      for (const quayHeight of [1, -0.5])
+        for (const form of ["raft", "deep"] as const) {
+          const plan = waterScene(layout, [moored(form)], { quayHeight });
+          const site = expandObjectSites(plan, planObjectSpecs(plan), loadPalettes()).sites[0];
+          expect(site).toBeDefined();
+          if (!site) continue;
+          const say = `${layout}, ${form}, quay at ${String(quayHeight)}`;
+          const where = (id: string): { y: number; cell: readonly [number, number] } => {
+            const p = site.built.anchors?.get(id)?.[1];
+            expect(p, `${say}: ${id}`).toBeDefined();
+            const c = planPointOf(site.anchor.at, site.anchor.turn, p?.x ?? NaN, p?.z ?? NaN);
+            return { y: site.anchor.base + (p?.y ?? NaN), cell: [Math.floor(c[0]), Math.floor(c[1])] };
+          };
+          const quay = where("to_quay");
+          const water = where("to_water");
+          const land = where("to_land");
+          expect(quay.cell[1], say).toBeLessThanOrEqual(SCENE_QUAY_EDGE);
+          expect(land.cell[0], say).toBeLessThanOrEqual(SCENE_LAND_EDGE);
+          expect(water.cell[0] > SCENE_LAND_EDGE && water.cell[1] > SCENE_QUAY_EDGE, say).toBe(true);
+          // (a floor's top: its height over the level's floor and the floor's half tile; the water at the plane)
+          expect(quay.y, say).toBeCloseTo(Math.max(quayHeight + 0.5, site.waterline), 6);
+          expect(land.y, say).toBeCloseTo(0.5, 6);
+          expect(water.y, say).toBeCloseTo(site.waterline, 6);
+          // a refusal says, in the plan's words, the run as written and what each end landed on
+          for (const [id, what] of [
+            // (a quay lower than the water's plane is under water)
+            ["to_quay", quayHeight + 0.5 > site.waterline ? 'area "quay"' : "the water"],
+            ["to_water", "the water"],
+            ["to_land", 'area "land"'],
+          ] as const) {
+            const why = site.built.unbuilt.find((u) => u.part === id)?.why;
+            if (why !== undefined)
+              expect(why, `${say}: ${id}`).toMatch(
+                new RegExp(
+                  `as written it runs from along 0\\.5, across 0, 1 over the deck to along .*, 0 over ${what}, [\\d.]+ up over [\\d.]+ across \\(\\d+°\\)`,
+                ),
+              );
+          }
+        }
+    });
+});

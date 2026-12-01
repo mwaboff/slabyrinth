@@ -68,7 +68,8 @@ describe("a rope between two points", () => {
   it("shrouds from a masthead to the rail, both sides: the kit's ratlines climbing to the mast", () => {
     const b = build(
       obj({ length: 18, form: "deep", beam: 5, raised: [] }, [
-        { id: "m", make: "mast", at: { along: 0.55 }, size: { height: 12 } },
+        // (bare: on a beam of 5 the net's top reaches the lowest yard, whose furled sail it would pass through)
+        { id: "m", make: "mast", at: { along: 0.55 }, size: { height: 12 }, opts: { sails: "none" } },
         {
           id: "s",
           make: "line",
@@ -79,7 +80,7 @@ describe("a rope between two points", () => {
       ]),
     );
     const ps = piecesOf(b, "s");
-    expect(ps.length).toBeGreaterThan(4);
+    expect(ps.length, JSON.stringify(b.unbuilt)).toBeGreaterThan(4);
     expect(new Set(ps.map((q) => q.piece.variant.name))).toEqual(
       new Set([kit.piece("shipShrouds")?.variant.name]),
     );

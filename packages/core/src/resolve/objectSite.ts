@@ -738,9 +738,10 @@ function settle(
 
 /**
  * The map surface under a point of an object's frame where it is placed (objects/makers/context.ts GroundAt): asked of
- * the plan resolved without its objects, at the cell under the point, the floor's top on the object's own level (a quay,
- * a bank, the ground) or the water's surface there (the board's one plane), else the highest such on a level under it;
- * null where nothing is. Heights from the frame's datum (`anchor.base`). An object's lines read it for an end off the
+ * the plan resolved without its objects, at the cell under the point, the top a figure or a rope would meet there: the
+ * first floor down (on the object's own level: a quay, a bank, the ground; past open air, a level under it) unless the
+ * board's one water plane lies over it (painted water, or a basin's bed under open air), then the water. Never the bed
+ * under the water, on either way the plan lays water. Heights from the frame's datum (`anchor.base`). An object's lines read it for an end off the
  * object (a raft's mooring line to the quay top beside it, makers/line.ts lineEnd); only an object with a line asks.
  */
 function groundUnder(
@@ -751,6 +752,8 @@ function groundUnder(
   plane: number | undefined,
 ): GroundAt | undefined {
   if (!spec.parts.some((p) => p.make === "line")) return undefined;
+  // (an object afloat sits on the board's one plane: the plan's water's, else its own waterline, its datum)
+  const water = plane ?? anchor.base;
   const own = plan.levels.find((l) => l.id === spec.level);
   const levels = [
     ...(own ? [own] : []),
@@ -766,14 +769,21 @@ function groundUnder(
     const r = rotateXZ(x, z, -90);
     const p = planPointOf(anchor.at, anchor.turn, r.x, r.z);
     const c: Vec2 = [Math.floor(p[0]), Math.floor(p[1])];
+    // the first floor down (open air on the object's level, a bed level under it) ...
+    let floor = -Infinity;
+    let what = "the ground";
     for (const L of levels) {
       const under = underAt(L, c);
       if (under === "air") continue;
-      if (under === "water") return (plane ?? L.waterLevel ?? L.elevation) - anchor.base;
+      if (under === "water") break;
       const i = (c[1] - L.bounds.y) * L.bounds.w + (c[0] - L.bounds.x);
-      return L.elevation + (L.cells.height[i] ?? 0) / 4 + 0.5 - anchor.base;
+      floor = L.elevation + (L.cells.height[i] ?? 0) / 4 + 0.5;
+      const area = L.areaIds[(L.cells.area[i] ?? 0) - 1];
+      if (area !== undefined) what = `area "${area}"`;
+      break;
     }
-    return null;
+    // ... unless the board's one water plane covers it (painted water, or a bed under open air alike)
+    return floor > water ? { y: floor - anchor.base, what } : { y: water - anchor.base, what: "the water" };
   };
 }
 

@@ -99,10 +99,11 @@ export interface MakerContext {
 
 /**
  * The height (frame y) of the map surface actually under a point (x along, z across) of an object's frame where it
- * stands: the quay's top, the ground's, the water's surface; null where the map has nothing there. A site knows it
+ * stands, and what it is in the plan's words ("the water", "area \"quay\"", "the ground"): the quay's top, the
+ * ground's, the water's surface; null where the map has nothing there. A site knows it
  * (resolve/objectSite.ts); an object built outside a map has none, and a point off it stands at the deck on its rim.
  */
-export type GroundAt = (x: number, z: number) => number | null;
+export type GroundAt = (x: number, z: number) => { readonly y: number; readonly what: string } | null;
 
 /** The body of a small whole object a maker builds (a ship's boat). */
 export interface WholeBody {

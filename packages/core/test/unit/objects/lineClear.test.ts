@@ -92,11 +92,14 @@ describe("a line by hint is laid from pieces of the shape each way needs", () =>
     expect(ps.every((q) => lineShape(q.piece) === "hangs")).toBe(true);
     if (ps.length === 0)
       expect(b.unbuilt.find((u) => u.part === "cable")?.why).toMatch(
-        /no stock piece named by "chain" .*hangs straight/,
+        /no stock piece named by "chain" .*hangs straight as a length of line: for a drop leave opts\.hint out, and "[^"]+" hangs/,
       );
+    // (never told to drop it upright: no piece of those words can)
+    expect(b.unbuilt.find((u) => u.part === "cable")?.why ?? "").not.toMatch(/drop it upright/);
   });
 
-  const SHIP: ObjectBody = { length: 20, form: "deep", raised: [] };
+  // (6 wide: the lowest yard's end reaches past the side, so a fall from it hangs clear of the bulwark)
+  const SHIP: ObjectBody = { length: 20, form: "deep", beam: 6, raised: [] };
   const yardArm = (hint?: string): ObjectPart[] => [
     { id: "m", make: "mast", at: { along: 0.5 }, size: { height: 10 } },
     {

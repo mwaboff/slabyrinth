@@ -530,7 +530,7 @@ export function lineRun(
   const can = [...new Set(tries.map((t) => t.can))];
   return {
     pieces: [],
-    why: `a run climbing at ${deg(pitch)}° cannot be laid as one line: ${first ?? "no piece fits it"}. TaleSpire turns pieces only about the upright, so a line is level rope, pieces modelled on a slope laid at that slope, or hanging pieces, and this theme's lie ${can.join(", ")}. Move an end so the run matches one of those, drop it upright, or end a shroud at the rail beside its mast`,
+    why: `a run climbing at ${deg(pitch)}° cannot be laid as one line: ${first ?? "no piece fits it"}. TaleSpire turns pieces only about the upright, so a line is level rope, pieces modelled on a slope laid at that slope, or hanging pieces, and this theme's lie ${can.join(", ")}. Move an end so the run matches one of those${pieces.upright ? ", drop it upright" : ""}, or end a shroud at the rail beside its mast`,
   };
 }
 
@@ -693,17 +693,15 @@ export function lineEnd(ctx: MakerContext, end: ObjectLineEnd, s: 1 | -1): Point
   }
 }
 
-/** The slots of an object's own body a line may pass close over without meeting them: the hull, its decks and keel. */
-const UNDER_LINE: ReadonlySet<string> = new Set(["mass", "deck", "frame", "trim"]);
 /** How near (tiles) its ends a line may meet another part (it is fixed there), and how far into a box's height it may. */
 const CLASH_END = 0.4;
 const CLASH_SHRINK = 0.05;
 
 /**
- * The first part of its own object a line's pieces would pass through, in the plan's words, or null: every built part
- * but the hull, decks and keel under it (`UNDER_LINE`), the parts its ends are fixed to and other lines (ropes cross
- * ropes), by the pieces' boxes, away from its ends. A line through a set sail, a pole or its own bulwark reads as a
- * rope drawn through solid things.
+ * The first part of its own object a line's pieces would pass through, in the plan's words, or null: every piece the
+ * object built (its body and decks too), each by its own box at its placed turn, but other lines (ropes cross ropes) and
+ * the pieces it is anchored to near each anchor, away from its ends; and the map under it off the object. A line through
+ * a set sail, a pole, its own deck or bulwark reads as a rope drawn through solid things.
  */
 function clashOf(
   ctx: MakerContext,
@@ -712,9 +710,6 @@ function clashOf(
   axis: PieceAxis | undefined,
   ends: readonly Point3[],
 ): string | null {
-  const fixed = new Set(
-    [p.from, p.to].flatMap((e) => (e !== undefined && "on" in e ? [e.on] : [])).concat([p.id]),
-  );
   const points = laid.flatMap((q) => {
     const s = segmentOf(q, axis);
     const n = Math.max(2, Math.ceil(dist(s.a, s.b) / 0.1));
@@ -747,20 +742,33 @@ function clashOf(
     )
       return `it would hang inside "${e.on}" itself, from its ${e.where} straight down along it: hang a drop from a mast's yard end ("where": "end") or a spar's end`;
   }
+  // the pieces it is anchored to, near each anchor: the part an end is fixed to, within CLASH_END of that end
+  const anchored = (id: string, piece: Placed): boolean =>
+    [p.from, p.to].some((e, i) => {
+      const at = ends[i];
+      if (e === undefined || !("on" in e) || e.on !== id || at === undefined) return false;
+      const b = placedBox(piece);
+      const gap = Math.hypot(
+        Math.max(0, b.min.x - at.x, at.x - b.max.x),
+        Math.max(0, b.min.y - at.y, at.y - b.max.y),
+        Math.max(0, b.min.z - at.z, at.z - b.max.z),
+      );
+      return gap <= CLASH_END;
+    });
+  // every piece the object built (its body and decks, every part's: masts, yards, sails, houses, poles), each by its own
+  // box at its placed turn, but other lines (ropes cross ropes) and its own anchor pieces
   for (const other of ctx.parts) {
-    if (fixed.has(other.id) || other.make === "line") continue;
+    if (other.id === p.id || other.make === "line") continue;
     for (const q of ctx.built.get(other.id) ?? []) {
-      if (UNDER_LINE.has(q.slot)) continue;
       for (const piece of q.pieces) {
-        const b = placedBox(piece);
-        // (closed in plan, so a line between two abutting planks of a rail meets them; a line resting on a top is clear)
-        const inside = (x: Point3): boolean =>
-          x.x >= b.min.x &&
-          x.x <= b.max.x &&
-          x.y > b.min.y + CLASH_SHRINK &&
-          x.y < b.max.y - CLASH_SHRINK &&
-          x.z >= b.min.z &&
-          x.z <= b.max.z;
+        if (anchored(other.id, piece)) continue;
+        const g = piece.piece.variant.geom.size;
+        // (closed across, so a line between two abutting planks of a rail meets them; one resting on a top is clear)
+        const inside = (x: Point3): boolean => {
+          if (x.y <= piece.y + CLASH_SHRINK || x.y >= piece.y + g.y - CLASH_SHRINK) return false;
+          const r = rotateXZ(x.x - piece.x, x.z - piece.z, -piece.yaw);
+          return Math.abs(r.x) <= g.x / 2 + 1e-9 && Math.abs(r.z) <= g.z / 2 + 1e-9;
+        };
         if (points.some(inside))
           return `it would pass through ${q.name === other.id ? `"${other.id}"` : `the ${q.name} of "${other.id}"`} ("${(piece.piece.variant.name ?? "a piece").trim()}")`;
       }
@@ -773,7 +781,7 @@ function clashOf(
     ? points.find((x) => {
         if (deckAtStation(ctx.surfaces, x.x, x.z).deck) return false;
         const g = under(x.x, x.z);
-        return g !== null && x.y < g - CLASH_SHRINK;
+        return g !== null && x.y < g.y - CLASH_SHRINK;
       })
     : undefined;
   if (dips)
@@ -898,15 +906,22 @@ export function makeLine(p: ComposedPart, ctx: MakerContext): Part[] {
         ...(sloped.length > 0 ? [] : ["is modelled on a slope"]),
         ...(upright ? [] : ["hangs straight"]),
       ];
+      // (and what hangs instead: the theme's own hanging rope, by no hint)
+      const hangsInstead =
+        ctx.kit.piece("shipRopeHanging") ?? ctx.kit.byHint("rope", { name: "hangs", accept: hangs });
       const hinted =
         hint !== undefined && none.length > 0
-          ? `; no stock piece named by "${hint}" ${none.join(" or ")} as a length of line`
+          ? `; no stock piece named by "${hint}" ${none.join(" or ")} as a length of line${!upright && hangsInstead ? `: for a drop leave opts.hint out, and "${(hangsInstead.variant.name ?? "a rope").trim()}" hangs` : ""}`
           : "";
+      // (in the plan's words: the run between its ends as written, and where each landed)
+      const rise = Math.abs(b.y - a.y);
+      const flat = Math.hypot(b.x - a.x, b.z - a.z);
+      const asWritten = `; as written it runs from ${endSaid(ctx, p.from, a)} to ${endSaid(ctx, p.to, b)}, ${round2(rise)} up over ${round2(flat)} across (${deg(Math.atan2(rise, flat))}°)`;
       ctx.notes.set(p.id, {
         built: "",
         why: /would pass through [^;]*$/.test(run.why)
-          ? `${run.why}: move an end so the line runs clear of it (fix it higher on a mast or pole, at the rail's top, or past the part)${hinted}`
-          : `${run.why}${hinted}`,
+          ? `${run.why}: move an end so the line runs clear of it (fix it higher on a mast or pole, at the rail's top, or past the part)${asWritten}${hinted}`
+          : `${run.why}${asWritten}${hinted}`,
       });
       return [];
     }
@@ -1012,6 +1027,26 @@ function slideToFit(
           said: `its end at along ${String(end.along)} moved ${round2(h)} to hang plumb under its other end (to along ${String(along)}, across ${round2(Math.abs(moved.z))}, ${round2(end.height ?? 0)} over what is there)`,
         });
     }
+    // a stated foot of a sloping run moves along the run, toward or away from the other end, to where a piece's own
+    // slope from that end meets what is under it (at most a quarter of the run, and a tile at least)
+    if ("along" in end && h > 1e-6)
+      for (const k of slopes.filter((q) => q > 0)) {
+        const dir = { x: (free.x - fixed.x) / h, y: 0, z: (free.z - fixed.z) / h };
+        let moved = free;
+        for (let i = 0; i < 2; i++) {
+          const run = Math.abs(fixed.y - moved.y) / k;
+          moved = pointAt(ctx, fixed.x + dir.x * run, fixed.z + dir.z * run, end.height ?? 0);
+        }
+        const by = Math.hypot(moved.x - free.x, moved.z - free.z);
+        const run = Math.hypot(moved.x - fixed.x, moved.z - fixed.z);
+        if (by < 1e-6 || by > Math.max(1, h / 4) || Math.abs(Math.abs(fixed.y - moved.y) / k - run) > 0.05)
+          continue;
+        tries.push({
+          ...ends(moved),
+          cost: by,
+          said: `its end at along ${String(end.along)} moved ${round2(by)} along the run to meet its pieces' own slope (to along ${round2((moved.x + L / 2) / L)}, across ${round2(Math.abs(moved.z))})`,
+        });
+      }
     const range = slideRange(ctx, end, s, !!pieces.climber);
     if (!range || !("on" in end)) continue;
     for (const k of slopes)
@@ -1051,6 +1086,22 @@ const DROP_LEAST = (60 * Math.PI) / 180;
  * the map surface there (MakerContext.ground), else the floor of the level the object stands at (the deck on its rim).
  */
 function pointAt(ctx: MakerContext, x: number, z: number, height: number): Point3 {
+  return { x, y: surfaceAt(ctx, x, z).y + height, z };
+}
+
+/** What is under a point of the frame (see `pointAt`) and its height, in the plan's words. */
+function surfaceAt(ctx: MakerContext, x: number, z: number): { y: number; what: string } {
   const on = deckAtStation(ctx.surfaces, x, z).deck;
-  return { x, y: (on ? on.y : (ctx.ground?.(x, z) ?? ctx.frame.rim)) + height, z };
+  if (on) return { y: on.y, what: "the deck" };
+  return ctx.ground?.(x, z) ?? { y: ctx.frame.rim, what: "the level's floor beside it" };
+}
+
+/**
+ * Where a line's end landed, in the plan's words: a part's anchor, or a stated point with what it stands over and how
+ * high (so one edit of the plan fixes a refused run).
+ */
+function endSaid(ctx: MakerContext, end: ObjectLineEnd, at: Point3): string {
+  if ("on" in end) return `"${end.on}"'s ${end.where}`;
+  const under = surfaceAt(ctx, at.x, at.z);
+  return `along ${String(end.along)}, across ${String(end.across ?? 0)}, ${round2(at.y - under.y)} over ${under.what}`;
 }

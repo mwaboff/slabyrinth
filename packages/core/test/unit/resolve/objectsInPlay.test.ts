@@ -30,6 +30,7 @@ import { reviewDesign } from "../../../src/review/review";
 import { loadPlan } from "../../fixtures";
 import { OBJECT_SETTINGS } from "../../fixtures/objectSettings";
 import type { CompileDiagnostic } from "../../../src/contracts/compiler";
+import { WATER_LAYOUTS, waterScene } from "../../fixtures/waterLayouts";
 
 const cat = loadPalettes();
 const rules = planRules(cat);
@@ -479,51 +480,53 @@ describe("what was asked against what was built", () => {
     ).toEqual([["ship", "walk"]]);
   });
 
-  it("a line through such a floor is said apart, with a hint that fits a rope", () => {
-    const plan = harbour([
-      ship({
-        parts: [
-          ...SHIP,
-          { id: "p1", make: "pole", at: { along: 0.25 }, size: { height: 6 } },
-          { id: "p2", make: "pole", at: { along: 0.6 }, size: { height: 6 } },
+  for (const layout of WATER_LAYOUTS)
+    it(`a line through such a floor is said apart, with a hint that fits a rope (${layout})`, () => {
+      const plan = waterScene(layout, [
+        ship({
+          at: [30, 14],
+          parts: [
+            ...SHIP,
+            { id: "p1", make: "pole", at: { along: 0.25 }, size: { height: 6 } },
+            { id: "p2", make: "pole", at: { along: 0.6 }, size: { height: 6 } },
+            {
+              id: "stay",
+              make: "line",
+              from: { on: "p1", where: "top" },
+              to: { on: "p2", where: "top" },
+              opts: { sag: 0 },
+            },
+          ],
+        }),
+      ]);
+      plan.levels.push({
+        id: "walk",
+        name: "High walk",
+        elevation: 6.25,
+        bounds: { x: 0, y: 0, w: 60, h: 40 },
+        base: { type: "void" },
+        areas: [
           {
-            id: "stay",
-            make: "line",
-            from: { on: "p1", where: "top" },
-            to: { on: "p2", where: "top" },
-            opts: { sag: 0 },
+            id: "bridge",
+            kind: "courtyard",
+            name: "Walk",
+            shape: { type: "rect", x: 10, y: 11, w: 30, h: 4 },
+            floor: "wood_plank",
+            walls: "none",
           },
         ],
-      }),
-    ]);
-    plan.levels.push({
-      id: "walk",
-      name: "High walk",
-      elevation: 6.25,
-      bounds: { x: 0, y: 0, w: 60, h: 34 },
-      base: { type: "void" },
-      areas: [
-        {
-          id: "bridge",
-          kind: "courtyard",
-          name: "Walk",
-          shape: { type: "rect", x: 10, y: 11, w: 30, h: 4 },
-          floor: "wood_plank",
-          walls: "none",
-        },
-      ],
-      openings: [],
-      walls: [],
-      features: [],
-      terrain: [],
-      labels: [],
+        openings: [],
+        walls: [],
+        features: [],
+        terrain: [],
+        labels: [],
+      });
+      const found = resolvePlan(plan, cat).issues.filter((i) => i.code === "object_overlaps_structure");
+      const line = found.find((i) => i.message.includes('its line "stay"'));
+      expect(line, found.map((i) => i.message).join(" | ")).toBeDefined();
+      expect(line?.hint).toMatch(/move the line's ends \(from, to\)/);
+      expect(line?.hint).not.toMatch(/masts/);
     });
-    const found = resolvePlan(plan, cat).issues.filter((i) => i.code === "object_overlaps_structure");
-    const line = found.find((i) => i.message.includes('its line "stay"'));
-    expect(line, found.map((i) => i.message).join(" | ")).toBeDefined();
-    expect(line?.hint).toMatch(/move the line's ends \(from, to\)/);
-    expect(line?.hint).not.toMatch(/masts/);
-  });
 });
 
 function ctx(plan: MapPlan | null): AgentToolContext {
