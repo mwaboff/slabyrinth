@@ -1130,6 +1130,30 @@ function overlapIssues(site: ObjectSite, levels: readonly ResolvedLevel[]): Plan
   }));
 }
 
+/**
+ * The cells each object's hull stands in, by level: its footprint on every level from the one its keel stands on up to
+ * the one under its main deck (the plan's own levels among them: a basin's bed under a ship moored over open air). On
+ * its deck's level its own areas are its ground (decks, rooms, gangway, the water cut under the hull): the rest of its
+ * footprint there is what the site read as open air or dry floor, and stays the plan's. With the cells of its own areas
+ * this is the object's ground, which the level's own passes keep out of (resolve/level/grid.ts `ResolveGrid.objectAt`).
+ */
+export function objectGround(
+  plan: Pick<MapPlan, "levels">,
+  sites: readonly ObjectSite[],
+): Map<LevelId, Map<string, string>> {
+  const out = new Map<LevelId, Map<string, string>>();
+  for (const s of sites) {
+    const floor = plan.levels.find((l) => l.id === s.hullLevel)?.elevation ?? s.deckElevation;
+    for (const lv of plan.levels) {
+      if (lv.elevation < floor || lv.elevation >= s.deckElevation) continue;
+      const m = out.get(lv.id) ?? new Map<string, string>();
+      for (const c of s.placed.footprint) if (!m.has(key(c))) m.set(key(c), s.spec.id);
+      out.set(lv.id, m);
+    }
+  }
+  return out;
+}
+
 /** The plan resolved with its objects placed as sites (see the file header). */
 export function resolveWithObjects(
   plan: MapPlan,
@@ -1145,6 +1169,7 @@ export function resolveWithObjects(
     resolvePlan(ex.plan, palettes, {
       ...opts,
       ...(plane !== undefined ? { waterPlane: plane, waterPlaneEverywhere: true } : {}),
+      objectGround: objectGround(ex.plan, ex.sites),
     }),
     ex.sites,
   );

@@ -13,4 +13,4 @@
 ## instance quay barge@quay: base -0.6500 turn 90 cells 42 | 27 | 3a1e0e4f3335662f
 ## instance quay~above2 barge@quay~above2: base -0.6500 turn 90 cells 7 | 3 | 4e88838876cfd397
 ## instance quay~above brig@quay~above: base -0.7500 turn 90 cells 9 | 4 | 9608c82e9155c4d2
-## resolved levels 9d6bee5dae8a1764
+## resolved levels 524545320d99982f

@@ -58,6 +58,7 @@ import { key as footprintKey } from "../building/footprint";
 import { type CharacterMap, resolveCharacters } from "../character";
 import { areaTable } from "./areas";
 import { MAX_LEVEL_SIDE } from "../../plan/sizeTiers";
+import { areaObject } from "../../objects/siteIds";
 
 export interface LevelContext {
   plan: MapPlan;
@@ -74,6 +75,12 @@ export interface LevelContext {
    * whole plan (resolvePlan.ts), the levels in plan order: how many dead ends were left plain.
    */
   complex?: { plainDeadEnds: number };
+  /**
+   * Generator 7 (`composedObjects`): the cells of this level a composed object stands in, by object id (its hull's
+   * footprint on every level from the one its keel stands on up to its main deck's; resolve/objectSite.ts
+   * `objectGround`). With the cells of the object's own areas they are what `ResolveGrid.objectAt` answers.
+   */
+  objectGround?: ReadonlyMap<string, string>;
 }
 
 /**
@@ -166,6 +173,10 @@ export class ResolveGrid {
   readonly height: Int16Array;
   readonly flags: Uint8Array;
   readonly theme: Uint16Array;
+  /** The object each area belongs to (`<object>~~<part>`, objects/siteIds.ts `areaObject`), by area index. */
+  private readonly areaObjects: ReadonlyArray<string | null>;
+  /** The cells an object's hull stands in on this level (LevelContext.objectGround), by local index. */
+  private readonly hullCells: ReadonlyMap<number, string>;
   /** Cells whose height an area set explicitly (floorHeight), for the under-layer no-effect check. */
   readonly heightSet: Uint8Array;
   /** The level's themes (cells and areas refer to them by index; the level theme is index 0). */
@@ -244,6 +255,43 @@ export class ResolveGrid {
     this.areaIndexById = table.byId;
     this.themes = table.themes;
     this.ownedCells = this.areas.map(() => 0);
+    this.areaObjects = this.areas.map((a) => areaObject(a.area.id));
+    const hull = new Map<number, string>();
+    for (const [k, object] of ctx.objectGround ?? []) {
+      const [x, y] = k.split(",").map(Number) as [number, number];
+      const i = this.idx(x, y);
+      if (i >= 0) hull.set(i, object);
+    }
+    this.hullCells = hull;
+    this.holdsObjects = hull.size > 0 || this.areaObjects.some((o) => o !== null);
+  }
+
+  /** Whether any cell of the level is an object's ground (`objectAt`): false on every level of a plan with no objects. */
+  readonly holdsObjects: boolean;
+
+  /**
+   * The composed object whose ground cell `i` is, or null: a cell of one of its own areas (a deck, a room aboard, its
+   * gangway, the water cut under its hull, the bed under its keel) or of its hull's footprint on a level the hull
+   * stands through. THE answer to "may the level put something here": the level's own passes (terrain ops, generated
+   * dressing, detail recipes) keep out of an object's ground; only what furnishes the object's own places goes in.
+   */
+  objectAt(i: number): string | null {
+    if (i < 0) return null;
+    const s = this.struct[i] as number;
+    const d = this.disp[i] as number;
+    const own = s > 0 ? this.areaObjects[s - 1] : undefined;
+    if (own !== undefined && own !== null) return own;
+    const shown = d > 0 ? this.areaObjects[d - 1] : undefined;
+    if (shown !== undefined && shown !== null) return shown;
+    return this.hullCells.get(i) ?? null;
+  }
+
+  /**
+   * May a terrain op reshape cell `i` (its floor, height or flags)? Open floor or ground no object stands in: an
+   * object's ground keeps what its areas laid (`objectAt`).
+   */
+  reshapable(i: number): boolean {
+    return i >= 0 && this.state[i] === CELL.OPEN && this.objectAt(i) === null;
   }
 
   // ───────────────────────────── cells and edges ─────────────────────────────
@@ -414,7 +462,7 @@ export class ResolveGrid {
     return [this.idx(x, y - 1), this.idx(x + 1, y), this.idx(x, y + 1), this.idx(x - 1, y)];
   }
 
-  /** Open, non-deck cells within two cells of a shape (where a ragged outline may wander out to). */
+  /** Open, non-deck cells within two cells of a shape (where a ragged outline may wander out to), off objects' ground. */
   growRing(cells: readonly number[]): number[] {
     const inS = new Set(cells);
     const out = new Set<number>();
@@ -423,7 +471,7 @@ export class ResolveGrid {
       for (let dy = -2; dy <= 2; dy++)
         for (let dx = -2; dx <= 2; dx++) {
           const j = this.idx(x + dx, y + dy);
-          if (j < 0 || inS.has(j) || this.state[j] !== CELL.OPEN) continue;
+          if (j < 0 || inS.has(j) || !this.reshapable(j)) continue;
           if (((this.flags[j] as number) & (CELL_FLAG.BRIDGE | CELL_FLAG.NO_FLOOR)) !== 0) continue;
           out.add(j);
         }

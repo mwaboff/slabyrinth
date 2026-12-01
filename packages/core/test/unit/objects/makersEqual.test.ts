@@ -7,7 +7,8 @@
  * One change was made on purpose with the makers: a vessel with rooms aboard built without a site's lanes ("rooms"
  * cases) no longer holds a waist station for a hatch it never builds (with rooms the hatch is the ladder, a lane the
  * site passes in `clear`), so one more gun pair or stores station stands there; the harbour, built with its lanes, is
- * unchanged.
+ * unchanged. Its "resolved levels" line moved once with the level around it, not the vessels: the basin's ground cover
+ * no longer lies under the hulls (an object's ground belongs to the object, resolve/level/grid.ts `objectAt`).
  */
 import { describe, expect, it } from "vitest";
 import type { Placed } from "../../../src/arrange/piece";

@@ -168,7 +168,7 @@ export function applyChasm(
       outside++;
       continue;
     }
-    if (work.state[i] !== CELL.OPEN) continue;
+    if (!work.reshapable(i)) continue;
     const cur = work.height[i] as number;
     if (shelves ? shelves.has(i) : wantsShelf(x, y)) {
       work.height[i] = Math.max(PLAN_LIMITS.minHeight * 4, cur - shelfQ);
@@ -289,7 +289,7 @@ function wholeFloorShelves(
   const full = new Set<number>();
   for (const [x, y] of cells) {
     const i = work.idx(x, y);
-    if (i >= 0 && work.state[i] === CELL.OPEN) full.add(i);
+    if (work.reshapable(i)) full.add(i);
   }
   const bodies = (): number => {
     const left = new Set(full);
@@ -378,7 +378,7 @@ function cutFalls(
           const dy = y + 0.5 - s.y;
           if (dx * dx + dy * dy > hw * hw || geoSet.has(`${x},${y}`)) continue;
           const i = work.idx(x, y);
-          if (i < 0 || pool.has(i) || nearBridge.has(i) || work.state[i] !== CELL.OPEN) continue;
+          if (i < 0 || pool.has(i) || nearBridge.has(i) || !work.reshapable(i)) continue;
           const fl = work.flags[i] as number;
           if ((fl & (CELL_FLAG.NO_FLOOR | CELL_FLAG.WATER | CELL_FLAG.PATH | CELL_FLAG.BRIDGE)) !== 0)
             continue;

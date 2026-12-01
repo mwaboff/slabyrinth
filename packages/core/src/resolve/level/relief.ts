@@ -110,7 +110,7 @@ export function applyPlatform(
 ): void {
   const cells = work
     .shapeCells(op.shape, "terrain", path, op.id)
-    .filter((i) => work.state[i] === CELL.OPEN && ((work.flags[i] as number) & CELL_FLAG.BRIDGE) === 0);
+    .filter((i) => work.reshapable(i) && ((work.flags[i] as number) & CELL_FLAG.BRIDGE) === 0);
   if (cells.length === 0) {
     work.issue(
       "warning",
@@ -244,7 +244,7 @@ export function applyPlatform(
       for (let n = 0; n < PLATFORM.flightMaxCells; n++) {
         const i = work.idx(x, y);
         if (i >= 0 && (set.has(i) || seq.length === 0)) {
-          if (set.has(i) || work.state[i] === CELL.OPEN) seq.push(i);
+          if (set.has(i) || work.reshapable(i)) seq.push(i);
           if (set.has(i) && tierOf.get(i) === top) break;
         } else if (seq.length > 0) break;
         if (vertical) y += step;
@@ -296,7 +296,7 @@ function applyRamp(
   const cells: Vec2[] = [];
   forEachMaskCell(rasterPolyline([op.from, op.to], width, work.rasterClip()), (x, y) => {
     const i = work.idx(x, y);
-    if (i < 0 || work.state[i] !== CELL.OPEN) return;
+    if (!work.reshapable(i)) return;
     if (((work.flags[i] as number) & (CELL_FLAG.WATER | CELL_FLAG.BRIDGE)) !== 0) return;
     const t =
       len > 0 ? Math.max(0, Math.min(1, ((x - fx) * (tx - fx) + (y - fy) * (ty - fy)) / (len * len))) : 0;
@@ -363,6 +363,11 @@ export function applyStairsOp(
     const a = work.idx(fx + ox + dx * k0, fy + oy + dy * k0);
     const b = work.idx(fx + ox + dx * k1, fy + oy + dy * k1);
     if (a < 0 || b < 0 || work.state[a] !== CELL.OPEN || work.state[b] !== CELL.OPEN || n === 0) continue;
+    // (a flight never runs through an object's ground: ResolveGrid.objectAt)
+    let through = false;
+    for (let k = 0; k <= n && !through; k++)
+      through = work.objectAt(work.idx(fx + ox + dx * (k0 + k), fy + oy + dy * (k0 + k))) !== null;
+    if (through) continue;
     const h0 = work.deckHeightOf(a) ?? (work.height[a] as number);
     const h1 = work.deckHeightOf(b) ?? (work.height[b] as number);
     if (Math.abs(h1 - h0) > MAX_STEP_QUARTERS) climbed++;
@@ -431,7 +436,7 @@ export function applyUneven(work: ResolveGrid, op: Extract<TerrainOp, { op: "une
   const cells = region.filter(
     (i) =>
       !excluded.has(i) &&
-      work.state[i] === CELL.OPEN &&
+      work.reshapable(i) &&
       ((work.flags[i] as number) & (CELL_FLAG.NO_FLOOR | CELL_FLAG.BRIDGE | CELL_FLAG.WATER)) === 0,
   );
   if (cells.length === 0) {
@@ -507,8 +512,7 @@ export function applyOutcrop(
     .shapeCells(op.shape, "terrain", path, op.id)
     .filter(
       (i) =>
-        work.state[i] === CELL.OPEN &&
-        ((work.flags[i] as number) & (CELL_FLAG.NO_FLOOR | CELL_FLAG.BRIDGE)) === 0,
+        work.reshapable(i) && ((work.flags[i] as number) & (CELL_FLAG.NO_FLOOR | CELL_FLAG.BRIDGE)) === 0,
     );
   // generator 3: a small natural rise is not a rectangle: its corners are cut (twice on larger ones) and its sides
   // bitten. Only ever removes cells, so no route is closed that the shape did not already close.

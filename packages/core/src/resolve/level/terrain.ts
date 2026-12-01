@@ -169,7 +169,8 @@ function applyTerrain(
   // Generator 2: an under-layer height op sets the height field of every cell (rock included); the areas that open
   // those cells later inherit it unless they set floorHeight (switch `underHeightField`).
   const field = op.op === "height" && layer === "under" && work.profile.underHeightField;
-  const open = (i: number): boolean => field || work.state[i] === CELL.OPEN;
+  // (an object's ground keeps what its areas lay: ResolveGrid.reshapable)
+  const open = (i: number): boolean => (field ? work.objectAt(i) === null : work.reshapable(i));
   const touched: number[] = [];
   let inShape = 0;
   let openCount = 0;
@@ -389,7 +390,7 @@ export function stepOutline(work: ResolveGrid, paths: ReadOnly<PathRecords>): vo
   const keep = (i: number): boolean => {
     const f = work.flags[i] as number;
     if ((f & (CELL_FLAG.PATH | CELL_FLAG.WATER | CELL_FLAG.BRIDGE | CELL_FLAG.LINK)) !== 0) return true;
-    if (work.ownerAt(i) !== undefined) return true;
+    if (work.ownerAt(i) !== undefined || work.objectAt(i) !== null) return true;
     return work.structs?.reservedCell(i) === true;
   };
   // the plan's own features keep their cells too

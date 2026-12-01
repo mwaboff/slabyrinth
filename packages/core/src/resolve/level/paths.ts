@@ -10,7 +10,7 @@
  */
 import type { Material, TerrainOp, Vec2 } from "../../contracts/plan";
 import type { ResolvedLevel } from "../../contracts/resolved";
-import { CELL, CELL_FLAG, EDGE } from "../../contracts/resolved";
+import { CELL_FLAG, EDGE } from "../../contracts/resolved";
 import { SIDES, SIDE_STEP, stepSide } from "../../gen/gridGeometry";
 import { featureInfo } from "../../gen/catalog";
 import { isFrontDoor } from "../../gen/openingKinds";
@@ -115,7 +115,7 @@ export function stepPavementFronts(work: ResolveGrid, paths: PathRecords): void 
   for (const r of paths.pendingRoads) for (const i of r.cells) carriage.add(i);
   const add: Array<{ i: number; h: number; r: Road }> = [];
   for (let i = 0; i < work.state.length; i++) {
-    if (owner.has(i) || carriage.has(i) || work.state[i] !== CELL.OPEN) continue;
+    if (owner.has(i) || carriage.has(i) || !work.reshapable(i)) continue;
     const [x, y] = work.cellXY(i);
     if (keep.has(`${x},${y}`) || !nearFootprint(x, y)) continue;
     const f = work.flags[i] as number;
@@ -171,7 +171,7 @@ export function stepPavements(work: ResolveGrid, layer: "under" | "over", paths:
     };
     const lay = (x: number, y: number): void => {
       const i = work.idx(x, y);
-      if (i < 0 || carriage.has(i) || paved.has(i) || work.state[i] !== CELL.OPEN) return;
+      if (i < 0 || carriage.has(i) || paved.has(i) || !work.reshapable(i)) return;
       if (((work.flags[i] as number) & (CELL_FLAG.WATER | CELL_FLAG.BRIDGE | CELL_FLAG.NO_FLOOR)) !== 0)
         return;
       if (lot(x, y)) return;
@@ -474,7 +474,7 @@ export function stepPathSpurs(work: ResolveGrid): void {
     const seed = subSeed(elementSeed(work.plan.seed, t.id), "spur");
     for (const [x, y] of trailCells([best, t.at], SPUR.width, SPUR.wander, seed, clip)) {
       const i = work.idx(x, y);
-      if (i < 0 || work.state[i] !== CELL.OPEN) continue;
+      if (!work.reshapable(i)) continue;
       if (((work.flags[i] as number) & (CELL_FLAG.WATER | CELL_FLAG.PATH)) !== 0) continue;
       if (work.inBuilding(i)) continue;
       work.setMaterial(i, material);
@@ -484,8 +484,7 @@ export function stepPathSpurs(work: ResolveGrid): void {
     if (t.exact) {
       const i = work.idx(t.at[0], t.at[1]);
       if (
-        i >= 0 &&
-        work.state[i] === CELL.OPEN &&
+        work.reshapable(i) &&
         ((work.flags[i] as number) & (CELL_FLAG.WATER | CELL_FLAG.PATH)) === 0 &&
         !work.inBuilding(i)
       ) {
