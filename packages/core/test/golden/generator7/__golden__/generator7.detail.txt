@@ -4374,7 +4374,6 @@ plans/gull-wharf-natural-v1 diag info verify_props_overlap 1
 plans/gull-wharf-natural-v1 diag info verify_water_level 1
 plans/gull-wharf-natural-v1 review blank_lot 1
 plans/gull-wharf-natural-v1 review dead_space 1
-plans/gull-wharf-natural-v1 review straight_natural 1
 plans/heartroot-rift-v7 l1 pieces feature 329
 plans/heartroot-rift-v7 l1 pieces fill 494
 plans/heartroot-rift-v7 l1 pieces floor 509
