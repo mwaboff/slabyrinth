@@ -16,7 +16,8 @@ import { forEachMaskCell } from "../gen/mask";
 import { rasterizeShape } from "../gen/shapes";
 import type { ResolvePalettes } from "../palette/resolve";
 import { maxOf } from "../util/lists";
-import { resolveWithObjects, type ObjectSite, type ObjectSpec } from "./objectSite";
+import type { CompileDiagnostic, CompileEstimate } from "../contracts/compiler";
+import { resolveWithObjects, siteLevelNames, type ObjectSite, type ObjectSpec } from "./objectSite";
 import type { ResolveOptions } from "./resolvePlan";
 import { resolvedHash } from "./resolvePlan";
 
@@ -250,6 +251,46 @@ export function objectIssues(
     });
   }
   return out;
+}
+
+/**
+ * A build estimate in the plan's own words (compile_preview): a diagnostic about a site-made element names its object,
+ * its words read the site's levels by name, and a site-made level's pieces count with the plan level its object is on.
+ */
+export function estimateInPlanWords(plan: MapPlan, est: CompileEstimate): CompileEstimate {
+  const objects = objectsAt(plan);
+  if (objects.size === 0) return est;
+  const names = siteLevelNames(plan);
+  const planLevel = (id: string): string => (names.has(id) ? (id.split("~")[0] as string) : id);
+  const owner = (id: string): string => ownerOf(id, objects) ?? id;
+  const diagnostics = est.diagnostics.map((d): CompileDiagnostic => {
+    const out: CompileDiagnostic = {
+      ...d,
+      message: scrubSiteIds(d.message, plan, names),
+      ...(d.hint !== undefined ? { hint: scrubSiteIds(d.hint, plan, names) } : {}),
+      ...(d.levelId !== undefined ? { levelId: planLevel(d.levelId) } : {}),
+      ...(d.elementId !== undefined ? { elementId: owner(d.elementId) } : {}),
+      ...(d.elementIds !== undefined ? { elementIds: [...new Set(d.elementIds.map(owner))] } : {}),
+    };
+    if (d.levelId !== undefined && names.has(d.levelId)) delete out.cell;
+    return out;
+  });
+  const perLevel = new Map<string, CompileEstimate["perLevel"][number]>();
+  for (const l of est.perLevel) {
+    const id = planLevel(l.levelId);
+    const was = perLevel.get(id);
+    perLevel.set(
+      id,
+      was
+        ? {
+            ...was,
+            assets: was.assets + l.assets,
+            estimatedChunks: Math.max(was.estimatedChunks, l.estimatedChunks),
+          }
+        : { ...l, levelId: id },
+    );
+  }
+  return { ...est, diagnostics, perLevel: [...perLevel.values()] };
 }
 
 /**

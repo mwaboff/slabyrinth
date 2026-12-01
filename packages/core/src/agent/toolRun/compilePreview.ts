@@ -1,6 +1,7 @@
 /** compile_preview: the build's size and its build-level checks, with the substitution note when the generator reviews. */
 import type { CompileDiagnostic, CompileEstimate, CustomPieceReport } from "../../contracts/compiler";
 import { generatorProfile } from "../../plan/generator";
+import { estimateInPlanWords } from "../../resolve";
 import { designReviewText, substitutionNotes } from "../../review";
 import { validateToolInput } from "../inputs";
 import type { ToolOutcome } from "../tools";
@@ -21,7 +22,9 @@ export async function runCompilePreview(ctx: AgentToolContext, input: unknown): 
       "/levels",
       `no level ${unknown.map((u) => `"${u}"`).join(", ")}`,
     );
-  const est = await ctx.estimate(plan, v.value.levels);
+  const raw = await ctx.estimate(plan, v.value.levels);
+  // a composed object's site-made decks, rooms and levels are reported as the object's (resolve/objects.ts)
+  const est = raw === null ? null : estimateInPlanWords(plan, raw);
   if (est === null)
     return unavailable(
       "compile_preview",

@@ -149,6 +149,15 @@ const ADDED_LEVEL_NAME: Readonly<Record<"below" | "above", string>> = {
   above: "raised decks",
 };
 
+/** The names of the levels the site stage may add for the objects on each of the plan's levels, by their ids. */
+export function siteLevelNames(plan: Pick<MapPlan, "levels">): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const lv of plan.levels)
+    for (const tag of ["below", "above"] as const)
+      out.set(`${lv.id}~${tag}`, `${lv.name}, ${ADDED_LEVEL_NAME[tag]}`);
+  return out;
+}
+
 /** The level at `elevation`: the plan's own, else a new empty one (void base, the deck level's bounds and theme). */
 function levelAt(plan: MapPlan, deck: Level, elevation: number, tag: "below" | "above"): Level {
   const found = plan.levels.find((l) => l.elevation === elevation);

@@ -24,6 +24,15 @@ import {
   PLACE_LIGHTS,
   PLACE_CONDITIONS,
   PLACE_WEALTHS,
+  OBJECT_BAYS,
+  OBJECT_CONDITIONS,
+  OBJECT_ENDS,
+  OBJECT_FITTINGS,
+  OBJECT_FORMS,
+  OBJECT_HEADINGS,
+  OBJECT_MAKES,
+  OBJECT_RAISED,
+  OBJECT_SAILS,
 } from "../contracts/plan";
 
 export * from "./toolContract";
@@ -791,6 +800,109 @@ const volumeJson: JsonSchema = {
     ridge: { type: "string", enum: ["ew", "ns"] },
   },
 };
+/** Generator 7: a composed object (contracts/plan.ts ComposedObject), the plan word's fields and no others. */
+const objectPartSchema: JsonSchema = {
+  type: "object",
+  required: ["id", "make"],
+  additionalProperties: false,
+  properties: {
+    id: {
+      ...str,
+      description: 'Unique within the object; edit_plan addresses it as "<object id>.<part id>".',
+    },
+    make: {
+      type: "string",
+      enum: [...OBJECT_MAKES],
+      description:
+        "shell: the body itself (exactly one, no other field). mast: an upright with yards and sails (needs at.along and size.height; opts.sails). spar: a bowsprit from the front end (no other field). band: a rubbing strake round a planked shell (no other field). bay_row: one station repeated along both sides of the main deck (needs opts.bay; repeat optional). fitting: one thing where it belongs (needs opts.fitting).",
+    },
+    at: {
+      oneOf: [
+        {
+          type: "object",
+          required: ["along"],
+          additionalProperties: false,
+          properties: {
+            along: { type: "number", minimum: 0, maximum: 1, description: "0 the back .. 1 the front." },
+          },
+        },
+        {
+          type: "object",
+          required: ["on", "where"],
+          additionalProperties: false,
+          properties: { on: str, where: { const: "foot" } },
+        },
+      ],
+      description:
+        "A mast's place (along) or a coils fitting's mast (on, where: foot); no other part takes one.",
+    },
+    size: {
+      type: "object",
+      required: ["height"],
+      additionalProperties: false,
+      properties: {
+        height: { type: "number", minimum: 3, maximum: 60, description: "A mast's height over its deck." },
+      },
+    },
+    repeat: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        count: { type: "integer", minimum: 1, maximum: 12, description: "Stations per side." },
+        pitch: { type: "number", minimum: 1, maximum: 8, description: "Tiles between stations." },
+      },
+    },
+    opts: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        sails: { type: "string", enum: [...OBJECT_SAILS] },
+        bay: { type: "string", enum: [...OBJECT_BAYS] },
+        fitting: { type: "string", enum: [...OBJECT_FITTINGS] },
+      },
+    },
+  },
+};
+
+const objectSchema: JsonSchema = {
+  type: "object",
+  required: ["id", "at", "heading", "body", "parts"],
+  additionalProperties: false,
+  properties: {
+    id,
+    at: { ...vec2, description: "The cell under the body's centre." },
+    heading: {
+      type: "integer",
+      enum: [...OBJECT_HEADINGS],
+      description: "Where the front points, degrees clockwise from north.",
+    },
+    condition: { type: "string", enum: [...OBJECT_CONDITIONS] },
+    boardFrom: {
+      type: "string",
+      enum: ["left", "right"],
+      description: "The side people board from, looking forward (default left): face it toward the quay.",
+    },
+    body: {
+      type: "object",
+      required: ["length", "form"],
+      additionalProperties: false,
+      properties: {
+        length: { type: "number", minimum: 4, maximum: 60 },
+        form: {
+          type: "string",
+          enum: [...OBJECT_FORMS],
+          description:
+            "open: a rowing boat, no deck or rooms. flat: a barge, a raised deck aft over a cabin, the waist open over the hold. deep: a ship, a railed main deck over the hold. A decked body has its hold one storey under the main deck.",
+        },
+        beam: { type: "number", minimum: 1.5, maximum: 16 },
+        back: { type: "string", enum: [...OBJECT_ENDS] },
+        raised: { type: "array", items: { type: "string", enum: [...OBJECT_RAISED] }, maxItems: 2 },
+      },
+    },
+    parts: { type: "array", items: objectPartSchema, minItems: 1, maxItems: 40 },
+  },
+};
+
 const structureSchema: JsonSchema = {
   type: "object",
   required: ["id"],
@@ -1062,6 +1174,13 @@ const levelSchema: JsonSchema = {
     terrain: { type: "array", items: { $ref: "#/$defs/terrain" } },
     labels: { type: "array", items: { $ref: "#/$defs/label" } },
     structures: { type: "array", items: { $ref: "#/$defs/structure" }, maxItems: 32 },
+    objects: {
+      type: "array",
+      maxItems: 6,
+      description:
+        "Generator 7. Things built whole as a body and its parts (today: a ship, a barge, a boat), each moored on this level's water beside its dry ground. Never build such a thing from rooms and custom features. See the object definition.",
+      items: { $ref: "#/$defs/object" },
+    },
     stalls: {
       type: "array",
       maxItems: 8,
@@ -1125,6 +1244,7 @@ const defs = {
   link: linkSchema,
   level: levelSchema,
   structure: structureSchema,
+  object: objectSchema,
 };
 
 const planOpSchema: JsonSchema = {
@@ -1188,6 +1308,12 @@ const planOpSchema: JsonSchema = {
               required: ["kind", "level", "value"],
               additionalProperties: false,
               properties: { kind: { const: "structure" }, level: str, value: { $ref: "#/$defs/structure" } },
+            },
+            {
+              type: "object",
+              required: ["kind", "level", "value"],
+              additionalProperties: false,
+              properties: { kind: { const: "object" }, level: str, value: { $ref: "#/$defs/object" } },
             },
             {
               type: "object",
@@ -1454,6 +1580,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
       "Change the existing plan with a batch of operations applied in order as ONE transaction: if any op or the resulting plan is invalid, " +
       "nothing is applied and you get every problem with hints — fix them and call edit_plan again. Use for every change after the first draft: " +
       "add/update/remove/move/duplicate elements by id, reshape areas, materialize generated features. Group related changes into one call. " +
+      'A composed object is an element too (add with kind "object"); update or remove one of its parts by "<object id>.<part id>", and add a part by updating the object\'s whole parts list. ' +
       "baseVersion must be the current plan version.",
     inputSchema: {
       type: "object",
