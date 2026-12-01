@@ -14,7 +14,8 @@ import { OBJECT_BAYS, OBJECT_FITTINGS, OBJECT_MAKES } from "../../contracts/plan
 import { hintWords } from "../../util/hintRank";
 import { STOREY, sideAt, type BodyFrame } from "../body";
 import { floorOver } from "../deck";
-import { yawFacing } from "../facing";
+import { pieceFacts } from "../../gen/pieceFacts";
+import { FACING, frontOf, yawFacing } from "../facing";
 import { closedOutline, halfWidthAt } from "../outline";
 import { at, part, type Part, type Space, type Surface } from "../recipe";
 import type { ComposedPart, MakerContext } from "./context";
@@ -100,6 +101,32 @@ function facingDir(facing: string | undefined, z: number): XZ {
   return [1, 0];
 }
 
+/** How near the deck's edge (tiles) a thing stands at the rail. */
+const AT_RAIL = 1.0;
+
+/**
+ * The way a thing by hint faces, and how the build says it: a stated facing always; else, for a piece with a front
+ * (gen/pieceFacts.ts `front`, the one source the facing rule reads), the way its job faces (a control the way the body
+ * travels) or, for any other front, the way where it stands says: at the rail (within AT_RAIL of the deck's edge, off
+ * the centre line) out over the side, amidships forward. A piece with no front is not turned and says so.
+ */
+function defaultFacing(
+  piece: ArrangePiece,
+  stated: string | undefined,
+  x: number,
+  z: number,
+  deck: Surface,
+): { facing: string; said: string } {
+  if (stated !== undefined) return { facing: stated, said: `facing ${stated}` };
+  if (!frontOf(piece)) return { facing: "forward", said: "with no front to face any way" };
+  if (pieceFacts(piece.variant.name).front?.faces === "travel")
+    return { facing: "forward", said: "facing forward (a control faces the way the body travels)" };
+  const atRail = Math.abs(z) > FACING.centre && halfWidthAt(deck.polygon, x) - Math.abs(z) <= AT_RAIL;
+  return atRail
+    ? { facing: "out", said: "facing out (it stands at the rail)" }
+    : { facing: "forward", said: "facing forward (it stands amidships)" };
+}
+
 /** A fitting by hint: the piece its words name, at its station and place across, on its deck, facing its way. */
 export function hintFitting(p: ComposedPart, ctx: MakerContext): Part[] {
   const hint = p.opts?.hint ?? "";
@@ -121,8 +148,8 @@ export function hintFitting(p: ComposedPart, ctx: MakerContext): Part[] {
     return [];
   }
   const deck = found.deck;
-  const facing = p.opts?.facing ?? "forward";
-  ctx.made.set(p.id, `"${nameOf(piece, hint)}" (${sizeOf(piece)}), facing ${facing}`);
+  const { facing, said } = defaultFacing(piece, p.opts?.facing, x, z, deck);
+  ctx.made.set(p.id, `"${nameOf(piece, hint)}" (${sizeOf(piece)}), ${said}`);
   return [
     part(p.id, "stowage", [at(piece, x, deck.y, z, yawFacing(piece, facingDir(facing, z)))], {
       rung: 100,
