@@ -370,19 +370,32 @@ export class FeatureWork {
     const own = areaObject(f.generatedBy);
     const cells = this.work.footprint(f.at, f.size).cells;
     const info = featureInfo(f.type);
-    const reach =
-      f.blocking && !info.wallMounted
-        ? this.reachCells(f.type, f.at, f.size, f.variant, {
-            rotFine: f.rotFine,
-            ...(f.offset !== undefined ? { offset: f.offset } : {}),
-          })
-        : [];
+    // (any piece's real outline, blocking or not: a fern's fronds reach into a hull as a tree's crown does)
+    const reach = !info.wallMounted
+      ? this.reachCells(f.type, f.at, f.size, f.variant, {
+          rotFine: f.rotFine,
+          ...(f.offset !== undefined ? { offset: f.offset } : {}),
+        })
+      : [];
     for (const i of [...cells, ...reach]) {
       const o = this.work.objectAt(i);
-      if (o !== null && o !== own) return true;
+      if (o !== null && o !== own) {
+        if (f.generatedBy !== undefined) {
+          const by = this.objectRefusals.get(f.generatedBy) ?? new Map<string, number>();
+          by.set(o, (by.get(o) ?? 0) + 1);
+          this.objectRefusals.set(f.generatedBy, by);
+        }
+        return true;
+      }
     }
     return false;
   }
+
+  /**
+   * The generated features each generator (a dress or scatter op's id, a stage's) had refused on a composed object's
+   * ground, by object (`onObjectGround`): the level tells the model of its own ops' (resolve/level/dressing.ts).
+   */
+  readonly objectRefusals = new Map<string, Map<string, number>>();
 
   /**
    * Both side cells of every passage of the level, and its links' landings (built on first ask: the openings are final

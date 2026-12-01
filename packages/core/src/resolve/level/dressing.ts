@@ -27,7 +27,7 @@ function dressWholeLevel(
   grid: PlacementGrid,
   cap: number,
   capWarn: (id: string, path: string) => void,
-): void {
+): number {
   const regions = work.openRegions();
   let placed = 0;
   for (const r of regions) {
@@ -52,6 +52,40 @@ function dressWholeLevel(
       elementId: op.id,
       hint: "the level has no free open ground; raise density or dress a named area",
     });
+  return placed;
+}
+
+/**
+ * Generator 7 (`composedObjects`): a dress or scatter op the model wrote whose pieces fell on a composed object's
+ * ground left them out (FeatureWork.objectRefusals); it says how many, naming the op and the object, with the fix in
+ * plan terms. Over the whole level that is the rule working (a note); aimed at a shape or an area, a warning.
+ */
+function reportObjectRefusals(
+  work: ResolveGrid,
+  features: FeatureWork,
+  op: Extract<TerrainOp, { op: "dress" | "scatter" }>,
+  path: string,
+  tried: number,
+): void {
+  const by = features.objectRefusals.get(op.id);
+  if (!by || by.size === 0) return;
+  const n = [...by.values()].reduce((a, b) => a + b, 0);
+  const names = [...by.keys()].map((o) => `"${o}"`).join(" and ");
+  const aimed =
+    op.op === "scatter" ? op.shape !== undefined : op.area !== undefined && op.area !== work.level.id;
+  work.issue(
+    aimed ? "warning" : "info",
+    "no_effect",
+    `${op.op} "${op.id}": ${n} of its ${tried} pieces fell on object ${names} (its hull, decks or the water under it) and were left out: nothing of the level stands on an object`,
+    {
+      path,
+      elementId: op.id,
+      hint:
+        op.op === "scatter"
+          ? `keep its shape off ${names} (exclude those cells), or move the object (its at)`
+          : `the rest is dressed; to dress around ${names} differently, dress the named areas beside it, or move the object (its at)`,
+    },
+  );
 }
 
 export function stepGeneratedFeatures(work: ResolveGrid, features: FeatureWork): void {
@@ -78,7 +112,10 @@ export function stepGeneratedFeatures(work: ResolveGrid, features: FeatureWork):
     const path = `/levels/${work.li}/terrain/${k}`;
     if (op.area === undefined || op.area === work.level.id) {
       // generator 2: the whole level, region by region (the open ground outside areas, then each zone)
-      if (work.profile.dressWholeLevel) dressWholeLevel(work, features, op, path, grid, cap, capWarn);
+      if (work.profile.dressWholeLevel) {
+        const tried = dressWholeLevel(work, features, op, path, grid, cap, capWarn);
+        reportObjectRefusals(work, features, op, path, tried);
+      }
       continue;
     }
     const ai = work.areaIndexById.get(op.area);
@@ -101,6 +138,7 @@ export function stepGeneratedFeatures(work: ResolveGrid, features: FeatureWork):
       abandoned: work.areas[ai]?.room.abandoned === true,
     });
     features.commitGenerated(op.id, res.placements);
+    reportObjectRefusals(work, features, op, path, res.placements.length);
     if (res.capped) capWarn(op.id, path);
     if (res.placements.length === 0 && !res.capped)
       work.issue("warning", "no_effect", `dress "${op.id}" placed nothing in "${op.area}"`, {
@@ -138,6 +176,7 @@ export function stepGeneratedFeatures(work: ResolveGrid, features: FeatureWork):
     };
     const res = scatterFeatures(grid, op.variants ? { ...params, variants: op.variants } : params);
     features.commitGenerated(op.id, res.placements);
+    reportObjectRefusals(work, features, op, path, res.placements.length);
     if (res.capped) capWarn(op.id, path);
     if (res.placements.length === 0 && !res.capped && op.density > 0)
       work.issue("warning", "no_effect", `scatter "${op.id}" placed no ${op.feature}`, {

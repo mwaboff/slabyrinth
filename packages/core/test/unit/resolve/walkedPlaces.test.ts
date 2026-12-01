@@ -106,8 +106,22 @@ describe("a place nobody walks is no room", () => {
   it("keyed first, the mere is not where the walk starts: the jetty on its bank is reached", () => {
     const out = said(fen());
     expect(out.filter((s) => / jetty: /.test(s))).toEqual([]);
-    // nothing asks to reach the mere, or to open a door into it
-    expect(out.filter((s) => / mere: |"mere"/.test(s))).toEqual([]);
+    // nothing asks to reach the mere, or to open a door into it; being numbered, the model is told once why
+    expect(out.filter((s) => / mere: |"mere"/.test(s))).toEqual([
+      expect.stringMatching(
+        /^info unreachable mere: Room 1 \(Black mere\) is water .* nobody walks: .*no way on foot/,
+      ),
+    ]);
+  });
+
+  it("a numbered room mostly of shallow water is a place (waded): it is checked for reach like any room", () => {
+    const p = fen();
+    const mere = p.levels[0]?.areas.find((a) => a.id === "mere");
+    if (mere) mere.floor = "water_shallow";
+    const out = said(p);
+    expect(out.filter((s) => /nobody walks/.test(s))).toEqual([]);
+    // (it is the walk's start now, a tile and a half under its banks: the jetty is cut off from it)
+    expect(out.filter((s) => / jetty: /.test(s) && /unreachable/.test(s))).toHaveLength(1);
   });
 
   it("a yard across the water is cut off with a bridge as the fix, never a door into the water", () => {
@@ -120,7 +134,9 @@ describe("a place nobody walks is no room", () => {
 
   it("rocks standing in the mere (an outcrop, boulders) make it no room: no error, no door hint", () => {
     const out = said(fen({ islet: true }));
-    expect(out.filter((s) => / mere: |"mere"|stone_/.test(s))).toEqual([]);
+    expect(
+      out.filter((s) => (/ mere: |"mere"|stone_/.test(s) && !/^info /.test(s)) || /stone_/.test(s)),
+    ).toEqual([]);
     expect(out.filter((s) => /add an opening/.test(s))).toEqual([]);
   });
 

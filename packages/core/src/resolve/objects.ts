@@ -15,6 +15,7 @@ import type { ResolvedPlan } from "../contracts/resolved";
 import { forEachMaskCell } from "../gen/mask";
 import { rasterizeShape } from "../gen/shapes";
 import { areaObject, builtLevelIn, isSiteGround, planLevelOf } from "../objects/siteIds";
+import { LevelGrid } from "./levelGrid";
 import type { ResolvePalettes } from "../palette/resolve";
 import { maxOf } from "../util/lists";
 import type { CompileDiagnostic, CompileEstimate } from "../contracts/compiler";
@@ -232,7 +233,8 @@ export function scrubSiteIds(
     const place = /^[^~#@]+~~[^~#@]+/.exec(whole)?.[0];
     const name = place !== undefined ? areaNames.get(place) : undefined;
     if (name !== undefined) return `the ${name.charAt(0).toLowerCase()}${name.slice(1)} aboard ${head}`;
-    if (!whole.includes("~")) return head;
+    // (its pieces as instances: "tern#2", "tern@landing", "lighter@canal~above")
+    if (!whole.includes("~~") && /^[^~#@]+(#\d+)?(@[^#]*)?$/.test(whole)) return head;
     const words = whole
       .slice(head.length + 1)
       .replace(/#\d+$/, "")
@@ -448,10 +450,26 @@ export function diagnosticsInPlanWords(
   if (objects.size === 0 || words === null) return [...diags];
   const vocabulary = planVocabulary(plan);
   const owner = (id: string): string => ownerOf(id, objects) ?? id;
+  // WHERE a diagnostic is: a cell of an object's ground (levelGrid.ts LevelGrid.objectAt), or a level its site added
+  const grids = new Map<string, LevelGrid>();
+  const where = (d: CompileDiagnostic): string | undefined => {
+    if (d.levelId === undefined) return undefined;
+    const L = resolved?.levels.find((l) => l.id === d.levelId);
+    if (L !== undefined && d.cell !== undefined) {
+      const g = grids.get(L.id) ?? new LevelGrid(L);
+      grids.set(L.id, g);
+      const o = g.objectAt(d.cell[0], d.cell[1]);
+      if (o !== null) return o;
+    }
+    if (planLevelOf(d.levelId) === d.levelId) return undefined;
+    // (a level the site added holds only its objects' places: the object on its plan level)
+    return [...objects.values()].find((o) => o.level === planLevelOf(d.levelId ?? ""))?.id;
+  };
   return diags.map((d): CompileDiagnostic => {
-    const object = [d.elementId, ...(d.elementIds ?? [])]
-      .map((id) => (id === undefined ? null : objects.has(id) ? id : ownerOf(id, objects)))
-      .find((o): o is string => o !== null);
+    const object =
+      [d.elementId, ...(d.elementIds ?? [])]
+        .map((id) => (id === undefined ? null : objects.has(id) ? id : ownerOf(id, objects)))
+        .find((o): o is string => o !== null) ?? where(d);
     const base: CompileDiagnostic =
       object !== undefined
         ? objectDiagnostic(d, object, words, vocabulary)
@@ -459,7 +477,11 @@ export function diagnosticsInPlanWords(
     const out: CompileDiagnostic = {
       ...base,
       ...(d.levelId !== undefined ? { levelId: planLevelOf(d.levelId) } : {}),
-      ...(d.elementId !== undefined ? { elementId: owner(d.elementId) } : {}),
+      ...(d.elementId !== undefined
+        ? { elementId: owner(d.elementId) }
+        : object !== undefined
+          ? { elementId: object }
+          : {}),
       ...(d.elementIds !== undefined ? { elementIds: [...new Set(d.elementIds.map(owner))] } : {}),
     };
     if (d.levelId !== undefined && planLevelOf(d.levelId) !== d.levelId) delete out.cell;

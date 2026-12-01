@@ -290,8 +290,42 @@ export class ResolveGrid {
    * May a terrain op reshape cell `i` (its floor, height or flags)? Open floor or ground no object stands in: an
    * object's ground keeps what its areas laid (`objectAt`).
    */
-  reshapable(i: number): boolean {
-    return i >= 0 && this.state[i] === CELL.OPEN && this.objectAt(i) === null;
+  reshapable(i: number, anyState = false): boolean {
+    if (i < 0 || (!anyState && this.state[i] !== CELL.OPEN)) return false;
+    const o = this.objectAt(i);
+    if (this.asking !== null) {
+      this.asking.seen.add(i);
+      if (o !== null) this.asking.refused.set(i, o);
+    }
+    return o === null;
+  }
+
+  /** The cells the plan op being applied asked to reshape, and those an object's ground refused (`askedBy`). */
+  private asking: { seen: Set<number>; refused: Map<number, string> } | null = null;
+
+  /**
+   * Runs one plan op of the level (a terrain op) and returns what it asked of `reshapable`: how many cells it reached
+   * for, and the ones an object's ground refused, by object. The level says so to the model (resolve/level/terrain.ts).
+   */
+  askedBy(run: () => void): { seen: number; refused: ReadonlyMap<number, string> } {
+    const was = this.asking;
+    const now = { seen: new Set<number>(), refused: new Map<number, string>() };
+    this.asking = now;
+    try {
+      run();
+    } finally {
+      this.asking = was;
+    }
+    return { seen: now.seen.size, refused: now.refused };
+  }
+
+  /**
+   * May the stage that lays area `ai`'s own floor (a room's floor family, its step) change cell `i`? Off an object's
+   * ground, or on the ground of the object the area belongs to (a room aboard).
+   */
+  laysOwnFloor(i: number, ai: number): boolean {
+    const o = this.objectAt(i);
+    return o === null || o === (this.areaObjects[ai] ?? null);
   }
 
   // ───────────────────────────── cells and edges ─────────────────────────────

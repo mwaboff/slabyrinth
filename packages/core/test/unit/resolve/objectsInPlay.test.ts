@@ -517,6 +517,36 @@ describe("no text reaches the model or the GM with a site-made id, a path, a pie
     ["tern cove", loadPlan("tern-cove-landing-v1")],
     ["gull wharf", loadPlan("gull-wharf-natural-v1")],
     ...OBJECT_SETTINGS.map(([n, make]): [string, MapPlan] => [n, make()]),
+    [
+      // a bridge on a level over the raised decks crossing the vessel: build findings where it meets them (a floor
+      // tile in the decks' cells, the hull's pieces up through its floor)
+      "a bridge over a vessel",
+      (() => {
+        const p = harbour([ship({ body: { length: 26, form: "deep", raised: ["back"] } })]);
+        p.levels.push({
+          id: "span",
+          name: "Canal span",
+          elevation: 4,
+          bounds: { x: 0, y: 0, w: 60, h: 34 },
+          base: { type: "void" },
+          areas: [
+            {
+              id: "footbridge",
+              kind: "bridge",
+              name: "Footbridge",
+              shape: { type: "rect", x: 12, y: 2, w: 3, h: 26 },
+              floor: "wood_plank",
+            },
+          ],
+          openings: [],
+          walls: [],
+          features: [],
+          terrain: [],
+          labels: [],
+        });
+        return p;
+      })(),
+    ],
     ["no gangway", harbour([ship({ boardFrom: "right" })])],
     ["shallow water", harbour([ship()], 0)],
     [
@@ -568,9 +598,12 @@ describe("no text reaches the model or the GM with a site-made id, a path, a pie
           createCompilePlan({ resolvePlan })(plan, cat, slabCodec, opts),
           compileResolved(resolved, cat, slabCodec, { ...opts, plan }),
         ]) {
+          // (about an object by its id, or by where it is: a level its site added, named "<level>, raised decks")
           aboutObjects.push(
-            ...bundle.diagnostics.filter((d) =>
-              [d.elementId, ...(d.elementIds ?? [])].some((id) => id !== undefined && objects.has(id)),
+            ...bundle.diagnostics.filter(
+              (d) =>
+                [d.elementId, ...(d.elementIds ?? [])].some((id) => id !== undefined && objects.has(id)) ||
+                /, (below decks|raised decks|its water's bed)\b/.test(d.message),
             ),
           );
           texts.push(
@@ -587,7 +620,18 @@ describe("no text reaches the model or the GM with a site-made id, a path, a pie
       const est = estimate(resolved, cat, { plan });
       texts.push(...est.diagnostics.map(said), ...est.perLevel.map((p) => p.levelId));
       const all = texts.join("\n");
-      expect(all.match(/\b[a-z][a-z0-9_]*~+[a-z0-9]/g) ?? [], name).toEqual([]);
+      // (a site-made id: an object's element "<object>~~<part>...", its pieces "<object>#n" / "<object>@<level>", a level
+      // the site added "<level>~below|above|bed"; the level's own generated ids, "<level>~bands0#3", are the plan's)
+      const siteMade = new RegExp(
+        `\\b[a-z][a-z0-9_]*~~[a-z0-9]|\\b(${[...objects].join("|") || "\\$none"})[~#@][a-z0-9]|\\b[a-z][a-z0-9_]*~(below|above|bed)\\d*\\b`,
+      );
+      expect(
+        all
+          .split("\n")
+          .filter((l) => siteMade.test(l))
+          .map((l) => l.slice(0, 300)),
+        name,
+      ).toEqual([]);
       expect(foreignPaths(plan, all), name).toEqual([]);
       // a site-made level is named by the plan level it belongs to, never as something the plan lacks
       expect(all, name).not.toMatch(/under the hulls/);

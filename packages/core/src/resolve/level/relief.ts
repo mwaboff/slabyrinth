@@ -365,8 +365,10 @@ export function applyStairsOp(
     if (a < 0 || b < 0 || work.state[a] !== CELL.OPEN || work.state[b] !== CELL.OPEN || n === 0) continue;
     // (a flight never runs through an object's ground: ResolveGrid.objectAt)
     let through = false;
-    for (let k = 0; k <= n && !through; k++)
-      through = work.objectAt(work.idx(fx + ox + dx * (k0 + k), fy + oy + dy * (k0 + k))) !== null;
+    for (let k = 0; k <= n && !through; k++) {
+      const i = work.idx(fx + ox + dx * (k0 + k), fy + oy + dy * (k0 + k));
+      through = i >= 0 && !work.reshapable(i, true);
+    }
     if (through) continue;
     const h0 = work.deckHeightOf(a) ?? (work.height[a] as number);
     const h1 = work.deckHeightOf(b) ?? (work.height[b] as number);

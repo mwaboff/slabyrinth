@@ -1085,7 +1085,34 @@ export function placeObjectSites(resolved: ResolvedPlan, sites: readonly ObjectS
       ...(instances.length > 0 ? { arrangements: [...(lv.arrangements ?? []), ...instances] } : {}),
     };
   });
-  const issues = [...resolved.issues, ...sites.flatMap((s) => overlapIssues(s, resolved.levels))];
+  // the plan's own dress and scatter ops whose pieces stood by a hull, where nothing of the map stands: said, per op
+  // (a site-made or automatic generator, "<level>~bands0", "<area>~room", stays silent)
+  const ringIssues: PlanIssue[] = [];
+  resolved.levels.forEach((lv, k) => {
+    const after = new Set(levels[k]?.features ?? []);
+    const dropped = new Map<string, number>();
+    for (const f of lv.features)
+      if (f.generatedBy !== undefined && !/[~#@]/.test(f.generatedBy) && !after.has(f))
+        dropped.set(f.generatedBy, (dropped.get(f.generatedBy) ?? 0) + 1);
+    const near = sites
+      .filter((s) => s.areas.has(lv.id) || s.hullLevel === lv.id)
+      .map((s) => `"${s.spec.id}"`)
+      .join(" and ");
+    for (const [op, n] of dropped)
+      ringIssues.push({
+        severity: "info",
+        code: "no_effect",
+        message: `"${op}": ${n} of its pieces stood right beside object ${near} (the cells kept clear round its hull) and were left out`,
+        hint: `keep the op off the cells round ${near}, or move the object (its at)`,
+        elementId: op,
+        levelId: lv.id,
+      });
+  });
+  const issues = [
+    ...resolved.issues,
+    ...ringIssues,
+    ...sites.flatMap((s) => overlapIssues(s, resolved.levels)),
+  ];
   const out: ResolvedPlan = { ...resolved, levels, issues, hash: "" };
   out.hash = resolvedHash(out);
   return out;
@@ -1155,10 +1182,12 @@ export function objectGround(
   const out = new Map<LevelId, Map<string, string>>();
   for (const s of sites) {
     const floor = plan.levels.find((l) => l.id === s.hullLevel)?.elevation ?? s.deckElevation;
+    // (the hull's outline and every cell its pieces under the deck reach over: a bow's overhang)
+    const cells = unionCells(s.placed.footprint, cellsBelow(s.built, s.anchor, s.deckElevation + 0.5));
     for (const lv of plan.levels) {
       if (lv.elevation < floor || lv.elevation >= s.deckElevation) continue;
       const m = out.get(lv.id) ?? new Map<string, string>();
-      for (const c of s.placed.footprint) if (!m.has(key(c))) m.set(key(c), s.spec.id);
+      for (const c of cells) if (!m.has(key(c))) m.set(key(c), s.spec.id);
       out.set(lv.id, m);
     }
   }

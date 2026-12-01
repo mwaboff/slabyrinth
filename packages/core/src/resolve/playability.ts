@@ -737,7 +737,21 @@ function checkAreaReach(
       if (cells.length === 0 || isStart.has(ai + 1) || isSiteGround(a.id)) return;
       // generator 7 (`waterIsNoPlace`): an area that is no place on foot (a harbour, a moat, a lake, rocks standing in
       // it or not) is swum or sailed, nobody walks to it: it is never reported sealed or unreachable
-      if (!g.place(d, ai)) return;
+      if (!g.place(d, ai)) {
+        // a numbered one is meant as a place: the model is told once that nobody is asked to walk to it
+        if (a.key !== undefined)
+          issue(
+            d,
+            "info",
+            "unreachable",
+            `${cap(areaName(d, a.id))} is water (or lava) nobody walks: it is swum or sailed, so no way on foot to it is asked for.`,
+            `fine for a harbour, a lake or a moat; if people walk in it, give it a floor they walk on (water_shallow is waded), or take its key off`,
+            a.id,
+            a.anchor,
+            `/levels/${levelPath(d.l.id)}/areas/${plan.levels[levelPath(d.l.id)]?.areas.findIndex((p) => p.id === a.id) ?? -1}`,
+          );
+        return;
+      }
       const name = areaName(d, a.id);
       const intended = a.key !== undefined;
       const path = `/levels/${levelPath(d.l.id)}/areas/${plan.levels[levelPath(d.l.id)]?.areas.findIndex((p) => p.id === a.id) ?? -1}`;
