@@ -23,8 +23,17 @@ export interface ObjectKit {
   mix(id: StandInId): readonly ArrangePiece[];
   /** Every stand-in asked so far and what it found, in asking order. */
   readonly asked: ReadonlyMap<StandInId, StandIn | null>;
-  /** A stock piece by free words (objects/lexicon.ts `findByHint`), or null; memoized. */
-  byHint(hint: string): ArrangePiece | null;
+  /**
+   * A stock piece by free words (objects/lexicon.ts `findByHint`), or null; memoized. With `shape`, only among pieces of
+   * that shape (a rope's drop: a piece that hangs straight), memoized by its name.
+   */
+  byHint(hint: string, shape?: HintShape): ArrangePiece | null;
+}
+
+/** A shape a piece by hint must have, by a name (the memo's key) and its test. */
+export interface HintShape {
+  readonly name: string;
+  readonly accept: (piece: ArrangePiece) => boolean;
 }
 
 /**
@@ -85,15 +94,21 @@ export function createKit(
     },
     mix,
     asked,
-    byHint: (hint) => {
-      const k = hint.toLowerCase();
+    byHint: (hint, shape) => {
+      const k = `${hint.toLowerCase()}${shape ? `|${shape.name}` : ""}`;
       if (!hinted.has(k))
         hinted.set(
           k,
-          findByHint(roles, theme, hint, {
-            onDeck: true,
-            ...(hintFamily !== undefined ? { family: hintFamily } : {}),
-          }),
+          findByHint(
+            roles,
+            theme,
+            hint,
+            {
+              onDeck: true,
+              ...(hintFamily !== undefined ? { family: hintFamily } : {}),
+            },
+            shape?.accept,
+          ),
         );
       return hinted.get(k) ?? null;
     },

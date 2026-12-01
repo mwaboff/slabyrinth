@@ -428,6 +428,15 @@ describe("what was asked against what was built", () => {
     ]);
     const outline = text(await exec(ctx(plan), "view_plan", { format: "outline" }));
     expect(outline).toMatch(/guns:bay_row repeat=12 bay=guns -> built \d a side of the 12 asked/);
+    // (compile_preview says it too: never clean while a part came out short; the reviewer of PR 13 saw "clean")
+    const preview = JSON.parse(text(await exec(ctx(plan), "compile_preview", {}))) as {
+      checks: string;
+      warnings: Array<{ msg: string; hint?: string }>;
+    };
+    expect(preview.checks).toMatch(/^NOT CLEAN/);
+    const guns = preview.warnings.find((w) => /object_part_unbuilt: .*part "guns" was built/.test(w.msg));
+    expect(guns, JSON.stringify(preview.warnings)).toBeDefined();
+    expect(guns?.hint).toMatch(/remove the part, or change what it needs/);
   });
 
   it("a feature under the hull is reported against the feature", () => {
@@ -468,6 +477,52 @@ describe("what was asked against what was built", () => {
       found.map((i) => [i.elementId, i.levelId]),
       found.map((i) => i.message).join(" | "),
     ).toEqual([["ship", "walk"]]);
+  });
+
+  it("a line through such a floor is said apart, with a hint that fits a rope", () => {
+    const plan = harbour([
+      ship({
+        parts: [
+          ...SHIP,
+          { id: "p1", make: "pole", at: { along: 0.25 }, size: { height: 6 } },
+          { id: "p2", make: "pole", at: { along: 0.6 }, size: { height: 6 } },
+          {
+            id: "stay",
+            make: "line",
+            from: { on: "p1", where: "top" },
+            to: { on: "p2", where: "top" },
+            opts: { sag: 0 },
+          },
+        ],
+      }),
+    ]);
+    plan.levels.push({
+      id: "walk",
+      name: "High walk",
+      elevation: 6.25,
+      bounds: { x: 0, y: 0, w: 60, h: 34 },
+      base: { type: "void" },
+      areas: [
+        {
+          id: "bridge",
+          kind: "courtyard",
+          name: "Walk",
+          shape: { type: "rect", x: 10, y: 11, w: 30, h: 4 },
+          floor: "wood_plank",
+          walls: "none",
+        },
+      ],
+      openings: [],
+      walls: [],
+      features: [],
+      terrain: [],
+      labels: [],
+    });
+    const found = resolvePlan(plan, cat).issues.filter((i) => i.code === "object_overlaps_structure");
+    const line = found.find((i) => i.message.includes('its line "stay"'));
+    expect(line, found.map((i) => i.message).join(" | ")).toBeDefined();
+    expect(line?.hint).toMatch(/move the line's ends \(from, to\)/);
+    expect(line?.hint).not.toMatch(/masts/);
   });
 });
 

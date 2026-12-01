@@ -77,6 +77,7 @@ import {
   siteGroundId,
   areaObject,
   type BuiltObject,
+  type GroundAt,
   type PlacedObject,
 } from "../objects";
 import { createPlanRoles } from "../palette/planRoles";
@@ -735,6 +736,47 @@ function settle(
   return { dry, bed };
 }
 
+/**
+ * The map surface under a point of an object's frame where it is placed (objects/makers/context.ts GroundAt): asked of
+ * the plan resolved without its objects, at the cell under the point, the floor's top on the object's own level (a quay,
+ * a bank, the ground) or the water's surface there (the board's one plane), else the highest such on a level under it;
+ * null where nothing is. Heights from the frame's datum (`anchor.base`). An object's lines read it for an end off the
+ * object (a raft's mooring line to the quay top beside it, makers/line.ts lineEnd); only an object with a line asks.
+ */
+function groundUnder(
+  spec: ObjectSpec,
+  plan: MapPlan,
+  ground: ReadonlyMap<LevelId, ResolvedLevel>,
+  anchor: { readonly at: readonly [number, number]; readonly base: number; readonly turn: number },
+  plane: number | undefined,
+): GroundAt | undefined {
+  if (!spec.parts.some((p) => p.make === "line")) return undefined;
+  const own = plan.levels.find((l) => l.id === spec.level);
+  const levels = [
+    ...(own ? [own] : []),
+    ...plan.levels
+      .filter((l) => own !== undefined && l.elevation < own.elevation)
+      .sort((a, b) => b.elevation - a.elevation),
+  ].flatMap((l) => {
+    const r = ground.get(l.id);
+    return r ? [r] : [];
+  });
+  return (x, z) => {
+    // (the frame turned as the built object is, objects/composed.ts turnDraft -90, then placed)
+    const r = rotateXZ(x, z, -90);
+    const p = planPointOf(anchor.at, anchor.turn, r.x, r.z);
+    const c: Vec2 = [Math.floor(p[0]), Math.floor(p[1])];
+    for (const L of levels) {
+      const under = underAt(L, c);
+      if (under === "air") continue;
+      if (under === "water") return (plane ?? L.waterLevel ?? L.elevation) - anchor.base;
+      const i = (c[1] - L.bounds.y) * L.bounds.w + (c[0] - L.bounds.x);
+      return L.elevation + (L.cells.height[i] ?? 0) / 4 + 0.5 - anchor.base;
+    }
+    return null;
+  };
+}
+
 /** The level the plan's water under an object stands on, and its surface, when the object's centre is over it. */
 function waterUnder(spec: ObjectSpec, ground: ReadonlyMap<LevelId, ResolvedLevel>): number | null {
   const L0 = ground.get(spec.level);
@@ -787,7 +829,7 @@ function expandVessel(
       plan,
       spec,
       deckLevel,
-      buildObject(composed, params0, kit),
+      (g) => buildObject(composed, g ? { ...params0, ground: g } : params0, kit),
       unsunk.frame,
       plane,
       ground,
@@ -1186,13 +1228,19 @@ function expandVessel(
       ? { kind: "gangway" }
       : whyNotBoarded(rimDeck, side, layout, landing, ground.get(deckLevel.id));
 
-  // ── the object, built again with its lanes and its gangway port ──
+  // ── the object, built again with its lanes, its gangway port and the map round it (for its lines' ends) ──
+  const base = E + sink + 0.5 - design.rim;
+  const mapUnder = groundUnder(spec, plan, ground, { at, base, turn }, plane);
   const built = buildObject(
     composed,
-    { ...params, clear, ...(gangwayAt !== null ? { gangway: { x: gangwayAt, side } } : {}) },
+    {
+      ...params,
+      clear,
+      ...(gangwayAt !== null ? { gangway: { x: gangwayAt, side } } : {}),
+      ...(mapUnder ? { ground: mapUnder } : {}),
+    },
     kit,
   );
-  const base = E + sink + 0.5 - design.rim;
   const placed = placeObject(built, { id: spec.id, anchor: { at, base, turn } });
   const gangSet = new Set(gangway.map(key));
   const blocked = [...placed.footprint, ...placed.keepClear].filter((c) => !gangSet.has(key(c)));
@@ -1269,16 +1317,20 @@ function plainVessel(
   plan: MapPlan,
   spec: ObjectSpec,
   level: Level,
-  built: BuiltObject,
+  /** The object built, given the map round it where it stands (for its lines' ends) once that is known. */
+  build: (ground?: GroundAt) => BuiltObject,
   design: { readonly deck: number; readonly draft: number },
   plane: number | undefined,
   ground: ReadonlyMap<LevelId, ResolvedLevel>,
 ): ObjectSite {
-  const turn = objectTurn(built, spec.heading);
+  const first = build();
+  const turn = objectTurn(first, spec.heading);
   const at = spec.at;
   // afloat on the board's one water plane (the plan's water, else the decked bodies' waterline) when there is one,
   // else at the level's floor
   const base = plane ?? level.elevation + 0.5 - design.deck;
+  const mapUnder = groundUnder(spec, plan, ground, { at, base, turn }, plane);
+  const built = mapUnder ? build(mapUnder) : first;
   const placed = placeObject(built, { id: spec.id, anchor: { at, base, turn } });
   const blocked = [...placed.footprint, ...placed.keepClear];
   const blockSet = new Set(blocked.map(key));
@@ -1513,7 +1565,7 @@ export function placeObjectSites(resolved: ResolvedPlan, sites: readonly ObjectS
  */
 function overlapIssues(site: ObjectSite, levels: readonly ResolvedLevel[]): PlanIssue[] {
   const { at, base, turn } = site.anchor;
-  const hits = new Map<LevelId, { n: number; cell: Vec2; part: string }>();
+  const hits = new Map<string, { level: LevelId; n: number; cell: Vec2; part: string; line: boolean }>();
   for (const p of site.built.parts)
     for (const q of p.pieces) {
       const pp = planPointOf(at, turn, q.x, q.z);
@@ -1530,12 +1582,16 @@ function overlapIssues(site: ObjectSite, levels: readonly ResolvedLevel[]): Plan
         if (top <= slab + 0.1 || bottom >= slab + 0.4) continue;
         const aid = L.areaIds[(L.cells.area[ly * L.bounds.w + lx] ?? 0) - 1];
         if (areaObject(aid) !== null) continue;
-        const h = hits.get(L.id) ?? { n: 0, cell: c, part: p.name };
+        // (a line's rope is said apart, per line: what moves it clear is its ends, not the masts)
+        const line = p.hold === "line";
+        const k = line ? `${L.id}\u0000${p.name}` : L.id;
+        const h = hits.get(k) ?? { level: L.id, n: 0, cell: c, part: p.name, line };
         h.n++;
-        hits.set(L.id, h);
+        hits.set(k, h);
       }
     }
-  return [...hits].map(([levelId, h]) => {
+  return [...hits.values()].map((h) => {
+    const levelId = h.level;
     // a floor under the waterline is the ground the hull floats over: its keel reaches down into it (the water there is
     // too shallow); one over it is a floor the masts or decks rise through
     const L = levels.find((l) => l.id === levelId);
@@ -1543,12 +1599,16 @@ function overlapIssues(site: ObjectSite, levels: readonly ResolvedLevel[]): Plan
     return {
       severity: "warning" as const,
       code: "object_overlaps_structure" as const,
-      message: under
-        ? `object "${site.spec.id}": its hull reaches down through the floor of level "${levelId}" under it (${h.n} of its pieces, e.g. its ${h.part} at ${h.cell[0]},${h.cell[1]}): the water there is too shallow for it`
-        : `object "${site.spec.id}": ${h.n} of its pieces rise through the floor of level "${levelId}" (e.g. its ${h.part} at ${h.cell[0]},${h.cell[1]}), which is not the object's own`,
-      hint: under
-        ? `deepen the water under it (lower that floor of level "${levelId}": its area's floorHeight, or a height op there), or move the object over deeper water`
-        : "move the object out from under that floor, lower its masts (size.height), or move the floor",
+      message: h.line
+        ? `object "${site.spec.id}": its line "${h.part}" passes through the floor of level "${levelId}" (${h.n} of its pieces, e.g. at ${h.cell[0]},${h.cell[1]}), which is not the object's own`
+        : under
+          ? `object "${site.spec.id}": its hull reaches down through the floor of level "${levelId}" under it (${h.n} of its pieces, e.g. its ${h.part} at ${h.cell[0]},${h.cell[1]}): the water there is too shallow for it`
+          : `object "${site.spec.id}": ${h.n} of its pieces rise through the floor of level "${levelId}" (e.g. its ${h.part} at ${h.cell[0]},${h.cell[1]}), which is not the object's own`,
+      hint: h.line
+        ? `move the line's ends (from, to) so it runs over that floor: an end off the object at a height over it, or on the floor's own top (height 0 there rests on it)`
+        : under
+          ? `deepen the water under it (lower that floor of level "${levelId}": its area's floorHeight, or a height op there), or move the object over deeper water`
+          : "move the object out from under that floor, lower its masts (size.height), or move the floor",
       elementId: site.spec.id,
       levelId,
       cell: h.cell,

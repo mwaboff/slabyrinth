@@ -93,7 +93,16 @@ export interface MakerContext {
   readonly anchors: Map<string, Array<{ readonly x: number; readonly y: number; readonly z: number }>>;
   /** Builds a whole small object (a ship's boat) through the same makers. */
   readonly buildWhole: (parts: readonly ComposedPart[], body: WholeBody) => BuiltObject;
+  /** The map surface under a point of the frame, off the object (objects/composed.ts ComposedParams.ground). */
+  readonly ground?: GroundAt;
 }
+
+/**
+ * The height (frame y) of the map surface actually under a point (x along, z across) of an object's frame where it
+ * stands: the quay's top, the ground's, the water's surface; null where the map has nothing there. A site knows it
+ * (resolve/objectSite.ts); an object built outside a map has none, and a point off it stands at the deck on its rim.
+ */
+export type GroundAt = (x: number, z: number) => number | null;
 
 /** The body of a small whole object a maker builds (a ship's boat). */
 export interface WholeBody {

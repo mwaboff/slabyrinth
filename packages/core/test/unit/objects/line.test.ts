@@ -87,13 +87,14 @@ describe("a rope between two points", () => {
   });
 
   it("a mooring line to a bollard off the ship reaches past its side", () => {
+    // (over the rail: its ends within what a level line hides, lineContinuity.test.ts)
     const b = build(
       obj({ length: 18, form: "deep", beam: 5, raised: [] }, [
         {
           id: "m",
           make: "line",
-          from: { along: 0.2, across: 2, height: 1 },
-          to: { along: 0.1, across: 7, height: 0.5 },
+          from: { along: 0.2, across: 2, height: 1.5 },
+          to: { along: 0.1, across: 7, height: 1.2 },
           opts: { sag: 0.1 },
         },
       ]),

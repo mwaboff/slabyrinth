@@ -37,6 +37,7 @@ import {
   mastHeightOf,
   yardsOf,
   type ComposedPart,
+  type GroundAt,
   type MakerContext,
   type ResolvedMast,
 } from "./makers";
@@ -69,6 +70,8 @@ export interface ComposedParams extends ObjectParams {
   readonly clear?: readonly number[];
   readonly gangway?: BodySpec["gangway"];
   readonly parts: readonly ComposedPart[];
+  /** The map surface under the frame where the object stands (a site gives it: resolve/objectSite.ts), for lines. */
+  readonly ground?: GroundAt;
 }
 
 /** The body spec a composed object's frame is read from. */
@@ -279,6 +282,7 @@ export function composedDraft(params: ComposedParams, kit: ObjectKit, lod: numbe
     made: new Map(),
     built: new Map(),
     anchors: new Map(),
+    ...(params.ground !== undefined ? { ground: params.ground } : {}),
     buildWhole: (parts, body) =>
       buildObject(
         composed,

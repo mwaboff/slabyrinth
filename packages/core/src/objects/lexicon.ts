@@ -586,13 +586,14 @@ const HINT_MAX = { across: 6, tall: 8 } as const;
  * holds every word of the hint, of a size a thing on a deck can be, ranked as a custom feature's are (palette/hintRank.ts:
  * by the facts its palette role and size give: the role that names the thing, a whole thing over a part of a structure,
  * the place's own family, a thing a person stands beside on a deck, the size asked, the plainest name), the theme's own
- * first. Null when no name holds them.
+ * first. Null when no name holds them. With `accept`, only pieces it accepts (a shape the part needs: a drop's piece hangs).
  */
 export function findByHint(
   roles: PlanRoles,
   theme: ThemeId,
   hint: string,
   place: HintPlace = { onDeck: true },
+  accept?: (piece: ArrangePiece) => boolean,
 ): ArrangePiece | null {
   if (hintWords(hint).length === 0) return null;
   const home = roles.paletteTheme(theme);
@@ -610,7 +611,10 @@ export function findByHint(
       const own_ =
         res.paletteId === home || (place.family !== undefined && roleFamily(res.role) === place.family);
       const score = (own_ ? 0 : 1000) + rank;
-      if (!best || score < best.score) best = { piece: fromVariant(res.paletteId, res.role, v), score };
+      if (best && score >= best.score) continue;
+      const piece = fromVariant(res.paletteId, res.role, v);
+      if (accept && !accept(piece)) continue;
+      best = { piece, score };
     }
   }
   return best?.piece ?? null;

@@ -754,6 +754,10 @@ const SWITCHES = {
     7,
     "The paste instructions say the board's water level once when every level with water asks for the same plane (a harbour's bed and the hold of a moored ship share the one plane TaleSpire has), without a level id; levels that ask for different planes are each named as before (compile/chunk.ts finishBundle).",
   ),
+  previewSaysResolve: on(
+    7,
+    "The build estimate (compile_preview, the app's badge) reports the resolve stage's warnings and errors with their hints, as the build itself does (compile/compile.ts resolveDiagnostics): a part of an object built short of what it asked or not at all (object_part_unbuilt), a line through a floor. Before, the estimate carried only the realize and verify checks, so a plan whose parts came out empty previewed clean.",
+  ),
   groundWalkCheck: on(
     7,
     "Playability walks the open ground of a level on base ground from where people come onto it (the board-edge cells of its paths, else the board edge's lowest dry ground; and the plan's entrances, not the outside of every door): a building door, a keyed place, or a piece of open ground of 12 cells or more beside a building or holding a placed feature or 6 cells of path that the walk (steps, slopes, ladders and links count; water is swum) does not reach is warned unreachable, naming what is cut off, with a stairs op across the nearest rise at its real edge as the fix (resolve/playability.ts checkGroundReach).",

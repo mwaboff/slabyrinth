@@ -79,11 +79,12 @@ const HOSTS: Readonly<Record<string, ObjectPart>> = {
   place: { id: "x", make: "row", opts: { hint: "barrel" } },
   walls: { id: "x", make: "house", at: { along: 0.62 }, size: { length: 1.5, width: 1.5, height: 2 } },
   roof: { id: "x", make: "house", at: { along: 0.62 }, size: { length: 1.5, width: 1.5, height: 2 } },
+  // (both ends over one deck: a flat body's waist and its raised end differ more than a level line hides)
   sag: {
     id: "x",
     make: "line",
-    from: { along: 0.2, across: 0.5, height: 1 },
-    to: { along: 0.8, across: 0.5, height: 1 },
+    from: { along: 0.65, across: 0.5, height: 1 },
+    to: { along: 0.9, across: 0.5, height: 1 },
   },
 };
 

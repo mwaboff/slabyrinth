@@ -71,21 +71,26 @@ describe("a line reads as one line or is not built", () => {
           built++;
           expect(reads(run.pieces, a, b, 0.03), `${String(deg)}° at ${String(heading)}`).toBeNull();
         }
-      // gentle runs, the pieces' own slopes and drops are built; between them not everything is
-      expect(built).toBeGreaterThan(20);
+      // level runs, the sloped rope's own pitch and drops are built at every heading; between them nothing is
+      expect(built).toBeGreaterThanOrEqual(12);
       expect(refused).toBeGreaterThan(0);
     });
   }
 
-  it("a gentle stay from a mizzen top touches piece to piece as seen, not a staircase of dashes (review of PR 13)", () => {
+  it("a gentle stay from a mizzen top touches piece to piece as seen, or says the rise a level line hides (review of PR 13)", () => {
     const kit = createKit(roles, "wood_town");
     const pieces = {
       rope: kit.piece("shipRope"),
       sloped: kit.mix("shipRopeSloped"),
       upright: kit.piece("pole"),
     };
-    for (const drop of [0.8, 1.5, 2.2]) {
+    for (const drop of [0.2, 0.5, 0.8, 1.5, 2.2]) {
       const run = lineRun(pieces, { x: 0, y: 9, z: 0 }, { x: 10, y: 9 - drop, z: 0 }, 0.03);
+      if (drop > 0.6) {
+        expect(run.pieces, String(drop)).toEqual([]);
+        expect(run.why).toMatch(/level \(ends within about 0\.\d+ of each other over this run/);
+        continue;
+      }
       expect(run.pieces.length, run.why).toBeGreaterThan(0);
       // (the gap between one rope's body and the next's, as a share of the rope's thickness)
       expect(Math.max(...lineJoins(run.pieces.map((q) => segmentOf(q))))).toBeLessThanOrEqual(
@@ -114,9 +119,9 @@ describe("a line reads as one line or is not built", () => {
     const mid = lineRun(pieces, { x: 0, y: 10, z: 0 }, { x: 0, y: 2, z: 9.5 }, 0);
     expect(mid.pieces).toEqual([]);
     expect(mid.why).toMatch(/climbing at 40° cannot be laid as one line/);
-    expect(mid.why).toMatch(/level \(a run under about 15°\)/);
-    expect(mid.why).toMatch(/at 63° \(give or take 8°\)/);
-    expect(mid.why).toMatch(/upright \(a drop steeper than about 82°\)/);
+    expect(mid.why).toMatch(/level \(ends within about 0\.\d+ of each other over this run/);
+    expect(mid.why).toMatch(/at 63° \(within 3°\)/);
+    expect(mid.why).toMatch(/upright \(a drop within 3° of plumb\)/);
   });
 });
 
