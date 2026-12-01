@@ -4,6 +4,10 @@
  * part for part and piece for piece, across lengths, kits, rooms aboard, sails, condition and budget; and the harbour
  * fixture's sites (brig and barge) expand into the same plan elements and place the same pieces on the same levels.
  * The snapshot was written from the build before the refactor; a change to it is a change of what a vessel builds.
+ * One change was made on purpose with the makers: a vessel with rooms aboard built without a site's lanes ("rooms"
+ * cases) no longer holds a waist station for a hatch it never builds (with rooms the hatch is the ladder, a lane the
+ * site passes in `clear`), so one more gun pair or stores station stands there; the harbour, built with its lanes, is
+ * unchanged.
  */
 import { describe, expect, it } from "vitest";
 import type { Placed } from "../../../src/arrange/piece";
@@ -12,7 +16,7 @@ import { loadPalettes } from "../../../src/palette";
 import { resolveWithObjects } from "../../../src/resolve/objectSite";
 import { canonicalJson } from "../../../src/util/canonical";
 import { h64hex } from "../../../src/util/hash";
-import { HARBOUR_SPECS, harbourPlan } from "../../fixtures/harbour";
+import { harbourPlan, harbourSpecs } from "../../fixtures/harbour";
 import { proofKit, withoutShipKit } from "./proof";
 
 const cat = loadPalettes();
@@ -67,7 +71,7 @@ describe("the vessel through the makers builds what the vessel recipe built", ()
   });
 
   it("the harbour's sites expand and place the same", async () => {
-    const h = resolveWithObjects(harbourPlan(), HARBOUR_SPECS, cat);
+    const h = resolveWithObjects(harbourPlan(), harbourSpecs(cat), cat);
     const out: string[] = [];
     for (const lv of h.plan.levels)
       out.push(

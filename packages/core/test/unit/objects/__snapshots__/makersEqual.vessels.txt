@@ -153,7 +153,7 @@
    ship's boat | stowage 200 detail rest | 92 | e36cc3fbcc7984fa
    ship's boat oars | stowage 200 detail fastened | 17 | 52b2aff587ae0331
    lanterns | stowage 100 detail rest | 3 | 9eff0d0ec34db26c
-## plain 22 rooms: lod 2, 1171 pieces, budget 2000, over false, cut []
+## plain 22 rooms: lod 2, 1173 pieces, budget 2000, over false, cut []
    footprint 4e081ebf549caa98 surfaces ed5abe4dfb1d6b34 spaces 9d8cd05affc4ca9d
    cap rail | face 25 silhouette rest | 42 | 3921b3f719d9ea8e
    bulwark rail | face 25 silhouette rest | 70 | 1145c19a2e568f38
@@ -174,7 +174,7 @@
    mast 2 furled sails | sails 100 detail fastened | 27 | eae81567377c9fb5
    bowsprit | top 25 silhouette fastened | 5 | 1267425e69057594
    mast fittings | stowage 100 detail rest | 6 | 0635ec39ae02b5e8
-   deck kits | stowage 100 detail rest | 6 | 405b9808c332c402
+   deck kits | stowage 100 detail rest | 8 | 676590095907edc9
    ship's boat | stowage 200 detail rest | 92 | e36cc3fbcc7984fa
    ship's boat oars | stowage 200 detail fastened | 17 | 52b2aff587ae0331
    lanterns | stowage 100 detail rest | 3 | 0a441109d77902fc
@@ -207,7 +207,7 @@
    ship's boat | stowage 200 detail rest | 114 | 48c74a7750d51089
    ship's boat oars | stowage 200 detail fastened | 19 | 07014826a4ff704d
    lanterns | stowage 100 detail rest | 3 | 568bd2e644db3acb
-## plain 30 rooms: lod 2, 1448 pieces, budget 2000, over false, cut []
+## plain 30 rooms: lod 2, 1450 pieces, budget 2000, over false, cut []
    footprint fe2c01ff575ee0c4 surfaces 057b856130314d7b spaces 4f75a411170012ff
    cap rail | face 25 silhouette rest | 43 | 392dab979db7fd50
    bulwark rail | face 25 silhouette rest | 82 | 31ed9cd7b886c64c
@@ -228,7 +228,7 @@
    mast 2 furled sails | sails 100 detail fastened | 39 | db1b31c2e8ae12f8
    bowsprit | top 25 silhouette fastened | 6 | 2bfeb2b06accdb2f
    mast fittings | stowage 100 detail rest | 6 | 18984e29a00ba33f
-   deck kits | stowage 100 detail rest | 10 | 26c4529a1ac4b2e0
+   deck kits | stowage 100 detail rest | 12 | 7d03706d40a34949
    ship's boat | stowage 200 detail rest | 114 | 5bb3751987335d85
    ship's boat oars | stowage 200 detail fastened | 19 | 07014826a4ff704d
    lanterns | stowage 100 detail rest | 3 | a68bb4f3baf57b73
@@ -265,7 +265,7 @@
    ship's boat | stowage 200 detail rest | 134 | 2d405f47cfa6159d
    ship's boat oars | stowage 200 detail fastened | 19 | 8fd10c6d7da370b6
    lanterns | stowage 100 detail rest | 3 | cbbd7fa77bad187b
-## plain 40 rooms: lod 2, 1934 pieces, budget 2000, over false, cut []
+## plain 40 rooms: lod 2, 1936 pieces, budget 2000, over false, cut []
    footprint 41f8164e4c0d9654 surfaces f57a38040e49a2f3 spaces f3305326b7791cf2
    cap rail | face 25 silhouette rest | 58 | 4012ab07d555d3b7
    bulwark rail | face 25 silhouette rest | 97 | 0c7f7fe8b1e75914
@@ -290,7 +290,7 @@
    mast 3 furled sails | sails 100 detail fastened | 54 | c427261fd00ab666
    bowsprit | top 25 silhouette fastened | 8 | 409b636130ec4378
    mast fittings | stowage 100 detail rest | 9 | b55db4c1c3f24310
-   deck kits | stowage 100 detail rest | 14 | ed32ffb08edcac75
+   deck kits | stowage 100 detail rest | 16 | 04a0b52e83b6d03c
    ship's boat | stowage 200 detail rest | 134 | 96b1a9d6a3847683
    ship's boat oars | stowage 200 detail fastened | 19 | 8fd10c6d7da370b6
    lanterns | stowage 100 detail rest | 3 | 3d8726dd743547bf
@@ -432,7 +432,7 @@
    helm | stowage 100 detail rest | 1 | 2240ec4b7909519e
    anchors | stowage 200 detail fastened | 2 | 239f65a02090221a
    lanterns | stowage 100 detail rest | 3 | f66c6cf475c77d69
-## ship 22 rooms: lod 2, 158 pieces, budget 2000, over false, cut []
+## ship 22 rooms: lod 2, 162 pieces, budget 2000, over false, cut []
    footprint 82e184d16f0c861e surfaces ccce3c3b70ef80b4 spaces 03e3f98933e47c2f
    bulwark rail | face 25 silhouette rest | 23 | c1f958d0c2e1e278
    hull | mass 25 silhouette rest | 14 | 79b6b1e219835c02
@@ -452,7 +452,8 @@
    mast 2 shrouds | rigging 100 detail fastened | 4 | b9f75593c0118af5
    bowsprit | top 25 silhouette fastened | 3 | a7ccb8423afeb8b0
    mast fittings | stowage 100 detail rest | 6 | 9822a3053f4aa334
-   deck kits | stowage 100 detail rest | 4 | 158777015b485b5a
+   cannon | stowage 100 detail rest | 2 | f72d6a18033ac2b6
+   deck kits | stowage 100 detail rest | 6 | 159e37aa9122f837
    ship's boat | stowage 200 detail rest | 3 | 9715e239d17030f0
    helm | stowage 100 detail rest | 1 | 6847c0c6d9b333b3
    anchors | stowage 200 detail fastened | 2 | 0f44fcae46330d70
@@ -485,7 +486,7 @@
    helm | stowage 100 detail rest | 1 | 41784533258d6505
    anchors | stowage 200 detail fastened | 2 | 43f3b01ac59adf50
    lanterns | stowage 100 detail rest | 3 | 442ce54d8f96c86d
-## ship 30 rooms: lod 2, 192 pieces, budget 2000, over false, cut []
+## ship 30 rooms: lod 2, 194 pieces, budget 2000, over false, cut []
    footprint 18903e50dce950a8 surfaces 85a6d71673bbb9a2 spaces 597823ae7048aa79
    bulwark rail | face 25 silhouette rest | 31 | 929aec14ea55fe7c
    hull | mass 25 silhouette rest | 22 | e4615ef4240b310a
@@ -505,8 +506,8 @@
    mast 2 shrouds | rigging 100 detail fastened | 4 | 4b3d5607de778c85
    bowsprit | top 25 silhouette fastened | 3 | ebcbf719256c3697
    mast fittings | stowage 100 detail rest | 6 | 062e5f19c2049070
-   cannon | stowage 100 detail rest | 6 | 28ea25908c66145a
-   deck kits | stowage 100 detail rest | 8 | 43f98d4faa4d5b91
+   cannon | stowage 100 detail rest | 6 | f2d639518de7d21c
+   deck kits | stowage 100 detail rest | 10 | e0189ae8bb596843
    ship's boat | stowage 200 detail rest | 3 | fc34d146204f6f9f
    helm | stowage 100 detail rest | 1 | 3ab8962967a1a246
    anchors | stowage 200 detail fastened | 2 | 6bd674e7182e3120
@@ -544,7 +545,7 @@
    helm | stowage 100 detail rest | 1 | 974ccd00f27ed3b0
    anchors | stowage 200 detail fastened | 2 | a039b1495d331a10
    lanterns | stowage 100 detail rest | 3 | f725b0985ecfcaea
-## ship 40 rooms: lod 2, 275 pieces, budget 2000, over false, cut []
+## ship 40 rooms: lod 2, 279 pieces, budget 2000, over false, cut []
    footprint 748caa6c524493b6 surfaces 635d55f01a4b054a spaces d376eb8696177d21
    bulwark rail | face 25 silhouette rest | 41 | 223a591ed77b84f6
    hull | mass 25 silhouette rest | 32 | fdbdd98c426ca87d
@@ -569,8 +570,8 @@
    mast 3 shrouds | rigging 100 detail fastened | 4 | 19a0d51ad463fbc7
    bowsprit | top 25 silhouette fastened | 3 | d54cee01e47be501
    mast fittings | stowage 100 detail rest | 9 | e9bd200b8f1aca38
-   cannon | stowage 100 detail rest | 6 | 5998640e710ba1a8
-   deck kits | stowage 100 detail rest | 12 | 8755d5e6f48facd7
+   cannon | stowage 100 detail rest | 6 | 629aabbc1443d87c
+   deck kits | stowage 100 detail rest | 16 | d18079c3ef6ef622
    ship's boat | stowage 200 detail rest | 3 | 76fe23ec53bef1f3
    helm | stowage 100 detail rest | 1 | 346e9340f65f5dff
    anchors | stowage 200 detail fastened | 2 | b0dd731bb5b184aa
@@ -725,7 +726,7 @@
    helm | stowage 100 detail rest | 1 | 41784533258d6505
    anchors | stowage 200 detail fastened | 2 | 43f3b01ac59adf50
    lanterns | stowage 100 detail rest | 3 | 442ce54d8f96c86d
-## ship 30 furled rooms: lod 2, 200 pieces, budget 2000, over false, cut []
+## ship 30 furled rooms: lod 2, 202 pieces, budget 2000, over false, cut []
    footprint 18903e50dce950a8 surfaces 85a6d71673bbb9a2 spaces 597823ae7048aa79
    bulwark rail | face 25 silhouette rest | 31 | 929aec14ea55fe7c
    hull | mass 25 silhouette rest | 22 | e4615ef4240b310a
@@ -745,8 +746,8 @@
    mast 2 shrouds | rigging 100 detail fastened | 4 | 4b3d5607de778c85
    bowsprit | top 25 silhouette fastened | 3 | ebcbf719256c3697
    mast fittings | stowage 100 detail rest | 6 | e205ef3d74dc58a6
-   cannon | stowage 100 detail rest | 6 | 28ea25908c66145a
-   deck kits | stowage 100 detail rest | 8 | 2b76346467038579
+   cannon | stowage 100 detail rest | 6 | f2d639518de7d21c
+   deck kits | stowage 100 detail rest | 10 | 2102b8bd51d135b6
    ship's boat | stowage 200 detail rest | 3 | fc34d146204f6f9f
    helm | stowage 100 detail rest | 1 | 3ab8962967a1a246
    anchors | stowage 200 detail fastened | 2 | 6bd674e7182e3120

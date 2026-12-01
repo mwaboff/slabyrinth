@@ -1,0 +1,25 @@
+/**
+ * The maker registry: one maker per `make` word of the plan word (contracts/plan.ts OBJECT_MAKES). A maker takes its
+ * part and the build's context (objects/makers/context.ts) and returns recipe parts; it never places another part's
+ * pieces. A new shape class is a new word in the contract, a maker here and its rules in plan/composedObjects.ts.
+ */
+import type { ObjectMake } from "../../contracts/plan";
+import { makeBand } from "./band";
+import { makeBayRow } from "./bayRow";
+import type { Maker } from "./context";
+import { makeFitting } from "./fitting";
+import { makeMast } from "./mast";
+import { makeShell } from "./shell";
+import { makeSpar } from "./spar";
+
+export const MAKERS: Readonly<Record<ObjectMake, Maker>> = {
+  shell: (_p, ctx) => makeShell(ctx),
+  mast: makeMast,
+  spar: makeSpar,
+  band: makeBand,
+  bay_row: makeBayRow,
+  fitting: makeFitting,
+};
+
+export type { ComposedFitting, ComposedPart, Maker, MakerContext, ResolvedMast } from "./context";
+export { YARD_RATIOS, paleCloth, sailPanels, yardsOf } from "./mast";

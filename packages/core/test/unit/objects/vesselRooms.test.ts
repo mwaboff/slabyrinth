@@ -23,11 +23,12 @@ import {
 import type { MeterPiece } from "../../../src/review";
 import { cloneJson } from "../../../src/util/canonical";
 import { overlapArea, turnedFootprint, type PlanPoint } from "../../../src/util/turn";
-import { HARBOUR_SPECS, QUAY_EDGE, harbourPlan } from "../../fixtures/harbour";
+import { QUAY_EDGE, harbourPlan, harbourSpecs, vesselSpec } from "../../fixtures/harbour";
 import { piecesOf as meterPiecesOf } from "../../fixtures/quality";
 
 const cat = loadPalettes();
-const harbour = resolveWithObjects(harbourPlan(), HARBOUR_SPECS, cat);
+const SPECS = harbourSpecs(cat);
+const harbour = resolveWithObjects(harbourPlan(), SPECS, cat);
 const site = (id: string): ObjectSite => {
   const s = harbour.sites.find((x) => x.spec.id === id);
   if (!s) throw new Error(`no site ${id}`);
@@ -126,7 +127,7 @@ describe("a vessel placed as a site has rooms aboard", () => {
   });
 
   it("moves a hull asked over the wharf off it, its moored side to the quay's edge", () => {
-    const over = HARBOUR_SPECS.map((s) => ({ ...s, at: [s.at[0], QUAY_EDGE + 2] as const }));
+    const over = SPECS.map((s) => ({ ...s, at: [s.at[0], QUAY_EDGE + 2] as const }));
     const quay = new Set<string>();
     for (let y = 0; y <= QUAY_EDGE; y++) for (let x = 0; x < 72; x++) quay.add(key([x, y]));
     for (const s of expandObjectSites(harbourPlan(), over, cat).sites) {
@@ -140,7 +141,7 @@ describe("a vessel placed as a site has rooms aboard", () => {
   });
 
   it("builds no gangway when no quay is in reach", () => {
-    const far = HARBOUR_SPECS.map((s) => ({ ...s, at: [s.at[0], s.at[1] + 4] as const }));
+    const far = SPECS.map((s) => ({ ...s, at: [s.at[0], s.at[1] + 4] as const }));
     for (const s of expandObjectSites(harbourPlan(), far, cat).sites)
       expect(s.gangway, s.spec.id).toEqual([]);
   });
@@ -260,7 +261,7 @@ describe("the hull holds what is aboard", () => {
       density: 0.08,
       minSpacing: 1,
     });
-    const r = resolveWithObjects(plan, HARBOUR_SPECS, cat);
+    const r = resolveWithObjects(plan, SPECS, cat);
     for (const s of r.sites) {
       const blocked = new Set(s.blocked.map(key));
       const own = new Set([...s.areas.values()].flatMap((x) => [...x]));
@@ -282,7 +283,7 @@ describe("the hull holds what is aboard", () => {
 
 describe("the harbour builds clean", () => {
   it("is deterministic", () => {
-    const again = resolveWithObjects(harbourPlan(), HARBOUR_SPECS, cat);
+    const again = resolveWithObjects(harbourPlan(), SPECS, cat);
     expect(again.resolved.hash).toBe(harbour.resolved.hash);
   });
 
@@ -326,16 +327,8 @@ describe("the harbour builds clean", () => {
   });
 
   it("places a rowing boat (a vessel with no rooms) as a plain object: no rooms, decks or areas, no error", () => {
-    const skiff: ObjectSite["spec"] = {
-      id: "skiff",
-      kind: "vessel",
-      level: "quay",
-      at: [44, 15],
-      heading: 90,
-      size: 5,
-      options: { kind: "boat" },
-    };
-    const r = resolveWithObjects(harbourPlan(), [...HARBOUR_SPECS, skiff], cat);
+    const skiff = vesselSpec(cat, { id: "skiff", at: [44, 15], heading: 90 }, { size: 5, kind: "boat" });
+    const r = resolveWithObjects(harbourPlan(), [...SPECS, skiff], cat);
     const s = r.sites.find((x) => x.spec.id === "skiff");
     expect(s?.rooms).toEqual([]);
     expect(s?.decks).toEqual([]);
@@ -354,17 +347,7 @@ describe("the harbour builds clean", () => {
     const plan = cloneJson(harbourPlan());
     const turned = expandObjectSites(
       plan,
-      [
-        {
-          id: "west",
-          kind: "vessel",
-          level: "quay",
-          at: [36, 17],
-          heading: 270,
-          size: 26,
-          options: { kind: "ship" },
-        },
-      ],
+      [vesselSpec(cat, { id: "west", at: [36, 17], heading: 270 }, { size: 26, kind: "ship" })],
       cat,
     );
     const names = turned.sites[0]?.rooms.map((r) => r.name) ?? [];

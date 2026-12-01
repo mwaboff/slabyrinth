@@ -1,0 +1,240 @@
+/**
+ * The composed recipe (generator 7's `Level.objects`, and every preset that writes a body and parts: objects/vessel.ts):
+ * a thing is its body and the parts that make it, each built by the maker its `make` names (objects/makers/). One build:
+ *   1. the body's frame (objects/body.ts), its decks and the spaces under them;
+ *   2. the parts resolved before any is built: masts at their stations (whole tiles; a mast over a flat body's open
+ *      waist steps on the deck just forward of it), attachments to the part they stand on;
+ *   3. every part made in the order written, each maker seeing the stations the makers before it took;
+ *   4. parts of one name merged (a fitting on each mast is one part of the build), then packed with the hull and the
+ *      decks first (`PACK_FIRST`: `unflicker` settles the cap and railing before the courses, and the packing keeps the
+ *      hull and the decks it carries in the first instance, the keel last of them so a second instance can open on the
+ *      ground), and the draft turned to face +z.
+ * The recipe framework (objects/recipe.ts) holds the budget, the levels of detail and unflicker. Deterministic.
+ */
+import { placedBox } from "../arrange/piece";
+import type { ComposedObject, ObjectEnd, ObjectForm } from "../contracts/plan";
+import { isDecked, objectForm, objectRaised } from "../plan/composedObjects";
+import { bodyFrame, deckInset, decksOf, sideAt, type BodyFrame, type BodySpec } from "./body";
+import type { ObjectKit } from "./kit";
+import { MAKERS, yardsOf, type ComposedPart, type MakerContext, type ResolvedMast } from "./makers";
+import { closedOutline } from "./outline";
+import {
+  buildObject,
+  turnDraft,
+  type BuiltObject,
+  type Draft,
+  type ObjectParams,
+  type ObjectRecipe,
+  type Part,
+  type SlotDef,
+} from "./recipe";
+
+/** A composed object's parameters: its size is the body's length. */
+export interface ComposedParams extends ObjectParams {
+  readonly form: ObjectForm;
+  readonly beam?: number;
+  readonly back: ObjectEnd;
+  readonly raised: BodySpec["raised"];
+  readonly draft?: number;
+  readonly interior?: boolean;
+  readonly clear?: readonly number[];
+  readonly gangway?: BodySpec["gangway"];
+  readonly parts: readonly ComposedPart[];
+}
+
+/** The body spec a composed object's frame is read from. */
+export function bodySpecOf(p: ComposedParams): BodySpec {
+  return {
+    length: p.size,
+    form: p.form,
+    ...(p.beam !== undefined ? { beam: p.beam } : {}),
+    back: p.back,
+    raised: p.raised,
+    ...(p.draft !== undefined ? { draft: p.draft } : {}),
+    ...(p.interior !== undefined ? { interior: p.interior } : {}),
+    ...(p.clear !== undefined ? { clear: p.clear } : {}),
+    ...(p.gangway !== undefined ? { gangway: p.gangway } : {}),
+    ...(p.condition !== undefined ? { condition: p.condition } : {}),
+    seed: p.seed,
+  };
+}
+
+/**
+ * The plan word's object as the composed recipe's parameters: the body's defaults asked of plan/composedObjects.ts;
+ * a decked body placed as a site has rooms aboard.
+ */
+export function composedParamsOf(obj: ComposedObject, seed: string | number): ComposedParams {
+  const b = obj.body;
+  const raised = objectRaised(b);
+  return {
+    size: b.length,
+    seed,
+    form: objectForm(b),
+    ...(b.beam !== undefined ? { beam: b.beam } : {}),
+    back: b.back ?? "square",
+    raised: { back: raised.includes("back"), front: raised.includes("front") },
+    interior: isDecked(b),
+    ...(obj.condition !== undefined ? { condition: obj.condition } : {}),
+    parts: obj.parts,
+  };
+}
+
+/** The masts resolved on the frame (see the file header), in part order. */
+export function resolveMasts(d: BodyFrame, parts: readonly ComposedPart[]): ResolvedMast[] {
+  const L = d.plan.length;
+  const out: ResolvedMast[] = [];
+  for (const p of parts) {
+    if (p.make !== "mast" || p.at === undefined || !("along" in p.at) || p.size === undefined) continue;
+    let x = Math.round(p.at.along * L - L / 2);
+    const oh = d.openHold;
+    const margin = d.hull ? 2 : 1;
+    if (oh && x > oh[0] - margin && x < oh[1] + margin) x = oh[1] + margin;
+    out.push({
+      id: p.id,
+      index: out.length,
+      x,
+      height: p.size.height,
+      yards: yardsOf(p.size.height, 2 * d.plan.halfBeam),
+      sails: p.opts?.sails ?? "furled",
+    });
+  }
+  return out;
+}
+
+/** The frame and the masts of a composed object, as its build reads them (a site lays its lanes by them). */
+export function composedLayout(
+  p: ComposedParams,
+  kit: ObjectKit,
+): { frame: BodyFrame; masts: ResolvedMast[] } {
+  const frame = bodyFrame(bodySpecOf(p), kit);
+  return { frame, masts: resolveMasts(frame, p.parts) };
+}
+
+/** The parts listed first, in this order (see the file header). */
+const PACK_FIRST = [
+  "cap rail",
+  "bulwark rail",
+  "hull",
+  "stem and stern",
+  "raised sides",
+  "joint plugs",
+  "stem",
+  "sternpost",
+  "decks",
+  "breaks",
+  "wale",
+  "keel",
+];
+
+/** Consecutive parts of one name and kind made one (a fitting on each mast is one part of the build). */
+function mergeNamed(parts: readonly Part[]): Part[] {
+  const out: Part[] = [];
+  for (const p of parts) {
+    const last = out[out.length - 1];
+    if (
+      last &&
+      last.name === p.name &&
+      last.slot === p.slot &&
+      last.rung === p.rung &&
+      last.kind === p.kind &&
+      last.hold === p.hold
+    )
+      out[out.length - 1] = { ...last, pieces: [...last.pieces, ...p.pieces] };
+    else out.push(p);
+  }
+  return out;
+}
+
+export const COMPOSED_SLOTS: Readonly<Record<string, SlotDef>> & {
+  readonly mass: SlotDef;
+  readonly supports: SlotDef;
+  readonly face: SlotDef;
+  readonly top: SlotDef;
+} = {
+  mass: {
+    doc: "the hull: the ship kit's hull tiles on the grid and a raised deck's kit walls, else bands and joint plugs",
+  },
+  supports: { doc: "stem post, stern post (the banded hull)" },
+  face: { doc: "the bulwark: the kit's rail tiles, curved bow and stern rail, else cap rail and railing" },
+  top: { doc: "masts, yards, bowsprit, boom" },
+  trim: { doc: "the wale" },
+  frame: { doc: "the keel" },
+  deck: { doc: "walkable decks, the breaks' bulkheads and steps" },
+  sails: { doc: "set (the kit's sails, else pale cloth) or furled sails" },
+  rigging: { doc: "shrouds with ratlines (the kit's), a pennant" },
+  stowage: {
+    doc: "mast fittings, deck kits, cannon, capstan, helm, anchors, lanterns, hatch, cargo, ship's boat, thwarts, oars, shelter, sweep",
+  },
+};
+
+/** One build of a composed object at a level of detail (see the file header). */
+export function composedDraft(params: ComposedParams, kit: ObjectKit, lod: number): Draft {
+  const d = bodyFrame(bodySpecOf(params), kit);
+  // the deck stops at the bulwark: inside the planking, or inside the kit's rail tiles
+  const { surfaces, spaces } = decksOf(d, deckInset(d, kit));
+  const masts = resolveMasts(d, params.parts);
+  const ctx: MakerContext = {
+    frame: d,
+    kit,
+    lod,
+    surfaces,
+    spaces,
+    parts: params.parts,
+    masts,
+    busy: [...masts.map((m) => m.x), ...d.clear],
+    buildWhole: (parts, body) =>
+      buildObject(
+        composed,
+        {
+          size: body.length,
+          seed: body.seed,
+          budget: body.budget,
+          condition: body.condition,
+          form: "open",
+          back: "square",
+          raised: { back: false, front: false },
+          parts,
+        },
+        kit,
+      ),
+  };
+  const parts = mergeNamed(params.parts.flatMap((p) => MAKERS[p.make](p, ctx)))
+    .filter((p) => p.pieces.length > 0)
+    .map((p, i) => ({ p, i, o: PACK_FIRST.indexOf(p.name) }))
+    .sort((a, b) => (a.o < 0 ? 99 : a.o) - (b.o < 0 ? 99 : b.o) || a.i - b.i)
+    .map(({ p }) => p);
+  return turnDraft(
+    { parts, footprint: closedOutline(sideAt(d, d.deck)), clearance: 1, surfaces, spaces },
+    -90,
+  );
+}
+
+export const composed: ObjectRecipe<ComposedParams> = {
+  id: "composed",
+  doc: "a thing as a body and its parts, each built by the maker its make names (objects/makers/)",
+  slots: COMPOSED_SLOTS,
+  budget: 2000,
+  lods: 3,
+  build: composedDraft,
+};
+
+/**
+ * How long a stretch of a built object's rail a way one cell wide crossing it at station `x` on `side` (+1 left)
+ * takes away: every rail piece (the `face` slot) it meets goes whole, so a way across a long piece (the curved bow
+ * fence) leaves a long open edge (objects/facing.ts WAY_GAP is the most a way may open). In the built object's frame:
+ * the recipe's turn of -90 puts the stations on +z and the left side on -x.
+ */
+export function bulwarkOpening(obj: BuiltObject, x: number, side: 1 | -1): number {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const p of obj.parts) {
+    if (p.slot !== "face") continue;
+    for (const q of p.pieces) {
+      const b = placedBox(q);
+      if (b.max.z <= x - 0.5 || b.min.z >= x + 0.5 || -side * (b.min.x + b.max.x) <= 0) continue;
+      lo = Math.min(lo, b.min.z);
+      hi = Math.max(hi, b.max.z);
+    }
+  }
+  return hi > lo ? hi - lo : 0;
+}

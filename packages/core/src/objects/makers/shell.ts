@@ -1,0 +1,414 @@
+/**
+ * The `shell` maker: the body itself (objects/body.ts frame). On the ship kit's grid: the kit's hull tiles, its rails,
+ * the raised deck's kit walls and stern gallery. Otherwise a hull side of a few bands, not many sticks: a heavy lower
+ * band (the `timber` stand-in when the body is wide enough that its wall should be thick: about 6 % of the beam), plank
+ * courses above it to the deck line, on a deep body a level railing along the sheer as the bulwark, and one continuous
+ * cap rail on top; courses run facet by facet and end at the facet joints, a plug post at every joint where the side
+ * turns (technique C6); stem and stern posts and a keel. Then the decks' tiles (one texture), the breaks' bulkheads and
+ * steps up to the raised decks.
+ */
+import { run } from "../../arrange/along";
+import { mirror } from "../../arrange/copies";
+import { vary } from "../../arrange/modifiers";
+import { polyline } from "../../arrange/path";
+import { lengthwise, placedBox, type Arrangement, type Placed, type XZ } from "../../arrange/piece";
+import { transform } from "../../arrange/transform";
+import { generatorProfile } from "../../plan/generator";
+import { pushAll } from "../../util/lists";
+import {
+  DECK_FLOOR,
+  KIT_RAIL,
+  SHIP_KIT_FRAME,
+  courseRun,
+  coursesOf,
+  deckOutline,
+  galleryOf,
+  inGangway,
+  shellTop,
+  sideAt,
+  stemAt,
+  tileRun,
+  type BodyFrame,
+  type KitHull,
+} from "../body";
+import { floorOver, wholeCellKeys } from "../deck";
+import { kitOr, type ObjectKit } from "../kit";
+import { clipX, halfWidthAt, intervals } from "../outline";
+import { at, part, type Part, type Space, type Surface } from "../recipe";
+import type { MakerContext } from "./context";
+
+/** The shell's parts: the hull, its supports, the decks. */
+export function makeShell(ctx: MakerContext): Part[] {
+  const { frame: d, kit } = ctx;
+  return [
+    ...hullParts(d, kit, ctx.lod),
+    ...supportParts(d, kit),
+    ...deckParts(d, kit, ctx.surfaces, ctx.spaces),
+  ];
+}
+
+/**
+ * The kit's grid hull (SHIP_KIT_FRAME): the bow's halves, side sections (2 long, centreline to gunwale) both sides
+ * end to end, the stern's halves, all at the keel (5 under the deck's floor); the bulwark's rail tiles along the
+ * deck's edge, the curved bow bulwark, the stern rail; a raised deck's sides of the kit's walls (portholes, the cabin's
+ * windows), its stern a gallery of the kit's stern walls, its own rails on top.
+ */
+function kitHullParts(d: BodyFrame, kit: ObjectKit, h: KitHull): Part[] {
+  const F = SHIP_KIT_FRAME;
+  const half = d.plan.length / 2;
+  const hb = d.plan.halfBeam;
+  const y = d.deck - DECK_FLOOR - h.height;
+  const hull: Placed[] = [];
+  // the bow and stern blocks carry the stem and the sternpost (the recipe's supports)
+  const ends: Placed[] = [];
+  const xb = half - h.end / 2;
+  const xs = -half + h.end / 2;
+  // the halves on their sides: "L" on the side `leftSide` says
+  const zl = F.leftSide * (hb - h.half / 2);
+  ends.push(at(h.bowL, xb, y, zl, F.halfYaw), at(h.bowR, xb, y, -zl, F.halfYaw));
+  ends.push(at(h.sternL, xs, y, zl, F.halfYaw), at(h.sternR, xs, y, -zl, F.halfYaw));
+  for (let x = -half + h.end; x < half - h.end - 0.01; x += h.section) {
+    const cx = x + h.section / 2;
+    hull.push(
+      at(h.side, cx, y, hb - h.sideWidth / 2, F.sidePortYaw),
+      at(h.side, cx, y, -hb + h.sideWidth / 2, F.sidePortYaw + 180),
+    );
+  }
+  // the bulwark: rail tiles in the outer half cell of each side, the curved bow halves, a rail across the stern; a
+  // raised deck carries them on its own deck
+  const rails = kit.standIn("shipRail")?.pieces ?? [];
+  const railStern = kit.standIn("shipRailStern")?.pieces.filter((p) => p.variant.variant === undefined) ?? [];
+  const bowRail = kit.piece("shipRailBow");
+  const zr = hb - KIT_RAIL / 2;
+  const rail: Placed[] = [];
+  // generator 6 (`railedDeckEdges`): a rail is open only where a way crosses it: the run on the gangway's side is laid
+  // up to its cell and on from it (short pieces close the rest), not laid whole and cut by whole pieces after
+  const railed = generatorProfile(kit.generator).railedDeckEdges;
+  const g = railed ? d.gangway : null;
+  const run = (a: number, b: number, yy: number, side: 1 | -1, yaw: number): Placed[] =>
+    g && g.side === side && g.x > a && g.x < b
+      ? [
+          ...tileRun(rails, a, g.x - 0.5, yy, side * zr, yaw),
+          ...tileRun(rails, g.x + 0.5, b, yy, side * zr, yaw),
+        ]
+      : tileRun(rails, a, b, yy, side * zr, yaw);
+  const sides = (a: number, b: number, yy: number): void => {
+    pushAll(rail, run(a, b, yy, 1, F.facePortYaw), run(a, b, yy, -1, F.facePortYaw + 180));
+  };
+  const bowStart = half - h.end;
+  const aftX = d.aft?.x ?? -half;
+  // (measured: the fences stand on the hull's rim, 5 up, under the deck's floor top)
+  const rim = d.deck - DECK_FLOOR;
+  sides(aftX, bowStart, rim);
+  if (bowRail)
+    rail.push(
+      at(bowRail, xb, rim, hb - h.half / 2, F.bowFenceYaw),
+      at(bowRail, xb, rim, -hb + h.half / 2, F.bowFenceYaw + F.bowRailStarboardTurn),
+    );
+  // a rail across the hull at station `x` (its outer face toward the stern, `toward` -1, or the bow, +1)
+  const crossRail = (x: number, yy: number, from: number, toward: 1 | -1): void => {
+    // generator 6 (`railedDeckEdges`): the side's short pieces close what the cross pieces leave at the end
+    const pool = railStern.length > 0 ? (railed ? [...railStern, ...rails] : railStern) : rails;
+    for (let z = -from; z < from - 0.01;) {
+      const p = [...pool]
+        .sort((a, b) => b.measures.length - a.measures.length)
+        .find((q) => z + q.measures.length <= from + 0.01);
+      if (!p) break;
+      // (the port face's turn a quarter back: the face toward the stern; a quarter on: toward the bow)
+      rail.push(at(p, x, yy, z + p.measures.length / 2, F.facePortYaw + 90 * toward));
+      z += p.measures.length;
+    }
+  };
+  const sternRail = (yy: number, from: number): void => {
+    crossRail(-half + KIT_RAIL / 2, yy, from, -1);
+  };
+  const parts: Part[] = [];
+  if (d.aft) {
+    const top = d.aft.y;
+    // the raised deck's sides: the kit's walls (portholes; the cabin's windows) on the main deck, a storey tall with
+    // the raised deck's floor; its stern a gallery of stern walls (corners and windows) across the transom
+    const wall = kit.piece("shipWall");
+    const port = kit.piece("shipWindow") ?? kit.piece("shipPorthole");
+    const gallery = galleryOf(kit);
+    const sideFrom = gallery ? -half + gallery.depth : -half;
+    const walls: Placed[] = [];
+    if (wall)
+      for (const [z, yaw] of [
+        [zr, F.facePortYaw],
+        [-zr, F.facePortYaw + 180],
+      ] as const)
+        for (let x = sideFrom, k = 0; x < aftX - 0.01; k++) {
+          // windows between solid bays: a window, then a 2-long wall
+          const p = port && k % 2 === 0 && x + port.measures.length <= aftX + 0.01 ? port : wall;
+          if (x + p.measures.length > aftX + 0.01) break;
+          walls.push(at(p, x + p.measures.length / 2, d.deck, z, yaw));
+          x += p.measures.length;
+        }
+    if (gallery) pushAll(walls, gallery.place(-half, d.deck, hb));
+    if (walls.length > 0) parts.push(part("raised sides", "mass", walls));
+    sides(-half, aftX, top);
+    sternRail(top, hb - KIT_RAIL);
+    // generator 6 (`railedDeckEdges`): every edge of a raised walking surface with a drop below it is railed, so the
+    // raised deck's break over the main deck too (its ladder comes up through the deck, not across this edge)
+    if (generatorProfile(kit.generator).railedDeckEdges)
+      crossRail(aftX - KIT_RAIL / 2, top, hb - KIT_RAIL, 1);
+  } else sternRail(d.deck, hb - KIT_RAIL);
+  const kept = rail.filter((q) => !inGangway(d, q));
+  return [
+    part("hull", "mass", hull),
+    part("stem and stern", "supports", ends),
+    ...parts,
+    part("bulwark rail", "face", kept),
+  ];
+}
+
+/** The hull side: courses (mass), plug posts at the facet joints, the cap rail and the bulwark railing (face). */
+function hullParts(d: BodyFrame, kit: ObjectKit, lod: number): Part[] {
+  if (d.hull) return kitHullParts(d, kit, d.hull);
+  const plank = kit.piece("plank");
+  const courses = coursesOf(d, kit);
+  if (!plank || courses.length === 0) return [];
+  const half = d.plan.length / 2;
+  const hull: Placed[] = [];
+  const capped: { y: number; pts: XZ[] }[] = [];
+  const top = courses.length - 1;
+  courses.forEach((c, k) => {
+    const h = c.piece.variant.geom.size.y;
+    const next = courses[k + 1];
+    const exists = (x: number): boolean => c.y + h <= shellTop(d, x) + 0.02;
+    const capHere = (x: number): boolean =>
+      exists(x) && !(next && next.y + next.piece.variant.geom.size.y <= shellTop(d, x) + 0.02);
+    const caps = intervals(capHere, -half - 1, half + 2);
+    const keep = lod >= 2 || (lod === 1 && (k % 2 === 0 || k === top)) || caps.length > 0;
+    const side = sideAt(d, c.y);
+    const module = lengthwise(c.piece);
+    for (const [a, b] of lod === 0 ? caps : intervals(exists, -half - 1, half + 2))
+      if (keep)
+        pushAll(hull, mirror(courseRun(module, clipX(side, a, b), c.y, d.seed, k), { axis: "z", at: 0 }));
+    for (const [a, b] of caps) capped.push({ y: c.y + h, pts: clipX(side, a, b) });
+    const sh = (side[0] ?? [0, 0])[1];
+    if (sh >= 0.2 && exists(-half) && keep && (lod > 0 || capHere(-half))) {
+      const t = c.piece.measures.width;
+      pushAll(
+        hull,
+        courseRun(
+          module,
+          [
+            [-half, -sh + t / 2],
+            [-half, sh - t / 2],
+          ],
+          c.y,
+          d.seed,
+          k + 500,
+        ),
+      );
+      if (capHere(-half))
+        capped.push({
+          y: c.y + h,
+          pts: [
+            [-half, -sh],
+            [-half, sh],
+          ],
+        });
+    }
+  });
+  // on the side's top: a level railing along the sheer (deep bodies), then one continuous cap rail
+  const rail = d.railed ? kit.piece("rail") : null;
+  const railing: Placed[] = [];
+  const cap: Placed[] = [];
+  capped.forEach((c, k) => {
+    const across = Math.abs((c.pts[0]?.[0] ?? 0) - (c.pts[c.pts.length - 1]?.[0] ?? 0)) < 1e-6;
+    const runs = (a: Arrangement): Arrangement => (across ? a : mirror(a, { axis: "z", at: 0 }));
+    let y = c.y - 0.01;
+    if (rail) {
+      pushAll(railing, runs(courseRun(lengthwise(rail), c.pts, y, d.seed, 3000 + k)));
+      y += rail.variant.geom.size.y - 0.02;
+    }
+    pushAll(cap, runs(courseRun(lengthwise(plank), c.pts, y, d.seed, 1000 + k)));
+  });
+  // no plank end past the stern line or the stem: a module that a short end stretch could not hold is left out
+  const inside = (q: Placed): boolean => {
+    const b = placedBox(q);
+    return b.min.x >= -half - 0.3 && b.max.x <= stemAt(d, q.y) + 0.3;
+  };
+  const open = (q: Placed): boolean => inside(q) && !inGangway(d, q);
+  const worn = d.condition === "derelict" ? { empty: 0.06, maxEmptyRun: 1 } : {};
+  const kept = hull.filter(open);
+  const parts = [
+    part(
+      "hull",
+      "mass",
+      d.condition === "new" ? kept : vary(kept, { seed: `${d.seed}:hull`, along: 0.03, ...worn }),
+    ),
+    part("cap rail", "face", cap.filter(open)),
+    part("joint plugs", "mass", lod > 0 ? plugs(d, kit).filter((q) => !inGangway(d, q)) : []),
+  ];
+  const keptRail = railing.filter(open);
+  if (keptRail.length > 0) parts.push(part("bulwark rail", "face", keptRail));
+  return parts;
+}
+
+/** A post at every joint where the side turns (the C6 plug), from the waterline to the side's top. */
+function plugs(d: BodyFrame, kit: ObjectKit): Placed[] {
+  const post = kit.piece(kitOr(kit, "shipSpar", "post"));
+  if (!post) return [];
+  const side = sideAt(d, d.deck);
+  const ph = post.variant.geom.size.y;
+  const out: Placed[] = [];
+  for (let i = 1; i < side.length - 1; i++) {
+    const [x, z] = side[i] as XZ;
+    const y = Math.max(-d.draft, shellTop(d, x) - ph);
+    pushAll(out, mirror([at(post, x, y, z)], { axis: "z", at: 0 }));
+  }
+  return out;
+}
+
+/** Stem and stern posts (stacked poles leaning with the stem, a short post on a small hull), and the keel. */
+function supportParts(d: BodyFrame, kit: ObjectKit): Part[] {
+  // the kit's hull tiles carry their own stem, sternpost and keel
+  if (d.hull) return [];
+  const parts: Part[] = [];
+  const half = d.plan.length / 2;
+  const stack = (xAt: (y: number) => number, from: number, to: number): Placed[] => {
+    const pole = kit.piece("pole");
+    const post = kit.piece("post");
+    const piece = post && pole && to - from < pole.variant.geom.size.y - 0.5 ? post : (pole ?? post);
+    if (!piece) return [];
+    const len = piece.variant.geom.size.y;
+    const out: Placed[] = [];
+    for (let y = from; y < to - 0.05; y += len - 0.3) out.push(at(piece, xAt(y + len / 2), y, 0));
+    const last = out[out.length - 1];
+    const prev = out[out.length - 2];
+    if (last && prev && last.y + len > to + 0.3) {
+      const y = Math.max(from, to - len);
+      if (y > prev.y + 0.3) out[out.length - 1] = { ...last, y };
+      else out.pop();
+    }
+    return out;
+  };
+  parts.push(
+    part(
+      "stem",
+      "supports",
+      stack((y) => stemAt(d, y) + 0.05, -d.draft, shellTop(d, half) + 0.4),
+      {
+        hold: "fastened",
+      },
+    ),
+  );
+  const sternX = d.plan.sternHalf >= 0.2 ? -half - 0.1 : -half - 0.05;
+  parts.push(
+    part(
+      "sternpost",
+      "supports",
+      stack(() => sternX, -d.draft, shellTop(d, -half) + 0.3),
+      { hold: "fastened" },
+    ),
+  );
+  const timber = kit.piece("timber");
+  // a keel timber is too heavy for an open hull (it would stand through the bottom boards); with rooms aboard the
+  // hold's floor is the bottom (a keel would stand through it)
+  if (timber && d.form !== "open" && !d.interior) {
+    const keel = transform(
+      run(lengthwise(timber), {
+        path: polyline([
+          [-half + 0.3, 0],
+          [half - 0.4, 0],
+        ]),
+        overlap: 0.05,
+      }),
+      { dy: -d.draft },
+    );
+    parts.push(part("keel", "frame", keel, { rung: 200, kind: "interior" }));
+  }
+  return parts;
+}
+
+/** The decks' tiles (one texture each), the bulkheads across the breaks, and steps up to the raised decks. */
+function deckParts(
+  d: BodyFrame,
+  kit: ObjectKit,
+  surfaces: readonly Surface[],
+  spaces: readonly Space[],
+): Part[] {
+  // one deck texture for the whole body: the ship kit's deck tiles, else the wooden floor tiles; with rooms aboard
+  // the whole cells are the deck areas' floors (the level lays them) and the shell lays the margins only
+  const deckTiles = {
+    small: kitOr(kit, "shipDeckSmall", "deckSmall"),
+    big: kitOr(kit, "shipDeck", "deck"),
+  };
+  const tiles = surfaces
+    .flatMap((s) => floorOver(s.polygon, s.y, kit, `${d.seed}:deck`, deckTiles, { wholeCells: !d.interior }))
+    .filter((q) => !inGangway(d, q));
+  // a shell is capped across its whole width at every deck level: under a raised deck the main deck's level runs on to
+  // the hull's end (its stern block, under the gallery), the cabin's own floor left to the level that lays it
+  // (with rooms aboard the cap is laid here: the cabin's whole cells are the level's floor)
+  if (d.hull && d.aft && d.interior) {
+    const half = d.plan.length / 2;
+    const cabin = spaces.find((s) => s.floorY === d.deck && s.id === "stern cabin");
+    const raised = surfaces.find((s) => s.id === "quarterdeck");
+    const under = cabin && raised ? wholeCellKeys(raised.polygon) : new Set<string>();
+    const taken = new Set([...(cabin ? wholeCellKeys(cabin.polygon) : [])].filter((k) => under.has(k)));
+    const cap = floorOver(
+      deckOutline(d, d.deck, 2 * KIT_RAIL, -half - 2, d.aft.x),
+      d.deck,
+      kit,
+      `${d.seed}:deck`,
+      deckTiles,
+      {
+        taken,
+      },
+    );
+    pushAll(tiles, cap);
+  }
+  const parts = [part("decks", "deck", tiles, { rung: 50, kind: "interior" })];
+  // with rooms aboard, the breaks are the cabins' walls and the steps are the level's links
+  if (d.interior) return parts;
+  const kitWall = d.hull ? kit.piece("shipWall") : null;
+  if (d.hull && kitWall && d.aft) {
+    // the kit's break: its walls across the raised deck's front, facing forward, a storey tall with the deck's floor
+    const w = halfWidthAt(deckOutline(d, d.deck, 2 * KIT_RAIL, -1e3, 1e3), d.aft.x);
+    const front: Placed[] = [];
+    for (let z = -w; z + kitWall.measures.length <= w + 0.01; z += kitWall.measures.length)
+      front.push(
+        at(
+          kitWall,
+          d.aft.x + KIT_RAIL / 2,
+          d.deck,
+          z + kitWall.measures.length / 2,
+          SHIP_KIT_FRAME.facePortYaw + 90,
+        ),
+      );
+    if (front.length > 0) parts.push(part("breaks", "deck", front, { rung: 50, kind: "silhouette" }));
+    return parts;
+  }
+  const plank = kit.piece("plank");
+  const step = kit.piece("deckSmall");
+  const breaks: Placed[] = [];
+  for (const r of [d.fore, d.aft]) {
+    if (!r || !plank) continue;
+    const w = halfWidthAt(deckOutline(d, d.deck, plank.measures.width, -1e3, 1e3), r.x);
+    const h = plank.variant.geom.size.y;
+    for (let y = d.deck, k = 0; y + h <= r.y + 0.01; y += h - 0.037, k++)
+      pushAll(
+        breaks,
+        courseRun(
+          lengthwise(plank),
+          [
+            [r.x, -w],
+            [r.x, w],
+          ],
+          y,
+          d.seed,
+          2000 + k,
+        ),
+      );
+    if (step) {
+      const dir = r === d.fore ? -1 : 1;
+      const side = r === d.fore ? 1 : -1;
+      for (const z of [0.5, 1.5]) breaks.push(at(step, r.x + dir * 0.5, d.deck, side * z));
+    }
+  }
+  if (breaks.length > 0) parts.push(part("breaks", "deck", breaks, { rung: 50, kind: "silhouette" }));
+  return parts;
+}

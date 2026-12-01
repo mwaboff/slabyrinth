@@ -6,12 +6,12 @@
 import { describe, expect, it } from "vitest";
 import { loadPalettes } from "../../../src/palette";
 import { resolveWithObjects } from "../../../src/resolve/objectSite";
-import { HARBOUR_SPECS, harbourPlan } from "../../fixtures/harbour";
+import { harbourPlan, harbourSpecs } from "../../fixtures/harbour";
 
 describe("no ground cover where the water hides it (generator 6, seenCover)", () => {
   /** Pieces of ground cover on the harbour basin's bed, 5 tiles under the vessels' waterline. */
   const bedCover = (generator: 5 | 6): number =>
-    resolveWithObjects({ ...harbourPlan(), generator }, HARBOUR_SPECS, loadPalettes())
+    resolveWithObjects({ ...harbourPlan(), generator }, harbourSpecs(loadPalettes()), loadPalettes())
       .resolved.levels.filter((l) => l.id === "harbour")
       .flatMap((l) => l.arrangements ?? [])
       .filter((a) => a.recipe === "layeredGround")

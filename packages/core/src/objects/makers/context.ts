@@ -1,0 +1,93 @@
+/**
+ * What a maker is given (objects/composed.ts builds it once per build): the body's frame, the kit, the level of
+ * detail, the decks and spaces the shell declares, every part resolved to where it stands (masts at their stations,
+ * attachments to the part they stand on), and the stations along the main deck the makers before it took. A maker is
+ * a function of its part and this context: it returns `Part`s of the recipe framework (objects/recipe.ts), so the
+ * budget, packing, facing and unflicker are the framework's.
+ */
+import type { Arrangement } from "../../arrange/piece";
+import { transform } from "../../arrange/transform";
+import type { ObjectBay, ObjectMake, ObjectSails, ObjectFitting } from "../../contracts/plan";
+import { deckAt, type BodyFrame } from "../body";
+import type { ObjectKit } from "../kit";
+import type { BuiltObject, Condition, Part, Space, Surface } from "../recipe";
+
+/**
+ * A fitting a preset may ask for beyond the plan word's: things only a body without rooms carries (a hatch with its
+ * coaming, deck cargo, a shelter, a steering sweep). The plan word lists only what a placed object builds.
+ */
+export type ComposedFitting = ObjectFitting | "hatch" | "cargo" | "shelter" | "sweep";
+
+/**
+ * A part as the makers read it: the plan word's `ObjectPart`, widened for presets (a spar at `along: 0` is a boom
+ * aft, which only a body without rooms carries; the fittings of `ComposedFitting`).
+ */
+export interface ComposedPart {
+  readonly id: string;
+  readonly make: ObjectMake;
+  readonly at?: { readonly along: number } | { readonly on: string; readonly where: "foot" };
+  readonly size?: { readonly height: number };
+  readonly repeat?: { readonly count?: number; readonly pitch?: number };
+  readonly opts?: {
+    readonly sails?: ObjectSails;
+    readonly bay?: ObjectBay;
+    readonly fitting?: ComposedFitting;
+  };
+}
+
+/** A mast resolved: its station on the frame (whole tiles), height over its deck, yards bottom up, sails. */
+export interface ResolvedMast {
+  readonly id: string;
+  /** Its index among the object's masts (its parts are named `mast <index + 1>`). */
+  readonly index: number;
+  readonly x: number;
+  readonly height: number;
+  readonly yards: readonly { readonly y: number; readonly length: number }[];
+  readonly sails: ObjectSails;
+}
+
+export interface MakerContext {
+  readonly frame: BodyFrame;
+  readonly kit: ObjectKit;
+  readonly lod: number;
+  readonly surfaces: readonly Surface[];
+  readonly spaces: readonly Space[];
+  readonly parts: readonly ComposedPart[];
+  /** The masts, in part order. */
+  readonly masts: readonly ResolvedMast[];
+  /** Stations (frame x) along the main deck already taken: masts, a site's lanes, then what each maker adds. */
+  readonly busy: number[];
+  /** Builds a whole small object (a ship's boat) through the same makers. */
+  readonly buildWhole: (parts: readonly ComposedPart[], body: WholeBody) => BuiltObject;
+}
+
+/** The body of a small whole object a maker builds (a ship's boat). */
+export interface WholeBody {
+  readonly length: number;
+  readonly seed: string;
+  readonly budget: number;
+  readonly condition: Condition;
+}
+
+export type Maker = (part: ComposedPart, ctx: MakerContext) => Part[];
+
+/** An arrangement stood on the deck at station x, z across. */
+export const onDeck = (d: BodyFrame, a: Arrangement, x: number, z: number): Arrangement =>
+  transform(a, { dx: x, dz: z, dy: deckAt(d, x) });
+
+/** The main mast (the tallest, the first of equals) and the mast nearest forward of it. */
+export function mainMasts(masts: readonly ResolvedMast[]): {
+  main: ResolvedMast | undefined;
+  fore: ResolvedMast | undefined;
+} {
+  const main = masts.reduce<ResolvedMast | undefined>(
+    (m, q) => (!m || q.height > m.height ? q : m),
+    undefined,
+  );
+  const fore = main
+    ? masts
+        .filter((q) => q.x > main.x)
+        .reduce<ResolvedMast | undefined>((m, q) => (!m || q.x < m.x ? q : m), undefined)
+    : undefined;
+  return { main, fore };
+}

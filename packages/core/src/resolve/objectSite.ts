@@ -1,8 +1,9 @@
 /**
- * Objects placed as sites (generator 5; no plan word yet, the owner's call): an internal object spec (kind, position,
- * heading, size, condition, options) turned into what the level stages already understand, so a vessel is a place:
- *   (a) its pieces, built whole by the object recipe (objects/), as arrangement instances on the level its hull stands
- *       on;
+ * Composed objects placed as sites (generator 5's sites; generator 7's plan word `Level.objects` reaches them through
+ * resolve/objects.ts): an object (a body and its parts, the plan word's `ComposedObject`) on a level, turned into what
+ * the level stages already understand, so a decked object is a place:
+ *   (a) its pieces, built whole by the composed recipe's makers (objects/composed.ts), as arrangement instances on the
+ *       level its hull stands on;
  *   (b) an area for every deck at its height on the level whose floor is there (the main deck on the object's own
  *       level, raised decks one storey up), and rooms for the spaces inside: the deck below split by the vessel's
  *       programme (objects/vesselProgramme.ts) with the ground-storey splitter (resolve/building/rooms.ts), a cabin
@@ -15,13 +16,14 @@
  *
  * Steps (`resolveWithObjects`): `expandObjectSites` adds the areas, openings, links and any missing level to a copy of
  * the plan and drops the plan's own features from the footprint; `resolvePlan` resolves it; `placeObjectSites` adds
- * the instances, drops generated features that landed in a footprint, and re-hashes. A future plan field (the proposed
- * word: `Level.objects: [{ id, kind: "vessel", at, heading, size, condition, options }]`) only has to produce the same
- * `ObjectSpec`s. Deterministic: everything follows from the plan, the specs and the palettes.
+ * the instances, drops generated features that landed in a footprint, and re-hashes. The body's storeys are the decks
+ * and rooms here (a hold storey under the main deck, a cabin under each raised deck), never the plan's own levels.
+ * Deterministic: everything follows from the plan, the specs and the palettes.
  */
 import type {
   Area,
   AreaId,
+  ComposedObject,
   Level,
   LevelId,
   LevelLink,
@@ -49,19 +51,19 @@ import {
   WAY_GAP,
   buildObject,
   bulwarkOpening,
+  composed,
+  composedLayout,
+  composedParamsOf,
   createKit,
+  formKind,
   objectTurn,
   placeObject,
   VESSEL_CABINS,
   VESSEL_HOLDS,
-  vessel,
-  vesselDesign,
   wholeCellsInside,
   siteAreaId,
   type BuiltObject,
-  type Condition,
   type PlacedObject,
-  type VesselParams,
 } from "../objects";
 import { createPlanRoles } from "../palette/planRoles";
 import { generatorProfile } from "../plan/generator";
@@ -74,28 +76,14 @@ import { splitGroundStorey, type GroundStorey } from "./building/rooms";
 import { isWater } from "./materials";
 import { resolvePlan, resolvedHash, type ResolveOptions } from "./resolvePlan";
 
-/** What a vessel spec may set beyond its size (the recipe's parameters), and the side it is moored by. */
-export type VesselOptions = Partial<Omit<VesselParams, "size" | "seed" | "condition" | "interior">> & {
-  /** The side its gangway crosses to (default port). */
-  readonly moored?: "port" | "starboard";
-};
-
-/** An object placed as a site. */
-export interface ObjectSpec {
-  readonly id: string;
-  readonly kind: "vessel";
-  /** The level whose floor the object's main deck stands at (the quay's level for a moored vessel). */
+/**
+ * An object placed as a site: the plan word's object and the level whose floor its main deck stands at (the quay's
+ * level for a moored vessel). Its seed is the plan's and its id unless given.
+ */
+export type ObjectSpec = ComposedObject & {
   readonly level: LevelId;
-  /** The plan point (whole cells) the object's centre stands on. */
-  readonly at: readonly [number, number];
-  /** Degrees clockwise from north that the object's front (a vessel's bow) faces; snapped to its turn step. */
-  readonly heading: number;
-  /** The object's main size: a vessel's length. */
-  readonly size: number;
-  readonly condition?: Condition;
   readonly seed?: string | number;
-  readonly options?: VesselOptions;
-}
+};
 
 /** A site as expanded: the built object, where it stands, and the plan elements it added. */
 export interface ObjectSite {
@@ -376,21 +364,13 @@ function expandVessel(
   if (!deckLevel) throw new Error(`object ${spec.id}: no level ${spec.level}`);
   const theme = deckLevel.theme ?? plan.theme;
   const kit = createKit(createPlanRoles(palettes, plan.generator), theme);
-  const { moored = "port", ...options } = spec.options ?? {};
-  const params: VesselParams = {
-    ...options,
-    size: spec.size,
-    seed: spec.seed ?? `${String(plan.seed)}:${spec.id}`,
-    ...(spec.condition !== undefined ? { condition: spec.condition } : {}),
-    interior: true,
-    // a moored vessel's sails are furled unless the spec sets them (a variant under sail)
-    sails: options.sails ?? "furled",
-  };
-  const design = vesselDesign(params, kit);
-  if (design.kind === "boat")
-    return plainVessel(plan, spec, deckLevel, buildObject(vessel, params, kit), design);
-  const kind = design.kind;
-  const first = buildObject(vessel, params, kit);
+  const moored = spec.boardFrom === "right" ? "starboard" : "port";
+  const params = composedParamsOf(spec, spec.seed ?? `${String(plan.seed)}:${spec.id}`);
+  const { frame: design, masts } = composedLayout(params, kit);
+  if (design.form === "open")
+    return plainVessel(plan, spec, deckLevel, buildObject(composed, params, kit), design);
+  const kind = formKind(design.form) as "ship" | "barge";
+  const first = buildObject(composed, params, kit);
   const turn = objectTurn(first, spec.heading);
   const at = offTheQuay(first, spec.at, turn, landing, moored === "port" ? 1 : -1);
   const layout = new VesselLayout(at, turn);
@@ -494,7 +474,7 @@ function expandVessel(
   const mainSet = new Set(mainCells.map(key));
   const links: LevelLink[] = [];
   const clear: number[] = [];
-  const mastNear = (c: Vec2): boolean => design.masts.some((m) => Math.abs(m.x - layout.station(c).x) < 1.6);
+  const mastNear = (c: Vec2): boolean => masts.some((m) => Math.abs(m.x - layout.station(c).x) < 1.6);
   const doorCells = new Set<string>();
   const joined = new Set<AreaId>();
   for (const cab of cabins) {
@@ -646,7 +626,7 @@ function expandVessel(
 
   // ── the object, built again with its lanes and its gangway port ──
   const built = buildObject(
-    vessel,
+    composed,
     { ...params, clear, ...(gangwayAt !== null ? { gangway: { x: gangwayAt, side } } : {}) },
     kit,
   );
