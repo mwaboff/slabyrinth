@@ -14,13 +14,20 @@
  * what would work. Sag is a parabola under the straight line, `sag` x the span at the middle, on level ropes only (a
  * chained line is straight). One code path for a rope between two points: the masts' shrouds are chained here too.
  */
-import { lengthwise, snapYaw, type ArrangePiece, type Placed } from "../../arrange/piece";
+import {
+  lengthwise,
+  placedBox,
+  snapYaw,
+  type ArrangePiece,
+  type LocalBox,
+  type Placed,
+} from "../../arrange/piece";
 import { transform } from "../../arrange/transform";
 import type { ObjectLineEnd } from "../../contracts/plan";
 import { pieceAxis, type PieceAxis } from "../../palette/lineAxis";
 import { maxOf, minOf, pushAll } from "../../util/lists";
 import { rotateXZ } from "../../util/turn";
-import { deckAt, sideAt, type BodyFrame } from "../body";
+import { sideAt, type BodyFrame } from "../body";
 import { kitOr } from "../kit";
 import { closedOutline, halfWidthAt } from "../outline";
 import { part, type Part } from "../recipe";
@@ -41,9 +48,6 @@ const STEP = 0.25;
 const SHORTEST = 0.6;
 /** The most pieces one run takes. */
 const MAX_PIECES = 120;
-/** How far forward of the stem a bowsprit's end reaches and rises, as shares of the length (objects/makers/spar.ts). */
-const SPRIT_REACH = 0.3;
-const SPRIT_RISE = 0.35;
 
 /**
  * What reads as one continuous line (tiles, degrees): each piece's axis within `turn` of the line's direction where it
@@ -404,8 +408,13 @@ export function lineEnd(ctx: MakerContext, end: ObjectLineEnd, s: 1 | -1): Point
   const d: BodyFrame = ctx.frame;
   const L = d.plan.length;
   if ("along" in end) {
+    // a stated point: on the object, its height over the deck actually there at that station and place across (a
+    // raised end's deck, the waist's); off it, over the floor of the level the object stands at (the deck on the
+    // hull's rim stands at that floor: a quay's top beside a moored hull), so height 0 rests on it
     const x = end.along * L - L / 2;
-    return { x, y: deckAt(d, x) + (end.height ?? 0), z: s * (end.across ?? 0) };
+    const z = s * (end.across ?? 0);
+    const on = deckAtStation(ctx.surfaces, x, z).deck;
+    return { x, y: (on ? on.y : d.rim) + (end.height ?? 0), z };
   }
   const target = ctx.parts.find((q) => q.id === end.on);
   if (!target) return `"${end.on}" is not a part of this object`;
@@ -414,35 +423,61 @@ export function lineEnd(ctx: MakerContext, end: ObjectLineEnd, s: 1 | -1): Point
     y: railTopAt(d, ctx.kit, x),
     z: s * halfWidthAt(closedOutline(sideAt(d, d.deck)), x),
   });
+  // (a part's anchor points are read from the pieces its own maker built: ctx.built)
+  const built = ctx.built.get(target.id);
+  const named = (f: (name: string) => boolean): LocalBox[] =>
+    (built ?? []).filter((q) => f(q.name)).flatMap((q) => q.pieces.map((x) => placedBox(x)));
+  const upright = (boxes: readonly LocalBox[]): Point3 | string => {
+    if (boxes.length === 0) return `"${end.on}" was not built`;
+    const lo = boxes.reduce((a, b) => (b.min.y < a.min.y ? b : a));
+    const hi = boxes.reduce((a, b) => (b.max.y > a.max.y ? b : a));
+    const at = (q: LocalBox, y: number): Point3 => ({
+      x: (q.min.x + q.max.x) / 2,
+      y,
+      z: (q.min.z + q.max.z) / 2,
+    });
+    const foot = at(lo, lo.min.y);
+    const top = at(hi, hi.max.y);
+    if (end.where === "foot") return foot;
+    if (end.where === "top") return top;
+    if (end.where === "rim") return rim(foot.x);
+    return lerp(foot, top, 0.5);
+  };
   switch (target.make) {
     case "mast": {
       const m = ctx.masts.find((q) => q.id === target.id);
       if (!m) return `the mast "${end.on}" was not built`;
-      const foot = deckAt(d, m.x);
-      const h = m.broken !== null ? m.broken * m.height : m.height;
-      const yard = m.yards[0];
-      if (end.where === "rim") return rim(m.x);
-      if (end.where === "end")
-        return yard
-          ? { x: m.x, y: foot + yard.y, z: (s * yard.length) / 2 }
-          : `the mast "${end.on}" has no yard`;
-      return { x: m.x, y: foot + (end.where === "foot" ? 0 : end.where === "mid" ? h / 2 : h), z: 0 };
+      const name = `mast ${String(m.index + 1)}`;
+      if (end.where === "end") {
+        // the lowest yard's end on the asked side
+        const yards = named((n) => n === `${name} yards`);
+        if (yards.length === 0)
+          return `the mast "${end.on}" has no yard across it (a fore-and-aft or bare rig): fix the line to its top, mid or foot`;
+        const low = minOf(yards.map((q) => q.min.y));
+        const row = yards.filter((q) => q.min.y < low + 0.05);
+        const tip = row.reduce((a, b) => (s * (b.min.z + b.max.z) > s * (a.min.z + a.max.z) ? b : a));
+        return {
+          x: (tip.min.x + tip.max.x) / 2,
+          y: (tip.min.y + tip.max.y) / 2,
+          z: s > 0 ? tip.max.z - 0.1 : tip.min.z + 0.1,
+        };
+      }
+      return upright(named((n) => n === name));
     }
-    case "pole": {
-      const at = target.at && "along" in target.at ? target.at : null;
-      const h = target.size?.height;
-      if (!at || h === undefined) return `the pole "${end.on}" has no place or height`;
-      const x = Math.round(at.along * L - L / 2);
-      if (end.where === "rim") return rim(x);
+    case "pole":
       if (end.where === "end") return `a pole has no end: write foot, mid or top`;
-      const found = deckAtStation(ctx.surfaces, x, at.across ?? 0);
-      const foot = found.deck ? found.deck.y : d.deck;
-      return { x, y: foot + (end.where === "foot" ? 0 : end.where === "mid" ? h / 2 : h), z: at.across ?? 0 };
-    }
+      return upright(named(() => true));
     case "spar": {
-      const reach = SPRIT_REACH * L;
-      if (end.where === "end") return { x: L / 2 + reach, y: d.deck + SPRIT_RISE * reach, z: 0 };
-      return { x: L / 2, y: d.deck, z: 0 };
+      // its end the forward tip of its outermost piece, its foot the inboard end of its innermost
+      const boxes = named(() => true);
+      if (boxes.length === 0) return `the spar "${end.on}" was not built`;
+      const out = boxes.reduce((a, b) => (b.max.x > a.max.x ? b : a));
+      const inb = boxes.reduce((a, b) => (b.min.x < a.min.x ? b : a));
+      const q = end.where === "end" ? out : inb;
+      const x = end.where === "end" ? q.max.x - 0.15 : q.min.x + 0.15;
+      // (a rising spar's tip is at the top of its box, its heel at the bottom)
+      const y = end.where === "end" ? Math.max(q.min.y, q.max.y - 0.15) : Math.min(q.max.y, q.min.y + 0.15);
+      return { x, y, z: (q.min.z + q.max.z) / 2 };
     }
     case "house": {
       const box = houseBox(target, d, ctx.surfaces);
@@ -518,6 +553,7 @@ export function makeLine(p: ComposedPart, ctx: MakerContext): Part[] {
         moved = slid.said;
       }
     }
+    ctx.anchors.set(p.id, [...(ctx.anchors.get(p.id) ?? []), ra, rb]);
     if (run.why !== undefined) {
       ctx.notes.set(p.id, { built: "", why: run.why });
       return [];

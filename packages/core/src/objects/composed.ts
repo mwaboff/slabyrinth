@@ -277,6 +277,8 @@ export function composedDraft(params: ComposedParams, kit: ObjectKit, lod: numbe
     busy: [...masts.map((m) => m.x), ...d.clear],
     notes: new Map(),
     made: new Map(),
+    built: new Map(),
+    anchors: new Map(),
     buildWhole: (parts, body) =>
       buildObject(
         composed,
@@ -294,11 +296,18 @@ export function composedDraft(params: ComposedParams, kit: ObjectKit, lod: numbe
       ),
   };
   // (the shell's and the strake's parts are the body: only they place the object in the map, recipe.ts Part.body)
+  // lines last: a line is fixed to points of the parts the other makers built (makers/line.ts lineEnd reads them)
+  const build = (p: ComposedPart): Part[] => {
+    const out = MAKERS[p.make](p, ctx).map((q): Part =>
+      p.make === "shell" || p.make === "band" ? { ...q, body: true } : q,
+    );
+    ctx.built.set(p.id, out);
+    return out;
+  };
+  for (const p of params.parts) if (p.make !== "line") build(p);
   const made = params.parts.map((p) => ({
     p,
-    parts: MAKERS[p.make](p, ctx).map((q): Part =>
-      p.make === "shell" || p.make === "band" ? { ...q, body: true } : q,
-    ),
+    parts: p.make === "line" ? build(p) : (ctx.built.get(p.id) ?? []),
   }));
   // every part its maker built nothing for, and why (the net under the plan word's rules: objects/makers/unbuilt.ts)
   // a mast the build moved (off an open waist, clear of a cabin's door) says where it stands
@@ -375,6 +384,7 @@ export function composedDraft(params: ComposedParams, kit: ObjectKit, lod: numbe
       spaces: allSpaces,
       unbuilt,
       made: ctx.made,
+      anchors: ctx.anchors,
     },
     -90,
   );

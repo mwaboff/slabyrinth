@@ -755,9 +755,10 @@ export interface ObjectBody {
  * along the body), "panel" (stiffened panel sails one over another) or "bare" (no yards); `opts.broken` breaks it at
  * that share of its height (a derelict body's masts break at about half). "line": a rope between two points, `from`
  * and `to` (shrouds, stays, a mooring line, a washing line, an anchor cable: one maker), each a point on another part
- * (`{ on, where }`: a mast's or a pole's foot, mid or top, a mast's lowest yard end, the rail beside it; a spar's
- * end) or a point in the object's frame (`{ along, across?, height? }`, along -1..2 and across -30..30 so a point may
- * lie off the object: a quay's bollard; height over the main deck); `opts.sag` (0..0.3 of the span, default 0.03),
+ * (`{ on, where }`: a mast's or a pole's foot, mid or top, a square-rigged mast's lowest yard end, the rail beside it;
+ * a spar's end or foot: read from what that part's maker built) or a point in the object's frame
+ * (`{ along, across?, height? }`, along -1..2 and across -30..30 so a point may lie off the object: a quay's bollard;
+ * height on the object over the deck there, off it over the floor of the level it stands at, 0 resting on it); `opts.sag` (0..0.3 of the span, default 0.03),
  * `opts.side` both (mirrored across the centre line) or one side, `opts.hint` the rope's piece. Pieces turn only about
  * the upright, so a line keeps to its pieces' own slope: level ropes on a gentle run (sagging), a rope modelled on a
  * slope or a shroud's net near its slope (straight), uprights on a drop; an end fixed up a mast or a pole slides along

@@ -101,6 +101,14 @@ export interface Draft {
   readonly unbuilt?: readonly UnbuiltPart[];
   /** What a composed object's parts by free words became (part id -> the piece, its size and facing, in words). */
   readonly made?: ReadonlyMap<string, string>;
+  /**
+   * Where each line part's two ends were fixed (part id -> its ends, two a side, in the draft's frame), built or not:
+   * the anchors the line maker resolved (objects/makers/line.ts), for the tests that hold a line to them.
+   */
+  readonly anchors?: ReadonlyMap<
+    string,
+    ReadonlyArray<{ readonly x: number; readonly y: number; readonly z: number }>
+  >;
 }
 
 /** A part a maker built nothing for: its id and why, in the plan's words. */
@@ -231,6 +239,19 @@ export function turnDraft(d: Draft, turn: number): Draft {
     footprint: poly(d.footprint),
     surfaces: d.surfaces.map((s) => ({ ...s, polygon: poly(s.polygon) })),
     spaces: d.spaces.map((s) => ({ ...s, polygon: poly(s.polygon) })),
+    ...(d.anchors
+      ? {
+          anchors: new Map(
+            [...d.anchors].map(([k, ps]) => [
+              k,
+              ps.map((p) => {
+                const r = rotateXZ(p.x, p.z, turn);
+                return { x: r.x, y: p.y, z: r.z };
+              }),
+            ]),
+          ),
+        }
+      : {}),
   };
 }
 

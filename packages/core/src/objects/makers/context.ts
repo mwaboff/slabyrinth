@@ -84,6 +84,13 @@ export interface MakerContext {
   readonly notes: Map<string, { readonly built: string; readonly why: string }>;
   /** What a part by hint became, in the plan's words ("Barrel 01", 0.6 x 0.6 x 0.8 tiles, facing out), by part id. */
   readonly made: Map<string, string>;
+  /**
+   * What each part's maker built, by part id, as it was built (every maker but `line` runs first): the geometry a line
+   * fixed to a part reads its anchor points from (makers/line.ts `lineEnd`), never a copy of that maker's numbers.
+   */
+  readonly built: Map<string, readonly Part[]>;
+  /** Where each line was fixed, two ends a side (objects/recipe.ts Draft.anchors). */
+  readonly anchors: Map<string, Array<{ readonly x: number; readonly y: number; readonly z: number }>>;
   /** Builds a whole small object (a ship's boat) through the same makers. */
   readonly buildWhole: (parts: readonly ComposedPart[], body: WholeBody) => BuiltObject;
 }
