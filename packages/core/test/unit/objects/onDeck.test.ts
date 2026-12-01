@@ -223,6 +223,24 @@ describe("a house on deck (F)", () => {
     );
   });
 
+  it("a walled house open to the sky is its room, built: no warning that it was built from nothing", () => {
+    const plan = harbour(
+      obj({ length: 18, form: "flat", back: "square" }, [
+        {
+          id: "pen",
+          make: "house",
+          at: { along: 0.78 },
+          size: { length: 2.5, width: 3 },
+          opts: { roof: "none" },
+        },
+      ]),
+      "wood_town",
+    );
+    const r = resolvePlan(plan, cat);
+    expect(r.issues.filter((i) => i.code === "object_part_unbuilt").map((i) => i.message)).toEqual([]);
+    expect(r.issues.find((i) => i.code === "object_part_made")?.message).toContain("open to the sky");
+  });
+
   it("an open canopy over a city funeral ship's waist: four corner posts to its height, the canopy over them", () => {
     const b = build(
       obj({ length: 20, form: "deep", raised: [] }, [

@@ -683,6 +683,7 @@ export function sideAt(d: BodyFrame, y: number): XZ[] {
     ...d.plan,
     halfBeam: d.plan.halfBeam * tumble,
     sternHalf: d.plan.sternHalf * tumble,
+    ...(d.plan.bowHalf !== undefined ? { bowHalf: d.plan.bowHalf * tumble } : {}),
     length: d.plan.length + lean,
     bowTaper: Math.max(0.3 * d.plan.bowTaper, d.plan.bowTaper + lean),
   };

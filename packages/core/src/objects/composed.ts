@@ -280,10 +280,22 @@ export function composedDraft(params: ComposedParams, kit: ObjectKit, lod: numbe
       built: `without its raised ${d.dropped.join(" and ")}`,
       why: `the hull has no room for it: a raised deck takes ${String(RAISED_MIN)} tiles of the length and the main deck between them at least ${String(WAIST_MIN)}`,
     });
+  // a planked gun deck in a theme with no gun piece is a closed storey: said on the shell
+  if (
+    shell &&
+    !d.hull &&
+    d.storeys.some((s) => s.use === "gun_deck") &&
+    !(kit.piece("shipCannon") ?? kit.piece("gun"))
+  )
+    ctx.notes.set(shell.id, {
+      built: "with its gun deck closed (no ports, no guns)",
+      why: "the theme has no gun piece (the ship kit's cannon)",
+    });
   // (a part built short of what it asked is reported the same way, with how much was built: the maker's own note)
   const unbuilt = made.flatMap((m) => {
     const note = ctx.notes.get(m.p.id);
-    if (m.parts.every((q) => q.pieces.length === 0))
+    // (a part the site realises, not pieces, is built: a walled house open to the sky is its room)
+    if (m.parts.every((q) => q.pieces.length === 0) && !ctx.made.has(m.p.id))
       return [{ part: m.p.id, why: note?.why ?? unbuiltWhy(m.p, ctx) }];
     return note !== undefined && note.built !== ""
       ? [{ part: m.p.id, why: note.why, built: note.built }]
