@@ -366,6 +366,24 @@ describe("see-through and fallback surfaces in the raster", () => {
     expect(a[2]).toBeGreaterThan(40);
   });
 
+  it("contact shading darkens a floor beside something standing on it, in true colour only", () => {
+    const floor = mesh(0, red, 255);
+    // a small raised plate over the floor's middle (x, z 1.75..2.25), 0.5 up: nearer the camera
+    const plate = {
+      ...mesh(0.5, red, 255),
+      positions: Float32Array.from([1.75, 0.5, 1.75, 2.25, 0.5, 1.75, 2.25, 0.5, 2.25, 1.75, 0.5, 2.25]),
+    };
+    const s = scene([inst("floor", 0), inst("plate", 0.5)], { floor, plate });
+    const img = renderScene(s, { ...shot, width: 64, height: 64 });
+    const red8 = (x: number, y: number): number => img.rgba[(y * 64 + x) * 4] ?? 0;
+    // next to the plate (it spans pixels ~29..34) against far from it
+    expect(red8(26, 32)).toBeLessThan(red8(16, 32));
+    const byKind: Scene = { ...s };
+    delete byKind.colourMode;
+    const flat = renderScene(byKind, { ...shot, width: 64, height: 64 });
+    expect(flat.rgba[(32 * 64 + 26) * 4]).toBe(flat.rgba[(32 * 64 + 16) * 4]);
+  });
+
   it("a fallback surface is drawn in its piece's by-kind colour", () => {
     const c = centre(scene([inst("f", 0, { fallbackShare: 1 })], { f: mesh(0, red, 255, 1) }));
     expect(c[1]).toBeGreaterThan(100);

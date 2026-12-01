@@ -423,11 +423,65 @@ export function renderScene(
         );
     }
   }
+  if (scene.colourMode === "true") contactShade(rgba, idAt, depth, W, H, shot.camera.projection === "ortho");
   outline(rgba, idAt, W, H);
   // see-through surfaces last, in the order met: each blended over the opaque picture where it is in front of it
   // (no depth written, so layers of water all show), leaving the id under it to the opaque surface it covers
   for (const t of deferred) blend(t, W, H, depth, rgba);
   return { width: W, height: H, rgba, idAt, stats: { instancesDrawn, boxesDrawn, trianglesDrawn } };
+}
+
+/** Contact shading (true-colour view): how much a fully enclosed pixel is darkened, and the depth band that counts. */
+export const CONTACT = { strength: 0.6, nearest: 0.08, farthest: 1.5 } as const;
+
+/**
+ * Screen-space contact shading for the true-colour view, from the depth buffer the raster already has: a pixel whose
+ * neighbours (24 samples on three rings) stand nearer the camera by 0.08 to 1.5 tiles is darkened in proportion, so a
+ * floor darkens where furniture, walls and steps meet it and things standing on a surface of the same colour separate
+ * from it. Nothing is coloured: it only darkens, and only by depth the picture already shows.
+ */
+function contactShade(
+  rgba: Uint8Array,
+  idAt: Int32Array,
+  depth: Float32Array,
+  W: number,
+  H: number,
+  ortho: boolean,
+): void {
+  // distance from the camera along its view (ortho: minus the key; perspective: one over it)
+  const dist = (k: number): number => {
+    const d = depth[k] ?? -Infinity;
+    return ortho ? -d : 1 / d;
+  };
+  const r = Math.max(2, Math.round(W / 256));
+  const offsets: Array<[number, number]> = [];
+  for (const [i, ring] of [r, 2 * r, 3 * r].entries())
+    for (let a = 0; a < 8; a++) {
+      const t = (a * Math.PI) / 4 + (i * Math.PI) / 12;
+      offsets.push([Math.round(Math.cos(t) * ring), Math.round(Math.sin(t) * ring)]);
+    }
+  const shade = new Float32Array(W * H).fill(1);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const k = y * W + x;
+      if ((idAt[k] ?? -1) < 0) continue;
+      const d0 = dist(k);
+      let occ = 0;
+      for (const [dx, dy] of offsets) {
+        const sx = x + dx;
+        const sy = y + dy;
+        if (sx < 0 || sy < 0 || sx >= W || sy >= H) continue;
+        const s = sy * W + sx;
+        if ((idAt[s] ?? -1) < 0) continue;
+        const diff = d0 - dist(s);
+        if (diff > CONTACT.nearest && diff < CONTACT.farthest) occ++;
+      }
+      shade[k] = 1 - (CONTACT.strength * occ) / offsets.length;
+    }
+  for (let k = 0; k < W * H; k++) {
+    const f = shade[k] ?? 1;
+    if (f < 1) for (let c = 0; c < 3; c++) rgba[k * 4 + c] = Math.round((rgba[k * 4 + c] ?? 0) * f);
+  }
 }
 
 /** How opaque the water surface over a water cell's bed is drawn in the true-colour view. */
