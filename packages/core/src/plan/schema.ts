@@ -28,6 +28,7 @@ import {
   OBJECT_MAKES,
   OBJECT_RAISED,
   OBJECT_SAILS,
+  OBJECT_STOREY_USES,
   OPENING_KINDS,
   PLAN_LIMITS,
   PLACE_CONDITIONS,
@@ -701,6 +702,11 @@ export const ObjectBodySchema = z.strictObject({
   beam: z.number().min(1.5).max(16).exactOptional(),
   back: z.enum(OBJECT_ENDS).exactOptional(),
   raised: z.array(z.enum(OBJECT_RAISED)).max(2).exactOptional(),
+  storeys: z
+    .array(z.strictObject({ use: z.enum(OBJECT_STOREY_USES) }))
+    .min(1)
+    .max(4)
+    .exactOptional(),
 });
 export const ComposedObjectSchema = z.strictObject({
   id: IdSchema,

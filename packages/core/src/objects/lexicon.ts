@@ -395,6 +395,46 @@ export const STAND_INS = {
     target: { length: 1, height: 2 },
     kit: true,
   },
+  shipGunport: {
+    doc: "a ship's wall tile with a gun port, 1 long, its frame deep enough for a gun's muzzle",
+    roles: ["ship.wall_porthole"],
+    shape: {
+      trait: "panel",
+      kind: "tile",
+      // (its frame runs 1.5 deep through the wall: its length in plan; 1 along the wall: its width)
+      where: { length: [1.2, 1.8], height: [1.9, 2.1], width: [0.9, 1.1] },
+    },
+    target: { length: 1.5, height: 2, width: 1 },
+    kit: true,
+  },
+  shipWallFiller: {
+    doc: "a narrow ship's wall tile, half a cell long and 2 tall (closes a run of walls)",
+    roles: ["ship.wall"],
+    shape: { trait: "post", kind: "tile", where: { length: [0.4, 0.6], height: [1.9, 2.1] } },
+    target: { length: 0.5, height: 2 },
+    kit: true,
+  },
+  shipWallCurved: {
+    doc: "a ship's wall curved through a quarter round, 4 x 4 and 2 tall (a hull storey's side round a bow)",
+    roles: ["ship.wall_curved"],
+    shape: { trait: "block", kind: "tile", where: { length: [3.5, 4.5], width: [3.5, 4.5] } },
+    target: { length: 4, width: 4, height: 2 },
+    kit: true,
+  },
+  shipDeckEdge: {
+    doc: "a ship's floor edge tile, 2 long, 1 across and half a tile thick (the band between a hull's storeys)",
+    roles: ["ship.deck_edge"],
+    shape: { trait: "slab", kind: "tile", where: { length: [1.9, 2.1], width: [0.9, 1.1] } },
+    target: { length: 2, width: 1, height: 0.5 },
+    kit: true,
+  },
+  shipKeelStrip: {
+    doc: "a flat ship's floor block 2 x 2 and a tile thick (the strip between a widened hull's halves at the keel)",
+    roles: ["ship.deck_base"],
+    shape: { trait: "block", kind: "tile", where: { length: [1.9, 2.1], width: [1.9, 2.1] } },
+    target: { length: 2, width: 2, height: 1 },
+    kit: true,
+  },
   shipWindow: {
     doc: "a ship's wall tile with a window, 1 long (a cabin's side)",
     roles: ["ship.wall_window"],

@@ -622,11 +622,11 @@ export interface OverheadLine {
 /**
  * A thing built whole: a body and the parts that make it (a composition of parts, never a kind of vehicle). Its body
  * is built by its one `shell` part; every other part is made by the maker its `make` names, at a place along the body
- * or on another part. Every object floats: a decked body's main deck stands at this level's floor and its waterline
- * under it; the board's one water plane (which the GM raises) is the lowest of those waterlines, and an open body
- * floats on it. A decked body's decks and rooms (its hold one storey under the main deck, a cabin under each raised
- * deck) are areas the object adds on this level and on the levels a storey (2.5 tiles) under and over it, furnished
- * and walked like any room. Never plan levels or rooms of your own for its decks.
+ * or on another part. Every object floats: a decked body's deck on its bottom's rim stands at this level's floor and
+ * its waterline under it; the board's one water plane (which the GM raises) is the lowest of those waterlines, and an
+ * open body floats on it. A decked body's decks and rooms (its storeys, a cabin under each raised deck) are areas the
+ * object adds on this level and on levels a storey (2.5 tiles) apart under and over it, furnished and walked like any
+ * room, with ladders between them. Never plan levels or rooms of your own for its decks.
  *
  * The body's frame: `along` runs from the back (0) to the front (1) as a share of the length. Only what the build
  * honours is accepted; the lists grow as the makers do (generator 7 is open).
@@ -673,15 +673,32 @@ export const OBJECT_RAISED = ["back", "front"] as const;
 export type ObjectRaised = (typeof OBJECT_RAISED)[number];
 
 /**
- * The body. In a theme with the ship kit, a flat or deep body with a square back, no stated beam, no raised front and
- * a length of 10, 12, 14 … (4 + 2n + 4: the kit's bow, side sections and stern) is built from the kit's hull tiles,
- * beam 8; any other body's sides are planked bands on 15° facets.
+ * What a storey inside a decked body is for: "hold" stores (and, with no "berth" storey, the crew's berth and galley
+ * beside them); "berth" the crew's quarters (a mess, a berth, a galley); "gun_deck" an open deck with a row of gun ports
+ * along each side, a gun behind each (the ship kit's hull only; never the bottom storey, which lies under the water).
+ */
+export const OBJECT_STOREY_USES = ["hold", "berth", "gun_deck"] as const;
+export type ObjectStoreyUse = (typeof OBJECT_STOREY_USES)[number];
+
+/** One storey inside a decked body: 2.5 tiles, a deck to walk under the one above. */
+export interface ObjectStorey {
+  use: ObjectStoreyUse;
+}
+
+/**
+ * The body. In a theme with the ship kit, a flat or deep body with no raised front, a length of 10, 12, 14 … (4 + 2n +
+ * 4: the kit's bow, side sections and stern) and a beam the kit builds (8, or 10 with a flat strip between its halves)
+ * is built from the kit's hull tiles: a square back is the kit's transom, a round or pointed back its bow turned aft;
+ * any other body's sides are planked bands on 15° facets.
  */
 export interface ObjectBody {
   /** Tiles, 4..60. */
   length: number;
   form: ObjectForm;
-  /** Full width in tiles, 1.5..16; default 0.36 (open), 0.34 (flat) or 0.27 (deep) of the length. */
+  /**
+   * Full width in tiles, 1.5..16; default 0.36 (open), 0.34 (flat) or 0.27 (deep) of the length, on the kit's hull
+   * the kit's beam nearest to that.
+   */
   beam?: number;
   back?: ObjectEnd;
   /**
@@ -689,6 +706,13 @@ export interface ObjectBody {
    * ["back"]; an open body none.
    */
   raised?: ObjectRaised[];
+  /**
+   * The storeys inside a deep body under its main deck, bottom up, 1..4 (default one: [{use: "hold"}]). The bottom
+   * storey is the hold in the hull's bottom; each storey over it adds a wall storey (2.5 tall) to the hull, so a taller
+   * hull is more storeys. The storey on the bottom's rim (the main deck of a one-storey hull, else the second storey)
+   * stands at this level's floor; people board there. A flat body has one storey, its hold; an open body none.
+   */
+  storeys?: ObjectStorey[];
 }
 
 /**

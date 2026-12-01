@@ -13,7 +13,7 @@
  */
 import { placedBox } from "../arrange/piece";
 import type { ComposedObject, ObjectEnd, ObjectForm } from "../contracts/plan";
-import { isDecked, objectForm, objectRaised } from "../plan/composedObjects";
+import { isDecked, objectForm, objectRaised, objectStoreys } from "../plan/composedObjects";
 import { bodyFrame, deckInset, decksOf, sideAt, type BodyFrame, type BodySpec } from "./body";
 import type { ObjectKit } from "./kit";
 import {
@@ -42,6 +42,7 @@ export interface ComposedParams extends ObjectParams {
   readonly beam?: number;
   readonly back: ObjectEnd;
   readonly raised: BodySpec["raised"];
+  readonly storeys?: BodySpec["storeys"];
   readonly draft?: number;
   readonly interior?: boolean;
   readonly clear?: readonly number[];
@@ -57,6 +58,7 @@ export function bodySpecOf(p: ComposedParams): BodySpec {
     ...(p.beam !== undefined ? { beam: p.beam } : {}),
     back: p.back,
     raised: p.raised,
+    ...(p.storeys !== undefined ? { storeys: p.storeys } : {}),
     ...(p.draft !== undefined ? { draft: p.draft } : {}),
     ...(p.interior !== undefined ? { interior: p.interior } : {}),
     ...(p.clear !== undefined ? { clear: p.clear } : {}),
@@ -80,6 +82,7 @@ export function composedParamsOf(obj: ComposedObject, seed: string | number): Co
     ...(b.beam !== undefined ? { beam: b.beam } : {}),
     back: b.back ?? "square",
     raised: { back: raised.includes("back"), front: raised.includes("front") },
+    ...(isDecked(b) ? { storeys: objectStoreys(b) } : {}),
     interior: isDecked(b),
     ...(obj.condition !== undefined ? { condition: obj.condition } : {}),
     parts: obj.parts,
@@ -132,6 +135,7 @@ const PACK_FIRST = [
   "cap rail",
   "bulwark rail",
   "hull",
+  "hull storeys",
   "stem and stern",
   "raised sides",
   "joint plugs",

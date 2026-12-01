@@ -138,12 +138,17 @@ describe("the objects text says what the code does", () => {
       };
       return 2 * composedLayout(composedParamsOf(spec, "s"), kit).frame.plan.halfBeam;
     };
-    // the kit hull: 8 wide at every length it builds; any other body its default share of its length
-    expect([width("deep", 10), width("deep", 26), width("flat", 16), width("flat", 30)]).toEqual([
-      8, 8, 8, 8,
-    ]);
+    // the kit hull: 8 or 10 wide, the one nearer the form's own beam (0.27 or 0.34 of its length); any other body its
+    // default share of its length
+    expect([
+      width("deep", 10),
+      width("deep", 26),
+      width("deep", 40),
+      width("flat", 16),
+      width("flat", 30),
+    ]).toEqual([8, 8, 10, 8, 10]);
     expect(OBJECTS_GUIDANCE).toContain(
-      "ship kit's hull is 8 tiles wide, 4 each side of at, whatever its length",
+      "ship kit's hull is 8 or 10 tiles wide (beam 8 or 10; unstated, the one nearer its form's own beam)",
     );
     expect(
       [width("deep", 9) / 9, width("flat", 9) / 9, width("open", 10) / 10].map((r) => r.toFixed(2)),
@@ -213,7 +218,7 @@ describe("the objects text says what the code does", () => {
     };
     expect([gangway(2), gangway(reach), gangway(reach + 1)].map((n) => n > 0)).toEqual([true, true, false]);
     expect(OBJECTS_GUIDANCE).toContain(
-      `at may lie at most half the width plus ${GANGWAY_REACH} cells out from the bank's last dry cell on the boardFrom side: ${reach} cells for a kit hull`,
+      `at may lie at most half the width plus ${GANGWAY_REACH} cells out from the bank's last dry cell on the boardFrom side: ${reach} cells for a kit hull 8 wide`,
     );
   });
 });

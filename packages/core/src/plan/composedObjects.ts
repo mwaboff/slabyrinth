@@ -12,6 +12,7 @@ import type {
   ObjectMake,
   ObjectPart,
   ObjectRaised,
+  ObjectStoreyUse,
 } from "../contracts/plan";
 
 /** A body's form (stated: a later body that leaves it out must not become a boat by its length). */
@@ -23,6 +24,11 @@ export const isDecked = (body: Pick<ObjectBody, "form">): boolean => body.form !
 /** The raised decks a body has: as written, else ["back"] on a decked body and none on an open one. */
 export function objectRaised(body: ObjectBody): readonly ObjectRaised[] {
   return body.raised ?? (isDecked(body) ? ["back"] : []);
+}
+
+/** The storeys inside a body, bottom up: as written, else one hold in a decked body and none in an open one. */
+export function objectStoreys(body: ObjectBody): readonly ObjectStoreyUse[] {
+  return body.storeys?.map((s) => s.use) ?? (isDecked(body) ? ["hold"] : []);
 }
 
 /**
@@ -97,6 +103,25 @@ export function objectProblems(obj: ComposedObject): ObjectProblem[] {
       "/body/raised",
       `object "${obj.id}": a flat body is built with a raised deck at the back only`,
       'write raised: ["back"] (or leave it out), or use form "deep" for other raised decks',
+    );
+  const storeys = body.storeys ?? [];
+  if (!decked && storeys.length > 0)
+    say(
+      "/body/storeys",
+      `object "${obj.id}": an open body has no storeys inside it`,
+      'remove storeys, or make the body decked (form "deep")',
+    );
+  if (form === "flat" && body.storeys !== undefined && !(storeys.length === 1 && storeys[0]?.use === "hold"))
+    say(
+      "/body/storeys",
+      `object "${obj.id}": a flat body has one storey, its hold`,
+      'write storeys: [{ "use": "hold" }] (or leave it out), or use form "deep" for a taller hull',
+    );
+  if (form === "deep" && storeys[0]?.use === "gun_deck")
+    say(
+      "/body/storeys/0",
+      `object "${obj.id}": the bottom storey lies in the hull's bottom, under the water: no gun ports there`,
+      'make the bottom storey "hold" or "berth" and put the gun deck over it',
     );
 
   // ── the parts ──
