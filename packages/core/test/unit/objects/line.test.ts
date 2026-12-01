@@ -48,7 +48,7 @@ describe("a rope between two points", () => {
     expect(mid).toBeLessThan(Math.min(ys[0] as number, ys[ys.length - 1] as number));
     // (a sag deeper than its level pieces follow as one line is laid shallower and said: asked versus built)
     expect(b.made.get("w")).toMatch(
-      /^a line [\d.]+ long of "[^"]+" \(\d+ pieces\), sagging 0\.0\d+ of its span \(the deepest its level pieces follow as one line; 0\.1 was asked\)$/,
+      /^a line [\d.]+ long of "[^"]+" \(\d+ pieces\), sagging 0\.0\d+ of its span \(the deepest its level pieces follow as one line clear of what is under it; 0\.1 was asked\)$/,
     );
   });
 

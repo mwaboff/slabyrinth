@@ -78,25 +78,54 @@ describe("a line passes through no other part of its object", () => {
 
 describe("a line by hint is laid from pieces of the shape each way needs", () => {
   it('a drop by "chain" never stands palisade poles: a chain that hangs, or nothing and why', () => {
-    const b = build(RAFT, [
-      { id: "jib", make: "pole", at: { along: 0.5, across: 2 }, size: { height: 4 } },
+    const b = build({ length: 20, form: "deep", raised: [] }, [
+      { id: "m", make: "mast", at: { along: 0.5 }, size: { height: 10 } },
       {
-        id: "hoist",
+        id: "cable",
         make: "line",
-        from: { on: "jib", where: "top" },
-        to: { along: 0.5, across: 1.2, height: 0.3 },
+        from: { on: "m", where: "end" },
+        to: { along: 0.5, across: 3, height: 0.3 },
         opts: { hint: "chain" },
       },
     ]);
-    const ps = piecesOf(b, "hoist");
+    const ps = piecesOf(b, "cable");
     expect(ps.every((q) => lineShape(q.piece) === "hangs")).toBe(true);
     if (ps.length === 0)
-      expect(b.unbuilt.find((u) => u.part === "hoist")?.why).toMatch(
+      expect(b.unbuilt.find((u) => u.part === "cable")?.why).toMatch(
         /no stock piece named by "chain" .*hangs straight/,
       );
   });
 
-  it('a drop by "rope" hangs a rope that hangs straight', () => {
+  const SHIP: ObjectBody = { length: 20, form: "deep", raised: [] };
+  const yardArm = (hint?: string): ObjectPart[] => [
+    { id: "m", make: "mast", at: { along: 0.5 }, size: { height: 10 } },
+    {
+      id: "fall",
+      make: "line",
+      from: { on: "m", where: "end" },
+      to: { along: 0.48, across: 4.5, height: 0.3 },
+      ...(hint !== undefined ? { opts: { hint } } : {}),
+    },
+  ];
+
+  it("a fall from a yard's end whose foot the text put off plumb hangs plumb under it, and says where its foot went", () => {
+    const b = build(SHIP, yardArm());
+    const ps = piecesOf(b, "fall");
+    expect(ps.length, JSON.stringify(b.unbuilt)).toBeGreaterThan(0);
+    expect(ps.every((q) => lineShape(q.piece) === "hangs")).toBe(true);
+    expect(b.made.get("fall")).toMatch(
+      /hanging plumb; its end at along 0\.48 moved [\d.]+ to hang plumb under its other end \(to along [\d.]+, across [\d.]+/,
+    );
+  });
+
+  it('a fall by "rope" hangs a rope that hangs straight', () => {
+    const b = build(SHIP, yardArm("rope"));
+    const ps = piecesOf(b, "fall");
+    expect(ps.length, JSON.stringify(b.unbuilt)).toBeGreaterThan(0);
+    expect(ps.every((q) => lineShape(q.piece) === "hangs")).toBe(true);
+  });
+
+  it("a drop from a pole's top would hang inside the pole: not built, and told to hang it from a yard or spar end", () => {
     const b = build(RAFT, [
       { id: "jib", make: "pole", at: { along: 0.5, across: 2 }, size: { height: 4 } },
       {
@@ -104,11 +133,11 @@ describe("a line by hint is laid from pieces of the shape each way needs", () =>
         make: "line",
         from: { on: "jib", where: "top" },
         to: { along: 0.5, across: 2, height: 0.3 },
-        opts: { hint: "rope" },
       },
     ]);
-    const ps = piecesOf(b, "hoist");
-    expect(ps.length, JSON.stringify(b.unbuilt)).toBeGreaterThan(0);
-    expect(ps.every((q) => lineShape(q.piece) === "hangs")).toBe(true);
+    expect(piecesOf(b, "hoist")).toEqual([]);
+    expect(b.unbuilt.find((u) => u.part === "hoist")?.why).toMatch(
+      /would hang inside "jib" itself.*yard end .*spar's end/,
+    );
   });
 });

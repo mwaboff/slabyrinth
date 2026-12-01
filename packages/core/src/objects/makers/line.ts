@@ -356,12 +356,20 @@ function placeAt(piece: ArrangePiece, axis: PieceAxis, p: Point3, yaw: number): 
 }
 
 /**
- * Pieces chained along their own axis from `a` to `b` (whichever is lower first), each one's far end the next one's near
- * end, turned in 15° steps along the run's plan direction (`planChain`); the last drawn back along the one before's
- * axis so its far end comes to the upper end, or left off when the chain already stops within LAST_SHORT of it.
- * With `n` (a run exactly n axes long: the masts' shrouds), n pieces end to end.
+ * Pieces chained along their own axis from `a` to `b`, each one's far end the next one's near end, turned in 15° steps
+ * along the run's plan direction (`planChain`), from the lower end up (or from the upper end down, `from` "hi": the end
+ * that must be met exactly, a mast's or a pole's); the last drawn back along the one before's axis so its far end comes
+ * to the other end, or left off when the chain already stops within LAST_SHORT of it. With `n` (a run exactly n axes
+ * long: the masts' shrouds), n pieces end to end from the lower end.
  */
-export function chainRun(piece: ArrangePiece, axis: PieceAxis, a: Point3, b: Point3, n?: number): Placed[] {
+export function chainRun(
+  piece: ArrangePiece,
+  axis: PieceAxis,
+  a: Point3,
+  b: Point3,
+  n?: number,
+  from: "lo" | "hi" = "lo",
+): Placed[] {
   const [lo, hi] = b.y >= a.y ? [a, b] : [b, a];
   const A = axisVec(axis);
   const V = sub(hi, lo);
@@ -378,20 +386,28 @@ export function chainRun(piece: ArrangePiece, axis: PieceAxis, a: Point3, b: Poi
       yaw,
     }));
   }
-  const c = planChain(A, lo, hi, turnsToward(A, V));
-  const out = c.at.map((p, k) => placeAt(piece, axis, p, c.yaw[k] ?? 0));
+  // (from the upper end down, each piece steps by its axis reversed: its high end where the one before ended)
+  const sign = from === "hi" ? -1 : 1;
+  const [start, end] = from === "hi" ? [hi, lo] : [lo, hi];
+  const step = scale(A, sign);
+  const turns = turnsToward(A, V);
+  const c = planChain(step, start, end, turns);
+  // a piece whose step begins at p, turned y: placed by its axis's low end
+  const piece_ = (p: Point3, y: number): Placed =>
+    placeAt(piece, axis, sign > 0 ? p : add(p, turned(step, y)), y);
+  const out = c.at.map((p, k) => piece_(p, c.yaw[k] ?? 0));
   const left = c.span - c.reach;
   if (left <= (out.length > 0 ? LAST_SHORT : 1e-9)) return out;
   // the last piece on the axis of the one before (or the first's turn), drawn back so its far end reaches the end
-  const yaw = c.yaw[c.yaw.length - 1] ?? turnsToward(A, V)[0] ?? 0;
-  const W = turned(A, yaw);
-  const u = scale(V, 1 / Math.max(1e-9, c.span));
+  const yaw = c.yaw[c.yaw.length - 1] ?? turns[0] ?? 0;
+  const W = turned(step, yaw);
+  const u = scale(sub(end, start), 1 / Math.max(1e-9, c.span));
   const adv = dot(W, u);
   if (adv <= 1e-6) return out;
   // (a run shorter than one piece: the piece centred on it, its ends past the run's by half the difference)
-  if (out.length === 0) return [placeAt(piece, axis, sub(lerp(lo, hi, 0.5), scale(W, 0.5)), yaw)];
+  if (out.length === 0) return [piece_(sub(lerp(lo, hi, 0.5), scale(W, 0.5)), yaw)];
   // (from the last one's far end, back along its axis: on that axis)
-  out.push(placeAt(piece, axis, sub(c.end, scale(W, (adv - left) / adv)), yaw));
+  out.push(piece_(sub(c.end, scale(W, (adv - left) / adv)), yaw));
   return out;
 }
 
@@ -419,7 +435,10 @@ export function lineRun(
   a: Point3,
   b: Point3,
   sag: number,
+  /** The end a chained run must meet exactly (one fixed to a part), the other taking what is left over; else the lower. */
+  exact?: "a" | "b",
 ): { pieces: Placed[]; why?: string; sag?: number } {
+  const from: "lo" | "hi" = exact === undefined || (exact === "a") === b.y >= a.y ? "lo" : "hi";
   const dx = b.x - a.x;
   const dz = b.z - a.z;
   const dy = b.y - a.y;
@@ -481,7 +500,7 @@ export function lineRun(
       lay: () =>
         Math.abs(own - pitch) > (LINE_READS.pitch * Math.PI) / 180
           ? `its pieces ${upright ? "hang upright" : `are modelled at ${deg(own)}°`}, more than ${String(LINE_READS.pitch)}° off the run's ${deg(pitch)}°`
-          : { placed: chainRun(p, axis, a, b), curve: curveOf(a, b, 0) },
+          : { placed: chainRun(p, axis, a, b, undefined, from), curve: curveOf(a, b, 0) },
     });
   };
   if (pieces.climber) chained(pieces.climber, climberAxis(pieces.climber));
@@ -591,11 +610,7 @@ export function lineEnd(ctx: MakerContext, end: ObjectLineEnd, s: 1 | -1): Point
     // raised end's deck, the waist's); off it, over the map surface actually there (the quay, the ground or the water a
     // site reads, MakerContext.ground), else over the floor of the level the object stands at (the deck on the hull's
     // rim stands at that floor), so height 0 rests on it
-    const x = end.along * L - L / 2;
-    const z = s * (end.across ?? 0);
-    const on = deckAtStation(ctx.surfaces, x, z).deck;
-    const under = on ? on.y : (ctx.ground?.(x, z) ?? d.rim);
-    return { x, y: under + (end.height ?? 0), z };
+    return pointAt(ctx, end.along * L - L / 2, s * (end.across ?? 0), end.height ?? 0);
   }
   const target = ctx.parts.find((q) => q.id === end.on);
   if (!target) return `"${end.on}" is not a part of this object`;
@@ -707,6 +722,31 @@ function clashOf(
       ends.every((e) => dist(x, e) > CLASH_END),
     );
   });
+  // a steep run from up a mast or a pole whose middle stands over the upright hangs inside it: a drop hangs from a
+  // yard's or a spar's end, which reach out past the upright
+  const [e0, e1] = ends;
+  const drop =
+    e0 !== undefined &&
+    e1 !== undefined &&
+    Math.atan2(Math.abs(e1.y - e0.y), Math.hypot(e1.x - e0.x, e1.z - e0.z)) >= DROP_LEAST;
+  for (const e of [p.from, p.to]) {
+    if (!drop || e === undefined || !("on" in e) || !["top", "mid", "foot"].includes(e.where)) continue;
+    const target = ctx.parts.find((q) => q.id === e.on);
+    if (target?.make !== "mast" && target?.make !== "pole") continue;
+    // (the upright alone: a mast's stages, never its yards across)
+    const mast = ctx.masts.find((m) => m.id === e.on);
+    const own = mast ? `mast ${String(mast.index + 1)}` : null;
+    const upright = (ctx.built.get(e.on) ?? [])
+      .filter((q) => q.slot === "top" && (own === null || q.name === own))
+      .flatMap((q) => q.pieces);
+    const mid = lerp(e0, e1, 0.5);
+    if (
+      upright
+        .map(placedBox)
+        .some((b) => mid.x >= b.min.x && mid.x <= b.max.x && mid.z >= b.min.z && mid.z <= b.max.z)
+    )
+      return `it would hang inside "${e.on}" itself, from its ${e.where} straight down along it: hang a drop from a mast's yard end ("where": "end") or a spar's end`;
+  }
   for (const other of ctx.parts) {
     if (fixed.has(other.id) || other.make === "line") continue;
     for (const q of ctx.built.get(other.id) ?? []) {
@@ -726,6 +766,18 @@ function clashOf(
       }
     }
   }
+  // the map under it, off the object (a quay's edge it sags into, the ground): known where the object is placed
+  const L = ctx.frame.plan.length;
+  const under = ctx.ground;
+  const dips = under
+    ? points.find((x) => {
+        if (deckAtStation(ctx.surfaces, x.x, x.z).deck) return false;
+        const g = under(x.x, x.z);
+        return g !== null && x.y < g - CLASH_SHRINK;
+      })
+    : undefined;
+  if (dips)
+    return `it would pass through the map's own floor off the object (a quay's edge or the ground there) near along ${round2((dips.x + L / 2) / L)}, across ${round2(Math.abs(dips.z))}`;
   return null;
 }
 
@@ -734,6 +786,8 @@ interface SideRun {
   readonly pieces: Placed[];
   readonly sag?: number;
   readonly why?: string;
+  /** Not built because it would meet another part of the object (`clashOf`). */
+  readonly clash?: true;
 }
 
 /** A line: its rope from `from` to `to` on each side it is asked for, or why not (see the file header). */
@@ -783,11 +837,27 @@ export function makeLine(p: ComposedPart, ctx: MakerContext): Part[] {
     const axisFor = (q: Placed): PieceAxis =>
       pieces.climber && q.piece === pieces.climber ? climberAxis(pieces.climber) : axisOf(q.piece);
     // a run that reads as one line and passes through no other part of the object, else why not
+    // (a chained run meets exactly the end fixed to a part, when only one is: a stated point takes what is left over)
+    const onPart = (e: ObjectLineEnd): boolean => "on" in e;
+    const exact = onPart(p.from) === onPart(p.to) ? undefined : onPart(p.from) ? "a" : "b";
     const tryRun = (x: Point3, y: Point3): SideRun => {
-      const r = lineRun(pieces, x, y, sag);
+      const r = lineRun(pieces, x, y, sag, exact);
       if (r.why !== undefined) return r;
       const hit = clashOf(ctx, p, r.pieces, r.pieces[0] ? axisFor(r.pieces[0]) : undefined, [x, y]);
-      return hit === null ? r : { pieces: [], why: hit };
+      if (hit === null) return r;
+      // (a sagging rope that dips into something under it is drawn straight across, when that clears it)
+      if ((r.sag ?? 0) > 0) {
+        const straight = lineRun(pieces, x, y, 0, exact);
+        if (
+          straight.why === undefined &&
+          clashOf(ctx, p, straight.pieces, straight.pieces[0] ? axisFor(straight.pieces[0]) : undefined, [
+            x,
+            y,
+          ]) === null
+        )
+          return straight;
+      }
+      return { pieces: [], why: hit, clash: true };
     };
     let run = tryRun(a, b);
     let [ra, rb] = [a, b];
@@ -796,10 +866,28 @@ export function makeLine(p: ComposedPart, ctx: MakerContext): Part[] {
     // says where it ended up
     if (run.why !== undefined) {
       const slid = slideToFit(ctx, p, s, a, b, pieces, tryRun);
-      if (slid) {
+      if (slid && "run" in slid) {
         run = slid.run;
         [ra, rb] = [slid.a, slid.b];
         moved = slid.said;
+      } else if (slid && !run.clash) {
+        // (an end moved to fit would meet another part: said with the run's own reason)
+        run = { pieces: [], why: `${run.why ?? ""}; ${slid.blocked}`, clash: true };
+      }
+    } else {
+      // a chained run laid near its pieces' pitch leaves its upper end up to LINE_READS.end beside where it is fixed: an
+      // end up a mast or a pole slides to the pieces' exact pitch instead, so the rope meets it
+      const first = run.pieces[0];
+      if (first && !run.pieces.every((q) => q.piece === rope || q.piece === upright)) {
+        const ax = axisFor(first);
+        const k =
+          (ax.hi[1] - ax.lo[1]) / Math.max(1e-6, Math.hypot(ax.hi[0] - ax.lo[0], ax.hi[2] - ax.lo[2]));
+        const exact = slideToFit(ctx, p, s, a, b, pieces, tryRun, k);
+        if (exact && "run" in exact) {
+          run = exact.run;
+          [ra, rb] = [exact.a, exact.b];
+          moved = exact.said;
+        }
       }
     }
     ctx.anchors.set(p.id, [...(ctx.anchors.get(p.id) ?? []), ra, rb]);
@@ -816,7 +904,7 @@ export function makeLine(p: ComposedPart, ctx: MakerContext): Part[] {
           : "";
       ctx.notes.set(p.id, {
         built: "",
-        why: run.why.startsWith("it would pass through")
+        why: /would pass through [^;]*$/.test(run.why)
           ? `${run.why}: move an end so the line runs clear of it (fix it higher on a mast or pole, at the rail's top, or past the part)${hinted}`
           : `${run.why}${hinted}`,
       });
@@ -831,30 +919,50 @@ export function makeLine(p: ComposedPart, ctx: MakerContext): Part[] {
   // (asked versus built: a sag its level pieces cannot follow is laid shallower, and said)
   const sagSaid =
     sagged < sag
-      ? `sagging ${String(sagged)} of its span (the deepest its level pieces follow as one line; ${String(sag)} was asked)`
+      ? `sagging ${String(sagged)} of its span (the deepest its level pieces follow as one line clear of what is under it; ${String(sag)} was asked)`
       : `sagging ${String(sag)} of its span`;
   ctx.made.set(
     p.id,
-    `a line ${(Math.round(span * 10) / 10).toString()} long of "${name}" (${String(out.length / sides.length)} pieces${sides.length > 1 ? " a side" : ""}), ${level ? sagSaid : "straight along its pieces' own slope"}${moved ? `; ${moved}` : ""}`,
+    `a line ${(Math.round(span * 10) / 10).toString()} long of "${name}" (${String(out.length / sides.length)} pieces${sides.length > 1 ? " a side" : ""}), ${level ? sagSaid : out.every((q) => q.piece === upright) ? "hanging plumb" : "straight along its pieces' own slope"}${moved ? `; ${moved}` : ""}`,
   );
   // (kept whole when a level's budget thins its pieces: a line with every other piece thinned is dashes in the air)
   return [part(p.id, "rigging", out, { rung: 100, kind: "silhouette", hold: "line" })];
 }
 
-/** The height range an end fixed to an upright part may slide along (its foot to its top), or null. */
-function slideRange(ctx: MakerContext, end: ObjectLineEnd, s: 1 | -1): [number, number] | null {
+/**
+ * The share of its upright's height an end fixed to a mast or a pole may slide along, by where it was fixed: a top's
+ * end within the upper half, a middle's within the middle half, a foot's within the lowest quarter (a forestay slid to
+ * knee height is no longer a forestay: past these it is not built, and the model is told).
+ */
+const SLIDE_SPAN: Readonly<Record<"top" | "mid" | "foot", readonly [number, number]>> = {
+  top: [0.5, 1],
+  mid: [0.25, 0.75],
+  foot: [0, 0.25],
+};
+
+/** The height range an end fixed to an upright part may slide along (SLIDE_SPAN) and its foot's height, or null. */
+function slideRange(
+  ctx: MakerContext,
+  end: ObjectLineEnd,
+  s: 1 | -1,
+  /** The whole upright: a shroud's net climbs from the rail as far as it reaches up its mast. */
+  whole = false,
+): [number, number, number] | null {
   if (!("on" in end) || (end.where !== "top" && end.where !== "mid" && end.where !== "foot")) return null;
   const target = ctx.parts.find((q) => q.id === end.on);
   if (target?.make !== "mast" && target?.make !== "pole") return null;
   const foot = lineEnd(ctx, { ...end, where: "foot" }, s);
   const top = lineEnd(ctx, { ...end, where: "top" }, s);
-  return typeof foot === "string" || typeof top === "string" ? null : [foot.y, top.y];
+  if (typeof foot === "string" || typeof top === "string") return null;
+  const [lo, hi] = whole ? [0, 1] : SLIDE_SPAN[end.where];
+  const h = top.y - foot.y;
+  return [foot.y + lo * h, foot.y + hi * h, foot.y];
 }
 
 /**
- * A run that reads as one line and passes through no other part with an end slid along the mast or pole it is fixed
- * to (the other end kept): level with the other end, or at the slope of each of the theme's pieces modelled on one, up
- * or down, nearest the asked end first; or null.
+ * A run that reads as one line and passes through no other part with an end moved (the other end kept): slid along the
+ * mast or pole it is fixed to, level with the other end or at the slope of each of the theme's pieces modelled on one,
+ * up or down; or a stated end under a steep run hung plumb under the other (`DROP`); the least move first; or null.
  */
 function slideToFit(
   ctx: MakerContext,
@@ -864,53 +972,85 @@ function slideToFit(
   b: Point3,
   pieces: LinePieces,
   tryRun: (a: Point3, b: Point3) => SideRun,
-): { run: SideRun; a: Point3; b: Point3; said: string } | null {
+  /** Only to this slope (rise over run) along a mast or pole: a chained run's own piece, to meet its end exactly. */
+  exact?: number,
+): { run: SideRun; a: Point3; b: Point3; said: string } | { blocked: string } | null {
   if (!p.from || !p.to) return null;
   // (level rope; a shroud climbs with its net when the theme has one, else the sloped pieces)
-  const slopes = [
-    ...(pieces.rope ? [0] : []),
-    ...(pieces.climber ? [climberAxis(pieces.climber)] : (pieces.sloped ?? []).map(axisOf)).map(
-      (ax) => (ax.hi[1] - ax.lo[1]) / Math.max(1e-6, Math.hypot(ax.hi[0] - ax.lo[0], ax.hi[2] - ax.lo[2])),
-    ),
-  ];
-  const tries: Array<{ a: Point3; b: Point3; moved: Point3; was: Point3; on: string; foot: number }> = [];
+  const chained = (pieces.climber ? [climberAxis(pieces.climber)] : (pieces.sloped ?? []).map(axisOf)).map(
+    (ax) => (ax.hi[1] - ax.lo[1]) / Math.max(1e-6, Math.hypot(ax.hi[0] - ax.lo[0], ax.hi[2] - ax.lo[2])),
+  );
+  const slopes = exact !== undefined ? [exact] : [...(pieces.rope ? [0] : []), ...chained];
+  // a run steeper than every piece modelled on a slope lays (past its own pitch and LINE_READS.pitch) is a drop
+  const drop = Math.max(
+    DROP_LEAST,
+    maxOf(chained.map((k) => Math.atan(k) + (LINE_READS.pitch * Math.PI) / 180)),
+  );
+  const tries: Array<{ a: Point3; b: Point3; cost: number; said: string }> = [];
+  const L = ctx.frame.plan.length;
   for (const [end, fixed, free, first] of [
     [p.to, a, b, false],
     [p.from, b, a, true],
   ] as const) {
-    const range = slideRange(ctx, end, s);
-    if (!range || !("on" in end)) continue;
+    const ends = (moved: Point3) => (first ? { a: moved, b: fixed } : { a: fixed, b: moved });
+    // a stated end under a steep run (a hoist, a fall, an anchor cable) hangs plumb under the other end, on the deck or
+    // the map there: a hanging line is plumb, wherever the text put its foot
     const h = Math.hypot(free.x - fixed.x, free.z - fixed.z);
+    if (
+      exact === undefined &&
+      "along" in end &&
+      pieces.upright &&
+      h > 1e-6 &&
+      Math.atan2(fixed.y - free.y, h) > drop
+    ) {
+      const moved = pointAt(ctx, fixed.x, fixed.z, end.height ?? 0);
+      const along = Math.round(((moved.x + L / 2) / L) * 100) / 100;
+      if (moved.y < fixed.y)
+        tries.push({
+          ...ends(moved),
+          cost: h,
+          said: `its end at along ${String(end.along)} moved ${round2(h)} to hang plumb under its other end (to along ${String(along)}, across ${round2(Math.abs(moved.z))}, ${round2(end.height ?? 0)} over what is there)`,
+        });
+    }
+    const range = slideRange(ctx, end, s, !!pieces.climber);
+    if (!range || !("on" in end)) continue;
     for (const k of slopes)
       for (const sign of k === 0 ? [1] : [1, -1]) {
         const y = fixed.y + sign * h * k;
-        if (y < range[0] + 0.3 || y > range[1] + 1e-9) continue;
-        const moved = { ...free, y };
+        if (
+          y < Math.max(range[0], range[2] + 0.3) - 1e-9 ||
+          y > range[1] + 1e-9 ||
+          Math.abs(y - free.y) < 1e-6
+        )
+          continue;
         tries.push({
-          ...(first ? { a: moved, b: fixed } : { a: fixed, b: moved }),
-          moved,
-          was: free,
-          on: end.on,
-          foot: range[0],
+          ...ends({ ...free, y }),
+          cost: Math.abs(y - free.y),
+          said: `its end on "${end.on}" moved ${y < free.y ? "down" : "up"} ${round2(Math.abs(y - free.y))}, to ${round2(y - range[2])} up it, ${k === 0 ? "to lie level" : "to keep to its pieces' own slope"}`,
         });
       }
   }
-  tries.sort((x, y) => Math.abs(x.moved.y - x.was.y) - Math.abs(y.moved.y - y.was.y));
+  tries.sort((x, y) => x.cost - y.cost);
+  let blocked: string | undefined;
   for (const t of tries) {
-    if (Math.abs(t.moved.y - t.was.y) < 1e-6) continue;
     const run = tryRun(t.a, t.b);
-    if (run.why === undefined) {
-      const slope =
-        Math.abs(t.moved.y - (t.moved === t.a ? t.b.y : t.a.y)) < 1e-6
-          ? "to lie level"
-          : "to keep to its pieces' own slope";
-      return {
-        run,
-        a: t.a,
-        b: t.b,
-        said: `its end on "${t.on}" moved ${t.moved.y < t.was.y ? "down" : "up"} ${round2(Math.abs(t.moved.y - t.was.y))}, to ${round2(t.moved.y - t.foot)} up it, ${slope}`,
-      };
-    }
+    if (run.why === undefined) return { run, a: t.a, b: t.b, said: t.said };
+    if (run.clash) blocked ??= `${t.said.replace(/^its /, "with its ")}, ${run.why}`;
   }
-  return null;
+  return blocked !== undefined ? { blocked } : null;
+}
+
+/**
+ * How steep (radians above level) a run from a stated end is at least to be a drop, that end hung plumb under the other
+ * (`slideToFit`): and steeper than every piece modelled on a slope the theme lays.
+ */
+const DROP_LEAST = (60 * Math.PI) / 180;
+
+/**
+ * A stated point of the frame at (x, z), `height` over what is under it: the deck actually there on the object, else
+ * the map surface there (MakerContext.ground), else the floor of the level the object stands at (the deck on its rim).
+ */
+function pointAt(ctx: MakerContext, x: number, z: number, height: number): Point3 {
+  const on = deckAtStation(ctx.surfaces, x, z).deck;
+  return { x, y: (on ? on.y : (ctx.ground?.(x, z) ?? ctx.frame.rim)) + height, z };
 }

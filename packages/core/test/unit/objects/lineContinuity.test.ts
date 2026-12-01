@@ -96,6 +96,54 @@ describe("a line is built true to its pieces, or not at all", () => {
     expect(b.made.get("stay")).toMatch(/its end on "main" moved down [\d.]+, to [\d.]+ up it/);
   });
 
+  it("a stay from a pole's top to a stated deck point near the sloped rope's pitch meets the pole's top exactly", () => {
+    const b = buildObject(
+      composed,
+      composedParamsOf(
+        {
+          id: "o",
+          at: [0, 0],
+          heading: 0,
+          body: { length: 10, form: "raft", beam: 8 },
+          parts: [
+            { id: "deck", make: "shell" },
+            { id: "jib", make: "pole", at: { along: 0.75 }, size: { height: 8 } },
+            { id: "stay", make: "line", from: { on: "jib", where: "top" }, to: { along: 0.4, across: 2 } },
+          ],
+        },
+        "s",
+      ),
+      kit,
+    );
+    const ps = b.parts.filter((p) => p.name === "stay").flatMap((p) => p.pieces);
+    expect(ps.length, JSON.stringify(b.unbuilt)).toBeGreaterThan(0);
+    const [top] = b.anchors?.get("stay") ?? [];
+    const ends = ps.flatMap((q) => [segmentOf(q).a, segmentOf(q).b]);
+    expect(Math.min(...ends.map((e) => (top ? len(sub(e, top)) : Infinity)))).toBeLessThan(0.05);
+    expect(stagger(ps)).toBeNull();
+  });
+
+  it("an end slides only along its own part of the upright: a stay from a masthead never becomes a rope at knee height", () => {
+    const b = buildObject(
+      composed,
+      composedParamsOf(
+        ship([
+          { id: "main", make: "mast", at: { along: 0.5 }, size: { height: 10 } },
+          {
+            id: "backstay",
+            make: "line",
+            from: { on: "main", where: "top" },
+            to: { along: 0.05, height: 1.2 },
+          },
+        ]),
+        "s",
+      ),
+      kit,
+    );
+    expect(b.parts.filter((p) => p.name === "backstay").flatMap((p) => p.pieces)).toEqual([]);
+    expect(b.unbuilt.find((u) => u.part === "backstay")?.why).toMatch(/cannot be laid as one line/);
+  });
+
   for (const heading of [0, 20, 37]) {
     it(`a run at the sloped rope's own pitch, heading ${String(heading)}°, is laid end to end on the line`, () => {
       const axis = pieces.sloped[0];
