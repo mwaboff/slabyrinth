@@ -844,6 +844,30 @@ export function deckOutline(d: BodyFrame, y: number, t: number, a: number, b: nu
   return clipPolygonX(insetConvex(closedOutline(sideAt(d, y)), t / 2 + 0.005), a, b);
 }
 
+/**
+ * How far out from the centre line (frame z, tiles) the body's shell reaches over the stations `x0`..`x1` and the
+ * heights `y0`..`y1`: its outline at each height (the stem's rake, the tumblehome) and the skin laid on it (a planked
+ * side's courses straddle the outline and its rubbing strake lies outside them; the kit's hull tiles are the outline).
+ * A part carried outboard (a ship's boat on davits, a thing hung outside the rail) stands clear of this.
+ */
+export function shellReach(
+  d: BodyFrame,
+  kit: ObjectKit,
+  x0: number,
+  x1: number,
+  y0: number,
+  y1: number,
+): number {
+  const plank = kit.piece("plank")?.measures.width ?? 0.13;
+  const skin = d.hull ? 0 : 2 * plank;
+  let reach = 0;
+  for (let i = 0; i <= 8; i++) {
+    const outline = closedOutline(sideAt(d, y0 + ((y1 - y0) * i) / 8));
+    for (let k = 0; k <= 8; k++) reach = Math.max(reach, halfWidthAt(outline, x0 + ((x1 - x0) * k) / 8));
+  }
+  return reach + skin;
+}
+
 /** The deck's inset from the hull's outside: the kit's rail tiles, else the planking. */
 export const deckInset = (d: BodyFrame, kit: ObjectKit): number =>
   d.hull ? 2 * KIT_RAIL : (kit.piece("plank")?.measures.width ?? 0.13);

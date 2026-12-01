@@ -19,8 +19,8 @@ import { mirror, ring } from "../../arrange/copies";
 import { vary } from "../../arrange/modifiers";
 import { polyline } from "../../arrange/path";
 import {
+  bounds,
   lengthwise,
-  placedBox,
   single,
   type ArrangePiece,
   type Arrangement,
@@ -30,8 +30,18 @@ import { generatorProfile } from "../../plan/generator";
 import { rest } from "../../arrange/support";
 import { transform } from "../../arrange/transform";
 import { hashUnitMixed } from "../../util/hash";
-import { maxOf, minOf, pushAll } from "../../util/lists";
-import { DECK_FLOOR, KIT_RAIL, deckAt, shellTop, sideAt, type BodyFrame } from "../body";
+import { minOf, pushAll } from "../../util/lists";
+import {
+  DECK_FLOOR,
+  KIT_RAIL,
+  deckAt,
+  deckInset,
+  shellReach,
+  shellTop,
+  sideAt,
+  type BodyFrame,
+} from "../body";
+import { lineRun } from "./line";
 import { yawFacing } from "../facing";
 import { kitOr, type ObjectKit } from "../kit";
 import { hintFitting } from "./onDeck";
@@ -250,25 +260,86 @@ function slungBoat(p: ComposedPart, ctx: MakerContext): Part[] {
   );
   const pieces = piecesOf(whole);
   if (pieces.length === 0) return [];
-  const boxes = pieces.map((q) => placedBox(q));
-  const lowest = minOf(boxes.map((b) => b.min.y));
   // (the whole boat's frame runs along z; turned a quarter it runs along the ship)
-  const halfBeam = (maxOf(boxes.map((b) => b.max.x)) - minOf(boxes.map((b) => b.min.x))) / 2;
-  const hw = halfWidthAt(closedOutline(sideAt(d, d.deck)), bx);
+  const turned = transform(pieces, { turn: 90 });
+  const box = bounds(turned);
   const rail = railTopAt(d, kit, bx);
-  const hung = transform(pieces, {
-    turn: 90,
-    dx: bx,
-    dy: rail - 0.6 - lowest,
-    dz: s * (hw + halfBeam + 0.25),
-  });
+  // its keel a little under the rail's top; its inboard side clear of the shell's reach along its whole length and
+  // height (objects/body.ts `shellReach`: the outline at each height with the skin laid on it), on any body form
+  const bottom = rail - 0.6;
+  const top = bottom + box.max.y - box.min.y;
+  const x0 = bx - (box.max.x - box.min.x) / 2;
+  const x1 = bx + (box.max.x - box.min.x) / 2;
+  const clear = shellReach(d, kit, x0, x1, bottom, top) + OUTBOARD_CLEAR;
+  const zc = s > 0 ? clear - box.min.z : -clear - box.max.z;
+  const hung = transform(turned, { dx: bx - (box.min.x + box.max.x) / 2, dy: bottom - box.min.y, dz: zc });
   const out = [part("ship's boat", "stowage", hung, { rung: 200, kind: "detail", hold: "fastened" })];
-  const post = kit.piece("post") ?? kit.piece("pole");
-  if (post) {
-    const davits = [-1, 1].map((e) => at(post, bx + e * 0.35 * boatLength, rail - 0.3, s * (hw - 0.1)));
-    out.push(part("davits", "stowage", davits, { rung: 200, kind: "detail", hold: "fastened" }));
-  }
+  pushAll(out, davits(ctx, bx, boatLength, s, s * (clear + (box.max.z - box.min.z) / 2), top));
   return out;
+}
+
+/** How far a part carried outboard stands off the body's shell (tiles). */
+const OUTBOARD_CLEAR = 0.15;
+
+/**
+ * A pair of davits for a boat hung outboard at station `bx`: each a post standing on the deck inside the rail, tall
+ * enough to clear the boat's gunwale (`top`), an arm along its top out over the boat's centre (`zBoat`), and the falls
+ * hanging from the arm's end to the gunwale (the line maker's run: objects/makers/line.ts).
+ */
+function davits(
+  ctx: MakerContext,
+  bx: number,
+  boatLength: number,
+  s: 1 | -1,
+  zBoat: number,
+  top: number,
+): Part[] {
+  const { frame: d, kit } = ctx;
+  const post = kit.piece("post") ?? kit.piece("pole");
+  const plank = kit.piece("plank");
+  if (!post || !plank) return [];
+  const deck = deckAt(d, bx);
+  const inner = halfWidthAt(closedOutline(sideAt(d, deck)), bx) - deckInset(d, kit) - 0.3;
+  const zPost = s * inner;
+  const ph = post.variant.geom.size.y;
+  // as many posts stacked as stand the arm a little over the gunwale
+  const stack = Math.max(1, Math.ceil((top + 0.5 - deck) / (ph - 0.05)));
+  const armY = deck + stack * (ph - 0.05) + 0.05 - plank.variant.geom.size.y;
+  const posts: Placed[] = [];
+  const arms: Placed[] = [];
+  const falls: Placed[] = [];
+  const hanging = kit.piece("shipRopeHanging") ?? kit.piece("pole");
+  for (const e of [-1, 1]) {
+    const x = bx + e * 0.35 * boatLength;
+    for (let k = 0; k < stack; k++) posts.push(at(post, x, deck + k * (ph - 0.05), zPost));
+    pushAll(
+      arms,
+      transform(
+        run(lengthwise(plank), {
+          path: polyline([
+            [x, zPost],
+            [x, zBoat],
+          ]),
+          overlap: 0.05,
+        }),
+        { dy: armY },
+      ),
+    );
+    const fall = lineRun(
+      { rope: null, upright: hanging },
+      { x, y: armY, z: zBoat },
+      { x, y: top, z: zBoat },
+      0,
+    );
+    pushAll(falls, fall.pieces);
+  }
+  const parts = [
+    part("davits", "stowage", posts, { rung: 200, kind: "detail" }),
+    part("davit arms", "stowage", arms, { rung: 200, kind: "detail", hold: "fastened" }),
+  ];
+  if (falls.length > 0)
+    parts.push(part("davit falls", "rigging", falls, { rung: 200, kind: "detail", hold: "fastened" }));
+  return parts;
 }
 
 function boat(ctx: MakerContext): Part[] {
