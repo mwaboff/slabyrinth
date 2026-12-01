@@ -11,6 +11,7 @@ import type {
 } from "../contracts/compiler";
 import type { LevelId, MapPlan, ValidationResult } from "../contracts/plan";
 import type { ResolvedPlan } from "../contracts/resolved";
+import { generatorProfile } from "../plan/generator";
 import { slabCodec } from "../slab/codec";
 import {
   DEFAULT_FILL,
@@ -162,25 +163,38 @@ export function createCompilePlan(deps: CompileDeps): CompilePlan {
     if (plan.entryLevel) copts.entryLevelId = plan.entryLevel;
     copts.plan = plan;
     const bundle = compileResolved(resolved, palettes, codec, copts);
-    const resolveIssues: CompileDiagnostic[] = resolved.issues
-      .filter((i) => i.severity !== "info")
-      .map((i) => {
-        const d: CompileDiagnostic = {
-          severity: i.severity === "error" ? "error" : "warning",
-          code: "plan_invalid",
-          stage: "resolve",
-          message: `${i.code}: ${i.message}`,
-        };
-        if (i.levelId) d.levelId = i.levelId;
-        if (i.elementId) d.elementId = i.elementId;
-        return d;
-      });
     // (the build's own diagnostics are in the plan's words already: compileResolved was given the plan)
     return {
       ...bundle,
-      diagnostics: [...diagnosticsInPlanWords(plan, resolveIssues, resolved), ...bundle.diagnostics],
+      diagnostics: [
+        ...diagnosticsInPlanWords(plan, resolveDiagnostics(resolved), resolved),
+        ...bundle.diagnostics,
+      ],
     };
   };
+}
+
+/**
+ * The resolve stage's warnings and errors as build diagnostics (a part of an object built short of what it asked, a
+ * feature left out): what a build reports beside its own checks, and since generator 7 (`previewSaysResolve`) what its
+ * estimate reports too, so compile_preview is never cleaner than the build; there with each issue's hint (`hints`), so
+ * the model reads what to change.
+ */
+export function resolveDiagnostics(resolved: ResolvedPlan, hints = false): CompileDiagnostic[] {
+  return resolved.issues
+    .filter((i) => i.severity !== "info")
+    .map((i) => {
+      const d: CompileDiagnostic = {
+        severity: i.severity === "error" ? "error" : "warning",
+        code: "plan_invalid",
+        stage: "resolve",
+        message: `${i.code}: ${i.message}`,
+      };
+      if (hints && i.hint !== undefined) d.hint = i.hint;
+      if (i.levelId) d.levelId = i.levelId;
+      if (i.elementId) d.elementId = i.elementId;
+      return d;
+    });
 }
 
 /** Cheap estimate (realize only, no gzip) for the agent's compile_preview tool and the UI badge. */
@@ -209,6 +223,9 @@ export function estimate(
   if (opts.plan) eopts.objectLevels = objectLevels(opts.plan);
   const overflow = extentDiagnostic(set, slabCodec, eopts);
   if (overflow) set.diagnostics.push(overflow);
+  // generator 7 (`previewSaysResolve`): what the resolve stage said of the build, as the build itself reports it
+  if (opts.plan && generatorProfile(opts.plan).previewSaysResolve)
+    pushAll(set.diagnostics, resolveDiagnostics(resolved, true));
   const budget =
     (opts.fill ?? DEFAULT_FILL) * (opts.maxCompressedBytes ?? slabCodec.limits.maxCompressedBytes);
   // (counted by plan level as the build lays them out: an object's pieces with the level it is written on)

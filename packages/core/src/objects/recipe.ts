@@ -154,6 +154,8 @@ export interface BuiltObject {
   readonly unbuilt: readonly UnbuiltPart[];
   /** Draft.made of the level of detail built (empty for a recipe that does not record it). */
   readonly made: ReadonlyMap<string, string>;
+  /** Draft.anchors of the level of detail built: where each line's ends were fixed. */
+  readonly anchors?: Draft["anchors"];
 }
 
 const isCore = (slot: string): boolean => (CORE_SLOTS as readonly string[]).includes(slot);
@@ -216,6 +218,7 @@ export function buildObject<P extends ObjectParams>(
     over: count > budget,
     unbuilt: chosen.draft.unbuilt ?? [],
     made: chosen.draft.made ?? new Map(),
+    ...(chosen.draft.anchors ? { anchors: chosen.draft.anchors } : {}),
   };
 }
 

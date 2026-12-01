@@ -27,6 +27,6 @@ export const MAKERS: Readonly<Record<ObjectMake, Maker>> = {
   line: makeLine,
 };
 
-export type { ComposedFitting, ComposedPart, Maker, MakerContext, ResolvedMast } from "./context";
+export type { ComposedFitting, ComposedPart, GroundAt, Maker, MakerContext, ResolvedMast } from "./context";
 export { YARD_RATIOS, mastGirth, mastHeightOf, mastStages, paleCloth, sailPanels, yardsOf } from "./mast";
 export { unbuiltWhy } from "./unbuilt";

@@ -48,7 +48,7 @@ describe("a rope between two points", () => {
     expect(mid).toBeLessThan(Math.min(ys[0] as number, ys[ys.length - 1] as number));
     // (a sag deeper than its level pieces follow as one line is laid shallower and said: asked versus built)
     expect(b.made.get("w")).toMatch(
-      /^a line [\d.]+ long of "[^"]+" \(\d+ pieces\), sagging 0\.0\d+ of its span \(the deepest its level pieces follow as one line; 0\.1 was asked\)$/,
+      /^a line [\d.]+ long of "[^"]+" \(\d+ pieces\), sagging 0\.0\d+ of its span \(the deepest its level pieces follow as one line clear of what is under it; 0\.1 was asked\)$/,
     );
   });
 
@@ -68,7 +68,8 @@ describe("a rope between two points", () => {
   it("shrouds from a masthead to the rail, both sides: the kit's ratlines climbing to the mast", () => {
     const b = build(
       obj({ length: 18, form: "deep", beam: 5, raised: [] }, [
-        { id: "m", make: "mast", at: { along: 0.55 }, size: { height: 12 } },
+        // (bare: on a beam of 5 the net's top reaches the lowest yard, whose furled sail it would pass through)
+        { id: "m", make: "mast", at: { along: 0.55 }, size: { height: 12 }, opts: { sails: "none" } },
         {
           id: "s",
           make: "line",
@@ -79,7 +80,7 @@ describe("a rope between two points", () => {
       ]),
     );
     const ps = piecesOf(b, "s");
-    expect(ps.length).toBeGreaterThan(4);
+    expect(ps.length, JSON.stringify(b.unbuilt)).toBeGreaterThan(4);
     expect(new Set(ps.map((q) => q.piece.variant.name))).toEqual(
       new Set([kit.piece("shipShrouds")?.variant.name]),
     );
@@ -87,13 +88,14 @@ describe("a rope between two points", () => {
   });
 
   it("a mooring line to a bollard off the ship reaches past its side", () => {
+    // (over the rail: its ends within what a level line hides, lineContinuity.test.ts)
     const b = build(
       obj({ length: 18, form: "deep", beam: 5, raised: [] }, [
         {
           id: "m",
           make: "line",
-          from: { along: 0.2, across: 2, height: 1 },
-          to: { along: 0.1, across: 7, height: 0.5 },
+          from: { along: 0.2, across: 2, height: 1.5 },
+          to: { along: 0.1, across: 7, height: 1.2 },
           opts: { sag: 0.1 },
         },
       ]),
