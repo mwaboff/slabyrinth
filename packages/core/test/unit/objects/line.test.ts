@@ -46,8 +46,22 @@ describe("a rope between two points", () => {
     const ys = ps.map((q) => q.y);
     const mid = ys[Math.floor(ys.length / 2)] as number;
     expect(mid).toBeLessThan(Math.min(ys[0] as number, ys[ys.length - 1] as number));
+    // (a sag deeper than its level pieces follow as one line is laid shallower and said: asked versus built)
     expect(b.made.get("w")).toMatch(
-      /^a line [\d.]+ long of "[^"]+" \(\d+ pieces\), sagging 0\.1 of its span$/,
+      /^a line [\d.]+ long of "[^"]+" \(\d+ pieces\), sagging 0\.0\d+ of its span \(the deepest its level pieces follow as one line; 0\.1 was asked\)$/,
+    );
+  });
+
+  it("a gentle sag is laid as asked", () => {
+    const b = build(
+      obj({ length: 10, form: "raft", beam: 6 }, [
+        { id: "p1", make: "pole", at: { along: 0.15 }, size: { height: 3 } },
+        { id: "p2", make: "pole", at: { along: 0.85 }, size: { height: 3 } },
+        { id: "w", make: "line", from: { on: "p1", where: "top" }, to: { on: "p2", where: "top" } },
+      ]),
+    );
+    expect(b.made.get("w")).toMatch(
+      /^a line [\d.]+ long of "[^"]+" \(\d+ pieces\), sagging 0\.03 of its span$/,
     );
   });
 
@@ -92,10 +106,12 @@ describe("a rope between two points", () => {
 
   it("a run no piece fits, or an end that names nothing, builds nothing and says why", () => {
     const rope = kit.piece("rope");
-    expect(lineRun(rope, null, { x: 0, y: 1, z: 0 }, { x: 0.3, y: 1, z: 0 }, 0).why).toMatch(
+    expect(lineRun({ rope }, { x: 0, y: 1, z: 0 }, { x: 0.3, y: 1, z: 0 }, 0).why).toMatch(
       /under 0\.6 of the rope piece/,
     );
-    expect(lineRun(null, null, { x: 0, y: 1, z: 0 }, { x: 4, y: 1, z: 0 }, 0).why).toMatch(/no rope piece/);
+    expect(lineRun({ rope: null }, { x: 0, y: 1, z: 0 }, { x: 4, y: 1, z: 0 }, 0).why).toMatch(
+      /no rope piece/,
+    );
     const problems = objectProblems(
       obj({ length: 10, form: "raft" }, [
         { id: "l", make: "line", from: { on: "nowhere", where: "top" }, to: { along: 0.5 } },

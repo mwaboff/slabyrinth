@@ -758,8 +758,11 @@ export interface ObjectBody {
  * (`{ on, where }`: a mast's or a pole's foot, mid or top, a mast's lowest yard end, the rail beside it; a spar's
  * end) or a point in the object's frame (`{ along, across?, height? }`, along -1..2 and across -30..30 so a point may
  * lie off the object: a quay's bollard; height over the main deck); `opts.sag` (0..0.3 of the span, default 0.03),
- * `opts.side` both (mirrored across the centre line) or one side, `opts.hint` the rope's piece. A run too short for
- * any rope piece, or with none in the theme, builds nothing and says so.
+ * `opts.side` both (mirrored across the centre line) or one side, `opts.hint` the rope's piece. Pieces turn only about
+ * the upright, so a line keeps to its pieces' own slope: level ropes on a gentle run (sagging), a rope modelled on a
+ * slope or a shroud's net near its slope (straight), uprights on a drop; an end fixed up a mast or a pole slides along
+ * it to fit and the build says so. A run no piece reads along as one line, too short for any rope piece, or with none
+ * in the theme, builds nothing and says why.
  */
 export const OBJECT_MAKES = [
   "shell",

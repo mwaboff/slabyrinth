@@ -285,6 +285,20 @@ export const STAND_INS = {
     target: { length: 2, height: 0.13 },
     kit: true,
   },
+  shipRopeSloped: {
+    doc: "a ship's line modelled on a slope (its mesh climbs about 2 up per 1 along), 2 to 4 tall",
+    roles: ["ship.rope_sloped"],
+    shape: { trait: "panel", kind: "prop", where: { height: [1.5, 4.5] } },
+    target: { height: 2 },
+    kit: true,
+  },
+  shipRopeHanging: {
+    doc: "a ship's line hanging straight down, 2 to 4 tall",
+    roles: ["ship.rope_hanging"],
+    shape: { trait: "post", kind: "prop", where: { height: [1.5, 4.5] } },
+    target: { height: 2 },
+    kit: true,
+  },
   shipLantern: {
     doc: "a ship's hanging lantern",
     roles: ["ship.lantern"],

@@ -16,10 +16,11 @@ import { transform } from "../../arrange/transform";
 import type { ObjectRig } from "../../contracts/plan";
 import { generatorProfile } from "../../plan/generator";
 import { maxOf, pushAll } from "../../util/lists";
-import { DECK_FLOOR, SHIP_KIT_FRAME, STOREY, deckAt, type BodyFrame } from "../body";
+import { DECK_FLOOR, STOREY, deckAt, type BodyFrame } from "../body";
 import { kitOr, type ObjectKit } from "../kit";
 import { at, part, type Part } from "../recipe";
 import type { ComposedPart, MakerContext, ResolvedMast } from "./context";
+import { chainRun, climberAxis } from "./line";
 
 /** Yard lengths over the beam, lowest first (overhang 40 %, then 0.7 and 0.5 of the longest). */
 export const YARD_RATIOS = [1.4, 0.98, 0.7] as const;
@@ -315,18 +316,23 @@ function mastParts(d: BodyFrame, kit: ObjectKit, m: ResolvedMast, all: readonly 
     // piece (each climbs its height and its depth inward), stopping short of the mast and of the lowest yard. Its foot
     // stands ON the rail (rule: a part's foot on the surface actually under it): the first piece's outer, lower end
     // over the rail's top, not over the deck beside it
-    const rise = shroud.variant.geom.size.y - 0.03;
-    const step = shroud.measures.width;
+    // (one code path for a rope between two points, objects/makers/line.ts: the shroud's net chained along its own
+    // climb from the rail's top, as many pieces as stay off the mast and under its lowest yard)
+    const axis = climberAxis(shroud);
+    const rise = axis.hi[1] - axis.lo[1];
+    const step = axis.hi[2] - axis.lo[2];
     const railTop = kit.piece("shipRail")?.variant.geom.size.y ?? 1.25;
     const out: Placed[] = [];
     for (const s of [1, -1]) {
-      for (let k = 0; ; k++) {
-        const z = s * (d.plan.halfBeam - step * (k + 0.5));
-        // (the kit's rail stands from under the deck's floor: its top is its height over the deck's floor bottom)
-        const y = foot - DECK_FLOOR + railTop + rise * k;
-        if (Math.abs(z) < 0.9 || y + rise > foot + lowest.y) break;
-        out.push(at(shroud, ux - 0.7, y, z, SHIP_KIT_FRAME.plusZYaw + (s > 0 ? 180 : 0)));
-      }
+      // (the kit's rail stands from under the deck's floor: its top is its height over the deck's floor bottom)
+      const y0 = foot - DECK_FLOOR + railTop;
+      let n = 0;
+      while (Math.abs(d.plan.halfBeam - step * (n + 0.5)) >= 0.9 && y0 + rise * n + rise <= foot + lowest.y)
+        n++;
+      if (n === 0) continue;
+      const from = { x: ux - 0.7, y: y0, z: s * d.plan.halfBeam };
+      const to = { x: ux - 0.7, y: y0 + n * rise, z: s * (d.plan.halfBeam - n * step) };
+      pushAll(out, chainRun(shroud, axis, from, to, n));
     }
     if (out.length > 0)
       parts.push(part(`${name} shrouds`, "rigging", out, { rung: 100, kind: "detail", hold: "fastened" }));
