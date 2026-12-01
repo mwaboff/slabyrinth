@@ -248,7 +248,8 @@ export class StructureWork {
     for (const k of cells) {
       const [x, y] = k.split(",").map(Number) as [number, number];
       const i = w.idx(x, y);
-      if (i < 0 || w.state[i] !== CELL.OPEN) continue;
+      // (an object's ground keeps what its areas laid: ResolveGrid.reshapable)
+      if (!w.reshapable(i)) continue;
       if ((w.flags[i] as number) & (CELL_FLAG.WATER | CELL_FLAG.BRIDGE)) continue;
       if (!b.cellSet.has(k) && this.otherFootprint(k, b.st.id)) continue;
       w.height[i] = lifted.has(k) || b.ringPad === undefined ? pad : b.ringPad;
@@ -607,6 +608,8 @@ export interface LevelLike {
   readonly height: Int16Array;
   readonly flags: Uint8Array;
   idx(x: number, y: number): number;
+  /** May a pass reshape cell `i` (open, no composed object's ground: ResolveGrid.reshapable)? */
+  reshapable(i: number): boolean;
   sideEdge(
     x: number,
     y: number,

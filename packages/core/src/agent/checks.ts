@@ -26,8 +26,8 @@ const plural = (n: number, w: string): string => `${n} ${w}${n === 1 ? "" : "s"}
 
 /** The one line that says whether the plan is clean, and what to do if not. */
 export function checksLine(c: CheckResults): string {
-  const notes =
-    c.info.length > 0 ? ` Notes (info, no action needed unless unintended): ${summariseInfo(c.info)}.` : "";
+  const said = summariseInfo(c.info);
+  const notes = said !== "" ? ` Notes (info, no action needed unless unintended): ${said}.` : "";
   if (isClean(c)) return `CHECKS: clean — no playability errors or warnings.${notes}`;
   return (
     `CHECKS: NOT CLEAN — ${plural(c.errors.length, "error")}, ${plural(c.warnings.length, "warning")} (listed above with hints). ` +
@@ -36,10 +36,14 @@ export function checksLine(c: CheckResults): string {
   );
 }
 
+/** Info codes the plan outline carries where they belong (text/outline.ts), so the checks line leaves them out. */
+const IN_OUTLINE: ReadonlySet<string> = new Set(["object_part_made"]);
+
 /** "reachable_secret_only ×1 (vault); opening_dead_end ×2 (d1, d2)". */
 export function summariseInfo(info: readonly PlanIssue[]): string {
   const byCode = new Map<string, string[]>();
-  for (const i of info) {
+  // (what a part by free words became is said on its object's PARTS line of the outline, not here)
+  for (const i of info.filter((x) => !IN_OUTLINE.has(x.code))) {
     const list = byCode.get(i.code) ?? [];
     list.push(issueWhere(i) || "-");
     byCode.set(i.code, list);

@@ -80,6 +80,8 @@ import {
 } from "../objects";
 import { createPlanRoles } from "../palette/planRoles";
 import { isDecked } from "../plan/composedObjects";
+import { insetConvex } from "../objects/outline";
+import { cellsInside } from "../objects/place";
 import { generatorProfile } from "../plan/generator";
 import type { ResolvePalettes } from "../palette/resolve";
 import { cloneJson } from "../util/canonical";
@@ -190,7 +192,8 @@ const ADDED_LEVEL_NAME: Readonly<Record<SiteLevelTag, string>> = {
   below: "below decks",
   upper: "upper decks",
   above: "raised decks",
-  bed: "the bed under the hulls",
+  // (the floor of the plan's own water under its objects: a model reads its water area's bed, never a site's level)
+  bed: "its water's bed",
 };
 /** The most levels of one kind one plan level may get (one per hull depth or deck height of its objects). */
 const MAX_BEDS = 12;
@@ -597,6 +600,27 @@ function cellsBelow(
   return [...out.values()].sort((a, b) => a[1] - b[1] || a[0] - b[0]);
 }
 
+/**
+ * The cells the water gives way to under a hull (generator 7, `bedUnderWater`): its footprint and the cells its pieces
+ * under the deck stand in, but only those whose centre lies within three quarters of a tile of its outline (a plank's
+ * box along a pointed bow's facet spans the corner cells round it: the cut was a rectangle). Before, every such cell.
+ */
+function hullCut(
+  plan: Pick<MapPlan, "generator">,
+  built: BuiltObject,
+  placed: PlacedObject,
+  anchor: { readonly at: readonly [number, number]; readonly base: number; readonly turn: number },
+  under: number,
+): Vec2[] {
+  const below = cellsBelow(built, anchor, under);
+  if (!generatorProfile(plan.generator).bedUnderWater) return unionCells(placed.footprint, below);
+  const near = new Set(cellsInside(insetConvex(built.footprint, -0.75), anchor.at, anchor.turn).map(key));
+  return unionCells(
+    placed.footprint,
+    below.filter((c) => near.has(key(c))),
+  );
+}
+
 /** Two cell lists as one, each cell once, in row order. */
 function unionCells(a: readonly Vec2[], b: readonly Vec2[]): Vec2[] {
   const m = new Map<string, Vec2>();
@@ -630,6 +654,7 @@ function settle(
   ground: ReadonlyMap<LevelId, ResolvedLevel>,
   addArea: (lv: Level, a: Area) => void,
   inside: ReadonlySet<string> = new Set(),
+  shallow = false,
 ): Settled {
   const L0 = ground.get(deckLevel.id);
   const water: Vec2[] = [];
@@ -639,6 +664,17 @@ function settle(
     const u = underAt(L0, c);
     if (u === "water") water.push(c);
     else if (u === "dry") dry.push(c);
+  }
+  // generator 7 (`bedUnderWater`): under a body with no rooms aboard (an open boat, a raft: `shallow`) the water gives
+  // way only where its keel would be buried in the water's floor; over deeper water it floats with the floor whole
+  const floorTop = (c: Vec2): number => {
+    if (!L0) return Infinity;
+    const i = (c[1] - L0.bounds.y) * L0.bounds.w + (c[0] - L0.bounds.x);
+    return L0.elevation + 0.5 + (L0.cells.height[i] ?? 0);
+  };
+  if (shallow && generatorProfile(plan.generator).bedUnderWater) {
+    const buried = water.filter((c) => keel < floorTop(c) + 0.05);
+    water.splice(0, water.length, ...buried);
   }
   if (water.length === 0) return { dry, bed: null };
   addArea(deckLevel, {
@@ -650,7 +686,19 @@ function settle(
     walls: "none",
   });
   // (the bed's floor top a quarter tile or more under the keel, on the quarter-tile grid)
-  const bed = levelAt(plan, deckLevel, Math.floor((keel - 0.25 - 0.5) * 4) / 4, "bed");
+  // generator 7 (`bedUnderWater`): never over the water's own floor round the hull (an open boat's keel is shallow:
+  // its bed at the keel stood as a ring of mud above the water tiles)
+  const underKeel = Math.floor((keel - 0.25 - 0.5) * 4) / 4;
+  const waterFloor =
+    L0 && generatorProfile(plan.generator).bedUnderWater
+      ? minOf(
+          water.map((c) => {
+            const i = (c[1] - L0.bounds.y) * L0.bounds.w + (c[0] - L0.bounds.x);
+            return L0.elevation + (L0.cells.height[i] ?? 0);
+          }),
+        )
+      : Infinity;
+  const bed = levelAt(plan, deckLevel, Math.min(underKeel, Math.floor(waterFloor * 4) / 4), "bed");
   // never under the hull's own floors inside it (a barge's hold under its open waist): the hold's floor stands on the
   // hull's bottom, a step over the bed, and would fill the bed's open cells
   const bedCells = water.filter((c) => !inside.has(key(c)));
@@ -689,7 +737,20 @@ function expandVessel(
   // the rooms aboard are walled in wood where the theme has wood walls of their own, else in the theme's own wall (a
   // style the theme lacks is built with its plain wall anyway, and reported as a substitution the plan never asked for)
   const wood = roles.resolve(theme, "wall.wood");
-  const roomWall = wood.resolution?.role === "wall.wood" ? { wallStyle: "wood" as const } : {};
+  // generator 7 (`hullTimberRooms`): rooms aboard are of the hull's timber, a theme without wood walls borrowing them
+  // from the catalog's first theme that has them (never stone inside a planked hull)
+  const woodTheme =
+    wood.resolution?.role === "wall.wood" || !generatorProfile(plan.generator).hullTimberRooms
+      ? undefined
+      : Object.keys(palettes.palettes)
+          .sort()
+          .find((t) => roles.resolve(t, "wall.wood").resolution?.role === "wall.wood");
+  const roomWall =
+    wood.resolution?.role === "wall.wood"
+      ? { wallStyle: "wood" as const }
+      : woodTheme !== undefined
+        ? { wallStyle: "wood" as const, theme: woodTheme }
+        : {};
   const moored = spec.boardFrom === "right" ? "starboard" : "port";
   // the place's character reaches the object as it reaches a building (resolve/character.ts): its condition when the
   // object states none, its wealth on its trim and fittings
@@ -1122,7 +1183,7 @@ function expandVessel(
       ...gangway,
     ].map(key),
   );
-  const hullCells = unionCells(placed.footprint, cellsBelow(built, { at, base, turn }, E));
+  const hullCells = hullCut(plan, built, placed, { at, base, turn }, E);
   // the cells of the site's floors on its levels under the deck level (the hold's rooms and decks)
   const inside = new Set(
     [...decks, ...rooms]
@@ -1203,16 +1264,24 @@ function plainVessel(
   );
   const keel = base - design.draft;
   const areas = new Map<LevelId, Set<AreaId>>();
-  const hullCells = unionCells(
-    placed.footprint,
-    cellsBelow(built, { at, base, turn }, level.elevation + 0.5),
+  const hullCells = hullCut(plan, built, placed, { at, base, turn }, level.elevation + 0.5);
+  const settled = settle(
+    plan,
+    spec,
+    level,
+    hullCells,
+    keel,
+    new Set(),
+    ground,
+    (lv, a) => {
+      lv.areas.push(a);
+      const s = areas.get(lv.id) ?? new Set<AreaId>();
+      s.add(a.id);
+      areas.set(lv.id, s);
+    },
+    new Set(),
+    true,
   );
-  const settled = settle(plan, spec, level, hullCells, keel, new Set(), ground, (lv, a) => {
-    lv.areas.push(a);
-    const s = areas.get(lv.id) ?? new Set<AreaId>();
-    s.add(a.id);
-    areas.set(lv.id, s);
-  });
   // its pieces stand with the level its keel is over: its bed in the plan's own water, else the highest of the plan's
   // own at or under it (not a level another object's site added for its decks: `levelAt`'s "<level>~below"), else its own
   const under = plan.levels
@@ -1378,7 +1447,34 @@ export function placeObjectSites(resolved: ResolvedPlan, sites: readonly ObjectS
       ...(instances.length > 0 ? { arrangements: [...(lv.arrangements ?? []), ...instances] } : {}),
     };
   });
-  const issues = [...resolved.issues, ...sites.flatMap((s) => overlapIssues(s, resolved.levels))];
+  // the plan's own dress and scatter ops whose pieces stood by a hull, where nothing of the map stands: said, per op
+  // (a site-made or automatic generator, "<level>~bands0", "<area>~room", stays silent)
+  const ringIssues: PlanIssue[] = [];
+  resolved.levels.forEach((lv, k) => {
+    const after = new Set(levels[k]?.features ?? []);
+    const dropped = new Map<string, number>();
+    for (const f of lv.features)
+      if (f.generatedBy !== undefined && !/[~#@]/.test(f.generatedBy) && !after.has(f))
+        dropped.set(f.generatedBy, (dropped.get(f.generatedBy) ?? 0) + 1);
+    const near = sites
+      .filter((s) => s.areas.has(lv.id) || s.hullLevel === lv.id)
+      .map((s) => `"${s.spec.id}"`)
+      .join(" and ");
+    for (const [op, n] of dropped)
+      ringIssues.push({
+        severity: "info",
+        code: "no_effect",
+        message: `"${op}": ${n} of its pieces stood right beside object ${near} (the cells kept clear round its hull) and were left out`,
+        hint: `the rest of it took effect; to have it all, move the object (its at)`,
+        elementId: op,
+        levelId: lv.id,
+      });
+  });
+  const issues = [
+    ...resolved.issues,
+    ...ringIssues,
+    ...sites.flatMap((s) => overlapIssues(s, resolved.levels)),
+  ];
   const out: ResolvedPlan = { ...resolved, levels, issues, hash: "" };
   out.hash = resolvedHash(out);
   return out;
@@ -1413,15 +1509,51 @@ function overlapIssues(site: ObjectSite, levels: readonly ResolvedLevel[]): Plan
         hits.set(L.id, h);
       }
     }
-  return [...hits].map(([levelId, h]) => ({
-    severity: "warning",
-    code: "object_overlaps_structure",
-    message: `object "${site.spec.id}": ${h.n} of its pieces rise through the floor of level "${levelId}" (e.g. its ${h.part} at ${h.cell[0]},${h.cell[1]}), which is not the object's own`,
-    hint: "move the object out from under that floor, lower its masts (size.height), or move the floor",
-    elementId: site.spec.id,
-    levelId,
-    cell: h.cell,
-  }));
+  return [...hits].map(([levelId, h]) => {
+    // a floor under the waterline is the ground the hull floats over: its keel reaches down into it (the water there is
+    // too shallow); one over it is a floor the masts or decks rise through
+    const L = levels.find((l) => l.id === levelId);
+    const under = L !== undefined && L.elevation + 0.5 < site.waterline;
+    return {
+      severity: "warning" as const,
+      code: "object_overlaps_structure" as const,
+      message: under
+        ? `object "${site.spec.id}": its hull reaches down through the floor of level "${levelId}" under it (${h.n} of its pieces, e.g. its ${h.part} at ${h.cell[0]},${h.cell[1]}): the water there is too shallow for it`
+        : `object "${site.spec.id}": ${h.n} of its pieces rise through the floor of level "${levelId}" (e.g. its ${h.part} at ${h.cell[0]},${h.cell[1]}), which is not the object's own`,
+      hint: under
+        ? `deepen the water under it (lower that floor of level "${levelId}": its area's floorHeight, or a height op there), or move the object over deeper water`
+        : "move the object out from under that floor, lower its masts (size.height), or move the floor",
+      elementId: site.spec.id,
+      levelId,
+      cell: h.cell,
+    };
+  });
+}
+
+/**
+ * The cells each object's hull stands in, by level: its footprint on every level from the one its keel stands on up to
+ * the one under its main deck (the plan's own levels among them: a basin's bed under a ship moored over open air). On
+ * its deck's level its own areas are its ground (decks, rooms, gangway, the water cut under the hull): the rest of its
+ * footprint there is what the site read as open air or dry floor, and stays the plan's. With the cells of its own areas
+ * this is the object's ground, which the level's own passes keep out of (resolve/level/grid.ts `ResolveGrid.objectAt`).
+ */
+export function objectGround(
+  plan: Pick<MapPlan, "levels">,
+  sites: readonly ObjectSite[],
+): Map<LevelId, Map<string, string>> {
+  const out = new Map<LevelId, Map<string, string>>();
+  for (const s of sites) {
+    const floor = plan.levels.find((l) => l.id === s.hullLevel)?.elevation ?? s.deckElevation;
+    // (the hull's outline and every cell its pieces under the deck reach over: a bow's overhang)
+    const cells = unionCells(s.placed.footprint, cellsBelow(s.built, s.anchor, s.deckElevation + 0.5));
+    for (const lv of plan.levels) {
+      if (lv.elevation < floor || lv.elevation >= s.deckElevation) continue;
+      const m = out.get(lv.id) ?? new Map<string, string>();
+      for (const c of cells) if (!m.has(key(c))) m.set(key(c), s.spec.id);
+      out.set(lv.id, m);
+    }
+  }
+  return out;
 }
 
 /** The plan resolved with its objects placed as sites (see the file header). */
@@ -1439,6 +1571,7 @@ export function resolveWithObjects(
     resolvePlan(ex.plan, palettes, {
       ...opts,
       ...(plane !== undefined ? { waterPlane: plane, waterPlaneEverywhere: true } : {}),
+      objectGround: objectGround(ex.plan, ex.sites),
     }),
     ex.sites,
   );

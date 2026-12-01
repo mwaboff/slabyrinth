@@ -331,7 +331,7 @@ function partToken(p: ObjectPart): string {
  */
 function objectLines(o: ComposedObject, resolved: ResolvedPlan | null): string[] {
   const b = o.body;
-  const head = `  OBJECT ${o.id} at ${xy(o.at)} heading=${o.heading} body ${n(b.length)} ${objectForm(b)}${b.beam !== undefined ? ` beam=${n(b.beam)}` : ""}${b.back ? ` back=${b.back}` : ""} raised=${objectRaised(b).join("+") || "none"}${o.condition ? ` ${o.condition}` : ""}${o.boardFrom ? ` boardFrom=${o.boardFrom}` : ""}`;
+  const head = `  OBJECT ${o.id} at ${xy(o.at)} heading=${o.heading} body ${n(b.length)} ${objectForm(b)}${b.beam !== undefined ? ` beam=${n(b.beam)}` : ""}${b.back ? ` back=${b.back}` : ""}${b.front ? ` front=${b.front}` : ""}${b.freeboard !== undefined ? ` freeboard=${n(b.freeboard)}` : ""}${b.sheer !== undefined ? ` sheer=${n(b.sheer)}` : ""}${b.storeys ? ` storeys=${b.storeys.map((s) => s.use).join("+")}` : ""} raised=${objectRaised(b).join("+") || "none"}${o.condition ? ` ${o.condition}` : ""}${o.boardFrom ? ` boardFrom=${o.boardFrom}` : ""}`;
   const pieces = (resolved?.levels ?? []).flatMap((l) =>
     (l.arrangements ?? [])
       .filter((a) => isObjectBody(a) && objectOf(a.id) === o.id)
@@ -353,7 +353,13 @@ function objectLines(o: ComposedObject, resolved: ResolvedPlan | null): string[]
       (x) =>
         x.code === "object_part_unbuilt" && x.elementId === o.id && x.path?.endsWith(`/parts/${i}`) === true,
     );
-    if (!is) return "";
+    // (what a part by free words became: the object_part_made info, kept out of the issue lists)
+    const made = (resolved?.issues ?? []).find(
+      (x) =>
+        x.code === "object_part_made" && x.elementId === o.id && x.path?.endsWith(`/parts/${i}`) === true,
+    );
+    const became = made ? / became (.+)$/.exec(made.message)?.[1] : undefined;
+    if (!is) return became !== undefined ? ` -> became ${became}` : "";
     const short = /was built (.+?), not as asked: /.exec(is.message)?.[1];
     return short !== undefined ? ` -> built ${short}` : " -> built nothing";
   };

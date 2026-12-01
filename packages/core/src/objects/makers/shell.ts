@@ -529,10 +529,12 @@ function hullParts(d: BodyFrame, kit: ObjectKit, lod: number): Part[] {
   const hull: Placed[] = [];
   const capped: { y: number; pts: XZ[] }[] = [];
   const top = courses.length - 1;
+  // a planked gun deck's ports: the courses across a port's height run in stretches between the ports
+  const ports = plankedPorts(d, kit);
   courses.forEach((c, k) => {
     const h = c.piece.variant.geom.size.y;
     const next = courses[k + 1];
-    const exists = (x: number): boolean => c.y + h <= shellTop(d, x) + 0.02;
+    const exists = (x: number): boolean => c.y + h <= shellTop(d, x) + 0.02 && !ports.open(x, c.y, c.y + h);
     const capHere = (x: number): boolean =>
       exists(x) && !(next && next.y + next.piece.variant.geom.size.y <= shellTop(d, x) + 0.02);
     const caps = intervals(capHere, -half - 1, half + 2);
@@ -543,28 +545,34 @@ function hullParts(d: BodyFrame, kit: ObjectKit, lod: number): Part[] {
       if (keep)
         pushAll(hull, mirror(courseRun(module, clipX(side, a, b), c.y, d.seed, k), { axis: "z", at: 0 }));
     for (const [a, b] of caps) capped.push({ y: c.y + h, pts: clipX(side, a, b) });
-    const sh = (side[0] ?? [0, 0])[1];
-    if (sh >= 0.2 && exists(-half) && keep && (lod > 0 || capHere(-half))) {
+    // a square end (a transom, aft or forward) is planked across, course by course (rule: a hull is closed all round)
+    const ends: Array<[XZ, number]> = [
+      [side[0] ?? [-half, 0], 500],
+      [side[side.length - 1] ?? [half, 0], 600],
+    ];
+    for (const [[ex, sh], salt] of ends) {
+      const xe = ex < 0 ? -half : ex;
+      if (!(sh >= 0.2 && exists(xe) && keep && (lod > 0 || capHere(xe)))) continue;
       const t = c.piece.measures.width;
       pushAll(
         hull,
         courseRun(
           module,
           [
-            [-half, -sh + t / 2],
-            [-half, sh - t / 2],
+            [xe, -sh + t / 2],
+            [xe, sh - t / 2],
           ],
           c.y,
           d.seed,
-          k + 500,
+          k + salt,
         ),
       );
-      if (capHere(-half))
+      if (capHere(xe))
         capped.push({
           y: c.y + h,
           pts: [
-            [-half, -sh],
-            [-half, sh],
+            [xe, -sh],
+            [xe, sh],
           ],
         });
     }
@@ -600,6 +608,8 @@ function hullParts(d: BodyFrame, kit: ObjectKit, lod: number): Part[] {
     part("cap rail", "face", cap.filter(open)),
     part("joint plugs", "mass", lod > 0 ? plugs(d, kit).filter((q) => !inGangway(d, q)) : []),
   ];
+  if (ports.guns.length > 0)
+    parts.push(part("gun deck guns", "stowage", ports.guns, { rung: 100, kind: "detail" }));
   const wear = WEAR[d.condition];
   const keptRail =
     wear.rail > 0
@@ -609,6 +619,48 @@ function hullParts(d: BodyFrame, kit: ObjectKit, lod: number): Part[] {
   const weed = d.form === "open" ? [] : waterlineGrowth(d, kit, wear.weed);
   if (weed.length > 0) parts.push(part("weed", "trim", weed, { rung: 100, kind: "detail" }));
   return parts;
+}
+
+/** How far apart (tiles) a planked gun deck's ports stand, and the opening's height over its floor. */
+const PORT_PITCH = 3;
+const PORT_SILL = 0.5;
+const PORT_HEAD = 1.4;
+/** Half a port's width: the stretch between two ports holds one plank (2 long) and a little. */
+const PORT_HALF = 0.45;
+
+/**
+ * A planked hull's gun ports (the kit's wall storeys have their own): on every gun deck storey, a port each side every
+ * `PORT_PITCH` along the stretch where the side runs full width, the courses across it left open there (`open`), a gun on the
+ * deck behind each, its muzzle in the opening facing out. None without a gun piece (the side stays whole).
+ */
+function plankedPorts(
+  d: BodyFrame,
+  kit: ObjectKit,
+): { open: (x: number, y0: number, y1: number) => boolean; guns: Placed[] } {
+  const gun = kit.piece("shipCannon") ?? kit.piece("gun");
+  const decks = d.hull || !gun ? [] : d.storeys.filter((s) => s.use === "gun_deck");
+  if (!gun || decks.length === 0) return { open: () => false, guns: [] };
+  const outline = closedOutline(sideAt(d, d.deck));
+  const full = (x: number): boolean => halfWidthAt(outline, x) >= 0.85 * d.plan.halfBeam;
+  const half = d.plan.length / 2;
+  const xs: number[] = [];
+  for (let x = -half + PORT_PITCH; x <= half - PORT_PITCH; x += PORT_PITCH)
+    if (full(x) && full(x - 0.6) && full(x + 0.6)) xs.push(x);
+  const windows = decks.flatMap((s) =>
+    xs.map((x) => ({ x, y0: s.floorY + PORT_SILL, y1: s.floorY + PORT_HEAD, floor: s.floorY })),
+  );
+  const guns: Placed[] = [];
+  const glen = gun.measures.length;
+  for (const w of windows)
+    for (const side of [1, -1]) {
+      const hw = halfWidthAt(closedOutline(sideAt(d, w.y0)), w.x);
+      // the muzzle in the opening: the gun's front at the side's outer face
+      guns.push(at(gun, w.x, w.floor, side * (hw - glen / 2 + 0.15), yawFacing(gun, [0, side])));
+    }
+  // (a course across a port's height leaves the port's width open: half a tile each side of it)
+  const open = (x: number, y0: number, y1: number): boolean =>
+    windows.some((w) => Math.abs(x - w.x) < PORT_HALF && y0 < w.y1 && y1 > w.y0);
+  return { open, guns };
 }
 
 /** A post at every joint where the side turns (the C6 plug), from the waterline to the side's top. */

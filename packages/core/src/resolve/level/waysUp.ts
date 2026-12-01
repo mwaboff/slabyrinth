@@ -382,8 +382,7 @@ function wayUpAt(
   const kmax = maxOf(ks);
   const region = work.regionAt(cellOn(work, l, 0, 0));
   const free = (i: number): boolean =>
-    i >= 0 &&
-    work.state[i] === CELL.OPEN &&
+    work.reshapable(i) &&
     ((work.flags[i] as number) & KEPT) === 0 &&
     !taken.has(i) &&
     !planFeatures.has(i) &&

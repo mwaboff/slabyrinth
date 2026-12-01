@@ -178,7 +178,8 @@ export function stepRoomFloors(work: ResolveGrid): void {
     if (pick === undefined || pick === td.floor) continue;
     // the room's cells that still hold the floor it claimed (a dais or a painted patch keeps its own)
     const cells = cellsOf.get(info.index) ?? [];
-    for (const i of cells) if (work.mat[i] === info.floorMat) work.setMaterial(i, pick);
+    for (const i of cells)
+      if (work.mat[i] === info.floorMat && work.laysOwnFloor(i, info.index)) work.setMaterial(i, pick);
   }
   // (b) a step above the corridor, for a room you enter from one
   const joined = roomsOpeningOnCorridors(work, nbrs);
@@ -190,6 +191,7 @@ export function stepRoomFloors(work: ResolveGrid): void {
     const clean = cells.every(
       (i) =>
         work.height[i] === 0 &&
+        work.laysOwnFloor(i, info.index) &&
         !linkCells.has(i) &&
         ((work.flags[i] as number) &
           (CELL_FLAG.NO_FLOOR |

@@ -150,6 +150,15 @@ export function objectProblems(obj: ComposedObject): ObjectProblem[] {
       `object "${obj.id}": a decked body ${body.beam} wide has no room for its decks and hold`,
       `write a beam of ${DECKED_BEAM_MIN} or more, or form "open" for a narrow boat`,
     );
+  // a raft is square at both ends and flat along: its ends and sheer are not the plan's to say
+  if (form === "raft")
+    for (const f of ["back", "front", "sheer"] as const)
+      if (body[f] !== undefined)
+        say(
+          `/body/${f}`,
+          `object "${obj.id}": a raft's platform is square at both ends with no sheer; ${f} changes nothing on it`,
+          `remove ${f}, or use form "open" (a boat) or "flat" (a barge) for a shaped hull`,
+        );
   const storeys = body.storeys ?? [];
   if (!decked && storeys.length > 0)
     say(

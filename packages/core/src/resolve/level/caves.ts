@@ -82,14 +82,16 @@ export function stepCaveOutlines(work: ResolveGrid): void {
         open: (i) => work.state[i] === CELL.OPEN,
         rock: (i) =>
           work.state[i] === CELL.SOLID && work.ownerAt(i) === undefined && work.areaAt(i) === undefined,
-        keep: (i) => keep.has(i) || zoneAt(i),
+        // (an object's ground keeps what its areas laid: ResolveGrid.objectAt)
+        keep: (i) => keep.has(i) || zoneAt(i) || work.objectAt(i) !== null,
       },
       ai1,
       cells,
       elementSeed(work.plan.seed, `${info.area.id}~caveoutline`),
     );
-    for (const i of r.open) work.claim(i, info);
+    for (const i of r.open) if (work.objectAt(i) === null) work.claim(i, info);
     for (const i of r.close) {
+      if (work.objectAt(i) !== null) continue;
       work.state[i] = CELL.SOLID;
       work.struct[i] = 0;
       work.disp[i] = 0;
@@ -148,6 +150,7 @@ export function stepCaveRelief(work: ResolveGrid): void {
     (i) =>
       work.height[i] === flat &&
       !keep.has(i) &&
+      work.reshapable(i) &&
       !near(
         i,
         2,
@@ -189,5 +192,6 @@ export function stepCaveRelief(work: ResolveGrid): void {
     ceilingShelf,
   );
   for (const [i, t] of shelves)
-    if (t > 0) work.height[i] = (work.height[i] as number) + t * CAVE_RELIEF.shelfTiles * QUARTERS_PER_TILE;
+    if (t > 0 && work.reshapable(i))
+      work.height[i] = (work.height[i] as number) + t * CAVE_RELIEF.shelfTiles * QUARTERS_PER_TILE;
 }

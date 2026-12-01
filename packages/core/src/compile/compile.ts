@@ -90,7 +90,7 @@ export function compileResolved(
     codec,
     opts.plan ? { ...opts, objectLevels: objectLevels(opts.plan) } : opts,
   );
-  return opts.plan ? bundleInPlanWords(opts.plan, bundle) : bundle;
+  return opts.plan ? bundleInPlanWords(opts.plan, bundle, resolved) : bundle;
 }
 
 /**
@@ -98,12 +98,12 @@ export function compileResolved(
  * diagnostics, paste steps and chunk notes in the plan's own words (a composed object's site-made elements and levels
  * read as the object and named places: resolve/objects.ts planWords).
  */
-function bundleInPlanWords(plan: MapPlan, bundle: ExportBundle): ExportBundle {
-  const words = planWords(plan);
+function bundleInPlanWords(plan: MapPlan, bundle: ExportBundle, resolved: ResolvedPlan): ExportBundle {
+  const words = planWords(plan, resolved);
   if (words === null) return bundle;
   return {
     ...bundle,
-    diagnostics: diagnosticsInPlanWords(plan, bundle.diagnostics),
+    diagnostics: diagnosticsInPlanWords(plan, bundle.diagnostics, resolved),
     instructions: words(bundle.instructions),
     chunks: bundle.chunks.map((c) => ({ ...c, pasteNote: words(c.pasteNote), label: words(c.label) })),
   };
@@ -178,7 +178,7 @@ export function createCompilePlan(deps: CompileDeps): CompilePlan {
     // (the build's own diagnostics are in the plan's words already: compileResolved was given the plan)
     return {
       ...bundle,
-      diagnostics: [...diagnosticsInPlanWords(plan, resolveIssues), ...bundle.diagnostics],
+      diagnostics: [...diagnosticsInPlanWords(plan, resolveIssues, resolved), ...bundle.diagnostics],
     };
   };
 }
@@ -237,5 +237,5 @@ export function estimate(
     ...(set.customPieces.length > 0 ? { customPieces: [...set.customPieces] } : {}),
   };
   // (in the plan's own words for every caller that knows the plan: the tools and the app's badge alike)
-  return opts.plan ? estimateInPlanWords(opts.plan, est) : est;
+  return opts.plan ? estimateInPlanWords(opts.plan, est, resolved) : est;
 }

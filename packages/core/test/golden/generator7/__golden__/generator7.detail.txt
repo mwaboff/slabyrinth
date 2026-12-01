@@ -4244,13 +4244,13 @@ plans/gull-wharf-natural-v1 harbour~bed pieces feature 76
 plans/gull-wharf-natural-v1 harbour~bed pieces floor 59
 plans/gull-wharf-natural-v1 harbour~bed layer site 135
 plans/gull-wharf-natural-v1 harbour~bed part floor:floor.mud 59
-plans/gull-wharf-natural-v1 harbour~below pieces feature 53
+plans/gull-wharf-natural-v1 harbour~below pieces feature 49
 plans/gull-wharf-natural-v1 harbour~below pieces floor 27
 plans/gull-wharf-natural-v1 harbour~below pieces link 2
 plans/gull-wharf-natural-v1 harbour~below pieces opening 1
 plans/gull-wharf-natural-v1 harbour~below pieces wall 31
 plans/gull-wharf-natural-v1 harbour~below pieces wall_post 4
-plans/gull-wharf-natural-v1 harbour~below layer site 118
+plans/gull-wharf-natural-v1 harbour~below layer site 114
 plans/gull-wharf-natural-v1 harbour~below part floor:floor.wood_plank 27
 plans/gull-wharf-natural-v1 harbour~below part kestrel~hatch 2
 plans/gull-wharf-natural-v1 harbour~below part kestrel~holddoor-2 1
@@ -4269,8 +4269,6 @@ plans/gull-wharf-natural-v1 harbour~below part kestrel~~hold-1~room#19 1
 plans/gull-wharf-natural-v1 harbour~below part kestrel~~hold-1~room#2 1
 plans/gull-wharf-natural-v1 harbour~below part kestrel~~hold-1~room#20 1
 plans/gull-wharf-natural-v1 harbour~below part kestrel~~hold-1~room#21 1
-plans/gull-wharf-natural-v1 harbour~below part kestrel~~hold-1~room#22 1
-plans/gull-wharf-natural-v1 harbour~below part kestrel~~hold-1~room#23 1
 plans/gull-wharf-natural-v1 harbour~below part kestrel~~hold-1~room#3 1
 plans/gull-wharf-natural-v1 harbour~below part kestrel~~hold-1~room#4 1
 plans/gull-wharf-natural-v1 harbour~below part kestrel~~hold-1~room#5 1
@@ -4288,8 +4286,6 @@ plans/gull-wharf-natural-v1 harbour~below part kestrel~~hold-2~room#14 1
 plans/gull-wharf-natural-v1 harbour~below part kestrel~~hold-2~room#15 1
 plans/gull-wharf-natural-v1 harbour~below part kestrel~~hold-2~room#16 1
 plans/gull-wharf-natural-v1 harbour~below part kestrel~~hold-2~room#17 1
-plans/gull-wharf-natural-v1 harbour~below part kestrel~~hold-2~room#18 1
-plans/gull-wharf-natural-v1 harbour~below part kestrel~~hold-2~room#19 1
 plans/gull-wharf-natural-v1 harbour~below part kestrel~~hold-2~room#2 1
 plans/gull-wharf-natural-v1 harbour~below part kestrel~~hold-2~room#3 1
 plans/gull-wharf-natural-v1 harbour~below part kestrel~~hold-2~room#4 1
@@ -4307,20 +4303,14 @@ plans/gull-wharf-natural-v1 harbour~below part kestrel~~hold-3~room#5 1
 plans/gull-wharf-natural-v1 harbour~below part kestrel~~hold-3~room#6 1
 plans/gull-wharf-natural-v1 harbour~below part kestrel~~hold-3~room#7 1
 plans/gull-wharf-natural-v1 harbour~below part kestrel~~hold-3~room#8 1
-plans/gull-wharf-natural-v1 harbour~bed2 pieces feature 144
-plans/gull-wharf-natural-v1 harbour~bed2 pieces floor 17
-plans/gull-wharf-natural-v1 harbour~bed2 layer site 161
-plans/gull-wharf-natural-v1 harbour~bed2 part floor:floor.mud 17
-plans/gull-wharf-natural-v1 harbour~bed2 part kestrel@harbour~bed2 1
-plans/gull-wharf-natural-v1 harbour~bed2 part layeredGround@zone:dinghy~~bed#5,1 3
-plans/gull-wharf-natural-v1 harbour pieces feature 139
+plans/gull-wharf-natural-v1 harbour pieces feature 280
 plans/gull-wharf-natural-v1 harbour pieces fill 489
-plans/gull-wharf-natural-v1 harbour pieces floor 997
+plans/gull-wharf-natural-v1 harbour pieces floor 1038
 plans/gull-wharf-natural-v1 harbour pieces link 2
 plans/gull-wharf-natural-v1 harbour pieces opening 1
 plans/gull-wharf-natural-v1 harbour pieces wall 12
 plans/gull-wharf-natural-v1 harbour pieces wall_post 4
-plans/gull-wharf-natural-v1 harbour layer site 1644
+plans/gull-wharf-natural-v1 harbour layer site 1826
 plans/gull-wharf-natural-v1 harbour part floor:floor.flagstone 100
 plans/gull-wharf-natural-v1 harbour part floor:floor.wood_plank 41
 plans/gull-wharf-natural-v1 harbour part kestrel~~cabin-aft~door 1
@@ -4352,7 +4342,7 @@ plans/gull-wharf-natural-v1 harbour~below feature brazier 2
 plans/gull-wharf-natural-v1 harbour~below feature bunk_bed 2
 plans/gull-wharf-natural-v1 harbour~below feature cauldron 1
 plans/gull-wharf-natural-v1 harbour~below feature chest 1
-plans/gull-wharf-natural-v1 harbour~below feature clutter 14
+plans/gull-wharf-natural-v1 harbour~below feature clutter 10
 plans/gull-wharf-natural-v1 harbour~below feature counter 3
 plans/gull-wharf-natural-v1 harbour~below feature crate 13
 plans/gull-wharf-natural-v1 harbour~below feature sack 2
@@ -4370,12 +4360,11 @@ plans/gull-wharf-natural-v1 harbour feature desk 1
 plans/gull-wharf-natural-v1 harbour feature rug 1
 plans/gull-wharf-natural-v1 harbour feature shelf_line 5
 plans/gull-wharf-natural-v1 diag info footprint_mismatch 2
-plans/gull-wharf-natural-v1 diag info verify_prop_nudged 4
+plans/gull-wharf-natural-v1 diag info verify_prop_nudged 2
 plans/gull-wharf-natural-v1 diag info verify_props_overlap 1
 plans/gull-wharf-natural-v1 diag info verify_water_level 1
 plans/gull-wharf-natural-v1 review blank_lot 1
 plans/gull-wharf-natural-v1 review dead_space 1
-plans/gull-wharf-natural-v1 review straight_natural 1
 plans/heartroot-rift-v7 l1 pieces feature 329
 plans/heartroot-rift-v7 l1 pieces fill 494
 plans/heartroot-rift-v7 l1 pieces floor 509
@@ -8206,15 +8195,15 @@ plans/railed-terrace-v1@7 review dead_space 1
 plans/railed-terrace-v1@7 review flat_map 1
 plans/railed-terrace-v1@7 review straight_natural 1
 plans/reed-ferry-crossing-v1 landing~bed pieces feature 658
-plans/reed-ferry-crossing-v1 landing~bed pieces floor 35
-plans/reed-ferry-crossing-v1 landing~bed layer site 693
-plans/reed-ferry-crossing-v1 landing~bed part floor:floor.mud 35
-plans/reed-ferry-crossing-v1 landing~below pieces feature 65
+plans/reed-ferry-crossing-v1 landing~bed pieces floor 34
+plans/reed-ferry-crossing-v1 landing~bed layer site 692
+plans/reed-ferry-crossing-v1 landing~bed part floor:floor.mud 34
+plans/reed-ferry-crossing-v1 landing~below pieces feature 61
 plans/reed-ferry-crossing-v1 landing~below pieces floor 16
 plans/reed-ferry-crossing-v1 landing~below pieces link 4
 plans/reed-ferry-crossing-v1 landing~below pieces wall 21
 plans/reed-ferry-crossing-v1 landing~below pieces wall_post 6
-plans/reed-ferry-crossing-v1 landing~below layer site 112
+plans/reed-ferry-crossing-v1 landing~below layer site 108
 plans/reed-ferry-crossing-v1 landing~below part barge@landing~below 31
 plans/reed-ferry-crossing-v1 landing~below part barge~hatch 2
 plans/reed-ferry-crossing-v1 landing~below part barge~~cabin-aft~hatch 2
@@ -8242,10 +8231,6 @@ plans/reed-ferry-crossing-v1 landing~below part barge~~hold-1~room#27 1
 plans/reed-ferry-crossing-v1 landing~below part barge~~hold-1~room#28 1
 plans/reed-ferry-crossing-v1 landing~below part barge~~hold-1~room#29 1
 plans/reed-ferry-crossing-v1 landing~below part barge~~hold-1~room#3 1
-plans/reed-ferry-crossing-v1 landing~below part barge~~hold-1~room#30 1
-plans/reed-ferry-crossing-v1 landing~below part barge~~hold-1~room#31 1
-plans/reed-ferry-crossing-v1 landing~below part barge~~hold-1~room#32 1
-plans/reed-ferry-crossing-v1 landing~below part barge~~hold-1~room#33 1
 plans/reed-ferry-crossing-v1 landing~below part barge~~hold-1~room#4 1
 plans/reed-ferry-crossing-v1 landing~below part barge~~hold-1~room#5 1
 plans/reed-ferry-crossing-v1 landing~below part barge~~hold-1~room#6 1
@@ -8253,21 +8238,14 @@ plans/reed-ferry-crossing-v1 landing~below part barge~~hold-1~room#7 1
 plans/reed-ferry-crossing-v1 landing~below part barge~~hold-1~room#8 1
 plans/reed-ferry-crossing-v1 landing~below part barge~~hold-1~room#9 1
 plans/reed-ferry-crossing-v1 landing~below part floor:floor.wood_plank 16
-plans/reed-ferry-crossing-v1 landing~bed2 pieces feature 359
-plans/reed-ferry-crossing-v1 landing~bed2 pieces floor 17
-plans/reed-ferry-crossing-v1 landing~bed2 layer site 376
-plans/reed-ferry-crossing-v1 landing~bed2 part floor:floor.mud 17
-plans/reed-ferry-crossing-v1 landing~bed2 part layeredGround@zone:ferry~~bed#3,0 1
-plans/reed-ferry-crossing-v1 landing~bed2 part layeredGround@zone:ferry~~bed#3,1 2
-plans/reed-ferry-crossing-v1 landing~bed2 part layeredGround@zone:ferry~~bed#4,1 1
-plans/reed-ferry-crossing-v1 landing pieces feature 53
+plans/reed-ferry-crossing-v1 landing pieces feature 406
 plans/reed-ferry-crossing-v1 landing pieces fill 423
-plans/reed-ferry-crossing-v1 landing pieces floor 677
+plans/reed-ferry-crossing-v1 landing pieces floor 749
 plans/reed-ferry-crossing-v1 landing pieces link 2
 plans/reed-ferry-crossing-v1 landing pieces opening 1
 plans/reed-ferry-crossing-v1 landing pieces wall 12
 plans/reed-ferry-crossing-v1 landing pieces wall_post 8
-plans/reed-ferry-crossing-v1 landing layer site 1176
+plans/reed-ferry-crossing-v1 landing layer site 1601
 plans/reed-ferry-crossing-v1 landing part barge~~cabin-aft~ladder 2
 plans/reed-ferry-crossing-v1 landing part barge~~cabin-aft~room#0 1
 plans/reed-ferry-crossing-v1 landing part barge~~cabin-aft~room#1 1
@@ -8290,7 +8268,7 @@ plans/reed-ferry-crossing-v1 landing~above pieces floor 6
 plans/reed-ferry-crossing-v1 landing~above layer site 6
 plans/reed-ferry-crossing-v1 landing~above part floor:floor.wood_plank 6
 plans/reed-ferry-crossing-v1 landing~below feature barrel 3
-plans/reed-ferry-crossing-v1 landing~below feature clutter 11
+plans/reed-ferry-crossing-v1 landing~below feature clutter 7
 plans/reed-ferry-crossing-v1 landing~below feature crate 13
 plans/reed-ferry-crossing-v1 landing~below feature shelf_line 6
 plans/reed-ferry-crossing-v1 landing~below feature torch_wall 1
@@ -8304,10 +8282,9 @@ plans/reed-ferry-crossing-v1 landing feature rug 1
 plans/reed-ferry-crossing-v1 landing feature shelf_line 3
 plans/reed-ferry-crossing-v1 landing feature torch_wall 1
 plans/reed-ferry-crossing-v1 diag info footprint_mismatch 2
-plans/reed-ferry-crossing-v1 diag info verify_prop_nudged 3
+plans/reed-ferry-crossing-v1 diag info verify_prop_nudged 2
 plans/reed-ferry-crossing-v1 diag info verify_water_level 1
 plans/reed-ferry-crossing-v1 review dead_space 1
-plans/reed-ferry-crossing-v1 review straight_natural 1
 plans/single-room l1 pieces feature 5
 plans/single-room l1 pieces floor 12
 plans/single-room l1 pieces wall 14

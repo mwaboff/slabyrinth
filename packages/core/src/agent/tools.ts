@@ -949,7 +949,7 @@ const objectSchema: JsonSchema = {
       type: "string",
       enum: [...OBJECT_CONDITIONS],
       description:
-        "Default new. worn weathers a planked hull (the ship kit's hull has no worn look); derelict does too and breaks every mast at a height of its own (0.35 to 0.65 of it), keeping one yard under the break at most and no sails.",
+        "Default: the place's condition (the area under it, else its level): intact is new, weathered or ramshackle worn, ruined derelict. worn weathers a planked hull (the ship kit's hull has no worn look); derelict does too and breaks every mast at a height of its own (0.35 to 0.65 of it), keeping one yard under the break at most and no sails.",
     },
     boardFrom: {
       type: "string",

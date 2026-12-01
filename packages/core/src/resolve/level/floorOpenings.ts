@@ -98,8 +98,7 @@ export function applyFloorOpening(
   }
   const kind = op.kind ?? "collapse";
   const free = (i: number): boolean =>
-    i >= 0 &&
-    work.state[i] === CELL.OPEN &&
+    work.reshapable(i) &&
     ((work.flags[i] as number) &
       (CELL_FLAG.NO_FLOOR | CELL_FLAG.BRIDGE | CELL_FLAG.LINK | CELL_FLAG.STEPS)) ===
       0;
@@ -304,7 +303,7 @@ function moundUnder(work: ResolveGrid, xy: Vec2[], seed: number): void {
   const wanted = new Set<number>();
   for (const [x, y] of xy) {
     const i = work.idx(x, y);
-    if (i < 0 || !work.hasFloorAt(x, y)) continue;
+    if (i < 0 || !work.hasFloorAt(x, y) || !work.reshapable(i)) continue;
     const f = work.flags[i] as number;
     if (
       (f & (CELL_FLAG.LINK | CELL_FLAG.STEPS | CELL_FLAG.BRIDGE | CELL_FLAG.WATER | CELL_FLAG.STAIRWELL)) !==

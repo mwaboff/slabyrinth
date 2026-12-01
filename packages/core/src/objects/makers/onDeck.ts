@@ -40,11 +40,36 @@ function inside(poly: readonly XZ[], x: number, z: number): boolean {
   return c;
 }
 
-/** The deck a part names (main, the raised back or front), as the shell declares it; an open body's one floor. */
-function deckOf(ctx: MakerContext, deck: "main" | "back" | "front" | undefined): Surface | undefined {
-  const id = deck === "back" ? "quarterdeck" : deck === "front" ? "forecastle" : "deck";
-  return ctx.surfaces.find((s) => s.id === id) ?? (deck === undefined ? ctx.surfaces[0] : undefined);
+/** The plan's word for each deck the shell declares that a part may stand on (the others are inside the hull). */
+const DECK_WORDS: Readonly<Record<string, "main" | "back" | "front">> = {
+  deck: "main",
+  quarterdeck: "back",
+  forecastle: "front",
+};
+
+/**
+ * The deck a thing standing at (x, z) stands on (rule: what stands on a deck stands on the surface actually there):
+ * the one a part names, else the top-most open deck over the station. Null with the decks that are there, in the
+ * plan's words, when the named one is not (or none is).
+ */
+export function deckAtStation(
+  surfaces: readonly Surface[],
+  x: number,
+  z: number,
+  named?: "main" | "back" | "front",
+): { deck: Surface } | { deck: null; there: string[] } {
+  const open = surfaces.filter((s) => DECK_WORDS[s.id] !== undefined || surfaces.length === 1);
+  const here = open.filter((s) => inside(s.polygon, x, z)).sort((a, b) => b.y - a.y);
+  const word = (s: Surface): string => DECK_WORDS[s.id] ?? "main";
+  const found = named === undefined ? here[0] : here.find((s) => word(s) === named);
+  return found ? { deck: found } : { deck: null, there: here.map(word) };
 }
+
+/** Why nothing stands at a station: the decks there and what to write. */
+const offDeckWhy = (along: number, across: number, named: string | undefined, there: string[]): string =>
+  there.length === 0
+    ? `along ${String(along)}, across ${String(across)} has no deck to stand on (an open waist, or off the side): move it along or in`
+    : `along ${String(along)}, across ${String(across)} has no ${named ?? "main"} deck: the ${there.join(" and ")} deck${there.length > 1 ? "s are" : " is"} there (write deck: "${there[0] ?? "main"}")`;
 
 /** The way a facing word points in the frame (front +x, left +z); "out" and "in" by the side `z` stands on. */
 function facingDir(facing: string | undefined, z: number): XZ {
@@ -65,20 +90,14 @@ export function hintFitting(p: ComposedPart, ctx: MakerContext): Part[] {
     return [];
   }
   const place = p.at && "along" in p.at ? p.at : { along: 0.5 };
-  const deck = deckOf(ctx, place.deck);
-  if (!deck) {
-    ctx.notes.set(p.id, { built: "", why: `the body has no ${place.deck ?? "main"} deck` });
-    return [];
-  }
   const x = place.along * d.plan.length - d.plan.length / 2;
   const z = place.across ?? 0;
-  if (!inside(deck.polygon, x, z)) {
-    ctx.notes.set(p.id, {
-      built: "",
-      why: `along ${String(place.along)}, across ${String(z)} lies off its deck (the deck there is ${round1(2 * halfWidthAt(deck.polygon, x))} wide)`,
-    });
+  const found = deckAtStation(ctx.surfaces, x, z, place.deck);
+  if (!found.deck) {
+    ctx.notes.set(p.id, { built: "", why: offDeckWhy(place.along, z, place.deck, found.there) });
     return [];
   }
+  const deck = found.deck;
   const facing = p.opts?.facing ?? "forward";
   ctx.made.set(p.id, `"${nameOf(piece, hint)}" (${sizeOf(piece)}), facing ${facing}`);
   return [
@@ -148,18 +167,24 @@ export function makeRow(p: ComposedPart, ctx: MakerContext): Part[] {
   return [part(p.id, "stowage", out, { rung: 100, kind: "detail", hold: "fastened" })];
 }
 
-/** A house's footprint on the main deck: its rectangle in the frame, and its floor and wall top. */
+/**
+ * A house's footprint on the deck at its station (the top-most there): its rectangle in the frame, the deck, its floor
+ * and wall top. Walled only on the main deck of a body with rooms aboard (the site's room is on the main deck's level).
+ */
 export function houseBox(
   p: ComposedPart,
   d: BodyFrame,
-  deck: Surface,
-): { polygon: XZ[]; floorY: number; top: number; walled: boolean } | null {
+  surfaces: readonly Surface[],
+): { polygon: XZ[]; floorY: number; top: number; walled: boolean; deck: Surface } | null {
   const at_ = p.at && "along" in p.at ? p.at : null;
   const len = p.size?.length;
   const wid = p.size?.width;
   if (!at_ || len === undefined || wid === undefined) return null;
   const cx = at_.along * d.plan.length - d.plan.length / 2;
   const cz = at_.across ?? 0;
+  const found = deckAtStation(surfaces, cx, cz);
+  if (!found.deck) return null;
+  const deck = found.deck;
   const polygon: XZ[] = [
     [cx - len / 2, cz - wid / 2],
     [cx + len / 2, cz - wid / 2],
@@ -168,9 +193,9 @@ export function houseBox(
   ];
   // a walled house is a room the level walls (only with rooms aboard: otherwise it stands open on its posts); its roof
   // where a deck over it would be, a storey up; an open one's at its stated height
-  const walled = (p.opts?.walls ?? "walled") === "walled" && d.interior;
+  const walled = (p.opts?.walls ?? "walled") === "walled" && d.interior && deck.id === "deck";
   const top = deck.y + (walled ? STOREY : (p.size?.height ?? 2));
-  return { polygon, floorY: deck.y, top, walled };
+  return { polygon, floorY: deck.y, top, walled, deck };
 }
 
 /** The spaces of a body's walled houses (`house:<part id>`), the rooms the site lays with a door onto the deck. */
@@ -179,12 +204,10 @@ export function houseSpaces(
   d: BodyFrame,
   surfaces: readonly Surface[],
 ): Space[] {
-  const deck = surfaces.find((s) => s.id === "deck");
-  if (!deck) return [];
   return parts.flatMap((p) => {
     if (p.make !== "house") return [];
-    const box = houseBox(p, d, deck);
-    if (!box || !box.walled || !box.polygon.every(([x, z]) => inside(deck.polygon, x, z))) return [];
+    const box = houseBox(p, d, surfaces);
+    if (!box || !box.walled || !box.polygon.every(([x, z]) => inside(box.deck.polygon, x, z))) return [];
     return [{ id: `house:${p.id}`, floorY: box.floorY, ceilingY: box.top, polygon: box.polygon }];
   });
 }
@@ -192,29 +215,39 @@ export function houseSpaces(
 /** A house: its roof (or canopy) over its footprint, on corner posts when it is open; its walls are the site's room. */
 export function makeHouse(p: ComposedPart, ctx: MakerContext): Part[] {
   const d = ctx.frame;
-  const deck = ctx.surfaces.find((s) => s.id === "deck");
-  const box = deck ? houseBox(p, d, deck) : null;
-  if (!deck || !box) {
+  const box = houseBox(p, d, ctx.surfaces);
+  if (!box) {
+    const at_ = p.at && "along" in p.at ? p.at : null;
+    const there = at_
+      ? deckAtStation(ctx.surfaces, at_.along * d.plan.length - d.plan.length / 2, at_.across ?? 0)
+      : null;
     ctx.notes.set(p.id, {
       built: "",
-      why: deck ? "a house needs at, size.length and size.width" : "the body has no main deck",
+      why:
+        there && !there.deck
+          ? offDeckWhy(at_?.along ?? 0, at_?.across ?? 0, undefined, there.there)
+          : "a house needs at, size.length and size.width",
     });
     return [];
   }
+  const deck = box.deck;
   if (!box.polygon.every(([x, z]) => inside(deck.polygon, x, z))) {
     const xs = deck.polygon.map((q) => q[0]);
     const [x0, x1] = [minOf(xs), maxOf(xs)];
     const share = (x: number): string => round1((x + d.plan.length / 2) / d.plan.length);
     ctx.notes.set(p.id, {
       built: "",
-      why: `its footprint reaches off the main deck, which runs from along ${share(x0)} to ${share(x1)} and is ${round1(2 * halfWidthAt(deck.polygon, (x0 + x1) / 2))} wide at its middle: make it smaller or move it`,
+      why: `its footprint reaches off the ${DECK_WORDS[deck.id] ?? "main"} deck, which runs from along ${share(x0)} to ${share(x1)} and is ${round1(2 * halfWidthAt(deck.polygon, (x0 + x1) / 2))} wide at its middle: make it smaller or move it`,
     });
     return [];
   }
   if ((p.opts?.walls ?? "walled") === "walled" && !box.walled)
     ctx.notes.set(p.id, {
       built: `open on posts, ${round1(box.top - box.floorY)} tall`,
-      why: "a walled house is a room aboard, and this body has none (an open body, a raft, or a body not placed on a level)",
+      why:
+        d.interior && deck.id !== "deck"
+          ? `a walled house is a room on the main deck, and it stands on the ${DECK_WORDS[deck.id] ?? "raised"} deck`
+          : "a walled house is a room aboard, and this body has none (an open body, a raft, or a body not placed on a level)",
     });
   const out: Placed[] = [];
   if (!box.walled) {
@@ -262,8 +295,13 @@ export function makePole(p: ComposedPart, ctx: MakerContext): Part[] {
     return [];
   }
   const x = Math.round(at_.along * d.plan.length - d.plan.length / 2);
-  const deck = ctx.surfaces.find((s) => s.id === "deck") ?? ctx.surfaces[0];
-  const foot = deck?.y ?? d.deck;
+  // on the deck at its station (a raised deck over the cabin, never up through it)
+  const found = deckAtStation(ctx.surfaces, x, at_.across ?? 0);
+  if (!found.deck) {
+    ctx.notes.set(p.id, { built: "", why: offDeckWhy(at_.along, at_.across ?? 0, undefined, found.there) });
+    return [];
+  }
+  const foot = found.deck.y;
   const len = pole.variant.geom.size.y;
   const out: Placed[] = [];
   for (let y = 0; y < h - 0.05; y += len - 0.3)

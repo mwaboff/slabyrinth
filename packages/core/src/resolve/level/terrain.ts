@@ -24,6 +24,7 @@ import { type FloorOpeningRecords, applyFloorOpening } from "./floorOpenings";
 import type { ReadOnly, ResolveGrid } from "./grid";
 import { type PathRecords, stepPathSpurs, stepPavements } from "./paths";
 import { type ReliefRecords, applyOutcrop, applyPlatform, applyStairsOp, applyUneven } from "./relief";
+import { pushAll } from "../../util/lists";
 
 /** The records the terrain ops write, each owned by the module that applies its ops. */
 export interface TerrainRecords {
@@ -55,33 +56,123 @@ export function stepTerrain(work: ResolveGrid, layer: "under" | "over", out: Ter
     const opLayer = structural ? "over" : (op.layer ?? "under");
     if (opLayer !== layer) return;
     const path = `/levels/${work.li}/terrain/${k}`;
-    switch (op.op) {
-      case "chasm":
-        applyChasm(work, op, path, out.chasms);
-        return;
-      case "platform":
-        applyPlatform(work, op, path);
-        return;
-      case "stairs":
-        applyStairsOp(work, op, path, out.relief);
-        return;
-      case "uneven":
-        applyUneven(work, op, path);
-        return;
-      case "outcrop":
-        applyOutcrop(work, op, path, out.relief);
-        return;
-      case "floor_opening":
-        applyFloorOpening(work, op, path, out.floorOpenings);
-        return;
-    }
-    const r = applyTerrain(work, op, path, layer, out.paths);
-    if (r.touched.length > 0) touches.push({ op, path, cells: r.touched });
-    if (r.touched.length === 0 && !r.partial) reportTerrainNoEffect(work, op, path, layer, r.inShape, r.open);
+    const issuesBefore = work.ctx.issues.length;
+    const asked = work.askedBy(() => {
+      switch (op.op) {
+        case "chasm":
+          applyChasm(work, op, path, out.chasms);
+          return;
+        case "platform":
+          applyPlatform(work, op, path);
+          return;
+        case "stairs":
+          applyStairsOp(work, op, path, out.relief);
+          return;
+        case "uneven":
+          applyUneven(work, op, path);
+          return;
+        case "outcrop":
+          applyOutcrop(work, op, path, out.relief);
+          return;
+        case "floor_opening":
+          applyFloorOpening(work, op, path, out.floorOpenings);
+          return;
+      }
+      const r = applyTerrain(work, op, path, layer, out.paths);
+      if (r.touched.length > 0) touches.push({ op, path, cells: r.touched });
+      if (r.touched.length === 0 && !r.partial)
+        reportTerrainNoEffect(work, op, path, layer, r.inShape, r.open);
+    });
+    reportObjectRefusals(work, op, path, asked, issuesBefore);
   });
   stepPavements(work, layer, out.paths);
   if (layer === "under") stepPathSpurs(work);
   return touches;
+}
+
+/**
+ * Generator 7 (`composedObjects`): a terrain op the model wrote that reached for cells of a composed object's ground
+ * (ResolveGrid.objectAt) left them alone; it says so, naming the op, the object and how much was refused, with the fix
+ * in plan terms. When nothing else of it took effect, this replaces the op's own "changed nothing" warning, whose reason
+ * (no open floor) would be false.
+ */
+function reportObjectRefusals(
+  work: ResolveGrid,
+  op: TerrainOp,
+  path: string,
+  asked: { seen: number; refused: ReadonlyMap<number, string> },
+  issuesBefore: number,
+): void {
+  if (asked.refused.size === 0) return;
+  const byObject = new Map<string, number>();
+  for (const o of asked.refused.values()) byObject.set(o, (byObject.get(o) ?? 0) + 1);
+  const whole = asked.refused.size >= asked.seen;
+  if (whole) {
+    // (its own "changed nothing" said no open floor: these cells are open, and an object's)
+    const own = work.ctx.issues.splice(issuesBefore);
+    pushAll(
+      work.ctx.issues,
+      own.filter((is) => !(is.code === "no_effect" && is.elementId === op.id)),
+    );
+  }
+  const names = [...byObject.keys()].map((o) => `"${o}"`).join(" and ");
+  const parts = [...byObject].map(([o, n]) => `${n} under object "${o}"`).join(", ");
+  work.issue(
+    refusalSeverity(asked.refused.size, asked.seen),
+    "no_effect",
+    `terrain op "${op.id}" (${op.op}): ${asked.refused.size} of the ${asked.seen} cells it reached for are an object's ground (${parts}: its hull, decks and the water under it), and were left alone${whole ? ", so it changed nothing" : ""}`,
+    { path, elementId: op.id, hint: objectRefusalHint(op, names) },
+  );
+}
+
+/**
+ * How loud a refusal is: the model's intent failed when an object took half or more of what its op reached for (its
+ * stated shape lies mostly on the object, or nothing else was left): a warning. An op that could not help overlapping
+ * an object (over the whole level, or over the area the object floats in) and kept most of its effect: a note, so the
+ * checks stay clean on a correct plan.
+ */
+export function refusalSeverity(refused: number, reached: number): "warning" | "info" {
+  return refused * 2 >= reached ? "warning" : "info";
+}
+
+/**
+ * The fields of each kind of op the model can change to keep it off an object: only levers the op has. Typed over the
+ * contract's op list, so a new kind names its own (test/unit/resolve/objectRefusals.test.ts holds each to the op).
+ */
+export const REFUSAL_LEVERS: {
+  readonly [K in TerrainOp["op"]]: (op: Extract<TerrainOp, { op: K }>) => readonly string[];
+} = {
+  paint: () => ["shape"],
+  height: () => ["shape"],
+  noise: () => ["shape"],
+  path: (op) => (op.points !== undefined ? ["points"] : ["connect"]),
+  scatter: (op) => (op.shape !== undefined ? ["shape", "exclude"] : ["exclude"]),
+  // (dress has no shape: only the area it names, and that is where the object floats when it names one)
+  dress: () => [],
+  chasm: () => ["points"],
+  platform: () => ["shape"],
+  stairs: () => ["from", "to"],
+  uneven: (op) => (op.shape !== undefined ? ["shape", "exclude"] : ["exclude"]),
+  outcrop: () => ["shape"],
+  floor_opening: () => ["shape"],
+};
+
+const LEVER_WORDS: Readonly<Record<string, string>> = {
+  shape: "move or shrink its shape",
+  exclude: "add the object's cells to its exclude",
+  points: "move its points",
+  connect: "connect other places",
+  from: "move its from",
+  to: "its to",
+};
+
+/** The fix for an op an object's ground refused, in that op's own fields, else moving the object. */
+export function objectRefusalHint(op: TerrainOp, names: string): string {
+  const levers = (REFUSAL_LEVERS[op.op] as (o: TerrainOp) => readonly string[])(op);
+  const words = levers.map((f) => LEVER_WORDS[f] ?? f).join(" or ");
+  return levers.length > 0
+    ? `an object's ground is the object's: to keep "${op.id}" off ${names}, ${words}; or move the object (its at)`
+    : `an object's ground is the object's: the rest of "${op.id}" took effect; to have it all, move the object (its at)`;
 }
 
 /** Warning for a paint/noise/path/height op that changed no cell, with the reason and the fix. */
@@ -169,7 +260,8 @@ function applyTerrain(
   // Generator 2: an under-layer height op sets the height field of every cell (rock included); the areas that open
   // those cells later inherit it unless they set floorHeight (switch `underHeightField`).
   const field = op.op === "height" && layer === "under" && work.profile.underHeightField;
-  const open = (i: number): boolean => field || work.state[i] === CELL.OPEN;
+  // (an object's ground keeps what its areas lay: ResolveGrid.reshapable)
+  const open = (i: number): boolean => work.reshapable(i, field);
   const touched: number[] = [];
   let inShape = 0;
   let openCount = 0;
@@ -389,7 +481,7 @@ export function stepOutline(work: ResolveGrid, paths: ReadOnly<PathRecords>): vo
   const keep = (i: number): boolean => {
     const f = work.flags[i] as number;
     if ((f & (CELL_FLAG.PATH | CELL_FLAG.WATER | CELL_FLAG.BRIDGE | CELL_FLAG.LINK)) !== 0) return true;
-    if (work.ownerAt(i) !== undefined) return true;
+    if (work.ownerAt(i) !== undefined || work.objectAt(i) !== null) return true;
     return work.structs?.reservedCell(i) === true;
   };
   // the plan's own features keep their cells too

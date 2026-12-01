@@ -638,7 +638,8 @@ export interface ComposedObject {
   /** Where the front points, degrees clockwise from north. Quarter turns only: the body's deck tiles turn no finer. */
   heading: ObjectHeading;
   /**
-   * Default "new". "worn" weathers a plank-banded shell's planking (the ship kit's hull has no worn look); "derelict"
+   * Default: the condition of the place it lies in (the area under it, else its level): intact is "new", weathered
+   * or ramshackle "worn", ruined "derelict". "worn" weathers a plank-banded shell's planking (the ship kit's hull has no worn look); "derelict"
    * does too and breaks every mast at a height of its own (0.35 to 0.65 of it; a mast's `opts.broken` says where),
    * keeping one yard under the break at most and no sails.
    */
@@ -742,7 +743,8 @@ export interface ObjectBody {
  * plank-banded shell at the deck line (none on the ship kit's hull); no other field. "bay_row": one station repeated
  * along both sides of the main deck from the back deck's break forward (`opts.bay`, `repeat`), a station skipped where
  * a mast, a hatch, a way across or another station stands. "fitting": one thing by `opts.fitting`, where it belongs;
- * or a thing by `opts.hint` (free words, matched to a stock piece by its name as a custom feature's are) at
+ * or a thing by `opts.hint` (free words, matched by name to a piece of the theme's palettes, ranked as a custom
+ * feature's matches are: a whole thing of a deck's size first) at
  * `at: { along, across?, deck? }`, facing `opts.facing`; the build says what it became (`object_part_made`). "row": a
  * thing (`opts.hint`) repeated along the side (`opts.side`: both, the default, left or right; `repeat` count and pitch),
  * facing out, `opts.place` "on" the rail (the default), "outside" it, or "over" it (lying across it, half outboard).

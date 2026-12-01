@@ -23,6 +23,7 @@ import type { CliffTones } from "./cliffBand";
 import { OPPOSITE } from "../../gen/gridGeometry";
 import { EPS, type RealizeLevel } from "./level";
 import { maxOf } from "../../util/lists";
+import { hintRank } from "../../util/hintRank";
 
 /** What every feature of one layFeatures call shares. */
 interface FeaturePass {
@@ -91,7 +92,16 @@ function customAsset(lv: RealizeLevel, f: ResolvedFeature): FeatureAsset | null 
   const { L } = lv;
   const { palettes, addDiag } = lv.ctx;
   const want = Math.max(1, f.size[0] * f.size[1]);
-  const hits = palettes.availability.search(f.hint ?? "", undefined);
+  const found = palettes.availability.search(f.hint ?? "", undefined);
+  // generator 7 (`hintRanking`): the shared ranking (util/hintRank.ts), a whole thing of the asked size first
+  const rank = (h: (typeof found)[number]): number =>
+    hintRank(f.hint ?? "", h.name, h.geom.size, { size: { x: f.size[0], z: f.size[1] } }) ?? 1e6;
+  const hits = lv.ctx.profile.hintRanking
+    ? found
+        .map((h, i) => ({ h, i, r: rank(h) }))
+        .sort((a, b) => a.r - b.r || a.i - b.i)
+        .map((e) => e.h)
+    : found;
   const hit = hits.find((h) => {
     const [fw, fh] = footprintFromGeom(h.geom);
     const area = Math.max(1, fw * fh);
