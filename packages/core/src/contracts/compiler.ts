@@ -642,6 +642,34 @@ export interface CompileEstimate {
   /** Chunks for the whole build under the default "fewest" grouping (1 when everything fits in one slab); NOT the sum of perLevel. */
   estimatedChunks: number;
   diagnostics: CompileDiagnostic[];   // role_missing etc., aggregated
+  /** What each `custom` feature's hint became, in plan order (absent from estimates made before it existed). */
+  customPieces?: CustomPieceReport[];
+}
+
+/**
+ * A `custom` feature as built, for the model (compile_preview): the asset its hint became, or nothing. Every fact is
+ * the build's own (the asset's measured size, the turn realize gave it); a fact the build does not know is absent.
+ */
+export interface CustomPieceReport {
+  levelId: LevelId;
+  elementId: ElementId;
+  hint: string;
+  /** Absent when the hint matched no asset of a plausible size: nothing was placed. */
+  asset?: {
+    name: string;
+    /** Tiles as placed on the plan: west-east, north-south, tall. */
+    size: { we: number; ns: number; tall: number };
+    /** Cells it covers as placed: [columns west-east, rows north-south]. */
+    covers: [number, number];
+    /** The plan side its front faces as placed. */
+    faces: Side;
+    /** True when the front is measured on the piece; false when its +z side is taken for its front. */
+    frontMeasured: boolean;
+    /** A palette kit set it is one piece of (a boat's stern, of bow, mid and stern): the set's role and other pieces. */
+    kitSet?: { role: RoleName; variant?: string; others: Array<{ name: string; variant?: string }> };
+  };
+  /** When nothing was placed: the nearest name match, which was the wrong size. */
+  nearestWrongSize?: string;
 }
 
 /** Mapping tables the realizer uses (exported for tests). */

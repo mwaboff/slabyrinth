@@ -93,6 +93,16 @@ describe("working tool list (tools-1.12.0; published versions are pinned by hash
     expect(serializeTools(toolsForConversation(true, "tools-1.11.0"))).not.toMatch(/crosses a rise/);
   });
 
+  it("tools-1.12.0 says what a feature's rot means and that size is before the turn; tools-1.11.0 does not", () => {
+    const tools = serializeTools(toolsForConversation(true));
+    expect(tools).toContain("0 = the piece's front faces south (+y), 90 west, 180 north, 270 east");
+    expect(tools).toContain("Cells [w, h] before rot: at rot 90 or 270 the feature covers h cells west-east");
+    expect(tools).toContain("customPieces: name, size and cells as placed");
+    const released = serializeTools(toolsForConversation(true, "tools-1.11.0"));
+    expect(released).not.toContain("Quarter turns clockwise seen from above");
+    expect(released).not.toContain("customPieces");
+  });
+
   it("schemas have sorted keys at every level", () => {
     const check = (v: unknown): void => {
       if (Array.isArray(v)) v.forEach(check);
@@ -306,7 +316,9 @@ describe("system prompt", () => {
     expect(SYSTEM_PROMPT).toMatch(/A forest hillside/);
     expect(SYSTEM_PROMPT).toMatch(/A ruined temple/);
     expect(SYSTEM_PROMPT).toMatch(/A cave:/);
-    expect(SYSTEM_PROMPT).toMatch(/custom_resolved/);
+    // sp-1.16.0: compile_preview's customPieces lines (the released texts named info notes it never showed)
+    expect(SYSTEM_PROMPT).toMatch(/compile_preview's customPieces lines say what each custom feature became/);
+    expect(systemPromptFor("sp-1.15.0")).toMatch(/custom_resolved/);
     expect(SYSTEM_PROMPT).toMatch(/flat.*pale.*repetitive.*littered/);
     // the interim cave-heavy wording is gone from the current prompt, kept only in sp-1.3.0
     expect(SYSTEM_PROMPT).not.toMatch(/layer two presets on a large cave/);

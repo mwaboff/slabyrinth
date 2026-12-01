@@ -198,5 +198,7 @@ export function estimate(
     diagnostics: set.diagnostics
       .filter((d) => d.severity !== "info")
       .sort((a, b) => (a.severity === b.severity ? 0 : a.severity === "error" ? -1 : 1)),
+    // what each custom hint became: its own field, so the model sees it without every info note joining the list
+    ...(set.customPieces.length > 0 ? { customPieces: [...set.customPieces] } : {}),
   };
 }

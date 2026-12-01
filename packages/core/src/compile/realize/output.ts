@@ -3,7 +3,14 @@
  * Reads: a level's placements and box (finishLevel); the collected levels, diagnostics and substitutions
  * (finishRealize). Writes: the output accumulator; finishRealize adds the substitution diagnostics and returns the set.
  */
-import type { Box3, PlacedAsset, Placement, PlacementRole, PlacementSet } from "../../contracts/compiler";
+import type {
+  Box3,
+  CustomPieceReport,
+  PlacedAsset,
+  Placement,
+  PlacementRole,
+  PlacementSet,
+} from "../../contracts/compiler";
 import type { LevelId } from "../../contracts/plan";
 import { waterRangeOf } from "../../resolve/level/waterSurface";
 import type { ResolvedVariant } from "../../palette/resolve";
@@ -34,6 +41,8 @@ export interface RealizedSet extends PlacementSet {
    * Inside core only: the contract's PlacedAsset has no field for it, so it travels beside `placed`.
    */
   turns: ReadonlyMap<Placement, number>;
+  /** What each custom feature's hint became (RealizeCtx.customPieces); the estimate hands it to compile_preview. */
+  customPieces: readonly CustomPieceReport[];
   /** What realize built from (role answers, per-level grids, faces, claims): verify judges by the same (buildFacts.ts). */
   facts: BuildFacts;
   substitutions: BundleSubstitution[];
@@ -94,7 +103,19 @@ export function finishLevel(lv: RealizeLevel, out: RealizeOutput): void {
 
 /** The alignment marker, the statistics and the substitution diagnostics: the finished set. */
 export function finishRealize(ctx: RealizeCtx, out: RealizeOutput): RealizedSet {
-  const { resolved, palettes, defaultTheme, lookup, addDiag, diag, subs, placed, turns, facts } = ctx;
+  const {
+    resolved,
+    palettes,
+    defaultTheme,
+    lookup,
+    addDiag,
+    diag,
+    subs,
+    placed,
+    turns,
+    facts,
+    customPieces,
+  } = ctx;
   const { levels: outLevels, levelInfo, allBox } = out;
   // alignment marker asset
   const mres = lookup(resolved.levels[0]?.id ?? "", defaultTheme, [MARKER_ROLE], undefined, true);
@@ -133,6 +154,7 @@ export function finishRealize(ctx: RealizeCtx, out: RealizeOutput): RealizedSet 
     stats: { byRole, total, distinctAssets: assets.size },
     placed,
     turns,
+    customPieces,
     facts,
     substitutions: [...subs.values()],
     assetSource:
