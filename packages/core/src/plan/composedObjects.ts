@@ -95,8 +95,8 @@ const TAKES: Readonly<
   hint: ["fitting", "row", "line"],
   rig: ["mast"],
   broken: ["mast"],
-  side: ["row", "line"],
-  place: ["row"],
+  side: ["row", "line", "fitting"],
+  place: ["row", "fitting"],
   facing: ["fitting"],
   walls: ["house"],
   roof: ["house"],
@@ -340,6 +340,21 @@ function partProblems(
           `${base}/opts/hint`,
           `${label} names both a fitting and a hint`,
           "keep one: opts.fitting for a fitting where it belongs, opts.hint for a thing of your choosing at a place",
+        );
+      // a ship's boat stows in the waist (place "on") or hangs slung outside the rail (place "outside", on a side);
+      // no other fitting takes a place or a side
+      const boat = f === "boat";
+      if (p.opts?.place !== undefined && !(boat && p.opts.place !== "over"))
+        say(
+          `${base}/opts/place`,
+          `${label}: ${boat ? 'a boat is stowed "on" deck or slung "outside" the rail' : `a ${f ?? "fitting"} stands where it belongs`}`,
+          boat ? 'write place: "on" or "outside"' : "remove opts.place",
+        );
+      if (p.opts?.side !== undefined && !(boat && p.opts.place === "outside" && p.opts.side !== "both"))
+        say(
+          `${base}/opts/side`,
+          `${label}: only a boat slung outside takes a side, left or right`,
+          boat ? 'write place: "outside" and side: "left" or "right", or remove side' : "remove opts.side",
         );
       if (hint !== undefined) {
         need(along, `${base}/at`, 'at: { "along": 0..1 } (a thing by hint stands where you put it)');

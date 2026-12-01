@@ -739,7 +739,7 @@ export const ObjectPartSchema = z.strictObject({
   to: ObjectLineEndSchema.exactOptional(),
 });
 export const ObjectBodySchema = z.strictObject({
-  length: z.number().min(4).max(60),
+  length: z.number().min(3).max(60),
   form: z.enum(OBJECT_FORMS),
   beam: z.number().min(1.5).max(16).exactOptional(),
   back: z.enum(OBJECT_ENDS).exactOptional(),

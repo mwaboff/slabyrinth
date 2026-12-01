@@ -947,7 +947,8 @@ const objectPartSchema: JsonSchema = {
         place: {
           type: "string",
           enum: [...OBJECT_ROW_PLACES],
-          description: "A row on the rail (default), hung outside it, or lying over it half outboard.",
+          description:
+            "A row on the rail (default), hung outside it, or lying over it half outboard; a boat fitting stowed on deck (default) or slung outside the rail.",
         },
         facing: {
           type: "string",
@@ -1005,7 +1006,7 @@ const objectSchema: JsonSchema = {
       required: ["length", "form"],
       additionalProperties: false,
       properties: {
-        length: { type: "number", minimum: 4, maximum: 60 },
+        length: { type: "number", minimum: 3, maximum: 60 },
         form: {
           type: "string",
           enum: [...OBJECT_FORMS],

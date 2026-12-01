@@ -4303,14 +4303,14 @@ plans/gull-wharf-natural-v1 harbour~below part kestrel~~hold-3~room#5 1
 plans/gull-wharf-natural-v1 harbour~below part kestrel~~hold-3~room#6 1
 plans/gull-wharf-natural-v1 harbour~below part kestrel~~hold-3~room#7 1
 plans/gull-wharf-natural-v1 harbour~below part kestrel~~hold-3~room#8 1
-plans/gull-wharf-natural-v1 harbour pieces feature 280
+plans/gull-wharf-natural-v1 harbour pieces feature 270
 plans/gull-wharf-natural-v1 harbour pieces fill 489
 plans/gull-wharf-natural-v1 harbour pieces floor 1038
 plans/gull-wharf-natural-v1 harbour pieces link 2
 plans/gull-wharf-natural-v1 harbour pieces opening 1
 plans/gull-wharf-natural-v1 harbour pieces wall 12
 plans/gull-wharf-natural-v1 harbour pieces wall_post 4
-plans/gull-wharf-natural-v1 harbour layer site 1826
+plans/gull-wharf-natural-v1 harbour layer site 1816
 plans/gull-wharf-natural-v1 harbour part floor:floor.flagstone 100
 plans/gull-wharf-natural-v1 harbour part floor:floor.wood_plank 41
 plans/gull-wharf-natural-v1 harbour part kestrel~~cabin-aft~door 1

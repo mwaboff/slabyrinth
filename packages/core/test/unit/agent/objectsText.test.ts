@@ -92,9 +92,9 @@ describe("the objects text says what the code does", () => {
     });
     const refused = (form: "open" | "flat" | "deep", f: (typeof OBJECT_FITTINGS)[number]): boolean =>
       objectProblems(body(form, f)).length > 0;
-    // "boat, a ship's boat on a deep body; thwarts and oars on an open body"
+    // "boat, a ship's boat on a deep body, stowed in the waist or ... slung over the side; thwarts and oars on an open body"
     expect(OBJECTS_GUIDANCE).toContain(
-      "boat, a ship's boat on a deep body; thwarts and oars on an open body",
+      `boat, a ship's boat on a deep body, stowed in the waist or with opts.place "outside" slung over the side on davits (opts.side left or right); thwarts and oars on an open body`,
     );
     expect([refused("deep", "boat"), refused("flat", "boat"), refused("open", "boat")]).toEqual([
       false,

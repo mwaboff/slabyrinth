@@ -641,7 +641,7 @@ function plankedPorts(
   const decks = d.hull || !gun ? [] : d.storeys.filter((s) => s.use === "gun_deck");
   if (!gun || decks.length === 0) return { open: () => false, guns: [] };
   const outline = closedOutline(sideAt(d, d.deck));
-  const full = (x: number): boolean => halfWidthAt(outline, x) >= 0.85 * d.plan.halfBeam;
+  const full = (x: number): boolean => halfWidthAt(outline, x) >= 0.6 * d.plan.halfBeam;
   const half = d.plan.length / 2;
   const xs: number[] = [];
   for (let x = -half + PORT_PITCH; x <= half - PORT_PITCH; x += PORT_PITCH)
@@ -673,6 +673,8 @@ function plugs(d: BodyFrame, kit: ObjectKit): Placed[] {
   for (let i = 1; i < side.length - 1; i++) {
     const [x, z] = side[i] as XZ;
     const y = Math.max(-d.draft, shellTop(d, x) - ph);
+    // generator 7 (`boatsWhole`): a plug taller than the side would stand proud of the gunwale: none there
+    if (generatorProfile(kit.generator).boatsWhole && y + ph > shellTop(d, x) + 0.05) continue;
     pushAll(out, mirror([at(post, x, y, z)], { axis: "z", at: 0 }));
   }
   return out;
@@ -690,6 +692,8 @@ function supportParts(d: BodyFrame, kit: ObjectKit): Part[] {
     const piece = post && pole && to - from < pole.variant.geom.size.y - 0.5 ? post : (pole ?? post);
     if (!piece) return [];
     const len = piece.variant.geom.size.y;
+    // generator 7 (`boatsWhole`): a post far taller than the end it closes (a small boat's) is left out, not proud
+    if (generatorProfile(kit.generator).boatsWhole && len > to - from + 0.45) return [];
     const out: Placed[] = [];
     for (let y = from; y < to - 0.05; y += len - 0.3) out.push(at(piece, xAt(y + len / 2), y, 0));
     const last = out[out.length - 1];

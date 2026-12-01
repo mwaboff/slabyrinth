@@ -718,6 +718,10 @@ const SWITCHES = {
     7,
     "A body's hull follows its own proportions (objects/body.ts): with no stated beam the ship kit's hull builds it only when the form's own beam (a share of its length) is near the kit's narrowest, so a short body is a narrow planked hull, never widened into a tub; a body with rooms aboard is never narrower than 4. Before, every decked body on the kit's grid was 8 wide.",
   ),
+  boatsWhole: on(
+    7,
+    "A small open boat reads whole (objects/makers/shell.ts, fitting.ts): a joint plug taller than its side is left out rather than standing proud of the gunwale, and a ship's boat may hang slung outside the rail on davits (`opts.place` \"outside\") as well as stand in the waist. Before, a low hull's plugs stood up to a tile above its gunwale.",
+  ),
   mastsFromBody: on(
     7,
     "A mast is sized from its body (objects/makers/mast.ts): its girth from the beam (a thin pole on a small boat, the ship kit's mast only where the body is broad enough for it), its height when unstated from the length and its place along (the tallest near the middle), stages that thin upward and overlap at a doubling with a top there, and yards whose count and lengths step down with height in proportion to the beam (a panel rig's battens by its height). Before, the kit's mast stood on any body, every tall mast had the same three yards and a panel rig battens every 1.4.",

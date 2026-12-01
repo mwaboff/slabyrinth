@@ -696,7 +696,7 @@ export interface ObjectStorey {
  * any other body's sides are planked bands on 15° facets.
  */
 export interface ObjectBody {
-  /** Tiles, 4..60. */
+  /** Tiles, 3..60 (a 3-long dinghy up). */
   length: number;
   form: ObjectForm;
   /**
@@ -789,7 +789,8 @@ export type ObjectBay = (typeof OBJECT_BAYS)[number];
  * "helm" just aft of the raised back deck's break on it, else 2.5 from the back; "anchor" a pair hung at the bow;
  * "capstan" on the centre line between the back deck's break and the tallest mast (on the ship kit's hull); "lantern"
  * on the rail of a decked body, one each side at the back and one at the bow; "boat" a ship's boat in the longest
- * clear stretch of a deep body's waist; "thwarts" two seats across an open body; "oars" a pair each side of an open
+ * clear stretch of a deep body's waist, or with `opts.place` "outside" slung over the side on davits (`opts.side`
+ * left or right); "thwarts" two seats across an open body; "oars" a pair each side of an open
  * body. Helm, anchor and capstan are the ship kit's pieces (none without it). Only "coils" takes `at`.
  */
 export const OBJECT_FITTINGS = ["coils", "helm", "anchor", "capstan", "lantern", "boat", "thwarts", "oars"] as const;

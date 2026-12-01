@@ -10,6 +10,8 @@
  */
 import type { ArrangePiece, Placed, XZ } from "../../arrange/piece";
 import { maxOf, minOf, pushAll } from "../../util/lists";
+import { OBJECT_BAYS, OBJECT_FITTINGS, OBJECT_MAKES } from "../../contracts/plan";
+import { hintWords } from "../../util/hintRank";
 import { STOREY, sideAt, type BodyFrame } from "../body";
 import { floorOver } from "../deck";
 import { yawFacing } from "../facing";
@@ -28,6 +30,24 @@ const sizeOf = (p: ArrangePiece): string => {
   const g = p.variant.geom.size;
   return `${round1(g.x)} x ${round1(g.z)} x ${round1(g.y)} tiles`;
 };
+
+/**
+ * When free words that matched no piece name a word of the object's own (a fitting, a bay, a make: "capstan",
+ * "guns", "mast"), what to write instead; else nothing.
+ */
+function namedWord(hint: string): string {
+  const words = hintWords(hint);
+  const as = (list: readonly string[], what: string): string | null => {
+    const w = list.find((x) => words.some((h) => x.replace(/_/g, " ").startsWith(h)));
+    return w === undefined ? null : `: "${w}" is ${what}`;
+  };
+  return (
+    as(OBJECT_FITTINGS, "a fitting of its own: write opts.fitting instead of opts.hint") ??
+    as(OBJECT_BAYS, "a bay row's station: write a bay_row part with opts.bay") ??
+    as(OBJECT_MAKES, "a part of its own: write it as that make") ??
+    ""
+  );
+}
 
 /** Whether a point lies inside a polygon (even-odd). */
 function inside(poly: readonly XZ[], x: number, z: number): boolean {
@@ -86,7 +106,10 @@ export function hintFitting(p: ComposedPart, ctx: MakerContext): Part[] {
   const piece = ctx.kit.byHint(hint);
   const d = ctx.frame;
   if (!piece) {
-    ctx.notes.set(p.id, { built: "", why: `no stock piece's name holds the words "${hint}"` });
+    ctx.notes.set(p.id, {
+      built: "",
+      why: `no stock piece's name holds the words "${hint}"${namedWord(hint)}`,
+    });
     return [];
   }
   const place = p.at && "along" in p.at ? p.at : { along: 0.5 };
@@ -117,7 +140,9 @@ export function makeRow(p: ComposedPart, ctx: MakerContext): Part[] {
   if (!piece || !deck) {
     ctx.notes.set(p.id, {
       built: "",
-      why: piece ? "the body has no deck to run it along" : `no stock piece's name holds the words "${hint}"`,
+      why: piece
+        ? "the body has no deck to run it along"
+        : `no stock piece's name holds the words "${hint}"${namedWord(hint)}`,
     });
     return [];
   }

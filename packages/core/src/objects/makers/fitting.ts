@@ -18,11 +18,19 @@ import { run } from "../../arrange/along";
 import { mirror, ring } from "../../arrange/copies";
 import { vary } from "../../arrange/modifiers";
 import { polyline } from "../../arrange/path";
-import { lengthwise, single, type ArrangePiece, type Arrangement, type Placed } from "../../arrange/piece";
+import {
+  lengthwise,
+  placedBox,
+  single,
+  type ArrangePiece,
+  type Arrangement,
+  type Placed,
+} from "../../arrange/piece";
+import { generatorProfile } from "../../plan/generator";
 import { rest } from "../../arrange/support";
 import { transform } from "../../arrange/transform";
 import { hashUnitMixed } from "../../util/hash";
-import { minOf, pushAll } from "../../util/lists";
+import { maxOf, minOf, pushAll } from "../../util/lists";
 import { DECK_FLOOR, KIT_RAIL, deckAt, shellTop, sideAt, type BodyFrame } from "../body";
 import { yawFacing } from "../facing";
 import { kitOr, type ObjectKit } from "../kit";
@@ -58,7 +66,7 @@ export function makeFitting(p: ComposedPart, ctx: MakerContext): Part[] {
     case "capstan":
       return capstan(p, ctx);
     case "boat":
-      return boat(ctx);
+      return p.opts.place === "outside" ? slungBoat(p, ctx) : boat(ctx);
     case "helm":
       return helm(ctx);
     case "anchor":
@@ -121,6 +129,9 @@ function waist(ctx: MakerContext): { boatAt: [number, number] | null; hx: number
   const stretches: [number, number][] = [];
   if (main && fore) stretches.push([main.x + 1.2, fore.x - 1.2]);
   if (main) stretches.push([(d.aft?.x ?? -half + 2) + 0.6, main.x - 1.2]);
+  // generator 7 (`boatsWhole`): a body with no mast has its whole main deck between its ends (or raised decks)
+  if (!main && generatorProfile(ctx.kit.generator).boatsWhole)
+    stretches.push([(d.aft?.x ?? -half + 2) + 0.6, (d.fore?.x ?? half - 3) - 0.6]);
   const carries = ctx.parts.some((q) => q.make === "fitting" && q.opts?.fitting === "boat");
   // never over a lane the site keeps clear (a hatch's ladder, the gangway)
   const boatAt = carries
@@ -198,6 +209,68 @@ function capstan(p: ComposedPart, ctx: MakerContext): Part[] {
 }
 
 /** The ship's boat in the waist (see `waist`): the kit's boat sections, else a whole small open hull. */
+/**
+ * A ship's boat slung outside the rail (generator 7, `boatsWhole`): the same small boat the waist would stow, built
+ * whole, hung along the side it is asked for (`opts.side`, default left) from two davits at the rail, its keel a
+ * little under the rail's top, clear of the hull's side; on any decked body with a waist long enough for it.
+ */
+function slungBoat(p: ComposedPart, ctx: MakerContext): Part[] {
+  const { frame: d, kit } = ctx;
+  if (!generatorProfile(kit.generator).boatsWhole) return boat(ctx);
+  const { boatAt, boatLength } = waist(ctx);
+  const s = p.opts?.side === "right" ? -1 : 1;
+  // (outside the rail it needs only a stretch of the side clear of masts and the gangway's port on that side: the
+  // waist's lanes on deck are not in its way)
+  const half = d.plan.length / 2;
+  const free = (x: number): boolean =>
+    ctx.masts.every((m) => Math.abs(m.x - x) > boatLength / 2 + 0.6) &&
+    !(d.gangway && d.gangway.side === s && Math.abs(d.gangway.x - x) < boatLength / 2 + 1) &&
+    Math.abs(x) < half - boatLength / 2 - 2;
+  const candidates = [
+    ...(boatAt ? [(boatAt[0] + boatAt[1]) / 2] : []),
+    ...Array.from(
+      { length: Math.max(0, Math.floor(d.plan.length) - 3) },
+      (_, k) => -half + 2 + boatLength / 2 + k,
+    ),
+  ];
+  const bx = candidates.find(free);
+  if (bx === undefined) {
+    ctx.notes.set(p.id, {
+      built: "",
+      why: "no stretch of the side clear of masts and the gangway is long enough for it",
+    });
+    return [];
+  }
+  const whole = ctx.buildWhole(
+    [
+      { id: "hull", make: "shell" },
+      { id: "thwarts", make: "fitting", opts: { fitting: "thwarts" } },
+    ],
+    { length: boatLength, seed: `${d.seed}:boat`, budget: 400, condition: d.condition },
+  );
+  const pieces = piecesOf(whole);
+  if (pieces.length === 0) return [];
+  const boxes = pieces.map((q) => placedBox(q));
+  const lowest = minOf(boxes.map((b) => b.min.y));
+  // (the whole boat's frame runs along z; turned a quarter it runs along the ship)
+  const halfBeam = (maxOf(boxes.map((b) => b.max.x)) - minOf(boxes.map((b) => b.min.x))) / 2;
+  const hw = halfWidthAt(closedOutline(sideAt(d, d.deck)), bx);
+  const rail = railTopAt(d, kit, bx);
+  const hung = transform(pieces, {
+    turn: 90,
+    dx: bx,
+    dy: rail - 0.6 - lowest,
+    dz: s * (hw + halfBeam + 0.25),
+  });
+  const out = [part("ship's boat", "stowage", hung, { rung: 200, kind: "detail", hold: "fastened" })];
+  const post = kit.piece("post") ?? kit.piece("pole");
+  if (post) {
+    const davits = [-1, 1].map((e) => at(post, bx + e * 0.35 * boatLength, rail - 0.3, s * (hw - 0.1)));
+    out.push(part("davits", "stowage", davits, { rung: 200, kind: "detail", hold: "fastened" }));
+  }
+  return out;
+}
+
 function boat(ctx: MakerContext): Part[] {
   const { frame: d, kit } = ctx;
   if (d.form !== "deep" || !ctx.surfaces.some((s) => s.id === "deck")) return [];

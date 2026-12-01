@@ -507,7 +507,7 @@ function onKitGrid(d: BodyFrame, b: BodySpec, hull: KitHull): BodyFrame {
 }
 
 function plainFrame(b: BodySpec, roomsAboard = b.interior === true): BodyFrame {
-  const L = Math.max(4, b.length);
+  const L = Math.max(3, b.length);
   const form = b.form;
   const seed = String(b.seed);
   const condition = b.condition ?? "new";
