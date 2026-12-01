@@ -48,6 +48,7 @@ import { layOpenings } from "./realize/openings";
 import { finishLevel, finishRealize, type RealizedSet, type RealizeOutput } from "./realize/output";
 import { layRockWalls } from "./realize/rockWalls";
 import { settleOnSupports } from "./realize/settle";
+import { builtLevelIn } from "../objects/siteIds";
 import { layShellCap, planSolidShell } from "./realize/solidShell";
 import { layStructures } from "./realize/structures";
 import { layCornerPosts, layWalls } from "./realize/walls";
@@ -63,7 +64,8 @@ export function realize(
   const out: RealizeOutput = { levels: [], levelInfo: [], allBox: emptyBox() };
 
   for (const L of resolved.levels) {
-    if (levelsWanted && !levelsWanted.has(L.id)) continue;
+    // (a level a composed object's site built belongs to its plan level: objects/siteIds.ts builtLevelIn)
+    if (!builtLevelIn(L.id, levelsWanted)) continue;
     const lv = new RealizeLevel(ctx, L);
     const tones = new CliffTones(lv);
 

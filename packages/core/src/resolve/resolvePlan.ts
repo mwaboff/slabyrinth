@@ -32,6 +32,12 @@ export interface ResolveOptions {
    * the detail stage keeps land plants off that floor and the build advises the GM where to raise the water.
    */
   waterPlane?: number;
+  /**
+   * The water plane is the board's for every level, its own water's too (composed objects float on it: the plan's
+   * water an object floats in takes its surface from the hull's waterline; resolve/objectSite.ts reports water whose
+   * beds would stand over it).
+   */
+  waterPlaneEverywhere?: boolean;
 }
 
 /**
@@ -94,7 +100,7 @@ export function resolvePlan(
   const plane = opts.waterPlane;
   if (plane !== undefined)
     for (const { r } of finished)
-      if (r.waterLevel === undefined && floorUnder(r, plane)) {
+      if (r.waterLevel === undefined ? floorUnder(r, plane) : opts.waterPlaneEverywhere === true) {
         r.waterLevel = plane;
         r.waterRange = [plane, plane];
       }

@@ -337,7 +337,17 @@ function objectLines(o: ComposedObject, resolved: ResolvedPlan | null): string[]
     pieces.length === 0
       ? " -> not built"
       : ` -> ${pieces.reduce((s, x) => s + x.n, 0)} pieces; aboard: ${aboard.join(", ") || "none"}`;
-  const parts = o.parts.map(partToken);
+  // what each part built when it is less than it asked (the build's object_part_unbuilt warnings)
+  const asBuilt = (i: number): string => {
+    const is = (resolved?.issues ?? []).find(
+      (x) =>
+        x.code === "object_part_unbuilt" && x.elementId === o.id && x.path?.endsWith(`/parts/${i}`) === true,
+    );
+    if (!is) return "";
+    const short = /was built (.+?), not as asked: /.exec(is.message)?.[1];
+    return short !== undefined ? ` -> built ${short}` : " -> built nothing";
+  };
+  const parts = o.parts.map((p, i) => `${partToken(p)}${asBuilt(i)}`);
   const out = [`${head}${built}`];
   for (let i = 0; i < parts.length; i += 4) out.push(`    PARTS ${parts.slice(i, i + 4).join(" · ")}`);
   return out;

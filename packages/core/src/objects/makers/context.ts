@@ -41,6 +41,8 @@ export interface ResolvedMast {
   /** Its index among the object's masts (its parts are named `mast <index + 1>`). */
   readonly index: number;
   readonly x: number;
+  /** The station it was asked for, when the build moved it (off an open waist, clear of a cabin's door). */
+  readonly askedX?: number;
   readonly height: number;
   readonly yards: readonly { readonly y: number; readonly length: number }[];
   readonly sails: ObjectSails;
@@ -57,6 +59,11 @@ export interface MakerContext {
   readonly masts: readonly ResolvedMast[];
   /** Stations (frame x) along the main deck already taken: masts, a site's lanes, then what each maker adds. */
   readonly busy: number[];
+  /**
+   * What a maker says about a part it built less of than asked, or nothing of, in the plan's words: how much it built
+   * (empty when nothing) and the actual reason. Read by the composed recipe (objects/composed.ts).
+   */
+  readonly notes: Map<string, { readonly built: string; readonly why: string }>;
   /** Builds a whole small object (a ship's boat) through the same makers. */
   readonly buildWhole: (parts: readonly ComposedPart[], body: WholeBody) => BuiltObject;
 }

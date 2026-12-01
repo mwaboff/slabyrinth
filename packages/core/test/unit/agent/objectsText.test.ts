@@ -16,9 +16,10 @@ import {
   OBJECT_MAKES,
   OBJECT_RAISED,
   OBJECT_SAILS,
+  FEATURE_TYPES,
   type ComposedObject,
 } from "../../../src/contracts/plan";
-import { kitGridLength, kitHullOf, createKit } from "../../../src/objects";
+import { bodyFrame, kitGridLength, kitHullOf, createKit } from "../../../src/objects";
 import { loadPalettes } from "../../../src/palette";
 import { createPlanRoles } from "../../../src/palette/planRoles";
 import { objectProblems } from "../../../src/plan/composedObjects";
@@ -90,5 +91,28 @@ describe("the objects text says what the code does", () => {
     expect(json).toContain('"object":{');
     expect(json).toContain('"kind":{"const":"object"}');
     expect(edit?.description).toContain('"<object id>.<part id>"');
+    expect(json).toMatch(/derelict does too and breaks every mast at half its height/);
+  });
+
+  it("gives the water depths the build asks for, and points carts and wagons at features that exist", () => {
+    // a decked hull's main deck stands at the level's floor (0.5 up); the board's water at its waterline must lie a
+    // quarter tile over the water's bed (resolve/objectSite.ts `shallow`, resolve/level/waterSurface.ts waterRangeOf)
+    const floorHeight = (form: "deep" | "flat"): number => {
+      const frame = bodyFrame({
+        length: 24,
+        form,
+        back: "square",
+        raised: { back: true, front: false },
+        interior: true,
+        seed: 1,
+      });
+      return Math.floor((0.5 - frame.deck - 0.25 - 0.5) * 4) / 4;
+    };
+    expect([floorHeight("deep"), floorHeight("flat")]).toEqual([-1.5, -1]);
+    expect(OBJECTS_GUIDANCE).toContain(
+      "its floorHeight -1.5 or lower for a ship (deep), -1 or lower for a barge (flat)",
+    );
+    expect(FEATURE_TYPES).toEqual(expect.arrayContaining(["cart", "wagon"]));
+    expect(OBJECTS_GUIDANCE).toContain("use the cart or wagon feature");
   });
 });

@@ -710,6 +710,10 @@ const SWITCHES = {
     7,
     "A level's `objects` (a body and its parts: the plan word `Level.objects`) are built: each is placed as a site (resolve/objects.ts, resolve/objectSite.ts), its body and parts made by the makers of the composed recipe (objects/composed.ts, objects/makers/), its storeys the decks and rooms aboard (a hold storey under the main deck, a cabin under each raised deck) on the levels a storey under and over the object's own, never plan levels of the model's; the board's water plane is the lowest waterline.",
   ),
+  waterIsNoPlace: on(
+    7,
+    "An area whose every floor cell is water (a harbour, a moat, a lake, written as an area with a water floor and a floorHeight under its banks) is swum or sailed, not walked to: playability never reports it sealed or unreachable (resolve/playability.ts checkAreaReach). Before, a harbour's water half a tile or more under its quay was an unreachable room.",
+  ),
   oneWaterPlane: on(
     7,
     "The paste instructions say the board's water level once when every level with water asks for the same plane (a harbour's bed and the hold of a moored ship share the one plane TaleSpire has), without a level id; levels that ask for different planes are each named as before (compile/chunk.ts finishBundle).",

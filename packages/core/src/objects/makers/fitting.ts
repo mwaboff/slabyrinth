@@ -37,7 +37,7 @@ export function makeFitting(p: ComposedPart, ctx: MakerContext): Part[] {
     case "hatch":
       return hatch(ctx);
     case "capstan":
-      return capstan(ctx);
+      return capstan(p, ctx);
     case "boat":
       return boat(ctx);
     case "helm":
@@ -151,7 +151,7 @@ function hatch(ctx: MakerContext): Part[] {
  * The capstan (the ship kit's) on the centre line midway between the back deck's break, whose door has its apron, and
  * the main mast; only where that stretch leaves the door's two cells and the mast's foot clear.
  */
-function capstan(ctx: MakerContext): Part[] {
+function capstan(p: ComposedPart, ctx: MakerContext): Part[] {
   const { frame: d, kit } = ctx;
   const main = ctx.surfaces.find((s) => s.id === "deck");
   const piece = kit.piece("shipCapstan");
@@ -160,7 +160,20 @@ function capstan(ctx: MakerContext): Part[] {
   const breakX = d.aft?.x ?? minOf(xs);
   const mast = mainMasts(ctx.masts).main;
   const cx = mast ? (breakX + mast.x) / 2 : breakX + 3;
-  if (cx - breakX < 2 + piece.measures.length / 2 || ctx.busy.some((b) => Math.abs(b - cx) < 1.6)) return [];
+  if (cx - breakX < 2 + piece.measures.length / 2) {
+    ctx.notes.set(p.id, {
+      built: "",
+      why: "the tallest mast stands too close to the raised back deck's break: the capstan needs about 3 tiles of deck between them (its door's apron and its own foot)",
+    });
+    return [];
+  }
+  if (ctx.busy.some((b) => Math.abs(b - cx) < 1.6)) {
+    ctx.notes.set(p.id, {
+      built: "",
+      why: "its place midway between the raised back deck's break and the tallest mast is taken (a mast, the hatch, a way across or a bay row's station)",
+    });
+    return [];
+  }
   ctx.busy.push(cx);
   return [part("capstan", "stowage", [at(piece, cx, d.deck, 0)], { rung: 100, kind: "detail" })];
 }

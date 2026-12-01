@@ -52,7 +52,7 @@ describe("Level.objects is built (generator 7)", () => {
     expect(harbourWithWord().levels.map((l) => l.id)).toEqual(["harbour", "quay"]);
     expect(word.levels.map((l) => l.id)).toEqual(["harbour", "quay~below", "quay", "quay~above"]);
     const areas = word.levels.flatMap((l) => l.areas.map((a) => a.id));
-    expect(areas).toEqual(expect.arrayContaining(["brig~deck", "brig~quarterdeck", "barge~deck"]));
+    expect(areas).toEqual(expect.arrayContaining(["brig~~deck", "brig~~quarterdeck", "barge~~deck"]));
   });
 
   it("builds nothing for a plan with no objects (the plan resolves as before)", () => {

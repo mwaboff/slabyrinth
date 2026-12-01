@@ -86,20 +86,30 @@ export function composedParamsOf(obj: ComposedObject, seed: string | number): Co
   };
 }
 
+/** How far (tiles) a mast keeps from a raised deck's break when the body has rooms aboard (the cabin's door is there). */
+const BREAK_CLEAR = 2;
+
 /** The masts resolved on the frame (see the file header), in part order. */
 export function resolveMasts(d: BodyFrame, parts: readonly ComposedPart[]): ResolvedMast[] {
   const L = d.plan.length;
   const out: ResolvedMast[] = [];
   for (const p of parts) {
     if (p.make !== "mast" || p.at === undefined || !("along" in p.at) || p.size === undefined) continue;
-    let x = Math.round(p.at.along * L - L / 2);
+    const asked = Math.round(p.at.along * L - L / 2);
+    let x = asked;
     const oh = d.openHold;
     const margin = d.hull ? 2 : 1;
     if (oh && x > oh[0] - margin && x < oh[1] + margin) x = oh[1] + margin;
+    // with rooms aboard a raised deck's break holds the cabin's door from the main deck: a mast keeps two tiles clear of
+    // it, on the side it was asked for (the door and the cell in front of it stay walkable)
+    if (d.interior)
+      for (const r of [d.aft, d.fore])
+        if (r && Math.abs(x - r.x) < BREAK_CLEAR) x = x >= r.x ? r.x + BREAK_CLEAR : r.x - BREAK_CLEAR;
     out.push({
       id: p.id,
       index: out.length,
       x,
+      ...(x !== asked ? { askedX: asked } : {}),
       height: p.size.height,
       yards: yardsOf(p.size.height, 2 * d.plan.halfBeam),
       sails: p.opts?.sails ?? "furled",
@@ -189,6 +199,7 @@ export function composedDraft(params: ComposedParams, kit: ObjectKit, lod: numbe
     parts: params.parts,
     masts,
     busy: [...masts.map((m) => m.x), ...d.clear],
+    notes: new Map(),
     buildWhole: (parts, body) =>
       buildObject(
         composed,
@@ -207,9 +218,25 @@ export function composedDraft(params: ComposedParams, kit: ObjectKit, lod: numbe
   };
   const made = params.parts.map((p) => ({ p, parts: MAKERS[p.make](p, ctx) }));
   // every part its maker built nothing for, and why (the net under the plan word's rules: objects/makers/unbuilt.ts)
-  const unbuilt = made
-    .filter((m) => m.parts.every((q) => q.pieces.length === 0))
-    .map((m) => ({ part: m.p.id, why: unbuiltWhy(m.p, ctx) }));
+  // a mast the build moved (off an open waist, clear of a cabin's door) says where it stands
+  for (const m of masts)
+    if (m.askedX !== undefined)
+      ctx.notes.set(m.id, {
+        built: `at along ${String(Math.round(((m.x + d.plan.length / 2) / d.plan.length) * 100) / 100)}`,
+        why:
+          d.openHold && m.x === d.openHold[1] + (d.hull ? 2 : 1)
+            ? "a mast steps on the deck just forward of a flat body's open waist"
+            : "a mast keeps two tiles clear of a raised deck's break, where the cabin's door opens onto the main deck",
+      });
+  // (a part built short of what it asked is reported the same way, with how much was built: the maker's own note)
+  const unbuilt = made.flatMap((m) => {
+    const note = ctx.notes.get(m.p.id);
+    if (m.parts.every((q) => q.pieces.length === 0))
+      return [{ part: m.p.id, why: note?.why ?? unbuiltWhy(m.p, ctx) }];
+    return note !== undefined && note.built !== ""
+      ? [{ part: m.p.id, why: note.why, built: note.built }]
+      : [];
+  });
   const parts = mergeNamed(made.flatMap((m) => m.parts))
     .filter((p) => p.pieces.length > 0)
     .map((p, i) => ({ p, i, o: PACK_FIRST.indexOf(p.name) }))

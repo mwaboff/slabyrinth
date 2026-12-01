@@ -100,6 +100,8 @@ export interface Draft {
 export interface UnbuiltPart {
   readonly part: string;
   readonly why: string;
+  /** What was built when it is less than the part asked ("2 a side of the 12 asked"); absent when nothing was. */
+  readonly built?: string;
 }
 
 export interface SlotDef {

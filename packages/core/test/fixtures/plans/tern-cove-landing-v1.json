@@ -55,7 +55,7 @@
             { "id": "bowsprit", "make": "spar" },
             { "id": "fore_coils", "make": "fitting", "at": { "on": "foremast", "where": "foot" }, "opts": { "fitting": "coils" } },
             { "id": "main_coils", "make": "fitting", "at": { "on": "mainmast", "where": "foot" }, "opts": { "fitting": "coils" } },
-            { "id": "guns", "make": "bay_row", "repeat": { "count": 2 }, "opts": { "bay": "guns" } },
+            { "id": "guns", "make": "bay_row", "repeat": { "count": 1 }, "opts": { "bay": "guns" } },
             { "id": "stores", "make": "bay_row", "opts": { "bay": "stores" } },
             { "id": "helm", "make": "fitting", "opts": { "fitting": "helm" } },
             { "id": "anchor", "make": "fitting", "opts": { "fitting": "anchor" } },

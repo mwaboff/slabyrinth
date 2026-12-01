@@ -17,6 +17,7 @@ import { realize } from "./realize";
 import type { RealizedSet } from "./realize/output";
 import { verifyBuild, type VerifyOptions } from "./verify/verify";
 import { pushAll } from "../util/lists";
+import { diagnosticsInPlanWords, planWords } from "../resolve/objects";
 
 /** Compressed bytes per instance used by the estimate (format research §1: real slabs compress to ~3.4 B/asset). */
 export const ESTIMATE_BYTES_PER_ASSET = 3.4;
@@ -146,7 +147,14 @@ export function createCompilePlan(deps: CompileDeps): CompilePlan {
         if (i.elementId) d.elementId = i.elementId;
         return d;
       });
-    return { ...bundle, diagnostics: [...resolveIssues, ...bundle.diagnostics] };
+    // the boundary where the GM reads the build: every diagnostic and paste step in the plan's own words (a composed
+    // object's site-made elements and levels read as the object and named places: resolve/objects.ts planWords)
+    const words = planWords(plan);
+    return {
+      ...bundle,
+      diagnostics: diagnosticsInPlanWords(plan, [...resolveIssues, ...bundle.diagnostics]),
+      ...(words !== null ? { instructions: words(bundle.instructions) } : {}),
+    };
   };
 }
 

@@ -31,9 +31,8 @@ export function unbuiltWhy(p: ComposedPart, ctx: MakerContext): string {
     case "fitting":
       switch (p.opts?.fitting) {
         case "capstan":
-          return hull
-            ? "no room for it between the raised back deck's break and the tallest mast, or the theme has no ship-kit capstan"
-            : `a capstan is the ship kit's: ${KIT_HULL}`;
+          // (no room for it is the maker's own note, objects/makers/fitting.ts)
+          return hull ? "the theme has no ship-kit capstan" : `a capstan is the ship kit's: ${KIT_HULL}`;
         case "helm":
         case "anchor":
           return `the theme has no ship-kit ${p.opts.fitting}`;

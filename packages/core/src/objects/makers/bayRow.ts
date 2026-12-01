@@ -44,7 +44,20 @@ function guns(p: ComposedPart, ctx: MakerContext): Part[] {
     );
     ctx.busy.push(x);
   }
+  noteShort(
+    p,
+    ctx,
+    out.length / 2,
+    count,
+    `the straight midship holds no more stations ${pitch} apart clear of the masts, the hatch and the ways across`,
+  );
   return out.length > 0 ? [part("cannon", "stowage", out, { rung: 100, kind: "detail" })] : [];
+}
+
+/** A row built short of the stations its repeat asked (only when it asked a count): what was built and why. */
+function noteShort(p: ComposedPart, ctx: MakerContext, built: number, asked: number, why: string): void {
+  if (p.repeat?.count === undefined || built >= asked) return;
+  ctx.notes.set(p.id, { built: built > 0 ? `${built} a side of the ${asked} asked` : "", why });
 }
 
 function stores(p: ComposedPart, ctx: MakerContext): Part[] {
@@ -73,6 +86,13 @@ function stores(p: ComposedPart, ctx: MakerContext): Part[] {
         );
     }
   }
+  noteShort(
+    p,
+    ctx,
+    stations,
+    count,
+    `the main deck holds no more stations ${pitch} apart clear of the masts, the hatch, the ways across and the other rows`,
+  );
   const tilt = { seed: `${d.seed}:cargo`, yaw: 15, along: 0.06, across: 0.06 };
   return kits.length > 0
     ? [part("deck kits", "stowage", vary(kits, tilt), { rung: 100, kind: "detail" })]

@@ -14,6 +14,7 @@ import type { MapPlan, PlanIssue, Severity, Vec2 } from "../contracts/plan";
 import type { ResolvedPlan } from "../contracts/resolved";
 import { forEachMaskCell } from "../gen/mask";
 import { rasterizeShape } from "../gen/shapes";
+import { builtLevelIn, isSiteGround, planLevelOf } from "../objects/siteIds";
 import type { ResolvePalettes } from "../palette/resolve";
 import { maxOf } from "../util/lists";
 import type { CompileDiagnostic, CompileEstimate } from "../contracts/compiler";
@@ -60,6 +61,7 @@ function objectsAt(plan: MapPlan): Map<string, ObjectAt> {
 }
 
 const key = (c: Vec2): string => `${c[0]},${c[1]}`;
+const round = (n: number): string => String(Math.round(n * 100) / 100);
 
 /** Placement errors on an object's whole footprint (see the file header), by object id. */
 function placementIssues(plan: MapPlan, resolved: ResolvedPlan, sites: readonly ObjectSite[]): PlanIssue[] {
@@ -115,14 +117,49 @@ function placementIssues(plan: MapPlan, resolved: ResolvedPlan, sites: readonly 
       }
       for (const st of resolved.levels.find((l) => l.id === lv.id)?.structures ?? [])
         if (st.cells.some((c) => footSet.has(key(c)))) hit.add(st.id);
-      if (hit.size > 0)
+      if (hit.size > 0) {
         err(
           s,
           `object "${s.spec.id}" stands over ${[...hit].map((h) => `"${h}"`).join(", ")} of the plan: a hull cannot share cells with a room or a building`,
           "move the object into open water beside dry ground, or move the room",
         );
+        continue;
+      }
+    }
+    // afloat: over the plan's water or open air, never over dry floor; and the water's surface under the deck
+    if (s.dry.length > 0) {
+      const [x, y] = s.dry[0] as Vec2;
+      err(
+        s,
+        `object "${s.spec.id}" is not over water: ${s.dry.length} cells of its hull stand on dry floor of level "${lv.id}" (e.g. ${x},${y}); only floating things are built as objects`,
+        `move it onto water (an area with floor water_deep or water_shallow, a floorHeight of -1 or lower beside the quay), or out over open air on a level over a bed level`,
+      );
+      continue;
+    }
+    if (s.shallow !== null) {
+      const fh = Math.floor((s.waterline - 0.25 - 0.5 - s.deckElevation) * 4) / 4;
+      err(
+        s,
+        `the water under object "${s.spec.id}" is too shallow for a ${s.spec.body.form} hull: the board's water must stand at its waterline (${round(s.waterline)} tiles up) and this water's bed holds it at ${round(s.shallow)} or higher`,
+        `lower the water's bed: give the water area a floorHeight of ${fh} or lower`,
+      );
     }
   }
+  // the plan's own features a hull's footprint left out
+  for (const s of sites)
+    for (const f of s.dropped) {
+      const li = plan.levels.findIndex((l) => l.id === f.level);
+      const fi = li < 0 ? -1 : (plan.levels[li]?.features.findIndex((q) => q.id === f.id) ?? -1);
+      out.push({
+        severity: "warning",
+        code: "feature_blocked",
+        message: `feature "${f.id}" stands inside object "${s.spec.id}" and is left out: nothing of the map stands in an object's hull or on its decks`,
+        hint: `move it off the object, or make it part of the object (a fitting, or a bay_row with opts.bay "stores")`,
+        elementId: f.id,
+        levelId: f.level,
+        ...(fi >= 0 ? { path: `/levels/${li}/features/${fi}` } : {}),
+      });
+    }
   // two hulls over each other
   for (let i = 0; i < sites.length; i++)
     for (let j = i + 1; j < sites.length; j++) {
@@ -151,7 +188,10 @@ function unbuiltIssues(plan: MapPlan, sites: readonly ObjectSite[]): PlanIssue[]
       return {
         severity: "warning",
         code: "object_part_unbuilt",
-        message: `object "${s.spec.id}" part "${u.part}" was built from nothing: ${u.why}`,
+        message:
+          u.built !== undefined
+            ? `object "${s.spec.id}" part "${u.part}" was built ${u.built}, not as asked: ${u.why}`
+            : `object "${s.spec.id}" part "${u.part}" was built from nothing: ${u.why}`,
         hint: `remove the part, or change what it needs`,
         elementId: s.spec.id,
         levelId: s.spec.level,
@@ -186,6 +226,42 @@ export function scrubSiteIds(text: string, plan: MapPlan, levelNames: ReadonlyMa
   });
 }
 
+/** Does a JSON pointer name something in the plan? */
+function pointsInto(plan: MapPlan, path: string): boolean {
+  let cur: unknown = plan;
+  for (const k of path.split("/").slice(1)) {
+    if (cur === null || typeof cur !== "object" || !(k in (cur as Record<string, unknown>))) return false;
+    cur = (cur as Record<string, unknown>)[k];
+  }
+  return true;
+}
+
+/** A path into the plan, shortened to the deepest part of it the plan has ("" when not even its level is). */
+function planPath(plan: MapPlan, path: string): string {
+  const parts = path.split("/");
+  for (let n = parts.length; n > 1; n--) {
+    const p = parts.slice(0, n).join("/");
+    if (pointsInto(plan, p)) return p;
+  }
+  return "";
+}
+
+/**
+ * THE boundary translation for a plan with composed objects (null for a plan with none): any text that reaches the model
+ * or the GM in the plan's own words. A site-made element ("tern~cabin-aft~door") reads as its object's ("tern's cabin
+ * aft door"), a site-made level ("quay~below") by its name ("Quay, below decks"), and a JSON pointer names only what the
+ * plan has (shortened to its deepest part that exists). Used by the tool executor (agent/executor.ts) and the build
+ * (compile/compile.ts), so every view, issue, note, diagnostic and paste step passes through it.
+ */
+export function planWords(plan: MapPlan): ((text: string) => string) | null {
+  if (objectsAt(plan).size === 0) return null;
+  const names = siteLevelNames(plan);
+  return (text) =>
+    scrubSiteIds(text, plan, names).replace(/\/levels\/-?\d+(?:\/[A-Za-z]+\/-?\d+)*/g, (p) =>
+      planPath(plan, p),
+    );
+}
+
 /**
  * Every issue in the plan's own words (see the file header): an issue about a site-made element is reported against
  * its object (its id, its path, its level); the "can't be reached" of an object's decks and rooms is one warning per
@@ -215,6 +291,8 @@ export function objectIssues(
       continue;
     }
     if (owner !== null && misplaced.has(owner) && is.code !== "object_invalid") continue;
+    // (the water cut under a hull and the bed under its keel are nobody's place: nothing is said about them)
+    if (owner !== null && isSiteGround(is.elementId)) continue;
     if (owner !== null && is.code === "unreachable") {
       unreachable.set(
         owner,
@@ -223,7 +301,10 @@ export function objectIssues(
       continue;
     }
     const at = owner !== null ? objects.get(owner) : undefined;
-    const level = at?.level ?? (is.levelId !== undefined ? is.levelId.split("~")[0] : undefined);
+    const level =
+      is.levelId !== undefined && planLevels.has(is.levelId)
+        ? is.levelId
+        : (at?.level ?? (is.levelId !== undefined ? planLevelOf(is.levelId) : undefined));
     const rest: PlanIssue = { ...is };
     delete rest.cell;
     const mapped: PlanIssue = {
@@ -254,27 +335,40 @@ export function objectIssues(
 }
 
 /**
+ * Build diagnostics in the plan's own words (the estimate's and the build's): a diagnostic about a site-made element
+ * names its object, its level is the plan level, its words pass `planWords`.
+ */
+export function diagnosticsInPlanWords(
+  plan: MapPlan,
+  diags: readonly CompileDiagnostic[],
+): CompileDiagnostic[] {
+  const objects = objectsAt(plan);
+  const words = planWords(plan);
+  if (objects.size === 0 || words === null) return [...diags];
+  const owner = (id: string): string => ownerOf(id, objects) ?? id;
+  return diags.map((d): CompileDiagnostic => {
+    const out: CompileDiagnostic = {
+      ...d,
+      message: words(d.message),
+      ...(d.hint !== undefined ? { hint: words(d.hint) } : {}),
+      ...(d.levelId !== undefined ? { levelId: planLevelOf(d.levelId) } : {}),
+      ...(d.elementId !== undefined ? { elementId: owner(d.elementId) } : {}),
+      ...(d.elementIds !== undefined ? { elementIds: [...new Set(d.elementIds.map(owner))] } : {}),
+    };
+    if (d.levelId !== undefined && planLevelOf(d.levelId) !== d.levelId) delete out.cell;
+    return out;
+  });
+}
+
+/**
  * A build estimate in the plan's own words (compile_preview): a diagnostic about a site-made element names its object,
  * its words read the site's levels by name, and a site-made level's pieces count with the plan level its object is on.
  */
 export function estimateInPlanWords(plan: MapPlan, est: CompileEstimate): CompileEstimate {
   const objects = objectsAt(plan);
   if (objects.size === 0) return est;
-  const names = siteLevelNames(plan);
-  const planLevel = (id: string): string => (names.has(id) ? (id.split("~")[0] as string) : id);
-  const owner = (id: string): string => ownerOf(id, objects) ?? id;
-  const diagnostics = est.diagnostics.map((d): CompileDiagnostic => {
-    const out: CompileDiagnostic = {
-      ...d,
-      message: scrubSiteIds(d.message, plan, names),
-      ...(d.hint !== undefined ? { hint: scrubSiteIds(d.hint, plan, names) } : {}),
-      ...(d.levelId !== undefined ? { levelId: planLevel(d.levelId) } : {}),
-      ...(d.elementId !== undefined ? { elementId: owner(d.elementId) } : {}),
-      ...(d.elementIds !== undefined ? { elementIds: [...new Set(d.elementIds.map(owner))] } : {}),
-    };
-    if (d.levelId !== undefined && names.has(d.levelId)) delete out.cell;
-    return out;
-  });
+  const planLevel = planLevelOf;
+  const diagnostics = diagnosticsInPlanWords(plan, est.diagnostics);
   const perLevel = new Map<string, CompileEstimate["perLevel"][number]>();
   for (const l of est.perLevel) {
     const id = planLevel(l.levelId);
@@ -312,7 +406,7 @@ export function resolvePlanObjects(
     ...r.resolved.issues,
   ]);
   const keep = only ? new Set(only) : null;
-  const kept = (id: string): boolean => keep === null || keep.has(id) || keep.has(id.split("~")[0] as string);
+  const kept = (id: string): boolean => builtLevelIn(id, keep);
   const out: ResolvedPlan = {
     ...r.resolved,
     levels: r.resolved.levels.filter((l) => kept(l.id)),

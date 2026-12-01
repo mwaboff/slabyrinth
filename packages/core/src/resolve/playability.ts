@@ -28,6 +28,7 @@ import { OPPOSITE, SIDES, SIDE_STEP as DIRS } from "../gen/gridGeometry";
 import { sideEdgeIndex } from "./levelGrid";
 import { entryLevelId, linkKindInfo } from "../plan/links";
 import { generatorProfile } from "../plan/generator";
+import { isSiteGround } from "../objects/siteIds";
 import { minOf } from "../util/lists";
 import { exhaustive } from "../util/never";
 import { MAX_LEVEL_SIDE } from "../plan/sizeTiers";
@@ -708,7 +709,15 @@ function checkAreaReach(
         )
           cells.push(i);
       });
-      if (cells.length === 0 || isStart.has(ai + 1)) return;
+      // (the water cut under a hull and the bed under its keel are the ground an object stands in, nobody's place)
+      if (cells.length === 0 || isStart.has(ai + 1) || isSiteGround(a.id)) return;
+      // generator 7 (`waterIsNoPlace`): an area of water only (a harbour, a moat, a lake) is swum or sailed, nobody
+      // walks to it: it is never reported sealed or unreachable
+      if (
+        generatorProfile(plan).waterIsNoPlace &&
+        cells.every((i) => ((d.l.cells.flags[i] as number) & CELL_FLAG.WATER) !== 0)
+      )
+        return;
       const name = areaName(d, a.id);
       const intended = a.key !== undefined;
       const path = `/levels/${levelPath(d.l.id)}/areas/${plan.levels[levelPath(d.l.id)]?.areas.findIndex((p) => p.id === a.id) ?? -1}`;

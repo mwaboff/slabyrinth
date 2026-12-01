@@ -1090,7 +1090,8 @@ export type PlanIssueCode =
   | "opening_no_floor_below"  // a floor_opening with solid rock, void or no floor under it on the level below (generator 3)
   | "feature_moved"           // a feature was moved to where it belongs (a vehicle on a pavement or across a road → the kerb lane); info
   | "object_invalid"          // a composed object that cannot be built as written (a part with a field its maker does not take, attached to nothing, off the map…)
-  | "object_part_unbuilt";    // a part of a composed object its maker built nothing for (no piece in the theme, no room for it…); warning with why
+  | "object_part_unbuilt"     // a part of a composed object its maker built nothing for, or less than it asked (no piece in the theme, no room for it…); warning with why
+  | "object_overlaps_structure"; // a composed object's pieces rise through a floor of the map that is not its own (a bridge, a walkway over the hull)
 
 export interface PlanIssue {
   severity: Severity;

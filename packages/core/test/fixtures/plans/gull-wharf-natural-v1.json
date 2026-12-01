@@ -1,0 +1,66 @@
+{
+  "schema": "slabyrinth/plan@1",
+  "generator": 7,
+  "id": "6d2a9f14-3b7e-4c51-8e0a-91f4c27b5d83",
+  "title": "gull-wharf-natural-v1",
+  "kind": "town",
+  "seed": 5309,
+  "theme": "wood_town",
+  "summary": "A stone wharf on one ground level beside the harbour's water, written as the model text says: the water an area of water_deep a tile and a half down, a deep ship moored by her left side with her bow east, and a rowing boat in the water beside her. Composed objects (generator 7).",
+  "entryLevel": "harbour",
+  "levels": [
+    {
+      "id": "harbour",
+      "name": "Gull wharf",
+      "elevation": 0,
+      "outline": "rect",
+      "bounds": { "x": 0, "y": 0, "w": 50, "h": 30 },
+      "base": { "type": "ground", "material": "dirt" },
+      "areas": [
+        { "id": "wharf", "kind": "courtyard", "name": "Stone wharf", "shape": { "type": "rect", "x": 0, "y": 0, "w": 50, "h": 8 }, "floor": "flagstone", "walls": "none" },
+        { "id": "harbour_water", "kind": "courtyard", "name": "Harbour water", "shape": { "type": "rect", "x": 0, "y": 8, "w": 50, "h": 22 }, "floor": "water_deep", "walls": "none", "floorHeight": -1.5 }
+      ],
+      "openings": [],
+      "walls": [],
+      "features": [
+        { "id": "w_crates", "type": "crate", "at": [6, 3] },
+        { "id": "w_barrel", "type": "barrel", "at": [8, 2] },
+        { "id": "w_bollard", "type": "barrel", "at": [40, 6] }
+      ],
+      "terrain": [],
+      "labels": [],
+      "objects": [
+        {
+          "id": "kestrel",
+          "at": [21, 13],
+          "heading": 90,
+          "boardFrom": "left",
+          "body": { "length": 26, "form": "deep", "raised": ["back"] },
+          "parts": [
+            { "id": "hull", "make": "shell" },
+            { "id": "foremast", "make": "mast", "at": { "along": 0.74 }, "size": { "height": 20 }, "opts": { "sails": "furled" } },
+            { "id": "mainmast", "make": "mast", "at": { "along": 0.42 }, "size": { "height": 23 }, "opts": { "sails": "furled" } },
+            { "id": "bowsprit", "make": "spar" },
+            { "id": "main_coils", "make": "fitting", "at": { "on": "mainmast", "where": "foot" }, "opts": { "fitting": "coils" } },
+            { "id": "stores", "make": "bay_row", "opts": { "bay": "stores" } },
+            { "id": "helm", "make": "fitting", "opts": { "fitting": "helm" } },
+            { "id": "anchor", "make": "fitting", "opts": { "fitting": "anchor" } },
+            { "id": "lanterns", "make": "fitting", "opts": { "fitting": "lantern" } }
+          ]
+        },
+        {
+          "id": "dinghy",
+          "at": [42, 12],
+          "heading": 90,
+          "body": { "length": 6, "form": "open" },
+          "parts": [
+            { "id": "hull", "make": "shell" },
+            { "id": "seats", "make": "fitting", "opts": { "fitting": "thwarts" } },
+            { "id": "oars", "make": "fitting", "opts": { "fitting": "oars" } }
+          ]
+        }
+      ]
+    }
+  ],
+  "links": []
+}

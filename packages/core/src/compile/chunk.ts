@@ -35,6 +35,7 @@ import { emptyBox, finiteBox, growBox } from "./geometry";
 import { placedBox } from "./placed";
 import type { RealizedSet } from "./realize/output";
 import { minOf, pushAll } from "../util/lists";
+import { builtLevelIn } from "../objects/siteIds";
 
 /** The verify codes this stage emits (the water level note; VERIFY_CODES is the union of every check's list). */
 export const CHUNK_VERIFY_CODES = ["verify_water_level"] as const satisfies readonly CompileDiagnosticCode[];
@@ -597,7 +598,7 @@ function layoutBuild(
   const layout = opts.levelLayout ?? "stacked";
   const gap = opts.sideBySideGap ?? DEFAULT_SIDE_BY_SIDE_GAP;
   const levelsWanted = opts.levels ? new Set(opts.levels) : null;
-  const levels = set.levels.filter((l) => !levelsWanted || levelsWanted.has(l.levelId));
+  const levels = set.levels.filter((l) => builtLevelIn(l.levelId, levelsWanted));
   const elevOf = new Map((rs.levelInfo ?? []).map((l) => [l.levelId, l.elevation]));
   const minElev = Math.min(minOf(levels.map((l) => elevOf.get(l.levelId) ?? 0)), Infinity);
   const shift = new Map<LevelId, { dx: number; dy: number }>();

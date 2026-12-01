@@ -876,7 +876,12 @@ const objectSchema: JsonSchema = {
       enum: [...OBJECT_HEADINGS],
       description: "Where the front points, degrees clockwise from north.",
     },
-    condition: { type: "string", enum: [...OBJECT_CONDITIONS] },
+    condition: {
+      type: "string",
+      enum: [...OBJECT_CONDITIONS],
+      description:
+        "Default new. worn weathers a planked hull (the ship kit's hull has no worn look); derelict does too and breaks every mast at half its height, keeping its lowest yard only and no sails.",
+    },
     boardFrom: {
       type: "string",
       enum: ["left", "right"],

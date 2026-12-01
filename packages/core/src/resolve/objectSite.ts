@@ -29,6 +29,7 @@ import type {
   LevelLink,
   MapPlan,
   Opening,
+  PlanIssue,
   RoomPurpose,
   Side,
   Vec2,
@@ -42,6 +43,7 @@ import {
   type ResolvedPlan,
 } from "../contracts/resolved";
 import { planPointOf, type Placed } from "../arrange";
+import { placedBox } from "../arrange/piece";
 import { SIDE_STEP, SIDES } from "../gen/gridGeometry";
 import { forEachMaskCell } from "../gen/mask";
 import { shell } from "../gen/pieceFacts";
@@ -63,6 +65,8 @@ import {
   VESSEL_HOLDS,
   wholeCellsInside,
   siteAreaId,
+  siteGroundId,
+  areaObject,
   type BuiltObject,
   type PlacedObject,
 } from "../objects";
@@ -75,6 +79,7 @@ import { maxOf, minOf, pushAll } from "../util/lists";
 import { rotateXZ } from "../util/turn";
 import { splitGroundStorey, type GroundStorey } from "./building/rooms";
 import { isWater } from "./materials";
+import { waterRangeOf } from "./level/waterSurface";
 import { resolvePlan, resolvedHash, type ResolveOptions } from "./resolvePlan";
 
 /**
@@ -93,6 +98,20 @@ export interface ObjectSite {
   readonly placed: PlacedObject;
   /** Where its frame stands: plan point, absolute height of its datum (a vessel's waterline), turn. */
   readonly anchor: { readonly at: readonly [number, number]; readonly base: number; readonly turn: number };
+  /**
+   * The water plane it floats on (absolute): the board's one plane. An open body's datum is on it; a decked body's
+   * main deck stands at its level's floor and its hull reaches under the plane to its hold's floor.
+   */
+  readonly waterline: number;
+  /** Its keel and its deck's top (absolute): the plane lies between them. */
+  readonly keel: number;
+  readonly deckTop: number;
+  /** The surface of the plan's water under it when that surface stands within a quarter tile of its deck or over it. */
+  readonly shallow: number | null;
+  /** Footprint cells over dry floor of the plan (not afloat there). */
+  readonly dry: readonly Vec2[];
+  /** The plan's own features its footprint left out, with their levels. */
+  readonly dropped: ReadonlyArray<{ readonly id: string; readonly level: LevelId }>;
   /** The elevation of the level its main deck is on. */
   readonly deckElevation: number;
   /** The level its hull stands on. */
@@ -144,26 +163,36 @@ function maskOf(cells: readonly Vec2[]): Area["shape"] {
  * What a person reads for a level the site stage adds, by the storeys it holds: the decks below (the holds and their
  * rooms) or the raised decks over the deck level.
  */
-const ADDED_LEVEL_NAME: Readonly<Record<"below" | "above", string>> = {
+type SiteLevelTag = "below" | "above" | "bed";
+const ADDED_LEVEL_NAME: Readonly<Record<SiteLevelTag, string>> = {
   below: "below decks",
   above: "raised decks",
+  bed: "the bed under the hulls",
 };
+/** The most bed levels one plan level may get (one per hull depth). */
+const MAX_BEDS = 6;
 
 /** The names of the levels the site stage may add for the objects on each of the plan's levels, by their ids. */
 export function siteLevelNames(plan: Pick<MapPlan, "levels">): Map<string, string> {
   const out = new Map<string, string>();
   for (const lv of plan.levels)
-    for (const tag of ["below", "above"] as const)
+    for (const tag of ["below", "above", "bed"] as const) {
       out.set(`${lv.id}~${tag}`, `${lv.name}, ${ADDED_LEVEL_NAME[tag]}`);
+      if (tag === "bed")
+        for (let k = 2; k <= MAX_BEDS; k++)
+          out.set(`${lv.id}~bed${k}`, `${lv.name}, ${ADDED_LEVEL_NAME.bed}`);
+    }
   return out;
 }
 
 /** The level at `elevation`: the plan's own, else a new empty one (void base, the deck level's bounds and theme). */
-function levelAt(plan: MapPlan, deck: Level, elevation: number, tag: "below" | "above"): Level {
+function levelAt(plan: MapPlan, deck: Level, elevation: number, tag: SiteLevelTag): Level {
   const found = plan.levels.find((l) => l.elevation === elevation);
   if (found) return found;
+  let id = `${deck.id}~${tag}`;
+  for (let k = 2; plan.levels.some((l) => l.id === id); k++) id = `${deck.id}~${tag}${k}`;
   const made: Level = {
-    id: `${deck.id}~${tag}`,
+    id,
     name: `${deck.name}, ${ADDED_LEVEL_NAME[tag]}`,
     elevation,
     bounds: { ...deck.bounds },
@@ -378,6 +407,118 @@ function landingsOf(plan: MapPlan): Map<LevelId, Set<string>> {
   return out;
 }
 
+/** What the plan, resolved without its objects, has at a cell: water, open air (void, no floor), or dry floor. */
+type Under = "water" | "air" | "dry";
+
+function underAt(L: ResolvedLevel | undefined, c: readonly [number, number]): Under {
+  if (!L) return "air";
+  const lx = c[0] - L.bounds.x;
+  const ly = c[1] - L.bounds.y;
+  if (lx < 0 || ly < 0 || lx >= L.bounds.w || ly >= L.bounds.h) return "air";
+  const i = ly * L.bounds.w + lx;
+  const f = L.cells.flags[i] as number;
+  if (L.cells.state[i] === CELL.VOID || (L.cells.state[i] === CELL.OPEN && (f & CELL_FLAG.NO_FLOOR) !== 0))
+    return "air";
+  return L.cells.state[i] === CELL.OPEN && (f & CELL_FLAG.WATER) !== 0 ? "water" : "dry";
+}
+
+/**
+ * The plan cells a built object's pieces below `under` (absolute) stand in, by their boxes: its hull under the deck,
+ * whose kit blocks reach past the deck's outline at the bow and stern corners.
+ */
+function cellsBelow(
+  built: BuiltObject,
+  anchor: { readonly at: readonly [number, number]; readonly base: number; readonly turn: number },
+  under: number,
+): Vec2[] {
+  const out = new Map<string, Vec2>();
+  for (const p of built.parts)
+    for (const q of p.pieces) {
+      if (anchor.base + q.y >= under) continue;
+      const b = placedBox(q);
+      const corners = [
+        planPointOf(anchor.at, anchor.turn, b.min.x, b.min.z),
+        planPointOf(anchor.at, anchor.turn, b.max.x, b.max.z),
+      ];
+      const x0 = Math.floor(Math.min(corners[0]?.[0] ?? 0, corners[1]?.[0] ?? 0) + 0.05);
+      const x1 = Math.ceil(Math.max(corners[0]?.[0] ?? 0, corners[1]?.[0] ?? 0) - 0.05);
+      const y0 = Math.floor(Math.min(corners[0]?.[1] ?? 0, corners[1]?.[1] ?? 0) + 0.05);
+      const y1 = Math.ceil(Math.max(corners[0]?.[1] ?? 0, corners[1]?.[1] ?? 0) - 0.05);
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) out.set(key([x, y]), [x, y]);
+    }
+  return [...out.values()].sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+}
+
+/** Two cell lists as one, each cell once, in row order. */
+function unionCells(a: readonly Vec2[], b: readonly Vec2[]): Vec2[] {
+  const m = new Map<string, Vec2>();
+  for (const c of [...a, ...b]) m.set(key(c), c);
+  return [...m.values()].sort((p, q) => p[1] - q[1] || p[0] - q[0]);
+}
+
+/** How a body sits in what the plan has under it (see `settle`). */
+interface Settled {
+  /** Footprint cells over dry floor of the plan (the object is not over water there). */
+  readonly dry: readonly Vec2[];
+  /** The bed level the hull stands with, when it floats in the plan's own water. */
+  readonly bed: Level | null;
+}
+
+/**
+ * A body afloat sits in what the plan says is there (setting "water"). Over open air (a deck level over a bed level, a
+ * harbour's basin) it floats on the board's water plane. Over the plan's own water the water gives way to the hull:
+ * its cells under the hull lose their floor on the deck level (nothing of the map inside the hull), and a bed level
+ * under the keel (`<level>~bed`, a quarter tile under it) carries the hull, so its bottom is never buried in the water's
+ * floor tiles nor hangs under the board. Over dry floor it is not afloat: those cells are returned (an error the
+ * placement check reports). `own`: the cells of the areas the site laid on the deck level (its decks, its gangway).
+ */
+function settle(
+  plan: MapPlan,
+  spec: ObjectSpec,
+  deckLevel: Level,
+  footprint: readonly Vec2[],
+  keel: number,
+  own: ReadonlySet<string>,
+  ground: ReadonlyMap<LevelId, ResolvedLevel>,
+  addArea: (lv: Level, a: Area) => void,
+): Settled {
+  const L0 = ground.get(deckLevel.id);
+  const water: Vec2[] = [];
+  const dry: Vec2[] = [];
+  for (const c of footprint) {
+    if (own.has(key(c))) continue;
+    const u = underAt(L0, c);
+    if (u === "water") water.push(c);
+    else if (u === "dry") dry.push(c);
+  }
+  if (water.length === 0) return { dry, bed: null };
+  addArea(deckLevel, {
+    id: siteGroundId(spec.id, "water"),
+    kind: "courtyard",
+    name: "Water under the hull",
+    shape: maskOf(water),
+    floor: "none",
+    walls: "none",
+  });
+  // (the bed's floor top a quarter tile or more under the keel, on the quarter-tile grid)
+  const bed = levelAt(plan, deckLevel, Math.floor((keel - 0.25 - 0.5) * 4) / 4, "bed");
+  addArea(bed, {
+    id: siteGroundId(spec.id, "bed"),
+    kind: "courtyard",
+    name: "Bed under the hull",
+    shape: maskOf(water),
+    floor: "mud",
+    walls: "none",
+  });
+  return { dry, bed };
+}
+
+/** The level the plan's water under an object stands on, and its surface, when the object's centre is over it. */
+function waterUnder(spec: ObjectSpec, ground: ReadonlyMap<LevelId, ResolvedLevel>): number | null {
+  const L0 = ground.get(spec.level);
+  return L0?.waterLevel !== undefined && underAt(L0, spec.at) === "water" ? L0.waterLevel : null;
+}
+
 /** One vessel expanded into the plan (see the file header). */
 function expandVessel(
   plan: MapPlan,
@@ -385,6 +526,7 @@ function expandVessel(
   palettes: ResolvePalettes,
   landing: ReadonlySet<string>,
   plane: number | undefined,
+  ground: ReadonlyMap<LevelId, ResolvedLevel>,
 ): ObjectSite {
   const deckLevel = plan.levels.find((l) => l.id === spec.level);
   if (!deckLevel) throw new Error(`object ${spec.id}: no level ${spec.level}`);
@@ -399,7 +541,7 @@ function expandVessel(
   const params = composedParamsOf(spec, spec.seed ?? `${String(plan.seed)}:${spec.id}`);
   const { frame: design, masts } = composedLayout(params, kit);
   if (design.form === "open")
-    return plainVessel(plan, spec, deckLevel, buildObject(composed, params, kit), design, plane);
+    return plainVessel(plan, spec, deckLevel, buildObject(composed, params, kit), design, plane, ground);
   const kind = formKind(design.form) as "ship" | "barge";
   const first = buildObject(composed, params, kit);
   const turn = objectTurn(first, spec.heading);
@@ -431,6 +573,8 @@ function expandVessel(
       name,
       shape: maskOf(cells),
       floor: "wood_plank",
+      // (at its level's floor whatever it is painted over: the plan's water half a tile down)
+      floorHeight: 0,
       walls: "auto",
       ...roomWall,
       ...(purpose !== undefined ? { purpose } : {}),
@@ -440,7 +584,15 @@ function expandVessel(
   };
   const deckArea = (lv: Level, id: AreaId, name: string, cells: Vec2[]): void => {
     if (cells.length === 0) return;
-    addArea(lv, { id, kind: "courtyard", name, shape: maskOf(cells), floor: "wood_plank", walls: "none" });
+    addArea(lv, {
+      id,
+      kind: "courtyard",
+      name,
+      shape: maskOf(cells),
+      floor: "wood_plank",
+      floorHeight: 0,
+      walls: "none",
+    });
     decks.push({ id, level: lv.id, name, cells });
   };
 
@@ -652,6 +804,7 @@ function expandVessel(
         name: "Gangway",
         shape: maskOf(gangway),
         floor: "wood_plank",
+        floorHeight: 0,
         walls: "none",
       });
     if (gangwayAt !== null) clear.push(gangwayAt);
@@ -673,18 +826,43 @@ function expandVessel(
   // the hull stands with the level its keel rests on: the highest at or under the keel (a deep berth's bed), else the
   // hold's
   const keel = base - design.draft;
+  // what the plan has under the hull: its own water gives way to it (a bed level under the keel), dry floor is reported
+  const own = new Set(
+    [
+      ...decks.filter((d) => d.level === deckLevel.id).flatMap((d) => d.cells),
+      ...rooms.filter((r) => r.level === deckLevel.id).flatMap((r) => r.cells),
+      ...gangway,
+    ].map(key),
+  );
+  const hullCells = unionCells(placed.footprint, cellsBelow(built, { at, base, turn }, E));
+  const settled = settle(plan, spec, deckLevel, hullCells, keel, own, ground, addArea);
   const under = plan.levels
     .filter((l) => l.elevation <= keel + 0.05)
     .sort((a, b) => b.elevation - a.elevation)[0];
-  const hullLevel = under && under.elevation < holdLevel.elevation ? under : holdLevel;
+  const hullLevel = settled.bed ?? (under && under.elevation < holdLevel.elevation ? under : holdLevel);
+  const dropped: Array<{ id: string; level: LevelId }> = [];
   for (const lv of plan.levels)
     if (areaIds.has(lv.id) || lv.id === holdLevel.id || lv.id === hullLevel.id)
-      lv.features = lv.features.filter((f) => !blockSet.has(key([Math.floor(f.at[0]), Math.floor(f.at[1])])));
+      lv.features = lv.features.filter((f) => {
+        const out = blockSet.has(key([Math.floor(f.at[0]), Math.floor(f.at[1])]));
+        if (out) dropped.push({ id: f.id, level: lv.id });
+        return !out;
+      });
+  // the plan's water under it must let the plane lie at its waterline: its beds at least a quarter tile under it
+  const L0 = ground.get(deckLevel.id);
+  const lowest = waterUnder(spec, ground) !== null && L0 ? waterRangeOf(L0)[0] : null;
+  const waterline = plane ?? base;
   return {
     spec,
     built,
     placed,
     anchor: { at, base, turn },
+    waterline,
+    keel,
+    deckTop: base + design.deck,
+    shallow: lowest !== null && lowest > waterline + 1e-6 ? lowest : null,
+    dry: settled.dry,
+    dropped,
     deckElevation: E,
     hullLevel: hullLevel.id,
     areas: areaIds,
@@ -707,20 +885,36 @@ function plainVessel(
   built: BuiltObject,
   design: { readonly deck: number; readonly draft: number },
   plane: number | undefined,
+  ground: ReadonlyMap<LevelId, ResolvedLevel>,
 ): ObjectSite {
   const turn = objectTurn(built, spec.heading);
   const at = spec.at;
-  // afloat on the board's one water plane (the decked bodies' waterline) when there is one, else at the level's floor
+  // afloat on the board's one water plane (the plan's water, else the decked bodies' waterline) when there is one,
+  // else at the level's floor
   const base = plane ?? level.elevation + 0.5 - design.deck;
   const placed = placeObject(built, { id: spec.id, anchor: { at, base, turn } });
   const blocked = [...placed.footprint, ...placed.keepClear];
   const blockSet = new Set(blocked.map(key));
+  const dropped = level.features
+    .filter((f) => blockSet.has(key([Math.floor(f.at[0]), Math.floor(f.at[1])])))
+    .map((f) => ({ id: f.id, level: level.id }));
   level.features = level.features.filter(
     (f) => !blockSet.has(key([Math.floor(f.at[0]), Math.floor(f.at[1])])),
   );
-  // its pieces stand with the level its keel is over: the highest of the plan's own at or under it (not a level another
-  // object's site added for its decks: `levelAt`'s "<level>~below"), else its own
   const keel = base - design.draft;
+  const areas = new Map<LevelId, Set<AreaId>>();
+  const hullCells = unionCells(
+    placed.footprint,
+    cellsBelow(built, { at, base, turn }, level.elevation + 0.5),
+  );
+  const settled = settle(plan, spec, level, hullCells, keel, new Set(), ground, (lv, a) => {
+    lv.areas.push(a);
+    const s = areas.get(lv.id) ?? new Set<AreaId>();
+    s.add(a.id);
+    areas.set(lv.id, s);
+  });
+  // its pieces stand with the level its keel is over: its bed in the plan's own water, else the highest of the plan's
+  // own at or under it (not a level another object's site added for its decks: `levelAt`'s "<level>~below"), else its own
   const under = plan.levels
     .filter((l) => l.elevation <= keel + 0.05 && !l.id.includes("~"))
     .sort((a, b) => b.elevation - a.elevation)[0];
@@ -729,15 +923,33 @@ function plainVessel(
     built,
     placed,
     anchor: { at, base, turn },
+    waterline: base,
+    keel,
+    deckTop: base + design.deck,
+    shallow: null,
+    dry: settled.dry,
+    dropped,
     deckElevation: level.elevation,
-    hullLevel: under && under.elevation < level.elevation ? under.id : level.id,
-    areas: new Map(),
+    hullLevel: settled.bed?.id ?? (under && under.elevation < level.elevation ? under.id : level.id),
+    areas,
     rooms: [],
     decks: [],
     mainDeck: null,
     gangway: [],
     blocked,
   };
+}
+
+/**
+ * What the plan has without its objects, by level (empty when the plan cannot be resolved: a plan validation refuses,
+ * a floor the schema does not know; the site stage never throws on it).
+ */
+function groundOf(plan: MapPlan, palettes: ResolvePalettes): Map<LevelId, ResolvedLevel> {
+  try {
+    return new Map(resolvePlan(plan, palettes).levels.map((l) => [l.id, l] as const));
+  } catch {
+    return new Map();
+  }
 }
 
 /**
@@ -751,8 +963,11 @@ export function expandObjectSites(
 ): { plan: MapPlan; sites: ObjectSite[] } {
   const out = cloneJson(plan);
   const landings = landingsOf(plan);
-  // the board's one water plane: the lowest waterline of the decked bodies (their main decks stand at a level's floor);
-  // an open body floats on it
+  // what the plan has without its objects: where its water is, and its surface
+  const ground = groundOf(plan, palettes);
+  // the board's one water plane: the lowest waterline of the decked bodies (their main decks stand at a level's floor;
+  // the plan's water under them must lie deep enough to set its surface there), else the surface of the plan's own
+  // water an open body floats in; an open body floats on it
   const lines = specs.flatMap((s) => {
     const lv = plan.levels.find((l) => l.id === s.level);
     if (!lv) return [];
@@ -763,8 +978,14 @@ export function expandObjectSites(
     );
     return frame.form === "open" || !AFLOAT[frame.setting] ? [] : [lv.elevation + 0.5 - frame.deck];
   });
-  const plane = lines.length > 0 ? minOf(lines) : undefined;
-  const sites = specs.map((s) => expandVessel(out, s, palettes, landings.get(s.level) ?? new Set(), plane));
+  const surfaces = specs.flatMap((s) => {
+    const w = waterUnder(s, ground);
+    return w === null ? [] : [w];
+  });
+  const plane = lines.length > 0 ? minOf(lines) : surfaces.length > 0 ? minOf(surfaces) : undefined;
+  const sites = specs.map((s) =>
+    expandVessel(out, s, palettes, landings.get(s.level) ?? new Set(), plane, ground),
+  );
   return { plan: out, sites };
 }
 
@@ -856,9 +1077,50 @@ export function placeObjectSites(resolved: ResolvedPlan, sites: readonly ObjectS
       ...(instances.length > 0 ? { arrangements: [...(lv.arrangements ?? []), ...instances] } : {}),
     };
   });
-  const out: ResolvedPlan = { ...resolved, levels, hash: "" };
+  const issues = [...resolved.issues, ...sites.flatMap((s) => overlapIssues(s, resolved.levels))];
+  const out: ResolvedPlan = { ...resolved, levels, issues, hash: "" };
   out.hash = resolvedHash(out);
   return out;
+}
+
+/**
+ * Where a site's pieces rise through a floor of the map that is not the object's own (a bridge or a walkway over the
+ * hull, another level's floor over its masts): one `object_overlaps_structure` warning per object and level, with the
+ * first cell. The pieces stay the object's whichever level carries them.
+ */
+function overlapIssues(site: ObjectSite, levels: readonly ResolvedLevel[]): PlanIssue[] {
+  const { at, base, turn } = site.anchor;
+  const hits = new Map<LevelId, { n: number; cell: Vec2; part: string }>();
+  for (const p of site.built.parts)
+    for (const q of p.pieces) {
+      const pp = planPointOf(at, turn, q.x, q.z);
+      const c: Vec2 = [Math.floor(pp[0]), Math.floor(pp[1])];
+      const bottom = base + q.y;
+      const top = bottom + q.piece.variant.geom.size.y;
+      for (const L of levels) {
+        if (!floorAt(L, c)) continue;
+        const lx = c[0] - L.bounds.x;
+        const ly = c[1] - L.bounds.y;
+        // (a floor slab: from its cell's height to its floor top, half a tile up; a piece that only grazes it, a hung
+        // anchor's fluke dipping a few hundredths into the bed under it, is not through it)
+        const slab = L.elevation + (L.cells.height[ly * L.bounds.w + lx] ?? 0) / 4;
+        if (top <= slab + 0.1 || bottom >= slab + 0.4) continue;
+        const aid = L.areaIds[(L.cells.area[ly * L.bounds.w + lx] ?? 0) - 1];
+        if (areaObject(aid) !== null) continue;
+        const h = hits.get(L.id) ?? { n: 0, cell: c, part: p.name };
+        h.n++;
+        hits.set(L.id, h);
+      }
+    }
+  return [...hits].map(([levelId, h]) => ({
+    severity: "warning",
+    code: "object_overlaps_structure",
+    message: `object "${site.spec.id}": ${h.n} of its pieces rise through the floor of level "${levelId}" (e.g. its ${h.part} at ${h.cell[0]},${h.cell[1]}), which is not the object's own`,
+    hint: "move the object out from under that floor, lower its masts (size.height), or move the floor",
+    elementId: site.spec.id,
+    levelId,
+    cell: h.cell,
+  }));
 }
 
 /** The plan resolved with its objects placed as sites (see the file header). */
@@ -870,10 +1132,13 @@ export function resolveWithObjects(
 ): { resolved: ResolvedPlan; plan: MapPlan; sites: ObjectSite[] } {
   const ex = expandObjectSites(plan, specs, palettes);
   // afloat: the board's one water plane at the lowest waterline (none sits above the water), unless the caller says
-  const lines = ex.sites.map((s) => s.anchor.base);
+  const lines = ex.sites.map((s) => s.waterline);
   const plane = opts.waterPlane ?? (lines.length > 0 ? minOf(lines) : undefined);
   const resolved = placeObjectSites(
-    resolvePlan(ex.plan, palettes, { ...opts, ...(plane !== undefined ? { waterPlane: plane } : {}) }),
+    resolvePlan(ex.plan, palettes, {
+      ...opts,
+      ...(plane !== undefined ? { waterPlane: plane, waterPlaneEverywhere: true } : {}),
+    }),
     ex.sites,
   );
   return { resolved, plan: ex.plan, sites: ex.sites };
