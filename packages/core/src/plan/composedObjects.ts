@@ -26,6 +26,12 @@ export function objectRaised(body: ObjectBody): readonly ObjectRaised[] {
   return body.raised ?? (isDecked(body) ? ["back"] : []);
 }
 
+/**
+ * The narrowest decked body (tiles): its decks and hold need two whole cells across inside its sides and the rooms'
+ * walls. A decked body's default beam is never narrower; a stated one is refused.
+ */
+export const DECKED_BEAM_MIN = 4;
+
 /** The storeys inside a body, bottom up: as written, else one hold in a decked body and none in an open one. */
 export function objectStoreys(body: ObjectBody): readonly ObjectStoreyUse[] {
   return body.storeys?.map((s) => s.use) ?? (isDecked(body) ? ["hold"] : []);
@@ -103,6 +109,12 @@ export function objectProblems(obj: ComposedObject): ObjectProblem[] {
       "/body/raised",
       `object "${obj.id}": a flat body is built with a raised deck at the back only`,
       'write raised: ["back"] (or leave it out), or use form "deep" for other raised decks',
+    );
+  if (decked && body.beam !== undefined && body.beam < DECKED_BEAM_MIN)
+    say(
+      "/body/beam",
+      `object "${obj.id}": a decked body ${body.beam} wide has no room for its decks and hold`,
+      `write a beam of ${DECKED_BEAM_MIN} or more, or form "open" for a narrow boat`,
     );
   const storeys = body.storeys ?? [];
   if (!decked && storeys.length > 0)

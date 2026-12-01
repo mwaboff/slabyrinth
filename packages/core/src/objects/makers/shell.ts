@@ -24,6 +24,7 @@ import { yawFacing } from "../facing";
 import { transform } from "../../arrange/transform";
 import { generatorProfile } from "../../plan/generator";
 import { pushAll } from "../../util/lists";
+import { hashUnitMixed } from "../../util/hash";
 import {
   DECK_FLOOR,
   KIT_RAIL,
@@ -43,7 +44,7 @@ import {
 } from "../body";
 import { floorOver, wholeCellKeys } from "../deck";
 import { kitOr, type ObjectKit } from "../kit";
-import { clipX, halfWidthAt, intervals } from "../outline";
+import { clipX, closedOutline, halfWidthAt, intervals } from "../outline";
 import { at, part, type Part, type Space, type Surface } from "../recipe";
 import type { MakerContext } from "./context";
 
@@ -212,13 +213,46 @@ function kitHullParts(d: BodyFrame, kit: ObjectKit, h: KitHull): Part[] {
     if (generatorProfile(kit.generator).railedDeckEdges)
       crossRail(aftX - KIT_RAIL / 2, top, hb - KIT_RAIL, 1);
   } else sternRail(d.deck, hb - KIT_RAIL);
-  const kept = rail.filter((q) => !inGangway(d, q));
+  // the body's condition on every construction of it: rails and walls broken out, weed at the waterline
+  const wear = WEAR[d.condition];
+  const broken = (ps: Arrangement, share: number, k: string): Placed[] =>
+    share > 0 ? [...vary(ps, { seed: `${d.seed}:${k}`, empty: share, maxEmptyRun: 2 })] : [...ps];
+  const kept = broken(
+    rail.filter((q) => !inGangway(d, q)),
+    wear.rail,
+    "rail",
+  );
+  const worn = parts.map((p) =>
+    p.slot === "mass" ? { ...p, pieces: broken(p.pieces, wear.wall, p.name) } : p,
+  );
+  const weed = waterlineGrowth(d, kit, wear.weed);
   return [
     part("hull", "mass", hull),
     part("stem and stern", "supports", ends),
-    ...parts,
+    ...worn,
     part("bulwark rail", "face", kept),
+    ...(weed.length > 0 ? [part("weed", "trim", weed, { rung: 100, kind: "detail" })] : []),
   ];
+}
+
+/** How a body's condition shows on a kit hull: the share of rail and wall pieces gone, the weed along its sides. */
+const WEAR: Readonly<Record<BodyFrame["condition"], { rail: number; wall: number; weed: number }>> = {
+  new: { rail: 0, wall: 0, weed: 0 },
+  worn: { rail: 0.1, wall: 0, weed: 0.2 },
+  derelict: { rail: 0.3, wall: 0.12, weed: 0.5 },
+};
+
+/** Weed clinging to a hull's sides at the waterline: a clump at a seeded share of its stations, a tile apart. */
+function waterlineGrowth(d: BodyFrame, kit: ObjectKit, share: number): Placed[] {
+  const g = kit.piece("growth");
+  if (!g || share <= 0) return [];
+  const half = d.plan.length / 2;
+  const out: Placed[] = [];
+  for (let x = -half + 1; x < half - 1; x += 1)
+    for (const s of [1, -1])
+      if (hashUnitMixed(d.seed, "weed", x, s) < share)
+        out.push(at(g, x, -0.3, s * (halfWidthAt(closedOutline(sideAt(d, 0)), x) + 0.05)));
+  return out;
 }
 
 /** A kit piece's length along the wall it stands in (laid with the walls' turn, its x runs along the wall). */
@@ -446,8 +480,14 @@ function hullParts(d: BodyFrame, kit: ObjectKit, lod: number): Part[] {
     part("cap rail", "face", cap.filter(open)),
     part("joint plugs", "mass", lod > 0 ? plugs(d, kit).filter((q) => !inGangway(d, q)) : []),
   ];
-  const keptRail = railing.filter(open);
+  const wear = WEAR[d.condition];
+  const keptRail =
+    wear.rail > 0
+      ? vary(railing.filter(open), { seed: `${d.seed}:railing`, empty: wear.rail, maxEmptyRun: 2 })
+      : railing.filter(open);
   if (keptRail.length > 0) parts.push(part("bulwark rail", "face", keptRail));
+  const weed = d.form === "open" ? [] : waterlineGrowth(d, kit, wear.weed);
+  if (weed.length > 0) parts.push(part("weed", "trim", weed, { rung: 100, kind: "detail" }));
   return parts;
 }
 

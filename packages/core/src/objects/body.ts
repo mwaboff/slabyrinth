@@ -27,6 +27,7 @@ import {
 } from "../arrange/piece";
 import { transform } from "../arrange/transform";
 import type { ObjectEnd, ObjectForm, ObjectStoreyUse } from "../contracts/plan";
+import { DECKED_BEAM_MIN } from "../plan/composedObjects";
 import { pieceFacts } from "../gen/pieceFacts";
 import { hashUnitMixed } from "../util/hash";
 import { maxOf } from "../util/lists";
@@ -239,8 +240,13 @@ export interface BodySpec {
   /** A gangway port: the bulwark left open one cell wide at station `x` on the left (+1) or right (-1) side. */
   readonly gangway?: { readonly x: number; readonly side: 1 | -1 };
   readonly condition?: Condition;
+  /** The place's wealth (0 poor, 1 modest, the default, 2 wealthy, 3 lavish): its trim and fittings. */
+  readonly wealth?: Wealth;
   readonly seed: string | number;
 }
+
+/** A body's wealth, from its place's character (resolve/character.ts `wealthIndex`). */
+export type Wealth = 0 | 1 | 2 | 3;
 
 export interface Raised {
   readonly x: number;
@@ -293,11 +299,14 @@ export interface BodyFrame {
   readonly fore: Raised | null;
   readonly aft: Raised | null;
   readonly condition: Condition;
+  readonly wealth: Wealth;
   readonly seed: string;
   /** Rooms aboard (BodySpec.interior). */
   readonly interior: boolean;
   /** With rooms: the stretch (x from, to) where the hold lies open to the sky, no main deck over it (a flat body). */
   readonly openHold: readonly [number, number] | null;
+  /** The raised ends asked for that the body has no room for (`fitEnds`), front first: built without them. */
+  readonly dropped: readonly ("front" | "back")[];
   /** Stations deck props keep clear (BodySpec.clear). */
   readonly clear: readonly number[];
   readonly gangway: BodySpec["gangway"] | null;
@@ -343,7 +352,63 @@ export function kitBuilds(hull: KitHull, b: BodySpec): boolean {
 export function bodyFrame(b: BodySpec, kit?: ObjectKit): BodyFrame {
   const plain = plainFrame(b);
   const hull = kit && b.form !== "open" ? kitHullOf(kit) : null;
-  return hull && kitBuilds(hull, b) ? onKitGrid(plain, b, hull) : plain;
+  return fitEnds(hull && kitBuilds(hull, b) ? onKitGrid(plain, b, hull) : plain);
+}
+
+/** The shortest main deck (tiles) left between raised decks: room to board, a hatch and a way past it. */
+export const WAIST_MIN = 4;
+/** The shortest raised deck (tiles) over an end: room for its cabin under it and a ladder up. */
+export const RAISED_MIN = 3;
+/** How wide (tiles) a hull must be a tile in from a raised deck's break: its cabin's walls and two cells between. */
+export const RAISED_WIDTH = 4;
+/** The least plan area (tiles²) of a raised deck over an end: its cabin's walls round room for two ladders. */
+export const RAISED_AREA = 16;
+
+/** The area of a simple polygon (shoelace). */
+function polygonArea(pts: readonly XZ[]): number {
+  let s = 0;
+  pts.forEach((p, i) => {
+    const q = pts[(i + 1) % pts.length] as XZ;
+    s += p[0] * q[1] - q[0] * p[1];
+  });
+  return Math.abs(s) / 2;
+}
+/** How much of the main deck (tiles) must lie over the hold: a hatch's ladder and a cell beside it. */
+const HATCH_ROOM = 2;
+
+/**
+ * The raised ends a body has room for (any body, any length): each raised deck at least `RAISED_MIN` long, and a
+ * main deck of at least `WAIST_MIN` between them; what does not fit is left out, the front first, and said
+ * (`dropped`, the shell's note). A flat body's open waist goes with its raised back.
+ */
+function fitEnds(d: BodyFrame): BodyFrame {
+  // (a body with no rooms aboard has no cabins to fit: its raised ends are bare decks)
+  if (!d.interior) return d;
+  const half = d.plan.length / 2;
+  // a raised deck over a tapering end must also be wide enough a tile in from its break for the cabin under it and
+  // its ladder
+  const outline = closedOutline(sideAt(d, d.deck));
+  const wide = (x: number): boolean => 2 * halfWidthAt(outline, x) >= RAISED_WIDTH;
+  // ...and hold, with the deck below it, a cabin of two ladders' room (one up through the raised deck, one from below)
+  const big = (a: number, b: number): boolean => polygonArea(clipPolygonX(outline, a, b)) >= RAISED_AREA;
+  let fore =
+    d.fore && half - d.fore.x >= RAISED_MIN && wide(d.fore.x + 1) && big(d.fore.x, half) ? d.fore : null;
+  let aft = d.aft && d.aft.x + half >= RAISED_MIN && wide(d.aft.x - 1) && big(-half, d.aft.x) ? d.aft : null;
+  // (with rooms aboard the main deck must also lie over the hold by a hatch's room: the kit's hold is between its
+  // bow and stern blocks)
+  const hold = d.hull ? [-half + d.hull.end, half - d.hull.end] : [-half, half];
+  const room = (): boolean =>
+    (fore?.x ?? half) - (aft?.x ?? -half) >= WAIST_MIN &&
+    (!d.interior ||
+      Math.min(fore?.x ?? half, hold[1] ?? half) - Math.max(aft?.x ?? -half, hold[0] ?? -half) >= HATCH_ROOM);
+  if (!room()) fore = null;
+  if (!room()) aft = null;
+  const dropped = [
+    ...(d.fore && !fore ? ["front" as const] : []),
+    ...(d.aft && !aft ? ["back" as const] : []),
+  ];
+  if (dropped.length === 0) return d;
+  return { ...d, fore, aft, openHold: aft ? d.openHold : null, dropped };
 }
 
 /**
@@ -402,7 +467,7 @@ function onKitGrid(d: BodyFrame, b: BodySpec, hull: KitHull): BodyFrame {
   };
 }
 
-function plainFrame(b: BodySpec): BodyFrame {
+function plainFrame(b: BodySpec, roomsAboard = b.interior === true): BodyFrame {
   const L = Math.max(4, b.length);
   const form = b.form;
   const seed = String(b.seed);
@@ -410,11 +475,14 @@ function plainFrame(b: BodySpec): BodyFrame {
   const draft = b.draft ?? 0.3;
   const interior = b.interior === true && form !== "open";
   const stern = STERN_OF[b.back];
+  // (a body with rooms aboard is never narrower than its decks and hold need: plan/composedObjects.ts)
+  const decked = (w: number): number => (roomsAboard ? Math.max(DECKED_BEAM_MIN, w) : w);
   const common = {
     setting: "water" as const,
     form,
     draft,
     condition,
+    wealth: b.wealth ?? 1,
     seed,
     rake: form === "open" ? 0.2 : 0.12,
     interior: false,
@@ -425,12 +493,13 @@ function plainFrame(b: BodySpec): BodyFrame {
     tumble: TUMBLEHOME,
     stern,
     storeys: [],
+    dropped: [],
   };
   if (interior) {
     // rooms aboard: the hull down to the bottom of the hold's floor, one storey under the deck on its rim; a wall storey
     // over the rim for each storey over the bottom one, the main deck on the highest; raised decks one storey over the
     // main deck (their cabins under them)
-    const base = plainFrame({ ...b, interior: false });
+    const base = plainFrame({ ...b, interior: false }, true);
     const rim = base.deck;
     const uses = b.storeys && b.storeys.length > 0 ? b.storeys : (["hold"] as const);
     const deck = rim + (uses.length - 1) * STOREY;
@@ -479,7 +548,7 @@ function plainFrame(b: BodySpec): BodyFrame {
     };
   }
   if (form === "flat") {
-    const hb = (b.beam ?? 0.34 * L) / 2;
+    const hb = (b.beam ?? decked(0.34 * L)) / 2;
     return {
       ...common,
       plan: {
@@ -498,7 +567,7 @@ function plainFrame(b: BodySpec): BodyFrame {
       aft: null,
     };
   }
-  const hb = (b.beam ?? 0.27 * L) / 2;
+  const hb = (b.beam ?? decked(0.27 * L)) / 2;
   const deck = 1.25;
   return {
     ...common,

@@ -228,6 +228,12 @@ export const STAND_INS = {
     target: { length: 1, height: 0.45 },
     simplify: "cloth",
   },
+  growth: {
+    doc: "a clump of weed or creeper growth (a neglected thing's waterline, a ruin's foot)",
+    roles: ["ruin_growth.default", "feature.vines", "feature.undergrowth"],
+    shape: { trait: "clutter", kind: "prop", where: { height: [0.2, 1.5] } },
+    target: { height: 0.6 },
+  },
   // ── the ship kit (generator 5): the game's own ship pieces, asked first by the vessel recipe ──
   shipDeck: {
     doc: "a 2 x 2 ship deck tile",

@@ -13,7 +13,7 @@ import { polyline } from "../../arrange/path";
 import { lengthwise, type ArrangePiece, type Arrangement, type Placed } from "../../arrange/piece";
 import { transform } from "../../arrange/transform";
 import { maxOf, pushAll } from "../../util/lists";
-import { KIT_RAIL, SHIP_KIT_FRAME, deckAt, type BodyFrame } from "../body";
+import { DECK_FLOOR, SHIP_KIT_FRAME, deckAt, type BodyFrame } from "../body";
 import { kitOr, type ObjectKit } from "../kit";
 import { at, part, type Part } from "../recipe";
 import type { ComposedPart, MakerContext, ResolvedMast } from "./context";
@@ -162,14 +162,18 @@ function mastParts(d: BodyFrame, kit: ObjectKit, m: ResolvedMast, all: readonly 
   const lowest = m.yards[0];
   if (shroud && d.hull && lowest && !broken) {
     // the standing rigging: each side a shroud with its ratlines from the rail's top up toward the mast, piece on
-    // piece (each climbs its height and its depth inward), stopping short of the mast and of the lowest yard
+    // piece (each climbs its height and its depth inward), stopping short of the mast and of the lowest yard. Its foot
+    // stands ON the rail (rule: a part's foot on the surface actually under it): the first piece's outer, lower end
+    // over the rail's top, not over the deck beside it
     const rise = shroud.variant.geom.size.y - 0.03;
     const step = shroud.measures.width;
+    const railTop = kit.piece("shipRail")?.variant.geom.size.y ?? 1.25;
     const out: Placed[] = [];
     for (const s of [1, -1]) {
       for (let k = 0; ; k++) {
-        const z = s * (d.plan.halfBeam - KIT_RAIL - step * (k + 0.5));
-        const y = foot + 1.25 + rise * k;
+        const z = s * (d.plan.halfBeam - step * (k + 0.5));
+        // (the kit's rail stands from under the deck's floor: its top is its height over the deck's floor bottom)
+        const y = foot - DECK_FLOOR + railTop + rise * k;
         if (Math.abs(z) < 0.9 || y + rise > foot + lowest.y) break;
         out.push(at(shroud, ux - 0.7, y, z, SHIP_KIT_FRAME.plusZYaw + (s > 0 ? 180 : 0)));
       }

@@ -14,7 +14,16 @@
 import { placedBox } from "../arrange/piece";
 import type { ComposedObject, ObjectEnd, ObjectForm } from "../contracts/plan";
 import { isDecked, objectForm, objectRaised, objectStoreys } from "../plan/composedObjects";
-import { bodyFrame, deckInset, decksOf, sideAt, type BodyFrame, type BodySpec } from "./body";
+import {
+  RAISED_MIN,
+  WAIST_MIN,
+  bodyFrame,
+  deckInset,
+  decksOf,
+  sideAt,
+  type BodyFrame,
+  type BodySpec,
+} from "./body";
 import type { ObjectKit } from "./kit";
 import {
   MAKERS,
@@ -43,6 +52,7 @@ export interface ComposedParams extends ObjectParams {
   readonly back: ObjectEnd;
   readonly raised: BodySpec["raised"];
   readonly storeys?: BodySpec["storeys"];
+  readonly wealth?: BodySpec["wealth"];
   readonly draft?: number;
   readonly interior?: boolean;
   readonly clear?: readonly number[];
@@ -59,6 +69,7 @@ export function bodySpecOf(p: ComposedParams): BodySpec {
     back: p.back,
     raised: p.raised,
     ...(p.storeys !== undefined ? { storeys: p.storeys } : {}),
+    ...(p.wealth !== undefined ? { wealth: p.wealth } : {}),
     ...(p.draft !== undefined ? { draft: p.draft } : {}),
     ...(p.interior !== undefined ? { interior: p.interior } : {}),
     ...(p.clear !== undefined ? { clear: p.clear } : {}),
@@ -232,6 +243,13 @@ export function composedDraft(params: ComposedParams, kit: ObjectKit, lod: numbe
             ? "a mast steps on the deck just forward of a flat body's open waist"
             : "a mast keeps two tiles clear of a raised deck's break, where the cabin's door opens onto the main deck",
       });
+  // the raised ends the hull had no room for are the shell's note
+  const shell = params.parts.find((p) => p.make === "shell");
+  if (shell && d.dropped.length > 0)
+    ctx.notes.set(shell.id, {
+      built: `without its raised ${d.dropped.join(" and ")}`,
+      why: `the hull has no room for it: a raised deck takes ${String(RAISED_MIN)} tiles of the length and the main deck between them at least ${String(WAIST_MIN)}`,
+    });
   // (a part built short of what it asked is reported the same way, with how much was built: the maker's own note)
   const unbuilt = made.flatMap((m) => {
     const note = ctx.notes.get(m.p.id);

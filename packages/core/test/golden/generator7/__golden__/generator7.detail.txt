@@ -4240,9 +4240,9 @@ plans/ground-and-walls-v1@7 review pieces_substituted 1
 plans/ground-and-walls-v1@7 review roof_squat 1
 plans/ground-and-walls-v1@7 review roofs_alike 1
 plans/ground-and-walls-v1@7 review straight_natural 1
-plans/gull-wharf-natural-v1 harbour~bed pieces feature 68
+plans/gull-wharf-natural-v1 harbour~bed pieces feature 72
 plans/gull-wharf-natural-v1 harbour~bed pieces floor 59
-plans/gull-wharf-natural-v1 harbour~bed layer site 127
+plans/gull-wharf-natural-v1 harbour~bed layer site 131
 plans/gull-wharf-natural-v1 harbour~bed part floor:floor.mud 59
 plans/gull-wharf-natural-v1 harbour~below pieces feature 53
 plans/gull-wharf-natural-v1 harbour~below pieces floor 27
@@ -9140,10 +9140,10 @@ plans/stated-character-v1@7 review drop_trap_dead 1
 plans/stated-character-v1@7 review pieces_substituted 1
 plans/stated-character-v1@7 review roof_squat 1
 plans/stated-character-v1@7 review straight_natural 1
-plans/tern-cove-landing-v1 cove pieces feature 129
+plans/tern-cove-landing-v1 cove pieces feature 133
 plans/tern-cove-landing-v1 cove pieces floor 344
 plans/tern-cove-landing-v1 cove pieces ledge 79
-plans/tern-cove-landing-v1 cove layer site 552
+plans/tern-cove-landing-v1 cove layer site 556
 plans/tern-cove-landing-v1 cove part floor:floor.mud 344
 plans/tern-cove-landing-v1 landing~below2 pieces feature 22
 plans/tern-cove-landing-v1 landing~below2 pieces floor 12

@@ -121,6 +121,11 @@ export interface PlanFacts {
   bodies: ReadonlySet<string>;
   /** Each scene level's elevation (the bottom of its floor tiles), by level index. */
   levelBase: number[];
+  /**
+   * Each scene level's water plane (core ResolvedLevel.waterLevel: the board's one plane the GM raises), by level
+   * index; -Infinity without water. A thing afloat is carried by it.
+   */
+  waterPlane: number[];
   /** The planned cell under a world point on a level (null outside the level). */
   cellAt(levelIndex: number, x: number, z: number): PlanCell | null;
 }
@@ -161,6 +166,7 @@ export function planFacts(
   const spans = new Set<string>();
   const bodies = new Set<string>();
   const levelBase: number[] = scene.levels.map(() => scene.bounds.min.y);
+  const waterPlane: number[] = scene.levels.map(() => -Infinity);
   /** Each level's cells as typed arrays over its bounds (row by row): what a PlanCell is made from on demand. */
   const byLevel = new Map<number, LevelCells>();
   const roofIds: string[] = [];
@@ -258,6 +264,7 @@ export function planFacts(
     const li = levelIndex.get(level.id);
     if (li === undefined) continue;
     levelBase[li] = level.elevation;
+    if (level.waterLevel !== undefined) waterPlane[li] = level.waterLevel;
     const grid = new LevelGrid(level);
     const roofed = new Map<string, { id: string; floor: number }>();
     for (const s of level.structures ?? []) {
@@ -470,6 +477,7 @@ export function planFacts(
     spans,
     bodies,
     levelBase,
+    waterPlane,
     cellAt(li, x, z) {
       const l = byLevel.get(li);
       if (!l) return null;

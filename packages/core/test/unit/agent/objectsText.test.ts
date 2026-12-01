@@ -30,7 +30,8 @@ import {
 } from "../../../src/objects";
 import { loadPalettes } from "../../../src/palette";
 import { createPlanRoles } from "../../../src/palette/planRoles";
-import { objectProblems } from "../../../src/plan/composedObjects";
+import { DECKED_BEAM_MIN, objectProblems, objectRaised } from "../../../src/plan/composedObjects";
+import { RAISED_MIN, RAISED_WIDTH, WAIST_MIN } from "../../../src/objects/body";
 import { BERTH_SHIFT, GANGWAY_REACH, expandObjectSites } from "../../../src/resolve/objectSite";
 import { planObjectSpecs, withoutObjects } from "../../../src/resolve/objects";
 
@@ -125,6 +126,18 @@ describe("the objects text says what the code does", () => {
     expect(OBJECTS_GUIDANCE).toContain("use the cart or wagon feature");
   });
 
+  it("states the defaults that change the silhouette, how to clear them, and what the raised ends need", () => {
+    expect(objectRaised({ length: 20, form: "deep" })).toEqual(["back"]);
+    expect(OBJECTS_GUIDANCE).toContain(
+      'a decked body has raised ["back"] unless you write raised; write raised: []',
+    );
+    expect(OBJECTS_GUIDANCE).toContain("edit_plan merges body: a field you leave out keeps its old value");
+    expect(OBJECTS_GUIDANCE).toContain(
+      `A raised deck takes ${RAISED_MIN} tiles of the length and a hull at least ${RAISED_WIDTH} wide there, and the main deck keeps at least ${WAIST_MIN} between the raised decks`,
+    );
+    expect(OBJECTS_GUIDANCE).toContain("a bowsprit (spar) too: it reaches 0.3 of the length past the front");
+  });
+
   it("gives each form's width and how far out the gangway reaches, as the build measures them", () => {
     const cat = loadPalettes();
     const kit = createKit(createPlanRoles(cat, 7), "wood_town");
@@ -150,10 +163,17 @@ describe("the objects text says what the code does", () => {
     expect(OBJECTS_GUIDANCE).toContain(
       "ship kit's hull is 8 or 10 tiles wide (beam 8 or 10; unstated, the one nearer its form's own beam)",
     );
+    // (21 long: off the kit's grid, and wide enough that the decked least does not hold)
     expect(
-      [width("deep", 9) / 9, width("flat", 9) / 9, width("open", 10) / 10].map((r) => r.toFixed(2)),
+      [width("deep", 21) / 21, width("flat", 21) / 21, width("open", 10) / 10].map((r) => r.toFixed(2)),
     ).toEqual(["0.27", "0.34", "0.36"]);
-    expect(OBJECTS_GUIDANCE).toContain("0.27 of its length (deep), 0.34 (flat) or 0.36 (open)");
+    expect([width("deep", 9), width("open", 9)].map((w) => w.toFixed(2))).toEqual([
+      DECKED_BEAM_MIN.toFixed(2),
+      (0.36 * 9).toFixed(2),
+    ]);
+    expect(OBJECTS_GUIDANCE).toContain(
+      `0.27 of its length (deep), 0.34 (flat) or 0.36 (open), a decked body at least ${DECKED_BEAM_MIN}`,
+    );
     // the gangway: a kit hull's centre at most half its width + GANGWAY_REACH out from the bank's last dry row
     const reach = 8 / 2 + GANGWAY_REACH;
     const gangway = (out: number): number => {

@@ -273,15 +273,27 @@ function lanterns(ctx: MakerContext): Part[] {
         (d.railed ? (kit.piece("rail")?.variant.geom.size.y ?? 0) - 0.02 : 0) +
         (plank?.variant.geom.size.y ?? 0.15) -
         0.02;
-  const xs = [-half + 0.8, half - 0.25 * d.plan.bowTaper];
+  // by the place's wealth: a poor body hangs its stern pair only, a modest one a bow light too, a wealthy one a pair
+  // amidships, a lavish one a pair every 4 tiles along its waist
+  const stations: Array<{ x: number; sides: number[]; rail: boolean }> = [
+    { x: -half + 0.8, sides: [-1, 1], rail: true },
+    ...(d.wealth >= 1 ? [{ x: half - 0.25 * d.plan.bowTaper, sides: [1], rail: false }] : []),
+    ...(d.wealth >= 2 ? [{ x: 0, sides: [-1, 1], rail: false }] : []),
+    ...(d.wealth >= 3
+      ? Array.from({ length: Math.max(0, Math.floor((d.plan.length * 0.5) / 4)) }, (_, k) => ({
+          x: -half * 0.5 + 4 * k + 2,
+          sides: [-1, 1],
+          rail: false,
+        })).filter((s) => Math.abs(s.x) > 1)
+      : []),
+  ];
   const lights: Placed[] = [];
-  xs.forEach((x, k) => {
+  for (const { x, sides, rail } of stations) {
     // (on the kit's grid the rail runs straight to the square stern: the lantern hangs on it)
     const z =
-      d.hull && k === 0 ? d.plan.halfBeam - KIT_RAIL / 2 : halfWidthAt(closedOutline(sideAt(d, d.deck)), x);
-    const sides = k === 0 ? [-1, 1] : [1];
+      d.hull && rail ? d.plan.halfBeam - KIT_RAIL / 2 : halfWidthAt(closedOutline(sideAt(d, d.deck)), x);
     for (const s of sides) lights.push(at(lantern, x, capTop(x) - 0.02, s * z));
-  });
+  }
   return [part("lanterns", "stowage", lights, { rung: 100, kind: "detail" })];
 }
 
@@ -351,13 +363,29 @@ function sweep(ctx: MakerContext): Part[] {
 }
 
 /** An open body's two seats across (where the beam holds a bench). */
+/**
+ * The seats' stations along an open body (±0.12 of its length), each moved clear of a mast's foot (rule: a fitting
+ * keeps clear of other parts' feet): a seat's half width and half a tile from the mast, on the side it was asked.
+ */
+function seatStations(ctx: MakerContext): number[] {
+  const L = ctx.frame.plan.length;
+  // (the mast's foot: its widest section, the kit's base or the plain pole)
+  const foot = [...(ctx.kit.standIn("shipMast")?.pieces ?? []), ...(ctx.kit.standIn("pole")?.pieces ?? [])]
+    .map((p) => Math.max(p.variant.geom.size.x, p.variant.geom.size.z))
+    .reduce((m, w) => Math.max(m, w), 0);
+  const half = (ctx.kit.piece("bench")?.measures.width ?? 0.5) / 2 + foot / 2 + 0.05;
+  return [-0.12 * L, 0.12 * L].map((x) => {
+    const m = ctx.masts.find((q) => Math.abs(q.x - x) < half);
+    return m ? m.x + (x >= m.x ? half : -half) : x;
+  });
+}
+
 function thwarts(ctx: MakerContext): Part[] {
   const { frame: d, kit } = ctx;
   const bench = kit.piece("bench");
   const deck = ctx.surfaces[0];
   if (d.form !== "open" || !bench || !deck) return [];
-  const L = d.plan.length;
-  const seats = [-0.12 * L, 0.12 * L].flatMap((x) =>
+  const seats = seatStations(ctx).flatMap((x) =>
     2 * halfWidthAt(deck.polygon, x) >= bench.measures.length + 0.05
       ? onDeck(d, single(bench, bench.measures.runAxis === "z" ? 0 : 90), x, 0)
       : [],
@@ -370,10 +398,9 @@ function oars(ctx: MakerContext): Part[] {
   const { frame: d, kit } = ctx;
   const plank = kit.piece("plank");
   if (d.form !== "open" || !plank) return [];
-  const L = d.plan.length;
   const out: Placed[] = [];
   const capH = plank.variant.geom.size.y;
-  for (const x of [-0.12 * L, 0.12 * L]) {
+  for (const x of seatStations(ctx)) {
     const y = shellTop(d, x) + capH - 0.04;
     const z = halfWidthAt(closedOutline(sideAt(d, y - 0.3)), x);
     pushAll(

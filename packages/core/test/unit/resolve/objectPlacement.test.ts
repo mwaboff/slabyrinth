@@ -194,7 +194,11 @@ describe("composed objects placed by the plan word", () => {
     expect(foreign(plan, issues)).toEqual([]);
     const cut = issues.filter((i) => i.code === "unreachable");
     expect(cut.map((i) => [i.elementId, i.path])).toEqual([["ship", "/levels/1/objects/0"]]);
-    expect(cut[0]?.hint).toMatch(/use the other side, turn the object, or move it/);
+    // (the true cause: ground lies on the other side)
+    expect(cut[0]?.message).toMatch(
+      /boardFrom "right" faces open water; dry ground lies \d+ cells off its left side/,
+    );
+    expect(cut[0]?.hint).toMatch(/write boardFrom "left"/);
   });
 
   it("checks placement on the whole footprint: off the map, over another object, over a room", () => {

@@ -19,7 +19,7 @@ plans/example-b@7 gen=7 resolved=c7c046a1180a78c2 assets=1089 diag=0e/0w/9i slab
 plans/gable-ends-street-v1 gen=7 resolved=ea401fd5d85e249c assets=3931 diag=0e/0w/14i slab=a676a938a57999f9 diagnostics=5ff2dacdc1d4f466 review=0a1fe63ace8a8003 reviewNoBuild=10ed7acd3da4b492
 plans/ground-and-walls-v1 gen=5 resolved=fd663584aec14807 assets=3445 diag=0e/0w/13i slab=4e1753d1dec24b4a diagnostics=441170a2911e2349 review=f76746b7ba9bb90d reviewNoBuild=dad862a30ba419f4
 plans/ground-and-walls-v1@7 gen=7 resolved=d71dfc9d0253ed81 assets=3503 diag=0e/0w/13i slab=6dc9ad7880abb128 diagnostics=441170a2911e2349 review=f76746b7ba9bb90d reviewNoBuild=dad862a30ba419f4
-plans/gull-wharf-natural-v1 gen=7 resolved=345e58034a22457d assets=2049 diag=0e/0w/8i slab=1766800f55b2f048 diagnostics=7501446377406df1 review=94ef2078777c778f reviewNoBuild=94ef2078777c778f
+plans/gull-wharf-natural-v1 gen=7 resolved=03d02c792bf33394 assets=2053 diag=0e/0w/8i slab=6c4bdee5ffe63ebd diagnostics=7501446377406df1 review=94ef2078777c778f reviewNoBuild=94ef2078777c778f
 plans/heartroot-rift-v7 gen=3 resolved=40c66133bade6eb1 assets=1954 diag=0e/2w/12i slab=6d984741759f8a5e diagnostics=d714677e7ee77aad review=316583868c761ee9 reviewNoBuild=2c4358fbf273ffc2
 plans/heartroot-rift-v7@7 gen=7 resolved=4d30bec254d0f18f assets=2121 diag=0e/0w/12i slab=b8b96466f4f343e0 diagnostics=7458d294a7cab02b review=4040b93c24edbc02 reviewNoBuild=4040b93c24edbc02
 plans/inn-interior-v1 gen=4 resolved=6c671838602667c7 assets=811 diag=0e/0w/17i slab=1c739a390b8cbbb7 diagnostics=bca22cf4bbe1da45 review=940cc043acf6b733 reviewNoBuild=940cc043acf6b733
@@ -53,7 +53,7 @@ plans/stall-lineup-v1 gen=4 resolved=1656737fb30ca673 assets=349 diag=0e/0w/1i s
 plans/stall-lineup-v1@7 gen=7 resolved=3de6577b1faac436 assets=349 diag=0e/0w/1i slab=2fb51cab8ace088d diagnostics=5cabb936d5a5e18c review=64c879e62b522f97 reviewNoBuild=64c879e62b522f97
 plans/stated-character-v1 gen=5 resolved=385bf03440d55445 assets=2911 diag=0e/0w/10i slab=34a10e8a96e030e7 diagnostics=69661557b7c74848 review=743233d8acdf8645 reviewNoBuild=b9d45b05d51cf480
 plans/stated-character-v1@7 gen=7 resolved=aba0b70a6bbf8142 assets=2948 diag=0e/0w/10i slab=4c35c11fc89d8c85 diagnostics=69661557b7c74848 review=743233d8acdf8645 reviewNoBuild=b9d45b05d51cf480
-plans/tern-cove-landing-v1 gen=7 resolved=fb9920e0b0383de6 assets=1122 diag=0e/0w/10i slab=6b6905d498d39714 diagnostics=35dd4e8d8b471ecb review=57b00aa64bdef34e reviewNoBuild=57b00aa64bdef34e
+plans/tern-cove-landing-v1 gen=7 resolved=1d4f0589d61302a3 assets=1126 diag=0e/0w/10i slab=63fafdf285424b70 diagnostics=35dd4e8d8b471ecb review=57b00aa64bdef34e reviewNoBuild=57b00aa64bdef34e
 plans/three-step-glen-v1 gen=3 resolved=2cbba20d1d883807 assets=1499 diag=0e/0w/11i slab=a991a23a0f37b57f diagnostics=408244a409890eb2 review=d6abe9ac30efd0e2 reviewNoBuild=d6abe9ac30efd0e2
 plans/three-step-glen-v1@7 gen=7 resolved=b1bc60037b863868 assets=1551 diag=0e/0w/11i slab=792bca2a6d0064dd diagnostics=6704f6da2810cc1c review=74946521ded45511 reviewNoBuild=74946521ded45511
 plans/two-quarters-v1 gen=5 resolved=c1491d137bae0afa assets=4245 diag=0e/0w/22i slab=84f846c7e9614e12 diagnostics=403ed09944662d21 review=7785aee8bc12187e reviewNoBuild=287f42c7fed5768b

@@ -84,8 +84,7 @@ const STOREYS: ObjectStoreyUse[][] = [
 const BACKS: ObjectEnd[] = ["square", "round", "pointed"];
 
 describe("hulls of storeys build and are walked, over generated bodies", () => {
-  // (a short hull's boarding is the next unit's: its raised deck leaves no main deck to board from)
-  for (const length of [16, 20, 30, 40])
+  for (const length of [10, 12, 16, 20, 30, 40])
     for (const back of BACKS)
       it(`length ${length}, back ${back}: every beam, raised ends and storeys`, () => {
         const bad: string[] = [];
@@ -101,7 +100,9 @@ describe("hulls of storeys build and are walked, over generated bodies", () => {
                 ...(beam !== undefined ? { beam } : {}),
               };
               const issues = validatePlan(harbour(body), rules).issues.filter(
-                (i) => i.severity === "error" || i.code === "unreachable" || i.code === "area_sealed",
+                (i) =>
+                  i.severity === "error" ||
+                  ["unreachable", "area_sealed", "opening_blocked", "link_approach_blocked"].includes(i.code),
               );
               if (issues.length > 0)
                 bad.push(
