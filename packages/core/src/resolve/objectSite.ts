@@ -309,7 +309,7 @@ const seedOf = (plan: MapPlan, spec: ObjectSpec): number =>
   h32Utf16(String(spec.seed ?? `${String(plan.seed)}:${spec.id}`));
 
 /** How far (cells) a vessel is moved off the quay at most, before it is left where it was asked. */
-const BERTH_SHIFT = 8;
+export const BERTH_SHIFT = 8;
 
 /**
  * Where a moored vessel lies: at its asked point, or moved away from its moored side, a cell at a time, until its hull

@@ -334,7 +334,7 @@ export const STAND_INS = {
     target: { height: 1.44, length: 2.37 },
     kit: true,
   },
-  // the grid hull: tiles laid on whole cells at their real sizes (objects/vessel.ts `kitHullOf`)
+  // the grid hull: tiles laid on whole cells at their real sizes (objects/body.ts `kitHullOf`)
   shipHullSide: {
     doc: "a hull side section: a tile 4 along the ship, 2 across, the full depth of the hull",
     roles: ["ship.hull_side"],

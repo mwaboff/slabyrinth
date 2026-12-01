@@ -9,6 +9,7 @@ Release notes, which the app shows under "What's new" when it offers that update
 
 ### Added
 
+- **Ships, barges and boats.** Ask for a ship at a quay and Claude now builds a real one: a hull from TaleSpire's ship pieces, masts with yards and sails, a bowsprit, guns along the sides, a helm, anchors and lanterns, with its decks, hold and captain's cabin walkable and furnished like any room, and a gangway to the quay. A barge gets its cabin and open hold, a rowing boat its seats and oars. Every vessel floats on the board's one water level, and the paste steps say where to raise it. In the Plan tab a hull is drawn as an outline over the water. Other things built whole (carts, airships, spacecraft) are not built yet; Claude says so instead of faking one from rooms.
 - **Queue messages while Claude works.** Keep writing while Claude is busy: Enter adds the message to a queue above the message box, and each one is sent when the reply before it finishes. Edit, reorder or remove queued messages before they go. If a reply is stopped, fails, reaches the changes-per-message limit or ends with a question, the queue pauses, says why, and stays paused until you press Resume queue (or Clear queue). Closing the map sends nothing: the words go back into its message box.
 
 ### Changed
