@@ -29,6 +29,7 @@ import { sideEdgeIndex } from "./levelGrid";
 import { entryLevelId, linkKindInfo } from "../plan/links";
 import { generatorProfile } from "../plan/generator";
 import { isSiteGround } from "../objects/siteIds";
+import { materialHas } from "./materials";
 import { minOf } from "../util/lists";
 import { exhaustive } from "../util/never";
 import { MAX_LEVEL_SIDE } from "../plan/sizeTiers";
@@ -824,6 +825,12 @@ function checkAreaReach(
   return blamed;
 }
 
+/** Is a cell's floor ground people walk on (resolve/materials.ts `walked`)? A cell of no known material is. */
+function walkedAt(l: ResolvedLevel, i: number): boolean {
+  const name = l.materials[(l.cells.material[i] as number) - 1];
+  return name === undefined || !materialHas(name, (m) => !m.walked);
+}
+
 /** The open-ground walk (checkGroundReach). */
 const GROUND_WALK = {
   /** A piece of open ground nobody reaches is named when it has at least this many cells (and holds something). */
@@ -885,6 +892,11 @@ function groundEntries(d: LevelData, m: WalkMode): number[] {
 function checkGroundReach(ctx: PlayCtx): void {
   const { g, plan, issue, levelPath, at, areaName, out } = ctx;
   if (!generatorProfile(plan).groundWalkCheck) return;
+  // generator 7 (`waterIsNoPlace`): the walk asks a way on foot only onto ground people walk on (the material's
+  // `walked` trait: not deep water, not lava), whatever the place is (a harbour, a moat, a lake, a lava pool)
+  const asked = generatorProfile(plan).waterIsNoPlace
+    ? (d: LevelData, i: number): boolean => walkedAt(d.l, i)
+    : (): boolean => true;
   const ground = g.levels.filter((d) => plan.levels[levelPath(d.l.id)]?.base.type === "ground");
   if (ground.length === 0) return;
   const mode: WalkMode = { secret: true, ignoreWater: true, ignoreFeatures: true };
@@ -904,7 +916,7 @@ function checkGroundReach(ctx: PlayCtx): void {
   );
   for (const d of ground) {
     const r = reached[d.li] as Uint8Array;
-    const cut = (i: number): boolean => i >= 0 && r[i] !== 1 && openGround(d, i, mode);
+    const cut = (i: number): boolean => i >= 0 && r[i] !== 1 && openGround(d, i, mode) && asked(d, i);
     // the pieces of open ground nobody reaches
     const piece = new Int32Array(d.w * d.h).fill(-1);
     const pieces: number[][] = [];
@@ -996,7 +1008,7 @@ function checkGroundReach(ctx: PlayCtx): void {
       if (b !== null && doorsNamed.has(b)) return;
       const cells: number[] = [];
       d.l.cells.area.forEach((v, i) => {
-        if (v === ai + 1 && standable(d.l, i, d.deep, d.lava, mode)) cells.push(i);
+        if (v === ai + 1 && standable(d.l, i, d.deep, d.lava, mode) && asked(d, i)) cells.push(i);
       });
       if (cells.length === 0 || cells.some((i) => r[i] === 1)) return;
       const fix = wayOnto(ctx, d, cells, r, mode, cells[0] as number);

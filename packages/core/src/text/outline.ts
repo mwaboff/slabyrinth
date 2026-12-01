@@ -20,7 +20,7 @@ import type {
 } from "../contracts/plan";
 import type { ResolvedArea, ResolvedLevel, ResolvedOpening, ResolvedPlan } from "../contracts/resolved";
 import { openingTests } from "../gen/openingKinds";
-import { areaObject, isObjectBody, objectOf } from "../objects/siteIds";
+import { areaObject, isObjectBody, isSiteGround, objectOf } from "../objects/siteIds";
 import { withWings } from "../plan/building";
 import { objectForm, objectRaised } from "../plan/composedObjects";
 import { generatorProfile, type GeneratorProfile } from "../plan/generator";
@@ -331,7 +331,10 @@ function objectLines(o: ComposedObject, resolved: ResolvedPlan | null): string[]
       .map((a) => ({ level: l.name, n: a.pieces.length })),
   );
   const aboard = (resolved?.levels ?? []).flatMap((l) =>
-    l.areas.filter((a) => areaObject(a.id) === o.id).map((a) => `${a.name ?? a.id} (${l.name})`),
+    // (its decks and rooms; not the ground it stands in, the water cut under its hull and the bed under its keel)
+    l.areas
+      .filter((a) => areaObject(a.id) === o.id && !isSiteGround(a.id))
+      .map((a) => `${a.name ?? a.id} (${l.name})`),
   );
   const built =
     pieces.length === 0

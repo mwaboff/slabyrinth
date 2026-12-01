@@ -35,7 +35,7 @@ import { emptyBox, finiteBox, growBox } from "./geometry";
 import { placedBox } from "./placed";
 import type { RealizedSet } from "./realize/output";
 import { minOf, pushAll } from "../util/lists";
-import { builtLevelIn } from "../objects/siteIds";
+import { builtLevelIn, objectOf, planLevelOf } from "../objects/siteIds";
 
 /** The verify codes this stage emits (the water level note; VERIFY_CODES is the union of every check's list). */
 export const CHUNK_VERIFY_CODES = ["verify_water_level"] as const satisfies readonly CompileDiagnosticCode[];
@@ -52,6 +52,12 @@ export interface ChunkEncodeOptions extends ChunkOptions {
   resolvedHash?: string;
   /** Alignment marker asset when the set does not carry one. */
   marker?: { uuid: string } | null;
+  /**
+   * The plan level each composed object is written on (compile passes the plan's, resolve/objects.ts `objectLevels`):
+   * every piece of an object travels with that level, whichever built level the site stage put it on (a hull with the
+   * bed level its keel rests on).
+   */
+  objectLevels?: ReadonlyMap<string, LevelId>;
 }
 
 /** Empty cells between the build's corner cell and each alignment marker (one clear cell makes them easy to aim at). */
@@ -516,13 +522,24 @@ function finishBundle(b: {
     )
     .reduce((s, d) => s + (d.count ?? 1), 0);
   // TaleSpire water is a board-wide plane the slab cannot carry: tell the GM where to set it (above the slab base)
-  const waterLevels = (rs.levelInfo ?? [])
-    .filter((l) => l.waterLevel !== undefined)
-    .map((l) => {
-      const rel = (v: number): number => Math.round((v - gmin.y) * 4) / 4;
-      const [lo, hi] = l.waterRange ?? [l.waterLevel ?? 0, l.waterLevel ?? 0];
-      return { levelId: l.levelId, aboveBase: rel(l.waterLevel ?? 0), min: rel(lo), max: rel(hi) };
-    });
+  // (by plan level: a level an object's site stage added tells its plane under its plan level's name, once)
+  const waterLevels = [
+    ...new Map(
+      (rs.levelInfo ?? [])
+        .filter((l) => l.waterLevel !== undefined)
+        .map((l) => {
+          const rel = (v: number): number => Math.round((v - gmin.y) * 4) / 4;
+          const [lo, hi] = l.waterRange ?? [l.waterLevel ?? 0, l.waterLevel ?? 0];
+          const w = {
+            levelId: planLevelOf(l.levelId),
+            aboveBase: rel(l.waterLevel ?? 0),
+            min: rel(lo),
+            max: rel(hi),
+          };
+          return [`${w.levelId}|${w.aboveBase}|${w.min}|${w.max}`, w] as const;
+        }),
+    ).values(),
+  ];
   for (const w of waterLevels)
     diagnostics.push({
       severity: "info",
@@ -580,11 +597,40 @@ function finishBundle(b: {
   };
 }
 
+/**
+ * A set's levels as its plan's levels: each built level joins its plan level (`planLevelOf`), and each piece of a
+ * composed object joins the plan level the object is written on (`objectLevels`), in the order the plan levels first
+ * appear, placements in build order; only the plan levels asked for (none asked: all). A set with no site-made level and
+ * no object comes back as it was.
+ */
+export function byPlanLevel(
+  levels: PlacementSet["levels"],
+  objectLevels?: ReadonlyMap<string, LevelId>,
+  asked?: ReadonlySet<string> | null,
+): PlacementSet["levels"] {
+  const plain = levels.every((l) => planLevelOf(l.levelId) === l.levelId) && (objectLevels?.size ?? 0) === 0;
+  if (plain) return levels.filter((l) => builtLevelIn(l.levelId, asked));
+  const out = new Map<LevelId, Placement[]>();
+  for (const l of levels) {
+    if (!out.has(planLevelOf(l.levelId))) out.set(planLevelOf(l.levelId), []);
+    for (const p of l.placements) {
+      const owner = objectOf(p.source.elementId);
+      const id = (owner !== null ? objectLevels?.get(owner) : undefined) ?? planLevelOf(l.levelId);
+      const into = out.get(id) ?? [];
+      into.push(p);
+      out.set(id, into);
+    }
+  }
+  return [...out]
+    .filter(([levelId]) => builtLevelIn(levelId, asked))
+    .map(([levelId, placements]) => ({ levelId, placements }));
+}
+
 /** Level layout transform, items with world boxes, global bounds and the coordinate-range check. Shared by
  * chunkAndEncode and estimate, so the estimate is never more optimistic than compile about coord_overflow. */
 function layoutBuild(
   set: PlacementSet,
-  opts: Pick<ChunkEncodeOptions, "levels" | "levelLayout" | "sideBySideGap">,
+  opts: Pick<ChunkEncodeOptions, "levels" | "levelLayout" | "sideBySideGap" | "objectLevels">,
   codec: Pick<SlabCodec, "limits">,
 ): {
   levels: PlacementSet["levels"];
@@ -598,7 +644,11 @@ function layoutBuild(
   const layout = opts.levelLayout ?? "stacked";
   const gap = opts.sideBySideGap ?? DEFAULT_SIDE_BY_SIDE_GAP;
   const levelsWanted = opts.levels ? new Set(opts.levels) : null;
-  const levels = set.levels.filter((l) => builtLevelIn(l.levelId, levelsWanted));
+  // the layout is by PLAN level: the levels an object's site stage added (its decks below and above, the bed under its
+  // keel) travel with their plan level, stacked at their real heights in its strip, and every chunk, placement entry,
+  // count and note names the plan level (objects/siteIds.ts `planLevelOf`); an object's pieces travel with the plan level
+  // it is written on, whole
+  const levels = byPlanLevel(set.levels, opts.objectLevels, levelsWanted);
   const elevOf = new Map((rs.levelInfo ?? []).map((l) => [l.levelId, l.elevation]));
   const minElev = Math.min(minOf(levels.map((l) => elevOf.get(l.levelId) ?? 0)), Infinity);
   const shift = new Map<LevelId, { dx: number; dy: number }>();
@@ -694,7 +744,7 @@ function boxSpan(
 export function extentDiagnostic(
   set: PlacementSet,
   codec: Pick<SlabCodec, "limits">,
-  opts: Pick<ChunkEncodeOptions, "levels" | "levelLayout" | "sideBySideGap"> = {},
+  opts: Pick<ChunkEncodeOptions, "levels" | "levelLayout" | "sideBySideGap" | "objectLevels"> = {},
 ): CompileDiagnostic | null {
   return layoutBuild(set, opts, codec).overflow;
 }
@@ -778,7 +828,11 @@ function emptyBundle(
     stats: {
       totalAssets: 0,
       totalChunks: 0,
-      perLevel: set.levels.map((l) => ({ levelId: l.levelId, assets: l.placements.length, chunks: 0 })),
+      perLevel: byPlanLevel(set.levels, opts.objectLevels).map((l) => ({
+        levelId: l.levelId,
+        assets: l.placements.length,
+        chunks: 0,
+      })),
       droppedPlacements: 0,
     },
     instructions: "Build refused: see diagnostics.",

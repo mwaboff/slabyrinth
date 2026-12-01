@@ -318,7 +318,7 @@ describe("the harbour builds clean", () => {
     const foreign: ResolvedPlan = {
       ...harbour.resolved,
       levels: harbour.resolved.levels.map((l) =>
-        l.id === "quay~below"
+        /^quay~below\d*$/.test(l.id)
           ? { ...l, areas: l.areas.map((a) => ({ ...a, id: a.id.replace(/~/g, "-") })) }
           : l,
       ),

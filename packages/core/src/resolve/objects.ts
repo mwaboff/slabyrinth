@@ -50,6 +50,11 @@ interface ObjectAt {
   readonly path: string;
 }
 
+/** The plan level each composed object is written on, by id: where every piece of it belongs in a build's layout. */
+export function objectLevels(plan: MapPlan): Map<string, string> {
+  return new Map([...objectsAt(plan)].map(([id, at]) => [id, at.level]));
+}
+
 function objectsAt(plan: MapPlan): Map<string, ObjectAt> {
   const out = new Map<string, ObjectAt>();
   plan.levels.forEach((lv, li) => {

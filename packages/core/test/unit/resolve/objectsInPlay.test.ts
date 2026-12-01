@@ -14,7 +14,7 @@
 import { describe, expect, it } from "vitest";
 import { createToolExecutor, type AgentToolContext } from "../../../src/agent";
 import { estimate } from "../../../src/compile";
-import { createCompilePlan } from "../../../src/compile/compile";
+import { compileResolved, createCompilePlan } from "../../../src/compile/compile";
 import { realize } from "../../../src/compile";
 import { verifyBuild } from "../../../src/compile/verify/verify";
 import type { ComposedObject, MapPlan, ObjectForm, ObjectPart } from "../../../src/contracts/plan";
@@ -23,7 +23,10 @@ import { validatePlan } from "../../../src/plan";
 import { checkPlayability, planRules, resolvePlan } from "../../../src/resolve";
 import { expandObjectSites } from "../../../src/resolve/objectSite";
 import { planObjectSpecs, withoutObjects } from "../../../src/resolve/objects";
-import { slabCodec } from "../../../src/slab";
+import { decodeDetailed, slabCodec } from "../../../src/slab";
+import { minOf } from "../../../src/util/lists";
+import { isSiteGround, objectOf } from "../../../src/objects";
+import { reviewDesign } from "../../../src/review/review";
 import { loadPlan } from "../../fixtures";
 
 const cat = loadPalettes();
@@ -164,27 +167,121 @@ describe("the natural harbour", () => {
     const ashore = validatePlan(field, rules).issues.filter((i) => i.code === "object_invalid");
     expect(ashore.map((i) => i.message)).toEqual([expect.stringMatching(/is not over water/)]);
   });
+
+  it("a boat alone in water half a tile down builds clean; water_shallow as deep as a ship needs takes one", () => {
+    expect(
+      errorsOf(
+        harbour(
+          [{ id: "boat", at: [30, 14], heading: 90, body: { length: 6, form: "open" }, parts: BOAT }],
+          -0.5,
+        ),
+      ),
+    ).toEqual([]);
+    const plan = harbour([ship()]);
+    ((plan.levels[0] as MapPlan["levels"][number]).areas[1] as { floor: string }).floor = "water_shallow";
+    // (the depth is the water's bed, its floorHeight, whatever its floor's name)
+    expect(errorsOf(plan)).toEqual([]);
+  });
 });
 
-describe("every pair of forms on one board floats on one plane", () => {
+/** A plan as the model writes it for create_plan: without the fields the app fills (schema, generator, id, seed). */
+function authoredOf(plan: MapPlan): Record<string, unknown> {
+  const app = new Set(["schema", "generator", "id", "seed"]);
+  return Object.fromEntries(Object.entries(plan).filter(([k]) => !app.has(k)));
+}
+
+describe("water written as the objects text says asks no way on foot, and every tool says so alike", () => {
+  for (const withShip of [false, true])
+    it(`deep water under a quay${withShip ? ", a ship in it" : ""}: create_plan, edit_plan and view_plan agree`, async () => {
+      const plan = harbour(withShip ? [ship()] : []);
+      if (!withShip) delete (plan.levels[0] as MapPlan["levels"][number]).objects;
+      const authored = authoredOf(plan);
+      const checks = (t: string): string => t.split("\n").find((l) => l.startsWith("CHECKS")) ?? t;
+      const created = text(
+        await exec(ctx(null), "create_plan", { plan: authored, summary: "s", replace: false }),
+      );
+      const stored = (await exec(ctx(null), "create_plan", {
+        plan: authored,
+        summary: "s",
+        replace: false,
+      })) as {
+        newPlan?: { plan: MapPlan };
+      };
+      const head = stored.newPlan?.plan as MapPlan;
+      const viewed = text(await exec(ctx(head), "view_plan", { format: "outline" }));
+      const edited = text(
+        await exec(ctx(head), "edit_plan", {
+          baseVersion: 3,
+          summary: "n",
+          changes: [],
+          ops: [{ op: "update", id: "port", set: { notes: "x" } }],
+        }),
+      );
+      expect(edited).not.toMatch(/can't be reached on foot/);
+      expect(viewed).not.toMatch(/can't be reached on foot/);
+      expect([checks(created), checks(viewed)]).toEqual([checks(edited), checks(edited)]);
+    });
+
+  it("a terrace with no way up: create_plan says what edit_plan and view_plan say (the stored, numbered plan)", async () => {
+    const plan = harbour([]);
+    const port = plan.levels[0] as MapPlan["levels"][number];
+    delete port.objects;
+    port.areas.push({
+      id: "terrace",
+      kind: "courtyard",
+      name: "Terrace",
+      shape: { type: "rect", x: 20, y: 2, w: 6, h: 4 },
+      floor: "flagstone",
+      walls: "none",
+      floorHeight: 1.5,
+    });
+    const authored = authoredOf(plan);
+    // (a numbered room nobody reaches is an error, an unnumbered one a warning: the counts say which plan was checked)
+    const lines = (t: string): string[] => t.split("\n").filter((l) => l.startsWith("CHECKS"));
+    const out = await exec(ctx(null), "create_plan", { plan: authored, summary: "s", replace: false });
+    const head = (out as { newPlan?: { plan: MapPlan } }).newPlan?.plan as MapPlan;
+    const viewed = lines(text(await exec(ctx(head), "view_plan", { format: "outline" })));
+    expect(viewed.join("\n")).toMatch(/NOT CLEAN — 1 error/);
+    expect(lines(text(out))).toEqual(viewed);
+  });
+});
+
+describe("every form, alone and in every pair on one board, floats with its waterline on the one plane", () => {
+  /** How far a waterline may lie off the plane: a sunk deck stands on the quarter-tile grid. */
+  const ON_PLANE = 0.125;
   const forms: ObjectForm[] = ["deep", "flat", "open"];
-  for (const a of forms)
-    for (const b of forms)
-      if (a <= b)
-        it(`${a} beside ${b}`, () => {
-          const len = (f: ObjectForm): number => (f === "deep" ? 24 : f === "flat" ? 16 : 6);
-          const plan = harbour([
-            { id: "one", at: [16, 13], heading: 90, body: { length: len(a), form: a }, parts: PARTS[a] },
-            { id: "two", at: [44, 13], heading: 90, body: { length: len(b), form: b }, parts: PARTS[b] },
-          ]);
-          const ex = expandObjectSites(withoutObjects(plan), planObjectSpecs(plan), cat);
-          const plane = ex.sites[0]?.waterline;
-          for (const s of ex.sites) {
-            expect(s.waterline, s.spec.id).toBe(plane);
-            expect(s.keel, s.spec.id).toBeLessThan(s.waterline);
-            expect(s.deckTop, s.spec.id).toBeGreaterThan(s.waterline);
-          }
-        });
+  const len = (f: ObjectForm): number => (f === "deep" ? 24 : f === "flat" ? 16 : 6);
+  const cases: ObjectForm[][] = [
+    ...forms.map((f) => [f]),
+    ...forms.flatMap((a) => forms.filter((b) => a <= b).map((b) => [a, b])),
+  ];
+  for (const fs of cases)
+    it(fs.join(" beside "), () => {
+      const plan = harbour(
+        fs.map((f, k) => ({
+          id: `o${k}`,
+          at: [16 + 28 * k, 13] as [number, number],
+          heading: 90 as const,
+          ...(f === "open" ? {} : { boardFrom: "left" as const }),
+          body: { length: len(f), form: f },
+          parts: PARTS[f],
+        })),
+      );
+      const ex = expandObjectSites(withoutObjects(plan), planObjectSpecs(plan), cat);
+      const r = resolvePlan(plan, cat);
+      const planes = new Set(r.levels.flatMap((l) => (l.waterLevel === undefined ? [] : [l.waterLevel])));
+      expect(planes.size).toBe(1);
+      const plane = [...planes][0] as number;
+      for (const s of ex.sites) {
+        // the frame's datum (its intended waterline) where its pieces were placed, against the water the GM raises
+        expect(Math.abs(s.anchor.base - plane), `${s.spec.id} ${s.spec.body.form}`).toBeLessThanOrEqual(
+          ON_PLANE,
+        );
+        expect(s.keel, s.spec.id).toBeLessThan(plane);
+        expect(s.deckTop, s.spec.id).toBeGreaterThan(plane);
+      }
+      expect(errorsOf(plan)).toEqual([]);
+    });
 });
 
 describe("a build of one plan level is its whole objects", () => {
@@ -201,6 +298,85 @@ describe("a build of one plan level is its whole objects", () => {
     const b2 = compile(plan, cat, slabCodec);
     expect(b1.stats.totalAssets).toBe(b2.stats.totalAssets);
   });
+});
+
+describe("the review and the outline leave the ground an object stands in alone", () => {
+  it("no design note is about a hull's bed or water cut; a note about the whole map names a plan level", () => {
+    const plan = { ...loadPlan("gull-wharf-natural-v1"), title: "Ruined gull wharf" };
+    const r = resolvePlan(plan, cat);
+    const notes = reviewDesign(plan, r, cat, {});
+    const brief = notes.find((n) => n.code === "brief_not_met");
+    expect(brief?.levelId).toBe("harbour");
+    const ground = new Set(
+      r.levels.flatMap((l) => l.areas.filter((a) => isSiteGround(a.id)).map((a) => a.id)),
+    );
+    expect(ground.size).toBeGreaterThan(0);
+    const onGround = notes.filter(
+      (n) =>
+        /~bed/.test(n.levelId) ||
+        (n.elementIds ?? []).some((e) => ground.has(e)) ||
+        (r.levels.find((l) => l.id === n.levelId)?.areas.every((a) => isSiteGround(a.id)) ?? false),
+    );
+    expect(onGround.map((n) => `${n.code} ${n.levelId}`)).toEqual([]);
+  });
+
+  it("the outline lists an object's decks and rooms aboard, not the ground it stands in", async () => {
+    const plan = loadPlan("gull-wharf-natural-v1");
+    const outline = text(await exec(ctx(plan), "view_plan", { format: "outline" }));
+    expect(outline).not.toMatch(/Bed under the hull|Water under the hull/);
+    expect(outline).toMatch(/Main deck/);
+  });
+});
+
+describe("an object pastes whole under every level layout", () => {
+  /** Each plan level's pieces (from its own chunks), relative to that level's lowest corner: "uuid x y z" sorted. */
+  const relative = (b: ReturnType<typeof compileResolved>): Map<string, string[]> => {
+    const byLevel = new Map<string, Array<{ uuid: string; sx: number; sy: number; sz: number }>>();
+    for (const c of b.chunks) {
+      expect(c.levelIds).toHaveLength(1);
+      const into = byLevel.get(c.levelId) ?? [];
+      into.push(...decodeDetailed(c.slab).assets);
+      byLevel.set(c.levelId, into);
+    }
+    return new Map(
+      [...byLevel].map(([id, as]) => {
+        const [x0, y0, z0] = [
+          minOf(as.map((a) => a.sx)),
+          minOf(as.map((a) => a.sy)),
+          minOf(as.map((a) => a.sz)),
+        ];
+        return [id, as.map((a) => `${a.uuid} ${a.sx - x0} ${a.sy - y0} ${a.sz - z0}`).sort()];
+      }),
+    );
+  };
+  for (const name of ["gull-wharf-natural-v1", "tern-cove-landing-v1"] as const)
+    it(`${name}: side by side keeps each plan level's built levels stacked in its strip`, () => {
+      const plan = loadPlan(name);
+      const r = resolvePlan(plan, cat);
+      const opts = { plan, grouping: "per-level", alignment: "none", fill: 1 } as const;
+      const stacked = compileResolved(r, cat, slabCodec, { ...opts, levelLayout: "stacked" });
+      const side = compileResolved(r, cat, slabCodec, { ...opts, levelLayout: "side_by_side" });
+      // one strip per plan level, named by the plan level, never a level the site stage added
+      expect(side.levelPlacement.map((p) => p.levelId)).toEqual(plan.levels.map((l) => l.id));
+      expect(side.stats.perLevel.map((p) => p.levelId).sort()).toEqual(plan.levels.map((l) => l.id).sort());
+      // every piece where it stands against the other pieces of its plan level (its objects' among them)
+      expect(relative(side)).toEqual(relative(stacked));
+      // and every piece of an object in the strip of the level it is written on (a hull resting on a lower plan level's
+      // bed among them): the object's assets are all among that level's chunks
+      const set = realize(r, cat);
+      for (const lv of plan.levels)
+        for (const o of lv.objects ?? []) {
+          const want = new Map<string, number>();
+          for (const l of set.levels)
+            for (const p of l.placements)
+              if (objectOf(p.source.elementId) === o.id) want.set(p.asset, (want.get(p.asset) ?? 0) + 1);
+          const have = new Map<string, number>();
+          for (const c of side.chunks.filter((ch) => ch.levelId === lv.id))
+            for (const a of decodeDetailed(c.slab).assets) have.set(a.uuid, (have.get(a.uuid) ?? 0) + 1);
+          const short = [...want].filter(([u, n]) => (have.get(u) ?? 0) < n);
+          expect(short, `${o.id} on ${lv.id}`).toEqual([]);
+        }
+    });
 });
 
 describe("a mast anywhere along the hull keeps the site's doors clear", () => {
@@ -288,10 +464,10 @@ describe("what was asked against what was built", () => {
   });
 });
 
-function ctx(plan: MapPlan): AgentToolContext {
+function ctx(plan: MapPlan | null): AgentToolContext {
   return {
     plan,
-    head: 3,
+    head: plan === null ? 0 : 3,
     brief: {},
     renderImage: null,
     estimate: (p, levels) =>
@@ -362,13 +538,30 @@ describe("no text reaches the model or the GM with a site-made id or a path the 
           }),
         ),
       );
-      const bundle = createCompilePlan({ resolvePlan })(plan, cat, slabCodec);
-      texts.push(
-        bundle.instructions,
-        ...bundle.diagnostics.map(
-          (d) => `${d.message} ${d.hint ?? ""} ${d.levelId ?? ""} ${d.elementId ?? ""}`,
-        ),
-      );
+      // the build through every entry that knows the plan (the app's compile, the CLI's compileResolved, the badge's
+      // estimate), under both layouts: diagnostics (verify warnings about rooms aboard among them), paste steps, chunk
+      // notes, level placements and per-level counts
+      const said = (d: { message: string; hint?: string; levelId?: string; elementId?: string }): string =>
+        `${d.message} ${d.hint ?? ""} ${d.levelId ?? ""} ${d.elementId ?? ""}`;
+      const resolved = resolvePlan(plan, cat);
+      for (const levelLayout of ["stacked", "side_by_side"] as const) {
+        const opts = { levelLayout, grouping: "per-level" as const, fill: 0.1 };
+        for (const bundle of [
+          createCompilePlan({ resolvePlan })(plan, cat, slabCodec, opts),
+          compileResolved(resolved, cat, slabCodec, { ...opts, plan }),
+        ])
+          texts.push(
+            bundle.instructions,
+            ...bundle.diagnostics.map(said),
+            ...bundle.chunks.map(
+              (ch) => `${ch.pasteNote} ${ch.label} ${ch.levelId} ${ch.levelIds.join(" ")}`,
+            ),
+            ...bundle.levelPlacement.map((p) => p.levelId),
+            ...bundle.stats.perLevel.map((p) => p.levelId),
+          );
+      }
+      const est = estimate(resolved, cat, { plan });
+      texts.push(...est.diagnostics.map(said), ...est.perLevel.map((p) => p.levelId));
       const all = texts.join("\n");
       expect(all.match(/\b[a-z][a-z0-9_]*~+[a-z0-9]/g) ?? [], name).toEqual([]);
       expect(foreignPaths(plan, all), name).toEqual([]);

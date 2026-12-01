@@ -18,12 +18,21 @@ import {
   OBJECT_SAILS,
   FEATURE_TYPES,
   type ComposedObject,
+  type MapPlan,
 } from "../../../src/contracts/plan";
-import { bodyFrame, kitGridLength, kitHullOf, createKit } from "../../../src/objects";
+import {
+  bodyFrame,
+  composedLayout,
+  composedParamsOf,
+  kitGridLength,
+  kitHullOf,
+  createKit,
+} from "../../../src/objects";
 import { loadPalettes } from "../../../src/palette";
 import { createPlanRoles } from "../../../src/palette/planRoles";
 import { objectProblems } from "../../../src/plan/composedObjects";
-import { BERTH_SHIFT, GANGWAY_REACH } from "../../../src/resolve/objectSite";
+import { BERTH_SHIFT, GANGWAY_REACH, expandObjectSites } from "../../../src/resolve/objectSite";
+import { planObjectSpecs, withoutObjects } from "../../../src/resolve/objects";
 
 const words = (list: readonly (string | number)[]): string[] => list.map(String);
 
@@ -114,5 +123,97 @@ describe("the objects text says what the code does", () => {
     );
     expect(FEATURE_TYPES).toEqual(expect.arrayContaining(["cart", "wagon"]));
     expect(OBJECTS_GUIDANCE).toContain("use the cart or wagon feature");
+  });
+
+  it("gives each form's width and how far out the gangway reaches, as the build measures them", () => {
+    const cat = loadPalettes();
+    const kit = createKit(createPlanRoles(cat, 7), "wood_town");
+    const width = (form: "open" | "flat" | "deep", length: number): number => {
+      const spec = {
+        id: "o",
+        at: [0, 0] as [number, number],
+        heading: 90 as const,
+        body: { length, form },
+        parts: [{ id: "hull", make: "shell" as const }],
+      };
+      return 2 * composedLayout(composedParamsOf(spec, "s"), kit).frame.plan.halfBeam;
+    };
+    // the kit hull: 8 wide at every length it builds; any other body its default share of its length
+    expect([width("deep", 10), width("deep", 26), width("flat", 16), width("flat", 30)]).toEqual([
+      8, 8, 8, 8,
+    ]);
+    expect(OBJECTS_GUIDANCE).toContain(
+      "ship kit's hull is 8 tiles wide, 4 each side of at, whatever its length",
+    );
+    expect(
+      [width("deep", 9) / 9, width("flat", 9) / 9, width("open", 10) / 10].map((r) => r.toFixed(2)),
+    ).toEqual(["0.27", "0.34", "0.36"]);
+    expect(OBJECTS_GUIDANCE).toContain("0.27 of its length (deep), 0.34 (flat) or 0.36 (open)");
+    // the gangway: a kit hull's centre at most half its width + GANGWAY_REACH out from the bank's last dry row
+    const reach = 8 / 2 + GANGWAY_REACH;
+    const gangway = (out: number): number => {
+      const plan: MapPlan = {
+        schema: "slabyrinth/plan@1",
+        generator: 7,
+        id: "g",
+        title: "g",
+        kind: "town",
+        seed: 3,
+        theme: "wood_town",
+        entryLevel: "port",
+        links: [],
+        levels: [
+          {
+            id: "port",
+            name: "Port",
+            elevation: 0,
+            outline: "rect",
+            bounds: { x: 0, y: 0, w: 50, h: 34 },
+            base: { type: "ground", material: "dirt" },
+            areas: [
+              {
+                id: "quay",
+                kind: "courtyard",
+                name: "Quay",
+                shape: { type: "rect", x: 0, y: 0, w: 50, h: 8 },
+                floor: "flagstone",
+                walls: "none",
+              },
+              {
+                id: "sea",
+                kind: "courtyard",
+                name: "Sea",
+                shape: { type: "rect", x: 0, y: 8, w: 50, h: 26 },
+                floor: "water_deep",
+                walls: "none",
+                floorHeight: -1.5,
+              },
+            ],
+            openings: [],
+            walls: [],
+            features: [],
+            terrain: [],
+            labels: [],
+            objects: [
+              {
+                id: "s",
+                at: [25, 7 + out],
+                heading: 90,
+                boardFrom: "left",
+                body: { length: 20, form: "deep" },
+                parts: [{ id: "hull", make: "shell" }],
+              },
+            ],
+          },
+        ],
+      };
+      return (
+        expandObjectSites(withoutObjects(plan), planObjectSpecs(plan), cat).sites[0]?.gangway.length ?? 0
+      );
+    };
+    expect([gangway(2), gangway(reach), gangway(reach + 1)].map((n) => n > 0)).toEqual([true, true, false]);
+    expect(OBJECTS_GUIDANCE).toContain(
+      `at may lie at most half the width plus ${GANGWAY_REACH} cells out from the bank's last dry cell on the boardFrom side: ${reach} cells for a kit hull`,
+    );
   });
 });

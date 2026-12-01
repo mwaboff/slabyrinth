@@ -50,7 +50,15 @@ describe("Level.objects is built (generator 7)", () => {
     expect(bodies.some((a) => a.id === "brig") && bodies.some((a) => a.id === "barge")).toBe(true);
     // the decks below and above are the site's levels, not the plan's: the plan still has its two
     expect(harbourWithWord().levels.map((l) => l.id)).toEqual(["harbour", "quay"]);
-    expect(word.levels.map((l) => l.id)).toEqual(["harbour", "quay~below", "quay", "quay~above"]);
+    // (the barge's decks half a tile under the brig's: its waterline on the brig's plane)
+    expect(word.levels.map((l) => l.id)).toEqual([
+      "harbour",
+      "quay~below2",
+      "quay~below",
+      "quay",
+      "quay~above2",
+      "quay~above",
+    ]);
     const areas = word.levels.flatMap((l) => l.areas.map((a) => a.id));
     expect(areas).toEqual(expect.arrayContaining(["brig~~deck", "brig~~quarterdeck", "barge~~deck"]));
   });

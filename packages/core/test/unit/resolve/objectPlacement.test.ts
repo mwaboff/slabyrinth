@@ -262,8 +262,15 @@ describe("composed objects placed by the plan word", () => {
         .flatMap((l) => (l.arrangements ?? []).filter(isObjectBody))
         .reduce((n, a) => n + a.pieces.length, 0);
     expect(bodies(one)).toBeGreaterThan(0);
-    // every level of the landing's objects (the decks below and above), not the bed's
-    expect(one.levels.map((l) => l.id)).toEqual(["landing~below", "landing", "landing~above"]);
+    // every level of the landing's objects (the decks below and above; the lighter's half a tile under the ship's, its
+    // waterline on the ship's plane), not the bed's
+    expect(one.levels.map((l) => l.id)).toEqual([
+      "landing~below2",
+      "landing~below",
+      "landing",
+      "landing~above2",
+      "landing~above",
+    ]);
     expect(bodies(one)).toBeLessThanOrEqual(bodies(all));
   });
 

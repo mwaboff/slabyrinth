@@ -82,6 +82,7 @@ import {
   over,
 } from "./thresholds";
 import { maxOf, minOf, pushAll } from "../util/lists";
+import { isSiteGround, planLevelOf } from "../objects/siteIds";
 
 export type DesignNoteCode =
   | "opening_over_nothing"
@@ -367,12 +368,16 @@ export function reviewDesign(
     // hulls) is hidden by the water the GM raises: nobody walks it and nobody sees it
     const drowned = (i: number): boolean =>
       L.waterLevel !== undefined && L.elevation + (L.cells.height[i] ?? 0) / 4 + 0.5 < L.waterLevel - 1;
+    // the ground a composed object stands in (the water cut under its hull, the bed under its keel) is nobody's place:
+    // the review does not judge it
+    const ground = new Set(L.areas.flatMap((a, k) => (isSiteGround(a.id) ? [k + 1] : [])));
     for (let i = 0; i < W * H; i++) {
       const f = L.cells.flags[i] as number;
       if (
         L.cells.state[i] === CELL.OPEN &&
         (f & (CELL_FLAG.NO_FLOOR | CELL_FLAG.WATER)) === 0 &&
-        !drowned(i)
+        !drowned(i) &&
+        !ground.has(L.cells.area[i] as number)
       ) {
         walkable[i] = 1;
         walkCount++;
@@ -468,7 +473,7 @@ export function reviewDesign(
   if (gen.qualityNotes) pushAll(notes, qualityNotes(plan, resolved, gives));
   // generator 5: how a complex of rooms is laid out (dead ends, size mix, corridors, ways in, ways back)
   pushAll(notes, layoutNotes(plan, resolved));
-  pushAll(notes, substitutionNotes(opts.diagnostics ?? [], resolved.levels[0]?.id ?? ""));
+  pushAll(notes, substitutionNotes(opts.diagnostics ?? [], planLevelOf(resolved.levels[0]?.id ?? "")));
   pushAll(notes, briefNotes(opts.brief, plan, resolved, REVIEW.brief.weight));
   const ranked = notes.sort(
     (a, b) => b.score - a.score || a.levelId.localeCompare(b.levelId) || a.code.localeCompare(b.code),

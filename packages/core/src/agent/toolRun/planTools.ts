@@ -7,6 +7,7 @@ import { autoKeyRooms } from "../../ops/apply";
 import { listElements } from "../../plan/elements";
 import { gateApplied } from "../../ops/gate";
 import { planGate } from "../../plan/gate";
+import { canonicalJson } from "../../util/canonical";
 import { validateToolInput } from "../inputs";
 import { RESULT_VIEW_BUDGET, clip, fromOpError, fromPlanIssue } from "../report";
 import type { PlanChangeReport, ToolOutcome } from "../tools";
@@ -67,16 +68,20 @@ export function runCreatePlan(r: ToolRunCtx, ctx: AgentToolContext, input: unkno
     ]);
   }
   const candidate = completeAuthoredPlan(v.value.plan, ctx.newPlanId(), ctx.newSeed());
-  const split = planGate(r.validateFor(ctx, candidate).issues, "edit");
-  if (split.blocking.length > 0) {
+  const first = planGate(r.validateFor(ctx, candidate).issues, "edit");
+  if (first.blocking.length > 0) {
     return fail(
       "create_plan",
       ctx.head,
-      split.blocking.map((i) => fromPlanIssue(i, "/plan")),
+      first.blocking.map((i) => fromPlanIssue(i, "/plan")),
     );
   }
-  // unnumbered rooms get numbers the way adding them with edit_plan would; numbers the model gave are kept
+  // unnumbered rooms get numbers the way adding them with edit_plan would; numbers the model gave are kept. The checks
+  // are the STORED plan's, numbers and all (a numbered place is one the walk asks a way to), so create_plan, edit_plan
+  // and view_plan say the same of the same plan
   const plan = autoKeyRooms(candidate as unknown as MapPlan);
+  const keyed = canonicalJson(plan) !== canonicalJson(candidate);
+  const split = keyed ? planGate(r.validateFor(ctx, plan).issues, "edit") : first;
   const report: PlanChangeReport = {
     status: "applied",
     version: ctx.nextVersion ?? ctx.head + 1,

@@ -169,7 +169,7 @@ const ADDED_LEVEL_NAME: Readonly<Record<SiteLevelTag, string>> = {
   above: "raised decks",
   bed: "the bed under the hulls",
 };
-/** The most bed levels one plan level may get (one per hull depth). */
+/** The most levels of one kind one plan level may get (one per hull depth or deck height: at most 6 objects). */
 const MAX_BEDS = 6;
 
 /** The names of the levels the site stage may add for the objects on each of the plan's levels, by their ids. */
@@ -178,9 +178,8 @@ export function siteLevelNames(plan: Pick<MapPlan, "levels">): Map<string, strin
   for (const lv of plan.levels)
     for (const tag of ["below", "above", "bed"] as const) {
       out.set(`${lv.id}~${tag}`, `${lv.name}, ${ADDED_LEVEL_NAME[tag]}`);
-      if (tag === "bed")
-        for (let k = 2; k <= MAX_BEDS; k++)
-          out.set(`${lv.id}~bed${k}`, `${lv.name}, ${ADDED_LEVEL_NAME.bed}`);
+      for (let k = 2; k <= MAX_BEDS; k++)
+        out.set(`${lv.id}~${tag}${k}`, `${lv.name}, ${ADDED_LEVEL_NAME[tag]}`);
     }
   return out;
 }
@@ -550,9 +549,15 @@ function expandVessel(
   const at = afloat ? offTheQuay(first, spec.at, turn, landing, moored === "port" ? 1 : -1) : spec.at;
   const layout = new VesselLayout(at, turn);
   const E = deckLevel.elevation;
+  // afloat, its waterline lies ON the board's one plane: a body whose own deck height would hold its waterline above
+  // the plane (a flat barge beside a deep ship, whose deeper hull sets the plane) sinks to it, its decks `sink` under
+  // the level's floor (on the quarter-tile grid, so within an eighth of a tile of the plane)
+  const sink = afloat && plane !== undefined ? Math.round((plane - (E + 0.5 - design.deck)) * 4) / 4 : 0;
   // a frame height (relative to the main deck) → the level whose floor is there
   const levelFor = (dy: number): Level =>
-    dy === 0 ? deckLevel : levelAt(plan, deckLevel, E + dy, dy < 0 ? "below" : "above");
+    dy === 0 ? deckLevel : levelAt(plan, deckLevel, E + sink + dy, dy < 0 ? "below" : "above");
+  // the floor height of an area aboard on `lv`: the main deck's level carries the sink, a level of its own does not
+  const aboardHeight = (lv: Level): number => (lv === deckLevel ? sink : 0);
   const cellsOf = (poly: BuiltObject["surfaces"][number]["polygon"]): Vec2[] =>
     wholeCellsInside(poly, at, turn);
   const areaIds = new Map<LevelId, Set<AreaId>>();
@@ -573,8 +578,8 @@ function expandVessel(
       name,
       shape: maskOf(cells),
       floor: "wood_plank",
-      // (at its level's floor whatever it is painted over: the plan's water half a tile down)
-      floorHeight: 0,
+      // (at its level's floor whatever it is painted over, the plan's water half a tile down; less a sunk body's sink)
+      floorHeight: aboardHeight(lv),
       walls: "auto",
       ...roomWall,
       ...(purpose !== undefined ? { purpose } : {}),
@@ -590,7 +595,7 @@ function expandVessel(
       name,
       shape: maskOf(cells),
       floor: "wood_plank",
-      floorHeight: 0,
+      floorHeight: aboardHeight(lv),
       walls: "none",
     });
     decks.push({ id, level: lv.id, name, cells });
@@ -804,7 +809,8 @@ function expandVessel(
         name: "Gangway",
         shape: maskOf(gangway),
         floor: "wood_plank",
-        floorHeight: 0,
+        // (half way down to a sunk deck: a walkable step from the quay and onto the deck)
+        floorHeight: Math.round(sink * 2) / 4,
         walls: "none",
       });
     if (gangwayAt !== null) clear.push(gangwayAt);
@@ -817,7 +823,7 @@ function expandVessel(
     { ...params, clear, ...(gangwayAt !== null ? { gangway: { x: gangwayAt, side } } : {}) },
     kit,
   );
-  const base = E + 0.5 - design.deck;
+  const base = E + sink + 0.5 - design.deck;
   const placed = placeObject(built, { id: spec.id, anchor: { at, base, turn } });
   const gangSet = new Set(gangway.map(key));
   const blocked = [...placed.footprint, ...placed.keepClear].filter((c) => !gangSet.has(key(c)));
@@ -851,7 +857,8 @@ function expandVessel(
   // the plan's water under it must let the plane lie at its waterline: its beds at least a quarter tile under it
   const L0 = ground.get(deckLevel.id);
   const lowest = waterUnder(spec, ground) !== null && L0 ? waterRangeOf(L0)[0] : null;
-  const waterline = plane ?? base;
+  // (its own: the frame's datum, on the plane within the sink's rounding)
+  const waterline = base;
   return {
     spec,
     built,
