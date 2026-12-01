@@ -118,15 +118,61 @@ function reportObjectRefusals(
   const names = [...byObject.keys()].map((o) => `"${o}"`).join(" and ");
   const parts = [...byObject].map(([o, n]) => `${n} under object "${o}"`).join(", ");
   work.issue(
-    "warning",
+    refusalSeverity(asked.refused.size, asked.seen),
     "no_effect",
     `terrain op "${op.id}" (${op.op}): ${asked.refused.size} of the ${asked.seen} cells it reached for are an object's ground (${parts}: its hull, decks and the water under it), and were left alone${whole ? ", so it changed nothing" : ""}`,
-    {
-      path,
-      elementId: op.id,
-      hint: `an object's ground is the object's: keep the op's shape or course off ${names} (move or shrink it), or move the object (its at)`,
-    },
+    { path, elementId: op.id, hint: objectRefusalHint(op, names) },
   );
+}
+
+/**
+ * How loud a refusal is: the model's intent failed when an object took half or more of what its op reached for (its
+ * stated shape lies mostly on the object, or nothing else was left): a warning. An op that could not help overlapping
+ * an object (over the whole level, or over the area the object floats in) and kept most of its effect: a note, so the
+ * checks stay clean on a correct plan.
+ */
+export function refusalSeverity(refused: number, reached: number): "warning" | "info" {
+  return refused * 2 >= reached ? "warning" : "info";
+}
+
+/**
+ * The fields of each kind of op the model can change to keep it off an object: only levers the op has. Typed over the
+ * contract's op list, so a new kind names its own (test/unit/resolve/objectRefusals.test.ts holds each to the op).
+ */
+export const REFUSAL_LEVERS: {
+  readonly [K in TerrainOp["op"]]: (op: Extract<TerrainOp, { op: K }>) => readonly string[];
+} = {
+  paint: () => ["shape"],
+  height: () => ["shape"],
+  noise: () => ["shape"],
+  path: (op) => (op.points !== undefined ? ["points"] : ["connect"]),
+  scatter: (op) => (op.shape !== undefined ? ["shape", "exclude"] : ["exclude"]),
+  // (dress has no shape: only the area it names, and that is where the object floats when it names one)
+  dress: () => [],
+  chasm: () => ["points"],
+  platform: () => ["shape"],
+  stairs: () => ["from", "to"],
+  uneven: (op) => (op.shape !== undefined ? ["shape", "exclude"] : ["exclude"]),
+  outcrop: () => ["shape"],
+  floor_opening: () => ["shape"],
+};
+
+const LEVER_WORDS: Readonly<Record<string, string>> = {
+  shape: "move or shrink its shape",
+  exclude: "add the object's cells to its exclude",
+  points: "move its points",
+  connect: "connect other places",
+  from: "move its from",
+  to: "its to",
+};
+
+/** The fix for an op an object's ground refused, in that op's own fields, else moving the object. */
+export function objectRefusalHint(op: TerrainOp, names: string): string {
+  const levers = (REFUSAL_LEVERS[op.op] as (o: TerrainOp) => readonly string[])(op);
+  const words = levers.map((f) => LEVER_WORDS[f] ?? f).join(" or ");
+  return levers.length > 0
+    ? `an object's ground is the object's: to keep "${op.id}" off ${names}, ${words}; or move the object (its at)`
+    : `an object's ground is the object's: the rest of "${op.id}" took effect; to have it all, move the object (its at)`;
 }
 
 /** Warning for a paint/noise/path/height op that changed no cell, with the reason and the fix. */

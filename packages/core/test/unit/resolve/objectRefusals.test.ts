@@ -9,6 +9,8 @@ import type { MapPlan, TerrainOp } from "../../../src/contracts/plan";
 import { loadPalettes } from "../../../src/palette";
 import { resolvePlan } from "../../../src/resolve";
 import { loadPlan } from "../../fixtures";
+import { OBJECT_SETTINGS } from "../../fixtures/objectSettings";
+import { objectRefusalHint, REFUSAL_LEVERS, refusalSeverity } from "../../../src/resolve/level/terrain";
 
 const cat = loadPalettes();
 
@@ -63,10 +65,106 @@ describe("what the model wrote and an object refused is said, with the object an
     );
     expect(said).toEqual([
       expect.stringMatching(
-        /^warning no_effect: terrain op "shoal" \(paint\): \d+ of the 48 cells .*object "kestrel".*left alone \|/,
+        /^(warning|info) no_effect: terrain op "shoal" \(paint\): \d+ of the 48 cells .*object "kestrel".*left alone \|.*shape/,
       ),
     ]);
+    // (loud only when the ship took half or more of it)
+    const n = Number(/: (\d+) of the 48/.exec(said[0] ?? "")?.[1]);
+    expect(said[0]?.startsWith(refusalSeverity(n, 48))).toBe(true);
     expect(said.join()).not.toMatch(/changed nothing/);
+  });
+
+  it("a level-wide op that could not help overlapping the ship, and kept most of its effect, is a note: checks clean", () => {
+    const p = wharf([{ id: "bumps", op: "uneven", amount: 1 }]);
+    const said = about(p, "bumps");
+    expect(said).toEqual([
+      expect.stringMatching(
+        /^info no_effect: terrain op "bumps" \(uneven\): \d+ of the \d+ cells .*\| .*exclude/,
+      ),
+    ]);
+    expect(said.join()).not.toMatch(/shape/);
+    expect(
+      resolvePlan(p, cat).issues.filter((i) => i.elementId === "bumps" && i.severity !== "info"),
+    ).toEqual([]);
+  });
+
+  it("a dress of the water the ship floats in is a note, and never sends it to 'the areas beside it'", () => {
+    // (the forest river's barge, its river dressed by name as a model writes it)
+    const river = (OBJECT_SETTINGS[0] as readonly [string, () => MapPlan])[1]();
+    const lv = river.levels[0] as MapPlan["levels"][number];
+    lv.terrain = [{ id: "wet", op: "dress", area: "water", preset: "overgrown", density: 0.9 }];
+    const said = about(river, "wet");
+    expect(said.filter((s) => /fell on object/.test(s))).toEqual([
+      expect.stringMatching(/^info no_effect: dress "wet": .*fell on object "heron".* \| .*move the object/),
+    ]);
+    expect(said.join()).not.toMatch(/beside it/);
+  });
+
+  it("every kind of op is offered only levers it has", () => {
+    // the fields of each op kind a hint may name (typed: a field the kind lacks does not compile)
+    const FIELDS: { readonly [K in TerrainOp["op"]]: ReadonlyArray<keyof Extract<TerrainOp, { op: K }>> } = {
+      paint: ["shape"],
+      height: ["shape"],
+      noise: ["shape"],
+      path: ["points", "connect"],
+      scatter: ["shape", "exclude"],
+      dress: [],
+      chasm: ["points"],
+      platform: ["shape"],
+      stairs: ["from", "to"],
+      uneven: ["shape", "exclude"],
+      outcrop: ["shape"],
+      floor_opening: ["shape"],
+    };
+    const shape = { type: "rect" as const, x: 0, y: 0, w: 2, h: 2 };
+    const examples: TerrainOp[] = [
+      { id: "a", op: "paint", shape, material: "mud" },
+      { id: "b", op: "height", shape, delta: 1 },
+      { id: "c", op: "noise", shape, material: "mud", coverage: 0.5 },
+      {
+        id: "d",
+        op: "path",
+        points: [
+          [0, 0],
+          [3, 3],
+        ],
+        width: 1,
+        material: "dirt",
+      },
+      { id: "e", op: "path", connect: ["x", "y"], width: 1, material: "dirt" },
+      { id: "f", op: "scatter", feature: "rock", density: 0.5 },
+      { id: "g", op: "scatter", feature: "rock", density: 0.5, shape },
+      { id: "h", op: "dress", preset: "camp" },
+      { id: "i", op: "dress", area: "x", preset: "camp" },
+      {
+        id: "j",
+        op: "chasm",
+        points: [
+          [0, 0],
+          [3, 3],
+        ],
+        width: 2,
+      },
+      { id: "k", op: "platform", shape },
+      { id: "l", op: "stairs", from: [0, 0], to: [0, 3] },
+      { id: "m", op: "uneven" },
+      { id: "n", op: "uneven", shape },
+      { id: "o", op: "outcrop", shape },
+      { id: "p", op: "floor_opening", shape },
+    ];
+    for (const op of examples) {
+      const levers = (REFUSAL_LEVERS[op.op] as (o: TerrainOp) => readonly string[])(op);
+      const allowed = FIELDS[op.op] as readonly string[];
+      expect(
+        levers.filter((f) => !allowed.includes(f)),
+        op.id,
+      ).toEqual([]);
+      // a shape is a lever only where the op has one; a dress never names areas beside
+      if ((op as { shape?: unknown }).shape === undefined) expect(levers, op.id).not.toContain("shape");
+      const hint = objectRefusalHint(op, '"ship"');
+      for (const f of levers) expect(hint, op.id).toMatch(new RegExp(`\\b${f}\\b`));
+      expect(hint, op.id).not.toMatch(/beside it/);
+    }
   });
 
   it("a scatter aimed over the ship: its pieces on it are counted and left out", () => {

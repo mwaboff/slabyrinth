@@ -1103,7 +1103,7 @@ export function placeObjectSites(resolved: ResolvedPlan, sites: readonly ObjectS
         severity: "info",
         code: "no_effect",
         message: `"${op}": ${n} of its pieces stood right beside object ${near} (the cells kept clear round its hull) and were left out`,
-        hint: `keep the op off the cells round ${near}, or move the object (its at)`,
+        hint: `the rest of it took effect; to have it all, move the object (its at)`,
         elementId: op,
         levelId: lv.id,
       });

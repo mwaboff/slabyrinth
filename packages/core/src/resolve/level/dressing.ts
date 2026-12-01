@@ -17,6 +17,7 @@ import { elementSeed, subSeed } from "../../util/hash";
 import { isNaturalGround } from "../materials";
 import type { FeatureWork } from "./features";
 import type { ResolveGrid } from "./grid";
+import { objectRefusalHint, refusalSeverity } from "./terrain";
 
 /** A dress op over the whole level: the open ground (no area) and each zone area, each dressed as one region. */
 function dressWholeLevel(
@@ -71,20 +72,12 @@ function reportObjectRefusals(
   if (!by || by.size === 0) return;
   const n = [...by.values()].reduce((a, b) => a + b, 0);
   const names = [...by.keys()].map((o) => `"${o}"`).join(" and ");
-  const aimed =
-    op.op === "scatter" ? op.shape !== undefined : op.area !== undefined && op.area !== work.level.id;
+  // (a warning only when the object took half or more of it: terrain.ts refusalSeverity; levers the op has)
   work.issue(
-    aimed ? "warning" : "info",
+    refusalSeverity(n, tried),
     "no_effect",
     `${op.op} "${op.id}": ${n} of its ${tried} pieces fell on object ${names} (its hull, decks or the water under it) and were left out: nothing of the level stands on an object`,
-    {
-      path,
-      elementId: op.id,
-      hint:
-        op.op === "scatter"
-          ? `keep its shape off ${names} (exclude those cells), or move the object (its at)`
-          : `the rest is dressed; to dress around ${names} differently, dress the named areas beside it, or move the object (its at)`,
-    },
+    { path, elementId: op.id, hint: objectRefusalHint(op, names) },
   );
 }
 
