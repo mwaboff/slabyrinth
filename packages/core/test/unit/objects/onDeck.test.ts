@@ -14,6 +14,7 @@ import { resolvePlan } from "../../../src/resolve";
 import { expandObjectSites } from "../../../src/resolve/objectSite";
 import { planObjectSpecs, withoutObjects } from "../../../src/resolve/objects";
 import { composedLayout, yardsOf } from "../../../src/objects";
+import { frontOf, turned } from "../../../src/objects/facing";
 
 const cat = loadPalettes();
 const kitOf = (theme: string, generator = 7) => createKit(createPlanRoles(cat, generator), theme);
@@ -59,10 +60,42 @@ describe("a fitting by free words (F)", () => {
       expect(q.piece.variant.name?.toLowerCase()).toContain(hint);
       // along 0.7 of the length, forward of the middle
       expect(q.z).toBeCloseTo(0.2 * body.length, 5);
+      // (a thing with no front is not turned, and says so)
       expect(b.made.get("thing")).toMatch(
-        new RegExp(`^"[^"]+" \\([\\d.]+ x [\\d.]+ x [\\d.]+ tiles\\), facing forward$`),
+        new RegExp(`^"[^"]+" \\([\\d.]+ x [\\d.]+ x [\\d.]+ tiles\\), with no front to face any way$`),
       );
     });
+
+  it("a thing with a front faces from where it stands: out at the rail, forward amidships; a stated facing wins", () => {
+    const at = (across: number, facing?: "forward" | "aft" | "out" | "in") =>
+      build(
+        obj({ length: 24, form: "deep", beam: 6, raised: [] }, [
+          {
+            id: "gun",
+            make: "fitting",
+            at: { along: 0.55, across },
+            opts: { hint: "cannon", ...(facing ? { facing } : {}) },
+          },
+        ]),
+        "wood_town",
+      );
+    const front = (b: ReturnType<typeof at>): [number, number] => {
+      const q = piecesOf(b, "gun")[0] as Placed;
+      const f = frontOf(q.piece);
+      if (!f) throw new Error("fixture: the cannon has a front");
+      return turned(f, q.yaw) as [number, number];
+    };
+    // (the built frame: the body runs along z, its left is -x) at the left rail its muzzle points out to the left
+    const rail = at(2.2);
+    expect(front(rail)[0]).toBeLessThan(-0.9);
+    expect(rail.made.get("gun")).toMatch(/facing out \(it stands at the rail\)$/);
+    const mid = at(0);
+    expect(front(mid)[1]).toBeGreaterThan(0.9);
+    expect(mid.made.get("gun")).toMatch(/facing forward \(it stands amidships\)$/);
+    const stated = at(2.2, "forward");
+    expect(front(stated)[1]).toBeGreaterThan(0.9);
+    expect(stated.made.get("gun")).toMatch(/facing forward$/);
+  });
 
   it("words no stock piece's name holds build nothing, and say so", () => {
     const b = build(

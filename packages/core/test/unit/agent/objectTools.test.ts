@@ -65,7 +65,10 @@ describe("objects through the tools", () => {
       /OBJECT tern at 22,13 heading=90 body 28 deep raised=back boardFrom=left -> \d+ pieces; aboard: /,
     );
     expect(outline).toContain("Main deck (Landing)");
-    expect(outline).toMatch(/PARTS hull:shell · foremast:mast along=0\.75 height=22 sails=furled/);
+    // (the shell says which hull it was built as: an unstated beam no longer chooses silently)
+    expect(outline).toMatch(
+      /PARTS hull:shell -> became (the ship kit's hull, [\d.]+ wide and 28 long \(on the kit's grid\)|planked on 15° facets, [\d.]+ wide: [^·]+) · foremast:mast along=0\.75 height=22 sails=furled/,
+    );
     const ascii = text(await exec(ctx(fixture(), 3), "view_plan", { format: "ascii", level: "cove" }));
     expect(ascii).toContain("&");
     expect(ascii).toContain("& an object's body (hull) outside its decks");

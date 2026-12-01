@@ -287,6 +287,12 @@ export type BodySetting = "water";
 /** Whether a body of a setting floats (its waterline on the board's water plane, moored with a gangway). */
 export const AFLOAT: Readonly<Record<BodySetting, boolean>> = { water: true };
 
+/**
+ * The palette role family of the things a body of a setting carries (a vessel's deck: the ship kit's `ship.*`): a part
+ * by hint ranks that family's pieces first (palette/hintRank.ts), so "wheel" aboard is the ship's wheel, not a cart's.
+ */
+export const SETTING_FAMILY: Readonly<Record<BodySetting, string>> = { water: "ship" };
+
 /** The frame every maker reads (see the file header). */
 export interface BodyFrame {
   readonly setting: BodySetting;
@@ -507,7 +513,7 @@ function onKitGrid(d: BodyFrame, b: BodySpec, hull: KitHull): BodyFrame {
 }
 
 function plainFrame(b: BodySpec, roomsAboard = b.interior === true): BodyFrame {
-  const L = Math.max(4, b.length);
+  const L = Math.max(3, b.length);
   const form = b.form;
   const seed = String(b.seed);
   const condition = b.condition ?? "new";
@@ -842,6 +848,30 @@ function raisedAft(d: BodyFrame, t: number): XZ[] {
 /** The inner outline at deck height (inside the planking), cut to an x range. */
 export function deckOutline(d: BodyFrame, y: number, t: number, a: number, b: number): XZ[] {
   return clipPolygonX(insetConvex(closedOutline(sideAt(d, y)), t / 2 + 0.005), a, b);
+}
+
+/**
+ * How far out from the centre line (frame z, tiles) the body's shell reaches over the stations `x0`..`x1` and the
+ * heights `y0`..`y1`: its outline at each height (the stem's rake, the tumblehome) and the skin laid on it (a planked
+ * side's courses straddle the outline and its rubbing strake lies outside them; the kit's hull tiles are the outline).
+ * A part carried outboard (a ship's boat on davits, a thing hung outside the rail) stands clear of this.
+ */
+export function shellReach(
+  d: BodyFrame,
+  kit: ObjectKit,
+  x0: number,
+  x1: number,
+  y0: number,
+  y1: number,
+): number {
+  const plank = kit.piece("plank")?.measures.width ?? 0.13;
+  const skin = d.hull ? 0 : 2 * plank;
+  let reach = 0;
+  for (let i = 0; i <= 8; i++) {
+    const outline = closedOutline(sideAt(d, y0 + ((y1 - y0) * i) / 8));
+    for (let k = 0; k <= 8; k++) reach = Math.max(reach, halfWidthAt(outline, x0 + ((x1 - x0) * k) / 8));
+  }
+  return reach + skin;
 }
 
 /** The deck's inset from the hull's outside: the kit's rail tiles, else the planking. */

@@ -10,9 +10,12 @@
  */
 import type { ArrangePiece, Placed, XZ } from "../../arrange/piece";
 import { maxOf, minOf, pushAll } from "../../util/lists";
+import { OBJECT_BAYS, OBJECT_FITTINGS, OBJECT_MAKES } from "../../contracts/plan";
+import { hintWords } from "../../palette/hintRank";
 import { STOREY, sideAt, type BodyFrame } from "../body";
 import { floorOver } from "../deck";
-import { yawFacing } from "../facing";
+import { pieceFacts } from "../../gen/pieceFacts";
+import { FACING, frontOf, yawFacing } from "../facing";
 import { closedOutline, halfWidthAt } from "../outline";
 import { at, part, type Part, type Space, type Surface } from "../recipe";
 import type { ComposedPart, MakerContext } from "./context";
@@ -28,6 +31,24 @@ const sizeOf = (p: ArrangePiece): string => {
   const g = p.variant.geom.size;
   return `${round1(g.x)} x ${round1(g.z)} x ${round1(g.y)} tiles`;
 };
+
+/**
+ * When free words that matched no piece name a word of the object's own (a fitting, a bay, a make: "capstan",
+ * "guns", "mast"), what to write instead; else nothing.
+ */
+function namedWord(hint: string): string {
+  const words = hintWords(hint);
+  const as = (list: readonly string[], what: string): string | null => {
+    const w = list.find((x) => words.some((h) => x.replace(/_/g, " ").startsWith(h)));
+    return w === undefined ? null : `: "${w}" is ${what}`;
+  };
+  return (
+    as(OBJECT_FITTINGS, "a fitting of its own: write opts.fitting instead of opts.hint") ??
+    as(OBJECT_BAYS, "a bay row's station: write a bay_row part with opts.bay") ??
+    as(OBJECT_MAKES, "a part of its own: write it as that make") ??
+    ""
+  );
+}
 
 /** Whether a point lies inside a polygon (even-odd). */
 function inside(poly: readonly XZ[], x: number, z: number): boolean {
@@ -80,13 +101,42 @@ function facingDir(facing: string | undefined, z: number): XZ {
   return [1, 0];
 }
 
+/** How near the deck's edge (tiles) a thing stands at the rail. */
+const AT_RAIL = 1.0;
+
+/**
+ * The way a thing by hint faces, and how the build says it: a stated facing always; else, for a piece with a front
+ * (gen/pieceFacts.ts `front`, the one source the facing rule reads), the way its job faces (a control the way the body
+ * travels) or, for any other front, the way where it stands says: at the rail (within AT_RAIL of the deck's edge, off
+ * the centre line) out over the side, amidships forward. A piece with no front is not turned and says so.
+ */
+function defaultFacing(
+  piece: ArrangePiece,
+  stated: string | undefined,
+  x: number,
+  z: number,
+  deck: Surface,
+): { facing: string; said: string } {
+  if (stated !== undefined) return { facing: stated, said: `facing ${stated}` };
+  if (!frontOf(piece)) return { facing: "forward", said: "with no front to face any way" };
+  if (pieceFacts(piece.variant.name).front?.faces === "travel")
+    return { facing: "forward", said: "facing forward (a control faces the way the body travels)" };
+  const atRail = Math.abs(z) > FACING.centre && halfWidthAt(deck.polygon, x) - Math.abs(z) <= AT_RAIL;
+  return atRail
+    ? { facing: "out", said: "facing out (it stands at the rail)" }
+    : { facing: "forward", said: "facing forward (it stands amidships)" };
+}
+
 /** A fitting by hint: the piece its words name, at its station and place across, on its deck, facing its way. */
 export function hintFitting(p: ComposedPart, ctx: MakerContext): Part[] {
   const hint = p.opts?.hint ?? "";
   const piece = ctx.kit.byHint(hint);
   const d = ctx.frame;
   if (!piece) {
-    ctx.notes.set(p.id, { built: "", why: `no stock piece's name holds the words "${hint}"` });
+    ctx.notes.set(p.id, {
+      built: "",
+      why: `no stock piece's name holds the words "${hint}"${namedWord(hint)}`,
+    });
     return [];
   }
   const place = p.at && "along" in p.at ? p.at : { along: 0.5 };
@@ -98,8 +148,8 @@ export function hintFitting(p: ComposedPart, ctx: MakerContext): Part[] {
     return [];
   }
   const deck = found.deck;
-  const facing = p.opts?.facing ?? "forward";
-  ctx.made.set(p.id, `"${nameOf(piece, hint)}" (${sizeOf(piece)}), facing ${facing}`);
+  const { facing, said } = defaultFacing(piece, p.opts?.facing, x, z, deck);
+  ctx.made.set(p.id, `"${nameOf(piece, hint)}" (${sizeOf(piece)}), ${said}`);
   return [
     part(p.id, "stowage", [at(piece, x, deck.y, z, yawFacing(piece, facingDir(facing, z)))], {
       rung: 100,
@@ -117,7 +167,9 @@ export function makeRow(p: ComposedPart, ctx: MakerContext): Part[] {
   if (!piece || !deck) {
     ctx.notes.set(p.id, {
       built: "",
-      why: piece ? "the body has no deck to run it along" : `no stock piece's name holds the words "${hint}"`,
+      why: piece
+        ? "the body has no deck to run it along"
+        : `no stock piece's name holds the words "${hint}"${namedWord(hint)}`,
     });
     return [];
   }

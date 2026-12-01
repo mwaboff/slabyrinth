@@ -8,6 +8,7 @@ import { makeBand } from "./band";
 import { makeBayRow } from "./bayRow";
 import type { Maker } from "./context";
 import { makeFitting } from "./fitting";
+import { makeLine } from "./line";
 import { makeMast } from "./mast";
 import { makeHouse, makePole, makeRow } from "./onDeck";
 import { makeShell } from "./shell";
@@ -23,8 +24,9 @@ export const MAKERS: Readonly<Record<ObjectMake, Maker>> = {
   row: makeRow,
   house: makeHouse,
   pole: makePole,
+  line: makeLine,
 };
 
 export type { ComposedFitting, ComposedPart, Maker, MakerContext, ResolvedMast } from "./context";
-export { YARD_RATIOS, paleCloth, sailPanels, yardsOf } from "./mast";
+export { YARD_RATIOS, mastGirth, mastHeightOf, mastStages, paleCloth, sailPanels, yardsOf } from "./mast";
 export { unbuiltWhy } from "./unbuilt";

@@ -54,6 +54,11 @@ export interface Part {
   readonly kind: PartKind;
   readonly hold: Hold;
   readonly pieces: Arrangement;
+  /**
+   * The body's shell (a composed object's `shell` and `band` parts): only these define where the object stands in the
+   * map (its ground, the water cut under it, whether it is afloat), never a rope, a boat slung outboard or a fitting.
+   */
+  readonly body?: true;
 }
 
 /** A walkable top: a polygon in the object's frame (x, z) at the height `y` a mini stands on. */
@@ -96,6 +101,14 @@ export interface Draft {
   readonly unbuilt?: readonly UnbuiltPart[];
   /** What a composed object's parts by free words became (part id -> the piece, its size and facing, in words). */
   readonly made?: ReadonlyMap<string, string>;
+  /**
+   * Where each line part's two ends were fixed (part id -> its ends, two a side, in the draft's frame), built or not:
+   * the anchors the line maker resolved (objects/makers/line.ts), for the tests that hold a line to them.
+   */
+  readonly anchors?: ReadonlyMap<
+    string,
+    ReadonlyArray<{ readonly x: number; readonly y: number; readonly z: number }>
+  >;
 }
 
 /** A part a maker built nothing for: its id and why, in the plan's words. */
@@ -226,6 +239,19 @@ export function turnDraft(d: Draft, turn: number): Draft {
     footprint: poly(d.footprint),
     surfaces: d.surfaces.map((s) => ({ ...s, polygon: poly(s.polygon) })),
     spaces: d.spaces.map((s) => ({ ...s, polygon: poly(s.polygon) })),
+    ...(d.anchors
+      ? {
+          anchors: new Map(
+            [...d.anchors].map(([k, ps]) => [
+              k,
+              ps.map((p) => {
+                const r = rotateXZ(p.x, p.z, turn);
+                return { x: r.x, y: p.y, z: r.z };
+              }),
+            ]),
+          ),
+        }
+      : {}),
   };
 }
 
@@ -278,7 +304,8 @@ export function unflicker(parts: readonly Part[]): Part[] {
   return parts.map((p) => ({
     ...p,
     pieces: p.pieces.map((q) => {
-      if (q.piece.variant.geom.size.y > FLAT) return q;
+      // (a line's pieces overlap each other to read as one: lifting one would break the line into dashes)
+      if (q.piece.variant.geom.size.y > FLAT || p.hold === "line") return q;
       const base = placedBox(q);
       const { size } = q.piece.variant.geom;
       const foot = turnedFootprint(q.x, q.z, size.x, size.z, q.yaw);

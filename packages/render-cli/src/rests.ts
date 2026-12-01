@@ -7,8 +7,11 @@
  *   - palette/hangGrids.ts: the underside of each piece things hang under, cell by cell (scene3d `readHangGrid`: a
  *     sloping canopy cloth's low side, a thick canopy's underside);
  *   - palette/coverHoles.ts: the largest open patch of each floor piece's top (scene3d `readTopCover`: a rounded-corner
- *     tile leaves a wedge of its cell open).
- * Numbers only, by asset id, for pieces the palettes already name (core `restPieces`, `hangPieces`, `coverPieces`),
+ *     tile leaves a wedge of its cell open);
+ *   - palette/lineAxes.ts: the long axis of each line piece, low end to high end (scene3d `readLineAxis`: a sloped
+ *     rope's 63°, a shroud's net), so a sloping line is chained along its pieces' own slope.
+ * Numbers only, by asset id, for pieces the palettes already name (core `restPieces`, `hangPieces`, `coverPieces`,
+ * `linePieces`),
  * each with the collider it was read against and its mesh's identity (core palette/measured.ts applies an entry only
  * while the palette's collider is that one); nothing else read from the game is written. Each table's header states a
  * hash of its body, which a core test recomputes, so a hand edit fails the tests. Re-run it after the palette import
@@ -20,6 +23,7 @@ import {
   TABLE_HASH_PREFIX,
   coverPieces,
   hangPieces,
+  linePieces,
   loadPalettes,
   restPieces,
   tableBodyHash,
@@ -28,9 +32,11 @@ import {
 import {
   meshIdentity,
   readHangGrid,
+  readLineAxis,
   readRestGrid,
   readRestSurface,
   readTopCover,
+  type LineAxis,
   type MeshData,
   type PieceGeom,
   type RestGrid,
@@ -42,8 +48,9 @@ import type { Io, RenderEnv } from "./render3d";
 
 export const USAGE_RESTS = `usage: npm run render -- rests [--install <folder>] [--dry]
   measures where things set on each piece of the bundled palettes' feature.* and stall.* roles rest (one height and a
-  grid over its top), the underside of each stall canopy piece and how each floor piece covers its cells, from the
-  TaleSpire install (read-only), and writes packages/core/src/palette/{restHeights,restGrids,hangGrids,coverHoles}.ts
+  grid over its top), the underside of each stall canopy piece, how each floor piece covers its cells and each line
+  piece's long axis, from the TaleSpire install (read-only), and writes
+  packages/core/src/palette/{restHeights,restGrids,hangGrids,coverHoles,lineAxes}.ts
   (--dry: print the rest heights only)`;
 
 const PALETTE_DIR = join(REPO_ROOT, "packages", "core", "src", "palette");
@@ -51,6 +58,7 @@ export const RESTS_FILE = join(PALETTE_DIR, "restHeights.ts");
 export const REST_GRIDS_FILE = join(PALETTE_DIR, "restGrids.ts");
 export const HANG_GRIDS_FILE = join(PALETTE_DIR, "hangGrids.ts");
 export const COVER_FILE = join(PALETTE_DIR, "coverHoles.ts");
+export const LINE_AXES_FILE = join(PALETTE_DIR, "lineAxes.ts");
 
 const r3 = (v: number): number => Math.round(v * 1000) / 1000;
 /** A piece's name as a table string: no line breaks, comment ends, quotes or backslashes. */
@@ -73,7 +81,7 @@ export interface TableEntry {
 /** One generated table's declaration: its constant, the entry type it is typed by and what it is. */
 interface TableSpec {
   readonly constName: string;
-  readonly type: "MeasuredRest" | "MeasuredGrid" | "MeasuredHole";
+  readonly type: "MeasuredRest" | "MeasuredGrid" | "MeasuredHole" | "MeasuredAxis";
   readonly unreadName: string;
   /** The header's description lines (each starting " * "). */
   readonly about: readonly string[];
@@ -178,6 +186,36 @@ const HOLES: TableSpec = {
   unreadAbout: "Pieces the measuring could not read (no mesh in the install): they count as whole.",
 };
 
+const LINE_AXES: TableSpec = {
+  constName: "MEASURED_LINE_AXES",
+  type: "MeasuredAxis",
+  unreadName: "UNREAD_LINE_AXES",
+  about: [
+    " * The long axis of each line piece: for every piece of the bundled palettes' roles a line may be laid from",
+    " * (palette/lineAxis.ts LINE_ROLE_PREFIXES), by asset id, its low end then its high end (x, y, z in tiles, from the",
+    " * collider's footprint centre and above its bottom, in the piece's own frame, unturned) and its thickness across",
+    " * the axis (scene3d `readLineAxis`). objects/makers/line.ts chains pieces end to end along their own slope.",
+  ],
+  unreadAbout: "Pieces the measuring could not read (no mesh in the install): a line reads their box.",
+};
+
+/** The generated line axis table's text. */
+export const lineAxesFileText = (
+  measured: ReadonlyArray<{ piece: RestPiece; against: ReadAgainst; axis: LineAxis }>,
+  unread: readonly RestPiece[],
+): string =>
+  tableFileText(
+    LINE_AXES,
+    measured.map((m) => ({
+      ...m,
+      fields: [
+        `axis: [${[...m.axis.lo, ...m.axis.hi].map((v) => String(r3(v))).join(", ")}]`,
+        `thick: ${String(r3(m.axis.thick))}`,
+      ],
+    })),
+    unread,
+  );
+
 /** A rest grid as core's table spells it: "<nx>x<nz>:" then the heights in hundredths, row by row, "-" for none. */
 export function restGridText(g: RestGrid): string {
   const h = g.heights.map((v) => (v === null ? "-" : String(Math.round(v * 100))));
@@ -246,8 +284,9 @@ export async function renderRests(a: Args, io: Io, env: RenderEnv): Promise<numb
   const pieces = restPieces(palettes);
   const covers = hangPieces(palettes);
   const floors = coverPieces(palettes);
+  const lines = linePieces(palettes);
   const looked = await meshes.source.load([
-    ...new Set([...pieces, ...covers, ...floors].map((p) => p.asset)),
+    ...new Set([...pieces, ...covers, ...floors, ...lines].map((p) => p.asset)),
   ]);
   // the install's collider is the frame each reading is in, so it is the one the entry records
   const meshOf = (p: RestPiece): { mesh: MeshData; against: ReadAgainst } | null => {
@@ -287,13 +326,22 @@ export async function renderRests(a: Args, io: Io, env: RenderEnv): Promise<numb
     if (m && cover) holes.push({ piece, against: m.against, hole: cover.hole });
     else coverUnread.push(piece);
   }
+  const axes: Array<{ piece: RestPiece; against: ReadAgainst; axis: LineAxis }> = [];
+  const axisUnread: RestPiece[] = [];
+  for (const piece of lines) {
+    const m = meshOf(piece);
+    const axis = m ? readLineAxis(m.mesh, m.against.geom) : null;
+    if (m && axis) axes.push({ piece, against: m.against, axis });
+    else axisUnread.push(piece);
+  }
   if (dry) return 0;
   writeFileSync(RESTS_FILE, restsFileText(measured, unread));
   writeFileSync(REST_GRIDS_FILE, restGridsFileText(grids, unread));
   writeFileSync(HANG_GRIDS_FILE, hangGridsFileText(hangs, hangUnread));
   writeFileSync(COVER_FILE, coverFileText(holes, coverUnread));
+  writeFileSync(LINE_AXES_FILE, lineAxesFileText(axes, axisUnread));
   io.out(
-    `rests: measured ${String(measured.length)} pieces (${String(unread.length)} unread), ${String(hangs.length)} cover undersides (${String(hangUnread.length)} unread) and ${String(holes.length)} floor pieces (${String(coverUnread.length)} unread); wrote ${RESTS_FILE}, ${REST_GRIDS_FILE}, ${HANG_GRIDS_FILE} and ${COVER_FILE}`,
+    `rests: measured ${String(measured.length)} pieces (${String(unread.length)} unread), ${String(hangs.length)} cover undersides (${String(hangUnread.length)} unread), ${String(holes.length)} floor pieces (${String(coverUnread.length)} unread) and ${String(axes.length)} line pieces (${String(axisUnread.length)} unread); wrote ${RESTS_FILE}, ${REST_GRIDS_FILE}, ${HANG_GRIDS_FILE}, ${COVER_FILE} and ${LINE_AXES_FILE}`,
   );
   return 0;
 }

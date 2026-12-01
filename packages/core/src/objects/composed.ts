@@ -23,6 +23,9 @@ import {
   bodyFrame,
   deckInset,
   decksOf,
+  kitBeams,
+  kitGridLength,
+  kitHullOf,
   sideAt,
   type BodyFrame,
   type BodySpec,
@@ -31,6 +34,7 @@ import type { ObjectKit } from "./kit";
 import {
   MAKERS,
   unbuiltWhy,
+  mastHeightOf,
   yardsOf,
   type ComposedPart,
   type MakerContext,
@@ -121,13 +125,17 @@ const BREAK_CLEAR = 2;
 export function resolveMasts(
   d: BodyFrame,
   parts: readonly ComposedPart[],
-  generator: number,
+  /** The generator whose switches apply (none: a preset outside a plan, as the oldest builds it). */
+  generator?: number,
 ): ResolvedMast[] {
   const L = d.plan.length;
   const out: ResolvedMast[] = [];
   for (const p of parts) {
-    if (p.make !== "mast" || p.at === undefined || !("along" in p.at) || p.size?.height === undefined)
-      continue;
+    const sized = generator !== undefined && generatorProfile(generator).mastsFromBody;
+    if (p.make !== "mast" || p.at === undefined || !("along" in p.at)) continue;
+    // a stated height, else (generator 7, `mastsFromBody`) the body's for a mast at its place along
+    const height = p.size?.height ?? (sized ? mastHeightOf(d, p.at.along) : undefined);
+    if (height === undefined) continue;
     const asked = Math.round(p.at.along * L - L / 2);
     const rig = p.opts?.rig ?? "square";
     let x = asked;
@@ -144,8 +152,8 @@ export function resolveMasts(
       index: out.length,
       x,
       ...(x !== asked ? { askedX: asked } : {}),
-      height: p.size.height,
-      yards: yardsOf(p.size.height, 2 * d.plan.halfBeam, rig),
+      height,
+      yards: yardsOf(height, 2 * d.plan.halfBeam, rig, sized),
       sails: p.opts?.sails ?? "furled",
       rig,
       // a stated break, else a derelict body's masts at a height of their own (0.35..0.65 of it)
@@ -153,7 +161,7 @@ export function resolveMasts(
         p.opts?.broken ??
         (d.condition !== "derelict"
           ? null
-          : generatorProfile(generator).mastsOwnBreak
+          : generator !== undefined && generatorProfile(generator).mastsOwnBreak
             ? 0.35 + 0.3 * hashUnitMixed("broken", d.seed, p.id)
             : 0.5),
     });
@@ -228,6 +236,30 @@ export const COMPOSED_SLOTS: Readonly<Record<string, SlotDef>> & {
   },
 };
 
+/**
+ * Which hull a decked body was built as, in the plan's words: the ship kit's grid hull (its beam and length on the
+ * grid), or planked on 15° facets and why not the kit (no kit tiles in the palettes, a stated freeboard or sheer, a
+ * beam the kit does not build, a length off its grid, or a body narrower than the kit's narrowest), with what would.
+ */
+export function hullSaid(d: BodyFrame, kit: ObjectKit, b: BodySpec): string {
+  const beam = String(Math.round(2 * d.plan.halfBeam * 100) / 100);
+  const length = String(d.plan.length);
+  if (d.hull) return `the ship kit's hull, ${beam} wide and ${length} long (on the kit's grid)`;
+  const h = kitHullOf(kit);
+  const planked = `planked on 15° facets, ${beam} wide`;
+  if (!h) return `${planked}: the theme's palettes have no ship kit hull`;
+  const beams = kitBeams(h, b.back);
+  const grid = kitGridLength(h, b.length);
+  const why: string[] = [];
+  if (b.freeboard !== undefined || b.sheer !== undefined) why.push("a freeboard or sheer was stated");
+  if (b.beam !== undefined && !beams.some((w) => Math.abs(w - (b.beam ?? 0)) < 1e-9))
+    why.push(`the kit's hull is ${beams.map(String).join(" or ")} wide, not ${String(b.beam)}`);
+  if (Math.abs(grid - b.length) > 1e-9)
+    why.push(`its grid builds lengths like ${String(grid)}, not ${String(b.length)}`);
+  if (why.length === 0) why.push(`the body's own beam is narrower than the kit's ${String(beams[0] ?? 8)}`);
+  return `${planked}: not the ship kit's hull, since ${why.join(", and ")}; for the kit's, leave the beam unstated or write ${beams.map(String).join(" or ")}, on a length of its grid`;
+}
+
 /** One build of a composed object at a level of detail (see the file header). */
 export function composedDraft(params: ComposedParams, kit: ObjectKit, lod: number): Draft {
   const d = bodyFrame(bodySpecOf(params), kit);
@@ -245,6 +277,8 @@ export function composedDraft(params: ComposedParams, kit: ObjectKit, lod: numbe
     busy: [...masts.map((m) => m.x), ...d.clear],
     notes: new Map(),
     made: new Map(),
+    built: new Map(),
+    anchors: new Map(),
     buildWhole: (parts, body) =>
       buildObject(
         composed,
@@ -261,7 +295,20 @@ export function composedDraft(params: ComposedParams, kit: ObjectKit, lod: numbe
         kit,
       ),
   };
-  const made = params.parts.map((p) => ({ p, parts: MAKERS[p.make](p, ctx) }));
+  // (the shell's and the strake's parts are the body: only they place the object in the map, recipe.ts Part.body)
+  // lines last: a line is fixed to points of the parts the other makers built (makers/line.ts lineEnd reads them)
+  const build = (p: ComposedPart): Part[] => {
+    const out = MAKERS[p.make](p, ctx).map((q): Part =>
+      p.make === "shell" || p.make === "band" ? { ...q, body: true } : q,
+    );
+    ctx.built.set(p.id, out);
+    return out;
+  };
+  for (const p of params.parts) if (p.make !== "line") build(p);
+  const made = params.parts.map((p) => ({
+    p,
+    parts: p.make === "line" ? build(p) : (ctx.built.get(p.id) ?? []),
+  }));
   // every part its maker built nothing for, and why (the net under the plan word's rules: objects/makers/unbuilt.ts)
   // a mast the build moved (off an open waist, clear of a cabin's door) says where it stands
   for (const m of masts)
@@ -275,21 +322,41 @@ export function composedDraft(params: ComposedParams, kit: ObjectKit, lod: numbe
       });
   // the raised ends the hull had no room for are the shell's note
   const shell = params.parts.find((p) => p.make === "shell");
-  if (shell && d.dropped.length > 0)
-    ctx.notes.set(shell.id, {
+  // (every way the shell came out short of what was asked, said together on it)
+  const shellSaid: Array<{ built: string; why: string }> = [];
+  if (d.dropped.length > 0)
+    shellSaid.push({
       built: `without its raised ${d.dropped.join(" and ")}`,
       why: `the hull has no room for it: a raised deck takes ${String(RAISED_MIN)} tiles of the length and the main deck between them at least ${String(WAIST_MIN)}`,
     });
+  // the kit's hull has one curved end: a pointed end asked of it is built curved, and said
+  const pointedEnds = [
+    ...(d.hull && params.front === "pointed" ? ["front"] : []),
+    ...(d.hull && params.back === "pointed" ? ["back"] : []),
+  ];
+  if (pointedEnds.length > 0)
+    shellSaid.push({
+      built: `with the ship kit's curved end for its pointed ${pointedEnds.join(" and ")}`,
+      why: 'the ship kit has one curved end (a round one); write "round", or state a beam off the kit\'s (not 8 or 10) for a planked hull with a pointed end',
+    });
   // a planked gun deck in a theme with no gun piece is a closed storey: said on the shell
   if (
-    shell &&
     !d.hull &&
     d.storeys.some((s) => s.use === "gun_deck") &&
     !(kit.piece("shipCannon") ?? kit.piece("gun"))
   )
-    ctx.notes.set(shell.id, {
+    shellSaid.push({
       built: "with its gun deck closed (no ports, no guns)",
       why: "the theme has no gun piece (the ship kit's cannon)",
+    });
+  // generator 7 (`hullSaid`): a decked body says which hull it was built as, and what would build the other (an
+  // unstated beam chooses silently otherwise)
+  if (shell && generatorProfile(kit.generator).hullSaid && isDecked(d))
+    ctx.made.set(shell.id, hullSaid(d, kit, bodySpecOf(params)));
+  if (shell && shellSaid.length > 0)
+    ctx.notes.set(shell.id, {
+      built: shellSaid.map((n) => n.built).join(", and "),
+      why: shellSaid.map((n) => n.why).join("; "),
     });
   // (a part built short of what it asked is reported the same way, with how much was built: the maker's own note)
   const unbuilt = made.flatMap((m) => {
@@ -317,6 +384,7 @@ export function composedDraft(params: ComposedParams, kit: ObjectKit, lod: numbe
       spaces: allSpaces,
       unbuilt,
       made: ctx.made,
+      anchors: ctx.anchors,
     },
     -90,
   );

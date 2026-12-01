@@ -79,7 +79,10 @@ const TAKES: Readonly<
     | "place"
     | "facing"
     | "walls"
-    | "roof",
+    | "roof"
+    | "sag"
+    | "from"
+    | "to",
     readonly ObjectMake[]
   >
 > = {
@@ -89,20 +92,23 @@ const TAKES: Readonly<
   sails: ["mast"],
   bay: ["bay_row"],
   fitting: ["fitting"],
-  hint: ["fitting", "row"],
+  hint: ["fitting", "row", "line"],
   rig: ["mast"],
   broken: ["mast"],
-  side: ["row"],
-  place: ["row"],
+  side: ["row", "line", "fitting"],
+  place: ["row", "fitting"],
   facing: ["fitting"],
   walls: ["house"],
   roof: ["house"],
+  sag: ["line"],
+  from: ["line"],
+  to: ["line"],
 };
 
 /** What one maker needs, said to the model. */
 const NEEDS: Readonly<Record<ObjectMake, string>> = {
   shell: "a shell takes only id and make (the body describes it)",
-  mast: 'a mast needs at: { "along": 0..1 } and size: { "height": 3..60 }, optionally opts.sails, opts.rig and opts.broken',
+  mast: 'a mast needs at: { "along": 0..1 }, optionally size: { "height": 3..60 } (else the body sets it), opts.sails, opts.rig and opts.broken',
   spar: "a spar takes only id and make (a bowsprit from the front end, 0.3 of the length)",
   band: "a band takes only id and make (a rubbing strake at the deck line)",
   bay_row: 'a bay row needs opts.bay ("guns" or "stores"), optionally repeat { count, pitch }',
@@ -111,7 +117,8 @@ const NEEDS: Readonly<Record<ObjectMake, string>> = {
   row: "a row needs opts.hint, optionally opts.side, opts.place and repeat { count, pitch }",
   house:
     'a house needs at: { "along": 0..1, "across"? } and size: { "length", "width" } (and "height" when opts.walls is "open"), optionally opts.walls and opts.roof',
-  pole: 'a pole needs at: { "along": 0..1 } and size: { "height": 3..60 }',
+  pole: 'a pole needs at: { "along": 0..1, "across"? } and size: { "height": 3..60 }',
+  line: 'a line needs from and to, each { "on": <a mast, pole, spar or house>, "where": "foot", "mid", "top", "end" or "rim" } or { "along": -1..2, "across"?, "height"? }; optionally opts.sag, opts.side and opts.hint',
 };
 
 /** Everything the schema cannot hold about one object (see the file header). */
@@ -227,6 +234,9 @@ function partProblems(
     ["facing", p.opts?.facing, `${base}/opts/facing`],
     ["walls", p.opts?.walls, `${base}/opts/walls`],
     ["roof", p.opts?.roof, `${base}/opts/roof`],
+    ["sag", p.opts?.sag, `${base}/opts/sag`],
+    ["from", p.from, `${base}/from`],
+    ["to", p.to, `${base}/to`],
   ];
   for (const [field, value, path] of fields)
     if (value !== undefined && !TAKES[field].includes(p.make))
@@ -247,7 +257,7 @@ function partProblems(
   // a place across or on a deck is a fitting by hint's or a house's (a house stands on the main deck)
   if (p.at !== undefined && "along" in p.at) {
     const byHint = p.make === "fitting" && p.opts?.hint !== undefined;
-    if (p.at.across !== undefined && !byHint && p.make !== "house")
+    if (p.at.across !== undefined && !byHint && p.make !== "house" && p.make !== "pole")
       say(`${base}/at/across`, `${label} does not take at.across`, `remove it: ${NEEDS[p.make]}`);
     if (p.at.deck !== undefined && !byHint)
       say(`${base}/at/deck`, `${label} does not take at.deck`, `remove it: ${NEEDS[p.make]}`);
@@ -262,7 +272,8 @@ function partProblems(
     case "mast":
     case "pole":
       need(along, `${base}/at`, 'at: { "along": 0..1 }');
-      need(p.size?.height !== undefined, `${base}/size`, 'size: { "height": 3..60 }');
+      // (a mast's height, unstated, is its body's: objects/makers/mast.ts mastHeightOf)
+      if (p.make === "pole") need(p.size?.height !== undefined, `${base}/size`, 'size: { "height": 3..60 }');
       sizeFields(["height"]);
       if (p.size?.height !== undefined && p.size.height < 3)
         say(`${base}/size/height`, `${label} is too short to stand (under 3)`, NEEDS[p.make]);
@@ -273,6 +284,38 @@ function partProblems(
     case "row":
       need(p.opts?.hint !== undefined, `${base}/opts/hint`, "opts.hint (the thing repeated, in a few words)");
       break;
+    case "line": {
+      need(p.from !== undefined, `${base}/from`, "from");
+      need(p.to !== undefined, `${base}/to`, "to");
+      // each end on another part names a part that can hold a line, and a place that part has
+      const HOLDS: Readonly<Record<string, readonly string[]>> = {
+        mast: ["foot", "mid", "top", "end", "rim"],
+        pole: ["foot", "mid", "top", "rim"],
+        spar: ["foot", "end"],
+        house: ["foot", "mid", "top"],
+      };
+      for (const [key, end] of [
+        ["from", p.from],
+        ["to", p.to],
+      ] as const) {
+        if (end === undefined || !("on" in end)) continue;
+        const target = obj.parts.find((q) => q.id === end.on && q !== p);
+        const holds = target ? HOLDS[target.make] : undefined;
+        if (!target || !holds)
+          say(
+            `${base}/${key}/on`,
+            `${label}: its ${key} is on "${end.on}", ${target ? `a ${target.make}, which holds no line` : "which is not another part of this object"}`,
+            "write on: a mast, pole, spar or house of this object, or a point { along, across, height }",
+          );
+        else if (!holds.includes(end.where))
+          say(
+            `${base}/${key}/where`,
+            `${label}: a ${target.make} has no ${end.where} to fix a line to`,
+            `write where: ${holds.map((w) => `"${w}"`).join(", ")}`,
+          );
+      }
+      break;
+    }
     case "house": {
       need(along, `${base}/at`, 'at: { "along": 0..1 }');
       need(
@@ -297,6 +340,21 @@ function partProblems(
           `${base}/opts/hint`,
           `${label} names both a fitting and a hint`,
           "keep one: opts.fitting for a fitting where it belongs, opts.hint for a thing of your choosing at a place",
+        );
+      // a ship's boat stows in the waist (place "on") or hangs slung outside the rail (place "outside", on a side);
+      // no other fitting takes a place or a side
+      const boat = f === "boat";
+      if (p.opts?.place !== undefined && !(boat && p.opts.place !== "over"))
+        say(
+          `${base}/opts/place`,
+          `${label}: ${boat ? 'a boat is stowed "on" deck or slung "outside" the rail' : `a ${f ?? "fitting"} stands where it belongs`}`,
+          boat ? 'write place: "on" or "outside"' : "remove opts.place",
+        );
+      if (p.opts?.side !== undefined && !(boat && p.opts.place === "outside" && p.opts.side !== "both"))
+        say(
+          `${base}/opts/side`,
+          `${label}: only a boat slung outside takes a side, left or right`,
+          boat ? 'write place: "outside" and side: "left" or "right", or remove side' : "remove opts.side",
         );
       if (hint !== undefined) {
         need(along, `${base}/at`, 'at: { "along": 0..1 } (a thing by hint stands where you put it)');

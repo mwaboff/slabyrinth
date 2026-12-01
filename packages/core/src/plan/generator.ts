@@ -718,6 +718,14 @@ const SWITCHES = {
     7,
     "A body's hull follows its own proportions (objects/body.ts): with no stated beam the ship kit's hull builds it only when the form's own beam (a share of its length) is near the kit's narrowest, so a short body is a narrow planked hull, never widened into a tub; a body with rooms aboard is never narrower than 4. Before, every decked body on the kit's grid was 8 wide.",
   ),
+  boatsWhole: on(
+    7,
+    "A small open boat reads whole (objects/makers/shell.ts, fitting.ts): a joint plug taller than its side is left out rather than standing proud of the gunwale, and a ship's boat may hang slung outside the rail on davits (`opts.place` \"outside\") as well as stand in the waist. Before, a low hull's plugs stood up to a tile above its gunwale.",
+  ),
+  mastsFromBody: on(
+    7,
+    "A mast is sized from its body (objects/makers/mast.ts): its girth from the beam (a thin pole on a small boat, the ship kit's mast only where the body is broad enough for it), its height when unstated from the length and its place along (the tallest near the middle), stages that thin upward and overlap at a doubling with a top there, and yards whose count and lengths step down with height in proportion to the beam (a panel rig's battens by its height). Before, the kit's mast stood on any body, every tall mast had the same three yards and a panel rig battens every 1.4.",
+  ),
   bedUnderWater: on(
     7,
     "The bed laid under a hull in the plan's own water is never higher than that water's own floor round it (resolve/objectSite.ts settle): an open boat's shallow keel no longer stands a ring of mud above the water tiles. Before, the bed was a quarter tile under the keel whatever the water's floor.",
@@ -730,9 +738,13 @@ const SWITCHES = {
     7,
     "The rooms aboard a decked body (its cabins, hold rooms and houses on deck) are walled in wood in every theme: a theme with no wood wall of its own borrows the catalog's first theme that has one (resolve/objectSite.ts). Before, they took such a theme's own wall (stone in a city).",
   ),
+  hullSaid: on(
+    7,
+    "A decked composed object's shell says which hull it was built as (objects/composed.ts hullSaid): the ship kit's grid hull, or planked on 15° facets with why not the kit and what would build it (an object_part_made info, shown in the outline). Before, an unstated beam chose silently.",
+  ),
   hintRanking: on(
     7,
-    "A custom feature's hint picks among the catalog's matches by the ranking a composed object's part by hint uses (util/hintRank.ts): a whole thing over a part or a pile of one, then the size asked, then the plainest name. Before, the catalog search's own order (its first match of a plausible size).",
+    "A custom feature's hint picks among the catalog's matches by the ranking a composed object's part by hint uses (palette/hintRank.ts), on the facts the catalog and the palettes hold: a whole thing (a prop, a role that names it) over a part of a structure, a tile or a pile of one, then the size asked, then the plainest name. Before, the catalog search's own order (its first match of a plausible size).",
   ),
   mastsOwnBreak: on(
     7,

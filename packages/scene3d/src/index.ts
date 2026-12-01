@@ -23,6 +23,8 @@ export {
   readTopCover,
 } from "./geom/restSurface";
 export type { RestGrid, RestReading, TopCover } from "./geom/restSurface";
+export { readLineAxis } from "./geom/lineAxis";
+export type { LineAxis } from "./geom/lineAxis";
 export { COLOUR_CLASSES, colourClass, pieceColour, trueColourReport } from "./scene/colour";
 export type { TrueColourReport } from "./scene/colour";
 export { pieceClass, roleClass } from "./scene/classify";

@@ -79,6 +79,49 @@ const HOSTS: Readonly<Record<string, ObjectPart>> = {
   place: { id: "x", make: "row", opts: { hint: "barrel" } },
   walls: { id: "x", make: "house", at: { along: 0.62 }, size: { length: 1.5, width: 1.5, height: 2 } },
   roof: { id: "x", make: "house", at: { along: 0.62 }, size: { length: 1.5, width: 1.5, height: 2 } },
+  sag: {
+    id: "x",
+    make: "line",
+    from: { along: 0.2, across: 0.5, height: 1 },
+    to: { along: 0.8, across: 0.5, height: 1 },
+  },
+};
+
+/**
+ * The part fields beyond opts, each with the part it is tried on and two or more values a maker may take; every field
+ * of the part schema must be here (a new one without a row fails), and each value changes the build or is refused.
+ */
+const PART_FIELDS: Readonly<Record<string, { host: ObjectPart; values: unknown[] }>> = {
+  at: {
+    host: { id: "x", make: "fitting", opts: { hint: "barrel" } },
+    values: [{ along: 0.65 }, { along: 0.75, across: 0.5 }, { along: 0.7, deck: "main" }],
+  },
+  size: {
+    host: { id: "x", make: "house", at: { along: 0.62 }, opts: { walls: "open" } },
+    values: [
+      { length: 1.5, width: 1.5, height: 2 },
+      { length: 1, width: 1.5, height: 2 },
+      { length: 1.5, width: 1, height: 3 },
+    ],
+  },
+  repeat: {
+    host: { id: "x", make: "row", opts: { hint: "barrel" } },
+    values: [{ count: 1 }, { count: 2, pitch: 1.5 }, { pitch: 1.2 }],
+  },
+  from: {
+    host: { id: "x", make: "line", to: { along: 0.8, across: 0.5, height: 1 } },
+    values: [
+      { along: 0.2, across: 0.5, height: 1 },
+      { along: 0.3, across: -0.5, height: 2 },
+    ],
+  },
+  to: {
+    host: { id: "x", make: "line", from: { along: 0.2, across: 0.5, height: 1 } },
+    values: [
+      { along: 0.8, across: 0.5, height: 1 },
+      { along: 0.7, across: 1, height: 0.5 },
+    ],
+  },
 };
 
 /** A body of each form long enough for its raised decks and a house (stated beam: off the kit's grid hull too). */
@@ -143,6 +186,39 @@ describe("every field of the object word changes the build, or validation names 
   const opts = bare(ObjectPartSchema.shape.opts as unknown as Schema).def.shape ?? {};
   it("every part option has a part to try it on", () => {
     expect(Object.keys(opts).filter((k) => HOSTS[k] === undefined)).toEqual([]);
+  });
+
+  it("every part field has a row in PART_FIELDS", () => {
+    const fields = Object.keys(ObjectPartSchema.shape).filter((k) => !["id", "make", "opts"].includes(k));
+    expect(fields.filter((k) => PART_FIELDS[k] === undefined)).toEqual([]);
+  });
+
+  for (const form of OBJECT_FORMS)
+    it(`part fields (at, size, repeat, from, to) on a ${form} body`, () => {
+      const silent: string[] = [];
+      for (const [field, { host, values: vs }] of Object.entries(PART_FIELDS)) {
+        const outs = vs.map((v) => outcome(obj(bodyOf(form), [{ ...host, [field]: v }]), field));
+        const refused = outs.filter((o) => o === "refused").length;
+        if (outs.every((o) => o === "refused")) continue;
+        if (new Set(outs).size + Math.max(0, refused - 1) < vs.length)
+          silent.push(`${field} (${vs.length} values, ${new Set(outs).size} builds)`);
+      }
+      expect(silent).toEqual([]);
+    });
+
+  // (the body fields on the ship kit's hull too: a decked body on its grid, 8 wide)
+  it("body fields on the kit's hull", () => {
+    const silent: string[] = [];
+    const kitBody: ObjectBody = { length: 20, form: "deep", beam: 8 };
+    for (const [field, s] of Object.entries(ObjectBodySchema.shape as unknown as Record<string, Schema>)) {
+      if (["form", "length", "beam"].includes(field)) continue;
+      const vs = values(s);
+      const outs = vs.map((v) => outcome(obj({ ...kitBody, [field]: v }), field));
+      const refused = outs.filter((o) => o === "refused").length;
+      if (new Set(outs).size + Math.max(0, refused - 1) < vs.length)
+        silent.push(`${field} (${vs.length} values, ${new Set(outs).size} builds)`);
+    }
+    expect(silent).toEqual([]);
   });
 
   for (const form of OBJECT_FORMS) {

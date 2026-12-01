@@ -36,6 +36,7 @@ import {
   OBJECT_FACINGS,
   OBJECT_HOUSE_WALLS,
   OBJECT_HOUSE_ROOFS,
+  OBJECT_WHERES,
   OPENING_KINDS,
   PLAN_LIMITS,
   PLACE_CONDITIONS,
@@ -681,6 +682,16 @@ export const OverheadLineSchema = z.strictObject({
   spacing: z.int().min(2).max(6).exactOptional(),
 });
 
+/** One end of a line: on another part, or a point in the object's frame (which may lie off the object). */
+const ObjectLineEndSchema = z.union([
+  z.strictObject({ on: IdSchema, where: z.enum(OBJECT_WHERES) }),
+  z.strictObject({
+    along: z.number().min(-1).max(2),
+    across: z.number().min(-30).max(30).exactOptional(),
+    height: z.number().min(-5).max(60).exactOptional(),
+  }),
+]);
+
 /** Generator 7: a composed object (a body and its parts). Which fields each maker takes is checked in validate.ts. */
 export const ObjectPartSchema = z.strictObject({
   id: IdSchema,
@@ -721,11 +732,14 @@ export const ObjectPartSchema = z.strictObject({
       facing: z.enum(OBJECT_FACINGS).exactOptional(),
       walls: z.enum(OBJECT_HOUSE_WALLS).exactOptional(),
       roof: z.enum(OBJECT_HOUSE_ROOFS).exactOptional(),
+      sag: z.number().min(0).max(0.3).exactOptional(),
     })
     .exactOptional(),
+  from: ObjectLineEndSchema.exactOptional(),
+  to: ObjectLineEndSchema.exactOptional(),
 });
 export const ObjectBodySchema = z.strictObject({
-  length: z.number().min(4).max(60),
+  length: z.number().min(3).max(60),
   form: z.enum(OBJECT_FORMS),
   beam: z.number().min(1.5).max(16).exactOptional(),
   back: z.enum(OBJECT_ENDS).exactOptional(),
