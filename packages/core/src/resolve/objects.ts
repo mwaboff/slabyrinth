@@ -243,6 +243,8 @@ const MADE_HINT: Readonly<Record<string, string>> = {
   row: "if that is not the thing meant, write other words in opts.hint, or change opts.side, opts.place or repeat",
   house: "if that is not the house meant, change its size (length, width, height), opts.walls or opts.roof",
   line: "if that is not the rope meant, write other words in opts.hint, or change from, to, opts.sag or opts.side",
+  shell:
+    "for the other hull, change the body's beam or length (the ship kit's hull is 8 or 10 wide on a length of its grid)",
 };
 
 /** An info for every part by free words: the stock piece it became, its size and its facing (asked versus built). */

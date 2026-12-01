@@ -23,6 +23,9 @@ import {
   bodyFrame,
   deckInset,
   decksOf,
+  kitBeams,
+  kitGridLength,
+  kitHullOf,
   sideAt,
   type BodyFrame,
   type BodySpec,
@@ -233,6 +236,30 @@ export const COMPOSED_SLOTS: Readonly<Record<string, SlotDef>> & {
   },
 };
 
+/**
+ * Which hull a decked body was built as, in the plan's words: the ship kit's grid hull (its beam and length on the
+ * grid), or planked on 15° facets and why not the kit (no kit tiles in the palettes, a stated freeboard or sheer, a
+ * beam the kit does not build, a length off its grid, or a body narrower than the kit's narrowest), with what would.
+ */
+export function hullSaid(d: BodyFrame, kit: ObjectKit, b: BodySpec): string {
+  const beam = String(Math.round(2 * d.plan.halfBeam * 100) / 100);
+  const length = String(d.plan.length);
+  if (d.hull) return `the ship kit's hull, ${beam} wide and ${length} long (on the kit's grid)`;
+  const h = kitHullOf(kit);
+  const planked = `planked on 15° facets, ${beam} wide`;
+  if (!h) return `${planked}: the theme's palettes have no ship kit hull`;
+  const beams = kitBeams(h, b.back);
+  const grid = kitGridLength(h, b.length);
+  const why: string[] = [];
+  if (b.freeboard !== undefined || b.sheer !== undefined) why.push("a freeboard or sheer was stated");
+  if (b.beam !== undefined && !beams.some((w) => Math.abs(w - (b.beam ?? 0)) < 1e-9))
+    why.push(`the kit's hull is ${beams.map(String).join(" or ")} wide, not ${String(b.beam)}`);
+  if (Math.abs(grid - b.length) > 1e-9)
+    why.push(`its grid builds lengths like ${String(grid)}, not ${String(b.length)}`);
+  if (why.length === 0) why.push(`the body's own beam is narrower than the kit's ${String(beams[0] ?? 8)}`);
+  return `${planked}: not the ship kit's hull, since ${why.join(", and ")}; for the kit's, leave the beam unstated or write ${beams.map(String).join(" or ")}, on a length of its grid`;
+}
+
 /** One build of a composed object at a level of detail (see the file header). */
 export function composedDraft(params: ComposedParams, kit: ObjectKit, lod: number): Draft {
   const d = bodyFrame(bodySpecOf(params), kit);
@@ -307,6 +334,10 @@ export function composedDraft(params: ComposedParams, kit: ObjectKit, lod: numbe
       built: "with its gun deck closed (no ports, no guns)",
       why: "the theme has no gun piece (the ship kit's cannon)",
     });
+  // generator 7 (`hullSaid`): a decked body says which hull it was built as, and what would build the other (an
+  // unstated beam chooses silently otherwise)
+  if (shell && generatorProfile(kit.generator).hullSaid && isDecked(d))
+    ctx.made.set(shell.id, hullSaid(d, kit, bodySpecOf(params)));
   if (shell && shellSaid.length > 0)
     ctx.notes.set(shell.id, {
       built: shellSaid.map((n) => n.built).join(", and "),

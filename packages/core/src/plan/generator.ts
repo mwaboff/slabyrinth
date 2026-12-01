@@ -738,6 +738,10 @@ const SWITCHES = {
     7,
     "The rooms aboard a decked body (its cabins, hold rooms and houses on deck) are walled in wood in every theme: a theme with no wood wall of its own borrows the catalog's first theme that has one (resolve/objectSite.ts). Before, they took such a theme's own wall (stone in a city).",
   ),
+  hullSaid: on(
+    7,
+    "A decked composed object's shell says which hull it was built as (objects/composed.ts hullSaid): the ship kit's grid hull, or planked on 15° facets with why not the kit and what would build it (an object_part_made info, shown in the outline). Before, an unstated beam chose silently.",
+  ),
   hintRanking: on(
     7,
     "A custom feature's hint picks among the catalog's matches by the ranking a composed object's part by hint uses (palette/hintRank.ts), on the facts the catalog and the palettes hold: a whole thing (a prop, a role that names it) over a part of a structure, a tile or a pile of one, then the size asked, then the plainest name. Before, the catalog search's own order (its first match of a plausible size).",
