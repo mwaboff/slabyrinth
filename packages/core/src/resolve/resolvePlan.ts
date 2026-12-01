@@ -15,6 +15,8 @@ import { linkFloorOpenings } from "./level/floorOpenings";
 import type { ResolveGrid } from "./level/grid";
 import { toResolved } from "./level/output";
 import { capWaterUnderOtherFloors } from "./level/waterSurface";
+import { resolveWithObjects } from "./objectSite";
+import { planObjectSpecs, withoutObjects } from "./objects";
 import { ResolveLevelState } from "./level/state";
 import { type ThemeDefaults, themeDefaults as themeDefaultsOf } from "./themes";
 import type { ResolvePalettes } from "../palette/resolve";
@@ -44,9 +46,15 @@ export function resolvePlan(
   palettes: ResolvePalettes,
   opts: ResolveOptions = {},
 ): ResolvedPlan {
+  const profile = generatorProfile(plan);
+  // step 0, generator 7: the level's composed objects are placed as sites (resolve/objects.ts); the site stage resolves
+  // the plan without them, with their decks and rooms added, and places their pieces
+  if (profile.composedObjects) {
+    const specs = planObjectSpecs(plan);
+    if (specs.length > 0) return resolveWithObjects(withoutObjects(plan), specs, palettes, opts).resolved;
+  }
   const issues: PlanIssue[] = [];
   const palette = resolveView(plan, palettes);
-  const profile = generatorProfile(plan);
   // what each theme defaults to, asked of the palette that supplies it (resolve/themes.ts), once per theme
   const defaults = new Map<ThemeId, ThemeDefaults>();
   const themeDefaults = (theme: ThemeId): ThemeDefaults => {
