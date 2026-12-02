@@ -39,6 +39,7 @@ import { UsageError, flag, has, numbers, type Args } from "./args";
 import { checkScene, findingRecord, type ChecksRecord, type FindingRecord } from "./checks";
 import { buildPlan, loadPlanFile, variant, type Built, type Input } from "./inputs";
 import { openMeshes, type Meshes } from "./meshes";
+import { overlapOptions, overlapScene, type OverlapRecord } from "./overlaps";
 import type { Io, RenderEnv } from "./render3d";
 
 export interface Job {
@@ -82,9 +83,11 @@ export interface RenderRecord {
   boxes: number;
   fallbacks: Fallback[];
   buildProblems?: Array<{ severity: string; code: string; message: string }>;
-  ms: { build: number; scene: number; shots: number; checks?: number };
+  ms: { build: number; scene: number; shots: number; checks?: number; overlaps?: number };
   shots: ShotRecord[];
   checks?: ChecksRecord;
+  /** With --overlaps: the overlap report (scene3d checks/overlap/). */
+  overlaps?: OverlapRecord;
   compare?: CompareRecord;
   /** With --colour true: what in the pictures is drawn in by-kind colour, not true colour (what not to trust). */
   colour?: TrueColourReport;
@@ -276,6 +279,7 @@ export async function openRunner(
   const generatorFlag = flag(a, "generator");
   const generator = generatorFlag !== undefined ? Number(generatorFlag) : undefined;
   const check = has(a, "check");
+  const overlaps = overlapOptions(a);
   const shotOpts = shotOptions(a);
   const { pictures } = shotOpts;
   const sheets = has(a, "sheet");
@@ -428,6 +432,12 @@ export async function openRunner(
         record.checks = c.record;
         findings = c.findings;
         record.ms.checks = Math.round(performance.now() - tc);
+      }
+      if (overlaps) {
+        const to = performance.now();
+        const o = { ...overlaps, folder, rel, size };
+        record.overlaps = overlapScene(scene, built?.resolved ?? null, objects, o).record;
+        record.ms.overlaps = Math.round(performance.now() - to);
       }
       if (compare && input.kind === "plan" && base.plan) {
         const r = await build(compare.plan ?? input, compareOptions(job));

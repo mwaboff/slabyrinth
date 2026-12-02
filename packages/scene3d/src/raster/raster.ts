@@ -129,6 +129,12 @@ export function renderScene(
      * of all the pieces whenever the others would not have shown.
      */
     only?: readonly number[];
+    /**
+     * When given (one slot per instance), adds to each piece the number of pixels its triangles cover in this picture
+     * whether or not it is in front there: what it would show alone. Its share in front (`idAt`) over this is how much
+     * of it the picture shows (checks/overlap/visibility.ts). Leaves the picture as it is.
+     */
+    coverage?: Uint32Array;
   } = {},
 ): RenderedImage {
   const W = Math.max(1, Math.round(shot.width));
@@ -155,6 +161,9 @@ export function renderScene(
   /** A triangle cut at the near plane: at most 4 corners, world (clip) and screen (cut). */
   const clip = new Float64Array(12);
   const cut = new Float64Array(12);
+  /** With `coverage`: the last piece that covered each pixel (pieces are drawn one after another, so once each). */
+  const cov = opts.coverage ?? null;
+  const lastCover = cov ? new Int32Array(W * H).fill(-1) : null;
 
   /** Draws one screen triangle (x, y, depth key per corner) of piece `ii` in one colour, through the z-buffer. */
   const fill = (
@@ -195,6 +204,10 @@ export function renderScene(
       for (let x = minX; x <= maxX; x++, k++, w0 += A0, w1 += A1) {
         const w2 = 1 - w0 - w1;
         if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+        if (lastCover && cov && lastCover[k] !== ii) {
+          lastCover[k] = ii;
+          cov[ii] = (cov[ii] ?? 0) + 1;
+        }
         const d = w0 * k0 + w1 * k1 + w2 * k2;
         if (d <= (depth[k] ?? Infinity)) continue;
         depth[k] = d;
@@ -242,6 +255,10 @@ export function renderScene(
       for (let x = minX; x <= maxX; x++, k++, w0 += A0, w1 += A1) {
         const w2 = 1 - w0 - w1;
         if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+        if (lastCover && cov && lastCover[k] !== ii) {
+          lastCover[k] = ii;
+          cov[ii] = (cov[ii] ?? 0) + 1;
+        }
         const d = w0 * k0 + w1 * k1 + w2 * k2;
         if (d <= (depth[k] ?? Infinity)) continue;
         depth[k] = d;
