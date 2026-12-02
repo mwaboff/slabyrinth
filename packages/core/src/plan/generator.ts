@@ -13,12 +13,12 @@ import { GENERATOR_VERSIONS, type GeneratorVersion } from "../contracts/plan";
  *   - VOCABULARY: plan words a generator understands beyond the base set.
  *
  * A switch is on in its first generator and in every later one, by construction, so the SWITCHES table read top to
- * bottom is the changelog of the generators. Generators 1 to 6 are released: what they turn on is frozen, and so is
- * their output (test/golden/generator2 to generator6). New behaviour is a new switch that starts in the open
- * generator, 7 (test/golden/generator7 follows it). A later generator never switches an old behaviour off: it adds a
- * new switch for the new behaviour, and the code reads the new one first. Opening generator 8 (after 7 is released)
- * means adding a version to GENERATOR_VERSIONS (contracts/plan.ts); the compiler then asks for its VOCABULARY entry,
- * and new switches start in 8.
+ * bottom is the changelog of the generators. Generators 1 to 7 are released: what they turn on is frozen, and so is
+ * their output (test/golden/generator2 to generator7). New behaviour is a new switch that starts in the open
+ * generator; none is open after 0.6.0, so the next behaviour change first opens generator 8. A later generator never
+ * switches an old behaviour off: it adds a new switch for the new behaviour, and the code reads the new one first.
+ * Opening generator 8 means adding a version to GENERATOR_VERSIONS (contracts/plan.ts); the compiler then asks for
+ * its VOCABULARY entry, and new switches start in 8.
  *
  * Palette roles carry their own first generator (`minGenerator` in the palette data, palette/resolve.ts): palettes
  * are data, generated and user-written, so they name a version rather than a switch. A test keeps the roles of the
@@ -689,7 +689,7 @@ const SWITCHES = {
     "A thing hung under a cover hangs from the cover's real underside over its point, measured from the game's meshes seen from below (palette/hangGrids.ts, written by `npm run render -- rests`; compile/restOn.ts undersideAt): a market stall's lantern hangs from the lowest canopy piece over it (compile/stalls.ts), not from its box's underside, under which a sloping cloth awning leaves 0.65 of air (the lanterns hung in mid-air), nor from its top surface, which a thick canopy's underside is below; a canopy never measured keeps the box's underside.",
   ),
 
-  // ── generator 7 (open) ──
+  // ── generator 7 (released in 0.6.0) ──
   closedRoofEnds: on(
     7,
     "A roof end always closes. Every wall-like part of a building (the gable fill under a roof's free ends, a ground storey's footing course, the corbel course under an overhang) ends its role chain in the theme's own wall, as storey walls do (palette/roles.ts wallPartChain): the gable of a plaster storey in a timber town had no piece at all, while the storey under it fell back to the theme's wall. And a rise under the roof shorter than every piece of the chain (the cell beside each eave, a tile and a half under a deck) is closed by one piece set with its top at the roof's underside and its foot reaching down over the storey's own wall below, never over a door or window there (compile/realize/structures/pieces.ts stackEdge `reachDown`, courses.ts `solid`): it stood open on every gable, shed side and lean-to end of a kit with only two-tile walls; a short piece of the style (its wall_short, over_door or footing) is tried first. And a face of a pitched volume on the building's outline whose outside cell another volume's roof ends up covering once the roofs are merged (a one-cell lean-to under the house's eave, a wing's eave where the main roof's overhang won the valley) is filled up to that roof, not its own dropped one (resolve/roof.ts mergedRoofUnderside, compile/realize/structures/roofs.ts).",

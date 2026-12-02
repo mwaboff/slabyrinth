@@ -9,15 +9,22 @@
  * Nothing volatile (dates, installed themes, the brief) goes into the prompt; those arrive as app context items.
  */
 import type { DesignBrief, MapPlan } from "../contracts/plan";
-import { DP_1_0_0, DP_1_1_0, DP_1_2_0, DP_1_3_0, DP_1_4_0, DP_1_5_0 } from "./designPrinciples.frozen";
-import { DESIGN_PRINCIPLES } from "./designPrinciples";
+import {
+  DP_1_0_0,
+  DP_1_1_0,
+  DP_1_2_0,
+  DP_1_3_0,
+  DP_1_4_0,
+  DP_1_5_0,
+  DP_1_6_0,
+} from "./designPrinciples.frozen";
 
 /**
  * Version of the working tool list (tools.ts + serialization). Bump when TOOL_DEFINITIONS or its rendering changes.
  * tools-1.7.0 (0.1.2, tools.frozen.ts), tools-1.8.0 (0.2.0, tools.frozen.v1_8_0.ts), tools-1.9.0 (0.3.0,
  * tools.frozen.v1_9_0.ts), tools-1.10.0 (0.4.0, tools.frozen.v1_10_0.ts) and tools-1.11.0 (0.5.0,
- * tools.frozen.v1_11_0.ts) are published and frozen. The working TOOL_DEFINITIONS are tools-1.12.0, opened with
- * generator 7 as a copy of tools-1.11.0 (unreleased, free to edit until release).
+ * tools.frozen.v1_11_0.ts) and tools-1.12.0 (0.6.0, tools.frozen.v1_12_0.ts) are published and frozen. The working
+ * TOOL_DEFINITIONS still equal tools-1.12.0; the next edit opens tools-1.13.0 (with generator 8).
  */
 export const TOOLS_VERSION = "tools-1.12.0";
 
@@ -536,6 +543,8 @@ const SP_1_15_0 = SP_1_15_0_REVISIONS.reduce((text, [from, to]) => revise(text, 
  * Composed objects (generator 7, `Level.objects`; owner sign-off 2026-11-30): when to write an object, what it can
  * build today and what not, how to think about its parts, and which makers and fittings exist (contracts/plan.ts,
  * plan/composedObjects.ts, objects/makers/). Every sentence is held to the code by test/unit/agent/objectsText.test.ts.
+ * Released in 0.6.0 inside sp-1.16.0 and frozen with it: never edit it; a later prompt revises its words in its own
+ * revision list.
  */
 export const OBJECTS_GUIDANCE = `# Things built whole: ships, barges, boats
 
@@ -551,12 +560,13 @@ export const OBJECTS_GUIDANCE = `# Things built whole: ships, barges, boats
 - Guns and a capstan stand only on the ship kit's hull (a flat or deep body with a beam of 8 or 10 or none stated and a length of 10, 12, 14 and so on, in a theme with the ship kit); a helm and an anchor are the kit's pieces too. A warning object_part_unbuilt names a part that came out empty, short of its repeat count or moved, with what was built and why: remove the part or change what it needs. condition derelict breaks every mast at a height of its own (0.35 to 0.65 of it) with one yard under the break at most and no sails. Change an object with edit_plan: update or remove it by its id, and one part by "<object id>.<part id>".`;
 
 /**
- * sp-1.16.0 (WORKING, opened with generator 7; unreleased): sp-1.15.0 with the working principles (dp-1.6.0, the
- * live DESIGN_PRINCIPLES) and the revisions below. Principles go in designPrinciples.ts, how-to here, field facts in
- * tools.ts; say each thing once. Freeze a copy of all three when generator 7 ships.
+ * sp-1.16.0 (RELEASED in 0.6.0 with generator 7, frozen): sp-1.15.0 with dp-1.6.0 (the frozen copy DP_1_6_0, so
+ * later edits to designPrinciples.ts cannot change it) and the revisions below. Never touch it or anything it is
+ * built from (SP_1_16_0_REVISIONS, OBJECTS_GUIDANCE); the next prompt is sp-1.17.0, opened together with generator 8.
+ * Principles go in designPrinciples.ts, how-to here, field facts in tools.ts; say each thing once.
  */
 const SP_1_16_0_REVISIONS: ReadonlyArray<readonly [string, string]> = [
-  [DP_1_5_0, DESIGN_PRINCIPLES],
+  [DP_1_5_0, DP_1_6_0],
   // ways up (generator 7 stairsFindRise, laddersOnTallSteps; numbers from resolve/level/waysUp.ts WAYS_UP and
   // compile/realize/links.ts): a stairs op finds the real rise, a step too tall for a stair piece is a ladder
   [

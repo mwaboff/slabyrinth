@@ -39,8 +39,9 @@ export const PLAN_SCHEMA = "slabyrinth/plan@1" as const;
  *  6: things stand on the real tops of furniture, floors laid from pieces that cover their cells, headroom under an
  *     upper storey, rails on raised deck edges, tiles turned in quarter turns and stored where the game draws them.
  *     Released in 0.5.0 and frozen since (test/golden/generator6 pins it).
- *  7: unreleased, open for new work (test/golden/generator7 follows it): a way up wherever a path or stairs meets a
- *     rise, a walk check over open ground, roof ends closed in every wall style.
+ *  7: a way up wherever a path or stairs meets a rise, a walk check over open ground, roof ends closed in every wall
+ *     style, things built whole from a body and its parts (ships, barges, boats, rafts). Released in 0.6.0 and frozen
+ *     since (test/golden/generator7 pins it). No generator is open: the next behaviour change first adds generator 8.
  *  What each version does is its profile in plan/generator.ts (`generatorProfile(plan)`): new behaviour is a named
  *  switch, off in the released profiles and on from the open generator; code reads the switch, never the number.
  */
@@ -629,7 +630,7 @@ export interface OverheadLine {
  * room, with ladders between them. Never plan levels or rooms of your own for its decks.
  *
  * The body's frame: `along` runs from the back (0) to the front (1) as a share of the length. Only what the build
- * honours is accepted; the lists grow as the makers do (generator 7 is open).
+ * honours is accepted; the lists grow as the makers do (in an open generator; generator 7 is frozen).
  */
 export interface ComposedObject {
   id: ElementId;

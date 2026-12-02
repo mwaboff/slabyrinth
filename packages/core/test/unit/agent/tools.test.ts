@@ -18,6 +18,7 @@ import {
   DP_1_3_0,
   DP_1_4_0,
   DP_1_5_0,
+  DP_1_6_0,
 } from "../../../src/agent/designPrinciples.frozen";
 import { DESIGN_PRINCIPLES_VERSION } from "../../../src/agent/designPrinciples";
 import { TOOLS_VERSION } from "../../../src/agent/prompt";
@@ -30,7 +31,7 @@ const SP_1_1_0_HASH = "2176e2d9b0362e06";
 
 describe("working tool list (tools-1.12.0; published versions are pinned by hash below)", () => {
   it("working versions are the ones last opened", () => {
-    // generator 7 opened sp-1.16.0, dp-1.6.0, tools-1.12.0 (the 0.5.0 texts are pinned below)
+    // generator 7 opened sp-1.16.0, dp-1.6.0, tools-1.12.0; released in 0.6.0, so generator 8 opens the next ones
     expect(SYSTEM_PROMPT_VERSION).toBe("sp-1.16.0");
     expect(DESIGN_PRINCIPLES_VERSION).toBe("dp-1.6.0");
     expect(TOOLS_VERSION).toBe("tools-1.12.0");
@@ -202,6 +203,23 @@ describe("released in 0.5.0: sp-1.15.0, dp-1.5.0, tools-1.11.0 (frozen with gene
     const frozen = serializeTools(toolsForConversation(true, "tools-1.11.0"));
     expect(h64hex(frozen)).toBe("4e62727aa7e7ce41");
     const names = toolsForConversation(false, "tools-1.11.0").map((t) => t.name);
+    expect(names).not.toContain("view_map_image");
+    expect(names).not.toContain("view_build_3d");
+  });
+});
+
+describe("released in 0.6.0: sp-1.16.0, dp-1.6.0, tools-1.12.0 (frozen with generator 7)", () => {
+  it("sp-1.16.0 is byte-identical to the release", () => {
+    expect(h64hex(systemPromptFor("sp-1.16.0") ?? "")).toBe("a3ff5399d285e2ca");
+  });
+  it("dp-1.6.0 is byte-identical to the release and sp-1.16.0 carries it", () => {
+    expect(h64hex(DP_1_6_0)).toBe("5f299707383bd698");
+    expect(systemPromptFor("sp-1.16.0")).toContain(DP_1_6_0);
+  });
+  it("tools-1.12.0 is byte-identical to the release and served from its frozen copy", () => {
+    const frozen = serializeTools(toolsForConversation(true, "tools-1.12.0"));
+    expect(h64hex(frozen)).toBe("3891d50b57abd666");
+    const names = toolsForConversation(false, "tools-1.12.0").map((t) => t.name);
     expect(names).not.toContain("view_map_image");
     expect(names).not.toContain("view_build_3d");
   });

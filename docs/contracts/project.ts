@@ -183,7 +183,7 @@ export interface ProviderSettings {
 
 export interface AppSettings {
   schema: "slabyrinth/settings@1";
-  /** Default for NEW projects. Ships as { anthropic, claude-opus-5-5, medium }. */
+  /** Default for NEW projects. Ships as { anthropic, claude-sonnet-5-5, medium }. */
   defaultSelection: ModelSelection;
   providers: Record<ProviderId, ProviderSettings>;
   /** UX §5.8 Smart effort: chat-only turns use at most "medium". Default true. */
