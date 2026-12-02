@@ -7,10 +7,14 @@ Release notes, which the app shows under "What's new" when it offers that update
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-01
+
 ### Added
 
-- **Ships, barges and boats.** Ask for a ship at a quay and Claude now builds a real one: a hull from TaleSpire's ship pieces, masts with yards and sails, a bowsprit, guns along the sides, a helm, anchors and lanterns, with its decks, hold and captain's cabin walkable and furnished like any room, and a gangway to the quay. A barge gets its cabin and open hold, a rowing boat its seats and oars. A ship can lie at a quay or out in a harbour of your own water: the water gives way under the hull, with a sea bed below the keel. Every vessel floats on the board's one water level (a barge beside a ship sits lower, on the same water), and the paste steps say where to raise it; pasted with levels side by side, a ship stays whole with its own level. Claude is told when a ship sits on dry land or in water too shallow for it, and when a part was built short of what it asked (fewer guns than asked, a mast moved off a door). In the Plan tab a hull is drawn as an outline over the water. Other things built whole (carts, airships, spacecraft) are not built yet; Claude says so instead of faking one from rooms.
+- **Ships, barges and boats.** Ask for a ship at a quay and Claude now builds a real one: a hull from TaleSpire's ship pieces, masts with yards and sails, a bowsprit, guns along the sides, a helm, anchors and lanterns, with its decks, hold and captain's cabin walkable and furnished like any room, and a gangway to the quay. A barge gets its cabin and open hold, a rowing boat its seats and oars. A ship can lie at a quay or out in a harbour of your own water: the water gives way under the hull, with a sea bed below the keel. Every vessel floats on the board's one water level (a barge beside a ship sits lower, on the same water), and the paste steps say where to raise it; pasted with levels side by side, a ship stays whole with its own level. Claude is told when a ship sits on dry land or in water too shallow for it, and when a part was built short of what it asked (fewer guns than asked, a mast moved off a door). In the Plan tab a hull is drawn as an outline over the water.
 - **More kinds of vessel, and things on deck.** Claude can now build a raft (planks on log floats, for a river crossing, a ferry or a castaway's craft), give a mast a fore-and-aft sail, a tall panel sail or none, break a mast at a chosen height, and put up a bare pole or flagstaff. It can put a piece from your map's theme on a deck by naming it in a few words (a statue at the bow, a barrel, a cook fire, a cannon), choosing a whole thing of a sensible size over a pile or a part of one, hang a row of things along the side (lanterns on the rail, fences round a ferry), and build a small timber deckhouse with a door or an open canopy on posts. Each thing named in words is shown in the plan outline with the piece it became, its size and which way it faces. A planked warship's gun deck has open ports with a gun in each, square ends are closed, ladders end at the deck they reach, and a derelict ship's masts each break at a height of their own. Custom features choose among their matches the same way.
+- **Rope lines.** Claude can string shrouds, stays, mooring lines and washing lines between masts, poles, the rail and the quay. A line is built only in ways TaleSpire's rope pieces allow (level, along a sloped piece's own slope, or straight down), and when one can't be built Claude is told why and what would work.
+- **Small boats.** An open boat is built whole, without joint pieces standing up over its sides, and a ship can carry its boat slung over the side on davits as well as in the waist.
 - **Queue messages while Claude works.** Keep writing while Claude is busy: Enter adds the message to a queue above the message box, and each one is sent when the reply before it finishes. Edit, reorder or remove queued messages before they go. If a reply is stopped, fails, reaches the changes-per-message limit or ends with a question, the queue pauses, says why, and stays paused until you press Resume queue (or Clear queue). Closing the map sends nothing: the words go back into its message box.
 
 ### Changed
@@ -21,15 +25,27 @@ Release notes, which the app shows under "What's new" when it offers that update
 - The brief at the top of the chat is a short summary until you open it, so the conversation has the room.
 - The menu, title bar and Settings say "map" where they said "project", and File › Copy room key (Markdown) is named for what it does.
 - With TaleSpire not found, the Build tab has one Copy slab button and says the install is missing once.
+- Developer tools: the 3D render command can report pieces no view shows, pieces that cross or flicker against each other, and where they cluster (`--overlaps`).
 
 ### Fixed
 
+- Roof ends close: the gable at the end of a roof, including on a top storey in a wall style the theme has no piece for, is walled up to the roof instead of left open, and so is the gap under a small lean-to roof.
+- Ships: the ends of a hull tuck in under the deck's rim instead of standing out square below it; fore-and-aft and battened sails take the real shape of their rig; and yards, booms and sails keep clear of deckhouses, poles and their own masts.
 - When you ask for something Slabyrinth has no ready-made piece for (a mast, a sail, a ship's boat), Claude now learns which TaleSpire piece it found: its name, its size and which way it faces. It no longer spends turns placing test pieces to find out, and it is told plainly when nothing matched.
 - Claude is no longer asked to lay stairs down into deep water: a harbour, a moat or a lake is not a place to walk to. A new map's first check now reports the same findings as every later check of it.
 - When Claude can't get its 3D look at a first draft, the chat says why ("No 3D look at v1: …"), and Claude is told so it can ask for one later.
 - History and Edit notes open at the default window size (they did nothing while the room key was collapsed).
 - The starting points (Drowned crypt, Wizard's tower…) show in a new map's chat.
 - The keyboard shortcut sheet opens at its top.
+- Maps you made with earlier versions rebuild unchanged. The fixes above are for new maps.
+
+### Known limits
+
+- Ships, barges, rafts and boats are new. They have been checked in 3D renders and tests, not yet through long use in TaleSpire; if a part looks wrong in the game, tell Claude what you see.
+- Maps that use ships (or any other thing built whole) do not open in app versions before 0.6.0.
+- Airships, spacecraft and siege engines cannot be built yet; Claude says so instead of faking one from rooms.
+- A level still holds at most 32 buildings.
+- In the 3D view, cave rock of a map made with an earlier version is drawn at angles TaleSpire does not use, so that rock looks a little different there than in the game.
 
 ## [0.5.0] - 2026-11-28
 
@@ -222,7 +238,8 @@ The first release.
   version exists, and links to its release page. You can turn the check off in Settings ▸ About.
 - Windows installer and portable build, Linux AppImage. The builds are not code-signed yet.
 
-[Unreleased]: https://github.com/mwaboff/slabyrinth/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/mwaboff/slabyrinth/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/mwaboff/slabyrinth/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/mwaboff/slabyrinth/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/mwaboff/slabyrinth/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/mwaboff/slabyrinth/compare/v0.2.0...v0.3.0

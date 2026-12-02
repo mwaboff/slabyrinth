@@ -1,5 +1,14 @@
 /**
- * The open golden: what generator 7 (opened after 0.5.0, unreleased) builds today.
+ * GENERATOR 7 IS RELEASED (0.6.0) AND FROZEN. A saved plan with `generator: 7` must resolve and build to exactly the
+ * same bytes in every later version of the app: RELEASED_GENERATOR in runs.ts is 7, so every run's build (resolved
+ * hash, asset count, diagnostic counts, slabs) is frozen here, the test calls a change to it frozen and the update
+ * script refuses to write it. Only the design review and the detail lines it carries may still move (review policy,
+ * src/plan/generator.ts). The palettes generator 7 sees are pinned by test/fixtures/released-palettes-0.6.0.json
+ * (test/unit/palette/released.test.ts); sp-1.16.0, dp-1.6.0 and tools-1.12.0 by test/unit/agent/tools.test.ts.
+ * Generator 8 is not open yet: when it opens (GENERATOR_VERSIONS), freeze this golden the way generator6/ was frozen
+ * (a read-only test of its runs at generator 7, no update script) and start generator8/.
+ *
+ * Until 0.6.0 this was the open golden (opened after 0.5.0), and the text below describes it as that.
  *
  * Two kinds of golden live in test/golden/:
  * - Frozen goldens (generator2/ to generator6/, resolve/, compile/, text/, gen/) pin released output. They are read,

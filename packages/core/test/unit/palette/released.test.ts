@@ -152,6 +152,34 @@ describe("released palettes (generator 2 is frozen)", () => {
     }
   });
 
+  it("every theme and role resolves for generator 7 as it did in 0.6.0 (generator 7 is frozen)", () => {
+    // test/fixtures/released-palettes-0.6.0.json: first-choice piece per role as generator 7 sees the palettes in
+    // 0.6.0 (the same pieces generator 6 sees: generator 7 added no role). A role or piece added later must carry
+    // `minGenerator: 8` (and generator 8 must be opened first).
+    const released7 = JSON.parse(
+      readFileSync(
+        fileURLToPath(new URL("../../fixtures/released-palettes-0.6.0.json", import.meta.url)),
+        "utf8",
+      ),
+    ) as Record<string, Record<string, string>>;
+    expect(Object.keys(palettes).sort()).toEqual(Object.keys(released7).sort());
+    const roles = [
+      ...new Set([
+        ...Object.values(palettes).flatMap((p) => Object.keys(p.roles)),
+        ...Object.values(released7).flatMap((r) => Object.keys(r)),
+      ]),
+    ].sort();
+    const resolve = createRoleResolver(cat, 7);
+    for (const theme of Object.keys(released7)) {
+      const now: Record<string, string> = {};
+      for (const role of roles) {
+        const v = resolve(theme, role).resolution?.variants[0];
+        if (v) now[role] = v.uuid.slice(0, 8);
+      }
+      expect(now, `${theme} @ generator 7`).toEqual(released7[theme]);
+    }
+  });
+
   it("minGenerator hides a role from older generators and lets newer ones use it", () => {
     for (const role of ["fill.rock", "cliff.rock_block"]) {
       expect(palettes["generic"]?.roles[role]?.minGenerator, role).toBe(3);
