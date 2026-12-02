@@ -209,14 +209,15 @@ describe("overlap only where the shape needs it", () => {
     for (const rig of ALONG)
       it(`${name}, mizzen ${rig}: every fused piece shows, no shared plane`, () => {
         const built = build(ship(body, rig), kit);
-        for (const p of built.parts.filter((q) => q.fused))
+        // (the sails here; a fused hull's tiles are endProfile.test.ts's)
+        for (const p of built.parts.filter((q) => q.fused && q.slot === "sails"))
           expect(fusedFaults(p).slice(0, 3), p.name).toEqual([]);
       });
 
   it("square sails, a raft and a house on deck gain no fused overlap", () => {
     for (const { body, kit } of SHIPS) {
       const built = build(ship(body, "square"), kit);
-      expect(built.parts.filter((p) => p.fused).map((p) => p.name)).toEqual([]);
+      expect(built.parts.filter((p) => p.fused && p.slot !== "mass").map((p) => p.name)).toEqual([]);
     }
     const raft: ComposedObject = {
       id: "r",

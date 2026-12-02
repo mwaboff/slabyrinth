@@ -8,6 +8,7 @@
  *   - the tuck: a square end draws in toward the keel by the body's own tuck (`endTuck`), so the upper stern overhangs.
  */
 import { describe, expect, it } from "vitest";
+import { PROUD } from "../../../src/arrange/fused";
 import { placedBox } from "../../../src/arrange/piece";
 import type { ComposedObject, ObjectBody, ObjectEnd } from "../../../src/contracts/plan";
 import {
@@ -22,6 +23,8 @@ import { bodyFrame, sideAt, type BodyFrame } from "../../../src/objects/body";
 import { closedOutline, halfWidthAt } from "../../../src/objects/outline";
 import { bodySpecOf } from "../../../src/objects/composed";
 import type { ObjectKit } from "../../../src/objects/kit";
+import type { Part } from "../../../src/objects/recipe";
+import { MEASURED_HULL_SKIN } from "../../../src/objects/shipKitGeometry";
 import { loadPalettes } from "../../../src/palette";
 import { createPlanRoles } from "../../../src/palette/planRoles";
 
@@ -187,5 +190,59 @@ describe("a hull's ends follow the storeys above them", () => {
         const built = buildObject(composed, composedParamsOf(obj(body), "s"), KITS[builder]);
         expect(along(built.waterline ?? built.footprint) - along(built.footprint)).toBeGreaterThan(0.05);
       }
+    });
+});
+
+/**
+ * A fused hull's overlapping tiles never share a plane (coplanar faces flicker in the game): where two pieces of a
+ * fused part overlap, their tops, and their outboard faces where both reach the side, stand at least PROUD apart, each
+ * read from its mesh's own reach past its box (objects/shipKitGeometry.ts MEASURED_HULL_SKIN; an unmeasured tile
+ * reaches 0, so it must be measured to pass).
+ */
+function coplanar(parts: readonly Part[], halfBeam: number): string[] {
+  const out: string[] = [];
+  for (const p of parts.filter((q) => q.fused)) {
+    const ps = p.pieces.map((q) => ({
+      q,
+      b: placedBox(q),
+      s: MEASURED_HULL_SKIN[q.piece.variant.name ?? ""],
+    }));
+    ps.forEach((a, i) => {
+      for (const c of ps.slice(i + 1)) {
+        // overlapping in plan (the built frame: along +z, across x)
+        const along = Math.min(a.b.max.z, c.b.max.z) - Math.max(a.b.min.z, c.b.min.z);
+        const across = Math.min(a.b.max.x, c.b.max.x) - Math.max(a.b.min.x, c.b.min.x);
+        if (along <= 0.05 || across <= 0.05) continue;
+        const name = `${a.q.piece.variant.name ?? "?"} / ${c.q.piece.variant.name ?? "?"}`;
+        const ta = a.b.max.y + (a.s?.top ?? 0);
+        const tc = c.b.max.y + (c.s?.top ?? 0);
+        if (Math.abs(ta - tc) < PROUD - 1e-6)
+          out.push(`${p.name}: tops of ${name} ${Math.abs(ta - tc).toFixed(3)} apart`);
+        const reach = (x: typeof a): number => Math.max(-x.b.min.x, x.b.max.x);
+        const side = (x: typeof a): boolean => reach(x) > halfBeam - 0.3;
+        const sameSide = Math.sign(a.b.max.x + a.b.min.x) === Math.sign(c.b.max.x + c.b.min.x);
+        if (side(a) && side(c) && sameSide) {
+          const ra = reach(a) + (a.s?.out ?? 0);
+          const rc = reach(c) + (c.s?.out ?? 0);
+          if (Math.abs(ra - rc) < PROUD - 1e-6)
+            out.push(`${p.name}: outboard faces of ${name} ${Math.abs(ra - rc).toFixed(3)} apart`);
+        }
+      }
+    });
+  }
+  return out;
+}
+
+describe("a fused hull's overlapping tiles never share a plane", () => {
+  for (const { name, builder, body } of bodies().filter((b) => b.builder === "kit"))
+    it(name, () => {
+      const kit = KITS[builder];
+      const params = composedParamsOf(obj(body), "s");
+      const d = bodyFrame(bodySpecOf(params), kit);
+      const built = buildObject(composed, params, kit);
+      // a slid end is part of the fused hull, so the shared fused tests see it
+      if (kitEndShift(d, true) > 0 || kitEndShift(d, false) > 0)
+        expect(built.parts.find((p) => p.name === "hull")?.fused).toBe(true);
+      expect(coplanar(built.parts, d.plan.halfBeam).slice(0, 4)).toEqual([]);
     });
 });

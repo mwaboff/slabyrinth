@@ -240,9 +240,19 @@ function kitHullParts(d: BodyFrame, kit: ObjectKit, h: KitHull): Part[] {
     p.slot === "mass" ? { ...p, pieces: broken(p.pieces, wear.wall, p.name) } : p,
   );
   const weed = waterlineGrowth(d, kit, wear.weed);
+  // generator 7 (`hullEndsTuck`): an end block slid into the last side section is one fused group with the sides
+  // (arrange/fused.ts; their faces stand apart by their meshes' own reach, objects/shipKitGeometry.ts MEASURED_HULL_SKIN)
+  const slid = (q: Placed): boolean =>
+    (q.x < 0 ? kitEndShift(d, true) : kitEndShift(d, false)) > 0 && Math.abs(q.x) > half - h.end - 1e-6;
+  const fusedEnds = ends.filter(slid);
+  const hullPart = part("hull", "mass", [...hull, ...fusedEnds]);
   return [
-    part("hull", "mass", hull),
-    part("stem and stern", "supports", ends),
+    fusedEnds.length > 0 ? { ...hullPart, fused: true as const } : hullPart,
+    part(
+      "stem and stern",
+      "supports",
+      ends.filter((q) => !slid(q)),
+    ),
     ...worn,
     part("bulwark rail", "face", kept),
     ...(weed.length > 0 ? [part("weed", "trim", weed, { rung: 100, kind: "detail" })] : []),

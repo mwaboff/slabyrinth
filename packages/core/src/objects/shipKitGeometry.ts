@@ -33,6 +33,19 @@ export const MEASURED_HULL: readonly MeasuredHullSlot[] = [
   { piece: "Ship bottom back Fin 4x2_Rudder", steps: 0, side: "centre", seam: 0.047, nextBest: 0.6 },
 ];
 
+/**
+ * How far each grid hull tile's mesh stands past its catalog box (tiles) on its outboard face and on its top (measured
+ * from the game's meshes, 2026-12-01: the mesh box against the catalog box). Where an end block is slid into a side
+ * section (objects/body.ts kitEndShift) their outboard faces stand 0.09 apart and their tops 0.04: never one plane
+ * (arrange/fused.ts PROUD), so the fused hull does not flicker. A tile not listed has not been measured.
+ */
+export const MEASURED_HULL_SKIN: Readonly<Record<string, { readonly out: number; readonly top: number }>> = {
+  "Ship bottom side 4x2_Port and Starboard": { out: 0.04, top: 0.03 },
+  "Ship bottom back L_Stern": { out: 0.13, top: 0.07 },
+  "Ship bottom back R_Stern": { out: 0.13, top: 0.07 },
+  "Ship bottom back Fin 4x2_Rudder": { out: 0.13, top: 0.05 },
+};
+
 /** The curved bow bulwark on each half's rim (one piece, turned). */
 export const MEASURED_BOW_FENCE = { port: 12, starboard: 18, seam: 0.08, nextBest: 0.64 } as const;
 
