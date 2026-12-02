@@ -12,7 +12,9 @@ import { transform } from "../../arrange/transform";
 import { SHIP_KIT_FRAME, deckAt, shellTop, stemAt } from "../body";
 import { MEASURED_PROPS } from "../shipKitGeometry";
 import { at, part, type Part } from "../recipe";
+import { generatorProfile } from "../../plan/generator";
 import type { ComposedPart, MakerContext } from "./context";
+import { HEADROOM, topUnder } from "./overhead";
 
 /** The bowsprit's reach over the length, and the boom's past the back. */
 const BOWSPRIT = 0.3;
@@ -90,7 +92,13 @@ function boom(ctx: MakerContext): Part[] {
   // (the kit's raised deck aft stands a storey up, where it would run through it too)
   if (!plank || !aftmost || d.interior || d.hull) return [];
   const half = d.plan.length / 2;
-  const y = deckAt(d, aftmost.x) + 2.2;
+  // generator 7 (`sparsClearDecks`): headroom over every deck under its whole length (a raised deck aft)
+  const y = generatorProfile(kit.generator).sparsClearDecks
+    ? Math.max(
+        deckAt(d, aftmost.x) + 2.2,
+        topUnder(d, ctx.parts, ctx.surfaces, -half - BOOM * d.plan.length, aftmost.x, -0.3, 0.3) + HEADROOM,
+      )
+    : deckAt(d, aftmost.x) + 2.2;
   const b = run(lengthwise(plank), {
     path: polyline([
       [aftmost.x, 0],

@@ -316,29 +316,34 @@ describe("a mast's rig and its break (G)", () => {
   const body: ObjectBody = { length: 20, form: "deep", raised: [] };
 
   it("fore_and_aft: no yards across, a boom and gaff along the body, its set sail along the centre line", () => {
+    // (generator 7, `sailShapes`: the sail along the body is "sail", a trapezoid between its boom and gaff)
     const b = build(obj(body, [mast({ rig: "fore_and_aft", sails: "set" })]), "wood_town");
     expect(piecesOf(b, "mast 1 yards")).toEqual([]);
     const boom = piecesOf(b, "mast 1 boom");
     expect(boom.length).toBeGreaterThan(0);
     const z = boom.map((q) => placedBox(q));
     expect(Math.max(...z.map((q) => q.max.z)) - Math.min(...z.map((q) => q.min.z))).toBeGreaterThan(3);
-    const sail = piecesOf(b, "mast 1 sails").map((q) => placedBox(q));
+    const sail = piecesOf(b, "mast 1 sail").map((q) => placedBox(q));
     expect(sail.length).toBeGreaterThan(0);
     expect(Math.max(...sail.map((q) => Math.abs(q.max.x + q.min.x) / 2))).toBeLessThan(0.5);
   });
 
-  it("panel: battens every 1.4 from a quarter of the height, one tall sail across them", () => {
+  it("panel: a battened sail along the body beside its mast, from headroom over the deck to 0.75 of the mast", () => {
+    // (the battens across of generator 6; generator 7, `sailShapes`, hangs the sail along the body on its battens)
     const battens = yardsOf(12, 5, "panel");
     expect(battens.map((y) => y.y.toFixed(1))).toEqual(["3.0", "4.4", "5.8", "7.2", "8.6", "10.0"]);
     expect(yardsOf(12, 5, "square")).toHaveLength(3);
     const b = build(obj(body, [mast({ rig: "panel", sails: "set" })]), "city");
-    const sail = piecesOf(b, "mast 1 sails").map((q) => placedBox(q));
+    expect(piecesOf(b, "mast 1 yards")).toEqual([]);
+    const sail = piecesOf(b, "mast 1 sail").map((q) => placedBox(q));
     expect(sail.length).toBeGreaterThan(0);
-    // one sail down the battens: from near the top batten to near the lowest
     const foot = Math.min(...piecesOf(b, "mast 1").map((q) => q.y));
-    expect(Math.max(...sail.map((q) => q.max.y)) - foot).toBeGreaterThan(9.5);
-    // (to within a cloth row of the lowest batten, 3 up)
-    expect(Math.min(...sail.map((q) => q.min.y)) - foot).toBeLessThan(4.5);
+    expect(Math.max(...sail.map((q) => q.max.y)) - foot).toBeLessThanOrEqual(0.75 * 12 + 0.05);
+    expect(Math.min(...sail.map((q) => q.min.y)) - foot).toBeGreaterThanOrEqual(2);
+    // along the body, beside the mast (off the centre line by its half girth), a batten over every row
+    expect(Math.max(...sail.map((q) => q.max.z)) - Math.min(...sail.map((q) => q.min.z))).toBeGreaterThan(2);
+    const battenRows = new Set(piecesOf(b, "mast 1 boom").map((q) => q.y.toFixed(2)));
+    expect(battenRows.size).toBeGreaterThanOrEqual(3);
   });
 
   it("bare: the mast alone", () => {

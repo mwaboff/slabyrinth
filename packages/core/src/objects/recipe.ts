@@ -59,6 +59,12 @@ export interface Part {
    * map (its ground, the water cut under it, whether it is afloat), never a rope, a boat slung outboard or a fitting.
    */
   readonly body?: true;
+  /**
+   * The part's pieces are one fused group (arrange/fused.ts): laid into one another on purpose, every piece still
+   * showing and no two overlapping faces on one plane. Checks read overlap inside a fused part as its shape, never as
+   * a collision; between parts it stays one.
+   */
+  readonly fused?: true;
 }
 
 /** A walkable top: a polygon in the object's frame (x, z) at the height `y` a mini stands on. */

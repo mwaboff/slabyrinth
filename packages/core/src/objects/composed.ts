@@ -36,6 +36,7 @@ import {
   MAKERS,
   unbuiltWhy,
   mastHeightOf,
+  mastStages,
   yardsOf,
   type ComposedPart,
   type GroundAt,
@@ -170,6 +171,19 @@ export function resolveMasts(
             : 0.5),
     });
   }
+  // generator 7 (`sailShapes`): on a ship whose other masts are square-rigged, a fore-and-aft mast carries its gaff sail
+  // over its lower stage and square sails over that (a mizzen)
+  if (
+    generator !== undefined &&
+    generatorProfile(generator).sailShapes &&
+    out.some((q) => q.rig === "square")
+  )
+    return out.map((q) => {
+      if (q.rig !== "fore_and_aft") return q;
+      const lower = mastStages(q.height)[0]?.to ?? q.height;
+      const yards = yardsOf(q.height, 2 * d.plan.halfBeam, "square", true).filter((y) => y.y > lower + 0.5);
+      return yards.length > 0 ? { ...q, yards } : q;
+    });
   return out;
 }
 

@@ -766,6 +766,14 @@ const SWITCHES = {
     7,
     "A body's ends follow the storeys over them (objects/body.ts endTuck): under the deck on the rim each end draws in toward the keel by the body's own tuck (about a tenth of the beam, more on a taller hull), a planked hull course by course and narrower at a square end, the ship kit's square end block slid in under the gallery that overhangs it; nothing lower ever stands further out at an end than what is over it. Before, the lowest storey stood out square at the back below and beyond the storeys over it.",
   ),
+  sparsClearDecks: on(
+    7,
+    "Every spar keeps standing headroom over the deck and houses actually under it along its whole length (objects/makers/overhead.ts): a yard with its furled sail, a boom over a raised deck aft of its mast, a gaff; one that cannot clear is moved up its mast or left out and said. A gaff is built only carrying its set sail (furled, the sail lies on its boom with the gaff lowered on it). Before, a fore-and-aft boom stood 1.8 over the mast's own deck, so aft of a raised deck's break it lay across that deck, and a furled sail's gaff stood bare.",
+  ),
+  sailShapes: on(
+    7,
+    "A sail along the body is rows of sail-cloth pieces laid into one another to its shape (objects/makers/sail.ts, arrange/fused.ts): a gaff sail a trapezoid over the mast's lower stage, its leech the slanted sail piece's cut; a panel sail beside its mast, battened, its leech curved; sized from the stage, the room aft and the beam. A square-rigged ship's fore-and-aft mast carries square sails over its lower stage. Before, both were a wall of small sail pieces in two layers the full height of the mast.",
+  ),
 } as const satisfies Record<string, SwitchDeclaration>;
 
 /** The name of a behaviour switch: a key of SWITCHES, so a misspelt `profile.name` is a compile error. */
