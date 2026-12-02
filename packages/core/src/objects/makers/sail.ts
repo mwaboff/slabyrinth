@@ -19,14 +19,15 @@
 import { run } from "../../arrange/along";
 import { fusedRun, planeOffset, PROUD } from "../../arrange/fused";
 import { polyline } from "../../arrange/path";
-import { lengthwise, type ArrangePiece, type Placed } from "../../arrange/piece";
+import { lengthwise, placedBox, type ArrangePiece, type Placed } from "../../arrange/piece";
 import { transform } from "../../arrange/transform";
 import type { ObjectRig } from "../../contracts/plan";
 import { pushAll } from "../../util/lists";
 import { kitOr, type ObjectKit } from "../kit";
 import { at, part, type Part } from "../recipe";
 import type { MakerContext, ResolvedMast } from "./context";
-import { HEADROOM, topUnder } from "./overhead";
+import { HEADROOM } from "./overhead";
+import { skipForRig, standsUnder } from "./solids";
 
 /** A sail's shape along the body, by rig (data: a new rig is a row). */
 interface AlongRig {
@@ -43,6 +44,11 @@ interface AlongRig {
   readonly boom: boolean;
   readonly gaff: boolean;
   readonly battens: boolean;
+  /**
+   * Its proportion: the least and the most of its height (foot to head) over the length of its foot. A gaff sail
+   * stands about as tall as it is long (a spanker 0.55 to 1.6), a battened junk sail taller (0.9 to 2.6).
+   */
+  readonly aspect: readonly [least: number, most: number];
 }
 
 export const ALONG_RIGS: Readonly<Partial<Record<ObjectRig, AlongRig>>> = {
@@ -51,6 +57,7 @@ export const ALONG_RIGS: Readonly<Partial<Record<ObjectRig, AlongRig>>> = {
     leech: "slant",
     beam: 1.6,
     length: 0.45,
+    aspect: [0.55, 1.6],
     ahead: 0,
     boom: true,
     gaff: true,
@@ -61,6 +68,7 @@ export const ALONG_RIGS: Readonly<Partial<Record<ObjectRig, AlongRig>>> = {
     leech: "curve",
     beam: 1,
     length: 0.3,
+    aspect: [0.9, 2.6],
     ahead: 0.15,
     boom: true,
     gaff: false,
@@ -72,6 +80,8 @@ export const ALONG_RIGS: Readonly<Partial<Record<ObjectRig, AlongRig>>> = {
 const ROW = 2;
 /** The least drop (tiles) between a sail's foot and head: one row less a little. */
 const LEAST_DROP = 1.6;
+/** The shortest foot (tiles) a sail along the body is set on; shorter, it is furled on its boom or left out. */
+export const LEAST_LONG = 1.5;
 
 /** The sail cloth an along sail is made of: 2-tall thin sail pieces, the widest first, and the slanted one. */
 function sailCloth(kit: ObjectKit): { modules: ArrangePiece[]; slant: ArrangePiece | null } {
@@ -123,21 +133,65 @@ export function alongRig(
   const stop = Math.max(-half + 0.3, aftMast ? aftMast.x + 0.8 : -Infinity);
   const want = Math.min(rig.beam * beam, rig.length * d.plan.length, 0.6 * m.height);
   const ahead = rig.ahead * want;
-  const long = Math.min(want - ahead, luff - stop);
-  if (long < 1.5)
-    return {
-      parts: [],
-      made: "",
-      short: "no room aft of the mast for its sail (the stern or the next mast)",
-    };
+  let long = Math.min(want - ahead, luff - stop);
   const from = luff + ahead;
-  const to = luff - long;
-  // the foot: standing headroom over every deck and house under the sail's length (overhead.ts), the boom under it
-  const under = topUnder(d, ctx.parts, ctx.surfaces, to, from, -0.5, 0.5);
-  const boomY = Math.max(foot + 1.8, under + HEADROOM);
+  // a panel sail hangs beside its mast, a fore-and-aft one on its centre line behind it
+  const zs = rig.ahead > 0 ? girth / 2 + 4 * PROUD : 0;
+  const mastTop = foot + height - 0.3;
+  // the foot: standing headroom over what stands under the sail's whole length (makers/solids.ts: the decks and
+  // everything the object's other parts built), the boom under it; something too tall to clear under the mast's
+  // head stops the boom and its sail short of it aft, while the sail keeps its least length
+  const skip = skipForRig(ctx, m.id);
+  let boomY: number;
+  let stopped: string | null = null;
+  for (;;) {
+    if (long < LEAST_LONG)
+      return {
+        parts: [],
+        made: "",
+        short: stopped
+          ? `no room for its sail: ${stopped} stands under it, too tall to clear below the mast's head`
+          : "no room aft of the mast for its sail (the stern or the next mast)",
+      };
+    const stretch = { x0: luff - long, x1: from, z0: zs - 0.5, z1: zs + 0.5 };
+    const under = standsUnder(ctx, stretch, mastTop, skip);
+    boomY = Math.max(foot + 1.8, under.top + HEADROOM);
+    if (boomY + ph + LEAST_DROP <= mastTop) break;
+    const h = under.highest ? placedBox(under.highest.piece) : null;
+    // (only a thing aft of the luff can be stopped short of; one at the mast leaves no sail)
+    if (!h || h.max.x + 0.5 >= luff - LEAST_LONG) {
+      long = 0;
+      stopped = h ? `"${under.highest?.partId ?? ""}"` : "the deck";
+      continue;
+    }
+    stopped = `"${under.highest?.partId ?? ""}"`;
+    long = Math.min(long, luff - (h.max.x + 0.5));
+  }
+  let to = luff - long;
+  const roomLong = long;
   const sailFoot = boomY + ph - 0.05;
-  const headY =
+  let headY =
     foot + (rig.head === "lowerStage" ? lowerStageTop - 0.3 : Math.min(0.75 * m.height, height - 0.3));
+  // the sail's proportion (its rig's row): too low for its foot, its head rises up the mast as far as the mast
+  // allows, then its foot shortens; too tall, its head comes down
+  const [least, most] = rig.aspect;
+  let proportioned = "";
+  if (headY - sailFoot < least * (long + ahead)) {
+    // (to whole rows of cloth, so the rows laid reach it)
+    headY = Math.min(mastTop, sailFoot + Math.ceil((least * (long + ahead)) / ROW - 1e-6) * ROW);
+    if (headY - sailFoot < least * (long + ahead)) {
+      long = (headY - sailFoot) / least - ahead;
+      to = luff - long;
+      proportioned = "its foot shortened to keep its proportion";
+    } else proportioned = "its head raised to keep its proportion";
+  } else if (headY - sailFoot > most * (long + ahead)) headY = sailFoot + most * (long + ahead);
+  if (stopped) proportioned = [`stopped short of ${stopped}`, proportioned].filter(Boolean).join(", ");
+  // (a sail whose proportion leaves it shorter than its least is furled on the boom the room allows)
+  const unshaped = long < LEAST_LONG;
+  if (unshaped) {
+    long = roomLong;
+    to = luff - long;
+  }
   const broken = m.broken !== null;
   const spars: Placed[] = [];
   const sparAt = (y: number, a: number, b: number, z = 0): void => {
@@ -155,13 +209,11 @@ export function alongRig(
       ),
     );
   };
-  if (boomY > foot + height - LEAST_DROP)
-    return { parts: [], made: "", short: "its boom cannot clear the deck under it below the mast's head" };
   // a broken mast keeps its boom, sail lowered on it
   const set = m.sails === "set" && !broken;
   const cloth = sailCloth(kit);
   const drop = headY - sailFoot;
-  if (!set || cloth.modules.length === 0 || drop < LEAST_DROP) {
+  if (!set || cloth.modules.length === 0 || drop < LEAST_DROP || unshaped) {
     // furled: the sail lashed along its boom, the gaff lowered on it (no gaff aloft, no bare spar)
     sparAt(boomY, from, to);
     const roll = kit.piece("shipFurled") ?? kit.piece(kitOr(kit, "shipRope", "rope"));
@@ -187,9 +239,11 @@ export function alongRig(
     const why =
       set && cloth.modules.length === 0
         ? "furled on its boom: no sail cloth in the palettes"
-        : set
-          ? "furled on its boom: the mast's lower stage has no room for a sail over the deck's headroom"
-          : "furled on its boom";
+        : set && unshaped
+          ? "furled on its boom: under the mast's head it has no room for a sail of its rig's proportion"
+          : set
+            ? "furled on its boom: the mast's lower stage has no room for a sail over the deck's headroom"
+            : "furled on its boom";
     return {
       parts: out,
       made: `${why} (${round1(long + ahead)} long)`,
@@ -208,8 +262,6 @@ export function alongRig(
     return (long + ahead) * (0.75 + 0.25 * Math.sin(Math.PI * (0.25 + 0.75 * t)));
   });
   const sail: Placed[] = [];
-  // a panel sail hangs beside its mast, a fore-and-aft one on its centre line behind it
-  const zs = rig.ahead > 0 ? girth / 2 + 4 * PROUD : 0;
   let topLength = 0;
   let topY = sailFoot;
   rows.forEach((yb, r) => {
@@ -255,7 +307,8 @@ export function alongRig(
         fused: true,
       },
     ],
-    made: `${shape}, ${round1(long + ahead)} along the foot and ${round1(topY - sailFoot)} tall, ${sail.length} pieces`,
+    made: `${shape}, ${round1(long + ahead)} along the foot and ${round1(topY - sailFoot)} tall, ${sail.length} pieces${proportioned ? ` (${proportioned})` : ""}`,
+    ...(stopped ? { short: `stopped short of ${stopped}, too tall to clear under the mast's head` } : {}),
   };
 }
 

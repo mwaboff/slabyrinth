@@ -11,17 +11,18 @@
 import { run } from "../../arrange/along";
 import { layer, twin } from "../../arrange/copies";
 import { polyline } from "../../arrange/path";
-import { lengthwise, type ArrangePiece, type Arrangement, type Placed } from "../../arrange/piece";
+import { lengthwise, placedBox, type ArrangePiece, type Arrangement, type Placed } from "../../arrange/piece";
 import { transform } from "../../arrange/transform";
 import type { ObjectRig } from "../../contracts/plan";
 import { generatorProfile } from "../../plan/generator";
-import { maxOf, pushAll } from "../../util/lists";
+import { maxOf, minOf, pushAll } from "../../util/lists";
 import { DECK_FLOOR, STOREY, deckAt, type BodyFrame } from "../body";
 import { kitOr, type ObjectKit } from "../kit";
 import { at, part, type Part } from "../recipe";
 import type { ComposedPart, MakerContext, ResolvedMast } from "./context";
 import { chainRun, climberAxis } from "./line";
-import { HEADROOM, topUnder } from "./overhead";
+import { HEADROOM } from "./overhead";
+import { skipForRig, standsUnder } from "./solids";
 import { ALONG_RIGS, alongRig } from "./sail";
 
 /** Yard lengths over the beam, lowest first (overhang 40 %, then 0.7 and 0.5 of the longest). */
@@ -66,37 +67,70 @@ function furlDrop(kit: ObjectKit): number {
   return rope ? 2 * rope.variant.geom.size.y : 0;
 }
 
+/** A yard cleared: where it stands, and the lowest a piece it carries may reach (absolute: headroom over what is under). */
+interface ClearedYard {
+  readonly y: number;
+  readonly length: number;
+  readonly floor: number;
+}
+
 /**
- * Generator 7 (`sparsClearDecks`): the yards that keep standing headroom with their sail under them over the deck and
- * houses under their span (overhead.ts), bottom up; a yard too low is moved up its mast to where it clears, short of the
- * next yard over it and of the masthead, else left out. Returns the yards and how many were left out.
+ * Generator 7 (`sparsClearDecks`): the yards that keep standing headroom with the sail they carry under them (`drop`)
+ * over what stands under their span (makers/solids.ts `standsUnder`: the decks, everything the object's other parts
+ * built, this mast's own sail along the body), bottom up. A yard too low is moved up its mast to where it clears, a
+ * tile over the yard under it and short of the masthead. Something under it too tall to clear that way (a pole, a tall
+ * house) shortens the yard to stop 0.3 short of it across, while it keeps half its length; else the yard is left out.
  */
 function clearYards(
   ctx: MakerContext,
+  own: string,
+  ownAlong: readonly Placed[],
   yards: ResolvedMast["yards"],
   x: number,
   foot: number,
   top: number,
-): { yards: ResolvedMast["yards"]; dropped: number } {
-  const drop = furlDrop(ctx.kit);
-  const out: { y: number; length: number }[] = [];
+  drop: number,
+): { yards: ClearedYard[]; dropped: number; shortened: number } {
+  const out: ClearedYard[] = [];
   let dropped = 0;
+  let shortened = 0;
+  const skip = skipForRig(ctx, own);
   for (const yd of yards) {
-    const under = topUnder(
-      ctx.frame,
-      ctx.parts,
-      ctx.surfaces,
-      x - 0.3,
-      x + 0.3,
-      -yd.length / 2,
-      yd.length / 2,
-    );
-    // (moved up, a yard keeps a tile over the one under it)
-    const y = Math.max(yd.y, under + HEADROOM + drop - foot, (out[out.length - 1]?.y ?? -Infinity) + 1);
-    if (y > top - 0.3) dropped++;
-    else out.push({ y, length: yd.length });
+    let length = yd.length;
+    let placed: ClearedYard | null = null;
+    for (;;) {
+      const stretch = { x0: x - 0.5, x1: x + 0.5, z0: -length / 2, z1: length / 2 };
+      const under = standsUnder(ctx, stretch, foot + top, skip);
+      // (this mast's own sail along the body, under its square yards on a mizzen)
+      const along = maxOf(
+        ownAlong
+          .map(placedBox)
+          .filter(
+            (b) => b.max.z > -length / 2 && b.min.z < length / 2 && b.max.x > x - 0.5 && b.min.x < x + 0.5,
+          )
+          .map((b) => b.max.y),
+      );
+      const floor = Math.max(under.top, ownAlong.length > 0 ? along : -Infinity) + HEADROOM;
+      const y = Math.max(yd.y, floor + drop - foot, (out[out.length - 1]?.y ?? -Infinity) + 1);
+      if (y <= top - 0.3) {
+        placed = { y, length, floor };
+        break;
+      }
+      // too tall to clear by rising: stop short of it across, if it stands off the centre line
+      const h = under.highest ? placedBox(under.highest.piece) : null;
+      const inner = h ? Math.min(Math.abs(h.min.z), Math.abs(h.max.z)) : 0;
+      const straddles = h !== null && h.min.z < 0 && h.max.z > 0;
+      const shorter = 2 * (inner - 0.3);
+      if (!h || straddles || shorter < 0.5 * yd.length || shorter >= length - 1e-6) break;
+      length = shorter;
+    }
+    if (!placed) dropped++;
+    else {
+      if (placed.length < yd.length) shortened++;
+      out.push(placed);
+    }
   }
-  return { yards: out, dropped };
+  return { yards: out, dropped, shortened };
 }
 
 /**
@@ -266,16 +300,9 @@ function mastParts(
   // generator 7 (`sailShapes`): a panel sail hangs along the body on its battens (sail.ts), not on yards across it
   const along = g.sailShapes && ALONG_RIGS[asked.rig] !== undefined;
   const acrossYards = along && asked.rig === "panel" ? [] : asked.yards;
-  // generator 7 (`sparsClearDecks`): every yard clears the deck and houses under it, or is moved up or left out
-  const cleared = g.sparsClearDecks
-    ? clearYards(ctx, acrossYards, asked.x, deckAt(d, asked.x), asked.height)
-    : { yards: acrossYards, dropped: 0 };
-  if (cleared.dropped > 0)
-    ctx.notes.set(asked.id, {
-      built: `${cleared.yards.length} of its ${acrossYards.length} yards`,
-      why: "a yard with its sail under it would hang within standing headroom of the deck or a house under it, with no room higher up the mast",
-    });
-  const m: ResolvedMast = { ...asked, yards: cleared.yards };
+  let m: ResolvedMast = { ...asked, yards: acrossYards };
+  // (each yard's floor once cleared: the lowest its sail may hang)
+  let floors: readonly number[] = [];
   const pole = kit.piece("pole");
   const plank = kit.piece("plank");
   if (!pole) return [];
@@ -357,6 +384,26 @@ function mastParts(
       });
   } else if (plank && m.rig === "fore_and_aft")
     pushAll(parts, foreAndAft(d, kit, m, plank, ux, foot, height, broken, name, ctx));
+  // generator 7 (`sparsClearDecks`): every yard and the sail it carries clear what stands under them (makers/solids.ts),
+  // moved up, shortened or left out and said
+  if (g.sparsClearDecks) {
+    const kitSails = kit.standIn("shipSail")?.pieces ?? [];
+    // (a set sail of the kit's hangs at least its shortest panel under the yard; furled, the roll)
+    const drop =
+      m.sails === "set" && kitSails.length > 0 && !broken
+        ? // (and the 0.05 it hangs under its yard and the 0.06 kitSailParts keeps over the floor)
+          minOf(kitSails.map((p) => p.variant.geom.size.y)) + 0.11
+        : furlDrop(kit);
+    const ownAlong = parts.filter((p) => p.slot === "sails").flatMap((p) => p.pieces);
+    const cleared = clearYards(ctx, m.id, ownAlong, acrossYards, m.x, foot, m.height, drop);
+    if (cleared.dropped > 0 || cleared.shortened > 0)
+      ctx.notes.set(m.id, {
+        built: `${cleared.yards.length} of its ${acrossYards.length} yards${cleared.shortened > 0 ? `, ${cleared.shortened} shortened` : ""}`,
+        why: "a yard with its sail under it would hang within standing headroom of the deck or of something the object built under it, with no room higher up the mast",
+      });
+    m = { ...m, yards: cleared.yards.map((yd) => ({ y: yd.y, length: yd.length })) };
+    floors = cleared.yards.map((yd) => yd.floor);
+  }
   if (plank) {
     // a broken mast keeps its lowest yard (generator 7, `mastsOwnBreak`: only one under the break)
     const under = generatorProfile(kit.generator).mastsOwnBreak
@@ -385,7 +432,7 @@ function mastParts(
       // (its battens and sail are the along rig's)
     } else if (m.rig === "panel" && m.sails === "set" && !broken)
       pushAll(parts, panelSail(kit, ux, foot, levels, name));
-    else pushAll(parts, sailParts(d, kit, m.sails, ux, foot, broken ? [] : levels, name));
+    else pushAll(parts, sailParts(d, kit, m.sails, ux, foot, broken ? [] : levels, name, floors));
   }
   const shroud = kit.piece("shipShrouds");
   // (a mast with no yards stays to 0.6 of its height)
@@ -443,7 +490,12 @@ function foreAndAft(
   const boomY = clears
     ? Math.max(
         foot + Math.min(1.8, 0.3 * height),
-        topUnder(d, ctx.parts, ctx.surfaces, x - 0.2 - len, x - 0.2, -0.3, 0.3) + HEADROOM,
+        standsUnder(
+          ctx,
+          { x0: x - 0.2 - len, x1: x - 0.2, z0: -0.3, z1: 0.3 },
+          foot + 0.85 * m.height,
+          skipForRig(ctx, m.id),
+        ).top + HEADROOM,
       )
     : foot + Math.min(1.8, 0.3 * height);
   const gaffY = foot + 0.85 * m.height;
@@ -539,10 +591,14 @@ function sailParts(
   foot: number,
   yards: readonly { y: number; length: number }[],
   name: string,
+  /** Generator 7 (`sparsClearDecks`): the lowest each yard's sail may hang (absolute), by yard; none before. */
+  floors: readonly number[] = [],
 ): Part[] {
   if (sails === "none" || yards.length === 0) return [];
+  // (the lowest a sail under yard i may reach, over the mast's foot)
+  const floorAt = (i: number): number => (floors[i] ?? -Infinity) - foot;
   const kitSails = kit.standIn("shipSail")?.pieces ?? [];
-  if (sails === "set" && kitSails.length > 0) return kitSailParts(d, kitSails, x, foot, yards, name);
+  if (sails === "set" && kitSails.length > 0) return kitSailParts(d, kitSails, x, foot, yards, name, floorAt);
   const rope = kit.piece(kitOr(kit, "shipRope", "rope"));
   // a sail of the ship kit is a sail whatever its tone; any other cloth only when the palette marks it pale (generator 7,
   // `sailShapes`: sail cloth only, never a wall hanging, banner or sign: furled without it)
@@ -554,7 +610,7 @@ function sailParts(
   yards.forEach((yd, i) => {
     const below = i === 0 ? null : yards[i - 1];
     if (cloth && below) {
-      const gap = yd.y - below.y - 0.2;
+      const gap = yd.y - Math.max(below.y + 0.2, floorAt(i));
       const rows = Math.min(2, Math.floor(gap / (cloth.variant.geom.size.y - 0.05)));
       if (rows >= 1) {
         pushAll(set, transform(sailPanels(cloth, yd.length, rows), { dx: x + 0.25, dy: foot + yd.y }));
@@ -608,10 +664,16 @@ function kitSailParts(
   foot: number,
   yards: readonly { y: number; length: number }[],
   name: string,
+  floorAt: (i: number) => number = () => -Infinity,
 ): Part[] {
   const set: Placed[] = [];
   yards.forEach((yd, i) => {
-    const below = i === 0 ? deckAt(d, x) - foot + 2.2 : (yards[i - 1]?.y ?? 0) + 0.2;
+    // (generator 7, `sparsClearDecks`: never under its yard's floor, the headroom over what stands under it)
+    // (a panel hangs 0.05 under its yard and may be 0.01 taller than the drop: the floor kept by 0.06 more)
+    const below = Math.max(
+      i === 0 ? deckAt(d, x) - foot + 2.2 : (yards[i - 1]?.y ?? 0) + 0.2,
+      floorAt(i) + 0.06,
+    );
     const drop = yd.y - below;
     const fit = sails.filter((p) => p.variant.geom.size.y <= drop + 0.01);
     const tallest = maxOf(fit.map((p) => p.variant.geom.size.y));

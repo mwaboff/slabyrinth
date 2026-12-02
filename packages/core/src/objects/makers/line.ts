@@ -35,12 +35,9 @@ import type { ComposedPart, MakerContext } from "./context";
 import { railTopAt } from "./fitting";
 import { deckAtStation, houseBox } from "./onDeck";
 
-/** A point in the body's frame: x along (front +), y up, z across (left +). */
-export interface Point3 {
-  readonly x: number;
-  readonly y: number;
-  readonly z: number;
-}
+import { builtSolids, insidePiece, type Point3 } from "./solids";
+
+export type { Point3 };
 
 /** The shortest run a rope piece lays along, as a share of its own length. */
 const SHORTEST = 0.6;
@@ -756,23 +753,13 @@ function clashOf(
       return gap <= CLASH_END;
     });
   // every piece the object built (its body and decks, every part's: masts, yards, sails, houses, poles), each by its own
-  // box at its placed turn, but other lines (ropes cross ropes) and its own anchor pieces
-  for (const other of ctx.parts) {
-    if (other.id === p.id || other.make === "line") continue;
-    for (const q of ctx.built.get(other.id) ?? []) {
-      for (const piece of q.pieces) {
-        if (anchored(other.id, piece)) continue;
-        const g = piece.piece.variant.geom.size;
-        // (closed across, so a line between two abutting planks of a rail meets them; one resting on a top is clear)
-        const inside = (x: Point3): boolean => {
-          if (x.y <= piece.y + CLASH_SHRINK || x.y >= piece.y + g.y - CLASH_SHRINK) return false;
-          const r = rotateXZ(x.x - piece.x, x.z - piece.z, -piece.yaw);
-          return Math.abs(r.x) <= g.x / 2 + 1e-9 && Math.abs(r.z) <= g.z / 2 + 1e-9;
-        };
-        if (points.some(inside))
-          return `it would pass through ${q.name === other.id ? `"${other.id}"` : `the ${q.name} of "${other.id}"`} ("${(piece.piece.variant.name ?? "a piece").trim()}")`;
-      }
-    }
+  // box at its placed turn (makers/solids.ts, the reading a mast's rig clears too), but other lines (ropes cross ropes)
+  // and its own anchor pieces
+  const lineIds = new Set(ctx.parts.filter((q) => q.make === "line").map((q) => q.id));
+  for (const s of builtSolids(ctx, (id) => id === p.id || lineIds.has(id))) {
+    if (anchored(s.partId, s.piece)) continue;
+    if (points.some((x) => insidePiece(s.piece, x, CLASH_SHRINK)))
+      return `it would pass through ${s.part.name === s.partId ? `"${s.partId}"` : `the ${s.part.name} of "${s.partId}"`} ("${(s.piece.piece.variant.name ?? "a piece").trim()}")`;
   }
   // the map under it, off the object (a quay's edge it sags into, the ground): known where the object is placed
   const L = ctx.frame.plan.length;

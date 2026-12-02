@@ -16,7 +16,7 @@ import {
   composedLayout,
   composedParamsOf,
   createKit,
-  mastStages,
+  ALONG_RIGS,
 } from "../../../src/objects";
 import type { Part } from "../../../src/objects/recipe";
 import { loadPalettes } from "../../../src/palette";
@@ -140,12 +140,12 @@ describe("sails are sail cloth, shaped by their rig", () => {
         const highY = Math.max(...pb.map((b) => b.max.y));
         expect(Math.min(...sb.map((b) => b.min.y))).toBeGreaterThanOrEqual(lowY - 0.05);
         expect(Math.max(...sb.map((b) => b.max.y))).toBeLessThanOrEqual(highY + 0.3);
-        // the stage: a gaff sail over the lower stage, a panel sail to the mast's rigged height
+        // under its mast's head (a gaff sail's head at its lower stage unless its proportion raised it)
         const footY = Math.min(
           ...boxes(built.parts.find((p) => p.name === "mast 3")?.pieces ?? []).map((b) => b.min.y),
         );
-        const stage = rig === "fore_and_aft" ? (mastStages(mizzen.height)[0]?.to ?? 0) : mizzen.height;
-        expect(Math.max(...sb.map((b) => b.max.y)) - footY).toBeLessThanOrEqual(stage + 0.05);
+        expect(Math.max(...sb.map((b) => b.max.y)) - footY).toBeLessThanOrEqual(mizzen.height);
+        expect(proportionFaults(sail, rig)).toEqual([]);
         // its area beside the main mast's square sail plan (each yard's length over the drop to the yard under it, the
         // lowest to standing headroom over its deck): never a wall over it, never a scrap
         const main = composedLayout(composedParamsOf(o, "s"), KITS[kit]).masts[1];
@@ -159,6 +159,69 @@ describe("sails are sail cloth, shaped by their rig", () => {
         expect(ratio).toBeLessThan(0.8);
       });
 });
+
+describe("a raised foot keeps its sail's proportion (a house under the boom, a short mast)", () => {
+  const cases: Array<{ name: string; kit: keyof typeof KITS; body: ObjectBody; height?: number }> = [
+    { name: "kit 18, no raised deck", kit: "kit", body: { length: 18, form: "deep", beam: 8, raised: [] } },
+    {
+      name: "kit 18, short mast",
+      kit: "kit",
+      body: { length: 18, form: "deep", beam: 8, raised: [] },
+      height: 9,
+    },
+    {
+      name: "planked cutter",
+      kit: "planked",
+      body: { length: 16, form: "deep", beam: 5, back: "pointed", raised: ["back"] },
+    },
+    { name: "flat barge", kit: "planked", body: { length: 20, form: "flat", beam: 6, raised: [] } },
+  ];
+  for (const c of cases)
+    for (const rig of ALONG)
+      it(`${c.name}, ${rig}`, () => {
+        const o: ComposedObject = {
+          id: "o",
+          at: [0, 0],
+          heading: 0,
+          body: c.body,
+          parts: [
+            { id: "hull", make: "shell" },
+            {
+              id: "main",
+              make: "mast",
+              at: { along: 0.72 },
+              ...(c.height !== undefined ? { size: { height: c.height } } : {}),
+              opts: { rig, sails: "set" },
+            },
+            { id: "deckhouse", make: "house", at: { along: 0.5 }, size: { length: 3, width: 3 } },
+          ],
+        };
+        const built = build(o, c.kit);
+        const sail = built.parts.find((p) => p.name === "mast 1 sail");
+        if (sail) expect(proportionFaults(sail, rig)).toEqual([]);
+        // furled or left out, it is said
+        else expect(built.unbuilt.some((u) => u.part === "main")).toBe(true);
+      });
+});
+
+/**
+ * A sail along the body outside its rig's proportion (ALONG_RIGS `aspect`: its height over its foot's length, the
+ * least and the most), in words: a strip of cloth along a raised foot is never a sail.
+ */
+function proportionFaults(sail: Part, rig: ObjectRig): string[] {
+  const row = ALONG_RIGS[rig];
+  if (!row) return [];
+  const bs = boxes(sail.pieces);
+  const low = Math.min(...bs.map((b) => b.min.y));
+  const tall = Math.max(...bs.map((b) => b.max.y)) - low;
+  const bottom = bs.filter((b) => b.min.y < low + 0.05);
+  const foot = Math.max(...bottom.map((b) => b.max.z)) - Math.min(...bottom.map((b) => b.min.z));
+  const [least, most] = row.aspect;
+  // (heights are whole rows and a row's tail piece: within 0.3 of the bounds)
+  return tall < least * foot - 0.3 || tall > most * foot + 0.3
+    ? [`${sail.name}: ${tall.toFixed(1)} tall on a ${foot.toFixed(1)} foot, outside ${least} to ${most}`]
+    : [];
+}
 
 /** Each fused part's pieces: the share of each face no other piece in its plane's front covers, and coplanar overlaps. */
 function fusedFaults(p: Part): string[] {

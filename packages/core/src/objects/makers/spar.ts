@@ -14,7 +14,8 @@ import { MEASURED_PROPS } from "../shipKitGeometry";
 import { at, part, type Part } from "../recipe";
 import { generatorProfile } from "../../plan/generator";
 import type { ComposedPart, MakerContext } from "./context";
-import { HEADROOM, topUnder } from "./overhead";
+import { HEADROOM } from "./overhead";
+import { skipForRig, standsUnder } from "./solids";
 
 /** The bowsprit's reach over the length, and the boom's past the back. */
 const BOWSPRIT = 0.3;
@@ -96,7 +97,12 @@ function boom(ctx: MakerContext): Part[] {
   const y = generatorProfile(kit.generator).sparsClearDecks
     ? Math.max(
         deckAt(d, aftmost.x) + 2.2,
-        topUnder(d, ctx.parts, ctx.surfaces, -half - BOOM * d.plan.length, aftmost.x, -0.3, 0.3) + HEADROOM,
+        standsUnder(
+          ctx,
+          { x0: -half - BOOM * d.plan.length, x1: aftmost.x, z0: -0.3, z1: 0.3 },
+          deckAt(d, aftmost.x) + aftmost.height,
+          skipForRig(ctx, ""),
+        ).top + HEADROOM,
       )
     : deckAt(d, aftmost.x) + 2.2;
   const b = run(lengthwise(plank), {

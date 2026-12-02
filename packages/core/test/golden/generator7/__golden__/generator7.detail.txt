@@ -8194,13 +8194,13 @@ plans/reed-ferry-crossing-v1 landing~bed pieces feature 644
 plans/reed-ferry-crossing-v1 landing~bed pieces floor 43
 plans/reed-ferry-crossing-v1 landing~bed layer site 687
 plans/reed-ferry-crossing-v1 landing~bed part floor:floor.mud 43
-plans/reed-ferry-crossing-v1 landing~below pieces feature 25
+plans/reed-ferry-crossing-v1 landing~below pieces feature 32
 plans/reed-ferry-crossing-v1 landing~below pieces floor 16
 plans/reed-ferry-crossing-v1 landing~below pieces link 4
 plans/reed-ferry-crossing-v1 landing~below pieces wall 18
 plans/reed-ferry-crossing-v1 landing~below pieces wall_post 4
-plans/reed-ferry-crossing-v1 landing~below layer site 67
-plans/reed-ferry-crossing-v1 landing~below part barge@landing~below 7
+plans/reed-ferry-crossing-v1 landing~below layer site 74
+plans/reed-ferry-crossing-v1 landing~below part barge@landing~below 14
 plans/reed-ferry-crossing-v1 landing~below part barge~hatch 2
 plans/reed-ferry-crossing-v1 landing~below part barge~~cabin-aft~hatch 2
 plans/reed-ferry-crossing-v1 landing~below part barge~~hold-1~room#0 1

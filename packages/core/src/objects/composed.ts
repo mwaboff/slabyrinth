@@ -323,7 +323,11 @@ export function composedDraft(params: ComposedParams, kit: ObjectKit, lod: numbe
     ctx.built.set(p.id, out);
     return out;
   };
-  for (const p of params.parts) if (p.make !== "line") build(p);
+  // generator 7 (`sparsClearDecks`): the masts after every other part, so their spars and sails read what the others
+  // built under them (makers/solids.ts); lines last
+  const mastsLast = generatorProfile(kit.generator).sparsClearDecks;
+  for (const p of params.parts) if (p.make !== "line" && !(mastsLast && p.make === "mast")) build(p);
+  if (mastsLast) for (const p of params.parts) if (p.make === "mast") build(p);
   const made = params.parts.map((p) => ({
     p,
     parts: p.make === "line" ? build(p) : (ctx.built.get(p.id) ?? []),
