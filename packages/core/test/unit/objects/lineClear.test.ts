@@ -98,7 +98,8 @@ describe("a line by hint is laid from pieces of the shape each way needs", () =>
     expect(b.unbuilt.find((u) => u.part === "cable")?.why ?? "").not.toMatch(/drop it upright/);
   });
 
-  // (6 wide: the lowest yard's end reaches past the side, so a fall from it hangs clear of the bulwark)
+  // (6 wide: the lowest yard's end reaches past the side, so a fall from it hangs clear of the bulwark; the yard hangs
+  // on the mast's forward face, so a foot at the mast's own station is a little off plumb under it)
   const SHIP: ObjectBody = { length: 20, form: "deep", beam: 6, raised: [] };
   const yardArm = (hint?: string): ObjectPart[] => [
     { id: "m", make: "mast", at: { along: 0.5 }, size: { height: 10 } },
@@ -106,7 +107,7 @@ describe("a line by hint is laid from pieces of the shape each way needs", () =>
       id: "fall",
       make: "line",
       from: { on: "m", where: "end" },
-      to: { along: 0.48, across: 4.5, height: 0.3 },
+      to: { along: 0.5, across: 4.5, height: 0.3 },
       ...(hint !== undefined ? { opts: { hint } } : {}),
     },
   ];
@@ -117,7 +118,7 @@ describe("a line by hint is laid from pieces of the shape each way needs", () =>
     expect(ps.length, JSON.stringify(b.unbuilt)).toBeGreaterThan(0);
     expect(ps.every((q) => lineShape(q.piece) === "hangs")).toBe(true);
     expect(b.made.get("fall")).toMatch(
-      /hanging plumb; its end at along 0\.48 moved [\d.]+ to hang plumb under its other end \(to along [\d.]+, across [\d.]+/,
+      /hanging plumb; its end at along 0\.5 moved [\d.]+ to hang plumb under its other end \(to along [\d.]+, across [\d.]+/,
     );
   });
 

@@ -772,7 +772,7 @@ const SWITCHES = {
   ),
   sailShapes: on(
     7,
-    "A sail along the body is rows of sail-cloth pieces laid into one another to its shape (objects/makers/sail.ts, arrange/fused.ts): a gaff sail a trapezoid over the mast's lower stage, its leech the slanted sail piece's cut; a panel sail beside its mast, battened, its leech curved; sized from the stage, the room aft and the beam. A square-rigged ship's fore-and-aft mast carries square sails over its lower stage. Before, both were a wall of small sail pieces in two layers the full height of the mast.",
+    "A sail along the body is rows of sail-cloth pieces laid into one another to its shape (objects/makers/sail.ts, arrange/fused.ts): a gaff sail a trapezoid over the mast's lower stage, its leech the slanted sail piece's cut; a panel sail beside its mast, battened, its leech curved; sized from the stage, the room aft and the beam; the sail as laid keeps its rig's proportion and a gaff shorter than its boom, else it is furled and said. A square-rigged ship's fore-and-aft mast carries square sails over its lower stage. Every sail, set or furled, and the spar that carries it hang off the mast as built at the heights they span (makers/solids.ts standingIn: a cluster of poles, a stage set forward, the kit's wide base): a square yard against the mast's forward face, its cloth just forward of it. Before, both were a wall of small sail pieces in two layers the full height of the mast, and a sail beside its mast was placed by one pole's width, through the outer poles of a cluster.",
   ),
 } as const satisfies Record<string, SwitchDeclaration>;
 

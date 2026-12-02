@@ -217,8 +217,8 @@ function proportionFaults(sail: Part, rig: ObjectRig): string[] {
   const bottom = bs.filter((b) => b.min.y < low + 0.05);
   const foot = Math.max(...bottom.map((b) => b.max.z)) - Math.min(...bottom.map((b) => b.min.z));
   const [least, most] = row.aspect;
-  // (heights are whole rows and a row's tail piece: within 0.3 of the bounds)
-  return tall < least * foot - 0.3 || tall > most * foot + 0.3
+  // (the sail as laid is held to its row: within a piece's few hundredths of the bounds)
+  return tall < least * foot - 0.05 || tall > most * foot + 0.05
     ? [`${sail.name}: ${tall.toFixed(1)} tall on a ${foot.toFixed(1)} foot, outside ${least} to ${most}`]
     : [];
 }

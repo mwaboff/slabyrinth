@@ -64,6 +64,28 @@ export interface Stretch {
 }
 
 /**
+ * The plan box (x along, z across) of the pieces that stand in a band of heights, each by its own box at its placed
+ * turn; null when none does. A mast's rig reads its mast as built with it (a cluster of poles, a stage set forward of
+ * the one under it, the kit's wide base), never one pole's width.
+ */
+export function standingIn(pieces: readonly Placed[], y0: number, y1: number): Stretch | null {
+  let out: { x0: number; x1: number; z0: number; z1: number } | null = null;
+  for (const p of pieces) {
+    const b = placedBox(p);
+    if (b.max.y <= y0 || b.min.y >= y1) continue;
+    out = out
+      ? {
+          x0: Math.min(out.x0, b.min.x),
+          x1: Math.max(out.x1, b.max.x),
+          z0: Math.min(out.z0, b.min.z),
+          z1: Math.max(out.z1, b.max.z),
+        }
+      : { x0: b.min.x, x1: b.max.x, z0: b.min.z, z1: b.max.z };
+  }
+  return out;
+}
+
+/**
  * What stands under a stretch of the frame below a height: the highest walking surface (the deck actually under each
  * point, the raised decks over their breaks; none past the hull's ends) or top of a solid another part built (a house,
  * a pole, a fitting, a boat) whose box meets the stretch in plan and whose foot is under `below`; and the solid that

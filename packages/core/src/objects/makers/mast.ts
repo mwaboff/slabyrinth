@@ -11,7 +11,14 @@
 import { run } from "../../arrange/along";
 import { layer, twin } from "../../arrange/copies";
 import { polyline } from "../../arrange/path";
-import { lengthwise, placedBox, type ArrangePiece, type Arrangement, type Placed } from "../../arrange/piece";
+import {
+  bounds,
+  lengthwise,
+  placedBox,
+  type ArrangePiece,
+  type Arrangement,
+  type Placed,
+} from "../../arrange/piece";
 import { transform } from "../../arrange/transform";
 import type { ObjectRig } from "../../contracts/plan";
 import { generatorProfile } from "../../plan/generator";
@@ -22,8 +29,8 @@ import { at, part, type Part } from "../recipe";
 import type { ComposedPart, MakerContext, ResolvedMast } from "./context";
 import { chainRun, climberAxis } from "./line";
 import { HEADROOM } from "./overhead";
-import { skipForRig, standsUnder } from "./solids";
-import { ALONG_RIGS, alongRig } from "./sail";
+import { skipForRig, standingIn, standsUnder } from "./solids";
+import { ALONG_RIGS, OFF_MAST, alongRig } from "./sail";
 
 /** Yard lengths over the beam, lowest first (overhang 40 %, then 0.7 and 0.5 of the longest). */
 export const YARD_RATIOS = [1.4, 0.98, 0.7] as const;
@@ -371,10 +378,8 @@ function mastParts(
   if (along) {
     // generator 7 (`sailShapes`): the sail along the body by its rig's row (sail.ts), sized from the lower stage
     const lower = mastStages(m.height)[0]?.to ?? m.height;
-    const girthAt = staged
-      ? (staged.mast[0]?.piece.measures.length ?? girth)
-      : (mast[0]?.piece.measures.length ?? girth);
-    const made = alongRig(ctx, m, ux, foot, height, girthAt, lower, name);
+    // (placed off the mast as built, its poles' own boxes)
+    const made = alongRig(ctx, m, ux, foot, height, mast, lower, name);
     pushAll(parts, made.parts);
     if (made.made) ctx.made.set(m.id, made.made);
     if (made.short)
@@ -410,21 +415,34 @@ function mastParts(
       ? m.yards.filter((yd) => yd.y < height - 0.3)
       : m.yards;
     const levels = broken ? under.slice(0, 1) : m.yards;
+    // generator 7 (`sailShapes`): a yard, the sail under it and its furled roll hang forward of the mast as built at
+    // the heights they span (makers/solids.ts `standingIn`: its cluster of poles, the stage set forward of the one under
+    // it, the kit's wide base), a yard against its forward face, its cloth just off it; before, on the mast's axis
+    const front = (a: Arrangement): number => {
+      const b = bounds(a);
+      return standingIn(mast, b.min.y, b.max.y)?.x1 ?? ux;
+    };
+    const aftAt = (a: Arrangement, face: number): Arrangement =>
+      a.length === 0 ? a : transform(a, { dx: face - bounds(a).min.x });
+    const yardAt = (a: Arrangement): Arrangement => (g.sailShapes ? aftAt(a, front(a)) : a);
+    const hang = g.sailShapes ? (a: Arrangement): Arrangement => aftAt(a, front(a) + OFF_MAST) : null;
     // one straight spar square across the body, centred on the mast's axis
     const yards = levels.flatMap((yd) =>
-      transform(
-        run(lengthwise(plank), {
-          path: polyline([
-            [ux, -yd.length / 2],
-            [ux, yd.length / 2],
-          ]),
-          // the fewest planks end to end, barely overlapping: their tops never flicker, so none is lifted and the
-          // spar stays straight
-          overlap: 0.005,
-        }),
-        {
-          dy: foot + yd.y,
-        },
+      yardAt(
+        transform(
+          run(lengthwise(plank), {
+            path: polyline([
+              [ux, -yd.length / 2],
+              [ux, yd.length / 2],
+            ]),
+            // the fewest planks end to end, barely overlapping: their tops never flicker, so none is lifted and the
+            // spar stays straight
+            overlap: 0.005,
+          }),
+          {
+            dy: foot + yd.y,
+          },
+        ),
       ),
     );
     parts.push(part(`${name} yards`, "top", yards, { hold: "fastened" }));
@@ -432,7 +450,7 @@ function mastParts(
       // (its battens and sail are the along rig's)
     } else if (m.rig === "panel" && m.sails === "set" && !broken)
       pushAll(parts, panelSail(kit, ux, foot, levels, name));
-    else pushAll(parts, sailParts(d, kit, m.sails, ux, foot, broken ? [] : levels, name, floors));
+    else pushAll(parts, sailParts(d, kit, m.sails, ux, foot, broken ? [] : levels, name, floors, hang));
   }
   const shroud = kit.piece("shipShrouds");
   // (a mast with no yards stays to 0.6 of its height)
@@ -593,12 +611,16 @@ function sailParts(
   name: string,
   /** Generator 7 (`sparsClearDecks`): the lowest each yard's sail may hang (absolute), by yard; none before. */
   floors: readonly number[] = [],
+  /** Generator 7 (`sailShapes`): moves what hangs from a yard off the mast as built; none before (on its axis). */
+  hang: ((a: Arrangement) => Arrangement) | null = null,
 ): Part[] {
   if (sails === "none" || yards.length === 0) return [];
+  const off = hang ?? ((a: Arrangement): Arrangement => a);
   // (the lowest a sail under yard i may reach, over the mast's foot)
   const floorAt = (i: number): number => (floors[i] ?? -Infinity) - foot;
   const kitSails = kit.standIn("shipSail")?.pieces ?? [];
-  if (sails === "set" && kitSails.length > 0) return kitSailParts(d, kitSails, x, foot, yards, name, floorAt);
+  if (sails === "set" && kitSails.length > 0)
+    return kitSailParts(d, kitSails, x, foot, yards, name, floorAt, off);
   const rope = kit.piece(kitOr(kit, "shipRope", "rope"));
   // a sail of the ship kit is a sail whatever its tone; any other cloth only when the palette marks it pale (generator 7,
   // `sailShapes`: sail cloth only, never a wall hanging, banner or sign: furled without it)
@@ -613,7 +635,7 @@ function sailParts(
       const gap = yd.y - Math.max(below.y + 0.2, floorAt(i));
       const rows = Math.min(2, Math.floor(gap / (cloth.variant.geom.size.y - 0.05)));
       if (rows >= 1) {
-        pushAll(set, transform(sailPanels(cloth, yd.length, rows), { dx: x + 0.25, dy: foot + yd.y }));
+        pushAll(set, off(transform(sailPanels(cloth, yd.length, rows), { dx: x + 0.25, dy: foot + yd.y })));
         return;
       }
     }
@@ -626,7 +648,7 @@ function sailParts(
       const fh = furl.variant.geom.size.y;
       pushAll(
         furled,
-        transform(run(lengthwise(furl), { path, overlap: 0.05 }), { dy: foot + yd.y - fh + 0.02 }),
+        off(transform(run(lengthwise(furl), { path, overlap: 0.05 }), { dy: foot + yd.y - fh + 0.02 })),
       );
       return;
     }
@@ -637,9 +659,11 @@ function sailParts(
     // a tight roll: two lines side by side just under the yard, a third under them
     pushAll(
       furled,
-      transform(lash, { dx: -rw / 2, dy: foot + yd.y - rh + 0.02 }),
-      transform(lash, { dx: rw / 2, dy: foot + yd.y - rh + 0.02 }),
-      transform(lash, { dy: foot + yd.y - 2 * rh + 0.05 }),
+      off([
+        ...transform(lash, { dx: -rw / 2, dy: foot + yd.y - rh + 0.02 }),
+        ...transform(lash, { dx: rw / 2, dy: foot + yd.y - rh + 0.02 }),
+        ...transform(lash, { dy: foot + yd.y - 2 * rh + 0.05 }),
+      ]),
     );
   });
   const parts: Part[] = [];
@@ -665,9 +689,11 @@ function kitSailParts(
   yards: readonly { y: number; length: number }[],
   name: string,
   floorAt: (i: number) => number = () => -Infinity,
+  off: (a: Arrangement) => Arrangement = (a) => a,
 ): Part[] {
   const set: Placed[] = [];
   yards.forEach((yd, i) => {
+    const row: Placed[] = [];
     // (generator 7, `sparsClearDecks`: never under its yard's floor, the headroom over what stands under it)
     // (a panel hangs 0.05 under its yard and may be 0.01 taller than the drop: the floor kept by 0.06 more)
     const below = Math.max(
@@ -677,19 +703,20 @@ function kitSailParts(
     const drop = yd.y - below;
     const fit = sails.filter((p) => p.variant.geom.size.y <= drop + 0.01);
     const tallest = maxOf(fit.map((p) => p.variant.geom.size.y));
-    const row = fit
+    const widest = fit
       .filter((p) => Math.abs(p.variant.geom.size.y - tallest) < 0.05)
       .sort((a, b) => b.measures.length - a.measures.length);
-    if (row.length === 0) return;
+    if (widest.length === 0) return;
     // panels across the yard (along the frame's z), centred, their tops just under it
     // (within the deck's whole cells: a sail stands over the deck that carries it, never out over the water)
     const span = Math.min(0.9 * yd.length, 2 * (d.plan.halfBeam - 1));
     for (let z = -span / 2; z < span / 2 - 0.3;) {
-      const p = row.find((q) => z + q.measures.length <= span / 2 + 0.3) ?? row[row.length - 1];
+      const p = widest.find((q) => z + q.measures.length <= span / 2 + 0.3) ?? widest[widest.length - 1];
       if (!p) break;
-      set.push(at(p, x + 0.3, foot + yd.y - p.variant.geom.size.y - 0.05, z + p.measures.length / 2, 90));
+      row.push(at(p, x + 0.3, foot + yd.y - p.variant.geom.size.y - 0.05, z + p.measures.length / 2, 90));
       z += p.measures.length;
     }
+    pushAll(set, off(row));
   });
   return set.length > 0
     ? [part(`${name} sails`, "sails", set, { rung: 100, kind: "detail", hold: "fastened" })]
