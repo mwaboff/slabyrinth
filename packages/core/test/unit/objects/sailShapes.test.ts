@@ -7,7 +7,7 @@
  * fused overlap at all.
  */
 import { describe, expect, it } from "vitest";
-import { MIN_SHOW, PROUD } from "../../../src/arrange/fused";
+import { PROUD } from "../../../src/arrange/fused";
 import { placedBox, type Placed } from "../../../src/arrange/piece";
 import type { ComposedObject, ObjectBody, ObjectPart, ObjectRig } from "../../../src/contracts/plan";
 import {
@@ -164,6 +164,18 @@ describe("sails are sail cloth, shaped by their rig", () => {
 function fusedFaults(p: Part): string[] {
   const out: string[] = [];
   const bs = boxes(p.pieces);
+  // every row one unbroken run from luff to leech (no hole in the sail)
+  const rows = new Map<string, typeof bs>();
+  for (const b of bs) rows.set(b.min.y.toFixed(2), [...(rows.get(b.min.y.toFixed(2)) ?? []), b]);
+  for (const [y, row] of rows) {
+    const sorted = [...row].sort((a, b) => a.min.z - b.min.z);
+    let reach = sorted[0]?.max.z ?? 0;
+    for (const b of sorted.slice(1)) {
+      if (b.min.z > reach + 0.02)
+        out.push(`a hole in the row at y ${y}: ${reach.toFixed(2)} to ${b.min.z.toFixed(2)}`);
+      reach = Math.max(reach, b.max.z);
+    }
+  }
   // a sail along the body: its face in the built frame's (z, y) plane, its normal x
   bs.forEach((a, i) => {
     let covered = 0;
@@ -175,7 +187,9 @@ function fusedFaults(p: Part): string[] {
         n++;
         if (bs.some((b, j) => j !== i && z > b.min.z && z < b.max.z && y > b.min.y && y < b.max.y)) covered++;
       }
-    if (n > 0 && 1 - covered / n < 0.5 * MIN_SHOW)
+    // (a tenth of its face clear of every other piece, whichever plane is in front: never enclosed; a row's tail under
+    // the overlapping top row shows the least)
+    if (n > 0 && 1 - covered / n < 0.1)
       out.push(`piece ${i} shows ${(1 - covered / n).toFixed(2)} of ${area.toFixed(1)}`);
     bs.forEach((b, j) => {
       if (j <= i) return;

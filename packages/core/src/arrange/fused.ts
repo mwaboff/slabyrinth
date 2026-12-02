@@ -41,12 +41,16 @@ export function fusedRun(from: number, length: number, sizes: readonly number[])
   const rest = length - n * big;
   if (rest < 0.02) return { pieces, length: n * big };
   if (n === 0) {
+    // (shorter than the largest module: the run of the sizes that fit it, else one piece a little too long)
+    const fit = sizes.filter((s) => s <= length + 1e-6);
+    if (fit.length > 0) return fusedRun(from, length, fit);
     const one = [...sizes].reverse().find((s) => s >= length && s <= length / (1 - MIN_SHOW));
     return one === undefined
       ? { pieces: [], length: 0 }
       : { pieces: [{ centre: from + one / 2, size: one }], length: one };
   }
-  const tail = [...sizes].reverse().find((s) => rest >= MIN_SHOW * s && s <= length);
+  // (the tail covers the rest whole: the smallest size at least as long, that still shows enough past its neighbour)
+  const tail = [...sizes].reverse().find((s) => s >= rest - 1e-6 && rest >= MIN_SHOW * s && s <= length);
   if (tail === undefined) return { pieces, length: n * big };
   pieces.push({ centre: from + length - tail / 2, size: tail });
   return { pieces, length };
