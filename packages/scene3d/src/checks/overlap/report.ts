@@ -347,6 +347,9 @@ function hotspotsOf(
 export function frameHotspots(scene: Scene, report: OverlapReport, n: number, size: ShotSize): void {
   report.hotspots.slice(0, n).forEach((h) => {
     const idx = h.marked.length > 0 ? [...h.marked, ...h.waste] : h.waste;
+    // the levels above are hidden; roofs too, unless what the hotspot is about is on a roof (an attic deck)
+    const onRoof = idx.some((i) => scene.instances[i]?.layer === "roof");
+    const top = idx.reduce((m, i) => Math.max(m, scene.instances[i]?.levelIndex ?? 0), h.levelIndex);
     const shot = boxShot(
       scene,
       h.box,
@@ -358,8 +361,8 @@ export function frameHotspots(scene: Scene, report: OverlapReport, n: number, si
         targets: [h.element],
         elevation: 45,
         minFrame: 6,
-        maxLevelIndex: h.levelIndex,
-        hideLayers: ["roof"],
+        maxLevelIndex: top,
+        hideLayers: onRoof ? [] : ["roof"],
       },
       size,
     );

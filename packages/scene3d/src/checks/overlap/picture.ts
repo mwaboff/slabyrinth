@@ -29,7 +29,12 @@ export function hotspotPicture(scene: Scene, h: Hotspot): Picture | null {
   ];
   if (h.waste.length > 0)
     tiles.push({
-      picture: renderScene(scene, shot, { only: h.waste }),
+      // every unseen piece of the place, whatever level or layer the left panel hides
+      picture: renderScene(
+        scene,
+        { ...shot, cutaway: shot.cutaway.within ? { within: shot.cutaway.within } : {} },
+        { only: h.waste },
+      ),
       caption: `#${String(h.rank)} unseen pieces only (${String(h.counts.waste)})`,
     });
   return contactSheet(tiles, { columns: tiles.length, tileWidth: shot.width });

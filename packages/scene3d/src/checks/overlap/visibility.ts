@@ -3,13 +3,16 @@
  * set of views chosen to match how a board is seen in TaleSpire (`visibilityViews`), against the pixels it would cover
  * alone in the same view (the rasteriser's `coverage`). A piece no view shows is spend nobody sees.
  *
- * The view set (VIEWS, documented in docs/internal/spikes/overlap-report.md with its stability numbers):
- *   - a ring of outside views: 8 compass bearings at 35° and at 60° up, and straight down;
+ * The view set (VISIBILITY_VIEWS, documented in docs/internal/spikes/overlap-report.md with its stability numbers):
+ *   - a ring of outside views: 16 compass bearings at 35°, 47.5° and 60° up (a GM's camera over a board), and
+ *     straight down;
  *   - the same idea with the upper floors hidden, one cut at a time: players hide what is above a height to look into
  *     rooms, decks and holds, so a piece inside a hull or a house is visible if any cut shows it. A cut is a height;
  *     a piece whose box starts at or above it is hidden (the game hides by height too). The cut heights are where a
- *     level, a building's upper storey or a roof starts; each cut is seen from 4 diagonal bearings at 55° and from
- *     straight down.
+ *     level, a building's upper storey or a roof starts; each cut is seen from 8 bearings at 55° and from straight
+ *     down.
+ * Half as many bearings and two elevations called a fifth more pieces never seen than this set; twice as many, a tenth
+ * fewer (slivers at seams, seen from one bearing): this is the cheapest set within a tenth of where the count settles.
  * Every view is orthographic at a fixed density (PIXELS_PER_TILE), so a piece's pixel count means the same on a small
  * map and a large one; a view larger than MAX_SIDE pixels is drawn at a lower density (reported per view).
  *
@@ -23,9 +26,9 @@ import type { Box3, Camera, Scene, SceneInstance, Vec3 } from "../../types/index
 
 /** The fixed view set (see the header). `density` 2 doubles every ring (the stability measure). */
 export const VISIBILITY_VIEWS = {
-  ringBearings: 8,
-  ringElevations: [35, 60] as readonly number[],
-  cutBearings: 4,
+  ringBearings: 16,
+  ringElevations: [35, 47.5, 60] as readonly number[],
+  cutBearings: 8,
   cutElevation: 55,
   /** Pixels per tile of every view (8: a one-tile wall face is 64 pixels). */
   pixelsPerTile: 8,
@@ -62,8 +65,10 @@ export interface VisibilityView {
 }
 
 export interface VisibilityOptions {
-  /** 1 (default) or 2: every ring of bearings doubled. */
+  /** 1 (default) or 2: every ring of bearings doubled and the ring's elevations sampled twice as finely. */
   density?: number;
+  /** More ring elevations (degrees) than the set's: a sensitivity measure (a low camera, 25°, sees under eaves). */
+  extraElevations?: readonly number[];
   pixelsPerTile?: number;
   maxSide?: number;
   now?: () => number;
@@ -171,6 +176,9 @@ function viewOf(
 /** The views' shift in pixels (right, up): irrational fractions, so no edge of a tile-grid piece meets a pixel centre. */
 const JITTER: readonly [number, number] = [1 / Math.PI, Math.SQRT2 / 7];
 
+/** The values midway between each two neighbours of a sorted list. */
+const midpoints = (xs: readonly number[]): number[] => xs.slice(1).map((x, i) => ((xs[i] ?? x) + x) / 2);
+
 /** The view set of a scene (see the header and VISIBILITY_VIEWS). */
 export function visibilityViews(scene: Scene, o: VisibilityOptions = {}): VisibilityView[] {
   const d = Math.max(1, Math.round(o.density ?? 1));
@@ -189,11 +197,15 @@ export function visibilityViews(scene: Scene, o: VisibilityOptions = {}): Visibi
   const whole = shownBox(scene, null);
   if (!Number.isFinite(whole.min.x)) return out;
   const ring = VISIBILITY_VIEWS.ringBearings * d;
-  const elevations =
+  const elevations: number[] =
     d === 1
-      ? VISIBILITY_VIEWS.ringElevations
-      : // doubled: the elevations between and beyond the usual ones too
-        [...VISIBILITY_VIEWS.ringElevations, 25, 48, 72].sort((a, b) => a - b);
+      ? [...VISIBILITY_VIEWS.ringElevations]
+      : // doubled: twice the bearings, and an elevation midway between each two of the set (the same span of
+        // camera heights, sampled twice as finely)
+        [...VISIBILITY_VIEWS.ringElevations, ...midpoints(VISIBILITY_VIEWS.ringElevations)].sort(
+          (a, b) => a - b,
+        );
+  for (const e of o.extraElevations ?? []) if (!elevations.includes(e)) elevations.push(e);
   for (const e of elevations)
     for (let k = 0; k < ring; k++) {
       const b = (360 * k) / ring;
