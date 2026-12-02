@@ -303,6 +303,14 @@ describe("overlap pairs", () => {
         { min: [1, -1, 1], max: [1.5, 1.5, 1.5], cls: "wall", role: "wall_post", element: "post" },
       ]),
     ).toBe("sunk");
+    // a door set in another element's wall (it hangs in it), and a creeper grown into a wall from the side
+    const wall: Spec = { min: [0, 0, 1], max: [4, 2.5, 1.25], cls: "wall", role: "wall", element: "house" };
+    expect(verdictOf([wall, { min: [1, 0, 0.9], max: [2, 2, 1.35], role: "opening", element: "door" }])).toBe(
+      "sunk",
+    );
+    expect(verdictOf([wall, { min: [3, 1, 0.8], max: [3.6, 2, 1.15], cls: "plant", element: "ivy" }])).toBe(
+      "sunk",
+    );
     // and it is counted working when both show
     const r = overlapReport(sceneOf([grass, { min: [1, -0.3, 1], max: [2, 0.6, 2], element: "rock" }]));
     expect(r.verdicts).toMatchObject({ sunk: 1, sunkSeen: 1, working: 1, collision: 0 });

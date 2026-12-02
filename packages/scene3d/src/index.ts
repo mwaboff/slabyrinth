@@ -152,7 +152,7 @@ export {
   relationOf,
   setInto,
 } from "./checks/overlap/pairs";
-export type { OverlapPair, OverlapResult, PairRelation, PieceBox } from "./checks/overlap/pairs";
+export type { OverlapPair, OverlapResult, PairRelation, PieceBox, SetInto } from "./checks/overlap/pairs";
 export {
   HOTSPOT,
   SUMMARY,

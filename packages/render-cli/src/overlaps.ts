@@ -104,12 +104,12 @@ export function overlapScene(
     size: { width: number; height: number };
   },
 ): { record: OverlapRecord; report: OverlapReport } {
-  const bodies = resolved ? planFacts(resolved, scene, { objects }).bodies : undefined;
+  const plan = resolved ? planFacts(resolved, scene, { objects }) : null;
   const report = overlapReport(scene, {
     now: () => performance.now(),
     density: o.density,
     ...(o.pixelsPerTile !== undefined ? { pixelsPerTile: o.pixelsPerTile } : {}),
-    ...(bodies ? { bodies } : {}),
+    plan,
   });
   // every hotspot the summary names gets a camera; pictures for the first `pictures`
   const panel = {

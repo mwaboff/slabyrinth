@@ -15,6 +15,8 @@ import { objectOf } from "@slabyrinth/core/objects";
 import { PlanHash } from "../../geom/planHash";
 import { meshBox } from "../../geom/mesh";
 import type { Box3, Scene } from "../../types/index";
+import type { PlanFacts } from "../plan";
+import { hangs, organic, structural } from "../pieces";
 import type { SceneSpace } from "../space";
 import { counted, supportMass } from "./visibility";
 
@@ -122,23 +124,44 @@ export interface OverlapPair {
   /** The meshes' overlap (tiles, see the header); absent when not measured. */
   meshDepth?: number;
   /**
-   * The piece (a or b) that is the ground, floor or mass the other is set into (`setInto`), or null: a pair with a
-   * support is sinking by design (a rock half in the ground, a plant in a grass tile, a hull in the mud), never a
+   * The piece (a or b) the other is set into (`setInto`), or null: a pair with a support is sinking or mounting by
+   * design (a rock half in the ground, a plant in a grass tile, a hull in the mud, a torch in a wall), never a
    * collision.
    */
   support: number | null;
 }
 
+/** How a piece is set into another, when it is (`setInto`). */
+export type SetInto = "ground" | "grown" | "mounted";
+
 /**
- * Is `o` set into the mass `m`, rather than running into it from below? It is when `m` is support mass and `o` either
- * rises out of its top (a sunk rock, a footing, a plant's root ball) or lies within its height (buried). A piece that
- * enters a floor slab from under it without coming out of its top (a wardrobe through the ceiling below) is not set
- * into it.
+ * Is piece `oi` (box `o`) set into piece `mi` (box `m`) by design? One rule over what the two pieces are and how they
+ * meet, in three cases:
+ *   - ground: `m` is mass (supportMass: ground, floor, terrain, fill, a ledge, a water bed) and `o` rises out of its
+ *     top (a sunk rock, a footing, a root ball) or lies within its height (buried). A piece entering a floor slab from
+ *     under it without coming out of its top (a wardrobe through the ceiling below) is not set into it;
+ *   - grown: `o` is organic dressing (the plan's organic trait, else a plant: plants, rocks, cliff faces, roots,
+ *     vines), which grows into whatever it meets;
+ *   - mounted: `o` hangs (a torch, a door or a gate in its wall, a fitting the plan mounts) and `m` is structure.
+ * Anything else that shares space with a piece of another element is a collision: furniture through a wall, two
+ * buildings' roofs crossing.
  */
-export function setInto(o: PieceBox, m: PieceBox, mass: boolean): boolean {
-  if (!mass) return false;
+export function setInto(
+  scene: Scene,
+  plan: PlanFacts | null,
+  oi: number,
+  mi: number,
+  o: PieceBox,
+  m: PieceBox,
+): SetInto | null {
+  const io = scene.instances[oi];
+  const im = scene.instances[mi];
+  if (!io || !im) return null;
   const g = COPLANAR.gap;
-  return o.y1 > m.y1 - g || o.y0 >= m.y0 - g;
+  if (supportMass(im) && (o.y1 > m.y1 - g || o.y0 >= m.y0 - g)) return "ground";
+  if (organic(io, plan)) return "grown";
+  if (hangs(io, plan) && structural(im, plan)) return "mounted";
+  return null;
 }
 
 export function relationOf(a: string | null, b: string | null): PairRelation {
@@ -297,6 +320,8 @@ function coplanarSides(space: SceneSpace, i: number, j: number, a: PieceBox, b: 
 export interface OverlapOptions {
   /** Measure each overlapping pair on the meshes too (default true). */
   meshes?: boolean;
+  /** What the build planned (organic dressing, mounted fittings, object bodies), when known: `setInto` reads it. */
+  plan?: PlanFacts | null;
   now?: () => number;
 }
 
@@ -311,6 +336,7 @@ export interface OverlapResult {
 export function findOverlaps(scene: Scene, space: SceneSpace, o: OverlapOptions = {}): OverlapResult {
   const now = o.now ?? (() => 0);
   const t0 = now();
+  const plan = o.plan ?? null;
   const boxes = pieceBoxes(scene);
   const aabbs = scene.instances.map((i) => i.aabb);
   const keep = (i: number): boolean => {
@@ -360,7 +386,12 @@ export function findOverlaps(scene: Scene, space: SceneSpace, o: OverlapOptions 
         share: smaller > 0 ? Math.min(1, volume / smaller) : 0,
         relation: relationOf(ia.elementId, ib.elementId),
         coplanar,
-        support: setInto(a, b, supportMass(ib)) ? j : setInto(b, a, supportMass(ia)) ? i : null,
+        support:
+          setInto(scene, plan, i, j, a, b) !== null
+            ? j
+            : setInto(scene, plan, j, i, b, a) !== null
+              ? i
+              : null,
       };
       if (o.meshes !== false && depth >= OVERLAP.minDepth) pair.meshDepth = meshDepthOf(space, i, j, pts);
       pairs.push(pair);

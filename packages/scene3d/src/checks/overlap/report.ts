@@ -24,6 +24,7 @@ import { boxShot } from "../../shots/request";
 import type { ShotSize } from "../../shots/presets";
 import { emptyBox, growBox } from "../../geom/box";
 import type { Box3, Scene, SceneInstance, ShotSpec, Vec3 } from "../../types/index";
+import type { PlanFacts } from "../plan";
 import { SceneSpace } from "../space";
 import { boxOnly, findOverlaps, interpenetrates, type OverlapPair, type PairRelation } from "./pairs";
 import { counted, measureVisibility, type VisibilityOptions, type VisibilityReport } from "./visibility";
@@ -127,8 +128,10 @@ export interface OverlapReport {
 }
 
 export interface OverlapOptions extends VisibilityOptions {
-  /** Object body element ids (PlanFacts.bodies): their pieces' kind says so. */
+  /** Object body element ids (default: the plan's): their pieces' kind says so. */
   bodies?: ReadonlySet<string>;
+  /** What the build planned (null for a bare slab): which pieces are organic dressing, mounted, an object's body. */
+  plan?: PlanFacts | null;
   /** Measure overlapping pairs on the meshes (default true). */
   meshes?: boolean;
   /** The space to read meshes in (default: one built here). */
@@ -161,7 +164,12 @@ export function overlapReport(scene: Scene, o: OverlapOptions = {}): OverlapRepo
   const t0 = now();
   const vis = measureVisibility(scene, o);
   const space = o.space ?? new SceneSpace(scene);
-  const found = findOverlaps(scene, space, { ...(o.meshes === false ? { meshes: false } : {}), now });
+  const found = findOverlaps(scene, space, {
+    ...(o.meshes === false ? { meshes: false } : {}),
+    plan: o.plan ?? null,
+    now,
+  });
+  const bodies = o.bodies ?? o.plan?.bodies;
   const pairs = found.pairs;
   const cls = (i: number): string => vis.pieces[i]?.cls ?? "visible";
   const shows = (i: number): boolean => cls(i) === "visible";
@@ -219,7 +227,7 @@ export function overlapReport(scene: Scene, o: OverlapOptions = {}): OverlapRepo
   scene.instances.forEach((inst, i) => {
     if (!counted(inst)) return;
     const c = cls(i);
-    const k = pieceKind(inst, o.bodies);
+    const k = pieceKind(inst, bodies);
     let kt = kinds.get(k);
     if (!kt) kinds.set(k, (kt = { kind: k, pieces: 0, never: 0, barely: 0 }));
     kt.pieces++;
@@ -267,7 +275,7 @@ export function overlapReport(scene: Scene, o: OverlapOptions = {}): OverlapRepo
       (a, b) => b.never - a.never || b.barely - a.barely || a.kind.localeCompare(b.kind),
     ),
     byElement: [...elements.values()].sort((a, b) => b.never - a.never || a.element.localeCompare(b.element)),
-    hotspots: hotspotsOf(scene, vis, pairs, overlapped, o.bodies),
+    hotspots: hotspotsOf(scene, vis, pairs, overlapped, bodies),
     worstPairs: worst.slice(0, 200),
     ms: { visibility: vis.ms, pairs: found.ms, total: 0 },
   };
