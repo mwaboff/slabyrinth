@@ -30,3 +30,5 @@ export const MAKERS: Readonly<Record<ObjectMake, Maker>> = {
 export type { ComposedFitting, ComposedPart, GroundAt, Maker, MakerContext, ResolvedMast } from "./context";
 export { YARD_RATIOS, mastGirth, mastHeightOf, mastStages, paleCloth, sailPanels, yardsOf } from "./mast";
 export { unbuiltWhy } from "./unbuilt";
+export { HEADROOM } from "./overhead";
+export { ALONG_RIGS, LEAST_LONG } from "./sail";

@@ -272,6 +272,13 @@ export const STAND_INS = {
     target: { length: 1.03, height: 2 },
     kit: true,
   },
+  shipSailSlanted: {
+    doc: "a set sail panel cut on the slant, 1 or 2 wide and 2 tall (a fore-and-aft sail's leech; measured: the 1 x 2's square edge at its -x side, its cut edge climbing from its +x foot to its -x head, 1 across per 2 up)",
+    roles: ["ship.sail_slanted"],
+    shape: { trait: "panel", kind: "prop", where: { length: [0.9, 2.2], height: [1.8, 2.2] } },
+    target: { length: 1.03, height: 2 },
+    kit: true,
+  },
   shipFurled: {
     doc: "a furled sail hanging under a yard, about 1 to 2 long",
     roles: ["ship.sail_furled"],

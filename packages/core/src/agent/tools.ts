@@ -935,7 +935,7 @@ const objectPartSchema: JsonSchema = {
           type: "string",
           enum: [...OBJECT_RIGS],
           description:
-            "A mast's sail: square (yards across, the default), fore_and_aft (a boom and gaff along the body), panel (a tall sail on battens), bare (no yards).",
+            "A mast's sail: square (yards across, the default), fore_and_aft (a gaff sail along the body over the lower stage, square sails over it on a square-rigged ship), panel (a battened sail beside the mast), bare (no yards).",
         },
         broken: {
           type: "number",

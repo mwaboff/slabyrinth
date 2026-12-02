@@ -34,9 +34,11 @@ import {
   deckOutline,
   galleryOf,
   inGangway,
+  kitEndShift,
   shellTop,
   sideAt,
   stemAt,
+  sternAt,
   tileRun,
   type BodyFrame,
   type KitHull,
@@ -72,8 +74,10 @@ function kitHullParts(d: BodyFrame, kit: ObjectKit, h: KitHull): Part[] {
   const hull: Placed[] = [];
   // the bow and stern blocks carry the stem and the sternpost (the recipe's supports)
   const ends: Placed[] = [];
-  const xb = half - h.end / 2;
-  const xs = -half + h.end / 2;
+  // (generator 7, `hullEndsTuck`: a square end's block slides in under the storeys over it, which overhang it; its
+  // inner end buried in the last side section, one fused hull)
+  const xb = half - h.end / 2 - kitEndShift(d, false);
+  const xs = -half + h.end / 2 + kitEndShift(d, true);
   // each end is the kit's curved bow or its square transom, at either end (turned half round at the other): a round or
   // pointed back is the bow turned aft, a square front the transom turned forward (rule: identity cues at the ends)
   const bowStern = d.stern !== "transom";
@@ -108,7 +112,8 @@ function kitHullParts(d: BodyFrame, kit: ObjectKit, h: KitHull): Part[] {
   const railStern = kit.standIn("shipRailStern")?.pieces.filter((p) => p.variant.variant === undefined) ?? [];
   const bowRail = kit.piece("shipRailBow");
   // (the rails and the raised decks' sides stand on the highest wall storey: in by its tumblehome)
-  const zr = hb - KIT_RAIL / 2 - TUMBLE_STEP * Math.max(0, d.storeys.length - 2);
+  const plumb = generatorProfile(kit.generator).hullEndsTuck && d.front === "transom";
+  const zr = hb - KIT_RAIL / 2 - (plumb ? 0 : TUMBLE_STEP * Math.max(0, d.storeys.length - 2));
   const rail: Placed[] = [];
   // generator 6 (`railedDeckEdges`): a rail is open only where a way crosses it: the run on the gangway's side is laid
   // up to its cell and on from it (short pieces close the rest), not laid whole and cut by whole pieces after
@@ -235,9 +240,19 @@ function kitHullParts(d: BodyFrame, kit: ObjectKit, h: KitHull): Part[] {
     p.slot === "mass" ? { ...p, pieces: broken(p.pieces, wear.wall, p.name) } : p,
   );
   const weed = waterlineGrowth(d, kit, wear.weed);
+  // generator 7 (`hullEndsTuck`): an end block slid into the last side section is one fused group with the sides
+  // (arrange/fused.ts; their faces stand apart by their meshes' own reach, objects/shipKitGeometry.ts MEASURED_HULL_SKIN)
+  const slid = (q: Placed): boolean =>
+    (q.x < 0 ? kitEndShift(d, true) : kitEndShift(d, false)) > 0 && Math.abs(q.x) > half - h.end - 1e-6;
+  const fusedEnds = ends.filter(slid);
+  const hullPart = part("hull", "mass", [...hull, ...fusedEnds]);
   return [
-    part("hull", "mass", hull),
-    part("stem and stern", "supports", ends),
+    fusedEnds.length > 0 ? { ...hullPart, fused: true as const } : hullPart,
+    part(
+      "stem and stern",
+      "supports",
+      ends.filter((q) => !slid(q)),
+    ),
     ...worn,
     part("bulwark rail", "face", kept),
     ...(weed.length > 0 ? [part("weed", "trim", weed, { rung: 100, kind: "detail" })] : []),
@@ -387,7 +402,10 @@ function wallStoreys(d: BodyFrame, kit: ObjectKit, h: KitHull): Part[] {
     const open = opening ? kit.piece(opening) : null;
     // the side leans in a little each storey up (tumblehome: the storey over the rim one stands a quarter tile in, the
     // next half a tile), the band over the joint hiding the step
-    const inset = TUMBLE_STEP * i;
+    // (generator 7, `hullEndsTuck`: under a square front's flat end walls, which span the storey's full width, the sides
+    // stand plumb: a storey never narrower at an end than the one under it; a square stern's gallery spans it already)
+    const plumb = generatorProfile(kit.generator).hullEndsTuck && d.front === "transom";
+    const inset = plumb ? 0 : TUMBLE_STEP * i;
     // (the gallery's sides take its depth at a square stern)
     const from = gallery ? a + gallery.depth : a;
     for (const side of [1, -1] as const) {
@@ -551,7 +569,8 @@ function hullParts(d: BodyFrame, kit: ObjectKit, lod: number): Part[] {
       [side[side.length - 1] ?? [half, 0], 600],
     ];
     for (const [[ex, sh], salt] of ends) {
-      const xe = ex < 0 ? -half : ex;
+      // (generator 7, `hullEndsTuck`: a tucked stern's line stands in from the stern's at the deck)
+      const xe = ex < 0 ? sternAt(d, c.y) : ex;
       if (!(sh >= 0.2 && exists(xe) && keep && (lod > 0 || capHere(xe)))) continue;
       const t = c.piece.measures.width;
       pushAll(
@@ -675,6 +694,9 @@ function plugs(d: BodyFrame, kit: ObjectKit): Placed[] {
     const y = Math.max(-d.draft, shellTop(d, x) - ph);
     // generator 7 (`boatsWhole`): a plug taller than the side would stand proud of the gunwale: none there
     if (generatorProfile(kit.generator).boatsWhole && y + ph > shellTop(d, x) + 0.05) continue;
+    // generator 7 (`hullEndsTuck`): a joint the tuck draws in under its foot would stand out of the hull there (a post
+    // cannot lean): none there
+    if (d.tuck.along > 0 && Math.abs(halfWidthAt(closedOutline(sideAt(d, y)), x) - z) > 0.15) continue;
     pushAll(out, mirror([at(post, x, y, z)], { axis: "z", at: 0 }));
   }
   return out;
@@ -689,13 +711,18 @@ function supportParts(d: BodyFrame, kit: ObjectKit): Part[] {
   const stack = (xAt: (y: number) => number, from: number, to: number): Placed[] => {
     const pole = kit.piece("pole");
     const post = kit.piece("post");
-    const piece = post && pole && to - from < pole.variant.geom.size.y - 0.5 ? post : (pole ?? post);
+    // generator 7 (`hullEndsTuck`): an end line that comes out going up (the tuck) is followed in short posts, each
+    // set where the line is a quarter up it (a post cannot lean: stepped, it stays on the line within a little)
+    const tucked = d.tuck.along > 0;
+    const piece =
+      post && pole && (tucked || to - from < pole.variant.geom.size.y - 0.5) ? post : (pole ?? post);
     if (!piece) return [];
     const len = piece.variant.geom.size.y;
     // generator 7 (`boatsWhole`): a post far taller than the end it closes (a small boat's) is left out, not proud
     if (generatorProfile(kit.generator).boatsWhole && len > to - from + 0.45) return [];
     const out: Placed[] = [];
-    for (let y = from; y < to - 0.05; y += len - 0.3) out.push(at(piece, xAt(y + len / 2), y, 0));
+    for (let y = from; y < to - 0.05; y += len - 0.3)
+      out.push(at(piece, xAt(tucked ? y + len / 4 : y + len / 2), y, 0));
     const last = out[out.length - 1];
     const prev = out[out.length - 2];
     if (last && prev && last.y + len > to + 0.3) {
@@ -715,12 +742,13 @@ function supportParts(d: BodyFrame, kit: ObjectKit): Part[] {
       },
     ),
   );
-  const sternX = d.plan.sternHalf >= 0.2 ? -half - 0.1 : -half - 0.05;
+  const sternOut = d.plan.sternHalf >= 0.2 ? 0.1 : 0.05;
   parts.push(
     part(
       "sternpost",
       "supports",
-      stack(() => sternX, -d.draft, shellTop(d, -half) + 0.3),
+      // (the post stands where the stern line is at its foot: under a tuck the line comes aft going up)
+      stack((y) => sternAt(d, y) - sternOut, -d.draft, shellTop(d, -half) + 0.3),
       { hold: "fastened" },
     ),
   );

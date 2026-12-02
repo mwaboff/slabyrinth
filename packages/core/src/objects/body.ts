@@ -335,6 +335,65 @@ export interface BodyFrame {
   readonly hull: KitHull | null;
   /** How much the sides draw in per tile above the deck (a share of the half-beam; none for a grid hull). */
   readonly tumble: number;
+  /** How the ends draw in toward the keel under the deck on the rim (`endTuck`); none before generator 7. */
+  readonly tuck: EndTuck;
+}
+
+/**
+ * How a body's ends draw in toward the keel (the tuck, or run), so the upper ends overhang the lower and nothing low
+ * ever projects past what stands over it: `along`, how far (tiles) each end stands in at the keel from where it stands
+ * at the deck on the rim; `across`, the share a square end's half-width loses there. Both from the body: about a tenth
+ * of the beam along, plus 0.3 a storey over the bottom one (a taller stern overhangs more), never over a tenth of the
+ * length; a fifth of the end's width across (a little more each storey). A raft's floats have none.
+ */
+export interface EndTuck {
+  readonly along: number;
+  readonly across: number;
+}
+
+const NO_TUCK: EndTuck = { along: 0, across: 0 };
+
+function tuckOf(d: BodyFrame): EndTuck {
+  if (d.form === "raft") return NO_TUCK;
+  const beam = 2 * d.plan.halfBeam;
+  const over = Math.max(0, d.storeys.length - 1);
+  const along = Math.min(0.1 * d.plan.length, 0.1 * beam + 0.3 * over, d.hull ? d.hull.end / 2 : Infinity);
+  // (the kit's hull tiles are its shape: its square end slides in whole, its width stays the tiles')
+  return { along, across: d.hull ? 0 : Math.min(0.4, 0.2 + 0.05 * over) };
+}
+
+/** The body's end tuck (see `EndTuck`). */
+export const endTuck = (d: BodyFrame): EndTuck => d.tuck;
+
+/**
+ * How far an end of the kit's grid hull slides in along the body (its square end's block: the curved bow block's mesh
+ * already rounds in under the rim), toward the middle; 0 for a planked hull (its courses follow `sideAt`).
+ */
+export function kitEndShift(d: BodyFrame, aft: boolean): number {
+  if (!d.hull || (aft ? d.stern : d.front) !== "transom") return 0;
+  // (only under something to overhang it: a wall storey, or a raised deck over that end; a bare deck's edge is not one)
+  const over = d.storeys.length > 1 || (aft ? d.aft : d.fore) !== null;
+  return over ? d.tuck.along : 0;
+}
+
+/**
+ * The hull's outline where it meets the water (y = 0): a planked hull's side there; the kit's tiles are its deck's
+ * outline, a square end block slid in by its shift.
+ */
+export function waterlineOf(d: BodyFrame): XZ[] {
+  if (!d.hull) return closedOutline(sideAt(d, 0));
+  const half = d.plan.length / 2;
+  return clipPolygonX(
+    closedOutline(sideAt(d, d.deck)),
+    -half + kitEndShift(d, true),
+    half - kitEndShift(d, false),
+  );
+}
+
+/** The share (0..1) of the tuck a height takes: none at the deck on the rim and above, all of it at the keel. */
+function tuckShare(d: BodyFrame, y: number): number {
+  const span = d.rim + d.draft;
+  return span <= 1e-9 ? 0 : Math.max(0, Math.min(1, (d.rim - y) / span));
 }
 
 /**
@@ -393,7 +452,9 @@ export function kitBuilds(hull: KitHull, b: BodySpec, generator: number): boolea
 export function bodyFrame(b: BodySpec, kit?: ObjectKit): BodyFrame {
   const plain = plainFrame(b);
   const hull = kit && b.form !== "open" && b.form !== "raft" ? kitHullOf(kit) : null;
-  return fitEnds(hull && kit && kitBuilds(hull, b, kit.generator) ? onKitGrid(plain, b, hull) : plain);
+  const d = fitEnds(hull && kit && kitBuilds(hull, b, kit.generator) ? onKitGrid(plain, b, hull) : plain);
+  // generator 7 (`hullEndsTuck`): the ends draw in toward the keel (a preset outside a plan builds as the oldest)
+  return kit && generatorProfile(kit.generator).hullEndsTuck ? { ...d, tuck: tuckOf(d) } : d;
 }
 
 /** The shortest main deck (tiles) left between raised decks: room to board, a hatch and a way past it. */
@@ -543,6 +604,7 @@ function plainFrame(b: BodySpec, roomsAboard = b.interior === true): BodyFrame {
     gangway: b.gangway ?? null,
     hull: null,
     tumble: TUMBLEHOME,
+    tuck: NO_TUCK,
     stern,
     front,
     storeys: [],
@@ -685,18 +747,28 @@ export function sideAt(d: BodyFrame, y: number): XZ[] {
   const lean = d.rake * (y - d.deck);
   // above the deck the sides draw in (tumblehome), so raised ends rise up and in instead of standing as boxes
   const tumble = 1 - d.tumble * Math.max(0, y - d.deck);
+  // under the deck on the rim both ends draw in toward the keel (the tuck: each end stands in by `along`, a square
+  // end narrower by `across`), so the storeys over them overhang; the kit's hull slides its square end block instead
+  const share = d.hull ? 0 : tuckShare(d, y);
+  const along = d.tuck.along * share;
+  const narrow = 1 - d.tuck.across * share;
   const plan: BodyPlan = {
     ...d.plan,
     halfBeam: d.plan.halfBeam * tumble,
-    sternHalf: d.plan.sternHalf * tumble,
-    ...(d.plan.bowHalf !== undefined ? { bowHalf: d.plan.bowHalf * tumble } : {}),
-    length: d.plan.length + lean,
+    sternHalf: d.plan.sternHalf * tumble * narrow,
+    ...(d.plan.bowHalf !== undefined ? { bowHalf: d.plan.bowHalf * tumble * narrow } : {}),
+    length: d.plan.length + lean - 2 * along,
     bowTaper: Math.max(0.3 * d.plan.bowTaper, d.plan.bowTaper + lean),
   };
   return bodySide(plan).map(([x, z]) => [x + lean / 2, z]);
 }
 
-export const stemAt = (d: BodyFrame, y: number): number => d.plan.length / 2 + d.rake * (y - d.deck);
+export const stemAt = (d: BodyFrame, y: number): number =>
+  d.plan.length / 2 + d.rake * (y - d.deck) - (d.hull ? 0 : d.tuck.along * tuckShare(d, y));
+
+/** Where the stern line stands at height y (the back end of `sideAt`: in by the tuck under the deck on the rim). */
+export const sternAt = (d: BodyFrame, y: number): number =>
+  -d.plan.length / 2 + (d.hull ? 0 : d.tuck.along * tuckShare(d, y));
 
 /** The wall piece for a body's lower band: the timber when the wall should be thick (about 6 % of the beam). */
 function bandPiece(d: BodyFrame, kit: ObjectKit): ArrangePiece | null {
@@ -927,12 +999,17 @@ function interiorDecks(d: BodyFrame, t: number): { surfaces: Surface[]; spaces: 
   // (the side tiles are a curved shell from the keel to the gunwale: at the hold's floor, half the hull's depth up,
   // ASSUMED a tile in from the gunwale)
   const inner = h ? d.plan.halfBeam - HULL_SHELL : 0;
+  // (a square end's block slid in by the tuck: the hold stops at its inner end)
+  const [ha, hf] = [
+    -half + (h?.end ?? 0) + kitEndShift(d, true),
+    half - (h?.end ?? 0) - kitEndShift(d, false),
+  ];
   const holdPolygon: XZ[] = h
     ? [
-        [-half + h.end, -inner],
-        [half - h.end, -inner],
-        [half - h.end, inner],
-        [-half + h.end, inner],
+        [ha, -inner],
+        [hf, -inner],
+        [hf, inner],
+        [ha, inner],
       ]
     : deckOutline(d, d.rim - STOREY, t + 2 * ROOM_WALL, -half - 2, half + 2);
   const spaces: Space[] = [

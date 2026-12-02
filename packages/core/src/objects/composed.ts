@@ -27,6 +27,7 @@ import {
   kitGridLength,
   kitHullOf,
   sideAt,
+  waterlineOf,
   type BodyFrame,
   type BodySpec,
 } from "./body";
@@ -35,6 +36,7 @@ import {
   MAKERS,
   unbuiltWhy,
   mastHeightOf,
+  mastStages,
   yardsOf,
   type ComposedPart,
   type GroundAt,
@@ -169,6 +171,19 @@ export function resolveMasts(
             : 0.5),
     });
   }
+  // generator 7 (`sailShapes`): on a ship whose other masts are square-rigged, a fore-and-aft mast carries its gaff sail
+  // over its lower stage and square sails over that (a mizzen)
+  if (
+    generator !== undefined &&
+    generatorProfile(generator).sailShapes &&
+    out.some((q) => q.rig === "square")
+  )
+    return out.map((q) => {
+      if (q.rig !== "fore_and_aft") return q;
+      const lower = mastStages(q.height)[0]?.to ?? q.height;
+      const yards = yardsOf(q.height, 2 * d.plan.halfBeam, "square", true).filter((y) => y.y > lower + 0.5);
+      return yards.length > 0 ? { ...q, yards } : q;
+    });
   return out;
 }
 
@@ -308,7 +323,11 @@ export function composedDraft(params: ComposedParams, kit: ObjectKit, lod: numbe
     ctx.built.set(p.id, out);
     return out;
   };
-  for (const p of params.parts) if (p.make !== "line") build(p);
+  // generator 7 (`sparsClearDecks`): the masts after every other part, so their spars and sails read what the others
+  // built under them (makers/solids.ts); lines last
+  const mastsLast = generatorProfile(kit.generator).sparsClearDecks;
+  for (const p of params.parts) if (p.make !== "line" && !(mastsLast && p.make === "mast")) build(p);
+  if (mastsLast) for (const p of params.parts) if (p.make === "mast") build(p);
   const made = params.parts.map((p) => ({
     p,
     parts: p.make === "line" ? build(p) : (ctx.built.get(p.id) ?? []),
@@ -383,6 +402,9 @@ export function composedDraft(params: ComposedParams, kit: ObjectKit, lod: numbe
     {
       parts,
       footprint: closedOutline(sideAt(d, d.deck)),
+      // generator 7 (`hullEndsTuck`): the water meets the hull where it stands at the waterline, its tucked ends in
+      // from the deck's (the water stays under an overhanging stern)
+      ...(d.tuck.along > 0 ? { waterline: waterlineOf(d) } : {}),
       clearance: 1,
       surfaces,
       spaces: allSpaces,

@@ -59,6 +59,12 @@ export interface Part {
    * map (its ground, the water cut under it, whether it is afloat), never a rope, a boat slung outboard or a fitting.
    */
   readonly body?: true;
+  /**
+   * The part's pieces are one fused group (arrange/fused.ts): laid into one another on purpose, every piece still
+   * showing and no two overlapping faces on one plane. Checks read overlap inside a fused part as its shape, never as
+   * a collision; between parts it stays one.
+   */
+  readonly fused?: true;
 }
 
 /** A walkable top: a polygon in the object's frame (x, z) at the height `y` a mini stands on. */
@@ -94,6 +100,8 @@ export interface Draft {
   readonly parts: readonly Part[];
   /** The outline the object stands in (frame), and how far round it is kept clear. */
   readonly footprint: readonly XZ[];
+  /** Where its hull meets the water (frame), when that differs from the footprint (a tucked end under an overhang). */
+  readonly waterline?: readonly XZ[];
   readonly clearance: number;
   readonly surfaces: readonly Surface[];
   readonly spaces: readonly Space[];
@@ -143,6 +151,8 @@ export interface BuiltObject {
   /** Names of the parts the budget cut, in cut order. */
   readonly cut: readonly string[];
   readonly footprint: readonly XZ[];
+  /** Where its hull meets the water (Draft.waterline). */
+  readonly waterline?: readonly XZ[];
   readonly clearance: number;
   readonly surfaces: readonly Surface[];
   readonly spaces: readonly Space[];
@@ -210,6 +220,7 @@ export function buildObject<P extends ObjectParams>(
     parts,
     cut: chosen.cut.map((p) => p.name),
     footprint: chosen.draft.footprint,
+    ...(chosen.draft.waterline ? { waterline: chosen.draft.waterline } : {}),
     clearance: chosen.draft.clearance,
     surfaces: chosen.draft.surfaces,
     spaces: chosen.draft.spaces,
@@ -240,6 +251,7 @@ export function turnDraft(d: Draft, turn: number): Draft {
     ...d,
     parts: d.parts.map((p) => ({ ...p, pieces: transform(p.pieces, { turn }) })),
     footprint: poly(d.footprint),
+    ...(d.waterline ? { waterline: poly(d.waterline) } : {}),
     surfaces: d.surfaces.map((s) => ({ ...s, polygon: poly(s.polygon) })),
     spaces: d.spaces.map((s) => ({ ...s, polygon: poly(s.polygon) })),
     ...(d.anchors
