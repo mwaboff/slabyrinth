@@ -42,8 +42,10 @@ export const VISIBILITY_VIEWS = {
   maxCuts: 8,
   /** A piece is a ceiling when its bottom is at least this far (tiles) over a walkable top under it. */
   ceilingClearance: 0.5,
-  /** ...and covers at least this much of that walkable piece in plan (tiles²). */
+  /** ...and covers at least this much of that walkable piece in plan (tiles²)... */
   ceilingArea: 0.25,
+  /** ...and at least this share of it (a lamp, a shelf or a lintel over a floor tile is no ceiling). */
+  ceilingShare: 0.5,
   /** A piece whose mesh is see-through (opacity under 255) over more than this share of its vertices hides nothing. */
   seeThroughShare: 0.5,
 } as const;
@@ -131,7 +133,8 @@ export function cutHeights(scene: Scene, maxCuts: number = VISIBILITY_VIEWS.maxC
       const a =
         (Math.min(c.max.x, w.max.x) - Math.max(c.min.x, w.min.x)) *
         (Math.min(c.max.z, w.max.z) - Math.max(c.min.z, w.min.z));
-      if (a < T.ceilingArea) continue;
+      // a ceiling covers much of the ground under it: a lamp, a shelf or a lintel over a floor tile is not one
+      if (a < Math.max(T.ceilingArea, T.ceilingShare * (w.max.x - w.min.x) * (w.max.z - w.min.z))) continue;
       const v = lowest.get(j);
       if (v === undefined || c.min.y < v) lowest.set(j, c.min.y);
     }
@@ -167,6 +170,17 @@ export function cutHeights(scene: Scene, maxCuts: number = VISIBILITY_VIEWS.maxC
     need.forEach((n, k) => {
       if (n.top < cut - 1e-3 && cut <= n.ceiling + 1e-3) open[k] = 1;
     });
+  }
+  // cuts left over go to the ceilings over the most ground (a cut that opens a floor may still hide what stands on
+  // the things on it: more heights under big ceilings help)
+  const weight = new Map<number, number>();
+  for (const n of need) {
+    const h = Math.floor(n.ceiling * 100) / 100;
+    weight.set(h, (weight.get(h) ?? 0) + n.area);
+  }
+  for (const [h] of [...weight].sort((p, q) => q[1] - p[1] || p[0] - q[0])) {
+    if (cuts.length >= maxCuts) break;
+    if (cuts.every((c) => Math.abs(c - h) >= T.cutMerge)) cuts.push(h);
   }
   return cuts.sort((a, b) => a - b);
 }
