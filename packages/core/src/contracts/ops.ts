@@ -8,7 +8,7 @@
  * has validation errors, nothing is committed.
  */
 import type {
-  Area, Feature, FeatureType, Label, Level, LevelId, LevelLink, MapKind, MapPlan, Opening, PlanIssue,
+  Area, ComposedObject, Feature, FeatureType, Label, Level, LevelId, LevelLink, MapKind, MapPlan, Opening, PlanIssue,
   Seed, Shape, Structure, TerrainOp, ThemeId, ElementId, WallRun,
 } from "./plan";
 
@@ -21,6 +21,8 @@ export type NewElement =
   | { kind: "terrain"; level: LevelId; value: TerrainOp; index?: number }
   | { kind: "label"; level: LevelId; value: Label }
   | { kind: "structure"; level: LevelId; value: Structure }
+  /** Generator 7: a composed object; `update` / `remove` address it by id, and one of its parts as "<object>.<part>". */
+  | { kind: "object"; level: LevelId; value: ComposedObject }
   | { kind: "link"; value: LevelLink }
   | { kind: "level"; value: Omit<Level, "areas" | "openings" | "walls" | "features" | "terrain" | "labels"> & Partial<Pick<Level, "areas" | "openings" | "walls" | "features" | "terrain" | "labels">> };
 

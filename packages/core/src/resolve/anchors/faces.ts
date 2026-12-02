@@ -15,6 +15,7 @@ import type { ResolvedLevel, ResolvedStructure, ResolvedVolume } from "../../con
 import { EDGE } from "../../contracts/resolved";
 import { OPPOSITE, SIDE_STEP } from "../../gen/gridGeometry";
 import { isPassage, isWindow } from "../../gen/openingKinds";
+import { areaObject } from "../../objects/siteIds";
 import type { LevelGrid } from "../levelGrid";
 import {
   chimneyWalls,
@@ -129,6 +130,9 @@ function levelFaces(
       const w: Side = hostSide ? f.hostSide : OPPOSITE[f.hostSide];
       const c = g.cell(cell.x, cell.y);
       if (!c.floor) continue;
+      // (a wall seen from a composed object's deck or room aboard is a bulkhead inside its hull, not a house's face:
+      // no wall treatments there; objects/siteIds.ts areaObject)
+      if (c.area > 0 && areaObject(L.areaIds[c.area - 1]) !== null) continue;
       const mount = mountOf(f.theme, f.style);
       const plane =
         mount === "edge-center" ? 0.25 : mount === "full-cell" || f.natural ? 0 : hostSide ? 0.5 : 0;

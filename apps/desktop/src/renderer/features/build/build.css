@@ -152,11 +152,6 @@
   font: var(--t-small);
 }
 
-.slab1__nf {
-  font: var(--t-small);
-  color: var(--muted);
-}
-
 .slabprev {
   display: grid;
   gap: var(--s8);

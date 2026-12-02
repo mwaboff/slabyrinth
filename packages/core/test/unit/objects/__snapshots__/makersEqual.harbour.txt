@@ -1,0 +1,16 @@
+## plan level harbour @-5.5: areas 17cb96481ad15144 openings 09612b07b5ecb5a5 features 09612b07b5ecb5a5
+## plan level quay~below2 @-3: areas ee7dbe38727189f2 openings 09612b07b5ecb5a5 features 09612b07b5ecb5a5
+## plan level quay~below @-2.5: areas 19bd0323c99e1893 openings a0d43c1e97b92337 features 09612b07b5ecb5a5
+## plan level quay @0: areas 4f7cb25e23e44f02 openings 17a9793b79f6e885 features 02ce805a96f82480
+## plan level quay~above2 @2: areas 316cd75b484c6fef openings 09612b07b5ecb5a5 features 09612b07b5ecb5a5
+## plan level quay~above @2.5: areas 57f29d483b520094 openings 09612b07b5ecb5a5 features 09612b07b5ecb5a5
+## links 26cf2d3c64ba3a04
+## site brig: anchor {"at":[21,14],"base":-0.75,"turn":90} hull harbour rooms Captain's cabin@quay:30, Hold@quay~below:66, Galley@quay~below:33, Crew berth@quay~below:33 decks Main deck@quay:130, Quarterdeck@quay~above:36 gangway [[22,10],[22,9]] blocked 33b08aa29ebd3efb
+## site barge: anchor {"at":[58,13],"base":-0.65,"turn":90} hull harbour rooms Bargee's cabin@quay:30, Open hold@quay~below2:48 decks Foredeck@quay:28, Cabin roof@quay~above2:36 gangway [[63,10],[63,9]] blocked 33e22d783819f97b
+## instance harbour brig: base -0.7500 turn 90 cells 274 | 90 | abf5b59ef6a00167
+## instance harbour barge: base -0.6500 turn 90 cells 132 | 46 | dec5dac64d28fb39
+## instance quay brig@quay: base -0.7500 turn 90 cells 103 | 103 | 4720c3777ff26348
+## instance quay barge@quay: base -0.6500 turn 90 cells 40 | 27 | 80bf880b24e73973
+## instance quay~above2 barge@quay~above2: base -0.6500 turn 90 cells 7 | 3 | 4e88838876cfd397
+## instance quay~above brig@quay~above: base -0.7500 turn 90 cells 9 | 4 | 9608c82e9155c4d2
+## resolved levels 83f448aa26889cee

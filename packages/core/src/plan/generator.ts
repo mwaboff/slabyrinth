@@ -13,12 +13,12 @@ import { GENERATOR_VERSIONS, type GeneratorVersion } from "../contracts/plan";
  *   - VOCABULARY: plan words a generator understands beyond the base set.
  *
  * A switch is on in its first generator and in every later one, by construction, so the SWITCHES table read top to
- * bottom is the changelog of the generators. Generators 1 to 6 are released: what they turn on is frozen, and so is
- * their output (test/golden/generator2 to generator6). New behaviour is a new switch that starts in the open
- * generator; none is open after 0.5.0, so the next behaviour change first opens generator 7. A later generator never
+ * bottom is the changelog of the generators. Generators 1 to 7 are released: what they turn on is frozen, and so is
+ * their output (test/golden/generator2 to generator7). New behaviour is a new switch that starts in the open
+ * generator; none is open after 0.6.0, so the next behaviour change first opens generator 8. A later generator never
  * switches an old behaviour off: it adds a new switch for the new behaviour, and the code reads the new one first.
- * Opening generator 7 means adding a version to GENERATOR_VERSIONS (contracts/plan.ts); the compiler then asks for
- * its VOCABULARY entry, and new switches start in 7.
+ * Opening generator 8 means adding a version to GENERATOR_VERSIONS (contracts/plan.ts); the compiler then asks for
+ * its VOCABULARY entry, and new switches start in 8.
  *
  * Palette roles carry their own first generator (`minGenerator` in the palette data, palette/resolve.ts): palettes
  * are data, generated and user-written, so they name a version rather than a switch. A test keeps the roles of the
@@ -678,7 +678,7 @@ const SWITCHES = {
   ),
   railedDeckEdges: on(
     6,
-    "Every edge of an object's raised walking surface with a drop below it is railed, with gaps only where a way crosses: a vessel's raised deck is railed across its break over the main deck too (its ladder comes up through the deck; objects/vessel.ts kitHullParts), a gangway crosses the bulwark only where it takes away no more than one short rail piece (objects/vessel.ts bulwarkOpening, resolve/objectSite.ts), never through the curved bow fence (the barge's bow stood 4 tiles open on the moored side), and the rail on its side is laid up to its cell and on from it; a rail across the hull closes its ends with the side's short pieces. objects/facing.ts openDeckEdges is the check: a unit test holds every recipe of OBJECT_RECIPES to it across its sizes and seeds (test/unit/objects/railedEdges.test.ts); verify does not run it on a build (it has no code for it).",
+    "Every edge of an object's raised walking surface with a drop below it is railed, with gaps only where a way crosses: a vessel's raised deck is railed across its break over the main deck too (its ladder comes up through the deck; objects/makers/shell.ts kitHullParts), a gangway crosses the bulwark only where it takes away no more than one short rail piece (objects/composed.ts bulwarkOpening, resolve/objectSite.ts), never through the curved bow fence (the barge's bow stood 4 tiles open on the moored side), and the rail on its side is laid up to its cell and on from it; a rail across the hull closes its ends with the side's short pieces. objects/facing.ts openDeckEdges is the check: a unit test holds every recipe of OBJECT_RECIPES to it across its sizes and seeds (test/unit/objects/railedEdges.test.ts); verify does not run it on a build (it has no code for it).",
   ),
   seenCover: on(
     6,
@@ -687,6 +687,92 @@ const SWITCHES = {
   hangUnderCover: on(
     6,
     "A thing hung under a cover hangs from the cover's real underside over its point, measured from the game's meshes seen from below (palette/hangGrids.ts, written by `npm run render -- rests`; compile/restOn.ts undersideAt): a market stall's lantern hangs from the lowest canopy piece over it (compile/stalls.ts), not from its box's underside, under which a sloping cloth awning leaves 0.65 of air (the lanterns hung in mid-air), nor from its top surface, which a thick canopy's underside is below; a canopy never measured keeps the box's underside.",
+  ),
+
+  // ── generator 7 (released in 0.6.0) ──
+  closedRoofEnds: on(
+    7,
+    "A roof end always closes. Every wall-like part of a building (the gable fill under a roof's free ends, a ground storey's footing course, the corbel course under an overhang) ends its role chain in the theme's own wall, as storey walls do (palette/roles.ts wallPartChain): the gable of a plaster storey in a timber town had no piece at all, while the storey under it fell back to the theme's wall. And a rise under the roof shorter than every piece of the chain (the cell beside each eave, a tile and a half under a deck) is closed by one piece set with its top at the roof's underside and its foot reaching down over the storey's own wall below, never over a door or window there (compile/realize/structures/pieces.ts stackEdge `reachDown`, courses.ts `solid`): it stood open on every gable, shed side and lean-to end of a kit with only two-tile walls; a short piece of the style (its wall_short, over_door or footing) is tried first. And a face of a pitched volume on the building's outline whose outside cell another volume's roof ends up covering once the roofs are merged (a one-cell lean-to under the house's eave, a wing's eave where the main roof's overhang won the valley) is filled up to that roof, not its own dropped one (resolve/roof.ts mergedRoofUnderside, compile/realize/structures/roofs.ts).",
+  ),
+  stairsFindRise: on(
+    7,
+    "A stairs op is a way up along its line: where its ends stand at one height or the rise is not between them for its whole width (a ragged height edge wandered up to 3 cells off the drawn outline the ends were put on), it is laid as one straight flight for its whole width across the nearest rise along its line within 6 cells past either end, with at least a cell of run per tile of rise; with no rise in reach it warns no_effect and names the nearest rise's cells and a from and to across it (resolve/level/waysUp.ts stairsSpan).",
+  ),
+  pathWaysUp: on(
+    7,
+    "A path op whose painted cells cross a rise of more than half a tile gets a way up over its width at the real edge (one straight band, where the ragged edge differs per column), its kind chosen by the rise, the free run along the path either side of the edge (no building, its wall ring or door approach, water, bridge, link or placed feature) and the route: a graded slope in half-tile steps where there is run for it (a road or a path 3 or more wide at a cart's 2.5 cells per tile; a narrower foot path at 2, and only up a bank of 1.5 tiles or less), a flight of steps where there is less (a cell per tile), a ladder against the face of its middle column where there is room for neither (resolve/level/waysUp.ts stepPathWaysUp; a slope is recorded as one of the level's ramps).",
+  ),
+  laddersOnTallSteps: on(
+    7,
+    "A stair edge rising more than 1.25 tiles (a path's ladder way up, a stairs op steeper than a tile per cell) is climbed by a stack of the theme's ladder standing against the face in the lower cell, up to the higher floor (compile/realize/links.ts layStairEdges); before, a step piece stood at its foot, or nothing.",
+  ),
+  composedObjects: on(
+    7,
+    "A level's `objects` (a body and its parts: the plan word `Level.objects`) are built: each is placed as a site (resolve/objects.ts, resolve/objectSite.ts), its body and parts made by the makers of the composed recipe (objects/composed.ts, objects/makers/), its storeys the decks and rooms aboard (a hold storey under the main deck, a cabin under each raised deck) on the levels a storey under and over the object's own, never plan levels of the model's; the board's water plane is the lowest waterline.",
+  ),
+  waterIsNoPlace: on(
+    7,
+    "An area whose floor is not walked (a harbour, a moat, a lake, a lava pool: the floor material most of its cells have, deep water or lava by the `walked` trait of resolve/materials.ts, whatever rocks or an outcrop stand in it) is swum or sailed, not walked to: it is never the walk's start, even keyed first (resolve/playability.ts WalkGraph.starts), never reported sealed or unreachable by playability or by verify (checkAreaReach, compile/verify/reachability.ts), never named as the area to open a door into (neighbourArea), and never asked for a way up as a keyed place (checkGroundReach); and the open-ground walk asks a way on foot only onto ground people walk on, so a piece of deep water under its banks never asks for stairs. Before, a harbour's water half a tile or more under its quay was an unreachable room; keyed first it was the walk's start, so every quay and jetty beyond it was unreachable; an outcrop in it made it a room again, whose hint was a door into the water.",
+  ),
+  hullProportions: on(
+    7,
+    "A body's hull follows its own proportions (objects/body.ts): with no stated beam the ship kit's hull builds it only when the form's own beam (a share of its length) is near the kit's narrowest, so a short body is a narrow planked hull, never widened into a tub; a body with rooms aboard is never narrower than 4. Before, every decked body on the kit's grid was 8 wide.",
+  ),
+  boatsWhole: on(
+    7,
+    "A small open boat reads whole (objects/makers/shell.ts, fitting.ts): a joint plug taller than its side is left out rather than standing proud of the gunwale, and a ship's boat may hang slung outside the rail on davits (`opts.place` \"outside\") as well as stand in the waist. Before, a low hull's plugs stood up to a tile above its gunwale.",
+  ),
+  mastsFromBody: on(
+    7,
+    "A mast is sized from its body (objects/makers/mast.ts): its girth from the beam (a thin pole on a small boat, the ship kit's mast only where the body is broad enough for it), its height when unstated from the length and its place along (the tallest near the middle), stages that thin upward and overlap at a doubling with a top there, and yards whose count and lengths step down with height in proportion to the beam (a panel rig's battens by its height). Before, the kit's mast stood on any body, every tall mast had the same three yards and a panel rig battens every 1.4.",
+  ),
+  bedUnderWater: on(
+    7,
+    "The bed laid under a hull in the plan's own water is never higher than that water's own floor round it (resolve/objectSite.ts settle): an open boat's shallow keel no longer stands a ring of mud above the water tiles. Before, the bed was a quarter tile under the keel whatever the water's floor.",
+  ),
+  laddersEndAtDeck: on(
+    7,
+    "A ladder (a vertical link) ends at the floor it serves: the last piece of its stack is set down to overlap the one under it so its top is the upper floor's (compile/realize/links.ts layVerticalLink). Before, a stack of whole pieces could stand up to a piece's height proud of the deck it climbs to.",
+  ),
+  hullTimberRooms: on(
+    7,
+    "The rooms aboard a decked body (its cabins, hold rooms and houses on deck) are walled in wood in every theme: a theme with no wood wall of its own borrows the catalog's first theme that has one (resolve/objectSite.ts). Before, they took such a theme's own wall (stone in a city).",
+  ),
+  hullSaid: on(
+    7,
+    "A decked composed object's shell says which hull it was built as (objects/composed.ts hullSaid): the ship kit's grid hull, or planked on 15° facets with why not the kit and what would build it (an object_part_made info, shown in the outline). Before, an unstated beam chose silently.",
+  ),
+  hintRanking: on(
+    7,
+    "A custom feature's hint picks among the catalog's matches by the ranking a composed object's part by hint uses (palette/hintRank.ts), on the facts the catalog and the palettes hold: a whole thing (a prop, a role that names it) over a part of a structure, a tile or a pile of one, then the size asked, then the plainest name. Before, the catalog search's own order (its first match of a plausible size).",
+  ),
+  mastsOwnBreak: on(
+    7,
+    "A derelict body's masts each break at a height of their own, 0.35 to 0.65 of it by the object's seed (objects/composed.ts resolveMasts); a mast's stated `opts.broken` breaks it there on any body. Before, every derelict mast stood at half its height.",
+  ),
+  oneWaterPlane: on(
+    7,
+    "The paste instructions say the board's water level once when every level with water asks for the same plane (a harbour's bed and the hold of a moored ship share the one plane TaleSpire has), without a level id; levels that ask for different planes are each named as before (compile/chunk.ts finishBundle).",
+  ),
+  previewSaysResolve: on(
+    7,
+    "The build estimate (compile_preview, the app's badge) reports the resolve stage's warnings and errors with their hints, as the build itself does (compile/compile.ts resolveDiagnostics): a part of an object built short of what it asked or not at all (object_part_unbuilt), a line through a floor. Before, the estimate carried only the realize and verify checks, so a plan whose parts came out empty previewed clean.",
+  ),
+  groundWalkCheck: on(
+    7,
+    "Playability walks the open ground of a level on base ground from where people come onto it (the board-edge cells of its paths, else the board edge's lowest dry ground; and the plan's entrances, not the outside of every door): a building door, a keyed place, or a piece of open ground of 12 cells or more beside a building or holding a placed feature or 6 cells of path that the walk (steps, slopes, ladders and links count; water is swum) does not reach is warned unreachable, naming what is cut off, with a stairs op across the nearest rise at its real edge as the fix (resolve/playability.ts checkGroundReach).",
+  ),
+  hullEndsTuck: on(
+    7,
+    "A body's ends follow the storeys over them (objects/body.ts endTuck): under the deck on the rim each end draws in toward the keel by the body's own tuck (about a tenth of the beam, more on a taller hull), a planked hull course by course and narrower at a square end, the ship kit's square end block slid in under the gallery that overhangs it; nothing lower ever stands further out at an end than what is over it. Before, the lowest storey stood out square at the back below and beyond the storeys over it.",
+  ),
+  sparsClearDecks: on(
+    7,
+    "Every spar keeps standing headroom over the deck and houses actually under it along its whole length (objects/makers/overhead.ts): a yard with its furled sail, a boom over a raised deck aft of its mast, a gaff; one that cannot clear is moved up its mast or left out and said. A gaff is built only carrying its set sail (furled, the sail lies on its boom with the gaff lowered on it). Before, a fore-and-aft boom stood 1.8 over the mast's own deck, so aft of a raised deck's break it lay across that deck, and a furled sail's gaff stood bare.",
+  ),
+  sailShapes: on(
+    7,
+    "A sail along the body is rows of sail-cloth pieces laid into one another to its shape (objects/makers/sail.ts, arrange/fused.ts): a gaff sail a trapezoid over the mast's lower stage, its leech the slanted sail piece's cut; a panel sail beside its mast, battened, its leech curved; sized from the stage, the room aft and the beam; the sail as laid keeps its rig's proportion and a gaff shorter than its boom, else it is furled and said. A square-rigged ship's fore-and-aft mast carries square sails over its lower stage. Every sail, set or furled, and the spar that carries it hang off the mast as built at the heights they span (makers/solids.ts standingIn: a cluster of poles, a stage set forward, the kit's wide base): a square yard against the mast's forward face, its cloth just forward of it. Before, both were a wall of small sail pieces in two layers the full height of the mast, and a sail beside its mast was placed by one pole's width, through the outer poles of a cluster.",
   ),
 } as const satisfies Record<string, SwitchDeclaration>;
 
@@ -758,6 +844,7 @@ const VOCABULARY: Readonly<Record<GeneratorVersion, VocabularyDeclaration>> = {
   4: { featureTypes: ["clutter", "shelf_line"], levelFields: ["roomDress"], areaFields: ["purpose"] },
   5: { featureTypes: [], levelFields: [], areaFields: [] },
   6: { featureTypes: [], levelFields: [], areaFields: [] },
+  7: { featureTypes: [], levelFields: ["objects"], areaFields: [] },
 };
 
 /** The plan vocabulary one generator understands (what it added and what the generators before it did). */

@@ -19,7 +19,7 @@ import { indexElements } from "@slabyrinth/core/plan";
 import type { Finding, Scene } from "@slabyrinth/scene3d";
 import { findingsText, type PlannedKind } from "../../shared/view3dPictures";
 import { SlabyrinthConversationEngine } from "./engine";
-import { SHEET_TOKENS, trimStalePictures } from "./pictures";
+import { PIECES_WAIT_MS, SHEET_TOKENS, trimStalePictures } from "./pictures";
 import { BetaFlags } from "./provider/anthropic/betas";
 import { modelSpec } from "./provider/anthropic/models";
 import { buildRequest } from "./provider/anthropic/render";
@@ -56,9 +56,27 @@ const PNG = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
 class PictureHost extends MemoryHost {
   asked: Render3dRequest[] = [];
   hang = false;
+  /** When set, every picture fails with this error (a scene worker that could not make it). */
+  fail: Error | null = null;
+  /** The pieces' wait each picture was asked with; `reading` pieces report progress through it first. */
+  waits: Array<{ ms: number; onProgress?: (done: number, total: number) => void } | undefined> = [];
+  reading = 0;
   /** When set, every picture carries this one measured finding, worded and marked by the app's own findingsText. */
   finding: { owner: string; message: string } | null = null;
-  render3d(req: Render3dRequest, signal: AbortSignal): Promise<Render3dResult> {
+  render3d(
+    req: Render3dRequest,
+    signal: AbortSignal,
+    wait?: { ms: number; onProgress?: (done: number, total: number) => void },
+  ): Promise<Render3dResult> {
+    this.waits.push(wait);
+    if (this.reading > 0) {
+      wait?.onProgress?.(0, 0);
+      for (let i = 1; i <= this.reading; i++) wait?.onProgress?.(i, this.reading);
+    }
+    if (this.fail) {
+      this.asked.push(req);
+      return Promise.reject(this.fail);
+    }
     if (this.finding) {
       this.asked.push(req);
       const plan = this.getPlan();
@@ -110,13 +128,14 @@ const settingsWith = (agent: Partial<NonNullable<AppSettings["agent"]>>): AppSet
 
 function setup(
   steps: ScriptedStep[] | ((req: StepRequest, i: number) => ScriptedStep),
-  o: { settings?: AppSettings; released?: boolean; cacheColdMs?: number } = {},
+  o: { settings?: AppSettings; released?: boolean; cacheColdMs?: number; on050?: boolean } = {},
 ) {
   const provider = new ScriptedProvider(steps);
-  // a conversation started now (generator 6's working texts), or on the 0.4.0 release's texts (generator 5)
+  // a conversation started now (the working texts), on the 0.5.0 release's texts (generator 6, the first with
+  // view_build_3d), or on the 0.4.0 release's texts (generator 5)
   const project = newProject(undefined, {
-    systemPromptVersion: o.released ? "sp-1.14.0" : SYSTEM_PROMPT_VERSION,
-    toolsVersion: o.released ? "tools-1.10.0" : TOOLS_VERSION,
+    systemPromptVersion: o.released ? "sp-1.14.0" : o.on050 ? "sp-1.15.0" : SYSTEM_PROMPT_VERSION,
+    toolsVersion: o.released ? "tools-1.10.0" : o.on050 ? "tools-1.11.0" : TOOLS_VERSION,
     imageToolEnabled: true,
     toolMode: "native",
   });
@@ -276,7 +295,108 @@ describe("3D pictures in a conversation", () => {
     await engine.whenIdle();
     expect(host.asked).toEqual([]);
     expect(hasImage(resultOf(host, "c1"))).toBe(false);
+    // the draft's result says there was no look, and why
+    expect(textOf(resultOf(host, "c1"))).toContain(
+      "NO 3D PICTURE of plan v1: 3D pictures are turned off (Settings › AI › 3D view).\nThe app did not look at your first draft in 3D.",
+    );
     expect(textOf(resultOf(host, "v1"))).toContain("3D pictures are not available now");
+  });
+
+  it("a look that fails says so in the draft's result, and the model may ask again", async () => {
+    const { provider, host, engine } = setup([
+      { kind: "reply", parts: [draft()] },
+      { kind: "reply", parts: [say("Done.")] },
+    ]);
+    host.fail = new Error("The 3D view didn't answer in time.");
+    await engine.send({ text: "draft it", intent: "plan" });
+    await engine.whenIdle();
+    expect(host.project?.history.head).toBe(1);
+    const look = resultOf(host, "c1");
+    expect(look?.isError).toBe(false);
+    expect(hasImage(look)).toBe(false);
+    expect(textOf(look)).toContain(
+      "NO 3D PICTURE of plan v1: the picture could not be made: the 3D view took too long.\nThe app did not look at your first draft in 3D. You may ask for one with view_build_3d.",
+    );
+    // what the model was sent next holds the line
+    expect(JSON.stringify(provider.requests[1]?.transcript)).toContain("NO 3D PICTURE of plan v1");
+    // an error's own words (paths and all) never reach the model
+    const raw = setup([
+      { kind: "reply", parts: [draft()] },
+      { kind: "reply", parts: [say("Done.")] },
+    ]);
+    raw.host.fail = new Error("The 3D view failed: ENOENT C:\\Users\\someone\\meshes\\x.mesh");
+    await raw.engine.send({ text: "draft it", intent: "plan" });
+    await raw.engine.whenIdle();
+    expect(textOf(resultOf(raw.host, "c1"))).toContain(
+      "the picture could not be made: the 3D view failed inside the app.",
+    );
+    expect(textOf(resultOf(raw.host, "c1"))).not.toContain("ENOENT");
+  });
+
+  it("no pictures allowed per message: the draft's result says so", async () => {
+    const { host, engine } = setup(
+      [
+        { kind: "reply", parts: [draft()] },
+        { kind: "reply", parts: [say("Done.")] },
+      ],
+      { settings: settingsWith({ maxPicturesPerTurn: 0 }) },
+    );
+    await engine.send({ text: "draft it", intent: "plan" });
+    await engine.whenIdle();
+    expect(host.asked).toEqual([]);
+    expect(textOf(resultOf(host, "c1"))).toContain(
+      "NO 3D PICTURE of plan v1: no 3D pictures are allowed per message",
+    );
+  });
+
+  it("a 0.5.0 conversation (tools-1.11.0) gets exactly what it got before: the look, or nothing at all", async () => {
+    const steps = (): ScriptedStep[] => [
+      { kind: "reply", parts: [draft()] },
+      { kind: "reply", parts: [say("Done.")] },
+    ];
+    // a look that works: the same picture as before
+    const ok = setup(steps(), { on050: true });
+    await ok.engine.send({ text: "draft it", intent: "plan" });
+    await ok.engine.whenIdle();
+    expect(hasImage(resultOf(ok.host, "c1"))).toBe(true);
+    // a look that fails, and 3D off: the create_plan result is the applied report alone, as with no look at all
+    const failed = setup(steps(), { on050: true });
+    failed.host.fail = new Error("The 3D view didn't answer in time.");
+    await failed.engine.send({ text: "draft it", intent: "plan" });
+    await failed.engine.whenIdle();
+    const off = setup(steps(), { on050: true, settings: settingsWith({ view3d: false }) });
+    await off.engine.send({ text: "draft it", intent: "plan" });
+    await off.engine.whenIdle();
+    const plain = setup(steps(), { released: true });
+    await plain.engine.send({ text: "draft it", intent: "plan" });
+    await plain.engine.whenIdle();
+    for (const h of [failed.host, off.host]) {
+      expect(textOf(resultOf(h, "c1"))).not.toContain("3D");
+      expect(resultOf(h, "c1")?.content).toEqual(resultOf(plain.host, "c1")?.content);
+    }
+  });
+
+  it("the first look waits for pieces not read yet and the chat's working line says so", async () => {
+    const { host, engine } = setup([
+      { kind: "reply", parts: [draft()] },
+      { kind: "reply", parts: [say("Done.")] },
+    ]);
+    host.reading = 2;
+    await engine.send({ text: "draft it", intent: "plan" });
+    await engine.whenIdle();
+    expect(host.waits[0]?.ms).toBe(PIECES_WAIT_MS);
+    const labels = host.eventsOf("progress").map((e) => e.label);
+    expect(labels).toEqual(
+      expect.arrayContaining([
+        "Looking at the first draft in 3D",
+        "Reading TaleSpire's 3D pieces for the first look (once after each game update)",
+        "Reading TaleSpire's 3D pieces for the first look (once after each game update): 2 of 2",
+      ]),
+    );
+    // the plan's result arrives after the look; the working line is cleared by it (newVersion)
+    const finished = host.eventsOf("tool_call_finished").find((e) => e.callId === "c1");
+    expect(finished?.newVersion).toBe(1);
+    expect(hasImage(resultOf(host, "c1"))).toBe(true);
   });
 
   it("a generator-5 conversation (released texts) never sees the tool, its guidance or the look", async () => {

@@ -55,7 +55,7 @@ const NAV: Array<[SettingsSection, string]> = [
   ["ai", "AI provider"],
   ["spending", "Spending"],
   ["talespire", "TaleSpire & assets"],
-  ["projects", "Projects & storage"],
+  ["projects", "Maps & storage"],
   ["appearance", "Appearance"],
   ["experimental", "Experimental"],
   ["about", "About"],
@@ -336,7 +336,7 @@ function SpendingSection({ s }: { s: AppSettings }) {
       <p className="lead">Estimates from token counts; your Anthropic bill is authoritative.</p>
       <Row label="Totals">
         <div className="totals">
-          <span>This project</span>
+          <span>This map</span>
           <b>{project ? money(project.conversation.totals.cost?.amount ?? 0) : "—"}</b>
           <span>All time</span>
           <b>{money(s.spending.allTime.cost?.amount ?? 0)}</b>
@@ -352,11 +352,11 @@ function SpendingSection({ s }: { s: AppSettings }) {
           />
         </div>
       </Row>
-      <Row label="Per project">
+      <Row label="Per map">
         <div className="inline">
-          Warn me when a project passes
+          Warn me when a map passes
           <MoneyField
-            label="Per-project limit"
+            label="Per-map limit"
             value={s.spending.perProjectWarnUsd}
             onChange={(v) => void update({ spending: { perProjectWarnUsd: v } })}
           />
@@ -411,7 +411,11 @@ function TaleSpireSection({ s }: { s: AppSettings }) {
           </dd>
           <dt>Folder</dt>
           <dd>
-            <code className="setup__path">{s.talespire.installPath ?? "Not set"}</code>
+            {s.talespire.installPath !== null ? (
+              <code className="setup__path">{s.talespire.installPath}</code>
+            ) : (
+              <span className="muted">Not set</span>
+            )}
             <button
               className="btn btn--sm"
               onClick={() =>
@@ -427,8 +431,11 @@ function TaleSpireSection({ s }: { s: AppSettings }) {
           </dd>
           <dt>Assets</dt>
           <dd>
-            {(catalog?.assets ?? 0).toLocaleString()} tiles and props
-            {catalog?.generatedAt !== null && catalog?.generatedAt !== undefined
+            {/* with no install read there is no count to show: "0 tiles and props" beside "built-in set" read as broken */}
+            {builtin
+              ? "The built-in set of common tiles and props"
+              : `${(catalog?.assets ?? 0).toLocaleString()} tiles and props`}
+            {!builtin && catalog?.generatedAt !== null && catalog?.generatedAt !== undefined
               ? ` · scanned ${relativeTime(catalog.generatedAt)}`
               : ""}
           </dd>
@@ -559,16 +566,16 @@ function ProjectsSection({ s }: { s: AppSettings }) {
   const [msg, setMsg] = useState<string | null>(null);
   return (
     <>
-      <h3>Projects & storage</h3>
-      <p className="lead">Each map is one .slabyrinth file. Projects save automatically on every change.</p>
-      <Row label="Projects folder">
+      <h3>Maps & storage</h3>
+      <p className="lead">Each map is one .slabyrinth file. Maps save automatically on every change.</p>
+      <Row label="Maps folder">
         <div className="inline">
           <code className="setup__path">{s.projects.folder}</code>
           <button
             className="btn btn--sm"
             onClick={() =>
               void pickProjectsFolder().then((r) => {
-                if (r) setMsg(r.ok ? "New projects are saved here." : r.message);
+                if (r) setMsg(r.ok ? "New maps are saved here." : r.message);
               })
             }
           >
@@ -587,7 +594,7 @@ function ProjectsSection({ s }: { s: AppSettings }) {
           {(
             [
               ["home", "Show Home"],
-              ["last_project", "Reopen last project"],
+              ["last_project", "Reopen last map"],
             ] as const
           ).map(([v, l]) => (
             <button
@@ -725,9 +732,9 @@ export function SettingsModal() {
   if (!s) return null;
   const foot =
     section === "ai"
-      ? "New projects start with these. Each project remembers its own model and effort."
+      ? "New maps start with these. Each map remembers its own model and effort."
       : section === "spending"
-        ? "Limits apply to every project."
+        ? "Limits apply to every map."
         : "Changes save as you make them.";
   return (
     <div

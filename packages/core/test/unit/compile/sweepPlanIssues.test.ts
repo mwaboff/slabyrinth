@@ -7,11 +7,15 @@ import { KNOWN_PLAN_ISSUES, unexpectedPlanIssues, WARNING_BASIS, type SweepColle
 
 const KEY = "unreachable hill/walk";
 const listed = KNOWN_PLAN_ISSUES["hillside-v5"]?.[KEY]?.seeds ?? 0;
+const seeds = (n: number): number[] => Array.from({ length: n }, (_, i) => i);
+/** The walkway and its tower on `n` seeds, every other listed hillside issue on its own listed count. */
 const raised = (n: number): SweepCollect["planOwn"] =>
   new Map([
-    [KEY, { seeds: Array.from({ length: n }, (_, i) => i), first: "-" }],
-    ["unreachable hill/tower", { seeds: Array.from({ length: n }, (_, i) => i), first: "-" }],
-    ["area_sealed hill/tower", { seeds: [0], first: "-" }],
+    ...Object.entries(KNOWN_PLAN_ISSUES["hillside-v5"] ?? {}).map(
+      ([k, v]) => [k, { seeds: seeds(v.seeds), first: "-" }] as const,
+    ),
+    [KEY, { seeds: seeds(n), first: "-" }],
+    ["unreachable hill/tower", { seeds: seeds(n), first: "-" }],
   ]);
 
 describe("KNOWN_PLAN_ISSUES are counted", () => {

@@ -1,0 +1,45 @@
+{
+  "schema": "slabyrinth/plan@1",
+  "generator": 7,
+  "id": "5e0c7a31-92d4-4b6f-8a1e-3f6d2c9b7e15",
+  "title": "gable-ends-street-v1",
+  "kind": "outdoor",
+  "seed": 7203,
+  "theme": "wood_town",
+  "summary": "A timber village lane of cottages from poor to lavish: small and large, one and two storeys, ridges both ways, a lean-to against one gable and a chimney on another. Every roof end must be closed.",
+  "levels": [
+    {
+      "id": "g",
+      "name": "Lane",
+      "elevation": 0,
+      "bounds": { "x": 0, "y": 0, "w": 64, "h": 30 },
+      "base": { "type": "ground", "material": "grass" },
+      "areas": [
+        { "id": "green", "kind": "zone", "name": "Green", "shape": { "type": "rect", "x": 0, "y": 0, "w": 64, "h": 30 } }
+      ],
+      "openings": [],
+      "walls": [],
+      "features": [],
+      "labels": [],
+      "terrain": [{ "id": "lane", "op": "path", "points": [[0, 14], [63, 14]], "width": 3, "material": "gravel" }],
+      "structures": [
+        { "id": "c1", "name": "Poor hut, ridge east-west", "style": "cottage", "seed": 31, "wealth": "poor", "wings": [{ "x": 3, "y": 6, "w": 5, "h": 4 }], "front": "S" },
+        { "id": "c2", "name": "Wealthy house, two storeys, ridge north-south, chimney on its north gable", "style": "cottage", "seed": 32, "wealth": "wealthy", "wings": [{ "x": 11, "y": 3, "w": 6, "h": 8, "ridge": "ns" }], "storeys": 2, "chimneys": [{ "side": "N", "position": 0.5 }], "front": "S" },
+        { "id": "c3", "name": "Lavish house, two storeys, ridge east-west", "style": "cottage", "seed": 33, "wealth": "lavish", "wings": [{ "x": 21, "y": 4, "w": 9, "h": 7 }], "storeys": 2, "front": "S" },
+        { "id": "c4", "name": "Modest cottage with a lean-to against its east gable", "style": "cottage", "seed": 34, "wealth": "modest",
+          "volumes": [
+            { "id": "main", "x": 34, "y": 4, "w": 7, "h": 6, "storeys": 2, "ridge": "ew" },
+            { "id": "lean", "x": 41, "y": 5, "w": 3, "h": 4, "storeys": 1, "roof": { "type": "shed", "low": "E" } }
+          ],
+          "front": "S" },
+        { "id": "c5", "name": "Wealthy narrow house, ridge north-south", "style": "cottage", "seed": 35, "wealth": "wealthy", "wings": [{ "x": 49, "y": 3, "w": 4, "h": 7, "ridge": "ns" }], "front": "S" },
+        { "id": "c6", "name": "Lavish wide house, one storey, chimney on its west gable", "style": "cottage", "seed": 36, "wealth": "lavish", "wings": [{ "x": 4, "y": 19, "w": 10, "h": 6 }], "chimneys": [{ "side": "W", "position": 0.5 }], "front": "N" },
+        { "id": "c7", "name": "Poor two-storey house, ridge north-south", "style": "cottage", "seed": 37, "wealth": "poor", "wings": [{ "x": 18, "y": 18, "w": 5, "h": 8, "ridge": "ns" }], "storeys": 2, "front": "N" },
+        { "id": "c8", "name": "Wealthy hip-roofed house", "style": "cottage", "seed": 38, "wealth": "wealthy", "wings": [{ "x": 27, "y": 19, "w": 8, "h": 6 }], "roof": { "type": "hip", "style": "village" }, "front": "N" },
+        { "id": "c9", "name": "Lavish small house, two storeys", "style": "cottage", "seed": 39, "wealth": "lavish", "wings": [{ "x": 39, "y": 19, "w": 6, "h": 5 }], "storeys": 2, "front": "N" },
+        { "id": "c10", "name": "Modest shed-roofed workshop", "style": "cottage", "seed": 40, "wealth": "modest", "wings": [{ "x": 49, "y": 20, "w": 6, "h": 3 }], "roof": { "type": "shed", "low": "N" }, "front": "N" }
+      ]
+    }
+  ],
+  "links": []
+}

@@ -58,6 +58,7 @@ export function legendLines(
   if (base.has("W")) parts.push("W deep water");
   if (base.has("=")) parts.push("= bridge deck");
   if (base.has("O")) parts.push("O hole / no floor");
+  if (base.has("&")) parts.push("& an object's body (hull) outside its decks");
   for (const [ch, name] of featLegend) parts.push(`${ch} ${name}`);
   if (parts.length > 0) lines.push(`legend: ${parts.join(", ")}`);
   for (const n of linkNotes) lines.push(`link ${n}`);

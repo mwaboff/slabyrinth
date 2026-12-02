@@ -18,8 +18,8 @@ Pipeline: plan → `resolve` (plan + palettes → resolved grid) → `compile` (
 ## Checks
 
 - Every change: `npm run format:check && npm run lint && npm run typecheck && npm test` (~20 s of tests).
-- Generation or build change: `npm run test:golden:gen6:update` prints what moved per plan (hash fields, then the
-  `generator6.detail.txt` lines); `npm run test:sweep -- 30` builds every stored plan under many seeds (CI runs 120).
+- Generation or build change: `npm run test:golden:gen7:update` prints what moved per plan (hash fields, then the
+  `generator7.detail.txt` lines); `npm run test:sweep -- 30` builds every stored plan under many seeds (CI runs 120).
 - Look at a build in 3D: `npm run render -- 3d --fixture <name>` (or `--plan`, `--slab`); PNGs + `index.json` under
   `docs/internal/renders/` (CONTRIBUTING.md "Rendering a map in 3D"). Measure a visual report first with `--check`.
 - App, IPC or CI change: `npm run test:e2e`. Before a PR also `npm run build`.
@@ -30,11 +30,11 @@ in the same PR and say why.
 
 ## Frozen output
 
-- Generators 1–6 and the released prompt, principles and tool texts (`agent/*.frozen*.ts`, the versions marked
-  released in `agent/prompt.ts`) are byte-frozen; their builds are never regenerated (the generator-6 golden may
-  still move its review fields). No generator is open: the next behaviour or model-text change first opens
-  generator 7 and new text versions (sp-1.16.0, dp-1.6.0, tools-1.12.0); the owner approves that contract change.
-  (When generator 7 is released, this line moves on to generator 8.)
+- Generators 1–7 and the released prompt, principles and tool texts (`agent/*.frozen*.ts`, the versions marked
+  released in `agent/prompt.ts`, through sp-1.16.0, dp-1.6.0 and tools-1.12.0) are byte-frozen; their builds are
+  never regenerated (the generator-7 golden may still move its review fields). No generator is open: the next
+  behaviour or model-text change first opens generator 8 and new text versions (sp-1.17.0, dp-1.7.0, tools-1.13.0);
+  the owner approves that contract change. (When generator 8 is released, this line moves on to generator 9.)
 - A behaviour difference between generators is a new switch in `plan/generator.ts` `SWITCHES`, read where it differs.
 - While a generator is open, a change to its golden is deliberate: commit it with one line of reason per changed plan.
 
@@ -58,7 +58,8 @@ in the same PR and say why.
   `plan/gate.ts`; a place's light, condition and wealth from `characterAt` / `elementCharacter`, never its words.
 - Before writing a walk, list or lookup, find the shared one: `resolve/levelGrid.ts` (cells, edges, themes),
   `resolve/wallFaces.ts`, `resolve/anchors/` (zones, faces, frames), `resolve/recipes/keepClear.ts`,
-  `resolve/recipes/footing.ts`, `palette/planRoles.ts`, `palette/roles.ts`, `palette/filters.ts`, `palette/traits.ts`,
+  `resolve/recipes/footing.ts`, `objects/body.ts` (an object's frame), `objects/makers/` (`MAKERS`, one per `make`),
+  `plan/composedObjects.ts` (an object's defaults and rules), `palette/planRoles.ts`, `palette/roles.ts`, `palette/filters.ts`, `palette/traits.ts`,
   `palette/traitPools.ts`, `objects/lexicon.ts` (stand-ins), `util/hash.ts`, `util/turn.ts`, `util/visibleCover.ts`,
   `util/sunk.ts`, and the trait tables (`gen/catalog.ts`, `gen/openingKinds.ts`, `gen/wallStyles.ts`,
   `resolve/materials.ts`, `resolve/roofTypes.ts`, `plan/links.ts`, `gen/roomPurpose.ts`, `gen/roomTraits.ts`,

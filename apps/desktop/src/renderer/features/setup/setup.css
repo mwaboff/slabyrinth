@@ -111,12 +111,18 @@
 .setup__row {
   display: grid;
   grid-template-columns: 120px minmax(0, 1fr);
-  align-items: center;
+  align-items: start;
   gap: var(--s12);
 }
 
+/* the label sits on the first line of its control, however tall the control is */
 .setup__label {
   font: var(--t-ui-strong);
+  line-height: 30px;
+}
+
+.setup__row .checkrow {
+  margin-top: 5px;
 }
 
 .setup__nav {

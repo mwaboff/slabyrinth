@@ -1,7 +1,8 @@
 /**
  * What the build planned, in world terms, for the checks to hold the meshes to: each level's cells (floored or open,
  * their walkable top, whether a roofed building covers them), its passages (doors, arches, gaps), the closed sides of
- * its enclosures (a building's walls storey by storey, an object's rails and hull round its decks) and each object's
+ * its enclosures (a building's walls storey by storey and on up to its roof, an object's rails and hull round its
+ * decks) and each object's
  * heading. Read from the resolved plan through core's own readers (LevelGrid, the opening-kind table, the world frame
  * of the orientation calibration and its inverse, the side steps, areaObject, resolvedLinkCells), never re-derived.
  */
@@ -17,6 +18,7 @@ import {
   isPassage,
   loadOrientation,
   resolvedLinkCells,
+  volumesOf,
   type OrientationCalibration,
   type ResolvedLevel,
   type ResolvedPlan,
@@ -68,8 +70,13 @@ export interface PlanBoundary {
   /** The enclosure (a building's or an object's id). */
   owner: string;
   levelIndex: number;
-  /** "wall": a building storey's wall; "rail": an object's rail, bulwark or hull round a deck. */
-  kind: "wall" | "rail";
+  /**
+   * "wall": a building storey's wall; "rail": an object's rail, bulwark or hull round a deck; "roof": the same wall line
+   * above a top storey's wall top, up to the roof over it (a gable end, a shed's side, the wall under an eave). A roof
+   * run's `heights` are only where it may be probed: the check measures the roof over each point and probes the heights
+   * under it, seen from the open (gaps.ts).
+   */
+  kind: "wall" | "rail" | "roof";
   /** World start and end of the run (y unused). */
   a: Vec3;
   b: Vec3;
@@ -114,6 +121,11 @@ export interface PlanFacts {
   bodies: ReadonlySet<string>;
   /** Each scene level's elevation (the bottom of its floor tiles), by level index. */
   levelBase: number[];
+  /**
+   * Each scene level's water plane (core ResolvedLevel.waterLevel: the board's one plane the GM raises), by level
+   * index; -Infinity without water. A thing afloat is carried by it.
+   */
+  waterPlane: number[];
   /** The planned cell under a world point on a level (null outside the level). */
   cellAt(levelIndex: number, x: number, z: number): PlanCell | null;
 }
@@ -154,6 +166,7 @@ export function planFacts(
   const spans = new Set<string>();
   const bodies = new Set<string>();
   const levelBase: number[] = scene.levels.map(() => scene.bounds.min.y);
+  const waterPlane: number[] = scene.levels.map(() => -Infinity);
   /** Each level's cells as typed arrays over its bounds (row by row): what a PlanCell is made from on demand. */
   const byLevel = new Map<number, LevelCells>();
   const roofIds: string[] = [];
@@ -251,6 +264,7 @@ export function planFacts(
     const li = levelIndex.get(level.id);
     if (li === undefined) continue;
     levelBase[li] = level.elevation;
+    if (level.waterLevel !== undefined) waterPlane[li] = level.waterLevel;
     const grid = new LevelGrid(level);
     const roofed = new Map<string, { id: string; floor: number }>();
     for (const s of level.structures ?? []) {
@@ -359,6 +373,30 @@ export function planFacts(
         const hs = T.wallHeights.filter((h) => h < st.wallHeight - T.wallTopMargin).map((h) => top + h);
         if (hs.length > 0) addRuns(s.id, li, "wall", edges, () => hs);
       });
+      // the roof space over each volume's top storey: its outer sides from the wall top up to as high as a roof over
+      // its rect may reach (gaps.ts measures the roof over each point); not over an open storey, a roof built broken or
+      // a lone gable, nor above a wall column that broke off below its top
+      const broken = new Map(
+        (s.ruin?.columns ?? []).map((c) => [`${String(c.at[0])},${String(c.at[1])}:${c.side}`, c.top]),
+      );
+      for (const v of volumesOf(s)) {
+        const top = v.storeys[v.storeys.length - 1];
+        if (!top || top.walls === null || v.roof.broken > 0 || v.roof.gableOnly !== undefined) continue;
+        const own = new Set(top.cells.map(([x, y]) => `${String(x)},${String(y)}`));
+        const sides: Edge[] = [];
+        for (const [x, y] of top.cells)
+          for (const side of DIRS) {
+            const [dx, dy] = SIDE_STEP[side];
+            if (own.has(`${String(x + dx)},${String(y + dy)}`)) continue;
+            if ((broken.get(`${String(x)},${String(y)}:${side}`) ?? Infinity) < top.wallTop - T.wallTopMargin)
+              continue;
+            sides.push({ cell: [x, y], side });
+          }
+        const reach = Math.max(top.rect.w, top.rect.h) + T.roofReach;
+        const hs: number[] = [];
+        for (let h = T.roofProbeFrom; h < reach; h += T.roofProbeStep) hs.push(top.wallTop + h);
+        addRuns(s.id, li, "roof", sides, () => hs);
+      }
     }
 
     // an object's decks: the sides of its own cells that face cells it does not own, less its gangway and stairs
@@ -439,6 +477,7 @@ export function planFacts(
     spans,
     bodies,
     levelBase,
+    waterPlane,
     cellAt(li, x, z) {
       const l = byLevel.get(li);
       if (!l) return null;

@@ -163,6 +163,41 @@ describe("a build the plan has moved past", () => {
   });
 });
 
+describe("copying when TaleSpire wasn't found", () => {
+  it("offers one button that copies, not two that do the same", async () => {
+    useSettings.setState({ catalog: { usingBuiltInOnly: true, assets: 0 } as never });
+    useProject.setState({ snap: snapshot({ builds: [record(1)] }) });
+    render(<BuildView />);
+    expect(await screen.findByRole("button", { name: "Copy slab" })).toHaveClass("btn--primary");
+    expect(screen.queryByRole("button", { name: "Copy" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Copy & open TaleSpire" })).toBeNull();
+  });
+
+  it("keeps the plain Copy beside Copy & open when TaleSpire is there", async () => {
+    useSettings.setState({ catalog: { usingBuiltInOnly: false, assets: 4800 } as never });
+    useProject.setState({ snap: snapshot({ builds: [record(1)] }) });
+    render(<BuildView />);
+    expect(await screen.findByRole("button", { name: "Copy & open TaleSpire" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy" })).toBeInTheDocument();
+  });
+
+  it("says a built-in build once: not in the build page while the app banner says it", async () => {
+    const builtin = { ...record(1), assetSource: "builtin" };
+    useProject.setState({ snap: snapshot({ builds: [builtin] }) });
+    useApp.setState({ route: "workspace", tsBannerDismissed: false });
+    useApp.getState().setBanner({ tsMissing: true });
+    const { unmount } = render(<BuildView />);
+    await screen.findByRole("heading", { name: "Built from v2" });
+    expect(screen.queryByText("Built with the built-in asset set.")).toBeNull();
+    unmount();
+    // the banner dismissed: the build page carries the note and the way out
+    useApp.getState().dismissTsBanner();
+    render(<BuildView />);
+    expect(await screen.findByText(/Built with the built-in asset set\./)).toBeInTheDocument();
+    useApp.getState().setBanner({ tsMissing: false });
+  });
+});
+
 describe("loading the built version", () => {
   it("says which version is loading", () => {
     useProject.setState({ snap: snapshot({ head: 3, builds: [record(1)] }) });

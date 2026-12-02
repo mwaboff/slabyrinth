@@ -11,7 +11,7 @@
  * slabs, or the error: FROZEN_FIELDS) and in what it built (the detail lines: pieces, layers, parts, features and
  * diagnostic codes). The design review is advice, not the build, so the review fields and review detail lines are not
  * compared (review policy, src/plan/generator.ts). The runs at generators 1 to 4 in the file are pinned by the open
- * golden (generator6/) and the generator-2 to generator-4 goldens.
+ * golden (generator7/) and the generator-2 to generator-4 goldens.
  *
  * The palettes generator 5 sees are pinned by test/fixtures/released-palettes-0.4.0.json
  * (test/unit/palette/released.test.ts); sp-1.14.0, dp-1.4.0 and tools-1.10.0 by test/unit/agent/tools.test.ts.

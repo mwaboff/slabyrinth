@@ -8,7 +8,7 @@ import type { Placement } from "../../contracts/compiler";
 import type { Side, ThemeId } from "../../contracts/plan";
 import { EDGE, type ResolvedPlan } from "../../contracts/resolved";
 import type { ResolvedVariant } from "../../palette/resolve";
-import { SIDES } from "../../gen/gridGeometry";
+import { SIDES, SIDE_STEP } from "../../gen/gridGeometry";
 import {
   NATURAL_STAIRS_ROLE,
   STAIRS_ROLE,
@@ -25,6 +25,46 @@ import { stackFill } from "./fill";
 import { isCliffGround } from "../../resolve/materials";
 import { EPS, type RealizeLevel } from "./level";
 import { maxOf, minOf } from "../../util/lists";
+
+/** The tallest rise (tiles) one stair piece climbs on a stair edge; a taller one is a ladder's (generator 7). */
+const TALLEST_STAIR_RISE = 1.25;
+
+/**
+ * Generator 7 (`laddersOnTallSteps`): a stair edge too tall for a stair piece (a path's way up where there was room
+ * for no slope or steps, a stairs op steeper than a tile per cell) is a ladder: a stack of the theme's ladder from the
+ * lower floor up past the higher one, in the lower cell, climbing toward the face and standing against it.
+ */
+function layFaceLadder(
+  lv: RealizeLevel,
+  lo: { x: number; y: number },
+  cl: ReturnType<RealizeLevel["V"]["cell"]>,
+  dir: Side,
+  rise: number,
+): void {
+  const { L, topOf, emit } = lv;
+  const { frame, lookup, pick, facingOf } = lv.ctx;
+  const res = lookup(L.id, cl.theme, [linkRole("ladder")]);
+  const pool = res ? res.variants.filter((u) => u.weight > 0) : [];
+  const v = res ? pick(pool.length ? pool : res.variants, `${L.id}:ladder:${lo.x}:${lo.y}`) : undefined;
+  if (!v || !res) return;
+  const f = facingOf(v, "link", res.role);
+  const deg = (f.ascendsToward ? frame.stepsToFace(f.ascendsToward, frame.worldSide(dir)) : 0) * 15 + v.rot;
+  const count = Math.max(1, Math.ceil(rise / v.unitHeight - EPS));
+  const base = topOf(cl);
+  const src: Placement["source"] = { cell: [lo.x, lo.y], elementId: "ladder" };
+  // against the face: the piece's box pushed to the cell's side toward the higher floor
+  const [sx, sy] = SIDE_STEP[dir];
+  const off = Math.max(0, 0.5 - Math.max(v.geom.size.x, v.geom.size.z) / 2);
+  if (v.geom.originAt === "minCorner") {
+    const m = frame.rectMin(lo.x, lo.y, 1, 1);
+    for (let s = 0; s < count; s++) emit(v, "link", m.x, base + s * v.unitHeight, m.z, deg, src);
+    return;
+  }
+  const ctr = frame.point(lo.x + 0.5 + sx * off, lo.y + 0.5 + sy * off);
+  const o = rotateXZ(v.geom.boundsCenter.x, v.geom.boundsCenter.z, deg * frame.o.rotSense);
+  for (let s = 0; s < count; s++)
+    emit(v, "link", ctr.x - o.x, base + s * v.unitHeight, ctr.z - o.z, deg, src);
+}
 
 // stairs (EDGE.STAIR): a stair piece in the lower cell climbing toward the higher one
 export function layStairEdges(lv: RealizeLevel): void {
@@ -43,8 +83,13 @@ export function layStairEdges(lv: RealizeLevel): void {
     const cl = lowerIsA ? ca : cb;
     const rise = Math.abs(ca.height - cb.height);
     const dir: Side = orient === "h" ? (lowerIsA ? "S" : "N") : lowerIsA ? "E" : "W";
+    // generator 7 (`laddersOnTallSteps`): a rise too tall for a stair piece is climbed by a ladder against the face
+    if (lv.ctx.profile.laddersOnTallSteps && rise > TALLEST_STAIR_RISE + EPS) {
+      layFaceLadder(lv, lo, cl, dir, rise);
+      return;
+    }
     const roles =
-      rise >= 0.75 - EPS && rise <= 1.25 + EPS
+      rise >= 0.75 - EPS && rise <= TALLEST_STAIR_RISE + EPS
         ? // natural ground may have its own stair piece (earth or rock steps) before the built one
           cl.material && isCliffGround(cl.material)
           ? [stairsRole(cl.material), NATURAL_STAIRS_ROLE, STAIRS_ROLE]
@@ -170,6 +215,12 @@ function layVerticalLink(lv: RealizeLevel, lk: Link, v: ResolvedVariant, role: s
   const upView = facts.grid(lk.toLevel);
   const upperTop = upView ? upView.top(cx, cy) : elev + c.height + 0.5 + lk.rise;
   const count = Math.max(1, Math.ceil((upperTop - base) / v.unitHeight - EPS));
+  // generator 7 (`laddersEndAtDeck`): the stack's last piece is set down so its top is the upper floor's (it overlaps
+  // the one under it), never standing proud of the deck it serves
+  const yAt = (s: number): number =>
+    lv.ctx.profile.laddersEndAtDeck && s === count - 1 && count > 1
+      ? Math.max(base, Math.min(base + s * v.unitHeight, upperTop - v.unitHeight))
+      : base + s * v.unitHeight;
   const src: Placement["source"] = { cell: [cx, cy], elementId: lk.id };
   if (role !== roleName && !coversLink) {
     addDiag({
@@ -184,12 +235,11 @@ function layVerticalLink(lv: RealizeLevel, lk: Link, v: ResolvedVariant, role: s
   }
   if (v.geom.originAt === "minCorner") {
     const m = frame.rectMin(cx, cy, cols, rows);
-    for (let s = 0; s < count; s++) emit(v, "link", m.x, base + s * v.unitHeight, m.z, deg, src);
+    for (let s = 0; s < count; s++) emit(v, "link", m.x, yAt(s), m.z, deg, src);
   } else {
     const centre = frame.point(cx + cols / 2, cy + rows / 2);
     const off = rotateXZ(v.geom.boundsCenter.x, v.geom.boundsCenter.z, deg * frame.o.rotSense);
-    for (let s = 0; s < count; s++)
-      emit(v, "link", centre.x - off.x, base + s * v.unitHeight, centre.z - off.z, deg, src);
+    for (let s = 0; s < count; s++) emit(v, "link", centre.x - off.x, yAt(s), centre.z - off.z, deg, src);
   }
 }
 

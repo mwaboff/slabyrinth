@@ -8,6 +8,7 @@ import type { DesignBrief, FeatureType, MapPlan, Material, Vec2 } from "../contr
 import {
   CELL,
   CELL_FLAG,
+  EDGE,
   type ResolvedFeature,
   type ResolvedLevel,
   type ResolvedPlan,
@@ -29,7 +30,14 @@ import { structureSignature, structureSilhouette, structureTone } from "../resol
 import { roofUnsupportedEdges, structureRuinMeasures, weatherMeasures, weatherSigns } from "../resolve/ruin";
 import { GROWTH_LEVELS, growthMeasures } from "../resolve/growth";
 import { roofProportion } from "../resolve/roof";
-import { cellIndex, cellTheme, elementThemeAt, partOfBuilding } from "../resolve/levelGrid";
+import {
+  cellIndex,
+  cellTheme,
+  elementThemeAt,
+  hEdgeIndex,
+  partOfBuilding,
+  vEdgeIndex,
+} from "../resolve/levelGrid";
 import { components, longestInnerStraight, outline, squareCorners } from "./metrics";
 import { forEachMaskCell } from "../gen/mask";
 import {
@@ -82,6 +90,7 @@ import {
   over,
 } from "./thresholds";
 import { maxOf, minOf, pushAll } from "../util/lists";
+import { areaObject, planLevelOf } from "../objects/siteIds";
 
 export type DesignNoteCode =
   | "opening_over_nothing"
@@ -252,8 +261,18 @@ interface Ctx {
   resolved?: ResolvedPlan;
   W: number;
   H: number;
+  /**
+   * Ground to judge: open floor, not water, not drowned under the board's water plane, not a composed object's own
+   * surface (`objectCell`).
+   */
   walkable: Uint8Array;
   walkCount: number;
+  /**
+   * 1 on the cells of a composed object's own areas (its decks, rooms aboard, gangway, the water cut and bed it stands
+   * in: objects/siteIds.ts `areaObject`): the object's surface, built by its makers, never judged as the level's ground
+   * or banks. Absent in tests that build a context by hand.
+   */
+  objectCell?: Uint8Array;
   onCoverage?: (c: CliffCoverage) => void;
 }
 
@@ -363,9 +382,24 @@ export function reviewDesign(
     const H = L.bounds.h;
     const walkable = new Uint8Array(W * H);
     let walkCount = 0;
+    // a floor more than a tile under the level's water surface (the board's water plane: a harbour's bed under moored
+    // hulls) is hidden by the water the GM raises: nobody walks it and nobody sees it
+    const drowned = (i: number): boolean =>
+      L.waterLevel !== undefined && L.elevation + (L.cells.height[i] ?? 0) / 4 + 0.5 < L.waterLevel - 1;
+    // a composed object's own surface (its decks, rooms aboard, gangway) and the ground it stands in (the water cut
+    // under its hull, the bed under its keel) are the object's, built by its makers: the review does not judge them as
+    // the level's ground (a deck is no blank lot, its planks no patchwork); rooms aboard are judged as rooms
+    const own = new Set(L.areas.flatMap((a, k) => (areaObject(a.id) !== null ? [k + 1] : [])));
+    const objectCell = new Uint8Array(W * H);
+    for (let i = 0; i < W * H; i++) if (own.has(L.cells.area[i] as number)) objectCell[i] = 1;
     for (let i = 0; i < W * H; i++) {
       const f = L.cells.flags[i] as number;
-      if (L.cells.state[i] === CELL.OPEN && (f & (CELL_FLAG.NO_FLOOR | CELL_FLAG.WATER)) === 0) {
+      if (
+        L.cells.state[i] === CELL.OPEN &&
+        (f & (CELL_FLAG.NO_FLOOR | CELL_FLAG.WATER)) === 0 &&
+        !drowned(i) &&
+        objectCell[i] === 0
+      ) {
         walkable[i] = 1;
         walkCount++;
       }
@@ -398,6 +432,7 @@ export function reviewDesign(
       H,
       walkable,
       walkCount,
+      objectCell,
       ...(opts.onCoverage ? { onCoverage: opts.onCoverage } : {}),
     };
     for (const fn of [
@@ -460,7 +495,7 @@ export function reviewDesign(
   if (gen.qualityNotes) pushAll(notes, qualityNotes(plan, resolved, gives));
   // generator 5: how a complex of rooms is laid out (dead ends, size mix, corridors, ways in, ways back)
   pushAll(notes, layoutNotes(plan, resolved));
-  pushAll(notes, substitutionNotes(opts.diagnostics ?? [], resolved.levels[0]?.id ?? ""));
+  pushAll(notes, substitutionNotes(opts.diagnostics ?? [], planLevelOf(resolved.levels[0]?.id ?? "")));
   pushAll(notes, briefNotes(opts.brief, plan, resolved, REVIEW.brief.weight));
   const ranked = notes.sort(
     (a, b) => b.score - a.score || a.levelId.localeCompare(b.levelId) || a.code.localeCompare(b.code),
@@ -621,8 +656,11 @@ function stackedLevels(c: Ctx): DesignNote[] {
   if (!r || !c.gen.levelsJudgedTogether) return [];
   const out: DesignNote[] = [];
   const need = (c.plan.levels.find((l) => l.id === c.L.id)?.wallHeight ?? 2) + 0.5 + LEVEL_AIR;
+  // (a level a composed object's site added holds that object's own storeys, a storey apart by design: generator 7)
+  const ownLevel = (id: string): boolean => c.plan.levels.some((l) => l.id === id);
   for (const up of r.levels) {
     if (up.elevation <= c.L.elevation || up.elevation - c.L.elevation >= need - 1e-9) continue;
+    if (!ownLevel(up.id) || !ownLevel(c.L.id)) continue;
     // only levels that really lie over this one (open floor in both on at least a fifth of the smaller)
     let both = 0;
     let mine = 0;
@@ -794,16 +832,22 @@ function straight(c: Ctx): DesignNote[] {
       action:
         'let it wind: style "natural" with a few connect points off the straight line, not a route of right angles',
     });
-  const w = worst(water);
+  const w = naturalWaterEdge(c);
+  // the water an area of the plan lays (a lake, a harbour) bends by its outline; a channel by its course
+  const pool = w.water >= 0 ? L.areas[(L.cells.area[w.water] ?? 0) - 1] : undefined;
+  const area = pool !== undefined && pool.kind !== "zone" ? pool.id : null;
   if (w.length > T.water)
     out.push({
       code: "straight_natural",
       levelId: L.id,
       score: T.weight * over(w.length, T.water),
       cell: w.at,
+      ...(area !== null ? { elementIds: [area] } : {}),
       message: `a water edge runs straight for ${w.length} cells`,
       action:
-        "make the channel meander (a chasm op with a water floor, or points that bend) and vary its width",
+        area !== null
+          ? `give the water of "${area}" a bank that bends: an outline off the straight (a polygon or cells shape), or build that edge as a quay (an area of stone or planks along it)`
+          : "make the channel meander (a chasm op with a water floor, or points that bend) and vary its width",
     });
   if (water.length >= 12 && onEdge / water.length > T.waterOnEdge)
     out.push({
@@ -880,6 +924,55 @@ function straight(c: Ctx): DesignNote[] {
         'use edge "ragged" (one platform with several tiers rather than stacked ops over one shape), or clad the edge with rock and growth',
     });
   return out;
+}
+
+/**
+ * The longest straight run of a water edge that is a natural bank: where the water meets natural ground, rock or the
+ * board's own outline. A built edge is straight on purpose and is not counted: the water against a quay or a jetty (a
+ * floor of a built material), a wall, a bridge's deck, or a composed object's own ground (its hull's water cut, its
+ * decks, its gangway). The board's border is left out, as it is for every outline.
+ */
+function naturalWaterEdge(c: Ctx): { length: number; at: [number, number]; water: number } {
+  const { L, W, H } = c;
+  const water = (i: number): boolean =>
+    L.cells.state[i] === CELL.OPEN && ((L.cells.flags[i] as number) & CELL_FLAG.WATER) !== 0;
+  const built = (j: number): boolean => {
+    if (L.cells.state[j] !== CELL.OPEN) return false;
+    if (((L.cells.flags[j] as number) & CELL_FLAG.BRIDGE) !== 0) return true;
+    if (c.objectCell?.[j] === 1) return true;
+    const m = L.materials[(L.cells.material[j] ?? 0) - 1];
+    return m !== undefined && !NATURAL_MATERIALS.has(m);
+  };
+  let best = { length: 0, at: [0, 0] as [number, number], water: -1 };
+  for (const horiz of [true, false]) {
+    // edge lines strictly inside the board: between rows u-1 and u (horiz), or columns u-1 and u
+    const A = horiz ? H : W;
+    const B = horiz ? W : H;
+    for (let u = 1; u < A; u++) {
+      let run = 0;
+      let dir = 0;
+      for (let v = 0; v < B; v++) {
+        const a = horiz ? (u - 1) * W + v : v * W + u - 1;
+        const b = horiz ? u * W + v : v * W + u;
+        const wa = water(a);
+        const wall = horiz
+          ? L.hEdges.kind[hEdgeIndex(L.bounds, v, u)]
+          : L.vEdges.kind[vEdgeIndex(L.bounds, u, v)];
+        const d = wa === water(b) || wall === EDGE.WALL || built(wa ? b : a) ? 0 : wa ? 1 : -1;
+        run = d !== 0 && d === dir ? run + 1 : d !== 0 ? 1 : 0;
+        dir = d;
+        if (run > best.length)
+          best = {
+            length: run,
+            at: horiz
+              ? [L.bounds.x + v - run / 2 + 1, L.bounds.y + u]
+              : [L.bounds.x + u, L.bounds.y + v - run / 2 + 1],
+            water: wa ? a : b,
+          };
+      }
+    }
+  }
+  return best;
 }
 
 /**

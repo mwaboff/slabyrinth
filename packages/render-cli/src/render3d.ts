@@ -11,8 +11,17 @@ import { contactSheet, encodePng } from "@slabyrinth/scene3d";
 import { UsageError, flag, has, seedList, type Args } from "./args";
 import { findingsTable, summaryTable } from "./checks";
 import { runJobsInWorkers, type SpawnWorker } from "./batch";
+import { overlapOptions, overlapTable } from "./overlaps";
 import { REPO_ROOT, fixtureNames, loadFixture, loadPlanFile, loadSlabFile, type Input } from "./inputs";
-import { compareSpec, openRunner, shotOptions, type Job, type JobOutput, type RenderRecord } from "./job";
+import {
+  colourModeOf,
+  compareSpec,
+  openRunner,
+  shotOptions,
+  type Job,
+  type JobOutput,
+  type RenderRecord,
+} from "./job";
 
 export interface Io {
   out: (s: string) => void;
@@ -40,10 +49,20 @@ options:
   --check                            run the scene checks: findings in index.json, a table per render, a summary
                                      for a batch, and finding-<n>.png (each cluster of findings marked);
                                      --check-pictures <n> draws at most n per render (default 12)
-  --compare <what>                   also build each input as generator:<n>, seed:<n> or <plan file.json> and write
+  --overlaps                         the overlap report: pieces no view shows (a fixed view set, also with the
+                                     upper floors cut away one height at a time), pieces that interpenetrate (one
+                                     element, one object, or a collision), coplanar faces (flicker), and ranked
+                                     hotspots with a camera each: in index.json and a short summary per render
+  --hotspots <n>                     also hotspot-<k>.png for the top n (at most 6): the place as seen | its
+                                     unseen pieces alone (implies --overlaps); --overlap-density 2 doubles the
+                                     views, --overlap-ppt <n> sets their pixels per tile (default 8)
+  --compare <what>                  also build each input as generator:<n>, seed:<n> or <plan file.json> and write
                                      compare-<shot>.png (before | after, the same cameras) and, with the checks,
                                      the findings that are new, fixed and unchanged
   --jobs <n>                         renders in n worker threads (default 1)
+  --colour kind|true                 kind (default): one plain colour per class of piece; true: each piece's own
+                                     colours from the game's textures (read once, cached beside its mesh), lit the
+                                     same way; dark colours are lifted to stay legible, unread pieces are grey
   --boxes                            draw every piece as a box (no install needed)
   --install <folder>                 the TaleSpire folder (default: found as the catalog finds it)
   --out <folder>                     default docs/internal/renders/<input>-<time> (git-ignored)
@@ -95,6 +114,8 @@ export async function render3d(a: Args, io: Io, env: RenderEnv): Promise<number>
   if (!Number.isInteger(threads) || threads < 1 || threads > 64) throw new UsageError("--jobs: 1 to 64");
   const compare = compareSpec(a, cwd, inputs);
   shotOptions(a);
+  colourModeOf(a);
+  const overlaps = overlapOptions(a);
   const outFlag = flag(a, "out");
   const label = inputs.length === 1 ? (inputs[0]?.name ?? "run") : "batch";
   const out = outFlag
@@ -160,6 +181,15 @@ export async function render3d(a: Args, io: Io, env: RenderEnv): Promise<number>
               findings: r.checks?.findings ?? [],
             })),
           ),
+      );
+  }
+  if (overlaps) {
+    const name = (r: RenderRecord): string =>
+      `${r.input}${r.plan && seeds.length > 1 ? ` s${String(r.plan.seed)}` : ""}`;
+    for (const r of records) if (r.overlaps) io.err(`${name(r)}:\n${r.overlaps.summary}`);
+    if (records.length > 1)
+      io.err(
+        "\n" + overlapTable(records.flatMap((r) => (r.overlaps ? [{ name: name(r), o: r.overlaps }] : []))),
       );
   }
   if (has(a, "json")) io.out(JSON.stringify(index, null, 2));

@@ -83,6 +83,8 @@ export function support(input: CheckInput): Support {
   const below: number[] = new Array<number>(n).fill(-Infinity);
   const under: number[] = new Array<number>(n).fill(-1);
   const sceneBase = scene.bounds.min.y;
+  // the board's one water plane (TaleSpire has one: the highest any level asks for)
+  const boardPlane = (plan?.waterPlane ?? []).reduce((m, w) => Math.max(m, w), -Infinity);
   for (let i = 0; i < n; i++) {
     const inst = scene.instances[i];
     if (!inst || inst.role === "marker") continue;
@@ -112,7 +114,11 @@ export function support(input: CheckInput): Support {
     }))
       rests.add(h.index);
     const base = plan?.levelBase[inst.levelIndex] ?? sceneBase;
-    roots[i] = (!anyBelow && bottom <= base + T.groundSlack) || bottom <= sceneBase + T.groundSlack;
+    // (an object's body reaching into the board's water floats: the water carries it, whatever lies under it)
+    roots[i] =
+      (!anyBelow && bottom <= base + T.groundSlack) ||
+      bottom <= sceneBase + T.groundSlack ||
+      (bodyPiece(inst, plan) && bottom < boardPlane);
     const list = carriers[i] ?? [];
     for (const j of rests) list.push(j);
     const isStructure = structural(inst, plan);

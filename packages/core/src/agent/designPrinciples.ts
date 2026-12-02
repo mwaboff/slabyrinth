@@ -3,12 +3,12 @@
  * (imported by agent/prompt.ts). General and theme-neutral; examples are short. Paired with the automatic design
  * review (review/), which measures several of these on each build and reports them as advice.
  *
- * This is the WORKING text. It still equals dp-1.5.0, released in 0.5.0 inside sp-1.15.0 (generator 6) and frozen
- * as DP_1_5_0 in designPrinciples.frozen.ts with dp-1.0.0 to dp-1.4.0; sp-1.15.0 is built from that frozen copy, so
- * an edit here reaches no released prompt. The next edit opens dp-1.6.0 (with sp-1.16.0, when generator 7 opens):
+ * This is the WORKING text. It still equals dp-1.6.0, released in 0.6.0 inside sp-1.16.0 (generator 7) and frozen
+ * as DP_1_6_0 in designPrinciples.frozen.ts with dp-1.0.0 to dp-1.5.0; sp-1.16.0 is built from that frozen copy, so
+ * an edit here reaches no released prompt. The next edit opens dp-1.7.0 (with sp-1.17.0, when generator 8 opens):
  * bump DESIGN_PRINCIPLES_VERSION first, and freeze a copy when it ships.
  */
-export const DESIGN_PRINCIPLES_VERSION = "dp-1.5.0";
+export const DESIGN_PRINCIPLES_VERSION = "dp-1.6.0";
 
 export const DESIGN_PRINCIPLES = `## What makes a good map
 Judge every draft by these.
@@ -25,6 +25,7 @@ Judge every draft by these.
 - Light follows mood. Lamps, candles and fires are accents that light about a tile round them; how bright the whole scene looks is the GM's board lighting (the time of day). Say the mood in words and tell the GM which board lighting suits it (dusk for a candlelit tavern, full day for a hospital); never try to brighten a place by filling it with lights.
 - No dead space, no litter. Every area has a purpose. Props come in purposeful groups, never sprinkled. Open space is deliberate: a chosen clearing or square sized for play. Natural ground is dressed densely, with clearings cut on purpose.
 - Lead the eye and the feet. Paths start somewhere and arrive somewhere: one reaches the focal point and each building's door. Water runs across the map, not along its border.
+- Walk it as a character. Before a draft is done, imagine the people and NPCs who live in it coming in where they would (where a road or path meets the board edge, a gangway, a cave mouth) and walking to every door, every terrace or deck that holds something, and every raised floor. Each change of height on the way needs something that reads as a way up in that world: a stone step, a slope, a path that winds upward, a stair, a ladder where a ladder makes sense (a loft, a hatch, a lookout). A height nobody can climb to is scenery, not a place.
 - The view from above. Roofs, ground and area outlines must be told apart from above.
 - Play first. Routes of usable width, more than one way through, cover and chokepoints, every entrance reachable, no landmark blocking the only approach.
 - A complex is rooms that touch. Most rooms open into each other through a shared wall, and corridors stay short. Mix one set-piece room about twice the size of the rest with medium and small ones. Every dead end holds something worth the walk. A large complex has a second way in at another side or height, and the low side of a drop has its own way back.

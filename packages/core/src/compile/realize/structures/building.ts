@@ -39,13 +39,13 @@ import {
   layWindowLights,
 } from "./attachments";
 import { buildingCtx, type StructureCtx } from "./context";
-import { layCourses, type LitWindow } from "./courses";
+import { layCourses, type LitWindow, type WallSpan } from "./courses";
 import { layDetails } from "./details";
 import { layDebris, layGrowth, layRuinFragments, layWallTopRubble } from "./dressing";
 import { GROUND_FACES, openingsByStorey, storeyFaces, type StoreyOpening } from "./openings";
 import { faceKey, layTiles, ringOf8, setOf } from "./pieces";
 import { layRoofFurniture } from "./rooftop";
-import { layRoof, roofValleys, type FlatTop } from "./roofs";
+import { layRoof, roofUndersides, roofValleys, type FlatTop } from "./roofs";
 import { layLips, laySeam } from "./seams";
 
 /** The building as its steps share it: its volumes, the main one, the faces its chimneys and openings take. */
@@ -65,9 +65,9 @@ interface BuildingShape {
 export function layBuilding(lv: RealizeLevel, st: ResolvedStructure): void {
   const b = buildingCtx(lv, st);
   const shape = shapeOf(b);
-  const windows = layStoreys(b, shape);
+  const { windows, solid } = layStoreys(b, shape);
   if (!shape.ruined) layLips(b, shape.vols);
-  const roofs = layRoofs(b, shape);
+  const roofs = layRoofs(b, shape, solid);
   if (!shape.ruined) layChimneys(b, roofs.mainTop);
   layPorches(b);
   layDoorLights(b);
@@ -101,7 +101,10 @@ function shapeOf(b: StructureCtx): BuildingShape {
  * leaves on the one below, and its walls. A weathered or ruined building's wall columns stop at their surviving tops,
  * and its fallen floor cells stay open. Returns the windows built.
  */
-function layStoreys(b: StructureCtx, shape: BuildingShape): LitWindow[] {
+function layStoreys(
+  b: StructureCtx,
+  shape: BuildingShape,
+): { windows: LitWindow[]; solid: Map<string, Map<string, WallSpan>> } {
   const { st, lv } = b;
   const { vols, mainId, tagOf, chimneyWall, ruined } = shape;
   const opsBy = openingsByStorey(st, lv.L.openings, vols, mainId, tagOf);
@@ -117,8 +120,12 @@ function layStoreys(b: StructureCtx, shape: BuildingShape): LitWindow[] {
     : undefined;
   const doorUse = designDoorFamily(st);
   const windows: LitWindow[] = [];
+  const solid = new Map<string, Map<string, WallSpan>>();
   for (const v of vols) {
     const tag = tagOf(v.id);
+    // the top storey's whole walls, which the gable fill stands on and may reach down onto (roofs.ts)
+    const topSolid = new Map<string, WallSpan>();
+    solid.set(v.id, topSolid);
     v.storeys.forEach((sp, s) => {
       const ground = s === 0 && v.on === null;
       const own = setOf(sp.cells);
@@ -158,24 +165,31 @@ function layStoreys(b: StructureCtx, shape: BuildingShape): LitWindow[] {
         ...(doorUse !== undefined ? { doorUse } : {}),
         // generator 5: posts at the corners of the building's outline only, the walk storeyWallFaces reads
         ...(lv.ctx.profile.postsAtBuildingCorners ? { filled: storeyFill(st, nb, v, sp) } : {}),
+        ...(s === v.storeys.length - 1 ? { solid: topSolid } : {}),
       });
     });
   }
-  return windows;
+  return { windows, solid };
 }
 
 /** Each volume's roof, the valleys merged first (generator 3); the main volume's top and the flat tops. */
-function layRoofs(b: StructureCtx, shape: BuildingShape): { mainTop: number; flatTops: FlatTop[] } {
+function layRoofs(
+  b: StructureCtx,
+  shape: BuildingShape,
+  solid: ReadonlyMap<string, ReadonlyMap<string, WallSpan>>,
+): { mainTop: number; flatTops: FlatTop[] } {
   const { st } = b;
   const { vols, mainId, tagOf, chimneyWall, foreign } = shape;
   let mainTop = vols[0]?.storeys[vols[0].storeys.length - 1]?.wallTop ?? 0;
   const flatTops: FlatTop[] = [];
   // generator 3: roofs that meet are merged into valleys (the higher surface owns each cell)
   const merge = st.valleys ? roofValleys(st, vols) : undefined;
+  // generator 7 (`closedRoofEnds`): the roof each cell ends up under, so a wall end is closed up to it
+  const cover = st.valleys && b.lv.ctx.profile.closedRoofEnds ? roofUndersides(st, vols) : undefined;
   for (const v of vols) {
     const top = v.storeys[v.storeys.length - 1];
     if (!top) continue;
-    const res = layRoof(b, v, top, chimneyWall, tagOf(v.id), foreign, merge);
+    const res = layRoof(b, v, top, chimneyWall, tagOf(v.id), foreign, merge, solid.get(v.id), cover);
     if (v.id === mainId) mainTop = res.top;
     if (res.flat) flatTops.push(res.flat);
   }

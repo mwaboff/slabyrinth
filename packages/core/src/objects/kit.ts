@@ -7,7 +7,7 @@ import type { ThemeId } from "../contracts/plan";
 import type { ArrangePiece } from "../arrange/piece";
 import type { PlanRoles } from "../palette/planRoles";
 import { hashUnitMixed } from "../util/hash";
-import { findStandIn, STAND_INS, type StandIn, type StandInDef, type StandInId } from "./lexicon";
+import { findByHint, findStandIn, STAND_INS, type StandIn, type StandInDef, type StandInId } from "./lexicon";
 
 export interface ObjectKit {
   readonly theme: ThemeId;
@@ -23,6 +23,17 @@ export interface ObjectKit {
   mix(id: StandInId): readonly ArrangePiece[];
   /** Every stand-in asked so far and what it found, in asking order. */
   readonly asked: ReadonlyMap<StandInId, StandIn | null>;
+  /**
+   * A stock piece by free words (objects/lexicon.ts `findByHint`), or null; memoized. With `shape`, only among pieces of
+   * that shape (a rope's drop: a piece that hangs straight), memoized by its name.
+   */
+  byHint(hint: string, shape?: HintShape): ArrangePiece | null;
+}
+
+/** A shape a piece by hint must have, by a name (the memo's key) and its test. */
+export interface HintShape {
+  readonly name: string;
+  readonly accept: (piece: ArrangePiece) => boolean;
 }
 
 /**
@@ -45,8 +56,15 @@ export const OBJECT_KITS: Readonly<Record<string, readonly string[]>> = {
  * A kit for the theme, preferring the kit families `prefer` (an object's own, `OBJECT_KITS`). The memo lives as long
  * as the kit (one build).
  */
-export function createKit(roles: PlanRoles, theme: ThemeId, prefer: readonly string[] = []): ObjectKit {
+export function createKit(
+  roles: PlanRoles,
+  theme: ThemeId,
+  prefer: readonly string[] = [],
+  /** The role family of the place its parts by hint stand in (a vessel's deck: "ship"; objects/body.ts SETTING_FAMILY). */
+  hintFamily?: string,
+): ObjectKit {
   const asked = new Map<StandInId, StandIn | null>();
+  const hinted = new Map<string, ArrangePiece | null>();
   const formOf = (id: StandInId): StandIn | null => {
     const forms: Readonly<Record<string, string>> | undefined = (STAND_INS[id] as StandInDef).forms;
     for (const family of prefer) {
@@ -76,5 +94,23 @@ export function createKit(roles: PlanRoles, theme: ThemeId, prefer: readonly str
     },
     mix,
     asked,
+    byHint: (hint, shape) => {
+      const k = `${hint.toLowerCase()}${shape ? `|${shape.name}` : ""}`;
+      if (!hinted.has(k))
+        hinted.set(
+          k,
+          findByHint(
+            roles,
+            theme,
+            hint,
+            {
+              onDeck: true,
+              ...(hintFamily !== undefined ? { family: hintFamily } : {}),
+            },
+            shape?.accept,
+          ),
+        );
+      return hinted.get(k) ?? null;
+    },
   };
 }

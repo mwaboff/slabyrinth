@@ -18,19 +18,23 @@ import {
   DP_1_3_0,
   DP_1_4_0,
   DP_1_5_0,
+  DP_1_6_0,
 } from "../../../src/agent/designPrinciples.frozen";
 import { DESIGN_PRINCIPLES_VERSION } from "../../../src/agent/designPrinciples";
 import { TOOLS_VERSION } from "../../../src/agent/prompt";
+import { NO_LOOK_HEADER } from "../../../src/agent/toolRun/view3dTool";
+import { SWITCH_DECLARATIONS } from "../../../src/plan/generator";
+import { WAYS_UP } from "../../../src/resolve/level/waysUp";
 
 /** Hash of the published sp-1.1.0 text (frozen). */
 const SP_1_1_0_HASH = "2176e2d9b0362e06";
 
-describe("working tool list (tools-1.11.0; published versions are pinned by hash below)", () => {
+describe("working tool list (tools-1.12.0; published versions are pinned by hash below)", () => {
   it("working versions are the ones last opened", () => {
-    // generator 6 opened sp-1.15.0, dp-1.5.0, tools-1.11.0; released in 0.5.0, so generator 7 opens the next ones
-    expect(SYSTEM_PROMPT_VERSION).toBe("sp-1.15.0");
-    expect(DESIGN_PRINCIPLES_VERSION).toBe("dp-1.5.0");
-    expect(TOOLS_VERSION).toBe("tools-1.11.0");
+    // generator 7 opened sp-1.16.0, dp-1.6.0, tools-1.12.0; released in 0.6.0, so generator 8 opens the next ones
+    expect(SYSTEM_PROMPT_VERSION).toBe("sp-1.16.0");
+    expect(DESIGN_PRINCIPLES_VERSION).toBe("dp-1.6.0");
+    expect(TOOLS_VERSION).toBe("tools-1.12.0");
   });
   it("serializes deterministically (the bytes are the cache key)", () => {
     const a = serializeTools(toolsForConversation(true));
@@ -56,6 +60,54 @@ describe("working tool list (tools-1.11.0; published versions are pinned by hash
     // its guidance is in the working prompt only
     expect(SYSTEM_PROMPT).toContain("# Looking at the build in 3D");
     expect(systemPromptFor("sp-1.14.0")).not.toContain("view_build_3d");
+  });
+
+  it("sp-1.16.0, dp-1.6.0 and tools-1.12.0 teach generator 7's ways up, the walk and the first-draft look; 0.5.0's texts do not", () => {
+    const released = systemPromptFor("sp-1.15.0") ?? "";
+    // walk the map as a character (a principle) and the open-ground walk check (how-to)
+    expect(DESIGN_PRINCIPLES).toMatch(/Walk it as a character/);
+    expect(SYSTEM_PROMPT).toMatch(/A warning with code unreachable that names a piece of ground/);
+    // the numbers are the generator's (WAYS_UP, the tallest stair piece in compile/realize/links.ts)
+    expect(SYSTEM_PROMPT).toContain(`nearest rise within ${WAYS_UP.reach} cells along their line`);
+    expect(SYSTEM_PROMPT).toContain("wanders up to about 3 cells from the line you drew");
+    expect(SYSTEM_PROMPT).toContain("a step of more than 1.25 tiles is built as a ladder");
+    expect(SYSTEM_PROMPT).toContain(
+      `a road ${WAYS_UP.cartWidth} or more cells wide grades at ${WAYS_UP.cartGrade} cells per tile`,
+    );
+    expect(SYSTEM_PROMPT).toContain(`only up a bank of ${WAYS_UP.footSlopeMaxQ / 4} tiles or less`);
+    expect(SWITCH_DECLARATIONS.laddersOnTallSteps.description).toContain("more than 1.25 tiles");
+    // the first-draft look: a picture or the app's no-look line, never "do not look" by default
+    expect(SYSTEM_PROMPT).toContain(`"${NO_LOOK_HEADER}N:"`);
+    expect(SYSTEM_PROMPT).toContain('shots ["changed"]');
+    expect(SYSTEM_PROMPT).not.toMatch(/By default, do not look/);
+    expect(released).toMatch(/By default, do not look/);
+    for (const taught of [
+      /Walk it as a character/,
+      /NO 3D PICTURE/,
+      /gets its own way up/,
+      /wanders up to about/,
+    ])
+      expect(released).not.toMatch(taught);
+    const tools = serializeTools(toolsForConversation(true));
+    expect(tools).toMatch(/a step of more than 1.25 tiles is built as a ladder/);
+    expect(tools).toMatch(/where it crosses a rise it gets a way up there by itself/);
+    expect(serializeTools(toolsForConversation(true, "tools-1.11.0"))).not.toMatch(/crosses a rise/);
+  });
+
+  it("tools-1.12.0 says what a feature's rot means and that size is before the turn; tools-1.11.0 does not", () => {
+    const tools = serializeTools(toolsForConversation(true));
+    expect(tools).toContain(
+      "A piece with a front (furniture, a custom piece) faces south (+y) at 0, west at 90",
+    );
+    // inherit-rule pieces (logs, rubble, rocks) are turned from rest, fixed ones not at all: no front claim for them
+    expect(tools).toContain(
+      "Pieces without a front (logs, rubble, rocks, trees) are only turned by it, and some ignore it",
+    );
+    expect(tools).toContain("Cells [w, h] before rot: at rot 90 or 270 the feature covers h cells west-east");
+    expect(tools).toContain("customPieces: name, size and cells as placed");
+    const released = serializeTools(toolsForConversation(true, "tools-1.11.0"));
+    expect(released).not.toContain("Quarter turns clockwise seen from above");
+    expect(released).not.toContain("customPieces");
   });
 
   it("schemas have sorted keys at every level", () => {
@@ -156,9 +208,26 @@ describe("released in 0.5.0: sp-1.15.0, dp-1.5.0, tools-1.11.0 (frozen with gene
   });
 });
 
+describe("released in 0.6.0: sp-1.16.0, dp-1.6.0, tools-1.12.0 (frozen with generator 7)", () => {
+  it("sp-1.16.0 is byte-identical to the release", () => {
+    expect(h64hex(systemPromptFor("sp-1.16.0") ?? "")).toBe("a3ff5399d285e2ca");
+  });
+  it("dp-1.6.0 is byte-identical to the release and sp-1.16.0 carries it", () => {
+    expect(h64hex(DP_1_6_0)).toBe("5f299707383bd698");
+    expect(systemPromptFor("sp-1.16.0")).toContain(DP_1_6_0);
+  });
+  it("tools-1.12.0 is byte-identical to the release and served from its frozen copy", () => {
+    const frozen = serializeTools(toolsForConversation(true, "tools-1.12.0"));
+    expect(h64hex(frozen)).toBe("3891d50b57abd666");
+    const names = toolsForConversation(false, "tools-1.12.0").map((t) => t.name);
+    expect(names).not.toContain("view_map_image");
+    expect(names).not.toContain("view_build_3d");
+  });
+});
+
 describe("system prompt", () => {
   it("is frozen per version", () => {
-    expect(SYSTEM_PROMPT_VERSION).toBe("sp-1.15.0");
+    expect(SYSTEM_PROMPT_VERSION).toBe("sp-1.16.0");
     // sp-1.10.0 shipped in the owner's second snapshot with dp-1.0.0: frozen byte for byte
     expect(h64hex(systemPromptFor("sp-1.10.0") ?? "")).toBe("74e5072df0fd89e2");
     expect(systemPromptFor(SYSTEM_PROMPT_VERSION)).toBe(SYSTEM_PROMPT);
@@ -271,7 +340,9 @@ describe("system prompt", () => {
     expect(SYSTEM_PROMPT).toMatch(/A forest hillside/);
     expect(SYSTEM_PROMPT).toMatch(/A ruined temple/);
     expect(SYSTEM_PROMPT).toMatch(/A cave:/);
-    expect(SYSTEM_PROMPT).toMatch(/custom_resolved/);
+    // sp-1.16.0: compile_preview's customPieces lines (the released texts named info notes it never showed)
+    expect(SYSTEM_PROMPT).toMatch(/compile_preview's customPieces lines say what each custom feature became/);
+    expect(systemPromptFor("sp-1.15.0")).toMatch(/custom_resolved/);
     expect(SYSTEM_PROMPT).toMatch(/flat.*pale.*repetitive.*littered/);
     // the interim cave-heavy wording is gone from the current prompt, kept only in sp-1.3.0
     expect(SYSTEM_PROMPT).not.toMatch(/layer two presets on a large cave/);

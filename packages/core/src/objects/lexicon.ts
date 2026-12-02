@@ -21,6 +21,8 @@ import { fromPool, fromVariant, type ArrangePiece } from "../arrange/piece";
 import type { PlanRoles } from "../palette/planRoles";
 import { drawsFreely } from "../palette/traitPools";
 import { measurePiece, type MeasureId, type MeasureRange, type TraitShape } from "../palette/traits";
+import { hintRank, hintWords, type HintPlace } from "../palette/hintRank";
+import { roleFamily } from "../palette/roles";
 import { own } from "../util/own";
 
 /** One stand-in: what it is, the roles that name it, the shape it must have, the measures wanted, its plainer form. */
@@ -228,6 +230,12 @@ export const STAND_INS = {
     target: { length: 1, height: 0.45 },
     simplify: "cloth",
   },
+  growth: {
+    doc: "a clump of weed or creeper growth (a neglected thing's waterline, a ruin's foot)",
+    roles: ["ruin_growth.default", "feature.vines", "feature.undergrowth"],
+    shape: { trait: "clutter", kind: "prop", where: { height: [0.2, 1.5] } },
+    target: { height: 0.6 },
+  },
   // ── the ship kit (generator 5): the game's own ship pieces, asked first by the vessel recipe ──
   shipDeck: {
     doc: "a 2 x 2 ship deck tile",
@@ -264,6 +272,13 @@ export const STAND_INS = {
     target: { length: 1.03, height: 2 },
     kit: true,
   },
+  shipSailSlanted: {
+    doc: "a set sail panel cut on the slant, 1 or 2 wide and 2 tall (a fore-and-aft sail's leech; measured: the 1 x 2's square edge at its -x side, its cut edge climbing from its +x foot to its -x head, 1 across per 2 up)",
+    roles: ["ship.sail_slanted"],
+    shape: { trait: "panel", kind: "prop", where: { length: [0.9, 2.2], height: [1.8, 2.2] } },
+    target: { length: 1.03, height: 2 },
+    kit: true,
+  },
   shipFurled: {
     doc: "a furled sail hanging under a yard, about 1 to 2 long",
     roles: ["ship.sail_furled"],
@@ -276,6 +291,20 @@ export const STAND_INS = {
     roles: ["ship.rope"],
     shape: { trait: "beam", kind: "prop", where: { length: [1.4, 2.6], height: [0.03, 0.2] } },
     target: { length: 2, height: 0.13 },
+    kit: true,
+  },
+  shipRopeSloped: {
+    doc: "a ship's line modelled on a slope (its mesh climbs about 2 up per 1 along), 2 to 4 tall",
+    roles: ["ship.rope_sloped"],
+    shape: { trait: "panel", kind: "prop", where: { height: [1.5, 4.5] } },
+    target: { height: 2 },
+    kit: true,
+  },
+  shipRopeHanging: {
+    doc: "a ship's line hanging straight down, 2 to 4 tall",
+    roles: ["ship.rope_hanging"],
+    shape: { trait: "post", kind: "prop", where: { height: [1.5, 4.5] } },
+    target: { height: 2 },
     kit: true,
   },
   shipLantern: {
@@ -334,7 +363,7 @@ export const STAND_INS = {
     target: { height: 1.44, length: 2.37 },
     kit: true,
   },
-  // the grid hull: tiles laid on whole cells at their real sizes (objects/vessel.ts `kitHullOf`)
+  // the grid hull: tiles laid on whole cells at their real sizes (objects/body.ts `kitHullOf`)
   shipHullSide: {
     doc: "a hull side section: a tile 4 along the ship, 2 across, the full depth of the hull",
     roles: ["ship.hull_side"],
@@ -393,6 +422,46 @@ export const STAND_INS = {
       where: { length: [0.9, 1.1], height: [1.9, 2.1], width: [0.3, 0.6] },
     },
     target: { length: 1, height: 2 },
+    kit: true,
+  },
+  shipGunport: {
+    doc: "a ship's wall tile with a gun port, 1 long, its frame deep enough for a gun's muzzle",
+    roles: ["ship.wall_porthole"],
+    shape: {
+      trait: "panel",
+      kind: "tile",
+      // (its frame runs 1.5 deep through the wall: its length in plan; 1 along the wall: its width)
+      where: { length: [1.2, 1.8], height: [1.9, 2.1], width: [0.9, 1.1] },
+    },
+    target: { length: 1.5, height: 2, width: 1 },
+    kit: true,
+  },
+  shipWallFiller: {
+    doc: "a narrow ship's wall tile, half a cell long and 2 tall (closes a run of walls)",
+    roles: ["ship.wall"],
+    shape: { trait: "post", kind: "tile", where: { length: [0.4, 0.6], height: [1.9, 2.1] } },
+    target: { length: 0.5, height: 2 },
+    kit: true,
+  },
+  shipWallCurved: {
+    doc: "a ship's wall curved through a quarter round, 4 x 4 and 2 tall (a hull storey's side round a bow)",
+    roles: ["ship.wall_curved"],
+    shape: { trait: "block", kind: "tile", where: { length: [3.5, 4.5], width: [3.5, 4.5] } },
+    target: { length: 4, width: 4, height: 2 },
+    kit: true,
+  },
+  shipDeckEdge: {
+    doc: "a ship's floor edge tile, 2 long, 1 across and half a tile thick (the band between a hull's storeys)",
+    roles: ["ship.deck_edge"],
+    shape: { trait: "slab", kind: "tile", where: { length: [1.9, 2.1], width: [0.9, 1.1] } },
+    target: { length: 2, width: 1, height: 0.5 },
+    kit: true,
+  },
+  shipKeelStrip: {
+    doc: "a flat ship's floor block 2 x 2 and a tile thick (the strip between a widened hull's halves at the keel)",
+    roles: ["ship.deck_base"],
+    shape: { trait: "block", kind: "tile", where: { length: [1.9, 2.1], width: [1.9, 2.1] } },
+    target: { length: 2, width: 2, height: 1 },
     kit: true,
   },
   shipWindow: {
@@ -512,6 +581,50 @@ function fromRoles(
     if (pieces.length > 0) return { pieces, role: res.role };
   }
   return { pieces: [], role: "" };
+}
+
+export { hintWords } from "../palette/hintRank";
+
+/** The largest thing (tiles across, tall) a part by hint stands on a deck as: never a building or a terrain piece. */
+const HINT_MAX = { across: 6, tall: 8 } as const;
+
+/**
+ * A stock piece by free words (a part by hint): the palettes' pieces of the theme (then the default theme) whose name
+ * holds every word of the hint, of a size a thing on a deck can be, ranked as a custom feature's are (palette/hintRank.ts:
+ * by the facts its palette role and size give: the role that names the thing, a whole thing over a part of a structure,
+ * the place's own family, a thing a person stands beside on a deck, the size asked, the plainest name), the theme's own
+ * first. Null when no name holds them. With `accept`, only pieces it accepts (a shape the part needs: a drop's piece hangs).
+ */
+export function findByHint(
+  roles: PlanRoles,
+  theme: ThemeId,
+  hint: string,
+  place: HintPlace = { onDeck: true },
+  accept?: (piece: ArrangePiece) => boolean,
+): ArrangePiece | null {
+  if (hintWords(hint).length === 0) return null;
+  const home = roles.paletteTheme(theme);
+  let best: { piece: ArrangePiece; score: number } | null = null;
+  for (const role of roles.roleNames(theme)) {
+    const res = roles.resolve(theme, role).resolution;
+    if (!res) continue;
+    for (const v of res.variants) {
+      if (v.parts !== undefined) continue;
+      const g = v.geom.size;
+      const rank = hintRank(hint, { name: v.name ?? "", size: g, role: res.role }, place);
+      if (rank === null) continue;
+      if (Math.max(g.x, g.z) > HINT_MAX.across || g.y > HINT_MAX.tall) continue;
+      // (the theme's own first; a piece of the place's own family, the ship kit aboard, counts as its own)
+      const own_ =
+        res.paletteId === home || (place.family !== undefined && roleFamily(res.role) === place.family);
+      const score = (own_ ? 0 : 1000) + rank;
+      if (best && score >= best.score) continue;
+      const piece = fromVariant(res.paletteId, res.role, v);
+      if (accept && !accept(piece)) continue;
+      best = { piece, score };
+    }
+  }
+  return best?.piece ?? null;
 }
 
 /** The stand-in in the theme (see the file header), or null when nothing stands in for it. */

@@ -54,6 +54,17 @@ export interface Part {
   readonly kind: PartKind;
   readonly hold: Hold;
   readonly pieces: Arrangement;
+  /**
+   * The body's shell (a composed object's `shell` and `band` parts): only these define where the object stands in the
+   * map (its ground, the water cut under it, whether it is afloat), never a rope, a boat slung outboard or a fitting.
+   */
+  readonly body?: true;
+  /**
+   * The part's pieces are one fused group (arrange/fused.ts): laid into one another on purpose, every piece still
+   * showing and no two overlapping faces on one plane. Checks read overlap inside a fused part as its shape, never as
+   * a collision; between parts it stays one.
+   */
+  readonly fused?: true;
 }
 
 /** A walkable top: a polygon in the object's frame (x, z) at the height `y` a mini stands on. */
@@ -89,9 +100,31 @@ export interface Draft {
   readonly parts: readonly Part[];
   /** The outline the object stands in (frame), and how far round it is kept clear. */
   readonly footprint: readonly XZ[];
+  /** Where its hull meets the water (frame), when that differs from the footprint (a tucked end under an overhang). */
+  readonly waterline?: readonly XZ[];
   readonly clearance: number;
   readonly surfaces: readonly Surface[];
   readonly spaces: readonly Space[];
+  /** A composed object's parts its makers built nothing for, and why (objects/composed.ts). */
+  readonly unbuilt?: readonly UnbuiltPart[];
+  /** What a composed object's parts by free words became (part id -> the piece, its size and facing, in words). */
+  readonly made?: ReadonlyMap<string, string>;
+  /**
+   * Where each line part's two ends were fixed (part id -> its ends, two a side, in the draft's frame), built or not:
+   * the anchors the line maker resolved (objects/makers/line.ts), for the tests that hold a line to them.
+   */
+  readonly anchors?: ReadonlyMap<
+    string,
+    ReadonlyArray<{ readonly x: number; readonly y: number; readonly z: number }>
+  >;
+}
+
+/** A part a maker built nothing for: its id and why, in the plan's words. */
+export interface UnbuiltPart {
+  readonly part: string;
+  readonly why: string;
+  /** What was built when it is less than the part asked ("2 a side of the 12 asked"); absent when nothing was. */
+  readonly built?: string;
 }
 
 export interface SlotDef {
@@ -118,6 +151,8 @@ export interface BuiltObject {
   /** Names of the parts the budget cut, in cut order. */
   readonly cut: readonly string[];
   readonly footprint: readonly XZ[];
+  /** Where its hull meets the water (Draft.waterline). */
+  readonly waterline?: readonly XZ[];
   readonly clearance: number;
   readonly surfaces: readonly Surface[];
   readonly spaces: readonly Space[];
@@ -125,6 +160,12 @@ export interface BuiltObject {
   readonly count: number;
   /** Still over the budget with only core and silhouette parts left at the coarsest detail. */
   readonly over: boolean;
+  /** Draft.unbuilt of the level of detail built (none for a recipe that does not record it). */
+  readonly unbuilt: readonly UnbuiltPart[];
+  /** Draft.made of the level of detail built (empty for a recipe that does not record it). */
+  readonly made: ReadonlyMap<string, string>;
+  /** Draft.anchors of the level of detail built: where each line's ends were fixed. */
+  readonly anchors?: Draft["anchors"];
 }
 
 const isCore = (slot: string): boolean => (CORE_SLOTS as readonly string[]).includes(slot);
@@ -179,12 +220,16 @@ export function buildObject<P extends ObjectParams>(
     parts,
     cut: chosen.cut.map((p) => p.name),
     footprint: chosen.draft.footprint,
+    ...(chosen.draft.waterline ? { waterline: chosen.draft.waterline } : {}),
     clearance: chosen.draft.clearance,
     surfaces: chosen.draft.surfaces,
     spaces: chosen.draft.spaces,
     budget,
     count,
     over: count > budget,
+    unbuilt: chosen.draft.unbuilt ?? [],
+    made: chosen.draft.made ?? new Map(),
+    ...(chosen.draft.anchors ? { anchors: chosen.draft.anchors } : {}),
   };
 }
 
@@ -206,8 +251,22 @@ export function turnDraft(d: Draft, turn: number): Draft {
     ...d,
     parts: d.parts.map((p) => ({ ...p, pieces: transform(p.pieces, { turn }) })),
     footprint: poly(d.footprint),
+    ...(d.waterline ? { waterline: poly(d.waterline) } : {}),
     surfaces: d.surfaces.map((s) => ({ ...s, polygon: poly(s.polygon) })),
     spaces: d.spaces.map((s) => ({ ...s, polygon: poly(s.polygon) })),
+    ...(d.anchors
+      ? {
+          anchors: new Map(
+            [...d.anchors].map(([k, ps]) => [
+              k,
+              ps.map((p) => {
+                const r = rotateXZ(p.x, p.z, turn);
+                return { x: r.x, y: p.y, z: r.z };
+              }),
+            ]),
+          ),
+        }
+      : {}),
   };
 }
 
@@ -260,7 +319,8 @@ export function unflicker(parts: readonly Part[]): Part[] {
   return parts.map((p) => ({
     ...p,
     pieces: p.pieces.map((q) => {
-      if (q.piece.variant.geom.size.y > FLAT) return q;
+      // (a line's pieces overlap each other to read as one: lifting one would break the line into dashes)
+      if (q.piece.variant.geom.size.y > FLAT || p.hold === "line") return q;
       const base = placedBox(q);
       const { size } = q.piece.variant.geom;
       const foot = turnedFootprint(q.x, q.z, size.x, size.z, q.yaw);

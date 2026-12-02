@@ -10,8 +10,8 @@
  *
  *   record          owner (writes)                                        read by
  *   chasms          chasms.ts (terrain op)                                bridges, feature placement, output
- *   relief          relief.ts (terrain ops)                               feature placement, output
- *   paths           terrain.ts queues path ops; paths.ts finishes them    outline, features, market, output
+ *   relief          relief.ts (terrain ops); waysUp.ts a path's slopes     feature placement, output
+ *   paths           terrain.ts queues path ops; paths.ts finishes them    ways up, outline, features, market, output
  *   floorOpenings   floorOpenings.ts (op, rims, link to the level below)  rooms, output
  *   bridges         bridges.ts (bridge pass)                              edges, railings, rubble, output
  *   openings        openings.ts                                           rooms, market, feature placement, output

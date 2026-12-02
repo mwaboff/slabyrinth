@@ -22,7 +22,7 @@ const switchesOn = (p: GeneratorProfile): string[] =>
     .sort();
 
 /** What each released generator turned on, by name (in addition to the one before it). Never edit these lists. */
-const RELEASED: Record<1 | 2 | 3 | 4 | 5, readonly string[]> = {
+const RELEASED: Record<1 | 2 | 3 | 4 | 5 | 6 | 7, readonly string[]> = {
   1: [],
   2: [
     "buildings",
@@ -209,6 +209,39 @@ const RELEASED: Record<1 | 2 | 3 | 4 | 5, readonly string[]> = {
     "wholeFloorEdges",
     "windowSpanClosed",
   ],
+  6: [
+    "hangUnderCover",
+    "measuredFloorCover",
+    "railedDeckEdges",
+    "restSurfaces",
+    "seenCover",
+    "storeyHeadroom",
+    "tilesStoredByFootprint",
+    "unevenTops",
+  ],
+  7: [
+    "bedUnderWater",
+    "boatsWhole",
+    "closedRoofEnds",
+    "composedObjects",
+    "groundWalkCheck",
+    "hintRanking",
+    "hullEndsTuck",
+    "hullProportions",
+    "hullSaid",
+    "hullTimberRooms",
+    "laddersEndAtDeck",
+    "laddersOnTallSteps",
+    "mastsFromBody",
+    "mastsOwnBreak",
+    "oneWaterPlane",
+    "pathWaysUp",
+    "previewSaysResolve",
+    "sailShapes",
+    "sparsClearDecks",
+    "stairsFindRise",
+    "waterIsNoPlace",
+  ],
 };
 
 /**
@@ -294,7 +327,7 @@ describe("generator profiles", () => {
 
   it("the released generators turn on exactly what they shipped with", () => {
     let on: string[] = [];
-    for (const v of [1, 2, 3, 4, 5] as const) {
+    for (const v of [1, 2, 3, 4, 5, 6, 7] as const) {
       on = [...on, ...RELEASED[v]].sort();
       expect(switchesOn(GENERATOR_PROFILES[v]), `generator ${v}`).toEqual(on);
     }
@@ -312,7 +345,7 @@ describe("generator profiles", () => {
         ...GENERATOR_PROFILES[v].vocabulary.areaFields,
       ]).toEqual([]);
     }
-    for (const v of [4, 5] as const) {
+    for (const v of [4, 5, 6] as const) {
       expect(GENERATOR_PROFILES[v].openingOutline).toEqual({
         grain: 2.2,
         cut: 0.36,
@@ -325,6 +358,13 @@ describe("generator profiles", () => {
         areaFields: new Set(["purpose"]),
       });
     }
+    expect(GENERATOR_PROFILES[7].openingOutline).toEqual(GENERATOR_PROFILES[6].openingOutline);
+    expect(GENERATOR_PROFILES[7].detailBudget).toEqual(GENERATOR_PROFILES[5].detailBudget);
+    expect(GENERATOR_PROFILES[7].vocabulary).toEqual({
+      featureTypes: new Set(["clutter", "shelf_line"]),
+      levelFields: new Set(["roomDress", "objects"]),
+      areaFields: new Set(["purpose"]),
+    });
     expect(GENERATOR_PROFILES[5].detailBudget).toEqual({
       interior: 3,
       builtExterior: 2,
@@ -342,7 +382,7 @@ describe("generator profiles", () => {
           );
     expect(VOCABULARY_SINCE).toEqual({
       featureTypes: { clutter: 4, shelf_line: 4 },
-      levelFields: { roomDress: 4 },
+      levelFields: { roomDress: 4, objects: 7 },
       areaFields: { purpose: 4 },
     });
   });

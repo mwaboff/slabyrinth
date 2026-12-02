@@ -468,7 +468,13 @@
 .shortcuts {
   width: 720px;
   max-height: 80vh;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.shortcuts__body {
   overflow: auto;
+  min-height: 0;
+  padding-right: var(--s8);
 }
 
 .shortcuts__grid {
@@ -485,6 +491,8 @@
 .shortcuts__row {
   display: flex;
   justify-content: space-between;
+  /* a label that wraps does not stretch its key cap */
+  align-items: flex-start;
   gap: var(--s12);
   padding: var(--s4) 0;
   border-bottom: var(--line-w) solid var(--line);

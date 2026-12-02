@@ -65,11 +65,23 @@ function flushUi(snapProjectId: string | null): void {
 export async function switchProject<T>(go: () => Promise<T>): Promise<T> {
   flushUi(useProject.getState().snap?.projectId ?? null);
   switching++;
+  for (const l of switchListeners) l("begin");
   try {
     return await go();
   } finally {
     switching--;
+    for (const l of switchListeners) l("end");
   }
+}
+
+const switchListeners: Array<(phase: "begin" | "end") => void> = [];
+
+/**
+ * Hears every project switch: "begin" before the request goes out, "end" once it settled (also when it was cancelled
+ * or failed). The chat store listens so that no queued message is sent while the open project is changing.
+ */
+export function onProjectSwitch(listener: (phase: "begin" | "end") => void): void {
+  switchListeners.push(listener);
 }
 
 /** Saves a resume value other than the view (the PNG export options) for the open project. */

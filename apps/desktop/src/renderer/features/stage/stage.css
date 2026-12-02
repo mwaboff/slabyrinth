@@ -629,8 +629,16 @@
   background: var(--surface-2);
 }
 
+/* the rail says what it opens: the name runs down it, the room count under it */
+.keyrail__label {
+  writing-mode: vertical-rl;
+  font: var(--t-small-m);
+  white-space: nowrap;
+}
+
 .keyrail__n {
   font: var(--t-small-strong);
+  color: var(--muted);
 }
 
 /* history */
@@ -840,6 +848,18 @@
 
 .statusbar__sp {
   flex: 1;
+}
+
+/* In a narrow window the details give way (cut with an ellipsis) so the controls keep their whole labels. */
+.statusbar > * {
+  flex-shrink: 0;
+}
+
+.statusbar > .statusbar__shrink {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .statusbar__strong {

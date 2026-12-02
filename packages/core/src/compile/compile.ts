@@ -11,12 +11,20 @@ import type {
 } from "../contracts/compiler";
 import type { LevelId, MapPlan, ValidationResult } from "../contracts/plan";
 import type { ResolvedPlan } from "../contracts/resolved";
+import { generatorProfile } from "../plan/generator";
 import { slabCodec } from "../slab/codec";
-import { DEFAULT_FILL, chunkAndEncode, extentDiagnostic, type ChunkEncodeOptions } from "./chunk";
+import {
+  DEFAULT_FILL,
+  byPlanLevel,
+  chunkAndEncode,
+  extentDiagnostic,
+  type ChunkEncodeOptions,
+} from "./chunk";
 import { realize } from "./realize";
 import type { RealizedSet } from "./realize/output";
 import { verifyBuild, type VerifyOptions } from "./verify/verify";
 import { pushAll } from "../util/lists";
+import { diagnosticsInPlanWords, estimateInPlanWords, objectLevels, planWords } from "../resolve/objects";
 
 /** Compressed bytes per instance used by the estimate (format research §1: real slabs compress to ~3.4 B/asset). */
 export const ESTIMATE_BYTES_PER_ASSET = 3.4;
@@ -77,7 +85,29 @@ export function compileResolved(
   opts: CompileOptions = {},
 ): ExportBundle {
   const set = realizeAndVerify(resolved, palettes, opts);
-  return chunkAndEncode(set, codec, opts);
+  // (an object's pieces travel with the plan level it is written on: resolve/objects.ts objectLevels)
+  const bundle = chunkAndEncode(
+    set,
+    codec,
+    opts.plan ? { ...opts, objectLevels: objectLevels(opts.plan) } : opts,
+  );
+  return opts.plan ? bundleInPlanWords(opts.plan, bundle, resolved) : bundle;
+}
+
+/**
+ * The boundary where the GM reads a build, for every caller that knows the plan (the app, the CLI, the tools): its
+ * diagnostics, paste steps and chunk notes in the plan's own words (a composed object's site-made elements and levels
+ * read as the object and named places: resolve/objects.ts planWords).
+ */
+function bundleInPlanWords(plan: MapPlan, bundle: ExportBundle, resolved: ResolvedPlan): ExportBundle {
+  const words = planWords(plan, resolved);
+  if (words === null) return bundle;
+  return {
+    ...bundle,
+    diagnostics: diagnosticsInPlanWords(plan, bundle.diagnostics, resolved),
+    instructions: words(bundle.instructions),
+    chunks: bundle.chunks.map((c) => ({ ...c, pasteNote: words(c.pasteNote), label: words(c.label) })),
+  };
 }
 
 export interface CompileDeps {
@@ -133,21 +163,38 @@ export function createCompilePlan(deps: CompileDeps): CompilePlan {
     if (plan.entryLevel) copts.entryLevelId = plan.entryLevel;
     copts.plan = plan;
     const bundle = compileResolved(resolved, palettes, codec, copts);
-    const resolveIssues: CompileDiagnostic[] = resolved.issues
-      .filter((i) => i.severity !== "info")
-      .map((i) => {
-        const d: CompileDiagnostic = {
-          severity: i.severity === "error" ? "error" : "warning",
-          code: "plan_invalid",
-          stage: "resolve",
-          message: `${i.code}: ${i.message}`,
-        };
-        if (i.levelId) d.levelId = i.levelId;
-        if (i.elementId) d.elementId = i.elementId;
-        return d;
-      });
-    return { ...bundle, diagnostics: [...resolveIssues, ...bundle.diagnostics] };
+    // (the build's own diagnostics are in the plan's words already: compileResolved was given the plan)
+    return {
+      ...bundle,
+      diagnostics: [
+        ...diagnosticsInPlanWords(plan, resolveDiagnostics(resolved), resolved),
+        ...bundle.diagnostics,
+      ],
+    };
   };
+}
+
+/**
+ * The resolve stage's warnings and errors as build diagnostics (a part of an object built short of what it asked, a
+ * feature left out): what a build reports beside its own checks, and since generator 7 (`previewSaysResolve`) what its
+ * estimate reports too, so compile_preview is never cleaner than the build; there with each issue's hint (`hints`), so
+ * the model reads what to change.
+ */
+export function resolveDiagnostics(resolved: ResolvedPlan, hints = false): CompileDiagnostic[] {
+  return resolved.issues
+    .filter((i) => i.severity !== "info")
+    .map((i) => {
+      const d: CompileDiagnostic = {
+        severity: i.severity === "error" ? "error" : "warning",
+        code: "plan_invalid",
+        stage: "resolve",
+        message: `${i.code}: ${i.message}`,
+      };
+      if (hints && i.hint !== undefined) d.hint = i.hint;
+      if (i.levelId) d.levelId = i.levelId;
+      if (i.elementId) d.elementId = i.elementId;
+      return d;
+    });
 }
 
 /** Cheap estimate (realize only, no gzip) for the agent's compile_preview tool and the UI badge. */
@@ -169,15 +216,20 @@ export function estimate(
   // the estimate runs the verify stage too, so compile_preview reports build problems to the agent
   const set = realizeAndVerify(resolved, palettes, opts);
   // the same coordinate-range check compile runs (shared code): never more optimistic than compile
-  const eopts: Pick<ChunkEncodeOptions, "levels" | "levelLayout" | "sideBySideGap"> = {};
+  const eopts: Pick<ChunkEncodeOptions, "levels" | "levelLayout" | "sideBySideGap" | "objectLevels"> = {};
   if (opts.levels) eopts.levels = opts.levels;
   if (opts.levelLayout) eopts.levelLayout = opts.levelLayout;
   if (opts.sideBySideGap !== undefined) eopts.sideBySideGap = opts.sideBySideGap;
+  if (opts.plan) eopts.objectLevels = objectLevels(opts.plan);
   const overflow = extentDiagnostic(set, slabCodec, eopts);
   if (overflow) set.diagnostics.push(overflow);
+  // generator 7 (`previewSaysResolve`): what the resolve stage said of the build, as the build itself reports it
+  if (opts.plan && generatorProfile(opts.plan).previewSaysResolve)
+    pushAll(set.diagnostics, resolveDiagnostics(resolved, true));
   const budget =
     (opts.fill ?? DEFAULT_FILL) * (opts.maxCompressedBytes ?? slabCodec.limits.maxCompressedBytes);
-  const perLevel = set.levels.map((l) => ({
+  // (counted by plan level as the build lays them out: an object's pieces with the level it is written on)
+  const perLevel = (opts.plan ? byPlanLevel(set.levels, eopts.objectLevels) : set.levels).map((l) => ({
     levelId: l.levelId,
     assets: l.placements.length,
     estimatedChunks:
@@ -189,7 +241,7 @@ export function estimate(
   const perLevelSum = perLevel.reduce((s, l) => s + l.estimatedChunks, 0);
   const total = set.stats.total;
   const whole = total === 0 ? 0 : Math.max(1, Math.ceil((total * ESTIMATE_BYTES_PER_ASSET) / budget));
-  return {
+  const est: CompileEstimate = {
     perLevel,
     totalAssets: total,
     // compile refuses an overflowing build (0 chunks); so does the estimate
@@ -198,5 +250,9 @@ export function estimate(
     diagnostics: set.diagnostics
       .filter((d) => d.severity !== "info")
       .sort((a, b) => (a.severity === b.severity ? 0 : a.severity === "error" ? -1 : 1)),
+    // what each custom hint became: its own field, so the model sees it without every info note joining the list
+    ...(set.customPieces.length > 0 ? { customPieces: [...set.customPieces] } : {}),
   };
+  // (in the plan's own words for every caller that knows the plan: the tools and the app's badge alike)
+  return opts.plan ? estimateInPlanWords(opts.plan, est, resolved) : est;
 }

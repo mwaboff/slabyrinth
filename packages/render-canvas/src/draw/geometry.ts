@@ -283,6 +283,17 @@ const drawWall: GeomPainter = (d, st, { rings }, b) => {
 const drawAreaOutline: GeomPainter = (d, st, { rings, closed }) => {
   const { ctx, u } = d;
   d.ringsPath(rings, closed);
+  // a composed object's body (a hull): a faint ink wash and a solid ink outline, so it reads over the water
+  if (st === "object-hull") {
+    ctx.fillStyle = d.col("ink");
+    withAlpha(ctx, 0.12, () => {
+      ctx.fill();
+    });
+    ctx.strokeStyle = d.col("ink");
+    ctx.lineWidth = d.baseLw * 1.2;
+    ctx.stroke();
+    return;
+  }
   // building roof plans: the ridge solid in ink, the roof edge dashed in ink; zones dashed in the zone colour
   const roof = st === "roof-outline" || st === "roof-ridge";
   ctx.setLineDash(st === "roof-ridge" ? [] : [Math.max(4, u * 0.33), Math.max(3, u * 0.17)]);

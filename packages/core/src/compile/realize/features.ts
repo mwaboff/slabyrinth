@@ -10,7 +10,7 @@ import type { Side, ThemeId } from "../../contracts/plan";
 import { EDGE, type ResolvedFeature } from "../../contracts/resolved";
 import { featureInfo, isBandRock, isLandmark } from "../../gen/catalog";
 import { stallPieceOf } from "../../gen/market";
-import { glows } from "../../gen/pieceFacts";
+import { frontSide, glows } from "../../gen/pieceFacts";
 import { roomTakesGlow } from "../../gen/roomTraits";
 import { featureRoles } from "../../gen/surfaces";
 import { footprintFromGeom, type ResolvedVariant, type RoleResolution } from "../../palette/resolve";
@@ -23,6 +23,7 @@ import type { CliffTones } from "./cliffBand";
 import { OPPOSITE } from "../../gen/gridGeometry";
 import { EPS, type RealizeLevel } from "./level";
 import { maxOf } from "../../util/lists";
+import { hintRank } from "../../palette/hintRank";
 
 /** What every feature of one layFeatures call shares. */
 interface FeaturePass {
@@ -64,6 +65,7 @@ function placeFeature(pass: FeaturePass, f: ResolvedFeature): void {
   const asset = f.type === "custom" ? customAsset(lv, f) : paletteAsset(pass, f, theme);
   if (!asset) return;
   const deg = featureTurn(pass, f, asset);
+  if (f.type === "custom") reportCustomPiece(lv, f, asset, deg);
   noteFootprint(lv, f, asset.v, deg);
   if (f.wall) {
     mountOnWall(lv, f, asset, deg);
@@ -90,7 +92,24 @@ function customAsset(lv: RealizeLevel, f: ResolvedFeature): FeatureAsset | null 
   const { L } = lv;
   const { palettes, addDiag } = lv.ctx;
   const want = Math.max(1, f.size[0] * f.size[1]);
-  const hits = palettes.availability.search(f.hint ?? "", undefined);
+  const found = palettes.availability.search(f.hint ?? "", undefined);
+  // generator 7 (`hintRanking`): the shared ranking (palette/hintRank.ts), a whole thing of the asked size first; the
+  // catalog's kind is the one fact a catalog hit carries beyond its name and size (the search by kind tells it)
+  const props = lv.ctx.profile.hintRanking
+    ? new Set(palettes.availability.search(f.hint ?? "", "prop").map((h) => h.uuid))
+    : new Set<string>();
+  const rank = (h: (typeof found)[number]): number =>
+    hintRank(
+      f.hint ?? "",
+      { name: h.name, size: h.geom.size, kind: props.has(h.uuid) ? "prop" : "tile" },
+      { size: { x: f.size[0], z: f.size[1] } },
+    ) ?? 1e6;
+  const hits = lv.ctx.profile.hintRanking
+    ? found
+        .map((h, i) => ({ h, i, r: rank(h) }))
+        .sort((a, b) => a.r - b.r || a.i - b.i)
+        .map((e) => e.h)
+    : found;
   const hit = hits.find((h) => {
     const [fw, fh] = footprintFromGeom(h.geom);
     const area = Math.max(1, fw * fh);
@@ -106,6 +125,13 @@ function customAsset(lv: RealizeLevel, f: ResolvedFeature): FeatureAsset | null 
       message: `Custom feature "${f.hint ?? ""}" matched no asset${noCatalog ? " (no TaleSpire catalog loaded)" : hits.length > 0 ? ` of a plausible size (nearest name match "${hits[0]?.name ?? ""}" is the wrong size)` : " whose name is that thing"}; nothing was placed. Try another hint or a feature type.`,
       levelId: L.id,
       elementId: f.id,
+    });
+    const nearest = hits[0]?.name;
+    lv.ctx.customPieces.push({
+      levelId: L.id,
+      elementId: f.id,
+      hint: f.hint ?? "",
+      ...(nearest !== undefined ? { nearestWrongSize: nearest } : {}),
     });
     return null;
   }
@@ -427,6 +453,37 @@ function noteFootprint(lv: RealizeLevel, f: ResolvedFeature, v: ResolvedVariant,
       role: featureRole(f.type),
     });
   }
+}
+
+/**
+ * What a custom feature became, as placed (RealizeCtx.customPieces, which compile_preview tells the model): the asset's
+ * name, its size and cells after the turn, the plan side its front faces (measured on the piece, gen/pieceFacts.ts, else
+ * the calibration's default front, its +z side). Whether the piece is one part of a multi-part thing (a boat's stern) is
+ * not said: no data tells a role's parts from its alternatives (a variant tag is free text, "stern" and "crate" alike).
+ */
+function reportCustomPiece(lv: RealizeLevel, f: ResolvedFeature, asset: FeatureAsset, deg: number): void {
+  const { frame, facingOf } = lv.ctx;
+  const { v } = asset;
+  const quarter = Math.round(deg / 90) % 2 === 1;
+  const s = v.geom.size;
+  const [we, ns] = quarter ? [s.z, s.x] : [s.x, s.z];
+  const covers: [number, number] = quarter
+    ? [v.footprint[1], v.footprint[0]]
+    : [v.footprint[0], v.footprint[1]];
+  const front = facingOf(v, "feature", asset.role).front ?? "N";
+  const tenth = (n: number): number => Math.round(n * 10) / 10;
+  lv.ctx.customPieces.push({
+    levelId: lv.L.id,
+    elementId: f.id,
+    hint: f.hint ?? "",
+    asset: {
+      name: v.name ?? v.uuid,
+      size: { we: tenth(we), ns: tenth(ns), tall: tenth(s.y) },
+      covers,
+      faces: frame.worldSide(frame.dirAfter(front, Math.round(deg / 15))),
+      frontMeasured: frontSide(v.name) !== undefined,
+    },
+  });
 }
 
 /** A wall-mounted piece: the back of the asset on the mounting plane (the edge line, or the face of a strip hosted in this cell). */

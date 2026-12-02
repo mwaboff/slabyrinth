@@ -40,6 +40,15 @@ export interface MeasuredHole extends Measured {
   readonly hole: number;
 }
 
+/**
+ * palette/lineAxes.ts: a line piece's long axis, low end then high end (x, y, z, tiles: from its collider's footprint
+ * centre, above its bottom, unturned), and its thickness across it (palette/lineAxis.ts reads it).
+ */
+export interface MeasuredAxis extends Measured {
+  readonly axis: readonly [number, number, number, number, number, number];
+  readonly thick: number;
+}
+
 /** A collider whose size differs from the measured one by more than this on any axis (tiles) is another piece. */
 export const MEASURED_SIZE_TOLERANCE = 0.01;
 

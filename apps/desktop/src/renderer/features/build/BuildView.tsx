@@ -23,6 +23,7 @@ import { contentViewBox } from "@slabyrinth/core/render";
 import { useAppliedTheme, cssVar } from "../../app/theme";
 import { clock, kb } from "../../lib/format";
 import { approve, run } from "../../app/actions";
+import { useTsBannerShown } from "../../app/tsBanner";
 import { buildModel, levelsLabel, sizeState, type BuildModel, type SlabRow } from "./model";
 import { currentStep, nextSlab } from "./pasteMachine";
 import { IssueList, askToFix, issueWhere, showIssue, type ListItem } from "../stage/Issues";
@@ -307,11 +308,15 @@ function CopyButtons({
       <button
         className={`btn ${primary ? "btn--lg" : "btn--sm"}${flashing ? " btn--success" : gold ? " btn--primary" : ""} copyopen`}
         disabled={over}
-        title="Copies this slab, then brings TaleSpire to the front. Paste it there with Ctrl+V in build mode."
+        title={
+          notFound
+            ? "Copies this slab. Paste it in TaleSpire with Ctrl+V in build mode."
+            : "Copies this slab, then brings TaleSpire to the front. Paste it there with Ctrl+V in build mode."
+        }
         onClick={() => void copy(slab.id, !notFound)}
       >
         {step !== null && <span className="cstep">{step}</span>}
-        {!primary && step === null && <Icon name="play" size="sm" />}
+        {!primary && step === null && <Icon name={notFound ? "copy" : "play"} size="sm" />}
         {flashing
           ? flash.opened
             ? "Copied ✓ · TaleSpire opened"
@@ -328,15 +333,18 @@ function CopyButtons({
                 ? "Copy & open anyway"
                 : "Copy & open TaleSpire"}
       </button>
-      <button
-        className={`btn ${primary ? "btn--lg" : "btn--sm btn--ghost"}`}
-        disabled={over}
-        title="Copy only"
-        onClick={() => void copy(slab.id, false)}
-      >
-        <Icon name="copy" size="sm" />
-        {anyway && primary ? "Copy only" : "Copy"}
-      </button>
+      {/* With no TaleSpire to bring forward the first button already only copies: one button, not two that do the same. */}
+      {!notFound && (
+        <button
+          className={`btn ${primary ? "btn--lg" : "btn--sm btn--ghost"}`}
+          disabled={over}
+          title="Copy only"
+          onClick={() => void copy(slab.id, false)}
+        >
+          <Icon name="copy" size="sm" />
+          {anyway && primary ? "Copy only" : "Copy"}
+        </button>
+      )}
     </div>
   );
 }
@@ -555,19 +563,6 @@ function SingleSlab({
           <span className="build__sp" />
           <SlabMenu slab={slab} buildId={model.buildId} />
         </div>
-        {notFound && (
-          <p className="slab1__nf">
-            TaleSpire wasn't found on this PC, so the button only copies.{" "}
-            <button
-              className="btn btn--link"
-              onClick={() => {
-                useApp.getState().openSettings("talespire");
-              }}
-            >
-              Locate TaleSpire folder…
-            </button>
-          </p>
-        )}
       </div>
     </section>
   );
@@ -1084,6 +1079,7 @@ export function BuildView() {
   const sync = useBuild((s) => s.syncFromSnapshot);
   const paste = useBuild((s) => s.paste);
   const catalog = useSettings((s) => s.catalog);
+  const tsBannerShown = useTsBannerShown();
   const error = useBuild((s) => s.error);
   const rec = latestBuild(snap);
   const plan = usePlanAt(rec?.versionNumber ?? null);
@@ -1217,7 +1213,8 @@ export function BuildView() {
             )}
           </div>
         )}
-        {rec.assetSource === "builtin" && (
+        {/* the app-wide banner says this and offers the same way out: not twice on one screen */}
+        {rec.assetSource === "builtin" && !tsBannerShown && (
           <div className="build__note">
             Built with the built-in asset set.{" "}
             <button

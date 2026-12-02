@@ -27,7 +27,7 @@ import { insideOrNear } from "../../../src/objects/outline";
 import { loadPalettes } from "../../../src/palette";
 import { createPlanRoles } from "../../../src/palette/planRoles";
 import { resolveWithObjects } from "../../../src/resolve/objectSite";
-import { HARBOUR_SPECS, harbourPlan } from "../../fixtures/harbour";
+import { harbourPlan, harbourSpecs } from "../../fixtures/harbour";
 
 const kit = createKit(createPlanRoles(loadPalettes(), 5), "wood_town");
 const brig = buildObject(vessel, { size: 30, seed: "rules", kind: "ship" }, kit);
@@ -208,7 +208,11 @@ describe("a raised walking surface is railed wherever it drops (generator 6, rai
 describe("a gangway crosses the bulwark only where it takes away one short piece (generator 6)", () => {
   /** The barge's curved bow fences, as the harbour site builds it. */
   const bowFences = (generator: 5 | 6): number => {
-    const r = resolveWithObjects({ ...harbourPlan(), generator }, HARBOUR_SPECS, loadPalettes());
+    const r = resolveWithObjects(
+      { ...harbourPlan(), generator },
+      harbourSpecs(loadPalettes()),
+      loadPalettes(),
+    );
     return r.resolved.levels
       .flatMap((l) => l.arrangements ?? [])
       .filter((a) => a.id.includes("barge"))

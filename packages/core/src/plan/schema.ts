@@ -19,6 +19,24 @@ import {
   GENERATOR_VERSIONS,
   LINK_KINDS,
   MATERIALS,
+  OBJECT_BAYS,
+  OBJECT_CONDITIONS,
+  OBJECT_ENDS,
+  OBJECT_FITTINGS,
+  OBJECT_FORMS,
+  OBJECT_HEADINGS,
+  OBJECT_MAKES,
+  OBJECT_RAISED,
+  OBJECT_SAILS,
+  OBJECT_STOREY_USES,
+  OBJECT_DECKS,
+  OBJECT_RIGS,
+  OBJECT_SIDES,
+  OBJECT_ROW_PLACES,
+  OBJECT_FACINGS,
+  OBJECT_HOUSE_WALLS,
+  OBJECT_HOUSE_ROOFS,
+  OBJECT_WHERES,
   OPENING_KINDS,
   PLAN_LIMITS,
   PLACE_CONDITIONS,
@@ -664,6 +682,87 @@ export const OverheadLineSchema = z.strictObject({
   spacing: z.int().min(2).max(6).exactOptional(),
 });
 
+/** One end of a line: on another part, or a point in the object's frame (which may lie off the object). */
+const ObjectLineEndSchema = z.union([
+  z.strictObject({ on: IdSchema, where: z.enum(OBJECT_WHERES) }),
+  z.strictObject({
+    along: z.number().min(-1).max(2),
+    across: z.number().min(-30).max(30).exactOptional(),
+    height: z.number().min(-5).max(60).exactOptional(),
+  }),
+]);
+
+/** Generator 7: a composed object (a body and its parts). Which fields each maker takes is checked in validate.ts. */
+export const ObjectPartSchema = z.strictObject({
+  id: IdSchema,
+  make: z.enum(OBJECT_MAKES),
+  at: z
+    .union([
+      z.strictObject({
+        along: unit,
+        across: z.number().min(-8).max(8).exactOptional(),
+        deck: z.enum(OBJECT_DECKS).exactOptional(),
+      }),
+      z.strictObject({ on: IdSchema, where: z.literal("foot") }),
+    ])
+    .exactOptional(),
+  size: z
+    .strictObject({
+      height: z.number().min(1.5).max(60).exactOptional(),
+      length: z.number().min(1).max(12).exactOptional(),
+      width: z.number().min(1).max(12).exactOptional(),
+    })
+    .exactOptional(),
+  repeat: z
+    .strictObject({
+      count: z.int().min(1).max(12).exactOptional(),
+      pitch: z.number().min(1).max(8).exactOptional(),
+    })
+    .exactOptional(),
+  opts: z
+    .strictObject({
+      sails: z.enum(OBJECT_SAILS).exactOptional(),
+      bay: z.enum(OBJECT_BAYS).exactOptional(),
+      fitting: z.enum(OBJECT_FITTINGS).exactOptional(),
+      hint: z.string().min(2).max(40).exactOptional(),
+      rig: z.enum(OBJECT_RIGS).exactOptional(),
+      broken: z.number().min(0.2).max(0.9).exactOptional(),
+      side: z.enum(OBJECT_SIDES).exactOptional(),
+      place: z.enum(OBJECT_ROW_PLACES).exactOptional(),
+      facing: z.enum(OBJECT_FACINGS).exactOptional(),
+      walls: z.enum(OBJECT_HOUSE_WALLS).exactOptional(),
+      roof: z.enum(OBJECT_HOUSE_ROOFS).exactOptional(),
+      sag: z.number().min(0).max(0.3).exactOptional(),
+    })
+    .exactOptional(),
+  from: ObjectLineEndSchema.exactOptional(),
+  to: ObjectLineEndSchema.exactOptional(),
+});
+export const ObjectBodySchema = z.strictObject({
+  length: z.number().min(3).max(60),
+  form: z.enum(OBJECT_FORMS),
+  beam: z.number().min(1.5).max(16).exactOptional(),
+  back: z.enum(OBJECT_ENDS).exactOptional(),
+  front: z.enum(OBJECT_ENDS).exactOptional(),
+  freeboard: z.number().min(0.25).max(3).exactOptional(),
+  sheer: z.number().min(0).max(3).exactOptional(),
+  raised: z.array(z.enum(OBJECT_RAISED)).max(2).exactOptional(),
+  storeys: z
+    .array(z.strictObject({ use: z.enum(OBJECT_STOREY_USES) }))
+    .min(1)
+    .max(4)
+    .exactOptional(),
+});
+export const ComposedObjectSchema = z.strictObject({
+  id: IdSchema,
+  at: Vec2Schema,
+  heading: z.literal(OBJECT_HEADINGS),
+  condition: z.enum(OBJECT_CONDITIONS).exactOptional(),
+  boardFrom: z.enum(["left", "right"]).exactOptional(),
+  body: ObjectBodySchema,
+  parts: z.array(ObjectPartSchema).min(1).max(PLAN_LIMITS.partsPerObject),
+});
+
 const levelFields = {
   id: IdSchema,
   name: z.string().min(1).max(UNSPECIFIED_LIMITS.levelName),
@@ -680,6 +779,7 @@ const levelFields = {
   structures: z.array(StructureSchema).max(PLAN_LIMITS.structuresPerLevel).exactOptional(),
   stalls: z.array(StallRowSchema).max(8).exactOptional(),
   lines: z.array(OverheadLineSchema).max(12).exactOptional(),
+  objects: z.array(ComposedObjectSchema).max(PLAN_LIMITS.objectsPerLevel).exactOptional(),
   notes: text(UNSPECIFIED_LIMITS.levelNotes).exactOptional(),
   ...placeCharacter,
 };
@@ -750,6 +850,7 @@ export const NewElementSchema = z.discriminatedUnion("kind", [
   }),
   z.strictObject({ kind: z.literal("label"), level: IdSchema, value: LabelSchema }),
   z.strictObject({ kind: z.literal("structure"), level: IdSchema, value: StructureSchema }),
+  z.strictObject({ kind: z.literal("object"), level: IdSchema, value: ComposedObjectSchema }),
   z.strictObject({ kind: z.literal("link"), value: LevelLinkSchema }),
   z.strictObject({ kind: z.literal("level"), value: NewLevelSchema }),
 ]);

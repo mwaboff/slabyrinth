@@ -6,8 +6,8 @@
  * { description, base, context?, expect: [{code, severity?, path, hintIncludes}], plan }.
  *
  * Adding a plan: put the file in one of the two directories and its name in the list below (a test keeps the lists
- * and the directories equal). The generator-6 golden runs every stored plan, so also run
- * `npm run test:golden:gen6:update` (test/golden/generator6).
+ * and the directories equal). The generator-7 golden runs every stored plan, so also run
+ * `npm run test:golden:gen7:update` (test/golden/generator7).
  */
 import { readFileSync, readdirSync } from "node:fs";
 import type { GeneratorVersion, MapPlan, PlanIssueCode, Severity } from "../../src/contracts/plan";
@@ -55,6 +55,11 @@ export const STORED_PLANS = [
   "dungeon-complex-v1",
   "cell-rows-town-v1",
   "stated-character-v1",
+  "gable-ends-street-v1",
+  "ragged-tiers-town-v1",
+  "tern-cove-landing-v1",
+  "gull-wharf-natural-v1",
+  "reed-ferry-crossing-v1",
 ] as const;
 
 /** Every plan in test/unit/gen/fixtures/. */

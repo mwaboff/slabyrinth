@@ -153,9 +153,10 @@ export const KNOWN_WARNINGS: Readonly<Record<string, Readonly<Record<string, num
     // 12; 6 once the street draw (`readableNeighbours`, `themeOwnRange`) stood other buildings at the line ends; 5
     // with `linesClearCanopies`; 7 with `roofFormsFit` alone (28c65b2); 5 with `wealthLooks` too (measured at 150
     // seeds, switches off one at a time: the street's redrawn walls and roofs move which line ends stand on a
-    // building; the same few seeds' kind of fault, a different set; the playability switches change none of it)
-    verify_line_unanchored: 5,
-    verify_prop_floating: 5,
+    // building; the same few seeds' kind of fault, a different set; the playability switches change none of it);
+    // 4 at the latest 150-seed measure (cause not read)
+    verify_line_unanchored: 4,
+    verify_prop_floating: 4,
     // 7 (lines into banners and porch roofs), 13 with the building rooms, 7 (the room pieces in a wing's post), 2 with
     // `postsAtBuildingCorners`, 1 with `wallsUnderCeiling` (a partition no longer pokes through the floor above): a
     // line's lantern in a roof; 2 with `roofFormsFit` alone, 1 with `wealthLooks` too (seed 2950288811, the same
@@ -163,7 +164,9 @@ export const KNOWN_WARNINGS: Readonly<Record<string, Readonly<Record<string, num
     verify_prop_in_wall: 1,
   },
   "smugglers-grotto-v3": { verify_prop_no_floor: 1 },
-  "three-step-glen-v1": { verify_cliff_gap: 1 },
+  // 1 before generator 7's `pathWaysUp`: the trail's graded slope up a 2-tile bank is a ramp, and the rock band leaves
+  // the face beside a ramp bare as it does beside a rock ramp (seed 3428989595; backlog: face a cut slope's sides)
+  "three-step-glen-v1": { verify_cliff_gap: 2 },
   "dressed-cave": {
     verify_prop_no_floor: 11,
     // 7 before a tile was turned in quarter turns only (`tilesStoredByFootprint`: the rock stands where the plan has
@@ -171,7 +174,9 @@ export const KNOWN_WARNINGS: Readonly<Record<string, Readonly<Record<string, num
     verify_mount_no_wall: 3,
   },
   "dressed-cave-v2": { verify_prop_no_floor: 17 },
-  "hillside-v5": { verify_prop_no_floor: 10, play_unreachable: 59 },
+  // play_unreachable 59 before generator 7's ways up reshaped the trail's crossings (one more seed's rock band closes
+  // the walkway's foot)
+  "hillside-v5": { verify_prop_no_floor: 10, play_unreachable: 60 },
   "terraced-hill": { verify_cliff_gap: 1 },
 };
 
@@ -197,6 +202,18 @@ export const KNOWN_PLAN_ISSUES: Readonly<
     },
     "unreachable l1/vault": { seeds: 150, why: "the treasury's only way in is that route" },
   },
+  "three-step-glen-v1": {
+    "unreachable glen/": {
+      seeds: 34,
+      why: "generator 7's open-ground walk: the over-layer trail is painted into the brook's bed and out again, a 1-tile bank each side with no way down, so the meadow between the brook's bends is cut off",
+    },
+  },
+  "dressed-forest-v4": {
+    "unreachable g/": {
+      seeds: 5,
+      why: "generator 7's open-ground walk: for a few seeds a piece of ground holding 9 of the path's cells sits a 1-tile rise from the rest (near 23,21) and the path's crossing there gets no way up (cause not yet read: backlog)",
+    },
+  },
   "keep-dungeon-v8": {
     "route_dead_end l2/pass": {
       seeds: 150,
@@ -205,10 +222,18 @@ export const KNOWN_PLAN_ISSUES: Readonly<
   },
   "hillside-v5": {
     "unreachable hill/walk": {
-      seeds: 33,
+      seeds: 32,
       why: "the walkway lands on the plateau's ragged edge with no path, ramp or link up the cliff: for some seeds the edge's pocket under its top meets neither the plateau nor the lowland",
     },
-    "unreachable hill/tower": { seeds: 33, why: "the watchtower's only way is that walkway" },
+    "unreachable hill/tower": { seeds: 32, why: "the watchtower's only way is that walkway" },
+    "unreachable hill/stone1": {
+      seeds: 51,
+      why: "generator 7's open-ground walk: the standing stone stands on a 3-tile knob of the plateau's ragged rim with no stairs, path or ramp up it",
+    },
+    "unreachable hill/": {
+      seeds: 24,
+      why: "generator 7's open-ground walk: the trail runs along a 1-tile rise of the rough ground instead of over it (a path along a rise gets no way up), so a strip of it is cut off",
+    },
     "area_sealed hill/tower": {
       seeds: 1,
       why: "for a seed the walkway, sloped to where it meets the ragged edge, meets the tower's deck a tile above it and the joint is walled",

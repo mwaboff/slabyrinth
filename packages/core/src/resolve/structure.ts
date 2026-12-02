@@ -248,7 +248,8 @@ export class StructureWork {
     for (const k of cells) {
       const [x, y] = k.split(",").map(Number) as [number, number];
       const i = w.idx(x, y);
-      if (i < 0 || w.state[i] !== CELL.OPEN) continue;
+      // (an object's ground keeps what its areas laid: ResolveGrid.reshapable)
+      if (!w.reshapable(i)) continue;
       if ((w.flags[i] as number) & (CELL_FLAG.WATER | CELL_FLAG.BRIDGE)) continue;
       if (!b.cellSet.has(k) && this.otherFootprint(k, b.st.id)) continue;
       w.height[i] = lifted.has(k) || b.ringPad === undefined ? pad : b.ringPad;
@@ -388,6 +389,23 @@ export class StructureWork {
 
   reservedCell(i: number): boolean {
     return this.reservedMask !== null && this.reservedMask[i] === 1;
+  }
+
+  private held: Set<string> | null = null;
+
+  /**
+   * Is the global cell one a structure keeps as it laid it: a building's footprint or the cells it reserves (its wall
+   * ring, the approach before each door, porches, plinth, chimneys), or an enclosure's yard? Known from the planning on,
+   * so a terrain stage after the pads (generator 7's ways up) leaves them and their heights alone.
+   */
+  holdsCell(x: number, y: number): boolean {
+    if (this.held === null) {
+      const held = new Set<string>();
+      for (const b of this.buildings) for (const k of [...b.cellSet, ...b.reserve]) held.add(k);
+      for (const e of this.enclosures) for (const k of e.cellSet) held.add(k);
+      this.held = held;
+    }
+    return this.held.has(key(x, y));
   }
 
   /**
@@ -590,6 +608,8 @@ export interface LevelLike {
   readonly height: Int16Array;
   readonly flags: Uint8Array;
   idx(x: number, y: number): number;
+  /** May a pass reshape cell `i` (open, no composed object's ground: ResolveGrid.reshapable)? */
+  reshapable(i: number): boolean;
   sideEdge(
     x: number,
     y: number,

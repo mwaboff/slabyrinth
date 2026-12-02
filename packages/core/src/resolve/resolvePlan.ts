@@ -15,6 +15,7 @@ import { linkFloorOpenings } from "./level/floorOpenings";
 import type { ResolveGrid } from "./level/grid";
 import { toResolved } from "./level/output";
 import { capWaterUnderOtherFloors } from "./level/waterSurface";
+import { planObjectSpecs, resolvePlanObjects } from "./objects";
 import { ResolveLevelState } from "./level/state";
 import { type ThemeDefaults, themeDefaults as themeDefaultsOf } from "./themes";
 import type { ResolvePalettes } from "../palette/resolve";
@@ -31,6 +32,17 @@ export interface ResolveOptions {
    * the detail stage keeps land plants off that floor and the build advises the GM where to raise the water.
    */
   waterPlane?: number;
+  /**
+   * The water plane is the board's for every level, its own water's too (composed objects float on it: the plan's
+   * water an object floats in takes its surface from the hull's waterline; resolve/objectSite.ts reports water whose
+   * beds would stand over it).
+   */
+  waterPlaneEverywhere?: boolean;
+  /**
+   * The cells composed objects' hulls stand in, by level id, each cell ("x,y") with its object's id
+   * (resolve/objectSite.ts `objectGround`): the level's own passes keep out of them (ResolveGrid.objectAt).
+   */
+  objectGround?: ReadonlyMap<LevelId, ReadonlyMap<string, string>>;
 }
 
 /**
@@ -44,9 +56,15 @@ export function resolvePlan(
   palettes: ResolvePalettes,
   opts: ResolveOptions = {},
 ): ResolvedPlan {
+  const profile = generatorProfile(plan);
+  // step 0, generator 7: the level's composed objects are placed as sites (resolve/objects.ts); the site stage resolves
+  // the plan without them, with their decks and rooms added, and places their pieces
+  if (profile.composedObjects) {
+    const specs = planObjectSpecs(plan);
+    if (specs.length > 0) return resolvePlanObjects(plan, specs, palettes, opts);
+  }
   const issues: PlanIssue[] = [];
   const palette = resolveView(plan, palettes);
-  const profile = generatorProfile(plan);
   // what each theme defaults to, asked of the palette that supplies it (resolve/themes.ts), once per theme
   const defaults = new Map<ThemeId, ThemeDefaults>();
   const themeDefaults = (theme: ThemeId): ThemeDefaults => {
@@ -59,17 +77,18 @@ export function resolvePlan(
   };
   // what the levels decide about the map's complex of rooms, in plan order (resolve/level/deadEnds.ts)
   const complex = { plainDeadEnds: 0 };
-  const works: ResolveLevelState[] = plan.levels.map(
-    (_, levelIndex) =>
-      new ResolveLevelState({
-        plan,
-        levelIndex,
-        themeDefaults,
-        issues,
-        palette,
-        complex,
-      }),
-  );
+  const works: ResolveLevelState[] = plan.levels.map((lv, levelIndex) => {
+    const objectGround = opts.objectGround?.get(lv.id);
+    return new ResolveLevelState({
+      plan,
+      levelIndex,
+      themeDefaults,
+      issues,
+      palette,
+      complex,
+      ...(objectGround !== undefined ? { objectGround } : {}),
+    });
+  });
   const byId = new Map<string, ResolveGrid>();
   for (const { grid } of works) if (!byId.has(grid.level.id)) byId.set(grid.level.id, grid);
 
@@ -87,7 +106,7 @@ export function resolvePlan(
   const plane = opts.waterPlane;
   if (plane !== undefined)
     for (const { r } of finished)
-      if (r.waterLevel === undefined && floorUnder(r, plane)) {
+      if (r.waterLevel === undefined ? floorUnder(r, plane) : opts.waterPlaneEverywhere === true) {
         r.waterLevel = plane;
         r.waterRange = [plane, plane];
       }

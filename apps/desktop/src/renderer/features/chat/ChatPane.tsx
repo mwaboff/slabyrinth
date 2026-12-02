@@ -5,13 +5,17 @@ import { useApp } from "../../stores/app";
 import { useChat } from "../../stores/chat";
 import { BriefCard } from "./BriefCard";
 import { Thread } from "./Thread";
-import { Composer } from "./Composer";
+import { Composer, useSaveUnsent } from "./Composer";
+import { QueueAnnouncer, queuedCount } from "./QueueTray";
 import { RunAnnouncer } from "./WorkingCard";
 
 export function ChatPane() {
   const collapsed = useApp((s) => s.chatCollapsed);
   const toggle = useApp((s) => s.toggleChat);
   const busy = useChat((s) => s.live !== null);
+  const queued = useChat((s) => s.queue.length);
+  const paused = useChat((s) => s.queueWait !== null);
+  useSaveUnsent();
   if (collapsed)
     return (
       <aside className="chat chat--rail" aria-label="Chat (collapsed)">
@@ -27,7 +31,20 @@ export function ChatPane() {
         </button>
         <Mark size={22} />
         {busy && <span className="spinner" aria-label="Slabyrinth is working" />}
+        {queued > 0 && (
+          <button
+            className={`railq${paused ? " railq--paused" : ""}`}
+            aria-label={`${queuedCount(queued)}${paused ? ", paused" : ""}. Show chat`}
+            title={`${queuedCount(queued)}${paused ? " (paused)" : ""}`}
+            onClick={() => {
+              toggle(true);
+            }}
+          >
+            {queued}
+          </button>
+        )}
         <RunAnnouncer />
+        <QueueAnnouncer />
       </aside>
     );
   return (

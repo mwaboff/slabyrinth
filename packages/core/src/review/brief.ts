@@ -8,6 +8,7 @@ import { CELL, CELL_FLAG, type ResolvedPlan, type ResolvedStructure } from "../c
 import { GROWTH_LEVELS, growthMeasures } from "../resolve/growth";
 import type { DesignNote } from "./review";
 import { maxOf, minOf } from "../util/lists";
+import { planLevelOf } from "../objects/siteIds";
 
 /** The brief as one line of its listed parts (empty when there is no brief and no title). */
 export function briefCheckLine(brief: DesignBrief | undefined, plan: MapPlan): string {
@@ -199,7 +200,8 @@ export function briefNotes(
     if (msg === null) continue;
     out.push({
       code: "brief_not_met",
-      levelId: r.levels[0]?.id ?? "",
+      // (the map's first plan level: never a level a composed object's site added, its bed or its decks)
+      levelId: planLevelOf(r.levels[0]?.id ?? ""),
       score: weight,
       message: msg,
       action: row.action,

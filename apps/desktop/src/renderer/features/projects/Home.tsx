@@ -202,7 +202,7 @@ function ProjectCard({ p }: { p: ProjectListEntry }) {
         {renaming ? (
           <input
             className="input"
-            aria-label="Project name"
+            aria-label="Map name"
             autoFocus
             value={name}
             maxLength={60}
@@ -222,9 +222,8 @@ function ProjectCard({ p }: { p: ProjectListEntry }) {
         )}
         <div className="pcard__phase">{phaseChip(p)}</div>
         <div className="pcard__meta">
-          <span>
-            {p.levels > 0 ? `${plural(p.levels, "level")} · ${plural(p.rooms, "room")}` : "No plan yet"}
-          </span>
+          {/* a map with no plan says so once, in its phase chip above */}
+          <span>{p.levels > 0 ? `${plural(p.levels, "level")} · ${plural(p.rooms, "room")}` : ""}</span>
           <span>{relativeTime(p.updatedAt)}</span>
         </div>
       </div>
@@ -293,7 +292,8 @@ export function Home() {
             <Icon name="folder" />
             Open file…
           </button>
-          <button className="btn btn--primary" onClick={() => void newProject()}>
+          {/* Continue is this screen's one gold button; with no map to continue, New map is */}
+          <button className={`btn${first ? "" : " btn--primary"}`} onClick={() => void newProject()}>
             <Icon name="plus" />
             New map
           </button>
@@ -315,7 +315,7 @@ export function Home() {
                 {first.phase === "brief"
                   ? "We were settling the brief. Next step: draw the first plan."
                   : first.phase === "plan"
-                    ? "The plan is waiting for your review. Your unsent message is kept in the box."
+                    ? "The plan is waiting for your review. Anything you had typed is still in the message box."
                     : "Built and ready to paste. The paste checklist remembers where you got to."}
               </p>
               <button

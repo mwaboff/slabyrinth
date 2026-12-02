@@ -24,6 +24,24 @@ import {
   PLACE_LIGHTS,
   PLACE_CONDITIONS,
   PLACE_WEALTHS,
+  OBJECT_BAYS,
+  OBJECT_CONDITIONS,
+  OBJECT_DECKS,
+  OBJECT_ENDS,
+  OBJECT_FACINGS,
+  OBJECT_FITTINGS,
+  OBJECT_FORMS,
+  OBJECT_HEADINGS,
+  OBJECT_HOUSE_ROOFS,
+  OBJECT_HOUSE_WALLS,
+  OBJECT_MAKES,
+  OBJECT_RAISED,
+  OBJECT_RIGS,
+  OBJECT_ROW_PLACES,
+  OBJECT_SAILS,
+  OBJECT_SIDES,
+  OBJECT_STOREY_USES,
+  OBJECT_WHERES,
 } from "../contracts/plan";
 
 export * from "./toolContract";
@@ -306,14 +324,19 @@ const featureSchema: JsonSchema = {
         "Generator 4: clutter is the small things a room's dressing stands on its furniture (variant table, study, store, tools or shelf) and shelf_line a wall shelf plank for them (needs wall); a room dressed by default or by a preset already has both.",
     },
     at: vec2,
-    rot: { type: "integer", enum: [0, 90, 180, 270] },
+    rot: {
+      type: "integer",
+      enum: [0, 90, 180, 270],
+      description:
+        "Quarter turns clockwise seen from above (north up). A piece with a front (furniture, a custom piece) faces south (+y) at 0, west at 90, north at 180, east at 270; a wall-mounted piece faces out of its wall. Pieces without a front (logs, rubble, rocks, trees) are only turned by it, and some ignore it. compile_preview's customPieces says which side a custom piece faces as built; check others in the 3D look.",
+    },
     size: {
       type: "array",
       items: int,
       minItems: 2,
       maxItems: 2,
       description:
-        "Cells [w, h]. Leave it off for a named type (the piece keeps its own footprint). For custom, the size of the thing: only an asset within about nine times its area either way is taken.",
+        "Cells [w, h] before rot: at rot 90 or 270 the feature covers h cells west-east and w north-south. Leave it off for a named type (the piece keeps its own footprint). For custom, the size of the thing: only an asset within about nine times its area either way is taken. On a footprint longer one way than the other, a piece is turned a further quarter when that lays its long side along the footprint's.",
     },
     wall: side,
     lift: height,
@@ -389,7 +412,7 @@ const terrainSchema: JsonSchema = {
       required: ["id", "op", "width", "material"],
       additionalProperties: false,
       description:
-        "Road, trail, track or stream bed of a material along a line: give points (cell centres), or connect (area ids, feature ids or [x,y] cells joined in order, winding with jitter). kerb edges it with kerb pieces.",
+        "Road, trail, track or stream bed of a material along a line: give points (cell centres), or connect (area ids, feature ids or [x,y] cells joined in order, winding with jitter). kerb edges it with kerb pieces. Generator 7: where it crosses a rise it gets a way up there by itself (a slope, steps or a ladder, by the run free of buildings in front of and behind the edge).",
       properties: {
         id,
         op: { const: "path" },
@@ -573,7 +596,7 @@ const terrainSchema: JsonSchema = {
       required: ["id", "op", "from", "to"],
       additionalProperties: false,
       description:
-        "A straight flight of steps between two floor cells on one row or column, at any two heights (ledge to floor, into a dry chasm, up to a terrace or plateau). The cells between step evenly; every step is walkable.",
+        "A straight flight of steps between two floor cells on one row or column, at any two heights (ledge to floor, into a dry chasm, up to a terrace or plateau). The cells between step evenly; every step is walkable. Give it at least a cell of run per tile of climb; a step of more than 1.25 tiles is built as a ladder. Generator 7: stairs whose ends do not climb are laid across the nearest rise within 6 cells along their line, so put the ends well either side of a ragged edge.",
       properties: {
         id,
         op: { const: "stairs" },
@@ -786,6 +809,248 @@ const volumeJson: JsonSchema = {
     ridge: { type: "string", enum: ["ew", "ns"] },
   },
 };
+/** One end of a line: on another part, or a point in the object's frame (it may lie off the object: a bollard). */
+const lineEndSchema: JsonSchema = {
+  oneOf: [
+    {
+      type: "object",
+      required: ["on", "where"],
+      additionalProperties: false,
+      properties: {
+        on: { ...str, description: "A mast, pole, spar or house of this object." },
+        where: { type: "string", enum: [...OBJECT_WHERES] },
+      },
+    },
+    {
+      type: "object",
+      required: ["along"],
+      additionalProperties: false,
+      properties: {
+        along: {
+          type: "number",
+          minimum: -1,
+          maximum: 2,
+          description: "0 the back .. 1 the front; beyond: off it.",
+        },
+        across: {
+          type: "number",
+          minimum: -30,
+          maximum: 30,
+          description: "Tiles off the centre line, + left.",
+        },
+        height: { type: "number", minimum: -5, maximum: 60, description: "Tiles over the main deck." },
+      },
+    },
+  ],
+};
+
+/** Generator 7: a composed object (contracts/plan.ts ComposedObject), the plan word's fields and no others. */
+const objectPartSchema: JsonSchema = {
+  type: "object",
+  required: ["id", "make"],
+  additionalProperties: false,
+  properties: {
+    id: {
+      ...str,
+      description: 'Unique within the object; edit_plan addresses it as "<object id>.<part id>".',
+    },
+    make: {
+      type: "string",
+      enum: [...OBJECT_MAKES],
+      description:
+        "shell: the body itself (exactly one, no other field). mast: an upright with yards and sails, sized from the body (needs at.along; size.height overrides the body's; opts.sails, opts.rig, opts.broken). spar: a bowsprit from the front end (no other field). band: a rubbing strake round a planked shell (no other field). bay_row: one station repeated along both sides of the main deck (needs opts.bay; repeat optional). fitting: one thing where it belongs (opts.fitting), or a thing named in free words (opts.hint) at at.along, at.across, at.deck, facing opts.facing; object_part_made says what it became. row: a thing (opts.hint) repeated along the side, facing out (opts.side, opts.place, repeat). house: a small house or shelter on the main deck (at.along, at.across, size.length and size.width; size.height when opts.walls is open; opts.roof). pole: a bare upright, no rig (at.along, size.height). line: a rope between two points, from and to (shrouds, stays, a mooring line, a washing line), each on a part (a mast's or pole's foot, mid or top, a yard's end, the rail beside it) or a point { along, across, height } that may lie off the object; opts.sag, opts.side, opts.hint.",
+    },
+    at: {
+      oneOf: [
+        {
+          type: "object",
+          required: ["along"],
+          additionalProperties: false,
+          properties: {
+            along: { type: "number", minimum: 0, maximum: 1, description: "0 the back .. 1 the front." },
+            across: {
+              type: "number",
+              minimum: -8,
+              maximum: 8,
+              description:
+                "Tiles off the centre line, + to the left looking forward (a fitting by hint, a house, a pole).",
+            },
+            deck: {
+              type: "string",
+              enum: [...OBJECT_DECKS],
+              description: "The deck a fitting by hint stands on (default main).",
+            },
+          },
+        },
+        {
+          type: "object",
+          required: ["on", "where"],
+          additionalProperties: false,
+          properties: { on: str, where: { const: "foot" } },
+        },
+      ],
+      description:
+        "A mast's, a pole's or a house's place (along), a fitting by hint's (along, across, deck), or a coils fitting's mast (on, where: foot); no other part takes one.",
+    },
+    size: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        height: {
+          type: "number",
+          minimum: 1.5,
+          maximum: 60,
+          description:
+            "A mast's (optional: else the body's) or a pole's height over its deck (3 or more); an open house's (1.5 to 4).",
+        },
+        length: { type: "number", minimum: 1, maximum: 12, description: "A house's length along the body." },
+        width: { type: "number", minimum: 1, maximum: 12, description: "A house's width across the body." },
+      },
+    },
+    from: { ...lineEndSchema, description: "Where a line starts (a line only)." },
+    to: { ...lineEndSchema, description: "Where a line ends (a line only)." },
+    repeat: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        count: { type: "integer", minimum: 1, maximum: 12, description: "Stations per side." },
+        pitch: { type: "number", minimum: 1, maximum: 8, description: "Tiles between stations." },
+      },
+    },
+    opts: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        sails: { type: "string", enum: [...OBJECT_SAILS] },
+        bay: { type: "string", enum: [...OBJECT_BAYS] },
+        fitting: { type: "string", enum: [...OBJECT_FITTINGS] },
+        hint: {
+          type: "string",
+          minLength: 2,
+          maxLength: 40,
+          description:
+            "Free words naming a stock piece (a fitting by hint, a row's thing), matched by its name.",
+        },
+        rig: {
+          type: "string",
+          enum: [...OBJECT_RIGS],
+          description:
+            "A mast's sail: square (yards across, the default), fore_and_aft (a gaff sail along the body over the lower stage, square sails over it on a square-rigged ship), panel (a battened sail beside the mast), bare (no yards).",
+        },
+        broken: {
+          type: "number",
+          minimum: 0.2,
+          maximum: 0.9,
+          description: "A mast broken at this share of its height, no sails over the break.",
+        },
+        side: { type: "string", enum: [...OBJECT_SIDES], description: "A row's side (default both)." },
+        place: {
+          type: "string",
+          enum: [...OBJECT_ROW_PLACES],
+          description:
+            "A row on the rail (default), hung outside it, or lying over it half outboard; a boat fitting stowed on deck (default) or slung outside the rail.",
+        },
+        facing: {
+          type: "string",
+          enum: [...OBJECT_FACINGS],
+          description:
+            "Which way a fitting by hint faces (default forward; out and in by the side it stands on).",
+        },
+        walls: {
+          type: "string",
+          enum: [...OBJECT_HOUSE_WALLS],
+          description:
+            "A house walled (a room with a door onto the deck, on a decked body only; the default) or open on corner posts.",
+        },
+        roof: {
+          type: "string",
+          enum: [...OBJECT_HOUSE_ROOFS],
+          description: "A house's roof (default roof).",
+        },
+        sag: {
+          type: "number",
+          minimum: 0,
+          maximum: 0.3,
+          description: "A line's sag at its middle, a share of its span (default 0.03).",
+        },
+      },
+    },
+  },
+};
+
+const objectSchema: JsonSchema = {
+  type: "object",
+  required: ["id", "at", "heading", "body", "parts"],
+  additionalProperties: false,
+  properties: {
+    id,
+    at: { ...vec2, description: "The cell under the body's centre." },
+    heading: {
+      type: "integer",
+      enum: [...OBJECT_HEADINGS],
+      description: "Where the front points, degrees clockwise from north.",
+    },
+    condition: {
+      type: "string",
+      enum: [...OBJECT_CONDITIONS],
+      description:
+        "Default: the place's condition (the area under it, else its level): intact is new, weathered or ramshackle worn, ruined derelict. worn weathers a planked hull (the ship kit's hull has no worn look); derelict does too and breaks every mast at a height of its own (0.35 to 0.65 of it), keeping one yard under the break at most and no sails.",
+    },
+    boardFrom: {
+      type: "string",
+      enum: ["left", "right"],
+      description: "The side people board from, looking forward (default left): face it toward the quay.",
+    },
+    body: {
+      type: "object",
+      required: ["length", "form"],
+      additionalProperties: false,
+      properties: {
+        length: { type: "number", minimum: 3, maximum: 60 },
+        form: {
+          type: "string",
+          enum: [...OBJECT_FORMS],
+          description:
+            "open: a rowing boat, no deck or rooms. flat: a barge, a raised deck aft over a cabin, the waist open over the hold. deep: a ship, a railed main deck over the hold. raft: a platform of planks on log floats, square at both ends, no rail, hold or raised decks. A decked body (flat, deep) has its hold one storey under the main deck.",
+        },
+        beam: { type: "number", minimum: 1.5, maximum: 16 },
+        back: { type: "string", enum: [...OBJECT_ENDS] },
+        front: {
+          type: "string",
+          enum: [...OBJECT_ENDS],
+          description: "The front end's shape (default pointed).",
+        },
+        freeboard: {
+          type: "number",
+          minimum: 0.25,
+          maximum: 3,
+          description: "How high the side stands over the water to the main deck (a planked hull only).",
+        },
+        sheer: {
+          type: "number",
+          minimum: 0,
+          maximum: 3,
+          description: "How far the side's top rises from the waist to each end (a planked hull only).",
+        },
+        raised: { type: "array", items: { type: "string", enum: [...OBJECT_RAISED] }, maxItems: 2 },
+        storeys: {
+          type: "array",
+          minItems: 1,
+          maxItems: 4,
+          items: {
+            type: "object",
+            required: ["use"],
+            additionalProperties: false,
+            properties: { use: { type: "string", enum: [...OBJECT_STOREY_USES] } },
+          },
+          description: "A deep body's storeys inside, bottom up (default one hold).",
+        },
+      },
+    },
+    parts: { type: "array", items: objectPartSchema, minItems: 1, maxItems: 40 },
+  },
+};
+
 const structureSchema: JsonSchema = {
   type: "object",
   required: ["id"],
@@ -1057,6 +1322,13 @@ const levelSchema: JsonSchema = {
     terrain: { type: "array", items: { $ref: "#/$defs/terrain" } },
     labels: { type: "array", items: { $ref: "#/$defs/label" } },
     structures: { type: "array", items: { $ref: "#/$defs/structure" }, maxItems: 32 },
+    objects: {
+      type: "array",
+      maxItems: 6,
+      description:
+        "Generator 7. Things built whole as a body and its parts (today: a ship, a barge, a boat), each moored on this level's water beside its dry ground. Never build such a thing from rooms and custom features. See the object definition.",
+      items: { $ref: "#/$defs/object" },
+    },
     stalls: {
       type: "array",
       maxItems: 8,
@@ -1120,6 +1392,7 @@ const defs = {
   link: linkSchema,
   level: levelSchema,
   structure: structureSchema,
+  object: objectSchema,
 };
 
 const planOpSchema: JsonSchema = {
@@ -1183,6 +1456,12 @@ const planOpSchema: JsonSchema = {
               required: ["kind", "level", "value"],
               additionalProperties: false,
               properties: { kind: { const: "structure" }, level: str, value: { $ref: "#/$defs/structure" } },
+            },
+            {
+              type: "object",
+              required: ["kind", "level", "value"],
+              additionalProperties: false,
+              properties: { kind: { const: "object" }, level: str, value: { $ref: "#/$defs/object" } },
             },
             {
               type: "object",
@@ -1449,6 +1728,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
       "Change the existing plan with a batch of operations applied in order as ONE transaction: if any op or the resulting plan is invalid, " +
       "nothing is applied and you get every problem with hints — fix them and call edit_plan again. Use for every change after the first draft: " +
       "add/update/remove/move/duplicate elements by id, reshape areas, materialize generated features. Group related changes into one call. " +
+      'A composed object is an element too (add with kind "object"); update or remove one of its parts by "<object id>.<part id>", and add a part by updating the object\'s whole parts list. ' +
       "baseVersion must be the current plan version.",
     inputSchema: {
       type: "object",
@@ -1510,8 +1790,8 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
       "view, and the faults measured on the real pieces in view (gaps in walls, floors and roofs, pieces floating, buried or running " +
       "into each other, things facing a wall, ways too narrow to walk), each with its level, element and square and whether a plan " +
       "change can fix it. Pieces are flat " +
-      "colours by kind (wall, floor, roof, door or window, stairs, prop), not the game's look; a piece the app has not read from the " +
-      "game yet is a box of its real size. Only a few pictures are allowed per GM message, so ask for the views you need. Views: " +
+      "colours by kind (wall, floor, roof, door or window, stairs, prop), not the game's look; a piece the app could not read from the " +
+      "game is a box of its real size (a caption counts them as boxes), not a fault in the map. Only a few pictures are allowed per GM message, so ask for the views you need. Views: " +
       "overview (the whole map), level:<level id> (that level from above, everything over it hidden), front:<id> (a building, " +
       "structure or object from the side its doors face), interior:<id> (inside it, roofs and upper storeys hidden), flagged (where " +
       "the last design review pointed), changed (what the last version changed). Leave shots out to let the app choose.",
@@ -1540,7 +1820,9 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
     streamInput: false,
     description:
       "Estimate the TaleSpire build without exporting: asset count and slab chunk count per level, and anything that cannot be built with " +
-      "the current themes (missing assets, unsupported features). Call before telling the GM the map is ready to build, or when asked about size.",
+      "the current themes (missing assets, unsupported features), and for each custom feature the asset its hint became (customPieces: name, size " +
+      "and cells as placed, the side it faces) or that it matched nothing. Call before telling the GM the map is " +
+      "ready to build, when asked about size, and after placing custom features.",
     inputSchema: {
       type: "object",
       required: [],

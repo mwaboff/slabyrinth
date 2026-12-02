@@ -65,6 +65,10 @@ describe("colour classes", () => {
     expect(pieceClass({ role: "wall", layer: "roof", material: null, facts: null })).toBe("roof");
     expect(pieceClass({ role: "floor", layer: "site", material: "grass", facts: null })).toBe("terrain");
     expect(pieceClass({ role: "floor", layer: "site", material: "water_deep", facts: null })).toBe("water");
+    // (a hull's plank over the water is not water: only the water's own floor tiles are)
+    expect(pieceClass({ role: "feature", layer: "site", material: "water_deep", facts: null })).not.toBe(
+      "water",
+    );
     // the palette role says: a tree feature is organic dressing, a wall light a light, a stall's post structure
     expect(feature(facts("Oak", ["feature.tree"]))).toBe("plant");
     expect(feature(facts("Sconce 3", ["wall_light.default"]))).toBe("light");

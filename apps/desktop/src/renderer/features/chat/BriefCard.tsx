@@ -1,4 +1,4 @@
-/** Brief card pinned at the top of chat (UX §5.1): expanded form in the brief phase, two-line summary later. */
+/** Brief card pinned at the top of chat (UX §5.1): a two-line summary, the form when the GM opens it. */
 import { useState } from "react";
 import {
   GAME_SYSTEM_IDS,
@@ -11,7 +11,7 @@ import {
 } from "@slabyrinth/core";
 import { Icon } from "../../ui/Icon";
 import { useApp } from "../../stores/app";
-import { phaseOf, useProject } from "../../stores/project";
+import { useProject } from "../../stores/project";
 import { useChat } from "../../stores/chat";
 import { call, errorMessage } from "../../bridge/client";
 
@@ -178,8 +178,9 @@ export function BriefCard() {
   const [changedSince, setChangedSince] = useState<number | null>(null);
   if (!snap) return null;
   const b = snap.brief;
-  const phase = phaseOf(snap);
-  const expanded = open ?? phase === "brief";
+  // Collapsed until the GM opens it, in every phase: the open form is half the chat pane (all of it in the smallest
+  // window), and the conversation is what fills it in. The empty stage lists what is settled meanwhile.
+  const expanded = open ?? false;
 
   const save = async (set: Partial<Record<keyof DesignBrief, unknown>>): Promise<void> => {
     try {
@@ -213,7 +214,7 @@ export function BriefCard() {
               setOpen(false);
             }}
           >
-            <Icon name="up" size="sm" />
+            <Icon name="chevUp" size="sm" />
           </button>
         ) : (
           <button
@@ -236,7 +237,7 @@ export function BriefCard() {
           }}
         >
           {line1 === "" && line2 === "" ? (
-            <span className="muted">Nothing agreed yet.</span>
+            <span className="muted">Nothing settled yet. It fills in as we talk, or set it yourself.</span>
           ) : (
             <>
               <strong>{line1}</strong>

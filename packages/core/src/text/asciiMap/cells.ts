@@ -6,6 +6,7 @@ import type { ResolvedPlan } from "../../contracts/resolved";
 import { CELL, CELL_FLAG } from "../../contracts/resolved";
 import type { Vec2 } from "../../contracts/plan";
 import { featureInfo } from "../../gen/catalog";
+import { areaObject, isObjectBody } from "../../objects/siteIds";
 import { materialHas } from "../../resolve/materials";
 import type { AsciiCtx, AsciiSeen } from "./context";
 
@@ -103,6 +104,14 @@ export function cellViewer(
   // the map draws deep water ("W", its own look) and a hazard floor (the hazard trait: lava) with their own characters
   const deepIdx = lvl.materials.indexOf("water_deep") + 1;
   const hazardIdx = lvl.materials.findIndex((m) => materialHas(m, (info) => info.hazard)) + 1;
+  // a composed object's body: the cells its pieces cover, outside its own decks and rooms ("&")
+  const body = new Set<number>();
+  for (const a of lvl.arrangements ?? [])
+    if (isObjectBody(a))
+      for (const [x, y] of a.cells) {
+        const i = c.cellI(x, y);
+        if (i >= 0 && areaObject(lvl.areaIds[(lvl.cells.area[i] ?? 0) - 1]) === null) body.add(i);
+      }
   return (gx, gy) => {
     const i = c.cellI(gx, gy);
     if (i < 0) return { base: "", feat: null, featId: null };
@@ -113,6 +122,7 @@ export function cellViewer(
     else if (st === CELL.VOID) base = " ";
     else if (links.up.has(i) || fl & CELL_FLAG.LINK) base = ">";
     else if (fl & CELL_FLAG.STAIRWELL || links.down.has(i)) base = "<";
+    else if (body.has(i)) base = "&";
     else if (fl & CELL_FLAG.NO_FLOOR) base = "O";
     else if (fl & CELL_FLAG.BRIDGE) base = "=";
     else if (fl & CELL_FLAG.WATER) base = deepIdx > 0 && lvl.cells.material[i] === deepIdx ? "W" : "~";

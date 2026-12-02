@@ -153,6 +153,87 @@ export const TYPES: Record<string, { classId: number; root: T }> = {
       kids: [pptr("m_GameObject"), { ...prim("bool", "m_Enabled"), align: true }],
     },
   },
+  /** A mesh renderer that names its materials (the stock one does; `MeshRenderer` above leaves them out). */
+  MeshRendererM: {
+    classId: 23,
+    root: {
+      t: "MeshRenderer",
+      n: "Base",
+      kids: [
+        pptr("m_GameObject"),
+        { ...prim("bool", "m_Enabled"), align: true },
+        vector("m_Materials", pptr("data")),
+      ],
+    },
+  },
+  Material: {
+    classId: 21,
+    root: {
+      t: "Material",
+      n: "Base",
+      kids: [
+        string("m_Name"),
+        vector("m_ValidKeywords", string("data")),
+        {
+          t: "UnityPropertySheet",
+          n: "m_SavedProperties",
+          kids: [
+            vector("m_TexEnvs", {
+              t: "pair",
+              n: "data",
+              kids: [
+                string("first"),
+                {
+                  t: "UnityTexEnv",
+                  n: "second",
+                  kids: [
+                    pptr("m_Texture"),
+                    { t: "Vector2f", n: "m_Scale", kids: [prim("float", "x"), prim("float", "y")] },
+                    { t: "Vector2f", n: "m_Offset", kids: [prim("float", "x"), prim("float", "y")] },
+                  ],
+                },
+              ],
+            }),
+            vector("m_Floats", { t: "pair", n: "data", kids: [string("first"), prim("float", "second")] }),
+            vector("m_Colors", {
+              t: "pair",
+              n: "data",
+              kids: [
+                string("first"),
+                { t: "ColorRGBA", n: "second", kids: ["r", "g", "b", "a"].map((k) => prim("float", k)) },
+              ],
+            }),
+          ],
+        },
+      ],
+    },
+  },
+  Texture2D: {
+    classId: 28,
+    root: {
+      t: "Texture2D",
+      n: "Base",
+      kids: [
+        string("m_Name"),
+        prim("int", "m_Width"),
+        prim("int", "m_Height"),
+        prim("int", "m_TextureFormat"),
+        prim("int", "m_MipCount"),
+        prim("int", "m_ColorSpace"),
+        {
+          t: "GLTextureSettings",
+          n: "m_TextureSettings",
+          kids: [prim("int", "m_WrapU"), prim("int", "m_WrapV")],
+        },
+        { t: "TypelessData", n: "image data", align: true },
+        {
+          t: "StreamingInfo",
+          n: "m_StreamData",
+          kids: [prim("UInt64", "offset"), prim("unsigned int", "size"), string("path")],
+        },
+      ],
+    },
+  },
   Mesh: {
     classId: 43,
     root: {
@@ -408,6 +489,161 @@ export function unityFsBundle(
   const out = Uint8Array.from([...h.bytes, ...info.bytes, ...block]);
   new DataView(out.buffer).setBigInt64(sizeAt, BigInt(out.length), false);
   return out;
+}
+
+/**
+ * A textured prefab: a 1×1 quad on the ground (y = 0) of two triangles, each its own sub-mesh. Sub-mesh 0 uses a
+ * material whose `_MainTex` is a 2×1 RGBA32 texture (left texel `left`, right texel `right`) and whose UVs lie over the
+ * left texel; sub-mesh 1 uses a material with no texture and `_Color` `tint` (0..1 sRGB). Positions and UV set 0 are
+ * float32 in stream 0 (stride 20).
+ */
+export function texturedQuadPrefab(
+  name: string,
+  o: {
+    left: [number, number, number];
+    right: [number, number, number];
+    tint: [number, number, number];
+    /** Material colour of the textured material (ignored by the reader: the game's shader does not tint). */
+    texturedColor?: [number, number, number];
+    /** The texture's image data is cut short (a texture that cannot be decoded). */
+    badTexture?: boolean;
+    /** The UVs as half floats in a second vertex stream (positions alone in stream 0). */
+    uvStream1Half?: boolean;
+  },
+): SynthObject[] {
+  const ref = (k: bigint): V => ({ m_FileID: 0, m_PathID: k });
+  const none: V = { m_FileID: 0, m_PathID: 0n };
+  const pos = [
+    [0, 0, 0],
+    [1, 0, 0],
+    [1, 0, 1],
+    [0, 0, 1],
+  ];
+  const uvs = [
+    [0.05, 0.1],
+    [0.45, 0.1],
+    [0.45, 0.9],
+    [0.05, 0.9],
+  ];
+  let vertexBytes: Uint8Array;
+  let uvChannel: V;
+  if (o.uvStream1Half) {
+    // stream 0: 4 positions (48 bytes, already 16-aligned); stream 1: 4 half2 UVs
+    const p = new Uint8Array(new Float32Array(pos.flat()).buffer);
+    const u = new Uint8Array(new Uint16Array(uvs.flat().map(toHalf)).buffer);
+    vertexBytes = Uint8Array.from([...p, ...u]);
+    uvChannel = { stream: 1, offset: 0, format: 1, dimension: 2 };
+  } else {
+    vertexBytes = new Uint8Array(new Float32Array(pos.flatMap((p, i) => [...p, ...(uvs[i] ?? [])])).buffer);
+    uvChannel = { stream: 0, offset: 12, format: 0, dimension: 2 };
+  }
+  const indexBytes = new Uint8Array(new Uint16Array([0, 1, 2, 0, 2, 3]).buffer);
+  const dim0 = { stream: 0, offset: 0, format: 0, dimension: 0 };
+  const texEnv = (first: string, tex: V): V => ({
+    first,
+    second: { m_Texture: tex, m_Scale: { x: 1, y: 1 }, m_Offset: { x: 0, y: 0 } },
+  });
+  const colour = (c: [number, number, number]): V => ({ r: c[0], g: c[1], b: c[2], a: 1 });
+  return [
+    {
+      pathId: 1n,
+      type: "GameObject",
+      value: {
+        m_Component: [2n, 3n, 4n].map((c) => ({ component: ref(c) })),
+        m_Name: name,
+        m_IsActive: true,
+      },
+    },
+    {
+      pathId: 2n,
+      type: "Transform",
+      value: {
+        m_GameObject: ref(1n),
+        m_LocalRotation: { x: 0, y: 0, z: 0, w: 1 },
+        m_LocalPosition: { x: 0, y: 0, z: 0 },
+        m_LocalScale: { x: 1, y: 1, z: 1 },
+        m_Children: [],
+        m_Father: none,
+      },
+    },
+    { pathId: 3n, type: "MeshFilter", value: { m_GameObject: ref(1n), m_Mesh: ref(5n) } },
+    {
+      pathId: 4n,
+      type: "MeshRendererM",
+      value: { m_GameObject: ref(1n), m_Enabled: true, m_Materials: [ref(6n), ref(7n)] },
+    },
+    {
+      pathId: 5n,
+      type: "Mesh",
+      value: {
+        m_Name: `${name}_mesh`,
+        m_SubMeshes: [
+          { firstByte: 0, indexCount: 3, topology: 0, baseVertex: 0 },
+          { firstByte: 6, indexCount: 3, topology: 0, baseVertex: 0 },
+        ],
+        m_MeshCompression: 0,
+        m_IndexFormat: 0,
+        m_IndexBuffer: indexBytes,
+        m_VertexData: {
+          m_VertexCount: 4,
+          m_Channels: [{ stream: 0, offset: 0, format: 0, dimension: 3 }, dim0, dim0, dim0, uvChannel],
+          m_DataSize: vertexBytes,
+        },
+        m_StreamData: { offset: 0n, size: 0, path: "" },
+      },
+    },
+    {
+      pathId: 6n,
+      type: "Material",
+      value: {
+        m_Name: "mat_textured",
+        m_ValidKeywords: [],
+        m_SavedProperties: {
+          m_TexEnvs: [texEnv("_BumpMap", none), texEnv("_MainTex", ref(8n))],
+          m_Floats: [{ first: "_Cutoff", second: 0.5 }],
+          m_Colors: [{ first: "_Color", second: colour(o.texturedColor ?? [1, 1, 1]) }],
+        },
+      },
+    },
+    {
+      pathId: 7n,
+      type: "Material",
+      value: {
+        m_Name: "mat_plain",
+        m_ValidKeywords: [],
+        m_SavedProperties: {
+          m_TexEnvs: [texEnv("_MainTex", none)],
+          m_Floats: [],
+          m_Colors: [{ first: "_Color", second: colour(o.tint) }],
+        },
+      },
+    },
+    {
+      pathId: 8n,
+      type: "Texture2D",
+      value: {
+        m_Name: "T_two",
+        m_Width: 2,
+        m_Height: 1,
+        m_TextureFormat: 4,
+        m_MipCount: 1,
+        m_ColorSpace: 1,
+        m_TextureSettings: { m_WrapU: 1, m_WrapV: 1 },
+        "image data": o.badTexture
+          ? Uint8Array.from([1, 2])
+          : Uint8Array.from([...o.left, 255, ...o.right, 255]),
+        m_StreamData: { offset: 0n, size: 0, path: "" },
+      },
+    },
+  ];
+}
+
+/** A number as an IEEE half float (normal range only: enough for UVs in 0..1). */
+function toHalf(v: number): number {
+  if (v === 0) return 0;
+  const e = Math.floor(Math.log2(Math.abs(v)));
+  const m = Math.round((Math.abs(v) / 2 ** e - 1) * 1024);
+  return (v < 0 ? 0x8000 : 0) | ((e + 15) << 10) | (m & 0x3ff);
 }
 
 /** The objects of one prefab: a root GameObject `name` at `position` with a unit cube mesh, and a child scaled 2×. */

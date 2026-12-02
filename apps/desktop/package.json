@@ -1,7 +1,7 @@
 {
   "name": "@slabyrinth/desktop",
   "productName": "Slabyrinth",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "description": "Slabyrinth desktop app: design TaleSpire maps with Claude and export slabs.",
   "author": {
@@ -28,7 +28,8 @@
     "dist:win": "electron-vite build && electron-builder --win --publish never",
     "dist:linux": "electron-vite build && electron-builder --linux --publish never",
     "build:test": "electron-vite build --mode test",
-    "capture:site": "electron-vite build --mode test && playwright test -c playwright.site.config.ts"
+    "capture:site": "electron-vite build --mode test && playwright test -c playwright.site.config.ts",
+    "capture:ux": "electron-vite build --mode test && playwright test -c playwright.uxpass.config.ts"
   },
   "devDependencies": {
     "@anthropic-ai/sdk": "1.10.0",

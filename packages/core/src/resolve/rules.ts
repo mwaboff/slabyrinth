@@ -73,8 +73,8 @@ export function reusedResolve(
     reuse.palettes === palettes &&
     reuse.resolved.planId === reuse.plan.id &&
     reuse.resolved.generator === reuse.plan.generator &&
-    // a resolve of every level (resolvePlan's `levels` option leaves some out)
-    reuse.resolved.levels.length === reuse.plan.levels.length;
+    // a resolve of every level (resolvePlan's `levels` option leaves some out; a composed object's site adds some)
+    reuse.plan.levels.every((l) => reuse.resolved.levels.some((r) => r.id === l.id));
   let key: string | undefined;
   return (plan) => {
     if (!usable) return undefined;
