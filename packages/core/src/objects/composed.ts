@@ -27,6 +27,7 @@ import {
   kitGridLength,
   kitHullOf,
   sideAt,
+  waterlineOf,
   type BodyFrame,
   type BodySpec,
 } from "./body";
@@ -383,6 +384,9 @@ export function composedDraft(params: ComposedParams, kit: ObjectKit, lod: numbe
     {
       parts,
       footprint: closedOutline(sideAt(d, d.deck)),
+      // generator 7 (`hullEndsTuck`): the water meets the hull where it stands at the waterline, its tucked ends in
+      // from the deck's (the water stays under an overhanging stern)
+      ...(d.tuck.along > 0 ? { waterline: waterlineOf(d) } : {}),
       clearance: 1,
       surfaces,
       spaces: allSpaces,

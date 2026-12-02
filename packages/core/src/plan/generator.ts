@@ -762,6 +762,10 @@ const SWITCHES = {
     7,
     "Playability walks the open ground of a level on base ground from where people come onto it (the board-edge cells of its paths, else the board edge's lowest dry ground; and the plan's entrances, not the outside of every door): a building door, a keyed place, or a piece of open ground of 12 cells or more beside a building or holding a placed feature or 6 cells of path that the walk (steps, slopes, ladders and links count; water is swum) does not reach is warned unreachable, naming what is cut off, with a stairs op across the nearest rise at its real edge as the fix (resolve/playability.ts checkGroundReach).",
   ),
+  hullEndsTuck: on(
+    7,
+    "A body's ends follow the storeys over them (objects/body.ts endTuck): under the deck on the rim each end draws in toward the keel by the body's own tuck (about a tenth of the beam, more on a taller hull), a planked hull course by course and narrower at a square end, the ship kit's square end block slid in under the gallery that overhangs it; nothing lower ever stands further out at an end than what is over it. Before, the lowest storey stood out square at the back below and beyond the storeys over it.",
+  ),
 } as const satisfies Record<string, SwitchDeclaration>;
 
 /** The name of a behaviour switch: a key of SWITCHES, so a misspelt `profile.name` is a compile error. */

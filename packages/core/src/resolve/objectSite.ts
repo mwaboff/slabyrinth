@@ -622,7 +622,9 @@ function hullCut(
     return unionCells(placed.footprint, cellsBelow(built, anchor, under));
   const hull = bodyOnly(built);
   const below = cellsBelow(hull, anchor, under);
-  const keep = new Set(cellsInside(insetConvex(built.footprint, -0.1), anchor.at, anchor.turn).map(key));
+  // (generator 7, `hullEndsTuck`: where the hull meets the water, its tucked ends in under an overhang)
+  const meets = built.waterline ?? built.footprint;
+  const keep = new Set(cellsInside(insetConvex(meets, -0.1), anchor.at, anchor.turn).map(key));
   for (const p of hull.parts)
     for (const q of p.pieces) {
       if (anchor.base + q.y >= under - 0.01) continue;
