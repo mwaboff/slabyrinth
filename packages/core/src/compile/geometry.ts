@@ -87,7 +87,8 @@ export class WorldFrame {
 /** A rotation snapped to the nearest quarter turn, 0..270 (a tile stays square to the grid). */
 export const quarterTurn = (deg: number): number => (((Math.round(deg / 90) % 4) + 4) % 4) * 90;
 
-export { rotateXZ, turnBasis } from "../util/turn";
+export { overlapArea, rotateXZ, turnBasis, turnedFootprint } from "../util/turn";
+export type { PlanPoint } from "../util/turn";
 
 /**
  * The turn a placement's stored rotation (`Placement.rot`, or a slab's rotation in degrees) means in the world:

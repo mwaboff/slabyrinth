@@ -29,14 +29,17 @@ export {
   WorldFrame,
   emptyBox,
   growBox,
+  overlapArea,
   placementBox,
   rotateDir,
   rotateXZ,
   storedPosition,
   turnBasis,
   turnQuarters,
+  turnedFootprint,
   worldTurn,
 } from "./geometry";
+export type { PlanPoint } from "./geometry";
 
 import type { RoleKeys } from "../contracts/compiler";
 import { featureRole, floorRole, linkRole, openingRole, wallRole } from "../palette/roles";
