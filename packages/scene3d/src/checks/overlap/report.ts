@@ -5,9 +5,12 @@
  * Verdicts:
  *   - waste: a piece no view shows, or one barely shown (spend nobody sees); counted whether or not it overlaps, and
  *     split by whether it overlaps another piece;
- *   - working: an overlapping pair whose pieces both show (a hull's tuck, a curved bow: the overlap makes a shape);
+ *   - working: an overlapping pair whose pieces both show (a hull's tuck, a curved bow: the overlap makes a shape),
+ *     deliberate (one element or object) or sunk (a piece set into another element's ground, floor or mass: pairs.ts
+ *     `setInto`);
  *   - flicker: a pair sharing a face plane where at least one shows (the game flickers between them);
- *   - collision: an interpenetrating pair of two different plan elements (not one thing built that way on purpose).
+ *   - collision: two different plan elements claiming the same space where neither is the mass the other is set into
+ *     (furniture through a wall, two buildings' roofs crossing), ranked by `collisionSeverity`.
  *
  * Hotspots: the findings grouped by level and owning element (its object), an owner wider than one and a half
  * HOTSPOT.bin split into squares of HOTSPOT.bin tiles (a pair goes with its less seen piece), ranked by
@@ -28,9 +31,13 @@ import { counted, measureVisibility, type VisibilityOptions, type VisibilityRepo
 export const HOTSPOT = {
   /** Side of the plan square findings are grouped in (tiles): a place one framed picture still reads at 512 pixels. */
   bin: 16,
-  /** Rank weights: wasted pieces and collisions first; flicker pairs come many to a seam, so each weighs less. */
+  /**
+   * Rank weights: a wasted piece 1; a collision by its severity (0..1: depth into the smaller piece times how well it
+   * is seen), so one seen crossing through half a piece weighs 2.5 and a shallow or hidden touch next to nothing;
+   * flicker pairs come many to a seam, so each weighs a quarter.
+   */
   waste: 1,
-  collision: 3,
+  collision: 5,
   flicker: 0.25,
 } as const;
 
@@ -94,7 +101,23 @@ export interface OverlapReport {
     boxOnly: number;
     measured: number;
   };
-  verdicts: { working: number; waste: number; flicker: number; collision: number };
+  /**
+   * Interpenetrating pairs by what they are (deliberate: one element or object; sunk: set into another element's
+   * ground or mass; collision: neither), each with how many of them show (both pieces, or for a collision either);
+   * `working`: every pair that is not a collision with both pieces seen. Waste: pieces never or barely seen. Flicker:
+   * coplanar pairs where one shows.
+   */
+  verdicts: {
+    deliberate: number;
+    deliberateSeen: number;
+    sunk: number;
+    sunkSeen: number;
+    working: number;
+    collision: number;
+    collisionSeen: number;
+    waste: number;
+    flicker: number;
+  };
   byKind: KindTotal[];
   byElement: Array<{ element: string; pieces: number; never: number }>;
   hotspots: Hotspot[];
@@ -112,7 +135,25 @@ export interface OverlapOptions extends VisibilityOptions {
   space?: SceneSpace;
 }
 
-const isCollision = (p: OverlapPair): boolean => p.relation === "cross-element" && interpenetrates(p);
+/**
+ * Two solid things of different plan elements claiming the same space where neither is the ground or mass the other
+ * is set into (pairs.ts `setInto`): furniture through a wall, two buildings' roofs crossing.
+ */
+const isCollision = (p: OverlapPair): boolean =>
+  p.relation === "cross-element" && p.support === null && interpenetrates(p);
+
+/** Is the pair one piece set into the ground, floor or mass of another element (sinking by design)? */
+const isSunk = (p: OverlapPair): boolean =>
+  p.relation === "cross-element" && p.support !== null && interpenetrates(p);
+
+/**
+ * How bad a collision is, 0..1: how deep it goes (the share of the smaller piece's box inside the other) times how well
+ * it is seen (the better seen piece's best share), so one seen, deep crossing outweighs many shallow or hidden touches.
+ */
+export function collisionSeverity(p: OverlapPair, vis: VisibilityReport): number {
+  const seen = Math.max(vis.pieces[p.a]?.bestShare ?? 0, vis.pieces[p.b]?.bestShare ?? 0);
+  return p.share * seen;
+}
 
 /** The overlap report of a scene. */
 export function overlapReport(scene: Scene, o: OverlapOptions = {}): OverlapReport {
@@ -134,7 +175,17 @@ export function overlapReport(scene: Scene, o: OverlapOptions = {}): OverlapRepo
   let coplanar = 0;
   let boxes = 0;
   let measured = 0;
-  const verdicts = { working: 0, waste: 0, flicker: 0, collision: 0 };
+  const verdicts: OverlapReport["verdicts"] = {
+    deliberate: 0,
+    deliberateSeen: 0,
+    sunk: 0,
+    sunkSeen: 0,
+    working: 0,
+    collision: 0,
+    collisionSeen: 0,
+    waste: 0,
+    flicker: 0,
+  };
   for (const p of pairs) {
     if (p.meshDepth !== undefined) measured++;
     if (boxOnly(p)) boxes++;
@@ -142,8 +193,20 @@ export function overlapReport(scene: Scene, o: OverlapOptions = {}): OverlapRepo
       overlapped[p.a] = 1;
       overlapped[p.b] = 1;
       byRelation[p.relation]++;
-      if (shows(p.a) && shows(p.b)) verdicts.working++;
-      if (isCollision(p)) verdicts.collision++;
+      const both = shows(p.a) && shows(p.b);
+      if (isCollision(p)) {
+        verdicts.collision++;
+        if (shows(p.a) || shows(p.b)) verdicts.collisionSeen++;
+      } else {
+        if (both) verdicts.working++;
+        if (isSunk(p)) {
+          verdicts.sunk++;
+          if (both) verdicts.sunkSeen++;
+        } else {
+          verdicts.deliberate++;
+          if (both) verdicts.deliberateSeen++;
+        }
+      }
     }
     if (p.coplanar !== null) {
       coplanar++;
@@ -172,11 +235,16 @@ export function overlapReport(scene: Scene, o: OverlapOptions = {}): OverlapRepo
     if (c !== "visible" && overlapped[i] === 1) overlappedWaste++;
   });
   verdicts.waste = vis.counts.never + vis.counts.barely;
+  const sev = (p: OverlapPair): number => (isCollision(p) ? collisionSeverity(p, vis) : 0);
   const worst = pairs
     .filter((p) => isCollision(p) || (p.coplanar !== null && (shows(p.a) || shows(p.b))))
     .sort(
       (p, q) =>
-        Number(isCollision(q)) - Number(isCollision(p)) || q.depth - p.depth || p.a - q.a || p.b - q.b,
+        Number(isCollision(q)) - Number(isCollision(p)) ||
+        sev(q) - sev(p) ||
+        q.depth - p.depth ||
+        p.a - q.a ||
+        p.b - q.b,
     );
   const report: OverlapReport = {
     pieces: scene.instances.length,
@@ -226,6 +294,8 @@ function hotspotsOf(
     marked: Set<number>;
     overlappedWaste: number;
     collision: number;
+    /** The collisions' summed severity (collisionSeverity). */
+    severity: number;
     flicker: number;
     kinds: Map<string, number>;
   }
@@ -268,6 +338,7 @@ function hotspotsOf(
           marked: new Set(),
           overlappedWaste: 0,
           collision: 0,
+          severity: 0,
           flicker: 0,
           kinds: new Map(),
         }),
@@ -306,12 +377,16 @@ function hotspotsOf(
     touch(a, ib);
     a.marked.add(p.a);
     a.marked.add(p.b);
-    if (collision) a.collision++;
+    if (collision) {
+      a.collision++;
+      a.severity += collisionSeverity(p, vis);
+    }
     if (flicker) a.flicker++;
   }
   const score = (a: Acc): number =>
-    HOTSPOT.waste * a.waste.length + HOTSPOT.collision * a.collision + HOTSPOT.flicker * a.flicker;
+    HOTSPOT.waste * a.waste.length + HOTSPOT.collision * a.severity + HOTSPOT.flicker * a.flicker;
   return [...accs.values()]
+    .filter((a) => score(a) > 0)
     .sort((p, q) => score(q) - score(p) || p.key.localeCompare(q.key))
     .map((a, k): Hotspot => {
       const part =
@@ -396,11 +471,13 @@ export function hotspotLine(h: Hotspot): string {
 /** The short summary (bounded; see the header). */
 export function overlapSummary(r: OverlapReport): string {
   const pct = (v: number): string => `${r1(v * 100)}%`;
-  const rel = r.pairs.byRelation;
+  const v = r.verdicts;
+  // each bracketed number counts a part of the number before it, from the same pairs
   const lines = [
     `overlaps: ${String(r.counted)} pieces, ${String(r.never)} never seen (${pct(r.neverShare)}), ${String(r.barely)} barely; ` +
-      `overlaps ${String(rel["same-element"] + rel["same-object"])} deliberate, ${String(r.verdicts.collision)} across elements ` +
-      `(${String(r.verdicts.working)} with both pieces seen); ${String(r.verdicts.flicker)} flicker risks`,
+      `pairs: ${String(v.deliberate)} deliberate (${String(v.deliberateSeen)} both seen), ` +
+      `${String(v.sunk)} set into ground (${String(v.sunkSeen)} both seen), ` +
+      `${String(v.collision)} collisions (${String(v.collisionSeen)} seen); ${String(v.flicker)} flicker`,
     `unseen by kind: ${
       r.byKind
         .filter((k) => k.never > 0)

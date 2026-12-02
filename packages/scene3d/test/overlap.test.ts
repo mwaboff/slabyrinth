@@ -122,23 +122,75 @@ describe("visibility", () => {
     expect(v.counts).toEqual({ never: 1, barely: 0, visible: 1 });
   });
 
+  /** A walkable floor under a room (0.25 thick, top at 0). */
+  const ground = (x0: number, z0: number, x1: number, z1: number, element: string): Spec => ({
+    min: [x0, -0.25, z0],
+    max: [x1, 0, z1],
+    role: "floor",
+    cls: "floor",
+    element,
+  });
+
   it("counts a crate under a ceiling as seen once the floor above is cut away", () => {
     const scene = sceneOf([
       ...room(0, 0, 4, 4, "house"),
+      ground(0, 0, 4, 4, "house"),
       { min: [1.5, 0, 1.5], max: [2.5, 1, 2.5], element: "crate" },
     ]);
     expect(cutHeights(scene)).toEqual([2]);
-    const v = measureVisibility(scene);
-    const crate = v.pieces[5];
+    const crate = measureVisibility(scene).pieces[6];
     expect(crate?.cls).toBe("visible");
     expect(crate?.cutOnly).toBe(true);
-    // without the cut it would be waste: the same scene with the ceiling on the ground level has no cut
+    // with nothing walkable under it the lid is no ceiling: no cut, the crate is waste
     const shut = sceneOf([
       ...room(0, 0, 4, 4, "house").map((s) => ({ ...s, level: 0, layer: "site" })),
       { min: [1.5, 0, 1.5], max: [2.5, 1, 2.5], element: "crate" },
     ]);
     expect(cutHeights(shut)).toEqual([]);
     expect(measureVisibility(shut).pieces[5]?.cls).toBe("never");
+  });
+
+  it("cuts under a cave's lid of fill, though it is no roof, level or storey", () => {
+    // a closed cave room: rock walls and a lid of site-layer fill over a walkable floor, a table inside
+    const scene = sceneOf([
+      ...room(0, 0, 4, 4, "cave").map((s): Spec => ({
+        ...s,
+        level: 0,
+        layer: "site",
+        cls: "terrain",
+        role: s.role === "floor" ? "fill" : "wall",
+      })),
+      ground(0, 0, 4, 4, "cave"),
+      { min: [1.5, 0, 1.5], max: [2.5, 0.8, 2.5], element: "table" },
+    ]);
+    expect(cutHeights(scene)).toEqual([2]);
+    expect(measureVisibility(scene).pieces[6]?.cls).toBe("visible");
+  });
+
+  it("sees under a deep overhang from a low camera", () => {
+    // a canopy at height 2 reaching 4 tiles out from a wall, crates 1, 2 and 3 tiles in under it
+    const scene = sceneOf([
+      { min: [0, 0, 0], max: [8, 3, 0.5], cls: "wall", role: "wall", element: "house" },
+      { min: [0, 2, 0.5], max: [8, 2.2, 4.5], cls: "roof", role: "feature", element: "canopy" },
+      { min: [3, 0, 3], max: [4, 1, 4], element: "c1" },
+      { min: [3, 0, 2], max: [4, 1, 3], element: "c2" },
+      { min: [5, 0, 1], max: [6, 1, 2], element: "c3" },
+    ]);
+    const v = measureVisibility(scene);
+    for (const i of [2, 3, 4]) expect(v.pieces[i]?.cls).not.toBe("never");
+  });
+
+  it("sees a rock under water: water hides nothing", () => {
+    // a rock on a pond's bed under a water tile
+    const scene = sceneOf([
+      { min: [0, -1, 0], max: [4, -0.75, 4], role: "floor", cls: "floor", element: "bed" },
+      { min: [1.5, -0.75, 1.5], max: [2.5, -0.35, 2.5], cls: "terrain", element: "rock" },
+      { min: [0, -0.2, 0], max: [4, 0, 4], role: "floor", cls: "water", element: "pond" },
+    ]);
+    const v = measureVisibility(scene);
+    expect(v.pieces[1]?.cls).toBe("visible");
+    // the water itself is seen too
+    expect(v.pieces[2]?.cls).toBe("visible");
   });
 
   it("calls a piece barely seen when its best view shows a sliver of it", () => {
@@ -220,7 +272,86 @@ describe("overlap pairs", () => {
     ]);
     const r = overlapReport(scene);
     expect(r.pairs.byRelation["same-element"]).toBe(1);
-    expect(r.verdicts).toEqual({ working: 1, waste: 0, flicker: 0, collision: 0 });
+    expect(r.verdicts).toMatchObject({
+      deliberate: 1,
+      deliberateSeen: 1,
+      working: 1,
+      collision: 0,
+      waste: 0,
+    });
+  });
+
+  /** The verdict of the one interpenetrating pair of a two-piece scene. */
+  const verdictOf = (specs: Spec[]): "collision" | "sunk" | "deliberate" | "none" => {
+    const v = overlapReport(sceneOf(specs)).verdicts;
+    return v.collision ? "collision" : v.sunk ? "sunk" : v.deliberate ? "deliberate" : "none";
+  };
+
+  it("calls a piece set into the ground, floor or mass of another element sunk (working), not a collision", () => {
+    const grass: Spec = { min: [0, -0.5, 0], max: [4, 0, 4], role: "floor", cls: "floor", element: "grass" };
+    const terrain: Spec = { min: [0, -2, 0], max: [4, 0, 4], role: "fill", cls: "terrain", element: "hill" };
+    // a prop half sunk into ground of another element
+    expect(verdictOf([grass, { min: [1, -0.3, 1], max: [2, 0.6, 2], element: "rock" }])).toBe("sunk");
+    // a plant in a grass tile
+    expect(
+      verdictOf([grass, { min: [2, -0.2, 2], max: [2.6, 0.8, 2.6], cls: "plant", element: "fern" }]),
+    ).toBe("sunk");
+    // a footing into terrain
+    expect(
+      verdictOf([
+        terrain,
+        { min: [1, -1, 1], max: [1.5, 1.5, 1.5], cls: "wall", role: "wall_post", element: "post" },
+      ]),
+    ).toBe("sunk");
+    // and it is counted working when both show
+    const r = overlapReport(sceneOf([grass, { min: [1, -0.3, 1], max: [2, 0.6, 2], element: "rock" }]));
+    expect(r.verdicts).toMatchObject({ sunk: 1, sunkSeen: 1, working: 1, collision: 0 });
+  });
+
+  it("calls two solid things of different elements in one space a collision", () => {
+    // furniture through a wall of another element
+    expect(
+      verdictOf([
+        { min: [0, 0, 1], max: [4, 2.5, 1.25], cls: "wall", role: "wall", element: "house" },
+        { min: [1, 0, 0.7], max: [2, 1.8, 1.5], element: "wardrobe" },
+      ]),
+    ).toBe("collision");
+    // two roofs of different buildings crossing
+    expect(
+      verdictOf([
+        { min: [0, 3, 0], max: [4, 4, 4], cls: "roof", role: "wall", layer: "roof", element: "inn" },
+        { min: [3, 3.2, 1], max: [7, 4.4, 3], cls: "roof", role: "wall", layer: "roof", element: "smithy" },
+      ]),
+    ).toBe("collision");
+    // a wardrobe below running up into the floor slab above without coming out of its top
+    expect(
+      verdictOf([
+        { min: [0, 2, 0], max: [4, 2.25, 4], role: "floor", cls: "floor", element: "upstairs" },
+        { min: [1, 0, 1], max: [2, 2.15, 1.6], element: "wardrobe" },
+      ]),
+    ).toBe("collision");
+  });
+
+  it("ranks one seen, deep crossing above a field of sunk pairs", () => {
+    const specs: Spec[] = [];
+    // a field of 40 rocks sunk into a meadow of another element
+    for (let k = 0; k < 40; k++)
+      specs.push(
+        { min: [k * 2, -0.5, 0], max: [k * 2 + 2, 0, 2], role: "floor", cls: "floor", element: "meadow" },
+        { min: [k * 2 + 0.5, -0.3, 0.5], max: [k * 2 + 1.5, 0.5, 1.5], element: `rock${String(k)}` },
+      );
+    // far off, a crate pushed halfway through another element's wall
+    specs.push(
+      { min: [0, 0, 20], max: [4, 2.5, 20.25], cls: "wall", role: "wall", element: "shed" },
+      { min: [1, 0, 19.6], max: [2, 1, 20.6], element: "crate" },
+    );
+    const r = overlapReport(sceneOf(specs));
+    expect(r.verdicts.sunk).toBe(40);
+    expect(r.verdicts.collision).toBe(1);
+    expect(r.hotspots[0]?.counts.collision).toBe(1);
+    expect(
+      r.hotspots.every((h) => h.counts.collision > 0 || h.counts.waste > 0 || h.counts.flicker > 0),
+    ).toBe(true);
   });
 
   it("calls a box inside another of a different element waste and a collision", () => {
@@ -326,6 +457,33 @@ describe("hotspots and the summary", () => {
     expect(s.length).toBeLessThanOrEqual(1400);
     expect(s).toContain("eye ");
     expect(large.hotspots.length).toBe(81);
+  });
+
+  it("qualifies a number in brackets only by a part of it", () => {
+    // a scene with every kind of pair: deliberate (seen and hidden), sunk, collisions (seen and hidden)
+    const r = overlapReport(
+      sceneOf([
+        { min: [0, 0, 1], max: [4, 1, 2], element: "bow" },
+        { min: [1.5, 0, -1], max: [2.5, 1.5, 4], element: "bow" },
+        { min: [10, 0, 0], max: [13, 3, 3], element: "house" },
+        { min: [11, 1, 1], max: [12, 2, 2], element: "barrel" },
+        { min: [11.2, 1.2, 1.2], max: [11.8, 1.8, 1.8], element: "barrel" },
+        { min: [20, -0.5, 0], max: [24, 0, 4], role: "floor", cls: "floor", element: "grass" },
+        { min: [21, -0.3, 1], max: [22, 0.6, 2], element: "rock" },
+        { min: [30, 0, 1], max: [34, 2.5, 1.25], cls: "wall", role: "wall", element: "shed" },
+        { min: [31, 0, 0.7], max: [32, 1.8, 1.5], element: "wardrobe" },
+      ]),
+    );
+    const line = overlapSummary(r).split("\n")[0] ?? "";
+    const qualified = [...line.matchAll(/(\d+)[a-z -]*\((\d+) /g)];
+    expect(qualified.length).toBe(3);
+    for (const m of qualified) expect(Number(m[2])).toBeLessThanOrEqual(Number(m[1]));
+    const v = r.verdicts;
+    expect(v.deliberateSeen).toBeLessThanOrEqual(v.deliberate);
+    expect(v.sunkSeen).toBeLessThanOrEqual(v.sunk);
+    expect(v.collisionSeen).toBeLessThanOrEqual(v.collision);
+    expect(v.working).toBe(v.deliberateSeen + v.sunkSeen);
+    expect(line).toContain(`${String(v.collision)} collisions (${String(v.collisionSeen)} seen)`);
   });
 
   it("draws a framed picture of a hotspot with its unseen pieces beside it", () => {

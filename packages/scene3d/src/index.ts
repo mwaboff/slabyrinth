@@ -130,6 +130,8 @@ export {
   VISIBILITY_VIEWS,
   cutHeights,
   measureVisibility,
+  seeThrough,
+  supportMass,
   visibilityViews,
 } from "./checks/overlap/visibility";
 export type {
@@ -148,11 +150,13 @@ export {
   penetration,
   pieceBoxes,
   relationOf,
+  setInto,
 } from "./checks/overlap/pairs";
 export type { OverlapPair, OverlapResult, PairRelation, PieceBox } from "./checks/overlap/pairs";
 export {
   HOTSPOT,
   SUMMARY,
+  collisionSeverity,
   frameHotspots,
   hotspotLine,
   overlapReport,

@@ -4,21 +4,22 @@
  * alone in the same view (the rasteriser's `coverage`). A piece no view shows is spend nobody sees.
  *
  * The view set (VISIBILITY_VIEWS, documented in docs/internal/spikes/overlap-report.md with its stability numbers):
- *   - a ring of outside views: 16 compass bearings at 35°, 47.5° and 60° up (a GM's camera over a board), and
- *     straight down;
- *   - the same idea with the upper floors hidden, one cut at a time: players hide what is above a height to look into
- *     rooms, decks and holds, so a piece inside a hull or a house is visible if any cut shows it. A cut is a height;
- *     a piece whose box starts at or above it is hidden (the game hides by height too). The cut heights are where a
- *     level, a building's upper storey or a roof starts; each cut is seen from 8 bearings at 55° and from straight
- *     down.
- * Half as many bearings and two elevations called a fifth more pieces never seen than this set; twice as many, a tenth
- * fewer (slivers at seams, seen from one bearing): this is the cheapest set within a tenth of where the count settles.
+ *   - a ring of outside views: 16 compass bearings at 15°, 35°, 47.5° and 60° up (a GM's camera over a board, and
+ *     one turned down low to look under canopies and eaves), and straight down;
+ *   - the same idea with what covers walkable ground hidden, one cut at a time: players hide what is above a height to
+ *     look into rooms, decks, holds and caves, so a piece under a ceiling is visible if any cut shows it. A cut is a
+ *     height; a piece whose box starts at or above it is hidden (the game hides by height too). The cut heights are
+ *     the bottoms of whatever covers walkable ground (`cutHeights`); each cut is seen from 8 bearings at 55° and from
+ *     straight down.
+ * Half as many bearings and two elevations called a fifth more pieces never seen than 16 at three; twice as many, a
+ * tenth fewer (slivers at seams, seen from one bearing).
  * Every view is orthographic at a fixed density (PIXELS_PER_TILE), so a piece's pixel count means the same on a small
  * map and a large one; a view larger than MAX_SIDE pixels is drawn at a lower density (reported per view).
  *
- * See-through surfaces (water, glass) are drawn opaque here (the by-kind view): what is under water counts as hidden.
+ * See-through pieces (water, glass: `seeThrough`) hide nothing: they are left out of every view, and measured
+ * themselves from above with everything drawn.
  */
-import { objectOf } from "@slabyrinth/core/objects";
+import { PlanHash } from "../../geom/planHash";
 import { renderScene } from "../../raster/raster";
 import { frameBox, viewBasis } from "../../raster/camera";
 import { emptyBox, growBox } from "../../geom/box";
@@ -27,7 +28,8 @@ import type { Box3, Camera, Scene, SceneInstance, Vec3 } from "../../types/index
 /** The fixed view set (see the header). `density` 2 doubles every ring (the stability measure). */
 export const VISIBILITY_VIEWS = {
   ringBearings: 16,
-  ringElevations: [35, 47.5, 60] as readonly number[],
+  /** 15°: a camera low enough to look under a canopy, an eave or an overhang, as a player turning it down does. */
+  ringElevations: [15, 35, 47.5, 60] as readonly number[],
   cutBearings: 8,
   cutElevation: 55,
   /** Pixels per tile of every view (8: a one-tile wall face is 64 pixels). */
@@ -36,8 +38,14 @@ export const VISIBILITY_VIEWS = {
   maxSide: 2048,
   /** Cut heights closer than this (tiles) are one cut. */
   cutMerge: 0.5,
-  /** At most this many cuts (evenly chosen from the lowest to the highest when there are more). */
+  /** At most this many cuts (those over the most walkable ground when there are more). */
   maxCuts: 8,
+  /** A piece is a ceiling when its bottom is at least this far (tiles) over a walkable top under it. */
+  ceilingClearance: 0.5,
+  /** ...and covers at least this much of that walkable piece in plan (tiles²). */
+  ceilingArea: 0.25,
+  /** A piece whose mesh is see-through (opacity under 255) over more than this share of its vertices hides nothing. */
+  seeThroughShare: 0.5,
 } as const;
 
 /** How a piece is classed by what the views show of it. */
@@ -78,36 +86,88 @@ export interface VisibilityOptions {
 export const counted = (inst: SceneInstance): boolean => inst.role !== "marker";
 
 /**
- * Where the board is cut to look below: the bottom of each level above the lowest, of each building's upper storeys
- * and of each roof, read from the pieces' own levels and paste layers; merged within `cutMerge`, at most `maxCuts`.
+ * Is the piece mass others stand on or are set into: ground, floor, terrain, fill, a ledge, a water bed (by its class
+ * or its placement role, the scene's one classifier)? Walls, roofs, props and an object's body are not. Its top is
+ * walkable; pairs.ts reads it as the support a piece may be set into.
+ */
+export function supportMass(inst: SceneInstance): boolean {
+  if (MASS_CLASSES.has(inst.colourClass)) return true;
+  return inst.role !== null && MASS_ROLES.has(inst.role);
+}
+const MASS_CLASSES: ReadonlySet<string> = new Set(["floor", "terrain", "water"]);
+const MASS_ROLES: ReadonlySet<string> = new Set(["floor", "fill", "ledge"]);
+
+/**
+ * Where the board is cut to look below: under whatever covers walkable ground. A piece is a ceiling when its bottom is
+ * at least `ceilingClearance` over the top of a walkable piece (supportMass) its plan box covers by `ceilingArea` or
+ * more: an upper storey's floor, a roof, a cave's lid of fill, a stall's canopy, a bridge. Each ceiling bottom counts
+ * the walkable plan area it covers; heights within `cutMerge` are one cut (at the lowest, so it hides them all); when
+ * there are more than `maxCuts`, those over the most ground are kept. Read from the build's own pieces, never from
+ * what kind of thing it is.
  */
 export function cutHeights(scene: Scene, maxCuts: number = VISIBILITY_VIEWS.maxCuts): number[] {
-  const lowest = new Map<string, number>();
-  const low = (key: string, y: number): void => {
-    const v = lowest.get(key);
-    if (v === undefined || y < v) lowest.set(key, y);
-  };
-  for (const inst of scene.instances) {
-    if (!counted(inst)) continue;
-    const y = inst.aabb.min.y;
-    if (inst.levelIndex > 0 && (inst.role === "floor" || inst.colourClass === "floor"))
-      low(`level:${String(inst.levelIndex)}`, y);
-    const owner = objectOf(inst.elementId ?? undefined) ?? "";
-    if (inst.layer === "roof") low(`roof:${owner}`, y);
-    else if (inst.layer.startsWith("storey:") && inst.layer !== "storey:0") low(`${inst.layer}:${owner}`, y);
+  const T = VISIBILITY_VIEWS;
+  const boxes = scene.instances.map((i) => i.aabb);
+  const walk = new PlanHash(boxes, (i) => {
+    const inst = scene.instances[i];
+    return inst !== undefined && counted(inst) && supportMass(inst) && !seeThroughClass(inst);
+  });
+  const weight = new Map<number, number>();
+  const near: number[] = [];
+  scene.instances.forEach((inst, i) => {
+    if (!counted(inst)) return;
+    const c = inst.aabb;
+    near.length = 0;
+    walk.each(c.min.x, c.max.x, c.min.z, c.max.z, (j) => {
+      if (j !== i) near.push(j);
+    });
+    let area = 0;
+    for (const j of near) {
+      const w = boxes[j];
+      if (!w || c.min.y - w.max.y < T.ceilingClearance) continue;
+      const a =
+        (Math.min(c.max.x, w.max.x) - Math.max(c.min.x, w.min.x)) *
+        (Math.min(c.max.z, w.max.z) - Math.max(c.min.z, w.min.z));
+      if (a >= T.ceilingArea) area += a;
+    }
+    if (area <= 0) return;
+    // heights keyed to hundredths, so pieces at one height add up
+    const h = Math.round(c.min.y * 100) / 100;
+    weight.set(h, (weight.get(h) ?? 0) + area);
+  });
+  const groups: Array<{ h: number; w: number }> = [];
+  for (const h of [...weight.keys()].sort((a, b) => a - b)) {
+    const last = groups[groups.length - 1];
+    if (last && h - last.h < T.cutMerge) last.w += weight.get(h) ?? 0;
+    else groups.push({ h, w: weight.get(h) ?? 0 });
   }
-  const bottom = scene.bounds.min.y;
-  const hs = [...lowest.values()].filter((h) => h > bottom + VISIBILITY_VIEWS.cutMerge).sort((a, b) => a - b);
-  const merged: number[] = [];
-  for (const h of hs) {
-    const last = merged[merged.length - 1];
-    if (last === undefined || h - last >= VISIBILITY_VIEWS.cutMerge) merged.push(h);
-  }
-  if (merged.length <= maxCuts) return merged;
-  return Array.from(
-    { length: maxCuts },
-    (_, i) => merged[Math.round((i * (merged.length - 1)) / (maxCuts - 1))] ?? 0,
-  );
+  return groups
+    .sort((a, b) => b.w - a.w || a.h - b.h)
+    .slice(0, maxCuts)
+    .map((g) => g.h)
+    .sort((a, b) => a - b);
+}
+
+/**
+ * See-through pieces are measured on their own from the uncut views at least this high (degrees: the 60° ring and
+ * straight down, 17 views, only on a map that has any): water is seen from above.
+ */
+const SEE_THROUGH_FROM = 60;
+
+/** See-through by its class when its mesh says nothing of its opacity: water's own tiles. */
+const seeThroughClass = (inst: SceneInstance): boolean => inst.colourClass === "water";
+
+/**
+ * Does the piece hide nothing behind it? Its mesh's opacity says so when it was read (true colour: water and glass are
+ * see-through over most of their vertices); otherwise its class (a water tile). In the game the GM's water plane and
+ * water tiles show what is under them.
+ */
+export function seeThrough(scene: Scene, inst: SceneInstance): boolean {
+  const alpha = scene.meshes.get(inst.meshKey)?.colours?.alpha;
+  if (!alpha || alpha.length === 0) return seeThroughClass(inst);
+  let clear = 0;
+  for (const a of alpha) if (a < 255) clear++;
+  return clear / alpha.length > VISIBILITY_VIEWS.seeThroughShare;
 }
 
 /** The box of the pieces a cut leaves (all counted pieces when `cut` is null). */
@@ -250,7 +310,7 @@ export interface VisibilityReport {
 export function measureVisibility(scene: Scene, o: VisibilityOptions = {}): VisibilityReport {
   const now = o.now ?? (() => 0);
   const t0 = now();
-  // opaque by-kind drawing: water and glass hide what is under them, like any surface
+  // by-kind drawing (every surface drawn and in the id buffer); see-through pieces are left out of the views below
   const opaque: Scene = { ...scene };
   delete opaque.colourMode;
   delete opaque.surfaceDetail;
@@ -260,49 +320,59 @@ export function measureVisibility(scene: Scene, o: VisibilityOptions = {}): Visi
   const uncut = new Uint8Array(n);
   const views = visibilityViews(scene, o);
   const meta: VisibilityReport["views"] = [];
-  const kept = new Map<number | null, number[]>();
-  const keptFor = (cut: number | null): number[] => {
-    let l = kept.get(cut);
+  // see-through pieces (water, glass) hide nothing: they are left out of every view and measured on their own below
+  const clear = scene.instances.map((inst) => counted(inst) && seeThrough(scene, inst));
+  const kept = new Map<string, number[]>();
+  const keptFor = (cut: number | null, withClear: boolean): number[] => {
+    const key = `${String(cut)}|${String(withClear)}`;
+    let l = kept.get(key);
     if (!l) {
       l = [];
       scene.instances.forEach((inst, i) => {
-        if (counted(inst) && keptBy(inst, cut)) l?.push(i);
+        if (counted(inst) && keptBy(inst, cut) && (withClear || clear[i] !== true)) l?.push(i);
       });
-      kept.set(cut, l);
+      kept.set(key, l);
     }
     return l;
   };
   const shown = new Uint32Array(n);
   const own = new Uint32Array(n);
-  for (const v of views) {
+  /** Draws a view and adds what it shows of the pieces `count` accepts. */
+  const pass = (v: VisibilityView, withClear: boolean, count: (i: number) => boolean, id: string): void => {
     const t = now();
     shown.fill(0);
     own.fill(0);
     const img = renderScene(
       opaque,
       { camera: v.camera, cutaway: {}, width: v.width, height: v.height },
-      { only: keptFor(v.cutBelow), coverage: own },
+      { only: keptFor(v.cutBelow, withClear), coverage: own },
     );
     for (let k = 0; k < img.idAt.length; k++) {
-      const id = img.idAt[k] ?? -1;
-      if (id >= 0) shown[id] = (shown[id] ?? 0) + 1;
+      const p = img.idAt[k] ?? -1;
+      if (p >= 0) shown[p] = (shown[p] ?? 0) + 1;
     }
     for (let i = 0; i < n; i++) {
       const s = shown[i] ?? 0;
-      if (s === 0) continue;
+      if (s === 0 || !count(i)) continue;
       visible[i] = (visible[i] ?? 0) + s;
       const share = s / Math.max(s, own[i] ?? 0);
       if (share > (best[i] ?? 0)) best[i] = share;
       if (v.cutBelow === null) uncut[i] = 1;
     }
     meta.push({
-      id: v.id,
+      id,
       width: v.width,
       height: v.height,
       pixelsPerTile: Math.round(v.pixelsPerTile * 100) / 100,
       ms: Math.round(now() - t),
     });
-  }
+  };
+  for (const v of views) pass(v, false, () => true, v.id);
+  // the see-through pieces themselves: surfaces seen from above, with everything drawn
+  if (clear.includes(true))
+    for (const v of views)
+      if (v.cutBelow === null && v.elevationDeg >= SEE_THROUGH_FROM)
+        pass(v, true, (i) => clear[i] === true, `${v.id}-clear`);
   const counts: Record<VisibilityClass, number> = { never: 0, barely: 0, visible: 0 };
   let total = 0;
   const pieces = scene.instances.map((inst, i): PieceVisibility => {

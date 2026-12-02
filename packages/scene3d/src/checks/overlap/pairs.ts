@@ -16,7 +16,7 @@ import { PlanHash } from "../../geom/planHash";
 import { meshBox } from "../../geom/mesh";
 import type { Box3, Scene } from "../../types/index";
 import type { SceneSpace } from "../space";
-import { counted } from "./visibility";
+import { counted, supportMass } from "./visibility";
 
 export const OVERLAP = {
   /** Boxes overlapping by less than this (tiles) only touch: a wall standing on a floor, two tiles side by side. */
@@ -121,6 +121,24 @@ export interface OverlapPair {
   coplanar: "top" | "side" | null;
   /** The meshes' overlap (tiles, see the header); absent when not measured. */
   meshDepth?: number;
+  /**
+   * The piece (a or b) that is the ground, floor or mass the other is set into (`setInto`), or null: a pair with a
+   * support is sinking by design (a rock half in the ground, a plant in a grass tile, a hull in the mud), never a
+   * collision.
+   */
+  support: number | null;
+}
+
+/**
+ * Is `o` set into the mass `m`, rather than running into it from below? It is when `m` is support mass and `o` either
+ * rises out of its top (a sunk rock, a footing, a plant's root ball) or lies within its height (buried). A piece that
+ * enters a floor slab from under it without coming out of its top (a wardrobe through the ceiling below) is not set
+ * into it.
+ */
+export function setInto(o: PieceBox, m: PieceBox, mass: boolean): boolean {
+  if (!mass) return false;
+  const g = COPLANAR.gap;
+  return o.y1 > m.y1 - g || o.y0 >= m.y0 - g;
 }
 
 export function relationOf(a: string | null, b: string | null): PairRelation {
@@ -342,6 +360,7 @@ export function findOverlaps(scene: Scene, space: SceneSpace, o: OverlapOptions 
         share: smaller > 0 ? Math.min(1, volume / smaller) : 0,
         relation: relationOf(ia.elementId, ib.elementId),
         coplanar,
+        support: setInto(a, b, supportMass(ib)) ? j : setInto(b, a, supportMass(ia)) ? i : null,
       };
       if (o.meshes !== false && depth >= OVERLAP.minDepth) pair.meshDepth = meshDepthOf(space, i, j, pts);
       pairs.push(pair);
