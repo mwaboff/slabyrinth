@@ -311,6 +311,20 @@ describe("overlap pairs", () => {
     expect(verdictOf([wall, { min: [3, 1, 0.8], max: [3.6, 2, 1.15], cls: "plant", element: "ivy" }])).toBe(
       "sunk",
     );
+    // two walls of different elements meeting (a built wall into a cave's rock wall), and a wall carrying the floor
+    // slab of another element above it
+    expect(
+      verdictOf([
+        wall,
+        { min: [3.8, 0, 0], max: [4.05, 2.5, 3], cls: "wall", role: "wall", element: "cave" },
+      ]),
+    ).toBe("sunk");
+    expect(
+      verdictOf([
+        { min: [0, 2.3, 0], max: [4, 2.55, 4], role: "floor", cls: "floor", element: "upstairs" },
+        { min: [0, 0, 1], max: [4, 2.4, 1.25], cls: "wall", role: "wall", element: "cellar" },
+      ]),
+    ).toBe("sunk");
     // and it is counted working when both show
     const r = overlapReport(sceneOf([grass, { min: [1, -0.3, 1], max: [2, 0.6, 2], element: "rock" }]));
     expect(r.verdicts).toMatchObject({ sunk: 1, sunkSeen: 1, working: 1, collision: 0 });

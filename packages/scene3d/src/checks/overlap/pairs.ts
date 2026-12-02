@@ -132,19 +132,21 @@ export interface OverlapPair {
 }
 
 /** How a piece is set into another, when it is (`setInto`). */
-export type SetInto = "ground" | "grown" | "mounted";
+export type SetInto = "ground" | "grown" | "mounted" | "joined";
 
 /**
  * Is piece `oi` (box `o`) set into piece `mi` (box `m`) by design? One rule over what the two pieces are and how they
- * meet, in three cases:
+ * meet, in four cases:
  *   - ground: `m` is mass (supportMass: ground, floor, terrain, fill, a ledge, a water bed) and `o` rises out of its
- *     top (a sunk rock, a footing, a root ball) or lies within its height (buried). A piece entering a floor slab from
- *     under it without coming out of its top (a wardrobe through the ceiling below) is not set into it;
+ *     top (a sunk rock, a footing, a root ball), lies within its height (buried), or is structure meeting it from
+ *     any side (a wall carrying the floor above, a railing's posts). A loose piece entering a floor slab from under it
+ *     without coming out of its top (a wardrobe through the ceiling below) is not set into it;
  *   - grown: `o` is organic dressing (the plan's organic trait, else a plant: plants, rocks, cliff faces, roots,
  *     vines), which grows into whatever it meets;
- *   - mounted: `o` hangs (a torch, a door or a gate in its wall, a fitting the plan mounts) and `m` is structure.
+ *   - mounted: `o` hangs (a torch, a door or a gate in its wall, a fitting the plan mounts) and `m` is structure;
+ *   - joined: two walls (a built wall meeting a cave's rock wall, two rooms' walls at a corner).
  * Anything else that shares space with a piece of another element is a collision: furniture through a wall, two
- * buildings' roofs crossing.
+ * buildings' roofs crossing, a hull through a quay wall.
  */
 export function setInto(
   scene: Scene,
@@ -158,9 +160,10 @@ export function setInto(
   const im = scene.instances[mi];
   if (!io || !im) return null;
   const g = COPLANAR.gap;
-  if (supportMass(im) && (o.y1 > m.y1 - g || o.y0 >= m.y0 - g)) return "ground";
+  if (supportMass(im) && (o.y1 > m.y1 - g || o.y0 >= m.y0 - g || structural(io, plan))) return "ground";
   if (organic(io, plan)) return "grown";
   if (hangs(io, plan) && structural(im, plan)) return "mounted";
+  if (io.colourClass === "wall" && im.colourClass === "wall") return "joined";
   return null;
 }
 
