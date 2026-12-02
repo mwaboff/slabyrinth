@@ -125,6 +125,46 @@ export {
   planFacts,
   runChecks,
 } from "./checks/index";
+export {
+  VISIBILITY_CLASSES,
+  VISIBILITY_VIEWS,
+  cutHeights,
+  measureVisibility,
+  seeThrough,
+  supportMass,
+  visibilityViews,
+} from "./checks/overlap/visibility";
+export type {
+  PieceVisibility,
+  VisibilityClass,
+  VisibilityOptions,
+  VisibilityReport,
+  VisibilityView,
+} from "./checks/overlap/visibility";
+export {
+  COPLANAR,
+  OVERLAP,
+  boxOnly,
+  findOverlaps,
+  interpenetrates,
+  penetration,
+  pieceBoxes,
+  relationOf,
+  setInto,
+} from "./checks/overlap/pairs";
+export type { OverlapPair, OverlapResult, PairRelation, PieceBox, SetInto } from "./checks/overlap/pairs";
+export {
+  HOTSPOT,
+  SUMMARY,
+  collisionSeverity,
+  frameHotspots,
+  hotspotLine,
+  overlapReport,
+  overlapSummary,
+  pieceKind,
+} from "./checks/overlap/report";
+export type { Hotspot, KindTotal, OverlapOptions, OverlapReport } from "./checks/overlap/report";
+export { hotspotPicture } from "./checks/overlap/picture";
 export type {
   CheckCode,
   CheckInput,
