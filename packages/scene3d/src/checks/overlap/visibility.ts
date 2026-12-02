@@ -103,8 +103,8 @@ const MASS_ROLES: ReadonlySet<string> = new Set(["floor", "fill", "ledge"]);
  * more: an upper storey's floor, a roof, a cave's lid of fill, a stall's canopy, a bridge.
  *
  * A walkable piece is opened by any cut above its top and no higher than the lowest ceiling over it (what stands on it
- * stays, its ceiling goes). The cuts are chosen greedily among the ceilings' bottoms (heights within `cutMerge` taken as
- * one, at the lowest): each next cut opens the most walkable area not yet opened, up to `maxCuts`. So a board of
+ * stays, its ceiling goes). The cuts are chosen greedily among the ceilings' bottoms: each next cut opens the most
+ * walkable area not yet opened, up to `maxCuts`. So a board of
  * buildings standing at many heights gets one cut per group of them, not eight cuts over the biggest one. Read from the
  * build's own pieces, never from what kind of thing it is.
  */
@@ -143,16 +143,13 @@ export function cutHeights(scene: Scene, maxCuts: number = VISIBILITY_VIEWS.maxC
     const area = w ? (w.max.x - w.min.x) * (w.max.z - w.min.z) : 0;
     return { top, ceiling, area };
   });
-  // candidate cuts: the ceilings' bottoms, those within cutMerge taken as one at the lowest
-  const candidates: number[] = [];
-  for (const h of [...new Set(need.map((n) => Math.round(n.ceiling * 100) / 100))].sort((a, b) => a - b)) {
-    const last = candidates[candidates.length - 1];
-    if (last === undefined || h - last >= T.cutMerge) candidates.push(h);
-  }
+  // candidate cuts: the ceilings' bottoms (to hundredths; rounded down, so a cut never lands above its ceiling)
+  const candidates = [...new Set(need.map((n) => Math.floor(n.ceiling * 100) / 100))].sort((a, b) => a - b);
   const open = new Uint8Array(need.length);
   const cuts: number[] = [];
   while (cuts.length < maxCuts) {
-    let best = -1;
+    // (heights can be below zero: a hold, a cove: no sentinel height)
+    let best: number | null = null;
     let bestArea = 0;
     for (const h of candidates) {
       let a = 0;
@@ -164,10 +161,11 @@ export function cutHeights(scene: Scene, maxCuts: number = VISIBILITY_VIEWS.maxC
         best = h;
       }
     }
-    if (best < 0) break;
-    cuts.push(best);
+    if (best === null) break;
+    const cut = best;
+    cuts.push(cut);
     need.forEach((n, k) => {
-      if (n.top < best - 1e-3 && best <= n.ceiling + 1e-3) open[k] = 1;
+      if (n.top < cut - 1e-3 && cut <= n.ceiling + 1e-3) open[k] = 1;
     });
   }
   return cuts.sort((a, b) => a - b);

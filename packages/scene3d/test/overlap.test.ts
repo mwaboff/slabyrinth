@@ -175,6 +175,13 @@ describe("visibility", () => {
       );
     }
     expect(cutHeights(sceneOf(specs), 4)).toEqual([2, 5, 8, 11]);
+    // the same below sea level (a hold, a cove): heights under zero are cuts like any other
+    const sunk = specs.map((s): Spec => ({
+      ...s,
+      min: [s.min[0], s.min[1] - 20, s.min[2]],
+      max: [s.max[0], s.max[1] - 20, s.max[2]],
+    }));
+    expect(cutHeights(sceneOf(sunk), 4)).toEqual([-18, -15, -12, -9]);
   });
 
   it("cuts under a cave's lid of fill, though it is no roof, level or storey", () => {
