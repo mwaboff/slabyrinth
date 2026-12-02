@@ -150,6 +150,33 @@ describe("visibility", () => {
     expect(measureVisibility(shut).pieces[5]?.cls).toBe("never");
   });
 
+  it("spends its cuts on ground not yet opened, not on one roof's courses", () => {
+    // a big hall whose roof is laid in four courses (each over all its floor), and three huts on rising ground
+    const specs: Spec[] = [ground(0, 0, 10, 10, "hall")];
+    for (const [k, y] of [2, 2.6, 3.2, 3.8].entries())
+      specs.push({ min: [k, y, 0], max: [10 - k, y + 0.3, 10], cls: "roof", role: "wall", element: "hall" });
+    for (const [k, base] of [3, 6, 9].entries()) {
+      const x = 20 + k * 6;
+      specs.push(
+        {
+          min: [x, base - 0.25, 0],
+          max: [x + 3, base, 3],
+          role: "floor",
+          cls: "floor",
+          element: `hut${String(k)}`,
+        },
+        {
+          min: [x, base + 2, 0],
+          max: [x + 3, base + 2.3, 3],
+          cls: "roof",
+          role: "wall",
+          element: `hut${String(k)}`,
+        },
+      );
+    }
+    expect(cutHeights(sceneOf(specs), 4)).toEqual([2, 5, 8, 11]);
+  });
+
   it("cuts under a cave's lid of fill, though it is no roof, level or storey", () => {
     // a closed cave room: rock walls and a lid of site-layer fill over a walkable floor, a table inside
     const scene = sceneOf([

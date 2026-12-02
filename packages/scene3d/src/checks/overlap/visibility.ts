@@ -100,10 +100,13 @@ const MASS_ROLES: ReadonlySet<string> = new Set(["floor", "fill", "ledge"]);
 /**
  * Where the board is cut to look below: under whatever covers walkable ground. A piece is a ceiling when its bottom is
  * at least `ceilingClearance` over the top of a walkable piece (supportMass) its plan box covers by `ceilingArea` or
- * more: an upper storey's floor, a roof, a cave's lid of fill, a stall's canopy, a bridge. Each ceiling bottom counts
- * the walkable plan area it covers; heights within `cutMerge` are one cut (at the lowest, so it hides them all); when
- * there are more than `maxCuts`, those over the most ground are kept. Read from the build's own pieces, never from
- * what kind of thing it is.
+ * more: an upper storey's floor, a roof, a cave's lid of fill, a stall's canopy, a bridge.
+ *
+ * A walkable piece is opened by any cut above its top and no higher than the lowest ceiling over it (what stands on it
+ * stays, its ceiling goes). The cuts are chosen greedily among the ceilings' bottoms (heights within `cutMerge` taken as
+ * one, at the lowest): each next cut opens the most walkable area not yet opened, up to `maxCuts`. So a board of
+ * buildings standing at many heights gets one cut per group of them, not eight cuts over the biggest one. Read from the
+ * build's own pieces, never from what kind of thing it is.
  */
 export function cutHeights(scene: Scene, maxCuts: number = VISIBILITY_VIEWS.maxCuts): number[] {
   const T = VISIBILITY_VIEWS;
@@ -112,7 +115,8 @@ export function cutHeights(scene: Scene, maxCuts: number = VISIBILITY_VIEWS.maxC
     const inst = scene.instances[i];
     return inst !== undefined && counted(inst) && supportMass(inst) && !seeThroughClass(inst);
   });
-  const weight = new Map<number, number>();
+  // the lowest ceiling over each walkable piece
+  const lowest = new Map<number, number>();
   const near: number[] = [];
   scene.instances.forEach((inst, i) => {
     if (!counted(inst)) return;
@@ -121,31 +125,52 @@ export function cutHeights(scene: Scene, maxCuts: number = VISIBILITY_VIEWS.maxC
     walk.each(c.min.x, c.max.x, c.min.z, c.max.z, (j) => {
       if (j !== i) near.push(j);
     });
-    let area = 0;
     for (const j of near) {
       const w = boxes[j];
       if (!w || c.min.y - w.max.y < T.ceilingClearance) continue;
       const a =
         (Math.min(c.max.x, w.max.x) - Math.max(c.min.x, w.min.x)) *
         (Math.min(c.max.z, w.max.z) - Math.max(c.min.z, w.min.z));
-      if (a >= T.ceilingArea) area += a;
+      if (a < T.ceilingArea) continue;
+      const v = lowest.get(j);
+      if (v === undefined || c.min.y < v) lowest.set(j, c.min.y);
     }
-    if (area <= 0) return;
-    // heights keyed to hundredths, so pieces at one height add up
-    const h = Math.round(c.min.y * 100) / 100;
-    weight.set(h, (weight.get(h) ?? 0) + area);
   });
-  const groups: Array<{ h: number; w: number }> = [];
-  for (const h of [...weight.keys()].sort((a, b) => a - b)) {
-    const last = groups[groups.length - 1];
-    if (last && h - last.h < T.cutMerge) last.w += weight.get(h) ?? 0;
-    else groups.push({ h, w: weight.get(h) ?? 0 });
+  // what each walkable piece needs: a cut in (its top, its lowest ceiling], worth its plan area
+  const need = [...lowest].map(([j, ceiling]) => {
+    const w = boxes[j];
+    const top = w?.max.y ?? 0;
+    const area = w ? (w.max.x - w.min.x) * (w.max.z - w.min.z) : 0;
+    return { top, ceiling, area };
+  });
+  // candidate cuts: the ceilings' bottoms, those within cutMerge taken as one at the lowest
+  const candidates: number[] = [];
+  for (const h of [...new Set(need.map((n) => Math.round(n.ceiling * 100) / 100))].sort((a, b) => a - b)) {
+    const last = candidates[candidates.length - 1];
+    if (last === undefined || h - last >= T.cutMerge) candidates.push(h);
   }
-  return groups
-    .sort((a, b) => b.w - a.w || a.h - b.h)
-    .slice(0, maxCuts)
-    .map((g) => g.h)
-    .sort((a, b) => a - b);
+  const open = new Uint8Array(need.length);
+  const cuts: number[] = [];
+  while (cuts.length < maxCuts) {
+    let best = -1;
+    let bestArea = 0;
+    for (const h of candidates) {
+      let a = 0;
+      need.forEach((n, k) => {
+        if (open[k] !== 1 && n.top < h - 1e-3 && h <= n.ceiling + 1e-3) a += n.area;
+      });
+      if (a > bestArea) {
+        bestArea = a;
+        best = h;
+      }
+    }
+    if (best < 0) break;
+    cuts.push(best);
+    need.forEach((n, k) => {
+      if (n.top < best - 1e-3 && best <= n.ceiling + 1e-3) open[k] = 1;
+    });
+  }
+  return cuts.sort((a, b) => a - b);
 }
 
 /**
