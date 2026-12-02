@@ -387,7 +387,7 @@ export function hotspotLine(h: Hotspot): string {
   const cam = h.camera
     ? `; eye ${r1(h.camera.eye.x)},${r1(h.camera.eye.y)},${r1(h.camera.eye.z)} at ${r1(h.camera.target.x)},${r1(h.camera.target.y)},${r1(h.camera.target.z)}`
     : "";
-  return `#${String(h.rank)} ${cut(h.level, 24)},${cut(h.element, 24)}${part}, ${where}: ${what}${kind}${cam}`;
+  return `#${String(h.rank)} ${cut(h.element, 24)}${part} on ${cut(h.level, 24)}, ${where}: ${what}${kind}${cam}`;
 }
 
 /** The short summary (bounded; see the header). */
