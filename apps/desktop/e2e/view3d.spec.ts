@@ -220,6 +220,47 @@ test("the 3D viewer hands over from the boxes scene to the detailed one without 
   }
 });
 
+test("real colours on the GPU: known, fallback and see-through surfaces, and water beds, pixel by pixel", async () => {
+  test.setTimeout(120_000);
+  const { app, page } = await launch(run);
+  type Square = { coverage: number; pixels: number; mean: number[]; nearest: number[] };
+  type Probe = {
+    state: string;
+    trueColour: boolean;
+    squares: Record<"known" | "mixed" | "seeThrough" | "water", Square>;
+    expect: Record<string, number[]>;
+  };
+  try {
+    const p = await page.evaluate(() =>
+      (window as unknown as { __slabyrinthColourProbe: () => Promise<Probe> }).__slabyrinthColourProbe(),
+    );
+    if (p.state === "error") {
+      console.log("colour probe e2e: WebGL2 unavailable in the test window; the GPU path was not probed");
+      return;
+    }
+    console.log(`colour probe e2e: ${JSON.stringify(p.squares)}`);
+    expect(p.trueColour).toBe(true);
+    const { known, mixed, seeThrough, water } = p.squares;
+    for (const s of [known, mixed, seeThrough, water]) expect(s.pixels).toBeGreaterThan(500);
+    // a known surface: whole, in its own colour under the shader's light
+    expect(known.coverage).toBeGreaterThan(0.99);
+    expect(known.nearest[0]).toBeLessThanOrEqual(6);
+    // one corner's colour not known: no holes anywhere in the opaque square, the known corners in their colour and
+    // the fallback corner in its class colour
+    expect(mixed.coverage).toBeGreaterThan(0.99);
+    expect(mixed.nearest[0]).toBeLessThanOrEqual(8);
+    expect(mixed.nearest[1]).toBeLessThanOrEqual(30);
+    // see-through at 40%: screened, the plate shows through the rest
+    expect(seeThrough.coverage).toBeGreaterThan(0.25);
+    expect(seeThrough.coverage).toBeLessThan(0.55);
+    // a water cell's bed: whole (no screen door), tinted with the water colour
+    expect(water.coverage).toBeGreaterThan(0.99);
+    expect(water.nearest[0]).toBeLessThanOrEqual(8);
+  } finally {
+    await app.close();
+  }
+});
+
 /** The 3D tab's viewer as the test build exposes it (renderer/features/view3d/View3dStage.tsx). */
 interface TabProbe {
   /** "none" (no tab yet), "still" (no WebGL2: the still picture), or the viewer's state ("loading", "ready", …). */

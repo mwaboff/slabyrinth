@@ -60,6 +60,11 @@ export interface RenderBackend {
   /** Bytes of the offscreen targets (colour, id, depth). */
   framebufferBytes(): number;
   sample(): FrameSample;
+  /**
+   * The last frame's offscreen colour (rgba, before the outline pass) and piece ids (+1; 0 is nothing), bottom row
+   * first: the e2e pixel probe. Optional: a backend without a readable target leaves it out.
+   */
+  read?(): { width: number; height: number; rgba: Uint8Array; ids: Uint32Array } | null;
   dispose(): void;
 }
 

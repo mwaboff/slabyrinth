@@ -441,6 +441,21 @@ export function createGlBackend(canvas: HTMLCanvasElement, handlers: GlBackendHa
       }
       return { width, height, drawnPixels: drawn, distinctIds: seen.size };
     },
+    read() {
+      if (lost || !target) return null;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
+      gl.readBuffer(gl.COLOR_ATTACHMENT0);
+      const rgba = new Uint8Array(width * height * 4);
+      gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+      gl.readBuffer(gl.COLOR_ATTACHMENT1);
+      const raw = new Uint32Array(width * height * 4);
+      gl.readPixels(0, 0, width, height, gl.RGBA_INTEGER, gl.UNSIGNED_INT, raw);
+      gl.readBuffer(gl.COLOR_ATTACHMENT0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      const ids = new Uint32Array(width * height);
+      for (let k = 0; k < width * height; k++) ids[k] = raw[k * 4] ?? 0;
+      return { width, height, rgba, ids };
+    },
     dispose(): void {
       canvas.removeEventListener("webglcontextlost", onLost);
       canvas.removeEventListener("webglcontextrestored", onRestored);
