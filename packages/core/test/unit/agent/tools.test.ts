@@ -49,10 +49,10 @@ describe("working tool list (tools-1.13.0; published versions are pinned by hash
       type: "string",
       enum: ["kind", "true", "both"],
       description:
-        "kind (default): flat colours by class. true: the pieces' own colours from the game. both: each view both ways, side by side.",
+        "kind (default): flat colours by class. true: the game's colours where known, by class elsewhere. both: each view both ways, side by side.",
     });
     expect(view(tools)?.description).toContain(
-      'Ask for colour: "true" when the question is whether materials and colours go together',
+      'Ask for colour: "true" (the game\'s colours where known, by kind elsewhere) when the question is whether materials and colours go together',
     );
     expect(view(released)?.inputSchema.properties?.["colour"]).toBeUndefined();
     expect(serializeTools(released)).not.toMatch(/colour: \\"true\\"|Ask for colour/);

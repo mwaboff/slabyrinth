@@ -7,6 +7,8 @@ import {
   noLookContent,
   offersColour,
   pictureVersionOf,
+  serializeTools,
+  toolsForConversation,
   TOOLS_VERSION,
   saysWhenNoLook,
   withoutPicture,
@@ -417,7 +419,9 @@ describe("other tools", () => {
     const t = await exec(on(TOOLS_VERSION), "view_build_3d", { shots: ["overview"], colour: "true" });
     expect(t.ok).toBe(true);
     expect(asked).toEqual([{ shots: ["overview"], colour: "true" }]);
-    expect(text(t)).toMatch(/^3D PICTURE of plan v3 \(each piece in its own colours from the game\)\./);
+    expect(text(t)).toMatch(
+      /^3D PICTURE of plan v3 \(the game's colours where known, else by kind of piece\)\./,
+    );
     const both = await exec(on("tools-1.13.0"), "view_build_3d", { colour: "both" });
     expect(asked[1]).toEqual({ colour: "both" });
     expect(text(both)).toContain("each view twice side by side");
@@ -449,9 +453,18 @@ describe("other tools", () => {
       { shots: ["overview"] },
       { shots: ["overview"] },
     ]);
-    for (const v of ["tools-1.12.0", "tools-1.7.0", "tools-unset", undefined])
+    // one source of truth: offered exactly when the conversation's own tool list shows colour (a version with no
+    // frozen list, such as an unrecorded one, is served the working list and so is offered it)
+    for (const v of ["tools-1.7.0", "tools-1.10.0", "tools-1.11.0", "tools-1.12.0", undefined])
       expect(offersColour(v), String(v)).toBe(false);
-    for (const v of ["tools-1.13.0", "tools-1.14.2", "tools-2.0.0"]) expect(offersColour(v), v).toBe(true);
+    for (const v of ["tools-1.13.0", TOOLS_VERSION, "tools-unset", "tools-1.0.0"]) {
+      expect(offersColour(v), v).toBe(true);
+      const shown = serializeTools(toolsForConversation(true, v));
+      expect(shown, v).toContain('"colour":{');
+    }
+    const unset = await exec(on("tools-unset"), "view_build_3d", { colour: "true" });
+    expect(unset.ok).toBe(true);
+    expect(asked.at(-1)).toEqual({ colour: "true" });
   });
 
   it("the no-look line: never taken for a picture, told from tools-1.12.0 on only", () => {

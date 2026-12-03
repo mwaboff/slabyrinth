@@ -1795,8 +1795,8 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
       "view, and the faults measured on the real pieces in view (gaps in walls, floors and roofs, pieces floating, buried or running " +
       "into each other, things facing a wall, ways too narrow to walk), each with its level, element and square and whether a plan " +
       "change can fix it. By default pieces are flat " +
-      'colours by kind (wall, floor, roof, door or window, stairs, prop), not the game\'s look. Ask for colour: "true" when the question ' +
-      "is whether materials and colours go together (roofs against walls, which floor each room got, a hull against its deck); stay " +
+      "colours by kind (wall, floor, roof, door or window, stairs, prop), not the game's look. Ask for colour: \"true\" (the game's " +
+      "colours where known, by kind elsewhere) when the question is whether materials and colours go together (roofs against walls, which floor each room got, a hull against its deck); stay " +
       "with the default to check what each piece is, gaps and missing pieces. A piece the app could not read from the " +
       "game is a box of its real size (a caption counts them as boxes), not a fault in the map. Only a few pictures are allowed per GM message, so ask for the views you need. Views: " +
       "overview (the whole map), level:<level id> (that level from above, everything over it hidden), front:<id> (a building, " +
@@ -1823,7 +1823,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
           type: "string",
           enum: [...RENDER3D_COLOURS],
           description:
-            "kind (default): flat colours by class. true: the pieces' own colours from the game. both: each view both ways, side by side.",
+            "kind (default): flat colours by class. true: the game's colours where known, by class elsewhere. both: each view both ways, side by side.",
         },
       },
     },

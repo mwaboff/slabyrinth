@@ -615,7 +615,7 @@ const SP_1_16_0 = SP_1_16_0_REVISIONS.reduce((text, [from, to]) => revise(text, 
 const SP_1_17_0_REVISIONS: ReadonlyArray<readonly [string, string]> = [
   [
     '- Colours are flat by kind of piece (wall, floor, roof, door or window, stairs, prop), not the game\'s look, and a box (the "boxes" a caption counts) is a piece the app could not read from the game, not a fault in the map: judge shapes and joins, not looks.',
-    '- By default colours are flat by kind of piece (wall, floor, roof, door or window, stairs, prop), not the game\'s look: the view for what each piece is, gaps, missing pieces, shapes and joins. Ask for colour "true" (each piece in its own colours from the game) only when the question is whether materials and colours go together, and "both" to see the two side by side, which costs detail: ask for fewer views with it. A box (the "boxes" a caption counts) is a piece the app could not read from the game, not a fault in the map.',
+    '- By default colours are flat by kind of piece (wall, floor, roof, door or window, stairs, prop), not the game\'s look: the view for what each piece is, gaps, missing pieces, shapes and joins. Ask for colour "true" (the game\'s colours where known, by kind elsewhere) only when the question is whether materials and colours go together, and "both" to see the two side by side, which costs detail: ask for fewer views with it. A box (the "boxes" a caption counts) is a piece the app could not read from the game, not a fault in the map.',
   ],
 ];
 

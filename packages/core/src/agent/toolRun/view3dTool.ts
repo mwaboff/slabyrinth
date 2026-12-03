@@ -10,6 +10,7 @@
  */
 import type { MapPlan } from "../../contracts/plan";
 import { validateToolInput, validateViewBuild3dBeforeColour } from "../inputs";
+import { toolsForConversation } from "../serialize";
 import type { Render3dRequest, Render3dResult, ToolOutcome, ToolResultContent } from "../tools";
 import type { AgentToolContext } from "./ports";
 import { base64, fail, noPlan, unavailable, unknownLevel } from "./results";
@@ -30,8 +31,8 @@ export type PictureCause = "asked" | "first_draft";
 /** What the colours of an asked picture are, after the header (by kind: the words every tools version got). */
 const COLOUR_WORDS: Record<NonNullable<Render3dRequest["colour"]>, string> = {
   kind: "flat colours by kind of piece, not the game's look",
-  true: "each piece in its own colours from the game",
-  both: "each view twice side by side: flat colours by kind of piece, then the pieces' own colours from the game",
+  true: "the game's colours where known, else by kind of piece",
+  both: "each view twice side by side: by kind of piece, then the game's colours where known",
 };
 
 /**
@@ -124,30 +125,30 @@ export function noLookContent(version: number, reason: NoLookReason): ToolResult
 
 const TOOLS_RE = /^tools-(\d+)\.(\d+)\.(\d+)$/;
 
-/** Whether `toolsVersion` is tools-1.<minor>.x or later; an absent or unparseable version is not. */
-function toolsFrom(toolsVersion: string | undefined, minor: number): boolean {
-  const m = TOOLS_RE.exec(toolsVersion ?? "");
-  if (!m) return false;
-  const [major, min] = [Number(m[1]), Number(m[2])];
-  return major > 1 || (major === 1 && min >= minor);
-}
-
 /**
  * Whether a conversation on `toolsVersion` is told when the first-draft look could not be made (tools-1.12.0 on).
  * Released tool versions (tools-1.11.0 and older) and an unparseable version get exactly what they got before: no
  * line at all.
  */
 export function saysWhenNoLook(toolsVersion: string | undefined): boolean {
-  return toolsFrom(toolsVersion, 12);
+  const m = TOOLS_RE.exec(toolsVersion ?? "");
+  if (!m) return false;
+  const [major, minor] = [Number(m[1]), Number(m[2])];
+  return major > 1 || (major === 1 && minor >= 12);
 }
 
 /**
- * Whether a conversation on `toolsVersion` may ask view_build_3d for its colours (`colour`, tools-1.13.0 on). Older
- * versions, an unparseable one and a context without one are held to the schema they were shown: a colour is refused
- * as an unknown field, as before, and their pictures stay by kind.
+ * Whether a conversation on `toolsVersion` may ask view_build_3d for its colours: exactly when the tool list it is
+ * served (`toolsForConversation`) shows `colour` (tools-1.13.0 on, and the working list a conversation with no
+ * published version gets). A conversation on tools-1.7.0 to 1.12.0 is held to the schema it was shown: a colour is
+ * refused as an unknown field, as before, and its pictures stay by kind. A context that names no version (a caller
+ * that did not say) is refused too.
  */
 export function offersColour(toolsVersion: string | undefined): boolean {
-  return toolsFrom(toolsVersion, 13);
+  if (toolsVersion === undefined) return false;
+  const view = toolsForConversation(true, toolsVersion).find((t) => t.name === "view_build_3d");
+  const props = (view?.inputSchema as { properties?: Record<string, unknown> } | undefined)?.properties;
+  return props?.["colour"] !== undefined;
 }
 
 /**
