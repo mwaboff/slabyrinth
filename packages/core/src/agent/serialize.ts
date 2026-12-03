@@ -10,6 +10,7 @@ import { TOOLS_1_9_0 } from "./tools.frozen.v1_9_0";
 import { TOOLS_1_10_0 } from "./tools.frozen.v1_10_0";
 import { TOOLS_1_11_0 } from "./tools.frozen.v1_11_0";
 import { TOOLS_1_12_0 } from "./tools.frozen.v1_12_0";
+import { TOOLS_1_13_0 } from "./tools.frozen.v1_13_0";
 import { TOOL_DEFINITIONS, type JsonSchema, type ToolDefinition, type ToolName } from "./tools";
 
 /** Published tool lists by version (tools.frozen*.ts). A version not listed here uses the working list. */
@@ -20,6 +21,7 @@ const FROZEN_TOOLS: Readonly<Record<string, readonly ToolDefinition[]>> = {
   "tools-1.10.0": TOOLS_1_10_0,
   "tools-1.11.0": TOOLS_1_11_0,
   "tools-1.12.0": TOOLS_1_12_0,
+  "tools-1.13.0": TOOLS_1_13_0,
 };
 
 /** The tools whose results are pictures: offered only to a conversation on a model with image input. */
