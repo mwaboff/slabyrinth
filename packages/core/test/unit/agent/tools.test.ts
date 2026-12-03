@@ -22,6 +22,7 @@ import {
 } from "../../../src/agent/designPrinciples.frozen";
 import { DESIGN_PRINCIPLES_VERSION } from "../../../src/agent/designPrinciples";
 import { TOOLS_VERSION } from "../../../src/agent/prompt";
+import { TOOLS_1_13_0 } from "../../../src/agent/tools.frozen.v1_13_0";
 import { NO_LOOK_HEADER } from "../../../src/agent/toolRun/view3dTool";
 import { SWITCH_DECLARATIONS } from "../../../src/plan/generator";
 import { WAYS_UP } from "../../../src/resolve/level/waysUp";
@@ -31,8 +32,9 @@ const SP_1_1_0_HASH = "2176e2d9b0362e06";
 
 describe("working tool list (tools-1.13.0; published versions are pinned by hash below)", () => {
   it("working versions are the ones last opened", () => {
-    // generator 7's sp-1.16.0, dp-1.6.0, tools-1.12.0 were released in 0.6.0; 0.6.1 opened sp-1.17.0 and tools-1.13.0
-    // without a generator (owner 2026-12-02: the 3D pictures' colour option only), dp unchanged
+    // generator 7's sp-1.16.0, dp-1.6.0, tools-1.12.0 were released in 0.6.0; sp-1.17.0 and tools-1.13.0, opened
+    // without a generator (owner 2026-12-02: the 3D pictures' colour option only), were released in 0.6.1, dp
+    // unchanged. The working texts still equal them; the next edit opens sp-1.18.0 / tools-1.14.0 with generator 8.
     expect(SYSTEM_PROMPT_VERSION).toBe("sp-1.17.0");
     expect(DESIGN_PRINCIPLES_VERSION).toBe("dp-1.6.0");
     expect(TOOLS_VERSION).toBe("tools-1.13.0");
@@ -255,6 +257,23 @@ describe("released in 0.6.0: sp-1.16.0, dp-1.6.0, tools-1.12.0 (frozen with gene
     const names = toolsForConversation(false, "tools-1.12.0").map((t) => t.name);
     expect(names).not.toContain("view_map_image");
     expect(names).not.toContain("view_build_3d");
+  });
+});
+
+describe("released in 0.6.1: sp-1.17.0, tools-1.13.0 (dp-1.6.0; no generator)", () => {
+  it("sp-1.17.0 is byte-identical to the release", () => {
+    expect(h64hex(systemPromptFor("sp-1.17.0") ?? "")).toBe("bd6b1fdba30dbac5");
+    expect(systemPromptFor("sp-1.17.0")).toContain(DP_1_6_0);
+  });
+  it("tools-1.13.0 is byte-identical to the release and served from its frozen copy", () => {
+    const frozen = serializeTools(toolsForConversation(true, "tools-1.13.0"));
+    expect(h64hex(frozen)).toBe("2acef6fad6feeb03");
+    expect(h64hex(serializeTools(toolsForConversation(false, "tools-1.13.0")))).toBe("077a093a7ee15442");
+    const names = toolsForConversation(false, "tools-1.13.0").map((t) => t.name);
+    expect(names).not.toContain("view_map_image");
+    expect(names).not.toContain("view_build_3d");
+    // what a tools-1.13.0 conversation gets is the frozen copy, byte for byte
+    expect(serializeTools(TOOLS_1_13_0)).toBe(frozen);
   });
 });
 
