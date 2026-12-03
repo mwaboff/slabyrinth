@@ -38,6 +38,8 @@ export const LIMITED_WORDS = "Detail limited to keep Slabyrinth responsive: some
 
 interface Held {
   scene: Scene;
+  /** Asset ids whose shapes or colours were not read yet when it was laid out. */
+  pending: ReadonlySet<string>;
   packed: PackedScene;
   plan: MapPlan;
   previous: MapPlan | null;
@@ -181,9 +183,17 @@ export function createSceneHandler(o: { fs?: ReadonlyFs } = {}) {
             },
             job.colour === true,
           );
-          const packed = packScene(scene);
+          // shapes not read yet, and in a colour scene colours not read yet: read in the background
+          const pending = [
+            ...new Set([
+              ...scene.fallbacks.filter((f) => f.reason === "not-read-yet").map((f) => f.uuid),
+              ...coloursPending(),
+            ]),
+          ];
+          const packed = packScene(scene, new Set(pending));
           held.set(job.sceneId, {
             scene,
+            pending: new Set(pending),
             packed,
             plan: job.plan,
             previous: job.previous,
@@ -197,12 +207,7 @@ export function createSceneHandler(o: { fs?: ReadonlyFs } = {}) {
             id: msg.id,
             scene: {
               header: packed.header,
-              pending: [
-                ...new Set([
-                  ...scene.fallbacks.filter((f) => f.reason === "not-read-yet").map((f) => f.uuid),
-                  ...coloursPending(),
-                ]),
-              ],
+              pending,
               uuids: [...new Set(scene.instances.map((i) => i.uuid))].sort(),
               limited: cut() > 0 ? LIMITED_WORDS : null,
               ms: Math.round(performance.now() - t0),
@@ -240,6 +245,7 @@ export function createSceneHandler(o: { fs?: ReadonlyFs } = {}) {
             ...(msg.shots ? { shots: msg.shots } : {}),
             ...(msg.max !== undefined ? { max: msg.max } : {}),
             ...(msg.colour !== undefined ? { colour: msg.colour } : {}),
+            pending: h.pending,
           };
           // the model's pictures carry the measured findings for the pieces in view
           const p = scenePictures(h.scene, req, contextOf(h), findingsOf(h), kindsOf(h));

@@ -484,6 +484,10 @@ describe("3D view in real colours", () => {
     expect(first.counts.boxes).toBe(0);
     expect(first.pendingDetail).toBe(ids.length);
     expect(first.trueColour?.fallbackPieces).toBe(first.counts.instances);
+    // not read yet is said as such, never as "not known"
+    expect(first.trueColour?.note).toBe(
+      "The game's colours aren't read yet, so every piece keeps its colour by kind until they are.",
+    );
     expect((await meshesOf(r, first)).every((m) => m.colour === undefined)).toBe(true);
     await r.meshes.warm([]); // the background read
     const done = r.events
@@ -558,6 +562,20 @@ describe("3D view in real colours", () => {
       expect(both.captions.length).toBeLessThanOrEqual(max);
       for (const c of both.captions) expect(c).toMatch(/\(left by kind; right in the game's colours: .+\)$/);
     }
+    r.svc.dispose();
+  });
+
+  it("colours not read in time are 'not read yet: ask again', and asking again lays the scene out again", async () => {
+    const ids = await uuidsOf(FIXTURE_PLAN);
+    const r = await rig([FIXTURE_PLAN], { uuids: ids, stuckReader: true });
+    const pic = await r.svc.render3d({ shots: ["overview"], max: 1, colour: "true" }, undefined, { ms: 30 });
+    expect(pic.captions[0]).toContain("not read yet");
+    expect(pic.captions[0]).toContain("ask again in a moment");
+    expect(pic.captions[0]).not.toContain("could be read");
+    const builds = (): number => r.ports.flatMap((p) => p.posted).filter((m) => m.type === "build").length;
+    const before = builds();
+    await r.svc.render3d({ shots: ["overview"], max: 1, colour: "true" }, undefined, { ms: 30 });
+    expect(builds()).toBeGreaterThan(before);
     r.svc.dispose();
   });
 

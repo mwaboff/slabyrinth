@@ -90,15 +90,28 @@ export function wireColour(m: MeshData): Uint8Array | null {
 }
 
 /** Plain words about what a true-colour scene could not show in the game's colours (the header's `trueColour`). */
-export function trueColourHeader(scene: Scene): NonNullable<View3dHeader["trueColour"]> | null {
+export function trueColourHeader(
+  scene: Scene,
+  /** Asset ids whose shapes or colours are still to be read: "not read yet", never "not known". */
+  pending: ReadonlySet<string> = new Set(),
+): NonNullable<View3dHeader["trueColour"]> | null {
   const r = trueColourReport(scene);
   if (!r) return null;
+  let waiting = 0;
+  for (const i of scene.instances) if ((i.fallbackShare ?? 0) >= 1 && pending.has(i.uuid)) waiting++;
+  const unknown = r.fallbackPieces - waiting;
   const parts: string[] = [];
-  if (r.pieces > 0 && r.wholeFallbackPieces === r.pieces)
-    parts.push("No piece's game colours are known here, so every piece keeps its colour by kind");
-  else if (r.fallbackPieces > 0)
+  if (waiting > 0)
     parts.push(
-      `${String(r.fallbackPieces)} of ${String(r.pieces)} pieces are partly or wholly in their colour by kind (their game colours aren't known)`,
+      waiting === r.pieces
+        ? "The game's colours aren't read yet, so every piece keeps its colour by kind until they are"
+        : `${String(waiting)} of ${String(r.pieces)} pieces are in their colour by kind until their game colours are read`,
+    );
+  if (r.pieces > 0 && unknown === r.pieces)
+    parts.push("No piece's game colours are known here, so every piece keeps its colour by kind");
+  else if (unknown > 0)
+    parts.push(
+      `${String(unknown)} of ${String(r.pieces)} pieces are partly or wholly in their colour by kind (their game colours aren't known)`,
     );
   if (r.waterSheets > 0)
     parts.push(
@@ -132,7 +145,11 @@ export function wireBytes(x: View3dChunk | View3dMesh): number {
 }
 
 /** Packs a scene for the wire. Deterministic: the same scene gives the same header, chunks and meshes. */
-export function packScene(scene: Scene): PackedScene {
+export function packScene(
+  scene: Scene,
+  /** Asset ids still being read (a colour scene's header says "not read yet" for them). */
+  pending: ReadonlySet<string> = new Set(),
+): PackedScene {
   const trueColour = scene.colourMode === "true";
   const meshKeys = [...scene.meshes.keys()].sort();
   const meshIndex = new Map(meshKeys.map((k, i) => [k, i]));
@@ -277,7 +294,7 @@ export function packScene(scene: Scene): PackedScene {
         reasons: reasonRows,
         note: boxNote(boxes, scene.instances.length, reasonRows),
       },
-      ...(trueColour ? { trueColour: trueColourHeader(scene) } : {}),
+      ...(trueColour ? { trueColour: trueColourHeader(scene, pending) } : {}),
     },
     chunks,
     meshes,

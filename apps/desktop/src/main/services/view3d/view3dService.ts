@@ -90,6 +90,8 @@ interface SceneRec {
   planKey: string;
   /** Laid out with the pieces' colours (it draws by kind too; one without them is laid out again for colour). */
   colour?: boolean;
+  /** The model's scene was laid out while some pieces' shapes or colours were still being read. */
+  pending?: boolean;
 }
 
 export class View3dService implements View3dApi {
@@ -382,7 +384,14 @@ export class View3dService implements View3dApi {
     let sceneId = old ?? "";
     const rec = old === null ? undefined : this.scenes.get(old);
     // a scene laid out with colours draws by kind as well; one without them is laid out again when colour is asked
-    if (!rec || rec.version !== version || rec.planKey !== key || (colour && rec.colour !== true)) {
+    // a scene laid out while pieces were still being read is laid out again (the picture said "ask again")
+    if (
+      !rec ||
+      rec.version !== version ||
+      rec.planKey !== key ||
+      (colour && rec.colour !== true) ||
+      rec.pending === true
+    ) {
       if (old !== null) await this.close(old);
       sceneId = `m${String(++this.sceneSeq)}`;
       const layout = (): Promise<BuiltScene> =>
@@ -403,6 +412,7 @@ export class View3dService implements View3dApi {
         owner: "model",
         planKey: key,
         ...(colour ? { colour: true } : {}),
+        ...(built.pending.length > 0 ? { pending: true } : {}),
       });
       this.modelScene = sceneId;
       this.deps.logger.info("model 3d scene laid out", {

@@ -259,22 +259,35 @@ export function pairGrid(views: number): { columns: number; rows: number } {
  * wholly by kind (colours not known or not read, boxes) and water cells shown as a by-kind water sheet. When no piece
  * in the view has any colour of its own, the view is by kind and the words say so plainly.
  */
-export function trueColourWords(scene: Scene, spec: ShotSpec): string {
+export function trueColourWords(
+  scene: Scene,
+  spec: ShotSpec,
+  /** Asset ids whose shapes or colours are still being read (not "could not be read": not read yet). */
+  pending: ReadonlySet<string> = new Set(),
+): string {
   let pieces = 0;
   let partly = 0;
   let wholly = 0;
+  let waiting = 0;
   let water = 0;
   for (const i of scene.instances) {
     if (!shown(i, spec.cutaway)) continue;
     pieces++;
     if (i.colourClass === "water") water++;
     const s = i.fallbackShare ?? 1;
-    if (s >= 1) wholly++;
+    if (s >= 1 && pending.has(i.uuid)) waiting++;
+    else if (s >= 1) wholly++;
     else if (s > 0) partly++;
   }
+  if (pieces > 0 && waiting === pieces)
+    return "the game's colours are not read yet for these pieces (being read now), so this view is by kind of piece: ask again in a moment";
   if (pieces > 0 && wholly === pieces)
     return "no game colours could be read for these pieces, so this view is by kind of piece";
   const parts: string[] = [];
+  if (waiting > 0)
+    parts.push(
+      `${String(waiting)} of ${String(pieces)} pieces by kind for now, their colours not read yet (ask again in a moment)`,
+    );
   if (wholly + partly > 0)
     parts.push(
       `${String(wholly + partly)} of ${String(pieces)} pieces by kind${partly > 0 ? ` (${String(partly)} only partly)` : ""}, their game colours not known`,
@@ -285,7 +298,13 @@ export function trueColourWords(scene: Scene, spec: ShotSpec): string {
 
 export function scenePictures(
   scene: Scene,
-  req: { shots?: readonly ShotName[]; max?: number; colour?: PictureColour },
+  req: {
+    shots?: readonly ShotName[];
+    max?: number;
+    colour?: PictureColour;
+    /** Asset ids whose shapes or colours are still being read (the captions say "not read yet", not "could not"). */
+    pending?: ReadonlySet<string>;
+  },
   ctx: ShotContext = {},
   /** The scene checks' findings (null: they could not run; absent: none were asked for). */
   findings?: readonly Finding[] | null,
@@ -311,7 +330,7 @@ export function scenePictures(
  */
 function bothPictures(
   scene: Scene,
-  req: { shots?: readonly ShotName[]; max?: number },
+  req: { shots?: readonly ShotName[]; max?: number; pending?: ReadonlySet<string> },
   ctx: ShotContext,
   findings: readonly Finding[] | null | undefined,
   kindOf: PlannedKind | undefined,
@@ -345,7 +364,7 @@ function bothPictures(
     pictures.push({ width: t.width, height: t.height, rgba: t.rgba });
     labels.push(`${String(i + 1)} by kind`, `${String(i + 1)} game colours`);
     captions.push(
-      `${String(i + 1)}. ${captionOf(scene, s.spec)} (left by kind; right in the game's colours: ${trueColourWords(scene, s.spec)})`,
+      `${String(i + 1)}. ${captionOf(scene, s.spec)} (left by kind; right in the game's colours: ${trueColourWords(scene, s.spec, req.pending)})`,
     );
     if (findings !== undefined) {
       const seen = new Set<number>();
@@ -371,7 +390,7 @@ function bothPictures(
 /** One sheet of views, each its own cell (by kind or in the game's colours, as `scene` is). */
 function kindOrTrue(
   scene: Scene,
-  req: { shots?: readonly ShotName[]; max?: number },
+  req: { shots?: readonly ShotName[]; max?: number; pending?: ReadonlySet<string> },
   ctx: ShotContext,
   findings: readonly Finding[] | null | undefined,
   kindOf: PlannedKind | undefined,
@@ -401,7 +420,7 @@ function kindOrTrue(
   chosen.shots.forEach((s, i) => {
     const img = renderScene(scene, s.spec);
     pictures.push({ width: img.width, height: img.height, rgba: img.rgba });
-    const words = trueColour ? ` (game colours: ${trueColourWords(scene, s.spec)})` : "";
+    const words = trueColour ? ` (game colours: ${trueColourWords(scene, s.spec, req.pending)})` : "";
     captions.push(`${String(i + 1)}. ${captionOf(scene, s.spec)}${words}`);
     if (findings !== undefined) {
       const seen = new Set<number>();
