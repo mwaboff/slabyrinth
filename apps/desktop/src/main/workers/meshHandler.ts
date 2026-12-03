@@ -20,7 +20,9 @@ export function createMeshHandler(
         installPath: msg.installPath,
         cache,
         ...(o.extract ? { extract: o.extract } : {}),
-        ...(msg.colour === true ? { colour: true } : {}),
+        // shapes and colours in the one pass (one bundle open, ~1% more work): a scene by kind and one in real
+        // colours share the read, and switching never reads the game again (the by-kind scene never opens them)
+        colour: true,
         onProgress: (done, total) => {
           post({ type: "progress", id: msg.id, done, total });
         },

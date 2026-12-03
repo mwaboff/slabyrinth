@@ -302,15 +302,11 @@ export class View3dService implements View3dApi {
     if (reading.length > 0) {
       const total = reading.length;
       void this.deps.meshes
-        .warm(
-          reading,
-          (done, bundles) => {
-            // bundles read so far, as a share of the pieces waiting (done === total only once all are read)
-            const d = Math.min(total - 1, Math.floor((done / Math.max(1, bundles)) * total));
-            this.deps.emit("view3d:progress", { sceneId, stage: "detail", done: d, total });
-          },
-          colour ? { colour: true } : {},
-        )
+        .warm(reading, (done, bundles) => {
+          // bundles read so far, as a share of the pieces waiting (done === total only once all are read)
+          const d = Math.min(total - 1, Math.floor((done / Math.max(1, bundles)) * total));
+          this.deps.emit("view3d:progress", { sceneId, stage: "detail", done: d, total });
+        })
         .then(() => {
           this.noteRead(key, reading);
           this.deps.emit("view3d:progress", { sceneId, stage: "detail", done: total, total });
@@ -398,11 +394,7 @@ export class View3dService implements View3dApi {
         this.build("model", sceneId, plan, this.previousOf(version), signal, () => undefined, colour);
       let built = await layout();
       if (built.pending.length > 0) {
-        const reading = this.deps.meshes.warm(
-          built.pending,
-          wait?.onProgress,
-          colour ? { colour: true } : {},
-        );
+        const reading = this.deps.meshes.warm(built.pending, wait?.onProgress);
         // laid out again (same scene id: the worker replaces it) once every piece waiting has been read
         if (wait && (await this.waitFor(reading, wait, signal))) built = await layout();
       }

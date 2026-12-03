@@ -5,7 +5,7 @@
  */
 import * as fsp from "node:fs/promises";
 import type { MapPlan } from "@slabyrinth/core";
-import { legible, type BundleExtractor } from "@slabyrinth/scene3d";
+import { installMeshSource, legible, type BundleExtractor } from "@slabyrinth/scene3d";
 import { afterEach, describe, expect, it } from "vitest";
 import type { IpcEvents, View3dHeader, View3dMesh } from "../../../shared/ipc";
 import type { ProjectFile } from "../../../shared/project";
@@ -20,7 +20,7 @@ import type {
   SceneWorkerRequest,
   SceneWorkerResponse,
 } from "../../workers/sceneProtocol";
-import { cacheStats } from "../meshes/diskCache";
+import { DiskMeshCache, cacheStats } from "../meshes/diskCache";
 import { MeshService } from "../meshes/meshService";
 import type { ScenePort } from "./sceneLane";
 import {
@@ -468,11 +468,33 @@ describe("3D view in real colours", () => {
   const meshesOf = async (r: Rig, h: View3dHeader): Promise<View3dMesh[]> =>
     (await r.svc.meshes({ sceneId: h.sceneId, keys: h.meshes.map((m) => m.key) })).meshes;
 
+  it("one read serves both colours: a scene by kind read first, then real colours need no read", async () => {
+    const ids = await uuidsOf(FIXTURE_PLAN);
+    const r = await rig([FIXTURE_PLAN], { uuids: ids });
+    const bundleReads = (): number => r.install.reads.filter((x) => x.includes("/Assets/")).length;
+    const kind = await r.svc.open({});
+    expect(kind.pendingDetail).toBe(ids.length);
+    await r.meshes.warm([]); // the background read (shapes and colours, one pass)
+    const read = bundleReads();
+    expect(read).toBeGreaterThan(0);
+    const real = await r.svc.open({ colour: true });
+    expect(real.pendingDetail).toBe(0);
+    expect(real.trueColour?.fallbackPieces).toBe(0);
+    await r.meshes.warm([]);
+    expect(bundleReads()).toBe(read);
+    r.svc.dispose();
+  });
+
   it("colours not read yet are read in the background, kept beside the shapes, then sent per vertex", async () => {
     const ids = await uuidsOf(FIXTURE_PLAN);
     const r = await rig([FIXTURE_PLAN], { uuids: ids });
-    // shapes read for the view by kind first (an existing cache): no colour file is written
-    await r.meshes.warm(ids);
+    // a cache of shapes only (as an app before real colours left it): no colour file
+    await installMeshSource({
+      fs: r.install.fs,
+      installPath: SYNTH_INSTALL,
+      cache: new DiskMeshCache(r.cacheDir, 1 << 30),
+      extract: r.install.extract,
+    }).load(ids);
     const kind = await r.svc.open({});
     expect(kind.pendingDetail).toBe(0);
     expect(kind.trueColour).toBeUndefined();
