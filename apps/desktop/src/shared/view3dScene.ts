@@ -27,13 +27,21 @@ export async function sceneOfPlan(
   orientation?: OrientationCalibration,
   /** Between the stages (the worker reports layout progress and checks for a cancel here). */
   step?: (done: number, total: number) => void,
+  /** true: the pieces' own colours (the source must have been opened to read them); default by kind. */
+  colour?: boolean,
 ): Promise<PlanScene> {
   step?.(0, 3);
   const resolved = resolvePlan(plan, palettes);
   step?.(1, 3);
   const set = realize(resolved, palettes, orientation ? { orientation } : {});
   step?.(2, 3);
-  const scene = await sceneFromBuild(resolved, set, pieceLookup(palettes.palettes, catalog), source);
+  const scene = await sceneFromBuild(
+    resolved,
+    set,
+    pieceLookup(palettes.palettes, catalog),
+    source,
+    colour === true ? { colour: "true" } : {},
+  );
   step?.(3, 3);
   return { scene, resolved };
 }

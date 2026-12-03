@@ -26,7 +26,7 @@ export const MAX_DPR = 1.5;
 
 export interface View3dCanvasProps {
   source: SceneSource;
-  /** The plan version or build to show (opened again when it changes). */
+  /** The plan version or build to show (opened again when it changes; a change of colour alone is swapped in place). */
   target: SceneTarget;
   onProgress?: (p: SceneProgress) => void;
   onError?: (e: View3dError) => void;
@@ -162,6 +162,11 @@ export function View3dCanvas(props: View3dCanvasProps): React.JSX.Element {
       engine.close();
     };
   }, [engine, source, key]);
+  // the colours: the same scene swapped in place (the camera stays); an open above already asked for these
+  const colour = target.colour === true;
+  useEffect(() => {
+    engine?.setColour(colour);
+  }, [engine, colour]);
 
   useImperativeHandle(ref, () => engine as View3dApi, [engine]);
 

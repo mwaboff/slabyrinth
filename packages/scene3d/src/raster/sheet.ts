@@ -136,8 +136,14 @@ export function sheetGrid(n: number): { columns: number; rows: number } {
  * dark box at the top-left corner, so captions given as text can name them. Each picture should already be its
  * cell's size (`sheetGrid` cell = floor(width / columns) × floor(height / rows)); a larger one is cropped.
  */
-export function numberedSheet(pictures: readonly Picture[], width: number, height: number): Picture {
-  const { columns, rows } = sheetGrid(pictures.length);
+export function numberedSheet(
+  pictures: readonly Picture[],
+  width: number,
+  height: number,
+  /** Another grid than `sheetGrid`'s, and each cell's own label (default its number). */
+  layout?: { columns: number; rows: number; labels?: readonly string[] },
+): Picture {
+  const { columns, rows } = layout ?? sheetGrid(pictures.length);
   const cellW = Math.floor(width / columns);
   const cellH = Math.floor(height / rows);
   const rgba = new Uint8Array(width * height * 4);
@@ -156,7 +162,7 @@ export function numberedSheet(pictures: readonly Picture[], width: number, heigh
       if (x0 > 0) rgba.set([bg[0], bg[1], bg[2], 255], (y * width + x0) * 4);
     for (let x = x0; x < x0 + cellW; x++)
       if (y0 > 0) rgba.set([bg[0], bg[1], bg[2], 255], (y0 * width + x) * 4);
-    const label = String(i + 1);
+    const label = layout?.labels?.[i] ?? String(i + 1);
     const boxW = textWidth(label, scale) + 2 * scale;
     const boxH = 9 * scale;
     for (let y = y0 + 1; y < Math.min(y0 + 1 + boxH, height); y++)

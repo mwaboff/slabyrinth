@@ -41,8 +41,11 @@ export interface MemorySourceOptions {
   detailAfterMs?: number;
 }
 
-/** A build's scene: one scene, or boxes first and the detailed scene once its shapes are "read". */
-export type MemoryBuild = Scene | { boxes: Scene; detail: Scene };
+/**
+ * A build's scene: one scene, boxes first and the detailed scene once its shapes are "read", or a scene by kind and
+ * the same scene in true colour (opened with `colour`).
+ */
+export type MemoryBuild = Scene | { boxes: Scene; detail: Scene } | { kind: Scene; colour: Scene };
 
 /** The source over `builds`, keyed by build id (a target without a build id finds nothing). */
 export function memorySceneSource(
@@ -80,9 +83,17 @@ export function memorySceneSource(
         const b = builds.get(buildId);
         if (!b) throw new SceneSourceError("not-found", `No scene for build ${buildId}.`);
         const sceneId = `mem-${String(++serial)}`;
-        const two = !("instances" in b);
+        const two = "boxes" in b;
         const useDetail = !two || detailed.has(buildId);
-        const s = two ? (useDetail ? b.detail : b.boxes) : b;
+        const s = two
+          ? useDetail
+            ? b.detail
+            : b.boxes
+          : "colour" in b
+            ? target.colour === true
+              ? b.colour
+              : b.kind
+            : b;
         const pending = useDetail ? 0 : s.instances.length;
         const packed = packScene(s, sceneId, buildId, pending);
         // one scene per viewer, as main keeps it: every other one goes

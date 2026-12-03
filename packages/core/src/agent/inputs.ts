@@ -20,6 +20,7 @@ import type {
   ViewMapImageInput,
   ViewPlanInput,
 } from "./tools";
+import { RENDER3D_COLOURS } from "./tools";
 
 /** One error line of a rejected tool call (§3.4). */
 export interface ReportError {
@@ -181,9 +182,17 @@ const ShotNameSchema = z.union([
   z.string().regex(/^(level|front|interior):\S+$/),
 ]);
 
-const ViewBuild3dSchema = z.strictObject({
+const VIEW_BUILD_3D_FIELDS = {
   shots: z.array(ShotNameSchema).min(1).max(4).optional(),
   max: z.int().min(1).max(4).optional(),
+};
+
+/** view_build_3d as tools-1.12.0 and older offer it: no colour (a conversation on those is held to it, `offersColour`). */
+const ViewBuild3dBeforeColourSchema = z.strictObject(VIEW_BUILD_3D_FIELDS);
+
+const ViewBuild3dSchema = z.strictObject({
+  ...VIEW_BUILD_3D_FIELDS,
+  colour: z.enum(RENDER3D_COLOURS).optional(),
 });
 
 const CompilePreviewSchema = z.strictObject({ levels: z.array(z.string()).max(8).optional() });
@@ -238,6 +247,18 @@ export type ValidatedInput<K extends ToolName> =
 
 /** Validates `input` for tool `name`. Never throws. Errors carry JSON-pointer paths and hints. */
 export function validateToolInput<K extends ToolName>(name: K, input: unknown): ValidatedInput<K> {
+  return validateWith(name, TOOL_INPUT_SCHEMAS[name], input);
+}
+
+/**
+ * view_build_3d held to the schema a conversation on tools-1.12.0 or older was shown (no `colour`): such a call with a
+ * colour is refused exactly as it was before the option existed, so it never reaches the renderer.
+ */
+export function validateViewBuild3dBeforeColour(input: unknown): ValidatedInput<"view_build_3d"> {
+  return validateWith("view_build_3d", ViewBuild3dBeforeColourSchema, input);
+}
+
+function validateWith<K extends ToolName>(name: K, schema: z.ZodType, input: unknown): ValidatedInput<K> {
   const raw = invalidJsonRaw(input);
   if (raw !== null) {
     return {
@@ -251,7 +272,6 @@ export function validateToolInput<K extends ToolName>(name: K, input: unknown): 
       ],
     };
   }
-  const schema = TOOL_INPUT_SCHEMAS[name];
   const parsed = schema.safeParse(input);
   if (parsed.success) return { ok: true, value: parsed.data as ToolInputs[K] };
   const errors: ReportError[] = parsed.error.issues.map((issue) => {
@@ -265,6 +285,8 @@ export function validateToolInput<K extends ToolName>(name: K, input: unknown): 
     if (name === "view_build_3d" && (e.path ?? "").startsWith("/shots/"))
       e.hint =
         "a view is overview, flagged, changed, level:<level id>, front:<element id> or interior:<element id>";
+    if (name === "view_build_3d" && e.path === "/colour" && issue.code === "invalid_value")
+      e.hint = 'colour is a string: "kind" (the default), "true" or "both"';
     return e;
   });
   return { ok: false, errors };

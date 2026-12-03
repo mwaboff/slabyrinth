@@ -38,6 +38,8 @@ export const LIMITED_WORDS = "Detail limited to keep Slabyrinth responsive: some
 
 interface Held {
   scene: Scene;
+  /** Asset ids whose shapes or colours were not read yet when it was laid out. */
+  pending: ReadonlySet<string>;
   packed: PackedScene;
   plan: MapPlan;
   previous: MapPlan | null;
@@ -113,7 +115,9 @@ export function createSceneHandler(o: { fs?: ReadonlyFs } = {}) {
   const installs = new Map<string, InstallMeshSource>();
   const fs = o.fs ?? nodeReadonlyFs;
 
-  const sourceFor = (job: SceneJob): { source: MeshSource; cut: () => number } => {
+  const sourceFor = (
+    job: SceneJob,
+  ): { source: MeshSource; cut: () => number; coloursPending: () => string[] } => {
     const m = job.meshes;
     if (m.mode === "boxes")
       return {
@@ -122,8 +126,11 @@ export function createSceneHandler(o: { fs?: ReadonlyFs } = {}) {
           m.reason === "no-install" ? "boxes: TaleSpire not found" : "boxes: 3D off",
         ),
         cut: () => 0,
+        coloursPending: () => [],
       };
-    const key = `${m.installPath}\n${m.cacheDir}`;
+    const colour = job.colour === true;
+    // a colour source reads the `.colour` side files too: one per mode, so the by-kind view never opens them
+    const key = `${m.installPath}\n${m.cacheDir}\n${colour ? "colour" : "kind"}`;
     let install = installs.get(key);
     if (!install) {
       install = installMeshSource({
@@ -131,11 +138,24 @@ export function createSceneHandler(o: { fs?: ReadonlyFs } = {}) {
         installPath: m.installPath,
         cache: new DiskMeshCache(m.cacheDir, m.limitBytes, false),
         coldRead: false,
+        ...(colour ? { colour: true } : {}),
       });
       installs.set(key, install);
     }
-    const b = budgetedSource(install, job.meshBudgetBytes);
-    return { source: b, cut: () => b.last.cut };
+    // pieces whose shape is cached but whose colours are not: read in the background like a shape not read yet
+    const pending: string[] = [];
+    const inner = install;
+    const watched: MeshSource = {
+      label: inner.label,
+      async load(uuids) {
+        const got = await inner.load(uuids);
+        pending.length = 0;
+        for (const [uuid, hit] of got) if (hit.kind === "mesh" && hit.coloursPending) pending.push(uuid);
+        return got;
+      },
+    };
+    const b = budgetedSource(watched, job.meshBudgetBytes);
+    return { source: b, cut: () => b.last.cut, coloursPending: () => [...pending] };
   };
 
   const get = (sceneId: string): Held | undefined => held.get(sceneId);
@@ -151,7 +171,7 @@ export function createSceneHandler(o: { fs?: ReadonlyFs } = {}) {
           const job = msg.job;
           const palettes = buildPaletteCatalog(job.userPalettes, job.catalog ? job.catalog.assets : null);
           const orientation = loadOrientation(job.orientationOverride ?? undefined).orientation;
-          const { source, cut } = sourceFor(job);
+          const { source, cut, coloursPending } = sourceFor(job);
           const { scene, resolved } = await sceneOfPlan(
             job.plan,
             palettes,
@@ -161,10 +181,19 @@ export function createSceneHandler(o: { fs?: ReadonlyFs } = {}) {
             (done, total) => {
               post({ type: "progress", id: msg.id, done, total });
             },
+            job.colour === true,
           );
-          const packed = packScene(scene);
+          // shapes not read yet, and in a colour scene colours not read yet: read in the background
+          const pending = [
+            ...new Set([
+              ...scene.fallbacks.filter((f) => f.reason === "not-read-yet").map((f) => f.uuid),
+              ...coloursPending(),
+            ]),
+          ];
+          const packed = packScene(scene, new Set(pending));
           held.set(job.sceneId, {
             scene,
+            pending: new Set(pending),
             packed,
             plan: job.plan,
             previous: job.previous,
@@ -178,7 +207,7 @@ export function createSceneHandler(o: { fs?: ReadonlyFs } = {}) {
             id: msg.id,
             scene: {
               header: packed.header,
-              pending: scene.fallbacks.filter((f) => f.reason === "not-read-yet").map((f) => f.uuid),
+              pending,
               uuids: [...new Set(scene.instances.map((i) => i.uuid))].sort(),
               limited: cut() > 0 ? LIMITED_WORDS : null,
               ms: Math.round(performance.now() - t0),
@@ -215,6 +244,8 @@ export function createSceneHandler(o: { fs?: ReadonlyFs } = {}) {
           const req = {
             ...(msg.shots ? { shots: msg.shots } : {}),
             ...(msg.max !== undefined ? { max: msg.max } : {}),
+            ...(msg.colour !== undefined ? { colour: msg.colour } : {}),
+            pending: h.pending,
           };
           // the model's pictures carry the measured findings for the pieces in view
           const p = scenePictures(h.scene, req, contextOf(h), findingsOf(h), kindsOf(h));

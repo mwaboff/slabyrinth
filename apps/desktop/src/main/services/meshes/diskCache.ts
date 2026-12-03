@@ -4,13 +4,17 @@ import type { MeshCache } from "@slabyrinth/scene3d";
 
 /**
  * The 3D piece cache on disk (userData/meshes): scene3d's mesh files (`v<extractor>/<pack>/<uuid>.mesh`, keyed by a
- * source key in each file's header, so a game update re-reads only the pieces whose bundles changed), held to a size
+ * source key in each file's header, so a game update re-reads only the pieces whose bundles changed) and, once the
+ * true-colour view asked for them, each piece's `<uuid>.colour` side file (colours read from the game's textures), held to a size
  * cap with the least recently used dropped first (a read touches the file's time). The folder carries a marker file;
  * `clearMeshCache` deletes only a folder that has it and holds nothing but our own files: no links or junctions, no
  * other names. Shapes are read from the user's own TaleSpire install, kept on this machine and never sent anywhere.
  */
 export const MARKER = ".slabyrinth-mesh-cache";
 const MESH_FILE = /^[0-9a-z-]+\.mesh$/i;
+/** A piece's colours beside its mesh (the true-colour view): counted in the cache's bytes, not in its pieces. */
+const COLOUR_FILE = /^[0-9a-z-]+\.colour$/i;
+const CACHE_FILE = (n: string): boolean => MESH_FILE.test(n) || COLOUR_FILE.test(n);
 const PART = /^[0-9A-Za-z._-]+$/;
 
 /** A cache path from scene3d is relative, "/"-separated and made of plain names: anything else is refused. */
@@ -30,7 +34,7 @@ export interface CacheStats {
   bytes: number;
 }
 
-/** Every mesh file of the cache with its size and last use (absent folder: none). */
+/** Every mesh and colour file of the cache with its size and last use (absent folder: none). */
 async function scan(dir: string): Promise<Map<string, Entry>> {
   const out = new Map<string, Entry>();
   const walk = async (d: string): Promise<void> => {
@@ -45,18 +49,23 @@ async function scan(dir: string): Promise<Map<string, Entry>> {
       const st = await fsp.lstat(p).catch(() => null);
       if (!st || st.isSymbolicLink()) continue;
       if (st.isDirectory()) await walk(p);
-      else if (MESH_FILE.test(n)) out.set(p, { bytes: st.size, used: st.mtimeMs });
+      else if (CACHE_FILE(n)) out.set(p, { bytes: st.size, used: st.mtimeMs });
     }
   };
   await walk(dir);
   return out;
 }
 
+/** files: pieces (mesh files) in the cache; bytes: everything it holds, colour files included. */
 export async function cacheStats(dir: string): Promise<CacheStats> {
   const all = await scan(dir);
   let bytes = 0;
-  for (const e of all.values()) bytes += e.bytes;
-  return { files: all.size, bytes };
+  let files = 0;
+  for (const [p, e] of all) {
+    bytes += e.bytes;
+    if (MESH_FILE.test(path.basename(p))) files++;
+  }
+  return { files, bytes };
 }
 
 export class DiskMeshCache implements MeshCache {
@@ -168,7 +177,7 @@ export async function clearMeshCache(dir: string): Promise<ClearResult> {
           dirs.push(p);
         }
       } else if (depth === 0 && n === MARKER) seen.marker = true;
-      else if (depth > 0 && (MESH_FILE.test(n) || /\.mesh\.tmp-\d+$/.test(n))) files.push(p);
+      else if (depth > 0 && (CACHE_FILE(n) || /\.(mesh|colour)\.tmp-\d+$/.test(n))) files.push(p);
       else seen.foreign ??= p;
     }
   };

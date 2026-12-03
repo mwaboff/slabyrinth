@@ -128,14 +128,33 @@ const settingsWith = (agent: Partial<NonNullable<AppSettings["agent"]>>): AppSet
 
 function setup(
   steps: ScriptedStep[] | ((req: StepRequest, i: number) => ScriptedStep),
-  o: { settings?: AppSettings; released?: boolean; cacheColdMs?: number; on050?: boolean } = {},
+  o: {
+    settings?: AppSettings;
+    released?: boolean;
+    cacheColdMs?: number;
+    on050?: boolean;
+    /** The 0.6.0 release's texts (tools-1.12.0: no colour option). */
+    on060?: boolean;
+  } = {},
 ) {
   const provider = new ScriptedProvider(steps);
-  // a conversation started now (the working texts), on the 0.5.0 release's texts (generator 6, the first with
-  // view_build_3d), or on the 0.4.0 release's texts (generator 5)
+  // a conversation started now (the working texts), on the 0.6.0 or 0.5.0 release's texts (generator 6, the first
+  // with view_build_3d), or on the 0.4.0 release's texts (generator 5)
   const project = newProject(undefined, {
-    systemPromptVersion: o.released ? "sp-1.14.0" : o.on050 ? "sp-1.15.0" : SYSTEM_PROMPT_VERSION,
-    toolsVersion: o.released ? "tools-1.10.0" : o.on050 ? "tools-1.11.0" : TOOLS_VERSION,
+    systemPromptVersion: o.released
+      ? "sp-1.14.0"
+      : o.on050
+        ? "sp-1.15.0"
+        : o.on060
+          ? "sp-1.16.0"
+          : SYSTEM_PROMPT_VERSION,
+    toolsVersion: o.released
+      ? "tools-1.10.0"
+      : o.on050
+        ? "tools-1.11.0"
+        : o.on060
+          ? "tools-1.12.0"
+          : TOOLS_VERSION,
     imageToolEnabled: true,
     toolMode: "native",
   });
@@ -347,6 +366,32 @@ describe("3D pictures in a conversation", () => {
     expect(textOf(resultOf(host, "c1"))).toContain(
       "NO 3D PICTURE of plan v1: no 3D pictures are allowed per message",
     );
+  });
+
+  it("a colour asked by a tools-1.13.0 conversation reaches the scene worker; a tools-1.12.0 one is refused", async () => {
+    const steps = (): ScriptedStep[] => [
+      { kind: "reply", parts: [draft()] },
+      { kind: "reply", parts: [call("view_build_3d", { shots: ["overview"], colour: "both" }, "v1")] },
+      { kind: "reply", parts: [say("Looked.")] },
+    ];
+    const now = setup(steps());
+    await now.engine.send({ text: "An inn by the road", intent: "plan" });
+    await now.engine.whenIdle();
+    expect(TOOLS_VERSION).toBe("tools-1.13.0");
+    // the first look stays by kind; the asked picture carries its colour through to the host
+    expect(now.host.asked[0]?.colour).toBeUndefined();
+    expect(now.host.asked[1]).toEqual({ shots: ["overview"], colour: "both" });
+    expect(hasImage(resultOf(now.host, "v1"))).toBe(true);
+    expect(textOf(resultOf(now.host, "v1"))).toContain("by kind of piece, then the game's colours");
+
+    const before = setup(steps(), { on060: true });
+    await before.engine.send({ text: "An inn by the road", intent: "plan" });
+    await before.engine.whenIdle();
+    // the look happened, the coloured ask never reached the host: refused as an unknown field, as before
+    expect(before.host.asked.every((r) => r.colour === undefined)).toBe(true);
+    expect(before.host.asked).toHaveLength(1);
+    expect(hasImage(resultOf(before.host, "v1"))).toBe(false);
+    expect(textOf(resultOf(before.host, "v1"))).toMatch(/colour/);
   });
 
   it("a 0.5.0 conversation (tools-1.11.0) gets exactly what it got before: the look, or nothing at all", async () => {

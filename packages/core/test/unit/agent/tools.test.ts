@@ -29,12 +29,45 @@ import { WAYS_UP } from "../../../src/resolve/level/waysUp";
 /** Hash of the published sp-1.1.0 text (frozen). */
 const SP_1_1_0_HASH = "2176e2d9b0362e06";
 
-describe("working tool list (tools-1.12.0; published versions are pinned by hash below)", () => {
+describe("working tool list (tools-1.13.0; published versions are pinned by hash below)", () => {
   it("working versions are the ones last opened", () => {
-    // generator 7 opened sp-1.16.0, dp-1.6.0, tools-1.12.0; released in 0.6.0, so generator 8 opens the next ones
-    expect(SYSTEM_PROMPT_VERSION).toBe("sp-1.16.0");
+    // generator 7's sp-1.16.0, dp-1.6.0, tools-1.12.0 were released in 0.6.0; 0.6.1 opened sp-1.17.0 and tools-1.13.0
+    // without a generator (owner 2026-12-02: the 3D pictures' colour option only), dp unchanged
+    expect(SYSTEM_PROMPT_VERSION).toBe("sp-1.17.0");
     expect(DESIGN_PRINCIPLES_VERSION).toBe("dp-1.6.0");
-    expect(TOOLS_VERSION).toBe("tools-1.12.0");
+    expect(TOOLS_VERSION).toBe("tools-1.13.0");
+  });
+
+  it("sp-1.17.0 and tools-1.13.0 add the 3D pictures' colour option and nothing else; 0.6.0's texts do not have it", () => {
+    const tools = toolsForConversation(true);
+    const released = toolsForConversation(true, "tools-1.12.0");
+    const view = (defs: typeof tools) => {
+      const def = defs.find((t) => t.name === "view_build_3d");
+      return def && { ...def, inputSchema: def.inputSchema as { properties?: Record<string, unknown> } };
+    };
+    expect(view(tools)?.inputSchema.properties?.["colour"]).toEqual({
+      type: "string",
+      enum: ["kind", "true", "both"],
+      description:
+        "kind (default): flat colours by class. true: the game's colours where known, by class elsewhere. both: each view both ways, side by side.",
+    });
+    expect(view(tools)?.description).toContain(
+      'Ask for colour: "true" (the game\'s colours where known, by kind elsewhere) when the question is whether materials and colours go together',
+    );
+    expect(view(released)?.inputSchema.properties?.["colour"]).toBeUndefined();
+    expect(serializeTools(released)).not.toMatch(/colour: \\"true\\"|Ask for colour/);
+    // every other tool is byte for byte tools-1.12.0's
+    for (const t of tools.filter((d) => d.name !== "view_build_3d"))
+      expect(t, t.name).toEqual(released.find((r) => r.name === t.name));
+    // the prompt: one line revised, true for both kinds of picture
+    const sp116 = systemPromptFor("sp-1.16.0") ?? "";
+    expect(SYSTEM_PROMPT).toContain('Ask for colour "true"');
+    expect(SYSTEM_PROMPT).toContain('"both" to see the two side by side');
+    expect(SYSTEM_PROMPT).toContain("By default colours are flat by kind of piece");
+    expect(SYSTEM_PROMPT).not.toContain("judge shapes and joins, not looks");
+    expect(sp116).toContain("judge shapes and joins, not looks");
+    expect(sp116).not.toContain("Ask for colour");
+    expect(SYSTEM_PROMPT.length - sp116.length).toBeLessThan(400);
   });
   it("serializes deterministically (the bytes are the cache key)", () => {
     const a = serializeTools(toolsForConversation(true));
@@ -227,7 +260,7 @@ describe("released in 0.6.0: sp-1.16.0, dp-1.6.0, tools-1.12.0 (frozen with gene
 
 describe("system prompt", () => {
   it("is frozen per version", () => {
-    expect(SYSTEM_PROMPT_VERSION).toBe("sp-1.16.0");
+    expect(SYSTEM_PROMPT_VERSION).toBe("sp-1.17.0");
     // sp-1.10.0 shipped in the owner's second snapshot with dp-1.0.0: frozen byte for byte
     expect(h64hex(systemPromptFor("sp-1.10.0") ?? "")).toBe("74e5072df0fd89e2");
     expect(systemPromptFor(SYSTEM_PROMPT_VERSION)).toBe(SYSTEM_PROMPT);

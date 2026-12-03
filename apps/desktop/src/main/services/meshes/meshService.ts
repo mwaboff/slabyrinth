@@ -86,7 +86,8 @@ export class MeshService {
 
   /**
    * Reads these pieces' shapes into the cache in the background (after any read already queued). Resolves when they
-   * are read (or could not be); never rejects. Nothing happens with 3D off or no install.
+   * are read (or could not be); never rejects. Nothing happens with 3D off or no install. Their colours are read in
+   * the same pass (mesh worker), and a piece whose shape is cached but whose colours are not is read again once.
    */
   warm(uuids: readonly string[], onProgress?: (done: number, total: number) => void): Promise<void> {
     const list = [...new Set(uuids)].sort();

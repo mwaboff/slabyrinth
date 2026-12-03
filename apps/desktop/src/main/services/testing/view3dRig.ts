@@ -8,7 +8,7 @@ import type { WorkerPort } from "../meshes/workerPort";
 /**
  * Test doubles for the 3D services: an in-process worker over a real worker handler, and a synthetic TaleSpire
  * install (a pack index listing the asked asset ids, bundle files of plain bytes, and an extractor that answers a
- * small box-shaped mesh per prefab). Nothing from the game; temp dirs only.
+ * small box-shaped mesh per prefab, in one plain colour when asked for colours). Nothing from the game; temp dirs only.
  */
 export function inProcessPort<Req extends { id: number }, Res>(
   handle: (msg: Req, post: (r: Res) => void) => Promise<void> | void,
@@ -54,6 +54,8 @@ export const oomError = (): Error =>
   Object.assign(new Error("worker out of memory"), { code: "ERR_WORKER_OUT_OF_MEMORY" });
 
 export const SYNTH_INSTALL = "/synthetic/TaleSpire";
+/** The colour every synthetic piece's surface has when its colours are read. */
+export const SYNTH_COLOUR: readonly [number, number, number] = [178, 64, 52];
 const PACK = `${SYNTH_INSTALL}/Taleweaver/00000000-0000-4000-8000-00000000aaaa`;
 
 /**
@@ -125,7 +127,26 @@ export function syntheticInstall(
     }
     return { positions: Float32Array.from(positions), indices: Uint32Array.from(indices) };
   };
-  const extract: BundleExtractor = (_bytes, names) => new Map(names.map((n) => [n, mesh()]));
+  /** Asked for colours (the true-colour view): every vertex a brick red, read from its "texture" (no fallback). */
+  const coloured = (m: MeshData): MeshData => {
+    const n = m.positions.length / 3;
+    const rgb = new Uint8Array(n * 3);
+    for (let v = 0; v < n; v++) rgb.set(SYNTH_COLOUR, v * 3);
+    return {
+      ...m,
+      colours: {
+        vertex: rgb,
+        submesh: rgb,
+        alpha: new Uint8Array(n).fill(255),
+        fallback: new Uint8Array(n),
+        rgb: [...SYNTH_COLOUR],
+        area: 6,
+        fallbackArea: 0,
+      },
+    };
+  };
+  const extract: BundleExtractor = (_bytes, names, opts) =>
+    new Map(names.map((n) => [n, opts?.colour === true ? coloured(mesh()) : mesh()]));
   return {
     fs,
     extract,

@@ -24,6 +24,13 @@ export interface FrameUniforms {
   background: readonly [number, number, number];
   /** The ground grid: its height and extent (no grid when `show` is false). */
   grid: { show: boolean; y: number; minX: number; maxX: number; minZ: number; maxZ: number };
+  /**
+   * The scene drawn is in true colour: meshes draw their per-vertex colours (View3dMesh.colour) where known, the
+   * class colour elsewhere; boxes draw the instance colour.
+   */
+  trueColour: boolean;
+  /** 0..1 rgb of each header class, in order (16 × 3): what a surface whose true colour is not known shows. */
+  classRgb: Float32Array;
 }
 
 export const NO_SELECTION = 0xffffffff;
@@ -53,11 +60,20 @@ export interface RenderBackend {
   /** Bytes of the offscreen targets (colour, id, depth). */
   framebufferBytes(): number;
   sample(): FrameSample;
+  /**
+   * The last frame's offscreen colour (rgba, before the outline pass) and piece ids (+1; 0 is nothing), bottom row
+   * first: the e2e pixel probe. Optional: a backend without a readable target leaves it out.
+   */
+  read?(): { width: number; height: number; rgba: Uint8Array; ids: Uint32Array } | null;
   dispose(): void;
 }
 
-/** GPU bytes a mesh takes: positions as given, indices 16-bit when every vertex index fits. */
+/** GPU bytes a mesh takes: positions (and colours) as given, indices 16-bit when every vertex index fits. */
 export function meshGpuBytes(geom: MeshGeometry): number {
   const vertices = Math.floor(geom.positions.length / 3);
-  return geom.positions.byteLength + geom.indices.length * (vertices <= 65_536 ? 2 : 4);
+  return (
+    geom.positions.byteLength +
+    (geom.colour?.byteLength ?? 0) +
+    geom.indices.length * (vertices <= 65_536 ? 2 : 4)
+  );
 }

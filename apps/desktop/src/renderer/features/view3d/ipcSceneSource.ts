@@ -42,14 +42,14 @@ export function ipcSceneSource(api?: View3dBridge): SceneSource {
     label: "main process",
     open: (target) =>
       unwrap(
-        b().invoke(
-          "view3d:open",
-          target.buildId !== undefined
+        b().invoke("view3d:open", {
+          ...(target.buildId !== undefined
             ? { buildId: target.buildId }
             : target.version !== undefined
               ? { version: target.version }
-              : {},
-        ),
+              : {}),
+          ...(target.colour === true ? { colour: true } : {}),
+        }),
       ),
     chunks: (sceneId, chunkIds) => unwrap(b().invoke("view3d:chunks", { sceneId, chunkIds })),
     meshes: (sceneId, keys) => unwrap(b().invoke("view3d:meshes", { sceneId, keys })),

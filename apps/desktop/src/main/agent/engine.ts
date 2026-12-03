@@ -1202,6 +1202,9 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
       newSeed: () => this.random32() >>> 0,
       newPlanId: () => randomUUID(),
       palettes: this.host.getBuildPalettes(),
+      // the conversation's frozen tools version: an input field a later version added (view_build_3d's colour) is
+      // offered exactly when its tool list shows it
+      ...(conv?.toolsVersion !== undefined ? { toolsVersion: conv.toolsVersion } : {}),
       sizeTier: this.sizeTier(),
       nextVersion: this.nextVersionNumber(),
       planAt: (v) => this.host.getPlan(v),
