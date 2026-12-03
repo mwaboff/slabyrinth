@@ -77,10 +77,14 @@ export const defaultExecutorPorts: ExecutorPorts = {
  *  - `palettes`: the palettes the plan is built with (bundled, the user's, the game's assets), so the views, checks
  *    and design review the model gets describe the map the build produces;
  *  - `nextVersion`: the number the next committed version will get (default head + 1);
- *  - `planAt`: lets stale_version report what changed since the model's base version.
+ *  - `planAt`: lets stale_version report what changed since the model's base version;
+ *  - `toolsVersion`: the conversation's frozen tools version (Conversation.toolsVersion), so an input field a later
+ *    version added (view_build_3d's `colour`, tools-1.13.0) is refused on a conversation that was never shown it.
+ *    Absent: treated as a version before any such field.
  */
 export interface AgentToolContext extends ToolContext {
   palettes: PaletteCatalog;
+  toolsVersion?: string;
   /** The map size setting the model's plans are held to (plan/sizeTiers.ts); standard when absent. */
   sizeTier?: SizeTierId;
   nextVersion?: number;

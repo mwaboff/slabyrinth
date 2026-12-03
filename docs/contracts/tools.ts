@@ -189,6 +189,13 @@ export interface Render3dRequest {
   shots?: Render3dShot[];
   /** At most this many views in the picture (1..4). */
   max?: number;
+  /**
+   * How pieces are coloured. "kind" (default): one plain colour per class of piece, best for what-is-what, gaps and
+   * missing pieces. "true": each piece's own colours from the game's textures, best for judging whether materials and
+   * colours go together; surfaces whose colour is not known keep their class colour and the caption counts them.
+   * "both": each view twice, by kind and in true colour, side by side in the one picture.
+   */
+  colour?: "kind" | "true" | "both";
 }
 
 export interface Render3dResult {

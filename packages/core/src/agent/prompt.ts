@@ -24,9 +24,10 @@ import {
  * tools-1.7.0 (0.1.2, tools.frozen.ts), tools-1.8.0 (0.2.0, tools.frozen.v1_8_0.ts), tools-1.9.0 (0.3.0,
  * tools.frozen.v1_9_0.ts), tools-1.10.0 (0.4.0, tools.frozen.v1_10_0.ts) and tools-1.11.0 (0.5.0,
  * tools.frozen.v1_11_0.ts) and tools-1.12.0 (0.6.0, tools.frozen.v1_12_0.ts) are published and frozen. The working
- * TOOL_DEFINITIONS still equal tools-1.12.0; the next edit opens tools-1.13.0 (with generator 8).
+ * TOOL_DEFINITIONS are tools-1.13.0, opened for 0.6.1 without a generator (owner 2026-12-02): tools-1.12.0 plus
+ * view_build_3d's `colour` (`offersColour`). It is frozen into tools.frozen.v1_13_0.ts when it is released.
  */
-export const TOOLS_VERSION = "tools-1.12.0";
+export const TOOLS_VERSION = "tools-1.13.0";
 
 const SP_1_0_0 = `You are the map designer inside Slabyrinth, a desktop app for tabletop game masters (GMs). Together with the GM you design battle maps (dungeons, caves, towers, towns, wilderness) that the app later builds in TaleSpire, a 3D virtual tabletop made of tiles and props on a 5-foot grid.
 
@@ -562,7 +563,7 @@ export const OBJECTS_GUIDANCE = `# Things built whole: ships, barges, boats
 /**
  * sp-1.16.0 (RELEASED in 0.6.0 with generator 7, frozen): sp-1.15.0 with dp-1.6.0 (the frozen copy DP_1_6_0, so
  * later edits to designPrinciples.ts cannot change it) and the revisions below. Never touch it or anything it is
- * built from (SP_1_16_0_REVISIONS, OBJECTS_GUIDANCE); the next prompt is sp-1.17.0, opened together with generator 8.
+ * built from (SP_1_16_0_REVISIONS, OBJECTS_GUIDANCE); the next prompt is sp-1.17.0 (below).
  * Principles go in designPrinciples.ts, how-to here, field facts in tools.ts; say each thing once.
  */
 const SP_1_16_0_REVISIONS: ReadonlyArray<readonly [string, string]> = [
@@ -607,7 +608,25 @@ const SP_1_16_0_REVISIONS: ReadonlyArray<readonly [string, string]> = [
 ];
 const SP_1_16_0 = SP_1_16_0_REVISIONS.reduce((text, [from, to]) => revise(text, from, to), SP_1_15_0);
 
-export const SYSTEM_PROMPT_VERSION = "sp-1.16.0";
+/**
+ * sp-1.17.0's revisions of sp-1.16.0 (0.6.1, no generator: owner 2026-12-02). Only what view_build_3d's colour option
+ * (tools-1.13.0) needs: the colour line was true only of a picture by kind.
+ */
+const SP_1_17_0_REVISIONS: ReadonlyArray<readonly [string, string]> = [
+  [
+    '- Colours are flat by kind of piece (wall, floor, roof, door or window, stairs, prop), not the game\'s look, and a box (the "boxes" a caption counts) is a piece the app could not read from the game, not a fault in the map: judge shapes and joins, not looks.',
+    '- By default colours are flat by kind of piece (wall, floor, roof, door or window, stairs, prop), not the game\'s look: the view for what each piece is, gaps, missing pieces, shapes and joins. Ask for colour "true" (the game\'s colours where known, by kind elsewhere) only when the question is whether materials and colours go together, and "both" to see the two side by side, which costs detail: ask for fewer views with it. A box (the "boxes" a caption counts) is a piece the app could not read from the game, not a fault in the map.',
+  ],
+];
+
+/**
+ * sp-1.17.0 (working, opened for 0.6.1 without a generator; owner 2026-12-02): sp-1.16.0 with the revisions above.
+ * dp stays dp-1.6.0 (the frozen copy). Frozen when 0.6.1 is released; until then only text for 0.6.1's own changes
+ * goes in. Principles go in designPrinciples.ts, how-to here, field facts in tools.ts; say each thing once.
+ */
+const SP_1_17_0 = SP_1_17_0_REVISIONS.reduce((text, [from, to]) => revise(text, from, to), SP_1_16_0);
+
+export const SYSTEM_PROMPT_VERSION = "sp-1.17.0";
 
 const PROMPTS: Readonly<Record<string, string>> = {
   "sp-1.0.0": SP_1_0_0,
@@ -627,6 +646,7 @@ const PROMPTS: Readonly<Record<string, string>> = {
   "sp-1.14.0": SP_1_14_0,
   "sp-1.15.0": SP_1_15_0,
   "sp-1.16.0": SP_1_16_0,
+  "sp-1.17.0": SP_1_17_0,
 };
 
 /** The system prompt text frozen under `version`, or null for an unknown version. */
@@ -635,7 +655,7 @@ export function systemPromptFor(version: string): string | null {
 }
 
 /** The current system prompt (for new conversations). */
-export const SYSTEM_PROMPT: string = SP_1_16_0;
+export const SYSTEM_PROMPT: string = SP_1_17_0;
 
 // ───────────────────────────── app context texts (§3.2 step 2, §3.6) ─────────────────────────────
 
