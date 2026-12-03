@@ -627,6 +627,21 @@ describe("the colours of the 3D view", () => {
       expect(backend.last.uniforms?.trueColour).toBe(true);
     });
     expect(asked).toEqual([true, false, true]);
+    // the rest of a radio group's keys: Down and Up move (and wrap), End and Home go to the last and the first
+    await userEvent.keyboard("{ArrowDown}");
+    expect(byKind).toBeChecked();
+    expect(byKind).toHaveFocus();
+    await userEvent.keyboard("{ArrowDown}");
+    expect(real).toBeChecked();
+    await userEvent.keyboard("{End}");
+    expect(byKind).toBeChecked();
+    expect(byKind).toHaveFocus();
+    await userEvent.keyboard("{ArrowUp}");
+    expect(real).toBeChecked();
+    await userEvent.keyboard("{End}");
+    await userEvent.keyboard("{Home}");
+    expect(real).toBeChecked();
+    expect(real).toHaveFocus();
   });
 
   it("without TaleSpire the real colours fall back to colours by kind, said in one line", async () => {

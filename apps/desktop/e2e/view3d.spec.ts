@@ -463,6 +463,35 @@ test("the 3D tab: what it is, how to move, the colour key, a clicked piece, roof
     await expect(real).toBeFocused();
     await expect.poll(() => drawnInColour(page), { timeout: 30_000 }).toBe(true);
     await expect.poll(async () => (await probe(page)).drawn, { timeout: 30_000 }).toBeGreaterThan(1000);
+    // at the app's narrowest layout (the shell's min-width, 1280 px; a narrower window scrolls the whole app), the
+    // chat open, the toolbar keeps every control inside it and on screen
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.waitForTimeout(300);
+    const fit = await bar.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const out = [...el.querySelectorAll("button, [role=radiogroup]")].filter((c) => {
+        const r = c.getBoundingClientRect();
+        return r.right > box.right + 0.5 || r.left < box.left - 0.5 || r.bottom > box.bottom + 0.5;
+      });
+      const offscreen = [...el.querySelectorAll("button, [role=radiogroup]")].filter(
+        (c) => c.getBoundingClientRect().right > window.innerWidth + 0.5,
+      );
+      return {
+        overflow: el.scrollWidth - el.clientWidth,
+        outside: out.map((c) => c.textContent),
+        offscreen: offscreen.map((c) => c.textContent),
+        bar: [Math.round(box.left), Math.round(box.right)],
+        page: [document.documentElement.scrollWidth, window.innerWidth],
+      };
+    });
+    console.log(`view3d toolbar at 1280 px: ${JSON.stringify(fit)}`);
+    expect(fit.outside).toEqual([]);
+    expect(fit.offscreen).toEqual([]);
+    expect(fit.overflow).toBe(0);
+    await expect(real).toBeVisible();
+    await expect(byKind).toBeVisible();
+    await shootColours(page, "toolbar-1280.png");
+    await page.setViewportSize({ width: 1600, height: 960 });
 
     // the Controls card, from the toolbar
     await bar.getByRole("button", { name: "Controls" }).click();

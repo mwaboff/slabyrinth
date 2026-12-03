@@ -128,7 +128,8 @@ export function coloursNote(h: SceneHeader, realColours: boolean): Note | null {
 
 /**
  * The colours the pieces are drawn in: two choices side by side (a radio group, as the app's other segmented choices:
- * Tab reaches the chosen one, the arrow keys move between them). No letter key: C is the Map's Compare.
+ * Tab reaches the chosen one, the arrow keys move between them, Home and End to the first and last). No letter key: C
+ * is the Map's Compare.
  */
 function ColoursSwitch({ disabled }: { disabled: boolean }) {
   const real = useView3d((s) => s.realColours);
@@ -143,9 +144,14 @@ function ColoursSwitch({ disabled }: { disabled: boolean }) {
       role="radiogroup"
       aria-label="Piece colours"
       onKeyDown={(e) => {
-        if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+        // a radio group's keys (WAI-ARIA): the arrows move to the other choice (two choices: they wrap), Home to the
+        // first, End to the last
+        let next: boolean;
+        if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) next = !real;
+        else if (e.key === "Home") next = true;
+        else if (e.key === "End") next = false;
+        else return;
         e.preventDefault();
-        const next = e.key === "ArrowLeft";
         set(next);
         e.currentTarget.querySelector<HTMLElement>(`[data-real="${String(next)}"]`)?.focus();
       }}
