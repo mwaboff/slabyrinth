@@ -459,3 +459,81 @@ describe("budgets on a 1024 × 1024 map (synthetic town, ≥ 300,000 pieces)", (
     expect(tiny.engine.state.kind).toBe("ready");
   }, 120_000);
 });
+
+/** The town in real colours: every game mesh with a colour per vertex (boxes have none). */
+function inColour(s: Scene): Scene {
+  const meshes = new Map(
+    [...s.meshes].map(([k, m]) => {
+      if (k.startsWith("box:")) return [k, m] as const;
+      const n = m.positions.length / 3;
+      const rgb = new Uint8Array(n * 3).fill(140);
+      return [
+        k,
+        {
+          ...m,
+          colours: {
+            vertex: rgb,
+            submesh: rgb,
+            alpha: new Uint8Array(n).fill(255),
+            fallback: new Uint8Array(n),
+            rgb: [140, 140, 140] as [number, number, number],
+            area: 1,
+            fallbackArea: 0,
+          },
+        },
+      ] as const;
+    }),
+  );
+  return { ...s, meshes, colourMode: "true" };
+}
+
+describe("viewer engine colours", () => {
+  it("draws a real-colour scene with its meshes' colours; switching swaps in place and keeps the camera", async () => {
+    const { engine, backend, settle } = rig();
+    const asked: boolean[] = [];
+    const mem = source({ kind: town, colour: inColour(town) });
+    const src: SceneSource = {
+      ...mem,
+      open: (t) => {
+        asked.push(t.colour === true);
+        return mem.open(t);
+      },
+    };
+    const headers: boolean[] = [];
+    engine.on("header", (h) => headers.push(h.trueColour != null));
+    engine.open(src, { buildId: "b1", colour: true });
+    await settle();
+    const cam = { target: { x: 96, y: 0, z: 96 }, distance: 25, bearing: 200, elevation: 30 };
+    engine.setCamera(cam);
+    await settle();
+    expect(engine.colour).toBe(true);
+    expect(backend.last.uniforms?.trueColour).toBe(true);
+    expect(backend.colourUploads).toBeGreaterThan(0);
+    // the class colours the shader falls back to, in header order
+    expect(Array.from(backend.last.uniforms?.classRgb.slice(0, 3) ?? [])).toEqual(
+      engine.header?.classes[0]?.rgb.map((v) => Math.fround(v / 255)),
+    );
+
+    const uploads = backend.colourUploads;
+    engine.setColour(false);
+    engine.setColour(false); // the same again: nothing
+    await settle();
+    expect(asked).toEqual([true, false]);
+    expect(headers).toEqual([true, false]);
+    expect(engine.colour).toBe(false);
+    expect(backend.last.uniforms?.trueColour).toBe(false);
+    expect(backend.colourUploads).toBe(uploads); // by kind: no colours sent to the GPU
+    expect(backend.last.meshCalls).toBeGreaterThan(0);
+    expect(engine.getCamera()).toEqual(cam);
+
+    // switched twice while the first switch is on its way: ends in the colours asked last
+    engine.setColour(true);
+    engine.setColour(false);
+    engine.setColour(true);
+    await settle();
+    expect(engine.colour).toBe(true);
+    expect(headers.at(-1)).toBe(true);
+    expect(engine.state.kind).toBe("ready");
+    expect(engine.getCamera()).toEqual(cam);
+  });
+});

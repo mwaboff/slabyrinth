@@ -28,7 +28,6 @@ export const KEY_CONTROLS: readonly ControlRow[] = [
   { keys: "F", does: "Frame the clicked piece" },
   { keys: "Esc", does: "Clear the clicked piece" },
   { keys: "R", does: "Roofs on or off" },
-  { keys: "C", does: "Real colours or colours by kind" },
   { keys: "PgUp · PgDn", does: "Show more or fewer levels" },
 ];
 

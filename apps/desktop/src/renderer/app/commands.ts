@@ -365,13 +365,11 @@ export function useShortcuts(): void {
         return;
       }
       if (!typing && inProject() && useMap.getState().tab === "3d") {
-        // the 3D view's own keys are handled on its canvas; R (roofs) and C (colours) work anywhere on the tab
-        const k = e.key.toLowerCase();
-        if ((k === "r" || k === "c") && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        // the 3D view's own keys are handled on its canvas; R works anywhere on the tab
+        if (e.key.toLowerCase() === "r" && !e.ctrlKey && !e.metaKey && !e.altKey) {
           e.preventDefault();
           const v = useView3d.getState();
-          if (k === "r") v.setRoofsHidden(!v.roofsHidden);
-          else v.setRealColours(!v.realColours);
+          v.setRoofsHidden(!v.roofsHidden);
         }
         return;
       }

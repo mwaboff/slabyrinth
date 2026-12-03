@@ -509,6 +509,7 @@ export class View3dEngine implements View3dApi {
   private reopen(s: OpenScene, why: "detail" | "recover" | "colour"): void {
     s.swapping = true;
     const asked = s.target;
+    const stale = (): boolean => (s.target.colour === true) !== (asked.colour === true);
     s.source.open(asked).then(
       (h) => {
         if (!this.live(s)) {
@@ -516,7 +517,7 @@ export class View3dEngine implements View3dApi {
           return;
         }
         s.swapping = false;
-        if (s.target !== asked) {
+        if (stale()) {
           // the colours were switched again meanwhile: this scene is in the old ones, open the new
           s.source.close(h.sceneId);
           this.reopen(s, "colour");
@@ -534,7 +535,7 @@ export class View3dEngine implements View3dApi {
       (e: unknown) => {
         if (!this.live(s)) return;
         s.swapping = false;
-        if (s.target !== asked) {
+        if (stale()) {
           this.reopen(s, "colour");
           return;
         }

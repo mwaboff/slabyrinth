@@ -128,14 +128,14 @@ export function coloursNote(h: SceneHeader, realColours: boolean): Note | null {
 
 /**
  * The colours the pieces are drawn in: two choices side by side (a radio group, as the app's other segmented choices:
- * Tab reaches the chosen one, the arrow keys move between them, C on the tab flips them).
+ * Tab reaches the chosen one, the arrow keys move between them). No letter key: C is the Map's Compare.
  */
 function ColoursSwitch({ disabled }: { disabled: boolean }) {
   const real = useView3d((s) => s.realColours);
   const set = useView3d((s) => s.setRealColours);
   const choices = [
-    { real: true, label: "Real colours", title: "The pieces' own colours from the game (C)" },
-    { real: false, label: "By kind", title: "One plain colour per kind of piece: walls, floors, doors… (C)" },
+    { real: true, label: "Real colours", title: "The pieces' own colours from the game" },
+    { real: false, label: "By kind", title: "One plain colour per kind of piece: walls, floors, doors…" },
   ] as const;
   return (
     <div

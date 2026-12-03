@@ -7,6 +7,15 @@ Release notes, which the app shows under "What's new" when it offers that update
 
 ## [Unreleased]
 
+### Added
+
+- **The 3D view in the pieces' real colours.** The 3D tab now shows each piece in its own colours, read from your
+  TaleSpire install (kept on this PC beside the pieces' shapes, never sent anywhere): red clay and slate roofs, wood
+  and stone floors, grass. A choice beside the view's tools switches to **By kind**, one plain colour per kind of
+  piece, which is easier for telling walls, floors, doors and props apart; the colour key comes with it. The first
+  time, the colours are read in the background and fill in by themselves; pieces whose colours aren't known keep
+  their colour by kind, and a line under the view says how many.
+
 ## [0.6.0] - 2026-12-01
 
 ### Added

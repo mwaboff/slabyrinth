@@ -292,6 +292,24 @@ const shoot = async (page: Page, name: string): Promise<void> => {
   await page.screenshot({ path: path.join(uiShots, name), animations: "disabled" });
 };
 
+/** Where the colour toggle's screenshots go (git-ignored): SLAB_COLOUR_SHOTS, else docs/internal/renders/colour-toggle. */
+const colourShots =
+  process.env["SLAB_COLOUR_SHOTS"] ??
+  fileURLToPath(new URL("../../../docs/internal/renders/colour-toggle/", import.meta.url));
+const shootColours = async (page: Page, name: string): Promise<void> => {
+  mkdirSync(colourShots, { recursive: true });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(colourShots, name), animations: "disabled" });
+};
+
+/** The scene the tab's viewer draws is in real colours (its header has `trueColour`). */
+const drawnInColour = (page: Page): Promise<boolean | null> =>
+  page.evaluate(() => {
+    const t = (window as unknown as { __slabyrinthView3dTab?: { api: { colour: boolean } | null } })
+      .__slabyrinthView3dTab;
+    return t?.api?.colour ?? null;
+  });
+
 /** Clicks points across the canvas until one lands on a piece (the card names it). */
 async function clickAPiece(page: Page, canvas: Locator): Promise<boolean> {
   const box = await canvas.boundingBox();
@@ -350,6 +368,19 @@ test("the 3D tab: what it is, how to move, the colour key, a clicked piece, roof
       await levelTabs.nth(2).click();
       await expect(levelTabs.nth(2)).toHaveAttribute("aria-selected", "true");
       await shoot(page, "surface-still.png");
+      // the colours choice is there and flips (the still picture is drawn again in the colours chosen)
+      const choice = bar.getByRole("radiogroup", { name: "Piece colours" });
+      await expect(choice.getByRole("radio", { name: "Real colours" })).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+      await choice.getByRole("radio", { name: "By kind" }).click();
+      await expect(choice.getByRole("radio", { name: "By kind" })).toHaveAttribute("aria-checked", "true");
+      await choice.getByRole("radio", { name: "Real colours" }).click();
+      await expect(choice.getByRole("radio", { name: "Real colours" })).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
       console.log("view3d tab e2e: WebGL2 unavailable in the test window; checked the still picture");
       return;
     }
@@ -368,6 +399,29 @@ test("the 3D tab: what it is, how to move, the colour key, a clicked piece, roof
     const status = page.getByRole("status", { name: "3D view status" });
     await expect(status).toContainText("plain box of its real size");
     await shoot(page, "surface-normal.png");
+
+    // the colours: real colours by default (main was asked for them); with boxes only, by kind and said so
+    const colours = bar.getByRole("radiogroup", { name: "Piece colours" });
+    const real = colours.getByRole("radio", { name: "Real colours" });
+    const byKind = colours.getByRole("radio", { name: "By kind" });
+    await expect(real).toHaveAttribute("aria-checked", "true");
+    await expect(byKind).toHaveAttribute("aria-checked", "false");
+    await expect.poll(() => drawnInColour(page), { timeout: 30_000 }).toBe(true);
+    await expect(status).toContainText("Real colours need TaleSpire's own pieces");
+    await shootColours(page, "real-colours-default.png");
+    await byKind.click();
+    await expect(byKind).toHaveAttribute("aria-checked", "true");
+    await expect.poll(() => drawnInColour(page), { timeout: 30_000 }).toBe(false);
+    await expect(status).not.toContainText("Real colours");
+    await expect.poll(async () => (await probe(page)).drawn, { timeout: 30_000 }).toBeGreaterThan(1000);
+    await shootColours(page, "by-kind.png");
+    // the arrow keys move the choice back
+    await byKind.focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect(real).toHaveAttribute("aria-checked", "true");
+    await expect(real).toBeFocused();
+    await expect.poll(() => drawnInColour(page), { timeout: 30_000 }).toBe(true);
+    await expect.poll(async () => (await probe(page)).drawn, { timeout: 30_000 }).toBeGreaterThan(1000);
 
     // the Controls card, from the toolbar
     await bar.getByRole("button", { name: "Controls" }).click();

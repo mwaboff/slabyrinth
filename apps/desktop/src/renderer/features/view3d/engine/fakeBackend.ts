@@ -9,6 +9,8 @@ export interface FakeBackend extends RenderBackend {
   readonly meshes: Map<number, number>;
   readonly buffers: Map<number, number>;
   draws: number;
+  /** Meshes uploaded with per-vertex colours (real colours), over the backend's life. */
+  colourUploads: number;
   /** The last frame's draw calls by kind (mesh, box, summary) and instances drawn. */
   last: {
     calls: number;
@@ -35,6 +37,7 @@ export function fakeBackend(): FakeBackend {
     meshes,
     buffers,
     draws: 0,
+    colourUploads: 0,
     last: { calls: 0, meshCalls: 0, boxCalls: 0, instances: 0, uniforms: null },
     isLost: () => lost,
     resize(w, h) {
@@ -51,6 +54,7 @@ export function fakeBackend(): FakeBackend {
     },
     uploadMesh(mesh, geom) {
       const bytes = meshGpuBytes(geom);
+      if (geom.colour) b.colourUploads++;
       meshes.set(mesh, bytes);
       return bytes;
     },
