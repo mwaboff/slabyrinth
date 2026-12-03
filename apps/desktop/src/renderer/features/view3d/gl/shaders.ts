@@ -9,6 +9,12 @@
  * between camera and target use a screen-door pattern in the fragment shader (no sorting). The fragment writes the
  * colour and the piece id (+1; 0 is nothing).
  *
+ * Real colours (uTrueColour): a mesh's per-vertex colour (location 7, r g b a, smooth) replaces the instance colour
+ * where its alpha is above 0; alpha 0 (a surface whose colour is not known, or a mesh sent without colours: the
+ * attribute's constant default) draws the class colour; see-through surfaces (water, glass) use the screen door in
+ * proportion to their alpha; a water cell's bed is tinted 60% with the water class colour (water is a board setting).
+ * Boxes draw the instance colour, which in a real-colour scene is the piece's own mean colour where known.
+ *
  * Grid: the ground plane under the map with tile and 8-tile lines, drawn first as background.
  *
  * Composite: the colour target to the screen, darkened where the id changes (the software renderer's outline).
@@ -22,6 +28,7 @@ layout(location = 3) in vec3 aMax;
 layout(location = 4) in vec4 aColour;
 layout(location = 5) in uint aFlags;
 layout(location = 6) in uint aId;
+layout(location = 7) in vec4 aSurface;
 uniform mat4 uViewProj;
 uniform vec3 uEye;
 uniform float uPxK;
@@ -30,8 +37,11 @@ uniform bool uBox;
 uniform uint uHideClass;
 uniform uint uHideRole;
 uniform bool uHideRoof;
+uniform vec3 uClassRgb[16];
 out vec3 vWorld;
+out vec4 vSurface;
 flat out vec3 vColour;
+flat out vec3 vClass;
 flat out uint vId;
 flat out uint vFlags;
 void main() {
@@ -45,7 +55,9 @@ void main() {
   if (hidden || size * uPxK / dist < uMinPx) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     vWorld = vec3(0.0);
+    vSurface = vec4(0.0);
     vColour = vec3(0.0);
+    vClass = vec3(0.0);
     vId = 0u;
     vFlags = 0u;
     return;
@@ -57,7 +69,11 @@ void main() {
   float s = sin(t);
   vec3 w = vec3(local.x * c + local.z * s, local.y, -local.x * s + local.z * c) + aPlace.xyz;
   vWorld = w;
+  // a box (a stand-in, a far piece, a summary) has no surface colours: it draws the instance colour (in true colour,
+  // the piece's own mean colour, or its class colour when that is not known)
+  vSurface = uBox ? vec4(aColour.rgb, 1.0) : aSurface;
   vColour = aColour.rgb;
+  vClass = uClassRgb[cls];
   vId = aId;
   vFlags = aFlags;
   gl_Position = uViewProj * vec4(w, 1.0);
@@ -68,9 +84,12 @@ export const PIECE_FS = `#version 300 es
 precision highp float;
 precision highp int;
 in vec3 vWorld;
+in vec4 vSurface;
 flat in vec3 vColour;
+flat in vec3 vClass;
 flat in uint vId;
 flat in uint vFlags;
+uniform bool uTrueColour;
 uniform vec3 uLight;
 uniform vec3 uEye;
 uniform vec3 uTarget;
@@ -95,7 +114,18 @@ void main() {
   vec3 n = cross(dFdx(vWorld), dFdy(vWorld));
   float nl = length(n);
   float lit = nl > 0.0 ? 0.34 + 0.66 * abs(dot(n / nl, uLight)) : 1.0;
-  vec3 c = vColour * lit;
+  vec3 base = vColour;
+  if (uTrueColour) {
+    // a mesh's own colours where known; a surface whose colour is not known keeps its class colour (a = 0)
+    if (vSurface.a > 0.002) {
+      base = vSurface.rgb;
+      // see-through (water, glass): the screen door, shown in proportion to its opacity
+      if (vSurface.a < 0.998 && float((p.x * 3 + p.y * 7) % 5) >= vSurface.a * 5.0) discard;
+    } else base = vClass;
+    // water is a board setting, in no slab: a water cell's bed shows under a tint of the water class (60%)
+    if (((vFlags >> 9u) & 1u) == 1u) base = mix(base, vClass, 0.6);
+  }
+  vec3 c = base * lit;
   if (vId == uSelected) c = mix(c, vec3(0.83, 0.63, 0.34), 0.6);
   oColour = vec4(c, 1.0);
   oId = vId + 1u;

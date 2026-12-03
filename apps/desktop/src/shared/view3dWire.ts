@@ -3,7 +3,14 @@
  * data, instances in chunks of 32 × 32 tiles per level as typed arrays, and meshes by key on demand. Pure, so main's
  * scene worker and the renderer's fake bridge pack scenes the same way.
  */
-import { COLOUR_CLASSES, type Box3, type ColourClass, type Scene } from "@slabyrinth/scene3d";
+import {
+  COLOUR_CLASSES,
+  trueColourReport,
+  type Box3,
+  type ColourClass,
+  type MeshData,
+  type Scene,
+} from "@slabyrinth/scene3d";
 import type { View3dBox, View3dChunk, View3dHeader, View3dMesh } from "./ipc";
 
 /** Chunk side in tiles. */
@@ -63,9 +70,51 @@ function compactIndices(indices: Uint32Array, vertices: number): Uint16Array | U
   return vertices <= 0xffff ? Uint16Array.from(indices) : indices;
 }
 
+/**
+ * A mesh's colours on the wire (scene opened with colour): r, g, b, a per vertex from the shown (lifted) per-vertex
+ * colours; a = 0 where the surface's colour is a fallback (the viewer draws the instance's class colour), else its
+ * opacity (255 opaque, 1..254 see-through). Null for a mesh without colours (a box, or none read).
+ */
+export function wireColour(m: MeshData): Uint8Array | null {
+  const c = m.colours;
+  const n = Math.floor(m.positions.length / 3);
+  if (!c || c.alpha.length !== n || c.vertex.length !== n * 3) return null;
+  const out = new Uint8Array(n * 4);
+  for (let v = 0; v < n; v++) {
+    out[v * 4] = c.vertex[v * 3] ?? 0;
+    out[v * 4 + 1] = c.vertex[v * 3 + 1] ?? 0;
+    out[v * 4 + 2] = c.vertex[v * 3 + 2] ?? 0;
+    out[v * 4 + 3] = (c.fallback[v] ?? 0) === 1 ? 0 : Math.max(1, c.alpha[v] ?? 255);
+  }
+  return out;
+}
+
+/** Plain words about what a true-colour scene could not show in the game's colours (the header's `trueColour`). */
+export function trueColourHeader(scene: Scene): NonNullable<View3dHeader["trueColour"]> | null {
+  const r = trueColourReport(scene);
+  if (!r) return null;
+  const parts: string[] = [];
+  if (r.pieces > 0 && r.wholeFallbackPieces === r.pieces)
+    parts.push("No piece's game colours are known here, so every piece keeps its colour by kind");
+  else if (r.fallbackPieces > 0)
+    parts.push(
+      `${String(r.fallbackPieces)} of ${String(r.pieces)} pieces are partly or wholly in their colour by kind (their game colours aren't known)`,
+    );
+  if (r.waterSheets > 0)
+    parts.push(
+      `${String(r.waterSheets)} water ${r.waterSheets === 1 ? "cell is" : "cells are"} tinted blue (TaleSpire's water is set on the board, not in the slab)`,
+    );
+  return {
+    fallbackPieces: r.fallbackPieces,
+    waterSheets: r.waterSheets,
+    note: parts.length === 0 ? "Every piece is shown in its game colours." : `${parts.join("; ")}.`,
+  };
+}
+
 /** The bytes a chunk or mesh adds to a reply (typed arrays, plus its strings at two bytes a character). */
 export function wireBytes(x: View3dChunk | View3dMesh): number {
-  if ("positions" in x) return x.positions.byteLength + x.indices.byteLength + x.key.length * 2;
+  if ("positions" in x)
+    return x.positions.byteLength + x.indices.byteLength + (x.colour?.byteLength ?? 0) + x.key.length * 2;
   const strings = [...x.layers, ...x.names, ...x.elements, ...x.roles].reduce((n, s) => n + s.length * 2, 0);
   return (
     x.mesh.byteLength +
@@ -84,6 +133,7 @@ export function wireBytes(x: View3dChunk | View3dMesh): number {
 
 /** Packs a scene for the wire. Deterministic: the same scene gives the same header, chunks and meshes. */
 export function packScene(scene: Scene): PackedScene {
+  const trueColour = scene.colourMode === "true";
   const meshKeys = [...scene.meshes.keys()].sort();
   const meshIndex = new Map(meshKeys.map((k, i) => [k, i]));
   const meshes = new Map<string, View3dMesh>();
@@ -91,7 +141,8 @@ export function packScene(scene: Scene): PackedScene {
     const m = scene.meshes.get(key);
     const positions = m ? m.positions : new Float32Array(0);
     const indices = compactIndices(m ? m.indices : new Uint32Array(0), positions.length / 3);
-    const mesh: View3dMesh = { key, positions, indices };
+    const colour = trueColour && m ? wireColour(m) : null;
+    const mesh: View3dMesh = colour ? { key, positions, indices, colour } : { key, positions, indices };
     meshes.set(key, mesh);
     return {
       key,
@@ -226,6 +277,7 @@ export function packScene(scene: Scene): PackedScene {
         reasons: reasonRows,
         note: boxNote(boxes, scene.instances.length, reasonRows),
       },
+      ...(trueColour ? { trueColour: trueColourHeader(scene) } : {}),
     },
     chunks,
     meshes,

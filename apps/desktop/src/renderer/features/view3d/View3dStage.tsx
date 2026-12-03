@@ -1,6 +1,7 @@
 /**
  * The 3D tab (design 4.1–4.2): the map version shown on the Map tab, piece for piece as TaleSpire will get it, in
- * plain colours. Around the canvas: a toolbar (frame all, top-down, roofs, cut height once roofs are off, the version
+ * the pieces' real colours from the game (the default) or plain colours by kind (ColoursSwitch, for the session).
+ * Around the canvas: a toolbar (frame all, top-down, roofs, cut height once roofs are off, the colours, the version
  * it shows, Controls), the stage bar's level tabs as the one "show up to" control (LevelCutTabs), the colour key on
  * the right (it hides kinds of piece), the clicked piece's card, a first-use hint, move buttons, and every state in
  * plain words with what to do. It is never a step: Build and pasting do not wait on it, and the status bar's
@@ -88,6 +89,87 @@ export function boxesNote(
   return { id: "boxes", text: h.boxes.note };
 }
 
+/**
+ * What the real colours could not show, in one line (null when there is nothing to say). `realColours` is the GM's
+ * choice; the header says which colours the scene drawn is in (they differ while the other scene is on its way).
+ */
+export function coloursNote(h: SceneHeader, realColours: boolean): Note | null {
+  const drawnReal = h.trueColour !== undefined && h.trueColour !== null;
+  if (drawnReal !== realColours)
+    return {
+      id: "colours",
+      busy: true,
+      text: realColours ? "Switching to real colours…" : "Switching to colours by kind…",
+    };
+  const tc = h.trueColour;
+  if (!tc || tc.fallbackPieces === 0) return null;
+  const pieces = h.counts.instances;
+  // every piece a box: the boxes note says why; this says what it means for the colours
+  if (h.boxes.pieces >= pieces)
+    return h.pendingDetail > 0
+      ? null
+      : {
+          id: "colours",
+          text: "Real colours need TaleSpire's own pieces, so every piece shows its colour by kind for now.",
+        };
+  if (h.pendingDetail > 0)
+    return {
+      id: "colours",
+      busy: true,
+      text: "Reading the pieces' real colours from TaleSpire (once). Colours by kind until then; they fill in by themselves.",
+    };
+  if (tc.fallbackPieces >= pieces)
+    return {
+      id: "colours",
+      text: "The game's colours couldn't be read for these pieces, so every piece shows its colour by kind.",
+    };
+  return { id: "colours", text: tc.note };
+}
+
+/**
+ * The colours the pieces are drawn in: two choices side by side (a radio group, as the app's other segmented choices:
+ * Tab reaches the chosen one, the arrow keys move between them, C on the tab flips them).
+ */
+function ColoursSwitch({ disabled }: { disabled: boolean }) {
+  const real = useView3d((s) => s.realColours);
+  const set = useView3d((s) => s.setRealColours);
+  const choices = [
+    { real: true, label: "Real colours", title: "The pieces' own colours from the game (C)" },
+    { real: false, label: "By kind", title: "One plain colour per kind of piece: walls, floors, doors… (C)" },
+  ] as const;
+  return (
+    <div
+      className="segctl segctl--sm v3colours"
+      role="radiogroup"
+      aria-label="Piece colours"
+      onKeyDown={(e) => {
+        if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+        e.preventDefault();
+        const next = e.key === "ArrowLeft";
+        set(next);
+        e.currentTarget.querySelector<HTMLElement>(`[data-real="${String(next)}"]`)?.focus();
+      }}
+    >
+      {choices.map((c) => (
+        <button
+          key={c.label}
+          role="radio"
+          data-real={String(c.real)}
+          aria-checked={real === c.real}
+          tabIndex={real === c.real ? 0 : -1}
+          disabled={disabled}
+          title={c.title}
+          onClick={() => {
+            set(c.real);
+          }}
+        >
+          {c.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** Without a graphics card that can draw 3D: a still picture of the same version from main (view3d:shot). */
 function StillPicture({
   target,
@@ -102,6 +184,7 @@ function StillPicture({
   const [img, setImg] = useState<{ url: string; caption: string } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const v = target.version;
+  const colour = target.colour === true;
   useEffect(() => {
     const live = { now: true };
     let url: string | null = null;
@@ -112,7 +195,10 @@ function StillPicture({
     const height = clamp((el?.clientHeight ?? 640) - 48);
     void (async () => {
       try {
-        const h = await call("view3d:open", v !== undefined ? { version: v } : {});
+        const h = await call("view3d:open", {
+          ...(v !== undefined ? { version: v } : {}),
+          ...(colour ? { colour: true } : {}),
+        });
         try {
           const shot = await call("view3d:shot", {
             sceneId: h.sceneId,
@@ -137,7 +223,7 @@ function StillPicture({
       live.now = false;
       if (url !== null) URL.revokeObjectURL(url);
     };
-  }, [v, levelId]);
+  }, [v, levelId, colour]);
   return (
     <div ref={box} className="v3still">
       <p className="v3still__why">
@@ -184,7 +270,11 @@ export function View3dStage({
   createBackend?: View3dCanvasProps["createBackend"];
 }) {
   const source = useMemo(() => given ?? ipcSceneSource(), [given]);
-  const target = useMemo<SceneTarget>(() => ({ version }), [version]);
+  const realColours = useView3d((s) => s.realColours);
+  const target = useMemo<SceneTarget>(
+    () => (realColours ? { version, colour: true } : { version }),
+    [version, realColours],
+  );
   const api = useRef<View3dApi | null>(null);
   const openSettings = useApp((s) => s.openSettings);
   const bannerShown = useTsBannerShown();
@@ -266,6 +356,8 @@ export function View3dStage({
         text: `Loading 3D pieces: ${detail.resident.toLocaleString()} of ${detail.total.toLocaleString()}. Plain boxes until they arrive.`,
       });
     if (b) notes.push(b);
+    const c = coloursNote(header, realColours);
+    if (c) notes.push(c);
     if (header.limited !== null) notes.push({ id: "limited", text: header.limited });
     else if (far) notes.push({ id: "far", text: "This map is very large, so far parts are simplified." });
   }
@@ -302,6 +394,13 @@ export function View3dStage({
   const layoutProgress = state.kind === "loading" ? state.progress : null;
   const roofSeen = header !== null && ((seen >>> header.classes.findIndex((c) => c.id === "roof")) & 1) === 1;
   const showKey = !noGl;
+  // the panels describe the colours of the scene drawn, which follow the choice once its scene is here; a scene of
+  // boxes only (no TaleSpire, 3D pieces off) has no real colours to show and is drawn by kind
+  const drawnReal =
+    header !== null &&
+    header.trueColour !== undefined &&
+    header.trueColour !== null &&
+    header.boxes.pieces < header.counts.instances;
 
   return (
     <>
@@ -344,6 +443,8 @@ export function View3dStage({
           </button>
           {range && roofsHidden && <CutHeight range={range} disabled={!ready} />}
         </div>
+        <span className="tsep" aria-hidden="true" />
+        <ColoursSwitch disabled={state.kind === "error" && !noGl} />
         <span className="toolbar__sp" />
         <span className="toolbar__txt v3tools__what">
           <b>v{version}</b>
@@ -465,12 +566,15 @@ export function View3dStage({
             </CentreCard>
           )}
 
-          {ready && !hintDismissed && <HintCard version={version} hasKey={showKey && !keyCollapsed} />}
+          {ready && !hintDismissed && (
+            <HintCard version={version} hasKey={showKey && !keyCollapsed} realColours={drawnReal} />
+          )}
           {pick && (
             <Readout
               plan={plan}
               pick={pick}
               allBoxes={allBoxes}
+              realColours={drawnReal}
               onClear={() => {
                 api.current?.select(null);
                 setPick(null);
@@ -509,7 +613,7 @@ export function View3dStage({
               <Icon name="left" />
             </button>
           ) : (
-            <ColourKey header={header} seen={seen} disabled={!ready} />
+            <ColourKey header={header} seen={seen} disabled={!ready} realColours={drawnReal} />
           ))}
       </div>
     </>

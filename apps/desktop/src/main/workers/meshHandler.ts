@@ -20,6 +20,7 @@ export function createMeshHandler(
         installPath: msg.installPath,
         cache,
         ...(o.extract ? { extract: o.extract } : {}),
+        ...(msg.colour === true ? { colour: true } : {}),
         onProgress: (done, total) => {
           post({ type: "progress", id: msg.id, done, total });
         },

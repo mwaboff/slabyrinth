@@ -24,7 +24,14 @@ export function budgetedSource(inner: MeshSource, maxBytes: number): BudgetedSou
         const hit = got.get(uuid);
         if (!hit) continue;
         if (hit.kind === "mesh") {
-          const bytes = hit.mesh.positions.byteLength + hit.mesh.indices.byteLength;
+          // with colours: per vertex rgb twice (vertex, sub-mesh), alpha and fallback, and the lifted copy the scene keeps
+          const c = hit.mesh.colours;
+          const bytes =
+            hit.mesh.positions.byteLength +
+            hit.mesh.indices.byteLength +
+            (c
+              ? (c.vertex.byteLength + c.submesh.byteLength) * 2 + c.alpha.byteLength + c.fallback.byteLength
+              : 0);
           if (last.bytes + bytes > maxBytes) {
             last.cut++;
             out.set(uuid, { kind: "box", reason: "budget" });

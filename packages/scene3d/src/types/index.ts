@@ -77,9 +77,13 @@ export type FallbackReason =
   /** the scene's mesh memory budget was spent (a huge map): drawn as a box to keep the app responsive */
   | "budget";
 
-/** What a mesh source answers for one asset: its mesh (and the collider the game places it by), or why not. */
+/**
+ * What a mesh source answers for one asset: its mesh (and the collider the game places it by), or why not.
+ * `coloursPending`: asked for colours from the cache only, the mesh is cached but its colours are not read yet (a host
+ * reads them in the background, as it does a shape not read yet).
+ */
 export type MeshLookup =
-  | { kind: "mesh"; mesh: MeshData; geom?: PieceGeom }
+  | { kind: "mesh"; mesh: MeshData; geom?: PieceGeom; coloursPending?: true }
   | { kind: "box"; reason: FallbackReason; detail?: string };
 
 /**

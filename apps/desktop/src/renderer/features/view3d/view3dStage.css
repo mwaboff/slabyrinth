@@ -29,6 +29,27 @@
   min-width: 0;
 }
 
+/* piece colours: the app's segmented choice, sized to sit among the toolbar's tools */
+.v3colours {
+  flex: none;
+  grid-auto-columns: auto;
+}
+
+.v3colours > button {
+  height: calc(var(--h-btn-sm) - 2px);
+  padding: 0 var(--s10);
+}
+
+.v3colours > button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.v3colours > button:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
 /* cut height (shown once roofs are hidden on a level taller than a storey) */
 .v3cut {
   display: inline-flex;

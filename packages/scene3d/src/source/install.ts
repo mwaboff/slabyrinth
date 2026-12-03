@@ -246,7 +246,13 @@ export function installMeshSource(o: InstallSourceOptions): InstallMeshSource {
     const uncoloured = (t: (typeof todo)[number], reason: FallbackReason, detail?: string): void => {
       if (t.cached) {
         stats.cacheHits++;
-        out.set(t.uuid, { kind: "mesh", mesh: t.cached, geom: t.asset.geom });
+        out.set(t.uuid, {
+          kind: "mesh",
+          mesh: t.cached,
+          geom: t.asset.geom,
+          // cache only: its colours are still to be read (a cold read that failed is not pending)
+          ...(reason === "not-read-yet" ? { coloursPending: true as const } : {}),
+        });
       } else box(t.uuid, reason, detail);
     };
     if (o.coldRead === false) {

@@ -27,9 +27,14 @@ export type SceneProgress = IpcEvents["view3d:progress"];
 export interface SceneTarget {
   version?: number;
   buildId?: string;
+  /** In the pieces' own game colours (`view3d:open` colour); absent: by kind. */
+  colour?: boolean;
 }
 
-/** A stable key of a target (for effects and logs). */
+/**
+ * A stable key of what a target shows (for effects and logs). The colour is not part of it: the same scene in the
+ * other colours is swapped in place (View3dApi.setColour), keeping the camera.
+ */
 export const targetKey = (t: SceneTarget): string =>
   t.buildId !== undefined ? `build:${t.buildId}` : t.version !== undefined ? `v${String(t.version)}` : "head";
 

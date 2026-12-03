@@ -340,7 +340,11 @@ export const requestSchemas: RequestSchemas = {
   "link:stop": voidReq,
 
   "view3d:open": z
-    .strictObject({ version: version.min(1).optional(), buildId: id.optional() })
+    .strictObject({
+      version: version.min(1).optional(),
+      buildId: id.optional(),
+      colour: z.boolean().optional(),
+    })
     .refine((r) => r.version === undefined || r.buildId === undefined, {
       message: "give a version or a build, not both",
     }),

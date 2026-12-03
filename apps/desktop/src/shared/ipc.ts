@@ -259,8 +259,10 @@ export interface IpcRequests {
    * Pieces whose game shapes are not read yet are boxes (header.pendingDetail); when "view3d:progress" stage "detail"
    * reaches done === total for this sceneId, open the same version again for the detailed scene (fast, from the cache).
    * Fails "cancelled" after view3d:cancel, "not_found" for an unknown version or build, "validation" when there is no plan.
+   * colour (default false): also read each piece's own colours from the game (View3dMesh.colour, header.trueColour);
+   * pieces whose colours are not read yet count in pendingDetail and are read in the background like shapes.
    */
-  "view3d:open": { req: { version?: number; buildId?: string }; res: View3dHeader };
+  "view3d:open": { req: { version?: number; buildId?: string; colour?: boolean }; res: View3dHeader };
   /** Instance data of chunks as typed arrays (≤ 8 MB per reply; chunks that did not fit are in `more`: ask again). */
   "view3d:chunks": { req: { sceneId: string; chunkIds: string[] }; res: { chunks: View3dChunk[]; more: string[] } };
   /** Geometry of meshes by key (header.meshes), on demand (≤ 8 MB per reply; the rest in `more`). */
@@ -308,6 +310,11 @@ export interface View3dHeader {
   pendingDetail: number;
   /** Plain words when detail was limited to keep the app responsive, else null. */
   limited: string | null;
+  /**
+   * Opened with colour: pieces drawn wholly or partly in their class colour, water cells shown as a see-through sheet,
+   * and one plain sentence about them. null or absent when opened without colour.
+   */
+  trueColour?: { fallbackPieces: number; waterSheets: number; note: string } | null;
 }
 
 /** One chunk's instances as typed arrays (index i of every per-instance array is the same piece). */
@@ -340,8 +347,12 @@ export interface View3dChunk {
   cell: Int16Array;
 }
 
-/** A mesh in its own frame: xyz per vertex, three vertex indices per triangle. */
-export interface View3dMesh { key: string; positions: Float32Array; indices: Uint16Array | Uint32Array }
+/**
+ * A mesh in its own frame: xyz per vertex, three vertex indices per triangle. colour (only when the scene was opened
+ * with colour): r, g, b, a per vertex; a = 255 opaque, 1..254 see-through (water, glass), 0 = draw the instance's
+ * class colour (a surface whose colour is not known).
+ */
+export interface View3dMesh { key: string; positions: Float32Array; indices: Uint16Array | Uint32Array; colour?: Uint8Array }
 
 /**
  * The 3D piece cache (TaleSpire's piece shapes, read from the user's own install, kept in the app's data folder).

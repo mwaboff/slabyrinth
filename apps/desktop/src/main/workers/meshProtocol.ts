@@ -6,6 +6,8 @@ export type MeshWorkerRequest = {
   cacheDir: string;
   limitBytes: number;
   uuids: string[];
+  /** Also read their colours into `.colour` side files (the true-colour view); absent: shapes only. */
+  colour?: boolean;
 };
 
 export type MeshWorkerResponse =

@@ -30,6 +30,8 @@ export const TOO_BIG = "This map is too big to show in 3D on this PC; showing bo
 /** Decoded game shapes a scene may hold (design §2.7: decoded mesh LRU ≤ 192 MB). */
 export const MESH_BUDGET_BYTES = 192 * 1024 * 1024;
 const DEFAULT_DEADLINES = { buildMs: 180_000, requestMs: 60_000 };
+/** View targets whose tried pieces are remembered (a version by kind and in colour, and the one before). */
+const READ_TARGETS_KEPT = 4;
 
 /** The model's pictures: request and result as the tools contract has them (core agent/toolContract.ts). */
 export interface Render3dArgs {
@@ -94,8 +96,8 @@ export class View3dService implements View3dApi {
   /** The view scene the window was last given: it stays served until the window closes it. */
   private viewShown: string | null = null;
   private modelScene: string | null = null;
-  /** The view target whose pieces were read last, and every piece those reads tried. */
-  private lastRead: { key: string; tried: Set<string> } | null = null;
+  /** The view targets whose pieces were read last (oldest first), and every piece those reads tried. */
+  private readonly lastRead = new Map<string, Set<string>>();
   private readonly deadlines: typeof DEFAULT_DEADLINES;
 
   constructor(private readonly deps: View3dDeps) {
@@ -119,11 +121,11 @@ export class View3dService implements View3dApi {
       info: () => m.info(),
       // a cleared cache is read again from scratch
       rebuild: () => {
-        this.lastRead = null;
+        this.lastRead.clear();
         return m.rebuild();
       },
       clear: () => {
-        this.lastRead = null;
+        this.lastRead.clear();
         return m.clear();
       },
     };
@@ -179,6 +181,7 @@ export class View3dService implements View3dApi {
     previous: MapPlan | null,
     signal: AbortSignal | undefined,
     progress: (done: number, total: number) => void,
+    colour = false,
   ): Promise<BuiltScene> {
     const inputs = this.deps.inputs();
     const job: SceneJob = {
@@ -190,6 +193,7 @@ export class View3dService implements View3dApi {
       catalog: inputs.catalog,
       meshes: await this.deps.meshes.sceneMeshes(),
       meshBudgetBytes: this.deps.meshBudgetBytes ?? MESH_BUDGET_BYTES,
+      ...(colour ? { colour: true } : {}),
     };
     const run = async (j: SceneJob): Promise<BuiltScene> => {
       const r = await this.lanes[owner].request(
@@ -223,17 +227,26 @@ export class View3dService implements View3dApi {
 
   /** The pending pieces to read for a view target: those its last read has not tried yet. */
   private toRead(key: string, pending: readonly string[]): string[] {
-    const tried = this.lastRead?.key === key ? this.lastRead.tried : null;
+    const tried = this.lastRead.get(key);
     return tried ? pending.filter((u) => !tried.has(u)) : [...pending];
   }
 
   private noteRead(key: string, uuids: readonly string[]): void {
-    if (this.lastRead?.key !== key) this.lastRead = { key, tried: new Set() };
-    for (const u of uuids) this.lastRead.tried.add(u);
+    let tried = this.lastRead.get(key);
+    if (!tried) {
+      // the last few targets (a version by kind and in colour, switched back and forth): the oldest goes
+      if (this.lastRead.size >= READ_TARGETS_KEPT) {
+        const oldest = this.lastRead.keys().next().value;
+        if (oldest !== undefined) this.lastRead.delete(oldest);
+      }
+      this.lastRead.set(key, (tried = new Set()));
+    }
+    for (const u of uuids) tried.add(u);
   }
 
   async open(req: IpcRequests["view3d:open"]["req"]): Promise<View3dHeader> {
     const { version, buildId, plan } = this.planAt(req);
+    const colour = req.colour === true;
     // a newer open replaces a layout still running for the window
     this.building?.cancel();
     // the scene the window shows now stays served until it has the new header (it closes it itself)
@@ -258,6 +271,7 @@ export class View3dService implements View3dApi {
         (done, total) => {
           this.deps.emit("view3d:progress", { sceneId, stage: "layout", done, total });
         },
+        colour,
       );
     } finally {
       // a later open may have replaced it meanwhile
@@ -267,23 +281,29 @@ export class View3dService implements View3dApi {
     this.scenes.set(sceneId, { version, buildId, owner: "view", planKey: this.planKey(plan) });
     this.viewShown = sceneId;
     this.deps.meshes.noteScene(built.header.counts.boxes, built.uuids);
-    const key = `${this.planKey(plan)}@v${String(version)}`;
+    // a colour view reads colours too: its own record of what was tried
+    const key = `${this.planKey(plan)}@v${String(version)}${colour ? ":colour" : ""}`;
     const reading = this.toRead(key, built.pending);
     this.deps.logger.info("3d scene laid out", {
       instances: built.header.counts.instances,
       boxes: built.header.counts.boxes,
       pending: built.pending.length,
       reading: reading.length,
+      colour,
       ms: built.ms,
     });
     if (reading.length > 0) {
       const total = reading.length;
       void this.deps.meshes
-        .warm(reading, (done, bundles) => {
-          // bundles read so far, as a share of the pieces waiting (done === total only once all are read)
-          const d = Math.min(total - 1, Math.floor((done / Math.max(1, bundles)) * total));
-          this.deps.emit("view3d:progress", { sceneId, stage: "detail", done: d, total });
-        })
+        .warm(
+          reading,
+          (done, bundles) => {
+            // bundles read so far, as a share of the pieces waiting (done === total only once all are read)
+            const d = Math.min(total - 1, Math.floor((done / Math.max(1, bundles)) * total));
+            this.deps.emit("view3d:progress", { sceneId, stage: "detail", done: d, total });
+          },
+          colour ? { colour: true } : {},
+        )
         .then(() => {
           this.noteRead(key, reading);
           this.deps.emit("view3d:progress", { sceneId, stage: "detail", done: total, total });

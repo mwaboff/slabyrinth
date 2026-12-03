@@ -86,9 +86,14 @@ export class MeshService {
 
   /**
    * Reads these pieces' shapes into the cache in the background (after any read already queued). Resolves when they
-   * are read (or could not be); never rejects. Nothing happens with 3D off or no install.
+   * are read (or could not be); never rejects. Nothing happens with 3D off or no install. With `colour`, their colours
+   * are read too (a piece whose shape is cached but whose colours are not is read again once).
    */
-  warm(uuids: readonly string[], onProgress?: (done: number, total: number) => void): Promise<void> {
+  warm(
+    uuids: readonly string[],
+    onProgress?: (done: number, total: number) => void,
+    opts: { colour?: boolean } = {},
+  ): Promise<void> {
     const list = [...new Set(uuids)].sort();
     // nothing to read: resolves when the reads already queued are done
     if (list.length === 0) return this.tail;
@@ -101,7 +106,7 @@ export class MeshService {
       try {
         const where = await this.sceneMeshes();
         if (where.mode !== "cache") return;
-        await this.run(where, list, onProgress);
+        await this.run(where, list, onProgress, opts.colour === true);
       } catch (err) {
         this.deps.logger.warn("reading pieces' shapes failed", { error: err });
       }
@@ -117,6 +122,7 @@ export class MeshService {
     where: Extract<SceneMeshes, { mode: "cache" }>,
     uuids: string[],
     onProgress?: (done: number, total: number) => void,
+    colour = false,
   ): Promise<void> {
     const id = ++this.seq;
     const worker = this.deps.spawn();
@@ -177,7 +183,7 @@ export class MeshService {
           reject(new Error(`mesh worker exit ${String(code)}`));
         });
       });
-      worker.postMessage({ type: "read", id, ...where, uuids });
+      worker.postMessage({ type: "read", id, ...where, uuids, ...(colour ? { colour: true } : {}) });
     });
   }
 
