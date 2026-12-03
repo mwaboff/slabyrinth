@@ -20,6 +20,7 @@ import { areaObject, builtLevelIn, isSiteGround, planLevelOf } from "../objects/
 import { LevelGrid } from "./levelGrid";
 import type { ResolvePalettes } from "../palette/resolve";
 import { maxOf } from "../util/lists";
+import { worseSeverity } from "../util/severity";
 import type { CompileDiagnostic, CompileEstimate } from "../contracts/compiler";
 import {
   resolveWithObjects,
@@ -448,10 +449,8 @@ export function objectIssues(
     if (owner !== null && isSiteGround(is.elementId)) continue;
     // (a deck or room aboard nobody reaches; the object's own boarding warning says its cause and passes through)
     if (owner !== null && is.code === "unreachable" && is.elementId !== owner) {
-      unreachable.set(
-        owner,
-        is.severity === "error" || unreachable.get(owner) === "error" ? "error" : is.severity,
-      );
+      const seen = unreachable.get(owner);
+      unreachable.set(owner, seen === undefined ? is.severity : worseSeverity(seen, is.severity));
       continue;
     }
     const at = owner !== null ? objects.get(owner) : undefined;

@@ -69,6 +69,33 @@ describe("approval of a plan with water nobody walks", () => {
     expect(gate.checks.info).toContain(note);
   });
 
+  it("two unkeyed rooms cut off from the entrance block approval on an unreachable warning alone", () => {
+    const plan = JSON.parse(
+      readFileSync(new URL("../../fixtures/plans/two-rooms-door.json", import.meta.url), "utf8"),
+    ) as MapPlan;
+    plan.generator = 7;
+    const level = plan.levels[0];
+    if (!level) throw new Error("fixture has a level");
+    level.bounds = { x: 0, y: 0, w: 30, h: 8 };
+    level.areas = [
+      {
+        id: "front",
+        kind: "room",
+        name: "Front Room",
+        key: "1",
+        shape: { type: "rect", x: 1, y: 1, w: 6, h: 5 },
+      },
+      { id: "vault", kind: "room", name: "Vault", shape: { type: "rect", x: 14, y: 1, w: 5, h: 5 } },
+      { id: "cellar", kind: "room", name: "Cellar", shape: { type: "rect", x: 19, y: 1, w: 5, h: 5 } },
+    ];
+    level.openings = [{ id: "dv", kind: "door", between: ["vault", "cellar"] }];
+    level.features = [];
+    const issues = validatePlan(plan, BUNDLED_RULES).issues;
+    const blocking = planGate(issues, "approve").blocking;
+    expect(blocking.length).toBeGreaterThan(0);
+    expect(blocking.every((i) => i.code === "unreachable" && i.severity === "warning")).toBe(true);
+  });
+
   it("a room with no way in still blocks approval", () => {
     const plan = JSON.parse(
       readFileSync(new URL("../../fixtures/plans/two-rooms-door.json", import.meta.url), "utf8"),
