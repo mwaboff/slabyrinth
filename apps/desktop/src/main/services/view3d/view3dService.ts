@@ -92,6 +92,8 @@ interface SceneRec {
   colour?: boolean;
   /** The model's scene was laid out while some pieces' shapes or colours were still being read. */
   pending?: boolean;
+  /** The mesh budget cut detail (some pieces are boxes to keep the app responsive). */
+  limited?: boolean;
 }
 
 export class View3dService implements View3dApi {
@@ -386,6 +388,8 @@ export class View3dService implements View3dApi {
       rec.version !== version ||
       rec.planKey !== key ||
       (colour && rec.colour !== true) ||
+      // a colour scene whose budget cut detail (colours count against it) is not the by-kind scene: lay that out
+      (!colour && rec.colour === true && rec.limited === true) ||
       rec.pending === true
     ) {
       if (old !== null) await this.close(old);
@@ -405,6 +409,7 @@ export class View3dService implements View3dApi {
         planKey: key,
         ...(colour ? { colour: true } : {}),
         ...(built.pending.length > 0 ? { pending: true } : {}),
+        ...(built.limited !== null ? { limited: true } : {}),
       });
       this.modelScene = sceneId;
       this.deps.logger.info("model 3d scene laid out", {

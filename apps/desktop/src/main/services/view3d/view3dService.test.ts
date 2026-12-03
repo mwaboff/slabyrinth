@@ -601,6 +601,33 @@ describe("3D view in real colours", () => {
     r.svc.dispose();
   });
 
+  it("on a map at the mesh budget, a by-kind picture after a coloured one is the by-kind scene's own", async () => {
+    const ids = await uuidsOf(FIXTURE_PLAN);
+    const wait = { ms: 60_000 };
+    // the budget the by-kind scene's shapes need exactly: with colours (which count against it) some are cut
+    const sizing = await rig([FIXTURE_PLAN], { uuids: ids });
+    await sizing.svc.render3d({ shots: ["overview"], max: 1 }, undefined, wait);
+    const h = await sizing.svc.open({});
+    const ms = await meshesOf(sizing, h);
+    const budget = ms
+      .filter((m) => !m.key.startsWith("box:"))
+      .reduce((n, m) => n + m.positions.byteLength + m.indices.length * 4, 0);
+    sizing.svc.dispose();
+
+    const plain = await rig([FIXTURE_PLAN], { uuids: ids, budget });
+    const kindAlone = await plain.svc.render3d({ shots: ["overview"], max: 1 }, undefined, wait);
+    expect(kindAlone.captions[0]).not.toMatch(/boxes/);
+    plain.svc.dispose();
+
+    const r = await rig([FIXTURE_PLAN], { uuids: ids, budget });
+    const real = await r.svc.render3d({ shots: ["overview"], max: 1, colour: "true" }, undefined, wait);
+    expect(real.captions[0]).toMatch(/boxes: \d+/); // the colours cost detail at this budget
+    const kind = await r.svc.render3d({ shots: ["overview"], max: 1 }, undefined, wait);
+    expect(kind.captions).toEqual(kindAlone.captions);
+    expect(kind.png).toEqual(kindAlone.png);
+    r.svc.dispose();
+  });
+
   it("asked in the game's colours without TaleSpire, the picture says plainly that it is by kind", async () => {
     const r = await rig([FIXTURE_PLAN]);
     const pic = await r.svc.render3d({ shots: ["overview"], max: 1, colour: "true" });
