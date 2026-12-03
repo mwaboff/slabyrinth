@@ -9,7 +9,7 @@
  *   for prompt caching and preserved thinking.
  * - Inputs are validated by the core Zod schemas in inputs.ts, which mirror these JSON Schemas.
  */
-import type { JsonSchema, ToolDefinition } from "./toolContract";
+import type { JsonSchema, Render3dRequest, ToolDefinition } from "./toolContract";
 import {
   MATERIALS,
   WALL_STYLES,
@@ -45,6 +45,11 @@ import {
 } from "../contracts/plan";
 
 export * from "./toolContract";
+
+/** Every `Render3dRequest.colour`, in the order the model is shown them (tools-1.13.0 on); the default first. */
+export const RENDER3D_COLOURS = ["kind", "true", "both"] as const satisfies ReadonlyArray<
+  NonNullable<Render3dRequest["colour"]>
+>;
 
 // ───────────────────────────── JSON Schemas (what the model sees) ─────────────────────────────
 
@@ -1789,8 +1794,10 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
       "Look at what the build of the current version puts in TaleSpire, in 3D: one picture of up to 4 numbered views, a caption per " +
       "view, and the faults measured on the real pieces in view (gaps in walls, floors and roofs, pieces floating, buried or running " +
       "into each other, things facing a wall, ways too narrow to walk), each with its level, element and square and whether a plan " +
-      "change can fix it. Pieces are flat " +
-      "colours by kind (wall, floor, roof, door or window, stairs, prop), not the game's look; a piece the app could not read from the " +
+      "change can fix it. By default pieces are flat " +
+      'colours by kind (wall, floor, roof, door or window, stairs, prop), not the game\'s look. Ask for colour: "true" when the question ' +
+      "is whether materials and colours go together (roofs against walls, which floor each room got, a hull against its deck); stay " +
+      "with the default to check what each piece is, gaps and missing pieces. A piece the app could not read from the " +
       "game is a box of its real size (a caption counts them as boxes), not a fault in the map. Only a few pictures are allowed per GM message, so ask for the views you need. Views: " +
       "overview (the whole map), level:<level id> (that level from above, everything over it hidden), front:<id> (a building, " +
       "structure or object from the side its doors face), interior:<id> (inside it, roofs and upper storeys hidden), flagged (where " +
@@ -1812,6 +1819,12 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
           maxItems: 4,
         },
         max: { type: "integer", minimum: 1, maximum: 4, description: "At most this many views (default 4)." },
+        colour: {
+          type: "string",
+          enum: [...RENDER3D_COLOURS],
+          description:
+            "kind (default): flat colours by class. true: the pieces' own colours from the game. both: each view both ways, side by side.",
+        },
       },
     },
   },

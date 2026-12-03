@@ -9,8 +9,8 @@
  * DROPPED_PICTURE_TEXT (`withoutPicture`): the captions and findings stay, the pixels go.
  */
 import type { MapPlan } from "../../contracts/plan";
-import { validateToolInput } from "../inputs";
-import type { Render3dResult, ToolOutcome, ToolResultContent } from "../tools";
+import { validateToolInput, validateViewBuild3dBeforeColour } from "../inputs";
+import type { Render3dRequest, Render3dResult, ToolOutcome, ToolResultContent } from "../tools";
 import type { AgentToolContext } from "./ports";
 import { base64, fail, noPlan, unavailable, unknownLevel } from "./results";
 
@@ -27,16 +27,27 @@ export const DROPPED_PICTURE_TEXT =
 /** Why the model got the picture: it asked, or the app's one look after the first draft. */
 export type PictureCause = "asked" | "first_draft";
 
-/** The content of a 3D picture result: header and captions, the picture, then the app's findings and suggestions. */
+/** What the colours of an asked picture are, after the header (by kind: the words every tools version got). */
+const COLOUR_WORDS: Record<NonNullable<Render3dRequest["colour"]>, string> = {
+  kind: "flat colours by kind of piece, not the game's look",
+  true: "each piece in its own colours from the game",
+  both: "each view twice side by side: flat colours by kind of piece, then the pieces' own colours from the game",
+};
+
+/**
+ * The content of a 3D picture result: header and captions, the picture, then the app's findings and suggestions.
+ * `colour`: what the picture was asked in (absent: by kind; the app's first-draft look is always by kind).
+ */
 export function picturesContent(
   version: number,
   r: Render3dResult,
   cause: PictureCause,
+  colour: Render3dRequest["colour"] = "kind",
 ): ToolResultContent[] {
   const lead =
     cause === "first_draft"
       ? `${PICTURES_HEADER}${String(version)}: the app's one look at your first draft in 3D (flat colours by kind of piece, not the game's look). Check it before you tell the GM the draft is done.`
-      : `${PICTURES_HEADER}${String(version)} (flat colours by kind of piece, not the game's look).`;
+      : `${PICTURES_HEADER}${String(version)} (${COLOUR_WORDS[colour]}).`;
   const out: ToolResultContent[] = [
     { type: "text", text: [lead, ...r.captions].join("\n") },
     { type: "image", mediaType: "image/png", dataBase64: base64(r.png) },
@@ -113,16 +124,30 @@ export function noLookContent(version: number, reason: NoLookReason): ToolResult
 
 const TOOLS_RE = /^tools-(\d+)\.(\d+)\.(\d+)$/;
 
+/** Whether `toolsVersion` is tools-1.<minor>.x or later; an absent or unparseable version is not. */
+function toolsFrom(toolsVersion: string | undefined, minor: number): boolean {
+  const m = TOOLS_RE.exec(toolsVersion ?? "");
+  if (!m) return false;
+  const [major, min] = [Number(m[1]), Number(m[2])];
+  return major > 1 || (major === 1 && min >= minor);
+}
+
 /**
  * Whether a conversation on `toolsVersion` is told when the first-draft look could not be made (tools-1.12.0 on).
  * Released tool versions (tools-1.11.0 and older) and an unparseable version get exactly what they got before: no
  * line at all.
  */
 export function saysWhenNoLook(toolsVersion: string | undefined): boolean {
-  const m = TOOLS_RE.exec(toolsVersion ?? "");
-  if (!m) return false;
-  const [major, minor] = [Number(m[1]), Number(m[2])];
-  return major > 1 || (major === 1 && minor >= 12);
+  return toolsFrom(toolsVersion, 12);
+}
+
+/**
+ * Whether a conversation on `toolsVersion` may ask view_build_3d for its colours (`colour`, tools-1.13.0 on). Older
+ * versions, an unparseable one and a context without one are held to the schema they were shown: a colour is refused
+ * as an unknown field, as before, and their pictures stay by kind.
+ */
+export function offersColour(toolsVersion: string | undefined): boolean {
+  return toolsFrom(toolsVersion, 13);
 }
 
 /**
@@ -155,7 +180,10 @@ function missingLevel(plan: MapPlan, shots: readonly string[]): string | null {
 
 export async function runViewBuild3d(ctx: AgentToolContext, input: unknown): Promise<ToolOutcome> {
   const tool = "view_build_3d";
-  const v = validateToolInput(tool, input);
+  // a conversation is held to the schema its tools version showed it (the colour option is tools-1.13.0 on)
+  const v = offersColour(ctx.toolsVersion)
+    ? validateToolInput(tool, input)
+    : validateViewBuild3dBeforeColour(input);
   if (!v.ok) return fail(tool, ctx.head, v.errors);
   const plan = ctx.plan;
   if (plan === null) return noPlan(tool, "there is nothing built to look at yet: call create_plan first");
@@ -185,5 +213,5 @@ export async function runViewBuild3d(ctx: AgentToolContext, input: unknown): Pro
         : 'try fewer views, or use view_map_image or view_plan with format "ascii" instead',
     );
   }
-  return { ok: true, content: picturesContent(ctx.head, result, "asked") };
+  return { ok: true, content: picturesContent(ctx.head, result, "asked", v.value.colour) };
 }

@@ -33,8 +33,10 @@ in the same PR and say why.
 - Generators 1–7 and the released prompt, principles and tool texts (`agent/*.frozen*.ts`, the versions marked
   released in `agent/prompt.ts`, through sp-1.16.0, dp-1.6.0 and tools-1.12.0) are byte-frozen; their builds are
   never regenerated (the generator-7 golden may still move its review fields). No generator is open: the next
-  behaviour or model-text change first opens generator 8 and new text versions (sp-1.17.0, dp-1.7.0, tools-1.13.0);
-  the owner approves that contract change. (When generator 8 is released, this line moves on to generator 9.)
+  behaviour change first opens generator 8; the owner approves that contract change. (When generator 8 is released,
+  this line moves on to generator 9.) The working texts sp-1.17.0 and tools-1.13.0 (dp still dp-1.6.0) were opened
+  for 0.6.1 without a generator, for the 3D pictures' colour option only (owner, 2026-12-02); model text that teaches
+  new map-building behaviour waits for generator 8.
 - A behaviour difference between generators is a new switch in `plan/generator.ts` `SWITCHES`, read where it differs.
 - While a generator is open, a change to its golden is deliberate: commit it with one line of reason per changed plan.
 

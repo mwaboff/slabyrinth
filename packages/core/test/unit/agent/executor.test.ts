@@ -5,7 +5,9 @@ import {
   PICTURE_BUDGET_CODE,
   createToolExecutor,
   noLookContent,
+  offersColour,
   pictureVersionOf,
+  TOOLS_VERSION,
   saysWhenNoLook,
   withoutPicture,
   defaultExecutorPorts,
@@ -397,6 +399,59 @@ describe("other tools", () => {
     expect(text(refused)).toContain("the GM allows 2");
     expect(text(refused)).toContain("next message");
     expect(asked).toHaveLength(1);
+  });
+
+  it("view_build_3d colour (tools-1.13.0 on): reaches the renderer, never from an older conversation", async () => {
+    const asked: unknown[] = [];
+    const render3d = (req: unknown) => {
+      asked.push(req);
+      return Promise.resolve({
+        png: new Uint8Array([137, 80, 78, 71]),
+        captions: ["1. The whole map"],
+        suggestions: "",
+      });
+    };
+    const on = (toolsVersion?: string) =>
+      ctx(plan, 3, toolsVersion === undefined ? { render3d } : { render3d, toolsVersion });
+    // the working version: the option is passed through as asked, and the header says what the colours are
+    const t = await exec(on(TOOLS_VERSION), "view_build_3d", { shots: ["overview"], colour: "true" });
+    expect(t.ok).toBe(true);
+    expect(asked).toEqual([{ shots: ["overview"], colour: "true" }]);
+    expect(text(t)).toMatch(/^3D PICTURE of plan v3 \(each piece in its own colours from the game\)\./);
+    const both = await exec(on("tools-1.13.0"), "view_build_3d", { colour: "both" });
+    expect(asked[1]).toEqual({ colour: "both" });
+    expect(text(both)).toContain("each view twice side by side");
+    // by kind: the words every version got
+    const kind = await exec(on("tools-1.13.0"), "view_build_3d", { colour: "kind" });
+    expect(asked[2]).toEqual({ colour: "kind" });
+    expect(text(kind)).toMatch(
+      /^3D PICTURE of plan v3 \(flat colours by kind of piece, not the game's look\)\./,
+    );
+    // an invalid value is refused with what the values are, and nothing is rendered
+    for (const bad of ["truecolour", true, "TRUE"]) {
+      const out = await exec(on(TOOLS_VERSION), "view_build_3d", { colour: bad });
+      expect(out.ok, String(bad)).toBe(false);
+      expect(text(out)).toContain('colour is a string: \\"kind\\" (the default), \\"true\\" or \\"both\\"');
+    }
+    expect(asked).toHaveLength(3);
+    // a conversation on a released tools version (or none stated) was never shown the option: refused as an unknown
+    // field, exactly as before it existed, and nothing reaches the renderer
+    for (const v of ["tools-1.12.0", "tools-1.11.0", undefined]) {
+      const out = await exec(on(v), "view_build_3d", { colour: "true" });
+      expect(out.ok, String(v)).toBe(false);
+      expect(text(out)).toContain("colour");
+      expect(text(out)).not.toContain("the default");
+      const plain = await exec(on(v), "view_build_3d", { shots: ["overview"] });
+      expect(plain.ok).toBe(true);
+    }
+    expect(asked.slice(3)).toEqual([
+      { shots: ["overview"] },
+      { shots: ["overview"] },
+      { shots: ["overview"] },
+    ]);
+    for (const v of ["tools-1.12.0", "tools-1.7.0", "tools-unset", undefined])
+      expect(offersColour(v), String(v)).toBe(false);
+    for (const v of ["tools-1.13.0", "tools-1.14.2", "tools-2.0.0"]) expect(offersColour(v), v).toBe(true);
   });
 
   it("the no-look line: never taken for a picture, told from tools-1.12.0 on only", () => {
