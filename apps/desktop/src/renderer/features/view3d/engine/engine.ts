@@ -541,7 +541,11 @@ export class View3dEngine implements View3dApi {
         }
         // no detailed scene: the boxes scene stays drawn and served; a lost scene cannot be drawn on, and a scene in
         // the other colours that cannot be had is said (the view would otherwise not be what was asked for)
-        if (why !== "detail" && !(e instanceof SceneSourceError && e.code === "cancelled"))
+        // (a colour switch that was stopped is said too: the old scene would otherwise stay "switching" for good)
+        if (
+          why === "colour" ||
+          (why === "recover" && !(e instanceof SceneSourceError && e.code === "cancelled"))
+        )
           this.sourceFailed(e);
         // chunks whose requests failed meanwhile are asked for again
         else this.requestRender();

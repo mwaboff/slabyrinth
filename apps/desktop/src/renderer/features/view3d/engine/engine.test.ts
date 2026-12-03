@@ -487,6 +487,34 @@ function inColour(s: Scene): Scene {
   return { ...s, meshes, colourMode: "true" };
 }
 
+describe("viewer engine colours: a switch that cannot finish", () => {
+  it("a colour switch that is stopped or fails says so instead of switching for good", async () => {
+    for (const failure of [
+      new SceneSourceError("cancelled", "Stopped."),
+      new SceneSourceError("failed", "The 3D view didn't answer in time."),
+    ]) {
+      const { engine, settle } = rig();
+      const mem = source({ kind: town, colour: inColour(town) });
+      let opens = 0;
+      const src: SceneSource = {
+        ...mem,
+        open: (t) => (++opens === 1 ? mem.open(t) : Promise.reject(failure)),
+      };
+      engine.open(src, { buildId: "b1" });
+      await settle();
+      expect(engine.state.kind).toBe("ready");
+      engine.setColour(true);
+      await settle();
+      expect(opens).toBe(2);
+      // the busy "switching" state ends: the view says what happened (and offers Try again on the tab)
+      expect(engine.state).toMatchObject({
+        kind: "error",
+        error: { code: "source", sourceCode: failure.code },
+      });
+    }
+  });
+});
+
 describe("viewer engine colours", () => {
   it("draws a real-colour scene with its meshes' colours; switching swaps in place and keeps the camera", async () => {
     const { engine, backend, settle } = rig();
