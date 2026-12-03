@@ -14,9 +14,14 @@
  *  - "build": structural errors only, like an edit. The compiler needs a valid plan; whether the GM wants to play a
  *    plan with a dead-end room is a decision approval already took, and a rebuild must not be refused because a
  *    later check (or a palette change) finds something new.
- *  - "approve": every error, playability included, and every `unreachable` finding whatever its severity. Approval
- *    is the GM saying "this is the map to play"; UX §7.5 lists unreachable rooms as blocking, and architecture.md's
- *    validation rules escalate `unreachable` to blocking at approval. This is the only purpose stricter than an edit.
+ *  - "approve": every error, playability included, and every `unreachable` warning. Approval is the GM saying "this
+ *    is the map to play"; UX §7.5 lists unreachable rooms as blocking, and architecture.md's validation rules
+ *    escalate `unreachable` to blocking at approval. This is the only purpose stricter than an edit.
+ *
+ * An info finding is a note: it never blocks, for any purpose, whatever its code (a harbour's water nobody walks is
+ * reported `unreachable` at info with the hint "fine for a harbour"). Whatever does block approval must be shown with
+ * its message: the approve popover lists `planGate(...).blocking` beside the non-info findings, so it never disables
+ * its buttons with nothing on screen.
  */
 import type { PlanIssue, PlanIssueCode } from "../contracts/plan";
 
@@ -38,8 +43,8 @@ export const PLAYABILITY_CODES: ReadonlySet<PlanIssueCode> = new Set<PlanIssueCo
 /** Why a plan is being let through (see the header for what each one blocks). */
 export type GatePurpose = "edit" | "approve" | "build";
 
-/** Issue codes approval refuses at any severity (on top of every error). */
-const APPROVE_BLOCKS_ANY_SEVERITY: ReadonlySet<PlanIssueCode> = new Set<PlanIssueCode>(["unreachable"]);
+/** Issue codes approval refuses as warnings too (on top of every error); an info note never blocks. */
+const APPROVE_ESCALATED_WARNINGS: ReadonlySet<PlanIssueCode> = new Set<PlanIssueCode>(["unreachable"]);
 
 /**
  * What the gate reads of an issue: its severity and code. A caller holding a slimmer copy of the issues (the app's
@@ -49,7 +54,8 @@ export type GatedIssue = Pick<PlanIssue, "severity" | "code">;
 
 /** Whether one issue stops a plan going on for `purpose`. */
 export function isBlocking(i: GatedIssue, purpose: GatePurpose): boolean {
-  if (purpose === "approve") return i.severity === "error" || APPROVE_BLOCKS_ANY_SEVERITY.has(i.code);
+  if (purpose === "approve")
+    return i.severity === "error" || (i.severity === "warning" && APPROVE_ESCALATED_WARNINGS.has(i.code));
   return i.severity === "error" && !PLAYABILITY_CODES.has(i.code);
 }
 

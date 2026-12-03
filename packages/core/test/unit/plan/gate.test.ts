@@ -37,6 +37,21 @@ describe("planGate: one rule for edit, approve and build", () => {
     expect(g.checks).toEqual({ errors: [], warnings: [warning], info: [note] });
   });
 
+  it("an info note never blocks, whatever its code or purpose", () => {
+    const harbourNote = issue("info", "unreachable");
+    for (const purpose of ["edit", "approve", "build"] as const) {
+      expect(planGate([harbourNote], purpose).blocking).toEqual([]);
+      for (const code of PLAYABILITY_CODES)
+        expect(planGate([issue("info", code)], purpose).blocking).toEqual([]);
+    }
+    expect(planGate([harbourNote], "approve").checks.info).toEqual([harbourNote]);
+  });
+
+  it("approve still blocks an unreachable warning and an error", () => {
+    expect(planGate([issue("warning", "unreachable")], "approve").blocking).toHaveLength(1);
+    expect(planGate([issue("error", "unreachable")], "approve").blocking).toHaveLength(1);
+  });
+
   it("approve is never more lenient than edit (every edit-blocking issue blocks approval)", () => {
     const codes: PlanIssue["code"][] = [...PLAYABILITY_CODES, "ref_unknown", "feature_overlap", "schema"];
     for (const code of codes)

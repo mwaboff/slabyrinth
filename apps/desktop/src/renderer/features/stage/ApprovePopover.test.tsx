@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRef } from "react";
 import { render, screen } from "@testing-library/react";
 import type { MapPlan } from "@slabyrinth/core";
+import { planGate } from "@slabyrinth/core/plan";
 import type { ProjectSnapshot, Result, SlabyrinthApi } from "../../../shared/ipc";
 import type { UiIssue } from "../../../shared/resolveCore";
 import { setBridge } from "../../bridge/client";
@@ -46,6 +47,45 @@ describe("ApprovePopover asks core's approve gate", () => {
     show([{ severity: "warning", code: "area_sealed", message: "Vault is walled in." }]);
     expect(screen.getByText(/can be approved anyway/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Approve & build" })).toBeEnabled();
+  });
+
+  it("an info note (a harbour's water nobody walks) never blocks approval", () => {
+    show([{ severity: "info", code: "unreachable", message: "Harbour basin is water nobody walks." }]);
+    expect(screen.getByRole("button", { name: "Approve & build" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Approve only" })).toBeEnabled();
+  });
+
+  it("whatever the gate blocks is on screen with its message, of every severity it can block", () => {
+    const cases: UiIssue[] = [
+      { severity: "error", code: "opening_blocked", message: "Blocked door message." },
+      { severity: "error", code: "unreachable", message: "Unreachable error message." },
+      { severity: "warning", code: "unreachable", message: "Unreachable warning message." },
+    ];
+    for (const issue of cases) {
+      useMap.setState({ issues: [issue] });
+      const view = render(<ApprovePopover version={1} anchor={createRef<HTMLButtonElement>()} />);
+      expect(screen.getByRole("button", { name: "Approve only" })).toBeDisabled();
+      expect(screen.getByText(issue.message)).toBeTruthy();
+      view.unmount();
+    }
+  });
+
+  it("whenever the gate blocks, every blocking message is shown and the buttons are disabled; otherwise enabled", () => {
+    const codes: UiIssue["code"][] = ["unreachable", "area_sealed", "opening_blocked", "feature_overlap"];
+    for (const severity of ["error", "warning", "info"] as const)
+      for (const code of codes) {
+        const issue: UiIssue = { severity, code, message: `msg ${severity} ${code}` };
+        useMap.setState({ issues: [issue] });
+        const view = render(<ApprovePopover version={1} anchor={createRef<HTMLButtonElement>()} />);
+        const blocking = planGate([issue], "approve").blocking;
+        for (const name of ["Approve & build", "Approve only"]) {
+          const b = screen.getByRole("button", { name });
+          if (blocking.length > 0) expect(b).toBeDisabled();
+          else expect(b).toBeEnabled();
+        }
+        for (const b of blocking) expect(screen.getByText(b.message)).toBeTruthy();
+        view.unmount();
+      }
   });
 
   it("an error blocks approval", () => {
