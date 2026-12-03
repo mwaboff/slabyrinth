@@ -55,18 +55,27 @@ export interface ProbeSquare {
 }
 
 export interface ColourProbe {
-  state: View3dState["kind"];
+  /**
+   * drawn: measured. no-webgl2: the window has no WebGL2 context (nothing to probe). error: anything else that stopped
+   * the viewer (a shader that does not compile or link, a source error), with its message. timeout: never drew.
+   */
+  state: "drawn" | "no-webgl2" | "error" | "timeout";
+  message: string;
   /** The real-colour flag of the scene drawn. */
   trueColour: boolean;
-  squares: Record<"known" | "mixed" | "seeThrough" | "water", ProbeSquare>;
+  squares: Record<"known" | "mixed" | "seeThrough" | "water" | "edgeLow" | "edgeHigh", ProbeSquare>;
   /** The lit colours the squares should show (the shader's light on a flat, upward face). */
-  expect: Record<"known" | "mixedKnown" | "mixedFallback" | "water", [number, number, number]>;
+  expect: Record<
+    "known" | "mixedKnown" | "mixedFallback" | "mixedMean" | "seeThrough" | "water",
+    [number, number, number]
+  >;
 }
 
 /**
  * The real-colour pixel probe (e2e): the hand-made scene of colourProbe.ts through the in-memory source and the
  * real WebGL2 backend, looked at straight down, then the offscreen colour and id targets read back and measured per
- * square. Resolves with the measurements (state "error" without WebGL2).
+ * square. Resolves with the measurements, or why there are none (no WebGL2 context, an error such as a shader that
+ * does not compile, or a timeout).
  */
 export async function mountColourProbe(): Promise<ColourProbe> {
   const { colourProbeScene, PROBE_COLOURS } = await import("./colourProbe");
@@ -78,8 +87,9 @@ export async function mountColourProbe(): Promise<ColourProbe> {
   document.body.append(host);
   const ref = createRef<View3dApi | null>();
   let backend: RenderBackend | null = null;
-  let drawn: (k: View3dState["kind"]) => void = () => undefined;
-  const settled = new Promise<View3dState["kind"]>((r) => (drawn = r));
+  type Outcome = { state: ColourProbe["state"]; message: string };
+  let drawn: (o: Outcome) => void = () => undefined;
+  const settled = new Promise<Outcome>((r) => (drawn = r));
   const source = memorySceneSource(new Map([["probe", colourProbeScene()]]));
   createRoot(host).render(
     <View3dCanvas
@@ -90,10 +100,12 @@ export async function mountColourProbe(): Promise<ColourProbe> {
       options={{ schedule }}
       createBackend={(c, handlers) => (backend = createGlBackend(c, handlers))}
       onState={(s) => {
-        if (s.kind === "error") drawn("error");
+        // only a missing WebGL2 context is "nothing to probe"; a shader that fails to compile or link is an error
+        if (s.kind === "error")
+          drawn({ state: s.error.code === "no-webgl2" ? "no-webgl2" : "error", message: s.error.message });
       }}
       onFrame={(st) => {
-        if (st.drawCalls > 0 && st.meshesResident >= 5) drawn("ready");
+        if (st.drawCalls > 0 && st.meshesResident >= 7) drawn({ state: "drawn", message: "" });
       }}
     />,
   );
@@ -103,16 +115,17 @@ export async function mountColourProbe(): Promise<ColourProbe> {
     const a = ref.current;
     if (aimed || !a || a.state.kind !== "ready") return;
     aimed = true;
-    a.setCamera({ target: { x: 15, y: 0.5, z: 6 }, distance: 24, bearing: 0, elevation: 90 }, false);
+    a.setCamera({ target: { x: 15, y: 0.5, z: 10 }, distance: 30, bearing: 0, elevation: 90 }, false);
   }, 50);
-  const ready = await Promise.race([
+  const outcome = await Promise.race([
     settled,
-    new Promise<View3dState["kind"]>((r) => {
+    new Promise<Outcome>((r) => {
       setTimeout(() => {
-        r("error");
+        r({ state: "timeout", message: "the probe scene was not drawn within 20 s" });
       }, 20_000);
     }),
   ]);
+  const ready = outcome.state;
   clearInterval(aim);
   const empty: ProbeSquare = { coverage: 0, pixels: 0, mean: [0, 0, 0], nearest: [] };
   const L = (() => {
@@ -130,13 +143,16 @@ export async function mountColourProbe(): Promise<ColourProbe> {
     known: shade(PROBE_COLOURS.known),
     mixedKnown: shade(PROBE_COLOURS.mixed),
     mixedFallback: shade(COLOUR_CLASSES.prop.rgb),
+    // over the whole square the fallback corner weighs 1/6 (a third of one of its two triangles), interpolated
+    mixedMean: shade(PROBE_COLOURS.mixed.map((v, i) => (v * 5 + (COLOUR_CLASSES.prop.rgb[i] ?? 0)) / 6)),
+    seeThrough: shade(PROBE_COLOURS.seeThrough),
     water: shade(PROBE_COLOURS.water.map((v, i) => v * 0.4 + (waterRgb[i] ?? 0) * 0.6)),
   };
   // a few frames for the camera and the meshes to settle
   await new Promise((r) => setTimeout(r, 600));
   const api = ref.current;
   const b = backend as RenderBackend | null;
-  const frame = ready === "ready" ? (b?.read?.() ?? null) : null;
+  const frame = ready === "drawn" ? (b?.read?.() ?? null) : null;
   const measure = (index: number, targets: ReadonlyArray<readonly number[]>): ProbeSquare => {
     if (!frame) return empty;
     const { width: W, height: H, rgba, ids } = frame;
@@ -188,13 +204,16 @@ export async function mountColourProbe(): Promise<ColourProbe> {
     };
   };
   return {
-    state: ready,
+    state: ready === "drawn" && !frame ? "error" : ready,
+    message: ready === "drawn" && !frame ? "the frame could not be read back" : outcome.message,
     trueColour: api?.colour ?? false,
     squares: {
       known: measure(1, [expect.known]),
       mixed: measure(2, [expect.mixedKnown, expect.mixedFallback]),
       seeThrough: measure(3, []),
       water: measure(4, [expect.water]),
+      edgeLow: measure(5, []),
+      edgeHigh: measure(6, []),
     },
     expect,
   };

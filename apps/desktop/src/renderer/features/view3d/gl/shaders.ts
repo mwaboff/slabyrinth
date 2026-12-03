@@ -121,7 +121,13 @@ void main() {
   // by kind, water is see-through (60% shown); in real colours its bed is drawn whole under a water tint
   if (water && !uTrueColour && ((p.x + 2 * p.y) % 5) < 2) discard;
   // real colours: a see-through surface (water, glass) is screened in proportion to its opacity
-  if (uTrueColour && vOpacity < 0.998 && float((p.x * 3 + p.y * 7) % 5) >= vOpacity * 5.0) discard;
+  // the level is the opacity rounded to whole fifths, decided once and compared as integers: the opacities a
+  // vertex can carry (u8 alpha) all lie at least 0.01 fifths from a rounding boundary, far above any GPU's
+  // interpolation error, so every GPU keeps the same pixels (level n of 5 keeps n pixels in 5)
+  if (uTrueColour && vOpacity < 0.998) {
+    int level = int(floor(vOpacity * 5.0 + 0.5));
+    if ((p.x * 3 + p.y * 7) % 5 >= level) discard;
+  }
   if (uFade) {
     vec3 seg = uTarget - uEye;
     float t = dot(vWorld - uEye, seg) / max(dot(seg, seg), 1e-6);
