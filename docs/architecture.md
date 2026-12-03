@@ -1531,7 +1531,7 @@ This removes the clipboard step but not hand placement. Open questions: whether 
     - `walls[].type window` is an Opening `window`.
     - Link kind `shaft` is `pit_drop`.
     - Feature `other`+label is `custom`+hint+label, and `rack` is `weapon_rack`.
-    - `validation[]` blocking/warning is `PlanIssue` error/warning, with "unreachable" escalated to blocking at approval.
+    - `validation[]` blocking/warning is `PlanIssue` error/warning, with an "unreachable" warning escalated to blocking at approval (an info note never blocks, and whatever blocks is always listed).
     - `builds[]`, `pasteGuide`, `ui`, `pngExport`, `thumbnail`, and `assetSource`/`substitutions` are adopted as specified.
 13. **UX §17 stamps.** UX keeps `stamps[]` with `placements[]` in the project. I split it: the stamp **asset** (slab string, inventory, silhouette, entrances) goes in `ProjectFile.stamps`, and each **placement** is a `StampRef` in the plan's level. Placements then get versions, undo, diff, and model visibility like every other element, and moving a stamp creates a version, as UX already wants. A cross-project "stamp library" would live in userData later.
 14. **Corner markers** (UX §8.6.2: per level when it has more than one chunk). Mine are global, the same two markers in every chunk of the build, so stacked levels also align vertically. They are omitted only when the whole build is one chunk, or when the user turns them off.

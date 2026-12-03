@@ -48,6 +48,27 @@ describe("ApprovePopover asks core's approve gate", () => {
     expect(screen.getByRole("button", { name: "Approve & build" })).toBeEnabled();
   });
 
+  it("an info note (a harbour's water nobody walks) never blocks approval", () => {
+    show([{ severity: "info", code: "unreachable", message: "Harbour basin is water nobody walks." }]);
+    expect(screen.getByRole("button", { name: "Approve & build" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Approve only" })).toBeEnabled();
+  });
+
+  it("whatever the gate blocks is on screen with its message, of every severity it can block", () => {
+    const cases: UiIssue[] = [
+      { severity: "error", code: "opening_blocked", message: "Blocked door message." },
+      { severity: "error", code: "unreachable", message: "Unreachable error message." },
+      { severity: "warning", code: "unreachable", message: "Unreachable warning message." },
+    ];
+    for (const issue of cases) {
+      useMap.setState({ issues: [issue] });
+      const view = render(<ApprovePopover version={1} anchor={createRef<HTMLButtonElement>()} />);
+      expect(screen.getByRole("button", { name: "Approve only" })).toBeDisabled();
+      expect(screen.getByText(issue.message)).toBeTruthy();
+      view.unmount();
+    }
+  });
+
   it("an error blocks approval", () => {
     show([{ severity: "error", code: "opening_blocked", message: "The only door is blocked." }]);
     expect(screen.getByRole("button", { name: "Approve only" })).toBeDisabled();
