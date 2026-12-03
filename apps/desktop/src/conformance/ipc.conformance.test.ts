@@ -163,7 +163,7 @@ const SEALED: MapPlan = {
 
 /**
  * Two unkeyed rooms joined to each other but not to the entrance: their only findings are `unreachable` WARNINGS,
- * which the approve gate blocks at any severity (the renderer's approve popover asks the same gate).
+ * which the approve gate blocks (errors and `unreachable` warnings block; an info note never does) (the renderer's approve popover asks the same gate).
  */
 const UNREACHABLE_WARNING: MapPlan = {
   ...FIXTURE_PLAN,

@@ -463,7 +463,7 @@ There's no branching in the MVP or v1.1. To try a wild alternative and keep the 
   > [Approve & build] [Approve only] [Cancel]
 - Only one version holds the **Approved** badge at a time; approving another version moves it.
 - "Approve & build" is the default (Enter). It switches to Build and starts the build.
-- **Pre-approval checks** are local and instant. **Blocking** problems (stairs that link nowhere, unreachable rooms, a level beyond the hard size limit) are listed with "Ask Slabyrinth to fix", which sends a prepared message. **Warnings** (a dead-end corridor, a room with no notes) can be approved anyway.
+- **Pre-approval checks** are local and instant. **Blocking** problems (stairs that link nowhere, unreachable rooms, a level beyond the hard size limit) are listed with "Ask Slabyrinth to fix", which sends a prepared message. **Warnings** (a dead-end corridor, a room with no notes) can be approved anyway, and **notes** (info, such as a harbour's water nobody walks) never block. Whatever blocks is always listed with its message; the approve buttons are never disabled without a visible reason.
 
 ### 7.6 Changing the plan after building
 

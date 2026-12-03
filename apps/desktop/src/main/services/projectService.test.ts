@@ -441,6 +441,24 @@ describe("ProjectService: plan history", () => {
     expect(r.projects.snapshot().versions.find((v) => v.number === 3)?.parentNumber).toBe(2);
   });
 
+  it("approval passes a plan whose only finding is an info note (a harbour's water nobody walks)", async () => {
+    rig = await projectRig({
+      core: corePort({
+        validate: () => [
+          { severity: "info", code: "unreachable", message: "Harbour basin is water nobody walks." },
+        ],
+      }),
+    });
+    await rig.projects.create({ name: "Harbour" });
+    rig.projects.commitVersion({
+      plan: FIXTURE_PLAN,
+      author: "ai",
+      summary: "v1",
+      cause: { type: "create" },
+    });
+    expect(rig.projects.approve(1)).toEqual({ approved: true, blocking: [], warnings: [] });
+  });
+
   it("approval blocks on errors and unreachable areas, and passes otherwise", async () => {
     rig = await projectRig({
       core: corePort({

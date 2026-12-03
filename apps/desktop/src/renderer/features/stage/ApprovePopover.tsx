@@ -41,8 +41,9 @@ export function ApprovePopover({
   const gate = planGate(issues, "approve");
   const blocking = new Set(gate.blocking);
   const blocked = blocking.size > 0;
-  const actionable = issues.filter((i) => i.severity !== "info");
-  // a finding that blocks approval is listed as blocking whatever its severity
+  // what is listed comes from the gate: whatever blocks is always shown (whatever its severity), then every finding
+  // that is not a note; the buttons are never disabled with nothing on screen
+  const actionable = issues.filter((i) => blocking.has(i) || i.severity !== "info");
   const items = issueItems(plan, issues, true).map((it, n) => {
     const i = issues[n];
     return i !== undefined && blocking.has(i) ? { ...it, severity: "error" as const } : it;
