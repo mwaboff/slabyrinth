@@ -162,6 +162,13 @@ export interface View3dApi {
   setHiddenRoles(roles: readonly PlacementRole[]): void;
   setCutHeight(y: number | null): void;
   setFade(on: boolean): void;
+  /**
+   * Shows the pieces in their own game colours (true) or by kind: the same target opened again in those colours and
+   * swapped in place, keeping the camera and the filters (the scene drawn stays until the new one is here).
+   */
+  setColour(trueColour: boolean): void;
+  /** The scene drawn is in the pieces' game colours (its header has `trueColour`). */
+  readonly colour: boolean;
   getFilters(): Readonly<ViewFilters>;
   /** Bit i: a loaded piece is of header class i (grows as chunks arrive; 0 before any). */
   classesSeen(): number;
@@ -347,6 +354,8 @@ export class View3dEngine implements View3dApi {
       selected: NO_SELECTION,
       background: [bg[0] / 255, bg[1] / 255, bg[2] / 255],
       grid: { show: false, y: 0, minX: 0, maxX: 1, minZ: 0, maxZ: 1 },
+      trueColour: false,
+      classRgb: new Float32Array(48),
     };
     this.lastStats = {
       frames: 0,
@@ -497,15 +506,23 @@ export class View3dEngine implements View3dApi {
    * Opens the target again and hands over to the new scene: the scene drawn stays drawn and served (the source keeps
    * it until it is closed) until the new header is here; replies still on their way for it are then dropped.
    */
-  private reopen(s: OpenScene, why: "detail" | "recover"): void {
+  private reopen(s: OpenScene, why: "detail" | "recover" | "colour"): void {
     s.swapping = true;
-    s.source.open(s.target).then(
+    const asked = s.target;
+    const stale = (): boolean => (s.target.colour === true) !== (asked.colour === true);
+    s.source.open(asked).then(
       (h) => {
         if (!this.live(s)) {
           s.source.close(h.sceneId);
           return;
         }
         s.swapping = false;
+        if (stale()) {
+          // the colours were switched again meanwhile: this scene is in the old ones, open the new
+          s.source.close(h.sceneId);
+          this.reopen(s, "colour");
+          return;
+        }
         const old = s.sceneId;
         this.freeScene();
         s.sceneId = h.sceneId;
@@ -518,8 +535,17 @@ export class View3dEngine implements View3dApi {
       (e: unknown) => {
         if (!this.live(s)) return;
         s.swapping = false;
-        // no detailed scene: the boxes scene stays drawn and served; a lost scene cannot be drawn on
-        if (why === "recover" && !(e instanceof SceneSourceError && e.code === "cancelled"))
+        if (stale()) {
+          this.reopen(s, "colour");
+          return;
+        }
+        // no detailed scene: the boxes scene stays drawn and served; a lost scene cannot be drawn on, and a scene in
+        // the other colours that cannot be had is said (the view would otherwise not be what was asked for)
+        // (a colour switch that was stopped is said too: the old scene would otherwise stay "switching" for good)
+        if (
+          why === "colour" ||
+          (why === "recover" && !(e instanceof SceneSourceError && e.code === "cancelled"))
+        )
           this.sourceFailed(e);
         // chunks whose requests failed meanwhile are asked for again
         else this.requestRender();
@@ -540,6 +566,12 @@ export class View3dEngine implements View3dApi {
       this.chunks = new ChunkCache(store, this.backend, Math.floor(total * 0.3), this.opts.now);
     this.masks = filterMasks(store, this.filters);
     this.filterVersion++;
+    // the colours drawn follow the scene drawn (a switch shows the old scene in its own colours until the new one is here)
+    this.uniforms.trueColour = h.trueColour !== undefined && h.trueColour !== null;
+    this.uniforms.classRgb.fill(0);
+    h.classes.slice(0, 16).forEach((c, i) => {
+      for (let k = 0; k < 3; k++) this.uniforms.classRgb[i * 3 + k] = (c.rgb[k] ?? 0) / 255;
+    });
     const bounds = h.bounds ? box3(h.bounds) : EMPTY_BOX;
     this.limits = limitsFor(bounds);
     const ok = h.bounds !== null;
@@ -1056,6 +1088,28 @@ export class View3dEngine implements View3dApi {
   setFade(on: boolean): void {
     this.filters = { ...this.filters, fade: on };
     this.requestRender();
+  }
+
+  setColour(trueColour: boolean): void {
+    const s = this.scene;
+    if (!s || (s.target.colour === true) === trueColour) return;
+    const next: SceneTarget = { ...s.target };
+    delete next.colour;
+    s.target = trueColour ? { ...next, colour: true } : next;
+    // the other colours are a new scene: its own detail may be pending (colours not read yet)
+    s.swapFrom = Infinity;
+    s.earlyDetail = [];
+    // nothing drawn yet: start over in the colours asked for (nothing has been framed)
+    if (s.sceneId === null) {
+      this.open(s.source, s.target);
+      return;
+    }
+    // a hand-over on its way finds the target changed and opens again in the colours asked for
+    if (!s.swapping) this.reopen(s, "colour");
+  }
+
+  get colour(): boolean {
+    return this.uniforms.trueColour;
   }
 
   getFilters(): Readonly<ViewFilters> {

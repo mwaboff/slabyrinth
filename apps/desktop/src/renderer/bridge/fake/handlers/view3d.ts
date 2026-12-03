@@ -69,7 +69,7 @@ export function view3dHandlers(s: FakeState): HandlerGroup<View3dChannels> {
   const sceneOf = (sceneId: string): FakeScene =>
     scenes.get(sceneId) ?? fail("not_found", "That 3D view was closed.");
   return {
-    "view3d:open": async ({ version, buildId }) => {
+    "view3d:open": async ({ version, buildId, colour }) => {
       const p = s.open();
       let v = version ?? p.history.head;
       if (buildId !== undefined) {
@@ -96,6 +96,8 @@ export function view3dHandlers(s: FakeState): HandlerGroup<View3dChannels> {
         (done, total) => {
           s.emit("view3d:progress", { sceneId, stage: "layout", done, total });
         },
+        // boxes have no game colours: a colour scene says so (header.trueColour)
+        colour === true,
       );
       if (wasCancelled()) return fail("cancelled", "Stopped.");
       const packed = packScene(scene);

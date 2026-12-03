@@ -220,6 +220,66 @@ test("the 3D viewer hands over from the boxes scene to the detailed one without 
   }
 });
 
+test("real colours on the GPU: known, fallback and see-through surfaces, and water beds, pixel by pixel", async () => {
+  test.setTimeout(120_000);
+  const { app, page } = await launch(run);
+  type Square = { coverage: number; pixels: number; mean: number[]; nearest: number[] };
+  type Probe = {
+    state: "drawn" | "no-webgl2" | "error" | "timeout";
+    message: string;
+    trueColour: boolean;
+    squares: Record<"known" | "mixed" | "seeThrough" | "water" | "edgeLow" | "edgeHigh", Square>;
+    expect: Record<string, number[]>;
+  };
+  try {
+    const p = await page.evaluate(() =>
+      (window as unknown as { __slabyrinthColourProbe: () => Promise<Probe> }).__slabyrinthColourProbe(),
+    );
+    // only a window with no WebGL2 context skips (said plainly: the GPU path is then not tested at all); a shader
+    // that does not compile or link, any other error, or never drawing fails the test
+    if (p.state === "no-webgl2") {
+      console.log(
+        "colour probe e2e: SKIPPED, no WebGL2 context in this test window: the real-colour GPU path was NOT tested here",
+      );
+      return;
+    }
+    expect(p.state, p.message).toBe("drawn");
+    console.log(`colour probe e2e: ${JSON.stringify(p.squares)}`);
+    expect(p.trueColour).toBe(true);
+    const { known, mixed, seeThrough, water } = p.squares;
+    for (const s of Object.values(p.squares)) expect(s.pixels).toBeGreaterThan(500);
+    const near = (a: number[], b: number[] | undefined): number =>
+      Math.hypot((a[0] ?? 0) - (b?.[0] ?? 0), (a[1] ?? 0) - (b?.[1] ?? 0), (a[2] ?? 0) - (b?.[2] ?? 0));
+    // a known surface: whole, in its own colour under the shader's light
+    expect(known.coverage).toBeGreaterThan(0.99);
+    expect(known.nearest[0]).toBeLessThanOrEqual(6);
+    expect(near(known.mean, p.expect["known"])).toBeLessThanOrEqual(4);
+    // one corner's colour not known: no holes anywhere in the opaque square, the known corners in their colour, the
+    // fallback corner in its class colour, and the square's mean between them as interpolation gives it
+    expect(mixed.coverage).toBeGreaterThan(0.99);
+    expect(mixed.nearest[0]).toBeLessThanOrEqual(8);
+    expect(mixed.nearest[1]).toBeLessThanOrEqual(30);
+    expect(near(mixed.mean, p.expect["mixedMean"])).toBeLessThanOrEqual(12);
+    // see-through at 40% (level 2 of 5, mid-band): 2 pixels in 5 kept, the plate shows through the rest; what shows
+    // is its own colour
+    expect(seeThrough.coverage).toBeGreaterThan(0.35);
+    expect(seeThrough.coverage).toBeLessThan(0.45);
+    // either side of a rounding boundary (the closest a u8 alpha comes to one): the documented levels, 1 and 2 in 5,
+    // on every GPU
+    expect(p.squares.edgeLow.coverage).toBeGreaterThan(0.15);
+    expect(p.squares.edgeLow.coverage).toBeLessThan(0.25);
+    expect(p.squares.edgeHigh.coverage).toBeGreaterThan(0.35);
+    expect(p.squares.edgeHigh.coverage).toBeLessThan(0.45);
+    expect(near(seeThrough.mean, p.expect["seeThrough"])).toBeLessThanOrEqual(4);
+    // a water cell's bed: whole (no screen door), tinted with the water colour
+    expect(water.coverage).toBeGreaterThan(0.99);
+    expect(water.nearest[0]).toBeLessThanOrEqual(8);
+    expect(near(water.mean, p.expect["water"])).toBeLessThanOrEqual(4);
+  } finally {
+    await app.close();
+  }
+});
+
 /** The 3D tab's viewer as the test build exposes it (renderer/features/view3d/View3dStage.tsx). */
 interface TabProbe {
   /** "none" (no tab yet), "still" (no WebGL2: the still picture), or the viewer's state ("loading", "ready", …). */
@@ -292,6 +352,24 @@ const shoot = async (page: Page, name: string): Promise<void> => {
   await page.screenshot({ path: path.join(uiShots, name), animations: "disabled" });
 };
 
+/** Where the colour toggle's screenshots go (git-ignored): SLAB_COLOUR_SHOTS, else docs/internal/renders/colour-toggle. */
+const colourShots =
+  process.env["SLAB_COLOUR_SHOTS"] ??
+  fileURLToPath(new URL("../../../docs/internal/renders/colour-toggle/", import.meta.url));
+const shootColours = async (page: Page, name: string): Promise<void> => {
+  mkdirSync(colourShots, { recursive: true });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(colourShots, name), animations: "disabled" });
+};
+
+/** The scene the tab's viewer draws is in real colours (its header has `trueColour`). */
+const drawnInColour = (page: Page): Promise<boolean | null> =>
+  page.evaluate(() => {
+    const t = (window as unknown as { __slabyrinthView3dTab?: { api: { colour: boolean } | null } })
+      .__slabyrinthView3dTab;
+    return t?.api?.colour ?? null;
+  });
+
 /** Clicks points across the canvas until one lands on a piece (the card names it). */
 async function clickAPiece(page: Page, canvas: Locator): Promise<boolean> {
   const box = await canvas.boundingBox();
@@ -350,6 +428,19 @@ test("the 3D tab: what it is, how to move, the colour key, a clicked piece, roof
       await levelTabs.nth(2).click();
       await expect(levelTabs.nth(2)).toHaveAttribute("aria-selected", "true");
       await shoot(page, "surface-still.png");
+      // the colours choice is there and flips (the still picture is drawn again in the colours chosen)
+      const choice = bar.getByRole("radiogroup", { name: "Piece colours" });
+      await expect(choice.getByRole("radio", { name: "Real colours" })).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+      await choice.getByRole("radio", { name: "By kind" }).click();
+      await expect(choice.getByRole("radio", { name: "By kind" })).toHaveAttribute("aria-checked", "true");
+      await choice.getByRole("radio", { name: "Real colours" }).click();
+      await expect(choice.getByRole("radio", { name: "Real colours" })).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
       console.log("view3d tab e2e: WebGL2 unavailable in the test window; checked the still picture");
       return;
     }
@@ -368,6 +459,58 @@ test("the 3D tab: what it is, how to move, the colour key, a clicked piece, roof
     const status = page.getByRole("status", { name: "3D view status" });
     await expect(status).toContainText("plain box of its real size");
     await shoot(page, "surface-normal.png");
+
+    // the colours: real colours by default (main was asked for them); with boxes only, by kind and said so
+    const colours = bar.getByRole("radiogroup", { name: "Piece colours" });
+    const real = colours.getByRole("radio", { name: "Real colours" });
+    const byKind = colours.getByRole("radio", { name: "By kind" });
+    await expect(real).toHaveAttribute("aria-checked", "true");
+    await expect(byKind).toHaveAttribute("aria-checked", "false");
+    await expect.poll(() => drawnInColour(page), { timeout: 30_000 }).toBe(true);
+    await expect(status).toContainText("Real colours need TaleSpire's own pieces");
+    await shootColours(page, "real-colours-default.png");
+    await byKind.click();
+    await expect(byKind).toHaveAttribute("aria-checked", "true");
+    await expect.poll(() => drawnInColour(page), { timeout: 30_000 }).toBe(false);
+    await expect(status).not.toContainText("Real colours");
+    await expect.poll(async () => (await probe(page)).drawn, { timeout: 30_000 }).toBeGreaterThan(1000);
+    await shootColours(page, "by-kind.png");
+    // the arrow keys move the choice back
+    await byKind.focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect(real).toHaveAttribute("aria-checked", "true");
+    await expect(real).toBeFocused();
+    await expect.poll(() => drawnInColour(page), { timeout: 30_000 }).toBe(true);
+    await expect.poll(async () => (await probe(page)).drawn, { timeout: 30_000 }).toBeGreaterThan(1000);
+    // at the app's narrowest layout (the shell's min-width, 1280 px; a narrower window scrolls the whole app), the
+    // chat open, the toolbar keeps every control inside it and on screen
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.waitForTimeout(300);
+    const fit = await bar.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const out = [...el.querySelectorAll("button, [role=radiogroup]")].filter((c) => {
+        const r = c.getBoundingClientRect();
+        return r.right > box.right + 0.5 || r.left < box.left - 0.5 || r.bottom > box.bottom + 0.5;
+      });
+      const offscreen = [...el.querySelectorAll("button, [role=radiogroup]")].filter(
+        (c) => c.getBoundingClientRect().right > window.innerWidth + 0.5,
+      );
+      return {
+        overflow: el.scrollWidth - el.clientWidth,
+        outside: out.map((c) => c.textContent),
+        offscreen: offscreen.map((c) => c.textContent),
+        bar: [Math.round(box.left), Math.round(box.right)],
+        page: [document.documentElement.scrollWidth, window.innerWidth],
+      };
+    });
+    console.log(`view3d toolbar at 1280 px: ${JSON.stringify(fit)}`);
+    expect(fit.outside).toEqual([]);
+    expect(fit.offscreen).toEqual([]);
+    expect(fit.overflow).toBe(0);
+    await expect(real).toBeVisible();
+    await expect(byKind).toBeVisible();
+    await shootColours(page, "toolbar-1280.png");
+    await page.setViewportSize({ width: 1600, height: 960 });
 
     // the Controls card, from the toolbar
     await bar.getByRole("button", { name: "Controls" }).click();

@@ -5,9 +5,9 @@
  */
 import * as fsp from "node:fs/promises";
 import type { MapPlan } from "@slabyrinth/core";
-import type { BundleExtractor } from "@slabyrinth/scene3d";
+import { installMeshSource, legible, type BundleExtractor } from "@slabyrinth/scene3d";
 import { afterEach, describe, expect, it } from "vitest";
-import type { IpcEvents } from "../../../shared/ipc";
+import type { IpcEvents, View3dHeader, View3dMesh } from "../../../shared/ipc";
 import type { ProjectFile } from "../../../shared/project";
 import { FIXTURE_PLAN } from "../../fixturePlan";
 import { memoryLogger } from "../../logger";
@@ -20,6 +20,7 @@ import type {
   SceneWorkerRequest,
   SceneWorkerResponse,
 } from "../../workers/sceneProtocol";
+import { DiskMeshCache, cacheStats } from "../meshes/diskCache";
 import { MeshService } from "../meshes/meshService";
 import type { ScenePort } from "./sceneLane";
 import {
@@ -27,6 +28,7 @@ import {
   inProcessPort,
   oomError,
   syntheticInstall,
+  SYNTH_COLOUR,
   SYNTH_INSTALL,
   tempDir,
 } from "../testing/view3dRig";
@@ -63,6 +65,7 @@ interface Rig {
   events: Array<{ c: string; p: unknown }>;
   ports: Array<TestPort & { owner: SceneOwner }>;
   install: ReturnType<typeof syntheticInstall>;
+  cacheDir: string;
 }
 
 /** A project of `plans` (v1..vn); a synthetic install that knows `uuids` (none: no install). */
@@ -122,7 +125,7 @@ async function rig(
     logger: memoryLogger(),
     ...(o.budget !== undefined ? { meshBudgetBytes: o.budget } : {}),
   });
-  return { svc, meshes, events, ports, install };
+  return { svc, meshes, events, ports, install, cacheDir };
 }
 
 /** The asset ids of a plan's scene (laid out once with boxes). */
@@ -458,4 +461,191 @@ describe("each owner's work stays its own (review A2)", () => {
     expect((await r.svc.open({})).counts.instances).toBeGreaterThan(0);
     r.svc.dispose();
   }, 20_000);
+});
+
+describe("3D view in real colours", () => {
+  /** Each mesh of a scene with its colours, all of them asked for at once. */
+  const meshesOf = async (r: Rig, h: View3dHeader): Promise<View3dMesh[]> =>
+    (await r.svc.meshes({ sceneId: h.sceneId, keys: h.meshes.map((m) => m.key) })).meshes;
+
+  it("one read serves both colours: a scene by kind read first, then real colours need no read", async () => {
+    const ids = await uuidsOf(FIXTURE_PLAN);
+    const r = await rig([FIXTURE_PLAN], { uuids: ids });
+    const bundleReads = (): number => r.install.reads.filter((x) => x.includes("/Assets/")).length;
+    const kind = await r.svc.open({});
+    expect(kind.pendingDetail).toBe(ids.length);
+    await r.meshes.warm([]); // the background read (shapes and colours, one pass)
+    const read = bundleReads();
+    expect(read).toBeGreaterThan(0);
+    const real = await r.svc.open({ colour: true });
+    expect(real.pendingDetail).toBe(0);
+    expect(real.trueColour?.fallbackPieces).toBe(0);
+    await r.meshes.warm([]);
+    expect(bundleReads()).toBe(read);
+    r.svc.dispose();
+  });
+
+  it("colours not read yet are read in the background, kept beside the shapes, then sent per vertex", async () => {
+    const ids = await uuidsOf(FIXTURE_PLAN);
+    const r = await rig([FIXTURE_PLAN], { uuids: ids });
+    // a cache of shapes only (as an app before real colours left it): no colour file
+    await installMeshSource({
+      fs: r.install.fs,
+      installPath: SYNTH_INSTALL,
+      cache: new DiskMeshCache(r.cacheDir, 1 << 30),
+      extract: r.install.extract,
+    }).load(ids);
+    const kind = await r.svc.open({});
+    expect(kind.pendingDetail).toBe(0);
+    expect(kind.trueColour).toBeUndefined();
+    expect((await meshesOf(r, kind)).every((m) => m.colour === undefined)).toBe(true);
+    const shapesOnly = await cacheStats(r.cacheDir);
+
+    // real colours over that cache: every shape is there, its colours are not, so they are pending
+    const first = await r.svc.open({ colour: true });
+    expect(first.counts.boxes).toBe(0);
+    expect(first.pendingDetail).toBe(ids.length);
+    expect(first.trueColour?.fallbackPieces).toBe(first.counts.instances);
+    // not read yet is said as such, never as "not known"
+    expect(first.trueColour?.note).toBe(
+      "The game's colours aren't read yet, so every piece keeps its colour by kind until they are.",
+    );
+    expect((await meshesOf(r, first)).every((m) => m.colour === undefined)).toBe(true);
+    await r.meshes.warm([]); // the background read
+    const done = r.events
+      .filter((e) => e.c === "view3d:progress")
+      .map((e) => e.p as IpcEvents["view3d:progress"])
+      .filter((p) => p.sceneId === first.sceneId && p.stage === "detail");
+    expect(done.at(-1)).toMatchObject({ done: ids.length, total: ids.length });
+    // the side files: in the cache's bytes, not counted as pieces
+    const withColours = await cacheStats(r.cacheDir);
+    expect(withColours.files).toBe(shapesOnly.files);
+    expect(withColours.bytes).toBeGreaterThan(shapesOnly.bytes);
+
+    const second = await r.svc.open({ colour: true });
+    expect(second.pendingDetail).toBe(0);
+    expect(second.trueColour).toEqual({
+      fallbackPieces: 0,
+      waterSheets: 0,
+      note: "Every piece is shown in its game colours.",
+    });
+    const meshes = await meshesOf(r, second);
+    expect(meshes.length).toBeGreaterThan(0);
+    for (const m of meshes) {
+      const c = m.colour;
+      expect(c).toBeInstanceOf(Uint8Array);
+      if (!c) continue;
+      expect(c.length).toBe((m.positions.length / 3) * 4);
+      // opaque, and the piece's own colour as the view shows it (scene3d's legibility lift)
+      expect([c[0], c[1], c[2], c[3]]).toEqual([...legible([...SYNTH_COLOUR]), 255]);
+    }
+    // the reply cap counts the colours
+    expect(second.meshes[0]?.bytes).toBeGreaterThan(kind.meshes[0]?.bytes ?? Infinity);
+
+    // back to by kind: the same scene without any colour
+    const again = await r.svc.open({});
+    expect(again.trueColour).toBeUndefined();
+    expect((await meshesOf(r, again)).every((m) => m.colour === undefined)).toBe(true);
+    // "Clear" removes the colour files with the shapes (they are ours)
+    await r.svc.meshesApi.clear();
+    expect(await cacheStats(r.cacheDir)).toEqual({ files: 0, bytes: 0 });
+    r.svc.dispose();
+  });
+
+  /** A PNG's width and height (its IHDR). */
+  const sizeOf = (png: Uint8Array): [number, number] => {
+    const v = new DataView(png.buffer, png.byteOffset, png.byteLength);
+    return [v.getUint32(16), v.getUint32(20)];
+  };
+
+  it("the model's pictures in the game's colours, both ways side by side, and by kind unchanged", async () => {
+    const ids = await uuidsOf(FIXTURE_PLAN);
+    const plain = await rig([FIXTURE_PLAN], { uuids: ids });
+    const wait = { ms: 60_000 };
+    const kindBefore = await plain.svc.render3d({ shots: ["overview"], max: 1 }, undefined, wait);
+    plain.svc.dispose();
+
+    const r = await rig([FIXTURE_PLAN], { uuids: ids });
+    // the shapes and their colours are read first (the wait), then every piece is in its own colours
+    const real = await r.svc.render3d({ shots: ["overview"], max: 1, colour: "true" }, undefined, wait);
+    expect(real.captions).toHaveLength(1);
+    expect(real.captions[0]).toMatch(/\(game colours: every piece in its game colours\)$/);
+    expect(sizeOf(real.png)).toEqual([1024, 768]);
+    // by kind from the same (coloured) scene: the very picture a by-kind scene gives
+    const kind = await r.svc.render3d({ shots: ["overview"], max: 1 }, undefined, wait);
+    expect(kind.png).toEqual(kindBefore.png);
+    expect(kind.captions).toEqual(kindBefore.captions);
+    expect(kind.png).not.toEqual(real.png);
+    // both: one sheet, each view a pair (by kind left, game colours right), one caption per view
+    for (const max of [1, 2, 4]) {
+      const both = await r.svc.render3d({ max, colour: "both" }, undefined, wait);
+      expect(sizeOf(both.png)).toEqual([1024, 768]);
+      expect(both.captions.length).toBeGreaterThan(0);
+      expect(both.captions.length).toBeLessThanOrEqual(max);
+      for (const c of both.captions) expect(c).toMatch(/\(left by kind; right in the game's colours: .+\)$/);
+    }
+    r.svc.dispose();
+  });
+
+  it("colours not read in time are 'not read yet: ask again', and asking again lays the scene out again", async () => {
+    const ids = await uuidsOf(FIXTURE_PLAN);
+    const r = await rig([FIXTURE_PLAN], { uuids: ids, stuckReader: true });
+    const pic = await r.svc.render3d({ shots: ["overview"], max: 1, colour: "true" }, undefined, { ms: 30 });
+    expect(pic.captions[0]).toContain("not read yet");
+    expect(pic.captions[0]).toContain("ask again in a moment");
+    expect(pic.captions[0]).not.toContain("could be read");
+    const builds = (): number => r.ports.flatMap((p) => p.posted).filter((m) => m.type === "build").length;
+    const before = builds();
+    await r.svc.render3d({ shots: ["overview"], max: 1, colour: "true" }, undefined, { ms: 30 });
+    expect(builds()).toBeGreaterThan(before);
+    r.svc.dispose();
+  });
+
+  it("on a map at the mesh budget, a by-kind picture after a coloured one is the by-kind scene's own", async () => {
+    const ids = await uuidsOf(FIXTURE_PLAN);
+    const wait = { ms: 60_000 };
+    // the budget the by-kind scene's shapes need exactly: with colours (which count against it) some are cut
+    const sizing = await rig([FIXTURE_PLAN], { uuids: ids });
+    await sizing.svc.render3d({ shots: ["overview"], max: 1 }, undefined, wait);
+    const h = await sizing.svc.open({});
+    const ms = await meshesOf(sizing, h);
+    const budget = ms
+      .filter((m) => !m.key.startsWith("box:"))
+      .reduce((n, m) => n + m.positions.byteLength + m.indices.length * 4, 0);
+    sizing.svc.dispose();
+
+    const plain = await rig([FIXTURE_PLAN], { uuids: ids, budget });
+    const kindAlone = await plain.svc.render3d({ shots: ["overview"], max: 1 }, undefined, wait);
+    expect(kindAlone.captions[0]).not.toMatch(/boxes/);
+    plain.svc.dispose();
+
+    const r = await rig([FIXTURE_PLAN], { uuids: ids, budget });
+    const real = await r.svc.render3d({ shots: ["overview"], max: 1, colour: "true" }, undefined, wait);
+    expect(real.captions[0]).toMatch(/boxes: \d+/); // the colours cost detail at this budget
+    const kind = await r.svc.render3d({ shots: ["overview"], max: 1 }, undefined, wait);
+    expect(kind.captions).toEqual(kindAlone.captions);
+    expect(kind.png).toEqual(kindAlone.png);
+    r.svc.dispose();
+  });
+
+  it("asked in the game's colours without TaleSpire, the picture says plainly that it is by kind", async () => {
+    const r = await rig([FIXTURE_PLAN]);
+    const pic = await r.svc.render3d({ shots: ["overview"], max: 1, colour: "true" });
+    expect(pic.captions[0]).toContain(
+      "no game colours could be read for these pieces, so this view is by kind of piece",
+    );
+    const both = await r.svc.render3d({ shots: ["overview"], max: 1, colour: "both" });
+    expect(both.captions[0]).toContain("so this view is by kind of piece");
+    r.svc.dispose();
+  });
+
+  it("without TaleSpire every piece keeps its colour by kind, and the header says so", async () => {
+    const r = await rig([FIXTURE_PLAN]);
+    const h = await r.svc.open({ colour: true });
+    expect(h.pendingDetail).toBe(0);
+    expect(h.trueColour?.fallbackPieces).toBe(h.counts.instances);
+    expect(h.trueColour?.note).toMatch(/every piece keeps its colour by kind/);
+    expect((await meshesOf(r, h)).every((m) => m.colour === undefined)).toBe(true);
+    r.svc.dispose();
+  });
 });

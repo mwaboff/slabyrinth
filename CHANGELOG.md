@@ -7,6 +7,18 @@ Release notes, which the app shows under "What's new" when it offers that update
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-03
+
+### Added
+
+- **The 3D view in the pieces' real colours.** The 3D tab now shows each piece in its own colours by default, read from your TaleSpire install (kept on this PC beside the pieces' shapes, never sent anywhere): red clay and slate roofs, wood and stone floors, grass. The **Real colours | By kind** choice beside the view's tools switches to one plain colour per kind of piece, which is easier for telling walls, floors, doors and props apart; the colour key comes with it, and the camera stays where it was. The first time, the colours are read in the background and fill in by themselves. Pieces whose colours can't be read keep their colour by kind, and a line under the view says how many; without TaleSpire, every piece shows its colour by kind and the view says why.
+- **Claude can look at the map in its real colours too.** In new chats, when the question is whether materials and colours go together (roofs against walls, which floor each room got), Claude can ask for its 3D pictures in the game's colours, or each view both ways side by side. Its pictures say how many pieces it could not see in their real colours. Chats started before 0.6.1 keep their pictures by kind.
+
+### Fixed
+
+- A map with deep water (a harbour, a lake) could not be approved, and the approve popup did not say why. A note no longer blocks approval, and the popup now always lists whatever is blocking it.
+- Maps you made with earlier versions rebuild unchanged.
+
 ## [0.6.0] - 2026-12-01
 
 ### Added
@@ -238,7 +250,8 @@ The first release.
   version exists, and links to its release page. You can turn the check off in Settings ▸ About.
 - Windows installer and portable build, Linux AppImage. The builds are not code-signed yet.
 
-[Unreleased]: https://github.com/mwaboff/slabyrinth/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/mwaboff/slabyrinth/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/mwaboff/slabyrinth/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/mwaboff/slabyrinth/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/mwaboff/slabyrinth/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/mwaboff/slabyrinth/compare/v0.3.0...v0.4.0

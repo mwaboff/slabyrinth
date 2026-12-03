@@ -1,6 +1,7 @@
 import type { AssetCatalog, MapPlan } from "@slabyrinth/core";
 import type { ShotName } from "@slabyrinth/scene3d";
 import type { View3dChunk, View3dMesh } from "../../shared/ipc";
+import type { PictureColour } from "../../shared/view3dPictures";
 import type { PackedHeader } from "../../shared/view3dWire";
 import type { SceneMeshes } from "../services/meshes/meshService";
 
@@ -17,6 +18,8 @@ export interface SceneJob {
   meshes: SceneMeshes;
   /** Most bytes of decoded game shapes the scene may hold; beyond it pieces are boxes ("budget"). */
   meshBudgetBytes: number;
+  /** The pieces' own colours from the cache's `.colour` side files (the true-colour view); absent: by kind. */
+  colour?: boolean;
 }
 
 /** Jobs View3dService (main thread) asks scene.worker for; the worker runs them one after another, in order. */
@@ -24,7 +27,15 @@ export type SceneWorkerRequest =
   | { type: "build"; id: number; job: SceneJob }
   | { type: "chunks"; id: number; sceneId: string; ids: string[]; capBytes: number }
   | { type: "meshes"; id: number; sceneId: string; keys: string[]; capBytes: number }
-  | { type: "pictures"; id: number; sceneId: string; shots?: ShotName[]; max?: number }
+  | {
+      type: "pictures";
+      id: number;
+      sceneId: string;
+      shots?: ShotName[];
+      max?: number;
+      /** By kind (default), the game's colours, or both side by side (a scene laid out with colours). */
+      colour?: PictureColour;
+    }
   | { type: "shot"; id: number; sceneId: string; shot: ShotName; width: number; height: number }
   | { type: "release"; id: number; sceneId: string };
 
@@ -36,7 +47,10 @@ export type SceneWorkerMessage = SceneWorkerRequest | { type: "skip"; id: number
 
 export interface BuiltScene {
   header: PackedHeader;
-  /** Asset ids whose shapes are not in the cache yet (read in the background, then the scene is laid out again). */
+  /**
+   * Asset ids whose shapes (or, in a colour scene, colours) are not in the cache yet (read in the background, then
+   * the scene is laid out again).
+   */
   pending: string[];
   /** Every asset id of the scene. */
   uuids: string[];

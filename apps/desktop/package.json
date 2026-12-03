@@ -1,7 +1,7 @@
 {
   "name": "@slabyrinth/desktop",
   "productName": "Slabyrinth",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
   "description": "Slabyrinth desktop app: design TaleSpire maps with Claude and export slabs.",
   "author": {

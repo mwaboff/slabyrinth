@@ -16,11 +16,11 @@ import { Stage } from "../stage/Stage";
 import { fakeBackend, type FakeBackend } from "./engine/fakeBackend";
 import type { PickInfo, View3dApi } from "./engine/engine";
 import { memorySceneSource } from "./memorySceneSource";
-import { assembleScene } from "@slabyrinth/scene3d";
+import { assembleScene, type MeshLookup, type MeshSource } from "@slabyrinth/scene3d";
 import { syntheticLookup, syntheticMeshSource, townPieces } from "./synthetic";
 import type { SceneHeader, SceneSource } from "./sceneSource";
 import { Readout } from "./View3dPanels";
-import { View3dStage, boxesNote } from "./View3dStage";
+import { View3dStage, boxesNote, coloursNote } from "./View3dStage";
 
 let plan: MapPlan;
 let abbeyPath = "";
@@ -52,8 +52,44 @@ beforeEach(() => {
   });
   useMap.getState().reset();
   useView3d.getState().resetView();
-  useView3d.setState({ hintDismissed: false });
+  useView3d.setState({ hintDismissed: false, realColours: true });
 });
+
+/** The synthetic pieces' meshes with colours read for every surface (a plain stone grey). */
+function colouredSource(): MeshSource {
+  const inner = syntheticMeshSource();
+  return {
+    label: "synthetic, coloured",
+    async load(uuids) {
+      const got = await inner.load(uuids);
+      const out = new Map<string, MeshLookup>();
+      for (const [k, h] of got) {
+        if (h.kind !== "mesh") {
+          out.set(k, h);
+          continue;
+        }
+        const n = h.mesh.positions.length / 3;
+        const rgb = new Uint8Array(n * 3).fill(120);
+        out.set(k, {
+          ...h,
+          mesh: {
+            ...h.mesh,
+            colours: {
+              vertex: rgb,
+              submesh: rgb,
+              alpha: new Uint8Array(n).fill(255),
+              fallback: new Uint8Array(n),
+              rgb: [120, 120, 120],
+              area: 1,
+              fallbackArea: 0,
+            },
+          },
+        });
+      }
+      return out;
+    },
+  };
+}
 
 async function ready(backend: FakeBackend): Promise<void> {
   await waitFor(() => {
@@ -506,6 +542,159 @@ describe("the stage's 3D tab", () => {
       useMap.getState().setTab("map");
     });
     expect(screen.getByRole("tablist", { name: "Levels" })).toBeInTheDocument();
+  });
+});
+
+describe("the colours of the 3D view", () => {
+  it("opens in real colours; By kind swaps the same scene in place, and the key shows colours only by kind", async () => {
+    await openAbbey();
+    const { pieces, levels } = townPieces({ side: 32, levels: 1 });
+    for (const p of pieces) p.levelId = "l0";
+    const kind = await assembleScene("build", pieces, levels, syntheticLookup, syntheticMeshSource());
+    const colour = await assembleScene("build", pieces, levels, syntheticLookup, colouredSource(), {
+      colour: "true",
+    });
+    const mem = memorySceneSource(new Map([["town", { kind, colour }]]));
+    const asked: boolean[] = [];
+    const source: SceneSource = {
+      ...mem,
+      open: (t) => {
+        asked.push(t.colour === true);
+        return mem.open({ buildId: "town", ...(t.colour === true ? { colour: true } : {}) });
+      },
+    };
+    const backend = fakeBackend();
+    render(<View3dStage plan={plan} version={4} source={source} createBackend={() => backend} />);
+    await ready(backend);
+    const group = screen.getByRole("radiogroup", { name: "Piece colours" });
+    const real = within(group).getByRole("radio", { name: "Real colours" });
+    const byKind = within(group).getByRole("radio", { name: "By kind" });
+    // the default: real colours, asked of main on the first open, drawn with the meshes' own colours
+    expect(real).toBeChecked();
+    expect(byKind).not.toBeChecked();
+    expect(asked).toEqual([true]);
+    // the scene drawn is the colour one: its meshes carry 4 bytes of colour per vertex
+    const h0 = viewer()?.header;
+    // (the synthetic town's stand-ins have no colours: they are counted)
+    expect(h0?.trueColour?.fallbackPieces).toBe(h0?.counts.boxes);
+    expect(h0?.counts.boxes).toBeLessThan(h0?.counts.instances ?? 0);
+    const ms = await source.meshes(
+      h0?.sceneId ?? "",
+      (h0?.meshes ?? []).map((m) => m.key),
+    );
+    expect(ms.meshes.length).toBeGreaterThan(0);
+    // a game mesh with 4 bytes per vertex; a stand-in box with none (it draws its class colour)
+    for (const m of ms.meshes)
+      expect(m.colour?.length).toBe(m.key.startsWith("box:") ? undefined : (m.positions.length / 3) * 4);
+    expect(ms.meshes.some((m) => m.colour !== undefined)).toBe(true);
+    expect(backend.last.uniforms?.trueColour).toBe(true);
+    const kinds = screen.getByRole("complementary", { name: "Kinds of piece" });
+    await waitFor(() => {
+      expect(within(kinds).getByText("Wall", { exact: true })).toBeInTheDocument();
+    });
+    expect(kinds.querySelector(".v3sw")).toBeNull();
+    expect(kinds).toHaveTextContent("Untick a kind of piece to hide it.");
+    const hint = screen.getByRole("region", { name: "About the 3D view" });
+    expect(hint).toHaveTextContent("in its real colours from the game");
+    // hiding a kind still works in real colours
+    await userEvent.click(within(kinds).getByText("Wall", { exact: true }));
+    expect(useView3d.getState().hiddenClasses).toContain("wall");
+    const cam = viewer()?.getCamera();
+
+    // By kind: the same target opened again in place (the camera stays), the key with its swatches
+    await userEvent.click(byKind);
+    expect(byKind).toBeChecked();
+    expect(useView3d.getState().realColours).toBe(false);
+    await waitFor(() => {
+      expect(screen.getByRole("complementary", { name: "Colour key" })).toBeInTheDocument();
+    });
+    expect(asked).toEqual([true, false]);
+    expect(backend.last.uniforms?.trueColour).toBe(false);
+    await waitFor(() => {
+      expect(screen.getByRole("complementary", { name: "Colour key" }).querySelector(".v3sw")).not.toBeNull();
+    });
+    expect(viewer()?.getCamera()).toEqual(cam);
+    expect(useView3d.getState().hiddenClasses).toContain("wall");
+
+    // the arrow keys move the choice, as the app's other segmented choices do
+    byKind.focus();
+    await userEvent.keyboard("{ArrowLeft}");
+    expect(real).toBeChecked();
+    expect(real).toHaveFocus();
+    expect(real).toHaveAttribute("tabindex", "0");
+    expect(byKind).toHaveAttribute("tabindex", "-1");
+    await waitFor(() => {
+      expect(backend.last.uniforms?.trueColour).toBe(true);
+    });
+    expect(asked).toEqual([true, false, true]);
+    // the rest of a radio group's keys: Down and Up move (and wrap), End and Home go to the last and the first
+    await userEvent.keyboard("{ArrowDown}");
+    expect(byKind).toBeChecked();
+    expect(byKind).toHaveFocus();
+    await userEvent.keyboard("{ArrowDown}");
+    expect(real).toBeChecked();
+    await userEvent.keyboard("{End}");
+    expect(byKind).toBeChecked();
+    expect(byKind).toHaveFocus();
+    await userEvent.keyboard("{ArrowUp}");
+    expect(real).toBeChecked();
+    await userEvent.keyboard("{End}");
+    await userEvent.keyboard("{Home}");
+    expect(real).toBeChecked();
+    expect(real).toHaveFocus();
+  });
+
+  it("without TaleSpire the real colours fall back to colours by kind, said in one line", async () => {
+    await openAbbey();
+    const backend = fakeBackend();
+    render(<View3dStage plan={plan} version={4} createBackend={() => backend} />);
+    await ready(backend);
+    const status = screen.getByRole("status", { name: "3D view status" });
+    await waitFor(() => {
+      expect(status).toHaveTextContent(
+        "Real colours need TaleSpire's own pieces, so every piece shows its colour by kind for now.",
+      );
+    });
+    expect(screen.getByRole("radio", { name: "Real colours" })).toBeChecked();
+    // drawn by kind, so the key is the colour key with its swatches
+    await waitFor(() => {
+      expect(screen.getByRole("complementary", { name: "Colour key" }).querySelector(".v3sw")).not.toBeNull();
+    });
+  });
+
+  it("the choice lasts the session: another project keeps it, nothing is saved", () => {
+    expect(useView3d.getState().realColours).toBe(true);
+    useView3d.getState().setRealColours(false);
+    useView3d.getState().resetView(); // a project opens
+    expect(useView3d.getState().realColours).toBe(false);
+  });
+});
+
+describe("the colours note", () => {
+  const header = (o: Partial<SceneHeader>): SceneHeader =>
+    ({
+      pendingDetail: 0,
+      counts: { instances: 10, boxes: 0, triangles: 0 },
+      boxes: { pieces: 0, reasons: [], note: "" },
+      ...o,
+    }) as unknown as SceneHeader;
+
+  it("says what real colours could not show, and nothing when every piece is in its own colours", () => {
+    const tc = (fallbackPieces: number) => ({
+      fallbackPieces,
+      waterSheets: 0,
+      note: `${String(fallbackPieces)} by kind.`,
+    });
+    expect(coloursNote(header({ trueColour: tc(0) }), true)).toBeNull();
+    expect(coloursNote(header({}), false)).toBeNull();
+    expect(coloursNote(header({ trueColour: tc(3) }), true)?.text).toBe("3 by kind.");
+    expect(coloursNote(header({ trueColour: tc(10), pendingDetail: 10 }), true)).toMatchObject({
+      busy: true,
+    });
+    expect(coloursNote(header({ trueColour: tc(10) }), true)?.text).toMatch(/couldn't be read/);
+    // the scene drawn is not in the colours chosen yet
+    expect(coloursNote(header({}), true)?.text).toBe("Switching to real colours…");
+    expect(coloursNote(header({ trueColour: tc(0) }), false)?.text).toBe("Switching to colours by kind…");
   });
 });
 

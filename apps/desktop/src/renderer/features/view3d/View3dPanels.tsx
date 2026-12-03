@@ -83,12 +83,15 @@ export function Readout({
   pick,
   allBoxes,
   onClear,
+  realColours,
 }: {
   plan: MapPlan;
   pick: PickInfo;
   /** Every piece is a box (no TaleSpire, 3D pieces off): then "shown as a box" says nothing new. */
   allBoxes: boolean;
   onClear: () => void;
+  /** The view shows real colours: no by-kind swatch beside the kind. */
+  realColours?: boolean;
 }) {
   // the kind as the colour key names it (the swatch beside it is the same colour)
   const what = pick.classLabel;
@@ -111,7 +114,9 @@ export function Readout({
   return (
     <section className="v3sel" aria-label="Selected piece">
       <div className="v3sel__h">
-        <i className="v3sw" aria-hidden="true" style={{ background: classColourCss(pick.colourClass) }} />
+        {realColours !== true && (
+          <i className="v3sw" aria-hidden="true" style={{ background: classColourCss(pick.colourClass) }} />
+        )}
         <b>{what}</b>
         <button
           className="iconbtn iconbtn--xs v3sel__x"
@@ -162,11 +167,17 @@ export function ColourKey({
   header,
   seen,
   disabled,
+  realColours = false,
 }: {
   header: SceneHeader | null;
   /** Bit i: header class i is on this map. */
   seen: number;
   disabled: boolean;
+  /**
+   * The view shows real colours: the panel is the list of kinds to show or hide, without the by-kind swatches (they
+   * would not describe the picture).
+   */
+  realColours?: boolean;
 }) {
   const hidden = useView3d((s) => s.hiddenClasses);
   const toggle = useView3d((s) => s.toggleClass);
@@ -176,14 +187,15 @@ export function ColourKey({
   const toggleKey = useMap((s) => s.toggleKey);
   const rows = (header?.classes ?? []).filter((_, i) => (seen >>> i) & 1);
   const anyHidden = roofsHidden || rows.some((c) => hidden.includes(c.id as ColourClass));
+  const title = realColours ? "Kinds of piece" : "Colour key";
   return (
-    <aside className="key v3key" aria-label="Colour key">
+    <aside className="key v3key" aria-label={title}>
       <div className="key__h">
-        <h3>Colour key</h3>
+        <h3>{title}</h3>
         <button
           className="iconbtn iconbtn--sm"
-          aria-label="Collapse colour key (Ctrl+])"
-          title="Collapse colour key (Ctrl+])"
+          aria-label={`Collapse ${title.toLowerCase()} (Ctrl+])`}
+          title={`Collapse ${title.toLowerCase()} (Ctrl+])`}
           onClick={() => {
             toggleKey(false);
           }}
@@ -191,7 +203,10 @@ export function ColourKey({
           <Icon name="right" />
         </button>
       </div>
-      <p className="v3key__lead">Untick a kind of piece to hide it.</p>
+      <p className="v3key__lead">
+        Untick a kind of piece to hide it.
+        {realColours ? " The view shows real colours; choose By kind to colour each kind." : ""}
+      </p>
       {rows.length === 0 ? (
         <p className="v3key__lead muted">The kinds of piece appear here once the map is laid out.</p>
       ) : (
@@ -215,7 +230,9 @@ export function ColourKey({
                   <span className={`box${on ? " box--on" : ""}`} aria-hidden="true">
                     {on && <Icon name="check" />}
                   </span>
-                  <i className="v3sw" style={{ background: css(c.rgb) }} aria-hidden="true" />
+                  {!realColours && (
+                    <i className="v3sw" style={{ background: css(c.rgb) }} aria-hidden="true" />
+                  )}
                   <span className="v3key__label">{c.label}</span>
                   {!on && <span className="v3key__state">hidden</span>}
                 </label>
@@ -269,16 +286,34 @@ function ControlTable({ rows, caption }: { rows: readonly ControlRow[]; caption:
 }
 
 /** Once per session, over the canvas: what this is and how to move. "Got it" dismisses it until the app restarts. */
-export function HintCard({ version, hasKey }: { version: number; hasKey: boolean }) {
+export function HintCard({
+  version,
+  hasKey,
+  realColours = false,
+}: {
+  version: number;
+  hasKey: boolean;
+  /** The view shows the pieces' real colours (else plain colours by kind). */
+  realColours?: boolean;
+}) {
   const dismiss = useView3d((s) => s.dismissHint);
   const setHelp = useView3d((s) => s.setHelpOpen);
   return (
     <section className="v3hint" aria-label="About the 3D view">
       <h3 className="v3hint__t">This is what TaleSpire will get</h3>
       <p>
-        Every piece of v{version}, in plain colours by kind
-        {hasKey ? " (the colour key on the right says which is which)" : ""}. To look inside, pick a level tab
-        above or hide the roofs.
+        {realColours ? (
+          <>
+            Every piece of v{version}, in its real colours from the game. Choose By kind above to tell walls,
+            floors, doors and props apart at a glance.
+          </>
+        ) : (
+          <>
+            Every piece of v{version}, in plain colours by kind
+            {hasKey ? " (the colour key on the right says which is which)" : ""}.
+          </>
+        )}{" "}
+        To look inside, pick a level tab above or hide the roofs.
       </p>
       <ul className="v3hint__moves">
         {HINT_MOVES.map(([what, does]) => (

@@ -74,6 +74,7 @@ function renderWith(v: Pick<View3dService, "render3d">): NonNullable<EngineHost[
       {
         ...(req.shots ? { shots: [...req.shots] } : {}),
         ...(req.max !== undefined ? { max: req.max } : {}),
+        ...(req.colour !== undefined ? { colour: req.colour } : {}),
       },
       signal,
       wait,

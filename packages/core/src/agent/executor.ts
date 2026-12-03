@@ -33,6 +33,7 @@ export {
   PICTURE_BUDGET_CODE,
   PICTURES_HEADER,
   noLookContent,
+  offersColour,
   pictureVersionOf,
   picturesContent,
   saysWhenNoLook,

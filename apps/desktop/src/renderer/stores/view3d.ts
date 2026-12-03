@@ -1,5 +1,5 @@
 /**
- * The 3D tab's own view choices (renderer only, never saved): which level it shows up to, roofs, the kinds of piece
+ * The 3D tab's own view choices (renderer only, never saved): real colours or by kind (for the session), which level it shows up to, roofs, the kinds of piece
  * hidden through the colour key, the cut height, and whether the GM has dismissed the first-use hint. The choices
  * last while the project is open (switching Map ↔ 3D keeps them) and reset when another project opens; the hint, once
  * dismissed, stays dismissed until the app restarts (the settings file has no place for it without a contract change).
@@ -17,6 +17,12 @@ export interface View3dChoices {
 }
 
 interface View3dUi extends View3dChoices {
+  /**
+   * The pieces in their own game colours (the default) or in plain colours by kind. For the session: it outlasts a
+   * project switch and is never saved.
+   */
+  realColours: boolean;
+  setRealColours: (on: boolean) => void;
   hintDismissed: boolean;
   helpOpen: boolean;
   setCutLevel: (id: string | null) => void;
@@ -39,6 +45,10 @@ const fresh = (): View3dChoices => ({
 
 export const useView3d = create<View3dUi>((set, get) => ({
   ...fresh(),
+  realColours: true,
+  setRealColours: (realColours) => {
+    set({ realColours });
+  },
   hintDismissed: false,
   helpOpen: false,
   setCutLevel: (cutLevelId) => {

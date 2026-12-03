@@ -15,7 +15,8 @@ import { GENERATOR_VERSIONS, type GeneratorVersion } from "../contracts/plan";
  * A switch is on in its first generator and in every later one, by construction, so the SWITCHES table read top to
  * bottom is the changelog of the generators. Generators 1 to 7 are released: what they turn on is frozen, and so is
  * their output (test/golden/generator2 to generator7). New behaviour is a new switch that starts in the open
- * generator; none is open after 0.6.0, so the next behaviour change first opens generator 8. A later generator never
+ * generator; none is open after 0.6.0, so the next behaviour change first opens generator 8 (0.6.1's model texts,
+ * sp-1.17.0 and tools-1.13.0, were opened and released without one: they change no build). A later generator never
  * switches an old behaviour off: it adds a new switch for the new behaviour, and the code reads the new one first.
  * Opening generator 8 means adding a version to GENERATOR_VERSIONS (contracts/plan.ts); the compiler then asks for
  * its VOCABULARY entry, and new switches start in 8.

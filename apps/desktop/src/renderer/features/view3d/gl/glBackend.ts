@@ -18,6 +18,9 @@ const LIGHT = (() => {
   return new Float32Array(l.map((v) => v / n));
 })();
 
+/** The per-vertex real-colour attribute (shaders.ts `aSurface`). */
+const SURFACE_LOC = 7;
+
 /** Why the viewer cannot draw: no WebGL2, or the GPU refused the programs. */
 export class GlUnavailable extends Error {
   readonly reason: "no-webgl2" | "init-failed";
@@ -31,6 +34,8 @@ export class GlUnavailable extends Error {
 interface MeshRec {
   vao: WebGLVertexArrayObject;
   vbo: WebGLBuffer;
+  /** Per-vertex colours (real colours), when the mesh came with them. */
+  cbo: WebGLBuffer | null;
   ibo: WebGLBuffer;
   indexCount: number;
   indexType: number;
@@ -55,6 +60,8 @@ interface Programs {
     fadeRadius: WebGLUniformLocation | null;
     cutHeight: WebGLUniformLocation | null;
     selected: WebGLUniformLocation | null;
+    trueColour: WebGLUniformLocation | null;
+    classRgb: WebGLUniformLocation | null;
     gViewProj: WebGLUniformLocation | null;
     gExtent: WebGLUniformLocation | null;
     gY: WebGLUniformLocation | null;
@@ -157,6 +164,8 @@ export function createGlBackend(canvas: HTMLCanvasElement, handlers: GlBackendHa
         fadeRadius: at(piece, "uFadeRadius"),
         cutHeight: at(piece, "uCutHeight"),
         selected: at(piece, "uSelected"),
+        trueColour: at(piece, "uTrueColour"),
+        classRgb: at(piece, "uClassRgb"),
         gViewProj: at(grid, "uViewProj"),
         gExtent: at(grid, "uExtent"),
         gY: at(grid, "uY"),
@@ -181,6 +190,8 @@ export function createGlBackend(canvas: HTMLCanvasElement, handlers: GlBackendHa
     gl.bindVertexArray(null);
     cube = { vao, vbo, ibo };
     emptyVao = gl.createVertexArray();
+    // a mesh without a colour buffer (by kind, a box, none read) reads this constant: alpha 0, the class colour
+    gl.vertexAttrib4f(SURFACE_LOC, 0, 0, 0, 0);
     gl.disable(gl.CULL_FACE);
     gl.disable(gl.BLEND);
     target = null;
@@ -298,6 +309,14 @@ export function createGlBackend(canvas: HTMLCanvasElement, handlers: GlBackendHa
       gl.bufferData(gl.ARRAY_BUFFER, geom.positions, gl.STATIC_DRAW);
       gl.enableVertexAttribArray(0);
       gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 12, 0);
+      let cbo: WebGLBuffer | null = null;
+      if (geom.colour && geom.colour.length >= vertices * 4) {
+        cbo = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, cbo);
+        gl.bufferData(gl.ARRAY_BUFFER, geom.colour, gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(SURFACE_LOC);
+        gl.vertexAttribPointer(SURFACE_LOC, 4, gl.UNSIGNED_BYTE, true, 4, 0);
+      }
       const ibo = gl.createBuffer();
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
@@ -306,6 +325,7 @@ export function createGlBackend(canvas: HTMLCanvasElement, handlers: GlBackendHa
       meshes.set(mesh, {
         vao,
         vbo,
+        cbo,
         ibo,
         indexCount: indices.length,
         indexType: indices instanceof Uint16Array ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT,
@@ -317,6 +337,7 @@ export function createGlBackend(canvas: HTMLCanvasElement, handlers: GlBackendHa
       if (!r) return;
       gl.deleteVertexArray(r.vao);
       gl.deleteBuffer(r.vbo);
+      if (r.cbo) gl.deleteBuffer(r.cbo);
       gl.deleteBuffer(r.ibo);
       meshes.delete(mesh);
     },
@@ -363,6 +384,8 @@ export function createGlBackend(canvas: HTMLCanvasElement, handlers: GlBackendHa
       gl.uniform1f(P.u.fadeRadius, u.fadeRadius);
       gl.uniform1f(P.u.cutHeight, Number.isFinite(u.masks.cutHeight) ? u.masks.cutHeight : 1e30);
       gl.uniform1ui(P.u.selected, u.selected >>> 0);
+      gl.uniform1i(P.u.trueColour, u.trueColour ? 1 : 0);
+      gl.uniform3fv(P.u.classRgb, u.classRgb);
       let boxMode = -1;
       for (let i = 0; i < list.n; i++) {
         const buf = buffers.get(list.buffer[i] ?? 0);
@@ -417,6 +440,21 @@ export function createGlBackend(canvas: HTMLCanvasElement, handlers: GlBackendHa
         if (seen.size < 4096) seen.add(id);
       }
       return { width, height, drawnPixels: drawn, distinctIds: seen.size };
+    },
+    read() {
+      if (lost || !target) return null;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
+      gl.readBuffer(gl.COLOR_ATTACHMENT0);
+      const rgba = new Uint8Array(width * height * 4);
+      gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+      gl.readBuffer(gl.COLOR_ATTACHMENT1);
+      const raw = new Uint32Array(width * height * 4);
+      gl.readPixels(0, 0, width, height, gl.RGBA_INTEGER, gl.UNSIGNED_INT, raw);
+      gl.readBuffer(gl.COLOR_ATTACHMENT0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      const ids = new Uint32Array(width * height);
+      for (let k = 0; k < width * height; k++) ids[k] = raw[k * 4] ?? 0;
+      return { width, height, rgba, ids };
     },
     dispose(): void {
       canvas.removeEventListener("webglcontextlost", onLost);
