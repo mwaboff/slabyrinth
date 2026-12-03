@@ -15,6 +15,9 @@ Release notes, which the app shows under "What's new" when it offers that update
   piece, which is easier for telling walls, floors, doors and props apart; the colour key comes with it. The first
   time, the colours are read in the background and fill in by themselves; pieces whose colours aren't known keep
   their colour by kind, and a line under the view says how many.
+- **Claude can look at the map in its real colours too.** When the question is whether materials go together (roofs
+  against walls, which floor each room got), Claude can ask for its 3D pictures in the game's colours, or each view
+  both ways side by side. Its pictures say how many pieces it could not see in their real colours.
 
 ## [0.6.0] - 2026-12-01
 

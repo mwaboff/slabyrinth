@@ -526,6 +526,52 @@ describe("3D view in real colours", () => {
     r.svc.dispose();
   });
 
+  /** A PNG's width and height (its IHDR). */
+  const sizeOf = (png: Uint8Array): [number, number] => {
+    const v = new DataView(png.buffer, png.byteOffset, png.byteLength);
+    return [v.getUint32(16), v.getUint32(20)];
+  };
+
+  it("the model's pictures in the game's colours, both ways side by side, and by kind unchanged", async () => {
+    const ids = await uuidsOf(FIXTURE_PLAN);
+    const plain = await rig([FIXTURE_PLAN], { uuids: ids });
+    const wait = { ms: 60_000 };
+    const kindBefore = await plain.svc.render3d({ shots: ["overview"], max: 1 }, undefined, wait);
+    plain.svc.dispose();
+
+    const r = await rig([FIXTURE_PLAN], { uuids: ids });
+    // the shapes and their colours are read first (the wait), then every piece is in its own colours
+    const real = await r.svc.render3d({ shots: ["overview"], max: 1, colour: "true" }, undefined, wait);
+    expect(real.captions).toHaveLength(1);
+    expect(real.captions[0]).toMatch(/\(game colours: every piece in its game colours\)$/);
+    expect(sizeOf(real.png)).toEqual([1024, 768]);
+    // by kind from the same (coloured) scene: the very picture a by-kind scene gives
+    const kind = await r.svc.render3d({ shots: ["overview"], max: 1 }, undefined, wait);
+    expect(kind.png).toEqual(kindBefore.png);
+    expect(kind.captions).toEqual(kindBefore.captions);
+    expect(kind.png).not.toEqual(real.png);
+    // both: one sheet, each view a pair (by kind left, game colours right), one caption per view
+    for (const max of [1, 2, 4]) {
+      const both = await r.svc.render3d({ max, colour: "both" }, undefined, wait);
+      expect(sizeOf(both.png)).toEqual([1024, 768]);
+      expect(both.captions.length).toBeGreaterThan(0);
+      expect(both.captions.length).toBeLessThanOrEqual(max);
+      for (const c of both.captions) expect(c).toMatch(/\(left by kind; right in the game's colours: .+\)$/);
+    }
+    r.svc.dispose();
+  });
+
+  it("asked in the game's colours without TaleSpire, the picture says plainly that it is by kind", async () => {
+    const r = await rig([FIXTURE_PLAN]);
+    const pic = await r.svc.render3d({ shots: ["overview"], max: 1, colour: "true" });
+    expect(pic.captions[0]).toContain(
+      "no game colours could be read for these pieces, so this view is by kind of piece",
+    );
+    const both = await r.svc.render3d({ shots: ["overview"], max: 1, colour: "both" });
+    expect(both.captions[0]).toContain("so this view is by kind of piece");
+    r.svc.dispose();
+  });
+
   it("without TaleSpire every piece keeps its colour by kind, and the header says so", async () => {
     const r = await rig([FIXTURE_PLAN]);
     const h = await r.svc.open({ colour: true });

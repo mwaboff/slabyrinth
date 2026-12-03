@@ -1,6 +1,7 @@
 import type { AssetCatalog, MapPlan } from "@slabyrinth/core";
 import type { ShotName } from "@slabyrinth/scene3d";
 import type { View3dChunk, View3dMesh } from "../../shared/ipc";
+import type { PictureColour } from "../../shared/view3dPictures";
 import type { PackedHeader } from "../../shared/view3dWire";
 import type { SceneMeshes } from "../services/meshes/meshService";
 
@@ -26,7 +27,15 @@ export type SceneWorkerRequest =
   | { type: "build"; id: number; job: SceneJob }
   | { type: "chunks"; id: number; sceneId: string; ids: string[]; capBytes: number }
   | { type: "meshes"; id: number; sceneId: string; keys: string[]; capBytes: number }
-  | { type: "pictures"; id: number; sceneId: string; shots?: ShotName[]; max?: number }
+  | {
+      type: "pictures";
+      id: number;
+      sceneId: string;
+      shots?: ShotName[];
+      max?: number;
+      /** By kind (default), the game's colours, or both side by side (a scene laid out with colours). */
+      colour?: PictureColour;
+    }
   | { type: "shot"; id: number; sceneId: string; shot: ShotName; width: number; height: number }
   | { type: "release"; id: number; sceneId: string };
 

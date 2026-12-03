@@ -3,6 +3,7 @@ import type { ShotName } from "@slabyrinth/scene3d";
 import type { IpcRequests, View3dHeader } from "../../../shared/ipc";
 import type { ProjectFile } from "../../../shared/project";
 import { VIEW3D_LIMITS } from "../../../shared/schemas/ipc";
+import type { PictureColour } from "../../../shared/view3dPictures";
 import type { MeshesApi, View3dApi } from "../../ipc/view3dHandlers";
 import type { Logger } from "../../logger";
 import { AppFailure } from "../../util/errors";
@@ -37,6 +38,8 @@ const READ_TARGETS_KEPT = 4;
 export interface Render3dArgs {
   shots?: ShotName[];
   max?: number;
+  /** By kind (default), the game's colours where known, or each view both ways side by side. */
+  colour?: PictureColour;
 }
 export interface Render3dOut {
   png: Uint8Array;
@@ -85,6 +88,8 @@ interface SceneRec {
   owner: SceneOwner;
   /** The plan's identity when laid out (a different plan at the same version number is laid out again). */
   planKey: string;
+  /** Laid out with the pieces' colours (it draws by kind too; one without them is laid out again for colour). */
+  colour?: boolean;
 }
 
 export class View3dService implements View3dApi {
@@ -372,21 +377,33 @@ export class View3dService implements View3dApi {
   async render3d(req: Render3dArgs, signal?: AbortSignal, wait?: PiecesWait): Promise<Render3dOut> {
     const { version, plan } = this.planAt({});
     const key = this.planKey(plan);
+    const colour = (req.colour ?? "kind") !== "kind";
     const old = this.modelScene;
     let sceneId = old ?? "";
     const rec = old === null ? undefined : this.scenes.get(old);
-    if (!rec || rec.version !== version || rec.planKey !== key) {
+    // a scene laid out with colours draws by kind as well; one without them is laid out again when colour is asked
+    if (!rec || rec.version !== version || rec.planKey !== key || (colour && rec.colour !== true)) {
       if (old !== null) await this.close(old);
       sceneId = `m${String(++this.sceneSeq)}`;
       const layout = (): Promise<BuiltScene> =>
-        this.build("model", sceneId, plan, this.previousOf(version), signal, () => undefined);
+        this.build("model", sceneId, plan, this.previousOf(version), signal, () => undefined, colour);
       let built = await layout();
       if (built.pending.length > 0) {
-        const reading = this.deps.meshes.warm(built.pending, wait?.onProgress);
+        const reading = this.deps.meshes.warm(
+          built.pending,
+          wait?.onProgress,
+          colour ? { colour: true } : {},
+        );
         // laid out again (same scene id: the worker replaces it) once every piece waiting has been read
         if (wait && (await this.waitFor(reading, wait, signal))) built = await layout();
       }
-      this.scenes.set(sceneId, { version, buildId: null, owner: "model", planKey: key });
+      this.scenes.set(sceneId, {
+        version,
+        buildId: null,
+        owner: "model",
+        planKey: key,
+        ...(colour ? { colour: true } : {}),
+      });
       this.modelScene = sceneId;
       this.deps.logger.info("model 3d scene laid out", {
         instances: built.header.counts.instances,
@@ -400,6 +417,7 @@ export class View3dService implements View3dApi {
         sceneId,
         ...(req.shots ? { shots: req.shots } : {}),
         ...(req.max !== undefined ? { max: req.max } : {}),
+        ...(req.colour !== undefined ? { colour: req.colour } : {}),
       },
       this.deadlines.requestMs,
       signal,

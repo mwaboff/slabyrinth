@@ -229,14 +229,153 @@ export function findingsText(
 }
 
 /** The sheet for a request: views by name (in order) or by the ranked rules, at most `max` (1..4). */
+/** How the model's pictures are coloured (core's Render3dRequest.colour). */
+export type PictureColour = "kind" | "true" | "both";
+
+/** A true-colour scene drawn by kind: every piece in its class colour, the meshes' colours unread. */
+export function kindView(scene: Scene): Scene {
+  if (scene.colourMode !== "true") return scene;
+  const out: Scene = {
+    ...scene,
+    instances: scene.instances.map((i) => ({ ...i, colour: i.kindColour ?? i.colour })),
+  };
+  delete out.colourMode;
+  delete out.surfaceDetail;
+  return out;
+}
+
+/**
+ * The grid of a "both" sheet: each view a pair, by kind on the left and in the game's colours on the right. One view:
+ * the pair side by side over the whole sheet; two: one pair per row; three or four: two pairs per row, in two rows.
+ */
+export function pairGrid(views: number): { columns: number; rows: number } {
+  if (views <= 1) return { columns: 2, rows: 1 };
+  if (views === 2) return { columns: 2, rows: 2 };
+  return { columns: 4, rows: 2 };
+}
+
+/**
+ * What a true-colour view does not show in the game's colours, in words for its caption: pieces drawn partly or
+ * wholly by kind (colours not known or not read, boxes) and water cells shown as a by-kind water sheet. When no piece
+ * in the view has any colour of its own, the view is by kind and the words say so plainly.
+ */
+export function trueColourWords(scene: Scene, spec: ShotSpec): string {
+  let pieces = 0;
+  let partly = 0;
+  let wholly = 0;
+  let water = 0;
+  for (const i of scene.instances) {
+    if (!shown(i, spec.cutaway)) continue;
+    pieces++;
+    if (i.colourClass === "water") water++;
+    const s = i.fallbackShare ?? 1;
+    if (s >= 1) wholly++;
+    else if (s > 0) partly++;
+  }
+  if (pieces > 0 && wholly === pieces)
+    return "no game colours could be read for these pieces, so this view is by kind of piece";
+  const parts: string[] = [];
+  if (wholly + partly > 0)
+    parts.push(
+      `${String(wholly + partly)} of ${String(pieces)} pieces by kind${partly > 0 ? ` (${String(partly)} only partly)` : ""}, their game colours not known`,
+    );
+  if (water > 0) parts.push(`${String(water)} water cells shown as a blue sheet (water is a board setting)`);
+  return parts.length > 0 ? parts.join("; ") : "every piece in its game colours";
+}
+
 export function scenePictures(
   scene: Scene,
-  req: { shots?: readonly ShotName[]; max?: number },
+  req: { shots?: readonly ShotName[]; max?: number; colour?: PictureColour },
   ctx: ShotContext = {},
   /** The scene checks' findings (null: they could not run; absent: none were asked for). */
   findings?: readonly Finding[] | null,
   /** The plan's elements, to mark each finding as plan-fixable or the app's own. */
   kindOf?: PlannedKind,
+): ScenePictures {
+  const colour: PictureColour = scene.colourMode === "true" ? (req.colour ?? "kind") : "kind";
+  // asked in colour of a scene laid out without colours: by kind, and said
+  const noColours = (req.colour ?? "kind") !== "kind" && scene.colourMode !== "true";
+  if (colour === "both") return bothPictures(scene, req, ctx, findings, kindOf);
+  const drawnScene = colour === "true" ? scene : kindView(scene);
+  const r = kindOrTrue(drawnScene, req, ctx, findings, kindOf, colour === "true");
+  if (!noColours) return r;
+  return {
+    ...r,
+    captions: r.captions.map((c) => `${c} (by kind of piece: no game colours here)`),
+  };
+}
+
+/**
+ * "both": each view twice, by kind on the left and in the game's colours on the right, the same camera, in the one
+ * sheet (pairGrid); each pair's tiles labelled "n BY KIND" and "n GAME COLOURS", one caption per view.
+ */
+function bothPictures(
+  scene: Scene,
+  req: { shots?: readonly ShotName[]; max?: number },
+  ctx: ShotContext,
+  findings: readonly Finding[] | null | undefined,
+  kindOf: PlannedKind | undefined,
+): ScenePictures {
+  const max = Math.min(MAX_VIEWS, Math.max(1, Math.floor(req.max ?? MAX_VIEWS)));
+  const cell = (n: number): { width: number; height: number } => {
+    const g = pairGrid(n);
+    return {
+      width: Math.floor(SHEET_SIZE.width / g.columns),
+      height: Math.floor(SHEET_SIZE.height / g.rows),
+    };
+  };
+  const ask = { ...(req.shots ? { shots: req.shots } : {}), max };
+  let chosen = chooseShots(scene, ask, cell(max), ctx);
+  const n = chosen.shots.length;
+  if (n > 0 && n < max) {
+    const a = pairGrid(n);
+    const b = pairGrid(max);
+    if (a.columns !== b.columns || a.rows !== b.rows)
+      chosen = chooseShots(scene, { ...ask, max: n }, cell(n), ctx);
+  }
+  const byKind = kindView(scene);
+  const pictures: Picture[] = [];
+  const labels: string[] = [];
+  const captions: string[] = [];
+  const drawn: Array<Set<number>> = [];
+  chosen.shots.forEach((s, i) => {
+    const k = renderScene(byKind, s.spec);
+    const t = renderScene(scene, s.spec);
+    pictures.push({ width: k.width, height: k.height, rgba: k.rgba });
+    pictures.push({ width: t.width, height: t.height, rgba: t.rgba });
+    labels.push(`${String(i + 1)} by kind`, `${String(i + 1)} game colours`);
+    captions.push(
+      `${String(i + 1)}. ${captionOf(scene, s.spec)} (left by kind; right in the game's colours: ${trueColourWords(scene, s.spec)})`,
+    );
+    if (findings !== undefined) {
+      const seen = new Set<number>();
+      for (const id of k.idAt) if (id >= 0) seen.add(id);
+      drawn.push(seen);
+    }
+  });
+  const empty = chosen.empty.length > 0 ? ` Nothing to show for: ${chosen.empty.join(", ")}.` : "";
+  const next =
+    chosen.suggestions.length > 0
+      ? `Other views: ${chosen.suggestions.slice(0, 8).join(", ")}.${empty}`
+      : `No other views suggested.${empty}`;
+  const measured = findings !== undefined ? findingsText(scene, findings, drawn, kindOf) : "";
+  const grid = pairGrid(chosen.shots.length);
+  return {
+    png: encodePng(numberedSheet(pictures, SHEET_SIZE.width, SHEET_SIZE.height, { ...grid, labels })),
+    captions,
+    suggestions: measured !== "" ? `${measured}\n${next}` : next,
+    views: chosen.shots.length,
+  };
+}
+
+/** One sheet of views, each its own cell (by kind or in the game's colours, as `scene` is). */
+function kindOrTrue(
+  scene: Scene,
+  req: { shots?: readonly ShotName[]; max?: number },
+  ctx: ShotContext,
+  findings: readonly Finding[] | null | undefined,
+  kindOf: PlannedKind | undefined,
+  trueColour: boolean,
 ): ScenePictures {
   const max = Math.min(MAX_VIEWS, Math.max(1, Math.floor(req.max ?? MAX_VIEWS)));
   const cell = (n: number): { width: number; height: number } => {
@@ -262,7 +401,8 @@ export function scenePictures(
   chosen.shots.forEach((s, i) => {
     const img = renderScene(scene, s.spec);
     pictures.push({ width: img.width, height: img.height, rgba: img.rgba });
-    captions.push(`${String(i + 1)}. ${captionOf(scene, s.spec)}`);
+    const words = trueColour ? ` (game colours: ${trueColourWords(scene, s.spec)})` : "";
+    captions.push(`${String(i + 1)}. ${captionOf(scene, s.spec)}${words}`);
     if (findings !== undefined) {
       const seen = new Set<number>();
       for (const id of img.idAt) if (id >= 0) seen.add(id);

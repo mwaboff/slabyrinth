@@ -239,6 +239,7 @@ export function createSceneHandler(o: { fs?: ReadonlyFs } = {}) {
           const req = {
             ...(msg.shots ? { shots: msg.shots } : {}),
             ...(msg.max !== undefined ? { max: msg.max } : {}),
+            ...(msg.colour !== undefined ? { colour: msg.colour } : {}),
           };
           // the model's pictures carry the measured findings for the pieces in view
           const p = scenePictures(h.scene, req, contextOf(h), findingsOf(h), kindsOf(h));
