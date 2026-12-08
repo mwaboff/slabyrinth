@@ -159,13 +159,21 @@ export class SeatHost implements EngineHost {
     return svc;
   }
 
-  /** The key of a picture: the head plan, the one before it (the "changed" view), the request, the piece source. */
+  /** How many times each picture was asked for in the session (the conversation replays in order, so this does too). */
+  private readonly asked = new Map<string, number>();
+
+  /**
+   * The key of a picture: the head plan, the one before it (the "changed" view), the request, the piece source, and
+   * which ask of that same picture this is. A picture asked again is drawn again, as the app's View3dService lays a
+   * scene out again when pieces were still being read for the last one (its `pending`); a replay serves each ask what
+   * it was shown.
+   */
   private pictureKey(req: Render3dRequest): string {
     const p = this.inner.getProject();
     const head = p?.history.head ?? 0;
     const v = p?.history.versions.find((x) => x.number === head);
     const parent = v?.parentNumber ?? head - 1;
-    return sha(
+    const base = sha(
       JSON.stringify({
         plan: this.inner.getPlan(),
         previous: parent > 0 ? this.inner.getPlan(parent) : null,
@@ -174,6 +182,9 @@ export class SeatHost implements EngineHost {
         view3d: agentSettings(this.settings).view3d,
       }),
     );
+    const n = (this.asked.get(base) ?? 0) + 1;
+    this.asked.set(base, n);
+    return sha(`${base}:${String(n)}`);
   }
 
   render3d = async (

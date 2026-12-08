@@ -11,6 +11,14 @@ import type { ModelSelection } from "../../src/main/agent/provider/types";
 
 export const SESSION_FORMAT = "slabyrinth/seat-session@1";
 
+/** Virtual time a model step takes (from its request to the next). */
+export const MODEL_STEP_MS = 30_000;
+/**
+ * Virtual time the GM takes to answer or press "Keep going" (default of `--idle-minutes`): 2 minutes, so with the
+ * model's last step the gap stays under the app's 5-minute cold cache and stale pictures go only past the warm limit.
+ */
+export const GM_IDLE_MS = 120_000;
+
 export interface SessionConfig {
   format: typeof SESSION_FORMAT;
   /** Seeds the session's ids, plan seeds and plan ids, so a replay gives the same conversation. */
@@ -93,12 +101,15 @@ export class Session {
     return new Session(dir, config, events);
   }
 
-  /** The virtual time of a new event: real time since the last event, or the GM's pause when given. */
-  nextTime(idleMs?: number): { at: number; realAt: number } {
+  /**
+   * The virtual time of a new event: a fixed gap after the last one, never how fast the lead or the model worked (the
+   * engine drops stale pictures at a GM message by the time since the last request). `idleMs` overrides the gap.
+   */
+  nextTime(kind: NewEvent["kind"], idleMs?: number): { at: number; realAt: number } {
     const realAt = Date.now();
     const last = this.events.at(-1);
-    if (!last) return { at: realAt, realAt };
-    const gap = idleMs ?? Math.max(0, realAt - last.realAt);
+    if (!last) return { at: Date.parse(this.config.createdAt), realAt };
+    const gap = idleMs ?? (kind === "step" ? MODEL_STEP_MS : GM_IDLE_MS);
     return { at: last.at + gap, realAt };
   }
 

@@ -78,15 +78,18 @@ cached there and served on replay.
 2. Spawn the sub-agent (model Sonnet) with only this brief, nothing about the trial or the code: "Your system prompt is
    the file `<session>/seat/system.txt` and your tools are defined in `<session>/seat/seat-tools.json`; read both first
    and follow them as if they were your own. You call a tool by writing `{"tool": name, "input": {...}}` (or
-   `{"say": text, "calls": [...]}` for several calls in one step) to a new JSON file and running
+   `{"say": text, "calls": [...]}` for several calls in one step; `say` is optional text before the calls) to a new
+   JSON file and running
    `npm run -s seat -- call <name> <file>` in `<repository root>`; its output is the tool result, verbatim, and
    `[picture: <path>]` lines are pictures you must open with Read. To answer the GM, run
    `npm run -s seat -- reply <name> --file <text file>`. Run no
    other command and read no other file. When the output says the app ended your turn, stop." Then give it the output of
    the lead's first `gm` command as its first message.
 3. The lead scripts the GM: `npm run seat -- gm <name> "<text>"` (or `--file`); `--answers answers.json` (`{"<question
-id>": "<answer>"}`) answers a pending question card; `--idle-minutes n` says how long the GM waited (the app drops
-   stale pictures when its cache has gone cold, after 5 minutes); `npm run seat -- continue <name>` is "Keep going"
+id>": "<answer>"}`, ids of the card only) answers a pending question card. Time in a session is virtual, so a trial
+   never depends on how fast anyone typed: a model step takes 30 s and the GM answers 2 minutes after the model's last
+   step, which keeps the app's prompt cache warm (it goes cold after 5 minutes, when the engine drops every stale
+   picture); `--idle-minutes n` sets the GM's wait instead. `npm run seat -- continue <name>` is "Keep going"
    after the revision limit. Send the sub-agent each command's stdout as its next message (also in
    `out/<n>-<command>/model.txt`). A turn the app ended (revision limit, question card, step limit) withholds the
    last results; they reach the model with the next GM message, as in the app.

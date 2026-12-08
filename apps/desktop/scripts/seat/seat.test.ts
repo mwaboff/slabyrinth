@@ -4,7 +4,7 @@
  * drawn as boxes only: nothing here reads the user's data folder, the game install, the clipboard or the network.
  */
 import * as fsp from "node:fs/promises";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -21,7 +21,7 @@ import { renderTools } from "../../src/main/agent/provider/anthropic/render";
 import { DUMP_GM_TEXT, seatDump } from "./dump";
 import { runSeat, type Io } from "./seat";
 import { currentRequest, replay, wireBlocks, wireRequest } from "./seatEngine";
-import { SeatError, Session, type SessionConfig } from "./session";
+import { GM_IDLE_MS, MODEL_STEP_MS, SeatError, Session, type SessionConfig } from "./session";
 import { REPLY_TAKEN, TURN_ENDED } from "./view";
 
 const dirs: string[] = [];
@@ -139,6 +139,55 @@ describe("seat dump", () => {
     expect(d.seatTools.map((t) => t.name)).toEqual(
       d.tools.map((t) => t.name).filter((n) => n !== "view_map_image"),
     );
+  });
+});
+
+describe("seat shell: what the seat itself decides", () => {
+  it("draws a picture asked again afresh (the app re-lays a scene whose pieces were loading) and replays each ask", async () => {
+    const s = await session();
+    await s.seat("gm", s.dir, "Draw it.");
+    await s.call(create);
+    await s.call(look);
+    await s.call(look);
+    // the first look, and each of the two asks of the same picture: three pictures drawn, none served from another
+    expect(readdirSync(join(s.dir, "cache", "pictures"))).toHaveLength(3);
+    expect((await s.seat("status", s.dir)).out).toContain("pictures 3/6");
+  });
+
+  it("keeps virtual time: fixed gaps logged, whatever the lead's pace; --idle-minutes sets the GM's wait", async () => {
+    const s = await session();
+    await s.seat("gm", s.dir, "Hello.");
+    await s.seat("reply", s.dir, "Hello.");
+    await s.seat("gm", s.dir, "Again.");
+    await s.seat("reply", s.dir, "Yes.");
+    await s.seat("gm", s.dir, "Later.", "--idle-minutes", "6");
+    const at = Session.open(s.dir).events.map((e) => e.at);
+    const gaps = at.slice(1).map((t, i) => t - (at[i] ?? 0));
+    expect(gaps).toEqual([MODEL_STEP_MS, GM_IDLE_MS, MODEL_STEP_MS, 6 * 60_000]);
+  });
+
+  it("refuses answers to questions the card does not have", async () => {
+    const s = await session();
+    await s.seat("gm", s.dir, "Make me a map.");
+    await s.call({
+      tool: "ask_questions",
+      input: { questions: [{ id: "size", text: "How big?", default: "small", options: ["small", "large"] }] },
+    });
+    const answers = join(s.dir, "..", "answers.json");
+    writeFileSync(answers, JSON.stringify({ sise: "large" }));
+    await expect(s.seat("gm", s.dir, "Go.", "--answers", answers)).rejects.toThrow(/no question "sise"/);
+  });
+
+  it("keeps text beside a single call in the model's turn, as the engine does", async () => {
+    const s = await session();
+    await s.seat("gm", s.dir, "Draw it.");
+    await s.call({ ...create, say: "Drawing a first draft." });
+    await expect(s.call({ ...look, say: 3 })).rejects.toThrow(/"say" must be text/);
+    const opened = Session.open(s.dir);
+    const seat = await replay({ config: opened.config, catalog: null, session: opened }, opened.events);
+    const turn = seat.host.conv().items.find((i) => i.type === "assistant");
+    expect(turn?.type === "assistant" ? turn.parts.map((p) => p.type) : []).toEqual(["text", "tool_call"]);
+    seat.host.dispose();
   });
 });
 

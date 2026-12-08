@@ -239,6 +239,12 @@ export async function applyEvent(seat: Seat, e: NewEvent, at: number): Promise<v
         const qs = (
           (call?.type === "tool_call" ? call.input : null) as { questions?: Array<{ id: string }> } | null
         )?.questions;
+        const known = new Set((qs ?? []).map((q) => q.id));
+        const unknown = Object.keys(e.answers ?? {}).filter((id) => !known.has(id));
+        if (unknown.length > 0)
+          throw new SeatError(
+            `the question card has no question ${unknown.map((id) => `"${id}"`).join(", ")} (its ids: ${[...known].join(", ")})`,
+          );
         req.answers = {
           callId: pending.callId,
           answers: (qs ?? []).map((q) => ({ id: q.id, answer: e.answers?.[q.id] ?? null })),

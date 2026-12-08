@@ -148,12 +148,13 @@ export function stepOf(raw: unknown): StepInput {
   };
   if (Array.isArray(raw)) return { calls: raw.map(one) };
   const o = raw as { say?: unknown; calls?: unknown; tool?: unknown } | null;
-  if (o !== null && typeof o === "object" && Array.isArray(o.calls)) {
-    const step: StepInput = { calls: o.calls.map(one) };
-    if (typeof o.say === "string" && o.say.length > 0) step.say = o.say;
-    return step;
-  }
-  return { calls: [one(raw)] };
+  if (o?.say !== undefined && typeof o.say !== "string") throw new SeatError('"say" must be text');
+  // text beside the calls: the engine keeps it in the model's turn, before the calls (as a native reply has it)
+  const step: StepInput = {
+    calls: o !== null && typeof o === "object" && Array.isArray(o.calls) ? o.calls.map(one) : [one(raw)],
+  };
+  if (typeof o?.say === "string" && o.say.length > 0) step.say = o.say;
+  return step;
 }
 
 /** One command at a time per session (a second process waits for nothing: it is refused). */
@@ -184,7 +185,7 @@ async function record(
     seat = await replay(worldOf(session), session.events);
     const shownBefore = session.events.at(-1)?.shown ?? 0;
     const before = wireBlocks(seat);
-    const { at, realAt } = session.nextTime(o.idleMs);
+    const { at, realAt } = session.nextTime(e.kind, o.idleMs);
     const t0 = performance.now();
     await applyEvent(seat, e, at);
     const ms = Math.round(performance.now() - t0);
