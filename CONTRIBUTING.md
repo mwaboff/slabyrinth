@@ -59,6 +59,50 @@ threads with the same output as one thread. `--compare generator:<n>`, `seed:<n>
 that way and writes `compare-<shot>.png` (before | after, same cameras) plus, with `--check`, the findings that are new,
 fixed and unchanged. Every option is checked before TaleSpire is looked for or anything is built.
 
+## Testing generation from the model's seat
+
+`npm run seat` (`apps/desktop/scripts/seat/`) puts a fresh model, a Sonnet sub-agent, in exactly the seat the app's
+model sits in: the app's system prompt and tools, and for every call the result the app's engine gives. Each command is
+one short process: it drives the app's own `SlabyrinthConversationEngine` through the session's log again (with the
+in-memory host, the user's catalog, the real compile estimate, and the app's `View3dService` and scene keeper run
+in-process over the TaleSpire install, read-only), checks the rebuilt transcript against the log, then runs the new
+event. So the engine itself applies every rule: the session-start and plan-changed context, the first-draft 3D look,
+the revision limit per GM message (default 4), the picture budget (6), stale pictures at a new message, `ask_questions`
+ending the turn, and 24 steps per turn. Sessions live in `.cache/seat/<name>/` (git-ignored); pictures made once are
+cached there and served on replay.
+
+1. `npm run seat -- new <name> --catalog "%APPDATA%\Slabyrinth\catalog\catalog.json"` (read-only; `--no-catalog` for the
+   built-in set; `--boxes` draws pieces as boxes; `--max-revisions` / `--max-pictures` are the GM's AI settings). It
+   writes `<session>/seat/`: `system.txt`, `tools.json` (every tool, as sent), `seat-tools.json` (what the seat offers),
+   `session_start.txt`, `first-request.json` and sizes. `npm run seat -- dump` writes the same without a session.
+2. Spawn the sub-agent (model Sonnet) with only this brief, nothing about the trial or the code: "Your system prompt is
+   the file `<session>/seat/system.txt` and your tools are defined in `<session>/seat/seat-tools.json`; read both first
+   and follow them as if they were your own. You call a tool by writing `{"tool": name, "input": {...}}` (or
+   `{"say": text, "calls": [...]}` for several calls in one step) to a new JSON file and running
+   `npm run -s seat -- call <name> <file>` in `<repository root>`; its output is the tool result, verbatim, and
+   `[picture: <path>]` lines are pictures you must open with Read. To answer the GM, run
+   `npm run -s seat -- reply <name> --file <text file>`. Run no
+   other command and read no other file. When the output says the app ended your turn, stop." Then give it the output of
+   the lead's first `gm` command as its first message.
+3. The lead scripts the GM: `npm run seat -- gm <name> "<text>"` (or `--file`); `--answers answers.json` (`{"<question
+id>": "<answer>"}`) answers a pending question card; `--idle-minutes n` says how long the GM waited (the app drops
+   stale pictures when its cache has gone cold, after 5 minutes); `npm run seat -- continue <name>` is "Keep going"
+   after the revision limit. Send the sub-agent each command's stdout as its next message (also in
+   `out/<n>-<command>/model.txt`). A turn the app ended (revision limit, question card, step limit) withholds the
+   last results; they reach the model with the next GM message, as in the app.
+4. `npm run seat -- status <name>` prints the counters (also on stderr of `gm`/`continue`, and per command in
+   `calls.jsonl`; never shown to the model). `npm run seat -- finish <name>` writes `final/plan.json`, `final/slab.txt`,
+   `final/summary.json` and the standard 3D renders (`npm run render -- 3d`, true colour) for scoring.
+
+Differences from the app that cannot be removed: the model reads the prompt and tool list as files beside its own agent
+instructions, not as a system prompt and native tool definitions; it calls tools by command, not through the native
+tool-call channel (one call per process; malformed JSON is refused by the seat instead of answered as the app answers a
+broken stream); it opens pictures by reading files, and a picture the app later drops stays in its context (the seat
+says so); the app's thinking settings (adaptive thinking at medium effort) are not reproduced; when the app ends a turn
+the seat says "stop" where the app simply stops asking; `view_map_image` is left out of the seat's tools because the 2D
+map is painted on the renderer's canvas and Node has none without a new dependency (a call to it gets the engine's own
+answer for a failed image); there are no user palette or orientation files and no selection chips or pasted images.
+
 `npm run render -- rests` measures where things set on each piece of the bundled palettes' `feature.*` and `stall.*`
 roles rest (its real top surface, not its collider's top, as one height and as a grid over the top), the underside of
 each stall canopy piece (a grid seen from below) and how each floor piece covers its cells, and rewrites core's

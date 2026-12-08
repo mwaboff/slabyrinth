@@ -37,6 +37,7 @@
     "test:sweep": "npm run test:sweep -w @slabyrinth/core --",
     "test:e2e": "npm run test:e2e -w @slabyrinth/desktop",
     "render": "tsx packages/render-cli/src/index.ts",
+    "seat": "tsx apps/desktop/scripts/seat/seat.ts",
     "capture:site": "npm run capture:site -w @slabyrinth/desktop",
     "package": "npm run package -w @slabyrinth/desktop",
     "dist": "npm run dist -w @slabyrinth/desktop",
