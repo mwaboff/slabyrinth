@@ -71,6 +71,8 @@ export interface PieceShape {
   readonly outline: OutlineClass;
   /** For a corner or curve outline: the box corner it turns about (its inside, left empty). */
   readonly inside?: BoxCorner;
+  /** For a tile (outline area): the one corner a curve cuts away, the others whole. */
+  readonly rounded?: BoxCorner;
   readonly shape: ShapeClass;
   readonly colour?: {
     readonly family: ColourFamily;
@@ -197,7 +199,7 @@ export function readPieceFacts(
     .sort((p, q) => Number(q.axis === long) - Number(p.axis === long) || Math.abs(q.b) - Math.abs(p.b));
   const slope = slopes[0];
   const area = meshArea(mesh);
-  const { outline, inside } = readOutline(n, xs, zs, [x0, x1, z0, z1]);
+  const { outline, inside, rounded } = readOutline(n, xs, zs, [x0, x1, z0, z1]);
   const probe = probeOf(n, xs, ys, zs, [x0, y0, z0, x1, y1, z1]);
   const shape = shapeClass({
     dx,
@@ -222,6 +224,7 @@ export function readPieceFacts(
       ...(slope !== undefined ? { slope: r3(slope.b), slopeAxis: slope.axis } : {}),
       outline,
       ...(inside ? { inside } : {}),
+      ...(rounded ? { rounded } : {}),
       shape,
       ...(colour ? { colour } : {}),
       ...(front ? { front } : {}),
@@ -428,7 +431,7 @@ function readOutline(
   xs: Float32Array,
   zs: Float32Array,
   [x0, x1, z0, z1]: number[],
-): { outline: OutlineClass; inside?: BoxCorner } {
+): { outline: OutlineClass; inside?: BoxCorner; rounded?: BoxCorner } {
   const dx = (x1 ?? 0) - (x0 ?? 0);
   const dz = (z1 ?? 0) - (z0 ?? 0);
   if (dx <= OUTLINE.cap && dz <= OUTLINE.cap) return { outline: "cap" };
@@ -447,8 +450,6 @@ function readOutline(
   for (const v of grid) filled += v;
   const share = filled / grid.length;
   const longish = Math.max(dx, dz) >= OUTLINE.long * Math.min(dx, dz);
-  if (share >= OUTLINE.full) return { outline: longish ? "straight" : "area" };
-  if (longish) return { outline: "other" };
   // the four corner quarters' fill (a quarter of each side), in BOX_CORNERS order
   const q = (cx: number, cz: number): number => {
     const ax = Math.max(1, Math.floor(nx / 4));
@@ -463,6 +464,15 @@ function readOutline(
     return f / (ax * az);
   };
   const corners = [q(0, 0), q(1, 0), q(1, 1), q(0, 1)];
+  if (share >= OUTLINE.full) {
+    if (longish) return { outline: "straight" };
+    // a tile with one corner cut away by a curve (the others whole): its rounded corner
+    const cut = corners.flatMap((f, k) => (f < OUTLINE.sharp ? [k] : []));
+    const whole = corners.filter((f) => f >= OUTLINE.whole).length;
+    const rounded = cut.length === 1 && whole === 3 ? BOX_CORNERS[cut[0] ?? -1] : undefined;
+    return rounded ? { outline: "area", rounded } : { outline: "area" };
+  }
+  if (longish) return { outline: "other" };
   // the emptiest corner with both neighbours filled is the inside
   let best = -1;
   for (let k = 0; k < 4; k++) {
@@ -489,6 +499,8 @@ export const OUTLINE = {
   half: 0.5,
   /** The outer corner quarter this full is a sharp corner; less is cut by a curve. */
   sharp: 0.75,
+  /** A corner quarter this full is whole (a tile's other three corners, beside a rounded one). */
+  whole: 0.95,
 } as const;
 
 /** The six depth maps of samples (see ShapeProbe). */

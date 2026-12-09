@@ -92,6 +92,47 @@ export interface MeasuredSilhouette extends Measured {
 /** One side's end of a measured shape: lowest and highest point (above the collider's bottom), across from and to. */
 export type MeasuredEnd = readonly [lo: number, hi: number, from: number, to: number];
 
+/**
+ * The shapes of joint a kit table measures (scene3d geom/kitJoints.ts): a course joint over a straight run, over the
+ * concave side of a corner or curve, over a corner's outer faces (or a convex corner of two runs), over a curve's
+ * convex face, and a run's open end.
+ */
+export const JOINT_SHAPES = ["straight", "inner", "outer", "curve", "end"] as const;
+export type JointShapeName = (typeof JOINT_SHAPES)[number];
+
+/**
+ * One measured joint piece: the piece, the surface piece it was fitted on, how it was set (its turn, its collider's
+ * footprint centre and bottom less the surface's, at the surface's turn 0, tiles) and its signed gap (how far its rim
+ * lies from the face it closes, across it: positive proud, negative set back; 0.02 or less either way is flush; 0 for
+ * an end cap whose face meets the end).
+ */
+export interface MeasuredJointFit {
+  readonly piece: string;
+  readonly on: string;
+  readonly turn: 0 | 90 | 180 | 270;
+  readonly offset: readonly [x: number, y: number, z: number];
+  readonly gap: number;
+}
+
+/**
+ * palette/kitJoints.ts: one kit's table (a group of a catalog kit folder's surface pieces sharing a measured height,
+ * that the bundled palettes use), measured over every piece of the folder: its family and height, its module, the
+ * palette surface pieces of each joint shape, the shapes it has one for, and for each the palette pieces that close it
+ * on those surfaces, best first (a shape it has with no piece: none, an empty list).
+ */
+export interface MeasuredKit {
+  readonly family: string;
+  readonly height: number;
+  readonly module: {
+    readonly heights: readonly number[];
+    readonly widths: readonly number[];
+    readonly rises: readonly number[];
+  };
+  readonly shapes: readonly JointShapeName[];
+  readonly surfaces: Readonly<Record<JointShapeName, readonly string[]>>;
+  readonly joints: Readonly<Record<JointShapeName, readonly MeasuredJointFit[]>>;
+}
+
 /** A collider whose size differs from the measured one by more than this on any axis (tiles) is another piece. */
 export const MEASURED_SIZE_TOLERANCE = 0.01;
 

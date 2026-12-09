@@ -92,6 +92,30 @@ export class MeshService {
    * the same pass (mesh worker), and a piece whose shape is cached but whose colours are not is read again once.
    */
   warm(uuids: readonly string[], onProgress?: (done: number, total: number) => void): Promise<void> {
+    return this.queue(uuids, onProgress, undefined);
+  }
+
+  /**
+   * The whole-catalog facts pass: reads every piece of `families` (a family's name to its pieces' asset ids: the
+   * catalog's kit folders) like `warm`, then measures each family's pieces, once each, and its kits into the facts
+   * folder, family by family (written as it goes, with progress after each family). Resolves when all is measured.
+   * Nothing calls it yet: the piece search that reads the facts starts it.
+   */
+  measureCatalog(
+    families: Readonly<Record<string, readonly string[]>>,
+    onProgress?: (done: number, total: number) => void,
+  ): Promise<void> {
+    if (this.deps.factsDir === undefined) return this.tail;
+    const copy = Object.fromEntries(Object.entries(families).map(([k, v]) => [k, [...v]]));
+    void this.queue(Object.values(families).flat(), onProgress, copy);
+    return this.tail;
+  }
+
+  private queue(
+    uuids: readonly string[],
+    onProgress: ((done: number, total: number) => void) | undefined,
+    families: Record<string, string[]> | undefined,
+  ): Promise<void> {
     const list = [...new Set(uuids)].sort();
     // nothing to read: resolves when the reads already queued are done
     if (list.length === 0) return this.tail;
@@ -120,7 +144,7 @@ export class MeshService {
       try {
         const where = await this.sceneMeshes();
         if (where.mode !== "cache") return;
-        await this.run(where, list, onProgress, read);
+        await this.run(where, list, onProgress, read, families);
       } catch (err) {
         this.deps.logger.warn("reading pieces' shapes failed", { error: err });
       }
@@ -138,6 +162,7 @@ export class MeshService {
     uuids: string[],
     onProgress: ((done: number, total: number) => void) | undefined,
     read: () => void,
+    families?: Record<string, string[]>,
   ): Promise<void> {
     const id = ++this.seq;
     const worker = this.deps.spawn();
@@ -188,7 +213,10 @@ export class MeshService {
           else awake();
         } else if (r.type === "measuring") awake();
         else if (r.type === "measured") {
-          this.deps.logger.info("pieces' facts measured", { measured: r.measured });
+          this.deps.logger.info("pieces' facts measured", {
+            measured: r.measured,
+            ...(r.kits !== undefined ? { kits: r.kits } : {}),
+          });
           finish(resolve);
         } else
           finish(() => {
@@ -213,6 +241,7 @@ export class MeshService {
         limitBytes: where.limitBytes,
         uuids,
         ...(this.deps.factsDir !== undefined ? { factsDir: this.deps.factsDir } : {}),
+        ...(families !== undefined ? { families } : {}),
       };
       worker.postMessage(request);
     });

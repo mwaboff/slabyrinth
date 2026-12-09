@@ -97,6 +97,19 @@ describe.each(TABLES.map((t) => [t.file, t] as const))("the measured table palet
   });
 });
 
+describe("the generated kit table palette/kitJoints.ts", () => {
+  it("is as the measuring wrote it: its header's content hash is its body's", () => {
+    const text = readFileSync(
+      fileURLToPath(new URL("../../../src/palette/kitJoints.ts", import.meta.url)),
+      "utf8",
+    );
+    const h = checkTableHash(text);
+    expect(h.stated, `palette/kitJoints.ts states no content hash: ${RERUN}`).not.toBeNull();
+    expect(h.actual, `palette/kitJoints.ts was edited by hand: do not; ${RERUN}`).toBe(h.stated);
+    expect(checkTableHash(text.replace(/gap: 0\.0\d+/, "gap: 0")).ok).toBe(false);
+  });
+});
+
 describe("measured readings", () => {
   it("every grid and every silhouette parses", () => {
     for (const [id, m] of [...Object.entries(MEASURED_REST_GRIDS), ...Object.entries(HANG_GRIDS)])

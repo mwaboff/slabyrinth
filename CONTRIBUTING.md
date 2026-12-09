@@ -108,13 +108,19 @@ answer for a failed image); there are no user palette or orientation files and n
 
 `npm run render -- rests` measures where things set on each piece of the bundled palettes' `feature.*` and `stall.*`
 roles rest (its real top surface, not its collider's top, as one height and as a grid over the top), the underside of
-each stall canopy piece (a grid seen from below), how each floor piece covers its cells, each line piece's long axis
-and every palette piece's measured shape (the facts pass: drawn box, real ends and slope, outline, shape class, colour
-family, front, family) and side silhouette (the envelope core measures a pair's gap on), and rewrites core's generated
+each stall canopy piece (a grid seen from below), how each floor piece covers its cells, each line piece's long axis,
+every palette piece's measured shape (the facts pass: drawn box, real ends and slope, outline, shape class, colour
+family, front, family) and side silhouette (the envelope core measures a pair's gap on), and the kit tables of the
+kits the palettes use (a kit: a folder's surface pieces sharing a measured height; which palette piece closes which
+joint on a palette surface, by the measured fit test; the joint pieces the palettes lack are written as import entries
+to `.cache/pieces/palette-joint-assets.json`: add them to `packages/core/scripts/palette-joint-assets.json` and run
+the palette import, which brings them in as `joint.<family>` roles of generator 8, until rests lists none), and
+rewrites core's generated
 `palette/restHeights.ts`, `palette/restGrids.ts`, `palette/hangGrids.ts`, `palette/coverHoles.ts`,
-`palette/lineAxes.ts`, `palette/pieceShapes.ts` and `palette/pieceSilhouettes.ts`: numbers by asset id only, each with the collider size it was read against and its mesh's identity (core applies an entry only while the
-palette's collider is that one: `palette/measured.ts`). Each table's header states a hash of its body, so a hand edit
-fails the tests. The palette import runs it when TaleSpire is installed; a test names any palette piece still to
-measure, and any whose collider changed since it was measured. `npm run render -- facts` runs the facts pass over the
-whole catalog into the git-ignored `.cache/pieces/` (the app keeps the same in its data folder); nothing whole-catalog
-is committed.
+`palette/lineAxes.ts`, `palette/pieceShapes.ts`, `palette/pieceSilhouettes.ts` and `palette/kitJoints.ts`: numbers by
+asset id (and kit) only, each with the collider size it was read against and its mesh's identity (core applies an entry
+only while the palette's collider is that one: `palette/measured.ts`). Each table's header states a hash of its body,
+so a hand edit fails the tests. The palette import runs it when TaleSpire is installed; a test names any palette piece
+still to measure, and any whose collider changed since it was measured. `npm run render -- facts` runs the facts pass
+and the kit tables over the whole catalog into the git-ignored `.cache/pieces/` (the app keeps the same in its data
+folder); nothing whole-catalog is committed.

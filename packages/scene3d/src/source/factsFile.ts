@@ -8,13 +8,17 @@
  *               (factsKey: the mesh's identity, the collider the reading's frame is, the recipe's hash) is the piece's;
  *               a file of another version is read as empty (everything is measured again);
  *   shapes.bin  the coarse shape probes (geom/pieceShape.ts ShapeProbe), one record per piece: magic, version, count,
- *               then per piece its uuid (36 bytes), key (16 bytes) and six PROBE_CELLS² depth maps.
+ *               then per piece its uuid (36 bytes), key (16 bytes) and six PROBE_CELLS² depth maps;
+ *   kits.json   { schema, version, families: { <family>: { members, kits } } }: each family's kit tables
+ *               (geom/kitJoints.ts), standing while its members' keys and the kit recipe are the ones it was measured
+ *               over (membersKey).
  * The surface samples are not stored: at the 0.02 spacing the joint measures need they average about 44,000 points a
  * piece (about 0.5 MB packed, 1.4 GB for the whole catalog), while the mesh cache already holds the exact surface they
  * are taken from (12 KB a piece) and taking them again costs about 2.4 ms a piece.
  */
 import { h64hex } from "@slabyrinth/core";
 import { strFromU8, strToU8 } from "fflate";
+import { KIT, type KitFacts } from "../geom/kitJoints";
 import { meshIdentity } from "../geom/restSurface";
 import {
   END_BAND,
@@ -122,6 +126,55 @@ export function decodeFactsFile(text: string): Record<string, PieceFactsEntry> {
         shape !== null
       )
         out[id] = { key: entry.key, mesh: entry.mesh, shape: shape as PieceShape };
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * kits.json: the kit tables of each family (geom/kitJoints.ts: a family may hold several kits, or none), with the
+ * identity of the members they were measured over (`membersKey`): an entry stands while the family's pieces, their
+ * readings' keys and the kit table's recipe are those.
+ */
+export const KIT_FACTS_SCHEMA = "slabyrinth/kit-facts@2";
+
+export interface KitFactsEntry {
+  readonly members: string;
+  readonly kits: readonly KitFacts[];
+}
+
+/** The kit table's recipe: a hash of the numbers it decides by (a change measures every family again). */
+export const KIT_RECIPE = h64hex(JSON.stringify({ KIT, PIECE_FACTS_RECIPE }));
+
+/** The identity of a family's members: its pieces' asset ids and readings' keys (factsKey), in id order, and KIT_RECIPE. */
+export function membersKey(members: ReadonlyArray<{ id: string; key: string }>): string {
+  const sorted = [...members].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return h64hex([KIT_RECIPE, ...sorted.map((m) => `${m.id}:${m.key}`)].join("\n"));
+}
+
+export function encodeKitsFile(families: Readonly<Record<string, KitFactsEntry>>): string {
+  const sorted = Object.fromEntries(
+    Object.entries(families).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+  );
+  return JSON.stringify({ schema: KIT_FACTS_SCHEMA, version: PIECE_FACTS_VERSION, families: sorted });
+}
+
+/** The entries of a kits file; empty for a file of another version or one that does not parse. */
+export function decodeKitsFile(text: string): Record<string, KitFactsEntry> {
+  try {
+    const raw: unknown = JSON.parse(text);
+    if (typeof raw !== "object" || raw === null) return {};
+    const f = raw as { schema?: unknown; version?: unknown; families?: unknown };
+    if (f.schema !== KIT_FACTS_SCHEMA || f.version !== PIECE_FACTS_VERSION) return {};
+    if (typeof f.families !== "object" || f.families === null) return {};
+    const out: Record<string, KitFactsEntry> = {};
+    for (const [name, e] of Object.entries(f.families as Record<string, unknown>)) {
+      if (typeof e !== "object" || e === null) continue;
+      const entry = e as { members?: unknown; kits?: unknown };
+      if (typeof entry.members === "string" && Array.isArray(entry.kits))
+        out[name] = { members: entry.members, kits: entry.kits as KitFacts[] };
     }
     return out;
   } catch {

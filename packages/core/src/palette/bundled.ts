@@ -6304,6 +6304,480 @@ export const BUNDLED_PALETTES: readonly unknown[] = [
           },
         ],
       },
+      "joint.abandoned_village": {
+        minGenerator: 8,
+        rotation: "inherit",
+        variants: [
+          {
+            asset: "0b2dcbad-703c-4381-a16a-00ad2995bc5f",
+            name: "haunted roof 1x2 flat",
+            geom: {
+              size: { x: 1, y: 0.5, z: 2 },
+              originAt: "minCorner",
+              boundsCenter: { x: 0.5, y: 0.25, z: 1 },
+              lengthAxis: "z",
+            },
+            footprint: [1, 2],
+          },
+          {
+            asset: "81e9cfdc-141b-40a1-80ae-6192ab8e4d98",
+            name: "haunted roof extra chicken entrence",
+            geom: {
+              size: { x: 1, y: 1, z: 0.5 },
+              originAt: "minCorner",
+              boundsCenter: { x: 0.5, y: 0.5, z: 0.25 },
+              lengthAxis: "x",
+            },
+            footprint: [1, 1],
+          },
+          {
+            asset: "86888717-00f8-4cdd-a153-a4dab542ee00",
+            name: "haunted roof extra",
+            geom: {
+              size: { x: 1, y: 1, z: 0.5 },
+              originAt: "minCorner",
+              boundsCenter: { x: 0.5, y: 0.5, z: 0.25 },
+              lengthAxis: "x",
+            },
+            footprint: [1, 1],
+          },
+          {
+            asset: "a2e554a6-90f6-46bf-8e1f-bbf71af526cd",
+            name: "abandoned_village_floor_1x2_01",
+            geom: {
+              size: { x: 1, y: 0.5, z: 2 },
+              originAt: "minCorner",
+              boundsCenter: { x: 0.5, y: 0.25, z: 1 },
+              lengthAxis: "z",
+            },
+            footprint: [1, 2],
+          },
+        ],
+      },
+      "joint.brick_building": {
+        minGenerator: 8,
+        rotation: "inherit",
+        variants: [
+          {
+            asset: "25772d02-9406-440c-9916-f0b5aa629f6b",
+            name: "city roof side 2x1",
+            geom: {
+              size: { x: 2, y: 0.5, z: 1 },
+              originAt: "minCorner",
+              boundsCenter: { x: 1, y: 0.25, z: 0.5 },
+              lengthAxis: "x",
+            },
+            footprint: [2, 1],
+          },
+          {
+            asset: "37784286-dd6d-412b-ada2-91467debcbee",
+            name: "brick floor 1x1 side v2",
+            geom: {
+              size: { x: 2, y: 0.5, z: 1 },
+              originAt: "minCorner",
+              boundsCenter: { x: 1, y: 0.25, z: 0.5 },
+              lengthAxis: "x",
+            },
+            footprint: [2, 1],
+          },
+        ],
+      },
+      "joint.castle_fortified": {
+        minGenerator: 8,
+        rotation: "inherit",
+        variants: [
+          {
+            asset: "04f2910e-f17f-4a29-b18e-6aaaacec86a8",
+            name: "castle wall filler half",
+            geom: {
+              size: { x: 0.5, y: 2, z: 0.5 },
+              originAt: "minCorner",
+              boundsCenter: { x: 0.25, y: 1, z: 0.25 },
+              lengthAxis: "square",
+            },
+            footprint: [1, 1],
+          },
+          {
+            asset: "13b5f069-c6c9-4140-a58e-5324aa9b82b6",
+            name: "Top 2x1 flat",
+            geom: {
+              size: { x: 1, y: 0.5, z: 2 },
+              originAt: "minCorner",
+              boundsCenter: { x: 0.5, y: 0.25, z: 1 },
+              lengthAxis: "z",
+            },
+            footprint: [1, 2],
+          },
+          {
+            asset: "8932763e-1371-4efe-ba8c-ba9827ee69bc",
+            name: "castle wall filler_base",
+            geom: {
+              size: { x: 0.5, y: 2, z: 0.5 },
+              originAt: "minCorner",
+              boundsCenter: { x: 0.25, y: 1, z: 0.25 },
+              lengthAxis: "square",
+            },
+            footprint: [1, 1],
+          },
+          {
+            asset: "b10b7c95-c506-490b-b424-1761ff837128",
+            name: "castle floor 2x2 edge",
+            geom: {
+              size: { x: 2, y: 0.5, z: 1 },
+              originAt: "minCorner",
+              boundsCenter: { x: 1, y: 0.25, z: 0.5 },
+              lengthAxis: "x",
+            },
+            footprint: [2, 1],
+          },
+          {
+            asset: "ca93b3f7-e223-49e4-8040-9260ca59bb28",
+            name: "Top 2x1 flare unique",
+            geom: {
+              size: { x: 2, y: 0.5, z: 1 },
+              originAt: "minCorner",
+              boundsCenter: { x: 1, y: 0.25, z: 0.5 },
+              lengthAxis: "x",
+            },
+            footprint: [2, 1],
+          },
+        ],
+      },
+      "joint.concrete_building": {
+        minGenerator: 8,
+        rotation: "inherit",
+        variants: [
+          {
+            asset: "74982ead-08ad-4ff2-851c-16316d673a96",
+            name: "concrete floor 2x1 strip",
+            geom: {
+              size: { x: 2, y: 0.5, z: 1 },
+              originAt: "minCorner",
+              boundsCenter: { x: 1, y: 0.25, z: 0.5 },
+              lengthAxis: "x",
+            },
+            footprint: [2, 1],
+          },
+        ],
+      },
+      "joint.desert_village": {
+        minGenerator: 8,
+        rotation: "inherit",
+        variants: [
+          {
+            asset: "75e3ce71-d2a6-4476-83a9-bcfac9651be6",
+            name: "Desert fence low",
+            geom: {
+              size: { x: 0.5, y: 0.5, z: 1 },
+              originAt: "minCorner",
+              boundsCenter: { x: 0.25, y: 0.25, z: 0.5 },
+              lengthAxis: "z",
+            },
+            footprint: [1, 1],
+          },
+          {
+            asset: "a07cef93-5b9f-477e-aa9a-b66a1c76c471",
+            name: "Desert fence",
+            geom: {
+              size: { x: 0.5, y: 1, z: 1 },
+              originAt: "minCorner",
+              boundsCenter: { x: 0.25, y: 0.5, z: 0.5 },
+              lengthAxis: "z",
+            },
+            footprint: [1, 1],
+          },
+          {
+            asset: "b6dae9c0-8656-49d5-b4f3-d413fac934ee",
+            name: "Desert Arch Base",
+            geom: {
+              size: { x: 0.5, y: 2, z: 0.5 },
+              originAt: "minCorner",
+              boundsCenter: { x: 0.25, y: 1, z: 0.25 },
+              lengthAxis: "square",
+            },
+            footprint: [1, 1],
+          },
+        ],
+      },
+      "joint.dungeon_cellar": {
+        minGenerator: 8,
+        rotation: "inherit",
+        variants: [
+          {
+            asset: "16dca349-3089-4547-b258-bd467413aa42",
+            name: "Dungeon Floor 01",
+            geom: {
+              size: { x: 1, y: 0.5, z: 2 },
+              originAt: "minCorner",
+              boundsCenter: { x: 0.5, y: 0.25, z: 1 },
+              lengthAxis: "z",
+            },
+            footprint: [1, 2],
+          },
+        ],
+      },
+      "joint.facility": {
+        minGenerator: 8,
+        rotation: "inherit",
+        variants: [
+          {
+            asset: "2d20a0d5-22c8-4eba-9a46-f926863ef84e",
+            name: "space ship ceiling 2x1",
+            geom: {
+              size: { x: 2, y: 0.5, z: 1 },
+              originAt: "minCorner",
+              boundsCenter: { x: 1, y: 0.25, z: 0.5 },
+              lengthAxis: "x",
+            },
+            footprint: [2, 1],
+          },
+          {
+            asset: "47e6c511-3020-48ba-b0e2-2af6d1417ee6",
+            name: "space ship floor 2x1",
+            geom: {
+              size: { x: 2, y: 0.5, z: 1 },
+              originAt: "minCorner",
+              boundsCenter: { x: 1, y: 0.25, z: 0.5 },
+              lengthAxis: "x",
+            },
+            footprint: [2, 1],
+          },
+          {
+            asset: "6b7ba383-e729-47ef-b845-97c8524d4374",
+            name: "space ship inner wall frame mid top",
+            geom: {
+              size: { x: 1, y: 0.5, z: 0.5 },
+              originAt: "minCorner",
+              boundsCenter: { x: 0.5, y: 0.25, z: 0.25 },
+              lengthAxis: "x",
+            },
+            footprint: [1, 1],
+          },
+          {
+            asset: "b008bd3e-ecfd-4de2-8508-8c5c41e52d69",
+            name: "space ship floor 2x1 storage",
+            geom: {
+              size: { x: 2, y: 0.5, z: 1 },
+              originAt: "minCorner",
+              boundsCenter: { x: 1, y: 0.25, z: 0.5 },
+              lengthAxis: "x",
+            },
+            footprint: [2, 1],
+          },
+          {
+            asset: "dab69454-e573-48d6-963c-620d9dab7aa7",
+            name: "medial wall 1x1 basic devider 02",
+            geom: {
+              size: { x: 1, y: 1, z: 0.5 },
+              originAt: "minCorner",
+              boundsCenter: { x: 0.5, y: 0.5, z: 0.25 },
+              lengthAxis: "x",
+            },
+            footprint: [1, 1],
+          },
+        ],
+      },
+      "joint.marble_palace": {
+        minGenerator: 8,
+        rotation: "inherit",
+        variants: [
+          {
+            asset: "172f4467-4087-4189-a91a-a486b8b3aa39",
+            name: "Palace Marble floor 05 extra 2x1",
+            geom: {
+              size: { x: 2, y: 0.5, z: 1 },
+              originAt: "minCorner",
+              boundsCenter: { x: 1, y: 0.25, z: 0.5 },
+              lengthAxis: "x",
+            },
+            footprint: [2, 1],
+          },
+          {
+            asset: "2c9b85a6-3f59-40dc-8907-7db0f8ece57f",
+            name: "Palace Marble roof 2x1",
+            geom: {
+              size: { x: 1, y: 0.5, z: 2 },
+              originAt: "minCorner",
+              boundsCenter: { x: 0.5, y: 0.25, z: 1 },
+              lengthAxis: "z",
+            },
+            footprint: [1, 2],
+          },
+          {
+            asset: "ebf9c4a8-f639-46cb-a8f9-6a55585db3c8",
+            name: "Palace Marble floor 05",
+            geom: {
+              size: { x: 2, y: 0.5, z: 1 },
+              originAt: "minCorner",
+              boundsCenter: { x: 1, y: 0.25, z: 0.5 },
+              lengthAxis: "x",
+            },
+            footprint: [2, 1],
+          },
+        ],
+      },
+      "joint.moorgoth": {
+        minGenerator: 8,
+        rotation: "inherit",
+        variants: [
+          {
+            asset: "dadda343-2dcd-4a2e-883d-b28144976907",
+            name: "Moorgoth Floor 02",
+            geom: {
+              size: { x: 1, y: 0.5, z: 2 },
+              originAt: "minCorner",
+              boundsCenter: { x: 0.5, y: 0.25, z: 1 },
+              lengthAxis: "z",
+            },
+            footprint: [1, 2],
+          },
+        ],
+      },
+      "joint.outpost": {
+        minGenerator: 8,
+        rotation: "inherit",
+        variants: [
+          {
+            asset: "a32490c3-6f17-47f0-a1c4-630320c5ef2d",
+            name: "station floor 2x1 rim",
+            geom: {
+              size: { x: 2, y: 0.5, z: 1 },
+              originAt: "minCorner",
+              boundsCenter: { x: 1, y: 0.25, z: 0.5 },
+              lengthAxis: "x",
+            },
+            footprint: [2, 1],
+          },
+          {
+            asset: "d7e68607-1b20-4ff9-b715-eec394e60f74",
+            name: "SciFi floor rubber 2x1",
+            geom: {
+              size: { x: 2, y: 0.5, z: 1 },
+              originAt: "minCorner",
+              boundsCenter: { x: 1, y: 0.25, z: 0.5 },
+              lengthAxis: "x",
+            },
+            footprint: [2, 1],
+          },
+          {
+            asset: "dae37675-0402-4050-b4fe-632a8d5c6163",
+            name: "station floor 2x1 room split",
+            geom: {
+              size: { x: 2, y: 0.5, z: 1 },
+              originAt: "minCorner",
+              boundsCenter: { x: 1, y: 0.25, z: 0.5 },
+              lengthAxis: "x",
+            },
+            footprint: [2, 1],
+          },
+        ],
+      },
+      "joint.rural": {
+        minGenerator: 8,
+        rotation: "inherit",
+        variants: [
+          {
+            asset: "a4522b17-969b-4f19-8b58-ae5c22d10bff",
+            name: "Rural Floor 03",
+            geom: {
+              size: { x: 1, y: 0.5, z: 2 },
+              originAt: "minCorner",
+              boundsCenter: { x: 0.5, y: 0.25, z: 1 },
+              lengthAxis: "z",
+            },
+            footprint: [1, 2],
+          },
+        ],
+      },
+      "joint.ship": {
+        minGenerator: 8,
+        rotation: "inherit",
+        variants: [
+          {
+            asset: "3b548262-2559-4c5d-ad69-7e02f334977f",
+            name: "Ship fence stern 1x1",
+            geom: {
+              size: { x: 1, y: 1.25, z: 0.5 },
+              originAt: "minCorner",
+              boundsCenter: { x: 0.5, y: 0.625, z: 0.25 },
+              lengthAxis: "x",
+            },
+            footprint: [1, 1],
+          },
+          {
+            asset: "4b67e996-ca53-484d-b015-ecb1ca699267",
+            name: "Ship fence 2x1 side short rope v2",
+            geom: {
+              size: { x: 2, y: 1.25, z: 1 },
+              originAt: "minCorner",
+              boundsCenter: { x: 1, y: 0.625, z: 0.5 },
+              lengthAxis: "x",
+            },
+            footprint: [2, 1],
+          },
+          {
+            asset: "9fd9c345-28f5-4a99-9630-1552f3df8dd6",
+            name: "Ship fence curved bow L short",
+            geom: {
+              size: { x: 4, y: 1.25, z: 4 },
+              originAt: "minCorner",
+              boundsCenter: { x: 2, y: 0.625, z: 2 },
+              lengthAxis: "square",
+            },
+            footprint: [4, 4],
+          },
+          {
+            asset: "f9cdf07a-4614-4026-b0de-c2386b14a173",
+            name: "Ship fence 2x1 side short Rope v1",
+            geom: {
+              size: { x: 2, y: 1.25, z: 1 },
+              originAt: "minCorner",
+              boundsCenter: { x: 1, y: 0.625, z: 0.5 },
+              lengthAxis: "x",
+            },
+            footprint: [2, 1],
+          },
+        ],
+      },
+      "joint.shogun_palace": {
+        minGenerator: 8,
+        rotation: "inherit",
+        variants: [
+          {
+            asset: "072abb19-be4f-459a-89b5-a40d0f904ada",
+            name: "shogun_roof_filler01",
+            geom: {
+              size: { x: 1, y: 0.5, z: 0.5 },
+              originAt: "minCorner",
+              boundsCenter: { x: 0.5, y: 0.25, z: 0.25 },
+              lengthAxis: "x",
+            },
+            footprint: [1, 1],
+          },
+          {
+            asset: "aeee9447-0576-4416-a0b6-c8d12fef0b15",
+            name: "shogun_roof_filler02",
+            geom: {
+              size: { x: 1, y: 1, z: 0.5 },
+              originAt: "minCorner",
+              boundsCenter: { x: 0.5, y: 0.5, z: 0.25 },
+              lengthAxis: "x",
+            },
+            footprint: [1, 1],
+          },
+          {
+            asset: "ce22ea0f-a5f7-4c32-9f0c-07ef56a6aef4",
+            name: "shogunFloorMatt_1x2",
+            geom: {
+              size: { x: 1, y: 0.25, z: 2 },
+              originAt: "minCorner",
+              boundsCenter: { x: 0.5, y: 0.125, z: 1 },
+              lengthAxis: "z",
+            },
+            footprint: [1, 2],
+          },
+        ],
+      },
       "ledge.lava": {
         mount: "half-cell",
         rotation: "facing",

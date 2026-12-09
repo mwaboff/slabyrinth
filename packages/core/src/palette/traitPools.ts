@@ -17,7 +17,7 @@
  *     base asset's;
  *   - piece facts (generator 5, `drawsFreely`): a piece the facts measured in game keep to one place (a stair rail, an
  *     end-post piece, glowing decor) is left out;
- *   - kits (`KIT_FAMILIES`): a kit's roles (the ship kit) name the thing and lend no piece by shape (a hull tile is no
+ *   - kits (`KIT_FAMILIES`): a kit's roles (the ship kit, the kit joint pieces) name the thing and lend no piece by shape (a hull tile is no
  *     floor slab, an anchor no panel); the same asset listed by another role still lends through that role;
  *   - order: role names in code-unit order, then the role's variant order; an asset listed by several roles is one
  *     piece (its first listing), with every role named. The order is a pure function of the palette data.
@@ -61,10 +61,11 @@ export function drawsFreely(generator: number | undefined, name: string | undefi
 }
 
 /**
- * Role families that are a kit (the ship kit, scripts/palette-ship-assets.json): asked by their role only (the object
- * lexicon's `kit` stand-ins), never pooled by shape.
+ * Role families that are a kit (the ship kit, scripts/palette-ship-assets.json; the kit joint pieces,
+ * scripts/palette-joint-assets.json, laid only by the kit table's fits): asked by their role or the kit table only (the
+ * object lexicon's `kit` stand-ins), never pooled by shape.
  */
-export const KIT_FAMILIES: ReadonlySet<string> = new Set(["ship"]);
+export const KIT_FAMILIES: ReadonlySet<string> = new Set(["ship", "joint"]);
 
 /** A shape to pool, and which borrow risks the caller accepts (none by default). */
 export interface TraitQuery extends TraitShape {
