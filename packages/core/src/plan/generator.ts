@@ -15,11 +15,12 @@ import { GENERATOR_VERSIONS, type GeneratorVersion } from "../contracts/plan";
  * A switch is on in its first generator and in every later one, by construction, so the SWITCHES table read top to
  * bottom is the changelog of the generators. Generators 1 to 7 are released: what they turn on is frozen, and so is
  * their output (test/golden/generator2 to generator7). New behaviour is a new switch that starts in the open
- * generator; none is open after 0.6.0, so the next behaviour change first opens generator 8 (0.6.1's model texts,
- * sp-1.17.0 and tools-1.13.0, were opened and released without one: they change no build). A later generator never
- * switches an old behaviour off: it adds a new switch for the new behaviour, and the code reads the new one first.
- * Opening generator 8 means adding a version to GENERATOR_VERSIONS (contracts/plan.ts); the compiler then asks for
- * its VOCABULARY entry, and new switches start in 8.
+ * generator, 8 (test/golden/generator8 follows it; opened 2026-12-08 with no switch yet, so it builds like 7;
+ * 0.6.1's model texts, sp-1.17.0 and tools-1.13.0, were opened and released without a generator: they change no
+ * build). A later generator never switches an old behaviour off: it adds a new switch for the new behaviour, and the
+ * code reads the new one first. Opening generator 9 (after 8 is released) means adding a version to
+ * GENERATOR_VERSIONS (contracts/plan.ts); the compiler then asks for its VOCABULARY entry, and new switches start
+ * in 9.
  *
  * Palette roles carry their own first generator (`minGenerator` in the palette data, palette/resolve.ts): palettes
  * are data, generated and user-written, so they name a version rather than a switch. A test keeps the roles of the
@@ -775,6 +776,8 @@ const SWITCHES = {
     7,
     "A sail along the body is rows of sail-cloth pieces laid into one another to its shape (objects/makers/sail.ts, arrange/fused.ts): a gaff sail a trapezoid over the mast's lower stage, its leech the slanted sail piece's cut; a panel sail beside its mast, battened, its leech curved; sized from the stage, the room aft and the beam; the sail as laid keeps its rig's proportion and a gaff shorter than its boom, else it is furled and said. A square-rigged ship's fore-and-aft mast carries square sails over its lower stage. Every sail, set or furled, and the spar that carries it hang off the mast as built at the heights they span (makers/solids.ts standingIn: a cluster of poles, a stage set forward, the kit's wide base): a square yard against the mast's forward face, its cloth just forward of it. Before, both were a wall of small sail pieces in two layers the full height of the mast, and a sail beside its mast was placed by one pole's width, through the outer poles of a cluster.",
   ),
+
+  // ── generator 8 (open) ──
 } as const satisfies Record<string, SwitchDeclaration>;
 
 /** The name of a behaviour switch: a key of SWITCHES, so a misspelt `profile.name` is a compile error. */
@@ -846,6 +849,7 @@ const VOCABULARY: Readonly<Record<GeneratorVersion, VocabularyDeclaration>> = {
   5: { featureTypes: [], levelFields: [], areaFields: [] },
   6: { featureTypes: [], levelFields: [], areaFields: [] },
   7: { featureTypes: [], levelFields: ["objects"], areaFields: [] },
+  8: { featureTypes: [], levelFields: [], areaFields: [] },
 };
 
 /** The plan vocabulary one generator understands (what it added and what the generators before it did). */

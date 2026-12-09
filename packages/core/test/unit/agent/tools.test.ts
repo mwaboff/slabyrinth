@@ -30,14 +30,22 @@ import { WAYS_UP } from "../../../src/resolve/level/waysUp";
 /** Hash of the published sp-1.1.0 text (frozen). */
 const SP_1_1_0_HASH = "2176e2d9b0362e06";
 
-describe("working tool list (tools-1.13.0; published versions are pinned by hash below)", () => {
+describe("working tool list (tools-1.14.0; published versions are pinned by hash below)", () => {
   it("working versions are the ones last opened", () => {
     // generator 7's sp-1.16.0, dp-1.6.0, tools-1.12.0 were released in 0.6.0; sp-1.17.0 and tools-1.13.0, opened
     // without a generator (owner 2026-12-02: the 3D pictures' colour option only), were released in 0.6.1, dp
-    // unchanged. The working texts still equal them; the next edit opens sp-1.18.0 / tools-1.14.0 with generator 8.
-    expect(SYSTEM_PROMPT_VERSION).toBe("sp-1.17.0");
+    // unchanged. Generator 8 (owner 2026-12-08) opened sp-1.18.0 and tools-1.14.0, dp unchanged.
+    expect(SYSTEM_PROMPT_VERSION).toBe("sp-1.18.0");
     expect(DESIGN_PRINCIPLES_VERSION).toBe("dp-1.6.0");
-    expect(TOOLS_VERSION).toBe("tools-1.13.0");
+    expect(TOOLS_VERSION).toBe("tools-1.14.0");
+  });
+
+  it("sp-1.18.0 and tools-1.14.0 start equal to the released sp-1.17.0 and tools-1.13.0 (delete this test with their first edit)", () => {
+    expect(SYSTEM_PROMPT).toBe(systemPromptFor("sp-1.17.0"));
+    expect(serializeTools(toolsForConversation(true))).toBe(serializeTools(TOOLS_1_13_0));
+    expect(serializeTools(toolsForConversation(false))).toBe(
+      serializeTools(toolsForConversation(false, "tools-1.13.0")),
+    );
   });
 
   it("sp-1.17.0 and tools-1.13.0 add the 3D pictures' colour option and nothing else; 0.6.0's texts do not have it", () => {
@@ -279,7 +287,7 @@ describe("released in 0.6.1: sp-1.17.0, tools-1.13.0 (dp-1.6.0; no generator)", 
 
 describe("system prompt", () => {
   it("is frozen per version", () => {
-    expect(SYSTEM_PROMPT_VERSION).toBe("sp-1.17.0");
+    expect(SYSTEM_PROMPT_VERSION).toBe("sp-1.18.0");
     // sp-1.10.0 shipped in the owner's second snapshot with dp-1.0.0: frozen byte for byte
     expect(h64hex(systemPromptFor("sp-1.10.0") ?? "")).toBe("74e5072df0fd89e2");
     expect(systemPromptFor(SYSTEM_PROMPT_VERSION)).toBe(SYSTEM_PROMPT);

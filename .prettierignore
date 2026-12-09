@@ -28,10 +28,11 @@ packages/core/test/golden/generator3/
 packages/core/test/golden/generator4/
 packages/core/test/golden/generator5/
 packages/core/test/golden/generator6/
+packages/core/test/golden/generator7/
 packages/core/test/golden/resolve/
 packages/core/test/golden/text/
-# The open generator-7 golden: its data file is written by its update script; its .ts files are formatted.
-packages/core/test/golden/generator7/__golden__/
+# The open generator-8 golden: its data file is written by its update script; its .ts files are formatted.
+packages/core/test/golden/generator8/__golden__/
 # Recorded plan and generator fixtures plus palette importer inputs: JSON data kept as authored/recorded.
 packages/core/test/fixtures/**/*.json
 packages/core/test/unit/gen/fixtures/*.json

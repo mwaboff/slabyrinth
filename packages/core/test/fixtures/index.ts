@@ -6,8 +6,8 @@
  * { description, base, context?, expect: [{code, severity?, path, hintIncludes}], plan }.
  *
  * Adding a plan: put the file in one of the two directories and its name in the list below (a test keeps the lists
- * and the directories equal). The generator-7 golden runs every stored plan, so also run
- * `npm run test:golden:gen7:update` (test/golden/generator7).
+ * and the directories equal). The generator-8 golden runs every stored plan, so also run
+ * `npm run test:golden:gen8:update` (test/golden/generator8).
  */
 import { readFileSync, readdirSync } from "node:fs";
 import type { GeneratorVersion, MapPlan, PlanIssueCode, Severity } from "../../src/contracts/plan";
