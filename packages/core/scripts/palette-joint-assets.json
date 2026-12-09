@@ -1,0 +1,833 @@
+{
+  "description": "Kit joint pieces (generator 8): pieces the measured fit test (`npm run render -- rests`, scene3d geom/kitJoints.ts) found closing a joint on a palette surface piece of their kit, that no palette role named. Each is in the generic theme under its family's joint role (joint.<family>), which lends no piece by shape and is laid only by the joint closer; the import gives every joint role minGenerator 8. Entries copied from .cache/pieces/palette-joint-assets.json (the catalog's collider).",
+  "entries": [
+    {
+      "theme": "generic",
+      "to": "joint.abandoned_village",
+      "uuid": "0b2dcbad-703c-4381-a16a-00ad2995bc5f",
+      "name": "haunted roof 1x2 flat",
+      "kind": "tile",
+      "size": {
+        "x": 1,
+        "y": 0.5,
+        "z": 2
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.5,
+        "y": 0.25,
+        "z": 1
+      },
+      "lengthAxis": "z",
+      "footprintCells": {
+        "x": 1,
+        "z": 2
+      }
+    },
+    {
+      "theme": "generic",
+      "to": "joint.abandoned_village",
+      "uuid": "81e9cfdc-141b-40a1-80ae-6192ab8e4d98",
+      "name": "haunted roof extra chicken entrence",
+      "kind": "tile",
+      "size": {
+        "x": 1,
+        "y": 1,
+        "z": 0.5
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.5,
+        "y": 0.5,
+        "z": 0.25
+      },
+      "lengthAxis": "x",
+      "footprintCells": {
+        "x": 1,
+        "z": 1
+      }
+    },
+    {
+      "theme": "generic",
+      "to": "joint.abandoned_village",
+      "uuid": "86888717-00f8-4cdd-a153-a4dab542ee00",
+      "name": "haunted roof extra",
+      "kind": "tile",
+      "size": {
+        "x": 1,
+        "y": 1,
+        "z": 0.5
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.5,
+        "y": 0.5,
+        "z": 0.25
+      },
+      "lengthAxis": "x",
+      "footprintCells": {
+        "x": 1,
+        "z": 1
+      }
+    },
+    {
+      "theme": "generic",
+      "to": "joint.abandoned_village",
+      "uuid": "a2e554a6-90f6-46bf-8e1f-bbf71af526cd",
+      "name": "abandoned_village_floor_1x2_01",
+      "kind": "tile",
+      "size": {
+        "x": 1,
+        "y": 0.5,
+        "z": 2
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.5,
+        "y": 0.25,
+        "z": 1
+      },
+      "lengthAxis": "z",
+      "footprintCells": {
+        "x": 1,
+        "z": 2
+      }
+    },
+    {
+      "theme": "generic",
+      "to": "joint.brick_building",
+      "uuid": "25772d02-9406-440c-9916-f0b5aa629f6b",
+      "name": "city roof side 2x1",
+      "kind": "tile",
+      "size": {
+        "x": 2,
+        "y": 0.5,
+        "z": 1
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 1,
+        "y": 0.25,
+        "z": 0.5
+      },
+      "lengthAxis": "x",
+      "footprintCells": {
+        "x": 2,
+        "z": 1
+      }
+    },
+    {
+      "theme": "generic",
+      "to": "joint.brick_building",
+      "uuid": "37784286-dd6d-412b-ada2-91467debcbee",
+      "name": "brick floor 1x1 side v2",
+      "kind": "tile",
+      "size": {
+        "x": 2,
+        "y": 0.5,
+        "z": 1
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 1,
+        "y": 0.25,
+        "z": 0.5
+      },
+      "lengthAxis": "x",
+      "footprintCells": {
+        "x": 2,
+        "z": 1
+      }
+    },
+    {
+      "theme": "generic",
+      "to": "joint.castle_fortified",
+      "uuid": "04f2910e-f17f-4a29-b18e-6aaaacec86a8",
+      "name": "castle wall filler half",
+      "kind": "tile",
+      "size": {
+        "x": 0.5,
+        "y": 2,
+        "z": 0.5
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.25,
+        "y": 1,
+        "z": 0.25
+      },
+      "lengthAxis": "square",
+      "footprintCells": {
+        "x": 1,
+        "z": 1
+      }
+    },
+    {
+      "theme": "generic",
+      "to": "joint.castle_fortified",
+      "uuid": "13b5f069-c6c9-4140-a58e-5324aa9b82b6",
+      "name": "Top 2x1 flat",
+      "kind": "tile",
+      "size": {
+        "x": 1,
+        "y": 0.5,
+        "z": 2
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.5,
+        "y": 0.25,
+        "z": 1
+      },
+      "lengthAxis": "z",
+      "footprintCells": {
+        "x": 1,
+        "z": 2
+      }
+    },
+    {
+      "theme": "generic",
+      "to": "joint.castle_fortified",
+      "uuid": "8932763e-1371-4efe-ba8c-ba9827ee69bc",
+      "name": "castle wall filler_base",
+      "kind": "tile",
+      "size": {
+        "x": 0.5,
+        "y": 2,
+        "z": 0.5
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.25,
+        "y": 1,
+        "z": 0.25
+      },
+      "lengthAxis": "square",
+      "footprintCells": {
+        "x": 1,
+        "z": 1
+      }
+    },
+    {
+      "theme": "generic",
+      "to": "joint.castle_fortified",
+      "uuid": "b10b7c95-c506-490b-b424-1761ff837128",
+      "name": "castle floor 2x2 edge",
+      "kind": "tile",
+      "size": {
+        "x": 2,
+        "y": 0.5,
+        "z": 1
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 1,
+        "y": 0.25,
+        "z": 0.5
+      },
+      "lengthAxis": "x",
+      "footprintCells": {
+        "x": 2,
+        "z": 1
+      }
+    },
+    {
+      "theme": "generic",
+      "to": "joint.castle_fortified",
+      "uuid": "ca93b3f7-e223-49e4-8040-9260ca59bb28",
+      "name": "Top 2x1 flare unique",
+      "kind": "tile",
+      "size": {
+        "x": 2,
+        "y": 0.5,
+        "z": 1
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 1,
+        "y": 0.25,
+        "z": 0.5
+      },
+      "lengthAxis": "x",
+      "footprintCells": {
+        "x": 2,
+        "z": 1
+      }
+    },
+    {
+      "theme": "generic",
+      "to": "joint.concrete_building",
+      "uuid": "74982ead-08ad-4ff2-851c-16316d673a96",
+      "name": "concrete floor 2x1 strip",
+      "kind": "tile",
+      "size": {
+        "x": 2,
+        "y": 0.5,
+        "z": 1
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 1,
+        "y": 0.25,
+        "z": 0.5
+      },
+      "lengthAxis": "x",
+      "footprintCells": {
+        "x": 2,
+        "z": 1
+      }
+    },
+    {
+      "theme": "generic",
+      "to": "joint.desert_village",
+      "uuid": "75e3ce71-d2a6-4476-83a9-bcfac9651be6",
+      "name": "Desert fence low",
+      "kind": "tile",
+      "size": {
+        "x": 0.5,
+        "y": 0.5,
+        "z": 1
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.25,
+        "y": 0.25,
+        "z": 0.5
+      },
+      "lengthAxis": "z",
+      "footprintCells": {
+        "x": 1,
+        "z": 1
+      }
+    },
+    {
+      "theme": "generic",
+      "to": "joint.desert_village",
+      "uuid": "a07cef93-5b9f-477e-aa9a-b66a1c76c471",
+      "name": "Desert fence",
+      "kind": "tile",
+      "size": {
+        "x": 0.5,
+        "y": 1,
+        "z": 1
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.25,
+        "y": 0.5,
+        "z": 0.5
+      },
+      "lengthAxis": "z",
+      "footprintCells": {
+        "x": 1,
+        "z": 1
+      }
+    },
+    {
+      "theme": "generic",
+      "to": "joint.desert_village",
+      "uuid": "b6dae9c0-8656-49d5-b4f3-d413fac934ee",
+      "name": "Desert Arch Base",
+      "kind": "tile",
+      "size": {
+        "x": 0.5,
+        "y": 2,
+        "z": 0.5
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.25,
+        "y": 1,
+        "z": 0.25
+      },
+      "lengthAxis": "square",
+      "footprintCells": {
+        "x": 1,
+        "z": 1
+      }
+    },
+    {
+      "theme": "generic",
+      "to": "joint.dungeon_cellar",
+      "uuid": "16dca349-3089-4547-b258-bd467413aa42",
+      "name": "Dungeon Floor 01",
+      "kind": "tile",
+      "size": {
+        "x": 1,
+        "y": 0.5,
+        "z": 2
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.5,
+        "y": 0.25,
+        "z": 1
+      },
+      "lengthAxis": "z",
+      "footprintCells": {
+        "x": 1,
+        "z": 2
+      }
+    },
+    {
+      "theme": "generic",
+      "to": "joint.facility",
+      "uuid": "2d20a0d5-22c8-4eba-9a46-f926863ef84e",
+      "name": "space ship ceiling 2x1",
+      "kind": "tile",
+      "size": {
+        "x": 2,
+        "y": 0.5,
+        "z": 1
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 1,
+        "y": 0.25,
+        "z": 0.5
+      },
+      "lengthAxis": "x",
+      "footprintCells": {
+        "x": 2,
+        "z": 1
+      }
+    },
+    {
+      "theme": "generic",
+      "to": "joint.facility",
+      "uuid": "47e6c511-3020-48ba-b0e2-2af6d1417ee6",
+      "name": "space ship floor 2x1",
+      "kind": "tile",
+      "size": {
+        "x": 2,
+        "y": 0.5,
+        "z": 1
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 1,
+        "y": 0.25,
+        "z": 0.5
+      },
+      "lengthAxis": "x",
+      "footprintCells": {
+        "x": 2,
+        "z": 1
+      }
+    },
+    {
+      "theme": "generic",
+      "to": "joint.facility",
+      "uuid": "6b7ba383-e729-47ef-b845-97c8524d4374",
+      "name": "space ship inner wall frame mid top",
+      "kind": "tile",
+      "size": {
+        "x": 1,
+        "y": 0.5,
+        "z": 0.5
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.5,
+        "y": 0.25,
+        "z": 0.25
+      },
+      "lengthAxis": "x",
+      "footprintCells": {
+        "x": 1,
+        "z": 1
+      }
+    },
+    {
+      "theme": "generic",
+      "to": "joint.facility",
+      "uuid": "b008bd3e-ecfd-4de2-8508-8c5c41e52d69",
+      "name": "space ship floor 2x1 storage",
+      "kind": "tile",
+      "size": {
+        "x": 2,
+        "y": 0.5,
+        "z": 1
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 1,
+        "y": 0.25,
+        "z": 0.5
+      },
+      "lengthAxis": "x",
+      "footprintCells": {
+        "x": 2,
+        "z": 1
+      }
+    },
+    {
+      "theme": "generic",
+      "to": "joint.facility",
+      "uuid": "dab69454-e573-48d6-963c-620d9dab7aa7",
+      "name": "medial wall 1x1 basic devider 02",
+      "kind": "tile",
+      "size": {
+        "x": 1,
+        "y": 1,
+        "z": 0.5
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.5,
+        "y": 0.5,
+        "z": 0.25
+      },
+      "lengthAxis": "x",
+      "footprintCells": {
+        "x": 1,
+        "z": 1
+      }
+    },
+    {
+      "theme": "generic",
+      "to": "joint.marble_palace",
+      "uuid": "172f4467-4087-4189-a91a-a486b8b3aa39",
+      "name": "Palace Marble floor 05 extra 2x1",
+      "kind": "tile",
+      "size": {
+        "x": 2,
+        "y": 0.5,
+        "z": 1
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 1,
+        "y": 0.25,
+        "z": 0.5
+      },
+      "lengthAxis": "x",
+      "footprintCells": {
+        "x": 2,
+        "z": 1
+      }
+    },
+    {
+      "theme": "generic",
+      "to": "joint.marble_palace",
+      "uuid": "2c9b85a6-3f59-40dc-8907-7db0f8ece57f",
+      "name": "Palace Marble roof 2x1",
+      "kind": "tile",
+      "size": {
+        "x": 1,
+        "y": 0.5,
+        "z": 2
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.5,
+        "y": 0.25,
+        "z": 1
+      },
+      "lengthAxis": "z",
+      "footprintCells": {
+        "x": 1,
+        "z": 2
+      }
+    },
+    {
+      "theme": "generic",
+      "to": "joint.marble_palace",
+      "uuid": "ebf9c4a8-f639-46cb-a8f9-6a55585db3c8",
+      "name": "Palace Marble floor 05",
+      "kind": "tile",
+      "size": {
+        "x": 2,
+        "y": 0.5,
+        "z": 1
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 1,
+        "y": 0.25,
+        "z": 0.5
+      },
+      "lengthAxis": "x",
+      "footprintCells": {
+        "x": 2,
+        "z": 1
+      }
+    },
+    {
+      "theme": "generic",
+      "to": "joint.moorgoth",
+      "uuid": "dadda343-2dcd-4a2e-883d-b28144976907",
+      "name": "Moorgoth Floor 02",
+      "kind": "tile",
+      "size": {
+        "x": 1,
+        "y": 0.5,
+        "z": 2
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.5,
+        "y": 0.25,
+        "z": 1
+      },
+      "lengthAxis": "z",
+      "footprintCells": {
+        "x": 1,
+        "z": 2
+      }
+    },
+    {
+      "theme": "generic",
+      "to": "joint.outpost",
+      "uuid": "a32490c3-6f17-47f0-a1c4-630320c5ef2d",
+      "name": "station floor 2x1 rim",
+      "kind": "tile",
+      "size": {
+        "x": 2,
+        "y": 0.5,
+        "z": 1
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 1,
+        "y": 0.25,
+        "z": 0.5
+      },
+      "lengthAxis": "x",
+      "footprintCells": {
+        "x": 2,
+        "z": 1
+      }
+    },
+    {
+      "theme": "generic",
+      "to": "joint.outpost",
+      "uuid": "d7e68607-1b20-4ff9-b715-eec394e60f74",
+      "name": "SciFi floor rubber 2x1",
+      "kind": "tile",
+      "size": {
+        "x": 2,
+        "y": 0.5,
+        "z": 1
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 1,
+        "y": 0.25,
+        "z": 0.5
+      },
+      "lengthAxis": "x",
+      "footprintCells": {
+        "x": 2,
+        "z": 1
+      }
+    },
+    {
+      "theme": "generic",
+      "to": "joint.outpost",
+      "uuid": "dae37675-0402-4050-b4fe-632a8d5c6163",
+      "name": "station floor 2x1 room split",
+      "kind": "tile",
+      "size": {
+        "x": 2,
+        "y": 0.5,
+        "z": 1
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 1,
+        "y": 0.25,
+        "z": 0.5
+      },
+      "lengthAxis": "x",
+      "footprintCells": {
+        "x": 2,
+        "z": 1
+      }
+    },
+    {
+      "theme": "generic",
+      "to": "joint.rural",
+      "uuid": "a4522b17-969b-4f19-8b58-ae5c22d10bff",
+      "name": "Rural Floor 03",
+      "kind": "tile",
+      "size": {
+        "x": 1,
+        "y": 0.5,
+        "z": 2
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.5,
+        "y": 0.25,
+        "z": 1
+      },
+      "lengthAxis": "z",
+      "footprintCells": {
+        "x": 1,
+        "z": 2
+      }
+    },
+    {
+      "theme": "generic",
+      "to": "joint.ship",
+      "uuid": "3b548262-2559-4c5d-ad69-7e02f334977f",
+      "name": "Ship fence stern 1x1",
+      "kind": "tile",
+      "size": {
+        "x": 1,
+        "y": 1.25,
+        "z": 0.5
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.5,
+        "y": 0.625,
+        "z": 0.25
+      },
+      "lengthAxis": "x",
+      "footprintCells": {
+        "x": 1,
+        "z": 1
+      }
+    },
+    {
+      "theme": "generic",
+      "to": "joint.ship",
+      "uuid": "4b67e996-ca53-484d-b015-ecb1ca699267",
+      "name": "Ship fence 2x1 side short rope v2",
+      "kind": "tile",
+      "size": {
+        "x": 2,
+        "y": 1.25,
+        "z": 1
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 1,
+        "y": 0.625,
+        "z": 0.5
+      },
+      "lengthAxis": "x",
+      "footprintCells": {
+        "x": 2,
+        "z": 1
+      }
+    },
+    {
+      "theme": "generic",
+      "to": "joint.ship",
+      "uuid": "9fd9c345-28f5-4a99-9630-1552f3df8dd6",
+      "name": "Ship fence curved bow L short",
+      "kind": "tile",
+      "size": {
+        "x": 4,
+        "y": 1.25,
+        "z": 4
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 2,
+        "y": 0.625,
+        "z": 2
+      },
+      "lengthAxis": "square",
+      "footprintCells": {
+        "x": 4,
+        "z": 4
+      }
+    },
+    {
+      "theme": "generic",
+      "to": "joint.ship",
+      "uuid": "f9cdf07a-4614-4026-b0de-c2386b14a173",
+      "name": "Ship fence 2x1 side short Rope v1",
+      "kind": "tile",
+      "size": {
+        "x": 2,
+        "y": 1.25,
+        "z": 1
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 1,
+        "y": 0.625,
+        "z": 0.5
+      },
+      "lengthAxis": "x",
+      "footprintCells": {
+        "x": 2,
+        "z": 1
+      }
+    },
+    {
+      "theme": "generic",
+      "to": "joint.shogun_palace",
+      "uuid": "072abb19-be4f-459a-89b5-a40d0f904ada",
+      "name": "shogun_roof_filler01",
+      "kind": "tile",
+      "size": {
+        "x": 1,
+        "y": 0.5,
+        "z": 0.5
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.5,
+        "y": 0.25,
+        "z": 0.25
+      },
+      "lengthAxis": "x",
+      "footprintCells": {
+        "x": 1,
+        "z": 1
+      }
+    },
+    {
+      "theme": "generic",
+      "to": "joint.shogun_palace",
+      "uuid": "aeee9447-0576-4416-a0b6-c8d12fef0b15",
+      "name": "shogun_roof_filler02",
+      "kind": "tile",
+      "size": {
+        "x": 1,
+        "y": 1,
+        "z": 0.5
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.5,
+        "y": 0.5,
+        "z": 0.25
+      },
+      "lengthAxis": "x",
+      "footprintCells": {
+        "x": 1,
+        "z": 1
+      }
+    },
+    {
+      "theme": "generic",
+      "to": "joint.shogun_palace",
+      "uuid": "ce22ea0f-a5f7-4c32-9f0c-07ef56a6aef4",
+      "name": "shogunFloorMatt_1x2",
+      "kind": "tile",
+      "size": {
+        "x": 1,
+        "y": 0.25,
+        "z": 2
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.5,
+        "y": 0.125,
+        "z": 1
+      },
+      "lengthAxis": "z",
+      "footprintCells": {
+        "x": 1,
+        "z": 2
+      }
+    }
+  ]
+}

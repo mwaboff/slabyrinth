@@ -52,7 +52,15 @@ import {
 import { flag, type Args } from "./args";
 import { REPO_ROOT } from "./inputs";
 import { PIECES_CACHE_DIR } from "./facts";
-import { familiesOf, kitJointsFileText, kitName, measureFamily, paletteKit } from "./kits";
+import {
+  JOINT_PIECES_FILE,
+  familiesOf,
+  jointAssetEntries,
+  kitJointsFileText,
+  kitName,
+  measureFamily,
+  paletteKit,
+} from "./kits";
 import { openMeshes } from "./meshes";
 import type { Io, RenderEnv } from "./render3d";
 
@@ -452,7 +460,7 @@ export async function renderRests(a: Args, io: Io, env: RenderEnv): Promise<numb
   const families = familiesOf(meshes.catalog?.assets ?? []);
   const used = [...new Set(all.flatMap((p) => kitOf.get(p.asset) ?? []))].sort();
   const kits: Array<{ name: string; family: string; kit: ReturnType<typeof paletteKit> }> = [];
-  const outside = new Map<string, { asset: CatalogAsset; kit: string }>();
+  const outside = new Map<string, { asset: CatalogAsset; family: string }>();
   for (const family of used) {
     const f = await measureFamily(family, families.get(family) ?? [], meshes.source);
     for (const k of f.kits) {
@@ -462,7 +470,7 @@ export async function renderRests(a: Args, io: Io, env: RenderEnv): Promise<numb
       kits.push({ name, family, kit });
       for (const id of kit.outside) {
         const m = f.members.find((x) => x.asset.uuid === id);
-        if (m && !outside.has(id)) outside.set(id, { asset: m.asset, kit: name });
+        if (m && !outside.has(id)) outside.set(id, { asset: m.asset, family });
       }
     }
   }
@@ -475,20 +483,17 @@ export async function renderRests(a: Args, io: Io, env: RenderEnv): Promise<numb
   writeFileSync(PIECE_SHAPES_FILE, shapesFileText(shapes, shapeUnread));
   writeFileSync(PIECE_SILHOUETTES_FILE, silhouettesFileText(silhouettes, shapeUnread));
   writeFileSync(KIT_JOINTS_FILE, kitJointsFileText(kits));
-  // the joint pieces the palettes lack, for the palette import's inputs (never committed from here)
+  // the joint pieces the palettes lack, as entries of the palette import's inputs (never committed from here: they
+  // join packages/core/scripts/palette-joint-assets.json, and the import brings them in as joint roles)
   mkdirSync(PIECES_CACHE_DIR, { recursive: true });
   writeFileSync(
-    join(PIECES_CACHE_DIR, "joint-pieces.json"),
-    JSON.stringify(
-      [...outside.values()].map(({ asset, kit }) => ({ kit, ...asset })),
-      null,
-      1,
-    ),
+    join(PIECES_CACHE_DIR, JOINT_PIECES_FILE),
+    `${JSON.stringify(jointAssetEntries(outside), null, 2)}\n`,
   );
   const fits = kits.reduce((n, k) => n + JOINT_SHAPES.reduce((m, s) => m + k.kit.joints[s].length, 0), 0);
   const none = kits.reduce((n, k) => n + k.kit.shapes.filter((s) => k.kit.joints[s].length === 0).length, 0);
   io.out(
-    `rests: measured ${String(measured.length)} pieces (${String(unread.length)} unread), ${String(hangs.length)} cover undersides (${String(hangUnread.length)} unread), ${String(holes.length)} floor pieces (${String(coverUnread.length)} unread), ${String(axes.length)} line pieces (${String(axisUnread.length)} unread), ${String(shapes.length)} piece shapes and silhouettes (${String(shapeUnread.length)} unread) and ${String(kits.length)} kits (${String(fits)} fits, ${String(none)} joint shapes with none; ${String(outside.size)} joint pieces the palettes lack, listed in .cache/pieces/joint-pieces.json); wrote ${RESTS_FILE}, ${REST_GRIDS_FILE}, ${HANG_GRIDS_FILE}, ${COVER_FILE}, ${LINE_AXES_FILE}, ${PIECE_SHAPES_FILE}, ${PIECE_SILHOUETTES_FILE} and ${KIT_JOINTS_FILE}`,
+    `rests: measured ${String(measured.length)} pieces (${String(unread.length)} unread), ${String(hangs.length)} cover undersides (${String(hangUnread.length)} unread), ${String(holes.length)} floor pieces (${String(coverUnread.length)} unread), ${String(axes.length)} line pieces (${String(axisUnread.length)} unread), ${String(shapes.length)} piece shapes and silhouettes (${String(shapeUnread.length)} unread) and ${String(kits.length)} kits (${String(fits)} fits, ${String(none)} joint shapes with none; ${String(outside.size)} joint pieces the palettes lack, listed in .cache/pieces/${JOINT_PIECES_FILE}); wrote ${RESTS_FILE}, ${REST_GRIDS_FILE}, ${HANG_GRIDS_FILE}, ${COVER_FILE}, ${LINE_AXES_FILE}, ${PIECE_SHAPES_FILE}, ${PIECE_SILHOUETTES_FILE} and ${KIT_JOINTS_FILE}`,
   );
   return 0;
 }

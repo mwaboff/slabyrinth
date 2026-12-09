@@ -9,7 +9,7 @@
  * gap (positive proud, negative set back; 0.02 or less either way is flush). A shape with no piece is none (an empty
  * list). palette/kits.ts reads it.
  *
- * Content hash 5d83eebd455a56b0 (palette/measured.ts checkTableHash: a core test recomputes it).
+ * Content hash 52ac4ddc7a1e03c1 (palette/measured.ts checkTableHash: a core test recomputes it).
  */
 import type { MeasuredKit } from "./measured";
 
@@ -24,14 +24,65 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
     },
     shapes: ["straight", "end"],
     surfaces: {
-      straight: ["5665cebe-29c9-48f3-a67d-763b7b738c70"],
+      straight: [
+        "5665cebe-29c9-48f3-a67d-763b7b738c70",
+        "81e9cfdc-141b-40a1-80ae-6192ab8e4d98",
+        "86888717-00f8-4cdd-a153-a4dab542ee00",
+      ],
       inner: [],
       outer: [],
       curve: [],
-      end: ["5665cebe-29c9-48f3-a67d-763b7b738c70"],
+      end: [
+        "5665cebe-29c9-48f3-a67d-763b7b738c70",
+        "81e9cfdc-141b-40a1-80ae-6192ab8e4d98",
+        "86888717-00f8-4cdd-a153-a4dab542ee00",
+      ],
     },
     joints: {
-      straight: [],
+      straight: [
+        {
+          piece: "0b2dcbad-703c-4381-a16a-00ad2995bc5f",
+          on: "5665cebe-29c9-48f3-a67d-763b7b738c70",
+          turn: 90,
+          offset: [0.5, 1.023, -0.25],
+          gap: 0.022,
+        },
+        {
+          piece: "a2e554a6-90f6-46bf-8e1f-bbf71af526cd",
+          on: "5665cebe-29c9-48f3-a67d-763b7b738c70",
+          turn: 90,
+          offset: [-0.5, 0.991, -0.25],
+          gap: -0.024,
+        },
+        {
+          piece: "a2e554a6-90f6-46bf-8e1f-bbf71af526cd",
+          on: "81e9cfdc-141b-40a1-80ae-6192ab8e4d98",
+          turn: 90,
+          offset: [0, 1.018, -0.25],
+          gap: 0.006,
+        },
+        {
+          piece: "0b2dcbad-703c-4381-a16a-00ad2995bc5f",
+          on: "81e9cfdc-141b-40a1-80ae-6192ab8e4d98",
+          turn: 270,
+          offset: [-0.5, 1.05, 0.25],
+          gap: 0.008,
+        },
+        {
+          piece: "0b2dcbad-703c-4381-a16a-00ad2995bc5f",
+          on: "86888717-00f8-4cdd-a153-a4dab542ee00",
+          turn: 90,
+          offset: [0.5, 1.032, -0.25],
+          gap: -0.006,
+        },
+        {
+          piece: "a2e554a6-90f6-46bf-8e1f-bbf71af526cd",
+          on: "86888717-00f8-4cdd-a153-a4dab542ee00",
+          turn: 270,
+          offset: [0.5, 1, 0.25],
+          gap: 0.009,
+        },
+      ],
       inner: [],
       outer: [],
       curve: [],
@@ -63,7 +114,57 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
       ],
     },
     joints: {
-      straight: [],
+      straight: [
+        {
+          piece: "a2e554a6-90f6-46bf-8e1f-bbf71af526cd",
+          on: "770d9a2f-b016-4d4b-89f7-531ab78eccc3",
+          turn: 270,
+          offset: [0, 2.03, 0.25],
+          gap: 0.047,
+        },
+        {
+          piece: "0b2dcbad-703c-4381-a16a-00ad2995bc5f",
+          on: "770d9a2f-b016-4d4b-89f7-531ab78eccc3",
+          turn: 270,
+          offset: [0, 2.062, 0.25],
+          gap: 0.052,
+        },
+        {
+          piece: "a2e554a6-90f6-46bf-8e1f-bbf71af526cd",
+          on: "78c27766-b473-456a-8305-8a5cbf34a273",
+          turn: 90,
+          offset: [0, 2.001, 0.25],
+          gap: 0.042,
+        },
+        {
+          piece: "a2e554a6-90f6-46bf-8e1f-bbf71af526cd",
+          on: "d52ff29e-6e7b-4a83-94f7-7b2739473bb6",
+          turn: 90,
+          offset: [0, 2.017, -0.25],
+          gap: 0.023,
+        },
+        {
+          piece: "81e9cfdc-141b-40a1-80ae-6192ab8e4d98",
+          on: "d52ff29e-6e7b-4a83-94f7-7b2739473bb6",
+          turn: 180,
+          offset: [0, 2.073, 0],
+          gap: 0.028,
+        },
+        {
+          piece: "0b2dcbad-703c-4381-a16a-00ad2995bc5f",
+          on: "d52ff29e-6e7b-4a83-94f7-7b2739473bb6",
+          turn: 270,
+          offset: [-0.5, 2.049, 0.25],
+          gap: -0.032,
+        },
+        {
+          piece: "86888717-00f8-4cdd-a153-a4dab542ee00",
+          on: "d52ff29e-6e7b-4a83-94f7-7b2739473bb6",
+          turn: 180,
+          offset: [0, 2.066, 0],
+          gap: 0.038,
+        },
+      ],
       inner: [],
       outer: [],
       curve: [],
@@ -87,7 +188,22 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
       end: ["0fe1fcd8-ee9c-4498-951a-06e64f1e834b", "ee218498-ece9-4b38-8b79-5cc32db5bf3a"],
     },
     joints: {
-      straight: [],
+      straight: [
+        {
+          piece: "37784286-dd6d-412b-ada2-91467debcbee",
+          on: "0fe1fcd8-ee9c-4498-951a-06e64f1e834b",
+          turn: 90,
+          offset: [0, 1.042, 0.75],
+          gap: 0.01,
+        },
+        {
+          piece: "37784286-dd6d-412b-ada2-91467debcbee",
+          on: "ee218498-ece9-4b38-8b79-5cc32db5bf3a",
+          turn: 180,
+          offset: [0.5, 1.025, -0.25],
+          gap: 0.002,
+        },
+      ],
       inner: [],
       outer: [],
       curve: [],
@@ -128,6 +244,27 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
     joints: {
       straight: [
         {
+          piece: "25772d02-9406-440c-9916-f0b5aa629f6b",
+          on: "1072c6a5-c5b0-4dab-bab8-b0ba63474b4b",
+          turn: 180,
+          offset: [0, 2.051, -0.25],
+          gap: -0.003,
+        },
+        {
+          piece: "37784286-dd6d-412b-ada2-91467debcbee",
+          on: "1072c6a5-c5b0-4dab-bab8-b0ba63474b4b",
+          turn: 180,
+          offset: [0, 2.045, 0.25],
+          gap: 0.004,
+        },
+        {
+          piece: "37784286-dd6d-412b-ada2-91467debcbee",
+          on: "b10d5a5c-3021-4746-b195-fe74df67e5ab",
+          turn: 0,
+          offset: [0, 2.023, 0.25],
+          gap: 0.001,
+        },
+        {
           piece: "ee218498-ece9-4b38-8b79-5cc32db5bf3a",
           on: "b10d5a5c-3021-4746-b195-fe74df67e5ab",
           turn: 0,
@@ -135,11 +272,32 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           gap: -0.002,
         },
         {
+          piece: "25772d02-9406-440c-9916-f0b5aa629f6b",
+          on: "bc45f985-92aa-42de-8bea-9f5e9ed26060",
+          turn: 180,
+          offset: [0, 2.035, -0.25],
+          gap: -0.006,
+        },
+        {
+          piece: "37784286-dd6d-412b-ada2-91467debcbee",
+          on: "bc45f985-92aa-42de-8bea-9f5e9ed26060",
+          turn: 0,
+          offset: [0, 2.029, -0.25],
+          gap: -0.01,
+        },
+        {
           piece: "ee218498-ece9-4b38-8b79-5cc32db5bf3a",
           on: "c3734e08-1b86-4f19-883a-84bad95b1e38",
           turn: 180,
           offset: [0, 2.003, 0],
           gap: 0.003,
+        },
+        {
+          piece: "37784286-dd6d-412b-ada2-91467debcbee",
+          on: "c3734e08-1b86-4f19-883a-84bad95b1e38",
+          turn: 0,
+          offset: [-0.5, 2.02, 0.25],
+          gap: 0.004,
         },
       ],
       inner: [],
@@ -225,15 +383,78 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
     joints: {
       straight: [
         {
+          piece: "ca93b3f7-e223-49e4-8040-9260ca59bb28",
+          on: "64b2846b-2f02-4595-9f17-013ad7ca612e",
+          turn: 180,
+          offset: [0, 2.028, -0.25],
+          gap: 0.043,
+        },
+        {
+          piece: "13b5f069-c6c9-4140-a58e-5324aa9b82b6",
+          on: "64b2846b-2f02-4595-9f17-013ad7ca612e",
+          turn: 270,
+          offset: [0, 2.036, -0.25],
+          gap: 0.049,
+        },
+        {
+          piece: "b10b7c95-c506-490b-b424-1761ff837128",
+          on: "64b2846b-2f02-4595-9f17-013ad7ca612e",
+          turn: 180,
+          offset: [0, 2.011, -0.25],
+          gap: 0.049,
+        },
+        {
           piece: "7f83ef67-8a96-4dcc-8df3-6bd5728743ee",
           on: "d3f7dbbf-6f78-4c5b-93e3-a6c1d00cbefd",
           turn: 180,
           offset: [0, 2.025, 0],
           gap: -0.009,
         },
+        {
+          piece: "ca93b3f7-e223-49e4-8040-9260ca59bb28",
+          on: "d3f7dbbf-6f78-4c5b-93e3-a6c1d00cbefd",
+          turn: 180,
+          offset: [-0.5, 2.028, -0.25],
+          gap: 0.019,
+        },
+        {
+          piece: "13b5f069-c6c9-4140-a58e-5324aa9b82b6",
+          on: "d3f7dbbf-6f78-4c5b-93e3-a6c1d00cbefd",
+          turn: 0,
+          offset: [0, 2.036, -0.75],
+          gap: 0.02,
+        },
+        {
+          piece: "b10b7c95-c506-490b-b424-1761ff837128",
+          on: "d3f7dbbf-6f78-4c5b-93e3-a6c1d00cbefd",
+          turn: 270,
+          offset: [0, 2.011, -0.75],
+          gap: 0.025,
+        },
       ],
       inner: [],
       outer: [
+        {
+          piece: "04f2910e-f17f-4a29-b18e-6aaaacec86a8",
+          on: "64b2846b-2f02-4595-9f17-013ad7ca612e",
+          turn: 0,
+          offset: [1.298, 0, 0],
+          gap: 0,
+        },
+        {
+          piece: "8932763e-1371-4efe-ba8c-ba9827ee69bc",
+          on: "64b2846b-2f02-4595-9f17-013ad7ca612e",
+          turn: 0,
+          offset: [1.315, 0, 0],
+          gap: 0,
+        },
+        {
+          piece: "04f2910e-f17f-4a29-b18e-6aaaacec86a8",
+          on: "d3f7dbbf-6f78-4c5b-93e3-a6c1d00cbefd",
+          turn: 0,
+          offset: [0.797, 0, 0],
+          gap: 0,
+        },
         {
           piece: "24316483-aed0-4a3d-8402-8c99a2965b3f",
           on: "d3f7dbbf-6f78-4c5b-93e3-a6c1d00cbefd",
@@ -245,10 +466,31 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
       curve: [],
       end: [
         {
+          piece: "04f2910e-f17f-4a29-b18e-6aaaacec86a8",
+          on: "64b2846b-2f02-4595-9f17-013ad7ca612e",
+          turn: 0,
+          offset: [1.298, 0, 0],
+          gap: 0,
+        },
+        {
           piece: "24316483-aed0-4a3d-8402-8c99a2965b3f",
           on: "64b2846b-2f02-4595-9f17-013ad7ca612e",
           turn: 90,
           offset: [1.286, 0, 0],
+          gap: 0,
+        },
+        {
+          piece: "8932763e-1371-4efe-ba8c-ba9827ee69bc",
+          on: "64b2846b-2f02-4595-9f17-013ad7ca612e",
+          turn: 0,
+          offset: [1.315, 0, 0],
+          gap: 0,
+        },
+        {
+          piece: "04f2910e-f17f-4a29-b18e-6aaaacec86a8",
+          on: "d3f7dbbf-6f78-4c5b-93e3-a6c1d00cbefd",
+          turn: 0,
+          offset: [0.797, 0, 0],
           gap: 0,
         },
         {
@@ -341,7 +583,15 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
       end: ["3900d9d5-408e-48ed-8973-360058dd4ddd"],
     },
     joints: {
-      straight: [],
+      straight: [
+        {
+          piece: "74982ead-08ad-4ff2-851c-16316d673a96",
+          on: "3900d9d5-408e-48ed-8973-360058dd4ddd",
+          turn: 0,
+          offset: [-0.5, 1.009, 0.25],
+          gap: -0.001,
+        },
+      ],
       inner: [],
       outer: [],
       curve: [],
@@ -400,6 +650,20 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 2.023, 0],
           gap: 0,
+        },
+        {
+          piece: "74982ead-08ad-4ff2-851c-16316d673a96",
+          on: "2c675ab5-9a46-444a-bf20-78fb9d6fee74",
+          turn: 180,
+          offset: [-0.5, 2.012, -0.25],
+          gap: 0.001,
+        },
+        {
+          piece: "74982ead-08ad-4ff2-851c-16316d673a96",
+          on: "85d2e9f4-1c6e-4a75-9206-1ff196b7daf0",
+          turn: 180,
+          offset: [-0.5, 2.008, -0.25],
+          gap: 0.011,
         },
         {
           piece: "3900d9d5-408e-48ed-8973-360058dd4ddd",
@@ -606,6 +870,38 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
       ],
     },
   },
+  "Desert Village 1.00": {
+    family: "Desert Village",
+    height: 1,
+    module: {
+      heights: [1, 0.51],
+      widths: [1.01, 2.01],
+      rises: [],
+    },
+    shapes: ["straight", "end"],
+    surfaces: {
+      straight: ["a07cef93-5b9f-477e-aa9a-b66a1c76c471"],
+      inner: [],
+      outer: [],
+      curve: [],
+      end: ["a07cef93-5b9f-477e-aa9a-b66a1c76c471"],
+    },
+    joints: {
+      straight: [
+        {
+          piece: "75e3ce71-d2a6-4476-83a9-bcfac9651be6",
+          on: "a07cef93-5b9f-477e-aa9a-b66a1c76c471",
+          turn: 180,
+          offset: [0, 1.002, 0],
+          gap: -0.004,
+        },
+      ],
+      inner: [],
+      outer: [],
+      curve: [],
+      end: [],
+    },
+  },
   "Desert Village 2.01": {
     family: "Desert Village",
     height: 2.01,
@@ -638,9 +934,45 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
       ],
     },
     joints: {
-      straight: [],
+      straight: [
+        {
+          piece: "75e3ce71-d2a6-4476-83a9-bcfac9651be6",
+          on: "a25e97f9-6cee-47fb-89b7-d924791a7ae8",
+          turn: 180,
+          offset: [0, 2, 0],
+          gap: 0.007,
+        },
+        {
+          piece: "a07cef93-5b9f-477e-aa9a-b66a1c76c471",
+          on: "a25e97f9-6cee-47fb-89b7-d924791a7ae8",
+          turn: 0,
+          offset: [0, 2.001, 0],
+          gap: 0.011,
+        },
+        {
+          piece: "a07cef93-5b9f-477e-aa9a-b66a1c76c471",
+          on: "d3313868-0459-4e00-be2d-7ed99fbe7f72",
+          turn: 0,
+          offset: [0, 2.015, 0],
+          gap: -0.006,
+        },
+        {
+          piece: "75e3ce71-d2a6-4476-83a9-bcfac9651be6",
+          on: "d3313868-0459-4e00-be2d-7ed99fbe7f72",
+          turn: 0,
+          offset: [0, 2.014, 0],
+          gap: 0.007,
+        },
+      ],
       inner: [],
       outer: [
+        {
+          piece: "b6dae9c0-8656-49d5-b4f3-d413fac934ee",
+          on: "a25e97f9-6cee-47fb-89b7-d924791a7ae8",
+          turn: 0,
+          offset: [0, 0, 0.764],
+          gap: 0,
+        },
         {
           piece: "b89a6234-5f9a-4351-8bee-a9e2d611e28e",
           on: "a25e97f9-6cee-47fb-89b7-d924791a7ae8",
@@ -653,6 +985,13 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           on: "a25e97f9-6cee-47fb-89b7-d924791a7ae8",
           turn: 0,
           offset: [0, 0, 0.79],
+          gap: 0,
+        },
+        {
+          piece: "b6dae9c0-8656-49d5-b4f3-d413fac934ee",
+          on: "c3de8ad5-3f73-4df0-9283-c8cd99521b53",
+          turn: 0,
+          offset: [0, 0, 1.271],
           gap: 0,
         },
         {
@@ -694,6 +1033,13 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
       curve: [],
       end: [
         {
+          piece: "b6dae9c0-8656-49d5-b4f3-d413fac934ee",
+          on: "a25e97f9-6cee-47fb-89b7-d924791a7ae8",
+          turn: 0,
+          offset: [0, 0, 0.764],
+          gap: 0,
+        },
+        {
           piece: "b89a6234-5f9a-4351-8bee-a9e2d611e28e",
           on: "a25e97f9-6cee-47fb-89b7-d924791a7ae8",
           turn: 0,
@@ -705,6 +1051,13 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           on: "a25e97f9-6cee-47fb-89b7-d924791a7ae8",
           turn: 0,
           offset: [0, 0, 0.79],
+          gap: 0,
+        },
+        {
+          piece: "b6dae9c0-8656-49d5-b4f3-d413fac934ee",
+          on: "c3de8ad5-3f73-4df0-9283-c8cd99521b53",
+          turn: 0,
+          offset: [0, 0, 1.271],
           gap: 0,
         },
         {
@@ -722,6 +1075,13 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           gap: 0,
         },
         {
+          piece: "b6dae9c0-8656-49d5-b4f3-d413fac934ee",
+          on: "d3313868-0459-4e00-be2d-7ed99fbe7f72",
+          turn: 270,
+          offset: [0, 0, 0.754],
+          gap: 0,
+        },
+        {
           piece: "b89a6234-5f9a-4351-8bee-a9e2d611e28e",
           on: "d3313868-0459-4e00-be2d-7ed99fbe7f72",
           turn: 0,
@@ -733,6 +1093,13 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           on: "d3313868-0459-4e00-be2d-7ed99fbe7f72",
           turn: 90,
           offset: [0, 0, 0.811],
+          gap: 0,
+        },
+        {
+          piece: "b6dae9c0-8656-49d5-b4f3-d413fac934ee",
+          on: "d9f2f65f-ab6e-4c02-b4c0-6793fd2ba49c",
+          turn: 90,
+          offset: [0, 0, 1.25],
           gap: 0,
         },
         {
@@ -845,7 +1212,29 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
       ],
     },
     joints: {
-      straight: [],
+      straight: [
+        {
+          piece: "16dca349-3089-4547-b258-bd467413aa42",
+          on: "63270c8a-9484-4ae8-926e-22e3de9048a1",
+          turn: 180,
+          offset: [0, 2.026, -0.75],
+          gap: 0.017,
+        },
+        {
+          piece: "16dca349-3089-4547-b258-bd467413aa42",
+          on: "6ac43c67-e43d-455c-826d-e013745bdfbc",
+          turn: 90,
+          offset: [0, 2.039, 0.25],
+          gap: -0.035,
+        },
+        {
+          piece: "16dca349-3089-4547-b258-bd467413aa42",
+          on: "bd1822ab-9e93-4fa6-9435-1793168de03f",
+          turn: 270,
+          offset: [0, 2.029, -0.25],
+          gap: -0.029,
+        },
+      ],
       inner: [],
       outer: [
         {
@@ -868,6 +1257,38 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
       ],
     },
   },
+  "Facility 1.04": {
+    family: "Facility",
+    height: 1.04,
+    module: {
+      heights: [0.56, 1.04],
+      widths: [1.04],
+      rises: [],
+    },
+    shapes: ["straight", "end"],
+    surfaces: {
+      straight: ["dab69454-e573-48d6-963c-620d9dab7aa7"],
+      inner: [],
+      outer: [],
+      curve: [],
+      end: ["dab69454-e573-48d6-963c-620d9dab7aa7"],
+    },
+    joints: {
+      straight: [
+        {
+          piece: "2d20a0d5-22c8-4eba-9a46-f926863ef84e",
+          on: "dab69454-e573-48d6-963c-620d9dab7aa7",
+          turn: 90,
+          offset: [0, 1.029, -0.75],
+          gap: -0.016,
+        },
+      ],
+      inner: [],
+      outer: [],
+      curve: [],
+      end: [],
+    },
+  },
   "Facility 2.05": {
     family: "Facility",
     height: 2.05,
@@ -885,7 +1306,36 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
       end: ["77aa8996-0981-4d2f-9e9a-b72f82760f78", "ab754a73-69ae-4581-99f0-3d3c969ee8e7"],
     },
     joints: {
-      straight: [],
+      straight: [
+        {
+          piece: "47e6c511-3020-48ba-b0e2-2af6d1417ee6",
+          on: "77aa8996-0981-4d2f-9e9a-b72f82760f78",
+          turn: 0,
+          offset: [0, 2.033, 0.25],
+          gap: -0.015,
+        },
+        {
+          piece: "b008bd3e-ecfd-4de2-8508-8c5c41e52d69",
+          on: "ab754a73-69ae-4581-99f0-3d3c969ee8e7",
+          turn: 180,
+          offset: [0.5, 2.039, -0.25],
+          gap: -0.004,
+        },
+        {
+          piece: "dab69454-e573-48d6-963c-620d9dab7aa7",
+          on: "ab754a73-69ae-4581-99f0-3d3c969ee8e7",
+          turn: 0,
+          offset: [0, 2.047, 0],
+          gap: 0.03,
+        },
+        {
+          piece: "6b7ba383-e729-47ef-b845-97c8524d4374",
+          on: "ab754a73-69ae-4581-99f0-3d3c969ee8e7",
+          turn: 0,
+          offset: [0, 1.925, 0],
+          gap: -0.034,
+        },
+      ],
       inner: [],
       outer: [],
       curve: [],
@@ -1025,11 +1475,53 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
     joints: {
       straight: [
         {
+          piece: "172f4467-4087-4189-a91a-a486b8b3aa39",
+          on: "4c5fde94-9e43-4c44-9f3a-bc08da2c609a",
+          turn: 270,
+          offset: [0, 2.015, 0.75],
+          gap: -0.002,
+        },
+        {
+          piece: "ebf9c4a8-f639-46cb-a8f9-6a55585db3c8",
+          on: "4c5fde94-9e43-4c44-9f3a-bc08da2c609a",
+          turn: 0,
+          offset: [0, 2.008, -0.25],
+          gap: 0.002,
+        },
+        {
           piece: "37df62ba-279a-4c02-b5d0-63528c1c19fd",
           on: "4c5fde94-9e43-4c44-9f3a-bc08da2c609a",
           turn: 0,
           offset: [0, 2.013, 0],
           gap: 0.006,
+        },
+        {
+          piece: "2c9b85a6-3f59-40dc-8907-7db0f8ece57f",
+          on: "4c5fde94-9e43-4c44-9f3a-bc08da2c609a",
+          turn: 180,
+          offset: [0, 2.026, 0.75],
+          gap: 0.009,
+        },
+        {
+          piece: "172f4467-4087-4189-a91a-a486b8b3aa39",
+          on: "c62ed27b-f3e5-4373-81ff-edd08f0ff99b",
+          turn: 0,
+          offset: [0, 2.013, 0.25],
+          gap: -0.005,
+        },
+        {
+          piece: "ebf9c4a8-f639-46cb-a8f9-6a55585db3c8",
+          on: "c62ed27b-f3e5-4373-81ff-edd08f0ff99b",
+          turn: 180,
+          offset: [0, 2.006, -0.25],
+          gap: 0.005,
+        },
+        {
+          piece: "2c9b85a6-3f59-40dc-8907-7db0f8ece57f",
+          on: "c62ed27b-f3e5-4373-81ff-edd08f0ff99b",
+          turn: 270,
+          offset: [0, 2.024, 0.25],
+          gap: 0.018,
         },
       ],
       inner: [],
@@ -1117,7 +1609,29 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
       ],
     },
     joints: {
-      straight: [],
+      straight: [
+        {
+          piece: "dadda343-2dcd-4a2e-883d-b28144976907",
+          on: "7ea17361-afff-4e37-8304-678b6ed3d0c3",
+          turn: 90,
+          offset: [0, 2, 0.25],
+          gap: 0.005,
+        },
+        {
+          piece: "dadda343-2dcd-4a2e-883d-b28144976907",
+          on: "7ebd7a18-66c4-457d-ab1b-412ec9e92544",
+          turn: 90,
+          offset: [0, 2, 0.25],
+          gap: 0.005,
+        },
+        {
+          piece: "dadda343-2dcd-4a2e-883d-b28144976907",
+          on: "e6a198db-7e49-4f2d-9d09-09cd47a1f126",
+          turn: 270,
+          offset: [-0.5, 2, 0.25],
+          gap: 0.005,
+        },
+      ],
       inner: [],
       outer: [],
       curve: [],
@@ -1141,7 +1655,50 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
       end: ["8a271cf7-18c6-4dbf-8f8f-2dab6278e86f", "e3750f74-2b5a-4fd7-a103-329b4fad17ec"],
     },
     joints: {
-      straight: [],
+      straight: [
+        {
+          piece: "a32490c3-6f17-47f0-a1c4-630320c5ef2d",
+          on: "8a271cf7-18c6-4dbf-8f8f-2dab6278e86f",
+          turn: 270,
+          offset: [0, 2.032, -0.75],
+          gap: -0.017,
+        },
+        {
+          piece: "d7e68607-1b20-4ff9-b715-eec394e60f74",
+          on: "8a271cf7-18c6-4dbf-8f8f-2dab6278e86f",
+          turn: 270,
+          offset: [0, 2.018, -0.75],
+          gap: -0.017,
+        },
+        {
+          piece: "dae37675-0402-4050-b4fe-632a8d5c6163",
+          on: "8a271cf7-18c6-4dbf-8f8f-2dab6278e86f",
+          turn: 270,
+          offset: [0, 2.019, -0.75],
+          gap: 0.017,
+        },
+        {
+          piece: "d7e68607-1b20-4ff9-b715-eec394e60f74",
+          on: "e3750f74-2b5a-4fd7-a103-329b4fad17ec",
+          turn: 0,
+          offset: [0, 2.022, 0.25],
+          gap: 0.034,
+        },
+        {
+          piece: "dae37675-0402-4050-b4fe-632a8d5c6163",
+          on: "e3750f74-2b5a-4fd7-a103-329b4fad17ec",
+          turn: 0,
+          offset: [0, 2.023, -0.25],
+          gap: 0.034,
+        },
+        {
+          piece: "a32490c3-6f17-47f0-a1c4-630320c5ef2d",
+          on: "e3750f74-2b5a-4fd7-a103-329b4fad17ec",
+          turn: 180,
+          offset: [0, 2.036, 0.25],
+          gap: 0.035,
+        },
+      ],
       inner: [],
       outer: [],
       curve: [],
@@ -1173,7 +1730,29 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
       ],
     },
     joints: {
-      straight: [],
+      straight: [
+        {
+          piece: "a4522b17-969b-4f19-8b58-ae5c22d10bff",
+          on: "0c3b3167-f45b-4751-b410-f45aea257adb",
+          turn: 180,
+          offset: [-0.25, 2.004, 0.5],
+          gap: -0.022,
+        },
+        {
+          piece: "a4522b17-969b-4f19-8b58-ae5c22d10bff",
+          on: "231ed553-f9f7-45a8-9415-3ef5859371eb",
+          turn: 0,
+          offset: [-0.25, 2.013, 0],
+          gap: -0.009,
+        },
+        {
+          piece: "a4522b17-969b-4f19-8b58-ae5c22d10bff",
+          on: "75c7d3e9-752c-46f8-aa85-d58bc5e16e36",
+          turn: 180,
+          offset: [-0.25, 2.001, 0],
+          gap: -0.009,
+        },
+      ],
       inner: [],
       outer: [],
       curve: [],
@@ -1220,17 +1799,25 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
       widths: [4.12],
       rises: [],
     },
-    shapes: ["inner", "curve"],
+    shapes: ["inner", "outer", "curve"],
     surfaces: {
       straight: [],
-      inner: ["54a4d111-e3f8-4198-b9d9-f300bc79ebd9"],
-      outer: [],
+      inner: ["54a4d111-e3f8-4198-b9d9-f300bc79ebd9", "9fd9c345-28f5-4a99-9630-1552f3df8dd6"],
+      outer: ["9fd9c345-28f5-4a99-9630-1552f3df8dd6"],
       curve: ["54a4d111-e3f8-4198-b9d9-f300bc79ebd9"],
       end: [],
     },
     joints: {
       straight: [],
-      inner: [],
+      inner: [
+        {
+          piece: "271abd8d-b1e7-41cb-81d3-30659c9d4a93",
+          on: "9fd9c345-28f5-4a99-9630-1552f3df8dd6",
+          turn: 0,
+          offset: [0, 1.49, 0],
+          gap: -0.037,
+        },
+      ],
       outer: [],
       curve: [],
       end: [],
@@ -1287,6 +1874,13 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           gap: -0.003,
         },
         {
+          piece: "f9cdf07a-4614-4026-b0de-c2386b14a173",
+          on: "0940cd11-396a-46d2-8073-9b52704febdb",
+          turn: 0,
+          offset: [0.5, 2.008, -0.25],
+          gap: -0.003,
+        },
+        {
           piece: "0ba7f7fa-fc4b-41c1-a923-7f208c780ada",
           on: "0940cd11-396a-46d2-8073-9b52704febdb",
           turn: 270,
@@ -1315,10 +1909,24 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           gap: 0.028,
         },
         {
+          piece: "3b548262-2559-4c5d-ad69-7e02f334977f",
+          on: "3d95917c-ef8f-4483-b846-2850de3aedf0",
+          turn: 180,
+          offset: [0, 2.005, 0],
+          gap: -0.034,
+        },
+        {
           piece: "10bf3eed-15fe-40db-a156-26c9abe76431",
           on: "6ebe231f-6b0b-4696-b7a9-821c1ed035d7",
           turn: 180,
           offset: [-0.5, 2.007, 0],
+          gap: 0.003,
+        },
+        {
+          piece: "4b67e996-ca53-484d-b015-ecb1ca699267",
+          on: "6ebe231f-6b0b-4696-b7a9-821c1ed035d7",
+          turn: 270,
+          offset: [0, 2.008, -0.75],
           gap: 0.003,
         },
         {
@@ -1327,6 +1935,13 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 180,
           offset: [0, 2.006, 0],
           gap: -0.003,
+        },
+        {
+          piece: "f9cdf07a-4614-4026-b0de-c2386b14a173",
+          on: "6ebe231f-6b0b-4696-b7a9-821c1ed035d7",
+          turn: 270,
+          offset: [0, 2.008, -0.75],
+          gap: 0.003,
         },
         {
           piece: "d19f0001-1c97-40ab-b62b-34e2aba2bfea",
@@ -1389,7 +2004,22 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
     },
     joints: {
       straight: [],
-      inner: [],
+      inner: [
+        {
+          piece: "9fd9c345-28f5-4a99-9630-1552f3df8dd6",
+          on: "03368c03-da0c-4ad0-b55e-228f5fabd712",
+          turn: 90,
+          offset: [0, 5.036, 0],
+          gap: -0.014,
+        },
+        {
+          piece: "9fd9c345-28f5-4a99-9630-1552f3df8dd6",
+          on: "687bf992-ec98-4def-9812-af557254feb0",
+          turn: 0,
+          offset: [0, 5.036, 0],
+          gap: -0.015,
+        },
+      ],
       outer: [],
       curve: [],
       end: [],
@@ -1412,7 +2042,29 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
       end: ["6a7f5070-8743-484d-af1a-5dfe3c926eb4"],
     },
     joints: {
-      straight: [],
+      straight: [
+        {
+          piece: "072abb19-be4f-459a-89b5-a40d0f904ada",
+          on: "6a7f5070-8743-484d-af1a-5dfe3c926eb4",
+          turn: 90,
+          offset: [0, 2.018, 0],
+          gap: -0.012,
+        },
+        {
+          piece: "aeee9447-0576-4416-a0b6-c8d12fef0b15",
+          on: "6a7f5070-8743-484d-af1a-5dfe3c926eb4",
+          turn: 90,
+          offset: [0, 2.018, 0],
+          gap: -0.013,
+        },
+        {
+          piece: "ce22ea0f-a5f7-4c32-9f0c-07ef56a6aef4",
+          on: "6a7f5070-8743-484d-af1a-5dfe3c926eb4",
+          turn: 0,
+          offset: [0.25, 2.018, 0],
+          gap: -0.015,
+        },
+      ],
       inner: [],
       outer: [],
       curve: [],

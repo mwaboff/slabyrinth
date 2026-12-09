@@ -9,6 +9,7 @@
 import {
   JOINT_SHAPES,
   TABLE_HASH_PREFIX,
+  lengthAxisOf,
   tableBodyHash,
   type CatalogAsset,
   type JointShapeName,
@@ -78,6 +79,45 @@ export async function measureFamily(
     tile: m.asset.kind === "tile",
   }));
   return { name, members, kits: kitFacts(pieces) };
+}
+
+/** The joint pieces the palettes lack, as palette import entries (`render rests` writes it under .cache/pieces/). */
+export const JOINT_PIECES_FILE = "palette-joint-assets.json";
+
+/** A family's joint role: `joint.<family as a slug>` (palette/roles.ts jointRole). */
+export const jointRoleOf = (family: string): string =>
+  `joint.${family
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")}`;
+
+/**
+ * The palette import's entries (scripts/palette-*-assets.json) for joint pieces the palettes lack: each in the generic
+ * theme under its family's joint role, with the catalog's collider, in role and id order.
+ */
+export function jointAssetEntries(pieces: ReadonlyMap<string, { asset: CatalogAsset; family: string }>): {
+  description: string;
+  entries: object[];
+} {
+  const entries = [...pieces.values()]
+    .map(({ asset, family }) => ({
+      theme: "generic",
+      to: jointRoleOf(family),
+      uuid: asset.uuid,
+      name: asset.name,
+      kind: asset.kind,
+      size: asset.size,
+      originAt: asset.originAt,
+      boundsCenter: asset.boundsCenter,
+      lengthAxis: lengthAxisOf(asset.size),
+      footprintCells: asset.footprintCells,
+    }))
+    .sort((a, b) => (a.to < b.to ? -1 : a.to > b.to ? 1 : a.uuid < b.uuid ? -1 : a.uuid > b.uuid ? 1 : 0));
+  return {
+    description:
+      "Kit joint pieces (generator 8): pieces the measured fit test (`npm run render -- rests`, scene3d geom/kitJoints.ts) found closing a joint on a palette surface piece of their kit, that no palette role named. Each is in the generic theme under its family's joint role (joint.<family>), which lends no piece by shape and is laid only by the joint closer; the import gives every joint role minGenerator 8. Entries copied from .cache/pieces/palette-joint-assets.json (the catalog's collider).",
+    entries,
+  };
 }
 
 /** A kit's name: its family and the height its surfaces share. */
