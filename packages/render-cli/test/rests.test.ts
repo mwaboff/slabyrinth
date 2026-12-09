@@ -12,10 +12,12 @@ import {
   RESTS_FILE,
   coverFileText,
   hangGridsFileText,
+  jointDrift,
   restGridText,
   restGridsFileText,
   restsFileText,
 } from "../src/rests";
+import { jointClosure } from "../src/kits";
 
 const geom = {
   size: { x: 1, y: 1.1, z: 1 },
@@ -75,5 +77,37 @@ describe("render rests", () => {
     );
     expect(text).toContain(`    hole: 0.355,\n`);
     expect(text).toContain(`export const UNREAD_HOLES: readonly string[] = [];`);
+  });
+
+  it("finds the kit joint pieces the palettes need at once, and says when the palettes' are not those", () => {
+    const fit = (piece: string, on: string) => ({
+      piece,
+      on,
+      turn: 0 as const,
+      offset: [0, 2, 0] as const,
+      gap: 0,
+      snapGap: 0,
+    });
+    const none = { straight: [], inner: [], outer: [], curve: [], end: [] };
+    const kit = {
+      height: 2,
+      module: { heights: [2], widths: [], rises: [] },
+      surfaces: none,
+      // a band on a wall; a cap on the band (the band, brought in, is a surface); a piece on a wall no role names
+      joints: { ...none, straight: [fit("band", "wall"), fit("cap", "band"), fit("x", "loose")] },
+    };
+    const need = jointClosure([kit], new Set(["wall"]));
+    expect(need).toEqual(["band", "cap"]);
+    const needMap = new Map(need.map((id) => [id, id]));
+    // the palettes hold the wall, the band and a joint piece that closes nothing now: the cap to bring in, it to drop
+    expect(jointDrift(needMap, new Set(["wall", "band", "stale"]), new Set(["wall"]))).toEqual({
+      add: ["cap"],
+      drop: ["stale"],
+    });
+    // after the import: a fixed point
+    expect(jointDrift(needMap, new Set(["wall", "band", "cap"]), new Set(["wall"]))).toEqual({
+      add: [],
+      drop: [],
+    });
   });
 });

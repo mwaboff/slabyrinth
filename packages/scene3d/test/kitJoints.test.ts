@@ -3,7 +3,8 @@
  * laid on a wall's top that continues its face closes the straight joint, with its gap's side recorded, a band set back
  * from the face by more than the proud limit does not, a curved band closes the curve joint of a curved wall, a post
  * that matches a run's end caps it and closes a convex corner while a bigger post that only hides the end is refused; a
- * kit with nothing that fits has none (empty lists) for the shapes it has, and nothing at all for shapes it has no
+ * piece whose ends meet no other surface's end to end (a leaf set in an opening) is no surface; each fit carries its
+ * gap with the joint piece snapped to the game's half-tile grid; a kit with nothing that fits has none (empty lists) for the shapes it has, and nothing at all for shapes it has no
  * surface for; a family of unrelated props forms no kit and so has no joints; the module is the kit's common extents.
  */
 import { describe, expect, it } from "vitest";
@@ -12,6 +13,7 @@ import {
   cuboid,
   kitFacts,
   readPieceShape,
+  snapToTileGrid,
   surfaceSamples,
   type KitPiece,
   type MeshData,
@@ -150,6 +152,26 @@ describe("the kit table's fit test", () => {
     expect(kitFacts([crate, sign, shelf, shelf2, rug, mop])).toEqual([]);
     // two surfaces of different heights share no module either
     expect(kitFacts([wall, piece("q-low", [2, 1, 0.5], box(0, 0, 0, 2, 1, 0.5)), band])).toEqual([]);
+  });
+
+  it("counts a piece a surface only when it chains: a leaf set in an opening, its ends like no neighbour's, is none", () => {
+    // as tall as the walls and as thin as a run, but a thin leaf whose ends read nothing like a wall's end
+    const leaf = piece("j-leaf", [2, 2, 0.5], box(0, 0.2, 0.2, 2, 1.8, 0.3));
+    const k = oneKit([wall, short, leaf, band]);
+    expect(k.surfaces.straight).toEqual(["a-wall", "a-wall-short"]);
+    expect(k.joints.straight.find((f) => f.on === "j-leaf")).toBeUndefined();
+    // a wall with nothing of its kit to meet end to end but the leaf forms no kit
+    expect(kitFacts([wall, leaf, band])).toEqual([]);
+  });
+
+  it("records the gap with the joint piece snapped to the game's half-tile grid", () => {
+    expect([0, 0.25, 0.5, 0.75, 1.1, -0.25].map(snapToTileGrid)).toEqual([0, 0, 0.5, 1, 1, 0]);
+    // the band set flush with one face sits on the grid: the same gap
+    const b = oneKit([wall, short, band]).joints.straight.find((f) => f.on === "a-wall");
+    expect(b?.snapGap).toBe(b?.gap);
+    // a cap set on the grid closes the end where the table says
+    const cap = oneKit([wall, short, post]).joints.end.find((f) => f.on === "a-wall");
+    expect(cap?.snapGap).toBe(0);
   });
 
   it("finds the module's common extents", () => {

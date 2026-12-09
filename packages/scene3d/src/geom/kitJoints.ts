@@ -6,9 +6,12 @@
  * A family's **surfaces** are its tiles (pieces placed on the tile grid; props are laid in no course) at least
  * KIT.surfaceHeight tall, with a level top, whose outline seen from above is a thin straight run, a corner or a curve
  * (pieceShape.ts); only tiles are joint pieces. A **kit** is a group of at least KIT.minSurfaces
- * surfaces that share a measured height: a module shared by pieces made to fit each other. A folder may hold several
- * kits; loose pieces (a prop, or pieces of unrelated heights) belong to none. The joints, each measured on a kit's
- * surface W:
+ * surfaces that share a measured height and **chain**: each meets at least KIT.chains of the group's other surfaces
+ * end to end (a run end of one and an end of the other, at some quarter turn, the same heights and thickness within
+ * KIT.proud), so a piece set in an opening whose ends read nothing like a neighbour's (a door leaf) is not a surface: a
+ * module shared by pieces made to fit each other. A folder may hold several kits; loose pieces (a prop, or pieces of
+ * unrelated heights) belong to none; every piece of the family, surface or not, may close a joint. The joints, each
+ * measured on a kit's surface W:
  *   straight  a course joint over a straight run: a piece J set on W's top continues one of W's long faces;
  *   curve     a course joint over a curve: J continues W's convex face (the faces turned away from its inside corner);
  *   outer     a course joint over a corner: J continues W's outer faces; or, at a run's convex corner, a cap that
@@ -48,6 +51,11 @@ export const KIT = {
    * shared by pieces made to fit each other. A loose piece, or pieces of unrelated heights, form no kit.
    */
   minSurfaces: 2,
+  /**
+   * A kit's surface meets at least this many of its kit's other surfaces end to end (chains): a surface is a piece
+   * made to continue a run of its kit, not a one-off piece set in an opening.
+   */
+  chains: 1,
   /** How far below its top (W), or above its bottom (J), the side surface is read as its rim (tiles). */
   band: 0.25,
   /** Faces within this of each other across, seen from above, are flush (tiles). */
@@ -101,6 +109,13 @@ export interface KitPiece {
  * footprint centre and bottom less the surface's, at the surface's turn 0, in tiles) and its signed gap: how far its rim
  * lies from the face it closes across it, over KIT.share of the face, positive when it stands proud of the face and
  * negative when it is set back (0 for an end cap whose face meets the end).
+ *
+ * `snapGap`: the game draws a tile on a half-tile grid across (x and z: a stored quarter is drawn at the nearest half,
+ * ties as observed to the even half; provisional until the paste tests pin z and the tie rule), so with the surface's
+ * collider corner on that grid the joint piece's corner is snapped to it, and this is the gap there: for a course joint
+ * the face's gap re-measured at the snapped place, for an end cap how far the snap moves its face off the run's end
+ * (positive away, a slit; negative into the run); the same as `gap` when the offset is already on the grid; null when
+ * the snapped piece no longer closes the joint (no longer within KIT.proud, or a cap no longer matching the end). Heights are not snapped (the game's rule for them is not known yet).
  */
 export interface JointFit {
   readonly piece: string;
@@ -108,6 +123,39 @@ export interface JointFit {
   readonly turn: 0 | 90 | 180 | 270;
   readonly offset: readonly [x: number, y: number, z: number];
   readonly gap: number;
+  readonly snapGap: number | null;
+}
+
+/** The half-tile grid the game draws a tile's position across on. */
+export const TILE_GRID = 0.5;
+
+/**
+ * Where a corner at `d` (tiles from the surface's collider corner) is drawn: the nearest TILE_GRID step, a tie to the
+ * even step (stored +0.25 drawn at 0, +0.75 at 1).
+ */
+export function snapToTileGrid(d: number): number {
+  const q = Math.round((d / TILE_GRID) * 1000) / 1000;
+  const f = Math.floor(q);
+  const n = q - f === 0.5 ? (f % 2 === 0 ? f : f + 1) : Math.round(q);
+  return n * TILE_GRID;
+}
+
+/**
+ * The shift the tile grid gives a joint piece set at `offset` (its collider's footprint centre less the surface's) on
+ * a surface of half sides `whx`, `whz`, the piece's turned half sides `jhx`, `jhz`: its corner snapped, the surface's on
+ * the grid.
+ */
+function snapShift(
+  ox: number,
+  oz: number,
+  whx: number,
+  whz: number,
+  jhx: number,
+  jhz: number,
+): [number, number] {
+  const dx = ox + whx - jhx;
+  const dz = oz + whz - jhz;
+  return [r3(snapToTileGrid(dx) - dx), r3(snapToTileGrid(dz) - dz)];
 }
 
 /** One kit of a family: its surfaces share a measured height. */
@@ -172,6 +220,7 @@ export function kitFacts(pieces: readonly KitPiece[]): KitFacts[] {
     return r;
   };
   return groups
+    .map(chaining)
     .filter((g) => g.length >= KIT.minSurfaces)
     .map((g) =>
       kitOf(
@@ -180,6 +229,54 @@ export function kitFacts(pieces: readonly KitPiece[]): KitFacts[] {
         rimsOf,
       ),
     );
+}
+
+/**
+ * The run ends of a surface: a straight run's two ends along its length; a corner's or a curve's sides whose end is
+ * as thin across as a run (KIT.thin), its arms' ends.
+ */
+function runEnds(p: KitPiece): ShapeSide[] {
+  const v = p.shape.visible;
+  if (p.shape.outline === "straight")
+    return v.max[0] - v.min[0] >= v.max[2] - v.min[2] ? ["E", "W"] : ["N", "S"];
+  return (["N", "E", "S", "W"] as const).filter((s) => {
+    const e = p.shape.ends[s];
+    return e.across[1] - e.across[0] <= KIT.thin;
+  });
+}
+
+/**
+ * Do two ends meet as the ends of two runs laid end to end: the same heights and the same thickness across, each
+ * within KIT.proud? Where across they lie is the placement's (a corner's arm ends off its centre), not the piece's.
+ */
+function meets(a: ShapeEnd, b: ShapeEnd): boolean {
+  return (
+    Math.abs(a.lo - b.lo) <= KIT.proud &&
+    Math.abs(a.hi - b.hi) <= KIT.proud &&
+    Math.abs(a.across[1] - a.across[0] - (b.across[1] - b.across[0])) <= KIT.proud
+  );
+}
+
+/** Does surface `a` meet surface `b` end to end: one of `a`'s run ends against an end of `b` at some quarter turn? */
+function chainsWith(a: KitPiece, b: KitPiece): boolean {
+  return runEnds(a).some((side) =>
+    TURNS.some((t) => meets(endAfterTurn(b.shape, OPPOSITE[side], t), a.shape.ends[side])),
+  );
+}
+
+/**
+ * The surfaces of a group that chain: each meets at least KIT.chains of the others end to end, the others chaining
+ * too (dropping a piece may leave another with nothing to meet, so it is repeated until nothing more drops).
+ */
+function chaining(group: readonly KitPiece[]): KitPiece[] {
+  let live = [...group];
+  for (;;) {
+    const next = live.filter(
+      (a) => live.filter((b) => b.id !== a.id && chainsWith(a, b)).length >= KIT.chains,
+    );
+    if (next.length === live.length) return next;
+    live = next;
+  }
 }
 
 /** One kit: its surface pieces `kit` and the family's pieces `all` as joint candidates. */
@@ -607,7 +704,13 @@ function bestCourseFit(
   const boxes = faces.map(faceBox);
   const [tx0, tx1, tz0, tz1] = top;
   const topArea = Math.max(1e-6, (tx1 - tx0) * (tz1 - tz0));
-  let best: JointFit | null = null;
+  const gapAt = (rim: Outline, ox: number, oz: number): number => {
+    const gaps = faces.map((f, k) => faceGap(f, boxes[k] ?? [], rim, ox, oz));
+    const sizes = gaps.map((g) => Math.abs(g));
+    const pick = any ? minOf(sizes) : maxOf(sizes);
+    return gaps[sizes.indexOf(pick)] ?? Infinity;
+  };
+  let best: { fit: Omit<JointFit, "snapGap">; rim: Outline } | null = null;
   for (const rim of rims) {
     if (rim.hash.face.xs.length === 0) continue;
     const xOffsets = [...new Set([0, -whx + rim.hx, whx - rim.hx].map(r3))];
@@ -619,21 +722,25 @@ function bestCourseFit(
           Math.max(0, Math.min(tx1, px1 + ox) - Math.max(tx0, px0 + ox)) *
           Math.max(0, Math.min(tz1, pz1 + oz) - Math.max(tz0, pz0 + oz));
         if (overlap < KIT.cover * topArea) continue;
-        const gaps = faces.map((f, k) => faceGap(f, boxes[k] ?? [], rim, ox, oz));
-        const sizes = gaps.map((g) => Math.abs(g));
-        const pick = any ? minOf(sizes) : maxOf(sizes);
-        const gap = gaps[sizes.indexOf(pick)] ?? Infinity;
-        if (!(Math.abs(gap) <= KIT.proud) || (best && Math.abs(gap) >= Math.abs(best.gap))) continue;
+        const gap = gapAt(rim, ox, oz);
+        if (!(Math.abs(gap) <= KIT.proud) || (best && Math.abs(gap) >= Math.abs(best.fit.gap))) continue;
         best = {
-          piece: j.id,
-          on: w.id,
-          turn: rim.turn,
-          offset: [ox, r3(w.shape.visible.max[1] - rim.bottom), oz],
-          gap: r3(gap),
+          fit: {
+            piece: j.id,
+            on: w.id,
+            turn: rim.turn,
+            offset: [ox, r3(w.shape.visible.max[1] - rim.bottom), oz],
+            gap: r3(gap),
+          },
+          rim,
         };
       }
   }
-  return best;
+  if (!best) return null;
+  const { fit, rim } = best;
+  const [sx, sz] = snapShift(fit.offset[0], fit.offset[2], whx, whz, rim.hx, rim.hz);
+  const snapped = sx === 0 && sz === 0 ? fit.gap : gapAt(rim, fit.offset[0] + sx, fit.offset[2] + sz);
+  return { ...fit, snapGap: Math.abs(snapped) <= KIT.proud ? r3(snapped) : null };
 }
 
 const OPPOSITE: Readonly<Record<ShapeSide, ShapeSide>> = { N: "S", S: "N", E: "W", W: "E" };
@@ -689,5 +796,19 @@ function endFit(w: KitPiece, j: KitPiece): { fit: JointFit; corner: boolean } | 
   // flush against the end: the cap's visible facing side on the run's visible end, its footprint centred across
   const [jx0, , jz0] = turnedPlan(j.shape.visible, first);
   const offset: [number, number, number] = alongX ? [r3(v.max[0] - jx0), 0, 0] : [0, 0, r3(v.max[2] - jz0)];
-  return { fit: { piece: j.id, on: w.id, turn: first, offset, gap: 0 }, corner };
+  // on the tile grid: the shift along the run moves the cap's face off the end; a shift across must still match it
+  const odd = first === 90 || first === 270;
+  const [sx, sz] = snapShift(
+    offset[0],
+    offset[2],
+    w.geom.size.x / 2,
+    w.geom.size.z / 2,
+    (odd ? j.geom.size.z : j.geom.size.x) / 2,
+    (odd ? j.geom.size.x : j.geom.size.z) / 2,
+  );
+  const [along, across] = alongX ? [sx, sz] : [sz, sx];
+  const je = endAfterTurn(j.shape, facing, first);
+  const shifted: ShapeEnd = { lo: je.lo, hi: je.hi, across: [je.across[0] + across, je.across[1] + across] };
+  const snapGap = Math.abs(along) <= KIT.proud && (across === 0 || covers(shifted, we)) ? along : null;
+  return { fit: { piece: j.id, on: w.id, turn: first, offset, gap: 0, snapGap }, corner };
 }

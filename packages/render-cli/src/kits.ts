@@ -3,8 +3,10 @@
  * (scene3d kitFacts, the measured fit test: a family holds the kits its surfaces form by shared height, or none), for
  * the whole catalog into `.cache/pieces/kits.json` (`render facts`) and, for the kits the bundled palettes use, into
  * core's generated `palette/kitJoints.ts` (`render rests`): numbers by kit and asset id, the fits of palette pieces on
- * the palettes' own surface pieces only. A joint piece the palettes do not name is never committed: `rests` lists it
- * (`.cache/pieces/joint-pieces.json`) for the palette import to bring in as a role.
+ * the palettes' own surface pieces only. A joint piece the palettes do not name is never committed: `rests` writes the
+ * palette import's joint entries (`.cache/pieces/palette-joint-assets.json`: every piece that closes a fit on a palette
+ * surface, for `packages/core/scripts/palette-joint-assets.json`) and says whether they are already the committed ones
+ * (the table is then a fixed point: importing them and measuring again changes nothing).
  */
 import {
   JOINT_SHAPES,
@@ -81,10 +83,16 @@ export async function measureFamily(
   return { name, members, kits: kitFacts(pieces) };
 }
 
-/** The joint pieces the palettes lack, as palette import entries (`render rests` writes it under .cache/pieces/). */
+/**
+ * The palette import's joint entries (`render rests` writes it under .cache/pieces/; the committed one is
+ * packages/core/scripts/ under the same name).
+ */
 export const JOINT_PIECES_FILE = "palette-joint-assets.json";
 
-/** A family's joint role: `joint.<family as a slug>` (palette/roles.ts jointRole). */
+/**
+ * A family's joint role: `joint.<family as a slug>` (the import, scripts/import-palette-draft.ts, gives every `joint.`
+ * role minGenerator 8).
+ */
 export const jointRoleOf = (family: string): string =>
   `joint.${family
     .toLowerCase()
@@ -124,17 +132,16 @@ export function jointAssetEntries(pieces: ReadonlyMap<string, { asset: CatalogAs
 export const kitName = (family: string, k: KitFacts): string => `${family} ${k.height.toFixed(2)}`;
 
 /**
- * A kit's table for the palettes: only the palettes' own surface pieces and the fits of palette pieces on them, the
- * shapes it has a palette surface for, and the joint pieces it would have that the palettes do not name (`outside`).
+ * A kit's table for the palettes: only the palettes' own surface pieces and the fits of palette pieces on them, and
+ * the shapes it has a palette surface for.
  */
 export function paletteKit(
   facts: KitFacts,
   palette: ReadonlySet<string>,
-): KitFacts & { shapes: JointShapeName[]; outside: string[] } {
+): KitFacts & { shapes: JointShapeName[] } {
   const surfaces = Object.fromEntries(
     JOINT_SHAPES.map((s) => [s, facts.surfaces[s].filter((id) => palette.has(id))]),
   ) as Record<JointShapeName, string[]>;
-  const onPalette = JOINT_SHAPES.flatMap((s) => facts.joints[s].filter((f) => palette.has(f.on)));
   const joints = Object.fromEntries(
     JOINT_SHAPES.map((s) => [s, facts.joints[s].filter((f) => palette.has(f.on) && palette.has(f.piece))]),
   ) as KitFacts["joints"];
@@ -144,8 +151,28 @@ export function paletteKit(
     surfaces,
     joints,
     shapes: JOINT_SHAPES.filter((s) => surfaces[s].length > 0),
-    outside: [...new Set(onPalette.filter((f) => !palette.has(f.piece)).map((f) => f.piece))].sort(),
   };
+}
+
+/**
+ * The joint pieces the palettes need, from the pieces their other roles name (`base`): every piece that closes a fit
+ * on one of those surfaces, and, since a joint piece brought in is a palette surface too, every piece that closes a fit
+ * on one of those, until nothing more joins (the kits are measured over whole families, so this is the palettes' state
+ * after the import, found at once: importing these and measuring again finds the same). Bounded by the families'
+ * pieces. In id order, `base` left out.
+ */
+export function jointClosure(kits: readonly KitFacts[], base: ReadonlySet<string>): string[] {
+  const fits = kits.flatMap((k) => JOINT_SHAPES.flatMap((s) => k.joints[s]));
+  const have = new Set(base);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const f of fits)
+      if (have.has(f.on) && !have.has(f.piece)) {
+        have.add(f.piece);
+        grew = true;
+      }
+  }
+  return [...have].filter((id) => !base.has(id)).sort();
 }
 
 /** An array of numbers as table text. */
@@ -195,6 +222,7 @@ export function kitJointsFileText(
                 `          turn: ${String(f.turn)},`,
                 `          offset: ${nums(f.offset)},`,
                 `          gap: ${String(r3(f.gap))},`,
+                `          snapGap: ${f.snapGap === null ? "null" : String(r3(f.snapGap))},`,
                 "        },",
               ]),
               "      ],",
@@ -215,8 +243,9 @@ export function kitJointsFileText(
     " * folder's surface pieces sharing a measured height, measured over all of the folder's pieces with the measured fit",
     " * test. Per kit: its family and height, its module, the palette surface pieces of each joint shape, the shapes it has",
     " * one for, and for each the palette pieces that close it on those surfaces, best first: how each is set and its signed",
-    " * gap (positive proud, negative set back; 0.02 or less either way is flush). A shape with no piece is none (an empty",
-    " * list). palette/kits.ts reads it.",
+    " * gap (positive proud, negative set back; 0.02 or less either way is flush), and its gap with the piece snapped to the",
+    " * half-tile grid the game draws tiles on (null: it no longer closes there). A shape with no piece is none (an empty",
+    " * list). A surface chains: it meets another surface of its kit end to end. palette/kits.ts reads it.",
     " *",
     `${TABLE_HASH_PREFIX}${tableBodyHash(body)} (palette/measured.ts checkTableHash: a core test recomputes it).`,
     " */",
