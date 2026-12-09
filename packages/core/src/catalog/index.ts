@@ -56,6 +56,14 @@ export { AssetCatalogSchema, parseAssetCatalog } from "./schema";
 export type { ParseCatalogResult } from "./schema";
 export { NULL_AVAILABILITY, createAvailability, isNullAvailability } from "./availability";
 export {
+  PIECE_COLOUR_FAMILIES,
+  PIECE_SHAPE_CLASSES,
+  PIECE_WORD_GROUPS,
+  pieceWordStem,
+  pieceWordsFor,
+} from "./pieceWords";
+export type { PieceColourFamily, PieceShapeClass, PieceShapeWord, PieceWordGroup } from "./pieceWords";
+export {
   ROLE_RULES,
   autoVariantsFor,
   classifyAsset,

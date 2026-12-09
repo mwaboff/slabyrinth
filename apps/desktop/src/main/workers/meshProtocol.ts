@@ -6,9 +6,15 @@ export type MeshWorkerRequest = {
   cacheDir: string;
   limitBytes: number;
   uuids: string[];
+  /** Where each read piece's measured facts are kept (userData/pieces), when they are kept at all. */
+  factsDir?: string;
 };
 
 export type MeshWorkerResponse =
   | { type: "progress"; id: number; done: number; total: number }
+  /** The shapes are in the cache. With a facts folder, "measuring" (progress) and "measured" (the end) follow. */
   | { type: "read"; id: number; read: number; failed: number; bytes: number }
+  | { type: "measuring"; id: number; done: number; total: number }
+  /** `measured`: pieces whose facts were measured in this read (the others' were there for their mesh). */
+  | { type: "measured"; id: number; measured: number }
   | { type: "error"; id: number; message: string };

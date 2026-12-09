@@ -25,6 +25,57 @@ export {
 export type { RestGrid, RestReading, TopCover } from "./geom/restSurface";
 export { readLineAxis } from "./geom/lineAxis";
 export type { LineAxis } from "./geom/lineAxis";
+export {
+  IDENTITY_POSE,
+  SAMPLE_SPACING,
+  TriangleGrid,
+  placeMesh,
+  placeSamples,
+  pointTriangle,
+  posePoint,
+  surfaceDistance,
+  surfaceSamples,
+} from "./geom/samples";
+export type { Pose, SurfaceSamples } from "./geom/samples";
+export {
+  COLOUR_FAMILIES,
+  END_BAND,
+  FRONT,
+  OUTLINE_CLASSES,
+  PROBE_CELLS,
+  PROBE_VIEWS,
+  SHAPE_CLASSES,
+  SHAPE_SIDES,
+  OUTLINE,
+  SILHOUETTE,
+  SLOPE,
+  colourFamily,
+  readPieceFacts,
+  readPieceShape,
+} from "./geom/pieceShape";
+export type {
+  BoxCorner,
+  ColourFamily,
+  OutlineClass,
+  PieceShape,
+  ShapeClass,
+  ShapeEnd,
+  ShapeProbe,
+  ShapeSilhouette,
+  ShapeSide,
+} from "./geom/pieceShape";
+export {
+  PIECE_FACTS_SCHEMA,
+  PIECE_FACTS_RECIPE,
+  PIECE_FACTS_VERSION,
+  factsKey,
+  decodeFactsFile,
+  decodeProbes,
+  encodeFactsFile,
+  encodeProbes,
+  measurePiece,
+} from "./source/factsFile";
+export type { MeasuredPiece, PieceFactsEntry, PieceFactsFile } from "./source/factsFile";
 export { COLOUR_CLASSES, colourClass, pieceColour, trueColourReport } from "./scene/colour";
 export type { TrueColourReport } from "./scene/colour";
 export { pieceClass, roleClass } from "./scene/classify";

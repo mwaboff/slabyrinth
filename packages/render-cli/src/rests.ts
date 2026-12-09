@@ -25,11 +25,16 @@ import {
   hangPieces,
   linePieces,
   loadPalettes,
+  palettePieces,
   restPieces,
+  silhouetteText,
   tableBodyHash,
   type RestPiece,
+  type Silhouette,
 } from "@slabyrinth/core";
 import {
+  SHAPE_SIDES,
+  measurePiece,
   meshIdentity,
   readHangGrid,
   readLineAxis,
@@ -39,6 +44,7 @@ import {
   type LineAxis,
   type MeshData,
   type PieceGeom,
+  type PieceShape,
   type RestGrid,
 } from "@slabyrinth/scene3d";
 import { flag, type Args } from "./args";
@@ -48,9 +54,10 @@ import type { Io, RenderEnv } from "./render3d";
 
 export const USAGE_RESTS = `usage: npm run render -- rests [--install <folder>] [--dry]
   measures where things set on each piece of the bundled palettes' feature.* and stall.* roles rest (one height and a
-  grid over its top), the underside of each stall canopy piece, how each floor piece covers its cells and each line
-  piece's long axis, from the TaleSpire install (read-only), and writes
-  packages/core/src/palette/{restHeights,restGrids,hangGrids,coverHoles,lineAxes}.ts
+  grid over its top), the underside of each stall canopy piece, how each floor piece covers its cells, each line
+  piece's long axis and every palette piece's shape (the facts pass), from the TaleSpire install (read-only), and
+  writes packages/core/src/palette/{restHeights,restGrids,hangGrids,coverHoles,lineAxes,pieceShapes,
+  pieceSilhouettes}.ts
   (--dry: print the rest heights only)`;
 
 const PALETTE_DIR = join(REPO_ROOT, "packages", "core", "src", "palette");
@@ -59,6 +66,8 @@ export const REST_GRIDS_FILE = join(PALETTE_DIR, "restGrids.ts");
 export const HANG_GRIDS_FILE = join(PALETTE_DIR, "hangGrids.ts");
 export const COVER_FILE = join(PALETTE_DIR, "coverHoles.ts");
 export const LINE_AXES_FILE = join(PALETTE_DIR, "lineAxes.ts");
+export const PIECE_SHAPES_FILE = join(PALETTE_DIR, "pieceShapes.ts");
+export const PIECE_SILHOUETTES_FILE = join(PALETTE_DIR, "pieceSilhouettes.ts");
 
 const r3 = (v: number): number => Math.round(v * 1000) / 1000;
 /** A piece's name as a table string: no line breaks, comment ends, quotes or backslashes. */
@@ -81,7 +90,13 @@ export interface TableEntry {
 /** One generated table's declaration: its constant, the entry type it is typed by and what it is. */
 interface TableSpec {
   readonly constName: string;
-  readonly type: "MeasuredRest" | "MeasuredGrid" | "MeasuredHole" | "MeasuredAxis";
+  readonly type:
+    | "MeasuredRest"
+    | "MeasuredGrid"
+    | "MeasuredHole"
+    | "MeasuredAxis"
+    | "MeasuredShape"
+    | "MeasuredSilhouette";
   readonly unreadName: string;
   /** The header's description lines (each starting " * "). */
   readonly about: readonly string[];
@@ -199,6 +214,81 @@ const LINE_AXES: TableSpec = {
   unreadAbout: "Pieces the measuring could not read (no mesh in the install): a line reads their box.",
 };
 
+const SHAPES: TableSpec = {
+  constName: "MEASURED_SHAPES",
+  type: "MeasuredShape",
+  unreadName: "UNREAD_SHAPES",
+  about: [
+    " * Each piece's measured shape (scene3d geom/pieceShape.ts, the facts pass): for every piece of the bundled palettes,",
+    " * by asset id, its drawn box, where its shape really ends on each side and at what heights, its slope, its outline",
+    " * and shape class, its colour family, its front and its family (kit). palette/pieceShape.ts reads it; a piece not",
+    " * listed is known by its box only.",
+  ],
+  unreadAbout:
+    "Pieces the measuring could not read (no mesh in the install): they are known by their box only.",
+};
+
+/** A shape reading as the table's fields (palette/measured.ts MeasuredShape), its family when known. */
+export function shapeFields(s: PieceShape, kit: string | undefined): string[] {
+  const nums = (v: readonly number[]): string => v.map((x) => String(r3(x))).join(", ");
+  const ends = SHAPE_SIDES.map(
+    (side) => `      ${side}: [${nums([s.ends[side].lo, s.ends[side].hi, ...s.ends[side].across])}],`,
+  );
+  return [
+    `visible: [${nums([...s.visible.min, ...s.visible.max])}]`,
+    // one side a line, as the formatter lays it out
+    `ends: {\n${ends.join("\n")}\n    }`,
+    ...(s.slope !== undefined ? [`slope: ${String(r3(s.slope))}`] : []),
+    ...(s.slopeAxis !== undefined ? [`slopeAxis: "${s.slopeAxis}"`] : []),
+    `outline: "${s.outline}"`,
+    ...(s.inside ? [`inside: "${s.inside}"`] : []),
+    `shape: "${s.shape}"`,
+    ...(s.colour ? [`colour: "${s.colour.family}/${s.colour.value}"`] : []),
+    ...(s.front ? [`front: ["${s.front.side}", ${String(r3(s.front.confidence))}]`] : []),
+    ...(kit !== undefined ? [`kit: "${clean(kit)}"`] : []),
+  ];
+}
+
+/** The generated piece shape table's text. */
+export const shapesFileText = (
+  measured: ReadonlyArray<{ piece: RestPiece; against: ReadAgainst; shape: PieceShape; kit?: string }>,
+  unread: readonly RestPiece[],
+): string =>
+  tableFileText(
+    SHAPES,
+    measured.map((m) => ({ ...m, fields: shapeFields(m.shape, m.kit) })),
+    unread,
+  );
+
+const SILHOUETTES: TableSpec = {
+  constName: "MEASURED_SILHOUETTES",
+  type: "MeasuredSilhouette",
+  unreadName: "UNREAD_SILHOUETTES",
+  about: [
+    " * Each piece's side silhouette (scene3d geom/pieceShape.ts readPieceFacts): for every piece of the bundled palettes,",
+    " * by asset id, along its long axis (its slope's when it slopes) at stations about 0.05 apart, the top and bottom of",
+    ' * its surface and its extent across, in hundredths of a tile ("-" where a station meets nothing). palette/silhouette.ts',
+    " * reads it: the envelope core measures a pair's gap on where no mesh is at hand.",
+  ],
+  unreadAbout: "Pieces the measuring could not read (no mesh in the install): their gaps are not measured.",
+};
+
+/** The generated silhouette table's text. */
+export const silhouettesFileText = (
+  measured: ReadonlyArray<{ piece: RestPiece; against: ReadAgainst; silhouette: Silhouette }>,
+  unread: readonly RestPiece[],
+): string =>
+  tableFileText(
+    SILHOUETTES,
+    measured.map((m) => {
+      const text = `"${silhouetteText(m.silhouette)}"`;
+      // as the formatter lays it out: a string too long for the line goes on the next one
+      const one = `silhouette: ${text}`;
+      return { ...m, fields: [`    ${one},`.length > 110 ? `silhouette:\n      ${text}` : one] };
+    }),
+    unread,
+  );
+
 /** The generated line axis table's text. */
 export const lineAxesFileText = (
   measured: ReadonlyArray<{ piece: RestPiece; against: ReadAgainst; axis: LineAxis }>,
@@ -272,6 +362,8 @@ export async function renderRests(a: Args, io: Io, env: RenderEnv): Promise<numb
     installFlag: flag(a, "install"),
     appData: null,
     ...(env.locate ? { locate: env.locate } : {}),
+    // the shapes' colour families (no other table reads colours)
+    colour: true,
     log: (s) => {
       io.err(s);
     },
@@ -285,8 +377,9 @@ export async function renderRests(a: Args, io: Io, env: RenderEnv): Promise<numb
   const covers = hangPieces(palettes);
   const floors = coverPieces(palettes);
   const lines = linePieces(palettes);
+  const all = palettePieces(palettes);
   const looked = await meshes.source.load([
-    ...new Set([...pieces, ...covers, ...floors, ...lines].map((p) => p.asset)),
+    ...new Set([...pieces, ...covers, ...floors, ...lines, ...all].map((p) => p.asset)),
   ]);
   // the install's collider is the frame each reading is in, so it is the one the entry records
   const meshOf = (p: RestPiece): { mesh: MeshData; against: ReadAgainst } | null => {
@@ -334,14 +427,30 @@ export async function renderRests(a: Args, io: Io, env: RenderEnv): Promise<numb
     if (m && axis) axes.push({ piece, against: m.against, axis });
     else axisUnread.push(piece);
   }
+  // every palette piece's shape, with its family (the catalog's kit folder) when the install's catalog says it
+  const kitOf = new Map((meshes.catalog?.assets ?? []).map((c) => [c.uuid.toLowerCase(), c.folder] as const));
+  const shapes: Array<{ piece: RestPiece; against: ReadAgainst; shape: PieceShape; kit?: string }> = [];
+  const shapeUnread: RestPiece[] = [];
+  const silhouettes: Array<{ piece: RestPiece; against: ReadAgainst; silhouette: Silhouette }> = [];
+  for (const piece of all) {
+    const m = meshOf(piece);
+    const reading = m ? measurePiece(m.mesh, m.against.geom) : null;
+    const kit = kitOf.get(piece.asset);
+    if (m && reading) {
+      shapes.push({ piece, against: m.against, shape: reading.shape, ...(kit !== undefined ? { kit } : {}) });
+      silhouettes.push({ piece, against: m.against, silhouette: reading.silhouette });
+    } else shapeUnread.push(piece);
+  }
   if (dry) return 0;
   writeFileSync(RESTS_FILE, restsFileText(measured, unread));
   writeFileSync(REST_GRIDS_FILE, restGridsFileText(grids, unread));
   writeFileSync(HANG_GRIDS_FILE, hangGridsFileText(hangs, hangUnread));
   writeFileSync(COVER_FILE, coverFileText(holes, coverUnread));
   writeFileSync(LINE_AXES_FILE, lineAxesFileText(axes, axisUnread));
+  writeFileSync(PIECE_SHAPES_FILE, shapesFileText(shapes, shapeUnread));
+  writeFileSync(PIECE_SILHOUETTES_FILE, silhouettesFileText(silhouettes, shapeUnread));
   io.out(
-    `rests: measured ${String(measured.length)} pieces (${String(unread.length)} unread), ${String(hangs.length)} cover undersides (${String(hangUnread.length)} unread), ${String(holes.length)} floor pieces (${String(coverUnread.length)} unread) and ${String(axes.length)} line pieces (${String(axisUnread.length)} unread); wrote ${RESTS_FILE}, ${REST_GRIDS_FILE}, ${HANG_GRIDS_FILE}, ${COVER_FILE} and ${LINE_AXES_FILE}`,
+    `rests: measured ${String(measured.length)} pieces (${String(unread.length)} unread), ${String(hangs.length)} cover undersides (${String(hangUnread.length)} unread), ${String(holes.length)} floor pieces (${String(coverUnread.length)} unread), ${String(axes.length)} line pieces (${String(axisUnread.length)} unread) and ${String(shapes.length)} piece shapes and silhouettes (${String(shapeUnread.length)} unread); wrote ${RESTS_FILE}, ${REST_GRIDS_FILE}, ${HANG_GRIDS_FILE}, ${COVER_FILE}, ${LINE_AXES_FILE}, ${PIECE_SHAPES_FILE} and ${PIECE_SILHOUETTES_FILE}`,
   );
   return 0;
 }
