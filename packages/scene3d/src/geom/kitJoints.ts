@@ -1,27 +1,32 @@
 /**
- * A kit's measured facts (the kit table): for one family of pieces made to fit each other (a catalog kit folder), its
- * module and, for each joint shape, which of its pieces close such a joint, found by a measured fit test over the
- * pieces' real surfaces. The same algorithm for every family, whatever the family is for: no names and no hand list.
+ * A kit's measured facts (the kit table): for a family of pieces (a catalog kit folder), the kits it holds, each its
+ * module and, for each joint shape, which pieces close such a joint, found by a measured fit test over the pieces' real
+ * surfaces. The same algorithm for every family, whatever the family is for: no names and no hand list.
  *
- * The family's **surfaces** are its pieces at least KIT.surfaceHeight tall, with a level top, whose outline seen from
- * above is a straight run, a corner or a curve (pieceShape.ts). The joints, each measured on such a surface W:
+ * A family's **surfaces** are its tiles (pieces placed on the tile grid; props are laid in no course) at least
+ * KIT.surfaceHeight tall, with a level top, whose outline seen from above is a thin straight run, a corner or a curve
+ * (pieceShape.ts); only tiles are joint pieces. A **kit** is a group of at least KIT.minSurfaces
+ * surfaces that share a measured height: a module shared by pieces made to fit each other. A folder may hold several
+ * kits; loose pieces (a prop, or pieces of unrelated heights) belong to none. The joints, each measured on a kit's
+ * surface W:
  *   straight  a course joint over a straight run: a piece J set on W's top continues one of W's long faces;
  *   curve     a course joint over a curve: J continues W's convex face (the faces turned away from its inside corner);
  *   outer     a course joint over a corner: J continues W's outer faces; or, at a run's convex corner, a cap that
  *             closes the ends of two runs meeting at a right angle;
  *   inner     a course joint over a corner or a curve, on its concave side: J continues W's inner faces;
- *   end       a run's open end: a cap set against W's end covers W's end profile.
- * **The fit test** for a course joint: J (any piece of the family lower than W) is tried at each quarter turn and with
- * its footprint lined up with W's (each side's edges, or centred), set on W's measured top. W's face is the outline seen
- * from above of its side surface within KIT.band of its top (its silhouette there, so a bevel along the top edge does
- * not hide the face below it); J's is the same of its side surface within KIT.band of its bottom. The gap at a point of
- * W's face is the distance across the face to J's outline facing the same way beside it; J's gap is that distance over
- * KIT.share of the face, and J closes the joint when its gap is at most KIT.proud. Every fit records its gap (0.02 or
- * less is flush), best first. The end test compares the measured end profiles (pieceShape.ts ends) within KIT.flush. A
- * family with no piece passing for a shape has none for it: an empty list, a valid answer (the closer then overlaps or
- * lays a proud band).
+ *   end       a run's open end: a cap set against W's end matches W's end profile.
+ * **The fit test** for a course joint: J must have the joint's outline (a run on a run, a corner on a corner, on a curve
+ * a curve or a tile with a rounded corner), be a band at least KIT.minBand tall and lower than W, and cover KIT.cover of
+ * W's top seen from above. It is tried at each quarter turn and with its footprint lined up with W's (each side's edges,
+ * or centred), set on W's measured top. W's face is the outline seen from above of its side surface within KIT.band of
+ * its top (its silhouette there, so a bevel along the top edge does not hide the face below it); J's is the same of its
+ * side surface within KIT.band of its bottom. The gap at a point of W's face is the distance across the face to J's
+ * outline facing the same way beside it; J's gap is that distance over KIT.share of the face, signed (proud or set
+ * back), and J closes the joint when it is at most KIT.proud either way. The end test needs a cap whose measured end
+ * covers the run's end profile and stands past it by at most KIT.proud on every side. A kit with no piece passing for a
+ * shape it has has none for it: an empty list, a valid answer (the closer then overlaps or lays a proud band).
  */
-import { JOINT_SHAPES, maxOf, minOf, pushAll, type JointShapeName } from "@slabyrinth/core";
+import { JOINT_SHAPES, maxOf, minOf, pushAll, rotateXZ, type JointShapeName } from "@slabyrinth/core";
 import type { PieceGeom } from "../types/index";
 import type { BoxCorner, PieceShape, ShapeEnd, ShapeSide } from "./pieceShape";
 import type { SurfaceSamples } from "./samples";
@@ -33,16 +38,32 @@ export type JointShape = JointShapeName;
 export const KIT = {
   /** A surface is at least this tall (tiles). */
   surfaceHeight: 0.75,
+  /**
+   * A run is a surface only when this thin seen from above: a wall or a panel (a rough stone face reaches 0.67), not a
+   * long bulky thing (tiles).
+   */
+  thin: 0.75,
+  /**
+   * Surfaces of one family form a kit when at least this many share a measured height (within `cluster`): a module
+   * shared by pieces made to fit each other. A loose piece, or pieces of unrelated heights, form no kit.
+   */
+  minSurfaces: 2,
   /** How far below its top (W), or above its bottom (J), the side surface is read as its rim (tiles). */
   band: 0.25,
-  /** Faces within this of each other across, seen from above, are flush (tiles): the end test's tolerance. */
+  /** Faces within this of each other across, seen from above, are flush (tiles). */
   flush: 0.02,
   /**
-   * A joint piece's rim may lie this far across from the face it continues (tiles), in or out: rule 2's proud band (a
-   * band set 0.02 to 0.05 proud closes a joint) and the kits' own make (a floor edge drawn 0.02 to 0.06 proud of its
-   * wall, measured). Each fit records its gap, so flush pieces are told from proud ones.
+   * A joint piece's rim may lie this far across from the face it continues (tiles), out (proud) or in (set back).
+   * Derived from rule 2's proud band (a band 0.02 to 0.05 proud closes a joint) plus the samples' spacing allowance,
+   * and checked against course pieces that are made to stack on the surfaces of their own kits, which measured 0.02 to
+   * 0.056 off the faces they continue. Each fit records its signed gap, so flush pieces are told from proud and set-back
+   * ones. An end cap must match the run's end profile within the same limit on every side.
    */
   proud: 0.06,
+  /** A course joint piece is at least this tall: a band, not a flat cover laid over the top (tiles). */
+  minBand: 0.1,
+  /** A course joint piece covers at least this share of the surface's top seen from above (it closes the slit). */
+  cover: 0.9,
   /**
    * Outline points beside a face point are those within this along the face: the samples' spacing, so the space
    * between samples along the face is not read as a gap across it.
@@ -68,12 +89,18 @@ export interface KitPiece {
   readonly shape: PieceShape;
   /** Its surface samples, in its own frame (unturned, the mesh's frame). */
   readonly samples: SurfaceSamples;
+  /**
+   * Whether it is a tile (placed on the tile grid, the catalog's kind): only tiles are laid in courses and joints, so a
+   * prop is neither a surface nor a joint piece. Default true.
+   */
+  readonly tile?: boolean;
 }
 
 /**
  * One piece that closes a joint, as measured: on which surface piece, how it was set (its turn, and its collider's
- * footprint centre and bottom less the surface's, at the surface's turn 0, in tiles) and its gap: how far its rim lies
- * from the face it closes across it (over KIT.share of the face; 0 for an end cap, which covers the end).
+ * footprint centre and bottom less the surface's, at the surface's turn 0, in tiles) and its signed gap: how far its rim
+ * lies from the face it closes across it, over KIT.share of the face, positive when it stands proud of the face and
+ * negative when it is set back (0 for an end cap whose face meets the end).
  */
 export interface JointFit {
   readonly piece: string;
@@ -83,10 +110,13 @@ export interface JointFit {
   readonly gap: number;
 }
 
+/** One kit of a family: its surfaces share a measured height. */
 export interface KitFacts {
-  /** The module: the common visible heights, lengths (the longer side seen from above) and rises per tile. */
+  /** The height its surface pieces share (tiles). */
+  readonly height: number;
+  /** The module: its surfaces' and joint pieces' common visible heights, lengths and rises per tile. */
   readonly module: { readonly heights: number[]; readonly widths: number[]; readonly rises: number[] };
-  /** The surface pieces each joint shape was measured on (none: the family has no such surface). */
+  /** The surface pieces each joint shape was measured on (none: the kit has no such surface). */
   readonly surfaces: Readonly<Record<JointShape, string[]>>;
   /** The pieces that close each joint shape, best first (none: an empty list). */
   readonly joints: Readonly<Record<JointShape, JointFit[]>>;
@@ -97,23 +127,71 @@ const TURNS = [0, 90, 180, 270] as const;
 type Turn = (typeof TURNS)[number];
 
 const height = (p: KitPiece): number => p.shape.visible.max[1] - p.shape.visible.min[1];
+const planX = (p: KitPiece): number => p.shape.visible.max[0] - p.shape.visible.min[0];
+const planZ = (p: KitPiece): number => p.shape.visible.max[2] - p.shape.visible.min[2];
 
-/** The kit facts of one family. */
-export function kitFacts(pieces: readonly KitPiece[]): KitFacts {
+/**
+ * Is a piece a surface a course is laid on: tall enough, with a level top, and seen from above a thin run, a corner or a
+ * curve?
+ */
+function isSurface(p: KitPiece): boolean {
+  const o = p.shape.outline;
+  if (p.tile === false || height(p) < KIT.surfaceHeight || p.shape.slope !== undefined) return false;
+  if (o === "straight") return Math.min(planX(p), planZ(p)) <= KIT.thin;
+  return o === "corner" || o === "curve";
+}
+
+/**
+ * Does a candidate's outline seen from above match a surface's, the joint's shape: a run on a run, a corner on a
+ * corner, and on a curve a curve or a tile with one rounded corner?
+ */
+function outlineMatches(w: KitPiece, j: KitPiece): boolean {
+  if (j.shape.outline === w.shape.outline) return true;
+  return w.shape.outline === "curve" && j.shape.rounded !== undefined;
+}
+
+/**
+ * The kits of one family (a catalog kit folder): its surfaces grouped by the height they share, each group of at least
+ * KIT.minSurfaces a kit, with its joints measured over every piece of the family. A family with no such group has no
+ * kit (an empty list): loose pieces belong to none.
+ */
+export function kitFacts(pieces: readonly KitPiece[]): KitFacts[] {
   const sorted = [...pieces].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  const surfaces: Record<JointShape, string[]> = { straight: [], inner: [], outer: [], curve: [], end: [] };
-  const joints: Record<JointShape, JointFit[]> = { straight: [], inner: [], outer: [], curve: [], end: [] };
+  const surfaces = sorted.filter(isSurface).sort((a, b) => height(a) - height(b));
+  const groups: KitPiece[][] = [];
+  for (const s of surfaces) {
+    const g = groups[groups.length - 1];
+    const last = g?.[g.length - 1];
+    if (g && last && height(s) - height(last) <= KIT.cluster) g.push(s);
+    else groups.push([s]);
+  }
   const rims = new Map<string, Outline[]>();
   const rimsOf = (j: KitPiece): Outline[] => {
     let r = rims.get(j.id);
     if (!r) rims.set(j.id, (r = bottomOutlines(j)));
     return r;
   };
-  for (const w of sorted) {
+  return groups
+    .filter((g) => g.length >= KIT.minSurfaces)
+    .map((g) =>
+      kitOf(
+        g.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+        sorted,
+        rimsOf,
+      ),
+    );
+}
+
+/** One kit: its surface pieces `kit` and the family's pieces `all` as joint candidates. */
+function kitOf(
+  kit: readonly KitPiece[],
+  all: readonly KitPiece[],
+  rimsOf: (j: KitPiece) => Outline[],
+): KitFacts {
+  const surfaces: Record<JointShape, string[]> = { straight: [], inner: [], outer: [], curve: [], end: [] };
+  const joints: Record<JointShape, JointFit[]> = { straight: [], inner: [], outer: [], curve: [], end: [] };
+  for (const w of kit) {
     const o = w.shape.outline;
-    // a sloped piece has no level top to lay a course on
-    if (height(w) < KIT.surfaceHeight || w.shape.slope !== undefined) continue;
-    if (o !== "straight" && o !== "corner" && o !== "curve") continue;
     const faces = topFaces(w);
     const shapes: Array<[JointShape, Face[]]> =
       o === "straight"
@@ -130,33 +208,26 @@ export function kitFacts(pieces: readonly KitPiece[]): KitFacts {
     for (const [shape, faceSet] of shapes) {
       if (faceSet.length === 0) continue;
       surfaces[shape].push(w.id);
-      // the best piece of each height (the closer picks by the joint's height), the best heights first; a piece whose
-      // own outline is the surface's (a run on a run, a curve on a curve) before one that only covers it
-      const sameOutline = new Set(sorted.filter((j) => j.shape.outline === o).map((j) => j.id));
-      const order = (fits: JointFit[]): JointFit[] =>
-        [...fits].sort(
-          (a, b) =>
-            Number(!sameOutline.has(a.piece)) - Number(!sameOutline.has(b.piece)) ||
-            a.gap - b.gap ||
-            (a.piece < b.piece ? -1 : a.piece > b.piece ? 1 : 0),
-        );
+      // the best piece of each height (the closer picks by the joint's height), the best heights first; a candidate's
+      // own outline must be the surface's (a run on a run, a curve on a curve, a corner on a corner)
       const byHeight = new Map<number, JointFit>();
-      for (const j of sorted) {
-        if (j.id === w.id || height(j) > height(w) - KIT.lower) continue;
-        const best = bestCourseFit(w, j, faceSet, shape === "straight", rimsOf(j));
+      for (const j of all) {
+        if (j.id === w.id || j.tile === false || !outlineMatches(w, j)) continue;
+        if (height(j) < KIT.minBand || height(j) > height(w) - KIT.lower) continue;
+        const best = bestCourseFit(w, j, faceSet, shape === "straight", rimsOf(j), faces.box);
         if (!best) continue;
         const h = Math.round(height(j) / KIT.cluster);
         const had = byHeight.get(h);
-        if (!had || order([best, had])[0] === best) byHeight.set(h, best);
+        if (!had || rank([best, had])[0] === best) byHeight.set(h, best);
       }
-      pushAll(joints[shape], order([...byHeight.values()]).slice(0, KIT.keep));
+      pushAll(joints[shape], rank([...byHeight.values()]).slice(0, KIT.keep));
     }
     if (o === "straight") {
       surfaces.end.push(w.id);
       const ends: JointFit[] = [];
       const corners: JointFit[] = [];
-      for (const j of sorted) {
-        if (j.id === w.id || j.shape.outline !== "cap") continue;
+      for (const j of all) {
+        if (j.id === w.id || j.tile === false || j.shape.outline !== "cap") continue;
         const e = endFit(w, j);
         if (!e) continue;
         ends.push(e.fit);
@@ -170,27 +241,30 @@ export function kitFacts(pieces: readonly KitPiece[]): KitFacts {
     }
   }
   for (const s of JOINT_SHAPES) surfaces[s].sort();
+  // the module of the kit's own pieces: its surfaces and the pieces that close its joints
+  const ids = new Set([
+    ...kit.map((p) => p.id),
+    ...JOINT_SHAPES.flatMap((s) => joints[s].map((f) => f.piece)),
+  ]);
+  const members = all.filter((p) => ids.has(p.id));
+  const heights = kit.map(height).sort((a, b) => a - b);
   return {
+    height: Math.round((heights[Math.floor(heights.length / 2)] ?? 0) * 100) / 100,
     module: {
-      heights: common(pieces.map(height)),
-      widths: common(
-        pieces.map((p) =>
-          Math.max(
-            p.shape.visible.max[0] - p.shape.visible.min[0],
-            p.shape.visible.max[2] - p.shape.visible.min[2],
-          ),
-        ),
-      ),
-      rises: common(pieces.flatMap((p) => (p.shape.slope === undefined ? [] : [Math.abs(p.shape.slope)]))),
+      heights: common(members.map(height)),
+      widths: common(members.map((p) => Math.max(planX(p), planZ(p)))),
+      rises: common(members.flatMap((p) => (p.shape.slope === undefined ? [] : [Math.abs(p.shape.slope)]))),
     },
     surfaces,
     joints,
   };
 }
 
-/** Best first: the smaller gap, then the piece id (stable). */
+/** Best first: the smaller gap either way, then the piece id (stable). */
 const rank = (fits: JointFit[]): JointFit[] =>
-  [...fits].sort((a, b) => a.gap - b.gap || (a.piece < b.piece ? -1 : a.piece > b.piece ? 1 : 0));
+  [...fits].sort(
+    (a, b) => Math.abs(a.gap) - Math.abs(b.gap) || (a.piece < b.piece ? -1 : a.piece > b.piece ? 1 : 0),
+  );
 
 /** The common values of some extents: clusters within KIT.cluster holding KIT.minCount or more, most frequent first. */
 export function common(values: readonly number[]): number[] {
@@ -251,8 +325,8 @@ class PlanHash {
   }
   /**
    * The nearest distance across the way (nx, nz) from (x, z) to a point facing that way (within 45°), among the points
-   * no farther than `along` from it sideways and `reach` across; Infinity when none is. The distance between two faces,
-   * read without the samples' own spacing along them.
+   * no farther than `along` from it sideways and `reach` across, signed: positive out along (nx, nz), negative in;
+   * Infinity when none is. The distance between two faces, read without the samples' own spacing along them.
    */
   across(x: number, z: number, nx: number, nz: number, reach: number, along: number): number {
     let best = Infinity;
@@ -260,8 +334,9 @@ class PlanHash {
       if ((this.face.ox[j] ?? 0) * nx + (this.face.oz[j] ?? 0) * nz < 0.7) continue;
       const dx = (this.face.xs[j] ?? 0) - x;
       const dz = (this.face.zs[j] ?? 0) - z;
-      const d = Math.abs(dx * nx + dz * nz);
-      if (d <= reach && d < best && Math.abs(dx * nz - dz * nx) <= along) best = d;
+      const d = dx * nx + dz * nz;
+      if (Math.abs(d) <= reach && Math.abs(d) < Math.abs(best) && Math.abs(dx * nz - dz * nx) <= along)
+        best = d;
     }
     return best;
   }
@@ -348,8 +423,8 @@ function turnFace(f: Face, turn: Turn): Face {
   const ox = new Float32Array(n);
   const oz = new Float32Array(n);
   for (let i = 0; i < n; i++) {
-    const p = turnXZ(f.xs[i] ?? 0, f.zs[i] ?? 0, turn);
-    const o = turnXZ(f.ox[i] ?? 0, f.oz[i] ?? 0, turn);
+    const p = rotateXZ(f.xs[i] ?? 0, f.zs[i] ?? 0, turn);
+    const o = rotateXZ(f.ox[i] ?? 0, f.oz[i] ?? 0, turn);
     xs[i] = p.x;
     zs[i] = p.z;
     ox[i] = o.x;
@@ -371,9 +446,16 @@ function subFace(f: Face, keep: (i: number) => boolean): Face[] {
  * The faces of a surface's top: its outline within KIT.band of its top, sorted into its long faces (a straight run: the
  * two faces along its length), outer faces (turned away from the inside corner) and inner faces (turned towards it).
  */
-export function topFaces(w: KitPiece): { long: Face[]; outer: Face[]; inner: Face[] } {
+export function topFaces(w: KitPiece): {
+  long: Face[];
+  outer: Face[];
+  inner: Face[];
+  /** The top section's box seen from above: min x, max x, min z, max z. */
+  box: [number, number, number, number];
+} {
   const v = w.shape.visible;
   const f = bandOutline(w, v.max[1] - KIT.band, v.max[1] + 1);
+  const box = faceBox(f);
   if (w.shape.outline === "straight") {
     const alongX = v.max[0] - v.min[0] >= v.max[2] - v.min[2];
     const way = alongX ? f.oz : f.ox;
@@ -381,10 +463,11 @@ export function topFaces(w: KitPiece): { long: Face[]; outer: Face[]; inner: Fac
       long: [...subFace(f, (i) => (way[i] ?? 0) >= 0.7), ...subFace(f, (i) => (way[i] ?? 0) <= -0.7)],
       outer: [],
       inner: [],
+      box,
     };
   }
   const q = insidePoint(w.shape.inside, v);
-  if (!q) return { long: [], outer: [], inner: [] };
+  if (!q) return { long: [], outer: [], inner: [], box };
   const facing = (i: number): number => {
     const dx = (f.xs[i] ?? 0) - q.x;
     const dz = (f.zs[i] ?? 0) - q.z;
@@ -395,6 +478,7 @@ export function topFaces(w: KitPiece): { long: Face[]; outer: Face[]; inner: Fac
     long: [],
     outer: subFace(f, (i) => facing(i) >= 0.7),
     inner: subFace(f, (i) => facing(i) <= -0.7),
+    box,
   };
 }
 
@@ -446,24 +530,10 @@ function bottomOutline(j: KitPiece, face: Face, turn: Turn): Outline {
   };
 }
 
-/** A point turned clockwise seen from above by a quarter-turn multiple (exact). */
-function turnXZ(x: number, z: number, turn: number): { x: number; z: number } {
-  switch (turn) {
-    case 90:
-      return { x: z, z: -x };
-    case 180:
-      return { x: -x, z: -z };
-    case 270:
-      return { x: -z, z: x };
-    default:
-      return { x, z };
-  }
-}
-
 /** A visible box turned clockwise by a quarter-turn multiple: its min and max x and z. */
 function turnedPlan(v: PieceShape["visible"], turn: Turn): [number, number, number, number] {
-  const a = turnXZ(v.min[0], v.min[2], turn);
-  const b = turnXZ(v.max[0], v.max[2], turn);
+  const a = rotateXZ(v.min[0], v.min[2], turn);
+  const b = rotateXZ(v.max[0], v.max[2], turn);
   return [Math.min(a.x, b.x), Math.max(a.x, b.x), Math.min(a.z, b.z), Math.max(a.z, b.z)];
 }
 
@@ -484,8 +554,9 @@ function faceBox(f: Face): [number, number, number, number] {
 
 /**
  * How far `rim` (moved by ox, oz) lies from face `f` across it: the KIT.share quantile over the face's points of the
- * distance to the nearest outline point of the rim facing the same way beside it, or Infinity when more than the rest
- * of the face has none within KIT.proud (the rim does not follow the face).
+ * distance to the nearest outline point of the rim facing the same way beside it, signed by the side most of the face's
+ * points find the rim on (positive: proud, out of the face; negative: set back); Infinity when more than the rest of
+ * the face has none within KIT.proud (the rim does not follow the face).
  */
 function faceGap(f: Face, box: readonly number[], rim: Outline, ox: number, oz: number): number {
   // a piece whose box does not reach over most of the face cannot close it
@@ -511,14 +582,17 @@ function faceGap(f: Face, box: readonly number[], rim: Outline, ox: number, oz: 
     if (d === Infinity && ++missed > allowed) return Infinity;
     gaps.push(d);
   }
-  gaps.sort((a, b) => a - b);
-  return gaps[Math.ceil(KIT.share * n) - 1] ?? Infinity;
+  const found = gaps.filter((d) => d !== Infinity).sort((a, b) => a - b);
+  const median = found[Math.floor(found.length / 2)] ?? 0;
+  const size = gaps.map((d) => Math.abs(d)).sort((a, b) => a - b)[Math.ceil(KIT.share * n) - 1] ?? Infinity;
+  return median < 0 ? -size : size;
 }
 
 /**
  * The best placement of `j` on top of `w` for a course joint over `faces`: tried at each turn, its footprint lined up
- * with `w`'s at each side's edges or centred; its gap is the face's (`any`: the best face; else the worst of them,
- * every face must close). Null when no placement brings it within KIT.proud.
+ * with `w`'s at each side's edges or centred, covering KIT.cover of `w`'s top section (`top`, seen from above: it closes
+ * the slit, not only a face); its gap is the face's (`any`: the best face; else the worst of them, every face must
+ * close). Null when no placement brings it within KIT.proud.
  */
 function bestCourseFit(
   w: KitPiece,
@@ -526,20 +600,30 @@ function bestCourseFit(
   faces: readonly Face[],
   any: boolean,
   rims: readonly Outline[],
+  top: readonly [number, number, number, number],
 ): JointFit | null {
   const whx = w.geom.size.x / 2;
   const whz = w.geom.size.z / 2;
   const boxes = faces.map(faceBox);
+  const [tx0, tx1, tz0, tz1] = top;
+  const topArea = Math.max(1e-6, (tx1 - tx0) * (tz1 - tz0));
   let best: JointFit | null = null;
   for (const rim of rims) {
     if (rim.hash.face.xs.length === 0) continue;
     const xOffsets = [...new Set([0, -whx + rim.hx, whx - rim.hx].map(r3))];
     const zOffsets = [...new Set([0, -whz + rim.hz, whz - rim.hz].map(r3))];
+    const [px0, px1, pz0, pz1] = rim.plan;
     for (const ox of xOffsets)
       for (const oz of zOffsets) {
+        const overlap =
+          Math.max(0, Math.min(tx1, px1 + ox) - Math.max(tx0, px0 + ox)) *
+          Math.max(0, Math.min(tz1, pz1 + oz) - Math.max(tz0, pz0 + oz));
+        if (overlap < KIT.cover * topArea) continue;
         const gaps = faces.map((f, k) => faceGap(f, boxes[k] ?? [], rim, ox, oz));
-        const gap = any ? minOf(gaps) : maxOf(gaps);
-        if (!(gap <= KIT.proud) || (best && gap >= best.gap)) continue;
+        const sizes = gaps.map((g) => Math.abs(g));
+        const pick = any ? minOf(sizes) : maxOf(sizes);
+        const gap = gaps[sizes.indexOf(pick)] ?? Infinity;
+        if (!(Math.abs(gap) <= KIT.proud) || (best && Math.abs(gap) >= Math.abs(best.gap))) continue;
         best = {
           piece: j.id,
           on: w.id,
@@ -556,13 +640,17 @@ const OPPOSITE: Readonly<Record<ShapeSide, ShapeSide>> = { N: "S", S: "N", E: "W
 const CLOCKWISE: Readonly<Record<ShapeSide, ShapeSide>> = { N: "E", E: "S", S: "W", W: "N" };
 const ANTICLOCKWISE: Readonly<Record<ShapeSide, ShapeSide>> = { N: "W", W: "S", S: "E", E: "N" };
 
-/** Does end `j` cover end `w` (heights and across, within KIT.flush)? */
+/**
+ * Does end `j` match end `w`: cover it (heights and across, short by at most KIT.flush) and stand past it by at most
+ * KIT.proud on every side (a cap made for that end, not any bigger thing that happens to hide it)?
+ */
 function covers(j: ShapeEnd, w: ShapeEnd): boolean {
+  const within = (out: number): boolean => out >= -KIT.flush && out <= KIT.proud;
   return (
-    j.lo <= w.lo + KIT.flush &&
-    j.hi >= w.hi - KIT.flush &&
-    j.across[0] <= w.across[0] + KIT.flush &&
-    j.across[1] >= w.across[1] - KIT.flush
+    within(w.lo - j.lo) &&
+    within(j.hi - w.hi) &&
+    within(w.across[0] - j.across[0]) &&
+    within(j.across[1] - w.across[1])
   );
 }
 
@@ -581,7 +669,7 @@ export function endAfterTurn(p: PieceShape, side: ShapeSide, turn: Turn): ShapeE
 
 /**
  * Does cap `j` close the end of straight run `w` (its end toward +x or +z, the run's long axis): set flush against that
- * end at some turn, its facing end covers the run's end profile? `corner` when, at that turn, it covers the run's end
+ * end at some turn, its facing end matches the run's end profile? `corner` when, at that turn, it matches the run's end
  * from a side at right angles too (a cap that closes two runs meeting at a convex corner).
  */
 function endFit(w: KitPiece, j: KitPiece): { fit: JointFit; corner: boolean } | null {

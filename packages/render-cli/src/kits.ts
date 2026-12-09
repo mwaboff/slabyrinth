@@ -1,9 +1,10 @@
 /**
  * The kit table step of the measuring: each family (a catalog kit folder) measured over every one of its pieces
- * (scene3d kitFacts, the measured fit test), for the whole catalog into `.cache/pieces/kits.json` (`render facts`) and,
- * for the families the bundled palettes use, into core's generated `palette/kitJoints.ts` (`render rests`): numbers by
- * family and asset id, the joint fits on the palettes' own surface pieces only, and each joint piece the palettes do not
- * name with the collider it is placed by, so a joint can be closed without a catalog.
+ * (scene3d kitFacts, the measured fit test: a family holds the kits its surfaces form by shared height, or none), for
+ * the whole catalog into `.cache/pieces/kits.json` (`render facts`) and, for the kits the bundled palettes use, into
+ * core's generated `palette/kitJoints.ts` (`render rests`): numbers by kit and asset id, the fits of palette pieces on
+ * the palettes' own surface pieces only. A joint piece the palettes do not name is never committed: `rests` lists it
+ * (`.cache/pieces/joint-pieces.json`) for the palette import to bring in as a role.
  */
 import {
   JOINT_SHAPES,
@@ -32,11 +33,11 @@ export interface FamilyMember {
   readonly reading: MeasuredPiece;
 }
 
-/** A family's members and its kit table. */
+/** A family's members and its kits. */
 export interface MeasuredFamily {
   readonly name: string;
   readonly members: readonly FamilyMember[];
-  readonly facts: KitFacts;
+  readonly kits: readonly KitFacts[];
 }
 
 /** The catalog's families (kit folders, deprecated pieces left out), by name, members in asset id order. */
@@ -51,7 +52,10 @@ export function familiesOf(assets: readonly CatalogAsset[]): Map<string, Catalog
   return out;
 }
 
-/** Measures one family's pieces from their meshes and its kit table (pieces with no mesh are left out). */
+/**
+ * Measures one family's pieces from their meshes, each once, and its kits (pieces with no mesh are left out). The
+ * samples live only while the family is measured.
+ */
 export async function measureFamily(
   name: string,
   assets: readonly CatalogAsset[],
@@ -71,50 +75,73 @@ export async function measureFamily(
     geom: m.geom,
     shape: m.reading.shape,
     samples: m.reading.samples,
+    tile: m.asset.kind === "tile",
   }));
-  return { name, members, facts: kitFacts(pieces) };
+  return { name, members, kits: kitFacts(pieces) };
 }
 
-/** A family's table for the palettes: only the fits on (and the shapes of) the palettes' own surface pieces. */
+/** A kit's name: its family and the height its surfaces share. */
+export const kitName = (family: string, k: KitFacts): string => `${family} ${k.height.toFixed(2)}`;
+
+/**
+ * A kit's table for the palettes: only the palettes' own surface pieces and the fits of palette pieces on them, the
+ * shapes it has a palette surface for, and the joint pieces it would have that the palettes do not name (`outside`).
+ */
 export function paletteKit(
   facts: KitFacts,
   palette: ReadonlySet<string>,
-): KitFacts & { shapes: JointShapeName[] } {
+): KitFacts & { shapes: JointShapeName[]; outside: string[] } {
   const surfaces = Object.fromEntries(
     JOINT_SHAPES.map((s) => [s, facts.surfaces[s].filter((id) => palette.has(id))]),
   ) as Record<JointShapeName, string[]>;
+  const onPalette = JOINT_SHAPES.flatMap((s) => facts.joints[s].filter((f) => palette.has(f.on)));
   const joints = Object.fromEntries(
-    JOINT_SHAPES.map((s) => [s, facts.joints[s].filter((f) => palette.has(f.on))]),
+    JOINT_SHAPES.map((s) => [s, facts.joints[s].filter((f) => palette.has(f.on) && palette.has(f.piece))]),
   ) as KitFacts["joints"];
   return {
+    height: facts.height,
     module: facts.module,
     surfaces,
     joints,
     shapes: JOINT_SHAPES.filter((s) => surfaces[s].length > 0),
+    outside: [...new Set(onPalette.filter((f) => !palette.has(f.piece)).map((f) => f.piece))].sort(),
   };
 }
 
 /** An array of numbers as table text. */
 const nums = (v: readonly number[]): string => `[${v.map((x) => String(r3(x))).join(", ")}]`;
 
+/** A list of ids as the formatter lays it out: on one line when it fits the width, else one a line. */
+function idList(key: string, ids: readonly string[], indent: string): string[] {
+  const one = `${indent}${key}: [${ids.map((id) => `"${id}"`).join(", ")}],`;
+  if (one.length <= 110) return [one];
+  return [`${indent}${key}: [`, ...ids.map((id) => `${indent}  "${id}",`), `${indent}],`];
+}
+
 /** The generated kit table's text (palette/kitJoints.ts). */
 export function kitJointsFileText(
-  kits: ReadonlyArray<{ name: string; kit: ReturnType<typeof paletteKit> }>,
-  pieces: ReadonlyArray<{ asset: CatalogAsset; geom: PieceGeom; mesh: string }>,
+  kits: ReadonlyArray<{ name: string; family: string; kit: ReturnType<typeof paletteKit> }>,
 ): string {
+  const key = (name: string): string =>
+    // quoted only where a key must be, as the formatter writes it
+    /^[A-Za-z_$][\w$]*$/.test(name) ? name : `"${name}"`;
   const body = [
-    `import type { MeasuredKit, MeasuredKitPiece } from "./measured";`,
+    `import type { MeasuredKit } from "./measured";`,
     "",
     `export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {`,
-    ...kits.flatMap(({ name, kit }) => [
-      // quoted only where a key must be, as the formatter writes it
-      `  ${/^[A-Za-z_$][\w$]*$/.test(clean(name)) ? clean(name) : `"${clean(name)}"`}: {`,
+    ...kits.flatMap(({ name, family, kit }) => [
+      `  ${key(clean(name))}: {`,
+      `    family: "${clean(family)}",`,
+      `    height: ${String(r3(kit.height))},`,
       "    module: {",
       `      heights: ${nums(kit.module.heights)},`,
       `      widths: ${nums(kit.module.widths)},`,
       `      rises: ${nums(kit.module.rises)},`,
       "    },",
       `    shapes: [${kit.shapes.map((s) => `"${s}"`).join(", ")}],`,
+      "    surfaces: {",
+      ...JOINT_SHAPES.flatMap((s) => idList(s, kit.surfaces[s], "      ")),
+      "    },",
       "    joints: {",
       ...JOINT_SHAPES.flatMap((s) =>
         kit.joints[s].length === 0
@@ -138,34 +165,18 @@ export function kitJointsFileText(
     ]),
     "};",
     "",
-    "/** The joint pieces above that the bundled palettes do not name: the collider each is placed by. */",
-    ...(pieces.length === 0
-      ? [`export const KIT_JOINT_PIECES: Readonly<Record<string, MeasuredKitPiece>> = {};`]
-      : [
-          `export const KIT_JOINT_PIECES: Readonly<Record<string, MeasuredKitPiece>> = {`,
-          ...pieces.flatMap(({ asset, geom, mesh }) => [
-            `  "${asset.uuid}": {`,
-            `    name: "${clean(asset.name)}",`,
-            `    originAt: "${geom.originAt}",`,
-            `    center: ${nums([geom.boundsCenter.x, geom.boundsCenter.y, geom.boundsCenter.z])},`,
-            `    size: ${nums([geom.size.x, geom.size.y, geom.size.z])},`,
-            `    mesh: "${mesh}",`,
-            "  },",
-          ]),
-          "};",
-        ]),
-    "",
   ].join("\n");
   return [
     "/**",
     " * GENERATED by `npm run render -- rests` (packages/render-cli/src/rests.ts, kits.ts) from the TaleSpire install's",
     " * meshes; do not edit by hand. Re-run it after the palette import (which runs it when TaleSpire is installed).",
     " *",
-    " * The kit table (scene3d geom/kitJoints.ts) of every family (catalog kit folder) the bundled palettes use, measured",
-    " * over all of the family's pieces with the measured fit test: its module, the joint shapes it has a palette surface",
-    " * piece for, and for each the pieces that close it on those surface pieces, best first: how each is set and its gap",
-    " * (0.02 or less is flush). A shape with no piece is none (an empty list). palette/kits.ts reads it; a piece's family",
-    " * is its palette/pieceShapes.ts `kit`.",
+    " * The kit table (scene3d geom/kitJoints.ts) of every kit the bundled palettes use: a kit is a group of a catalog kit",
+    " * folder's surface pieces sharing a measured height, measured over all of the folder's pieces with the measured fit",
+    " * test. Per kit: its family and height, its module, the palette surface pieces of each joint shape, the shapes it has",
+    " * one for, and for each the palette pieces that close it on those surfaces, best first: how each is set and its signed",
+    " * gap (positive proud, negative set back; 0.02 or less either way is flush). A shape with no piece is none (an empty",
+    " * list). palette/kits.ts reads it.",
     " *",
     `${TABLE_HASH_PREFIX}${tableBodyHash(body)} (palette/measured.ts checkTableHash: a core test recomputes it).`,
     " */",

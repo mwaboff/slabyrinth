@@ -119,7 +119,8 @@ export const PIECE_WORD_GROUPS: readonly PieceWordGroup[] = [
 export function pieceWordStem(word: string): string {
   const w = word.trim().toLowerCase();
   if (w.length > 4 && w.endsWith("ies")) return `${w.slice(0, -3)}y`;
-  if (w.length > 4 && /(ch|sh|x|ss|s)es$/.test(w)) return w.slice(0, -2);
+  // boxes, benches, glasses lose "es"; cases, vases, bases only their "s"
+  if (w.length > 4 && /(ch|sh|x|ss|zz)es$/.test(w)) return w.slice(0, -2);
   // a singular that ends in s (moss, canvas, debris, cactus) keeps it
   if (w.length > 3 && w.endsWith("s") && !/(ss|is|us|as)$/.test(w)) return w.slice(0, -1);
   return w;

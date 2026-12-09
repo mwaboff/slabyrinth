@@ -64,8 +64,10 @@ export interface MeasuredShape extends Measured {
    * z for E and W): a sloped section's low and high ends, which its box does not say.
    */
   readonly ends: Readonly<Record<"N" | "E" | "S" | "W", MeasuredEnd>>;
-  /** Rise per tile of its top along its long axis (towards +x, or +z when longer that way), when the top slopes. */
+  /** Rise per tile of its top along `slopeAxis` (towards +x or +z), when the top slopes. */
   readonly slope?: number;
+  /** The level axis its top slopes along. */
+  readonly slopeAxis?: "x" | "z";
   /** Its outline seen from above: a straight run, a corner, a curve, a cap (small both ways), an area or other. */
   readonly outline: MeasuredOutline;
   /** For a corner or a curve: the box corner it turns about (its inside). */
@@ -82,6 +84,11 @@ export interface MeasuredShape extends Measured {
 
 export type MeasuredOutline = "straight" | "corner" | "curve" | "cap" | "area" | "other";
 
+/** palette/pieceSilhouettes.ts: a piece's side silhouette, as palette/silhouette.ts parses it. */
+export interface MeasuredSilhouette extends Measured {
+  readonly silhouette: string;
+}
+
 /** One side's end of a measured shape: lowest and highest point (above the collider's bottom), across from and to. */
 export type MeasuredEnd = readonly [lo: number, hi: number, from: number, to: number];
 
@@ -95,8 +102,9 @@ export type JointShapeName = (typeof JOINT_SHAPES)[number];
 
 /**
  * One measured joint piece: the piece, the surface piece it was fitted on, how it was set (its turn, its collider's
- * footprint centre and bottom less the surface's, at the surface's turn 0, tiles) and its gap (how far its rim lies
- * from the face it closes, across it; 0.02 or less is flush; 0 for an end cap, which covers the end).
+ * footprint centre and bottom less the surface's, at the surface's turn 0, tiles) and its signed gap (how far its rim
+ * lies from the face it closes, across it: positive proud, negative set back; 0.02 or less either way is flush; 0 for
+ * an end cap whose face meets the end).
  */
 export interface MeasuredJointFit {
   readonly piece: string;
@@ -107,27 +115,22 @@ export interface MeasuredJointFit {
 }
 
 /**
- * palette/kitJoints.ts: one family's kit table (a catalog kit folder the bundled palettes use), measured over every
- * piece of the family: its module, the joint shapes it has a palette surface piece for, and for each the pieces that
- * close it on those surfaces, best first (a shape it has with no piece: none, an empty list).
+ * palette/kitJoints.ts: one kit's table (a group of a catalog kit folder's surface pieces sharing a measured height,
+ * that the bundled palettes use), measured over every piece of the folder: its family and height, its module, the
+ * palette surface pieces of each joint shape, the shapes it has one for, and for each the palette pieces that close it
+ * on those surfaces, best first (a shape it has with no piece: none, an empty list).
  */
 export interface MeasuredKit {
+  readonly family: string;
+  readonly height: number;
   readonly module: {
     readonly heights: readonly number[];
     readonly widths: readonly number[];
     readonly rises: readonly number[];
   };
   readonly shapes: readonly JointShapeName[];
+  readonly surfaces: Readonly<Record<JointShapeName, readonly string[]>>;
   readonly joints: Readonly<Record<JointShapeName, readonly MeasuredJointFit[]>>;
-}
-
-/**
- * palette/kitJoints.ts: a joint piece the bundled palettes do not name, with the collider it is placed by (as the
- * install's catalog gives it) and its mesh's identity, so a joint can be closed with it without a catalog.
- */
-export interface MeasuredKitPiece extends Measured {
-  readonly originAt: "minCorner" | "center" | "other";
-  readonly center: readonly [number, number, number];
 }
 
 /** A collider whose size differs from the measured one by more than this on any axis (tiles) is another piece. */

@@ -399,7 +399,7 @@ describe("core guards", () => {
       ).toEqual([]);
       expect(
         await guardHits(
-          "packages/core/test/golden/generator7/update.ts",
+          "packages/core/test/golden/generator8/update.ts",
           'import { writeFileSync } from "node:fs";',
         ),
       ).toEqual([]);

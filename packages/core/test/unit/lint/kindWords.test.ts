@@ -48,6 +48,7 @@ const GUARDED_FILES: readonly string[] = [
   "packages/core/src/catalog/pieceWords.ts",
   "packages/core/src/palette/pieceShape.ts",
   "packages/core/src/palette/kits.ts",
+  "packages/core/src/palette/silhouette.ts",
   "packages/render-cli/src/facts.ts",
   "packages/render-cli/src/kits.ts",
   "apps/desktop/src/main/services/meshes/factsStore.ts",

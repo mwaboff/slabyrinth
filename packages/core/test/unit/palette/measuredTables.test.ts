@@ -21,6 +21,8 @@ import {
   measuredRest,
   palettePieces,
   parseRestGrid,
+  parseSilhouette,
+  silhouetteText,
   restGridOf,
   restHeight,
   restPieces,
@@ -32,8 +34,8 @@ import {
 import { MEASURED_HOLES, UNREAD_HOLES } from "../../../src/palette/coverHoles";
 import { MEASURED_LINE_AXES, UNREAD_LINE_AXES } from "../../../src/palette/lineAxes";
 import { HANG_GRIDS, UNREAD_HANG_GRIDS } from "../../../src/palette/hangGrids";
-import { KIT_JOINT_PIECES } from "../../../src/palette/kitJoints";
 import { MEASURED_SHAPES, UNREAD_SHAPES } from "../../../src/palette/pieceShapes";
+import { MEASURED_SILHOUETTES, UNREAD_SILHOUETTES } from "../../../src/palette/pieceSilhouettes";
 import { MEASURED_REST_GRIDS, UNREAD_REST_GRIDS } from "../../../src/palette/restGrids";
 import { MEASURED_RESTS, UNREAD_RESTS } from "../../../src/palette/restHeights";
 
@@ -58,23 +60,12 @@ const TABLES: ReadonlyArray<{
   { file: "hangGrids.ts", table: HANG_GRIDS, unread: UNREAD_HANG_GRIDS, pieces: hangPieces(palettes) },
   { file: "coverHoles.ts", table: MEASURED_HOLES, unread: UNREAD_HOLES, pieces: coverPieces(palettes) },
   { file: "lineAxes.ts", table: MEASURED_LINE_AXES, unread: UNREAD_LINE_AXES, pieces: linePieces(palettes) },
+  { file: "pieceShapes.ts", table: MEASURED_SHAPES, unread: UNREAD_SHAPES, pieces: palettePieces(palettes) },
   {
-    file: "pieceShapes.ts",
-    table: MEASURED_SHAPES,
-    unread: UNREAD_SHAPES,
-    // the palettes' pieces, and the joint pieces of their kits that the palettes do not name
-    pieces: [
-      ...palettePieces(palettes),
-      ...Object.entries(KIT_JOINT_PIECES).map(([asset, p]) => ({
-        asset,
-        name: p.name,
-        geom: {
-          size: { x: p.size[0], y: p.size[1], z: p.size[2] },
-          originAt: p.originAt,
-          boundsCenter: { x: p.center[0], y: p.center[1], z: p.center[2] },
-        },
-      })),
-    ],
+    file: "pieceSilhouettes.ts",
+    table: MEASURED_SILHOUETTES,
+    unread: UNREAD_SILHOUETTES,
+    pieces: palettePieces(palettes),
   },
 ];
 
@@ -117,17 +108,17 @@ describe("the generated kit table palette/kitJoints.ts", () => {
     expect(h.actual, `palette/kitJoints.ts was edited by hand: do not; ${RERUN}`).toBe(h.stated);
     expect(checkTableHash(text.replace(/gap: 0\.0\d+/, "gap: 0")).ok).toBe(false);
   });
-
-  it("has each joint piece outside the palettes measured on the collider it is placed by", () => {
-    for (const [id, p] of Object.entries(KIT_JOINT_PIECES))
-      expect(MEASURED_SHAPES[id]?.size, `${p.name} measured on the collider it is placed by`).toEqual(p.size);
-  });
 });
 
 describe("measured readings", () => {
-  it("every grid parses", () => {
+  it("every grid and every silhouette parses", () => {
     for (const [id, m] of [...Object.entries(MEASURED_REST_GRIDS), ...Object.entries(HANG_GRIDS)])
       expect(parseRestGrid(m.grid), id).not.toBeNull();
+    for (const [id, m] of Object.entries(MEASURED_SILHOUETTES)) {
+      const s = parseSilhouette(m.silhouette);
+      expect(s, id).not.toBeNull();
+      if (s) expect(silhouetteText(s), id).toBe(m.silhouette);
+    }
   });
 
   it("a hand edit of a table's body is told from the measuring's own text", () => {

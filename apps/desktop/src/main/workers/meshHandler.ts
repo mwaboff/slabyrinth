@@ -1,7 +1,7 @@
 import type { ReadonlyFs } from "@slabyrinth/core";
 import { installMeshSource, type BundleExtractor } from "@slabyrinth/scene3d";
 import { DiskMeshCache } from "../services/meshes/diskCache";
-import { updateKitFacts, updatePieceFacts } from "../services/meshes/factsStore";
+import { updateCatalogFacts, updatePieceFacts } from "../services/meshes/factsStore";
 import { nodeReadonlyFs } from "../services/talespire/steamLocator";
 import type { MeshWorkerRequest, MeshWorkerResponse } from "./meshProtocol";
 
@@ -32,19 +32,23 @@ export function createMeshHandler(
       const got = await source.load(msg.uuids);
       let read = 0;
       for (const v of got.values()) if (v.kind === "mesh") read++;
-      // each read piece's facts, measured once per mesh (services/meshes/factsStore.ts)
-      const facts = msg.factsDir ? await updatePieceFacts(msg.factsDir, got) : null;
-      const kits =
-        msg.factsDir && msg.families ? await updateKitFacts(msg.factsDir, msg.families, got) : null;
-      post({
-        type: "read",
-        id: msg.id,
-        read,
-        failed: got.size - read,
-        bytes: cache.bytes,
-        ...(facts ? { measured: facts.measured } : {}),
-        ...(kits !== null ? { kits } : {}),
-      });
+      // the shapes first, so the 3D view goes on; then each read piece's facts, once per mesh and collider (and, given
+      // the families, each family's kits, family by family)
+      post({ type: "read", id: msg.id, read, failed: got.size - read, bytes: cache.bytes });
+      if (msg.factsDir) {
+        const progress = (done: number, total: number): void => {
+          post({ type: "measuring", id: msg.id, done, total });
+        };
+        const facts = msg.families
+          ? await updateCatalogFacts(msg.factsDir, msg.families, got, progress)
+          : await updatePieceFacts(msg.factsDir, got, progress);
+        post({
+          type: "measured",
+          id: msg.id,
+          measured: facts.measured,
+          ...(facts.kits !== undefined ? { kits: facts.kits } : {}),
+        });
+      }
     } catch (err) {
       post({ type: "error", id: msg.id, message: err instanceof Error ? err.message : String(err) });
     }

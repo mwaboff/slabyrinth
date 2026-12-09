@@ -17,7 +17,7 @@
  * hash of its body, which a core test recomputes, so a hand edit fails the tests. Re-run it after the palette import
  * (the import runs it when TaleSpire is installed), so new and reshaped palette pieces get measured.
  */
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   JOINT_SHAPES,
@@ -28,9 +28,11 @@ import {
   loadPalettes,
   palettePieces,
   restPieces,
+  silhouetteText,
   tableBodyHash,
   type CatalogAsset,
   type RestPiece,
+  type Silhouette,
 } from "@slabyrinth/core";
 import {
   SHAPE_SIDES,
@@ -49,16 +51,17 @@ import {
 } from "@slabyrinth/scene3d";
 import { flag, type Args } from "./args";
 import { REPO_ROOT } from "./inputs";
-import { familiesOf, kitJointsFileText, measureFamily, paletteKit } from "./kits";
+import { PIECES_CACHE_DIR } from "./facts";
+import { familiesOf, kitJointsFileText, kitName, measureFamily, paletteKit } from "./kits";
 import { openMeshes } from "./meshes";
 import type { Io, RenderEnv } from "./render3d";
 
 export const USAGE_RESTS = `usage: npm run render -- rests [--install <folder>] [--dry]
   measures where things set on each piece of the bundled palettes' feature.* and stall.* roles rest (one height and a
   grid over its top), the underside of each stall canopy piece, how each floor piece covers its cells, each line
-  piece's long axis, every palette piece's shape (the facts pass) and the kit table of every family the palettes use,
-  from the TaleSpire install (read-only), and writes
-  packages/core/src/palette/{restHeights,restGrids,hangGrids,coverHoles,lineAxes,pieceShapes,kitJoints}.ts
+  piece's long axis, every palette piece's shape and silhouette (the facts pass) and the kit tables of the families the
+  palettes use, from the TaleSpire install (read-only), and writes packages/core/src/palette/{restHeights,restGrids,
+  hangGrids,coverHoles,lineAxes,pieceShapes,pieceSilhouettes,kitJoints}.ts
   (--dry: print the rest heights only)`;
 
 const PALETTE_DIR = join(REPO_ROOT, "packages", "core", "src", "palette");
@@ -68,6 +71,7 @@ export const HANG_GRIDS_FILE = join(PALETTE_DIR, "hangGrids.ts");
 export const COVER_FILE = join(PALETTE_DIR, "coverHoles.ts");
 export const LINE_AXES_FILE = join(PALETTE_DIR, "lineAxes.ts");
 export const PIECE_SHAPES_FILE = join(PALETTE_DIR, "pieceShapes.ts");
+export const PIECE_SILHOUETTES_FILE = join(PALETTE_DIR, "pieceSilhouettes.ts");
 export const KIT_JOINTS_FILE = join(PALETTE_DIR, "kitJoints.ts");
 
 const r3 = (v: number): number => Math.round(v * 1000) / 1000;
@@ -91,7 +95,13 @@ export interface TableEntry {
 /** One generated table's declaration: its constant, the entry type it is typed by and what it is. */
 interface TableSpec {
   readonly constName: string;
-  readonly type: "MeasuredRest" | "MeasuredGrid" | "MeasuredHole" | "MeasuredAxis" | "MeasuredShape";
+  readonly type:
+    | "MeasuredRest"
+    | "MeasuredGrid"
+    | "MeasuredHole"
+    | "MeasuredAxis"
+    | "MeasuredShape"
+    | "MeasuredSilhouette";
   readonly unreadName: string;
   /** The header's description lines (each starting " * "). */
   readonly about: readonly string[];
@@ -214,10 +224,10 @@ const SHAPES: TableSpec = {
   type: "MeasuredShape",
   unreadName: "UNREAD_SHAPES",
   about: [
-    " * Each piece's measured shape (scene3d geom/pieceShape.ts, the facts pass): for every piece of the bundled palettes",
-    " * and every joint piece of their kits (palette/kitJoints.ts), by asset id, its drawn box, where its shape really ends",
-    " * on each side and at what heights, its slope, its outline and shape class, its colour family, its front and its",
-    " * family (kit). palette/pieceShape.ts reads it; a piece not listed is known by its box only.",
+    " * Each piece's measured shape (scene3d geom/pieceShape.ts, the facts pass): for every piece of the bundled palettes,",
+    " * by asset id, its drawn box, where its shape really ends on each side and at what heights, its slope, its outline",
+    " * and shape class, its colour family, its front and its family (kit). palette/pieceShape.ts reads it; a piece not",
+    " * listed is known by its box only.",
   ],
   unreadAbout:
     "Pieces the measuring could not read (no mesh in the install): they are known by their box only.",
@@ -234,6 +244,7 @@ export function shapeFields(s: PieceShape, kit: string | undefined): string[] {
     // one side a line, as the formatter lays it out
     `ends: {\n${ends.join("\n")}\n    }`,
     ...(s.slope !== undefined ? [`slope: ${String(r3(s.slope))}`] : []),
+    ...(s.slopeAxis !== undefined ? [`slopeAxis: "${s.slopeAxis}"`] : []),
     `outline: "${s.outline}"`,
     ...(s.inside ? [`inside: "${s.inside}"`] : []),
     `shape: "${s.shape}"`,
@@ -251,6 +262,35 @@ export const shapesFileText = (
   tableFileText(
     SHAPES,
     measured.map((m) => ({ ...m, fields: shapeFields(m.shape, m.kit) })),
+    unread,
+  );
+
+const SILHOUETTES: TableSpec = {
+  constName: "MEASURED_SILHOUETTES",
+  type: "MeasuredSilhouette",
+  unreadName: "UNREAD_SILHOUETTES",
+  about: [
+    " * Each piece's side silhouette (scene3d geom/pieceShape.ts readPieceFacts): for every piece of the bundled palettes,",
+    " * by asset id, along its long axis (its slope's when it slopes) at stations about 0.05 apart, the top and bottom of",
+    ' * its surface and its extent across, in hundredths of a tile ("-" where a station meets nothing). palette/silhouette.ts',
+    " * reads it: the envelope core measures a pair's gap on where no mesh is at hand.",
+  ],
+  unreadAbout: "Pieces the measuring could not read (no mesh in the install): their gaps are not measured.",
+};
+
+/** The generated silhouette table's text. */
+export const silhouettesFileText = (
+  measured: ReadonlyArray<{ piece: RestPiece; against: ReadAgainst; silhouette: Silhouette }>,
+  unread: readonly RestPiece[],
+): string =>
+  tableFileText(
+    SILHOUETTES,
+    measured.map((m) => {
+      const text = `"${silhouetteText(m.silhouette)}"`;
+      // as the formatter lays it out: a string too long for the line goes on the next one
+      const one = `silhouette: ${text}`;
+      return { ...m, fields: [`    ${one},`.length > 110 ? `silhouette:\n      ${text}` : one] };
+    }),
     unread,
   );
 
@@ -396,40 +436,36 @@ export async function renderRests(a: Args, io: Io, env: RenderEnv): Promise<numb
   const kitOf = new Map((meshes.catalog?.assets ?? []).map((c) => [c.uuid.toLowerCase(), c.folder] as const));
   const shapes: Array<{ piece: RestPiece; against: ReadAgainst; shape: PieceShape; kit?: string }> = [];
   const shapeUnread: RestPiece[] = [];
+  const silhouettes: Array<{ piece: RestPiece; against: ReadAgainst; silhouette: Silhouette }> = [];
   for (const piece of all) {
     const m = meshOf(piece);
     const reading = m ? measurePiece(m.mesh, m.against.geom) : null;
     const kit = kitOf.get(piece.asset);
-    if (m && reading)
+    if (m && reading) {
       shapes.push({ piece, against: m.against, shape: reading.shape, ...(kit !== undefined ? { kit } : {}) });
-    else shapeUnread.push(piece);
+      silhouettes.push({ piece, against: m.against, silhouette: reading.silhouette });
+    } else shapeUnread.push(piece);
   }
-  // the kit table of every family the palettes use, measured over all of each family's pieces; a joint piece the
-  // palettes do not name is measured into the shape table too, with the collider it is placed by
+  // the kits of every family the palettes use, measured over all of each family's pieces: the fits of palette pieces
+  // on palette surfaces are committed; a joint piece the palettes do not name is listed for the palette import only
   const paletteIds = new Set(all.map((p) => p.asset));
   const families = familiesOf(meshes.catalog?.assets ?? []);
   const used = [...new Set(all.flatMap((p) => kitOf.get(p.asset) ?? []))].sort();
-  const kits: Array<{ name: string; kit: ReturnType<typeof paletteKit> }> = [];
-  const jointPieces = new Map<string, { asset: CatalogAsset; geom: PieceGeom; mesh: string }>();
-  for (const name of used) {
-    const family = await measureFamily(name, families.get(name) ?? [], meshes.source);
-    const kit = paletteKit(family.facts, paletteIds);
-    kits.push({ name, kit });
-    for (const s of JOINT_SHAPES)
-      for (const f of kit.joints[s]) {
-        if (paletteIds.has(f.piece) || jointPieces.has(f.piece)) continue;
-        const m = family.members.find((x) => x.asset.uuid === f.piece);
-        if (!m) continue;
-        jointPieces.set(f.piece, { asset: m.asset, geom: m.geom, mesh: m.reading.mesh });
-        shapes.push({
-          piece: { asset: f.piece, name: m.asset.name, geom: m.geom },
-          against: { geom: m.geom, mesh: m.reading.mesh },
-          shape: m.reading.shape,
-          kit: name,
-        });
+  const kits: Array<{ name: string; family: string; kit: ReturnType<typeof paletteKit> }> = [];
+  const outside = new Map<string, { asset: CatalogAsset; kit: string }>();
+  for (const family of used) {
+    const f = await measureFamily(family, families.get(family) ?? [], meshes.source);
+    for (const k of f.kits) {
+      const kit = paletteKit(k, paletteIds);
+      if (kit.shapes.length === 0) continue;
+      const name = kitName(family, k);
+      kits.push({ name, family, kit });
+      for (const id of kit.outside) {
+        const m = f.members.find((x) => x.asset.uuid === id);
+        if (m && !outside.has(id)) outside.set(id, { asset: m.asset, kit: name });
       }
+    }
   }
-  shapes.sort((p, q) => (p.piece.asset < q.piece.asset ? -1 : p.piece.asset > q.piece.asset ? 1 : 0));
   if (dry) return 0;
   writeFileSync(RESTS_FILE, restsFileText(measured, unread));
   writeFileSync(REST_GRIDS_FILE, restGridsFileText(grids, unread));
@@ -437,16 +473,22 @@ export async function renderRests(a: Args, io: Io, env: RenderEnv): Promise<numb
   writeFileSync(COVER_FILE, coverFileText(holes, coverUnread));
   writeFileSync(LINE_AXES_FILE, lineAxesFileText(axes, axisUnread));
   writeFileSync(PIECE_SHAPES_FILE, shapesFileText(shapes, shapeUnread));
+  writeFileSync(PIECE_SILHOUETTES_FILE, silhouettesFileText(silhouettes, shapeUnread));
+  writeFileSync(KIT_JOINTS_FILE, kitJointsFileText(kits));
+  // the joint pieces the palettes lack, for the palette import's inputs (never committed from here)
+  mkdirSync(PIECES_CACHE_DIR, { recursive: true });
   writeFileSync(
-    KIT_JOINTS_FILE,
-    kitJointsFileText(
-      kits,
-      [...jointPieces.values()].sort((p, q) => (p.asset.uuid < q.asset.uuid ? -1 : 1)),
+    join(PIECES_CACHE_DIR, "joint-pieces.json"),
+    JSON.stringify(
+      [...outside.values()].map(({ asset, kit }) => ({ kit, ...asset })),
+      null,
+      1,
     ),
   );
+  const fits = kits.reduce((n, k) => n + JOINT_SHAPES.reduce((m, s) => m + k.kit.joints[s].length, 0), 0);
   const none = kits.reduce((n, k) => n + k.kit.shapes.filter((s) => k.kit.joints[s].length === 0).length, 0);
   io.out(
-    `rests: measured ${String(measured.length)} pieces (${String(unread.length)} unread), ${String(hangs.length)} cover undersides (${String(hangUnread.length)} unread), ${String(holes.length)} floor pieces (${String(coverUnread.length)} unread), ${String(axes.length)} line pieces (${String(axisUnread.length)} unread), ${String(shapes.length)} piece shapes (${String(shapeUnread.length)} unread) and ${String(kits.length)} kits (${String(jointPieces.size)} joint pieces outside the palettes, ${String(none)} joint shapes with none); wrote ${RESTS_FILE}, ${REST_GRIDS_FILE}, ${HANG_GRIDS_FILE}, ${COVER_FILE}, ${LINE_AXES_FILE}, ${PIECE_SHAPES_FILE} and ${KIT_JOINTS_FILE}`,
+    `rests: measured ${String(measured.length)} pieces (${String(unread.length)} unread), ${String(hangs.length)} cover undersides (${String(hangUnread.length)} unread), ${String(holes.length)} floor pieces (${String(coverUnread.length)} unread), ${String(axes.length)} line pieces (${String(axisUnread.length)} unread), ${String(shapes.length)} piece shapes and silhouettes (${String(shapeUnread.length)} unread) and ${String(kits.length)} kits (${String(fits)} fits, ${String(none)} joint shapes with none; ${String(outside.size)} joint pieces the palettes lack, listed in .cache/pieces/joint-pieces.json); wrote ${RESTS_FILE}, ${REST_GRIDS_FILE}, ${HANG_GRIDS_FILE}, ${COVER_FILE}, ${LINE_AXES_FILE}, ${PIECE_SHAPES_FILE}, ${PIECE_SILHOUETTES_FILE} and ${KIT_JOINTS_FILE}`,
   );
   return 0;
 }

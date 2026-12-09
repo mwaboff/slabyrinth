@@ -1,9 +1,10 @@
 /**
- * The kit table's measured fit test on made kits (CI has no game install): a band laid on a wall's top that continues
- * its face closes the straight joint, a band set back from the face by more than the proud limit does not, a curved
- * band closes the curve joint of a curved wall, a post that covers a run's end caps it and closes a convex corner; a kit
- * with nothing that fits has none (empty lists) for the shapes it has, and nothing at all for shapes it has no surface
- * for; the module is the family's common extents.
+ * The kit table's measured fit test on made kits (CI has no game install): surfaces sharing a height form a kit; a band
+ * laid on a wall's top that continues its face closes the straight joint, with its gap's side recorded, a band set back
+ * from the face by more than the proud limit does not, a curved band closes the curve joint of a curved wall, a post
+ * that matches a run's end caps it and closes a convex corner while a bigger post that only hides the end is refused; a
+ * kit with nothing that fits has none (empty lists) for the shapes it has, and nothing at all for shapes it has no
+ * surface for; a family of unrelated props forms no kit and so has no joints; the module is the kit's common extents.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -65,8 +66,18 @@ function quarterRing(r0: number, r1: number, y0: number, y1: number): MeshData {
   return join(...parts);
 }
 
+/** The one kit a set of pieces forms (it must form exactly one). */
+function oneKit(pieces: KitPiece[]) {
+  const kits = kitFacts(pieces);
+  expect(kits).toHaveLength(1);
+  const k = kits[0];
+  if (!k) throw new Error("no kit");
+  return k;
+}
+
 describe("the kit table's fit test", () => {
   const wall = piece("a-wall", [2, 2, 0.5], box(0, 0, 0, 2, 2, 0.5));
+  const short = piece("a-wall-short", [1, 2, 0.5], box(0, 0, 0, 1, 2, 0.5));
   const band = piece("b-band", [2, 0.5, 1], box(0, 0, 0, 2, 0.5, 1));
   const shy = piece("c-shy", [2, 0.5, 0.5], box(0, 0, 0.1, 2, 0.5, 0.4));
   const post = piece("d-post", [0.5, 2, 0.5], box(0, 0, 0, 0.5, 2, 0.5));
@@ -74,47 +85,76 @@ describe("the kit table's fit test", () => {
   const curvedBand = piece("f-curved-band", [2, 0.5, 2], quarterRing(1.4, 2, 0, 0.5));
 
   it("closes a straight course with a band that continues the wall's face, not one set back past the proud limit", () => {
-    const k = kitFacts([wall, band, shy, post]);
-    expect(k.surfaces.straight).toEqual(["a-wall"]);
-    const fits = k.joints.straight;
-    const b = fits.find((f) => f.piece === "b-band");
+    const k = oneKit([wall, short, band, shy, post]);
+    expect(k.height).toBeCloseTo(2, 2);
+    expect(k.surfaces.straight).toEqual(["a-wall", "a-wall-short"]);
+    const b = k.joints.straight.find((f) => f.piece === "b-band" && f.on === "a-wall");
     expect(b).toBeDefined();
-    expect(b?.gap).toBeLessThanOrEqual(0.02);
+    expect(Math.abs(b?.gap ?? 1)).toBeLessThanOrEqual(0.02);
     // set on the wall's top
     expect(b?.offset[1]).toBeCloseTo(2, 3);
     // the shy band's faces stand 0.1 behind the wall's on both sides, past the proud limit: it closes neither
-    expect(fits.find((f) => f.piece === "c-shy")).toBeUndefined();
-    expect(kitFacts([wall, shy]).joints.straight).toEqual([]);
+    expect(k.joints.straight.find((f) => f.piece === "c-shy")).toBeUndefined();
+    expect(oneKit([wall, short, shy]).joints.straight).toEqual([]);
   });
 
-  it("caps a run's end and closes a convex corner with a post that covers the run's end", () => {
-    const k = kitFacts([wall, band, post]);
-    expect(k.joints.end.map((f) => f.piece)).toEqual(["d-post"]);
-    expect(k.joints.outer.map((f) => f.piece)).toEqual(["d-post"]);
+  it("records a gap's side: proud of the face is positive, set back negative", () => {
+    // a band 0.04 wider than the wall on both faces, and a lower one 0.02 narrower on both (each still covers its top;
+    // the best piece of each height is kept)
+    const proud = piece("g-proud", [2, 0.5, 0.5], box(0, 0, -0.04, 2, 0.5, 0.54));
+    const back = piece("h-back", [2, 0.3, 0.5], box(0, 0, 0.02, 2, 0.3, 0.48));
+    const fits = oneKit([wall, short, proud, back]).joints.straight.filter((f) => f.on === "a-wall");
+    const gap = (id: string): number => fits.find((f) => f.piece === id)?.gap ?? NaN;
+    expect(gap("g-proud")).toBeCloseTo(0.04, 2);
+    expect(gap("h-back")).toBeCloseTo(-0.02, 2);
+  });
+
+  it("caps a run's end and closes a convex corner with a post that matches the run's end", () => {
+    const k = oneKit([wall, short, band, post]);
+    expect(k.joints.end.filter((f) => f.on === "a-wall").map((f) => f.piece)).toEqual(["d-post"]);
+    expect(k.joints.outer.filter((f) => f.on === "a-wall").map((f) => f.piece)).toEqual(["d-post"]);
     // set flush against the run's end
-    expect(k.joints.end[0]?.offset[0]).toBeCloseTo(1.25, 3);
+    expect(k.joints.end.find((f) => f.on === "a-wall")?.offset[0]).toBeCloseTo(1.25, 3);
+  });
+
+  it("refuses a cap that hides a run's end but does not match it", () => {
+    const big = piece("i-big-post", [0.55, 2.5, 0.55], box(0, 0, 0, 0.55, 2.5, 0.55));
+    const k = oneKit([wall, short, big]);
+    expect(k.joints.end).toEqual([]);
+    expect(k.joints.outer).toEqual([]);
   });
 
   it("closes a curve's course with a curved band whose outer face follows the curve", () => {
-    const k = kitFacts([curve, curvedBand, band]);
+    const k = oneKit([curve, wall, curvedBand, band]);
     expect(k.surfaces.curve).toEqual(["e-curve"]);
     expect(k.joints.curve.map((f) => f.piece)).toEqual(["f-curved-band"]);
-    // the straight band does not follow the curve
+    // the straight band does not follow the curve (nor has the curve's outline)
     expect(k.joints.curve.find((f) => f.piece === "b-band")).toBeUndefined();
   });
 
   it("has none for the shapes it has and nothing fits, and no entry for shapes it has no surface for", () => {
-    const k = kitFacts([wall, shy]);
-    expect(k.surfaces.straight).toEqual(["a-wall"]);
+    const k = oneKit([wall, short, shy]);
     expect(k.joints.straight).toEqual([]);
     expect(k.joints.end).toEqual([]);
     expect(k.surfaces.curve).toEqual([]);
     expect(k.joints.curve).toEqual([]);
   });
 
+  it("forms no kit of unrelated props: no shared module, no surfaces among props, no joints", () => {
+    const crate = piece("p-crate", [1, 1, 1], box(0, 0, 0, 1, 1, 1));
+    const sign = piece("p-sign", [2, 2, 0.1], box(0, 0, 0, 2, 2, 0.1));
+    const shelf = { ...piece("p-shelf", [1, 1.5, 0.4], box(0, 0, 0, 1, 1.5, 0.4)), tile: false };
+    const shelf2 = { ...piece("p-shelf-2", [2, 1.5, 0.4], box(0, 0, 0, 2, 1.5, 0.4)), tile: false };
+    const rug = { ...piece("p-rug", [2, 0.02, 1], box(0, 0, 0, 2, 0.02, 1)), tile: false };
+    const mop = piece("p-mop", [0.4, 1.2, 0.4], box(0, 0, 0, 0.4, 1.2, 0.4));
+    expect(kitFacts([crate, sign, shelf, shelf2, rug, mop])).toEqual([]);
+    // two surfaces of different heights share no module either
+    expect(kitFacts([wall, piece("q-low", [2, 1, 0.5], box(0, 0, 0, 2, 1, 0.5)), band])).toEqual([]);
+  });
+
   it("finds the module's common extents", () => {
     expect(common([2.01, 2.02, 0.5, 0.51, 0.49, 1.3])).toEqual([0.5, 2.02]);
-    const k = kitFacts([wall, band, post, shy]);
-    expect(k.module.heights).toEqual([0.5, 2]);
+    // the kit's own pieces: its surfaces and the pieces that close its joints (a value needs two of them)
+    expect(oneKit([wall, short, band, post, shy]).module.heights).toEqual([2]);
   });
 });

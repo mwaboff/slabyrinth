@@ -1,11 +1,11 @@
 /**
  * `render facts`: the facts pass over the whole catalog, for development: every piece of the TaleSpire install's catalog
  * measured from its mesh (scene3d measurePiece: drawn box, ends, slope, outline, shape class, colour family, front, the
- * coarse shape probe) and every family's kit table (scene3d kitFacts), written to the repository's git-ignored
- * `.cache/pieces/` (facts.json, shapes.bin, kits.json). It is what the app keeps in its own data folder; nothing
- * whole-catalog is ever written into the repository (the committed tables, for the bundled palettes' pieces and kits
- * only, are `render rests`'s). Every piece is measured each run (about 7 ms a piece once its mesh is cached); the report
- * says how many meshes changed since the last run.
+ * coarse shape probe), each once, and every family's kits (scene3d kitFacts), family by family so a family's surface
+ * samples are released before the next is read, written to the repository's git-ignored `.cache/pieces/`
+ * (facts.json, shapes.bin, kits.json). It is what the app keeps in its own data folder; nothing whole-catalog is ever
+ * written into the repository (the committed tables, for the bundled palettes' pieces and kits only, are `render
+ * rests`'s). The report says how many readings changed since the last run, the time and the peak memory.
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -28,8 +28,8 @@ import type { Io, RenderEnv } from "./render3d";
 
 export const USAGE_FACTS = `usage: npm run render -- facts [--install <folder>] [--folder <kit folder>]
   measures every piece of the TaleSpire install's catalog (read-only) from its mesh: drawn box, ends, slope, outline,
-  shape class, colour family, front and the coarse shape probe, and every family's kit table (the measured fit test),
-  and writes .cache/pieces/facts.json, shapes.bin and kits.json (git-ignored: nothing whole-catalog is committed).
+  shape class, colour family, front and the coarse shape probe, and every family's kits (the measured fit test), and
+  writes .cache/pieces/facts.json, shapes.bin and kits.json (git-ignored: nothing whole-catalog is committed).
   --folder measures one kit folder only.`;
 
 export const PIECES_CACHE_DIR = join(REPO_ROOT, ".cache", "pieces");
@@ -57,34 +57,40 @@ export async function renderFacts(a: Args, io: Io, env: RenderEnv, dir = PIECES_
     // no cache yet
   }
   const facts: Record<string, PieceFactsEntry> = only === undefined ? {} : { ...before };
-  const probes = new Map<string, { mesh: string; probe: ShapeProbe }>();
+  const probes = new Map<string, { key: string; probe: ShapeProbe }>();
   const kits: Record<string, KitFactsEntry> = {};
   let changed = 0;
   let pieces = 0;
   let unread = 0;
   let ms = 0;
+  let kitCount = 0;
   let withJoints = 0;
   let none = 0;
+  let peak = process.memoryUsage().rss;
   for (const [name, assets] of familiesOf(meshes.catalog.assets)) {
     if (only !== undefined && name !== only) continue;
     const t = performance.now();
     const family = await measureFamily(name, assets, meshes.source);
     ms += performance.now() - t;
+    peak = Math.max(peak, process.memoryUsage().rss);
     unread += assets.length - family.members.length;
     for (const m of family.members) {
       const id = m.asset.uuid;
-      if (before[id]?.mesh !== m.reading.mesh) changed++;
-      facts[id] = { mesh: m.reading.mesh, shape: m.reading.shape };
-      probes.set(id, { mesh: m.reading.mesh, probe: m.reading.probe });
+      if (before[id]?.key !== m.reading.key) changed++;
+      facts[id] = { key: m.reading.key, mesh: m.reading.mesh, shape: m.reading.shape };
+      probes.set(id, { key: m.reading.key, probe: m.reading.probe });
     }
     pieces += family.members.length;
     kits[name] = {
-      members: membersKey(family.members.map((m) => ({ id: m.asset.uuid, mesh: m.reading.mesh }))),
-      facts: family.facts,
+      members: membersKey(family.members.map((m) => ({ id: m.asset.uuid, key: m.reading.key }))),
+      kits: family.kits,
     };
-    const shapes = JOINT_SHAPES.filter((s) => family.facts.surfaces[s].length > 0);
-    if (shapes.some((s) => family.facts.joints[s].length > 0)) withJoints++;
-    none += shapes.filter((s) => family.facts.joints[s].length === 0).length;
+    for (const k of family.kits) {
+      kitCount++;
+      const shapes = JOINT_SHAPES.filter((s) => k.surfaces[s].length > 0);
+      if (shapes.some((s) => k.joints[s].length > 0)) withJoints++;
+      none += shapes.filter((s) => k.joints[s].length === 0).length;
+    }
   }
   mkdirSync(dir, { recursive: true });
   const text = encodeFactsFile(facts);
@@ -95,7 +101,7 @@ export async function renderFacts(a: Args, io: Io, env: RenderEnv, dir = PIECES_
   writeFileSync(join(dir, "kits.json"), kitText);
   const kb = (n: number): string => `${String(Math.round(n / 1024))} KB`;
   io.out(
-    `facts: ${String(pieces)} pieces (${String(changed)} new or changed meshes, ${String(unread)} unread) and ${String(Object.keys(kits).length)} families (${String(withJoints)} with joint pieces, ${String(none)} joint shapes with none) in ${String(Math.round(ms))} ms (${(pieces > 0 ? ms / pieces : 0).toFixed(1)} ms a piece: its mesh from the cache, its facts and its share of the kit table); facts.json ${kb(text.length)}, shapes.bin ${kb(bin.length)}, kits.json ${kb(kitText.length)} in ${dir}`,
+    `facts: ${String(pieces)} pieces (${String(changed)} new or changed readings, ${String(unread)} unread), ${String(Object.keys(kits).length)} families holding ${String(kitCount)} kits (${String(withJoints)} with joint pieces, ${String(none)} joint shapes with none) in ${String(Math.round(ms))} ms (${(pieces > 0 ? ms / pieces : 0).toFixed(1)} ms a piece: its mesh from the cache, its facts and its share of the kit tables), peak memory ${String(Math.round(peak / 1048576))} MB; facts.json ${kb(text.length)}, shapes.bin ${kb(bin.length)}, kits.json ${kb(kitText.length)} in ${dir}`,
   );
   return 0;
 }

@@ -97,8 +97,9 @@ export class MeshService {
 
   /**
    * The whole-catalog facts pass: reads every piece of `families` (a family's name to its pieces' asset ids: the
-   * catalog's kit folders) like `warm`, and measures each family's kit table into the facts folder. Nothing calls it
-   * yet: the piece search that reads the facts starts it (a few minutes cold, about a minute and a half warm).
+   * catalog's kit folders) like `warm`, then measures each family's pieces, once each, and its kits into the facts
+   * folder, family by family (written as it goes, with progress after each family). Resolves when all is measured.
+   * Nothing calls it yet: the piece search that reads the facts starts it.
    */
   measureCatalog(
     families: Readonly<Record<string, readonly string[]>>,
@@ -106,7 +107,8 @@ export class MeshService {
   ): Promise<void> {
     if (this.deps.factsDir === undefined) return this.tail;
     const copy = Object.fromEntries(Object.entries(families).map(([k, v]) => [k, [...v]]));
-    return this.queue(Object.values(families).flat(), onProgress, copy);
+    void this.queue(Object.values(families).flat(), onProgress, copy);
+    return this.tail;
   }
 
   private queue(
@@ -120,28 +122,46 @@ export class MeshService {
     const gen = this.generation;
     this.pending++;
     void this.announce();
+    // the caller waits for the shapes only; the reader's facts pass after them keeps the queue (one writer at a time)
+    let shapesRead = (): void => undefined;
+    const shapes = new Promise<void>((resolve) => {
+      shapesRead = () => {
+        resolve();
+      };
+    });
+    let counted = true;
+    const read = (): void => {
+      if (counted) {
+        counted = false;
+        this.pending--;
+        void this.announce();
+      }
+      shapesRead();
+    };
     // one failed job (the install lookup, the reader) never stops the reads queued after it
     const job = this.tail.then(async () => {
       if (gen !== this.generation) return;
       try {
         const where = await this.sceneMeshes();
         if (where.mode !== "cache") return;
-        await this.run(where, list, onProgress, families);
+        await this.run(where, list, onProgress, read, families);
       } catch (err) {
         this.deps.logger.warn("reading pieces' shapes failed", { error: err });
       }
     });
-    this.tail = job.finally(() => {
-      this.pending--;
-      void this.announce();
-    });
-    return this.tail;
+    this.tail = job.finally(read);
+    return shapes;
   }
 
+  /**
+   * Runs one read in a fresh worker: resolves when the worker is done (its facts measured too), calling `read` as soon
+   * as the shapes are in the cache (the 3D view goes on from there).
+   */
   private run(
     where: Extract<SceneMeshes, { mode: "cache" }>,
     uuids: string[],
-    onProgress?: (done: number, total: number) => void,
+    onProgress: ((done: number, total: number) => void) | undefined,
+    read: () => void,
     families?: Record<string, string[]>,
   ): Promise<void> {
     const id = ++this.seq;
@@ -186,11 +206,15 @@ export class MeshService {
           awake();
           onProgress?.(r.done, r.total);
         } else if (r.type === "read") {
-          this.deps.logger.info("pieces' shapes read", {
-            read: r.read,
-            failed: r.failed,
-            bytes: r.bytes,
-            ...(r.measured !== undefined ? { measured: r.measured } : {}),
+          this.deps.logger.info("pieces' shapes read", { read: r.read, failed: r.failed, bytes: r.bytes });
+          read();
+          // with a facts folder the worker measures next and says when it is done
+          if (this.deps.factsDir === undefined) finish(resolve);
+          else awake();
+        } else if (r.type === "measuring") awake();
+        else if (r.type === "measured") {
+          this.deps.logger.info("pieces' facts measured", {
+            measured: r.measured,
             ...(r.kits !== undefined ? { kits: r.kits } : {}),
           });
           finish(resolve);
