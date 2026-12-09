@@ -25,10 +25,10 @@ import {
  * tools.frozen.v1_9_0.ts), tools-1.10.0 (0.4.0, tools.frozen.v1_10_0.ts) and tools-1.11.0 (0.5.0,
  * tools.frozen.v1_11_0.ts), tools-1.12.0 (0.6.0, tools.frozen.v1_12_0.ts) and tools-1.13.0 (0.6.1,
  * tools.frozen.v1_13_0.ts: tools-1.12.0 plus view_build_3d's `colour`, `offersColour`, opened without a generator,
- * owner 2026-12-02) are published and frozen. The working TOOL_DEFINITIONS still equal tools-1.13.0; the next edit
- * opens tools-1.14.0 with generator 8 (owner's approval).
+ * owner 2026-12-02) are published and frozen. The working TOOL_DEFINITIONS are tools-1.14.0, opened with generator 8
+ * (owner's approval, 2026-12-08) as a copy of tools-1.13.0 (unreleased, free to edit until release).
  */
-export const TOOLS_VERSION = "tools-1.13.0";
+export const TOOLS_VERSION = "tools-1.14.0";
 
 const SP_1_0_0 = `You are the map designer inside Slabyrinth, a desktop app for tabletop game masters (GMs). Together with the GM you design battle maps (dungeons, caves, towers, towns, wilderness) that the app later builds in TaleSpire, a 3D virtual tabletop made of tiles and props on a 5-foot grid.
 
@@ -624,13 +624,20 @@ const SP_1_17_0_REVISIONS: ReadonlyArray<readonly [string, string]> = [
 /**
  * sp-1.17.0 (RELEASED in 0.6.1, frozen; opened without a generator, owner 2026-12-02): sp-1.16.0 with the revisions
  * above, dp still dp-1.6.0 (the frozen copy). Never touch it or anything it is built from (SP_1_17_0_REVISIONS and
- * what sp-1.16.0 is built from). The working prompt still equals it; the next prompt is sp-1.18.0, opened together
- * with generator 8 (owner's approval). Principles go in designPrinciples.ts, how-to here, field facts in tools.ts;
- * say each thing once.
+ * what sp-1.16.0 is built from). The working prompt is sp-1.18.0 (below).
  */
 const SP_1_17_0 = SP_1_17_0_REVISIONS.reduce((text, [from, to]) => revise(text, from, to), SP_1_16_0);
 
-export const SYSTEM_PROMPT_VERSION = "sp-1.17.0";
+/**
+ * sp-1.18.0 (WORKING, opened with generator 8 on 2026-12-08; unreleased): sp-1.17.0 with the revisions below, none
+ * yet, so it is byte for byte sp-1.17.0 and dp is still dp-1.6.0 (the frozen copy inside it). Principles go in
+ * designPrinciples.ts, how-to here, field facts in tools.ts; say each thing once. Freeze a copy of all three when
+ * generator 8 ships.
+ */
+const SP_1_18_0_REVISIONS: ReadonlyArray<readonly [string, string]> = [];
+const SP_1_18_0 = SP_1_18_0_REVISIONS.reduce((text, [from, to]) => revise(text, from, to), SP_1_17_0);
+
+export const SYSTEM_PROMPT_VERSION = "sp-1.18.0";
 
 const PROMPTS: Readonly<Record<string, string>> = {
   "sp-1.0.0": SP_1_0_0,
@@ -651,6 +658,7 @@ const PROMPTS: Readonly<Record<string, string>> = {
   "sp-1.15.0": SP_1_15_0,
   "sp-1.16.0": SP_1_16_0,
   "sp-1.17.0": SP_1_17_0,
+  "sp-1.18.0": SP_1_18_0,
 };
 
 /** The system prompt text frozen under `version`, or null for an unknown version. */
@@ -659,7 +667,7 @@ export function systemPromptFor(version: string): string | null {
 }
 
 /** The current system prompt (for new conversations). */
-export const SYSTEM_PROMPT: string = SP_1_17_0;
+export const SYSTEM_PROMPT: string = SP_1_18_0;
 
 // ───────────────────────────── app context texts (§3.2 step 2, §3.6) ─────────────────────────────
 

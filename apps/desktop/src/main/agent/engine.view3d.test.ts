@@ -368,7 +368,7 @@ describe("3D pictures in a conversation", () => {
     );
   });
 
-  it("a colour asked by a tools-1.13.0 conversation reaches the scene worker; a tools-1.12.0 one is refused", async () => {
+  it("a colour asked by a tools-1.13.0 or later conversation reaches the scene worker; a tools-1.12.0 one is refused", async () => {
     const steps = (): ScriptedStep[] => [
       { kind: "reply", parts: [draft()] },
       { kind: "reply", parts: [call("view_build_3d", { shots: ["overview"], colour: "both" }, "v1")] },
@@ -377,7 +377,7 @@ describe("3D pictures in a conversation", () => {
     const now = setup(steps());
     await now.engine.send({ text: "An inn by the road", intent: "plan" });
     await now.engine.whenIdle();
-    expect(TOOLS_VERSION).toBe("tools-1.13.0");
+    expect(TOOLS_VERSION).toBe("tools-1.14.0");
     // the first look stays by kind; the asked picture carries its colour through to the host
     expect(now.host.asked[0]?.colour).toBeUndefined();
     expect(now.host.asked[1]).toEqual({ shots: ["overview"], colour: "both" });
