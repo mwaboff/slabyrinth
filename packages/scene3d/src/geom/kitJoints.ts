@@ -29,7 +29,8 @@
  * side surface within KIT.band of its bottom. The gap at a point of W's face is the distance across the face to J's
  * outline facing the same way beside it; J's gap is that distance over KIT.share of the face, signed (proud or set
  * back), and J closes the joint when it is at most KIT.proud either way. The end test needs a cap whose measured end
- * covers the run's end profile and stands past it by at most KIT.proud on every side. A kit with no piece passing for a
+ * covers the run's end profile and stands past it by at most KIT.proud on every side, and whose back face spans at
+ * least KIT.back of the end's width and height (it ends the run, not a sliver of it). A kit with no piece passing for a
  * shape it has has none for it: an empty list, a valid answer (the closer then overlaps or lays a proud band).
  */
 import {
@@ -110,12 +111,12 @@ export const KIT = {
    */
   leaf: 0.35,
   /**
-   * A kit is a storey when its surfaces are at least this tall (tiles): a course over its seams is a storey joint (a
-   * floor band where the next storey starts). Lower kits are rails, fences, half walls and dividers, whose tops carry no
-   * storey: a course laid there is a deck on a railing or a ceiling on a divider, so none is measured. The bundled wall
-   * kits measure 2.00 to 2.14 (one tall kit 5.1), the lower kits 1.00 to 1.49.
+   * An end cap's back face (the face it shows past the run's end) spans at least this share of the run end's width and
+   * of its height: a cap that ends the run, not a post or a wedge whose open back covers a sliver of it. Measured on the
+   * bundled kits' caps: the right ones span 0.92 to 1.0 of the end, the wrong ones (an open cage post, diagonal wedge
+   * fills, a half-thickness filler) 0.25 to 0.33; this sits in that gap.
    */
-  storey: 1.75,
+  back: 0.6,
   /** Module values: extents within this of each other are one (tiles); a value needs this many pieces. */
   cluster: 0.06,
   minCount: 2,
@@ -149,6 +150,8 @@ export interface KitPiece {
  *                it off the top by more; for an end cap how far its face lies off the run's end (negative: sunk into
  *                the run, which closes while no more than KIT.sink of its depth goes in; never more than KIT.flush
  *                away, the side that opens a gap);
+ *   sunk         how far it is sunk into the surface where laid (tiles, 0 for none): into the top for a course (the
+ *                grid laid it lower than measured), into the run for a cap; a closer may prefer the shallower fit;
  *   measured     where the fit test set it, off the grid (for reference);
  *   measuredGap  its gap there (0 for an end cap whose face meets the end);
  *   end          an end cap's (end, outer): which of the surface's run ends it closes (its own side at turn 0);
@@ -162,6 +165,7 @@ export interface JointFit {
   readonly turn: 0 | 90 | 180 | 270;
   readonly offset: readonly [x: number, y: number, z: number];
   readonly gap: number;
+  readonly sunk: number;
   readonly measured: readonly [x: number, y: number, z: number];
   readonly measuredGap: number;
   readonly end?: ShapeSide;
@@ -215,10 +219,12 @@ export interface KitFacts {
    */
   readonly leaf: boolean;
   /**
-   * Its surfaces are a storey tall (KIT.storey): a course closes its seams. When not, no course is measured on it and
-   * its seams are not closed by a course (its caps still are).
+   * It is lower than its family's main kit (the one with the most surfaces): a rail, a fence, a half wall or a divider
+   * beside the family's walls, whose top carries no storey: a course laid there is a deck on a railing or a ceiling on
+   * a divider, so none is measured on it (its caps still are). A family of low walls only has them as its main kit,
+   * so a coping course on them is still measured.
    */
-  readonly storey: boolean;
+  readonly low: boolean;
 }
 
 const r3 = (v: number): number => Math.round(v * 1000) / 1000;
@@ -270,16 +276,22 @@ export function kitFacts(pieces: readonly KitPiece[]): KitFacts[] {
     if (!r) rims.set(j.id, (r = bottomOutlines(j)));
     return r;
   };
-  return groups
-    .map(chaining)
-    .filter((g) => g.length >= KIT.minSurfaces)
-    .map((g) =>
-      kitOf(
-        g.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
-        sorted,
-        rimsOf,
-      ),
-    );
+  const kits = groups.map(chaining).filter((g) => g.length >= KIT.minSurfaces);
+  // the family's main kit: the most surfaces, the taller on a tie; a kit lower than it is low
+  const median = (g: readonly KitPiece[]): number => {
+    const h = g.map(height).sort((a, b) => a - b);
+    return Math.round((h[Math.floor(h.length / 2)] ?? 0) * 100) / 100;
+  };
+  const main = [...kits].sort((a, b) => b.length - a.length || median(b) - median(a))[0];
+  const mainHeight = main ? median(main) : 0;
+  return kits.map((g) =>
+    kitOf(
+      g.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+      sorted,
+      rimsOf,
+      median(g) < mainHeight - KIT.cluster,
+    ),
+  );
 }
 
 /**
@@ -335,12 +347,12 @@ function kitOf(
   kit: readonly KitPiece[],
   all: readonly KitPiece[],
   rimsOf: (j: KitPiece) => Outline[],
+  low: boolean,
 ): KitFacts {
   const surfaces: Record<JointShape, string[]> = { straight: [], inner: [], outer: [], curve: [], end: [] };
   const joints: Record<JointShape, JointFit[]> = { straight: [], inner: [], outer: [], curve: [], end: [] };
   const heights = kit.map(height).sort((a, b) => a - b);
   const kitHeight = Math.round((heights[Math.floor(heights.length / 2)] ?? 0) * 100) / 100;
-  const storey = kitHeight >= KIT.storey;
   for (const w of kit) {
     const o = w.shape.outline;
     const faces = topFaces(w);
@@ -359,8 +371,8 @@ function kitOf(
     for (const [shape, faceSet] of shapes) {
       if (faceSet.length === 0) continue;
       surfaces[shape].push(w.id);
-      // a kit lower than a storey carries no course (its seams are not closed by one)
-      if (!storey) continue;
+      // a kit lower than its family's main kit carries no course (its seams are not closed by one)
+      if (low) continue;
       // the best piece of each height (the closer picks by the joint's height), the best heights first; a candidate's
       // own outline must be the surface's (a run on a run, a curve on a curve, a corner on a corner)
       const byHeight = new Map<number, JointFit>();
@@ -436,7 +448,7 @@ function kitOf(
     surfaces,
     joints,
     leaf: (thick[Math.floor(thick.length / 2)] ?? Infinity) < KIT.leaf,
-    storey,
+    low,
   };
 }
 
@@ -832,6 +844,7 @@ function bestCourseFit(
             turn: rim.turn,
             offset: plus(measured, shift),
             gap: r3(rise > Math.abs(across) ? rise : across),
+            sunk: r3(Math.max(0, -rise)),
             measured,
             measuredGap: r3(gap),
           };
@@ -913,7 +926,14 @@ function endFit(
   const we = w.shape.ends[end];
   const facing = OPPOSITE[end];
   const [ux, uz] = OUT[end];
-  const fits = TURNS.filter((t) => covers(endAfterTurn(j.shape, facing, t), we)).flatMap((t): JointFit[] => {
+  const span = (e: ShapeEnd): [number, number] => [e.across[1] - e.across[0], e.hi - e.lo];
+  const [ww, wh] = span(we);
+  // its face against the end matches the end, and its back face (shown past the end) spans most of it
+  const ends = (t: Turn): boolean => {
+    const [bw, bh] = span(endAfterTurn(j.shape, end, t));
+    return covers(endAfterTurn(j.shape, facing, t), we) && bw >= KIT.back * ww && bh >= KIT.back * wh;
+  };
+  const fits = TURNS.filter(ends).flatMap((t): JointFit[] => {
     // flush against the end: the cap's visible facing side on the run's visible end, its footprint centred across
     const [jx0, jx1, jz0, jz1] = turnedPlan(j.shape.visible, t);
     const measured: [number, number, number] =
@@ -953,6 +973,7 @@ function endFit(
         turn: t,
         offset: plus(measured, laid.shift),
         gap: laid.along,
+        sunk: r3(Math.max(0, -laid.along)),
         measured,
         measuredGap: 0,
         end,

@@ -198,6 +198,22 @@ describe("the kit table's fit test", () => {
     expect(oneKit([wall, short, thin]).joints.straight).toEqual([]);
   });
 
+  it("measures no course on a kit lower than its family's main kit, but does on a family of low walls only", () => {
+    const rail = piece("r-rail", [2, 1, 0.5], box(0, 0, 0, 2, 1, 0.5));
+    const railShort = piece("r-rail-short", [1, 1, 0.5], box(0, 0, 0, 1, 1, 0.5));
+    const wall3 = piece("a-wall-3", [1, 2, 0.5], box(0, 0, 0, 1, 2, 0.5));
+    const deck = piece("s-deck", [2, 0.4, 1], box(0, 0, 0, 2, 0.4, 1));
+    const kits = kitFacts([wall, short, wall3, rail, railShort, band, deck]);
+    const low = kits.find((k) => k.height < 1.5);
+    const main = kits.find((k) => k.height > 1.5);
+    expect(low?.low).toBe(true);
+    expect(low?.joints.straight).toEqual([]);
+    expect(main?.low).toBe(false);
+    expect(main?.joints.straight.length).toBeGreaterThan(0);
+    // the same rails with no taller kit beside them: their own main kit, a coping course measured
+    expect(oneKit([rail, railShort, deck]).joints.straight.length).toBeGreaterThan(0);
+  });
+
   it("tells a kit of leaves (thin, set in an opening) from a kit of walls", () => {
     expect(oneKit([wall, short, band]).leaf).toBe(false);
     const leafA = piece("n-leaf", [2, 2, 0.5], box(0, 0, 0.2, 2, 2, 0.3));

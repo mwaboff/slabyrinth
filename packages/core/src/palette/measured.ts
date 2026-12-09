@@ -108,7 +108,8 @@ export type MeasuredSide = "N" | "E" | "S" | "W";
  * on, its turn, where it is laid (`offset`: its collider's footprint centre and bottom less the surface's, at the
  * surface's turn 0, tiles, on the game's tile grid, util/tileGrid.ts, with the surface's corner on it) and its signed
  * gap there (a course: positive proud, negative set back, 0.02 or less either way flush, or the slit under it; a cap:
- * how far its face lies off the run's end, negative sunk into the run); where the fit test set it off the grid
+ * how far its face lies off the run's end, negative sunk into the run); how far it is sunk into the surface where laid
+ * (`sunk`: into the top for a course, into the run for a cap; a closer may prefer the shallower); where the fit test set it off the grid
  * (`measured`) and its gap there (`measuredGap`), for reference. A cap's `end` is the surface's run end it closes (its
  * own side at turn 0); a corner cap's `meets` lists, per side face at right angles to that end, the run ends
  * ("<piece>:<side>") that face matches: the corner's second run.
@@ -119,6 +120,7 @@ export interface MeasuredJointFit {
   readonly turn: 0 | 90 | 180 | 270;
   readonly offset: readonly [x: number, y: number, z: number];
   readonly gap: number;
+  readonly sunk: number;
   readonly measured: readonly [x: number, y: number, z: number];
   readonly measuredGap: number;
   readonly end?: MeasuredSide;
@@ -142,8 +144,11 @@ export interface MeasuredKit {
   readonly shapes: readonly JointShapeName[];
   /** Its surfaces are leaves (thin, set in an opening): where two meet there is no seam to close. */
   readonly leaf: boolean;
-  /** Its surfaces are a storey tall: a course closes its seams (else none is measured: a rail, a half wall). */
-  readonly storey: boolean;
+  /**
+   * It is lower than its family's main kit (a rail, a fence, a half wall or a divider beside the family's walls): no
+   * course closes its seams, so none is measured on it (its caps are).
+   */
+  readonly low: boolean;
   readonly surfaces: Readonly<Record<JointShapeName, readonly string[]>>;
   readonly joints: Readonly<Record<JointShapeName, readonly MeasuredJointFit[]>>;
 }

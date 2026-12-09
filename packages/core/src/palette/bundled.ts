@@ -6365,17 +6365,6 @@ export const BUNDLED_PALETTES: readonly unknown[] = [
         rotation: "inherit",
         variants: [
           {
-            asset: "04f2910e-f17f-4a29-b18e-6aaaacec86a8",
-            name: "castle wall filler half",
-            geom: {
-              size: { x: 0.5, y: 2, z: 0.5 },
-              originAt: "minCorner",
-              boundsCenter: { x: 0.25, y: 1, z: 0.25 },
-              lengthAxis: "square",
-            },
-            footprint: [1, 1],
-          },
-          {
             asset: "13b5f069-c6c9-4140-a58e-5324aa9b82b6",
             name: "Top 2x1 flat",
             geom: {
@@ -6492,17 +6481,6 @@ export const BUNDLED_PALETTES: readonly unknown[] = [
             },
             footprint: [1, 2],
           },
-          {
-            asset: "3785b739-9eef-476e-a045-7bec21deee43",
-            name: "Prison Cage corner",
-            geom: {
-              size: { x: 0.5, y: 2, z: 0.5 },
-              originAt: "minCorner",
-              boundsCenter: { x: 0.25, y: 1, z: 0.25 },
-              lengthAxis: "square",
-            },
-            footprint: [1, 1],
-          },
         ],
       },
       "joint.facility": {
@@ -6591,34 +6569,6 @@ export const BUNDLED_PALETTES: readonly unknown[] = [
               lengthAxis: "x",
             },
             footprint: [2, 1],
-          },
-        ],
-      },
-      "joint.megadungeon": {
-        minGenerator: 8,
-        rotation: "inherit",
-        variants: [
-          {
-            asset: "7ca3d088-11e9-41fd-b78f-68b4ca6e2fcd",
-            name: "md_wall_diag_fill_01",
-            geom: {
-              size: { x: 0.5, y: 2, z: 0.5 },
-              originAt: "minCorner",
-              boundsCenter: { x: 0.25, y: 1, z: 0.25 },
-              lengthAxis: "square",
-            },
-            footprint: [1, 1],
-          },
-          {
-            asset: "7cd2158c-7b22-4ba9-afbd-5bff7e854060",
-            name: "md_wall_diag_fill_02",
-            geom: {
-              size: { x: 0.5, y: 2, z: 0.5 },
-              originAt: "minCorner",
-              boundsCenter: { x: 0.25, y: 1, z: 0.25 },
-              lengthAxis: "square",
-            },
-            footprint: [1, 1],
           },
         ],
       },

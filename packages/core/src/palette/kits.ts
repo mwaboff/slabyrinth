@@ -4,7 +4,9 @@
  * on the game's tile grid. A kit is a group of a family's surface pieces that share a measured height and chain end to
  * end. A seam is closed with the kit the surfaces on both sides share; where two kits meet there is no kit joint. Each
  * lookup answers in four ways: the pieces, best first; none (`[]`: the closer overlaps or lays a band); not a seam to
- * close (`null`: the surfaces are leaves set in an opening, nothing is laid); not measured (`undefined`). Nothing reads
+ * close (`null`, for one of two measured reasons: the surfaces are leaves set in an opening (`MeasuredKit.leaf`), or,
+ * for a course only, the kit is lower than its family's main kit (`MeasuredKit.low`: a rail or half wall, whose top
+ * carries no course); either way nothing is laid); not measured (`undefined`). Nothing reads
  * it to build yet; the joint closer will (no generator reads it until a switch says so).
  */
 import { MEASURED_KITS } from "./kitJoints";
@@ -50,15 +52,16 @@ function kitFor(piece: string, shape: JointShapeName): [string, MeasuredKit] | u
  * The course pieces that close a joint of `shape` laid on surface piece `on`'s top, at its seam with surface piece
  * `beside`, best first, each as set on `on` (a course sits on one surface's top, so the answer is `on`'s fits, given
  * that `beside` is a surface of the same kit). `[]` where the two are of different kits or nothing closes it; null where
- * either kit's surfaces are leaves or lower than a storey (a rail, a half wall: no course closes their seams);
- * undefined when `on` is no measured surface for that shape or `beside` no measured surface.
+ * either kit's surfaces are leaves (`leaf`) or either kit is lower than its family's main kit (`low`: a rail, a half
+ * wall, a divider, whose top carries no course); undefined when `on` is no measured surface for that shape or `beside`
+ * no measured surface.
  */
 export function jointBetween(on: string, beside: string, shape: CourseShape): Answer {
   const a = kitFor(on, shape);
   const b = kitOf(beside);
   const kb = b === undefined ? undefined : measuredKit(b);
   if (!a || !kb) return undefined;
-  if (a[1].leaf || kb.leaf || !a[1].storey || !kb.storey) return null;
+  if (a[1].leaf || kb.leaf || a[1].low || kb.low) return null;
   if (a[0] !== b) return [];
   const id = on.toLowerCase();
   return a[1].joints[shape].filter((f) => f.on === id && f.end === undefined);
@@ -79,8 +82,8 @@ const OPPOSITE: Readonly<Record<MeasuredSide, MeasuredSide>> = { N: "S", S: "N",
  * run): alone (`b` omitted), an open end, the caps measured on that very end; with `b`, a convex corner where `b`'s run
  * end meets the cap at right angles, the corner caps measured on `a`'s end whose side face toward `b` matches `b`'s end
  * as laid (its piece and end, checked at the cap's recorded turn). `[]` where the runs are of different kits, are not at
- * right angles, or nothing closes them; null where either kit's surfaces are leaves; undefined when either is no
- * measured run.
+ * right angles, or nothing closes them; null where either kit's surfaces are leaves (`leaf`; a low kit's ends are
+ * capped as any other's); undefined when either is no measured run.
  */
 export function capJoint(a: RunEnd, b?: RunEnd): Answer {
   const ka = kitFor(a.piece, "end");

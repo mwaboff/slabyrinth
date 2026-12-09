@@ -32,6 +32,7 @@ const ID = {
   castleWall1x1: "d3f7dbbf-6f78-4c5b-93e3-a6c1d00cbefd",
   castleWall2x2: "64b2846b-2f02-4595-9f17-013ad7ca612e",
   castleFiller: "24316483-aed0-4a3d-8402-8c99a2965b3f",
+  castleFillerHalf: "04f2910e-f17f-4a29-b18e-6aaaacec86a8",
   brickWall2x2: "bc45f985-92aa-42de-8bea-9f5e9ed26060",
   brickFiller: "0ef7acd8-d14d-41be-b8eb-1b9fb04bacf8",
   dungeonWallRuined: "6ac43c67-e43d-455c-826d-e013745bdfbc",
@@ -106,7 +107,7 @@ describe("the kit table", () => {
   it("answers a course with the fits of the surface it sits on, whenever its neighbour is of the same kit", () => {
     // every same-kit pair of straight runs: the course on `on` is `on`'s own fits
     for (const kit of Object.values(MEASURED_KITS)) {
-      if (kit.leaf || !kit.storey) continue;
+      if (kit.leaf || kit.low) continue;
       for (const on of kit.surfaces.straight)
         for (const beside of kit.surfaces.straight) {
           const own = kit.joints.straight.filter((f) => f.on === on && f.end === undefined);
@@ -157,7 +158,7 @@ describe("the kit table", () => {
     expect(capJoint({ piece: ID.doorFrame, end: "E", turn: 0 })).toBeNull();
     // a wall kit with a shape no piece closes: none, the closer overlaps or lays a band
     const none = Object.values(MEASURED_KITS).find(
-      (k) => !k.leaf && k.storey && k.surfaces.straight.length > 0 && k.joints.straight.length === 0,
+      (k) => !k.leaf && !k.low && k.surfaces.straight.length > 0 && k.joints.straight.length === 0,
     );
     expect(none).toBeDefined();
     const run = none?.surfaces.straight[0] ?? "";
@@ -166,17 +167,33 @@ describe("the kit table", () => {
     expect(measuredKit("No Such Kit")).toBeUndefined();
   });
 
-  it("lays no course on a kit lower than a storey (a railing, a half wall, a divider): not a seam a course closes", () => {
-    const low = Object.values(MEASURED_KITS).filter((k) => !k.storey);
+  it("lays no course on a kit lower than its family's main kit (a railing, a half wall, a divider)", () => {
+    const kits = Object.values(MEASURED_KITS);
+    const low = kits.filter((k) => k.low);
     expect(low.length).toBeGreaterThan(0);
     for (const k of low) {
-      expect(k.height).toBeLessThan(1.75);
+      // a taller kit of the same family stands beside it
+      expect(kits.some((o) => o.family === k.family && o.height > k.height)).toBe(true);
       for (const s of ["straight", "curve", "inner"] as const)
         expect(k.joints[s], `${k.family} ${s}`).toEqual([]);
       const run = k.surfaces.straight[0];
       if (run !== undefined) expect(jointBetween(run, run, "straight")).toBeNull();
     }
-    for (const k of Object.values(MEASURED_KITS)) if (k.height >= 1.75) expect(k.storey).toBe(true);
+    // a family's tallest kit is never low
+    for (const k of kits)
+      if (!kits.some((o) => o.family === k.family && o.height > k.height)) expect(k.low).toBe(false);
+  });
+
+  it("records how far each fit is sunk where it is laid, and caps that end the run, not a sliver of it", () => {
+    for (const k of Object.values(MEASURED_KITS))
+      for (const s of JOINT_SHAPES)
+        for (const f of k.joints[s]) {
+          expect(f.sunk).toBeGreaterThanOrEqual(0);
+          if (f.end !== undefined) expect(f.sunk).toBeCloseTo(Math.max(0, -f.gap), 3);
+          else expect(f.sunk).toBeCloseTo(Math.max(0, f.measured[1] - f.offset[1]), 3);
+        }
+    // the half-thickness filler's back face spans a quarter of the castle wall's end: no cap
+    expect(endCaps(ID.castleWall1x1)).not.toContain(ID.castleFillerHalf);
   });
 
   it("counts only pieces that chain as surfaces: a cavern's rough corners meet nothing end to end, a door leaf neither", () => {
