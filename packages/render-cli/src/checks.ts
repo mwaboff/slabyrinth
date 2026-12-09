@@ -74,7 +74,7 @@ export function checkScene(
   },
 ): { record: ChecksRecord; findings: Finding[] } {
   const plan = resolved ? planFacts(resolved, scene, { objects }) : null;
-  const report = runChecks(scene, plan, { now: () => performance.now() });
+  const report = runChecks(scene, plan, { now: () => performance.now(), joints: true });
   const records = report.findings.map(findingRecord);
   const clusters = clusterFindings(report.findings, o.pictures);
   clusters.forEach((c, k) => {

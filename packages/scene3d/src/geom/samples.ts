@@ -130,7 +130,10 @@ export function placeMesh(m: MeshData, pose: Pose): MeshData {
 
 /** A grid of a mesh's triangles by the cells their boxes reach, for nearest-surface queries. */
 export class TriangleGrid {
-  private readonly cells = new Map<string, number[]>();
+  private readonly cells = new Map<number, number[]>();
+  /** The grid's first cell and its size in cells per axis (a cell's key is its index in that block). */
+  private readonly g0: [number, number, number] = [0, 0, 0];
+  private readonly gn: [number, number, number] = [0, 0, 0];
   /** The mesh's box: min x, y, z, max x, y, z. */
   readonly box: [number, number, number, number, number, number] = [
     Infinity,
@@ -152,6 +155,13 @@ export class TriangleGrid {
         this.box[k] = Math.min(this.box[k] ?? 0, p[i + k] ?? 0);
         this.box[k + 3] = Math.max(this.box[k + 3] ?? 0, p[i + k] ?? 0);
       }
+    for (let k = 0; k < 3; k++) {
+      const lo = Math.floor((this.box[k] ?? 0) / cell);
+      const first = Number.isFinite(lo) ? lo : 0;
+      const hi = Math.floor((this.box[k + 3] ?? 0) / cell);
+      this.g0[k] = first;
+      this.gn[k] = Number.isFinite(hi) ? hi - first + 1 : 0;
+    }
     for (let t = 0; t + 2 < ix.length; t += 3) {
       let x0 = Infinity;
       let y0 = Infinity;
@@ -171,12 +181,23 @@ export class TriangleGrid {
       for (let gx = Math.floor(x0 / cell); gx <= Math.floor(x1 / cell); gx++)
         for (let gy = Math.floor(y0 / cell); gy <= Math.floor(y1 / cell); gy++)
           for (let gz = Math.floor(z0 / cell); gz <= Math.floor(z1 / cell); gz++) {
-            const k = `${String(gx)},${String(gy)},${String(gz)}`;
+            const k = this.key(gx, gy, gz);
             const l = this.cells.get(k);
             if (l) l.push(t);
             else this.cells.set(k, [t]);
           }
     }
+  }
+
+  /** A cell's key (its index in the grid's block), or -1 outside it (no triangle reaches there). */
+  private key(gx: number, gy: number, gz: number): number {
+    const [ax, ay, az] = this.g0;
+    const [nx, ny, nz] = this.gn;
+    const i = gx - ax;
+    const j = gy - ay;
+    const k = gz - az;
+    if (i < 0 || j < 0 || k < 0 || i >= nx || j >= ny || k >= nz) return -1;
+    return (i * ny + j) * nz + k;
   }
 
   /**
@@ -199,7 +220,7 @@ export class TriangleGrid {
         for (let j = gy - r; j <= gy + r; j++)
           for (let k = gz - r; k <= gz + r; k++) {
             if (Math.max(Math.abs(i - gx), Math.abs(j - gy), Math.abs(k - gz)) !== r) continue;
-            const l = this.cells.get(`${String(i)},${String(j)},${String(k)}`);
+            const l = this.cells.get(this.key(i, j, k));
             if (!l) continue;
             for (const t of l) {
               if (seen.has(t)) continue;
@@ -210,6 +231,33 @@ export class TriangleGrid {
           }
     }
     return best <= reach ? best : Infinity;
+  }
+
+  /**
+   * The triangles (offsets into the mesh's index list, as `nearest` reads them) whose cells meet a box, each once: a
+   * superset of the triangles inside it, for the exact tests that follow.
+   */
+  inBox(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): number[] {
+    const c = this.cell;
+    const [bx0, by0, bz0, bx1, by1, bz1] = this.box;
+    // the box clipped to the mesh's own (nothing lies outside it)
+    const lo = [Math.max(x0, bx0), Math.max(y0, by0), Math.max(z0, bz0)] as const;
+    const hi = [Math.min(x1, bx1), Math.min(y1, by1), Math.min(z1, bz1)] as const;
+    if (lo[0] > hi[0] || lo[1] > hi[1] || lo[2] > hi[2]) return [];
+    const out: number[] = [];
+    const seen = new Set<number>();
+    for (let gx = Math.floor(lo[0] / c); gx <= Math.floor(hi[0] / c); gx++)
+      for (let gy = Math.floor(lo[1] / c); gy <= Math.floor(hi[1] / c); gy++)
+        for (let gz = Math.floor(lo[2] / c); gz <= Math.floor(hi[2] / c); gz++) {
+          const l = this.cells.get(this.key(gx, gy, gz));
+          if (!l) continue;
+          for (const t of l) {
+            if (seen.has(t)) continue;
+            seen.add(t);
+            out.push(t);
+          }
+        }
+    return out;
   }
 }
 
@@ -255,9 +303,21 @@ export function pointTriangle(m: MeshData, t: number, px: number, py: number, pz
   const ia = (ix[t] ?? 0) * 3;
   const ib = (ix[t + 1] ?? 0) * 3;
   const ic = (ix[t + 2] ?? 0) * 3;
-  const a = [p[ia] ?? 0, p[ia + 1] ?? 0, p[ia + 2] ?? 0] as const;
-  const b = [p[ib] ?? 0, p[ib + 1] ?? 0, p[ib + 2] ?? 0] as const;
-  const c = [p[ic] ?? 0, p[ic + 1] ?? 0, p[ic + 2] ?? 0] as const;
+  return pointTriangleAt(
+    [p[ia] ?? 0, p[ia + 1] ?? 0, p[ia + 2] ?? 0],
+    [p[ib] ?? 0, p[ib + 1] ?? 0, p[ib + 2] ?? 0],
+    [p[ic] ?? 0, p[ic + 1] ?? 0, p[ic + 2] ?? 0],
+    px,
+    py,
+    pz,
+  );
+}
+
+/** A point as three numbers. */
+export type Xyz = readonly [number, number, number];
+
+/** The distance from (px, py, pz) to the triangle a, b, c (the closest point on a triangle, by its regions). */
+export function pointTriangleAt(a: Xyz, b: Xyz, c: Xyz, px: number, py: number, pz: number): number {
   const sub = (u: readonly number[], v: readonly number[]): [number, number, number] => [
     (u[0] ?? 0) - (v[0] ?? 0),
     (u[1] ?? 0) - (v[1] ?? 0),

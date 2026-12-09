@@ -54,7 +54,13 @@ A developer tool for looking at generations without pasting them into TaleSpire 
 
 To measure a visual report before judging it by eye, add `--check`: the scene checks (clashes, gaps, facing, support,
 surfaces, ways) put their findings in `index.json`, print a table per render (a summary for a batch) and draw a marked
-`finding-<n>.png` per cluster (`--check-pictures n` caps them). `--fixture all --jobs N` renders a batch in N worker
+`finding-<n>.png` per cluster (`--check-pictures n` caps them). `--check` also runs the joint checks, on the real
+meshes and never on boxes (the app's pictures do not carry them yet): `open_seam` (a see-through slit at least 0.1
+wide and 0.25 long between two standing surface pieces, between stacked courses or along a run, round curves and
+corners), `member_broken` (two long pieces chained end to end whose real surfaces stay more than 0.1 apart with
+nothing filling the joint) and `detached` (pieces the support check holds only by box reach whose real surfaces touch
+nothing joined to the ground). Their thresholds and reasons are in `scene3d/src/checks/thresholds.ts` (joints); a
+build that knows what its pieces are can pass `runChecks(..., { intent })`. `--fixture all --jobs N` renders a batch in N worker
 threads with the same output as one thread. `--compare generator:<n>`, `seed:<n>` or `<plan.json>` also builds each plan
 that way and writes `compare-<shot>.png` (before | after, same cameras) plus, with `--check`, the findings that are new,
 fixed and unchanged. Every option is checked before TaleSpire is looked for or anything is built.

@@ -36,6 +36,7 @@ import { legible } from "../geom/colourSpace";
 import { pieceClass } from "./classify";
 import { pieceColour } from "./colour";
 import { cuboid, meshBox } from "../geom/mesh";
+import { tileAsDrawn } from "../geom/gameGrid";
 import { boxMesh, placedBox, placementOffset } from "./place";
 import type { PieceLookup } from "./pieces";
 
@@ -46,6 +47,8 @@ export interface ScenePiece {
   stored: Vec3;
   /** The turn in the world, degrees clockwise seen from above (a stored rotation through core `worldTurn`). */
   rotDeg: number;
+  /** The stored rotation `rotDeg` was turned from (absent: the same as rotDeg). */
+  storedRot?: number;
   levelId: string;
   layer: string;
   role: PlacementRole | null;
@@ -99,6 +102,16 @@ function shownColours(m: MeshData, memo: Map<number, Rgb>): MeshData {
   };
 }
 
+/** Where the game draws a piece: a tile on the game's grid and quarter turns (geom/gameGrid.ts), a prop as stored. */
+function drawnAt(p: ScenePiece, geom: PieceGeom): { stored: Vec3; rotDeg: number } {
+  if (geom.originAt !== "minCorner") return p;
+  const storedRot = p.storedRot ?? p.rotDeg;
+  const d = tileAsDrawn(p.stored, storedRot);
+  // the world turn keeps the stored turn's sense (core worldTurn: stored × rotSense)
+  const sense = storedRot !== 0 ? p.rotDeg / storedRot : 1;
+  return { stored: d.stored, rotDeg: d.rot * sense };
+}
+
 /** Builds the scene of `pieces` (in their order) on `levels` (lowest first). */
 export async function assembleScene(
   origin: Scene["origin"],
@@ -106,7 +119,7 @@ export async function assembleScene(
   levels: ReadonlyArray<{ id: string; name: string }>,
   lookup: PieceLookup,
   source: MeshSource,
-  colour: Pick<SceneOptions, "colour" | "surfaceDetail"> = {},
+  colour: Pick<SceneOptions, "colour" | "surfaceDetail" | "asTheGameDraws"> = {},
 ): Promise<Scene> {
   const trueColour = colour.colour === "true";
   const liftMemo = new Map<number, Rgb>();
@@ -154,8 +167,9 @@ export async function assembleScene(
     }
     const mesh = meshes.get(meshKey);
     if (!mesh) continue;
-    const at = placementOffset(geom, p.stored, p.rotDeg);
-    const aabb = placedBox(localBox(meshKey, mesh), p.rotDeg, at);
+    const { stored, rotDeg } = colour.asTheGameDraws === true ? drawnAt(p, geom) : p;
+    const at = placementOffset(geom, stored, rotDeg);
+    const aabb = placedBox(localBox(meshKey, mesh), rotDeg, at);
     const li = levelIndex.get(p.levelId) ?? 0;
     const cls = pieceClass({ role: p.role, layer: p.layer, material: p.material, facts: info.facts, geom });
     const kindColour = pieceColour(cls, uuid);
@@ -165,7 +179,7 @@ export async function assembleScene(
       uuid,
       name,
       meshKey,
-      rotDeg: p.rotDeg,
+      rotDeg,
       at,
       aabb,
       colourClass: cls,
@@ -220,6 +234,11 @@ export interface SceneOptions {
   colour?: ColourMode;
   /** In "true": per vertex (default), per sub-mesh, or one colour per piece. */
   surfaceDetail?: SurfaceDetail;
+  /**
+   * Draw tiles where the game draws them (geom/gameGrid.ts: x and z on the half tile, height on the quarter, turns at
+   * the quarter turn below), not where they are stored. Off by default: released pictures and findings do not move.
+   */
+  asTheGameDraws?: boolean;
 }
 
 /** The scene of a build: every realized placement, in the set's order, coloured by role, layer and material. */
@@ -246,6 +265,7 @@ export function sceneFromBuild(
         uuid: p.asset,
         stored: { x: p.x, y: p.y, z: p.z },
         rotDeg: worldTurn(p.rot, orientation),
+        storedRot: p.rot,
         levelId: p.levelId,
         layer: p.layer ?? "site",
         role: p.role,
@@ -279,6 +299,7 @@ export function sceneFromSlab(
     uuid: a.uuid,
     stored: { x: a.sx / 100, y: a.sy / 100, z: a.sz / 100 },
     rotDeg: worldTurn(rotToDegrees(a.rot), orientation),
+    storedRot: rotToDegrees(a.rot),
     levelId: "slab",
     layer: "site",
     role: null,

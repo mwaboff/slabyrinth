@@ -104,6 +104,63 @@ export const CHECK_THRESHOLDS = {
   /** A piece lower than this is flat cover (a rug, a decal): things stand on it by design. */
   flatCover: 0.15,
 
+  // ── joints (open_seam, detached, member_broken): measured on the real meshes, never on boxes ──
+  /**
+   * Two pieces whose real surfaces come within this are joined; farther, a member's joint is broken and a part held
+   * only by reach is detached (the design's fault width, 0.1). Measured on the six stored scenes: pieces made to fit
+   * read 0 to 0.03, a wall light's bracket stands up to 0.07 off its wall; pieces set by their boxes read 0.12 to 0.5.
+   */
+  joinGap: 0.1,
+  /** Stations along a joint, apart (the design's 0.05). */
+  seamStep: 0.05,
+  /** A station's ray runs this far either side of the surface, along its normal (0.3 out to 0.3 in). */
+  seamRay: 0.3,
+  /**
+   * A slit is seen through when nothing stands within this of it either way across the surface (a piece a tile
+   * behind a slit fills it to the eye: a recess, a back-to-back wall).
+   */
+  seamThrough: 1,
+  /** A station is read on a piece's face within this of the piece's side toward the joint ... */
+  seamBand: 0.06,
+  /** ... and checked closed just this far inside that side. */
+  seamInset: 0.03,
+  /** A face is one of the piece's large faces when this share of its surface faces within `seamCone` of it. */
+  seamFace: 0.12,
+  /** Cosine of the cone a large face's normals keep (30°). */
+  seamCone: 0.866,
+  /** Stations read on faces at most this steep from the vertical (|normal y|): standing surfaces only. */
+  seamUpright: 0.5,
+  /**
+   * An open stretch at least this wide across a joint is a seam, and a fault (the design's fault width). The design's
+   * 0.05 warning band is left out: on the stored scenes every stretch from 0.05 to 0.1 was a door frame's own notch,
+   * closed to the eye.
+   */
+  seamWidth: 0.1,
+  /** A seam runs at least this far along its joint (shorter: a notch, not a slit). */
+  seamLength: 0.25,
+  /** Wider than this, an open stretch is no joint of two pieces: the surface ends there or a planned opening is. */
+  seamMax: 1.1,
+  /** Stations of one seam lie within this of each other (both faces of a piece up to this thick are one seam). */
+  seamJoin: 0.35,
+  /**
+   * An open stretch at least this wide, standing on walkable floor on both sides and a walker's height tall, is a way
+   * through (the smallest door is a tile; TaleSpire's 0.25 snap leaves 0.9 of it): an opening, not a seam.
+   */
+  openingWidth: 0.9,
+  /** A member is at most this thick across (the facts pass's post: 0.6) ... */
+  memberThick: 0.6,
+  /** ... and at least this many times as long as it is thick (its "post" and "long" rule: twice). */
+  memberAspect: 2,
+  /** Two members chain when their axes keep within this cosine (30°) ... */
+  memberBend: 0.866,
+  /**
+   * ... and an end of one lies within this of an end of the other, and of no other member's end (one section after
+   * another, not courses side by side): the joint a builder meant.
+   */
+  memberReach: 0.5,
+  /** How far round a detached group its nearest attached piece is looked for. */
+  detachReach: 1.5,
+
   // ── facing: the build's own rule and numbers (core objects/facing.ts FACING, frontCosine) ──
 
   // ── ways ──
