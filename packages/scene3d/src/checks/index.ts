@@ -44,6 +44,8 @@ export interface CheckReport {
   ms: Record<string, number>;
   /** Checks skipped because the scene has no plan (a bare slab). */
   skipped: CheckCode[];
+  /** With the joint checks: pieces drawn as boxes, which they do not measure (a box is not the piece's surface). */
+  unmeasured?: number;
 }
 
 /**
@@ -81,7 +83,9 @@ export function runChecks(
     for (const f of c.run({ scene, space, plan, intent: o.intent })) findings.push(f);
     ms[c.code] = Math.round(now() - t);
   }
-  return { findings, ms, skipped };
+  const joints = list.some((c) => JOINT_CHECKS.includes(c) && (!o.only || o.only.includes(c.code)));
+  const unmeasured = scene.instances.filter((i) => i.role !== "marker" && i.stand === "box").length;
+  return { findings, ms, skipped, ...(joints ? { unmeasured } : {}) };
 }
 
 export { CHECK_CODES } from "./types";

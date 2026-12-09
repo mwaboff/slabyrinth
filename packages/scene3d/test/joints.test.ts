@@ -17,6 +17,7 @@ import {
   type ColourClass,
   type MeshData,
   type PlanFacts,
+  type PlanPassage,
   type Scene,
   type SceneInstance,
 } from "../src/index";
@@ -94,10 +95,10 @@ function sceneOf(pieces: readonly Piece[]): Scene {
 }
 
 /** Plan facts with nothing planned but the object bodies a test names. */
-function planOf(bodies: readonly string[] = []): PlanFacts {
+function planOf(bodies: readonly string[] = [], passages: PlanPassage[] = []): PlanFacts {
   return {
     cells: [],
-    passages: [],
+    passages,
     boundaries: [],
     objects: [],
     mounted: new Set(),
@@ -225,34 +226,34 @@ function slopedSection(len: number, rise: number, t: number, w: number): MeshDat
 
 /**
  * A member of three sloped sections, the first standing on the ground. Right: each set on the previous one's measured
- * high end, sunk 0.05 along the axis. On boxes: each set with its box's low corner on the previous box's high corner.
+ * high end, sunk 0.05 along the axis. On boxes: each continues the axis with its box starting where the previous
+ * section's box ends (the boxes touch; the real end faces, square to the slope, stand apart).
  */
 function member(onBoxes: boolean): Piece[] {
   const m = slopedSection(1.2, 0.5, 0.4, 0.3);
   const a = Math.atan(0.5);
-  const step = [Math.cos(a) * 1.15, Math.sin(a) * 1.15] as const;
   // the box of one section in its own frame
   let x0 = Infinity;
   let x1 = -Infinity;
   let y0 = Infinity;
-  let y1 = -Infinity;
   for (let k = 0; k + 2 < m.positions.length; k += 3) {
     x0 = Math.min(x0, m.positions[k] ?? 0);
     x1 = Math.max(x1, m.positions[k] ?? 0);
     y0 = Math.min(y0, m.positions[k + 1] ?? 0);
-    y1 = Math.max(y1, m.positions[k + 1] ?? 0);
   }
   const out: Piece[] = [];
   let at: [number, number, number] = [0, -y0, 0];
   for (let k = 0; k < 3; k++) {
     out.push({ name: "sloped section", mesh: m, at, element: "frame", role: "feature", cls: "prop" });
-    at = onBoxes ? [at[0] + (x1 - x0), at[1] + (y1 - y0), 0] : [at[0] + step[0], at[1] + step[1], 0];
+    // on boxes: the next section continues the axis, its box starting where the previous box ends (the boxes touch)
+    const s = onBoxes ? (x1 - x0) / Math.cos(a) : 1.15;
+    at = [at[0] + Math.cos(a) * s, at[1] + Math.sin(a) * s, 0];
   }
   return out;
 }
 
-/** A frame of two uprights and a shaft across them, with a round part at the shaft's end set `off` beyond it. */
-function shaftAndRound(off: number): Piece[] {
+/** A frame of two uprights and a rod across them, with a round part at the rod's end set `off` beyond it. */
+function rodAndRound(off: number): Piece[] {
   const part = (name: string, mesh: MeshData, at: [number, number, number]): Piece => ({
     name,
     mesh,
@@ -264,8 +265,8 @@ function shaftAndRound(off: number): Piece[] {
   return [
     part("upright", box(-0.15, 0, -0.15, 0.15, 1.5, 0.15), [0, 0, 0]),
     part("upright", box(-0.15, 0, -0.15, 0.15, 1.5, 0.15), [2, 0, 0]),
-    part("shaft", cylinderX(0.08, 2.6), [-0.3, 1.58, 0]),
-    // the round part's face should sink 0.05 over the shaft's end (x 2.3)
+    part("rod", cylinderX(0.08, 2.6), [-0.3, 1.58, 0]),
+    // the round part's face should sink 0.05 over the rod's end (x 2.3)
     part("round part", cylinderX(0.5, 0.15), [2.25 + off, 1.58, 0]),
   ];
 }
@@ -306,18 +307,18 @@ describe("joint checks: seeded faults, each found by its own check only", () => 
     for (const x of f) expect(x.measure["gap"]).toBeGreaterThan(0.1);
   });
 
-  it("a round part 0.2 off the shaft it should sit on is detached, not floating", () => {
+  it("a round part 0.2 off the rod it should sit on is detached, not floating", () => {
     const plan = planOf(["rig"]);
-    expect(found(sceneOf(shaftAndRound(0)), plan)).toEqual([]);
-    const f = runChecks(sceneOf(shaftAndRound(0.2)), plan, { joints: true }).findings;
+    expect(found(sceneOf(rodAndRound(0)), plan)).toEqual([]);
+    const f = runChecks(sceneOf(rodAndRound(0.2)), plan, { joints: true }).findings;
     expect(f.map((x) => x.code)).toEqual(["detached"]);
     expect(f[0]?.measure["gap"]).toBeCloseTo(0.15, 1);
-    expect(f[0]?.pieces.map((p) => p.name)).toEqual(["round part", "shaft"]);
+    expect(f[0]?.pieces.map((p) => p.name)).toEqual(["round part", "rod"]);
   });
 });
 
 describe("joint checks: sound builds report nothing", () => {
-  /** A 4 × 4 room: floor tiles, 2-tile wall panels on three sides, the fourth with a door in a 1-tile opening. */
+  /** A 4 × 4 room: floor tiles, 2-tile wall panels on three sides, the fourth with an opening piece in a 1-tile gap. */
   function room(): Piece[] {
     const out: Piece[] = [];
     for (let x = 0; x < 4; x++)
@@ -337,12 +338,12 @@ describe("joint checks: sound builds report nothing", () => {
     out.push(wall("wall panel", box(0, 0, -0.1, 1.5, 2.5, 0.1), [4, 0.25, 4], 90));
     out.push(wall("wall panel", box(0, 0, -0.1, 1.5, 2.5, 0.1), [4, 0.25, 1.5], 90));
     out.push({
-      name: "door",
+      name: "opening",
       mesh: box(-0.08, 0, 0, 0.08, 2.5, 1),
       at: [4, 0.25, 1.5],
       role: "opening",
       cls: "opening",
-      element: "door",
+      element: "opening",
     });
     for (const [x, z] of [
       [0, 0],
@@ -352,8 +353,8 @@ describe("joint checks: sound builds report nothing", () => {
     ] as const)
       out.push(wall("corner post", box(-0.15, 0, -0.15, 0.15, 2.6, 0.15), [x, 0.25, z]));
     // dressing on the floor and on the ground outside
-    out.push({ name: "barrel", mesh: cylinderX(0.3, 0.7), at: [1.5, 0.55, 1.5], rot: 90, element: "barrel" });
-    out.push({ name: "rock", mesh: box(-0.4, 0, -0.3, 0.4, 0.5, 0.3), at: [6, 0, 6], element: "rock" });
+    out.push({ name: "drum", mesh: cylinderX(0.3, 0.7), at: [1.5, 0.55, 1.5], rot: 90, element: "drum" });
+    out.push({ name: "lump", mesh: box(-0.4, 0, -0.3, 0.4, 0.5, 0.3), at: [6, 0, 6], element: "lump" });
     return out;
   }
 
@@ -379,15 +380,15 @@ describe("joint checks: sound builds report nothing", () => {
         cls: "prop",
       });
     out.push({
-      name: "crate",
+      name: "block",
       mesh: box(-0.3, 0, -0.3, 0.3, 0.6, 0.3),
       at: [1.5, 0.56, 1.5],
-      element: "crate",
+      element: "block",
     });
     return out;
   }
 
-  it("a plain walled room with its door, a barrel on its floor and a rock outside", () => {
+  it("a plain walled room with its opening, a drum on its floor and a lump outside", () => {
     expect(
       runChecks(sceneOf(room()), null, { joints: true }).findings.filter((f) => NEW.includes(f.code)),
     ).toEqual([]);
@@ -400,7 +401,7 @@ describe("joint checks: sound builds report nothing", () => {
   });
 
   it("takes what the build says its pieces are: a part meant to stand apart is not detached", () => {
-    const scene = sceneOf(shaftAndRound(0.2));
+    const scene = sceneOf(rodAndRound(0.2));
     const apart = (i: number): "apart" | null => (scene.instances[i]?.name === "round part" ? "apart" : null);
     expect(runChecks(scene, planOf(["rig"]), { joints: true, intent: apart }).findings).toEqual([]);
     // a piece said not to be a member never chains
@@ -415,6 +416,133 @@ describe("joint checks: sound builds report nothing", () => {
   it("runs only when asked: the default checks (the app's pictures) never report the joint codes", () => {
     const codes = runChecks(sceneOf(ring(0)), null).findings.map((f) => f.code);
     expect(codes.filter((c) => NEW.includes(c))).toEqual([]);
+  });
+
+  it("leaves the default checks' findings as they were (codes, order, measures), joints off or on", () => {
+    // a floating block, a sunk block, two clashing blocks and the room's opening
+    const scene = sceneOf([
+      ...room(),
+      { name: "block", mesh: box(-0.3, 0, -0.3, 0.3, 0.6, 0.3), at: [2.5, 1.2, 2.5], element: "b1" },
+      { name: "block", mesh: box(-0.3, 0, -0.3, 0.3, 0.6, 0.3), at: [1, -0.2, 3], element: "b2" },
+      { name: "block", mesh: box(-0.3, 0, -0.3, 0.3, 0.6, 0.3), at: [3, 0.25, 3], element: "b3" },
+      { name: "block", mesh: box(-0.3, 0, -0.3, 0.3, 0.6, 0.3), at: [3.1, 0.25, 3.1], element: "b4" },
+    ]);
+    const shown = (fs: ReturnType<typeof runChecks>["findings"]): string[] =>
+      fs
+        .filter((f) => !NEW.includes(f.code))
+        .map((f) => `${f.code} ${f.severity} ${JSON.stringify(f.measure)}`);
+    const off = shown(runChecks(scene, null).findings);
+    // (pinned: the default checks' code only gained readings in support.ts; on the six stored scenes their findings
+    // were compared, message for message, with a run before the joint checks)
+    expect(off).toEqual([
+      'floating fault {"pieces":1,"gap":0.35,"underBoxTop":-0.35}',
+      'sunk warn {"buried":0.75,"depth":0.45}',
+      'clash fault {"share":0.69,"volume":0.15}',
+    ]);
+    expect(shown(runChecks(scene, null, { joints: true }).findings)).toEqual(off);
+  });
+
+  it("does not measure pieces drawn as boxes, and counts them", () => {
+    const scene = sceneOf(ring(0));
+    for (const i of scene.instances) i.stand = "box";
+    const r = runChecks(scene, null, { joints: true });
+    expect(r.findings.filter((f) => NEW.includes(f.code))).toEqual([]);
+    expect(r.unmeasured).toBe(scene.instances.length);
+    expect(runChecks(scene, null).unmeasured).toBeUndefined();
+  });
+});
+
+describe("joint checks: openings need a plan's word or an opening piece", () => {
+  /** A run stopping one tile short of the next run on a floored strip, with floor on both sides. */
+  function shortOnFloor(): Piece[] {
+    const panel = box(0, 0, -0.1, 2, 2.5, 0.1);
+    const out = [
+      wall("run panel", panel, [0, 0, 0]),
+      wall("run panel", panel, [2, 0, 0]),
+      wall("run panel", panel, [5, 0, 0]),
+    ];
+    for (let x = -1; x < 8; x++)
+      for (const z of [-1, 0])
+        out.push({
+          name: "floor tile",
+          mesh: box(0, -0.25, 0, 1, 0, 1),
+          at: [x, 0, z],
+          role: "floor",
+          cls: "floor",
+          element: "floor",
+        });
+    return out;
+  }
+  const door = (y: number, level = 0): PlanPassage => ({
+    id: "d",
+    kind: "door",
+    levelIndex: level,
+    a: { x: 4, y, z: 0 },
+    b: { x: 5, y, z: 0 },
+    normal: { x: 0, y: 0, z: 1 },
+    width: 1,
+  });
+
+  it("reports a run a tile short on a floored room where the plan made no passage", () => {
+    const f = runChecks(sceneOf(shortOnFloor()), planOf(), { joints: true }).findings;
+    expect(f.map((x) => x.code)).toEqual(["open_seam"]);
+    expect(f[0]?.measure["width"]).toBeCloseTo(1, 1);
+    expect(f[0]?.detail).toContain("no planned passage");
+  });
+
+  it("takes the plan's passage there as an opening, but not one on another storey", () => {
+    expect(runChecks(sceneOf(shortOnFloor()), planOf([], [door(0)]), { joints: true }).findings).toEqual([]);
+    const above = runChecks(sceneOf(shortOnFloor()), planOf([], [door(5)]), { joints: true }).findings;
+    expect(above.map((x) => x.code)).toEqual(["open_seam"]);
+    const otherLevel = runChecks(sceneOf(shortOnFloor()), planOf([], [door(0, 1)]), {
+      joints: true,
+    }).findings;
+    expect(otherLevel.map((x) => x.code)).toEqual(["open_seam"]);
+  });
+
+  it("falls back to the shape only with no plan (a bare slab)", () => {
+    expect(runChecks(sceneOf(shortOnFloor()), null, { joints: true }).findings).toEqual([]);
+  });
+
+  it("tells a slit seen through from one backed by a piece right behind it", () => {
+    const backed = [...run(4.5), wall("panel behind", box(0, 0, -0.1, 2, 2.5, 0.1), [3.5, 0, 0.6])];
+    const f = runChecks(sceneOf(backed), null, { only: ["open_seam"] }).findings;
+    expect(f.map((x) => [x.severity, x.measure["seenThrough"]])).toEqual([["warn", 0]]);
+    expect(f[0]?.detail).toContain("backed");
+    const g = runChecks(sceneOf(run(4.5)), null, { only: ["open_seam"] }).findings;
+    expect(g.map((x) => [x.severity, x.measure["seenThrough"]])).toEqual([["fault", 1]]);
+  });
+});
+
+describe("joint checks: paired members each keep their own chain", () => {
+  it("two parallel lines of sections, each with a broken joint, are both reported", () => {
+    const rail = (x: number, z: number, y: number): Piece => ({
+      name: "rail section",
+      mesh: box(0, 0, -0.06, 1.5, 0.12, 0.06),
+      at: [x, y, z],
+      role: "feature",
+      cls: "prop",
+      element: "rails",
+    });
+    const post = (x: number): Piece => ({
+      name: "upright",
+      mesh: box(-0.1, 0, -0.1, 0.1, 1.2, 0.1),
+      at: [x, 0, 0],
+      role: "feature",
+      cls: "prop",
+      element: "rails",
+    });
+    // two lines 0.4 apart, each of two sections 0.3 apart, held at their far ends by uprights
+    const pieces = [
+      post(-0.1),
+      post(3.4),
+      rail(0, 0, 0.6),
+      rail(1.8, 0, 0.6),
+      rail(0, 0, 1.0),
+      rail(1.8, 0, 1.0),
+    ];
+    const f = runChecks(sceneOf(pieces), planOf(["rails"]), { joints: true }).findings;
+    expect(f.map((x) => x.code)).toEqual(["member_broken", "member_broken"]);
   });
 });
 

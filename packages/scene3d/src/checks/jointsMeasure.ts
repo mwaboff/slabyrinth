@@ -11,7 +11,7 @@ import type { Box3, SceneInstance, Vec3 } from "../types/index";
 import { boxGap, grownBox as grow } from "../geom/box";
 import { TriangleGrid, type Xyz } from "../geom/samples";
 import { segmentTriangle, triangleTriangle } from "../geom/triangleDistance";
-import { rayMeetsBox, toLocal, toWorld, type SceneSpace } from "./space";
+import { dirToWorld, rayMeetsBox, toLocal, toWorld, type SceneSpace } from "./space";
 
 /** Side of a mesh's triangle grid cell (tiles): about a joint's band, so a question reads a few cells. */
 const GRID_CELL = 0.1;
@@ -152,6 +152,11 @@ export class JointSpace {
 
   /** Where the segment from `a` to `b` first meets piece `idx` (share of the segment, 0..1), or null. */
   segmentPiece(idx: number, a: Vec3, b: Vec3): number | null {
+    return this.segmentFace(idx, a, b)?.at ?? null;
+  }
+
+  /** Where the segment from `a` to `b` first meets piece `idx`, and the unit normal (world) of the face it meets. */
+  segmentFace(idx: number, a: Vec3, b: Vec3): { at: number; normal: Vec3 } | null {
     const inst = this.space.scene.instances[idx];
     const g = this.grid(idx);
     if (!inst || !g) return null;
@@ -160,6 +165,7 @@ export class JointSpace {
     const o: Xyz = [la.x, la.y, la.z];
     const d: Xyz = [lb.x - la.x, lb.y - la.y, lb.z - la.z];
     let best: number | null = null;
+    let face: [Xyz, Xyz, Xyz] | null = null;
     const tris = g.inBox(
       Math.min(la.x, lb.x),
       Math.min(la.y, lb.y),
@@ -169,11 +175,25 @@ export class JointSpace {
       Math.max(la.z, lb.z),
     );
     for (const t of tris) {
-      const [p, q, r] = this.corners(g, t);
-      const s = segmentTriangle(o, d, p, q, r);
-      if (s !== null && (best === null || s < best)) best = s;
+      const tri = this.corners(g, t);
+      const s = segmentTriangle(o, d, tri[0], tri[1], tri[2]);
+      if (s !== null && (best === null || s < best)) {
+        best = s;
+        face = tri;
+      }
     }
-    return best;
+    if (best === null || !face) return null;
+    const [p, q, r] = face;
+    const u = [q[0] - p[0], q[1] - p[1], q[2] - p[2]] as const;
+    const v = [r[0] - p[0], r[1] - p[1], r[2] - p[2]] as const;
+    const n = { x: u[1] * v[2] - u[2] * v[1], y: u[2] * v[0] - u[0] * v[2], z: u[0] * v[1] - u[1] * v[0] };
+    const l = Math.hypot(n.x, n.y, n.z) || 1;
+    return { at: best, normal: dirToWorld(inst, { x: n.x / l, y: n.y / l, z: n.z / l }) };
+  }
+
+  /** Is the piece drawn as its game mesh (a box stand-in is not measured: the joint checks would read a box)? */
+  measured(idx: number): boolean {
+    return this.space.scene.instances[idx]?.stand === "mesh";
   }
 
   /**
@@ -192,12 +212,19 @@ export class JointSpace {
     return null;
   }
 
-  /** The first piece the segment from `a` to `b` meets (and the share of the segment there), or null; `skip` leaves pieces out. */
-  segment(a: Vec3, b: Vec3, skip?: (idx: number) => boolean): { index: number; at: number } | null {
+  /**
+   * The first piece the segment from `a` to `b` meets (the share of the segment there and the face's normal), or null;
+   * `skip` leaves pieces out.
+   */
+  segment(
+    a: Vec3,
+    b: Vec3,
+    skip?: (idx: number) => boolean,
+  ): { index: number; at: number; normal: Vec3 } | null {
     const len = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
     if (!(len > 0)) return null;
     const d = { x: (b.x - a.x) / len, y: (b.y - a.y) / len, z: (b.z - a.z) / len };
-    let best: { index: number; at: number } | null = null;
+    let best: { index: number; at: number; normal: Vec3 } | null = null;
     for (const idx of this.space.near(
       Math.min(a.x, b.x),
       Math.max(a.x, b.x),
@@ -207,8 +234,8 @@ export class JointSpace {
       if (skip?.(idx)) continue;
       const box = this.space.boxes[idx];
       if (!box || !rayMeetsBox(a, d, len, box)) continue;
-      const s = this.segmentPiece(idx, a, b);
-      if (s !== null && (!best || s < best.at)) best = { index: idx, at: s };
+      const s = this.segmentFace(idx, a, b);
+      if (s !== null && (!best || s.at < best.at)) best = { index: idx, at: s.at, normal: s.normal };
     }
     return best;
   }

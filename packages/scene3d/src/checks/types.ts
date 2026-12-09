@@ -55,6 +55,8 @@ export interface Finding {
   /** The measurement that decided it (tiles, fractions), by name. */
   measure: Record<string, number>;
   message: string;
+  /** Which rule decided it, when a check has more than one (open_seam: "seen through" or "backed"; the opening rule). */
+  detail?: string;
 }
 
 /** What every check reads. */

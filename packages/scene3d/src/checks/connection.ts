@@ -4,10 +4,12 @@
  *
  * member_broken: a member is a piece much longer than it is thick (geom/principalAxes.ts, whichever way it lies: level,
  * upright or sloped). Two members chain when their axes run within 30° of each other and an end of one lies within
- * reach of an end of the other and of no other member's end, each running on away from the joint: they are meant to
- * read as one body end to end (members stacked side by side in courses are a lattice, not a chain). Built structure
- * only, unless the build says a piece is a member. The joint is broken when their real surfaces stay more than
- * `joinGap` apart and no third piece touches both there (a sleeve, a post, a joint piece closes it).
+ * reach of an end of the other, in line (across the axis by no more than half the thicker one's thickness) and each
+ * lying on beyond the other's end: they are meant to read as one body end to end. Each end chains with its nearest
+ * such end only, when that one's nearest is it too (paired members side by side each keep their own chain; members
+ * stacked side by side in courses are a whole thickness off line, a lattice). Built structure only, unless the build
+ * says a piece is a member. The joint is broken when their real surfaces stay more than `joinGap` apart and no third
+ * piece fills it (lies across the line between the ends and touches both: a sleeve, a post, a joint piece).
  *
  * detached: the support check carries a piece by its lowest points resting on a mesh below, or by reach (structure
  * whose box touches structure, a hung thing within reach of a wall, a line through its middle or over its top). Here
@@ -15,7 +17,8 @@
  * joined: what the support check carries but no chain of real touches joins to the ground is detached, one finding per
  * group of such pieces that touch each other. A thing that stands on the ground or on anything else by its own lowest
  * points is attached, as it is in the game; a thing that touches nothing at all is the floating check's. A chained
- * member joint counts as joined here (member_broken reports it), so one fault is one finding.
+ * member joint counts as joined here, and a group made only of sections of a broken member is left to member_broken,
+ * so one fault is one finding. Pieces drawn as boxes are not measured (and taken as touching what they reach).
  *
  * A build that says what its pieces are (PieceIntent) sharpens both: a `member` chains whatever its shape, any other
  * stated role does not; an `apart` piece is never detached.
@@ -24,7 +27,7 @@ import type { SceneInstance, Vec3 } from "../types/index";
 import { boxOfPieces, grownBox } from "../geom/box";
 import { principalAxes, type PrincipalAxes } from "../geom/principalAxes";
 import { jointSpaceOf, type JointSpace } from "./jointsMeasure";
-import { findingPiece, structural } from "./pieces";
+import { findingPiece, hangs, structural } from "./pieces";
 import { dirToWorld, toWorld, type SceneSpace } from "./space";
 import { cellsOf, supportOf } from "./support";
 import { CHECK_THRESHOLDS as T } from "./thresholds";
@@ -38,6 +41,8 @@ export interface Member {
   ends: readonly [Vec3, Vec3];
   length: number;
   thick: number;
+  /** Its section: the wider and the narrower extent across its axis. */
+  section: readonly [number, number];
 }
 
 const AXES = new WeakMap<object, PrincipalAxes | null>();
@@ -53,7 +58,8 @@ function axesOf(space: SceneSpace, inst: SceneInstance): PrincipalAxes | null {
 /** The piece as a member, or null when it is none (by its stated role, else by its shape). */
 export function memberOf(input: CheckInput, idx: number): Member | null {
   const inst = input.scene.instances[idx];
-  if (!inst || inst.role === "marker") return null;
+  // a piece drawn as a box is not measured (its box is not its shape)
+  if (!inst || inst.role === "marker" || inst.stand !== "mesh") return null;
   const said = input.intent?.(idx) ?? null;
   if (said !== null && said !== "member") return null;
   // unsaid, a member is built structure (a beam, a post, a rail, a line), never loose dressing a bottle's shape
@@ -72,6 +78,7 @@ export function memberOf(input: CheckInput, idx: number): Member | null {
     ends: [end(a.from[0]), end(a.to[0])],
     length,
     thick,
+    section: [thick, Math.min(a.to[1] - a.from[1], a.to[2] - a.from[2])],
   };
 }
 
@@ -123,6 +130,17 @@ function chainEnds(a: Member, b: Member): { ka: 0 | 1; kb: 0 | 1; at: readonly [
     return ((c.x - end.x) * out.x + (c.y - end.y) * out.y + (c.z - end.z) * out.z) / l;
   };
   if (beyond(fa, ea, b) < b.length / 4 || beyond(fb, eb, a) < a.length / 4) return null;
+  // in line: the other's end lies across the axis by no more than half the thicker one's thickness (their sections
+  // overlap); members side by side in courses lie a whole thickness apart
+  const across = (far: Vec3, end: Vec3, p: Vec3): number => {
+    const u = { x: end.x - far.x, y: end.y - far.y, z: end.z - far.z };
+    const l = Math.hypot(u.x, u.y, u.z) || 1;
+    const v = { x: p.x - end.x, y: p.y - end.y, z: p.z - end.z };
+    const s = (v.x * u.x + v.y * u.y + v.z * u.z) / l;
+    return Math.sqrt(Math.max(0, v.x * v.x + v.y * v.y + v.z * v.z - s * s));
+  };
+  const half = Math.max(a.thick, b.thick) / 2;
+  if (across(fa, ea, eb) > half || across(fb, eb, ea) > half) return null;
   return { ...best, at: [ea, eb] };
 }
 
@@ -139,11 +157,15 @@ export function memberJoints(input: CheckInput): MemberJoint[] {
     const m = memberOf(input, i);
     if (m) members.set(i, m);
   });
-  // every chain candidate, and how many each member's end has: a chain is one section after another, so an end with
-  // several candidates (members stacked side by side in courses, a lattice) chains with none of them
-  const pairs: Array<{ a: Member; b: Member; c: NonNullable<ReturnType<typeof chainEnds>> }> = [];
-  const ends = new Map<string, number>();
+  // every chain candidate; a chain is one section after another, so each end chains with its nearest candidate only,
+  // and only when that candidate's end has it as its nearest too (paired members side by side each keep their own)
+  const pairs: Array<{ a: Member; b: Member; c: NonNullable<ReturnType<typeof chainEnds>>; d: number }> = [];
+  const nearest = new Map<string, { d: number; other: number }>();
   const endKey = (i: number, k: number): string => `${String(i)}:${String(k)}`;
+  const offer = (key: string, d: number, other: number): void => {
+    const cur = nearest.get(key);
+    if (!cur || d < cur.d || (d === cur.d && other < cur.other)) nearest.set(key, { d, other });
+  };
   for (const a of members.values()) {
     const inst = scene.instances[a.index];
     if (!inst) continue;
@@ -153,13 +175,19 @@ export function memberJoints(input: CheckInput): MemberJoint[] {
       if (!b) continue;
       const c = chainEnds(a, b);
       if (!c) continue;
-      pairs.push({ a, b, c });
-      for (const k of [endKey(a.index, c.ka), endKey(b.index, c.kb)]) ends.set(k, (ends.get(k) ?? 0) + 1);
+      const d = dist(c.at[0], c.at[1]);
+      pairs.push({ a, b, c, d });
+      offer(endKey(a.index, c.ka), d, b.index);
+      offer(endKey(b.index, c.kb), d, a.index);
     }
   }
   const out: MemberJoint[] = [];
   for (const { a, b, c } of pairs) {
-    if (ends.get(endKey(a.index, c.ka)) !== 1 || ends.get(endKey(b.index, c.kb)) !== 1) continue;
+    if (
+      nearest.get(endKey(a.index, c.ka))?.other !== b.index ||
+      nearest.get(endKey(b.index, c.kb))?.other !== a.index
+    )
+      continue;
     const gap = js.distance(a.index, b.index, T.memberReach + T.joinGap, T.joinGap);
     const closed = gap <= T.joinGap || bridged(input, js, a, b, c.at);
     out.push({ a, b, at: c.at, gap, closed });
@@ -248,7 +276,18 @@ export const detachedCheck: SceneCheck = {
     s.carriers.forEach((cs, i) => {
       for (const j of cs) carried[j]?.push(i);
     });
-    const touch = (i: number, j: number): boolean => js.distance(i, j, T.joinGap, T.joinGap) <= T.joinGap;
+    // a piece drawn as a box is not measured: what it may touch is taken as touching (a box would only guess)
+    // a hung piece (a wall light, a lantern) may stand off what it hangs on by the support check's own mount reach
+    const reachOf = (i: number, j: number): number => {
+      const a = scene.instances[i];
+      const b = scene.instances[j];
+      return (a && hangs(a, input.plan)) || (b && hangs(b, input.plan)) ? T.mountReach : T.joinGap;
+    };
+    const touch = (i: number, j: number): boolean => {
+      if (!js.measured(i) || !js.measured(j)) return true;
+      const r = reachOf(i, j);
+      return js.distance(i, j, r, r) <= r;
+    };
     // joined to the ground by real touches: spread from the ground along the support's carries, each carry by reach
     // checked on the two meshes
     const joined = s.roots.slice();
@@ -280,7 +319,7 @@ export const detachedCheck: SceneCheck = {
     const unjoined = (): number[] =>
       scene.instances
         .map((_, i) => i)
-        .filter((i) => s.supported[i] && !joined[i] && input.intent?.(i) !== "apart");
+        .filter((i) => s.supported[i] && !joined[i] && js.measured(i) && input.intent?.(i) !== "apart");
     for (let changed = true; changed;) {
       changed = false;
       for (const i of unjoined()) {
@@ -312,10 +351,18 @@ export const detachedCheck: SceneCheck = {
         .concat((chainedTo[i] ?? []).filter((j) => (pos.get(j) ?? -1) > k))
         .map((j) => pos.get(j) ?? -1);
     });
+    // a member already reported broken is reported once, as broken: a group made only of its sections is not again
+    // detached
+    const broken = new Set<number>();
+    for (const j of memberJoints(input))
+      if (!j.closed) {
+        broken.add(j.a.index);
+        broken.add(j.b.index);
+      }
     const out: Finding[] = [];
     for (const idx of clusters) {
       const first = scene.instances[idx[0] ?? -1];
-      if (!first) continue;
+      if (!first || idx.every((i) => broken.has(i))) continue;
       // the nearest piece the ground does reach, by real surfaces
       let gap = Infinity;
       let near = -1;

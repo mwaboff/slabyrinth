@@ -31,6 +31,7 @@ export interface FindingRecord {
   pieces: Array<{ name: string; uuid: string; element: string | null }>;
   measure: Record<string, number>;
   message: string;
+  detail?: string;
   /** The marked picture that shows it (relative to the run folder), when one was drawn. */
   picture?: string;
 }
@@ -40,6 +41,8 @@ export interface ChecksRecord {
   faults: number;
   ms: Record<string, number>;
   skipped: CheckCode[];
+  /** Pieces drawn as boxes, which the joint checks do not measure. */
+  unmeasured?: number;
   findings: FindingRecord[];
 }
 
@@ -57,6 +60,7 @@ export function findingRecord(f: Finding): FindingRecord {
     pieces: f.pieces.map((p) => ({ name: p.name, uuid: p.uuid, element: p.elementId })),
     measure: f.measure,
     message: f.message,
+    ...(f.detail !== undefined ? { detail: f.detail } : {}),
   };
 }
 
@@ -95,6 +99,7 @@ export function checkScene(
       faults: report.findings.filter((f) => f.severity === "fault").length,
       ms: report.ms,
       skipped: report.skipped,
+      ...(report.unmeasured !== undefined ? { unmeasured: report.unmeasured } : {}),
       findings: records,
     },
     findings: report.findings,

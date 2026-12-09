@@ -116,8 +116,8 @@ export const CHECK_THRESHOLDS = {
   /** A station's ray runs this far either side of the surface, along its normal (0.3 out to 0.3 in). */
   seamRay: 0.3,
   /**
-   * A slit is seen through when nothing stands within this of it either way across the surface (a piece a tile
-   * behind a slit fills it to the eye: a recess, a back-to-back wall).
+   * A slit is seen through (a fault) when nothing stands within this of its middle either way across the surface;
+   * with a piece nearer behind it (a back-to-back wall, a floor's edge) it is a backed recess (a warning).
    */
   seamThrough: 1,
   /** A station is read on a piece's face within this of the piece's side toward the joint ... */
@@ -138,13 +138,34 @@ export const CHECK_THRESHOLDS = {
   seamWidth: 0.1,
   /** A seam runs at least this far along its joint (shorter: a notch, not a slit). */
   seamLength: 0.25,
+  /**
+   * The face met across a slit continues the station's face when their normals keep within this cosine (45°: a closed
+   * ring of eight or more facets turns no more at a joint) and it stands off the station's plane by no more than the
+   * slit is wide.
+   */
+  seamContinue: 0.7,
+  /**
+   * A piece's side is walked when the piece is at least as long that way as across, within this factor (the facts
+   * pass's square, 10 %): the end of a thick piece faces along its run, not across the surface.
+   */
+  seamSquare: 1.1,
+  /**
+   * A surface piece is a shell where a slit is read: its back face lies within this behind the face (panels, courses
+   * and planks are at most half a tile thick; a rock column or a block a tile thick is a solid mass, and a gap between
+   * masses is a crevice, not a slit: on the stored scenes every such finding was one).
+   */
+  seamShell: 0.6,
+  /** A planned passage is open from its floor up this far (one storey, decisions: 2.5 tiles). */
+  passageHeight: 2.5,
   /** Wider than this, an open stretch is no joint of two pieces: the surface ends there or a planned opening is. */
   seamMax: 1.1,
   /** Stations of one seam lie within this of each other (both faces of a piece up to this thick are one seam). */
   seamJoin: 0.35,
   /**
-   * An open stretch at least this wide, standing on walkable floor on both sides and a walker's height tall, is a way
-   * through (the smallest door is a tile; TaleSpire's 0.25 snap leaves 0.9 of it): an opening, not a seam.
+   * In a scene with no plan (a bare slab) only: an open stretch at least this wide, on walkable floor on both sides and
+   * a walker's height tall, is a way through (the smallest door is a tile; TaleSpire's 0.25 snap leaves 0.9 of it). With
+   * a plan, only a planned passage or an opening piece makes a stretch an opening. Also how near a planned passage's run
+   * the stretch's middle must lie.
    */
   openingWidth: 0.9,
   /** A member is at most this thick across (the facts pass's post: 0.6) ... */
