@@ -32,6 +32,7 @@ import {
 import { MEASURED_HOLES, UNREAD_HOLES } from "../../../src/palette/coverHoles";
 import { MEASURED_LINE_AXES, UNREAD_LINE_AXES } from "../../../src/palette/lineAxes";
 import { HANG_GRIDS, UNREAD_HANG_GRIDS } from "../../../src/palette/hangGrids";
+import { KIT_JOINT_PIECES } from "../../../src/palette/kitJoints";
 import { MEASURED_SHAPES, UNREAD_SHAPES } from "../../../src/palette/pieceShapes";
 import { MEASURED_REST_GRIDS, UNREAD_REST_GRIDS } from "../../../src/palette/restGrids";
 import { MEASURED_RESTS, UNREAD_RESTS } from "../../../src/palette/restHeights";
@@ -57,7 +58,24 @@ const TABLES: ReadonlyArray<{
   { file: "hangGrids.ts", table: HANG_GRIDS, unread: UNREAD_HANG_GRIDS, pieces: hangPieces(palettes) },
   { file: "coverHoles.ts", table: MEASURED_HOLES, unread: UNREAD_HOLES, pieces: coverPieces(palettes) },
   { file: "lineAxes.ts", table: MEASURED_LINE_AXES, unread: UNREAD_LINE_AXES, pieces: linePieces(palettes) },
-  { file: "pieceShapes.ts", table: MEASURED_SHAPES, unread: UNREAD_SHAPES, pieces: palettePieces(palettes) },
+  {
+    file: "pieceShapes.ts",
+    table: MEASURED_SHAPES,
+    unread: UNREAD_SHAPES,
+    // the palettes' pieces, and the joint pieces of their kits that the palettes do not name
+    pieces: [
+      ...palettePieces(palettes),
+      ...Object.entries(KIT_JOINT_PIECES).map(([asset, p]) => ({
+        asset,
+        name: p.name,
+        geom: {
+          size: { x: p.size[0], y: p.size[1], z: p.size[2] },
+          originAt: p.originAt,
+          boundsCenter: { x: p.center[0], y: p.center[1], z: p.center[2] },
+        },
+      })),
+    ],
+  },
 ];
 
 describe.each(TABLES.map((t) => [t.file, t] as const))("the measured table palette/%s", (file, t) => {
@@ -85,6 +103,24 @@ describe.each(TABLES.map((t) => [t.file, t] as const))("the measured table palet
     const h = checkTableHash(text);
     expect(h.stated, `palette/${file} states no content hash: ${RERUN}`).not.toBeNull();
     expect(h.actual, `palette/${file} was edited by hand: do not; ${RERUN}`).toBe(h.stated);
+  });
+});
+
+describe("the generated kit table palette/kitJoints.ts", () => {
+  it("is as the measuring wrote it: its header's content hash is its body's", () => {
+    const text = readFileSync(
+      fileURLToPath(new URL("../../../src/palette/kitJoints.ts", import.meta.url)),
+      "utf8",
+    );
+    const h = checkTableHash(text);
+    expect(h.stated, `palette/kitJoints.ts states no content hash: ${RERUN}`).not.toBeNull();
+    expect(h.actual, `palette/kitJoints.ts was edited by hand: do not; ${RERUN}`).toBe(h.stated);
+    expect(checkTableHash(text.replace(/gap: 0\.0\d+/, "gap: 0")).ok).toBe(false);
+  });
+
+  it("has each joint piece outside the palettes measured on the collider it is placed by", () => {
+    for (const [id, p] of Object.entries(KIT_JOINT_PIECES))
+      expect(MEASURED_SHAPES[id]?.size, `${p.name} measured on the collider it is placed by`).toEqual(p.size);
   });
 });
 

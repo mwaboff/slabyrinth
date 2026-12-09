@@ -85,6 +85,51 @@ export type MeasuredOutline = "straight" | "corner" | "curve" | "cap" | "area" |
 /** One side's end of a measured shape: lowest and highest point (above the collider's bottom), across from and to. */
 export type MeasuredEnd = readonly [lo: number, hi: number, from: number, to: number];
 
+/**
+ * The shapes of joint a kit table measures (scene3d geom/kitJoints.ts): a course joint over a straight run, over the
+ * concave side of a corner or curve, over a corner's outer faces (or a convex corner of two runs), over a curve's
+ * convex face, and a run's open end.
+ */
+export const JOINT_SHAPES = ["straight", "inner", "outer", "curve", "end"] as const;
+export type JointShapeName = (typeof JOINT_SHAPES)[number];
+
+/**
+ * One measured joint piece: the piece, the surface piece it was fitted on, how it was set (its turn, its collider's
+ * footprint centre and bottom less the surface's, at the surface's turn 0, tiles) and its gap (how far its rim lies
+ * from the face it closes, across it; 0.02 or less is flush; 0 for an end cap, which covers the end).
+ */
+export interface MeasuredJointFit {
+  readonly piece: string;
+  readonly on: string;
+  readonly turn: 0 | 90 | 180 | 270;
+  readonly offset: readonly [x: number, y: number, z: number];
+  readonly gap: number;
+}
+
+/**
+ * palette/kitJoints.ts: one family's kit table (a catalog kit folder the bundled palettes use), measured over every
+ * piece of the family: its module, the joint shapes it has a palette surface piece for, and for each the pieces that
+ * close it on those surfaces, best first (a shape it has with no piece: none, an empty list).
+ */
+export interface MeasuredKit {
+  readonly module: {
+    readonly heights: readonly number[];
+    readonly widths: readonly number[];
+    readonly rises: readonly number[];
+  };
+  readonly shapes: readonly JointShapeName[];
+  readonly joints: Readonly<Record<JointShapeName, readonly MeasuredJointFit[]>>;
+}
+
+/**
+ * palette/kitJoints.ts: a joint piece the bundled palettes do not name, with the collider it is placed by (as the
+ * install's catalog gives it) and its mesh's identity, so a joint can be closed with it without a catalog.
+ */
+export interface MeasuredKitPiece extends Measured {
+  readonly originAt: "minCorner" | "center" | "other";
+  readonly center: readonly [number, number, number];
+}
+
 /** A collider whose size differs from the measured one by more than this on any axis (tiles) is another piece. */
 export const MEASURED_SIZE_TOLERANCE = 0.01;
 

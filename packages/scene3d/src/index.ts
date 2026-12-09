@@ -62,15 +62,21 @@ export type {
   ShapeSide,
 } from "./geom/pieceShape";
 export {
+  KIT_FACTS_SCHEMA,
   PIECE_FACTS_SCHEMA,
   PIECE_FACTS_VERSION,
   decodeFactsFile,
+  decodeKitsFile,
   decodeProbes,
   encodeFactsFile,
+  encodeKitsFile,
   encodeProbes,
   measurePiece,
+  membersKey,
 } from "./source/factsFile";
-export type { MeasuredPiece, PieceFactsEntry, PieceFactsFile } from "./source/factsFile";
+export type { KitFactsEntry, MeasuredPiece, PieceFactsEntry, PieceFactsFile } from "./source/factsFile";
+export { JOINT_SHAPES, KIT, common, endAfterTurn, kitFacts } from "./geom/kitJoints";
+export type { JointFit, JointShape, KitFacts, KitPiece } from "./geom/kitJoints";
 export { COLOUR_CLASSES, colourClass, pieceColour, trueColourReport } from "./scene/colour";
 export type { TrueColourReport } from "./scene/colour";
 export { pieceClass, roleClass } from "./scene/classify";

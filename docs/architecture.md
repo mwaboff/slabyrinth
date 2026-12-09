@@ -1149,7 +1149,7 @@ The stores are derived from IPC only. The renderer never computes authoritative 
 | `logs/` | Rotating, 5 × 1 MB. Never contains keys; prompts only with debug logging on. |
 | `thumbs/` | Project thumbnails |
 | `meshes/` | The 3D piece cache: shapes of TaleSpire's pieces, read from the user's own install (read-only), kept on this machine only, never sent anywhere and never bundled with the app. At most 512 MB, least recently used dropped first; Settings can clear it (only this folder, when it holds nothing but its own files). 3D pictures sent to Claude leave the PC like any map picture. |
-| `pieces/` | The piece facts (generator 8): what the mesh reader measured of each piece it read (`facts.json`: drawn box, ends, slope, outline, shape class, colour family, front; `shapes.bin`: the coarse shape probes), keyed by asset id and mesh identity, with a format version (scene3d `source/factsFile.ts`). A few MB for the whole catalog; kept on this machine only, never sent anywhere and never bundled. Nothing reads it to build. |
+| `pieces/` | The piece facts (generator 8): what the mesh reader measured of each piece it read (`facts.json`: drawn box, ends, slope, outline, shape class, colour family, front; `shapes.bin`: the coarse shape probes; `kits.json`: each family's kit table, from the whole-catalog pass), keyed by asset id and mesh identity, with a format version (scene3d `source/factsFile.ts`). A few MB for the whole catalog; kept on this machine only, never sent anywhere and never bundled. Nothing reads it to build. |
 
 ### 6.5 Security posture
 

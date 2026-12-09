@@ -60,8 +60,10 @@ export type { RestGrid, RestSpot } from "./restGrid";
 export { COVER_ROLE_PREFIXES, FLOOR_HOLE, coverPieces, floorHoleOf, leavesFloorHole } from "./topCover";
 export { LINE_ROLE_PREFIXES, axisPitch, linePieces, pieceAxis } from "./lineAxis";
 export { measuredShape } from "./pieceShape";
+export { jointFits, kitJointPiece, measuredKit } from "./kits";
 export type { PieceAxis } from "./lineAxis";
 export {
+  JOINT_SHAPES,
   MEASURED_SIZE_TOLERANCE,
   TABLE_HASH_PREFIX,
   checkTableHash,
@@ -72,12 +74,16 @@ export {
   tableBodyHash,
 } from "./measured";
 export type {
+  JointShapeName,
   Measured,
   MeasuredAxis,
   MeasuredCollider,
   MeasuredEnd,
   MeasuredGrid,
   MeasuredHole,
+  MeasuredJointFit,
+  MeasuredKit,
+  MeasuredKitPiece,
   MeasuredOutline,
   MeasuredRest,
   MeasuredShape,

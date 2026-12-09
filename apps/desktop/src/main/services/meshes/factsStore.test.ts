@@ -1,18 +1,18 @@
 /**
  * The piece facts kept in the app's data folder (userData/pieces): the mesh reader measures each piece it reads once
- * per mesh, keyed by asset id and mesh identity, in the facts folder it is given and nowhere else. Temp dirs and a
- * synthetic install only.
+ * per mesh, keyed by asset id and mesh identity, and in the whole-catalog pass each family's kit table, in the facts
+ * folder it is given and nowhere else. Temp dirs and a synthetic install only.
  */
 import * as fsp from "node:fs/promises";
 import * as path from "node:path";
-import { decodeFactsFile, decodeProbes } from "@slabyrinth/scene3d";
+import { decodeFactsFile, decodeKitsFile, decodeProbes } from "@slabyrinth/scene3d";
 import { afterEach, describe, expect, it } from "vitest";
 import { memoryLogger } from "../../logger";
 import { makeAppPaths } from "../../paths";
 import { createMeshHandler } from "../../workers/meshHandler";
 import type { MeshWorkerRequest, MeshWorkerResponse } from "../../workers/meshProtocol";
 import { SYNTH_INSTALL, inProcessPort, syntheticInstall, tempDir } from "../testing/view3dRig";
-import { FACTS_FILE, PROBES_FILE } from "./factsStore";
+import { FACTS_FILE, KITS_FILE, PROBES_FILE } from "./factsStore";
 import { MeshService } from "./meshService";
 
 const uuid = (i: number): string => `bbbbbbbb-0000-4000-8000-${String(i).padStart(12, "0")}`;
@@ -69,6 +69,25 @@ describe("piece facts in the app's data folder", () => {
       .filter((e) => e.msg === "pieces' shapes read")
       .map((e) => (e.data as { measured?: number } | undefined)?.measured);
     expect(measured).toEqual([3, 0]);
+  });
+
+  it("measures each family's kit table in the whole-catalog pass, once while its members are unchanged", async () => {
+    const ids = [uuid(5), uuid(6), uuid(7)];
+    const { root, svc, log } = await rig(ids, "pieces");
+    await svc.measureCatalog({ "Kit A": [uuid(5), uuid(6)], "Kit B": [uuid(7)] });
+    const kits = decodeKitsFile(await fsp.readFile(path.join(root, "pieces", KITS_FILE), "utf8"));
+    expect(Object.keys(kits).sort()).toEqual(["Kit A", "Kit B"]);
+    // unit cubes: no run, corner or curve among them, so no joint shape to close (and every list empty)
+    expect(kits["Kit A"]?.facts.joints.straight).toEqual([]);
+    expect(kits["Kit A"]?.facts.module.heights).toEqual([1]);
+    // the pieces' own facts are kept as by any read
+    const facts = decodeFactsFile(await fsp.readFile(path.join(root, "pieces", FACTS_FILE), "utf8"));
+    expect(Object.keys(facts).sort()).toEqual(ids);
+    await svc.measureCatalog({ "Kit A": [uuid(5), uuid(6)], "Kit B": [uuid(7)] });
+    const counts = log.records
+      .filter((e) => e.msg === "pieces' shapes read")
+      .map((e) => (e.data as { kits?: number } | undefined)?.kits);
+    expect(counts).toEqual([2, 0]);
   });
 
   it("writes nothing about facts without a facts folder, and nothing of them into the mesh cache", async () => {

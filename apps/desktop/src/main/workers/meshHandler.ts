@@ -1,7 +1,7 @@
 import type { ReadonlyFs } from "@slabyrinth/core";
 import { installMeshSource, type BundleExtractor } from "@slabyrinth/scene3d";
 import { DiskMeshCache } from "../services/meshes/diskCache";
-import { updatePieceFacts } from "../services/meshes/factsStore";
+import { updateKitFacts, updatePieceFacts } from "../services/meshes/factsStore";
 import { nodeReadonlyFs } from "../services/talespire/steamLocator";
 import type { MeshWorkerRequest, MeshWorkerResponse } from "./meshProtocol";
 
@@ -9,7 +9,7 @@ import type { MeshWorkerRequest, MeshWorkerResponse } from "./meshProtocol";
  * Worker-side reader of pieces' shapes (pure of worker plumbing: mesh.worker wires it to parentPort; tests call it
  * directly with a synthetic install). Reads the install read-only, one bundle at a time (scene3d releases each before
  * the next), and writes the decoded shapes to the app's own cache folder, and, given a facts folder, each read piece's
- * measured facts there.
+ * measured facts there (and the kit table of each family it is given).
  */
 export function createMeshHandler(
   o: { fs?: ReadonlyFs; extract?: BundleExtractor } = {},
@@ -34,6 +34,8 @@ export function createMeshHandler(
       for (const v of got.values()) if (v.kind === "mesh") read++;
       // each read piece's facts, measured once per mesh (services/meshes/factsStore.ts)
       const facts = msg.factsDir ? await updatePieceFacts(msg.factsDir, got) : null;
+      const kits =
+        msg.factsDir && msg.families ? await updateKitFacts(msg.factsDir, msg.families, got) : null;
       post({
         type: "read",
         id: msg.id,
@@ -41,6 +43,7 @@ export function createMeshHandler(
         failed: got.size - read,
         bytes: cache.bytes,
         ...(facts ? { measured: facts.measured } : {}),
+        ...(kits !== null ? { kits } : {}),
       });
     } catch (err) {
       post({ type: "error", id: msg.id, message: err instanceof Error ? err.message : String(err) });
