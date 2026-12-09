@@ -27,52 +27,6 @@
     {
       "theme": "generic",
       "to": "joint.abandoned_village",
-      "uuid": "81e9cfdc-141b-40a1-80ae-6192ab8e4d98",
-      "name": "haunted roof extra chicken entrence",
-      "kind": "tile",
-      "size": {
-        "x": 1,
-        "y": 1,
-        "z": 0.5
-      },
-      "originAt": "minCorner",
-      "boundsCenter": {
-        "x": 0.5,
-        "y": 0.5,
-        "z": 0.25
-      },
-      "lengthAxis": "x",
-      "footprintCells": {
-        "x": 1,
-        "z": 1
-      }
-    },
-    {
-      "theme": "generic",
-      "to": "joint.abandoned_village",
-      "uuid": "86888717-00f8-4cdd-a153-a4dab542ee00",
-      "name": "haunted roof extra",
-      "kind": "tile",
-      "size": {
-        "x": 1,
-        "y": 1,
-        "z": 0.5
-      },
-      "originAt": "minCorner",
-      "boundsCenter": {
-        "x": 0.5,
-        "y": 0.5,
-        "z": 0.25
-      },
-      "lengthAxis": "x",
-      "footprintCells": {
-        "x": 1,
-        "z": 1
-      }
-    },
-    {
-      "theme": "generic",
-      "to": "joint.abandoned_village",
       "uuid": "a2e554a6-90f6-46bf-8e1f-bbf71af526cd",
       "name": "abandoned_village_floor_1x2_01",
       "kind": "tile",

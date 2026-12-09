@@ -9,7 +9,7 @@
  * Each entry records the collider it was read against and its mesh's identity: palette/measured.ts applies it only
  * while the palette's collider is that one.
  *
- * Content hash adea25e6a56e7db2 (palette/measured.ts checkTableHash: a core test recomputes it).
+ * Content hash 841ff96582f27e2b (palette/measured.ts checkTableHash: a core test recomputes it).
  */
 import type { MeasuredSilhouette } from "./measured";
 
@@ -2533,13 +2533,6 @@ export const MEASURED_SILHOUETTES: Readonly<Record<string, MeasuredSilhouette>> 
     size: [2, 0.5, 2],
     mesh: "2ed7928d",
   },
-  "81e9cfdc-141b-40a1-80ae-6192ab8e4d98": {
-    name: "haunted roof extra chicken entrence",
-    silhouette:
-      "x -53 53 5|5 5 -13 -13|101 -1 -28 26|102 -3 -28 27|102 -3 -28 27|102 -3 -27 27|102 -3 -27 26|102 -3 -27 26|102 -3 -26 26|102 -3 -26 26|102 -3 -26 26|102 -3 -27 26|102 -3 -27 27|103 -3 -27 27|103 -3 -27 27|103 -3 -27 27|103 -3 -28 27|103 -3 -28 28|103 -3 -28 28|103 -4 -28 28|103 -4 -27 27|101 -2 -26 25|100 3 -15 18|20 20 16 16",
-    size: [1, 1, 0.5],
-    mesh: "47f7b7cc",
-  },
   "81edc6e0-7243-4508-b9e2-a981e5b51100": {
     name: "Swamp tree pegs",
     silhouette:
@@ -2643,13 +2636,6 @@ export const MEASURED_SILHOUETTES: Readonly<Record<string, MeasuredSilhouette>> 
       "x -42 42 5|1 1 21 21|4 -14 -14 29|5 -9 -17 26|7 -6 -15 22|8 -2 -40 17|9 -2 -43 14|11 -10 -40 12|15 -12 -42 12|16 -14 -42 22|14 -15 -42 35|10 -15 -40 42|7 -14 -36 41|9 -2 -24 11|8 -1 -27 1|8 -10 -31 2|9 -9 -36 -8|4 -10 -35 -20|-6 -6 -29 -29",
     size: [0.835, 0.156, 0.879],
     mesh: "0212cd53",
-  },
-  "86888717-00f8-4cdd-a153-a4dab542ee00": {
-    name: "haunted roof extra",
-    silhouette:
-      "x -54 52 5|7 7 -17 -17|101 -3 -27 26|102 -3 -28 27|102 -3 -28 27|102 -3 -28 27|102 -3 -28 27|102 -3 -28 27|101 -3 -28 27|101 -3 -28 27|101 -3 -28 28|101 -3 -28 28|101 -3 -28 28|101 -3 -28 28|101 -3 -28 28|101 -3 -28 28|101 -3 -28 28|101 -3 -28 28|101 -3 -27 28|101 -3 -27 28|101 -3 -27 28|101 -2 -27 28|95 5 -20 23|91 91 18 18",
-    size: [1, 1, 0.5],
-    mesh: "a3e94911",
   },
   "86b03238-2ce1-4de1-8c32-2e66231347a6": {
     name: "boat small v1 front",

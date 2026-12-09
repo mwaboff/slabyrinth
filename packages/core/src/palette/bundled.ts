@@ -6320,28 +6320,6 @@ export const BUNDLED_PALETTES: readonly unknown[] = [
             footprint: [1, 2],
           },
           {
-            asset: "81e9cfdc-141b-40a1-80ae-6192ab8e4d98",
-            name: "haunted roof extra chicken entrence",
-            geom: {
-              size: { x: 1, y: 1, z: 0.5 },
-              originAt: "minCorner",
-              boundsCenter: { x: 0.5, y: 0.5, z: 0.25 },
-              lengthAxis: "x",
-            },
-            footprint: [1, 1],
-          },
-          {
-            asset: "86888717-00f8-4cdd-a153-a4dab542ee00",
-            name: "haunted roof extra",
-            geom: {
-              size: { x: 1, y: 1, z: 0.5 },
-              originAt: "minCorner",
-              boundsCenter: { x: 0.5, y: 0.5, z: 0.25 },
-              lengthAxis: "x",
-            },
-            footprint: [1, 1],
-          },
-          {
             asset: "a2e554a6-90f6-46bf-8e1f-bbf71af526cd",
             name: "abandoned_village_floor_1x2_01",
             geom: {

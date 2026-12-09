@@ -9,7 +9,7 @@
  * Each entry records the collider it was read against and its mesh's identity: palette/measured.ts applies it only
  * while the palette's collider is that one.
  *
- * Content hash 46c3ba3860cf81f1 (palette/measured.ts checkTableHash: a core test recomputes it).
+ * Content hash 1d4a1685ac67b363 (palette/measured.ts checkTableHash: a core test recomputes it).
  */
 import type { MeasuredShape } from "./measured";
 
@@ -6322,23 +6322,6 @@ export const MEASURED_SHAPES: Readonly<Record<string, MeasuredShape>> = {
     size: [2, 0.5, 2],
     mesh: "2ed7928d",
   },
-  "81e9cfdc-141b-40a1-80ae-6192ab8e4d98": {
-    name: "haunted roof extra chicken entrence",
-    visible: [-0.53, -0.039, -0.282, 0.532, 1.035, 0.282],
-    ends: {
-      N: [0, 0.991, -0.499, 0.468],
-      E: [-0.018, 0.993, -0.247, 0.232],
-      S: [0.002, 0.987, -0.489, 0.497],
-      W: [-0.012, 0.944, -0.282, 0.253],
-    },
-    outline: "straight",
-    shape: "block",
-    colour: "brown/mid",
-    front: ["N", 0.009],
-    kit: "Abandoned Village",
-    size: [1, 1, 0.5],
-    mesh: "47f7b7cc",
-  },
   "81edc6e0-7243-4508-b9e2-a981e5b51100": {
     name: "Swamp tree pegs",
     visible: [-0.249, -0.01, -0.398, 0.381, 1.023, 0.459],
@@ -6602,23 +6585,6 @@ export const MEASURED_SHAPES: Readonly<Record<string, MeasuredShape>> = {
     kit: "Grim",
     size: [0.835, 0.156, 0.879],
     mesh: "0212cd53",
-  },
-  "86888717-00f8-4cdd-a153-a4dab542ee00": {
-    name: "haunted roof extra",
-    visible: [-0.536, -0.032, -0.276, 0.519, 1.017, 0.283],
-    ends: {
-      N: [0.016, 0.996, -0.478, 0.506],
-      E: [0.003, 1.007, -0.246, 0.272],
-      S: [0.008, 0.961, -0.52, 0.508],
-      W: [-0.003, 1.009, -0.252, 0.23],
-    },
-    outline: "straight",
-    shape: "block",
-    colour: "brown/mid",
-    front: ["E", 0.023],
-    kit: "Abandoned Village",
-    size: [1, 1, 0.5],
-    mesh: "a3e94911",
   },
   "86b03238-2ce1-4de1-8c32-2e66231347a6": {
     name: "boat small v1 front",

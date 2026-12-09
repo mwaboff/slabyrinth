@@ -4,19 +4,24 @@
  * post that caps a wall run's end and closes a convex corner of two runs (its measured end matches the wall's end
  * profile: castle wall 1x1's east end 0.031 to 2.01 high, -0.234 to 0.239 across, against the filler's 0.023 to
  * 2.007, -0.257 to 0.251), in three kits; and the floor strip laid on a straight wall's top; and it says none for a kit
- * whose pieces close none of its joints (a cavern's rough rock walls: nothing continues their faces). A kit is a group
- * of surfaces sharing a height; every fit is of a palette piece on a palette surface (nothing outside the bundled
+ * whose pieces close none of its joints (the doors' frames and leaves). A kit is a group of surfaces sharing a height
+ * that chain end to end (a cavern's rough corners, a door leaf in an opening and a ruined wall chain with nothing: no
+ * surfaces); a seam is closed only with the kit both its sides share (two kits meeting: none); the
+ * joint roles hold exactly the pieces that close a committed fit (a fixed point, nothing stale); every fit is of a palette piece on a palette surface (nothing outside the bundled
  * palettes is committed), with a signed gap within the proud limit. Reads the repository's files only: never the
  * install.
  */
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import {
   JOINT_SHAPES,
-  jointFits,
-  jointFitsOn,
+  jointBetween,
+  kitOf,
   loadPalettes,
   measuredKit,
   palettePieces,
+  type JointShapeName,
 } from "../../../src/palette";
 import { MEASURED_KITS } from "../../../src/palette/kitJoints";
 import { MEASURED_SHAPES } from "../../../src/palette/pieceShapes";
@@ -32,22 +37,57 @@ const ID = {
   concreteWall2x2: "a185afd8-7d4f-40da-952c-0be1418d3cf1",
   concreteFloor2x1: "4d8ee8ef-2afc-4472-a088-cc8b4158faed",
   caveCorner: "620e2184-6489-4411-86b9-223ac358c64b",
+  doorFrame: "4650c347-5ba3-45e6-a347-aaf03c9b6c2d",
+  dungeonDoubleDoor: "e963aa2f-ec17-4841-9887-721c9d37161d",
+  ruinedVillageWall: "d52ff29e-6e7b-4a83-94f7-7b2739473bb6",
 };
 
 const pieces = (fits: ReadonlyArray<{ piece: string }> | undefined): string[] =>
   (fits ?? []).map((f) => f.piece);
 
+/** An open end or a lone surface: the run on both sides. */
+const own = (id: string, shape: JointShapeName) => jointBetween(id, id, shape);
+
 describe("the kit table", () => {
   it("finds a wall kit's corner filler for its runs' ends and convex corners, in three kits", () => {
-    expect(pieces(jointFitsOn(ID.castleWall1x1, "end"))).toContain(ID.castleFiller);
-    expect(pieces(jointFitsOn(ID.castleWall1x1, "outer"))).toContain(ID.castleFiller);
-    expect(pieces(jointFitsOn(ID.castleWall2x2, "end"))).toContain(ID.castleFiller);
-    expect(pieces(jointFitsOn(ID.brickWall2x2, "outer"))).toContain(ID.brickFiller);
-    expect(pieces(jointFitsOn(ID.dungeonWallRuined, "end"))).toContain(ID.dungeonFiller);
+    expect(pieces(own(ID.castleWall1x1, "end"))).toContain(ID.castleFiller);
+    expect(pieces(own(ID.castleWall1x1, "outer"))).toContain(ID.castleFiller);
+    expect(pieces(own(ID.castleWall2x2, "end"))).toContain(ID.castleFiller);
+    expect(pieces(own(ID.brickWall2x2, "outer"))).toContain(ID.brickFiller);
+    expect(pieces(own(ID.dungeonWallRuined, "end"))).toContain(ID.dungeonFiller);
+  });
+
+  it("closes a seam only with the kit both sides share: none where two kits meet, unmeasured for a non-surface", () => {
+    expect(kitOf(ID.castleWall1x1)).toBe(kitOf(ID.castleWall2x2));
+    expect(kitOf(ID.castleWall1x1)).not.toBe(kitOf(ID.brickWall2x2));
+    // a castle wall beside a brick wall: two kits meet, there is no kit joint (the closer overlaps or bands)
+    expect(jointBetween(ID.castleWall1x1, ID.brickWall2x2, "end")).toEqual([]);
+    expect(jointBetween(ID.brickWall2x2, ID.castleWall1x1, "outer")).toEqual([]);
+    // each piece a two-sided answer gives closes the joint on both sides, set as measured on the first
+    const both = jointBetween(ID.castleWall2x2, ID.castleWall1x1, "straight") ?? [];
+    expect(both.length).toBeGreaterThan(0);
+    const kit = measuredKit(kitOf(ID.castleWall1x1) ?? "");
+    for (const f of both) {
+      expect(f.on).toBe(ID.castleWall2x2);
+      expect(kit?.joints.straight.some((g) => g.piece === f.piece && g.on === ID.castleWall1x1)).toBe(true);
+    }
+    // a joint piece that is no surface, or a piece of no kit: not measured
+    expect(kitOf(ID.castleFiller)).toBeUndefined();
+    expect(jointBetween(ID.castleFiller, ID.castleWall1x1, "straight")).toBeUndefined();
+  });
+
+  it("puts every surface piece in one kit", () => {
+    const seen = new Map<string, string>();
+    for (const [name, kit] of Object.entries(MEASURED_KITS))
+      for (const s of JOINT_SHAPES)
+        for (const id of kit.surfaces[s]) {
+          expect(seen.get(id) ?? name, `${id} in ${name} and ${seen.get(id) ?? ""}`).toBe(name);
+          seen.set(id, name);
+        }
   });
 
   it("finds the floor strip that closes the course over a straight wall, set on its top", () => {
-    const fits = jointFitsOn(ID.concreteWall2x2, "straight") ?? [];
+    const fits = own(ID.concreteWall2x2, "straight") ?? [];
     const strip = fits.find((f) => f.piece === ID.concreteFloor2x1);
     expect(strip).toBeDefined();
     expect(Math.abs(strip?.gap ?? 1)).toBeLessThanOrEqual(0.02);
@@ -61,15 +101,21 @@ describe("the kit table", () => {
   });
 
   it("says none for a kit whose pieces close none of its joints, and nothing for a shape it has no surface for", () => {
-    const cavern = Object.entries(MEASURED_KITS).find(([, k]) => k.surfaces.curve.includes(ID.caveCorner));
-    expect(cavern).toBeDefined();
-    if (!cavern) return;
-    const [name, kit] = cavern;
-    expect(kit.shapes.length).toBeGreaterThan(0);
-    for (const s of kit.shapes) expect(kit.joints[s], s).toEqual([]);
-    expect(jointFits(name, "curve", ID.caveCorner)).toEqual([]);
-    expect(jointFitsOn(ID.caveCorner, "straight")).toBeUndefined();
+    // the doors' kit: its leaves and frames chain, and nothing of the family closes their joints
+    const doors = measuredKit(kitOf(ID.doorFrame) ?? "");
+    expect(doors?.shapes.length).toBeGreaterThan(0);
+    for (const s of doors?.shapes ?? []) expect(doors?.joints[s], s).toEqual([]);
+    expect(own(ID.doorFrame, "straight")).toEqual([]);
+    expect(own(ID.doorFrame, "curve")).toBeUndefined();
     expect(measuredKit("No Such Kit")).toBeUndefined();
+  });
+
+  it("counts only pieces that chain as surfaces: a cavern's rough corners meet nothing end to end, a door leaf neither", () => {
+    expect(kitOf(ID.caveCorner)).toBeUndefined();
+    expect(own(ID.caveCorner, "curve")).toBeUndefined();
+    expect(kitOf(ID.dungeonDoubleDoor)).toBeUndefined();
+    // the ruined wall whose ends match no other wall of its kit is none, so nothing is laid on it as a course
+    expect(kitOf(ID.ruinedVillageWall)).toBeUndefined();
   });
 
   it("commits only palette pieces on palette surfaces, each joint piece measured, its gap within the proud limit", () => {
@@ -82,7 +128,34 @@ describe("the kit table", () => {
           expect(palette.has(f.on) && palette.has(f.piece), `${name} ${s} ${f.piece} on ${f.on}`).toBe(true);
           expect(MEASURED_SHAPES[f.piece], `${name} ${s} ${f.piece} has a shape`).toBeDefined();
           expect(Math.abs(f.gap)).toBeLessThanOrEqual(0.06);
+          if (f.snapGap !== null) expect(Math.abs(f.snapGap)).toBeLessThanOrEqual(0.06);
         }
       }
+  });
+
+  it("is a fixed point: the joint roles hold exactly the import's joint entries, and each closes a committed fit", () => {
+    // the generator (`render rests`) finds the joint pieces the palettes need at once (the closure over the kits'
+    // fits from the other roles' pieces) and says whether the committed entries are those; here, without the install,
+    // nothing stale stays: a joint piece that closes no fit any more would be a piece the closer never lays
+    const file = fileURLToPath(new URL("../../../scripts/palette-joint-assets.json", import.meta.url));
+    const entries = (
+      JSON.parse(readFileSync(file, "utf8")) as { entries: Array<{ uuid: string; to: string }> }
+    ).entries;
+    const { palettes } = loadPalettes();
+    const inJointRoles = new Set(
+      Object.values(palettes).flatMap((p) =>
+        Object.entries(p.roles).flatMap(([role, def]) =>
+          role.startsWith("joint.") ? def.variants.map((v) => v.asset.toLowerCase()) : [],
+        ),
+      ),
+    );
+    expect([...inJointRoles].sort()).toEqual(entries.map((e) => e.uuid.toLowerCase()).sort());
+    const closers = new Set(
+      Object.values(MEASURED_KITS).flatMap((k) =>
+        JOINT_SHAPES.flatMap((s) => k.joints[s].map((f) => f.piece)),
+      ),
+    );
+    for (const e of entries)
+      expect(closers.has(e.uuid.toLowerCase()), `${e.to} ${e.uuid} closes no fit`).toBe(true);
   });
 });

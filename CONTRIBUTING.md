@@ -111,10 +111,11 @@ roles rest (its real top surface, not its collider's top, as one height and as a
 each stall canopy piece (a grid seen from below), how each floor piece covers its cells, each line piece's long axis,
 every palette piece's measured shape (the facts pass: drawn box, real ends and slope, outline, shape class, colour
 family, front, family) and side silhouette (the envelope core measures a pair's gap on), and the kit tables of the
-kits the palettes use (a kit: a folder's surface pieces sharing a measured height; which palette piece closes which
-joint on a palette surface, by the measured fit test; the joint pieces the palettes lack are written as import entries
-to `.cache/pieces/palette-joint-assets.json`: add them to `packages/core/scripts/palette-joint-assets.json` and run
-the palette import, which brings them in as `joint.<family>` roles of generator 8, until rests lists none), and
+kits the palettes use (a kit: a folder's surface pieces sharing a measured height that chain end to end; which palette
+piece closes which joint on a palette surface, by the measured fit test; the joint pieces the palettes need are written
+as import entries to `.cache/pieces/palette-joint-assets.json`, and rests says whether they are the committed ones: if
+not, copy it over `packages/core/scripts/palette-joint-assets.json` and run the palette import, which brings them in
+as `joint.<family>` roles of generator 8, until rests says the table is a fixed point), and
 rewrites core's generated
 `palette/restHeights.ts`, `palette/restGrids.ts`, `palette/hangGrids.ts`, `palette/coverHoles.ts`,
 `palette/lineAxes.ts`, `palette/pieceShapes.ts`, `palette/pieceSilhouettes.ts` and `palette/kitJoints.ts`: numbers by

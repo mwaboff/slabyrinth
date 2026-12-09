@@ -104,7 +104,11 @@ export type JointShapeName = (typeof JOINT_SHAPES)[number];
  * One measured joint piece: the piece, the surface piece it was fitted on, how it was set (its turn, its collider's
  * footprint centre and bottom less the surface's, at the surface's turn 0, tiles) and its signed gap (how far its rim
  * lies from the face it closes, across it: positive proud, negative set back; 0.02 or less either way is flush; 0 for
- * an end cap whose face meets the end).
+ * an end cap whose face meets the end). Every joint piece is a tile (the fit test lays no prop), and the game draws a
+ * tile's position across on a half-tile grid: `snapGap` is the gap with the piece's collider corner snapped to that grid
+ * (the surface's on it; a course joint's face gap re-measured there, an end cap's shift off the run's end), the same as
+ * `gap` when the offset is already on the grid, null when the snapped piece no longer closes the joint (scene3d
+ * geom/kitJoints.ts JointFit; heights are not snapped).
  */
 export interface MeasuredJointFit {
   readonly piece: string;
@@ -112,6 +116,7 @@ export interface MeasuredJointFit {
   readonly turn: 0 | 90 | 180 | 270;
   readonly offset: readonly [x: number, y: number, z: number];
   readonly gap: number;
+  readonly snapGap: number | null;
 }
 
 /**

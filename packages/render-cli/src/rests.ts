@@ -27,6 +27,7 @@ import {
   linePieces,
   loadPalettes,
   palettePieces,
+  pushAll,
   restPieces,
   silhouetteText,
   tableBodyHash,
@@ -43,6 +44,7 @@ import {
   readRestGrid,
   readRestSurface,
   readTopCover,
+  type KitFacts,
   type LineAxis,
   type MeshData,
   type PieceGeom,
@@ -56,6 +58,7 @@ import {
   JOINT_PIECES_FILE,
   familiesOf,
   jointAssetEntries,
+  jointClosure,
   kitJointsFileText,
   kitName,
   measureFamily,
@@ -455,25 +458,37 @@ export async function renderRests(a: Args, io: Io, env: RenderEnv): Promise<numb
     } else shapeUnread.push(piece);
   }
   // the kits of every family the palettes use, measured over all of each family's pieces: the fits of palette pieces
-  // on palette surfaces are committed; a joint piece the palettes do not name is listed for the palette import only
+  // on palette surfaces are committed; the joint pieces the palettes need (from the pieces their other roles name) are
+  // written as the palette import's entries only
   const paletteIds = new Set(all.map((p) => p.asset));
+  const base = new Set(
+    Object.values(palettes).flatMap((p) =>
+      Object.entries(p.roles).flatMap(([role, def]) =>
+        role.startsWith("joint.") ? [] : def.variants.map((v) => v.asset.toLowerCase()),
+      ),
+    ),
+  );
   const families = familiesOf(meshes.catalog?.assets ?? []);
   const used = [...new Set(all.flatMap((p) => kitOf.get(p.asset) ?? []))].sort();
   const kits: Array<{ name: string; family: string; kit: ReturnType<typeof paletteKit> }> = [];
-  const outside = new Map<string, { asset: CatalogAsset; family: string }>();
+  const measuredKits: KitFacts[] = [];
+  const members = new Map<string, { asset: CatalogAsset; family: string }>();
   for (const family of used) {
     const f = await measureFamily(family, families.get(family) ?? [], meshes.source);
+    for (const m of f.members) members.set(m.asset.uuid, { asset: m.asset, family });
+    pushAll(measuredKits, f.kits);
     for (const k of f.kits) {
       const kit = paletteKit(k, paletteIds);
       if (kit.shapes.length === 0) continue;
-      const name = kitName(family, k);
-      kits.push({ name, family, kit });
-      for (const id of kit.outside) {
-        const m = f.members.find((x) => x.asset.uuid === id);
-        if (m && !outside.has(id)) outside.set(id, { asset: m.asset, family });
-      }
+      kits.push({ name: kitName(family, k), family, kit });
     }
   }
+  const jointPieces = new Map(
+    jointClosure(measuredKits, base).flatMap((id) => {
+      const m = members.get(id);
+      return m ? [[id, m] as const] : [];
+    }),
+  );
   if (dry) return 0;
   writeFileSync(RESTS_FILE, restsFileText(measured, unread));
   writeFileSync(REST_GRIDS_FILE, restGridsFileText(grids, unread));
@@ -483,17 +498,36 @@ export async function renderRests(a: Args, io: Io, env: RenderEnv): Promise<numb
   writeFileSync(PIECE_SHAPES_FILE, shapesFileText(shapes, shapeUnread));
   writeFileSync(PIECE_SILHOUETTES_FILE, silhouettesFileText(silhouettes, shapeUnread));
   writeFileSync(KIT_JOINTS_FILE, kitJointsFileText(kits));
-  // the joint pieces the palettes lack, as entries of the palette import's inputs (never committed from here: they
-  // join packages/core/scripts/palette-joint-assets.json, and the import brings them in as joint roles)
+  // the joint pieces the palettes need, as the palette import's entries (never committed from here: they replace
+  // packages/core/scripts/palette-joint-assets.json, and the import brings them in as joint roles)
   mkdirSync(PIECES_CACHE_DIR, { recursive: true });
-  writeFileSync(
-    join(PIECES_CACHE_DIR, JOINT_PIECES_FILE),
-    `${JSON.stringify(jointAssetEntries(outside), null, 2)}\n`,
-  );
+  const jointText = `${JSON.stringify(jointAssetEntries(jointPieces), null, 2)}\n`;
+  writeFileSync(join(PIECES_CACHE_DIR, JOINT_PIECES_FILE), jointText);
   const fits = kits.reduce((n, k) => n + JOINT_SHAPES.reduce((m, s) => m + k.kit.joints[s].length, 0), 0);
   const none = kits.reduce((n, k) => n + k.kit.shapes.filter((s) => k.kit.joints[s].length === 0).length, 0);
+  const drift = jointDrift(jointPieces, paletteIds, base);
   io.out(
-    `rests: measured ${String(measured.length)} pieces (${String(unread.length)} unread), ${String(hangs.length)} cover undersides (${String(hangUnread.length)} unread), ${String(holes.length)} floor pieces (${String(coverUnread.length)} unread), ${String(axes.length)} line pieces (${String(axisUnread.length)} unread), ${String(shapes.length)} piece shapes and silhouettes (${String(shapeUnread.length)} unread) and ${String(kits.length)} kits (${String(fits)} fits, ${String(none)} joint shapes with none; ${String(outside.size)} joint pieces the palettes lack, listed in .cache/pieces/${JOINT_PIECES_FILE}); wrote ${RESTS_FILE}, ${REST_GRIDS_FILE}, ${HANG_GRIDS_FILE}, ${COVER_FILE}, ${LINE_AXES_FILE}, ${PIECE_SHAPES_FILE}, ${PIECE_SILHOUETTES_FILE} and ${KIT_JOINTS_FILE}`,
+    `rests: measured ${String(measured.length)} pieces (${String(unread.length)} unread), ${String(hangs.length)} cover undersides (${String(hangUnread.length)} unread), ${String(holes.length)} floor pieces (${String(coverUnread.length)} unread), ${String(axes.length)} line pieces (${String(axisUnread.length)} unread), ${String(shapes.length)} piece shapes and silhouettes (${String(shapeUnread.length)} unread) and ${String(kits.length)} kits (${String(fits)} fits, ${String(none)} joint shapes with none; ${String(jointPieces.size)} joint pieces, written to .cache/pieces/${JOINT_PIECES_FILE}); wrote ${RESTS_FILE}, ${REST_GRIDS_FILE}, ${HANG_GRIDS_FILE}, ${COVER_FILE}, ${LINE_AXES_FILE}, ${PIECE_SHAPES_FILE}, ${PIECE_SILHOUETTES_FILE} and ${KIT_JOINTS_FILE}`,
+  );
+  io.out(
+    drift.add.length === 0 && drift.drop.length === 0
+      ? "rests: the kit joint table is a fixed point (the palettes' joint pieces are the ones it needs)"
+      : `rests: the kit joint table is NOT a fixed point: ${String(drift.add.length)} joint pieces to bring in, ${String(drift.drop.length)} to drop. Copy .cache/pieces/${JOINT_PIECES_FILE} over packages/core/scripts/${JOINT_PIECES_FILE} and run the palette import again (it runs rests).`,
   );
   return 0;
+}
+
+/**
+ * How the palettes' joint pieces (those of `palette` no other role names: not in `base`) differ from the ones the kit
+ * table needs (`need`): the pieces to bring in and the ones to drop, each in id order. Both empty: a fixed point.
+ */
+export function jointDrift(
+  need: ReadonlyMap<string, unknown>,
+  palette: ReadonlySet<string>,
+  base: ReadonlySet<string>,
+): { add: string[]; drop: string[] } {
+  return {
+    add: [...need.keys()].filter((id) => !palette.has(id)).sort(),
+    drop: [...palette].filter((id) => !base.has(id) && !need.has(id)).sort(),
+  };
 }

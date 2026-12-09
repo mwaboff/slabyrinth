@@ -6,10 +6,11 @@
  * folder's surface pieces sharing a measured height, measured over all of the folder's pieces with the measured fit
  * test. Per kit: its family and height, its module, the palette surface pieces of each joint shape, the shapes it has
  * one for, and for each the palette pieces that close it on those surfaces, best first: how each is set and its signed
- * gap (positive proud, negative set back; 0.02 or less either way is flush). A shape with no piece is none (an empty
- * list). palette/kits.ts reads it.
+ * gap (positive proud, negative set back; 0.02 or less either way is flush), and its gap with the piece snapped to the
+ * half-tile grid the game draws tiles on (null: it no longer closes there). A shape with no piece is none (an empty
+ * list). A surface chains: it meets another surface of its kit end to end. palette/kits.ts reads it.
  *
- * Content hash 52ac4ddc7a1e03c1 (palette/measured.ts checkTableHash: a core test recomputes it).
+ * Content hash 5a076209cb4ecd48 (palette/measured.ts checkTableHash: a core test recomputes it).
  */
 import type { MeasuredKit } from "./measured";
 
@@ -24,19 +25,11 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
     },
     shapes: ["straight", "end"],
     surfaces: {
-      straight: [
-        "5665cebe-29c9-48f3-a67d-763b7b738c70",
-        "81e9cfdc-141b-40a1-80ae-6192ab8e4d98",
-        "86888717-00f8-4cdd-a153-a4dab542ee00",
-      ],
+      straight: ["5665cebe-29c9-48f3-a67d-763b7b738c70"],
       inner: [],
       outer: [],
       curve: [],
-      end: [
-        "5665cebe-29c9-48f3-a67d-763b7b738c70",
-        "81e9cfdc-141b-40a1-80ae-6192ab8e4d98",
-        "86888717-00f8-4cdd-a153-a4dab542ee00",
-      ],
+      end: ["5665cebe-29c9-48f3-a67d-763b7b738c70"],
     },
     joints: {
       straight: [
@@ -46,6 +39,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 90,
           offset: [0.5, 1.023, -0.25],
           gap: 0.022,
+          snapGap: 0.022,
         },
         {
           piece: "a2e554a6-90f6-46bf-8e1f-bbf71af526cd",
@@ -53,34 +47,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 90,
           offset: [-0.5, 0.991, -0.25],
           gap: -0.024,
-        },
-        {
-          piece: "a2e554a6-90f6-46bf-8e1f-bbf71af526cd",
-          on: "81e9cfdc-141b-40a1-80ae-6192ab8e4d98",
-          turn: 90,
-          offset: [0, 1.018, -0.25],
-          gap: 0.006,
-        },
-        {
-          piece: "0b2dcbad-703c-4381-a16a-00ad2995bc5f",
-          on: "81e9cfdc-141b-40a1-80ae-6192ab8e4d98",
-          turn: 270,
-          offset: [-0.5, 1.05, 0.25],
-          gap: 0.008,
-        },
-        {
-          piece: "0b2dcbad-703c-4381-a16a-00ad2995bc5f",
-          on: "86888717-00f8-4cdd-a153-a4dab542ee00",
-          turn: 90,
-          offset: [0.5, 1.032, -0.25],
-          gap: -0.006,
-        },
-        {
-          piece: "a2e554a6-90f6-46bf-8e1f-bbf71af526cd",
-          on: "86888717-00f8-4cdd-a153-a4dab542ee00",
-          turn: 270,
-          offset: [0.5, 1, 0.25],
-          gap: 0.009,
+          snapGap: -0.024,
         },
       ],
       inner: [],
@@ -93,25 +60,17 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
     family: "Abandoned Village",
     height: 2.1,
     module: {
-      heights: [2.1, 1.07],
-      widths: [2.21, 1.06, 1.23],
+      heights: [2.1],
+      widths: [2.21],
       rises: [],
     },
     shapes: ["straight", "end"],
     surfaces: {
-      straight: [
-        "770d9a2f-b016-4d4b-89f7-531ab78eccc3",
-        "78c27766-b473-456a-8305-8a5cbf34a273",
-        "d52ff29e-6e7b-4a83-94f7-7b2739473bb6",
-      ],
+      straight: ["770d9a2f-b016-4d4b-89f7-531ab78eccc3", "78c27766-b473-456a-8305-8a5cbf34a273"],
       inner: [],
       outer: [],
       curve: [],
-      end: [
-        "770d9a2f-b016-4d4b-89f7-531ab78eccc3",
-        "78c27766-b473-456a-8305-8a5cbf34a273",
-        "d52ff29e-6e7b-4a83-94f7-7b2739473bb6",
-      ],
+      end: ["770d9a2f-b016-4d4b-89f7-531ab78eccc3", "78c27766-b473-456a-8305-8a5cbf34a273"],
     },
     joints: {
       straight: [
@@ -121,6 +80,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 270,
           offset: [0, 2.03, 0.25],
           gap: 0.047,
+          snapGap: 0.047,
         },
         {
           piece: "0b2dcbad-703c-4381-a16a-00ad2995bc5f",
@@ -128,6 +88,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 270,
           offset: [0, 2.062, 0.25],
           gap: 0.052,
+          snapGap: 0.052,
         },
         {
           piece: "a2e554a6-90f6-46bf-8e1f-bbf71af526cd",
@@ -135,34 +96,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 90,
           offset: [0, 2.001, 0.25],
           gap: 0.042,
-        },
-        {
-          piece: "a2e554a6-90f6-46bf-8e1f-bbf71af526cd",
-          on: "d52ff29e-6e7b-4a83-94f7-7b2739473bb6",
-          turn: 90,
-          offset: [0, 2.017, -0.25],
-          gap: 0.023,
-        },
-        {
-          piece: "81e9cfdc-141b-40a1-80ae-6192ab8e4d98",
-          on: "d52ff29e-6e7b-4a83-94f7-7b2739473bb6",
-          turn: 180,
-          offset: [0, 2.073, 0],
-          gap: 0.028,
-        },
-        {
-          piece: "0b2dcbad-703c-4381-a16a-00ad2995bc5f",
-          on: "d52ff29e-6e7b-4a83-94f7-7b2739473bb6",
-          turn: 270,
-          offset: [-0.5, 2.049, 0.25],
-          gap: -0.032,
-        },
-        {
-          piece: "86888717-00f8-4cdd-a153-a4dab542ee00",
-          on: "d52ff29e-6e7b-4a83-94f7-7b2739473bb6",
-          turn: 180,
-          offset: [0, 2.066, 0],
-          gap: 0.038,
+          snapGap: 0.042,
         },
       ],
       inner: [],
@@ -195,6 +129,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 90,
           offset: [0, 1.042, 0.75],
           gap: 0.01,
+          snapGap: 0.01,
         },
         {
           piece: "37784286-dd6d-412b-ada2-91467debcbee",
@@ -202,6 +137,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 180,
           offset: [0.5, 1.025, -0.25],
           gap: 0.002,
+          snapGap: 0.002,
         },
       ],
       inner: [],
@@ -249,6 +185,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 180,
           offset: [0, 2.051, -0.25],
           gap: -0.003,
+          snapGap: -0.003,
         },
         {
           piece: "37784286-dd6d-412b-ada2-91467debcbee",
@@ -256,6 +193,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 180,
           offset: [0, 2.045, 0.25],
           gap: 0.004,
+          snapGap: 0.004,
         },
         {
           piece: "37784286-dd6d-412b-ada2-91467debcbee",
@@ -263,6 +201,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 2.023, 0.25],
           gap: 0.001,
+          snapGap: 0.001,
         },
         {
           piece: "ee218498-ece9-4b38-8b79-5cc32db5bf3a",
@@ -270,6 +209,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 2.006, 0],
           gap: -0.002,
+          snapGap: -0.002,
         },
         {
           piece: "25772d02-9406-440c-9916-f0b5aa629f6b",
@@ -277,6 +217,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 180,
           offset: [0, 2.035, -0.25],
           gap: -0.006,
+          snapGap: -0.006,
         },
         {
           piece: "37784286-dd6d-412b-ada2-91467debcbee",
@@ -284,6 +225,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 2.029, -0.25],
           gap: -0.01,
+          snapGap: -0.01,
         },
         {
           piece: "ee218498-ece9-4b38-8b79-5cc32db5bf3a",
@@ -291,6 +233,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 180,
           offset: [0, 2.003, 0],
           gap: 0.003,
+          snapGap: 0.003,
         },
         {
           piece: "37784286-dd6d-412b-ada2-91467debcbee",
@@ -298,6 +241,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [-0.5, 2.02, 0.25],
           gap: 0.004,
+          snapGap: 0.004,
         },
       ],
       inner: [],
@@ -308,6 +252,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0.81, 0, 0],
           gap: 0,
+          snapGap: -0.06,
         },
         {
           piece: "0ef7acd8-d14d-41be-b8eb-1b9fb04bacf8",
@@ -315,6 +260,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0.777, 0, 0],
           gap: 0,
+          snapGap: -0.027,
         },
         {
           piece: "0ef7acd8-d14d-41be-b8eb-1b9fb04bacf8",
@@ -322,6 +268,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [1.29, 0, 0],
           gap: 0,
+          snapGap: -0.04,
         },
         {
           piece: "0ef7acd8-d14d-41be-b8eb-1b9fb04bacf8",
@@ -329,6 +276,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0.773, 0, 0],
           gap: 0,
+          snapGap: -0.023,
         },
       ],
       curve: [],
@@ -339,6 +287,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0.81, 0, 0],
           gap: 0,
+          snapGap: -0.06,
         },
         {
           piece: "0ef7acd8-d14d-41be-b8eb-1b9fb04bacf8",
@@ -346,6 +295,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0.777, 0, 0],
           gap: 0,
+          snapGap: -0.027,
         },
         {
           piece: "0ef7acd8-d14d-41be-b8eb-1b9fb04bacf8",
@@ -353,6 +303,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [1.29, 0, 0],
           gap: 0,
+          snapGap: -0.04,
         },
         {
           piece: "0ef7acd8-d14d-41be-b8eb-1b9fb04bacf8",
@@ -360,6 +311,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0.773, 0, 0],
           gap: 0,
+          snapGap: -0.023,
         },
       ],
     },
@@ -388,6 +340,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 180,
           offset: [0, 2.028, -0.25],
           gap: 0.043,
+          snapGap: 0.043,
         },
         {
           piece: "13b5f069-c6c9-4140-a58e-5324aa9b82b6",
@@ -395,6 +348,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 270,
           offset: [0, 2.036, -0.25],
           gap: 0.049,
+          snapGap: 0.049,
         },
         {
           piece: "b10b7c95-c506-490b-b424-1761ff837128",
@@ -402,6 +356,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 180,
           offset: [0, 2.011, -0.25],
           gap: 0.049,
+          snapGap: 0.049,
         },
         {
           piece: "7f83ef67-8a96-4dcc-8df3-6bd5728743ee",
@@ -409,6 +364,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 180,
           offset: [0, 2.025, 0],
           gap: -0.009,
+          snapGap: -0.009,
         },
         {
           piece: "ca93b3f7-e223-49e4-8040-9260ca59bb28",
@@ -416,6 +372,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 180,
           offset: [-0.5, 2.028, -0.25],
           gap: 0.019,
+          snapGap: 0.019,
         },
         {
           piece: "13b5f069-c6c9-4140-a58e-5324aa9b82b6",
@@ -423,6 +380,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 2.036, -0.75],
           gap: 0.02,
+          snapGap: 0.02,
         },
         {
           piece: "b10b7c95-c506-490b-b424-1761ff837128",
@@ -430,6 +388,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 270,
           offset: [0, 2.011, -0.75],
           gap: 0.025,
+          snapGap: 0.025,
         },
       ],
       inner: [],
@@ -440,6 +399,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [1.298, 0, 0],
           gap: 0,
+          snapGap: -0.048,
         },
         {
           piece: "8932763e-1371-4efe-ba8c-ba9827ee69bc",
@@ -447,6 +407,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [1.315, 0, 0],
           gap: 0,
+          snapGap: null,
         },
         {
           piece: "04f2910e-f17f-4a29-b18e-6aaaacec86a8",
@@ -454,6 +415,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0.797, 0, 0],
           gap: 0,
+          snapGap: -0.047,
         },
         {
           piece: "24316483-aed0-4a3d-8402-8c99a2965b3f",
@@ -461,6 +423,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0.799, 0, 0],
           gap: 0,
+          snapGap: -0.049,
         },
       ],
       curve: [],
@@ -471,6 +434,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [1.298, 0, 0],
           gap: 0,
+          snapGap: -0.048,
         },
         {
           piece: "24316483-aed0-4a3d-8402-8c99a2965b3f",
@@ -478,6 +442,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 90,
           offset: [1.286, 0, 0],
           gap: 0,
+          snapGap: -0.036,
         },
         {
           piece: "8932763e-1371-4efe-ba8c-ba9827ee69bc",
@@ -485,6 +450,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [1.315, 0, 0],
           gap: 0,
+          snapGap: null,
         },
         {
           piece: "04f2910e-f17f-4a29-b18e-6aaaacec86a8",
@@ -492,6 +458,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0.797, 0, 0],
           gap: 0,
+          snapGap: -0.047,
         },
         {
           piece: "24316483-aed0-4a3d-8402-8c99a2965b3f",
@@ -499,71 +466,9 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0.799, 0, 0],
           gap: 0,
+          snapGap: -0.049,
         },
       ],
-    },
-  },
-  "CastleRuins 2.03": {
-    family: "CastleRuins",
-    height: 2.03,
-    module: {
-      heights: [2.03, 0.54],
-      widths: [2.04],
-      rises: [],
-    },
-    shapes: ["straight", "end"],
-    surfaces: {
-      straight: ["a30334dd-40ab-4bb7-8030-43fa3b5b33cf"],
-      inner: [],
-      outer: [],
-      curve: [],
-      end: ["a30334dd-40ab-4bb7-8030-43fa3b5b33cf"],
-    },
-    joints: {
-      straight: [
-        {
-          piece: "73f644cd-e5cc-4235-9219-e6e8cca5f9db",
-          on: "a30334dd-40ab-4bb7-8030-43fa3b5b33cf",
-          turn: 270,
-          offset: [0.25, 2.046, 0.5],
-          gap: -0.01,
-        },
-        {
-          piece: "05e4950b-6215-4c92-9d7f-732b7b89f112",
-          on: "a30334dd-40ab-4bb7-8030-43fa3b5b33cf",
-          turn: 270,
-          offset: [0.25, 2.025, 0.5],
-          gap: 0.014,
-        },
-      ],
-      inner: [],
-      outer: [],
-      curve: [],
-      end: [],
-    },
-  },
-  "Cavern 2.14": {
-    family: "Cavern",
-    height: 2.14,
-    module: {
-      heights: [2.14],
-      widths: [],
-      rises: [],
-    },
-    shapes: ["inner", "outer", "curve"],
-    surfaces: {
-      straight: [],
-      inner: ["283fe136-1ac3-4025-b9bf-90612c464c52", "620e2184-6489-4411-86b9-223ac358c64b"],
-      outer: ["283fe136-1ac3-4025-b9bf-90612c464c52"],
-      curve: ["620e2184-6489-4411-86b9-223ac358c64b"],
-      end: [],
-    },
-    joints: {
-      straight: [],
-      inner: [],
-      outer: [],
-      curve: [],
-      end: [],
     },
   },
   "Concrete Building 1.02": {
@@ -590,6 +495,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [-0.5, 1.009, 0.25],
           gap: -0.001,
+          snapGap: -0.001,
         },
       ],
       inner: [],
@@ -643,6 +549,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 2.013, -0.25],
           gap: 0.002,
+          snapGap: 0.002,
         },
         {
           piece: "3900d9d5-408e-48ed-8973-360058dd4ddd",
@@ -650,6 +557,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 2.023, 0],
           gap: 0,
+          snapGap: 0,
         },
         {
           piece: "74982ead-08ad-4ff2-851c-16316d673a96",
@@ -657,6 +565,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 180,
           offset: [-0.5, 2.012, -0.25],
           gap: 0.001,
+          snapGap: 0.001,
         },
         {
           piece: "74982ead-08ad-4ff2-851c-16316d673a96",
@@ -664,6 +573,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 180,
           offset: [-0.5, 2.008, -0.25],
           gap: 0.011,
+          snapGap: 0.011,
         },
         {
           piece: "3900d9d5-408e-48ed-8973-360058dd4ddd",
@@ -671,6 +581,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 180,
           offset: [0, 2.019, 0],
           gap: 0.013,
+          snapGap: 0.013,
         },
         {
           piece: "4d8ee8ef-2afc-4472-a088-cc8b4158faed",
@@ -678,6 +589,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 2.014, -0.25],
           gap: 0.002,
+          snapGap: 0.002,
         },
         {
           piece: "4d8ee8ef-2afc-4472-a088-cc8b4158faed",
@@ -685,6 +597,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 180,
           offset: [0, 2.016, 0.25],
           gap: -0.002,
+          snapGap: -0.002,
         },
         {
           piece: "4d8ee8ef-2afc-4472-a088-cc8b4158faed",
@@ -692,6 +605,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 2.014, -0.25],
           gap: 0.002,
+          snapGap: 0.002,
         },
       ],
       inner: [],
@@ -702,6 +616,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [1.272, 0, 0],
           gap: 0,
+          snapGap: -0.022,
         },
         {
           piece: "d1b8f550-1fb5-49a4-a0be-76348adce158",
@@ -709,6 +624,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [1.267, 0, 0],
           gap: 0,
+          snapGap: -0.017,
         },
         {
           piece: "a76680c2-e0b6-4599-b29f-67946c047670",
@@ -716,6 +632,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0.771, 0, 0],
           gap: 0,
+          snapGap: -0.021,
         },
         {
           piece: "d1b8f550-1fb5-49a4-a0be-76348adce158",
@@ -723,6 +640,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0.766, 0, 0],
           gap: 0,
+          snapGap: -0.016,
         },
         {
           piece: "a76680c2-e0b6-4599-b29f-67946c047670",
@@ -730,6 +648,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0.781, 0, 0],
           gap: 0,
+          snapGap: -0.031,
         },
         {
           piece: "d1b8f550-1fb5-49a4-a0be-76348adce158",
@@ -737,6 +656,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0.776, 0, 0],
           gap: 0,
+          snapGap: -0.026,
         },
         {
           piece: "a76680c2-e0b6-4599-b29f-67946c047670",
@@ -744,6 +664,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [1.267, 0, 0],
           gap: 0,
+          snapGap: -0.017,
         },
         {
           piece: "d1b8f550-1fb5-49a4-a0be-76348adce158",
@@ -751,6 +672,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [1.262, 0, 0],
           gap: 0,
+          snapGap: -0.012,
         },
         {
           piece: "a76680c2-e0b6-4599-b29f-67946c047670",
@@ -758,6 +680,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [1.263, 0, 0],
           gap: 0,
+          snapGap: -0.013,
         },
         {
           piece: "d1b8f550-1fb5-49a4-a0be-76348adce158",
@@ -765,6 +688,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [1.258, 0, 0],
           gap: 0,
+          snapGap: -0.008,
         },
         {
           piece: "a76680c2-e0b6-4599-b29f-67946c047670",
@@ -772,6 +696,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [1.267, 0, 0],
           gap: 0,
+          snapGap: -0.017,
         },
         {
           piece: "d1b8f550-1fb5-49a4-a0be-76348adce158",
@@ -779,6 +704,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [1.262, 0, 0],
           gap: 0,
+          snapGap: -0.012,
         },
       ],
       curve: [],
@@ -789,6 +715,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [1.272, 0, 0],
           gap: 0,
+          snapGap: -0.022,
         },
         {
           piece: "d1b8f550-1fb5-49a4-a0be-76348adce158",
@@ -796,6 +723,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [1.267, 0, 0],
           gap: 0,
+          snapGap: -0.017,
         },
         {
           piece: "a76680c2-e0b6-4599-b29f-67946c047670",
@@ -803,6 +731,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0.771, 0, 0],
           gap: 0,
+          snapGap: -0.021,
         },
         {
           piece: "d1b8f550-1fb5-49a4-a0be-76348adce158",
@@ -810,6 +739,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0.766, 0, 0],
           gap: 0,
+          snapGap: -0.016,
         },
         {
           piece: "a76680c2-e0b6-4599-b29f-67946c047670",
@@ -817,6 +747,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0.781, 0, 0],
           gap: 0,
+          snapGap: -0.031,
         },
         {
           piece: "d1b8f550-1fb5-49a4-a0be-76348adce158",
@@ -824,6 +755,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0.776, 0, 0],
           gap: 0,
+          snapGap: -0.026,
         },
         {
           piece: "a76680c2-e0b6-4599-b29f-67946c047670",
@@ -831,6 +763,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [1.267, 0, 0],
           gap: 0,
+          snapGap: -0.017,
         },
         {
           piece: "d1b8f550-1fb5-49a4-a0be-76348adce158",
@@ -838,6 +771,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [1.262, 0, 0],
           gap: 0,
+          snapGap: -0.012,
         },
         {
           piece: "a76680c2-e0b6-4599-b29f-67946c047670",
@@ -845,6 +779,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [1.263, 0, 0],
           gap: 0,
+          snapGap: -0.013,
         },
         {
           piece: "d1b8f550-1fb5-49a4-a0be-76348adce158",
@@ -852,6 +787,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [1.258, 0, 0],
           gap: 0,
+          snapGap: -0.008,
         },
         {
           piece: "a76680c2-e0b6-4599-b29f-67946c047670",
@@ -859,6 +795,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [1.267, 0, 0],
           gap: 0,
+          snapGap: -0.017,
         },
         {
           piece: "d1b8f550-1fb5-49a4-a0be-76348adce158",
@@ -866,6 +803,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [1.262, 0, 0],
           gap: 0,
+          snapGap: -0.012,
         },
       ],
     },
@@ -894,6 +832,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 180,
           offset: [0, 1.002, 0],
           gap: -0.004,
+          snapGap: -0.004,
         },
       ],
       inner: [],
@@ -941,6 +880,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 180,
           offset: [0, 2, 0],
           gap: 0.007,
+          snapGap: 0.007,
         },
         {
           piece: "a07cef93-5b9f-477e-aa9a-b66a1c76c471",
@@ -948,6 +888,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 2.001, 0],
           gap: 0.011,
+          snapGap: 0.011,
         },
         {
           piece: "a07cef93-5b9f-477e-aa9a-b66a1c76c471",
@@ -955,6 +896,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 2.015, 0],
           gap: -0.006,
+          snapGap: -0.006,
         },
         {
           piece: "75e3ce71-d2a6-4476-83a9-bcfac9651be6",
@@ -962,6 +904,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 2.014, 0],
           gap: 0.007,
+          snapGap: 0.007,
         },
       ],
       inner: [],
@@ -972,6 +915,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 0, 0.764],
           gap: 0,
+          snapGap: -0.014,
         },
         {
           piece: "b89a6234-5f9a-4351-8bee-a9e2d611e28e",
@@ -979,6 +923,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 0, 0.756],
           gap: 0,
+          snapGap: -0.006,
         },
         {
           piece: "ff7a5675-053a-4e2a-97d9-28904d3108f0",
@@ -986,6 +931,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 0, 0.79],
           gap: 0,
+          snapGap: null,
         },
         {
           piece: "b6dae9c0-8656-49d5-b4f3-d413fac934ee",
@@ -993,6 +939,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 0, 1.271],
           gap: 0,
+          snapGap: -0.021,
         },
         {
           piece: "b89a6234-5f9a-4351-8bee-a9e2d611e28e",
@@ -1000,6 +947,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 0, 1.263],
           gap: 0,
+          snapGap: -0.013,
         },
         {
           piece: "ff7a5675-053a-4e2a-97d9-28904d3108f0",
@@ -1007,6 +955,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 0, 1.297],
           gap: 0,
+          snapGap: null,
         },
         {
           piece: "b89a6234-5f9a-4351-8bee-a9e2d611e28e",
@@ -1014,6 +963,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 0, 0.775],
           gap: 0,
+          snapGap: -0.025,
         },
         {
           piece: "b89a6234-5f9a-4351-8bee-a9e2d611e28e",
@@ -1021,6 +971,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 0, 1.271],
           gap: 0,
+          snapGap: -0.021,
         },
         {
           piece: "ff7a5675-053a-4e2a-97d9-28904d3108f0",
@@ -1028,6 +979,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 0, 1.305],
           gap: 0,
+          snapGap: null,
         },
       ],
       curve: [],
@@ -1038,6 +990,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 0, 0.764],
           gap: 0,
+          snapGap: -0.014,
         },
         {
           piece: "b89a6234-5f9a-4351-8bee-a9e2d611e28e",
@@ -1045,6 +998,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 0, 0.756],
           gap: 0,
+          snapGap: -0.006,
         },
         {
           piece: "ff7a5675-053a-4e2a-97d9-28904d3108f0",
@@ -1052,6 +1006,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 0, 0.79],
           gap: 0,
+          snapGap: null,
         },
         {
           piece: "b6dae9c0-8656-49d5-b4f3-d413fac934ee",
@@ -1059,6 +1014,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 0, 1.271],
           gap: 0,
+          snapGap: -0.021,
         },
         {
           piece: "b89a6234-5f9a-4351-8bee-a9e2d611e28e",
@@ -1066,6 +1022,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 0, 1.263],
           gap: 0,
+          snapGap: -0.013,
         },
         {
           piece: "ff7a5675-053a-4e2a-97d9-28904d3108f0",
@@ -1073,6 +1030,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 0, 1.297],
           gap: 0,
+          snapGap: null,
         },
         {
           piece: "b6dae9c0-8656-49d5-b4f3-d413fac934ee",
@@ -1080,6 +1038,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 270,
           offset: [0, 0, 0.754],
           gap: 0,
+          snapGap: -0.004,
         },
         {
           piece: "b89a6234-5f9a-4351-8bee-a9e2d611e28e",
@@ -1087,6 +1046,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 0, 0.775],
           gap: 0,
+          snapGap: -0.025,
         },
         {
           piece: "ff7a5675-053a-4e2a-97d9-28904d3108f0",
@@ -1094,6 +1054,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 90,
           offset: [0, 0, 0.811],
           gap: 0,
+          snapGap: null,
         },
         {
           piece: "b6dae9c0-8656-49d5-b4f3-d413fac934ee",
@@ -1101,6 +1062,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 90,
           offset: [0, 0, 1.25],
           gap: 0,
+          snapGap: 0,
         },
         {
           piece: "b89a6234-5f9a-4351-8bee-a9e2d611e28e",
@@ -1108,6 +1070,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 0, 1.271],
           gap: 0,
+          snapGap: -0.021,
         },
         {
           piece: "ff7a5675-053a-4e2a-97d9-28904d3108f0",
@@ -1115,6 +1078,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 0, 1.305],
           gap: 0,
+          snapGap: null,
         },
       ],
     },
@@ -1124,7 +1088,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
     height: 2.01,
     module: {
       heights: [2.01],
-      widths: [2.03, 1.03, 2.24],
+      widths: [2.03, 1.03],
       rises: [],
     },
     shapes: ["straight", "end"],
@@ -1133,8 +1097,6 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
         "4650c347-5ba3-45e6-a347-aaf03c9b6c2d",
         "52be0662-f2b7-4baa-8c95-ff0158378cf3",
         "615ed958-cf0c-403b-ba03-9a3367b2c55d",
-        "e963aa2f-ec17-4841-9887-721c9d37161d",
-        "fcb7a2fe-4b79-4d0a-b1fd-31e4b17ffaf5",
       ],
       inner: [],
       outer: [],
@@ -1143,41 +1105,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
         "4650c347-5ba3-45e6-a347-aaf03c9b6c2d",
         "52be0662-f2b7-4baa-8c95-ff0158378cf3",
         "615ed958-cf0c-403b-ba03-9a3367b2c55d",
-        "e963aa2f-ec17-4841-9887-721c9d37161d",
-        "fcb7a2fe-4b79-4d0a-b1fd-31e4b17ffaf5",
       ],
-    },
-    joints: {
-      straight: [
-        {
-          piece: "c9b366a3-33fa-4366-9308-7e263fb8bc50",
-          on: "e963aa2f-ec17-4841-9887-721c9d37161d",
-          turn: 90,
-          offset: [0, 2.036, 0.25],
-          gap: 0.014,
-        },
-      ],
-      inner: [],
-      outer: [],
-      curve: [],
-      end: [],
-    },
-  },
-  "Doors (Modern) 2.02": {
-    family: "Doors (Modern)",
-    height: 2.02,
-    module: {
-      heights: [2.02],
-      widths: [2.11],
-      rises: [],
-    },
-    shapes: ["straight", "end"],
-    surfaces: {
-      straight: ["f07c2436-adc0-4197-b9da-eda239fe7390"],
-      inner: [],
-      outer: [],
-      curve: [],
-      end: ["f07c2436-adc0-4197-b9da-eda239fe7390"],
     },
     joints: {
       straight: [],
@@ -1192,7 +1120,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
     height: 2.05,
     module: {
       heights: [2.05, 0.53],
-      widths: [2.05, 1.06],
+      widths: [2.05],
       rises: [],
     },
     shapes: ["straight", "outer", "end"],
@@ -1219,6 +1147,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 180,
           offset: [0, 2.026, -0.75],
           gap: 0.017,
+          snapGap: 0.017,
         },
         {
           piece: "16dca349-3089-4547-b258-bd467413aa42",
@@ -1226,6 +1155,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 90,
           offset: [0, 2.039, 0.25],
           gap: -0.035,
+          snapGap: -0.035,
         },
         {
           piece: "16dca349-3089-4547-b258-bd467413aa42",
@@ -1233,6 +1163,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 270,
           offset: [0, 2.029, -0.25],
           gap: -0.029,
+          snapGap: -0.029,
         },
       ],
       inner: [],
@@ -1243,6 +1174,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 90,
           offset: [1.271, 0, 0],
           gap: 0,
+          snapGap: -0.021,
         },
       ],
       curve: [],
@@ -1253,6 +1185,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 90,
           offset: [1.271, 0, 0],
           gap: 0,
+          snapGap: -0.021,
         },
       ],
     },
@@ -1281,6 +1214,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 90,
           offset: [0, 1.029, -0.75],
           gap: -0.016,
+          snapGap: -0.016,
         },
       ],
       inner: [],
@@ -1313,6 +1247,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 2.033, 0.25],
           gap: -0.015,
+          snapGap: -0.015,
         },
         {
           piece: "b008bd3e-ecfd-4de2-8508-8c5c41e52d69",
@@ -1320,6 +1255,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 180,
           offset: [0.5, 2.039, -0.25],
           gap: -0.004,
+          snapGap: -0.004,
         },
         {
           piece: "dab69454-e573-48d6-963c-620d9dab7aa7",
@@ -1327,6 +1263,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 2.047, 0],
           gap: 0.03,
+          snapGap: 0.03,
         },
         {
           piece: "6b7ba383-e729-47ef-b845-97c8524d4374",
@@ -1334,6 +1271,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 1.925, 0],
           gap: -0.034,
+          snapGap: -0.034,
         },
       ],
       inner: [],
@@ -1386,6 +1324,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0.754, 0, 0],
           gap: 0,
+          snapGap: -0.004,
         },
         {
           piece: "e019571d-518d-4237-9e06-a7619b6e5ed8",
@@ -1393,6 +1332,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [1.252, 0, 0],
           gap: 0,
+          snapGap: -0.002,
         },
         {
           piece: "e019571d-518d-4237-9e06-a7619b6e5ed8",
@@ -1400,6 +1340,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [1.251, 0, 0],
           gap: 0,
+          snapGap: -0.001,
         },
         {
           piece: "e019571d-518d-4237-9e06-a7619b6e5ed8",
@@ -1407,6 +1348,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [1.254, 0, 0],
           gap: 0,
+          snapGap: -0.004,
         },
         {
           piece: "e019571d-518d-4237-9e06-a7619b6e5ed8",
@@ -1414,6 +1356,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0.754, 0, 0],
           gap: 0,
+          snapGap: -0.004,
         },
       ],
       curve: [],
@@ -1424,6 +1367,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0.754, 0, 0],
           gap: 0,
+          snapGap: -0.004,
         },
         {
           piece: "e019571d-518d-4237-9e06-a7619b6e5ed8",
@@ -1431,6 +1375,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [1.252, 0, 0],
           gap: 0,
+          snapGap: -0.002,
         },
         {
           piece: "e019571d-518d-4237-9e06-a7619b6e5ed8",
@@ -1438,6 +1383,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [1.251, 0, 0],
           gap: 0,
+          snapGap: -0.001,
         },
         {
           piece: "e019571d-518d-4237-9e06-a7619b6e5ed8",
@@ -1445,6 +1391,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [1.254, 0, 0],
           gap: 0,
+          snapGap: -0.004,
         },
         {
           piece: "e019571d-518d-4237-9e06-a7619b6e5ed8",
@@ -1452,6 +1399,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0.754, 0, 0],
           gap: 0,
+          snapGap: -0.004,
         },
       ],
     },
@@ -1461,7 +1409,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
     height: 2.03,
     module: {
       heights: [2.03, 0.52],
-      widths: [2.02, 1.02, 2.19],
+      widths: [2.02, 1.02],
       rises: [],
     },
     shapes: ["straight", "outer", "end"],
@@ -1480,6 +1428,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 270,
           offset: [0, 2.015, 0.75],
           gap: -0.002,
+          snapGap: -0.002,
         },
         {
           piece: "ebf9c4a8-f639-46cb-a8f9-6a55585db3c8",
@@ -1487,6 +1436,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 2.008, -0.25],
           gap: 0.002,
+          snapGap: 0.002,
         },
         {
           piece: "37df62ba-279a-4c02-b5d0-63528c1c19fd",
@@ -1494,6 +1444,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 2.013, 0],
           gap: 0.006,
+          snapGap: 0.006,
         },
         {
           piece: "2c9b85a6-3f59-40dc-8907-7db0f8ece57f",
@@ -1501,6 +1452,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 180,
           offset: [0, 2.026, 0.75],
           gap: 0.009,
+          snapGap: 0.009,
         },
         {
           piece: "172f4467-4087-4189-a91a-a486b8b3aa39",
@@ -1508,6 +1460,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 2.013, 0.25],
           gap: -0.005,
+          snapGap: -0.005,
         },
         {
           piece: "ebf9c4a8-f639-46cb-a8f9-6a55585db3c8",
@@ -1515,6 +1468,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 180,
           offset: [0, 2.006, -0.25],
           gap: 0.005,
+          snapGap: 0.005,
         },
         {
           piece: "2c9b85a6-3f59-40dc-8907-7db0f8ece57f",
@@ -1522,6 +1476,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 270,
           offset: [0, 2.024, 0.25],
           gap: 0.018,
+          snapGap: 0.018,
         },
       ],
       inner: [],
@@ -1532,6 +1487,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0.768, 0, 0],
           gap: 0,
+          snapGap: -0.018,
         },
         {
           piece: "80dc3f68-a26d-43a8-b66f-bebf3114b773",
@@ -1539,6 +1495,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [1.273, 0, 0],
           gap: 0,
+          snapGap: -0.023,
         },
       ],
       curve: [],
@@ -1549,6 +1506,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0.768, 0, 0],
           gap: 0,
+          snapGap: -0.018,
         },
         {
           piece: "80dc3f68-a26d-43a8-b66f-bebf3114b773",
@@ -1556,6 +1514,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [1.273, 0, 0],
           gap: 0,
+          snapGap: -0.023,
         },
       ],
     },
@@ -1616,6 +1575,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 90,
           offset: [0, 2, 0.25],
           gap: 0.005,
+          snapGap: 0.005,
         },
         {
           piece: "dadda343-2dcd-4a2e-883d-b28144976907",
@@ -1623,6 +1583,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 90,
           offset: [0, 2, 0.25],
           gap: 0.005,
+          snapGap: 0.005,
         },
         {
           piece: "dadda343-2dcd-4a2e-883d-b28144976907",
@@ -1630,6 +1591,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 270,
           offset: [-0.5, 2, 0.25],
           gap: 0.005,
+          snapGap: 0.005,
         },
       ],
       inner: [],
@@ -1662,6 +1624,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 270,
           offset: [0, 2.032, -0.75],
           gap: -0.017,
+          snapGap: -0.017,
         },
         {
           piece: "d7e68607-1b20-4ff9-b715-eec394e60f74",
@@ -1669,6 +1632,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 270,
           offset: [0, 2.018, -0.75],
           gap: -0.017,
+          snapGap: -0.017,
         },
         {
           piece: "dae37675-0402-4050-b4fe-632a8d5c6163",
@@ -1676,6 +1640,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 270,
           offset: [0, 2.019, -0.75],
           gap: 0.017,
+          snapGap: 0.017,
         },
         {
           piece: "d7e68607-1b20-4ff9-b715-eec394e60f74",
@@ -1683,6 +1648,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 2.022, 0.25],
           gap: 0.034,
+          snapGap: 0.034,
         },
         {
           piece: "dae37675-0402-4050-b4fe-632a8d5c6163",
@@ -1690,6 +1656,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 2.023, -0.25],
           gap: 0.034,
+          snapGap: 0.034,
         },
         {
           piece: "a32490c3-6f17-47f0-a1c4-630320c5ef2d",
@@ -1697,6 +1664,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 180,
           offset: [0, 2.036, 0.25],
           gap: 0.035,
+          snapGap: 0.035,
         },
       ],
       inner: [],
@@ -1737,6 +1705,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 180,
           offset: [-0.25, 2.004, 0.5],
           gap: -0.022,
+          snapGap: -0.022,
         },
         {
           piece: "a4522b17-969b-4f19-8b58-ae5c22d10bff",
@@ -1744,6 +1713,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [-0.25, 2.013, 0],
           gap: -0.009,
+          snapGap: -0.009,
         },
         {
           piece: "a4522b17-969b-4f19-8b58-ae5c22d10bff",
@@ -1751,6 +1721,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 180,
           offset: [-0.25, 2.001, 0],
           gap: -0.009,
+          snapGap: -0.009,
         },
       ],
       inner: [],
@@ -1764,15 +1735,15 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
     height: 1.28,
     module: {
       heights: [1.28],
-      widths: [2.01],
+      widths: [],
       rises: [],
     },
-    shapes: ["straight", "inner", "curve", "end"],
+    shapes: ["straight", "end"],
     surfaces: {
       straight: ["d19f0001-1c97-40ab-b62b-34e2aba2bfea"],
-      inner: ["820f9a0d-7947-492c-b721-0483a099eaef"],
+      inner: [],
       outer: [],
-      curve: ["820f9a0d-7947-492c-b721-0483a099eaef"],
+      curve: [],
       end: ["d19f0001-1c97-40ab-b62b-34e2aba2bfea"],
     },
     joints: {
@@ -1783,6 +1754,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 90,
           offset: [0, 1.288, -0.75],
           gap: 0.041,
+          snapGap: 0.041,
         },
       ],
       inner: [],
@@ -1816,6 +1788,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 1.49, 0],
           gap: -0.037,
+          snapGap: -0.037,
         },
       ],
       outer: [],
@@ -1865,6 +1838,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 270,
           offset: [-0.25, 2.006, 0.25],
           gap: 0.002,
+          snapGap: 0.002,
         },
         {
           piece: "10bf3eed-15fe-40db-a156-26c9abe76431",
@@ -1872,6 +1846,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 180,
           offset: [-0.5, 2.007, 0],
           gap: -0.003,
+          snapGap: -0.003,
         },
         {
           piece: "f9cdf07a-4614-4026-b0de-c2386b14a173",
@@ -1879,6 +1854,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0.5, 2.008, -0.25],
           gap: -0.003,
+          snapGap: -0.003,
         },
         {
           piece: "0ba7f7fa-fc4b-41c1-a923-7f208c780ada",
@@ -1886,6 +1862,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 270,
           offset: [0, 2.008, 0.75],
           gap: 0.004,
+          snapGap: 0.004,
         },
         {
           piece: "d19f0001-1c97-40ab-b62b-34e2aba2bfea",
@@ -1893,6 +1870,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 180,
           offset: [0, 2.005, 0],
           gap: -0.011,
+          snapGap: -0.011,
         },
         {
           piece: "e1747e85-f52f-4593-84ab-fb69667b0106",
@@ -1900,6 +1878,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 180,
           offset: [0, 2.009, -0.25],
           gap: -0.025,
+          snapGap: -0.025,
         },
         {
           piece: "10bf3eed-15fe-40db-a156-26c9abe76431",
@@ -1907,6 +1886,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 180,
           offset: [-0.5, 2.006, 0],
           gap: 0.028,
+          snapGap: 0.028,
         },
         {
           piece: "3b548262-2559-4c5d-ad69-7e02f334977f",
@@ -1914,6 +1894,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 180,
           offset: [0, 2.005, 0],
           gap: -0.034,
+          snapGap: -0.034,
         },
         {
           piece: "10bf3eed-15fe-40db-a156-26c9abe76431",
@@ -1921,6 +1902,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 180,
           offset: [-0.5, 2.007, 0],
           gap: 0.003,
+          snapGap: 0.003,
         },
         {
           piece: "4b67e996-ca53-484d-b015-ecb1ca699267",
@@ -1928,6 +1910,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 270,
           offset: [0, 2.008, -0.75],
           gap: 0.003,
+          snapGap: 0.003,
         },
         {
           piece: "d19f0001-1c97-40ab-b62b-34e2aba2bfea",
@@ -1935,6 +1918,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 180,
           offset: [0, 2.006, 0],
           gap: -0.003,
+          snapGap: -0.003,
         },
         {
           piece: "f9cdf07a-4614-4026-b0de-c2386b14a173",
@@ -1942,6 +1926,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 270,
           offset: [0, 2.008, -0.75],
           gap: 0.003,
+          snapGap: 0.003,
         },
         {
           piece: "d19f0001-1c97-40ab-b62b-34e2aba2bfea",
@@ -1949,6 +1934,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 180,
           offset: [0, 2.003, 0],
           gap: -0.011,
+          snapGap: -0.011,
         },
         {
           piece: "e1747e85-f52f-4593-84ab-fb69667b0106",
@@ -1956,6 +1942,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 180,
           offset: [0, 2.007, -0.25],
           gap: -0.025,
+          snapGap: -0.025,
         },
         {
           piece: "6bd118b9-8c71-4e65-8014-b0c5faa8fa9f",
@@ -1963,6 +1950,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 180,
           offset: [-0.5, 2.004, -0.25],
           gap: 0.032,
+          snapGap: 0.032,
         },
         {
           piece: "c3efb244-ab3d-489e-a2a8-ece01ccd438d",
@@ -1970,6 +1958,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 180,
           offset: [0, 2.003, 0],
           gap: -0.037,
+          snapGap: -0.037,
         },
       ],
       inner: [],
@@ -1981,6 +1970,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 270,
           offset: [0, 2.007, 0],
           gap: 0.049,
+          snapGap: 0.049,
         },
       ],
       end: [],
@@ -2011,6 +2001,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 90,
           offset: [0, 5.036, 0],
           gap: -0.014,
+          snapGap: -0.014,
         },
         {
           piece: "9fd9c345-28f5-4a99-9630-1552f3df8dd6",
@@ -2018,6 +2009,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 5.036, 0],
           gap: -0.015,
+          snapGap: -0.015,
         },
       ],
       outer: [],
@@ -2025,11 +2017,11 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
       end: [],
     },
   },
-  "Shogun Palace 2.03": {
+  "Shogun Palace 2.02": {
     family: "Shogun Palace",
-    height: 2.03,
+    height: 2.02,
     module: {
-      heights: [2.03, 0.51],
+      heights: [2.02, 0.51],
       widths: [1.01, 2.02, 0.56],
       rises: [],
     },
@@ -2049,6 +2041,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 90,
           offset: [0, 2.018, 0],
           gap: -0.012,
+          snapGap: -0.012,
         },
         {
           piece: "aeee9447-0576-4416-a0b6-c8d12fef0b15",
@@ -2056,6 +2049,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 90,
           offset: [0, 2.018, 0],
           gap: -0.013,
+          snapGap: -0.013,
         },
         {
           piece: "ce22ea0f-a5f7-4c32-9f0c-07ef56a6aef4",
@@ -2063,6 +2057,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0.25, 2.018, 0],
           gap: -0.015,
+          snapGap: -0.015,
         },
       ],
       inner: [],
@@ -2115,6 +2110,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0.762, 0, 0],
           gap: 0,
+          snapGap: -0.012,
         },
         {
           piece: "fb04f74e-fd7a-4243-92ba-30cdaba18574",
@@ -2122,6 +2118,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [1.262, 0, 0],
           gap: 0,
+          snapGap: -0.012,
         },
         {
           piece: "fb04f74e-fd7a-4243-92ba-30cdaba18574",
@@ -2129,6 +2126,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 0, 0.76],
           gap: 0,
+          snapGap: -0.01,
         },
         {
           piece: "fb04f74e-fd7a-4243-92ba-30cdaba18574",
@@ -2136,6 +2134,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0.747, 0, 0],
           gap: 0,
+          snapGap: 0.003,
         },
         {
           piece: "fb04f74e-fd7a-4243-92ba-30cdaba18574",
@@ -2143,6 +2142,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0.762, 0, 0],
           gap: 0,
+          snapGap: -0.012,
         },
       ],
       curve: [],
@@ -2153,6 +2153,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0.762, 0, 0],
           gap: 0,
+          snapGap: -0.012,
         },
         {
           piece: "fb04f74e-fd7a-4243-92ba-30cdaba18574",
@@ -2160,6 +2161,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [1.262, 0, 0],
           gap: 0,
+          snapGap: -0.012,
         },
         {
           piece: "fb04f74e-fd7a-4243-92ba-30cdaba18574",
@@ -2167,6 +2169,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0, 0, 0.76],
           gap: 0,
+          snapGap: -0.01,
         },
         {
           piece: "fb04f74e-fd7a-4243-92ba-30cdaba18574",
@@ -2174,6 +2177,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0.747, 0, 0],
           gap: 0,
+          snapGap: 0.003,
         },
         {
           piece: "fb04f74e-fd7a-4243-92ba-30cdaba18574",
@@ -2181,6 +2185,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           turn: 0,
           offset: [0.762, 0, 0],
           gap: 0,
+          snapGap: -0.012,
         },
       ],
     },
