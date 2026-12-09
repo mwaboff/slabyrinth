@@ -9,7 +9,7 @@
  * Each entry records the collider it was read against and its mesh's identity: palette/measured.ts applies it only
  * while the palette's collider is that one.
  *
- * Content hash 1d4a1685ac67b363 (palette/measured.ts checkTableHash: a core test recomputes it).
+ * Content hash 2d34edae950397f9 (palette/measured.ts checkTableHash: a core test recomputes it).
  */
 import type { MeasuredShape } from "./measured";
 
@@ -1924,23 +1924,6 @@ export const MEASURED_SHAPES: Readonly<Record<string, MeasuredShape>> = {
     size: [1, 0.5, 1],
     mesh: "bc2be62e",
   },
-  "2d20a0d5-22c8-4eba-9a46-f926863ef84e": {
-    name: "space ship ceiling 2x1",
-    visible: [-1.019, -0.011, -0.513, 1.006, 0.546, 0.513],
-    ends: {
-      N: [-0.008, 0.515, -1.007, 0.996],
-      E: [-0.003, 0.512, -0.5, 0.503],
-      S: [-0.005, 0.511, -1.019, 0.997],
-      W: [-0.005, 0.514, -0.507, 0.5],
-    },
-    outline: "straight",
-    shape: "block",
-    colour: "black/dark",
-    front: ["W", 0.018],
-    kit: "Facility",
-    size: [2, 0.5, 1],
-    mesh: "042d998b",
-  },
   "2d623191-fd9b-4814-8634-f8e44a65c458": {
     name: "Lean to skin 02",
     visible: [-1.259, -0.048, -0.764, 1.26, 1.459, 0.769],
@@ -2548,6 +2531,23 @@ export const MEASURED_SHAPES: Readonly<Record<string, MeasuredShape>> = {
     kit: "Debris (Modern)",
     size: [0.83, 0.524, 0.754],
     mesh: "8b86c827",
+  },
+  "3785b739-9eef-476e-a045-7bec21deee43": {
+    name: "Prison Cage corner",
+    visible: [-0.234, 0.008, -0.251, 0.327, 2.015, 0.319],
+    ends: {
+      N: [0.008, 2.012, -0.234, 0.274],
+      E: [0.008, 2.012, -0.251, 0.268],
+      S: [0.397, 1.937, 0.18, 0.323],
+      W: [0.397, 1.937, 0.168, 0.311],
+    },
+    outline: "cap",
+    shape: "post",
+    colour: "brown/mid",
+    front: ["N", 0],
+    kit: "Dungeon Cellar",
+    size: [0.5, 2, 0.5],
+    mesh: "32fc65e9",
   },
   "37df62ba-279a-4c02-b5d0-63528c1c19fd": {
     name: "Palace Marble wall mid",
@@ -6049,6 +6049,42 @@ export const MEASURED_SHAPES: Readonly<Record<string, MeasuredShape>> = {
     kit: "Ship",
     size: [4, 0.5, 4],
     mesh: "359cd47f",
+  },
+  "7ca3d088-11e9-41fd-b78f-68b4ca6e2fcd": {
+    name: "md_wall_diag_fill_01",
+    visible: [-0.272, 0.014, -0.277, 0.272, 2.041, 0.277],
+    ends: {
+      N: [0.014, 2.041, -0.272, -0.131],
+      E: [0.014, 2.02, -0.277, -0.109],
+      S: [0.014, 2.04, -0.272, 0.272],
+      W: [0.014, 2.04, -0.276, 0.277],
+    },
+    outline: "cap",
+    shape: "post",
+    colour: "grey/mid",
+    front: ["S", 0.006],
+    kit: "MegaDungeon",
+    size: [0.5, 2, 0.5],
+    mesh: "b2174cae",
+  },
+  "7cd2158c-7b22-4ba9-afbd-5bff7e854060": {
+    name: "md_wall_diag_fill_02",
+    visible: [-0.263, 0, -0.263, 0.273, 2.028, 0.295],
+    ends: {
+      N: [0.001, 2.025, -0.26, -0.137],
+      E: [0, 1.728, -0.261, -0.082],
+      S: [0.002, 1.856, -0.261, 0.273],
+      W: [0.001, 2.025, -0.263, 0.278],
+    },
+    slope: -0.661,
+    slopeAxis: "x",
+    outline: "cap",
+    shape: "slope",
+    colour: "grey/mid",
+    front: ["W", 0.167],
+    kit: "MegaDungeon",
+    size: [0.5, 2, 0.5],
+    mesh: "034c7bc5",
   },
   "7cf4c83f-7ee1-434a-bc0b-24439f3e0abb": {
     name: "prop_hammer_01",

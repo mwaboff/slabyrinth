@@ -325,24 +325,24 @@
     },
     {
       "theme": "generic",
-      "to": "joint.facility",
-      "uuid": "2d20a0d5-22c8-4eba-9a46-f926863ef84e",
-      "name": "space ship ceiling 2x1",
+      "to": "joint.dungeon_cellar",
+      "uuid": "3785b739-9eef-476e-a045-7bec21deee43",
+      "name": "Prison Cage corner",
       "kind": "tile",
       "size": {
-        "x": 2,
-        "y": 0.5,
-        "z": 1
+        "x": 0.5,
+        "y": 2,
+        "z": 0.5
       },
       "originAt": "minCorner",
       "boundsCenter": {
-        "x": 1,
-        "y": 0.25,
-        "z": 0.5
+        "x": 0.25,
+        "y": 1,
+        "z": 0.25
       },
-      "lengthAxis": "x",
+      "lengthAxis": "square",
       "footprintCells": {
-        "x": 2,
+        "x": 1,
         "z": 1
       }
     },
@@ -504,6 +504,52 @@
       "lengthAxis": "x",
       "footprintCells": {
         "x": 2,
+        "z": 1
+      }
+    },
+    {
+      "theme": "generic",
+      "to": "joint.megadungeon",
+      "uuid": "7ca3d088-11e9-41fd-b78f-68b4ca6e2fcd",
+      "name": "md_wall_diag_fill_01",
+      "kind": "tile",
+      "size": {
+        "x": 0.5,
+        "y": 2,
+        "z": 0.5
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.25,
+        "y": 1,
+        "z": 0.25
+      },
+      "lengthAxis": "square",
+      "footprintCells": {
+        "x": 1,
+        "z": 1
+      }
+    },
+    {
+      "theme": "generic",
+      "to": "joint.megadungeon",
+      "uuid": "7cd2158c-7b22-4ba9-afbd-5bff7e854060",
+      "name": "md_wall_diag_fill_02",
+      "kind": "tile",
+      "size": {
+        "x": 0.5,
+        "y": 2,
+        "z": 0.5
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.25,
+        "y": 1,
+        "z": 0.25
+      },
+      "lengthAxis": "square",
+      "footprintCells": {
+        "x": 1,
         "z": 1
       }
     },

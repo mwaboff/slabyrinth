@@ -14,10 +14,13 @@
  * measured on a kit's surface W:
  *   straight  a course joint over a straight run: a piece J set on W's top continues one of W's long faces;
  *   curve     a course joint over a curve: J continues W's convex face (the faces turned away from its inside corner);
- *   outer     a course joint over a corner: J continues W's outer faces; or, at a run's convex corner, a cap that
- *             closes the ends of two runs meeting at a right angle;
+ *   outer     a course joint over a corner: J continues W's outer faces; or, at a run end of W, a corner cap whose
+ *             facing side matches that end and one of whose side faces matches a run end of a run of the kit (`meets`,
+ *             checked at the turn recorded): it closes two runs meeting at a convex corner;
  *   inner     a course joint over a corner or a curve, on its concave side: J continues W's inner faces;
- *   end       a run's open end: a cap set against W's end matches W's end profile.
+ *   end       a run's open end: a cap set against W's end matches W's end profile, each of W's two ends measured.
+ * Every fit is laid on the game's tile grid (core util/tileGrid.ts): its `offset` is the neighbouring grid point where
+ * it closes best and its `gap` the gap there; a fit that closes at no neighbouring grid point is none. See JointFit.
  * **The fit test** for a course joint: J must have the joint's outline (a run on a run, a corner on a corner, on a curve
  * a curve or a tile with a rounded corner), be a band at least KIT.minBand tall and lower than W, and cover KIT.cover of
  * W's top seen from above. It is tried at each quarter turn and with its footprint lined up with W's (each side's edges,
@@ -29,7 +32,17 @@
  * covers the run's end profile and stands past it by at most KIT.proud on every side. A kit with no piece passing for a
  * shape it has has none for it: an empty list, a valid answer (the closer then overlaps or lays a proud band).
  */
-import { JOINT_SHAPES, maxOf, minOf, pushAll, rotateXZ, type JointShapeName } from "@slabyrinth/core";
+import {
+  JOINT_SHAPES,
+  maxOf,
+  minOf,
+  pushAll,
+  rotateXZ,
+  TILE_STEP_ACROSS,
+  TILE_STEP_UP,
+  tileGridNeighbours,
+  type JointShapeName,
+} from "@slabyrinth/core";
 import type { PieceGeom } from "../types/index";
 import type { BoxCorner, PieceShape, ShapeEnd, ShapeSide } from "./pieceShape";
 import type { SurfaceSamples } from "./samples";
@@ -83,6 +96,26 @@ export const KIT = {
   lower: 0.1,
   /** Fits kept per joint shape and surface (the best of each height), best first. */
   keep: 4,
+  /**
+   * A joint piece laid on the tile grid may sink into the surface it closes by up to this share of its own depth that
+   * way (a cap into the run's end, a band into the top): the rest still stands past the surface and covers its end or
+   * face, and the part inside is hidden. The grid moves a piece at most half a step (0.25 across, 0.125 up); the
+   * bundled kits' caps are 0.47 to 0.6 deep and their bands 0.4 tall or more, so half of the piece always stays out.
+   */
+  sink: 0.5,
+  /**
+   * A kit's surfaces are leaves (set in an opening, no seam to close) when the median thickness of its straight runs
+   * seen from above is below this (tiles; a kit of corners and curves only is no leaf): the bundled kits' door leaves
+   * measure 0.20 to 0.30, their walls, fences and railings 0.40 to 0.73.
+   */
+  leaf: 0.35,
+  /**
+   * A kit is a storey when its surfaces are at least this tall (tiles): a course over its seams is a storey joint (a
+   * floor band where the next storey starts). Lower kits are rails, fences, half walls and dividers, whose tops carry no
+   * storey: a course laid there is a deck on a railing or a ceiling on a divider, so none is measured. The bundled wall
+   * kits measure 2.00 to 2.14 (one tall kit 5.1), the lower kits 1.00 to 1.49.
+   */
+  storey: 1.75,
   /** Module values: extents within this of each other are one (tiles); a value needs this many pieces. */
   cluster: 0.06,
   minCount: 2,
@@ -105,17 +138,23 @@ export interface KitPiece {
 }
 
 /**
- * One piece that closes a joint, as measured: on which surface piece, how it was set (its turn, and its collider's
- * footprint centre and bottom less the surface's, at the surface's turn 0, in tiles) and its signed gap: how far its rim
- * lies from the face it closes across it, over KIT.share of the face, positive when it stands proud of the face and
- * negative when it is set back (0 for an end cap whose face meets the end).
- *
- * `snapGap`: the game draws a tile on a half-tile grid across (x and z: a stored quarter is drawn at the nearest half,
- * ties as observed to the even half; provisional until the paste tests pin z and the tie rule), so with the surface's
- * collider corner on that grid the joint piece's corner is snapped to it, and this is the gap there: for a course joint
- * the face's gap re-measured at the snapped place, for an end cap how far the snap moves its face off the run's end
- * (positive away, a slit; negative into the run); the same as `gap` when the offset is already on the grid; null when
- * the snapped piece no longer closes the joint (no longer within KIT.proud, or a cap no longer matching the end). Heights are not snapped (the game's rule for them is not known yet).
+ * One piece that closes a joint: on which surface piece, how it is laid and its signed gap there. Every joint piece is
+ * a tile, and the game draws a tile only on its grid (core util/tileGrid.ts), so a fit is laid with the surface's
+ * collider corner on the grid and the piece's corner on the neighbouring grid point (across and up) where it closes
+ * best; a fit that closes at none of them is no fit:
+ *   offset       its collider's footprint centre and bottom less the surface's, at the surface's turn 0 (tiles), on the
+ *                grid: what the closer lays;
+ *   gap          its gap there: for a course joint how far its rim lies from the face it continues, across it, over
+ *                KIT.share of the face (positive proud, negative set back), or the slit under it when the grid raises
+ *                it off the top by more; for an end cap how far its face lies off the run's end (negative: sunk into
+ *                the run, which closes while no more than KIT.sink of its depth goes in; never more than KIT.flush
+ *                away, the side that opens a gap);
+ *   measured     where the fit test set it, off the grid (for reference);
+ *   measuredGap  its gap there (0 for an end cap whose face meets the end);
+ *   end          an end cap's (end, outer): which of the surface's run ends it closes (its own side at turn 0);
+ *   meets     a corner cap's (outer): for each of its side faces at right angles to the run (a side of the surface at
+ *             turn 0), the run ends of the kit's runs that face matches ("<piece>:<its own end side>"): the second run of
+ *             the corner, checked at this turn.
  */
 export interface JointFit {
   readonly piece: string;
@@ -123,40 +162,42 @@ export interface JointFit {
   readonly turn: 0 | 90 | 180 | 270;
   readonly offset: readonly [x: number, y: number, z: number];
   readonly gap: number;
-  readonly snapGap: number | null;
-}
-
-/** The half-tile grid the game draws a tile's position across on. */
-export const TILE_GRID = 0.5;
-
-/**
- * Where a corner at `d` (tiles from the surface's collider corner) is drawn: the nearest TILE_GRID step, a tie to the
- * even step (stored +0.25 drawn at 0, +0.75 at 1).
- */
-export function snapToTileGrid(d: number): number {
-  const q = Math.round((d / TILE_GRID) * 1000) / 1000;
-  const f = Math.floor(q);
-  const n = q - f === 0.5 ? (f % 2 === 0 ? f : f + 1) : Math.round(q);
-  return n * TILE_GRID;
+  readonly measured: readonly [x: number, y: number, z: number];
+  readonly measuredGap: number;
+  readonly end?: ShapeSide;
+  readonly meets?: Readonly<Partial<Record<ShapeSide, readonly string[]>>>;
 }
 
 /**
- * The shift the tile grid gives a joint piece set at `offset` (its collider's footprint centre less the surface's) on
- * a surface of half sides `whx`, `whz`, the piece's turned half sides `jhx`, `jhz`: its corner snapped, the surface's on
- * the grid.
+ * The shifts that bring a joint piece set at `offset` (its collider's footprint centre and bottom less the surface's)
+ * on a surface of half sides `whx`, `whz` (the piece's turned half sides `jhx`, `jhz`) onto the game's tile grid, the
+ * surface's corner on it: its corner moved to each neighbouring grid point (core tileGridNeighbours), across on
+ * TILE_STEP_ACROSS in x and z and up on TILE_STEP_UP, every combination.
  */
-function snapShift(
-  ox: number,
-  oz: number,
+function gridShifts(
+  offset: readonly [number, number, number],
   whx: number,
   whz: number,
   jhx: number,
   jhz: number,
-): [number, number] {
-  const dx = ox + whx - jhx;
-  const dz = oz + whz - jhz;
-  return [r3(snapToTileGrid(dx) - dx), r3(snapToTileGrid(dz) - dz)];
+): Array<[number, number, number]> {
+  const d = [offset[0] + whx - jhx, offset[1], offset[2] + whz - jhz] as const;
+  const steps = [TILE_STEP_ACROSS, TILE_STEP_UP, TILE_STEP_ACROSS] as const;
+  const [xs, ys, zs] = d.map((v, i) => tileGridNeighbours(v, steps[i] ?? 1).map((n) => r3(n - v)));
+  return (xs ?? []).flatMap((sx) =>
+    (ys ?? []).flatMap((sy) => (zs ?? []).map((sz): [number, number, number] => [sx, sy, sz])),
+  );
 }
+
+const plus = (o: readonly [number, number, number], s: readonly number[]): [number, number, number] => [
+  r3(o[0] + (s[0] ?? 0)),
+  r3(o[1] + (s[1] ?? 0)),
+  r3(o[2] + (s[2] ?? 0)),
+];
+
+/** The smaller shift first (stable among equals). */
+const shiftSize = (s: readonly number[]): number =>
+  Math.abs(s[0] ?? 0) + Math.abs(s[1] ?? 0) + Math.abs(s[2] ?? 0);
 
 /** One kit of a family: its surfaces share a measured height. */
 export interface KitFacts {
@@ -168,6 +209,16 @@ export interface KitFacts {
   readonly surfaces: Readonly<Record<JointShape, string[]>>;
   /** The pieces that close each joint shape, best first (none: an empty list). */
   readonly joints: Readonly<Record<JointShape, JointFit[]>>;
+  /**
+   * Its surfaces are leaves, not walls: thinner across their run ends than KIT.leaf (a door leaf, a pane). A leaf is
+   * set in an opening: where two meet there is no seam to close, and no band is laid on one.
+   */
+  readonly leaf: boolean;
+  /**
+   * Its surfaces are a storey tall (KIT.storey): a course closes its seams. When not, no course is measured on it and
+   * its seams are not closed by a course (its caps still are).
+   */
+  readonly storey: boolean;
 }
 
 const r3 = (v: number): number => Math.round(v * 1000) / 1000;
@@ -287,6 +338,9 @@ function kitOf(
 ): KitFacts {
   const surfaces: Record<JointShape, string[]> = { straight: [], inner: [], outer: [], curve: [], end: [] };
   const joints: Record<JointShape, JointFit[]> = { straight: [], inner: [], outer: [], curve: [], end: [] };
+  const heights = kit.map(height).sort((a, b) => a - b);
+  const kitHeight = Math.round((heights[Math.floor(heights.length / 2)] ?? 0) * 100) / 100;
+  const storey = kitHeight >= KIT.storey;
   for (const w of kit) {
     const o = w.shape.outline;
     const faces = topFaces(w);
@@ -305,6 +359,8 @@ function kitOf(
     for (const [shape, faceSet] of shapes) {
       if (faceSet.length === 0) continue;
       surfaces[shape].push(w.id);
+      // a kit lower than a storey carries no course (its seams are not closed by one)
+      if (!storey) continue;
       // the best piece of each height (the closer picks by the joint's height), the best heights first; a candidate's
       // own outline must be the surface's (a run on a run, a curve on a curve, a corner on a corner)
       const byHeight = new Map<number, JointFit>();
@@ -321,19 +377,41 @@ function kitOf(
     }
     if (o === "straight") {
       surfaces.end.push(w.id);
-      const ends: JointFit[] = [];
-      const corners: JointFit[] = [];
-      for (const j of all) {
-        if (j.id === w.id || j.tile === false || j.shape.outline !== "cap") continue;
-        const e = endFit(w, j);
-        if (!e) continue;
-        ends.push(e.fit);
-        if (e.corner) corners.push(e.fit);
-      }
-      pushAll(joints.end, rank(ends).slice(0, KIT.keep));
-      if (corners.length > 0) {
-        if (!surfaces.outer.includes(w.id)) surfaces.outer.push(w.id);
-        pushAll(joints.outer, rank(corners).slice(0, KIT.keep));
+      // both run ends, each measured: a cap is laid at an end only from that end's own profile
+      const runs = kit.filter((r) => r.shape.outline === "straight");
+      for (const end of runEnds(w)) {
+        const ends: JointFit[] = [];
+        const corners: JointFit[] = [];
+        for (const j of all) {
+          if (j.id === w.id || j.tile === false || j.shape.outline !== "cap") continue;
+          const e = endFit(w, j, end, runs);
+          if (!e) continue;
+          ends.push(e.fit);
+          pushAll(corners, e.corners);
+        }
+        pushAll(joints.end, rank(ends).slice(0, KIT.keep));
+        if (corners.length > 0) {
+          if (!surfaces.outer.includes(w.id)) surfaces.outer.push(w.id);
+          // the best pieces, each at the fewest turns that between them close every corner it closes: a turn is kept
+          // when it meets a second run end on a side no better turn of that piece already meets
+          const ranked = rank(corners);
+          const best = new Set(
+            ranked
+              .map((f) => f.piece)
+              .filter((p, i, a) => a.indexOf(p) === i)
+              .slice(0, KIT.keep),
+          );
+          const covered = new Set<string>();
+          for (const f of ranked) {
+            if (!best.has(f.piece)) continue;
+            const adds = Object.entries(f.meets ?? {}).flatMap(([side, ids]) =>
+              ids.map((id) => `${f.piece} ${side} ${id}`).filter((k) => !covered.has(k)),
+            );
+            if (adds.length === 0) continue;
+            for (const k of adds) covered.add(k);
+            joints.outer.push(f);
+          }
+        }
       }
     }
   }
@@ -344,9 +422,12 @@ function kitOf(
     ...JOINT_SHAPES.flatMap((s) => joints[s].map((f) => f.piece)),
   ]);
   const members = all.filter((p) => ids.has(p.id));
-  const heights = kit.map(height).sort((a, b) => a - b);
+  const thick = kit
+    .filter((p) => p.shape.outline === "straight")
+    .map((p) => Math.min(planX(p), planZ(p)))
+    .sort((a, b) => a - b);
   return {
-    height: Math.round((heights[Math.floor(heights.length / 2)] ?? 0) * 100) / 100,
+    height: kitHeight,
     module: {
       heights: common(members.map(height)),
       widths: common(members.map((p) => Math.max(planX(p), planZ(p)))),
@@ -354,13 +435,18 @@ function kitOf(
     },
     surfaces,
     joints,
+    leaf: (thick[Math.floor(thick.length / 2)] ?? Infinity) < KIT.leaf,
+    storey,
   };
 }
 
-/** Best first: the smaller gap either way, then the piece id (stable). */
+/** Best first: the smaller gap where it is laid either way, then the piece id and the turn (stable). */
 const rank = (fits: JointFit[]): JointFit[] =>
   [...fits].sort(
-    (a, b) => Math.abs(a.gap) - Math.abs(b.gap) || (a.piece < b.piece ? -1 : a.piece > b.piece ? 1 : 0),
+    (a, b) =>
+      Math.abs(a.gap) - Math.abs(b.gap) ||
+      (a.piece < b.piece ? -1 : a.piece > b.piece ? 1 : 0) ||
+      a.turn - b.turn,
   );
 
 /** The common values of some extents: clusters within KIT.cluster holding KIT.minCount or more, most frequent first. */
@@ -710,7 +796,7 @@ function bestCourseFit(
     const pick = any ? minOf(sizes) : maxOf(sizes);
     return gaps[sizes.indexOf(pick)] ?? Infinity;
   };
-  let best: { fit: Omit<JointFit, "snapGap">; rim: Outline } | null = null;
+  let best: JointFit | null = null;
   for (const rim of rims) {
     if (rim.hash.face.xs.length === 0) continue;
     const xOffsets = [...new Set([0, -whx + rim.hx, whx - rim.hx].map(r3))];
@@ -723,24 +809,37 @@ function bestCourseFit(
           Math.max(0, Math.min(tz1, pz1 + oz) - Math.max(tz0, pz0 + oz));
         if (overlap < KIT.cover * topArea) continue;
         const gap = gapAt(rim, ox, oz);
-        if (!(Math.abs(gap) <= KIT.proud) || (best && Math.abs(gap) >= Math.abs(best.fit.gap))) continue;
-        best = {
-          fit: {
+        if (!(Math.abs(gap) <= KIT.proud)) continue;
+        // laid on the grid, at the neighbouring grid point where it closes best: across, the face's gap where it
+        // lands; up, a rise leaves a slit under it (never more than flush), a drop sinks it into the top (closing
+        // while no more than KIT.sink of it goes in)
+        const measured: [number, number, number] = [ox, r3(w.shape.visible.max[1] - rim.bottom), oz];
+        const acrossAt = new Map<string, number>();
+        for (const shift of gridShifts(measured, whx, whz, rim.hx, rim.hz).sort(
+          (a, b) => shiftSize(a) - shiftSize(b),
+        )) {
+          const key = `${String(shift[0])},${String(shift[2])}`;
+          let across = acrossAt.get(key);
+          if (across === undefined) {
+            across = shift[0] === 0 && shift[2] === 0 ? gap : gapAt(rim, ox + shift[0], oz + shift[2]);
+            acrossAt.set(key, across);
+          }
+          const rise = shift[1];
+          if (!(Math.abs(across) <= KIT.proud) || rise > KIT.flush || -rise > KIT.sink * height(j)) continue;
+          const fit: JointFit = {
             piece: j.id,
             on: w.id,
             turn: rim.turn,
-            offset: [ox, r3(w.shape.visible.max[1] - rim.bottom), oz],
-            gap: r3(gap),
-          },
-          rim,
-        };
+            offset: plus(measured, shift),
+            gap: r3(rise > Math.abs(across) ? rise : across),
+            measured,
+            measuredGap: r3(gap),
+          };
+          if (!best || rank([best, fit])[0] === fit) best = fit;
+        }
       }
   }
-  if (!best) return null;
-  const { fit, rim } = best;
-  const [sx, sz] = snapShift(fit.offset[0], fit.offset[2], whx, whz, rim.hx, rim.hz);
-  const snapped = sx === 0 && sz === 0 ? fit.gap : gapAt(rim, fit.offset[0] + sx, fit.offset[2] + sz);
-  return { ...fit, snapGap: Math.abs(snapped) <= KIT.proud ? r3(snapped) : null };
+  return best;
 }
 
 const OPPOSITE: Readonly<Record<ShapeSide, ShapeSide>> = { N: "S", S: "N", E: "W", W: "E" };
@@ -774,41 +873,108 @@ export function endAfterTurn(p: PieceShape, side: ShapeSide, turn: Turn): ShapeE
   return flip ? { lo: e.lo, hi: e.hi, across: [-e.across[1], -e.across[0]] } : e;
 }
 
+/** The way out of a piece through each side at turn 0 (x, z). */
+const OUT: Readonly<Record<ShapeSide, readonly [number, number]>> = {
+  N: [0, 1],
+  E: [1, 0],
+  S: [0, -1],
+  W: [-1, 0],
+};
+
+/** An end on `side` moved by (sx, sz): its extent across moves by the shift along that side. */
+function shiftEnd(e: ShapeEnd, side: ShapeSide, sx: number, sz: number): ShapeEnd {
+  const d = side === "N" || side === "S" ? sx : sz;
+  return { lo: e.lo, hi: e.hi, across: [e.across[0] + d, e.across[1] + d] };
+}
+
+/** The quarter turn that brings a piece's own side `own` to face `side`. */
+function turnBringing(own: ShapeSide, side: ShapeSide): Turn {
+  let from: ShapeSide = side;
+  for (const t of TURNS) {
+    if (from === own) return t;
+    from = ANTICLOCKWISE[from];
+  }
+  return 0;
+}
+
 /**
- * Does cap `j` close the end of straight run `w` (its end toward +x or +z, the run's long axis): set flush against that
- * end at some turn, its facing end matches the run's end profile? `corner` when, at that turn, it matches the run's end
- * from a side at right angles too (a cap that closes two runs meeting at a convex corner).
+ * Does cap `j` close run end `end` of straight run `w`: set flush against that end at some turn, its facing end
+ * matches the run's end profile? The end fit is its best such turn (laid on the grid); the corner fits are the turns at
+ * which one of its side faces, at right angles to the run, also matches a run end of one of the kit's `runs` (that run
+ * turned to face it): a cap that closes `w`'s end and that run's at a convex corner.
  */
-function endFit(w: KitPiece, j: KitPiece): { fit: JointFit; corner: boolean } | null {
+function endFit(
+  w: KitPiece,
+  j: KitPiece,
+  end: ShapeSide,
+  runs: readonly KitPiece[],
+): { fit: JointFit; corners: JointFit[] } | null {
   const v = w.shape.visible;
-  const alongX = v.max[0] - v.min[0] >= v.max[2] - v.min[2];
-  const end: ShapeSide = alongX ? "E" : "N";
   const we = w.shape.ends[end];
   const facing = OPPOSITE[end];
-  const passes = TURNS.filter((t) => covers(endAfterTurn(j.shape, facing, t), we));
-  const first = passes[0];
-  if (first === undefined) return null;
-  const corner = passes.some(
-    (t) =>
-      covers(endAfterTurn(j.shape, CLOCKWISE[facing], t), we) ||
-      covers(endAfterTurn(j.shape, ANTICLOCKWISE[facing], t), we),
-  );
-  // flush against the end: the cap's visible facing side on the run's visible end, its footprint centred across
-  const [jx0, , jz0] = turnedPlan(j.shape.visible, first);
-  const offset: [number, number, number] = alongX ? [r3(v.max[0] - jx0), 0, 0] : [0, 0, r3(v.max[2] - jz0)];
-  // on the tile grid: the shift along the run moves the cap's face off the end; a shift across must still match it
-  const odd = first === 90 || first === 270;
-  const [sx, sz] = snapShift(
-    offset[0],
-    offset[2],
-    w.geom.size.x / 2,
-    w.geom.size.z / 2,
-    (odd ? j.geom.size.z : j.geom.size.x) / 2,
-    (odd ? j.geom.size.x : j.geom.size.z) / 2,
-  );
-  const [along, across] = alongX ? [sx, sz] : [sz, sx];
-  const je = endAfterTurn(j.shape, facing, first);
-  const shifted: ShapeEnd = { lo: je.lo, hi: je.hi, across: [je.across[0] + across, je.across[1] + across] };
-  const snapGap = Math.abs(along) <= KIT.proud && (across === 0 || covers(shifted, we)) ? along : null;
-  return { fit: { piece: j.id, on: w.id, turn: first, offset, gap: 0, snapGap }, corner };
+  const [ux, uz] = OUT[end];
+  const fits = TURNS.filter((t) => covers(endAfterTurn(j.shape, facing, t), we)).flatMap((t): JointFit[] => {
+    // flush against the end: the cap's visible facing side on the run's visible end, its footprint centred across
+    const [jx0, jx1, jz0, jz1] = turnedPlan(j.shape.visible, t);
+    const measured: [number, number, number] =
+      end === "E"
+        ? [r3(v.max[0] - jx0), 0, 0]
+        : end === "W"
+          ? [r3(v.min[0] - jx1), 0, 0]
+          : end === "N"
+            ? [0, 0, r3(v.max[2] - jz0)]
+            : [0, 0, r3(v.min[2] - jz1)];
+    // laid on the grid, at the neighbouring grid point where it closes best: along the run the grid moves the cap's
+    // face off the end (a slit: never more than flush) or into the run (closing while no more than KIT.sink of its
+    // depth goes in); across, its face must still match the end
+    const odd = t === 90 || t === 270;
+    const depth = ux !== 0 ? jx1 - jx0 : jz1 - jz0;
+    const laid = gridShifts(
+      measured,
+      w.geom.size.x / 2,
+      w.geom.size.z / 2,
+      (odd ? j.geom.size.z : j.geom.size.x) / 2,
+      (odd ? j.geom.size.x : j.geom.size.z) / 2,
+    )
+      .map((shift) => ({ shift, along: r3(shift[0] * ux + shift[2] * uz) }))
+      .filter(
+        ({ shift, along }) =>
+          along <= KIT.flush &&
+          -along <= KIT.sink * depth &&
+          shift[1] === 0 &&
+          covers(shiftEnd(endAfterTurn(j.shape, facing, t), facing, shift[0], shift[2]), we),
+      )
+      .sort((a, b) => Math.abs(a.along) - Math.abs(b.along) || shiftSize(a.shift) - shiftSize(b.shift))[0];
+    if (!laid) return [];
+    return [
+      {
+        piece: j.id,
+        on: w.id,
+        turn: t,
+        offset: plus(measured, laid.shift),
+        gap: laid.along,
+        measured,
+        measuredGap: 0,
+        end,
+      },
+    ];
+  });
+  const best = rank(fits)[0];
+  if (!best) return null;
+  const corners = fits.flatMap((f): JointFit[] => {
+    const meets: Partial<Record<ShapeSide, string[]>> = {};
+    for (const side of [CLOCKWISE[facing], ANTICLOCKWISE[facing]]) {
+      const cap = endAfterTurn(j.shape, side, f.turn);
+      const met = runs.flatMap((r) =>
+        runEnds(r)
+          .filter((re) =>
+            covers(cap, endAfterTurn(r.shape, OPPOSITE[side], turnBringing(re, OPPOSITE[side]))),
+          )
+          .map((re) => `${r.id}:${re}`),
+      );
+      if (met.length > 0) meets[side] = met.sort();
+    }
+    return Object.keys(meets).length > 0 ? [{ ...f, meets }] : [];
+  });
+  return { fit: best, corners };
 }

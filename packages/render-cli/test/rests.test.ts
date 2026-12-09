@@ -86,13 +86,16 @@ describe("render rests", () => {
       turn: 0 as const,
       offset: [0, 2, 0] as const,
       gap: 0,
-      snapGap: 0,
+      measured: [0, 2, 0] as const,
+      measuredGap: 0,
     });
     const none = { straight: [], inner: [], outer: [], curve: [], end: [] };
     const kit = {
       height: 2,
       module: { heights: [2], widths: [], rises: [] },
       surfaces: none,
+      leaf: false,
+      storey: true,
       // a band on a wall; a cap on the band (the band, brought in, is a surface); a piece on a wall no role names
       joints: { ...none, straight: [fit("band", "wall"), fit("cap", "band"), fit("x", "loose")] },
     };

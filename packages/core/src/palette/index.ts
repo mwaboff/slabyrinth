@@ -61,7 +61,8 @@ export { COVER_ROLE_PREFIXES, FLOOR_HOLE, coverPieces, floorHoleOf, leavesFloorH
 export { LINE_ROLE_PREFIXES, axisPitch, linePieces, pieceAxis } from "./lineAxis";
 export { measuredPairGap, measuredShape, measuredSilhouette, solidAcross } from "./pieceShape";
 export type { PlacedPiece } from "./pieceShape";
-export { jointBetween, kitOf, measuredKit } from "./kits";
+export { capJoint, jointBetween, kitOf, measuredKit } from "./kits";
+export type { CourseShape, RunEnd } from "./kits";
 export type { PieceAxis } from "./lineAxis";
 export {
   JOINT_SHAPES,
@@ -87,6 +88,7 @@ export type {
   MeasuredOutline,
   MeasuredRest,
   MeasuredShape,
+  MeasuredSide,
   MeasuredSilhouette,
   PalettePiece,
 } from "./measured";

@@ -13,7 +13,6 @@ import {
   cuboid,
   kitFacts,
   readPieceShape,
-  snapToTileGrid,
   surfaceSamples,
   type KitPiece,
   type MeshData,
@@ -111,12 +110,20 @@ describe("the kit table's fit test", () => {
     expect(gap("h-back")).toBeCloseTo(-0.02, 2);
   });
 
-  it("caps a run's end and closes a convex corner with a post that matches the run's end", () => {
+  it("caps each of a run's ends and closes a convex corner with a post that matches both runs' ends", () => {
     const k = oneKit([wall, short, band, post]);
-    expect(k.joints.end.filter((f) => f.on === "a-wall").map((f) => f.piece)).toEqual(["d-post"]);
-    expect(k.joints.outer.filter((f) => f.on === "a-wall").map((f) => f.piece)).toEqual(["d-post"]);
-    // set flush against the run's end
-    expect(k.joints.end.find((f) => f.on === "a-wall")?.offset[0]).toBeCloseTo(1.25, 3);
+    const ends = k.joints.end.filter((f) => f.on === "a-wall");
+    expect(ends.map((f) => `${f.piece} ${f.end ?? ""}`).sort()).toEqual(["d-post E", "d-post W"]);
+    // set flush against each end
+    expect(ends.find((f) => f.end === "E")?.offset[0]).toBeCloseTo(1.25, 3);
+    expect(ends.find((f) => f.end === "W")?.offset[0]).toBeCloseTo(-1.25, 3);
+    // a corner cap at the east end: a side face at right angles meets the other run's end, recorded at its turn
+    const corners = k.joints.outer.filter((f) => f.on === "a-wall" && f.end === "E");
+    expect(corners.length).toBeGreaterThan(0);
+    for (const f of corners) {
+      expect(Object.keys(f.meets ?? {}).every((s) => s === "N" || s === "S")).toBe(true);
+      expect([...(f.meets?.N ?? []), ...(f.meets?.S ?? [])]).toContain("a-wall-short:W");
+    }
   });
 
   it("refuses a cap that hides a run's end but does not match it", () => {
@@ -164,14 +171,38 @@ describe("the kit table's fit test", () => {
     expect(kitFacts([wall, leaf, band])).toEqual([]);
   });
 
-  it("records the gap with the joint piece snapped to the game's half-tile grid", () => {
-    expect([0, 0.25, 0.5, 0.75, 1.1, -0.25].map(snapToTileGrid)).toEqual([0, 0, 0.5, 1, 1, 0]);
-    // the band set flush with one face sits on the grid: the same gap
-    const b = oneKit([wall, short, band]).joints.straight.find((f) => f.on === "a-wall");
-    expect(b?.snapGap).toBe(b?.gap);
+  it("lays each joint piece on the game's tile grid and says whether it still closes there", () => {
+    // the band set flush with one face sits on the grid: laid where measured, the same gap
+    const b = oneKit([wall, short, band]).joints.straight.find(
+      (f) => f.on === "a-wall" && f.piece === "b-band",
+    );
+    expect(b?.offset).toEqual(b?.measured);
+    expect(b?.gap).toBe(b?.measuredGap);
     // a cap set on the grid closes the end where the table says
-    const cap = oneKit([wall, short, post]).joints.end.find((f) => f.on === "a-wall");
-    expect(cap?.snapGap).toBe(0);
+    const cap = oneKit([wall, short, post]).joints.end.find((f) => f.on === "a-wall" && f.end === "E");
+    expect(cap?.gap).toBe(0);
+    expect(cap?.offset).toEqual(cap?.measured);
+    // a band drawn 0.1 above its collider's bottom (its collider's bottom 1.9 over the wall's): of the grid points
+    // either side, 2.0 would leave a 0.1 slit under it, so it is laid at 1.75, sunk 0.15 into the top
+    const raised = piece("l-raised", [2, 0.5, 1], box(0, 0.1, 0, 2, 0.5, 1));
+    const up = oneKit([wall, short, raised]).joints.straight.find((f) => f.on === "a-wall");
+    expect(up?.measured[1]).toBeCloseTo(1.9, 3);
+    expect(up?.offset[1]).toBeCloseTo(1.75, 3);
+    // drawn 0.06 below it (2.06 over the wall): laid at 2.0, sunk 0.06 into the top
+    const low = piece("m-low", [2, 0.5, 1], box(0, -0.06, 0, 2, 0.5, 1));
+    const down = oneKit([wall, short, low]).joints.straight.find((f) => f.on === "a-wall");
+    expect(down?.offset[1]).toBeCloseTo(2, 3);
+    // a band drawn 0.3 above its collider's bottom, only 0.2 of it showing: sunk 0.2 is past half of it, raised 0.05 a
+    // slit; no grid point closes, it is no fit
+    const thin = piece("p-thin", [2, 0.5, 1], box(0, 0.3, 0, 2, 0.5, 1));
+    expect(oneKit([wall, short, thin]).joints.straight).toEqual([]);
+  });
+
+  it("tells a kit of leaves (thin, set in an opening) from a kit of walls", () => {
+    expect(oneKit([wall, short, band]).leaf).toBe(false);
+    const leafA = piece("n-leaf", [2, 2, 0.5], box(0, 0, 0.2, 2, 2, 0.3));
+    const leafB = piece("o-leaf-short", [1, 2, 0.5], box(0, 0, 0.2, 1, 2, 0.3));
+    expect(oneKit([leafA, leafB]).leaf).toBe(true);
   });
 
   it("finds the module's common extents", () => {

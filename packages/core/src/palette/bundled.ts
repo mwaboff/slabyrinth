@@ -6492,23 +6492,23 @@ export const BUNDLED_PALETTES: readonly unknown[] = [
             },
             footprint: [1, 2],
           },
+          {
+            asset: "3785b739-9eef-476e-a045-7bec21deee43",
+            name: "Prison Cage corner",
+            geom: {
+              size: { x: 0.5, y: 2, z: 0.5 },
+              originAt: "minCorner",
+              boundsCenter: { x: 0.25, y: 1, z: 0.25 },
+              lengthAxis: "square",
+            },
+            footprint: [1, 1],
+          },
         ],
       },
       "joint.facility": {
         minGenerator: 8,
         rotation: "inherit",
         variants: [
-          {
-            asset: "2d20a0d5-22c8-4eba-9a46-f926863ef84e",
-            name: "space ship ceiling 2x1",
-            geom: {
-              size: { x: 2, y: 0.5, z: 1 },
-              originAt: "minCorner",
-              boundsCenter: { x: 1, y: 0.25, z: 0.5 },
-              lengthAxis: "x",
-            },
-            footprint: [2, 1],
-          },
           {
             asset: "47e6c511-3020-48ba-b0e2-2af6d1417ee6",
             name: "space ship floor 2x1",
@@ -6591,6 +6591,34 @@ export const BUNDLED_PALETTES: readonly unknown[] = [
               lengthAxis: "x",
             },
             footprint: [2, 1],
+          },
+        ],
+      },
+      "joint.megadungeon": {
+        minGenerator: 8,
+        rotation: "inherit",
+        variants: [
+          {
+            asset: "7ca3d088-11e9-41fd-b78f-68b4ca6e2fcd",
+            name: "md_wall_diag_fill_01",
+            geom: {
+              size: { x: 0.5, y: 2, z: 0.5 },
+              originAt: "minCorner",
+              boundsCenter: { x: 0.25, y: 1, z: 0.25 },
+              lengthAxis: "square",
+            },
+            footprint: [1, 1],
+          },
+          {
+            asset: "7cd2158c-7b22-4ba9-afbd-5bff7e854060",
+            name: "md_wall_diag_fill_02",
+            geom: {
+              size: { x: 0.5, y: 2, z: 0.5 },
+              originAt: "minCorner",
+              boundsCenter: { x: 0.25, y: 1, z: 0.25 },
+              lengthAxis: "square",
+            },
+            footprint: [1, 1],
           },
         ],
       },
