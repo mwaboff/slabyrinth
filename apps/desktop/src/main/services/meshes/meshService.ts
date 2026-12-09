@@ -98,28 +98,46 @@ export class MeshService {
     const gen = this.generation;
     this.pending++;
     void this.announce();
+    // the caller waits for the shapes only; the reader's facts pass after them keeps the queue (one writer at a time)
+    let shapesRead = (): void => undefined;
+    const shapes = new Promise<void>((resolve) => {
+      shapesRead = () => {
+        resolve();
+      };
+    });
+    let counted = true;
+    const read = (): void => {
+      if (counted) {
+        counted = false;
+        this.pending--;
+        void this.announce();
+      }
+      shapesRead();
+    };
     // one failed job (the install lookup, the reader) never stops the reads queued after it
     const job = this.tail.then(async () => {
       if (gen !== this.generation) return;
       try {
         const where = await this.sceneMeshes();
         if (where.mode !== "cache") return;
-        await this.run(where, list, onProgress);
+        await this.run(where, list, onProgress, read);
       } catch (err) {
         this.deps.logger.warn("reading pieces' shapes failed", { error: err });
       }
     });
-    this.tail = job.finally(() => {
-      this.pending--;
-      void this.announce();
-    });
-    return this.tail;
+    this.tail = job.finally(read);
+    return shapes;
   }
 
+  /**
+   * Runs one read in a fresh worker: resolves when the worker is done (its facts measured too), calling `read` as soon
+   * as the shapes are in the cache (the 3D view goes on from there).
+   */
   private run(
     where: Extract<SceneMeshes, { mode: "cache" }>,
     uuids: string[],
-    onProgress?: (done: number, total: number) => void,
+    onProgress: ((done: number, total: number) => void) | undefined,
+    read: () => void,
   ): Promise<void> {
     const id = ++this.seq;
     const worker = this.deps.spawn();
@@ -163,12 +181,14 @@ export class MeshService {
           awake();
           onProgress?.(r.done, r.total);
         } else if (r.type === "read") {
-          this.deps.logger.info("pieces' shapes read", {
-            read: r.read,
-            failed: r.failed,
-            bytes: r.bytes,
-            ...(r.measured !== undefined ? { measured: r.measured } : {}),
-          });
+          this.deps.logger.info("pieces' shapes read", { read: r.read, failed: r.failed, bytes: r.bytes });
+          read();
+          // with a facts folder the worker measures next and says when it is done
+          if (this.deps.factsDir === undefined) finish(resolve);
+          else awake();
+        } else if (r.type === "measuring") awake();
+        else if (r.type === "measured") {
+          this.deps.logger.info("pieces' facts measured", { measured: r.measured });
           finish(resolve);
         } else
           finish(() => {

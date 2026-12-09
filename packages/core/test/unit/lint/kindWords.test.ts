@@ -46,6 +46,7 @@ const GUARDED_FILES: readonly string[] = [
   "packages/scene3d/src/source/factsFile.ts",
   "packages/core/src/catalog/pieceWords.ts",
   "packages/core/src/palette/pieceShape.ts",
+  "packages/core/src/palette/silhouette.ts",
   "packages/render-cli/src/facts.ts",
   "apps/desktop/src/main/services/meshes/factsStore.ts",
 ];

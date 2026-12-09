@@ -1,8 +1,10 @@
 /**
  * The facts pass's outputs: the whole-catalog cache goes to the git-ignored `.cache/pieces/` only, and without a game
  * nothing is written; the committed shape table is written as core reads it (with its hash); and the grown measuring
- * run writes the five tables generators 1–7 read byte for byte as committed, from their own readings (the writer did
- * not move). Never touches the install or the app's data.
+ * run's writer, given the committed readings of the five tables generators 1–7 read, writes them byte for byte as
+ * committed. This guards the writer only: the readings themselves come from scene3d's rest, grid, cover and axis
+ * readers, which the facts pass does not change (checked locally with a real run: the five files' md5 unchanged).
+ * Never touches the install or the app's data.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -122,7 +124,7 @@ describe("the piece shape table", () => {
   });
 });
 
-describe("the grown measuring run", () => {
+describe("the grown measuring run's writer", () => {
   const palettes = loadPalettes().palettes;
   /** The committed table's own readings, as the measuring run gives them to the writer. */
   function readings<T extends Measured, R>(
@@ -150,7 +152,7 @@ describe("the grown measuring run", () => {
     return { nx: r.nx, nz: r.nz, heights: [...r.heights] };
   };
 
-  it("writes the five tables generators 1-7 read byte for byte as committed", () => {
+  it("writes the five tables generators 1-7 read, from their committed readings, byte for byte as committed", () => {
     const rests = restPieces(palettes);
     const hangs = hangPieces(palettes);
     const floors = coverPieces(palettes);

@@ -7,6 +7,7 @@
  * version.
  */
 import { describe, expect, it } from "vitest";
+import { SILHOUETTE_GAP, parseSilhouette, silhouetteGap, silhouetteText } from "@slabyrinth/core";
 import {
   PIECE_FACTS_VERSION,
   TriangleGrid,
@@ -16,9 +17,11 @@ import {
   decodeProbes,
   encodeFactsFile,
   encodeProbes,
+  factsKey,
   measurePiece,
   placeMesh,
   placeSamples,
+  readPieceFacts,
   readPieceShape,
   surfaceDistance,
   surfaceSamples,
@@ -56,8 +59,11 @@ function slopedSection(o: {
   thick: number;
   rise: number;
   y0: number;
+  /** How far the fittings stand past the bar (default 0.3). */
+  fitting?: number;
 }): MeshData {
   const { length: L, width: w, thick: t, rise: r, y0 } = o;
+  const f = o.fitting ?? 0.3;
   const corner = (i: number): [number, number, number] => {
     const z = i & 4 ? L : 0;
     return [i & 1 ? w / 2 : -w / 2, y0 + r * z + (i & 2 ? t : 0), z];
@@ -65,9 +71,9 @@ function slopedSection(o: {
   const bar = hexahedron(Array.from({ length: 8 }, (_, i) => corner(i)));
   const up = cuboid(
     { x: -0.05, y: y0 + r * (L - 0.4), z: L - 0.4 },
-    { x: 0.05, y: y0 + r * L + t + 0.3, z: L - 0.3 },
+    { x: 0.05, y: y0 + r * L + t + f, z: L - 0.3 },
   );
-  const down = cuboid({ x: -0.05, y: y0 - 0.3, z: 0.3 }, { x: 0.05, y: y0 + r * 0.4, z: 0.4 });
+  const down = cuboid({ x: -0.05, y: y0 - f, z: 0.3 }, { x: 0.05, y: y0 + r * 0.4, z: 0.4 });
   return join(bar, up, down);
 }
 
@@ -344,21 +350,105 @@ describe("a piece's measured shape", () => {
   });
 });
 
+describe("a stair rising along z on a square footprint", () => {
+  it("is read as sloping along z", () => {
+    const steps = [0, 1, 2, 3].map((k) =>
+      cuboid({ x: 0, y: 0, z: k * 0.25 }, { x: 1, y: (k + 1) * 0.25, z: (k + 1) * 0.25 }),
+    );
+    const stair = join(...steps);
+    const s = readPieceShape(stair, colliderOf(stair));
+    expect(s?.long).toBeNull();
+    expect(s?.slopeAxis).toBe("z");
+    // a tread's run over its rise: one tile up over one tile, read through the steps
+    expect(Math.abs((s?.slope ?? 0) - 1)).toBeLessThan(0.1);
+    expect(s?.shape).toBe("slope");
+  });
+});
+
+describe("the core path: a pair's gap from committed silhouettes", () => {
+  /** A made section read by the facts pass, its silhouette as the table writes it and core parses it back. */
+  const read = (m: MeshData) => {
+    const geom = colliderOf(m);
+    const facts = readPieceFacts(m, geom);
+    const sil = facts ? parseSilhouette(silhouetteText(facts.silhouette)) : null;
+    if (!facts || !sil) throw new Error("no silhouette");
+    return { geom, sil, solid: facts.shape.outline === "straight" };
+  };
+  /** The mesh where a placing-frame pose puts it (footprint centre and collider bottom at `at`). */
+  const world = (m: MeshData, geom: PieceGeom, at: { x: number; y: number; z: number }) =>
+    placeMesh(m, {
+      turn: 0,
+      at: {
+        x: at.x - geom.boundsCenter.x,
+        y: at.y - (geom.boundsCenter.y - geom.size.y / 2),
+        z: at.z - geom.boundsCenter.z,
+      },
+    });
+
+  it("reads a made break of 0.33 between sections chained by their colliders, and a pair chained on ends as closed", () => {
+    const section = slopedSection({
+      length: 3.5,
+      width: 0.5,
+      thick: 0.25,
+      rise: 0.55,
+      y0: 0,
+      fitting: 0.177,
+    });
+    const { geom, sil, solid } = read(section);
+    expect(solid).toBe(true);
+    const a = { x: 0, y: 0, z: 0 };
+    const byBox = { x: 0, y: geom.size.y, z: geom.size.z };
+    const exact = exactDistance(world(section, geom, a), world(section, geom, byBox));
+    expect(Math.abs(exact - 0.33)).toBeLessThan(0.02);
+    const gap = silhouetteGap(
+      { silhouette: sil, pose: { turn: 0, at: a }, solid },
+      { silhouette: sil, pose: { turn: 0, at: byBox }, solid },
+    );
+    expect(gap.measured).toBe(true);
+    if (gap.measured) expect(Math.abs(gap.gap - exact)).toBeLessThanOrEqual(0.02);
+    // chained on the measured ends: the next section's low end on this one's high end
+    const shape = readPieceShape(section, geom);
+    if (!shape) throw new Error("no shape");
+    const byEnds = {
+      x: 0,
+      y: shape.ends.N.lo - shape.ends.S.lo,
+      z: shape.visible.max[2] - shape.visible.min[2],
+    };
+    const closed = silhouetteGap(
+      { silhouette: sil, pose: { turn: 0, at: a }, solid },
+      { silhouette: sil, pose: { turn: 0, at: byEnds }, solid },
+    );
+    expect(closed.measured && closed.gap <= SILHOUETTE_GAP.touch).toBe(true);
+    // a piece that is not solid across its section cannot be told touching: not measured
+    const unsure = silhouetteGap(
+      { silhouette: sil, pose: { turn: 0, at: a }, solid: false },
+      { silhouette: sil, pose: { turn: 0, at: byEnds }, solid },
+    );
+    expect(unsure.measured).toBe(false);
+  });
+});
+
 describe("the facts cache formats", () => {
-  it("round trip by asset id and mesh identity, and a file of another version reads as empty", () => {
+  it("round trip by asset id under a key of mesh, collider and recipe, and another version reads as empty", () => {
     const m = cuboid({ x: 0, y: 0, z: 0 }, { x: 1, y: 1, z: 1 });
-    const reading = measurePiece(m, colliderOf(m));
+    const geom = colliderOf(m);
+    const reading = measurePiece(m, geom);
     if (!reading) throw new Error("no surface");
+    // the reading's frame is the collider: the same mesh on another collider is another key
+    expect(reading.key).toBe(factsKey(reading.mesh, geom));
+    expect(factsKey(reading.mesh, { ...geom, size: { ...geom.size, y: 2 } })).not.toBe(reading.key);
+    expect(factsKey("00000000", geom)).not.toBe(reading.key);
     const id = "cccccccc-0000-4000-8000-000000000001";
-    const text = encodeFactsFile({ [id]: { mesh: reading.mesh, shape: reading.shape } });
-    expect(decodeFactsFile(text)).toEqual({ [id]: { mesh: reading.mesh, shape: reading.shape } });
+    const entry = { key: reading.key, mesh: reading.mesh, shape: reading.shape };
+    const text = encodeFactsFile({ [id]: entry });
+    expect(decodeFactsFile(text)).toEqual({ [id]: entry });
     const older = text.replace(`"version":${String(PIECE_FACTS_VERSION)}`, '"version":0');
     expect(older).not.toBe(text);
     expect(decodeFactsFile(older)).toEqual({});
     expect(decodeFactsFile("not json")).toEqual({});
-    const bin = encodeProbes(new Map([[id, { mesh: reading.mesh, probe: reading.probe }]]));
+    const bin = encodeProbes(new Map([[id, { key: reading.key, probe: reading.probe }]]));
     const back = decodeProbes(bin);
-    expect(back.get(id)?.mesh).toBe(reading.mesh);
+    expect(back.get(id)?.key).toBe(reading.key);
     expect([...(back.get(id)?.probe.top ?? [])]).toEqual([...reading.probe.top]);
     const old = bin.slice();
     old[4] = 0;

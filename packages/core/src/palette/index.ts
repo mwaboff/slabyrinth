@@ -59,7 +59,8 @@ export {
 export type { RestGrid, RestSpot } from "./restGrid";
 export { COVER_ROLE_PREFIXES, FLOOR_HOLE, coverPieces, floorHoleOf, leavesFloorHole } from "./topCover";
 export { LINE_ROLE_PREFIXES, axisPitch, linePieces, pieceAxis } from "./lineAxis";
-export { measuredShape } from "./pieceShape";
+export { measuredPairGap, measuredShape, measuredSilhouette, solidAcross } from "./pieceShape";
+export type { PlacedPiece } from "./pieceShape";
 export type { PieceAxis } from "./lineAxis";
 export {
   MEASURED_SIZE_TOLERANCE,
@@ -81,7 +82,10 @@ export type {
   MeasuredOutline,
   MeasuredRest,
   MeasuredShape,
+  MeasuredSilhouette,
   PalettePiece,
 } from "./measured";
+export { SILHOUETTE_GAP, parseSilhouette, silhouetteGap, silhouetteText } from "./silhouette";
+export type { PairGap, PlacedSilhouette, Silhouette, SilhouettePose } from "./silhouette";
 export { coveredStallForms, stallParts } from "./stallParts";
 export type { RoleProbe, StallParts } from "./stallParts";

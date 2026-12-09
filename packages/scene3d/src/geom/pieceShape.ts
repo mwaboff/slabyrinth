@@ -6,8 +6,10 @@
  *   ends     for each side at turn 0 (N +z, E +x, S -z, W -x), the lowest and highest vertex within END_BAND of that
  *            side's extreme, and their extent across (x for N and S, z for E and W): a sloped section's low end and
  *            high end, not its box's full height at both;
- *   slope    the rise per tile of the top surface along the long axis (towards +x or +z), when the top is one sloping
- *            line (SLOPE): a stair's rise, a ramp's, a sloped member's;
+ *   slope    the rise per tile of the top surface along a level axis (towards +x or +z) when the top is one sloping
+ *            line along it (SLOPE), and that axis: a stair's rise, a ramp's, a sloped member's (both axes are tried,
+ *            the long one first, so a square stair rising along z is read too);
+ *   silhouette  its side outline along that axis (or the long one), station by station (readPieceFacts);
  *   outline  the class of its outline seen from above (straight, corner, curve, cap, area), from an occupancy grid;
  *   shape    a coarse class for search and pruning (round, curved, flat, panel, post, long, block, slope,
  *            upright_round, hollow, organic, pile), from the box, the outline and the shape probe;
@@ -62,8 +64,10 @@ export interface PieceShape {
   /** The longer side of the visible box seen from above, or null when it is square within 10 %. */
   readonly long: "x" | "z" | null;
   readonly ends: Readonly<Record<ShapeSide, ShapeEnd>>;
-  /** Rise per tile along the long axis (+x, or +z), when the top is one sloping line. */
+  /** Rise per tile along `slopeAxis` (towards +x or +z), when the top is one sloping line. */
   readonly slope?: number;
+  /** The level axis the top slopes along (the long one when both would do). */
+  readonly slopeAxis?: "x" | "z";
   readonly outline: OutlineClass;
   /** For a corner or curve outline: the box corner it turns about (its inside, left empty). */
   readonly inside?: BoxCorner;
@@ -122,6 +126,38 @@ export function readPieceShape(
   geom: PieceGeom,
   samples: SurfaceSamples = surfaceSamples(mesh, SAMPLE_SPACING),
 ): PieceShape | null {
+  return readPieceFacts(mesh, geom, samples)?.shape ?? null;
+}
+
+/**
+ * A piece's side silhouette along its long axis (its slope's axis when it slopes): at stations SILHOUETTE.step apart
+ * from one end to the other, the highest and lowest point of its section there (the plane across the axis cuts its
+ * triangles exactly) and its extent across (null where nothing of it crosses the station). Between stations a piece is
+ * read as the straight blend of the two: the envelope core's joint and connection checks measure pairs on
+ * (palette/silhouette.ts).
+ */
+export interface ShapeSilhouette {
+  readonly axis: "x" | "z";
+  /** The along coordinate of the first station and the last (the piece's visible min and max on that axis). */
+  readonly from: number;
+  readonly to: number;
+  /** The stations' spacing (the last one stands at `to`, nearer when the length is not a whole number of steps). */
+  readonly step: number;
+  /** Per station: top, bottom, across from, across to; null where the station meets nothing. */
+  readonly stations: ReadonlyArray<readonly [number, number, number, number] | null>;
+}
+
+export const SILHOUETTE = {
+  /** Station spacing along the axis (tiles). */
+  step: 0.05,
+} as const;
+
+/** Everything the facts pass reads from the samples at once: the shape, the probe and the silhouette. */
+export function readPieceFacts(
+  mesh: MeshData,
+  geom: PieceGeom,
+  samples: SurfaceSamples = surfaceSamples(mesh, SAMPLE_SPACING),
+): { shape: PieceShape; probe: ShapeProbe; silhouette: ShapeSilhouette } | null {
   const n = samples.points.length / 3;
   if (n === 0) return null;
   const c = geom.boundsCenter;
@@ -154,48 +190,111 @@ export function readPieceShape(
   const long: "x" | "z" | null = dx > dz * 1.1 ? "x" : dz > dx * 1.1 ? "z" : null;
 
   const ends = readEnds(mesh, geom, { x0, x1, z0, z1 });
-  const slope = readSlope(n, xs, ys, zs, long ?? "x", long === "z" ? [z0, z1] : [x0, x1]);
+  // the slope along either level axis: the long one first; a square stair may rise along z
+  const slopes = (["x", "z"] as const)
+    .map((axis) => ({ axis, b: readSlope(n, xs, ys, zs, axis, axis === "z" ? [z0, z1] : [x0, x1]) }))
+    .filter((s): s is { axis: "x" | "z"; b: number } => s.b !== undefined)
+    .sort((p, q) => Number(q.axis === long) - Number(p.axis === long) || Math.abs(q.b) - Math.abs(p.b));
+  const slope = slopes[0];
   const area = meshArea(mesh);
   const { outline, inside } = readOutline(n, xs, zs, [x0, x1, z0, z1]);
   const probe = probeOf(n, xs, ys, zs, [x0, y0, z0, x1, y1, z1]);
-  const shape = shapeClass({ dx, dy, dz, slope, outline, probe, n, xs, zs, normals: samples.normals });
+  const shape = shapeClass({
+    dx,
+    dy,
+    dz,
+    slope: slope?.b,
+    outline,
+    probe,
+    n,
+    xs,
+    zs,
+    normals: samples.normals,
+  });
   const colour = mesh.colours ? colourOf(mesh) : undefined;
   const front = frontOf(mesh);
+  const silAxis = slope?.axis ?? long ?? "x";
   return {
-    visible: { min: [r3(x0), r3(y0), r3(z0)], max: [r3(x1), r3(y1), r3(z1)] },
-    long,
-    ends,
-    ...(slope !== undefined ? { slope: r3(slope) } : {}),
-    outline,
-    ...(inside ? { inside } : {}),
-    shape,
-    ...(colour ? { colour } : {}),
-    ...(front ? { front } : {}),
-    area: r3(area),
+    shape: {
+      visible: { min: [r3(x0), r3(y0), r3(z0)], max: [r3(x1), r3(y1), r3(z1)] },
+      long,
+      ends,
+      ...(slope !== undefined ? { slope: r3(slope.b), slopeAxis: slope.axis } : {}),
+      outline,
+      ...(inside ? { inside } : {}),
+      shape,
+      ...(colour ? { colour } : {}),
+      ...(front ? { front } : {}),
+      area: r3(area),
+    },
+    probe,
+    silhouette: readSilhouette(mesh, geom, silAxis, silAxis === "z" ? [z0, z1] : [x0, x1]),
   };
 }
 
-/** The probe of a mesh's samples (in the placing frame of `geom`). */
-export function readShapeProbe(mesh: MeshData, geom: PieceGeom, samples?: SurfaceSamples): ShapeProbe {
-  const s = samples ?? surfaceSamples(mesh, SAMPLE_SPACING);
-  const n = s.points.length / 3;
+/**
+ * The silhouette from the mesh's own triangles: at each station the exact section of the surface by the plane across
+ * the axis there (each triangle edge that crosses it, met where it crosses), its top, bottom and extent across.
+ */
+function readSilhouette(
+  mesh: MeshData,
+  geom: PieceGeom,
+  axis: "x" | "z",
+  [from, to]: [number, number],
+): ShapeSilhouette {
+  const { step } = SILHOUETTE;
+  const count = Math.max(1, Math.ceil((to - from) / step - 1e-9)) + 1;
+  const at = (k: number): number => Math.min(to, from + k * step);
+  const acc = Array.from({ length: count }, () => [-Infinity, Infinity, Infinity, -Infinity]);
   const c = geom.boundsCenter;
   const bottom = c.y - geom.size.y / 2;
-  const xs = new Float32Array(n);
-  const ys = new Float32Array(n);
-  const zs = new Float32Array(n);
-  const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
-  for (let i = 0; i < n; i++) {
-    xs[i] = (s.points[i * 3] ?? 0) - c.x;
-    ys[i] = (s.points[i * 3 + 1] ?? 0) - bottom;
-    zs[i] = (s.points[i * 3 + 2] ?? 0) - c.z;
-    const v = [xs[i] ?? 0, ys[i] ?? 0, zs[i] ?? 0];
-    for (let k = 0; k < 3; k++) {
-      b[k] = Math.min(b[k] ?? 0, v[k] ?? 0);
-      b[k + 3] = Math.max(b[k + 3] ?? 0, v[k] ?? 0);
+  const p = mesh.positions;
+  const ix = mesh.indices;
+  // a vertex in the placing frame: along, height, across
+  const v = (i: number): [number, number, number] => {
+    const x = (p[i * 3] ?? 0) - c.x;
+    const z = (p[i * 3 + 2] ?? 0) - c.z;
+    return axis === "x" ? [x, (p[i * 3 + 1] ?? 0) - bottom, z] : [z, (p[i * 3 + 1] ?? 0) - bottom, x];
+  };
+  const add = (k: number, y: number, across: number): void => {
+    const a = acc[k];
+    if (!a) return;
+    a[0] = Math.max(a[0] ?? 0, y);
+    a[1] = Math.min(a[1] ?? 0, y);
+    a[2] = Math.min(a[2] ?? 0, across);
+    a[3] = Math.max(a[3] ?? 0, across);
+  };
+  for (let t = 0; t + 2 < ix.length; t += 3) {
+    const tri = [v(ix[t] ?? 0), v(ix[t + 1] ?? 0), v(ix[t + 2] ?? 0)] as const;
+    const lo = Math.min(tri[0][0], tri[1][0], tri[2][0]);
+    const hi = Math.max(tri[0][0], tri[1][0], tri[2][0]);
+    const k0 = Math.max(0, Math.ceil((lo - from) / step - 1e-9));
+    const k1 = Math.min(count - 1, Math.floor((hi - from) / step + 1e-9) + 1);
+    for (let k = k0; k <= k1; k++) {
+      const s = at(k);
+      if (s < lo - 1e-6 || s > hi + 1e-6) continue;
+      for (let e = 0; e < 3; e++) {
+        const a = tri[e] ?? tri[0];
+        const b = tri[(e + 1) % 3] ?? tri[0];
+        if (Math.abs(a[0] - s) <= 1e-6) add(k, a[1], a[2]);
+        if ((a[0] - s) * (b[0] - s) < 0) {
+          const w = (s - a[0]) / (b[0] - a[0]);
+          add(k, a[1] + w * (b[1] - a[1]), a[2] + w * (b[2] - a[2]));
+        }
+      }
     }
   }
-  return probeOf(n, xs, ys, zs, b as [number, number, number, number, number, number]);
+  return {
+    axis,
+    from: r3(from),
+    to: r3(to),
+    step,
+    stations: acc.map((a) =>
+      (a[0] ?? -Infinity) === -Infinity
+        ? null
+        : ([r3(a[0] ?? 0), r3(a[1] ?? 0), r3(a[2] ?? 0), r3(a[3] ?? 0)] as const),
+    ),
+  };
 }
 
 /**
@@ -269,13 +368,16 @@ function readSlope(
     if (y !== -Infinity) pts.push([from + (k + 0.5) * SLOPE.step, y]);
   }
   if (pts.length < 4) return undefined;
+  // pairs a third of the length apart or more: two columns of one stair tread say nothing of its rise
+  const apart = (to - from) / 3;
   const slopes: number[] = [];
   for (let i = 0; i < pts.length; i++)
     for (let j = i + 1; j < pts.length; j++) {
       const [ti, yi] = pts[i] ?? [0, 0];
       const [tj, yj] = pts[j] ?? [0, 0];
-      if (tj - ti > 1e-9) slopes.push((yj - yi) / (tj - ti));
+      if (tj - ti >= apart) slopes.push((yj - yi) / (tj - ti));
     }
+  if (slopes.length === 0) return undefined;
   slopes.sort((a, b) => a - b);
   const b = slopes[Math.floor(slopes.length / 2)] ?? 0;
   const offsets = pts.map(([t, y]) => y - b * t).sort((p, q) => p - q);
@@ -375,7 +477,7 @@ function readOutline(
   return { outline: opposite >= OUTLINE.sharp ? "corner" : "curve", inside };
 }
 
-const OUTLINE = {
+export const OUTLINE = {
   /** Both sides at most this (tiles): a cap. */
   cap: 0.6,
   /** One side at least this many times the other: long (a 1 × 0.5 wall drawn 0.6 deep is a run). */

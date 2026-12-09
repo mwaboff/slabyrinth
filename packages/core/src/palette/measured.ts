@@ -64,8 +64,10 @@ export interface MeasuredShape extends Measured {
    * z for E and W): a sloped section's low and high ends, which its box does not say.
    */
   readonly ends: Readonly<Record<"N" | "E" | "S" | "W", MeasuredEnd>>;
-  /** Rise per tile of its top along its long axis (towards +x, or +z when longer that way), when the top slopes. */
+  /** Rise per tile of its top along `slopeAxis` (towards +x or +z), when the top slopes. */
   readonly slope?: number;
+  /** The level axis its top slopes along. */
+  readonly slopeAxis?: "x" | "z";
   /** Its outline seen from above: a straight run, a corner, a curve, a cap (small both ways), an area or other. */
   readonly outline: MeasuredOutline;
   /** For a corner or a curve: the box corner it turns about (its inside). */
@@ -81,6 +83,11 @@ export interface MeasuredShape extends Measured {
 }
 
 export type MeasuredOutline = "straight" | "corner" | "curve" | "cap" | "area" | "other";
+
+/** palette/pieceSilhouettes.ts: a piece's side silhouette, as palette/silhouette.ts parses it. */
+export interface MeasuredSilhouette extends Measured {
+  readonly silhouette: string;
+}
 
 /** One side's end of a measured shape: lowest and highest point (above the collider's bottom), across from and to. */
 export type MeasuredEnd = readonly [lo: number, hi: number, from: number, to: number];

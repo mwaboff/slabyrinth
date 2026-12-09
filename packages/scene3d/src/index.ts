@@ -46,10 +46,12 @@ export {
   PROBE_VIEWS,
   SHAPE_CLASSES,
   SHAPE_SIDES,
+  OUTLINE,
+  SILHOUETTE,
   SLOPE,
   colourFamily,
+  readPieceFacts,
   readPieceShape,
-  readShapeProbe,
 } from "./geom/pieceShape";
 export type {
   BoxCorner,
@@ -59,11 +61,14 @@ export type {
   ShapeClass,
   ShapeEnd,
   ShapeProbe,
+  ShapeSilhouette,
   ShapeSide,
 } from "./geom/pieceShape";
 export {
   PIECE_FACTS_SCHEMA,
+  PIECE_FACTS_RECIPE,
   PIECE_FACTS_VERSION,
+  factsKey,
   decodeFactsFile,
   decodeProbes,
   encodeFactsFile,

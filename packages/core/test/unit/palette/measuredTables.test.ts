@@ -21,6 +21,8 @@ import {
   measuredRest,
   palettePieces,
   parseRestGrid,
+  parseSilhouette,
+  silhouetteText,
   restGridOf,
   restHeight,
   restPieces,
@@ -33,6 +35,7 @@ import { MEASURED_HOLES, UNREAD_HOLES } from "../../../src/palette/coverHoles";
 import { MEASURED_LINE_AXES, UNREAD_LINE_AXES } from "../../../src/palette/lineAxes";
 import { HANG_GRIDS, UNREAD_HANG_GRIDS } from "../../../src/palette/hangGrids";
 import { MEASURED_SHAPES, UNREAD_SHAPES } from "../../../src/palette/pieceShapes";
+import { MEASURED_SILHOUETTES, UNREAD_SILHOUETTES } from "../../../src/palette/pieceSilhouettes";
 import { MEASURED_REST_GRIDS, UNREAD_REST_GRIDS } from "../../../src/palette/restGrids";
 import { MEASURED_RESTS, UNREAD_RESTS } from "../../../src/palette/restHeights";
 
@@ -58,6 +61,12 @@ const TABLES: ReadonlyArray<{
   { file: "coverHoles.ts", table: MEASURED_HOLES, unread: UNREAD_HOLES, pieces: coverPieces(palettes) },
   { file: "lineAxes.ts", table: MEASURED_LINE_AXES, unread: UNREAD_LINE_AXES, pieces: linePieces(palettes) },
   { file: "pieceShapes.ts", table: MEASURED_SHAPES, unread: UNREAD_SHAPES, pieces: palettePieces(palettes) },
+  {
+    file: "pieceSilhouettes.ts",
+    table: MEASURED_SILHOUETTES,
+    unread: UNREAD_SILHOUETTES,
+    pieces: palettePieces(palettes),
+  },
 ];
 
 describe.each(TABLES.map((t) => [t.file, t] as const))("the measured table palette/%s", (file, t) => {
@@ -89,9 +98,14 @@ describe.each(TABLES.map((t) => [t.file, t] as const))("the measured table palet
 });
 
 describe("measured readings", () => {
-  it("every grid parses", () => {
+  it("every grid and every silhouette parses", () => {
     for (const [id, m] of [...Object.entries(MEASURED_REST_GRIDS), ...Object.entries(HANG_GRIDS)])
       expect(parseRestGrid(m.grid), id).not.toBeNull();
+    for (const [id, m] of Object.entries(MEASURED_SILHOUETTES)) {
+      const s = parseSilhouette(m.silhouette);
+      expect(s, id).not.toBeNull();
+      if (s) expect(silhouetteText(s), id).toBe(m.silhouette);
+    }
   });
 
   it("a hand edit of a table's body is told from the measuring's own text", () => {

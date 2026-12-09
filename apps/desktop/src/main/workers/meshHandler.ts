@@ -32,16 +32,14 @@ export function createMeshHandler(
       const got = await source.load(msg.uuids);
       let read = 0;
       for (const v of got.values()) if (v.kind === "mesh") read++;
-      // each read piece's facts, measured once per mesh (services/meshes/factsStore.ts)
-      const facts = msg.factsDir ? await updatePieceFacts(msg.factsDir, got) : null;
-      post({
-        type: "read",
-        id: msg.id,
-        read,
-        failed: got.size - read,
-        bytes: cache.bytes,
-        ...(facts ? { measured: facts.measured } : {}),
-      });
+      // the shapes first, so the 3D view goes on; then each read piece's facts, once per mesh and collider
+      post({ type: "read", id: msg.id, read, failed: got.size - read, bytes: cache.bytes });
+      if (msg.factsDir) {
+        const facts = await updatePieceFacts(msg.factsDir, got, (done, total) => {
+          post({ type: "measuring", id: msg.id, done, total });
+        });
+        post({ type: "measured", id: msg.id, measured: facts.measured });
+      }
     } catch (err) {
       post({ type: "error", id: msg.id, message: err instanceof Error ? err.message : String(err) });
     }

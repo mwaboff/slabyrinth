@@ -27,8 +27,10 @@ import {
   loadPalettes,
   palettePieces,
   restPieces,
+  silhouetteText,
   tableBodyHash,
   type RestPiece,
+  type Silhouette,
 } from "@slabyrinth/core";
 import {
   SHAPE_SIDES,
@@ -54,7 +56,8 @@ export const USAGE_RESTS = `usage: npm run render -- rests [--install <folder>] 
   measures where things set on each piece of the bundled palettes' feature.* and stall.* roles rest (one height and a
   grid over its top), the underside of each stall canopy piece, how each floor piece covers its cells, each line
   piece's long axis and every palette piece's shape (the facts pass), from the TaleSpire install (read-only), and
-  writes packages/core/src/palette/{restHeights,restGrids,hangGrids,coverHoles,lineAxes,pieceShapes}.ts
+  writes packages/core/src/palette/{restHeights,restGrids,hangGrids,coverHoles,lineAxes,pieceShapes,
+  pieceSilhouettes}.ts
   (--dry: print the rest heights only)`;
 
 const PALETTE_DIR = join(REPO_ROOT, "packages", "core", "src", "palette");
@@ -64,6 +67,7 @@ export const HANG_GRIDS_FILE = join(PALETTE_DIR, "hangGrids.ts");
 export const COVER_FILE = join(PALETTE_DIR, "coverHoles.ts");
 export const LINE_AXES_FILE = join(PALETTE_DIR, "lineAxes.ts");
 export const PIECE_SHAPES_FILE = join(PALETTE_DIR, "pieceShapes.ts");
+export const PIECE_SILHOUETTES_FILE = join(PALETTE_DIR, "pieceSilhouettes.ts");
 
 const r3 = (v: number): number => Math.round(v * 1000) / 1000;
 /** A piece's name as a table string: no line breaks, comment ends, quotes or backslashes. */
@@ -86,7 +90,13 @@ export interface TableEntry {
 /** One generated table's declaration: its constant, the entry type it is typed by and what it is. */
 interface TableSpec {
   readonly constName: string;
-  readonly type: "MeasuredRest" | "MeasuredGrid" | "MeasuredHole" | "MeasuredAxis" | "MeasuredShape";
+  readonly type:
+    | "MeasuredRest"
+    | "MeasuredGrid"
+    | "MeasuredHole"
+    | "MeasuredAxis"
+    | "MeasuredShape"
+    | "MeasuredSilhouette";
   readonly unreadName: string;
   /** The header's description lines (each starting " * "). */
   readonly about: readonly string[];
@@ -229,6 +239,7 @@ export function shapeFields(s: PieceShape, kit: string | undefined): string[] {
     // one side a line, as the formatter lays it out
     `ends: {\n${ends.join("\n")}\n    }`,
     ...(s.slope !== undefined ? [`slope: ${String(r3(s.slope))}`] : []),
+    ...(s.slopeAxis !== undefined ? [`slopeAxis: "${s.slopeAxis}"`] : []),
     `outline: "${s.outline}"`,
     ...(s.inside ? [`inside: "${s.inside}"`] : []),
     `shape: "${s.shape}"`,
@@ -246,6 +257,35 @@ export const shapesFileText = (
   tableFileText(
     SHAPES,
     measured.map((m) => ({ ...m, fields: shapeFields(m.shape, m.kit) })),
+    unread,
+  );
+
+const SILHOUETTES: TableSpec = {
+  constName: "MEASURED_SILHOUETTES",
+  type: "MeasuredSilhouette",
+  unreadName: "UNREAD_SILHOUETTES",
+  about: [
+    " * Each piece's side silhouette (scene3d geom/pieceShape.ts readPieceFacts): for every piece of the bundled palettes,",
+    " * by asset id, along its long axis (its slope's when it slopes) at stations about 0.05 apart, the top and bottom of",
+    ' * its surface and its extent across, in hundredths of a tile ("-" where a station meets nothing). palette/silhouette.ts',
+    " * reads it: the envelope core measures a pair's gap on where no mesh is at hand.",
+  ],
+  unreadAbout: "Pieces the measuring could not read (no mesh in the install): their gaps are not measured.",
+};
+
+/** The generated silhouette table's text. */
+export const silhouettesFileText = (
+  measured: ReadonlyArray<{ piece: RestPiece; against: ReadAgainst; silhouette: Silhouette }>,
+  unread: readonly RestPiece[],
+): string =>
+  tableFileText(
+    SILHOUETTES,
+    measured.map((m) => {
+      const text = `"${silhouetteText(m.silhouette)}"`;
+      // as the formatter lays it out: a string too long for the line goes on the next one
+      const one = `silhouette: ${text}`;
+      return { ...m, fields: [`    ${one},`.length > 110 ? `silhouette:\n      ${text}` : one] };
+    }),
     unread,
   );
 
@@ -391,13 +431,15 @@ export async function renderRests(a: Args, io: Io, env: RenderEnv): Promise<numb
   const kitOf = new Map((meshes.catalog?.assets ?? []).map((c) => [c.uuid.toLowerCase(), c.folder] as const));
   const shapes: Array<{ piece: RestPiece; against: ReadAgainst; shape: PieceShape; kit?: string }> = [];
   const shapeUnread: RestPiece[] = [];
+  const silhouettes: Array<{ piece: RestPiece; against: ReadAgainst; silhouette: Silhouette }> = [];
   for (const piece of all) {
     const m = meshOf(piece);
     const reading = m ? measurePiece(m.mesh, m.against.geom) : null;
     const kit = kitOf.get(piece.asset);
-    if (m && reading)
+    if (m && reading) {
       shapes.push({ piece, against: m.against, shape: reading.shape, ...(kit !== undefined ? { kit } : {}) });
-    else shapeUnread.push(piece);
+      silhouettes.push({ piece, against: m.against, silhouette: reading.silhouette });
+    } else shapeUnread.push(piece);
   }
   if (dry) return 0;
   writeFileSync(RESTS_FILE, restsFileText(measured, unread));
@@ -406,8 +448,9 @@ export async function renderRests(a: Args, io: Io, env: RenderEnv): Promise<numb
   writeFileSync(COVER_FILE, coverFileText(holes, coverUnread));
   writeFileSync(LINE_AXES_FILE, lineAxesFileText(axes, axisUnread));
   writeFileSync(PIECE_SHAPES_FILE, shapesFileText(shapes, shapeUnread));
+  writeFileSync(PIECE_SILHOUETTES_FILE, silhouettesFileText(silhouettes, shapeUnread));
   io.out(
-    `rests: measured ${String(measured.length)} pieces (${String(unread.length)} unread), ${String(hangs.length)} cover undersides (${String(hangUnread.length)} unread), ${String(holes.length)} floor pieces (${String(coverUnread.length)} unread), ${String(axes.length)} line pieces (${String(axisUnread.length)} unread) and ${String(shapes.length)} piece shapes (${String(shapeUnread.length)} unread); wrote ${RESTS_FILE}, ${REST_GRIDS_FILE}, ${HANG_GRIDS_FILE}, ${COVER_FILE}, ${LINE_AXES_FILE} and ${PIECE_SHAPES_FILE}`,
+    `rests: measured ${String(measured.length)} pieces (${String(unread.length)} unread), ${String(hangs.length)} cover undersides (${String(hangUnread.length)} unread), ${String(holes.length)} floor pieces (${String(coverUnread.length)} unread), ${String(axes.length)} line pieces (${String(axisUnread.length)} unread) and ${String(shapes.length)} piece shapes and silhouettes (${String(shapeUnread.length)} unread); wrote ${RESTS_FILE}, ${REST_GRIDS_FILE}, ${HANG_GRIDS_FILE}, ${COVER_FILE}, ${LINE_AXES_FILE}, ${PIECE_SHAPES_FILE} and ${PIECE_SILHOUETTES_FILE}`,
   );
   return 0;
 }

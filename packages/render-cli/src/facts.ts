@@ -13,7 +13,6 @@ import {
   encodeFactsFile,
   encodeProbes,
   measurePiece,
-  meshIdentity,
   type PieceFactsEntry,
   type ShapeProbe,
 } from "@slabyrinth/scene3d";
@@ -56,7 +55,7 @@ export async function renderFacts(a: Args, io: Io, env: RenderEnv, dir = PIECES_
   }
   const looked = await meshes.source.load(assets.map((c) => c.uuid));
   const facts: Record<string, PieceFactsEntry> = only === undefined ? {} : { ...before };
-  const probes = new Map<string, { mesh: string; probe: ShapeProbe }>();
+  const probes = new Map<string, { key: string; probe: ShapeProbe }>();
   let measured = 0;
   let kept = 0;
   let unread = 0;
@@ -67,7 +66,6 @@ export async function renderFacts(a: Args, io: Io, env: RenderEnv, dir = PIECES_
       unread++;
       continue;
     }
-    const id = meshIdentity(m.mesh);
     const had = before[c.uuid];
     const t = performance.now();
     const reading = measurePiece(m.mesh, m.geom ?? c);
@@ -76,10 +74,10 @@ export async function renderFacts(a: Args, io: Io, env: RenderEnv, dir = PIECES_
       unread++;
       continue;
     }
-    if (had?.mesh === id) kept++;
+    if (had?.key === reading.key) kept++;
     else measured++;
-    facts[c.uuid] = { mesh: id, shape: reading.shape };
-    probes.set(c.uuid, { mesh: id, probe: reading.probe });
+    facts[c.uuid] = { key: reading.key, mesh: reading.mesh, shape: reading.shape };
+    probes.set(c.uuid, { key: reading.key, probe: reading.probe });
   }
   mkdirSync(dir, { recursive: true });
   const text = encodeFactsFile(facts);

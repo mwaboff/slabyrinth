@@ -3,10 +3,20 @@
  * and slope, not its box's: checked against values measured by hand from the game's meshes (the lowest and highest
  * vertex within 0.05 of each side's extreme, listed vertex by vertex from the install's mesh; the slope from the top of
  * the section's bar read at two places along it), so a reading that fell back to the box, or moved, fails here. The
- * pieces are named by asset id; CI never opens the install (the opt-in render-cli test measures the meshes again).
+ * pieces are named by asset id; tests never open the install. And the gap between two pieces through core's own path
+ * (their committed silhouettes): the three sloped sections of one member, chained by their colliders, stand 0.32 apart
+ * (measured on the real meshes with an exact vertex, edge and face distance: 0.321 and 0.320), and chained on their
+ * measured ends they touch.
  */
 import { describe, expect, it } from "vitest";
-import { loadPalettes, measuredShape, palettePieces, type MeasuredShape } from "../../../src/palette";
+import {
+  SILHOUETTE_GAP,
+  loadPalettes,
+  measuredPairGap,
+  measuredShape,
+  palettePieces,
+  type MeasuredShape,
+} from "../../../src/palette";
 
 const palettes = loadPalettes().palettes;
 const piece = (asset: string): MeasuredShape => {
@@ -67,6 +77,67 @@ describe("measured piece shapes", () => {
     expectNear(s.ends.N, hand.N);
     expect(s.slope).toBeUndefined();
     expect([s.outline, s.shape]).toEqual(["straight", "panel"]);
+  });
+
+  it("reads the member's breaks through core's path, and its joints closed when chained on measured ends", () => {
+    const ids = [
+      "278b1398-f4e7-45ac-984e-42bed47b7725",
+      "af427954-e038-491e-972c-edb2f44eaa8d",
+      "f90a0a80-3151-4870-b22c-9618fc1adbaf",
+    ];
+    const ps = ids.map((id) => {
+      const p = palettePieces(palettes).find((q) => q.asset === id);
+      const s = p ? measuredShape(p.asset, p.geom) : undefined;
+      if (!p || !s) throw new Error(`fixture: ${id} measured`);
+      return { ...p, shape: s };
+    });
+    // chained by colliders: each next one's collider starts where the last one's ends, along z and up
+    let byBox = { x: 0, y: 0, z: 0 };
+    let byEnds = { x: 0, y: 0, z: 0 };
+    for (let i = 1; i < ps.length; i++) {
+      const a = ps[i - 1];
+      const b = ps[i];
+      if (!a || !b) continue;
+      const boxNext = {
+        x: 0,
+        y: byBox.y + a.geom.size.y,
+        z: byBox.z + a.geom.size.z / 2 + b.geom.size.z / 2,
+      };
+      const broken = measuredPairGap(
+        { asset: a.asset, geom: a.geom, pose: { turn: 0, at: byBox } },
+        { asset: b.asset, geom: b.geom, pose: { turn: 0, at: boxNext } },
+      );
+      expect(broken.measured).toBe(true);
+      if (broken.measured) expect(Math.abs(broken.gap - 0.32)).toBeLessThanOrEqual(0.02);
+      // on measured ends: the next low end set on this high end, the end faces meeting
+      const endsNext = {
+        x: 0,
+        y: byEnds.y + a.shape.ends.N[0] - b.shape.ends.S[0],
+        z: byEnds.z + a.shape.visible[5] - b.shape.visible[2],
+      };
+      const closed = measuredPairGap(
+        { asset: a.asset, geom: a.geom, pose: { turn: 0, at: byEnds } },
+        { asset: b.asset, geom: b.geom, pose: { turn: 0, at: endsNext } },
+      );
+      // never read apart; touching is told only between pieces solid across their sections (the end sections carry
+      // fittings, so their envelopes cannot tell a touch from a near miss: not measured)
+      expect(!closed.measured || closed.gap <= SILHOUETTE_GAP.touch, JSON.stringify(closed)).toBe(true);
+      byBox = boxNext;
+      byEnds = endsNext;
+    }
+    // the middle section is solid across: two of it chained on their measured ends read closed
+    const mid = ps[1];
+    if (!mid) throw new Error("fixture");
+    const next = {
+      x: 0,
+      y: mid.shape.ends.N[0] - mid.shape.ends.S[0],
+      z: mid.shape.visible[5] - mid.shape.visible[2],
+    };
+    const twice = measuredPairGap(
+      { asset: mid.asset, geom: mid.geom, pose: { turn: 0, at: { x: 0, y: 0, z: 0 } } },
+      { asset: mid.asset, geom: mid.geom, pose: { turn: 0, at: next } },
+    );
+    expect(twice.measured && twice.gap <= SILHOUETTE_GAP.touch, JSON.stringify(twice)).toBe(true);
   });
 
   it("applies a reading only on the collider it was taken on", () => {
