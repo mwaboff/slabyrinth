@@ -39,6 +39,7 @@ export function startView3d(d: {
   const meshUrl = new URL("./mesh.worker.js", import.meta.url);
   const meshes = new MeshService({
     cacheDir: d.paths.meshesDir,
+    factsDir: d.paths.piecesDir,
     installPath: () => d.talespire.resolveInstall(),
     enabled: () => agentSettings(d.settings.get()).view3d,
     spawn: () => new Worker(meshUrl, { resourceLimits: { maxOldGenerationSizeMb: MESH_HEAP_MB } }),

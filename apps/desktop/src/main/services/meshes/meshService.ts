@@ -22,6 +22,8 @@ export type SceneMeshes =
 
 export interface MeshServiceDeps {
   cacheDir: string;
+  /** Where the reader keeps each read piece's measured facts (userData/pieces); absent: none are kept. */
+  factsDir?: string;
   limitBytes?: number;
   /** The TaleSpire install in use (settings or found), or null. */
   installPath: () => Promise<string | null>;
@@ -161,7 +163,12 @@ export class MeshService {
           awake();
           onProgress?.(r.done, r.total);
         } else if (r.type === "read") {
-          this.deps.logger.info("pieces' shapes read", { read: r.read, failed: r.failed, bytes: r.bytes });
+          this.deps.logger.info("pieces' shapes read", {
+            read: r.read,
+            failed: r.failed,
+            bytes: r.bytes,
+            ...(r.measured !== undefined ? { measured: r.measured } : {}),
+          });
           finish(resolve);
         } else
           finish(() => {
@@ -178,7 +185,16 @@ export class MeshService {
           reject(new Error(`mesh worker exit ${String(code)}`));
         });
       });
-      worker.postMessage({ type: "read", id, ...where, uuids });
+      const request: MeshWorkerRequest = {
+        type: "read",
+        id,
+        installPath: where.installPath,
+        cacheDir: where.cacheDir,
+        limitBytes: where.limitBytes,
+        uuids,
+        ...(this.deps.factsDir !== undefined ? { factsDir: this.deps.factsDir } : {}),
+      };
+      worker.postMessage(request);
     });
   }
 

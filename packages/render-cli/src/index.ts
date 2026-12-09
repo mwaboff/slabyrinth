@@ -8,6 +8,7 @@ import { resolve as resolvePath } from "node:path";
 import { pathToFileURL } from "node:url";
 import { UsageError, parseArgs } from "./args";
 import { USAGE_3D, render3d, type Io, type RenderEnv } from "./render3d";
+import { USAGE_FACTS, renderFacts } from "./facts";
 import { USAGE_RESTS, renderRests } from "./rests";
 
 export type RenderIo = Io;
@@ -17,7 +18,7 @@ const defaultIo: Io = {
   err: (s) => process.stderr.write(s.endsWith("\n") ? s : s + "\n"),
 };
 
-export const USAGE = `${USAGE_3D}\n\n${USAGE_RESTS}`;
+export const USAGE = `${USAGE_3D}\n\n${USAGE_RESTS}\n\n${USAGE_FACTS}`;
 
 /** Relative paths are read from npm's INIT_CWD (where `npm run render` was typed), else the working directory. */
 const defaultEnv = (): RenderEnv => ({
@@ -34,6 +35,7 @@ export async function runRender(
     const a = parseArgs(argv);
     if (a._[0] === "3d") return await render3d(a, io, env);
     if (a._[0] === "rests") return await renderRests(a, io, env);
+    if (a._[0] === "facts") return await renderFacts(a, io, env);
     io.err(USAGE);
     return a.flags.has("help") ? 0 : 2;
   } catch (e) {

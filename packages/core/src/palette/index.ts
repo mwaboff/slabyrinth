@@ -59,6 +59,7 @@ export {
 export type { RestGrid, RestSpot } from "./restGrid";
 export { COVER_ROLE_PREFIXES, FLOOR_HOLE, coverPieces, floorHoleOf, leavesFloorHole } from "./topCover";
 export { LINE_ROLE_PREFIXES, axisPitch, linePieces, pieceAxis } from "./lineAxis";
+export { measuredShape } from "./pieceShape";
 export type { PieceAxis } from "./lineAxis";
 export {
   MEASURED_SIZE_TOLERANCE,
@@ -66,6 +67,7 @@ export {
   checkTableHash,
   fitsMeasured,
   measuredEntry,
+  palettePieces,
   staleMeasured,
   tableBodyHash,
 } from "./measured";
@@ -73,9 +75,13 @@ export type {
   Measured,
   MeasuredAxis,
   MeasuredCollider,
+  MeasuredEnd,
   MeasuredGrid,
   MeasuredHole,
+  MeasuredOutline,
   MeasuredRest,
+  MeasuredShape,
+  PalettePiece,
 } from "./measured";
 export { coveredStallForms, stallParts } from "./stallParts";
 export type { RoleProbe, StallParts } from "./stallParts";
