@@ -9,7 +9,7 @@
  * Each entry records the collider it was read against and its mesh's identity: palette/measured.ts applies it only
  * while the palette's collider is that one.
  *
- * Content hash 841ff96582f27e2b (palette/measured.ts checkTableHash: a core test recomputes it).
+ * Content hash d5518954bd838bd2 (palette/measured.ts checkTableHash: a core test recomputes it).
  */
 import type { MeasuredSilhouette } from "./measured";
 
@@ -103,13 +103,6 @@ export const MEASURED_SILHOUETTES: Readonly<Record<string, MeasuredSilhouette>> 
     silhouette: "x -9 9 5|2 2 -7 -7|26 0 -10 8|26 0 -10 9|26 0 -10 4|23 23 -6 -6",
     size: [0.178, 0.26, 0.175],
     mesh: "c5b7f2e5",
-  },
-  "04f2910e-f17f-4a29-b18e-6aaaacec86a8": {
-    name: "castle wall filler half",
-    silhouette:
-      "x -28 27 5|171 171 -1 -1|200 -2 -26 26|202 -2 -27 25|202 -2 -27 21|202 -2 -27 16|202 -2 -27 11|202 -2 -26 6|202 -2 -26 1|202 -2 -26 -4|202 -2 -26 -9|200 -2 -26 -14|136 134 -22 -21|134 134 -22 -22",
-    size: [0.5, 2, 0.5],
-    mesh: "5c3a31c1",
   },
   "0532bed7-1e3e-4c2d-ae09-192c9fb1a6f5": {
     name: "Spiderweb03",
@@ -778,13 +771,6 @@ export const MEASURED_SILHOUETTES: Readonly<Record<string, MeasuredSilhouette>> 
       "x -50 50 5|48 2 -48 48|50 0 -50 50|50 0 -50 50|50 0 -50 50|50 0 -50 50|50 0 -50 50|50 0 -50 50|50 0 -50 50|50 0 -50 50|50 0 -50 50|50 0 -50 50|50 0 -50 50|50 0 -50 50|50 0 -50 50|50 0 -50 50|50 0 -50 50|50 0 -50 50|50 0 -50 50|50 0 -50 50|50 0 -50 50|48 2 -48 48",
     size: [1, 0.5, 1],
     mesh: "bc2be62e",
-  },
-  "2d20a0d5-22c8-4eba-9a46-f926863ef84e": {
-    name: "space ship ceiling 2x1",
-    silhouette:
-      "x -102 101 5|32 32 43 43|52 -1 -51 51|52 -1 -51 51|53 -1 -51 51|53 -1 -51 51|53 -1 -51 51|53 -1 -51 51|53 -1 -51 51|54 -1 -51 51|55 -1 -51 51|54 -1 -51 51|53 -1 -51 51|53 -1 -51 51|53 -1 -51 51|53 -1 -51 51|53 -1 -51 51|53 -1 -51 51|53 -1 -51 51|53 -1 -51 51|53 -1 -51 51|53 -1 -51 51|53 -1 -51 51|53 -1 -51 51|53 -1 -51 51|53 -1 -51 51|53 -1 -51 51|53 -1 -51 51|53 -1 -51 51|53 -1 -51 51|53 -1 -51 51|53 -1 -51 51|54 -1 -51 51|54 -1 -51 51|53 -1 -51 51|53 -1 -51 51|53 -1 -51 51|53 -1 -51 51|53 -1 -51 51|52 -1 -51 51|52 -1 -51 51|51 0 -50 50|32 32 -44 -44",
-    size: [2, 0.5, 1],
-    mesh: "042d998b",
   },
   "2d623191-fd9b-4814-8634-f8e44a65c458": {
     name: "Lean to skin 02",

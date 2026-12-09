@@ -9,7 +9,7 @@
  * Each entry records the collider it was read against and its mesh's identity: palette/measured.ts applies it only
  * while the palette's collider is that one.
  *
- * Content hash 1d4a1685ac67b363 (palette/measured.ts checkTableHash: a core test recomputes it).
+ * Content hash b562270c1e5c7c3d (palette/measured.ts checkTableHash: a core test recomputes it).
  */
 import type { MeasuredShape } from "./measured";
 
@@ -240,23 +240,6 @@ export const MEASURED_SHAPES: Readonly<Record<string, MeasuredShape>> = {
     kit: "Ship",
     size: [0.178, 0.26, 0.175],
     mesh: "c5b7f2e5",
-  },
-  "04f2910e-f17f-4a29-b18e-6aaaacec86a8": {
-    name: "castle wall filler half",
-    visible: [-0.282, -0.025, -0.269, 0.27, 2.017, 0.263],
-    ends: {
-      N: [-0.022, 2.015, -0.268, -0.145],
-      E: [-0.001, 1.997, -0.256, -0.154],
-      S: [-0.025, 2, -0.266, 0.259],
-      W: [-0.002, 1.995, -0.252, 0.256],
-    },
-    outline: "cap",
-    shape: "post",
-    colour: "brown/mid",
-    front: ["S", 0.035],
-    kit: "Castle Fortified",
-    size: [0.5, 2, 0.5],
-    mesh: "5c3a31c1",
   },
   "0532bed7-1e3e-4c2d-ae09-192c9fb1a6f5": {
     name: "Spiderweb03",
@@ -1923,23 +1906,6 @@ export const MEASURED_SHAPES: Readonly<Record<string, MeasuredShape>> = {
     kit: "Marble Palace",
     size: [1, 0.5, 1],
     mesh: "bc2be62e",
-  },
-  "2d20a0d5-22c8-4eba-9a46-f926863ef84e": {
-    name: "space ship ceiling 2x1",
-    visible: [-1.019, -0.011, -0.513, 1.006, 0.546, 0.513],
-    ends: {
-      N: [-0.008, 0.515, -1.007, 0.996],
-      E: [-0.003, 0.512, -0.5, 0.503],
-      S: [-0.005, 0.511, -1.019, 0.997],
-      W: [-0.005, 0.514, -0.507, 0.5],
-    },
-    outline: "straight",
-    shape: "block",
-    colour: "black/dark",
-    front: ["W", 0.018],
-    kit: "Facility",
-    size: [2, 0.5, 1],
-    mesh: "042d998b",
   },
   "2d623191-fd9b-4814-8634-f8e44a65c458": {
     name: "Lean to skin 02",

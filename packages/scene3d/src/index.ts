@@ -80,15 +80,7 @@ export {
   membersKey,
 } from "./source/factsFile";
 export type { KitFactsEntry, MeasuredPiece, PieceFactsEntry, PieceFactsFile } from "./source/factsFile";
-export {
-  JOINT_SHAPES,
-  KIT,
-  TILE_GRID,
-  common,
-  endAfterTurn,
-  kitFacts,
-  snapToTileGrid,
-} from "./geom/kitJoints";
+export { JOINT_SHAPES, KIT, common, endAfterTurn, kitFacts } from "./geom/kitJoints";
 export type { JointFit, JointShape, KitFacts, KitPiece } from "./geom/kitJoints";
 export { COLOUR_CLASSES, colourClass, pieceColour, trueColourReport } from "./scene/colour";
 export type { TrueColourReport } from "./scene/colour";

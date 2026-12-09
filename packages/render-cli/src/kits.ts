@@ -19,6 +19,7 @@ import {
 import {
   kitFacts,
   measurePiece,
+  type JointFit,
   type KitFacts,
   type KitPiece,
   type MeasuredPiece,
@@ -142,14 +143,28 @@ export function paletteKit(
   const surfaces = Object.fromEntries(
     JOINT_SHAPES.map((s) => [s, facts.surfaces[s].filter((id) => palette.has(id))]),
   ) as Record<JointShapeName, string[]>;
+  // a corner cap's second runs, the palettes' only (a corner meeting none of them is dropped)
+  const onPalette = (f: JointFit): JointFit[] => {
+    if (!palette.has(f.on) || !palette.has(f.piece)) return [];
+    if (f.meets === undefined) return [f];
+    const meets = Object.fromEntries(
+      Object.entries(f.meets).flatMap(([side, ids]) => {
+        const kept = ids.filter((id) => palette.has(id.slice(0, id.lastIndexOf(":"))));
+        return kept.length > 0 ? [[side, kept]] : [];
+      }),
+    );
+    return Object.keys(meets).length > 0 ? [{ ...f, meets }] : [];
+  };
   const joints = Object.fromEntries(
-    JOINT_SHAPES.map((s) => [s, facts.joints[s].filter((f) => palette.has(f.on) && palette.has(f.piece))]),
+    JOINT_SHAPES.map((s) => [s, facts.joints[s].flatMap(onPalette)]),
   ) as KitFacts["joints"];
   return {
     height: facts.height,
     module: facts.module,
     surfaces,
     joints,
+    leaf: facts.leaf,
+    low: facts.low,
     shapes: JOINT_SHAPES.filter((s) => surfaces[s].length > 0),
   };
 }
@@ -206,6 +221,8 @@ export function kitJointsFileText(
       `      rises: ${nums(kit.module.rises)},`,
       "    },",
       `    shapes: [${kit.shapes.map((s) => `"${s}"`).join(", ")}],`,
+      `    leaf: ${String(kit.leaf)},`,
+      `    low: ${String(kit.low)},`,
       "    surfaces: {",
       ...JOINT_SHAPES.flatMap((s) => idList(s, kit.surfaces[s], "      ")),
       "    },",
@@ -222,7 +239,20 @@ export function kitJointsFileText(
                 `          turn: ${String(f.turn)},`,
                 `          offset: ${nums(f.offset)},`,
                 `          gap: ${String(r3(f.gap))},`,
-                `          snapGap: ${f.snapGap === null ? "null" : String(r3(f.snapGap))},`,
+                `          sunk: ${String(r3(f.sunk))},`,
+                `          measured: ${nums(f.measured)},`,
+                `          measuredGap: ${String(r3(f.measuredGap))},`,
+                ...(f.end !== undefined ? [`          end: "${f.end}",`] : []),
+                ...(f.meets !== undefined
+                  ? [
+                      "          meets: {",
+                      ...(["N", "E", "S", "W"] as const).flatMap((s) => {
+                        const ids = f.meets?.[s];
+                        return ids ? idList(s, ids, "            ") : [];
+                      }),
+                      "          },",
+                    ]
+                  : []),
                 "        },",
               ]),
               "      ],",
@@ -242,10 +272,12 @@ export function kitJointsFileText(
     " * The kit table (scene3d geom/kitJoints.ts) of every kit the bundled palettes use: a kit is a group of a catalog kit",
     " * folder's surface pieces sharing a measured height, measured over all of the folder's pieces with the measured fit",
     " * test. Per kit: its family and height, its module, the palette surface pieces of each joint shape, the shapes it has",
-    " * one for, and for each the palette pieces that close it on those surfaces, best first: how each is set and its signed",
-    " * gap (positive proud, negative set back; 0.02 or less either way is flush), and its gap with the piece snapped to the",
-    " * half-tile grid the game draws tiles on (null: it no longer closes there). A shape with no piece is none (an empty",
-    " * list). A surface chains: it meets another surface of its kit end to end. palette/kits.ts reads it.",
+    " * one for, whether its surfaces are leaves (no seam to close) and lower than its family's main kit (no course), and",
+    " * for each shape the palette pieces that close it on",
+    " * those surfaces, best first: where each is laid on the game's tile grid (core util/tileGrid.ts) and its signed gap",
+    " * there (positive proud, negative set back or sunk; 0.02 or less either way is flush), where the fit test set it and",
+    " * its gap there, a cap's run end and a corner cap's second runs. A shape with no piece is none (an empty list). A",
+    " * surface chains: it meets another surface of its kit end to end. palette/kits.ts reads it.",
     " *",
     `${TABLE_HASH_PREFIX}${tableBodyHash(body)} (palette/measured.ts checkTableHash: a core test recomputes it).`,
     " */",

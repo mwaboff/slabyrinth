@@ -96,29 +96,6 @@
     {
       "theme": "generic",
       "to": "joint.castle_fortified",
-      "uuid": "04f2910e-f17f-4a29-b18e-6aaaacec86a8",
-      "name": "castle wall filler half",
-      "kind": "tile",
-      "size": {
-        "x": 0.5,
-        "y": 2,
-        "z": 0.5
-      },
-      "originAt": "minCorner",
-      "boundsCenter": {
-        "x": 0.25,
-        "y": 1,
-        "z": 0.25
-      },
-      "lengthAxis": "square",
-      "footprintCells": {
-        "x": 1,
-        "z": 1
-      }
-    },
-    {
-      "theme": "generic",
-      "to": "joint.castle_fortified",
       "uuid": "13b5f069-c6c9-4140-a58e-5324aa9b82b6",
       "name": "Top 2x1 flat",
       "kind": "tile",
@@ -321,29 +298,6 @@
       "footprintCells": {
         "x": 1,
         "z": 2
-      }
-    },
-    {
-      "theme": "generic",
-      "to": "joint.facility",
-      "uuid": "2d20a0d5-22c8-4eba-9a46-f926863ef84e",
-      "name": "space ship ceiling 2x1",
-      "kind": "tile",
-      "size": {
-        "x": 2,
-        "y": 0.5,
-        "z": 1
-      },
-      "originAt": "minCorner",
-      "boundsCenter": {
-        "x": 1,
-        "y": 0.25,
-        "z": 0.5
-      },
-      "lengthAxis": "x",
-      "footprintCells": {
-        "x": 2,
-        "z": 1
       }
     },
     {

@@ -100,15 +100,19 @@ export type MeasuredEnd = readonly [lo: number, hi: number, from: number, to: nu
 export const JOINT_SHAPES = ["straight", "inner", "outer", "curve", "end"] as const;
 export type JointShapeName = (typeof JOINT_SHAPES)[number];
 
+/** A side of a piece at turn 0 (N +z, E +x, S -z, W -x). */
+export type MeasuredSide = "N" | "E" | "S" | "W";
+
 /**
- * One measured joint piece: the piece, the surface piece it was fitted on, how it was set (its turn, its collider's
- * footprint centre and bottom less the surface's, at the surface's turn 0, tiles) and its signed gap (how far its rim
- * lies from the face it closes, across it: positive proud, negative set back; 0.02 or less either way is flush; 0 for
- * an end cap whose face meets the end). Every joint piece is a tile (the fit test lays no prop), and the game draws a
- * tile's position across on a half-tile grid: `snapGap` is the gap with the piece's collider corner snapped to that grid
- * (the surface's on it; a course joint's face gap re-measured there, an end cap's shift off the run's end), the same as
- * `gap` when the offset is already on the grid, null when the snapped piece no longer closes the joint (scene3d
- * geom/kitJoints.ts JointFit; heights are not snapped).
+ * One measured joint piece (scene3d geom/kitJoints.ts JointFit): the piece (a tile), the surface piece it was fitted
+ * on, its turn, where it is laid (`offset`: its collider's footprint centre and bottom less the surface's, at the
+ * surface's turn 0, tiles, on the game's tile grid, util/tileGrid.ts, with the surface's corner on it) and its signed
+ * gap there (a course: positive proud, negative set back, 0.02 or less either way flush, or the slit under it; a cap:
+ * how far its face lies off the run's end, negative sunk into the run); how far it is sunk into the surface where laid
+ * (`sunk`: into the top for a course, into the run for a cap; a closer may prefer the shallower); where the fit test set it off the grid
+ * (`measured`) and its gap there (`measuredGap`), for reference. A cap's `end` is the surface's run end it closes (its
+ * own side at turn 0); a corner cap's `meets` lists, per side face at right angles to that end, the run ends
+ * ("<piece>:<side>") that face matches: the corner's second run.
  */
 export interface MeasuredJointFit {
   readonly piece: string;
@@ -116,7 +120,11 @@ export interface MeasuredJointFit {
   readonly turn: 0 | 90 | 180 | 270;
   readonly offset: readonly [x: number, y: number, z: number];
   readonly gap: number;
-  readonly snapGap: number | null;
+  readonly sunk: number;
+  readonly measured: readonly [x: number, y: number, z: number];
+  readonly measuredGap: number;
+  readonly end?: MeasuredSide;
+  readonly meets?: Readonly<Partial<Record<MeasuredSide, readonly string[]>>>;
 }
 
 /**
@@ -134,6 +142,13 @@ export interface MeasuredKit {
     readonly rises: readonly number[];
   };
   readonly shapes: readonly JointShapeName[];
+  /** Its surfaces are leaves (thin, set in an opening): where two meet there is no seam to close. */
+  readonly leaf: boolean;
+  /**
+   * It is lower than its family's main kit (a rail, a fence, a half wall or a divider beside the family's walls): no
+   * course closes its seams, so none is measured on it (its caps are).
+   */
+  readonly low: boolean;
   readonly surfaces: Readonly<Record<JointShapeName, readonly string[]>>;
   readonly joints: Readonly<Record<JointShapeName, readonly MeasuredJointFit[]>>;
 }
