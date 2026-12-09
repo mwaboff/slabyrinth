@@ -12,16 +12,17 @@
  * at once, the joint is closed there. Met after an open stretch no wider than `seamMax`, it is a slit when the piece
  * met is a surface piece (or a door or window in one) and one surface runs on either side: the station's own face back
  * by the slit's width, and the piece met on beyond it by half the width with a face that continues the station's
- * (turned from it by no more than `seamContinue`, off its plane by no more than the slit's width). Both pieces must be
- * shells there (their back face within `seamShell`): the sides of solid masses meeting are a crevice. Posts (members
- * as thick one way as the other) are not surface pieces. Met by nothing, or by anything else, the surface simply ends.
+ * (turned from it by no more than `seamContinue`, off its plane by no more than the slit's width). Met by nothing, or by
+ * anything else, the surface simply ends.
  *
  * A seam is a run of such stations between the same two pieces at least `seamLength` long, as wide as its stations'
- * median: a fault when it is seen through (nothing within `seamThrough` of its middle either way), a warning when a
- * piece stands right behind it (a backed recess); the finding's detail says which, and which opening rule applied.
- * Where the build has a plan, only a passage the plan made there (on the slit's level, within a storey of its floor) or
- * a door or window piece set in it makes a stretch an opening; only a scene with no plan (a bare slab) falls back to
- * its shape (wide and tall enough to walk through, on floor both sides). Pieces drawn as boxes are not measured.
+ * median: a fault when it is seen through (nothing within `seamThrough` of its middle either way) between shells; a
+ * warning when a piece stands right behind it (a backed recess) or when it lies between solid masses (a piece with no
+ * back face within `seamShell`: a block a tile thick, a rock, a single face). The finding's detail says which, and
+ * which opening rule applied. Where the build has a plan, only a passage the plan made there (on the slit's level, from
+ * the steps below its floor to a storey above) or a door, window or steps crossing the surface's plane inside the gap
+ * make a stretch an opening; only a scene with no plan (a bare slab) falls back to its shape (wide and tall enough to
+ * walk through, on floor both sides). Pieces drawn as boxes are not measured.
  * Floors and roofs are the surface checks' (deck_hole, roof_open); gaps a person can walk or fall through along planned
  * walls stay shell_gap's.
  */
@@ -29,7 +30,6 @@ import { maxOf, minOf } from "@slabyrinth/core";
 import type { MeshData, SceneInstance, Vec3 } from "../types/index";
 import { boxOfPieces, emptyBox, growBox, grownBox } from "../geom/box";
 import { surfaceSamples } from "../geom/samples";
-import { memberOf } from "./connection";
 import { jointSpaceOf, type JointSpace } from "./jointsMeasure";
 import { findingPiece } from "./pieces";
 import { dirToWorld, toWorld, type SceneSpace } from "./space";
@@ -174,6 +174,8 @@ interface Open {
   n: Vec3;
   d: Vec3;
   behind: number;
+  /** Either piece is no shell there (a solid mass, a single face): reported as a warning between masses. */
+  massive: boolean;
 }
 
 /** Is a joint's way up (courses stacked one on another) rather than along (pieces of a run)? */
@@ -189,22 +191,15 @@ function surfacePiece(input: CheckInput, idx: number): boolean {
   const said = input.intent?.(idx) ?? null;
   if (said !== null) return said === "surface";
   // standing built faces by the scene's one classifier (scene/classify.ts: role, palette role, catalog, shape): not
-  // floors, roofs, stairs and ladders, lines and banners, or the doors and windows set in a wall; and not posts (a
-  // member whose section is about as wide as it is thick: member_broken's), whose sides beside a wall's end are not
-  // one surface with it; a narrow flat panel (a facet, a plank) stays a surface
-  return inst.colourClass === "wall" && !roofPiece(inst) && inst.role !== "opening" && !postLike(input, idx);
-}
-
-/** A member whose narrower section is at least half its wider (a post, a pillar, a round rail), not a flat panel. */
-function postLike(input: CheckInput, idx: number): boolean {
-  const m = memberOf(input, idx);
-  return m !== null && m.section[1] * 2 >= m.section[0];
+  // floors, roofs, stairs and ladders, lines and banners, or the doors and windows set in a wall (a post is read too:
+  // a wall stopping short of it is a slit, a rail merely beside it does not continue its face)
+  return inst.colourClass === "wall" && !roofPiece(inst) && inst.role !== "opening";
 }
 
 /**
  * Is the piece a shell where a ray meets it: its back face within `seamShell` behind the face met (`n` points out of
- * that face)? A surface is built of shells (panels, courses, planks); the sides of a solid mass (a rock column, a
- * block a tile thick) meeting another are a crevice between masses, not a slit in a surface.
+ * that face)? A surface is built of shells (panels, courses, planks); a slit beside a solid mass (a rock column, a
+ * block a tile thick, a single-faced piece) is still reported, as a warning that it lies between masses.
  */
 function shell(js: JointSpace, idx: number, at: Vec3, n: Vec3): boolean {
   return js.segmentPiece(idx, add(at, n, -T.seamStep / 2), add(at, n, -T.seamShell)) !== null;
@@ -222,24 +217,29 @@ function partner(input: CheckInput, idx: number): boolean {
 
 /**
  * Does one surface run on either side of a slit `width` wide? The station's own piece runs back along its face by the
- * width; the piece met runs on past the slit by half of it with a face that continues the station's (`continues`) and
- * is a shell there (measured half a slit on, so the first edge met, an end or a corner, does not decide it). A gap
- * wider than what stands beside it, or between pieces that meet at an angle or stand off one another, is a space
- * between things, not a slit in a surface.
+ * width; the piece met runs on past the slit by half of it with a face that continues the station's (`continues`,
+ * measured half a slit on, so the first edge met, an end or a corner, does not decide it). A gap wider than what
+ * stands beside it, or between pieces that meet at an angle or stand off one another, is a space between things, not
+ * a slit in a surface. Null when it does not; else whether the piece met is a shell there.
  */
-function runsOn(js: JointSpace, own: number, met: number, s: Vec3, n: Vec3, d: Vec3, width: number): boolean {
+function runsOn(
+  js: JointSpace,
+  own: number,
+  met: number,
+  s: Vec3,
+  n: Vec3,
+  d: Vec3,
+  width: number,
+): { shell: boolean } | null {
   const back = add(s, d, -width);
   const ownThere =
     js.segmentPiece(own, add(back, n, T.seamRay), add(back, n, -T.seamRay)) !== null ||
     js.inside(back, (j) => j !== own) === own;
-  if (!ownThere) return false;
+  if (!ownThere) return null;
   const on = add(s, d, width * 1.5);
   const face = js.segmentFace(met, add(on, n, T.seamRay), add(on, n, -T.seamRay));
-  return (
-    face !== null &&
-    continues(n, face, width) &&
-    shell(js, met, add(on, n, T.seamRay - 2 * T.seamRay * face.at), n)
-  );
+  if (face === null || !continues(n, face, width)) return null;
+  return { shell: shell(js, met, add(on, n, T.seamRay - 2 * T.seamRay * face.at), n) };
 }
 
 /**
@@ -297,12 +297,11 @@ function openStations(input: CheckInput, js: JointSpace, idx: number): Open[] {
     for (const st of stationsOf(js, idx, mesh, side)) {
       const s = toWorld(inst, st.p);
       const n = dirToWorld(inst, st.n);
-      // the piece's own face is there just inside its side, and the piece is a shell there
+      // the piece's own face is there just inside its side (and whether the piece is a shell there)
       const q0 = add(s, d, -T.seamInset);
       const own = js.segmentFace(idx, add(q0, n, T.seamRay), add(q0, n, -T.seamRay));
       if (own === null) continue;
-      const ownAt = add(q0, n, T.seamRay - 2 * T.seamRay * own.at);
-      if (!shell(js, idx, ownAt, n)) continue;
+      const ownShell = shell(js, idx, add(q0, n, T.seamRay - 2 * T.seamRay * own.at), n);
       for (let k = 1; k <= steps; k++) {
         const q = add(s, d, k * T.seamStep);
         // met: a face the ray crosses, or the inside of a piece the ray runs in (a solid wider than the ray)
@@ -313,8 +312,18 @@ function openStations(input: CheckInput, js: JointSpace, idx: number): Open[] {
         // does not continue this one), the surface just ends there
         const width = ((2 * k - 1) * T.seamStep) / 2;
         const mid = add(s, d, width / 2);
-        if (k > 1 && face !== null && partner(input, hit) && runsOn(js, idx, hit, s, n, d, width))
-          out.push({ at: mid, width, other: hit, n, d, behind: behind(js, mid, n, skip) });
+        const on =
+          k > 1 && face !== null && partner(input, hit) ? runsOn(js, idx, hit, s, n, d, width) : null;
+        if (on)
+          out.push({
+            at: mid,
+            width,
+            other: hit,
+            n,
+            d,
+            behind: behind(js, mid, n, skip),
+            massive: !ownShell || !on.shell,
+          });
         break;
       }
     }
@@ -355,6 +364,7 @@ const median = (xs: number[]): number => {
  */
 function openingRule(
   input: CheckInput,
+  js: JointSpace,
   space: SceneSpace,
   run: readonly Open[],
   width: number,
@@ -370,13 +380,32 @@ function openingRule(
     min: { x: mid.x - r, y: lo, z: mid.z - r },
     max: { x: mid.x + r, y: hi, z: mid.z + r },
   });
-  // a door, a window or steps set in the stretch (an arch, a glazed frame, a stair up to a door) make it a way through
+  // a door, a window or steps set in the stretch (an arch, a glazed frame, a stair up to a door) make it a way through,
+  // when the piece crosses the surface's plane inside the gap: a line in that plane across the gap (at a few of its
+  // stations' heights) or up through its middle meets it; a flight merely standing against the wall does not
+  const across = [run[0], run[Math.floor(run.length / 2)], run[run.length - 1]].flatMap((o) =>
+    o ? [[add(o.at, o.d, -o.width / 2), add(o.at, o.d, o.width / 2)] as const] : [],
+  );
+  const lines = [
+    ...across,
+    [
+      { ...mid, y: lo },
+      { ...mid, y: hi },
+    ] as const,
+  ];
   const way = (j: number): boolean => {
     const o = space.scene.instances[j];
-    return (
-      o !== undefined &&
-      (o.role === "opening" || o.role === "link" || o.colourClass === "opening" || o.colourClass === "stairs")
-    );
+    if (
+      o === undefined ||
+      !(
+        o.role === "opening" ||
+        o.role === "link" ||
+        o.colourClass === "opening" ||
+        o.colourClass === "stairs"
+      )
+    )
+      return false;
+    return lines.some(([p, q]) => js.segmentPiece(j, p, q) !== null || js.inside(p, (k) => k !== j) === j);
   };
   if (set.some(way)) return "an opening piece or steps are set in it";
   const plan = input.plan;
@@ -437,20 +466,22 @@ export const openSeamCheck: SceneCheck = {
         const a = scene.instances[i];
         const b = scene.instances[j];
         if (!a || !b) continue;
-        if (width < T.seamWidth || openingRule(input, space, run, width, a.levelIndex) !== null) continue;
+        if (width < T.seamWidth || openingRule(input, js, space, run, width, a.levelIndex) !== null) continue;
         const box = emptyBox();
         for (const o of run) growBox(box, grownBox({ min: o.at, max: o.at }, width / 2));
         const across = stacked(run[0]?.d) ? "between courses" : "in the run";
         // seen through when most of its stations see nothing behind; else a recess backed by what stands behind it
         const seen = run.filter((o) => !Number.isFinite(o.behind)).length * 2 >= run.length;
         const back = median(run.map((o) => o.behind).filter((v) => Number.isFinite(v)));
+        // between solid masses when most of its stations have a piece that is no shell beside them
+        const massive = run.filter((o) => o.massive).length * 2 > run.length;
         const opening = input.plan
           ? "no planned passage or opening piece there"
           : "no plan: not wide and tall enough on floor to be a way through";
         out.push({
           code: "open_seam",
-          severity: seen ? "fault" : "warn",
-          detail: `${seen ? "seen through" : `backed (a piece ${r2(back).toFixed(2)} behind it)`}; ${opening}`,
+          severity: seen && !massive ? "fault" : "warn",
+          detail: `${seen ? "seen through" : `backed (a piece ${r2(back).toFixed(2)} behind it)`}${massive ? "; between solid masses" : ""}; ${opening}`,
           where: {
             levelId: a.levelId,
             levelIndex: a.levelIndex,

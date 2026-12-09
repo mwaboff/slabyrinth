@@ -57,8 +57,8 @@ surfaces, ways) put their findings in `index.json`, print a table per render (a 
 `finding-<n>.png` per cluster (`--check-pictures n` caps them). `--check` also runs the joint checks, on the real
 meshes and never on boxes (the app's pictures do not carry them yet; pieces drawn as boxes are counted as not
 measured): `open_seam` (a slit at least 0.1 wide and 0.25 long where one standing surface's face continues on another
-piece, between stacked courses or along a run, round curves and corners: a fault when seen through, a warning when a
-piece stands just behind it; with a plan only a planned passage or an opening piece makes a gap an opening, the
+piece, between stacked courses or along a run, round curves and corners: a fault when seen through between shells, a
+warning when a piece stands just behind it or the slit lies between solid masses; with a plan only a planned passage or an opening piece makes a gap an opening, the
 finding's detail says which rule applied), `member_broken` (two long pieces chained end to end in line whose real
 surfaces stay more than 0.1 apart with nothing filling the joint) and `detached` (pieces the support check holds only
 by box reach whose real surfaces touch nothing joined to the ground). Their thresholds and reasons are in

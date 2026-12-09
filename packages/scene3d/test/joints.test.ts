@@ -514,6 +514,57 @@ describe("joint checks: openings need a plan's word or an opening piece", () => 
   });
 });
 
+describe("joint checks: thick pieces, posts and steps do not hide a slit", () => {
+  it("a course of tile-thick blocks raised 0.3 is reported, as a warning between solid masses", () => {
+    const block = box(0, 0, -0.5, 2, 1, 0.5);
+    const pieces: Piece[] = [wall("end block", box(-1, 0, -0.5, 0, 2.3, 0.5), [0, 0, 0])];
+    for (const x of [0, 2]) {
+      pieces.push(wall("block", block, [x, 0, 0]));
+      pieces.push(wall("block", block, [x, 1.3, 0]));
+    }
+    pieces.push(wall("end block", box(0, 0, -0.5, 1, 2.3, 0.5), [4, 0, 0]));
+    const f = runChecks(sceneOf(pieces), null, { only: ["open_seam"] }).findings;
+    expect(f.length).toBeGreaterThan(0);
+    for (const x of f) {
+      expect(x.severity).toBe("warn");
+      expect(x.detail).toContain("between solid masses");
+      expect(x.measure["width"]).toBeCloseTo(0.3, 1);
+    }
+  });
+
+  it("a wall stopping short of a post is reported", () => {
+    const pieces = [
+      wall("run panel", box(0, 0, -0.1, 2, 2.5, 0.1), [0, 0, 0]),
+      wall("post", box(0, 0, -0.15, 0.3, 2.6, 0.15), [2.4, 0, 0]),
+      wall("run panel", box(0, 0, -0.1, 2, 2.5, 0.1), [2.7, 0, 0]),
+    ];
+    const f = runChecks(sceneOf(pieces), null, { only: ["open_seam"] }).findings;
+    expect(
+      f.map((x) =>
+        x.pieces
+          .map((p) => p.name)
+          .sort()
+          .join("+"),
+      ),
+    ).toContain("post+run panel");
+  });
+
+  it("steps standing against the wall beside a slit do not make it an opening; steps across the gap do", () => {
+    const steps = (z: number): Piece => ({
+      name: "steps",
+      mesh: box(0, 0, 0, 1, 1, 1),
+      at: [4, 0, z],
+      role: "link",
+      cls: "stairs",
+      element: "steps",
+    });
+    const beside = runChecks(sceneOf([...run(4.5), steps(0.15)]), planOf(), { only: ["open_seam"] }).findings;
+    expect(beside.map((x) => x.code)).toEqual(["open_seam"]);
+    const across = runChecks(sceneOf([...run(4.5), steps(-0.5)]), planOf(), { only: ["open_seam"] }).findings;
+    expect(across).toEqual([]);
+  });
+});
+
 describe("joint checks: paired members each keep their own chain", () => {
   it("two parallel lines of sections, each with a broken joint, are both reported", () => {
     const rail = (x: number, z: number, y: number): Piece => ({

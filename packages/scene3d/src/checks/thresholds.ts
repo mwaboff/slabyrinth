@@ -150,9 +150,10 @@ export const CHECK_THRESHOLDS = {
    */
   seamSquare: 1.1,
   /**
-   * A surface piece is a shell where a slit is read: its back face lies within this behind the face (panels, courses
-   * and planks are at most half a tile thick; a rock column or a block a tile thick is a solid mass, and a gap between
-   * masses is a crevice, not a slit: on the stored scenes every such finding was one).
+   * A surface piece is a shell where a slit is read when its back face lies within this behind the face (panels,
+   * courses and planks are at most half a tile thick). A slit beside a solid mass (a rock column, a block a tile thick,
+   * a single face) is reported as a warning between masses: on the stored scenes most such were crevices between rock
+   * columns, but a course of thick blocks can have a real slit.
    */
   seamShell: 0.6,
   /** A planned passage is open from its floor up this far (one storey, decisions: 2.5 tiles). */
