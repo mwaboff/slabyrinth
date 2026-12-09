@@ -49,8 +49,9 @@ describe("working tool list (tools-1.14.0; published versions are pinned by hash
   });
 
   it("sp-1.17.0 and tools-1.13.0 add the 3D pictures' colour option and nothing else; 0.6.0's texts do not have it", () => {
-    const tools = toolsForConversation(true);
+    const tools = toolsForConversation(true, "tools-1.13.0");
     const released = toolsForConversation(true, "tools-1.12.0");
+    const sp117 = systemPromptFor("sp-1.17.0") ?? "";
     const view = (defs: typeof tools) => {
       const def = defs.find((t) => t.name === "view_build_3d");
       return def && { ...def, inputSchema: def.inputSchema as { properties?: Record<string, unknown> } };
@@ -71,13 +72,13 @@ describe("working tool list (tools-1.14.0; published versions are pinned by hash
       expect(t, t.name).toEqual(released.find((r) => r.name === t.name));
     // the prompt: one line revised, true for both kinds of picture
     const sp116 = systemPromptFor("sp-1.16.0") ?? "";
-    expect(SYSTEM_PROMPT).toContain('Ask for colour "true"');
-    expect(SYSTEM_PROMPT).toContain('"both" to see the two side by side');
-    expect(SYSTEM_PROMPT).toContain("By default colours are flat by kind of piece");
-    expect(SYSTEM_PROMPT).not.toContain("judge shapes and joins, not looks");
+    expect(sp117).toContain('Ask for colour "true"');
+    expect(sp117).toContain('"both" to see the two side by side');
+    expect(sp117).toContain("By default colours are flat by kind of piece");
+    expect(sp117).not.toContain("judge shapes and joins, not looks");
     expect(sp116).toContain("judge shapes and joins, not looks");
     expect(sp116).not.toContain("Ask for colour");
-    expect(SYSTEM_PROMPT.length - sp116.length).toBeLessThan(400);
+    expect(sp117.length - sp116.length).toBeLessThan(400);
   });
   it("serializes deterministically (the bytes are the cache key)", () => {
     const a = serializeTools(toolsForConversation(true));

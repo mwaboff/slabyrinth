@@ -9,7 +9,8 @@
  *
  * It runs only while the opening holds (generator 8's profile is generator 7's with its own version). The pull request
  * that first starts a switch, a tuning or a word in generator 8 makes it skip itself: from then on the generator-8
- * golden alone says what 8 builds, and a change to it is deliberate (generator8.test.ts).
+ * golden alone says what 8 builds, and a change to it is deliberate (generator8.test.ts). Delete this test with the
+ * first behaviour change of generator 8.
  */
 import { describe, expect, it } from "vitest";
 import { GENERATOR_PROFILES } from "../../../src/plan/generator";
@@ -22,7 +23,10 @@ import { readDetail, readGolden, readQuality } from "./runs";
 const OPENING = ((): boolean => {
   const { version: v8, ...eight } = GENERATOR_PROFILES[8];
   const { version: v7, ...seven } = GENERATOR_PROFILES[7];
-  return v8 === 8 && v7 === 7 && JSON.stringify(eight) === JSON.stringify(seven);
+  // the vocabulary holds Sets, which JSON drops: write each as a sorted array
+  const same = (_key: string, value: unknown): unknown =>
+    value instanceof Set ? [...(value as Set<string>)].sort() : value;
+  return v8 === 8 && v7 === 7 && JSON.stringify(eight, same) === JSON.stringify(seven, same);
 })();
 
 const GOLDEN = readGolden();
