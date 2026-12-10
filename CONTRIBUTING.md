@@ -48,6 +48,8 @@ A developer tool for looking at generations without pasting them into TaleSpire 
 - `npm run render -- 3d --fixture market-street-v3` (also `--fixture a,b` or `all`), `--plan my.json`, `--slab s.txt`
 - `--seeds 1..4 --generator 5` re-seed and re-build; `--shots all` (overview, interiors, fronts, levels by the shot rules, and top) with `--max-shots n` and `--sheet`; `--camera 225,35`;
   `--eye x,y,z --target x,y,z`; `--boxes` draws boxes only (no install needed).
+- Tiles are drawn where the game draws them, as in the app (on the half tile across and the quarter up, at quarter
+  turns: core `util/tileGrid.ts`); `--as-stored` draws them at their stored fractions and turns instead, to compare.
 - Pictures and `index.json` (what each shows, which pieces are boxes and why) go to `docs/internal/renders/` unless
   `--out`. Meshes are read from the TaleSpire install read-only and cached in `.cache/meshes/` (the first run after a
   game update takes about a minute per 40 bundles). Both folders are git-ignored: nothing from the game is committed.
