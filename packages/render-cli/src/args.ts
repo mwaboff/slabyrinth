@@ -14,7 +14,7 @@ const BOOLEAN = new Set([
   "check",
   "dry",
   "overlaps",
-  "game-grid",
+  "as-stored",
 ]);
 
 export interface Args {

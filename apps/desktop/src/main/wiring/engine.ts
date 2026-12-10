@@ -7,6 +7,7 @@ import type { Logger } from "../logger";
 import type { ConversationEngine, EngineHost } from "../ports/engine";
 import type { BuildPalettes } from "../services/buildPalettes";
 import type { BuildService } from "../services/buildService";
+import type { PieceIndexStore } from "../services/meshes/pieceIndexStore";
 import type { EmitEvent } from "../services/events";
 import type { ImageBridge } from "../services/imageBridge";
 import type { PaletteService } from "../services/paletteService";
@@ -31,6 +32,8 @@ export interface EngineDeps {
   imageBridge: ImageBridge;
   /** The scene worker's 3D pictures for the model (absent: no 3D pictures). */
   view3d?: Pick<View3dService, "render3d">;
+  /** The piece index find_pieces reads (absent: the tool says the catalog is not available). */
+  pieces?: Pick<PieceIndexStore, "index">;
 }
 
 export interface StartedEngine {
@@ -82,7 +85,7 @@ function renderWith(v: Pick<View3dService, "render3d">): NonNullable<EngineHost[
 }
 
 function engineHost(d: EngineDeps): EngineHost {
-  const { projects, settings, build, catalog, palettes, buildPalettes, imageBridge, secrets } = d;
+  const { projects, settings, build, catalog, palettes, buildPalettes, imageBridge, secrets, pieces } = d;
   return {
     getProject: () => projects.getProject(),
     getPlan: (v) => (projects.isOpen ? projects.getPlan(v) : null),
@@ -119,6 +122,7 @@ function engineHost(d: EngineDeps): EngineHost {
     getSettings: () => settings.get(),
     estimateCompile: (plan, levels, signal) => build.estimate(plan, levels, signal),
     getAssetCatalog: () => catalog.current(),
+    ...(pieces ? { getPieceIndex: () => pieces.index() } : {}),
     getPalettes: () => palettes.palettes(),
     getBuildPalettes: () => buildPalettes.current(),
     flush: () => projects.flush(),

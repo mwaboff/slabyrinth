@@ -48,6 +48,8 @@ A developer tool for looking at generations without pasting them into TaleSpire 
 - `npm run render -- 3d --fixture market-street-v3` (also `--fixture a,b` or `all`), `--plan my.json`, `--slab s.txt`
 - `--seeds 1..4 --generator 5` re-seed and re-build; `--shots all` (overview, interiors, fronts, levels by the shot rules, and top) with `--max-shots n` and `--sheet`; `--camera 225,35`;
   `--eye x,y,z --target x,y,z`; `--boxes` draws boxes only (no install needed).
+- Tiles are drawn where the game draws them, as in the app (on the half tile across and the quarter up, at quarter
+  turns: core `util/tileGrid.ts`); `--as-stored` draws them at their stored fractions and turns instead, to compare.
 - Pictures and `index.json` (what each shows, which pieces are boxes and why) go to `docs/internal/renders/` unless
   `--out`. Meshes are read from the TaleSpire install read-only and cached in `.cache/meshes/` (the first run after a
   game update takes about a minute per 40 bundles). Both folders are git-ignored: nothing from the game is committed.
@@ -66,8 +68,7 @@ by box reach whose real surfaces touch nothing joined to the ground). Their thre
 
 When a build says what its pieces are, the joint checks also read that: `--intent <file>` (with `--check` and one
 input at one seed; in code `runChecks(..., { intent })`). A generator-8 plan says it itself: without `--intent`, the
-groups its stages declared (core `declaredPieceGroups`) are read the same way. `--game-grid` draws every tile where the
-game draws it (on the half-tile grid across, the quarter grid up, at the quarter turn at or below its own). The file names groups, each with one role and its pieces by
+groups its stages declared (core `declaredPieceGroups`) are read the same way. The file names groups, each with one role and its pieces by
 their index in the scene: for a slab, the order its assets are read in (chunks in file order, each chunk's assets in
 order, from 0); for a plan, the build's placements in order. Each finding in `index.json` gives its pieces' `index`.
 
@@ -118,7 +119,9 @@ in-process over the TaleSpire install, read-only), checks the rebuilt transcript
 event. So the engine itself applies every rule: the session-start and plan-changed context, the first-draft 3D look,
 the revision limit per GM message (default 4), the picture budget (6), stale pictures at a new message, `ask_questions`
 ending the turn, and 24 steps per turn. Sessions live in `.cache/seat/<name>/` (git-ignored); pictures made once are
-cached there and served on replay.
+cached there and served on replay. find_pieces reads the seat's own piece facts: with a catalog and an install, `new`
+measures every piece of the catalog once into `.cache/seat/pieces/` (the app's whole-catalog facts pass, run in the
+process, reading the install read-only; it never reads the app's data folder) and later sessions reuse it.
 
 1. `npm run seat -- new <name> --catalog "%APPDATA%\Slabyrinth\catalog\catalog.json"` (read-only; `--no-catalog` for the
    built-in set; `--boxes` draws pieces as boxes; `--max-revisions` / `--max-pictures` are the GM's AI settings). It

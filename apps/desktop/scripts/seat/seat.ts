@@ -30,7 +30,7 @@ import {
   nodeReadonlyFs,
   validateInstall,
 } from "../../src/main/services/talespire/steamLocator";
-import { NO_MAP_IMAGE, readCatalog, type SeatWorld } from "./host";
+import { NO_MAP_IMAGE, SeatHost, piecesDirOf, readCatalog, type SeatWorld } from "./host";
 import { seatDump, writeDump } from "./dump";
 import { applyEvent, digestOf, replay, statusLine, statusOf, wireBlocks, type Seat } from "./seatEngine";
 import { SeatError, Session, readJson, type NewEvent, type SessionConfig, type StepInput } from "./session";
@@ -252,6 +252,43 @@ async function cmdNew(
   io.out(`session ${dir}`);
   io.out(`catalog: ${path ?? "none (built-in asset set)"}`);
   io.out(`pieces: ${installPath ?? "boxes (no TaleSpire install)"}`);
+  // find_pieces reads the seat's own piece facts: measured here once, so the model's first search does not wait
+  const host = new SeatHost(worldOf(session));
+  const t0 = performance.now();
+  let peak = process.memoryUsage().rss;
+  const sample = setInterval(() => {
+    peak = Math.max(peak, process.memoryUsage().rss);
+  }, 250);
+  // one line per unit of the pass (a bundle read, or kit folders measured) with its seconds: how long a 3D read waits
+  let unit: { label: string; at: number } | null = null;
+  const longest: Record<string, { label: string; s: number }> = {};
+  const ended = (now: number): void => {
+    if (!unit) return;
+    const s = (now - unit.at) / 1000;
+    io.err(`[seat] piece facts: ${unit.label}: ${s.toFixed(1)} s`);
+    const phase = unit.label.split(" ")[0] ?? "";
+    if (s > (longest[phase]?.s ?? -1)) longest[phase] = { label: unit.label, s };
+  };
+  try {
+    const facts = await host.measurePieces((p) => {
+      const now = performance.now();
+      ended(now);
+      unit = { label: `${p.phase} ${String(p.unit)}/${String(p.units)}`, at: now };
+    });
+    ended(performance.now());
+    const mb = Math.round(Math.max(peak, process.memoryUsage().rss) / 1048576);
+    const total = Math.round((performance.now() - t0) / 1000);
+    const slowest = Object.values(longest)
+      .map((l) => `${l.label} ${l.s.toFixed(1)} s`)
+      .join(", ");
+    if (facts !== "none")
+      io.out(
+        `piece facts: ${piecesDirOf(session.config)} (${facts === "unchanged" ? "up to date" : `${facts} in ${String(total)} s, peak memory ${String(mb)} MB; longest units: ${slowest || "none"}`})`,
+      );
+  } finally {
+    clearInterval(sample);
+    host.dispose();
+  }
   for (const l of lines) io.out(l);
   return 0;
 }

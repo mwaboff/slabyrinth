@@ -36,7 +36,7 @@ import type {
   SwitchImpact,
   Usage,
 } from "../agent/provider/types";
-import type { Render3dRequest, Render3dResult } from "@slabyrinth/core/agent";
+import type { PieceIndex, Render3dRequest, Render3dResult } from "@slabyrinth/core/agent";
 import type { AppError, ChatEvent, IpcEvents, IpcRequests } from "../../shared/ipc";
 import type { AppSettings, ChatMessageMeta, Conversation, ProjectFile } from "../../shared/project";
 
@@ -115,6 +115,12 @@ export interface EngineHost {
   ): Promise<CompileEstimate>;
   /** Cached asset catalog from the user's install (null = built-in asset set only). */
   getAssetCatalog(): AssetCatalog | null;
+  /**
+   * Generator 8: the user's piece index (the catalog with the pieces' measured facts, read-only) for find_pieces; null
+   * without a catalog. Absent where nothing keeps piece facts (headless tests): the tool then says the catalog is not
+   * available. Asked only for the tools that read it, so a slow first read never holds another tool.
+   */
+  getPieceIndex?(): Promise<PieceIndex | null>;
   /** Palettes visible to the app (bundled + user). */
   getPalettes(): Palette[];
   /**

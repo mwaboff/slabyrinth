@@ -40,6 +40,44 @@ export const PIECE_COLOUR_FAMILIES = [
 ] as const;
 export type PieceColourFamily = (typeof PIECE_COLOUR_FAMILIES)[number];
 
+/**
+ * The material families a search may ask a piece's colour to be (find_pieces `colour` metal, wood, stone): a mesh's
+ * read colours cannot tell a material, so these are told by the words of a piece's name, kit and tags (lower case,
+ * singular, as pieceWordStem leaves them).
+ */
+export const PIECE_MATERIAL_WORDS = {
+  metal: [
+    "metal",
+    "metallic",
+    "iron",
+    "steel",
+    "bronze",
+    "brass",
+    "copper",
+    "gold",
+    "golden",
+    "silver",
+    "tin",
+    "chrome",
+    "rust",
+    "rusty",
+  ],
+  wood: ["wood", "wooden", "timber", "plank", "log", "oak", "pine", "bamboo", "wicker"],
+  stone: [
+    "stone",
+    "rock",
+    "brick",
+    "cobble",
+    "cobblestone",
+    "marble",
+    "granite",
+    "slate",
+    "masonry",
+    "concrete",
+  ],
+} as const satisfies Record<string, readonly string[]>;
+export type PieceMaterialFamily = keyof typeof PIECE_MATERIAL_WORDS;
+
 /** One group of words that mean the same in a piece search, and the shapes such a piece usually has. */
 export interface PieceWordGroup {
   readonly words: readonly string[];

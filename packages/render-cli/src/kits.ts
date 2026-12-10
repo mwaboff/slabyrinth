@@ -11,6 +11,7 @@
 import {
   JOINT_SHAPES,
   TABLE_HASH_PREFIX,
+  kitName as kitNameOf,
   lengthAxisOf,
   tableBodyHash,
   type CatalogAsset,
@@ -129,8 +130,8 @@ export function jointAssetEntries(pieces: ReadonlyMap<string, { asset: CatalogAs
   };
 }
 
-/** A kit's name: its family and the height its surfaces share. */
-export const kitName = (family: string, k: KitFacts): string => `${family} ${k.height.toFixed(2)}`;
+/** A kit's name: its family and the height its surfaces share (core palette/kits.ts, as the piece index names it). */
+export const kitName = (family: string, k: KitFacts): string => kitNameOf(family, k.height);
 
 /**
  * A kit's table for the palettes: only the palettes' own surface pieces and the fits of palette pieces on them, and

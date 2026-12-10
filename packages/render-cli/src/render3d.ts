@@ -67,9 +67,9 @@ options:
   --colour kind|true                 kind (default): one plain colour per class of piece; true: each piece's own
                                      colours from the game's textures (read once, cached beside its mesh), lit the
                                      same way; dark colours are lifted to stay legible, unread pieces are grey
+  --as-stored                        draw tiles where the build or slab stores them (fractions, in-between turns),
+                                     not where the game draws them (default: on the game's grid, as in the app)
   --boxes                            draw every piece as a box (no install needed)
-  --game-grid                        draw every tile where the game draws it (its corner on the half-tile grid
-                                     across and the quarter grid up, at the quarter turn at or below its own)
   --install <folder>                 the TaleSpire folder (default: found as the catalog finds it)
   --out <folder>                     default docs/internal/renders/<input>-<time> (git-ignored)
   --json                             print the run's index.json`;
@@ -184,6 +184,7 @@ export async function render3d(a: Args, io: Io, env: RenderEnv): Promise<number>
   const index = {
     tool: "render 3d",
     ...meta,
+    tiles: has(a, "as-stored") ? "as stored" : "as the game draws",
     ...(compare ? { compare: compare.label } : {}),
     totalMs: Math.round(performance.now() - t0),
     renders: records,

@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  TILE_GRID_ASSUMED,
   TILE_STEP_ACROSS,
   TILE_STEP_UP,
   snapTile,
@@ -32,8 +33,21 @@ describe("the tile grid", () => {
   });
 
   it("draws a tile's turn at the quarter turn at or below it", () => {
-    expect([0, 15, 45, 89, 90, 135, 270, 359, 360, -45].map(tileTurn)).toEqual([
+    expect([0, 15, 45, 89, 90, 135, 270, 359, 360, -45].map((d) => tileTurn(d))).toEqual([
       0, 0, 0, 0, 90, 90, 270, 270, 0, 270,
     ]);
+  });
+
+  it("keeps the two unmeasured rules in one place, each a flip away", () => {
+    // what is assumed until a paste test settles it
+    expect(TILE_GRID_ASSUMED).toEqual({ tieUp: "even", turn60and75: "below" });
+    expect(snapTilePoint(0, 1.125, 0)).toEqual([0, 1, 0]);
+    expect(snapTilePoint(0, 1.375, 0)).toEqual([0, 1.5, 0]);
+    expect(tileTurn(60)).toBe(0);
+    // the other answers, as the flip would draw them
+    expect([1.125, 1.375, -0.125].map((v) => snapTile(v, TILE_STEP_UP, "down"))).toEqual([1, 1.25, -0.25]);
+    expect([1.125, 1.375, -0.125].map((v) => snapTile(v, TILE_STEP_UP, "up"))).toEqual([1.25, 1.5, 0]);
+    expect(snapTilePoint(0.25, 1.125, 0.75, "up")).toEqual([0, 1.25, 1]);
+    expect([45, 60, 75, 150, 345, -30].map((d) => tileTurn(d, "above"))).toEqual([0, 90, 90, 180, 0, 0]);
   });
 });

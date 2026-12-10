@@ -13,6 +13,7 @@ import { zodIssueToPlanIssue } from "../plan/zodIssues";
 import type {
   AskQuestionsInput,
   CompilePreviewInput,
+  FindPiecesInput,
   ListCatalogInput,
   Render3dRequest,
   ToolName,
@@ -20,7 +21,7 @@ import type {
   ViewMapImageInput,
   ViewPlanInput,
 } from "./tools";
-import { RENDER3D_COLOURS } from "./tools";
+import { PIECE_COLOURS, PIECE_SHAPES, RENDER3D_COLOURS } from "./tools";
 
 /** One error line of a rejected tool call (§3.4). */
 export interface ReportError {
@@ -202,6 +203,24 @@ const ListCatalogSchema = z.strictObject({
   theme: z.string().optional(),
 });
 
+/** Three sides in tiles (x, y, z), none below 0. */
+const pieceSides = z.array(z.number().min(0)).min(3).max(3);
+
+const FindPiecesSchema = z.strictObject({
+  words: z.string().max(80).optional(),
+  shape: z.enum(PIECE_SHAPES).optional(),
+  size: z
+    .strictObject({ about: pieceSides.optional(), min: pieceSides.optional(), max: pieceSides.optional() })
+    .optional(),
+  kind: z.enum(["tile", "prop"]).optional(),
+  colour: z.enum(PIECE_COLOURS).optional(),
+  use: z.string().max(80).optional(),
+  like: z.string().optional(),
+  theme: z.string().optional(),
+  page: z.int().min(1).max(20).optional(),
+  show: z.array(z.string()).min(1).max(4).optional(),
+});
+
 export interface CreatePlanEnvelope {
   replace: boolean;
   summary: string;
@@ -226,6 +245,7 @@ export interface ToolInputs {
   view_build_3d: Render3dRequest;
   compile_preview: CompilePreviewInput;
   list_catalog: ListCatalogInput;
+  find_pieces: FindPiecesInput;
 }
 
 /** Each tool's input schema (what the executor holds a call to; test/unit/agent/toolSchemas.test.ts ties it to the
@@ -240,6 +260,7 @@ export const TOOL_INPUT_SCHEMAS: { readonly [K in ToolName]: z.ZodType } = {
   view_build_3d: ViewBuild3dSchema,
   compile_preview: CompilePreviewSchema,
   list_catalog: ListCatalogSchema,
+  find_pieces: FindPiecesSchema,
 };
 
 export type ValidatedInput<K extends ToolName> =

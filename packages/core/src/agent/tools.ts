@@ -10,6 +10,7 @@
  * - Inputs are validated by the core Zod schemas in inputs.ts, which mirror these JSON Schemas.
  */
 import type { JsonSchema, Render3dRequest, ToolDefinition } from "./toolContract";
+import { PIECE_COLOURS, PIECE_SHAPES } from "./toolContract";
 import {
   MATERIALS,
   WALL_STYLES,
@@ -1857,6 +1858,74 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
         what: { type: "string", enum: ["themes", "features", "materials", "wall_styles", "presets"] },
         theme: str,
       },
+    },
+  },
+  {
+    name: "find_pieces",
+    streamInput: false,
+    description:
+      "Search the game's stock pieces to build an assembly with. Call it once with no filters first: it returns a digest of what " +
+      "exists (shape classes, colour families, kits by setting). Then search narrowly: shape and colour are measured from each " +
+      "piece's mesh and textures; size about x,y,z finds pieces within 30 % (or give min and max); use is what a piece is good " +
+      "for; words match names, kits and tags with stems and synonyms; like finds pieces similar to one you have; theme lists " +
+      "pieces a theme already uses. Each hit is one line: id | name | tile or prop | size x × y × z tiles (x east-west, y up, z " +
+      "north-south) | shape, colour, front side. Write the id (its 8 or more hex digits) in write_assembly's pieces. Tiles turn " +
+      "only in quarter turns, props in 15° steps; nothing tilts or scales, so a slope or a curve must be in the piece's own " +
+      "shape. show draws up to 4 pieces alone with their footprint, anchor and front marked (one picture, counted as a " +
+      "close-up). When nothing matches you are told so, with the nearest pieces by your other filters. Aim for 8 searches or " +
+      "fewer per assembly.",
+    inputSchema: {
+      additionalProperties: false,
+      properties: {
+        words: {
+          type: "string",
+          maxLength: 80,
+          description: "Words naming the piece, its kit or what it shows.",
+        },
+        shape: {
+          type: "string",
+          enum: [...PIECE_SHAPES],
+          description:
+            "Measured shape class. upright_round: round in a standing plane (a disc on edge). glow: gives or shows light.",
+        },
+        size: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            about: {
+              type: "array",
+              items: { type: "number", minimum: 0 },
+              minItems: 3,
+              maxItems: 3,
+              description: "x, y, z tiles, matched within 30 % each.",
+            },
+            min: { type: "array", items: { type: "number", minimum: 0 }, minItems: 3, maxItems: 3 },
+            max: { type: "array", items: { type: "number", minimum: 0 }, minItems: 3, maxItems: 3 },
+          },
+        },
+        kind: { type: "string", enum: ["tile", "prop"] },
+        colour: { type: "string", enum: [...PIECE_COLOURS] },
+        use: {
+          type: "string",
+          maxLength: 80,
+          description:
+            "What the piece should be good for (a rim, a joint cover, a cap, a support, a window).",
+        },
+        like: {
+          type: "string",
+          description: "An id: pieces of similar shape, size (within 40 %) and colour.",
+        },
+        theme: { type: "string", description: "A theme id: pieces that theme's palette already uses." },
+        page: {
+          type: "integer",
+          minimum: 1,
+          maximum: 20,
+          description: "12 hits per page; page 2 and on show the next 12.",
+        },
+        show: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 4 },
+      },
+      required: [],
+      type: "object",
     },
   },
 ];

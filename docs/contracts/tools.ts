@@ -16,7 +16,9 @@
  * - The executor is pure core code: executeTool(ctx, name, input) → ToolOutcome. The engine supplies
  *   ctx (current plan/head, resolver cache, palettes, image renderer callback).
  */
-import type { MapPlan, LevelId, ElementId, PlanIssue, DesignBrief } from "./plan";
+import type {
+  AssemblyPiece, MapPlan, LevelId, ElementId, PlanIssue, DesignBrief,
+} from "./plan";
 import type { PlanOp, OpError } from "./ops";
 import type { CompileEstimate } from "./compiler";
 
@@ -45,7 +47,8 @@ export type ToolName =
   | "view_map_image"
   | "view_build_3d"
   | "compile_preview"
-  | "list_catalog";
+  | "list_catalog"
+  | "find_pieces";
 
 // ───────────────────────────── inputs ─────────────────────────────
 
@@ -122,6 +125,29 @@ export interface ListCatalogInput {
   what: "themes" | "features" | "materials" | "wall_styles" | "presets";
   /** For "features": report palette coverage for this theme. */
   theme?: string;
+}
+
+export const PIECE_SHAPES = [
+  "round", "curved", "flat", "panel", "post", "long", "block", "slope", "upright_round", "hollow", "organic", "pile", "glow",
+] as const;
+export const PIECE_COLOURS = [
+  "dark", "light", "red", "orange", "yellow", "green", "blue", "purple", "brown", "grey", "white", "black", "metal",
+  "wood", "stone",
+] as const;
+
+export interface FindPiecesInput {
+  words?: string;
+  shape?: (typeof PIECE_SHAPES)[number];
+  size?: { about?: readonly [x: number, y: number, z: number]; min?: readonly [number, number, number];
+    max?: readonly [number, number, number] };
+  kind?: "tile" | "prop";
+  colour?: (typeof PIECE_COLOURS)[number];
+  use?: string;
+  like?: string;
+  theme?: string;
+  page?: number;
+  /** Up to 4 ids drawn alone (one picture, counted as a close-up). */
+  show?: string[];
 }
 
 // ───────────────────────────── outcomes (engine-facing) ─────────────────────────────
@@ -222,6 +248,11 @@ export interface ToolContext {
    * model has no image input, or when the GM turned 3D pictures off.
    */
   render3d?: ((req: Render3dRequest) => Promise<Render3dResult>) | null;
+  /**
+   * Generator 8: the user's piece index (catalog plus measured piece facts, read-only); absent or null without a
+   * catalog (find_pieces then says so and write_assembly takes only pieces the bundled palettes name).
+   */
+  pieces?: PieceIndex | null;
   /** Cheap compile estimate; null when the compiler is unavailable (the tool then says so). May be async (worker). */
   estimate: (plan: MapPlan, levels?: LevelId[]) => CompileEstimate | null | Promise<CompileEstimate | null>;
   catalog: {
@@ -230,6 +261,14 @@ export interface ToolContext {
   };
   newSeed: () => number;
   newPlanId: () => string;
+}
+
+export interface PieceIndex {
+  search(input: FindPiecesInput): { lines: string[]; total: number; digest?: string };
+  /** The stored snapshot for an id or an 8+ hex prefix unique in the catalog; null when unknown or ambiguous. */
+  snapshot(idOrPrefix: string): AssemblyPiece | null;
+  /** PNG of up to 4 pieces alone; absent when pictures are off. */
+  sheet?: (ids: string[]) => Promise<Uint8Array>;
 }
 
 export type ExecuteTool = (ctx: ToolContext, name: string, input: unknown) => Promise<ToolOutcome>;

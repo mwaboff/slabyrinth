@@ -265,8 +265,7 @@ export async function openRunner(
   const colour = colourModeOf(a);
   const sceneOpts = {
     ...(colour === "true" ? { colour } : {}),
-    // tiles where the game draws them (scene3d SceneOptions.asTheGameDraws), asked for explicitly
-    ...(has(a, "game-grid") ? { asTheGameDraws: true } : {}),
+    ...(has(a, "as-stored") ? { asStored: true } : {}),
   };
   const meshes: Meshes = await openMeshes({
     boxes: has(a, "boxes"),
