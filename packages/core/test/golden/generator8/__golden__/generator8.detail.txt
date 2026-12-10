@@ -649,8 +649,8 @@ plans/cave@8 l1 part floor:floor.mud 12
 plans/cave@8 l1 part floor:floor.rock 60
 plans/cave@8 l1 feature mushroom 3
 plans/cave@8 l1 feature torch_wall 1
-plans/cave@8 grid net tiles 729, parts 729, props 0, reseated 0, left 88, turned 0
-plans/cave@8 diag info verify_duplicate_removed 6
+plans/cave@8 grid net tiles 729, parts 729, props 0, reseated 0, left 761, turned 0
+plans/cave@8 diag info verify_duplicate_removed 5
 plans/cave@8 diag info verify_water_level 1
 plans/cave@8 review cave_wall_row 1
 plans/cave@8 review flat_map 1
@@ -1789,6 +1789,7 @@ plans/chimney-lineup-v1@8 g feature torch_wall 16
 plans/chimney-lineup-v1@8 grid net tiles 51, parts 20, props 0, reseated 0, left 3, turned 0
 plans/chimney-lineup-v1@8 diag info footprint_mismatch 3
 plans/chimney-lineup-v1@8 diag info structure_style_fallback 2
+plans/chimney-lineup-v1@8 diag info verify_duplicate_removed 1
 plans/chimney-lineup-v1@8 diag info verify_prop_nudged 2
 plans/chimney-lineup-v1@8 review dead_space 1
 plans/chimney-lineup-v1@8 review pieces_substituted 1
@@ -2332,6 +2333,7 @@ plans/condition-street-v1@8 g feature torch_floor 2
 plans/condition-street-v1@8 g feature torch_wall 5
 plans/condition-street-v1@8 grid net tiles 34, parts 12, props 1, reseated 0, left 0, turned 0
 plans/condition-street-v1@8 diag info footprint_mismatch 2
+plans/condition-street-v1@8 diag info verify_duplicate_removed 1
 plans/condition-street-v1@8 diag info verify_prop_nudged 9
 plans/condition-street-v1@8 review cliff_unclad_low 1
 plans/condition-street-v1@8 review dead_space 1
@@ -2837,7 +2839,7 @@ plans/dungeon-complex-v1@8 l1 feature stool 5
 plans/dungeon-complex-v1@8 l1 feature table 12
 plans/dungeon-complex-v1@8 l1 feature torch_wall 14
 plans/dungeon-complex-v1@8 l1 feature weapon_rack 5
-plans/dungeon-complex-v1@8 grid net tiles 195, parts 3, props 0, reseated 0, left 0, turned 0
+plans/dungeon-complex-v1@8 grid net tiles 195, parts 3, props 0, reseated 0, left 1, turned 0
 plans/dungeon-complex-v1@8 diag info footprint_mismatch 2
 plans/dungeon-complex-v1@8 diag info role_missing 1
 plans/dungeon-complex-v1@8 diag info verify_prop_nudged 3
@@ -3058,7 +3060,7 @@ plans/example-a@8 l1 feature shelf_line 6
 plans/example-a@8 l1 feature statue 1
 plans/example-a@8 l1 feature table 2
 plans/example-a@8 l1 feature torch_wall 8
-plans/example-a@8 grid net tiles 343, parts 216, props 0, reseated 0, left 0, turned 0
+plans/example-a@8 grid net tiles 343, parts 216, props 0, reseated 0, left 24, turned 0
 plans/example-a@8 diag info footprint_mismatch 4
 plans/example-a@8 diag info role_missing 2
 plans/example-a@8 diag info secret_door_plug 1
@@ -3999,7 +4001,7 @@ plans/gable-ends-street-v1@8 g feature sack 5
 plans/gable-ends-street-v1@8 g feature shelf_line 30
 plans/gable-ends-street-v1@8 g feature table 2
 plans/gable-ends-street-v1@8 g feature torch_wall 15
-plans/gable-ends-street-v1@8 grid net tiles 82, parts 49, props 0, reseated 0, left 1, turned 0
+plans/gable-ends-street-v1@8 grid net tiles 82, parts 49, props 0, reseated 13, left 1, turned 0
 plans/gable-ends-street-v1@8 diag info footprint_mismatch 4
 plans/gable-ends-street-v1@8 diag info structure_style_fallback 2
 plans/gable-ends-street-v1@8 diag info verify_duplicate_removed 3
@@ -4677,7 +4679,7 @@ plans/ground-and-walls-v1@8 g feature sack 1
 plans/ground-and-walls-v1@8 g feature shelf_line 34
 plans/ground-and-walls-v1@8 g feature table 7
 plans/ground-and-walls-v1@8 g feature torch_wall 4
-plans/ground-and-walls-v1@8 grid net tiles 111, parts 104, props 0, reseated 0, left 0, turned 0
+plans/ground-and-walls-v1@8 grid net tiles 111, parts 104, props 0, reseated 86, left 0, turned 0
 plans/ground-and-walls-v1@8 diag info footprint_mismatch 3
 plans/ground-and-walls-v1@8 diag info role_missing 1
 plans/ground-and-walls-v1@8 diag info structure_style_fallback 2
@@ -4924,9 +4926,9 @@ plans/gull-wharf-natural-v1@8 harbour feature crate 2
 plans/gull-wharf-natural-v1@8 harbour feature desk 1
 plans/gull-wharf-natural-v1@8 harbour feature rug 1
 plans/gull-wharf-natural-v1@8 harbour feature shelf_line 5
-plans/gull-wharf-natural-v1@8 grid net tiles 39, parts 37, props 0, reseated 15, left 0, turned 0
+plans/gull-wharf-natural-v1@8 grid net tiles 39, parts 37, props 0, reseated 44, left 0, turned 0
 plans/gull-wharf-natural-v1@8 diag info footprint_mismatch 2
-plans/gull-wharf-natural-v1@8 diag info verify_duplicate_removed 3
+plans/gull-wharf-natural-v1@8 diag info verify_duplicate_removed 2
 plans/gull-wharf-natural-v1@8 diag info verify_prop_nudged 1
 plans/gull-wharf-natural-v1@8 diag info verify_props_overlap 1
 plans/gull-wharf-natural-v1@8 diag info verify_water_level 1
@@ -5036,7 +5038,7 @@ plans/heartroot-rift-v7@8 l1 feature tree_large 1
 plans/heartroot-rift-v7@8 l1 feature undergrowth 39
 plans/heartroot-rift-v7@8 l1 feature vines 8
 plans/heartroot-rift-v7@8 l1 feature wall_dressing 1
-plans/heartroot-rift-v7@8 grid net tiles 402, parts 402, props 0, reseated 0, left 12, turned 0
+plans/heartroot-rift-v7@8 grid net tiles 402, parts 402, props 0, reseated 1, left 97, turned 0
 plans/heartroot-rift-v7@8 diag info footprint_mismatch 10
 plans/heartroot-rift-v7@8 diag info landmark_short 1
 plans/heartroot-rift-v7@8 diag info verify_duplicate_removed 4
@@ -7657,7 +7659,7 @@ plans/market-street-v3@8 diag info custom_unresolved 4
 plans/market-street-v3@8 diag info footprint_mismatch 4
 plans/market-street-v3@8 diag info role_missing 1
 plans/market-street-v3@8 diag info structure_style_fallback 2
-plans/market-street-v3@8 diag info verify_duplicate_removed 1
+plans/market-street-v3@8 diag info verify_duplicate_removed 3
 plans/market-street-v3@8 diag info verify_prop_nudged 7
 plans/market-street-v3@8 review floor_patchwork 1
 plans/market-street-v3@8 review focal_unlit 1
@@ -9312,7 +9314,7 @@ plans/reed-ferry-crossing-v1@8 landing feature desk 1
 plans/reed-ferry-crossing-v1@8 landing feature rug 1
 plans/reed-ferry-crossing-v1@8 landing feature shelf_line 3
 plans/reed-ferry-crossing-v1@8 landing feature torch_wall 1
-plans/reed-ferry-crossing-v1@8 grid net tiles 63, parts 54, props 0, reseated 12, left 0, turned 0
+plans/reed-ferry-crossing-v1@8 grid net tiles 63, parts 54, props 0, reseated 47, left 0, turned 0
 plans/reed-ferry-crossing-v1@8 diag info footprint_mismatch 2
 plans/reed-ferry-crossing-v1@8 diag info verify_duplicate_removed 2
 plans/reed-ferry-crossing-v1@8 diag info verify_prop_nudged 1
@@ -9377,7 +9379,7 @@ plans/single-room@8 l1 feature sack 1
 plans/single-room@8 l1 feature shelf_line 3
 plans/single-room@8 l1 feature table 1
 plans/single-room@8 l1 feature torch_wall 1
-plans/single-room@8 grid net tiles 34, parts 5, props 0, reseated 0, left 0, turned 0
+plans/single-room@8 grid net tiles 34, parts 5, props 0, reseated 0, left 1, turned 0
 plans/single-room@8 diag info verify_prop_nudged 2
 plans/single-room@8 review flat_map 1
 plans/smugglers-grotto-v3 l1 pieces feature 184
@@ -9443,7 +9445,7 @@ plans/smugglers-grotto-v3@8 l1 feature stump 3
 plans/smugglers-grotto-v3@8 l1 feature torch_wall 10
 plans/smugglers-grotto-v3@8 l1 feature undergrowth 30
 plans/smugglers-grotto-v3@8 l1 feature wall_dressing 1
-plans/smugglers-grotto-v3@8 grid net tiles 935, parts 935, props 0, reseated 0, left 75, turned 0
+plans/smugglers-grotto-v3@8 grid net tiles 935, parts 935, props 0, reseated 0, left 724, turned 0
 plans/smugglers-grotto-v3@8 diag info footprint_mismatch 5
 plans/smugglers-grotto-v3@8 diag info landmark_short 1
 plans/smugglers-grotto-v3@8 diag info verify_duplicate_removed 4
@@ -10605,7 +10607,7 @@ plans/tern-cove-landing-v1@8 landing feature desk 1
 plans/tern-cove-landing-v1@8 landing feature rug 1
 plans/tern-cove-landing-v1@8 landing feature shelf_line 4
 plans/tern-cove-landing-v1@8 landing feature torch_wall 1
-plans/tern-cove-landing-v1@8 grid net tiles 38, parts 37, props 0, reseated 7, left 0, turned 0
+plans/tern-cove-landing-v1@8 grid net tiles 38, parts 37, props 0, reseated 35, left 0, turned 0
 plans/tern-cove-landing-v1@8 diag info footprint_mismatch 2
 plans/tern-cove-landing-v1@8 diag info verify_duplicate_removed 2
 plans/tern-cove-landing-v1@8 diag info verify_prop_nudged 3
@@ -11963,10 +11965,10 @@ plans/two-quarters-v1@8 g feature shelf_line 68
 plans/two-quarters-v1@8 g feature stool 4
 plans/two-quarters-v1@8 g feature table 2
 plans/two-quarters-v1@8 g feature torch_wall 13
-plans/two-quarters-v1@8 grid net tiles 34, parts 26, props 2, reseated 0, left 0, turned 0
+plans/two-quarters-v1@8 grid net tiles 34, parts 26, props 2, reseated 15, left 0, turned 0
 plans/two-quarters-v1@8 diag info footprint_mismatch 3
 plans/two-quarters-v1@8 diag info structure_style_fallback 1
-plans/two-quarters-v1@8 diag info verify_duplicate_removed 3
+plans/two-quarters-v1@8 diag info verify_duplicate_removed 2
 plans/two-quarters-v1@8 diag info verify_prop_nudged 11
 plans/two-quarters-v1@8 review cliff_unclad_low 1
 plans/two-quarters-v1@8 review pieces_substituted 1
@@ -13428,7 +13430,7 @@ gen/dressed-cave@8 l1 feature torch_wall 19
 gen/dressed-cave@8 l1 feature tree_large 1
 gen/dressed-cave@8 l1 feature undergrowth 11
 gen/dressed-cave@8 l1 feature vines 4
-gen/dressed-cave@8 grid net tiles 428, parts 428, props 0, reseated 0, left 14, turned 0
+gen/dressed-cave@8 grid net tiles 428, parts 428, props 0, reseated 1, left 72, turned 0
 gen/dressed-cave@8 diag info footprint_mismatch 5
 gen/dressed-cave@8 diag info verify_duplicate_removed 7
 gen/dressed-cave@8 diag info verify_props_overlap 1
@@ -13524,7 +13526,7 @@ gen/dressed-cave-v2@8 l1 feature torch_wall 27
 gen/dressed-cave-v2@8 l1 feature tree_large 1
 gen/dressed-cave-v2@8 l1 feature undergrowth 17
 gen/dressed-cave-v2@8 l1 feature vines 4
-gen/dressed-cave-v2@8 grid net tiles 546, parts 546, props 0, reseated 0, left 36, turned 0
+gen/dressed-cave-v2@8 grid net tiles 546, parts 546, props 0, reseated 0, left 207, turned 0
 gen/dressed-cave-v2@8 diag info footprint_mismatch 8
 gen/dressed-cave-v2@8 diag info landmark_short 1
 gen/dressed-cave-v2@8 diag info verify_duplicate_removed 5
@@ -14029,7 +14031,7 @@ gen/sea-grotto@8 l1 feature small_detail 20
 gen/sea-grotto@8 l1 feature stump 3
 gen/sea-grotto@8 l1 feature torch_wall 10
 gen/sea-grotto@8 l1 feature undergrowth 28
-gen/sea-grotto@8 grid net tiles 949, parts 949, props 0, reseated 0, left 77, turned 0
+gen/sea-grotto@8 grid net tiles 949, parts 949, props 0, reseated 0, left 753, turned 0
 gen/sea-grotto@8 diag info footprint_mismatch 5
 gen/sea-grotto@8 diag info landmark_short 1
 gen/sea-grotto@8 diag info verify_duplicate_removed 5

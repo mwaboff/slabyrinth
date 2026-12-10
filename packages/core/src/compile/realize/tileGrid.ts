@@ -11,7 +11,8 @@
  *   fractions) cannot share a vector: each such set (tiles with the same remainder on the grid) moves by its own.
  * - The vector goes toward closure: of the grid points on either side on each axis (at most eight vectors), the one
  *   under which the set's tiles touch or overlap the most pieces outside the set (into an overlap, down onto what holds
- *   them, never to the side that opens a gap); among equals the shortest, then the one the game itself would draw (an
+ *   them, never to the side that opens a gap), an arrangement's tiles first keeping to the cells they were laid in
+ *   (its instance claims them); among equals the shortest, then the one the game itself would draw (an
  *   exact half step: the even point), so a tile with no joint goes where the game puts it.
  * - The part's props move by the same vector when every tile of the part took that one (so a prop seated on the part's
  *   tiles stays seated); a part some of whose tiles already stood on the grid keeps its props where they are.
@@ -79,6 +80,10 @@ const restsOn = (q: Box3, b: Box3): boolean =>
   q.min.x < b.max.x &&
   q.max.z > b.min.z &&
   q.min.z < b.max.z;
+
+/** The whole-tile cells a box's footprint reaches into (beyond a touch), as a key. */
+const cellsOf = (b: Box3): string =>
+  [b.min.x + TOUCH, b.max.x - TOUCH, b.min.z + TOUCH, b.max.z - TOUCH].map((v) => Math.floor(v)).join(",");
 
 /** The remainder of `v` on a grid of `step`, in [0, step), to 1e-6 of a step. */
 function remainder(v: number, step: number): number {
@@ -200,7 +205,13 @@ export function snapPlacementsToGrid(placements: readonly Placement[], net: Grid
     let biggest: { set: Placement[]; v: V3 } | null = null;
     for (const [rk, set] of [...part.tiles].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
       const [rx = 0, ry = 0, rz = 0] = rk.split(",").map(Number);
-      const v = closingVector(set, [rx, ry, rz], boxOf, near);
+      const v = closingVector(
+        set,
+        [rx, ry, rz],
+        boxOf,
+        near,
+        set.some((p) => groups.has(p)),
+      );
       const moved = set.map((p) => ({ p, was: boxOf(p) }));
       for (const p of set) move(p, v, true);
       reseat(moved, v, new Set([...set, ...part.props]), { placed, isTile, near, move, gridMoves, seated });
@@ -225,15 +236,17 @@ function closingVector(
   r: V3,
   boxOf: (p: Placement) => Box3 | undefined,
   near: (b: Box3) => Set<Placement>,
+  keepCells: boolean,
 ): V3 {
-  // what the set holds up rides with it (a prop is re-seated, below): its contacts say nothing about closure
+  // what the set holds up or carries on its faces rides with it (a prop is re-seated, below): its contacts say nothing
+  // about closure
   const own = new Set(set);
   for (const p of set) {
     const b = boxOf(p);
     if (!b) continue;
     for (const q of near(b)) {
       const qb = boxOf(q);
-      if (qb && restsOn(qb, b)) own.add(q);
+      if (qb && (restsOn(qb, b) || skinMove(qb, b, [1, 0, 1]) !== null)) own.add(q);
     }
   }
   const steps = [TILE_STEP_ACROSS, TILE_STEP_UP, TILE_STEP_ACROSS] as const;
@@ -247,16 +260,19 @@ function closingVector(
         snapTile(first.z, TILE_STEP_ACROSS) - first.z,
       ]
     : [0, 0, 0];
-  let best: { v: V3; score: number; size: number; game: boolean } | null = null;
+  let best: { v: V3; out: number; score: number; size: number; game: boolean } | null = null;
   for (const vx of xs)
     for (const vy of ys)
       for (const vz of zs) {
         const v: V3 = [vx, vy, vz];
         let score = 0;
+        // an arrangement's tiles (a declared part) keep to the cells they were laid in: the instance claims them
+        let out = 0;
         for (const p of set) {
           const b = boxOf(p);
           if (!b) continue;
           const m = shifted(b, v);
+          if (keepCells && cellsOf(m) !== cellsOf(b)) out++;
           for (const q of near(m)) {
             if (own.has(q)) continue;
             const qb = boxOf(q);
@@ -265,20 +281,22 @@ function closingVector(
         }
         const size = Math.abs(vx) + Math.abs(vy) + Math.abs(vz);
         const isGame = v.every((c, i) => Math.abs(c - (game[i] ?? 0)) < 1e-9);
-        if (
+        const better =
           !best ||
-          score > best.score ||
-          (score === best.score && size < best.size - 1e-9) ||
-          (score === best.score && Math.abs(size - best.size) <= 1e-9 && isGame && !best.game)
-        )
-          best = { v, score, size, game: isGame };
+          out < best.out ||
+          (out === best.out &&
+            (score > best.score ||
+              (score === best.score && size < best.size - 1e-9) ||
+              (score === best.score && Math.abs(size - best.size) <= 1e-9 && isGame && !best.game)));
+        if (better) best = { v, out, score, size, game: isGame };
       }
   return best?.v ?? game;
 }
 
 /**
- * Pieces of other parts that rested on a tile that moved (its old top under their bottom): a prop is re-seated by the
- * tile's rise; a tile is counted as left (it keeps its own vector).
+ * Pieces of other parts that rested on a tile that moved (its old top under their bottom) or skinned one of its sides
+ * (a prop hung on its face: its box at that side, within `SKIN` of it, beside the face, its foot above the tile's): a prop is
+ * re-seated by the tile's move up, or across that face; a tile is counted as left (it keeps its own vector).
  */
 function reseat(
   moved: ReadonlyArray<{ p: Placement; was: Box3 | undefined }>,
@@ -293,21 +311,72 @@ function reseat(
     seated: Set<Placement>;
   },
 ): void {
-  if (v[1] === 0) return;
   const done = new Set<Placement>();
   for (const { was } of moved) {
     if (!was) continue;
     for (const q of k.near(was)) {
       if (mine.has(q) || done.has(q) || k.seated.has(q)) continue;
       const qb = k.placed.get(q)?.box;
-      if (!qb || !restsOn(qb, was)) continue;
+      if (!qb) continue;
+      // (a prop on a tile's face is hung there only when nothing holds it up: one standing on a floor or a shelf beside
+      // the tile stays where it stands)
+      const standing = (): boolean =>
+        [...k.near(qb)].some((s) => {
+          const sb = s !== q ? k.placed.get(s)?.box : undefined;
+          return !!sb && restsOn(qb, sb);
+        });
+      const by: V3 | null =
+        v[1] !== 0 && restsOn(qb, was)
+          ? [0, v[1], 0]
+          : v[0] !== 0 || v[2] !== 0
+            ? skinMove(qb, was, v) && !standing()
+              ? skinMove(qb, was, v)
+              : null
+            : null;
+      if (!by) continue;
       done.add(q);
       if (k.isTile(q)) k.gridMoves.left++;
       else {
+        // what stands on it goes with it (a candle on a bench beside the wall)
+        const riders = [...k.near(qb)].filter((r) => {
+          const rb = k.placed.get(r)?.box;
+          return r !== q && !mine.has(r) && !k.seated.has(r) && !k.isTile(r) && !!rb && restsOn(rb, qb);
+        });
         k.seated.add(q);
-        k.move(q, [0, v[1], 0], false);
+        k.move(q, by, false);
         k.gridMoves.reseated++;
+        for (const r of riders) {
+          k.seated.add(r);
+          k.move(r, by, false);
+          k.gridMoves.reseated++;
+        }
       }
     }
   }
+}
+
+/** A prop skins a side face this close to it, outside or set into it (tiles). */
+const SKIN = 0.1;
+
+/**
+ * The move that keeps a prop on the side face of a tile that moved by `v` (the component across that face), or null
+ * when the prop is on none of its sides: its box at that side (within SKIN), beside the face along the other two axes.
+ */
+function skinMove(q: Box3, was: Box3, v: V3): V3 | null {
+  const beside = (a0: number, a1: number, b0: number, b1: number): boolean =>
+    a1 > b0 + TOUCH && a0 < b1 - TOUCH;
+  // (hung on the face: its foot above the tile's by more than a step up, so a thing standing on the floor beside the
+  // tile is not taken for one fastened to it)
+  const up = q.min.y > was.min.y + TILE_STEP_UP && beside(q.min.y, q.max.y, was.min.y, was.max.y);
+  const atX =
+    Math.abs(q.min.x - was.max.x) <= SKIN || Math.abs(q.max.x - was.min.x) <= SKIN
+      ? up && beside(q.min.z, q.max.z, was.min.z, was.max.z)
+      : false;
+  const atZ =
+    Math.abs(q.min.z - was.max.z) <= SKIN || Math.abs(q.max.z - was.min.z) <= SKIN
+      ? up && beside(q.min.x, q.max.x, was.min.x, was.max.x)
+      : false;
+  if (atX && v[0] !== 0) return [v[0], 0, 0];
+  if (atZ && v[2] !== 0) return [0, 0, v[2]];
+  return null;
 }

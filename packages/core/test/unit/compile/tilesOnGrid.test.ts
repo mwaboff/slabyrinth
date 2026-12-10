@@ -114,6 +114,30 @@ describe("the grid net (generator 8, tilesOnGrid)", () => {
     expect(gridMoves.reseated).toBe(1);
   });
 
+  it("lays a fill block stored a quarter plus 0.04 up where it still fills the slit between two wall courses", () => {
+    // two courses of walls with a half-tile slit between them (2.0 to 2.5), filled by a block stored 0.04 high
+    const BLOCK = geom([0.5, 0.5, 0.25], true);
+    const { placements, box } = net([
+      { x: 0, y: 0, z: 0, g: WALL, element: "lower" },
+      { x: 0, y: 2.5, z: 0, g: WALL, element: "upper" },
+      { x: 0, y: 2.04, z: 0, g: BLOCK, element: "fill" },
+    ]);
+    expect(placements[2]?.y).toBe(2);
+    expect(box(2).min.y).toBeCloseTo(box(0).max.y, 9);
+    expect(box(2).max.y).toBeCloseTo(box(1).min.y, 9);
+  });
+
+  it("keeps a prop fastened to a wall's face on it when the wall moves to the grid", () => {
+    const THIN = geom([0.25, 2, 1], true);
+    const { placements, box, gridMoves } = net([
+      { x: 0.25, y: 0, z: 0, g: THIN, element: "wall" },
+      { x: 0.6, y: 1, z: 0.5, g: PROP, element: "sconce" },
+    ]);
+    expect(placements[0]?.x).toBe(0);
+    expect(box(1).min.x).toBeCloseTo(box(0).max.x, 9);
+    expect(gridMoves.reseated).toBe(1);
+  });
+
   it("stores a tile turned off a quarter turn at the quarter turn the game draws it at, and counts it", () => {
     const { placements, gridMoves } = net([{ x: 0, y: 0, z: 0, g: WALL, element: "w", rot: 45 }]);
     expect(placements[0]?.rot).toBe(0);

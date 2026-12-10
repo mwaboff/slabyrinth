@@ -162,7 +162,14 @@ export const KNOWN_WARNINGS: Readonly<Record<string, Readonly<Record<string, num
     // line's lantern in a roof; 2 with `roofFormsFit` alone, 1 with `wealthLooks` too (seed 2950288811, the same
     // measure)
     verify_prop_in_wall: 1,
+    // 3 with generator 8's `tilesOnGrid` (150 seeds): a plinth recipe's half wall laid a quarter off the tile grid is
+    // stored on it by the realize net, which moves it into the street cell either way (the game draws the generator-7
+    // build there too); backlog: the plinth recipe lays its tiles on the grid by construction
+    verify_cell_obstructed: 3,
   },
+  // 1 with generator 8's `tilesOnGrid` (150 seeds, seed 2014468692): a half wall stored on the grid stands 0.12 into a
+  // barrel beside it, as the game draws the generator-7 build; backlog: the room's dressing reads the wall on the grid
+  "two-quarters-v1": { verify_prop_in_wall: 1 },
   "smugglers-grotto-v3": { verify_prop_no_floor: 1 },
   // 1 before generator 7's `pathWaysUp`: the trail's graded slope up a 2-tile bank is a ramp, and the rock band leaves
   // the face beside a ramp bare as it does beside a rock ramp (seed 3428989595; backlog: face a cut slope's sides)
