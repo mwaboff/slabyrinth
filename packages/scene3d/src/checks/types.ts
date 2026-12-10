@@ -13,8 +13,19 @@ export const CHECK_CODES = [
   "clash",
   "facing",
   "way_blocked",
+  "open_seam",
+  "detached",
+  "member_broken",
 ] as const;
 export type CheckCode = (typeof CHECK_CODES)[number];
+
+/**
+ * What a build meant a piece to be, when it says so (a later build's part roles: core's `group` on resolved pieces).
+ * `surface`: reads as one closed face with its neighbours; `member`: one body end to end with the pieces it chains
+ * with; `part`: must touch the rest of what it belongs to; `rests`: attached when it stands on something; `apart`:
+ * stands alone by design. Without it, the checks read every piece from its shape alone.
+ */
+export type PieceIntent = "surface" | "member" | "part" | "rests" | "apart";
 
 /** "fault": the build is wrong as built; "warn": worth a look, often acceptable. */
 export type Severity = "fault" | "warn";
@@ -44,6 +55,8 @@ export interface Finding {
   /** The measurement that decided it (tiles, fractions), by name. */
   measure: Record<string, number>;
   message: string;
+  /** Which rule decided it, when a check has more than one (open_seam: "seen through" or "backed"; the opening rule). */
+  detail?: string;
 }
 
 /** What every check reads. */
@@ -52,6 +65,8 @@ export interface CheckInput {
   space: SceneSpace;
   /** What the build planned; absent for a bare slab (checks that need it are skipped). */
   plan: PlanFacts | null;
+  /** What the build meant each piece (by index) to be, where it says; null or absent: read from its shape. */
+  intent?: ((index: number) => PieceIntent | null) | undefined;
 }
 
 export interface SceneCheck {

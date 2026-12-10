@@ -64,14 +64,31 @@ function carries(a: SceneInstance, b: SceneInstance): boolean {
   return true;
 }
 
-interface Support {
+export interface Support {
   /** Each piece's carriers. */
   carriers: number[][];
+  /**
+   * Of each piece's carriers, those it rests on by its own lowest points meeting their mesh (a reading of both
+   * meshes); the others carry it by a box reach or a line through its middle or over its top, which says nothing of
+   * whether the two meshes meet (the connection check measures those: connection.ts).
+   */
+  restsOn: Array<ReadonlySet<number>>;
+  /** The pieces the ground carries by itself (its level's base with nothing under it, or the scene's bottom). */
+  roots: boolean[];
   supported: boolean[];
   /** The highest surface under each piece's bottom points (−Infinity: nothing at all). */
   below: number[];
   /** The piece that surface belongs to (−1: none). */
   under: number[];
+}
+
+const SUPPORTS = new WeakMap<SceneSpace, Support>();
+
+/** The support of a run's scene, worked out once for the checks that read it (one space per run, one plan). */
+export function supportOf(input: CheckInput): Support {
+  let s = SUPPORTS.get(input.space);
+  if (!s) SUPPORTS.set(input.space, (s = support(input)));
+  return s;
 }
 
 /** Who carries whom, and what the ground reaches. */
@@ -82,6 +99,7 @@ export function support(input: CheckInput): Support {
   const roots: boolean[] = new Array<boolean>(n).fill(false);
   const below: number[] = new Array<number>(n).fill(-Infinity);
   const under: number[] = new Array<number>(n).fill(-1);
+  const restsOn: Array<Set<number>> = Array.from({ length: n }, () => new Set<number>());
   const sceneBase = scene.bounds.min.y;
   // the board's one water plane (TaleSpire has one: the highest any level asks for)
   const boardPlane = (plan?.waterPlane ?? []).reduce((m, w) => Math.max(m, w), -Infinity);
@@ -98,7 +116,10 @@ export function support(input: CheckInput): Support {
           below[i] = h.at;
           under[i] = h.index;
         }
-        if (h.at >= bottom - T.floatGap) rests.add(h.index);
+        if (h.at >= bottom - T.floatGap) {
+          rests.add(h.index);
+          restsOn[i]?.add(h.index);
+        }
       }
     // what runs up through its middle carries it too (a crown on its trunk, a shade on its post): a piece whose
     // lowest points are its rim sits on what its centre line meets within its height
@@ -161,7 +182,7 @@ export function support(input: CheckInput): Support {
   scene.instances.forEach((inst, i) => {
     if (inst.role === "marker") supported[i] = true;
   });
-  return { carriers, supported, below, under };
+  return { carriers, restsOn, roots, supported, below, under };
 }
 
 export const floatingCheck: SceneCheck = {
@@ -169,7 +190,7 @@ export const floatingCheck: SceneCheck = {
   needsPlan: false,
   run(input) {
     const { scene } = input;
-    const s = support(input);
+    const s = supportOf(input);
     const loose = scene.instances.map((_, i) => i).filter((i) => !s.supported[i]);
     const out: Finding[] = [];
     const clusters = groupTouching(input.space, loose);

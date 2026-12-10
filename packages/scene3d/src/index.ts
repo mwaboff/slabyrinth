@@ -37,6 +37,7 @@ export {
   surfaceSamples,
 } from "./geom/samples";
 export type { Pose, SurfaceSamples } from "./geom/samples";
+export { GAME_GRID, snapHalfEven, tileAsDrawn } from "./geom/gameGrid";
 export {
   COLOUR_FAMILIES,
   END_BAND,
@@ -172,12 +173,15 @@ export type { ChosenShots, FocusNote, NamedShot, ShotContext, ShotName } from ".
 export {
   CHECK_CODES,
   CHECK_THRESHOLDS,
+  JOINT_CHECKS,
+  JointSpace,
   SCENE_CHECKS,
   SceneSpace,
   clusterFindings,
   clusterShot,
   compareFindings,
   findingKey,
+  jointSpaceOf,
   markedPicture,
   planFacts,
   runChecks,
@@ -237,6 +241,7 @@ export type {
   PlanFacts,
   PlanObject,
   PlanPassage,
+  PieceIntent,
   SceneCheck,
   Severity,
 } from "./checks/index";
