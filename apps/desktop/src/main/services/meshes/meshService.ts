@@ -4,6 +4,7 @@ import { AppFailure } from "../../util/errors";
 import type { MeshWorkerRequest, MeshWorkerResponse } from "../../workers/meshProtocol";
 import type { EmitEvent } from "../events";
 import { cacheStats, clearMeshCache, type ClearResult } from "./diskCache";
+import { measuringWords, type FactsProgress } from "./meshWords";
 import type { WorkerPort } from "./workerPort";
 
 /**
@@ -36,12 +37,7 @@ export interface MeshServiceDeps {
   readIdleMs?: number;
 }
 
-/** Where the facts pass is: reading (a bundle a unit) or measuring (kit folders a unit), unit `unit` of `units`. */
-export interface FactsProgress {
-  phase: "reading" | "measuring";
-  unit: number;
-  units: number;
-}
+export type { FactsProgress } from "./meshWords";
 
 /** The most pieces one measuring unit of the facts pass takes (whole families; a larger family is a unit alone). */
 export const MEASURE_UNIT = 400;
@@ -80,8 +76,7 @@ const WORDS = {
     "TaleSpire isn't installed on this PC (or Slabyrinth can't find it), so every piece shows as a box of its real size.",
   reading:
     "Reading TaleSpire's pieces (once after each game update). Pieces show as boxes until they're read.",
-  measuring: (p: FactsProgress): string =>
-    `Measuring TaleSpire's pieces for Claude's piece search (once after each game update): ${p.units === 0 ? "starting" : `${p.phase}, part ${String(p.unit)} of ${String(p.units)}`}. Turning 3D off in Settings stops it.`,
+  measuring: measuringWords,
 };
 
 export class MeshService {
