@@ -23,6 +23,7 @@
  *
  * A piece that is absent cannot be found missing: nothing in the scene says it should be there.
  */
+import { minOf } from "@slabyrinth/core";
 import type { Box3, Vec3 } from "../types/index";
 import { boxGap, boxOfPieces, grownBox } from "../geom/box";
 import { jointSpaceOf, sectionOf, type JointSpace } from "./jointsMeasure";
@@ -63,9 +64,12 @@ export function declaredGroupsOf(input: CheckInput): DeclaredGroup[] {
 }
 
 /**
- * Does an end of either piece, read as a section (a long piece), lie inside the other's solid: a section seated into
- * a collar, a socket or the body it passes into? Its surface may then stand off every surface of the other (it is
- * enclosed, not touching), and it is joined all the same.
+ * Does an end of either piece, read as a section (a long piece), lie seated in the other: truly inside its solid (an
+ * odd number of the other's faces above the end on the vertical through it, and some below: a section set into a body
+ * or a socket), or enclosed by it (its mesh above and below) within `joinGap` plus the section's own thickness of its
+ * surface (a section in a sleeve or a collar that holds it closely)? Its surface may then stand off every surface of the
+ * other, and it is joined all
+ * the same. An end that merely has the other's mesh above and below it (between two plates, far from both) is not.
  */
 export function endInside(js: JointSpace, i: number, j: number): boolean {
   for (const [s, o] of [
@@ -74,9 +78,35 @@ export function endInside(js: JointSpace, i: number, j: number): boolean {
   ] as const) {
     const m = sectionOf(js, s);
     if (!m || m.length < T.memberAspect * m.thick) continue;
-    if (m.ends.some((e) => js.inside(e, (x) => x !== o) === o)) return true;
+    for (const e of m.ends) {
+      if (solidAround(js, o, e)) return true;
+      // (enclosed: the other's mesh above and below it, and close)
+      const reach = T.joinGap + m.thick;
+      if (js.inside(e, (x) => x !== o) === o && js.pointDistance(o, e, reach) <= reach) return true;
+    }
   }
   return false;
+}
+
+/** Is point `e` inside piece `o`'s solid: an odd number of its faces above it on the vertical, and some below? */
+function solidAround(js: JointSpace, o: number, e: Vec3): boolean {
+  const b = js.space.boxes[o];
+  if (
+    !b ||
+    e.y < b.min.y ||
+    e.y > b.max.y ||
+    e.x < b.min.x ||
+    e.x > b.max.x ||
+    e.z < b.min.z ||
+    e.z > b.max.z
+  )
+    return false;
+  // (faces met twice where two triangles share an edge counted once)
+  const hs = [...new Set(js.space.heightsOf(o, e.x, e.z).map((h) => Math.round(h * 1e4)))].map(
+    (h) => h / 1e4,
+  );
+  const above = hs.filter((h) => h > e.y).length;
+  return above % 2 === 1 && hs.some((h) => h < e.y);
 }
 
 /**
@@ -427,6 +457,78 @@ export function declaredSurfaceSeams(input: CheckInput): { findings: Finding[]; 
   return { findings, pairs };
 }
 
+const BREAKS = new WeakMap<SceneSpace, { findings: Finding[]; pairs: Set<string> }>();
+
+/** How near two readings of a spaced run must agree (tiles): its steps' lengths, and how far off its line they lie. */
+const SPACED_TOLERANCE = 0.05;
+
+/** A run whose step lies within 30° of its sections' own axis is laid end to end (cos 30°). */
+const SPACED_INLINE = Math.cos(Math.PI / 6);
+
+/**
+ * A member's pieces as an evenly spaced run, or null: at least three sections of one piece (one name, one measured
+ * length and thickness), parallel, stepped across or aside from their own axis (not end to end), their middles on
+ * one line, each from the next by a whole number of one step (the shortest), at least two steps of one. Each pair of
+ * neighbours in the run, with how many steps apart they are.
+ */
+function spacedRun(js: JointSpace, pieces: readonly number[]): Array<[number, number, number]> | null {
+  const scene = js.space.scene;
+  const secs = pieces.map((i) => ({ i, m: sectionOf(js, i) }));
+  if (secs.length < 3) return null;
+  const first = secs[0];
+  const name = scene.instances[first?.i ?? -1]?.name;
+  const mid = (m: NonNullable<(typeof secs)[number]["m"]>): Vec3 => ({
+    x: (m.ends[0].x + m.ends[1].x) / 2,
+    y: (m.ends[0].y + m.ends[1].y) / 2,
+    z: (m.ends[0].z + m.ends[1].z) / 2,
+  });
+  const run: Array<{ i: number; c: Vec3 }> = [];
+  for (const { i, m } of secs) {
+    // (one piece repeated: its name, and its measured length and thickness)
+    const m0 = first?.m;
+    if (
+      !m ||
+      !m0 ||
+      m.length < T.memberAspect * m.thick ||
+      scene.instances[i]?.name !== name ||
+      Math.abs(m.length - m0.length) > SPACED_TOLERANCE ||
+      Math.abs(m.thick - m0.thick) > SPACED_TOLERANCE
+    )
+      return null;
+    const u0 = m0.u;
+    if (Math.abs(u0.x * m.u.x + u0.y * m.u.y + u0.z * m.u.z) < T.memberBend) return null;
+    run.push({ i, c: mid(m) });
+  }
+  // (the line through the two middles farthest apart)
+  let [a, b] = [run[0], run[1]];
+  let far = -1;
+  for (const p of run)
+    for (const q of run) {
+      const d = Math.hypot(p.c.x - q.c.x, p.c.y - q.c.y, p.c.z - q.c.z);
+      if (d > far) [far, a, b] = [d, p, q];
+    }
+  if (!a || !b || far <= 0) return null;
+  const o = a.c;
+  const dir = { x: (b.c.x - o.x) / far, y: (b.c.y - o.y) / far, z: (b.c.z - o.z) / far };
+  // (sections laid end to end along their own axis are meant to meet: their spaces are breaks, not a design)
+  const u = first?.m?.u;
+  if (!u || Math.abs(u.x * dir.x + u.y * dir.y + u.z * dir.z) >= SPACED_INLINE) return null;
+  const at = (p: Vec3) => (p.x - o.x) * dir.x + (p.y - o.y) * dir.y + (p.z - o.z) * dir.z;
+  for (const p of run) {
+    const s = at(p.c);
+    const off = Math.hypot(p.c.x - o.x - dir.x * s, p.c.y - o.y - dir.y * s, p.c.z - o.z - dir.z * s);
+    if (off > SPACED_TOLERANCE) return null;
+  }
+  run.sort((p, q) => at(p.c) - at(q.c));
+  const gaps = run.slice(1).map((p, k) => at(p.c) - at(run[k]?.c ?? p.c));
+  const step = minOf(gaps);
+  if (!(step > SPACED_TOLERANCE)) return null;
+  const counts = gaps.map((d) => Math.round(d / step));
+  if (gaps.some((d, k) => Math.abs(d - (counts[k] ?? 0) * step) > SPACED_TOLERANCE)) return null;
+  if (counts.filter((n) => n === 1).length < 2) return null;
+  return run.slice(1).map((p, k): [number, number, number] => [run[k]?.i ?? -1, p.i, counts[k] ?? 1]);
+}
+
 /**
  * Breaks in declared members. A section is a piece of the group at least `memberAspect` times as long as it is thick
  * (the others are nodes). Each end of a section must meet some piece, of any group (its end point inside it or within
@@ -436,6 +538,8 @@ export function declaredSurfaceSeams(input: CheckInput): { findings: Finding[]; 
  * broken off at its nearest piece. One fault per broken joint; the pairs, for the shape-only reading.
  */
 export function declaredMemberBreaks(input: CheckInput): { findings: Finding[]; pairs: Set<string> } {
+  const memo = BREAKS.get(input.space);
+  if (memo) return memo;
   const { scene, space } = input;
   const js = jointSpaceOf(space);
   const findings: Finding[] = [];
@@ -465,6 +569,23 @@ export function declaredMemberBreaks(input: CheckInput): { findings: Finding[]; 
   };
   for (const g of declaredGroupsOf(input)) {
     if (g.role !== "member") continue;
+    // a run of repeated sections set apart by one step on purpose (a dashed line, a row of rungs): its spaces are its
+    // design, read once for the shape-only reading; a space of two steps or more is a section missing, said once
+    const spaced = spacedRun(js, g.pieces);
+    if (spaced) {
+      for (const [i, j, steps] of spaced) {
+        if (steps === 1) pairs.add(pairKey(i, j));
+        else
+          report(
+            g,
+            i,
+            j,
+            js.distance(i, j, T.detachReach),
+            "a section is missing from its evenly spaced run",
+          );
+      }
+      continue;
+    }
     const inGroup = new Set(g.pieces);
     const near = new Map<number, number[]>();
     for (const i of g.pieces) {
@@ -535,24 +656,31 @@ export function declaredMemberBreaks(input: CheckInput): { findings: Finding[]; 
       }
     }
     // one connected whole (through its own touches, or a piece of another group both touch: a support it passes
-    // over, a sleeve; not the ground): each further component broken off at its nearest piece to the first
+    // over, a sleeve; not the ground): each further component broken off at its nearest piece to the components before
+    // it, unless a break already reported joins it to them (one break, one finding)
     const comps = memberComponents(js, g.pieces);
-    const main = comps[0] ?? [];
+    const linked = new Set(comps[0] ?? []);
     for (const c of comps.slice(1)) {
-      let best: [number, number] = [-1, -1];
-      let bestGap = Infinity;
-      for (const i of c)
-        for (const j of main) {
-          const d = js.distance(i, j, Math.min(bestGap, T.detachReach));
-          if (d < bestGap || best[0] < 0) {
-            bestGap = Math.min(bestGap, d);
-            best = [i, j];
+      const said = c.some((i) => [...linked].some((j) => pairs.has(pairKey(i, j))));
+      if (!said) {
+        let best: [number, number] = [-1, -1];
+        let bestGap = Infinity;
+        for (const i of c)
+          for (const j of linked) {
+            const d = js.distance(i, j, Math.min(bestGap, T.detachReach));
+            if (d < bestGap || best[0] < 0) {
+              bestGap = Math.min(bestGap, d);
+              best = [i, j];
+            }
           }
-        }
-      if (best[0] >= 0) report(g, best[0], best[1], bestGap, "its pieces are not one connected whole");
+        if (best[0] >= 0) report(g, best[0], best[1], bestGap, "its pieces are not one connected whole");
+      }
+      for (const i of c) linked.add(i);
     }
   }
-  return { findings, pairs };
+  const out = { findings, pairs };
+  BREAKS.set(input.space, out);
+  return out;
 }
 
 /**
@@ -611,8 +739,13 @@ export function declaredDetached(input: CheckInput): { findings: Finding[]; piec
     }
     return [near, gap];
   };
+  // (a member's piece already reported broken is said once, as broken: its component is not said detached again)
+  const broken = new Set(
+    [...declaredMemberBreaks(input).pairs].flatMap((k) => k.split(",").map((v) => Number(v))),
+  );
   for (const c of components) {
     const inGroup = new Set(c.group.pieces);
+    if (c.group.role === "member" && c.pieces.some((i) => broken.has(i))) continue;
     if (c.pieces.every((i) => joined[i])) {
       // held by its ends or sides, a surface still sits on what is under it along its run
       const lift = c.group.role === "surface" ? liftedOff(input, js, c.pieces, inGroup) : null;

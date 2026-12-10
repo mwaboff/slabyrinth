@@ -36,7 +36,6 @@ export type PieceGroup = NonNullable<ResolvedArrangementPiece["group"]>;
 /** The thing a grouped piece belongs to as a whole (RealizeCtx.wholes). */
 export interface Whole {
   readonly id: string;
-  readonly byMaker: boolean;
 }
 
 export interface RealizeOptions {
@@ -110,9 +109,7 @@ export interface RealizeCtx {
    * Generator 8: the thing each grouped piece belongs to as a whole (realize/arrangements.ts writes): an object's body
    * is one thing however it was split into instances (`<id>#<n>`) and levels (`<id>@<level>`), objects/siteIds.ts
    * objectOf; any other instance is itself (two instances of one recipe are two things). The joint checks read parts
-   * within a whole, so a joint between two parts of an object split over levels is read as one. `byMaker`: its pieces
-   * were laid by a maker (an object's body), not written piece by piece in the plan, so a member the plan's author cannot
-   * reach is the closer's to report, not verify's (verify_member_broken).
+   * within a whole, so a joint between two parts of an object split over levels is read as one.
    */
   readonly wholes: Map<Placement, Whole>;
   /** What the grid net moved (realize/tileGrid.ts, generator 8 `tilesOnGrid`); the set carries it. */

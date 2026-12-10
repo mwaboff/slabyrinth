@@ -114,7 +114,7 @@ export const WARNING_BASIS = 150;
  * generator only (`unexpectedWarnings`), so an allowance generator 7 earned cannot hide a regression at generator 8; the
  * sweep builds at the newest generator and reads its table. Every other warning fails the sweep, and so does a count
  * that grows. The list only shrinks: a sweep of at least WARNING_BASIS seeds fails on a count that is now lower (lower
- * it) or an entry no seed raises (remove it). The causes (generator 7's table; generator 8's says what is its own):
+ * it) or an entry no seed raises (remove it). The causes (some of them generator 7's, kept as history):
  * - market-street-v3: line_unanchored and prop_floating (the wall at a line's end stops below the rope and the
  *   building's roof deck above it is a floor piece, which verify does not take as holding it: the line and its pieces
  *   hang free); prop_in_wall (a line's lantern 0.33 into a shop roof: the room pieces in a wing's post went with
@@ -150,62 +150,24 @@ export const WARNING_BASIS = 150;
 export const KNOWN_WARNINGS: Readonly<
   Partial<Record<GeneratorVersion, Readonly<Record<string, Readonly<Record<string, number>>>>>>
 > = {
-  // generator 7 (the allowances as the sweep last measured them while it built at 7: kept as that record; no build at 8
-  // reads them)
-  7: {
-    "heartroot-rift-v7": {
-      verify_prop_no_floor: 4,
-      // 2 before `channelFloorWhole` moved the rift's shelves and the lair dressing round them; 4 before a tile was
-      // turned in quarter turns only (`tilesStoredByFootprint`), 3 before such rock overlapped more
-      verify_mount_no_wall: 2,
-    },
-    "market-street-v3": {
-      // 12; 6 once the street draw (`readableNeighbours`, `themeOwnRange`) stood other buildings at the line ends; 5
-      // with `linesClearCanopies`; 7 with `roofFormsFit` alone (28c65b2); 5 with `wealthLooks` too (measured at 150
-      // seeds, switches off one at a time: the street's redrawn walls and roofs move which line ends stand on a
-      // building; the same few seeds' kind of fault, a different set; the playability switches change none of it);
-      // 4 at the latest 150-seed measure (cause not read)
-      verify_line_unanchored: 4,
-      verify_prop_floating: 4,
-      // 7 (lines into banners and porch roofs), 13 with the building rooms, 7 (the room pieces in a wing's post), 2 with
-      // `postsAtBuildingCorners`, 1 with `wallsUnderCeiling` (a partition no longer pokes through the floor above): a
-      // line's lantern in a roof; 2 with `roofFormsFit` alone, 1 with `wealthLooks` too (seed 2950288811, the same
-      // measure)
-      verify_prop_in_wall: 1,
-    },
-    "smugglers-grotto-v3": { verify_prop_no_floor: 1 },
-    // 1 before generator 7's `pathWaysUp`: the trail's graded slope up a 2-tile bank is a ramp, and the rock band leaves
-    // the face beside a ramp bare as it does beside a rock ramp (seed 3428989595; backlog: face a cut slope's sides)
-    "three-step-glen-v1": { verify_cliff_gap: 2 },
-    "dressed-cave": {
-      verify_prop_no_floor: 11,
-      // 7 before a tile was turned in quarter turns only (`tilesStoredByFootprint`: the rock stands where the plan has
-      // it), 4 before such rock overlapped more
-      verify_mount_no_wall: 3,
-    },
-    "dressed-cave-v2": { verify_prop_no_floor: 17 },
-    // play_unreachable 59 before generator 7's ways up reshaped the trail's crossings (one more seed's rock band closes
-    // the walkway's foot)
-    "hillside-v5": { verify_prop_no_floor: 10, play_unreachable: 60 },
-    "terraced-hill": { verify_cliff_gap: 1 },
-  },
   // generator 8: measured at 8 (the first WARNING_BASIS sweep seeds and the once-failed ones, 2026-12-10, after the cave
   // rock and the shell cap were laid on the grid by construction). Its seam warnings and what they do to the pieces by
   // them (gameSeams.ts GATE_CODES: wall and cliff gaps, mount_no_wall, prop_in_wall, cell_obstructed) are the signed
   // gate's to judge (`gated`), not this table's: generator 7's allowances for them (heartroot-rift-v7 and dressed-cave
-  // mount_no_wall, three-step-glen-v1 and terraced-hill cliff_gap, market-street-v3 prop_in_wall) raise nothing here.
-  // The causes of the rest are generator 7's, above, unchanged by 8.
+  // mount_no_wall, three-step-glen-v1 and terraced-hill cliff_gap, market-street-v3 prop_in_wall) raise nothing at 8.
+  // (Generator 7's own table went once the sweep stopped building at 7: no build read it; git keeps it.)
   8: {
     "heartroot-rift-v7": { verify_prop_no_floor: 4 },
     "market-street-v3": { verify_line_unanchored: 4, verify_prop_floating: 4 },
     "smugglers-grotto-v3": { verify_prop_no_floor: 1 },
-    // `surfaceSeams`, the joints between parts: the closer fills the deck-thick slits between a body's course, its
-    // bottom and its rail with its kit's joint piece, but two pieces of the square end's course are pieces the kit table
-    // does not measure (no fit on them, none beside them on their line), so that joint is left and said. Every seed (the
-    // end is the plan's own). (The spar's off-line sections, 150 before, are a maker's member: the closer counts them,
-    // verify no longer warns on them.)
-    "tern-cove-landing-v1": { verify_surface_open: 150 },
-    "gull-wharf-natural-v1": { verify_surface_open: 150 },
+    // `surfaceSeams`, the joints between parts: the closer fills the deck-thick slits under a body's raised course and
+    // under its railing with its kit's joint piece only where the strip stays within the two parts' shape (its depth
+    // under a floor); round the curved end and under its unmeasured pieces it lays nothing and the joint is said.
+    // `partsConnected`, the one-axis member check: the spar's stock sections are cut to slopes of their own, so seated
+    // on one another's centreline each join meets but the next section still leaves the line (0.43 on the bowsprit); a
+    // maker's member is reported as any other. Every seed (both are the plan's own).
+    "tern-cove-landing-v1": { verify_surface_open: 150, verify_member_broken: 150 },
+    "gull-wharf-natural-v1": { verify_surface_open: 150, verify_member_broken: 150 },
     "dressed-cave": { verify_prop_no_floor: 11 },
     "dressed-cave-v2": { verify_prop_no_floor: 17 },
     "hillside-v5": { verify_prop_no_floor: 10, play_unreachable: 60 },

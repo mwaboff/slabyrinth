@@ -8,8 +8,8 @@
  *   verify_surface_open   (`surfaceSeams`) a declared surface, not open, with a slit between courses or a hole in a run
  *                         of `SEAMS.open` or more: one warning per part, its count and widest;
  *   verify_member_broken  (`partsConnected`) a declared member whose consecutive pieces' measured ends do not meet: one
- *                         warning per part, at its widest break, naming the two pieces and the gap; not on a member a
- *                         maker laid (an object's body: its author cannot change its pieces; the closer reports it);
+ *                         warning per part, at its widest break, naming the two pieces and the gap (a maker's member
+ *                         too: what the closer could not close is reported, never hidden);
  *   verify_part_detached  (`partsConnected`) a declared part whose pieces touch none of the rest of their element (the
  *                         nearest gap between envelopes more than `SEAMS.touch`), when some pair is near enough to read
  *                         and every such pair was measured.
@@ -19,7 +19,7 @@
  * all its instances and levels, any other instance itself).
  */
 import type { CompileDiagnosticCode, Placement } from "../../contracts/compiler";
-import { memberBreaks, partSlits, surfaceGaps, type Pose } from "../../arrange/joints";
+import { memberBreaks, partSlits, partView, surfaceGaps, type Pose } from "../../arrange/joints";
 import { MEMBER } from "../../arrange/member";
 import type { PieceGroup } from "../../arrange/piece";
 import { measuredPairGap } from "../../palette/pieceShape";
@@ -64,7 +64,6 @@ export function checkJoints(
     {
       name: string;
       levelId: string;
-      byMaker: boolean;
       all: Item[];
       parts: Map<string, { g: PieceGroup; items: Item[] }>;
     }
@@ -78,11 +77,7 @@ export function checkJoints(
       const name = whole?.id ?? p.source.elementId;
       const id = whole !== undefined ? `\n${whole.id}` : `${lv.levelId}\n${name}`;
       let el = elements.get(id);
-      if (!el)
-        elements.set(
-          id,
-          (el = { name, levelId: lv.levelId, byMaker: whole?.byMaker ?? false, all: [], parts: new Map() }),
-        );
+      if (!el) elements.set(id, (el = { name, levelId: lv.levelId, all: [], parts: new Map() }));
       const b = info.box;
       const item: Item = {
         p,
@@ -105,7 +100,7 @@ export function checkJoints(
   }
   if (profile.surfaceSeams)
     for (const el of elements.values()) betweenParts(ctx, el.levelId, el.name, el.parts);
-  for (const { name: element, levelId, byMaker, all, parts } of elements.values())
+  for (const { name: element, levelId, all, parts } of elements.values())
     for (const [path, { g, items }] of parts) {
       const where = { levelId, elementId: element };
       if (g.role === "surface" && profile.surfaceSeams && !g.open) {
@@ -121,9 +116,8 @@ export function checkJoints(
           hint: "Close it: the kit's joint piece, an overlap, or a band of props over the joint, round corners and curves too.",
         });
       }
-      // (a member a maker laid is the closer's: it seats it and counts what it could not, JointReport; the plan's author
-      // cannot reach its pieces, so a warning would only repeat on every seed)
-      if (g.role === "member" && profile.partsConnected && !g.open && !byMaker) {
+      // (a member a maker laid is reported as any other: what the closer could not close is said, never hidden)
+      if (g.role === "member" && profile.partsConnected && !g.open) {
         const chain = chainOrder(items);
         const breaks = memberBreaks(chain.map((it) => it.pose));
         const worst = breaks.reduce<(typeof breaks)[number] | null>(
@@ -185,7 +179,12 @@ function betweenParts(
   );
   if (joinable.length < 2 || !joinable.some(([, { g }]) => g.role === "surface")) return;
   const slits = partSlits(
-    joinable.map(([, { g, items }]) => ({ poses: items.map((it) => it.pose), upper: g.role === "surface" })),
+    joinable.map(([, { g, items }]) =>
+      partView(
+        items.map((it) => it.pose),
+        g,
+      ),
+    ),
   ).filter((s) => s.gap >= SEAMS.open);
   const byPair = new Map<string, { lower: string; upper: string; gaps: number[] }>();
   for (const s of slits) {
