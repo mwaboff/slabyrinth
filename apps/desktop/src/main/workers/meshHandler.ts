@@ -1,7 +1,12 @@
 import type { ReadonlyFs } from "@slabyrinth/core";
 import { installMeshSource, type BundleExtractor, type PackAsset } from "@slabyrinth/scene3d";
 import { DiskMeshCache } from "../services/meshes/diskCache";
-import { updateCatalogFacts, updatePieceFacts } from "../services/meshes/factsStore";
+import {
+  staleFacts,
+  updateCatalogFacts,
+  updatePieceFacts,
+  type FactsOptions,
+} from "../services/meshes/factsStore";
 import { nodeReadonlyFs } from "../services/talespire/steamLocator";
 import type { MeshWorkerRequest, MeshWorkerResponse } from "./meshProtocol";
 
@@ -46,8 +51,22 @@ export function createMeshHandler(
           post({ type: "progress", id: msg.id, done, total });
         },
       });
-      if (msg.groupByBundle) {
-        post({ type: "groups", id: msg.id, groups: byBundle((await source.index()).assets, msg.uuids) });
+      if (msg.plan) {
+        const idx = await source.index();
+        const stale = msg.factsDir
+          ? await staleFacts(
+              msg.factsDir,
+              msg.families ?? {},
+              await source.sourceKeys(msg.uuids),
+              (u) => idx.assets.get(u.toLowerCase())?.geom,
+            )
+          : { pieces: [], families: [] };
+        post({
+          type: "plan",
+          id: msg.id,
+          groups: byBundle(idx.assets, stale.pieces),
+          families: stale.families,
+        });
         return;
       }
       const got = await source.load(msg.uuids);
@@ -60,9 +79,14 @@ export function createMeshHandler(
         const progress = (done: number, total: number): void => {
           post({ type: "measuring", id: msg.id, done, total });
         };
+        // each piece's source key, so the next pass knows which ones a game update changed
+        const o: FactsOptions = {
+          sources: await source.sourceKeys(msg.uuids),
+          ...(msg.keep ? { keep: { ids: new Set(msg.keep.ids), families: new Set(msg.keep.families) } } : {}),
+        };
         const facts = msg.families
-          ? await updateCatalogFacts(msg.factsDir, msg.families, got, progress)
-          : await updatePieceFacts(msg.factsDir, got, progress);
+          ? await updateCatalogFacts(msg.factsDir, msg.families, got, progress, o)
+          : await updatePieceFacts(msg.factsDir, got, progress, o);
         post({
           type: "measured",
           id: msg.id,

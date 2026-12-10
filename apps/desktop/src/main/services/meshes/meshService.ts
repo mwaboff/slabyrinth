@@ -145,28 +145,35 @@ export class MeshService {
   measureCatalog(
     families: Readonly<Record<string, readonly string[]>>,
     onProgress?: (done: number, total: number) => void,
+    keep?: MeshWorkerRequest["keep"],
   ): Promise<void> {
     if (this.deps.factsDir === undefined) return this.tail;
     const copy = Object.fromEntries(Object.entries(families).map(([k, v]) => [k, [...v]]));
-    void this.queue(Object.values(families).flat(), onProgress, copy);
+    void this.queue(Object.values(families).flat(), onProgress, copy, true, keep);
     return this.tail;
   }
 
   /**
-   * The whole-catalog facts pass in small units, each its own job in its own worker (so a worker holds one unit's
-   * pieces, released when it ends), each queued only when the one before has ended: a read asked for meanwhile (the 3D
-   * tab, the model's pictures) is queued ahead of the next unit, so it waits for one unit at most.
-   *  1. reading: the pieces grouped by the game bundle they are in, one bundle per unit, so each bundle (LZMA, seconds to
-   *     unpack) is unpacked once; their shapes go to the cache, nothing is measured yet;
-   *  2. measuring: whole families (kit folders) from the cache, as many as fit MEASURE_UNIT pieces per unit (a larger
-   *     family alone), each unit measuring its pieces and kits and writing the facts files once.
-   * Ends "stopped" when reading is cancelled (Read again, Clear, quitting) or 3D is turned off, "failed" when a unit's
-   * reader failed (its families stay unmeasured), else "done". `progress` hears at the start of every unit.
+   * The facts pass over `families` (the whole catalog: each kit folder's asset ids), in small units, each its own job in
+   * its own worker (so a worker holds one unit's pieces, released when it ends), each queued only when the one before
+   * has ended: a read asked for meanwhile (the 3D tab, the model's pictures) is queued ahead of the next unit, so it
+   * waits for one unit at most.
+   *  0. planning: from the install's pack indexes and the facts folder only (no bundle opened), the pieces that are
+   *     unmeasured, new, or whose bundles a game update changed, and the families whose kit tables are out of date
+   *     (factsStore.ts staleFacts); none: "unchanged";
+   *  1. reading: those pieces, one game bundle per unit, so each bundle (LZMA, seconds to unpack) is unpacked once;
+   *     their shapes go to the cache, nothing is measured yet;
+   *  2. measuring: the out-of-date families from the cache, as many as fit MEASURE_UNIT pieces per unit (a larger family
+   *     alone), each unit measuring its pieces and kits and writing the facts files once, without the facts and kits of
+   *     pieces and families the catalog no longer has.
+   * Ends "stopped" when reading is cancelled (Read again, Clear, quitting) or 3D is turned off or not found, "failed"
+   * when the plan or a unit's reader failed (its families stay out of date), else "done". `progress` hears at the start
+   * of every unit.
    */
   async measureFamilies(
     families: Readonly<Record<string, readonly string[]>>,
     progress?: (p: FactsProgress) => void,
-  ): Promise<"done" | "stopped" | "failed"> {
+  ): Promise<"done" | "unchanged" | "stopped" | "failed"> {
     if (this.deps.factsDir === undefined) return "done";
     const gen = this.generation;
     const failures = this.failures;
@@ -181,19 +188,22 @@ export class MeshService {
     void this.announce();
     try {
       const all = [...new Set(Object.values(families).flat())].sort();
-      const groups = all.length > 0 ? await this.bundleGroups(all) : [];
-      if (this.failures !== failures) return "failed";
-      for (const [i, group] of groups.entries()) {
+      const keep = { ids: all, families: Object.keys(families).sort() };
+      const plan = await this.plan(all, families);
+      if (plan === null) return this.failures !== failures ? "failed" : "stopped";
+      if (plan.groups.length === 0 && plan.families.length === 0) return "unchanged";
+      for (const [i, group] of plan.groups.entries()) {
         if (stopped()) return "stopped";
-        tell({ phase: "reading", unit: i + 1, units: groups.length });
+        tell({ phase: "reading", unit: i + 1, units: plan.groups.length });
         void this.queue(group, undefined, undefined, false);
         await this.tail;
       }
-      const units = familyUnits(families, MEASURE_UNIT);
+      const out = Object.fromEntries(plan.families.map((f) => [f, [...(families[f] ?? [])]]));
+      const units = familyUnits(out, MEASURE_UNIT);
       for (const [i, unit] of units.entries()) {
         if (stopped()) return "stopped";
         tell({ phase: "measuring", unit: i + 1, units: units.length });
-        await this.measureCatalog(unit);
+        await this.measureCatalog(unit, undefined, keep);
       }
       if (gen !== this.generation) return "stopped";
       return this.failures === failures ? "done" : "failed";
@@ -203,16 +213,23 @@ export class MeshService {
     }
   }
 
-  /** The pieces grouped by their game bundle (the reader's pack indexes); one group when there is nothing to read. */
-  private async bundleGroups(uuids: string[]): Promise<string[][]> {
+  /**
+   * What the pass must do (the worker's plan: pieces to read by bundle, families to measure), or null with 3D off or no
+   * install (nothing can be read), or when the plan failed (counted in `failures`).
+   */
+  private async plan(
+    uuids: string[],
+    families: Readonly<Record<string, readonly string[]>>,
+  ): Promise<{ groups: string[][]; families: string[] } | null> {
     const where = await this.sceneMeshes();
-    if (where.mode !== "cache") return [];
+    if (where.mode !== "cache" || this.deps.factsDir === undefined) return null;
+    const factsDir = this.deps.factsDir;
     const id = ++this.seq;
     const worker = this.deps.spawn();
     try {
-      return await new Promise<string[][]>((resolve, reject) => {
+      return await new Promise<{ groups: string[][]; families: string[] }>((resolve, reject) => {
         const idle = setTimeout(() => {
-          reject(new Error("grouping pieces by bundle: no answer"));
+          reject(new Error("planning the facts pass: no answer"));
         }, this.deps.readIdleMs ?? READ_IDLE_MS);
         (idle as { unref?: () => void }).unref?.();
         const fail = (err: Error): void => {
@@ -221,9 +238,9 @@ export class MeshService {
         };
         worker.on("message", (r: MeshWorkerResponse) => {
           if (r.id !== id) return;
-          if (r.type === "groups") {
+          if (r.type === "plan") {
             clearTimeout(idle);
-            resolve(r.groups);
+            resolve({ groups: r.groups, families: r.families });
           } else if (r.type === "error") fail(new Error(r.message));
         });
         worker.on("error", fail);
@@ -237,13 +254,15 @@ export class MeshService {
           cacheDir: where.cacheDir,
           limitBytes: where.limitBytes,
           uuids,
-          groupByBundle: true,
+          factsDir,
+          families: Object.fromEntries(Object.entries(families).map(([k, v]) => [k, [...v]])),
+          plan: true,
         });
       });
     } catch (err) {
       this.failures++;
-      this.deps.logger.warn("grouping pieces by bundle failed", { error: err });
-      return [];
+      this.deps.logger.warn("planning the facts pass failed", { error: err });
+      return null;
     } finally {
       void worker.terminate().catch(() => undefined);
     }
@@ -254,6 +273,7 @@ export class MeshService {
     onProgress: ((done: number, total: number) => void) | undefined,
     families: Record<string, string[]> | undefined,
     measure = true,
+    keep?: MeshWorkerRequest["keep"],
   ): Promise<void> {
     const list = [...new Set(uuids)].sort();
     // nothing to read: resolves when the reads already queued are done
@@ -283,7 +303,7 @@ export class MeshService {
       try {
         const where = await this.sceneMeshes();
         if (where.mode !== "cache") return;
-        await this.run(where, list, onProgress, read, families, measure);
+        await this.run(where, list, onProgress, read, families, measure, keep);
       } catch (err) {
         this.failures++;
         this.deps.logger.warn("reading pieces' shapes failed", { error: err });
@@ -304,6 +324,7 @@ export class MeshService {
     read: () => void,
     families: Record<string, string[]> | undefined,
     measure: boolean,
+    keep?: MeshWorkerRequest["keep"],
   ): Promise<void> {
     const id = ++this.seq;
     const factsDir = measure ? this.deps.factsDir : undefined;
@@ -384,6 +405,7 @@ export class MeshService {
         uuids,
         ...(factsDir !== undefined ? { factsDir } : {}),
         ...(families !== undefined ? { families } : {}),
+        ...(keep !== undefined && factsDir !== undefined ? { keep } : {}),
       };
       worker.postMessage(request);
     });

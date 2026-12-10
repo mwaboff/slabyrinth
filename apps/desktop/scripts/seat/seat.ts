@@ -283,7 +283,7 @@ async function cmdNew(
       .join(", ");
     if (facts !== "none")
       io.out(
-        `piece facts: ${piecesDirOf(session.config)} (${facts === "kept" ? "already measured" : `measured now in ${String(total)} s, peak memory ${String(mb)} MB; longest units: ${slowest}`})`,
+        `piece facts: ${piecesDirOf(session.config)} (${facts === "unchanged" ? "up to date" : `${facts} in ${String(total)} s, peak memory ${String(mb)} MB; longest units: ${slowest || "none"}`})`,
       );
   } finally {
     clearInterval(sample);

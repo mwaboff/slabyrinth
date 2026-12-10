@@ -216,9 +216,14 @@ describe("seat: find_pieces through the real engine", () => {
     const world = { config, catalog, session: null, reader: { fs: synth.fs, extract: synth.extract } };
     const seat = await newSeat(world);
     try {
-      expect(await seat.host.measurePieces()).toBe("measured");
-      expect(await seat.host.measurePieces()).toBe("kept");
-      expect(readdirSync(piecesDirOf(config)).sort()).toEqual(["facts.json", "kits.json", "shapes.bin"]);
+      expect(await seat.host.measurePieces()).toBe("done");
+      expect(await seat.host.measurePieces()).toBe("unchanged");
+      expect(readdirSync(piecesDirOf(config)).sort()).toEqual([
+        "facts.json",
+        "kits.json",
+        "shapes.bin",
+        "sources.json",
+      ]);
       await applyEvent(seat, { kind: "gm", text: "Find me some pieces." }, 0);
       await applyEvent(
         seat,

@@ -22,7 +22,6 @@ import {
 import { parseAssetCatalog } from "@slabyrinth/core/catalog";
 import { buildPaletteCatalog, loadOrientation } from "@slabyrinth/core/palette";
 import type { PieceIndex, Render3dRequest, Render3dResult } from "@slabyrinth/core/agent";
-import { decodeKitsFile } from "@slabyrinth/scene3d";
 import type { DesignBrief } from "@slabyrinth/core/contracts/plan";
 import type { ChatEvent } from "../../src/shared/ipc";
 import type { AppSettings, ChatMessageMeta, Conversation, ProjectFile } from "../../src/shared/project";
@@ -32,7 +31,6 @@ import { memoryLogger } from "../../src/main/logger";
 import { createCoreCompileBackend, type CompileInput } from "../../src/main/ports/compile";
 import type { CommitVersionInput, EngineHost } from "../../src/main/ports/engine";
 import { defaultSettings as appDefaultSettings } from "../../src/main/services/settingsStore";
-import { KITS_FILE } from "../../src/main/services/meshes/factsStore";
 import { MeshService, type FactsProgress } from "../../src/main/services/meshes/meshService";
 import { PieceIndexStore, catalogFamilies } from "../../src/main/services/meshes/pieceIndexStore";
 import { View3dService } from "../../src/main/services/view3d/view3dService";
@@ -144,22 +142,17 @@ export class SeatHost implements EngineHost {
   private measured = false;
 
   /**
-   * Measures every piece of the catalog into the seat's own facts folder (piecesDirOf) unless all its kit folders are
-   * measured there already: the app's facts pass (MeshService.measureFamilies over the app's mesh reader, in small
-   * units, the missing folders only), run in this process, reading the install read-only. Waited for, so every
-   * answer of a session is given over the same facts and a replay gives it again. Nothing without a catalog or an
-   * install.
+   * Brings the seat's own facts folder (piecesDirOf) up to date with the catalog: the app's facts pass
+   * (MeshService.measureFamilies over the app's mesh reader: it reads only pieces that are new, unmeasured or changed
+   * by a game update), run in this process, reading the install read-only. Waited for, so every answer of a session is
+   * given over the same facts and a replay gives it again. Nothing without a catalog or an install.
    */
-  async measurePieces(onProgress?: (p: FactsProgress) => void): Promise<"measured" | "kept" | "none"> {
+  async measurePieces(
+    onProgress?: (p: FactsProgress) => void,
+  ): Promise<"done" | "unchanged" | "stopped" | "failed" | "none"> {
     const { config, catalog } = this.world;
     if (catalog === null || config.installPath === null) return "none";
     const dir = piecesDirOf(config);
-    const kitsFile = join(dir, KITS_FILE);
-    const kits = existsSync(kitsFile) ? decodeKitsFile(readFileSync(kitsFile, "utf8")) : {};
-    const missing = Object.fromEntries(
-      Object.entries(catalogFamilies(catalog)).filter(([f]) => !Object.hasOwn(kits, f)),
-    );
-    if (Object.keys(missing).length === 0) return "kept";
     const meshes = new MeshService({
       cacheDir: config.meshCacheDir,
       factsDir: dir,
@@ -172,8 +165,7 @@ export class SeatHost implements EngineHost {
       emit: noop,
       logger: this.logger.child("pieces"),
     });
-    await meshes.measureFamilies(missing, onProgress);
-    return "measured";
+    return meshes.measureFamilies(catalogFamilies(catalog), onProgress);
   }
 
   /** The piece index over the user's catalog and the seat's facts, as the app's host gives it (PieceIndexStore). */

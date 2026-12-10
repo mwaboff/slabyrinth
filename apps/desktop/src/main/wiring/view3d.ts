@@ -70,6 +70,7 @@ export function startView3d(d: {
     catalog: () => d.catalog.current(),
     palettes: () => d.palettes.palettes(),
     measure: (families) => meshes.measureFamilies(families),
+    available: async () => (await meshes.sceneMeshes()).mode === "cache",
     logger: d.logger.child("pieces"),
   });
   return { meshes, view3d, pieces };

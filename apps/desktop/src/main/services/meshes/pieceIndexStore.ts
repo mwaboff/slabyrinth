@@ -13,13 +13,14 @@ import { FACTS_FILE, KITS_FILE } from "./factsStore";
  * reshaped, or one read by an older recipe, counts as not measured until it is read again. The index is built again
  * when the catalog, the palettes or either file changes.
  *
- * When the index is asked for with a catalog whose kit folders are not all measured, it starts the facts pass over the
- * missing ones in the background (MeshService.measureFamilies: small units, each bundle unpacked once, 3D reads going
- * first); the index answers at once with what is measured so far (the digest says how much), and later asks see the
- * rest. One pass at a time. A pass that ends "done" leaves no wait (folders a game update adds are measured at the next
- * ask); one that was stopped (3D turned off, reading cancelled) or failed is tried again by a later ask, no sooner than
- * RETRY_MS after it ended, the wait doubling each time up to RETRY_MAX_MS; a new app start begins afresh. Nothing here
- * writes a file.
+ * When the index is asked for, it starts the facts pass over the catalog in the background (MeshService.measureFamilies:
+ * it plans from the index and the facts folder which pieces are new, unmeasured or changed by a game update, and reads
+ * only those, each bundle unpacked once, 3D reads going first); the index answers at once with what is measured so far
+ * (the digest says how much), and later asks see the rest. One pass at a time, none while nothing can be read (3D off,
+ * no install). A pass that ends "done" or "unchanged" is not run again for that catalog (a game update or a new scan
+ * gives a new catalog, planned at the next ask with no wait); one that was stopped or failed is tried again by a later
+ * ask, no sooner than RETRY_MS after it ended, the wait doubling each time up to RETRY_MAX_MS; a new app start begins
+ * afresh. Nothing here writes a file.
  */
 export interface PieceIndexStoreDeps {
   /** The facts folder (userData/pieces). */
@@ -28,10 +29,12 @@ export interface PieceIndexStoreDeps {
   /** The palettes the app builds with (bundled and the user's), for the `theme` filter. */
   palettes: () => readonly Palette[];
   /**
-   * Runs the facts pass over these families (kit folder to asset ids): "done", or "stopped" / "failed" (tried again after
-   * the back-off). Absent: never from here.
+   * Runs the facts pass over the catalog's families (kit folder to asset ids): "done" or "unchanged" (nothing more
+   * until the catalog changes), or "stopped" / "failed" (tried again after the back-off). Absent: never from here.
    */
-  measure?: (families: Record<string, string[]>) => Promise<"done" | "stopped" | "failed">;
+  measure?: (families: Record<string, string[]>) => Promise<"done" | "unchanged" | "stopped" | "failed">;
+  /** Whether anything can be read now (3D on and TaleSpire found); absent: always. No pass starts when not. */
+  available?: () => Promise<boolean>;
   logger: { warn(msg: string, data?: Record<string, unknown>): void };
   now?: () => number;
 }
@@ -75,11 +78,12 @@ export class PieceIndexStore {
     catalog: AssetCatalog;
     palettes: readonly Palette[];
     files: string;
-    kits: Readonly<Record<string, KitFactsEntry>>;
     index: PieceIndex;
   } | null = null;
   /** A pass is running. */
   private measuring = false;
+  /** The catalog the last finished pass left nothing to do for. */
+  private upToDate: AssetCatalog | null = null;
   /** No new pass before this time (ms); the wait the next unfinished pass sets. */
   private notBefore = 0;
   private wait = RETRY_MS;
@@ -113,23 +117,28 @@ export class PieceIndexStore {
         kits,
         palettes: Object.fromEntries(palettes.map((p) => [p.id, p])),
       });
-      b = this.built = { catalog, palettes, files, kits, index };
+      b = this.built = { catalog, palettes, files, index };
     }
-    this.startMeasuring(catalog, b.kits);
+    await this.startMeasuring(catalog);
     return b.index;
   }
 
-  /** Starts a pass over the kit folders not measured yet, unless one runs or the last unfinished one is too recent. */
-  private startMeasuring(catalog: AssetCatalog, kits: Readonly<Record<string, KitFactsEntry>>): void {
+  /**
+   * Starts a pass over the catalog (the pass itself finds what is unmeasured or changed, piece by piece), unless one
+   * runs, nothing can be read (3D off, no install), the last unfinished one is too recent, or a pass already finished
+   * for this catalog (a game update or a new scan gives a new one).
+   */
+  private async startMeasuring(catalog: AssetCatalog): Promise<void> {
     const measure = this.deps.measure;
     const now = this.deps.now ?? Date.now;
-    if (!measure || this.measuring || now() < this.notBefore) return;
-    const missing = Object.fromEntries(
-      Object.entries(catalogFamilies(catalog)).filter(([f]) => !Object.hasOwn(kits, f)),
-    );
-    if (Object.keys(missing).length === 0) return;
+    if (!measure || this.measuring || this.upToDate === catalog || now() < this.notBefore) return;
+    // claimed before the wait, so two asks at once never start two passes
     this.measuring = true;
-    this.pass = measure(missing)
+    if (this.deps.available && !(await this.deps.available())) {
+      this.measuring = false;
+      return;
+    }
+    this.pass = measure(catalogFamilies(catalog))
       .catch((err: unknown): "failed" => {
         this.deps.logger.warn("measuring the catalog's pieces failed", {
           error: err instanceof Error ? err.message : String(err),
@@ -138,8 +147,9 @@ export class PieceIndexStore {
       })
       .then((result) => {
         this.measuring = false;
-        if (result === "done") {
-          // finished: folders that appear later (a game update) are measured at the next ask, with no wait
+        if (result === "done" || result === "unchanged") {
+          // finished for this catalog: a game update (a new catalog) is planned again at the next ask, with no wait
+          this.upToDate = catalog;
           this.notBefore = 0;
           this.wait = RETRY_MS;
         } else {
