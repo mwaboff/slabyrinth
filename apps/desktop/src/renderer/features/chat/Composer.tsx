@@ -12,6 +12,7 @@ import { roundCost, roundSeconds, money } from "../../lib/format";
 import { EffortControl, ModelList, capsOf, snapEffort } from "./ModelControls";
 import { findRoomByKey } from "../stage/selectRoom";
 import { QueueAnnouncer, QueueTray } from "./QueueTray";
+import { MeasuringLine } from "./MeasuringLine";
 import type { EffortLevel } from "../../../main/agent/provider/types";
 
 function ModelPopover({
@@ -296,6 +297,7 @@ export function Composer() {
           </div>
         </div>
       )}
+      <MeasuringLine />
       <QueueAnnouncer />
       <QueueTray />
       <div className={`cbox${!hasKey ? " cbox--disabled" : ""}`}>

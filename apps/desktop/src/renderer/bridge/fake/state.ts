@@ -42,6 +42,15 @@ export interface FakeScenario {
    * each version is boxes waiting for detail, which "completes" shortly after; "off": 3D is turned off in Settings.
    */
   meshes?: "no_install" | "reading" | "off";
+  /** A short measuring pass (the facts pass for Claude's piece search) runs from shortly after start. */
+  measuring?: boolean;
+}
+
+/** Where the fake's measuring pass is (main's FactsProgress), or null when none runs. */
+export interface FakeMeasuring {
+  phase: "reading" | "measuring";
+  unit: number;
+  units: number;
 }
 
 export interface FakeOptions {
@@ -109,6 +118,8 @@ export class FakeState {
   settings: AppSettings;
   addon: AddonStatus;
   link: LinkStatus;
+  /** The measuring pass in progress ("meshes:info" says so while it is set), or null. */
+  measuring: FakeMeasuring | null = null;
 
   constructor(opts: FakeOptions) {
     const scenario = opts.scenario ?? {};
