@@ -78,7 +78,9 @@ in-process over the TaleSpire install, read-only), checks the rebuilt transcript
 event. So the engine itself applies every rule: the session-start and plan-changed context, the first-draft 3D look,
 the revision limit per GM message (default 4), the picture budget (6), stale pictures at a new message, `ask_questions`
 ending the turn, and 24 steps per turn. Sessions live in `.cache/seat/<name>/` (git-ignored); pictures made once are
-cached there and served on replay.
+cached there and served on replay. find_pieces reads the seat's own piece facts: with a catalog and an install, `new`
+measures every piece of the catalog once into `.cache/seat/pieces/` (the app's whole-catalog facts pass, run in the
+process, reading the install read-only; it never reads the app's data folder) and later sessions reuse it.
 
 1. `npm run seat -- new <name> --catalog "%APPDATA%\Slabyrinth\catalog\catalog.json"` (read-only; `--no-catalog` for the
    built-in set; `--boxes` draws pieces as boxes; `--max-revisions` / `--max-pictures` are the GM's AI settings). It

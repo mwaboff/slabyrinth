@@ -30,7 +30,7 @@ import {
   nodeReadonlyFs,
   validateInstall,
 } from "../../src/main/services/talespire/steamLocator";
-import { NO_MAP_IMAGE, readCatalog, type SeatWorld } from "./host";
+import { NO_MAP_IMAGE, SeatHost, piecesDirOf, readCatalog, type SeatWorld } from "./host";
 import { seatDump, writeDump } from "./dump";
 import { applyEvent, digestOf, replay, statusLine, statusOf, wireBlocks, type Seat } from "./seatEngine";
 import { SeatError, Session, readJson, type NewEvent, type SessionConfig, type StepInput } from "./session";
@@ -252,6 +252,23 @@ async function cmdNew(
   io.out(`session ${dir}`);
   io.out(`catalog: ${path ?? "none (built-in asset set)"}`);
   io.out(`pieces: ${installPath ?? "boxes (no TaleSpire install)"}`);
+  // find_pieces reads the seat's own piece facts: measured here once, so the model's first search does not wait
+  const host = new SeatHost(worldOf(session));
+  try {
+    let said = -1;
+    const facts = await host.measurePieces((done, total) => {
+      const tenth = Math.floor((10 * done) / Math.max(1, total));
+      if (tenth !== said)
+        io.err(`[seat] measuring the catalog's pieces: ${String(done)}/${String(total)} kit folders`);
+      said = tenth;
+    });
+    if (facts !== "none")
+      io.out(
+        `piece facts: ${piecesDirOf(session.config)} (${facts === "kept" ? "already measured" : "measured now"})`,
+      );
+  } finally {
+    host.dispose();
+  }
   for (const l of lines) io.out(l);
   return 0;
 }

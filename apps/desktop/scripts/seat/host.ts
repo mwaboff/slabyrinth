@@ -11,6 +11,7 @@
  * does when the app's renderer fails (CONTRIBUTING.md "Testing generation from the model's seat").
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import {
   parseJsonText,
   type AssetCatalog,
@@ -20,7 +21,8 @@ import {
 } from "@slabyrinth/core";
 import { parseAssetCatalog } from "@slabyrinth/core/catalog";
 import { buildPaletteCatalog, loadOrientation } from "@slabyrinth/core/palette";
-import type { Render3dRequest, Render3dResult } from "@slabyrinth/core/agent";
+import type { PieceIndex, Render3dRequest, Render3dResult } from "@slabyrinth/core/agent";
+import { decodeKitsFile } from "@slabyrinth/scene3d";
 import type { DesignBrief } from "@slabyrinth/core/contracts/plan";
 import type { ChatEvent } from "../../src/shared/ipc";
 import type { AppSettings, ChatMessageMeta, Conversation, ProjectFile } from "../../src/shared/project";
@@ -30,7 +32,9 @@ import { memoryLogger } from "../../src/main/logger";
 import { createCoreCompileBackend, type CompileInput } from "../../src/main/ports/compile";
 import type { CommitVersionInput, EngineHost } from "../../src/main/ports/engine";
 import { defaultSettings as appDefaultSettings } from "../../src/main/services/settingsStore";
+import { KITS_FILE } from "../../src/main/services/meshes/factsStore";
 import { MeshService } from "../../src/main/services/meshes/meshService";
+import { PieceIndexStore, catalogFamilies } from "../../src/main/services/meshes/pieceIndexStore";
 import { View3dService } from "../../src/main/services/view3d/view3dService";
 import { inProcessPort } from "../../src/main/services/testing/view3dRig";
 import { nodeReadonlyFs } from "../../src/main/services/talespire/steamLocator";
@@ -71,6 +75,16 @@ export interface SeatWorld {
   catalog: AssetCatalog | null;
   /** The session (its picture cache), or null: every picture is made afresh. */
   session: Session | null;
+  /** How the piece reader opens the install (a test's synthetic one); absent: the real install, read-only. */
+  reader?: Parameters<typeof createMeshHandler>[0];
+}
+
+/**
+ * The seat's own piece facts folder (git-ignored): beside its mesh cache, `.cache/seat/pieces` for a real install. It
+ * never reads the app's data folder: the seat measures the catalog itself, once (`SeatHost.measurePieces`).
+ */
+export function piecesDirOf(config: SessionConfig): string {
+  return join(dirname(config.meshCacheDir), "pieces");
 }
 
 const noop = (): void => undefined;
@@ -124,6 +138,62 @@ export class SeatHost implements EngineHost {
     };
   }
 
+  // ───────────── the piece index (find_pieces) ─────────────
+
+  private pieces: PieceIndexStore | null = null;
+  private measured = false;
+
+  /**
+   * Measures every piece of the catalog into the seat's own facts folder (piecesDirOf) unless all its kit folders are
+   * measured there already: the app's whole-catalog facts pass (MeshService.measureCatalog over the app's mesh reader),
+   * run in this process, reading the install read-only. Waited for, so every answer of a session is given over the same
+   * facts and a replay gives it again. Nothing without a catalog or an install.
+   */
+  async measurePieces(
+    onProgress?: (done: number, total: number) => void,
+  ): Promise<"measured" | "kept" | "none"> {
+    const { config, catalog } = this.world;
+    if (catalog === null || config.installPath === null) return "none";
+    const dir = piecesDirOf(config);
+    const kitsFile = join(dir, KITS_FILE);
+    const kits = existsSync(kitsFile) ? decodeKitsFile(readFileSync(kitsFile, "utf8")) : {};
+    const families = catalogFamilies(catalog);
+    if (Object.keys(families).every((f) => Object.hasOwn(kits, f))) return "kept";
+    const meshes = new MeshService({
+      cacheDir: config.meshCacheDir,
+      factsDir: dir,
+      installPath: () => Promise.resolve(config.installPath),
+      enabled: () => true,
+      spawn: () =>
+        inProcessPort<MeshWorkerRequest, MeshWorkerResponse>(
+          createMeshHandler(this.world.reader ?? { fs: nodeReadonlyFs }),
+        ),
+      emit: noop,
+      logger: this.logger.child("pieces"),
+    });
+    await meshes.measureCatalog(families, onProgress);
+    return "measured";
+  }
+
+  /** The piece index over the user's catalog and the seat's facts, as the app's host gives it (PieceIndexStore). */
+  getPieceIndex = async (): Promise<PieceIndex | null> => {
+    if (this.world.catalog === null) return null;
+    if (!this.measured) {
+      await this.measurePieces();
+      this.measured = true;
+    }
+    if (this.pieces === null) {
+      const palettes = this.inner.getPalettes();
+      this.pieces = new PieceIndexStore({
+        factsDir: piecesDirOf(this.world.config),
+        catalog: () => this.world.catalog,
+        palettes: () => palettes,
+        logger: this.logger.child("pieces"),
+      });
+    }
+    return this.pieces.index();
+  };
+
   // ───────────── the model's 3D pictures ─────────────
 
   /** The app's View3dService over in-process workers (the scene keeper and the piece reader the app's workers run). */
@@ -136,7 +206,9 @@ export class SeatHost implements EngineHost {
       installPath: () => Promise.resolve(config.installPath),
       enabled: () => agentSettings(this.settings).view3d,
       spawn: () =>
-        inProcessPort<MeshWorkerRequest, MeshWorkerResponse>(createMeshHandler({ fs: nodeReadonlyFs })),
+        inProcessPort<MeshWorkerRequest, MeshWorkerResponse>(
+          createMeshHandler(this.world.reader ?? { fs: nodeReadonlyFs }),
+        ),
       emit: noop,
       logger: logger.child("meshes"),
     });

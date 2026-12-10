@@ -62,6 +62,7 @@ const GUARDED_FILES: readonly string[] = [
   // the piece search (find_pieces): what a piece is good for is read from its words and measures, never a kind
   "packages/core/src/agent/pieceIndex.ts",
   "packages/core/src/agent/toolRun/findPieces.ts",
+  "apps/desktop/src/main/services/meshes/pieceIndexStore.ts",
 ];
 const GUARDED_PATTERNS: readonly RegExp[] = [
   // the joint closer and the assembly operators (generator 8)

@@ -8,6 +8,7 @@ import type { Logger } from "../logger";
 import type { AppPaths } from "../paths";
 import type { EmitEvent } from "../services/events";
 import { MeshService } from "../services/meshes/meshService";
+import { PieceIndexStore } from "../services/meshes/pieceIndexStore";
 import type { PaletteService } from "../services/paletteService";
 import type { ProjectService } from "../services/projectService";
 import type { SettingsStore } from "../services/settingsStore";
@@ -23,6 +24,8 @@ export const MESH_HEAP_MB = 1024;
 export interface View3dWiring {
   meshes: MeshService;
   view3d: View3dService;
+  /** The piece index find_pieces reads, over the facts the mesh reader keeps (userData/pieces). */
+  pieces: PieceIndexStore;
 }
 
 export function startView3d(d: {
@@ -57,5 +60,12 @@ export function startView3d(d: {
     emit: d.emit,
     logger: d.logger.child("view3d"),
   });
-  return { meshes, view3d };
+  const pieces = new PieceIndexStore({
+    factsDir: d.paths.piecesDir,
+    catalog: () => d.catalog.current(),
+    palettes: () => d.palettes.palettes(),
+    measure: (families) => meshes.measureCatalog(families),
+    logger: d.logger.child("pieces"),
+  });
+  return { meshes, view3d, pieces };
 }

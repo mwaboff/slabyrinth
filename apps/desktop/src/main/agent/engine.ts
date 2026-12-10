@@ -26,6 +26,7 @@ import {
   type AgentToolContext,
   type AskQuestionsAnswer,
   type ExecutorPorts,
+  type PieceIndex,
   type ProgressTracker,
   type ToolOutcome,
   type UpdateBriefInput,
@@ -98,6 +99,8 @@ export const DEFAULT_MAX_OUTPUT = 64_000;
 export const RETRY_MAX_OUTPUT = 128_000;
 export const BUSY_BACKOFF_MS = [4_000, 12_000, 30_000] as const;
 export const MODEL_CACHE_MS = 24 * 60 * 60 * 1000;
+/** The tools that read the user's piece index (ToolContext.pieces); only their calls ask the host for it. */
+const PIECE_TOOLS: ReadonlySet<string> = new Set(["find_pieces"]);
 
 export interface EngineOptions {
   registry?: ProviderRegistry;
@@ -1169,6 +1172,19 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     }
   }
 
+  /** The host's piece index for find_pieces; null (the tool says the catalog is not available) when it has none. */
+  private async pieceIndex(): Promise<PieceIndex | null> {
+    if (!this.host.getPieceIndex) return null;
+    try {
+      return await this.host.getPieceIndex();
+    } catch (err) {
+      this.host.logger.warn("piece index failed", {
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return null;
+    }
+  }
+
   private toolContext(t: TurnState, signal: AbortSignal): AgentToolContext {
     const project = this.project();
     const conv = project.conversations.find((c) => c.id === t.conversationId);
@@ -1259,7 +1275,9 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
       }
       let outcome: ToolOutcome;
       try {
-        outcome = await this.execute(this.toolContext(t, signal), call.name, call.input);
+        const ctx = this.toolContext(t, signal);
+        if (PIECE_TOOLS.has(call.name)) ctx.pieces = await this.pieceIndex();
+        outcome = await this.execute(ctx, call.name, call.input);
       } catch (err) {
         this.host.logger.warn("tool failed", {
           tool: call.name,
