@@ -459,10 +459,14 @@ export async function openRunner(
         for (const { spec, img } of drawn) {
           const after = renderScene(r.scene, spec);
           const sheet = contactSheet([
-            { picture: downscale(img, Math.ceil(img.width / 512)), caption: `before: ${spec.id}` },
+            // (each half named by what it is, the build asked for on the left, the compared one on the right)
+            {
+              picture: downscale(img, Math.ceil(img.width / 512)),
+              caption: `${generator !== undefined ? `generator ${String(generator)}` : "as asked"}: ${spec.id}`,
+            },
             {
               picture: downscale(after, Math.ceil(after.width / 512)),
-              caption: `after (${compare.label}): ${spec.id}`,
+              caption: `${compare.generator !== undefined ? `generator ${String(compare.generator)}` : compare.label}: ${spec.id}`,
             },
           ]);
           const file = join(folder, `compare-${spec.id}.png`);

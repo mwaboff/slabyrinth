@@ -8,16 +8,19 @@
  * - The tiles of one part move by ONE common vector. A part is the element that laid them (an instance split into
  *   `<id>#<n>` is one element) and, for an arrangement's pieces, the group the maker or recipe declared, in its paste
  *   layer. Tiles of a part whose stored corners sit at different places off the grid (a rough rock face laid at seeded
- *   fractions) cannot share a vector: each such set (tiles with the same remainder on the grid) moves by its own.
+ *   fractions) cannot share a vector: each such set (tiles with the same remainder on the grid) moves by its own. Tiles
+ *   of different parts that touch at the same remainder join one set (two runs meeting end to end stay joined).
  * - The vector goes toward closure: of the grid points on either side on each axis (at most eight vectors), the one
  *   under which the set's tiles touch or overlap the most pieces outside the set (into an overlap, down onto what holds
- *   them, never to the side that opens a gap), an arrangement's tiles first keeping to the cells they were laid in
- *   (its instance claims them); among equals the shortest, then the one the game itself would draw (an
- *   exact half step: the even point), so a tile with no joint goes where the game puts it.
+ *   them, never to the side that opens a gap), a new overlap whose faces lie in one plane counting against it (it
+ *   would flicker), an arrangement's tiles first keeping to the cells they were laid in (its instance claims them);
+ *   among equals the shortest, then the one the game itself would draw (an exact half step: the even point), so a tile
+ *   with no joint goes where the game puts it. Never worse than the game: when the vector breaks a joint the game's
+ *   own snap, tile by tile, keeps, and is no better joined for it, the set takes the game's snap.
  * - The part's props move by the same vector when every tile of the part took that one (so a prop seated on the part's
  *   tiles stays seated); a part some of whose tiles already stood on the grid keeps its props where they are.
- * - A prop of another part that rested on a moved tile's top is re-seated on it (moved up or down with it); a tile of
- *   another part that rested on it keeps its own vector and is counted as left (reported).
+ * - A prop of another part that rested on a moved tile's top, or hung on its face, is re-seated with it (and what
+ *   stands on that prop); a tile of another part there keeps its own vector and is only counted as left (reported).
  * - A tile stored at a turn that is not a quarter turn is stored at the quarter turn the game draws it at (counted).
  *
  * Every move is counted (`GridMoves`) and carried on the realized set, so the golden detail and the sweep report it
@@ -139,8 +142,8 @@ export function snapPlacementsToGrid(placements: readonly Placement[], net: Grid
     gridMoves.turned++;
   }
 
-  // every placement's box in a hash, for the contacts a move makes or breaks
-  const index = new Map<string, Placement[]>();
+  // every placement's box in a hash, for the contacts a move makes or breaks (kept up to date as pieces move)
+  const index = new Map<string, Set<Placement>>();
   const keysOf = (b: Box3): string[] => {
     const out: string[] = [];
     for (let x = Math.floor((b.min.x - TOUCH) / CELL); x <= Math.floor((b.max.x + TOUCH) / CELL); x++)
@@ -148,14 +151,16 @@ export function snapPlacementsToGrid(placements: readonly Placement[], net: Grid
         out.push(`${String(x)},${String(z)}`);
     return out;
   };
-  for (const p of placements) {
-    const b = boxOf(p);
-    if (!b) continue;
+  const indexAdd = (p: Placement, b: Box3): void => {
     for (const k of keysOf(b)) {
       const l = index.get(k);
-      if (l) l.push(p);
-      else index.set(k, [p]);
+      if (l) l.add(p);
+      else index.set(k, new Set([p]));
     }
+  };
+  for (const p of placements) {
+    const b = boxOf(p);
+    if (b) indexAdd(p, b);
   }
   const near = (b: Box3): Set<Placement> => {
     const out = new Set<Placement>();
@@ -163,12 +168,14 @@ export function snapPlacementsToGrid(placements: readonly Placement[], net: Grid
     return out;
   };
 
-  // the parts, each its tiles off the grid split by their remainder, and its props
-  const parts = new Map<string, { tiles: Map<string, Placement[]>; props: Placement[]; onGrid: number }>();
+  // the parts, each its tiles off the grid with their remainder, and its props
+  const parts = new Map<string, { tiles: Placement[]; props: Placement[]; onGrid: number }>();
+  const partKey = new Map<Placement, string>();
+  const rkOf = new Map<Placement, string>();
   for (const p of placements) {
     const key = partOf(p, groups.get(p)?.path);
     let part = parts.get(key);
-    if (!part) parts.set(key, (part = { tiles: new Map(), props: [], onGrid: 0 }));
+    if (!part) parts.set(key, (part = { tiles: [], props: [], onGrid: 0 }));
     if (!isTile(p)) {
       part.props.push(p);
       continue;
@@ -182,10 +189,47 @@ export function snapPlacementsToGrid(placements: readonly Placement[], net: Grid
       part.onGrid++;
       continue;
     }
-    const rk = r.map((v) => v.toFixed(6)).join(",");
-    const set = part.tiles.get(rk);
-    if (set) set.push(p);
-    else part.tiles.set(rk, [p]);
+    part.tiles.push(p);
+    partKey.set(p, key);
+    rkOf.set(p, r.map((v) => v.toFixed(6)).join(","));
+  }
+
+  // the sets that move by one vector: a part's tiles of one remainder, joined with the tiles of any other part they
+  // touch at that same remainder (two runs of different parts meeting end to end stay joined)
+  const root = new Map<Placement, Placement>();
+  const find = (p: Placement): Placement => {
+    let r = p;
+    while (root.get(r) !== r) r = root.get(r) ?? r;
+    root.set(p, r);
+    return r;
+  };
+  const union = (a: Placement, b: Placement): void => {
+    const ra = find(a);
+    const rb = find(b);
+    if (ra !== rb) root.set(rb, ra);
+  };
+  const firstOf = new Map<string, Placement>();
+  for (const p of rkOf.keys()) {
+    root.set(p, p);
+    const k = `${partKey.get(p) ?? ""}\n${rkOf.get(p) ?? ""}`;
+    const f = firstOf.get(k);
+    if (f) union(f, p);
+    else firstOf.set(k, p);
+  }
+  for (const p of rkOf.keys()) {
+    const b = boxOf(p);
+    if (!b) continue;
+    for (const q of near(b)) {
+      const qb = boxOf(q);
+      if (q !== p && rkOf.get(q) === rkOf.get(p) && qb && touches(b, qb)) union(p, q);
+    }
+  }
+  const sets = new Map<Placement, Placement[]>();
+  for (const p of rkOf.keys()) {
+    const r = find(p);
+    const l = sets.get(r);
+    if (l) l.push(p);
+    else sets.set(r, [p]);
   }
 
   const move = (p: Placement, v: V3, snap: boolean): void => {
@@ -194,61 +238,201 @@ export function snapPlacementsToGrid(placements: readonly Placement[], net: Grid
     p.y = snap ? snapTile(p.y + v[1], TILE_STEP_UP) : p.y + v[1];
     p.z = snap ? snapTile(p.z + v[2], TILE_STEP_ACROSS) : p.z + v[2];
     if (!info) return;
+    for (const k of keysOf(info.box)) index.get(k)?.delete(p);
     info.box = placementBox(info.geom, p.x, p.y, p.z, turns.get(p) ?? worldTurn(p.rot, orientation));
+    indexAdd(p, info.box);
     rebox(p, info.box);
   };
 
   // (a prop moves once: with its own part's tiles, or re-seated on another part's moved tile)
   const seated = new Set<Placement>();
-  for (const part of parts.values()) {
-    if (part.tiles.size === 0) continue;
-    let biggest: { set: Placement[]; v: V3 } | null = null;
-    for (const [rk, set] of [...part.tiles].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
-      const [rx = 0, ry = 0, rz = 0] = rk.split(",").map(Number);
-      const v = closingVector(
-        set,
-        [rx, ry, rz],
-        boxOf,
-        near,
-        set.some((p) => groups.has(p)),
-      );
-      const moved = set.map((p) => ({ p, was: boxOf(p) }));
-      for (const p of set) move(p, v, true);
-      reseat(moved, v, new Set([...set, ...part.props]), { placed, isTile, near, move, gridMoves, seated });
-      gridMoves.tiles += set.length;
-      gridMoves.parts++;
-      if (!biggest || set.length > biggest.set.length) biggest = { set, v };
+  const vectorOf = new Map<Placement, V3>();
+  for (const set of sets.values()) {
+    const [rx = 0, ry = 0, rz = 0] = (rkOf.get(set[0] as Placement) ?? "").split(",").map(Number);
+    const moves = closingMoves(
+      set,
+      [rx, ry, rz],
+      boxOf,
+      near,
+      set.some((p) => groups.has(p)),
+      isTile,
+    );
+    const props = new Set(set.flatMap((p) => parts.get(partKey.get(p) ?? "")?.props ?? []));
+    for (const p of set) {
+      const v = moves.get(p) ?? [0, 0, 0];
+      const was = boxOf(p);
+      move(p, v, true);
+      vectorOf.set(p, v);
+      reseat([{ p, was }], v, new Set([...set, ...props]), { placed, isTile, near, move, gridMoves, seated });
     }
-    // the part's props go with its tiles when they all took one vector (none of them stood on the grid already)
-    if (part.tiles.size === 1 && part.onGrid === 0 && biggest)
-      for (const p of part.props) {
-        if (seated.has(p)) continue;
-        seated.add(p);
-        move(p, biggest.v, false);
-        gridMoves.props++;
-      }
+    gridMoves.tiles += set.length;
+    gridMoves.parts++;
+  }
+  // a part's props go with its tiles when they all took one vector (none of them stood on the grid already)
+  for (const part of parts.values()) {
+    if (part.tiles.length === 0 || part.onGrid > 0) continue;
+    const v = vectorOf.get(part.tiles[0] as Placement);
+    if (!v || part.tiles.some((t) => !sameV(vectorOf.get(t), v))) continue;
+    for (const p of part.props) {
+      if (seated.has(p)) continue;
+      seated.add(p);
+      move(p, v, false);
+      gridMoves.props++;
+    }
   }
 }
 
-/** The vector toward closure for one set of a part's tiles with remainders `r` (see the header). */
+const sameV = (a: V3 | undefined, b: V3): boolean =>
+  !!a && a.every((c, i) => Math.abs(c - (b[i] ?? 0)) < 1e-9);
+
+/** Shared face area (tiles²) of two boxes' faces that face the same way within TOUCH of one plane. */
+function coplanarArea(a: Box3, b: Box3): number {
+  const lo = (x: Box3): number[] => [x.min.x, x.min.y, x.min.z];
+  const hi = (x: Box3): number[] => [x.max.x, x.max.y, x.max.z];
+  const [al, ah, bl, bh] = [lo(a), hi(a), lo(b), hi(b)];
+  let best = 0;
+  for (let k = 0; k < 3; k++) {
+    const [u, v] = [0, 1, 2].filter((i) => i !== k) as [number, number];
+    const du = Math.min(ah[u] ?? 0, bh[u] ?? 0) - Math.max(al[u] ?? 0, bl[u] ?? 0);
+    const dv = Math.min(ah[v] ?? 0, bh[v] ?? 0) - Math.max(al[v] ?? 0, bl[v] ?? 0);
+    if (du <= 0 || dv <= 0) continue;
+    const sameLo = Math.abs((al[k] ?? 0) - (bl[k] ?? 0)) <= TOUCH;
+    const sameHi = Math.abs((ah[k] ?? 0) - (bh[k] ?? 0)) <= TOUCH;
+    if (sameLo || sameHi) best = Math.max(best, du * dv);
+  }
+  return best;
+}
+
+/** Two faces facing one way in one plane over this much area flicker (the overlap meter's 0.05 tiles²). */
+const FLICKER_AREA = 0.05;
+
+/**
+ * Each tile's move for one set with remainders `r` (see the header): the one vector toward closure, unless the game's
+ * own snap, tile by tile, keeps the set better joined (then that).
+ */
+function closingMoves(
+  set: readonly Placement[],
+  r: V3,
+  boxOf: (p: Placement) => Box3 | undefined,
+  near: (b: Box3) => Set<Placement>,
+  keepCells: boolean,
+  isTile: (p: Placement) => boolean,
+): Map<Placement, V3> {
+  const v = closingVector(set, r, boxOf, near, keepCells, isTile);
+  const game = new Map<Placement, V3>(
+    set.map((p) => [
+      p,
+      [
+        snapTile(p.x, TILE_STEP_ACROSS) - p.x,
+        snapTile(p.y, TILE_STEP_UP) - p.y,
+        snapTile(p.z, TILE_STEP_ACROSS) - p.z,
+      ] as V3,
+    ]),
+  );
+  const ours = new Map<Placement, V3>(set.map((p) => [p, v]));
+  const own = ridersOf(set, boxOf, near);
+  // how the set is joined to what is outside it under some moves: joints made (a clean touch or overlap), less new
+  // faces in one plane; and the joints the game's snap keeps that these moves break
+  const joined = (moves: ReadonlyMap<Placement, V3>): { score: number; broken: number } => {
+    let score = 0;
+    let broken = 0;
+    for (const p of set) {
+      const b = boxOf(p);
+      if (!b) continue;
+      const m = shifted(b, moves.get(p) ?? [0, 0, 0]);
+      const g = shifted(b, game.get(p) ?? [0, 0, 0]);
+      for (const q of near(m)) {
+        if (own.has(q)) continue;
+        const qb = boxOf(q);
+        if (!qb) continue;
+        const qTile = isTile(q);
+        score += jointWith(m, b, qb, qTile);
+        // a joint with a tile the game keeps and this breaks, or a prop this stands into and the game does not
+        if (
+          qTile
+            ? !touches(m, qb) && jointWith(g, b, qb, true) > 0
+            : jointWith(m, b, qb, false) < jointWith(g, b, qb, false)
+        )
+          broken++;
+      }
+    }
+    return { score, broken };
+  };
+  const a = joined(ours);
+  const g = joined(game);
+  // (an arrangement's tiles: never further out of their cells than the game's snap leaves them)
+  const out = (moves: ReadonlyMap<Placement, V3>): number =>
+    set.filter((p) => {
+      const b = boxOf(p);
+      return !!b && cellsOf(shifted(b, moves.get(p) ?? [0, 0, 0])) !== cellsOf(b);
+    }).length;
+  if (keepCells && out(ours) > out(game)) return game;
+  // never worse joined than the game's own snap: it wins when ours breaks a joint it keeps and is no better for it
+  return a.broken > 0 && g.score >= a.score ? game : ours;
+}
+
+/** Would `m` (box `b` moved) newly show a face in one plane with `q` (it would flicker)? */
+const newCoplanar = (m: Box3, b: Box3, q: Box3): boolean =>
+  coplanarArea(m, q) >= FLICKER_AREA && coplanarArea(b, q) < FLICKER_AREA;
+
+/** Do two boxes overlap by more than a touch on every axis (one stands into the other)? */
+const intrudes = (a: Box3, b: Box3): boolean =>
+  Math.min(a.max.x, b.max.x) - Math.max(a.min.x, b.min.x) > TOUCH &&
+  Math.min(a.max.y, b.max.y) - Math.max(a.min.y, b.min.y) > TOUCH &&
+  Math.min(a.max.z, b.max.z) - Math.max(a.min.z, b.min.z) > TOUCH;
+
+/**
+ * What a tile moved from `b` to `m` does to its joint with `q`: with a tile, a joint made (a clean touch or overlap)
+ * counts 1 and a new face in one plane with it (it would flicker) -1; with a prop, standing newly into it counts
+ * -INTO_PROP (a tile closes on tiles, never by walking into the furniture beside it); else 0.
+ */
+/** Standing a tile into a prop outweighs any number of joints the move makes: it is never chosen when avoidable. */
+const INTO_PROP = 1000;
+
+const jointWith = (m: Box3, b: Box3, qb: Box3, qTile: boolean): number => {
+  if (!qTile) return intrudes(m, qb) && !intrudes(b, qb) ? -INTO_PROP : 0;
+  if (!touches(m, qb)) return 0;
+  return newCoplanar(m, b, qb) ? -1 : 1;
+};
+
+/**
+ * The pieces a set holds up or carries hung on its faces, and the set itself: they ride with it (a thing standing on
+ * the floor beside a tile does not: the tile must not walk into it).
+ */
+function ridersOf(
+  set: readonly Placement[],
+  boxOf: (p: Placement) => Box3 | undefined,
+  near: (b: Box3) => Set<Placement>,
+): Set<Placement> {
+  const own = new Set(set);
+  const standing = (q: Placement, qb: Box3): boolean =>
+    [...near(qb)].some((s) => {
+      const sb = s !== q ? boxOf(s) : undefined;
+      return !!sb && restsOn(qb, sb);
+    });
+  for (const p of set) {
+    const b = boxOf(p);
+    if (!b) continue;
+    for (const q of near(b)) {
+      const qb = boxOf(q);
+      if (qb && (restsOn(qb, b) || (skinMove(qb, b, [1, 0, 1]) !== null && !standing(q, qb)))) own.add(q);
+    }
+  }
+  return own;
+}
+
+/** The vector toward closure for one set of tiles with remainders `r` (see the header). */
 function closingVector(
   set: readonly Placement[],
   r: V3,
   boxOf: (p: Placement) => Box3 | undefined,
   near: (b: Box3) => Set<Placement>,
   keepCells: boolean,
+  isTile: (p: Placement) => boolean,
 ): V3 {
   // what the set holds up or carries on its faces rides with it (a prop is re-seated, below): its contacts say nothing
   // about closure
-  const own = new Set(set);
-  for (const p of set) {
-    const b = boxOf(p);
-    if (!b) continue;
-    for (const q of near(b)) {
-      const qb = boxOf(q);
-      if (qb && (restsOn(qb, b) || skinMove(qb, b, [1, 0, 1]) !== null)) own.add(q);
-    }
-  }
+  const own = ridersOf(set, boxOf, near);
   const steps = [TILE_STEP_ACROSS, TILE_STEP_UP, TILE_STEP_ACROSS] as const;
   const [xs, ys, zs] = r.map((v, i) => axisMoves(v, steps[i] ?? 1)) as [number[], number[], number[]];
   // the game's own choice for the set's first tile (an exact half step goes to the even point)
@@ -276,15 +460,15 @@ function closingVector(
           for (const q of near(m)) {
             if (own.has(q)) continue;
             const qb = boxOf(q);
-            if (qb && touches(m, qb)) score++;
+            if (qb) score += jointWith(m, b, qb, isTile(q));
           }
         }
         const size = Math.abs(vx) + Math.abs(vy) + Math.abs(vz);
         const isGame = v.every((c, i) => Math.abs(c - (game[i] ?? 0)) < 1e-9);
         const better =
           !best ||
-          out < best.out ||
-          (out === best.out &&
+          out < best.out - 1e-9 ||
+          (Math.abs(out - best.out) <= 1e-9 &&
             (score > best.score ||
               (score === best.score && size < best.size - 1e-9) ||
               (score === best.score && Math.abs(size - best.size) <= 1e-9 && isGame && !best.game)));

@@ -85,6 +85,33 @@ describe("the grid net (generator 8, tilesOnGrid)", () => {
     expect(game.slice(1).some((x, i) => x - (game[i] ?? 0) > 0.5 + 1e-9)).toBe(true);
   });
 
+  it("keeps two parts that meet end to end touching, never overlapped with faces in one plane", () => {
+    const LONG = geom([1, 2, 0.25], true);
+    const FLOOR4 = geom([4, 0.25, 4], true);
+    const { box } = net([
+      { x: -2, y: 0, z: -2, g: FLOOR4, element: "floor" },
+      { x: 0.25, y: 0.25, z: 0, g: LONG, element: "runA" },
+      { x: 1.25, y: 0.25, z: 0, g: LONG, element: "runB" },
+    ]);
+    // the game's own snap keeps them touching at 0..1 and 1..2; the net must do no worse
+    expect(box(1).max.x).toBeCloseTo(box(2).min.x, 9);
+    expect(box(2).max.x - box(1).min.x).toBeCloseTo(2, 9);
+  });
+
+  it("joins stacked courses of different parts the same whichever is listed first", () => {
+    const LONG = geom([1, 2, 0.25], true);
+    const FLOOR4 = geom([4, 0.25, 4], true);
+    const floor = { x: 0, y: 0, z: 0, g: FLOOR4, element: "floor" };
+    const lower = { x: 0, y: 0.35, z: 0, g: LONG, element: "lower" };
+    const upper = { x: 0, y: 2.35, z: 0, g: LONG, element: "upper" };
+    const a = net([floor, lower, upper]);
+    const b = net([floor, upper, lower]);
+    expect([a.box(1).min.y, a.box(2).min.y]).toEqual([b.box(2).min.y, b.box(1).min.y]);
+    // each course on what holds it
+    expect(a.box(1).min.y).toBeCloseTo(a.box(0).max.y, 9);
+    expect(a.box(2).min.y).toBeCloseTo(a.box(1).max.y, 9);
+  });
+
   it("goes toward closure: down onto the floor that holds it, not up off it to the nearest point", () => {
     const { placements, box } = net([
       { x: 0, y: 0, z: 0, g: FLOOR, element: "floor" },

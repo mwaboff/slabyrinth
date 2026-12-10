@@ -14,6 +14,8 @@ import { createKit } from "../../../src/objects/kit";
 import { loadPalettes, measuredShape } from "../../../src/palette";
 import { createPlanRoles } from "../../../src/palette/planRoles";
 import { jointNotes } from "../../../src/review/review";
+import { resolvePlan } from "../../../src/resolve";
+import { loadPlan } from "../../fixtures";
 import { handLevel, handPlan } from "./handResolved";
 
 const cat = loadPalettes();
@@ -69,6 +71,15 @@ describe("the seam and connection checks (generator 8)", () => {
     // the review gives each its note, worded over the pieces and their part, never a kind of thing
     const notes = jointNotes(d).map((n) => n.code);
     expect(notes).toEqual(expect.arrayContaining(["surface_open", "member_broken", "part_detached"]));
+  });
+
+  it("report a member whose sections do not lie on one line though each join touches (a stored fixture's spar)", () => {
+    // its sections are cut to slopes of their own: seated on one another's axis at each join, the second still leaves
+    // the first one's line, which no move of a prop's 15° turns can fix and no longer piece of its family replaces
+    const plan = loadPlan("tern-cove-landing-v1", { generator: 8 });
+    const r = resolvePlan(plan, cat);
+    const d = verifyBuild(r, realize(r, cat), cat, { plan }).diagnostics;
+    expect(d.map((x) => x.message).join("\n")).toMatch(/is not one straight line/);
   });
 
   it("report nothing on a generator-7 build of the same pieces (the checks are generator 8's)", () => {

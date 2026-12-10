@@ -16,6 +16,7 @@
  */
 import type { CompileDiagnosticCode, Placement } from "../../contracts/compiler";
 import { memberBreaks, surfaceGaps, type Pose } from "../../arrange/joints";
+import { MEMBER } from "../../arrange/member";
 import type { PieceGroup } from "../../arrange/piece";
 import { measuredPairGap } from "../../palette/pieceShape";
 import { maxOf, minOf } from "../../util/lists";
@@ -99,19 +100,34 @@ export function checkJoints(ctx: VerifyCtx, groups: ReadonlyMap<Placement, Piece
           });
         }
         if (g.role === "member" && profile.partsConnected && !g.open) {
-          const breaks = memberBreaks(chainOrder(items).map((it) => it.pose));
+          const chain = chainOrder(items);
+          const breaks = memberBreaks(chain.map((it) => it.pose));
           const worst = breaks.reduce<(typeof breaks)[number] | null>(
             (w, b) => (!w || b.gap > w.gap ? b : w),
             null,
           );
-          if (!worst) continue;
+          // its foot on what holds it: some other piece of its element within reach of the first section's box
+          const foot = chain[0];
+          const others = el.all.filter((it) => !items.includes(it));
+          const held =
+            !foot ||
+            others.length === 0 ||
+            others.some((it) => boxDistance(it.box, foot.box) <= MEMBER.footReach);
+          if (!worst && held) continue;
+          const what = !worst
+            ? `stands off what holds it at its foot`
+            : worst.fault === "apart"
+              ? `breaks between pieces ${String(worst.i + 1)} and ${String(worst.j + 1)}, ${worst.gap.toFixed(2)} apart`
+              : worst.fault === "off axis"
+                ? `is not one straight line: piece ${String(worst.j + 1)} leaves the line of piece ${String(worst.i + 1)} by ${worst.gap.toFixed(2)}`
+                : `steps from thinner to thicker between pieces ${String(worst.i + 1)} and ${String(worst.j + 1)}, by ${worst.gap.toFixed(2)}`;
           report.add({
             severity: "warning",
             code: "verify_member_broken",
             ...where,
-            count: breaks.length,
-            message: `${path} of ${element} breaks between pieces ${String(worst.i + 1)} and ${String(worst.j + 1)}, ${worst.gap.toFixed(2)} apart`,
-            hint: "Set each piece on the real end of the one before, overlapping.",
+            count: breaks.length + (held ? 0 : 1),
+            message: `${path} of ${element} ${what}`,
+            hint: "Set each piece on the line and the real end of the one before, overlapping; fewer, longer pieces where they will not line up.",
           });
         }
         if (g.role === "part" && profile.partsConnected) {
@@ -128,6 +144,15 @@ export function checkJoints(ctx: VerifyCtx, groups: ReadonlyMap<Placement, Piece
         }
       }
   }
+}
+
+/** The gap between two boxes (0 when they touch or overlap). */
+function boxDistance(a: Item["box"], b: Item["box"]): number {
+  return Math.hypot(
+    Math.max(a.min.x - b.max.x, b.min.x - a.max.x, 0),
+    Math.max(a.min.y - b.max.y, b.min.y - a.max.y, 0),
+    Math.max(a.min.z - b.max.z, b.min.z - a.max.z, 0),
+  );
 }
 
 /** A member's pieces in chain order: along the axis its pieces spread most on, then up. */

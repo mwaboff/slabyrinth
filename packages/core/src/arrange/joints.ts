@@ -15,8 +15,9 @@
  *            `JOINT.touch`;
  *            (rule 2, a) a slit between a course and the one under it (a piece of the part over another, their drawn
  *            faces apart) is closed with the kit's joint piece for that joint's shape (palette/kits.ts jointBetween),
- *            laid at the fit the kit table lists, when the piece fills the slit to `JOINT.touch` (taller, it would
- *            stand into the course over it with faces in one plane: it would flicker).
+ *            laid at the fit the kit table lists (sunk as it lists), when the piece's drawn shape then reaches from the
+ *            lower course's top to the upper course's foot, to `JOINT.touch` (further, it would stand into the course
+ *            over it with faces in one plane: it would flicker).
  * A joint no rule closes is left as it is: the build's checks find it with the same readings (`memberBreaks`,
  * `surfaceGaps`; compile/verify/joints.ts). What the closer did is counted (`JointReport`).
  *
@@ -29,6 +30,7 @@ import type { MeasuredShape } from "../palette/measured";
 import { measuredShape } from "../palette/pieceShape";
 import { maxOf, minOf } from "../util/lists";
 import { rotateXZ } from "../util/turn";
+import { MEMBER, memberJoin, seatOnAxis, type MemberReport } from "./member";
 import { snapYaw, type ArrangePiece, type Placed } from "./piece";
 
 export const JOINT = {
@@ -45,16 +47,14 @@ export const JOINT = {
 } as const;
 
 /** What the closer did to one set of parts. */
-export interface JointReport {
-  /** Member pieces moved onto the previous piece's measured end. */
-  seated: number;
+export interface JointReport extends MemberReport {
   /** Pieces added: kit fillers in run holes and kit joint pieces in course slits. */
   added: number;
   /** Joints found open that no rule closed (the checks report them). */
   open: number;
 }
 
-export const noJointReport = (): JointReport => ({ seated: 0, added: 0, open: 0 });
+export const noJointReport = (): JointReport => ({ seated: 0, added: 0, open: 0, offAxis: 0, stepped: 0 });
 
 /** A piece of a kit by its asset id, as the calling stage can supply it (its palettes), or null. */
 export type PieceByAsset = (asset: string) => ArrangePiece | null;
@@ -171,36 +171,35 @@ export function memberJoint(
   return { gap: meets ? 0 : Math.max(along, apart, JOINT.touch + 1e-9), move: [nx * d, ea.y - eb.y, nz * d] };
 }
 
-/** The consecutive pieces of a member whose measured ends do not meet, with the gap (compile/verify/joints.ts). */
-export function memberBreaks(poses: readonly Pose[]): Array<{ i: number; j: number; gap: number }> {
-  const out: Array<{ i: number; j: number; gap: number }> = [];
+/** What is wrong with a member's join: its sections apart, off one line, or stepped thicker without being buried. */
+export type MemberFault = "apart" | "off axis" | "stepped";
+
+/**
+ * The consecutive pieces of a member that do not read as one: apart along the axis (the gap), off the previous
+ * section's line (how far its far end stands off), or thicker at its near end than the previous section where it
+ * meets it (by how much); read on one axis (arrange/member.ts), as the closer seats them (compile/verify/joints.ts).
+ */
+export function memberBreaks(
+  poses: readonly Pose[],
+): Array<{ i: number; j: number; gap: number; fault: MemberFault }> {
+  const out: Array<{ i: number; j: number; gap: number; fault: MemberFault }> = [];
   for (let k = 1; k < poses.length; k++) {
     const a = poses[k - 1];
     const b = poses[k];
-    const m = a && b ? memberJoint(a, b) : undefined;
-    if (m && m.gap > 0) out.push({ i: k - 1, j: k, gap: m.gap });
+    const m = a && b ? memberJoin(a, b, poses[k - 2]) : undefined;
+    if (!m) continue;
+    const t = MEMBER.touch;
+    if (m.along > t) out.push({ i: k - 1, j: k, gap: m.along, fault: "apart" });
+    else if (Math.max(m.offset, m.offAxis) > t)
+      out.push({ i: k - 1, j: k, gap: Math.max(m.offset, m.offAxis), fault: "off axis" });
+    else if (m.stepped > t) out.push({ i: k - 1, j: k, gap: m.stepped, fault: "stepped" });
   }
   return out;
 }
 
-/** Rule 3 over a member's pieces, in the order the stage laid them (see the header). */
+/** Rule 3 over a member's pieces, in the order the stage laid them: one axis, its foot kept (arrange/member.ts). */
 export function seatMember(pieces: readonly Placed[], report: JointReport): Placed[] {
-  const out: Placed[] = [];
-  let [dx, dy, dz] = [0, 0, 0];
-  for (const q of pieces) {
-    const p: Placed = dx || dy || dz ? { ...q, x: q.x + dx, y: q.y + dy, z: q.z + dz } : q;
-    const prev = out[out.length - 1];
-    out.push(p);
-    const m = prev ? memberJoint(poseOf(prev), poseOf(p)) : undefined;
-    if (!m || m.gap === 0) continue;
-    const [mx, my, mz] = m.move;
-    out[out.length - 1] = { ...p, x: p.x + mx, y: p.y + my, z: p.z + mz };
-    dx += mx;
-    dy += my;
-    dz += mz;
-    report.seated++;
-  }
-  return out;
+  return seatOnAxis(pieces, report);
 }
 
 /** The joint shape a course over a surface piece closes, by the piece's measured outline. */
@@ -250,7 +249,25 @@ export function surfaceGaps(poses: readonly Pose[]): SurfaceGap[] {
       if (!over || slit < over.slit) over = { j, slit };
     });
     const o = over as { j: number; slit: number } | null;
-    if (o && o.slit > JOINT.touch && o.slit <= JOINT.slit) out.push({ kind: "slit", i, j: o.j, gap: o.slit });
+    // (a piece of the surface standing in the slit over most of the course's top, from its top to the next course's
+    // foot, closes it: a joint piece)
+    const foot = o ? ba.max[1] + o.slit : 0;
+    const area = (ba.max[0] - ba.min[0]) * (ba.max[2] - ba.min[2]);
+    const filled = (k: number): boolean => {
+      const kb = boxes[k];
+      if (!kb || k === i || !o || k === o.j) return false;
+      const ox = Math.min(ba.max[0], kb.max[0]) - Math.max(ba.min[0], kb.min[0]);
+      const oz = Math.min(ba.max[2], kb.max[2]) - Math.max(ba.min[2], kb.min[2]);
+      return (
+        ox > 0 &&
+        oz > 0 &&
+        ox * oz >= 0.5 * area &&
+        kb.min[1] <= ba.max[1] + JOINT.touch &&
+        kb.max[1] >= foot - JOINT.touch
+      );
+    };
+    if (o && o.slit > JOINT.touch && o.slit <= JOINT.slit && !boxes.some((_, k) => filled(k)))
+      out.push({ kind: "slit", i, j: o.j, gap: o.slit });
     if (sa.outline !== "straight") return;
     const g = a.geom.size;
     const alongX = g.x >= g.z;
@@ -301,7 +318,7 @@ export function closeSurface(
     const a = pieces[gap.i];
     const b = pieces[gap.j];
     if (!a || !b) continue;
-    const laid = gap.kind === "slit" ? courseJoint(a, b, gap.gap, pieceFor) : runFill(a, gap, pieceFor);
+    const laid = gap.kind === "slit" ? courseJoint(a, b, pieceFor) : runFill(a, gap, pieceFor);
     if (laid.length === 0) {
       report.open++;
       continue;
@@ -312,15 +329,25 @@ export function closeSurface(
   return [...pieces, ...added];
 }
 
-/** The kit's joint piece that fills the slit `slit` tall between `a` and the course `b` over it, at its listed fit. */
-function courseJoint(a: Placed, b: Placed, slit: number, pieceFor: PieceByAsset): Placed[] {
-  const s = shapeOf(poseOf(a));
-  const shape = s ? courseShape(s) : null;
+/** The kit's joint piece that fills the slit between `a` and the course `b` over it, at its listed fit. */
+function courseJoint(a: Placed, b: Placed, pieceFor: PieceByAsset): Placed[] {
+  const sa = shapeOf(poseOf(a));
+  const sb = shapeOf(poseOf(b));
+  const shape = sa ? courseShape(sa) : null;
   const fits = shape ? jointBetween(a.piece.variant.wanted, b.piece.variant.wanted, shape) : undefined;
+  if (!sa || !sb) return [];
+  const top = a.y + sa.visible[4];
+  const under = b.y + sb.visible[1];
   for (const fit of fits ?? []) {
     const piece = pieceFor(fit.piece);
     const m = piece ? measuredShape(piece.variant.wanted, piece.variant.geom) : undefined;
-    if (!piece || !m || Math.abs(m.visible[4] - m.visible[1] - slit) > JOINT.touch) continue;
+    if (!piece || !m) continue;
+    // laid where the kit table lists it (sunk into the course under it by its `sunk`), its drawn shape must reach from
+    // that course's top to the next course's foot, and stop there (further into it, its faces would lie in that
+    // course's and flicker)
+    const foot = a.y + fit.offset[1] + m.visible[1];
+    const head = foot + m.visible[4] - m.visible[1];
+    if (foot > top + JOINT.touch || Math.abs(head - under) > JOINT.touch) continue;
     const r = rotateXZ(fit.offset[0], fit.offset[2], a.yaw);
     return [{ piece, x: a.x + r.x, y: a.y + fit.offset[1], z: a.z + r.z, yaw: snapYaw(a.yaw + fit.turn) }];
   }

@@ -61,7 +61,7 @@ options:
                                      unseen pieces alone (implies --overlaps); --overlap-density 2 doubles the
                                      views, --overlap-ppt <n> sets their pixels per tile (default 8)
   --compare <what>                  also build each input as generator:<n>, seed:<n> or <plan file.json> and write
-                                     compare-<shot>.png (before | after, the same cameras) and, with the checks,
+                                     compare-<shot>.png (asked | compared, captioned) and, with the checks,
                                      the findings that are new, fixed and unchanged
   --jobs <n>                         renders in n worker threads (default 1)
   --colour kind|true                 kind (default): one plain colour per class of piece; true: each piece's own
