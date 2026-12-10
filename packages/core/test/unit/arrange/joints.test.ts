@@ -407,9 +407,20 @@ describe("the joint closer between parts", () => {
     const closed = closeJoints(hovering, pieceOf, r1);
     expect(partSlits(views(closed))).toEqual([]);
     expect(r1.between).toBeGreaterThan(0);
-    // balusters at 0, 2 and 6 (pitch 2): the stretch from 2 to 6 is wider than the pitch, so 3, 4 and 5 are lifted
-    const gap = railed(7, [0, 2, 6]);
-    expect(partSlits(views(gap)).map((s) => s.upper[1])).toEqual([3, 4, 5]);
+    // balusters at 0, 2, 4 and 8 (most often 2 apart): the bay from 4 to 8 is wider than the span the run is laid to
+    // bridge, so 5, 6 and 7 are lifted (a baluster missing)
+    const gap = railed(9, [0, 2, 4, 8]);
+    expect(partSlits(views(gap)).map((s) => s.upper[1])).toEqual([5, 6, 7]);
+  });
+
+  it("judges each bay by its own two balusters against the span the run bridges, never by the closest pair", () => {
+    // a close pair near one end (0, 1) and regular bays after it (1-3, 3-5): every bay is the design, the railing stays
+    // open
+    expect(partSlits(views(railed(6, [0, 1, 3, 5])))).toEqual([]);
+    // one wider bay among others (0-2, 2-5: no spacing more common than the other, the wider kept): open
+    expect(partSlits(views(railed(6, [0, 2, 5])))).toEqual([]);
+    // a rail held only at one end runs on past its one baluster: every stretch after it is lifted
+    expect(partSlits(views(railed(4, [0]))).map((s) => s.upper[1])).toEqual([1, 2, 3]);
   });
 
   it("leaves an open lattice over a void alone: nothing under it, no joint", () => {

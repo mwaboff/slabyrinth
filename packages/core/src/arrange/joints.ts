@@ -493,7 +493,8 @@ export const partView = (poses: readonly Pose[], group: PieceGroup | undefined):
  * Is a slit under a piece of an open part (`u`, over `top`..`foot`) a bay between the supports that carry it, by
  * design? The supports are pieces of the thing standing on its line through the slit (from the lower part's top to
  * its foot or past: posts, balusters, feet); the slit is a bay when a support stands on either side of it along the
- * run, the two no farther apart than the run's own support pitch (the closest two supports on its line).
+ * run, its own two no farther apart than the span the run bridges (its most common support spacing, the wider on a
+ * tie, at least the piece's length). Past the last support, or between supports farther apart, it is lifted.
  */
 function inBay(
   u: Box,
@@ -519,17 +520,30 @@ function inBay(
   }
   if (at.length < 2) return false;
   at.sort((p, q) => p - q);
-  const pitch = minOf(
-    at
-      .slice(1)
-      .map((v, k) => v - (at[k] ?? v))
-      .filter((d) => d > JOINT.touch),
-  );
   const c = (u.min[ax] + u.max[ax]) / 2;
   const left = maxOf(at.filter((v) => v <= c));
   const right = minOf(at.filter((v) => v >= c));
-  return Number.isFinite(left) && Number.isFinite(right) && right - left <= pitch + JOINT.touch;
+  // (past the last support: lifted)
+  if (!Number.isFinite(left) || !Number.isFinite(right)) return false;
+  // the span the run is laid to bridge: its most common spacing between supports (ties: the wider), never less than
+  // the piece's own length; this bay is its design when its own two supports are no farther apart
+  const counts = new Map<number, number>();
+  for (const [k, v] of at.slice(1).entries()) {
+    const d = v - (at[k] ?? v);
+    if (d <= JOINT.touch) continue;
+    const key = Math.round(d / SPAN_STEP);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  let span = 0;
+  let most = 0;
+  for (const [key, n] of counts)
+    if (n > most || (n === most && key * SPAN_STEP > span)) [span, most] = [key * SPAN_STEP, n];
+  span = Math.max(span, u.max[ax] - u.min[ax]);
+  return right - left <= span + JOINT.touch;
 }
+
+/** Support spacings this near count as one (tiles: a grid step across). */
+const SPAN_STEP = 0.5;
 
 const footArea = (b: Box): number => (b.max[0] - b.min[0]) * (b.max[2] - b.min[2]);
 

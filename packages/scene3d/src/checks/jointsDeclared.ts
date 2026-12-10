@@ -567,10 +567,38 @@ export function declaredMemberBreaks(input: CheckInput): { findings: Finding[]; 
       message: `the member "${g.id}" breaks between ${A.name} and ${B.name}: their real surfaces are ${far} apart and nothing fills the joint`,
     });
   };
+  /**
+   * Is end `k` of section `s` met by any piece standing at it, of whatever group (a support, a node, a sleeve): the end
+   * lies in it, or touches it where the section further in does not (a piece the section lies against all along, a
+   * backing or the uprights it is fixed to, does not close its end)?
+   */
+  const endMeets = (s: number, m: NonNullable<ReturnType<typeof sectionOf>>, k: number): boolean => {
+    const e = m.ends[k === 0 ? 0 : 1];
+    const far = m.ends[k === 0 ? 1 : 0];
+    const back = Math.min(m.length / 2, Math.max(T.memberReach, 2 * m.thick));
+    const inward = {
+      x: e.x + ((far.x - e.x) / m.length) * back,
+      y: e.y + ((far.y - e.y) / m.length) * back,
+      z: e.z + ((far.z - e.z) / m.length) * back,
+    };
+    return space
+      .overlapping(grownBox({ min: e, max: e }, T.joinGap))
+      .some(
+        (j) =>
+          j !== s &&
+          scene.instances[j]?.role !== "marker" &&
+          (!js.measured(j) ||
+            js.inside(e, (x) => x !== j) === j ||
+            (js.pointDistance(j, e, T.joinGap) <= T.joinGap &&
+              js.pointDistance(j, inward, T.joinGap) > T.joinGap)),
+      );
+  };
   for (const g of declaredGroupsOf(input)) {
     if (g.role !== "member") continue;
     // a run of repeated sections set apart by one step on purpose (a dashed line, a row of rungs): its spaces are its
-    // design, read once for the shape-only reading; a space of two steps or more is a section missing, said once
+    // design, read once for the shape-only reading; a space of two steps or more is a section missing, said once. Each
+    // section's ends must still meet what they are fixed to: an end that meets nothing, with a piece outside the run
+    // standing within reach of it (the rail a rung stops short of), is broken there
     const spaced = spacedRun(js, g.pieces);
     if (spaced) {
       for (const [i, j, steps] of spaced) {
@@ -583,6 +611,24 @@ export function declaredMemberBreaks(input: CheckInput): { findings: Finding[]; 
             js.distance(i, j, T.detachReach),
             "a section is missing from its evenly spaced run",
           );
+      }
+      const inRun = new Set(g.pieces);
+      for (const s of g.pieces) {
+        const m = sectionOf(js, s);
+        if (!m) continue;
+        for (const [k, e] of m.ends.entries()) {
+          if (endMeets(s, m, k)) continue;
+          let best = -1;
+          let bestGap = Infinity;
+          for (const j of space.overlapping(grownBox({ min: e, max: e }, T.memberReach))) {
+            // (a piece the section already meets, at its other end or along it, is not what this end stops short of)
+            if (inRun.has(j) || scene.instances[j]?.role === "marker" || touches(js, s, j)) continue;
+            const gap = js.pointDistance(j, e, T.memberReach);
+            if (gap < bestGap) [bestGap, best] = [gap, j];
+          }
+          if (best >= 0)
+            report(g, s, best, js.distance(s, best, T.memberReach), "a section's end meets nothing");
+        }
       }
       continue;
     }
@@ -621,25 +667,7 @@ export function declaredMemberBreaks(input: CheckInput): { findings: Finding[]; 
         // met by any piece standing at the end, of whatever group (a support, a node, a sleeve): the end lies in it, or
         // touches it where the section further in does not (a piece the section lies against all along, a backing or
         // the uprights it is fixed to, does not close its end)
-        const far = m.ends[k === 0 ? 1 : 0];
-        const back = Math.min(m.length / 2, Math.max(T.memberReach, 2 * m.thick));
-        const inward = {
-          x: e.x + ((far.x - e.x) / m.length) * back,
-          y: e.y + ((far.y - e.y) / m.length) * back,
-          z: e.z + ((far.z - e.z) / m.length) * back,
-        };
-        const meets = space
-          .overlapping(grownBox({ min: e, max: e }, T.joinGap))
-          .some(
-            (j) =>
-              j !== s &&
-              scene.instances[j]?.role !== "marker" &&
-              (!js.measured(j) ||
-                js.inside(e, (x) => x !== j) === j ||
-                (js.pointDistance(j, e, T.joinGap) <= T.joinGap &&
-                  js.pointDistance(j, inward, T.joinGap) > T.joinGap)),
-          );
-        if (meets) continue;
+        if (endMeets(s, m, k)) continue;
         const close = reached(s);
         let best = -1;
         let bestGap = Infinity;
