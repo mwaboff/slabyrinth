@@ -80,6 +80,11 @@ export interface CaveWallInput {
    * whole outline; tops swell broadly and come down toward the level's edge.
    */
   solidCaveRock?: boolean;
+  /**
+   * Generator 8 (`tilesOnGrid`): how far a laid tile may still move to the game's grid (half a step across and up,
+   * util/tileGrid.ts): a face is taken as closed only with that much to spare. Absent: none.
+   */
+  gridMove?: { across: number; up: number };
 }
 
 export interface WallPiece {
@@ -485,21 +490,34 @@ function startCaveWall(input: CaveWallInput) {
    * The wall must be closed from the floor to 1.4 above it at the middle of every face cell (the verifier's test):
    * the pieces over the middle of the cell, lowest first, must stack up to there.
    */
-  const closed = (f: WallFace): boolean => {
+  const closedAt = (f: WallFace, px: number, py: number, across: number, up: number): boolean => {
     const floor = floorOf.get(key(f.x, f.y)) ?? f.base;
-    const px = f.x + 0.5;
-    const py = f.y + 0.5;
     let reach = (floorLoOf.get(key(f.x, f.y)) ?? floor) + 0.1;
-    // pieces over the middle of the cell, lowest first
+    // pieces over the point, lowest first
     const over: Array<[number, number]> = [];
-    // (the verifier wants the middle of the cell strictly inside the piece's box: a margin)
-    for (const q of stored) if (inRect(q, px, py, -0.05)) over.push([q.base, q.top]);
+    // (the verifier wants the point strictly inside the piece's box: a margin)
+    for (const q of stored) if (inRect(q, px, py, -0.05 - across)) over.push([q.base, q.top]);
     over.sort((a, b) => a[0] - b[0]);
     for (const [lo, hi] of over) {
-      if (lo > reach + 0.02) break;
-      reach = Math.max(reach, hi);
+      if (lo > reach + 0.02 - up) break;
+      reach = Math.max(reach, hi - up);
     }
     return reach >= floor + 1.45;
+  };
+  const closed = (f: WallFace): boolean => {
+    const g = input.gridMove;
+    if (!g) return closedAt(f, f.x + 0.5, f.y + 0.5, 0, 0);
+    // generator 8 (`tilesOnGrid`): a tile may yet move to the game's grid, by up to half a step across and up (each of
+    // two stacked pieces its own way): a face counts as closed only with that much to spare, over the whole half cell
+    // the verifier samples on each side of the middle, else its column stays
+    const up = 2 * g.up;
+    return [
+      [0.5, 0.5],
+      [0.2, 0.5],
+      [0.8, 0.5],
+      [0.5, 0.2],
+      [0.5, 0.8],
+    ].every(([dx = 0, dy = 0]) => closedAt(f, f.x + dx, f.y + dy, g.across, up));
   };
   return {
     input,

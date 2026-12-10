@@ -4,8 +4,9 @@
  * stand-ins used, borrowed, simplified and missing).
  */
 import type { ThemeId } from "../contracts/plan";
-import type { ArrangePiece } from "../arrange/piece";
+import { fromVariant, type ArrangePiece } from "../arrange/piece";
 import type { PlanRoles } from "../palette/planRoles";
+import { GENERIC_THEME } from "../palette/resolve";
 import { hashUnitMixed } from "../util/hash";
 import { findByHint, findStandIn, STAND_INS, type StandIn, type StandInDef, type StandInId } from "./lexicon";
 
@@ -28,6 +29,8 @@ export interface ObjectKit {
    * that shape (a rope's drop: a piece that hangs straight), memoized by its name.
    */
   byHint(hint: string, shape?: HintShape): ArrangePiece | null;
+  /** A piece the theme's palettes list, by its asset id (a kit's joint or filler piece), or null; memoized. */
+  byAsset(asset: string): ArrangePiece | null;
 }
 
 /** A shape a piece by hint must have, by a name (the memo's key) and its test. */
@@ -65,6 +68,7 @@ export function createKit(
 ): ObjectKit {
   const asked = new Map<StandInId, StandIn | null>();
   const hinted = new Map<string, ArrangePiece | null>();
+  let byId: Map<string, ArrangePiece> | undefined;
   const formOf = (id: StandInId): StandIn | null => {
     const forms: Readonly<Record<string, string>> | undefined = (STAND_INS[id] as StandInDef).forms;
     for (const family of prefer) {
@@ -112,5 +116,28 @@ export function createKit(
         );
       return hinted.get(k) ?? null;
     },
+    byAsset: (asset) => {
+      byId ??= assetIndex(roles, theme);
+      return byId.get(asset.toLowerCase()) ?? null;
+    },
   };
+}
+
+/**
+ * Every piece the theme's palette (and the fallback palette) lists, by its asset id: the first role, in role order,
+ * that lists it (the joint closer asks a kit's pieces by asset: arrange/joints.ts).
+ */
+function assetIndex(roles: PlanRoles, theme: ThemeId): Map<string, ArrangePiece> {
+  const out = new Map<string, ArrangePiece>();
+  const themes = [roles.paletteTheme(theme), GENERIC_THEME];
+  for (const t of themes)
+    for (const role of [...roles.roleNames(t)].sort()) {
+      const res = roles.resolve(t, role).resolution;
+      if (!res) continue;
+      for (const v of res.variants) {
+        const id = v.wanted.toLowerCase();
+        if (!out.has(id)) out.set(id, fromVariant(res.paletteId, role, v));
+      }
+    }
+  return out;
 }

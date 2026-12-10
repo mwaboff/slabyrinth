@@ -65,7 +65,9 @@ by box reach whose real surfaces touch nothing joined to the ground). Their thre
 `scene3d/src/checks/thresholds.ts` (joints).
 
 When a build says what its pieces are, the joint checks also read that: `--intent <file>` (with `--check` and one
-input at one seed; in code `runChecks(..., { intent })`). The file names groups, each with one role and its pieces by
+input at one seed; in code `runChecks(..., { intent })`). A generator-8 plan says it itself: without `--intent`, the
+groups its stages declared (core `declaredPieceGroups`) are read the same way. `--game-grid` draws every tile where the
+game draws it (on the half-tile grid across, the quarter grid up, at the quarter turn at or below its own). The file names groups, each with one role and its pieces by
 their index in the scene: for a slab, the order its assets are read in (chunks in file order, each chunk's assets in
 order, from 0); for a plan, the build's placements in order. Each finding in `index.json` gives its pieces' `index`.
 

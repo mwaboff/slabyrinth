@@ -17,8 +17,9 @@ import type { ResolvedVariant } from "../../palette/resolve";
 import { MARKER_ROLE } from "../../palette/roles";
 import type { BuildFacts } from "../buildFacts";
 import { finiteBox, growBox } from "../geometry";
-import type { BundleSubstitution, RealizeCtx } from "./context";
+import type { BundleSubstitution, PieceGroup, RealizeCtx } from "./context";
 import type { RealizeLevel } from "./level";
+import type { GridMoves } from "./tileGrid";
 
 export const ROLE_ORDER: readonly PlacementRole[] = [
   "floor",
@@ -43,6 +44,10 @@ export interface RealizedSet extends PlacementSet {
   turns: ReadonlyMap<Placement, number>;
   /** What each custom feature's hint became (RealizeCtx.customPieces); the estimate hands it to compile_preview. */
   customPieces: readonly CustomPieceReport[];
+  /** Generator 8: the group each arrangement piece was laid in, by placement (RealizeCtx.groups). */
+  groups: ReadonlyMap<Placement, PieceGroup>;
+  /** Generator 8: what the grid net moved (realize/tileGrid.ts); all zero before. */
+  gridMoves: Readonly<GridMoves>;
   /** What realize built from (role answers, per-level grids, faces, claims): verify judges by the same (buildFacts.ts). */
   facts: BuildFacts;
   substitutions: BundleSubstitution[];
@@ -115,6 +120,8 @@ export function finishRealize(ctx: RealizeCtx, out: RealizeOutput): RealizedSet 
     turns,
     facts,
     customPieces,
+    groups,
+    gridMoves,
   } = ctx;
   const { levels: outLevels, levelInfo, allBox } = out;
   // alignment marker asset
@@ -155,6 +162,8 @@ export function finishRealize(ctx: RealizeCtx, out: RealizeOutput): RealizedSet 
     placed,
     turns,
     customPieces,
+    groups,
+    gridMoves,
     facts,
     substitutions: [...subs.values()],
     assetSource:

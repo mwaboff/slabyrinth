@@ -21,7 +21,7 @@
  */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { parseJsonText } from "@slabyrinth/core";
+import { declaredPieceGroups, parseJsonText } from "@slabyrinth/core";
 import { PIECE_INTENTS, type PieceIntent, type PieceRole } from "@slabyrinth/scene3d";
 import { UsageError } from "./args";
 
@@ -49,6 +49,16 @@ export function readIntentFile(path: string, cwd: string): PieceRoles {
     );
   }
   return parseIntent(raw, `--intent ${path}`);
+}
+
+/**
+ * What a build declares its pieces to be, read from the build itself (core declaredPieceGroups: generator 8's groups,
+ * by the build's placement order, which is the scene's), as an intent document is read; null when it declares nothing.
+ */
+export function rolesOfBuild(set: Parameters<typeof declaredPieceGroups>[0]): PieceRoles | null {
+  const groups = declaredPieceGroups(set);
+  if (groups.length === 0) return null;
+  return parseIntent({ format: INTENT_FORMAT, version: 1, groups }, "the build's declared groups");
 }
 
 /** Checks an intent document. */

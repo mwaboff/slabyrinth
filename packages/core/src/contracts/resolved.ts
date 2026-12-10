@@ -537,6 +537,12 @@ export interface ResolvedArrangementPiece {
   yaw: number;
   /** Budget tier: 0 (absent) is kept longest, 3 is thinned first when a level is over its piece cap. */
   tier?: number;
+  /**
+   * Generator 8: the part that laid the piece (its path) and what it must do (Assembly part `role`, or the role a
+   * maker or recipe gives its parts: a shell's courses are a surface, a spar a member, a fitting a part, dressing
+   * rests), for the joint closer and the seam and connection checks; absent: rests.
+   */
+  group?: { path: string; role: "surface" | "member" | "part" | "rests" | "apart"; open?: boolean };
 }
 
 /**

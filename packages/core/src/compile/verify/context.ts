@@ -10,6 +10,7 @@ import type {
   Placement,
   PlacementSet,
 } from "../../contracts/compiler";
+import type { PieceGroup } from "../../arrange/piece";
 import { loadOrientation } from "../../palette/load";
 import { worldTurn } from "../geometry";
 import type { LevelId } from "../../contracts/plan";
@@ -89,6 +90,8 @@ export interface VerifyCtx {
 export type VerifiedSet = PlacementSet & {
   readonly facts?: BuildFacts;
   readonly turns?: ReadonlyMap<Placement, number>;
+  /** Generator 8: the group each arrangement piece was laid in (RealizedSet.groups; the joint checks read it). */
+  readonly groups?: ReadonlyMap<Placement, PieceGroup>;
 };
 
 /**

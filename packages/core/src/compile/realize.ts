@@ -51,6 +51,7 @@ import { settleOnSupports } from "./realize/settle";
 import { builtLevelIn } from "../objects/siteIds";
 import { layShellCap, planSolidShell } from "./realize/solidShell";
 import { layStructures } from "./realize/structures";
+import { snapTilesToGrid } from "./realize/tileGrid";
 import { layCornerPosts, layWalls } from "./realize/walls";
 
 /** The plan's placements, with what realize knows about each of them on the set (`placed`: name, geometry, box). */
@@ -99,6 +100,8 @@ export function realize(
     layArrangements(lv);
     // things set on furniture, once every support stands with its final variant and turn
     settleOnSupports(lv);
+    // the safety net behind every stage: every tile on the game's grid, a part's tiles by one vector
+    snapTilesToGrid(lv);
 
     finishLevel(lv, out);
   }

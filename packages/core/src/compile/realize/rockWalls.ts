@@ -24,6 +24,7 @@ import {
 } from "../../palette/roles";
 import { placementBox, rotateXZ, storedPosition } from "../geometry";
 import { h32Utf16, hashUnitUtf16 } from "../../util/hash";
+import { TILE_STEP_ACROSS, TILE_STEP_UP } from "../../util/tileGrid";
 import { ROCK_WALL_CLOSED } from "../verify/limits";
 import { EPS, type RealizeLevel } from "./level";
 import type { SolidShellPlan } from "./solidShell";
@@ -96,11 +97,19 @@ function planColumn(
     while (extra > 0 && top + extra * v.unitHeight > ceiling + EPS) extra--;
     top += extra * v.unitHeight;
   }
-  const n = Math.max(1, Math.ceil((top - base) / v.unitHeight - EPS));
+  // generator 8 (`tilesOnGrid`): the column is laid on the game's grid by construction: its foot down to the quarter
+  // grid and its courses stepped by the block's height down to the quarter grid (each overlapping the one under it by
+  // less than a quarter, inside the column), as many as reach the top
+  const onGrid = profile.tilesOnGrid && v.geom.originAt === "minCorner";
+  if (onGrid) base = Math.floor(base / TILE_STEP_UP + EPS) * TILE_STEP_UP;
+  const step = onGrid
+    ? Math.max(TILE_STEP_UP, Math.floor(v.unitHeight / TILE_STEP_UP + EPS) * TILE_STEP_UP)
+    : v.unitHeight;
+  const n = Math.max(1, Math.ceil((top - base - (v.unitHeight - step)) / step - EPS));
   // generator 2: a block that would rise through the floor above is dropped to sit just under it (overlapping the
   // block below), so a stacked cave keeps its wall closed without poking into the level above
   const yAt = (s: number): number => {
-    const y = base + s * v.unitHeight;
+    const y = base + s * step;
     return rockSkirt && y + v.unitHeight > ceiling + EPS && ceiling - v.unitHeight >= base - EPS
       ? ceiling - v.unitHeight
       : y;
@@ -112,7 +121,7 @@ function planColumn(
         elementId: c.roleName,
       });
   };
-  return { base, top: base + n * v.unitHeight, build };
+  return { base, top: base + (n - 1) * step + v.unitHeight, build };
 }
 
 /**
@@ -159,6 +168,8 @@ function layRockMass(
       ceiling,
       // generator 4: solid rock, filled from the foot with no see-through gap
       ...(profile.solidCaveRock ? { solidCaveRock: true } : {}),
+      // generator 8: its tiles go to the game's grid (realize/tileGrid.ts), so faces are judged closed with room for it
+      ...(profile.tilesOnGrid ? { gridMove: { across: TILE_STEP_ACROSS / 2, up: TILE_STEP_UP / 2 } } : {}),
     });
     for (const f of faces) if (!plan.columns.has(`${f.x},${f.y}`)) columnLater.delete(`${f.x},${f.y}`);
     for (const pc of plan.pieces) {

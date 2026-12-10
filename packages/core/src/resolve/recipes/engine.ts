@@ -15,11 +15,14 @@
  */
 import {
   ARRANGE_LIMITS,
+  closeJoints,
+  noJointReport,
   placedBox,
   planPointOf,
   toInstance,
   mirror,
   type Arrangement,
+  type GroupRole,
   type InstanceSpec,
 } from "../../arrange";
 import type { ResolvedArrangement, ResolvedFeature, ResolvedLevel } from "../../contracts/resolved";
@@ -189,7 +192,17 @@ export function runRecipes(
   for (const p of s.kept) {
     const own = tops.get(p.inst.spec.recipe) ?? [];
     tops.set(p.inst.spec.recipe, own);
-    const kept = records.attach(profile, toInstance(separate(p.inst, own), p.inst.spec));
+    const laid = separate(p.inst, own);
+    // generator 8 (`jointsClosed`): the instance's pieces are one declared part (arrange/joints.ts), held by the wall
+    // when it is fastened to one, else resting; the closer passes such parts as they are
+    const declared = profile.jointsClosed
+      ? closeJoints(
+          [laid.map((q) => ({ ...q, group: { path: p.inst.spec.recipe, role: recipeRole(p.inst.spec) } }))],
+          () => null,
+          noJointReport(),
+        ).flat()
+      : laid;
+    const kept = records.attach(profile, toInstance(declared, p.inst.spec));
     if (kept) attached.push(kept);
   }
   return {
@@ -399,6 +412,9 @@ function instanceOf<K extends AnchorKind>(
  * (wall-mounted: a band stays under its floor line) or up (loose: a cover piece lies on the one under it) until clear.
  * Run on what the budget kept, in order, so a thinned or dropped instance never leaves a stale top behind.
  */
+/** A recipe instance's role as one part: fastened to a wall (posts, bands, trims), a part held by it; else it rests. */
+const recipeRole = (spec: InstanceSpec): GroupRole => (spec.mount === "wall" ? "part" : "rests");
+
 function separate(p: Composed, tops: PlanBox[]): Arrangement {
   const f = p.frame;
   return p.arr.map((piece) => {

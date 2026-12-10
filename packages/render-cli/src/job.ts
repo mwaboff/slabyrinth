@@ -37,7 +37,7 @@ import {
 } from "@slabyrinth/scene3d";
 import { UsageError, flag, has, numbers, type Args } from "./args";
 import { checkScene, findingRecord, type ChecksRecord, type FindingRecord } from "./checks";
-import { readIntentFile } from "./intent";
+import { readIntentFile, rolesOfBuild } from "./intent";
 import { buildPlan, loadPlanFile, variant, type Built, type Input } from "./inputs";
 import { openMeshes, type Meshes } from "./meshes";
 import { overlapOptions, overlapScene, type OverlapRecord } from "./overlaps";
@@ -263,7 +263,11 @@ export async function openRunner(
 ): Promise<Runner> {
   const installFlag = flag(a, "install");
   const colour = colourModeOf(a);
-  const sceneOpts = colour === "true" ? { colour } : {};
+  const sceneOpts = {
+    ...(colour === "true" ? { colour } : {}),
+    // tiles where the game draws them (scene3d SceneOptions.asTheGameDraws), asked for explicitly
+    ...(has(a, "game-grid") ? { asTheGameDraws: true } : {}),
+  };
   const meshes: Meshes = await openMeshes({
     boxes: has(a, "boxes"),
     ...(colour === "true" ? { colour: true } : {}),
@@ -431,7 +435,15 @@ export async function openRunner(
       let findings: ReturnType<typeof checkScene>["findings"] = [];
       if (check) {
         const tc = performance.now();
-        const c = checkScene(scene, built?.resolved ?? null, objects, { folder, rel, pictures, size, roles });
+        // no intent file: what the build itself declares its pieces to be (generator 8's groups), if anything
+        const declared = roles ?? (built ? rolesOfBuild(built.set) : null);
+        const c = checkScene(scene, built?.resolved ?? null, objects, {
+          folder,
+          rel,
+          pictures,
+          size,
+          roles: declared,
+        });
         record.checks = c.record;
         findings = c.findings;
         record.ms.checks = Math.round(performance.now() - tc);

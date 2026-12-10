@@ -68,6 +68,8 @@ options:
                                      colours from the game's textures (read once, cached beside its mesh), lit the
                                      same way; dark colours are lifted to stay legible, unread pieces are grey
   --boxes                            draw every piece as a box (no install needed)
+  --game-grid                        draw every tile where the game draws it (its corner on the half-tile grid
+                                     across and the quarter grid up, at the quarter turn at or below its own)
   --install <folder>                 the TaleSpire folder (default: found as the catalog finds it)
   --out <folder>                     default docs/internal/renders/<input>-<time> (git-ignored)
   --json                             print the run's index.json`;

@@ -26,7 +26,10 @@ import {
   type Placed,
   type XZ,
 } from "../arrange/piece";
+import { closeJoints, noJointReport, type JointReport, type PieceByAsset } from "../arrange/joints";
+import type { GroupRole } from "../arrange/piece";
 import { transform } from "../arrange/transform";
+import { generatorProfile } from "../plan/generator";
 import { overlapArea, rotateXZ, turnedFootprint } from "../util/turn";
 import type { ObjectKit } from "./kit";
 
@@ -65,6 +68,19 @@ export interface Part {
    * a collision; between parts it stays one.
    */
   readonly fused?: true;
+  /**
+   * Generator 8 (`jointsClosed`): what the part's pieces must do, as its maker declares it (arrange/piece.ts GroupRole:
+   * a shell's courses a surface, a spar a member, a fitting a part); absent, read from how they are held (`roleOf`).
+   */
+  readonly role?: GroupRole;
+  /** Its surface or member is meant to have gaps (a worn rail, a broken run): the seam check skips it. */
+  readonly open?: true;
+}
+
+/** A part's role: its maker's, else by how its pieces are held (a line is a member, a fastened piece a part). */
+export function roleOf(p: Pick<Part, "role" | "hold">): GroupRole {
+  if (p.role) return p.role;
+  return p.hold === "line" ? "member" : p.hold === "fastened" ? "part" : "rests";
 }
 
 /** A walkable top: a polygon in the object's frame (x, z) at the height `y` a mini stands on. */
@@ -166,6 +182,8 @@ export interface BuiltObject {
   readonly made: ReadonlyMap<string, string>;
   /** Draft.anchors of the level of detail built: where each line's ends were fixed. */
   readonly anchors?: Draft["anchors"];
+  /** What the joint closer did (generator 8, `jointsClosed`; all zero before). */
+  readonly joints: JointReport;
 }
 
 const isCore = (slot: string): boolean => (CORE_SLOTS as readonly string[]).includes(slot);
@@ -212,7 +230,12 @@ export function buildObject<P extends ObjectParams>(
     if (countOf(kept) <= budget) break;
   }
   if (!chosen) throw new Error(`${recipe.id}: no level of detail`);
-  const parts = unflicker(chosen.kept).map((p) => ({ ...p, pieces: tagTier(p.pieces, KIND_TIER[p.kind]) }));
+  // generator 8 (`jointsClosed`): each part's pieces carry its group and go through the shared joint closer
+  const joints = noJointReport();
+  const kept = generatorProfile(kit.generator).jointsClosed
+    ? closeParts(chosen.kept, (asset) => kit.byAsset(asset), joints)
+    : chosen.kept;
+  const parts = unflicker(kept).map((p) => ({ ...p, pieces: tagTier(p.pieces, KIND_TIER[p.kind]) }));
   const count = countOf(parts);
   return {
     recipe: recipe.id,
@@ -230,7 +253,23 @@ export function buildObject<P extends ObjectParams>(
     unbuilt: chosen.draft.unbuilt ?? [],
     made: chosen.draft.made ?? new Map(),
     ...(chosen.draft.anchors ? { anchors: chosen.draft.anchors } : {}),
+    joints,
   };
+}
+
+/**
+ * The parts with their pieces in their groups (the part's name and role, `open` where meant to have gaps), each through
+ * the joint closer (arrange/joints.ts); what it adds joins the part.
+ */
+function closeParts(parts: readonly Part[], pieceFor: PieceByAsset, report: JointReport): Part[] {
+  const grouped = parts.map((p) =>
+    p.pieces.map((q): Placed => ({
+      ...q,
+      group: { path: p.name, role: roleOf(p), ...(p.open ? { open: true } : {}) },
+    })),
+  );
+  const closed = closeJoints(grouped, pieceFor, report);
+  return parts.map((p, i) => ({ ...p, pieces: closed[i] ?? p.pieces }));
 }
 
 function tagTier(a: Arrangement, tier: number): Placed[] {
@@ -378,7 +417,16 @@ export function part(
   name: string,
   slot: string,
   pieces: Arrangement,
-  o: { rung?: Rung; kind?: PartKind; hold?: Hold } = {},
+  o: { rung?: Rung; kind?: PartKind; hold?: Hold; role?: GroupRole; open?: boolean } = {},
 ): Part {
-  return { name, slot, rung: o.rung ?? 25, kind: o.kind ?? "silhouette", hold: o.hold ?? "rest", pieces };
+  return {
+    name,
+    slot,
+    rung: o.rung ?? 25,
+    kind: o.kind ?? "silhouette",
+    hold: o.hold ?? "rest",
+    pieces,
+    ...(o.role ? { role: o.role } : {}),
+    ...(o.open ? { open: true as const } : {}),
+  };
 }
