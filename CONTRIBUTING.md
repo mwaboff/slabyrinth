@@ -62,8 +62,46 @@ warning when a piece stands just behind it or the slit lies between solid masses
 finding's detail says which rule applied), `member_broken` (two long pieces chained end to end in line whose real
 surfaces stay more than 0.1 apart with nothing filling the joint) and `detached` (pieces the support check holds only
 by box reach whose real surfaces touch nothing joined to the ground). Their thresholds and reasons are in
-`scene3d/src/checks/thresholds.ts` (joints); a build that knows what its pieces are can pass
-`runChecks(..., { intent })`. `--fixture all --jobs N` renders a batch in N worker
+`scene3d/src/checks/thresholds.ts` (joints).
+
+When a build says what its pieces are, the joint checks also read that: `--intent <file>` (with `--check` and one
+input at one seed; in code `runChecks(..., { intent })`). The file names groups, each with one role and its pieces by
+their index in the scene: for a slab, the order its assets are read in (chunks in file order, each chunk's assets in
+order, from 0); for a plan, the build's placements in order. Each finding in `index.json` gives its pieces' `index`.
+
+```json
+{
+  "format": "slabyrinth-piece-roles",
+  "version": 1,
+  "groups": [
+    { "id": "north wall", "role": "surface", "pieces": [0, 1, 2, 3] },
+    { "id": "west wall", "role": "surface", "pieces": [4, 5, 6, 7], "openings": [[5, 6]] },
+    { "id": "rail", "role": "member", "pieces": [10, 11, 12] },
+    { "id": "hung block", "role": "part", "pieces": [20, 21], "on": "rail" }
+  ]
+}
+```
+
+A piece is in at most one group. A declaration adds readings and never removes the shape-only ones (a finding both
+would make is made once). `surface`: neighbouring pieces of the group (real surfaces within 1.1, no piece of the group
+between them) leave no slit of 0.1 or more, unless any piece stands in the gap, a door, window or steps stand in it at
+any height, the plan made a passage there, or the group's `openings` names the pair and the gap is a way through (0.9
+wide or more; a narrower declared opening is read as any gap, and its slit says so). A surface held at its ends or
+sides must still rest on what is under it along its run: lifted off it, it is detached. `member`: each end of each long
+piece of the group meets some piece (lies in it, or touches it where the piece further in does not: a backing it lies
+along does not close its end), and the group is one connected whole (through its own pieces, or a piece of another
+group both touch). `part`: touches something joined to the ground, and the group named by `on` when given. A surface,
+member or part group is joined on only by real contact with something joined on outside it (a course lifted off what
+it sat on is detached). `rests`: the support check's, but what carries it must really touch it. `apart`: never a
+fault; held only by a box reach it is a warning. A piece that is absent cannot be found: nothing in the scene says it
+should be there. The run reports on the declarations themselves (pieces per role; every declared opening with its
+measured width; one-piece groups, groups not connected, groups that check nothing, pieces held only by a box reach) in
+`index.json` and the table. What the checks find on six stored scenes without an intent file is pinned in
+`packages/render-cli/test/storedSceneChecks.json`: after a change to a check, render them (the command is in
+`storedScenes.test.ts`) and run that test with `SLABYRINTH_STORED_RUN=<the run's index.json>`; without it the
+comparison is skipped.
+
+`--fixture all --jobs N` renders a batch in N worker
 threads with the same output as one thread. `--compare generator:<n>`, `seed:<n>` or `<plan.json>` also builds each plan
 that way and writes `compare-<shot>.png` (before | after, same cameras) plus, with `--check`, the findings that are new,
 fixed and unchanged. Every option is checked before TaleSpire is looked for or anything is built.

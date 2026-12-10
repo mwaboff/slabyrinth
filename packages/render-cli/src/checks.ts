@@ -14,11 +14,14 @@ import {
   planFacts,
   runChecks,
   type CheckCode,
+  type DeclarationReport,
   type Finding,
   type ObjectPlan,
   type Scene,
 } from "@slabyrinth/scene3d";
 import { maxOf, type ResolvedPlan } from "@slabyrinth/core";
+import { UsageError } from "./args";
+import type { PieceRoles } from "./intent";
 
 /** Findings as index.json keeps them (pieces by name and element, not by scene index). */
 export interface FindingRecord {
@@ -28,7 +31,8 @@ export interface FindingRecord {
   box: { min: [number, number, number]; max: [number, number, number] };
   cells: Array<readonly [number, number]>;
   element: string | null;
-  pieces: Array<{ name: string; uuid: string; element: string | null }>;
+  /** `index`: the piece's place in the scene (a slab's asset order; what --intent names it by). */
+  pieces: Array<{ index: number; name: string; uuid: string; element: string | null }>;
   measure: Record<string, number>;
   message: string;
   detail?: string;
@@ -43,6 +47,8 @@ export interface ChecksRecord {
   skipped: CheckCode[];
   /** Pieces drawn as boxes, which the joint checks do not measure. */
   unmeasured?: number;
+  /** With --intent: pieces per role, and groups or pieces whose declaration said little. */
+  declarations?: DeclarationReport;
   findings: FindingRecord[];
 }
 
@@ -57,7 +63,7 @@ export function findingRecord(f: Finding): FindingRecord {
     box: { min: [r3(b.min.x), r3(b.min.y), r3(b.min.z)], max: [r3(b.max.x), r3(b.max.y), r3(b.max.z)] },
     cells: f.where.cells,
     element: f.where.elementId,
-    pieces: f.pieces.map((p) => ({ name: p.name, uuid: p.uuid, element: p.elementId })),
+    pieces: f.pieces.map((p) => ({ index: p.index, name: p.name, uuid: p.uuid, element: p.elementId })),
     measure: f.measure,
     message: f.message,
     ...(f.detail !== undefined ? { detail: f.detail } : {}),
@@ -75,10 +81,21 @@ export function checkScene(
     rel: string;
     pictures: number;
     size: { width: number; height: number };
+    /** What the build says its pieces are (--intent), by scene index. */
+    roles?: PieceRoles | null;
   },
 ): { record: ChecksRecord; findings: Finding[] } {
   const plan = resolved ? planFacts(resolved, scene, { objects }) : null;
-  const report = runChecks(scene, plan, { now: () => performance.now(), joints: true });
+  const roles = o.roles ?? null;
+  if (roles && roles.maxIndex >= scene.instances.length)
+    throw new UsageError(
+      `--intent names piece ${String(roles.maxIndex)}, but the scene has ${String(scene.instances.length)} pieces (0 to ${String(scene.instances.length - 1)})`,
+    );
+  const report = runChecks(scene, plan, {
+    now: () => performance.now(),
+    joints: true,
+    ...(roles ? { intent: (i: number) => roles.byIndex.get(i) ?? null } : {}),
+  });
   const records = report.findings.map(findingRecord);
   const clusters = clusterFindings(report.findings, o.pictures);
   clusters.forEach((c, k) => {
@@ -100,6 +117,7 @@ export function checkScene(
       ms: report.ms,
       skipped: report.skipped,
       ...(report.unmeasured !== undefined ? { unmeasured: report.unmeasured } : {}),
+      ...(report.declarations ? { declarations: report.declarations } : {}),
       findings: records,
     },
     findings: report.findings,

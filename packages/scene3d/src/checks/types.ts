@@ -27,6 +27,23 @@ export type CheckCode = (typeof CHECK_CODES)[number];
  */
 export type PieceIntent = "surface" | "member" | "part" | "rests" | "apart";
 
+export const PIECE_INTENTS: readonly PieceIntent[] = ["surface", "member", "part", "rests", "apart"];
+
+/**
+ * What a build says one piece is: its role and the group it belongs to (one surface, one member, one part; core's
+ * `ResolvedArrangementPiece.group` in a later build). Pieces of one `surface` group must leave no slit between
+ * neighbours; the sections of one `member` group must meet end to end (through the group's node pieces); a `part`
+ * must touch something joined on; `apart` is never detached.
+ */
+export interface PieceRole {
+  role: PieceIntent;
+  group: string;
+  /** For a part: the group it must touch (what it is meant to reach); absent: anything joined on will do. */
+  on?: string;
+  /** For a surface: the pieces across a declared opening from this one (the gap between them is meant). */
+  opensTo?: readonly number[];
+}
+
 /** "fault": the build is wrong as built; "warn": worth a look, often acceptable. */
 export type Severity = "fault" | "warn";
 
@@ -66,7 +83,7 @@ export interface CheckInput {
   /** What the build planned; absent for a bare slab (checks that need it are skipped). */
   plan: PlanFacts | null;
   /** What the build meant each piece (by index) to be, where it says; null or absent: read from its shape. */
-  intent?: ((index: number) => PieceIntent | null) | undefined;
+  intent?: ((index: number) => PieceRole | null) | undefined;
 }
 
 export interface SceneCheck {

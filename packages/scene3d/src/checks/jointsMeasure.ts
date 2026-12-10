@@ -7,8 +7,9 @@
  * Every answer comes from the scene as given: a scene laid out another way (tiles snapped as the game draws them)
  * is measured the same way, with no change here.
  */
-import type { Box3, SceneInstance, Vec3 } from "../types/index";
+import type { Box3, MeshData, SceneInstance, Vec3 } from "../types/index";
 import { boxGap, grownBox as grow } from "../geom/box";
+import { principalAxes, type PrincipalAxes } from "../geom/principalAxes";
 import { TriangleGrid, type Xyz } from "../geom/samples";
 import { segmentTriangle, triangleTriangle } from "../geom/triangleDistance";
 import { dirToWorld, rayMeetsBox, toLocal, toWorld, type SceneSpace } from "./space";
@@ -17,6 +18,41 @@ import { dirToWorld, rayMeetsBox, toLocal, toWorld, type SceneSpace } from "./sp
 const GRID_CELL = 0.1;
 
 const xyz = (p: Vec3): Xyz => [p.x, p.y, p.z];
+
+const AXES = new WeakMap<MeshData, PrincipalAxes | null>();
+
+/** A placed long piece: its axis (unit), its two ends on that axis, its length, thickness and section. */
+export interface Member {
+  index: number;
+  u: Vec3;
+  ends: readonly [Vec3, Vec3];
+  length: number;
+  thick: number;
+  /** Its section: the wider and the narrower extent across its axis. */
+  section: readonly [number, number];
+}
+
+/** A piece's axis, ends, length and section from its real surface (null for a box stand-in or a marker). */
+export function sectionOf(js: JointSpace, idx: number): Member | null {
+  const inst = js.space.scene.instances[idx];
+  // a piece drawn as a box is not measured (its box is not its shape)
+  if (!inst || inst.role === "marker" || inst.stand !== "mesh") return null;
+  const a = js.axes(idx);
+  if (!a) return null;
+  const length = a.to[0] - a.from[0];
+  const thick = Math.max(a.to[1] - a.from[1], a.to[2] - a.from[2]);
+  const u0 = a.axes[0];
+  const end = (s: number): Vec3 =>
+    toWorld(inst, { x: a.centre[0] + s * u0[0], y: a.centre[1] + s * u0[1], z: a.centre[2] + s * u0[2] });
+  return {
+    index: idx,
+    u: dirToWorld(inst, { x: u0[0], y: u0[1], z: u0[2] }),
+    ends: [end(a.from[0]), end(a.to[0])],
+    length,
+    thick,
+    section: [thick, Math.min(a.to[1] - a.from[1], a.to[2] - a.from[2])],
+  };
+}
 
 const SPACES = new WeakMap<SceneSpace, JointSpace>();
 
@@ -189,6 +225,25 @@ export class JointSpace {
     const n = { x: u[1] * v[2] - u[2] * v[1], y: u[2] * v[0] - u[0] * v[2], z: u[0] * v[1] - u[1] * v[0] };
     const l = Math.hypot(n.x, n.y, n.z) || 1;
     return { at: best, normal: dirToWorld(inst, { x: n.x / l, y: n.y / l, z: n.z / l }) };
+  }
+
+  /** The principal axes of a piece's surface, in its own frame (geom/principalAxes.ts), once per mesh. */
+  axes(idx: number): PrincipalAxes | null {
+    const inst = this.space.scene.instances[idx];
+    const mesh = inst ? this.space.scene.meshes.get(inst.meshKey) : undefined;
+    if (!mesh) return null;
+    let a = AXES.get(mesh);
+    if (a === undefined) AXES.set(mesh, (a = principalAxes(mesh)));
+    return a;
+  }
+
+  /** The distance from a world point to a piece's real surface when it is at most `reach` (else Infinity). */
+  pointDistance(idx: number, p: Vec3, reach: number): number {
+    const inst = this.space.scene.instances[idx];
+    const g = this.grid(idx);
+    if (!inst || !g) return Infinity;
+    const l = toLocal(inst, p);
+    return g.nearest(l.x, l.y, l.z, reach);
   }
 
   /** Is the piece drawn as its game mesh (a box stand-in is not measured: the joint checks would read a box)? */

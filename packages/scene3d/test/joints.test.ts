@@ -4,147 +4,20 @@
  * lashed members report nothing new; dressing standing on the ground is not detached. Original shapes only; no game
  * meshes, no install.
  */
-import { turnBasis, type PlacementRole } from "@slabyrinth/core";
+import { TILE_STEP_ACROSS, TILE_STEP_UP, snapTile, snapTilePoint, tileTurn } from "@slabyrinth/core";
 import { describe, expect, it } from "vitest";
 import {
   GAME_GRID,
-  cuboid,
   runChecks,
-  snapHalfEven,
   tileAsDrawn,
-  type Box3,
   type CheckCode,
-  type ColourClass,
   type MeshData,
   type PlanFacts,
   type PlanPassage,
+  type PieceRole,
   type Scene,
-  type SceneInstance,
 } from "../src/index";
-
-interface Piece {
-  name: string;
-  mesh: MeshData;
-  /** Where the mesh's own origin goes, and its turn (degrees clockwise from above). */
-  at: [number, number, number];
-  rot?: number;
-  role?: PlacementRole | null;
-  cls?: ColourClass;
-  element?: string;
-}
-
-/** A scene of pieces, each its own mesh placed by `at` and `rot` (boxes from the turned vertices). */
-function sceneOf(pieces: readonly Piece[]): Scene {
-  const meshes = new Map<string, MeshData>();
-  const instances: SceneInstance[] = pieces.map((p, i) => {
-    const key = `m${String(i)}`;
-    meshes.set(key, p.mesh);
-    const { c, s } = turnBasis(p.rot ?? 0);
-    const box: Box3 = {
-      min: { x: Infinity, y: Infinity, z: Infinity },
-      max: { x: -Infinity, y: -Infinity, z: -Infinity },
-    };
-    const P = p.mesh.positions;
-    for (let k = 0; k + 2 < P.length; k += 3) {
-      const x = P[k] ?? 0;
-      const z = P[k + 2] ?? 0;
-      const w = { x: x * c + z * s + p.at[0], y: (P[k + 1] ?? 0) + p.at[1], z: -x * s + z * c + p.at[2] };
-      box.min.x = Math.min(box.min.x, w.x);
-      box.min.y = Math.min(box.min.y, w.y);
-      box.min.z = Math.min(box.min.z, w.z);
-      box.max.x = Math.max(box.max.x, w.x);
-      box.max.y = Math.max(box.max.y, w.y);
-      box.max.z = Math.max(box.max.z, w.z);
-    }
-    return {
-      uuid: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
-      name: p.name,
-      meshKey: key,
-      rotDeg: p.rot ?? 0,
-      at: { x: p.at[0], y: p.at[1], z: p.at[2] },
-      aabb: box,
-      colourClass: p.cls ?? "prop",
-      colour: [128, 128, 128],
-      levelId: "L0",
-      levelIndex: 0,
-      layer: "site",
-      role: p.role === undefined ? "feature" : p.role,
-      elementId: p.element ?? `e${String(i)}`,
-      cell: [Math.floor(p.at[0]), Math.floor(p.at[2])],
-      stand: "mesh",
-    };
-  });
-  const bounds: Box3 = {
-    min: { x: Infinity, y: Infinity, z: Infinity },
-    max: { x: -Infinity, y: -Infinity, z: -Infinity },
-  };
-  for (const i of instances)
-    for (const a of ["x", "y", "z"] as const) {
-      bounds.min[a] = Math.min(bounds.min[a], i.aabb.min[a]);
-      bounds.max[a] = Math.max(bounds.max[a], i.aabb.max[a]);
-    }
-  return {
-    origin: "build",
-    instances,
-    meshes,
-    levels: [{ id: "L0", name: "Ground", index: 0, bounds }],
-    bounds,
-    fallbacks: [],
-    meshSource: "test",
-  };
-}
-
-/** Plan facts with nothing planned but the object bodies a test names. */
-function planOf(bodies: readonly string[] = [], passages: PlanPassage[] = []): PlanFacts {
-  return {
-    cells: [],
-    passages,
-    boundaries: [],
-    objects: [],
-    mounted: new Set(),
-    organic: new Set(),
-    features: new Set(),
-    sunkByPlan: new Set(),
-    spans: new Set(),
-    bodies: new Set(bodies),
-    levelBase: [0],
-    waterPlane: [-Infinity],
-    cellAt: () => null,
-  };
-}
-
-const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): MeshData =>
-  cuboid({ x: x0, y: y0, z: z0 }, { x: x1, y: y1, z: z1 });
-
-/** A prism over 8 corners (bit 1: +u, 2: +v, 4: +w), as a cuboid's triangles. */
-function prism(corner: (u: 0 | 1, v: 0 | 1, w: 0 | 1) => [number, number, number]): MeshData {
-  const m = cuboid({ x: 0, y: 0, z: 0 }, { x: 1, y: 1, z: 1 });
-  const positions = new Float32Array(24);
-  for (let i = 0; i < 8; i++) {
-    const p = corner((i & 1) as 0 | 1, ((i >> 1) & 1) as 0 | 1, ((i >> 2) & 1) as 0 | 1);
-    positions.set(p, i * 3);
-  }
-  return { positions, indices: m.indices };
-}
-
-/** A round part: a cylinder about the x axis (radius r, from x 0 to `len`), `n` sides. */
-function cylinderX(r: number, len: number, n = 16): MeshData {
-  const pos: number[] = [];
-  const idx: number[] = [];
-  for (let k = 0; k < n; k++) {
-    const a = (2 * Math.PI * k) / n;
-    pos.push(0, r * Math.cos(a), r * Math.sin(a), len, r * Math.cos(a), r * Math.sin(a));
-  }
-  pos.push(0, 0, 0, len, 0, 0);
-  const c0 = 2 * n;
-  const c1 = 2 * n + 1;
-  for (let k = 0; k < n; k++) {
-    const a0 = 2 * k;
-    const a1 = 2 * ((k + 1) % n);
-    idx.push(a0, a1, a0 + 1, a1, a1 + 1, a0 + 1, c0, a1, a0, c1, a0 + 1, a1 + 1);
-  }
-  return { positions: Float32Array.from(pos), indices: Uint32Array.from(idx) };
-}
+import { box, cylinderX, planOf, prism, sceneOf, type Piece } from "./jointScene";
 
 const NEW: readonly CheckCode[] = ["open_seam", "detached", "member_broken"];
 
@@ -400,17 +273,33 @@ describe("joint checks: sound builds report nothing", () => {
     ).toEqual([]);
   });
 
-  it("takes what the build says its pieces are: a part meant to stand apart is not detached", () => {
+  it("a declaration never silences a reading: a piece declared apart but held only by box reach is still reported", () => {
     const scene = sceneOf(rodAndRound(0.2));
-    const apart = (i: number): "apart" | null => (scene.instances[i]?.name === "round part" ? "apart" : null);
-    expect(runChecks(scene, planOf(["rig"]), { joints: true, intent: apart }).findings).toEqual([]);
-    // a piece said not to be a member never chains
-    const sections = sceneOf(member(true));
-    const notMember = (): "part" => "part";
-    const codes = runChecks(sections, planOf(["frame"]), { joints: true, intent: notMember }).findings.map(
-      (f) => f.code,
-    );
-    expect(codes).not.toContain("member_broken");
+    const apart = (i: number): PieceRole | null =>
+      scene.instances[i]?.name === "round part" ? { role: "apart", group: "round" } : null;
+    const r = runChecks(scene, planOf(["rig"]), { joints: true, intent: apart });
+    expect(r.findings.map((f) => [f.code, f.severity, f.detail])).toEqual([
+      ["detached", "warn", "declared apart, but held only by a box reach"],
+    ]);
+    expect(r.declarations?.notes.map((n) => n.note)).toEqual([
+      "declared apart: held only by a box reach (its real surface touches nothing that carries it)",
+    ]);
+  });
+
+  it("declaring the sections of a broken member as anything else does not hide the break", () => {
+    const pieces = member(true);
+    const plan = planOf(["frame"]);
+    for (const say of [
+      (): PieceRole => ({ role: "part", group: "p" }),
+      (): PieceRole => ({ role: "rests", group: "r" }),
+      (): PieceRole => ({ role: "apart", group: "a" }),
+      (i: number): PieceRole => ({ role: "member", group: `own ${String(i)}` }),
+    ]) {
+      const codes = runChecks(sceneOf(pieces), plan, { joints: true, intent: say }).findings.map(
+        (f) => f.code,
+      );
+      expect(codes).toContain("member_broken");
+    }
   });
 
   it("runs only when asked: the default checks (the app's pictures) never report the joint codes", () => {
@@ -432,8 +321,8 @@ describe("joint checks: sound builds report nothing", () => {
         .filter((f) => !NEW.includes(f.code))
         .map((f) => `${f.code} ${f.severity} ${JSON.stringify(f.measure)}`);
     const off = shown(runChecks(scene, null).findings);
-    // (pinned: the default checks' code only gained readings in support.ts; on the six stored scenes their findings
-    // were compared, message for message, with a run before the joint checks)
+    // (on real scenes: render-cli test/storedScenes.test.ts pins every check's findings on six stored scenes, compared
+    // with a run you make with the game's meshes)
     expect(off).toEqual([
       'floating fault {"pieces":1,"gap":0.35,"underBoxTop":-0.35}',
       'sunk warn {"buried":0.75,"depth":0.45}',
@@ -600,10 +489,24 @@ describe("joint checks: paired members each keep their own chain", () => {
 describe("tiles as the game draws them", () => {
   it("snaps x and z to the half tile and height to the quarter, ties to the even step, turns to the quarter below", () => {
     expect(GAME_GRID).toMatchObject({ tileXZ: 0.5, tileY: 0.25, tileTurn: 90 });
-    expect([0, 0.2, 0.25, 0.3, 0.5, 0.7, 0.75, 0.8, 1.25, 1.75].map((v) => snapHalfEven(v, 0.5))).toEqual([
+    expect([0, 0.2, 0.25, 0.3, 0.5, 0.7, 0.75, 0.8, 1.25, 1.75].map((v) => snapTile(v, 0.5))).toEqual([
       0, 0, 0, 0.5, 0.5, 0.5, 1, 1, 1, 2,
     ]);
     expect(tileAsDrawn({ x: 3.3, y: 1.1, z: -0.2 }, 45)).toEqual({ stored: { x: 3.5, y: 1, z: 0 }, rot: 0 });
     expect(tileAsDrawn({ x: 0, y: 0.6, z: 0 }, 105).rot).toBe(90);
+  });
+
+  it("agrees with core's tile grid (its one home)", () => {
+    expect(GAME_GRID.tileXZ).toBe(TILE_STEP_ACROSS);
+    expect(GAME_GRID.tileY).toBe(TILE_STEP_UP);
+    for (const [x, y, z, rot] of [
+      [0.25, 0.125, 0.75, 15],
+      [1.3, 0.6, -2.75, 60],
+      [-0.25, 2.875, 4.49, 345],
+    ] as const) {
+      const d = tileAsDrawn({ x, y, z }, rot);
+      expect([d.stored.x, d.stored.y, d.stored.z]).toEqual(snapTilePoint(x, y, z));
+      expect(d.rot).toBe(tileTurn(rot));
+    }
   });
 });

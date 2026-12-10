@@ -16,7 +16,8 @@ import type { SceneSpace } from "./space";
 import { CHECK_THRESHOLDS as T } from "./thresholds";
 import type { CheckInput, Finding, SceneCheck } from "./types";
 import { boxOfPieces, boxesNear as near } from "../geom/box";
-import { groups, r2, tiles } from "./util";
+import { jointSpaceOf } from "./jointsMeasure";
+import { groups, r2, roleOf, tiles } from "./util";
 
 const MAX_SAMPLES = T.footSamples;
 
@@ -185,13 +186,39 @@ export function support(input: CheckInput): Support {
   return { carriers, restsOn, roots, supported, below, under };
 }
 
+/**
+ * What the support check reads of the build's declarations (none without them): a declared surface, member or part
+ * piece is left to its group's reading (jointsDeclared.ts: joined on as a whole by real contact with what is outside
+ * it, never by a box reach; a lifted group is detached there); a `rests` piece is carried only when it stands on the
+ * ground or really touches (or rests on) what carries it.
+ */
+export function declaredSupport(input: CheckInput): { readAsGroup: Set<number>; restsLoose: Set<number> } {
+  const readAsGroup = new Set<number>();
+  const restsLoose = new Set<number>();
+  if (!input.intent) return { readAsGroup, restsLoose };
+  const js = jointSpaceOf(input.space);
+  const s = supportOf(input);
+  const touches = (i: number, j: number): boolean =>
+    !js.measured(i) || !js.measured(j) || js.distance(i, j, T.joinGap, T.joinGap) <= T.joinGap;
+  input.scene.instances.forEach((_, i) => {
+    const r = roleOf(input, i)?.role;
+    if (r === "surface" || r === "member" || r === "part") readAsGroup.add(i);
+    if (r === "rests" && s.supported[i] && !s.roots[i] && (s.restsOn[i]?.size ?? 0) === 0)
+      if (!(s.carriers[i] ?? []).some((j) => touches(i, j))) restsLoose.add(i);
+  });
+  return { readAsGroup, restsLoose };
+}
+
 export const floatingCheck: SceneCheck = {
   code: "floating",
   needsPlan: false,
   run(input) {
     const { scene } = input;
     const s = supportOf(input);
-    const loose = scene.instances.map((_, i) => i).filter((i) => !s.supported[i]);
+    const declared = declaredSupport(input);
+    const loose = scene.instances
+      .map((_, i) => i)
+      .filter((i) => (!s.supported[i] || declared.restsLoose.has(i)) && !declared.readAsGroup.has(i));
     const out: Finding[] = [];
     const clusters = groupTouching(input.space, loose);
     for (const idx of clusters) {

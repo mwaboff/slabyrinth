@@ -25,61 +25,25 @@
  */
 import type { SceneInstance, Vec3 } from "../types/index";
 import { boxOfPieces, grownBox } from "../geom/box";
-import { principalAxes, type PrincipalAxes } from "../geom/principalAxes";
-import { jointSpaceOf, type JointSpace } from "./jointsMeasure";
+import { jointSpaceOf, sectionOf, type JointSpace, type Member } from "./jointsMeasure";
 import { findingPiece, hangs, structural } from "./pieces";
-import { dirToWorld, toWorld, type SceneSpace } from "./space";
-import { cellsOf, supportOf } from "./support";
+import type { SceneSpace } from "./space";
+import { cellsOf, declaredSupport, supportOf } from "./support";
 import { CHECK_THRESHOLDS as T } from "./thresholds";
 import type { CheckInput, Finding, SceneCheck } from "./types";
-import { groups, r2, tiles } from "./util";
+import { groups, r2, roleOf, tiles } from "./util";
+import { declaredDetached, declaredMemberBreaks } from "./jointsDeclared";
 
-/** A placed member: its axis (unit), its two ends on that axis, its length and thickness. */
-export interface Member {
-  index: number;
-  u: Vec3;
-  ends: readonly [Vec3, Vec3];
-  length: number;
-  thick: number;
-  /** Its section: the wider and the narrower extent across its axis. */
-  section: readonly [number, number];
-}
-
-const AXES = new WeakMap<object, PrincipalAxes | null>();
-
-function axesOf(space: SceneSpace, inst: SceneInstance): PrincipalAxes | null {
-  const mesh = space.scene.meshes.get(inst.meshKey);
-  if (!mesh) return null;
-  let a = AXES.get(mesh);
-  if (a === undefined) AXES.set(mesh, (a = principalAxes(mesh)));
-  return a;
-}
-
-/** The piece as a member, or null when it is none (by its stated role, else by its shape). */
+/**
+ * The piece as a member by its shape alone, or null: built structure (a beam, a post, a rail, a line, never loose
+ * dressing a bottle's shape) at most `memberThick` across and at least `memberAspect` times as long. A declaration
+ * never removes this reading: declared groups are read as well (jointsDeclared.ts).
+ */
 export function memberOf(input: CheckInput, idx: number): Member | null {
   const inst = input.scene.instances[idx];
-  // a piece drawn as a box is not measured (its box is not its shape)
-  if (!inst || inst.role === "marker" || inst.stand !== "mesh") return null;
-  const said = input.intent?.(idx) ?? null;
-  if (said !== null && said !== "member") return null;
-  // unsaid, a member is built structure (a beam, a post, a rail, a line), never loose dressing a bottle's shape
-  if (said === null && !structural(inst, input.plan)) return null;
-  const a = axesOf(input.space, inst);
-  if (!a) return null;
-  const length = a.to[0] - a.from[0];
-  const thick = Math.max(a.to[1] - a.from[1], a.to[2] - a.from[2]);
-  if (said === null && (thick > T.memberThick || length < T.memberAspect * thick)) return null;
-  const u0 = a.axes[0];
-  const end = (s: number): Vec3 =>
-    toWorld(inst, { x: a.centre[0] + s * u0[0], y: a.centre[1] + s * u0[1], z: a.centre[2] + s * u0[2] });
-  return {
-    index: idx,
-    u: dirToWorld(inst, { x: u0[0], y: u0[1], z: u0[2] }),
-    ends: [end(a.from[0]), end(a.to[0])],
-    length,
-    thick,
-    section: [thick, Math.min(a.to[1] - a.from[1], a.to[2] - a.from[2])],
-  };
+  if (!inst || !structural(inst, input.plan)) return null;
+  const m = sectionOf(jointSpaceOf(input.space), idx);
+  return m && m.thick <= T.memberThick && m.length >= T.memberAspect * m.thick ? m : null;
 }
 
 const dist = (a: Vec3, b: Vec3): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -232,8 +196,11 @@ export const memberBrokenCheck: SceneCheck = {
   run(input) {
     const { scene } = input;
     const out: Finding[] = [];
+    // what the build declares is read too; a pair it reads is not said again here
+    const declared = declaredMemberBreaks(input);
     for (const j of memberJoints(input)) {
-      if (j.closed) continue;
+      const key = `${String(Math.min(j.a.index, j.b.index))},${String(Math.max(j.a.index, j.b.index))}`;
+      if (j.closed || declared.pairs.has(key)) continue;
       const a = scene.instances[j.a.index];
       const b = scene.instances[j.b.index];
       if (!a || !b) continue;
@@ -254,6 +221,7 @@ export const memberBrokenCheck: SceneCheck = {
         message: `${a.name} and ${b.name} run on as one member (in line, ends ${tiles(dist(j.at[0], j.at[1]))} apart) but their real surfaces are ${far}${tiles(gap)} apart: the joint is open`,
       });
     }
+    for (const f of declared.findings) out.push(f);
     return out;
   },
 };
@@ -317,9 +285,7 @@ export const detachedCheck: SceneCheck = {
     // what the support carries by reach but the ground's spread missed may still touch something joined that does not
     // carry it (a vine on roots, a bracket on a beam beside the wall it was hung on)
     const unjoined = (): number[] =>
-      scene.instances
-        .map((_, i) => i)
-        .filter((i) => s.supported[i] && !joined[i] && js.measured(i) && input.intent?.(i) !== "apart");
+      scene.instances.map((_, i) => i).filter((i) => s.supported[i] && !joined[i] && js.measured(i));
     for (let changed = true; changed;) {
       changed = false;
       for (const i of unjoined()) {
@@ -335,8 +301,12 @@ export const detachedCheck: SceneCheck = {
       }
       if (changed) spread();
     }
-    const loose = unjoined();
-    if (loose.length === 0) return [];
+    // what the build declares is read too (its groups as wholes); pieces it reports are not said again here, nor a
+    // piece declared to rest that is held only by a box reach (the floating check reports it)
+    const declared = declaredDetached(input);
+    const restsLoose = declaredSupport(input).restsLoose;
+    const loose = unjoined().filter((i) => !declared.pieces.has(i) && !restsLoose.has(i));
+    if (loose.length === 0) return declared.findings;
     const pos = new Map(loose.map((i, k) => [i, k]));
     const clusters = groups(loose, (k) => {
       const i = loose[k] ?? -1;
@@ -383,9 +353,12 @@ export const detachedCheck: SceneCheck = {
       const at = Number.isFinite(gap)
         ? `${tiles(gap)} from the ${other?.name ?? "piece"} nearest it`
         : `more than ${tiles(T.detachReach)} from anything joined to the ground`;
+      // pieces the build declares apart are reported, not trusted, but as a warning: it says they stand alone
+      const apart = idx.every((i) => roleOf(input, i)?.role === "apart");
       out.push({
         code: "detached",
-        severity: "fault",
+        severity: apart ? "warn" : "fault",
+        ...(apart ? { detail: "declared apart, but held only by a box reach" } : {}),
         where: {
           levelId: first.levelId,
           levelIndex: first.levelIndex,
@@ -401,6 +374,7 @@ export const detachedCheck: SceneCheck = {
         message: `${String(idx.length)} piece(s) (${names.slice(0, 3).join(", ")}${names.length > 3 ? ", …" : ""}) are held up only by their box: their real surface touches nothing joined to the ground, ${at}`,
       });
     }
+    for (const f of declared.findings) out.push(f);
     return out;
   },
 };

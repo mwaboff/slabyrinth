@@ -37,6 +37,7 @@ import { cellsOf } from "./support";
 import { CHECK_THRESHOLDS as T } from "./thresholds";
 import type { CheckInput, Finding, SceneCheck } from "./types";
 import { groups, r2, tiles } from "./util";
+import { declaredSurfaceSeams } from "./jointsDeclared";
 
 /** A piece's side in its own frame: the axis and which way. */
 interface Side {
@@ -188,8 +189,6 @@ function surfacePiece(input: CheckInput, idx: number): boolean {
   const inst = input.scene.instances[idx];
   // a piece drawn as a box is not measured (its box is not its surface)
   if (!inst || inst.role === "marker" || inst.stand !== "mesh") return false;
-  const said = input.intent?.(idx) ?? null;
-  if (said !== null) return said === "surface";
   // standing built faces by the scene's one classifier (scene/classify.ts: role, palette role, catalog, shape): not
   // floors, roofs, stairs and ladders, lines and banners, or the doors and windows set in a wall (a post is read too:
   // a wall stopping short of it is a slit, a rail merely beside it does not continue its face)
@@ -212,7 +211,7 @@ const roofPiece = (inst: SceneInstance): boolean => inst.layer === "roof" || ins
 function partner(input: CheckInput, idx: number): boolean {
   if (surfacePiece(input, idx)) return true;
   const inst = input.scene.instances[idx];
-  return input.intent?.(idx) == null && inst?.role === "opening" && inst.stand === "mesh" && !roofPiece(inst);
+  return inst?.role === "opening" && inst.stand === "mesh" && !roofPiece(inst);
 }
 
 /**
@@ -447,7 +446,10 @@ export const openSeamCheck: SceneCheck = {
       }
     });
     const out: Finding[] = [];
+    // what the build declares is read too; a pair it reads (a slit, or a declared opening) is not said again here
+    const declared = declaredSurfaceSeams(input);
     for (const [key, stations] of [...byPair].sort((a, b) => a[0].localeCompare(b[0], "en"))) {
+      if (declared.pairs.has(key)) continue;
       const [i, j] = key.split(",").map(Number) as [number, number];
       const runs = groups(stations, (k) => {
         const a = stations[k];
@@ -495,6 +497,7 @@ export const openSeamCheck: SceneCheck = {
         });
       }
     }
+    for (const f of declared.findings) out.push(f);
     return out;
   },
 };
