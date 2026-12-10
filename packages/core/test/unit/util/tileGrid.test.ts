@@ -38,16 +38,18 @@ describe("the tile grid", () => {
     ]);
   });
 
-  it("keeps the two unmeasured rules in one place, each a flip away", () => {
-    // what is assumed until a paste test settles it
-    expect(TILE_GRID_ASSUMED).toEqual({ tieUp: "even", turn60and75: "below" });
+  it("draws 60° and 75° past a quarter at the quarter below, as measured (calibration 3)", () => {
+    expect([60, 75, 150, 165, 345, -30].map((d) => tileTurn(d))).toEqual([0, 0, 90, 90, 270, 270]);
+  });
+
+  it("keeps the one unmeasured rule (a height exactly on an eighth) in one place, a flip away", () => {
+    // what is assumed until a paste settles it (a slab's hundredths never hold an exact eighth)
+    expect(TILE_GRID_ASSUMED).toEqual({ tieUp: "even" });
     expect(snapTilePoint(0, 1.125, 0)).toEqual([0, 1, 0]);
     expect(snapTilePoint(0, 1.375, 0)).toEqual([0, 1.5, 0]);
-    expect(tileTurn(60)).toBe(0);
     // the other answers, as the flip would draw them
     expect([1.125, 1.375, -0.125].map((v) => snapTile(v, TILE_STEP_UP, "down"))).toEqual([1, 1.25, -0.25]);
     expect([1.125, 1.375, -0.125].map((v) => snapTile(v, TILE_STEP_UP, "up"))).toEqual([1.25, 1.5, 0]);
     expect(snapTilePoint(0.25, 1.125, 0.75, "up")).toEqual([0, 1.25, 1]);
-    expect([45, 60, 75, 150, 345, -30].map((d) => tileTurn(d, "above"))).toEqual([0, 90, 90, 180, 0, 0]);
   });
 });
