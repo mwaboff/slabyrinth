@@ -60,13 +60,7 @@ export const ONCE_FAILED: Partial<Record<StoredPlan, readonly number[]>> = {
 };
 
 /** Plans and seeds that still build with errors, as "<plan>@<seed>" -> the error codes (sorted, distinct). */
-export const KNOWN_FAILURES: Readonly<Record<string, readonly string[]>> = {
-  // generator 8's seam gate (gameSeams.ts): a plinth recipe's half wall the grid net stores reaching into a street cell
-  // the game's own snap of the generator-7 build leaves clear (1 and 2 such walls against 0 and 1); the net's choice
-  // for these sets is not yet read; the plinth recipe laying its tiles on the grid by construction is the next part
-  "market-street-v3@922480359": ["gate_more_than_7"],
-  "market-street-v3@1161830751": ["gate_more_than_7"],
-};
+export const KNOWN_FAILURES: Readonly<Record<string, readonly string[]>> = {};
 
 /**
  * The e2e plan (apps/desktop/e2e/uiScript.ts): example-a as the model authors it (the app fills schema, generator and
@@ -287,15 +281,17 @@ function build(plan: MapPlan): { resolved: ResolvedPlan; diagnostics: CompileDia
 /**
  * Generator 8 (`tilesOnGrid`) stores every tile where the game draws it, so verify sees the seams the game shows, which
  * it never saw at generator 7 (it measured where 7 stored a tile, not where the game draws it). Such a build's seam
- * diagnostics (gameSeams.ts GATE_CODES) are judged by the signed gate instead: allowed while the build has, code by
- * code, no more than the same plan at generator 7 as the game draws it, else one error `gate_more_than_7`.
+ * warnings (gameSeams.ts GATE_CODES) are judged by the signed gate instead: allowed while the build has, family by
+ * family, no more than the same plan at generator 7 as the game draws it, else one error `gate_more_than_7`. An error
+ * is never excused: it stays in the build's failures whatever the counts.
  */
-function gated(plan: MapPlan, diagnostics: CompileDiagnostic[]): CompileDiagnostic[] {
+export function gated(plan: MapPlan, diagnostics: CompileDiagnostic[]): CompileDiagnostic[] {
   const now = gateFamilies(gateCounts(diagnostics));
   if (now.size === 0 || !generatorProfile(plan).tilesOnGrid) return diagnostics;
   const before = gateFamilies(gateCounts(gameDiagnostics(plan, 7)));
   const worse = [...now].filter(([code, n]) => n > (before.get(code) ?? 0));
-  const rest = diagnostics.filter((d) => !GATE_CODES.has(d.code));
+  // (the gate compares counts; it never excuses an error: a build error stays one, whatever generator 7 drew)
+  const rest = diagnostics.filter((d) => !GATE_CODES.has(d.code) || d.severity === "error");
   if (worse.length === 0) return rest;
   return [
     ...rest,

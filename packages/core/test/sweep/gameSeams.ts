@@ -6,12 +6,14 @@
  * grid already, so it is verified as built. The counts, code by code (GATE_CODES): the open seams core measures on both
  * generators alike, the wall edges left uncovered (`verify_wall_gap`, edges) and the cliff edges with no rock
  * (`verify_cliff_gap`, edges), and what those and tiles on the grid do to the pieces beside them (`verify_mount_no_wall`,
- * `verify_prop_in_wall`).
+ * `verify_prop_in_wall`, `verify_cell_obstructed`). It compares counts and never excuses an error (seeds.ts gated).
  *
- * What it cannot see (the 3D checks on the game's meshes do: `render 3d --compare generator:7 --check`): slits between
- * pieces of one wall run or course where both pieces still cover their cell edge (a narrow vertical slit between rough
- * blocks, a course standing a quarter off the one under it inside the same edge's span), seams on pieces that are not
- * cell walls (a hull, a roof, a recipe's posts), and anything a mesh shows that a box does not. The joint checks of
+ * What it cannot see, honestly: it counts wall-edge coverage at the verifier's sample points (one point a cell edge, at
+ * the foot and near the top), not seams. It would not have caught the slits between rock pieces the first cave margin
+ * opened: slits between pieces of one wall run or course where both pieces still cover their cell edge's samples (a
+ * narrow vertical slit between rough blocks, a course standing a quarter off the one under it), seams on pieces that are
+ * not cell walls (a hull, a roof, a recipe's posts), and anything a mesh shows that a box does not. Those the 3D checks
+ * on the game's meshes see, locally: `render 3d --compare generator:7 --check`. The joint checks of
  * generator 8 (`verify_surface_open`) read only declared parts, which generator 7 has none of, so they are not compared.
  */
 import { realize } from "../../src/compile";

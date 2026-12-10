@@ -30,6 +30,7 @@ const PROP = geom([0.2, 0.2, 0.2], false);
 /** Placements with their boxes, as realize would record them, and the net run over them. */
 function net(
   items: Array<{ x: number; y: number; z: number; g: PaletteVariant["geom"]; element: string; rot?: number }>,
+  isOpen?: (cell: string) => boolean,
 ) {
   const placed = new Map<Placement, PlacedAsset>();
   const turns = new Map<Placement, number>();
@@ -56,6 +57,7 @@ function net(
     gridMoves,
     groups: new Map(),
     rebox: () => undefined,
+    ...(isOpen ? { isOpen } : {}),
   });
   const box = (i: number): Box3 => {
     const p = placements[i];
@@ -96,6 +98,28 @@ describe("the grid net (generator 8, tilesOnGrid)", () => {
     // the game's own snap keeps them touching at 0..1 and 1..2; the net must do no worse
     expect(box(1).max.x).toBeCloseTo(box(2).min.x, 9);
     expect(box(2).max.x - box(1).min.x).toBeCloseTo(2, 9);
+  });
+
+  it("never moves a tile into a cell the game's own snap keeps it out of, even to make a joint", () => {
+    // a half wall a quarter off the grid across a cell line, a wall beside it in the next cell: closing on that wall
+    // would stand it into cell 0, where the game draws it in cell 1 (a street, a door's landing)
+    const { placements, box } = net([
+      { x: 0, y: 0, z: 0, g: WALL, element: "neighbour" },
+      { x: 0.75, y: 0, z: 0, g: WALL, element: "plinth" },
+    ]);
+    expect(placements[1]?.x).toBe(1);
+    expect(box(1).min.x).toBeGreaterThanOrEqual(1);
+  });
+
+  it("never moves a tile into the half of an open cell (a street) the game's own snap leaves free", () => {
+    // a half wall stored at 1.25 across in its cell: the game draws it at 1.0..1.5; closing on the wall at 2.0 would
+    // stand it at 1.5..2.0, the street's half of the cell
+    const items = [
+      { x: 2, y: 0, z: 0, g: WALL, element: "building" },
+      { x: 1.25, y: 0, z: 0, g: WALL, element: "plinth" },
+    ];
+    expect(net(items).placements[1]?.x).toBe(1.5);
+    expect(net(items, (c) => c.startsWith("1,")).placements[1]?.x).toBe(1);
   });
 
   it("joins stacked courses of different parts the same whichever is listed first", () => {

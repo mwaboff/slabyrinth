@@ -1,6 +1,5 @@
 /**
- * A member made of several pieces end to end (a beam, a pole, a pipe, a rail, a spar: any long thing a stage lays as
- * sections), read and seated on ONE AXIS (generator 8, `jointsClosed`; arrange/joints.ts rule 3):
+ * A member made of several pieces end to end (a beam, a pole, a pipe, a rail: any long thing a stage lays as sections), read and seated on ONE AXIS (generator 8, `jointsClosed`; arrange/joints.ts rule 3):
  *
  *   axis      each piece's centreline from its measured side silhouette (palette/pieceSilhouettes.ts: the centre of its
  *             cross-section at the stations near each end), or, for a piece standing upright in the chain, from its

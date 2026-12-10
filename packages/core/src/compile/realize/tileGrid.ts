@@ -15,8 +15,9 @@
  *   them, never to the side that opens a gap), a new overlap whose faces lie in one plane counting against it (it
  *   would flicker), an arrangement's tiles first keeping to the cells they were laid in (its instance claims them);
  *   among equals the shortest, then the one the game itself would draw (an exact half step: the even point), so a tile
- *   with no joint goes where the game puts it. Never worse than the game: when the vector breaks a joint the game's
- *   own snap, tile by tile, keeps, and is no better joined for it, the set takes the game's snap.
+ *   with no joint goes where the game puts it. Never worse than the game: when the vector puts a tile into a cell the
+ *   game's own snap keeps it out of, or breaks a joint that snap keeps and is no better joined for it, the set takes
+ *   the game's snap, tile by tile.
  * - The part's props move by the same vector when every tile of the part took that one (so a prop seated on the part's
  *   tiles stays seated); a part some of whose tiles already stood on the grid keeps its props where they are.
  * - A prop of another part that rested on a moved tile's top, or hung on its face, is re-seated with it (and what
@@ -46,6 +47,8 @@ export interface GridMoves {
   left: number;
   /** Tiles stored at a turn that is not a quarter turn, stored at the one the game draws. */
   turned: number;
+  /** Rock faces the net left open and a face column closed (compile/realize/rockWalls.ts closeOpenedFaces). */
+  columns: number;
 }
 
 export const noGridMoves = (): GridMoves => ({
@@ -55,6 +58,7 @@ export const noGridMoves = (): GridMoves => ({
   reseated: 0,
   left: 0,
   turned: 0,
+  columns: 0,
 });
 
 /** Two boxes this near touch (tiles: the joint rules' touch). */
@@ -84,6 +88,15 @@ const restsOn = (q: Box3, b: Box3): boolean =>
   q.max.z > b.min.z &&
   q.min.z < b.max.z;
 
+/** The whole-tile cells a box's footprint reaches into (beyond a touch). */
+function cellSet(b: Box3, size = 1): Set<string> {
+  const out = new Set<string>();
+  const f = (v: number): number => Math.floor(v / size);
+  for (let x = f(b.min.x + TOUCH); x <= f(b.max.x - TOUCH); x++)
+    for (let z = f(b.min.z + TOUCH); z <= f(b.max.z - TOUCH); z++) out.add(`${String(x)},${String(z)}`);
+  return out;
+}
+
 /** The whole-tile cells a box's footprint reaches into (beyond a touch), as a key. */
 const cellsOf = (b: Box3): string =>
   [b.min.x + TOUCH, b.max.x - TOUCH, b.min.z + TOUCH, b.max.z - TOUCH].map((v) => Math.floor(v)).join(",");
@@ -109,8 +122,14 @@ function partOf(p: Placement, group: string | undefined): string {
 export function snapTilesToGrid(lv: RealizeLevel): void {
   const { ctx, placements, rebox } = lv;
   if (!ctx.profile.tilesOnGrid) return;
-  const { placed, turns, orientation, gridMoves, groups } = ctx;
-  snapPlacementsToGrid(placements, { placed, turns, orientation, gridMoves, groups, rebox });
+  const { placed, turns, orientation, gridMoves, groups, frame } = ctx;
+  // a world cell ("x,z") open on the level: walked, so a tile is never moved into it where the game leaves it free
+  const isOpen = (key: string): boolean => {
+    const [x = 0, z = 0] = key.split(",").map(Number);
+    const [px, py] = frame.cellAt(x + 0.5, z + 0.5);
+    return lv.V.inBounds(px, py) && lv.V.cell(px, py).open;
+  };
+  snapPlacementsToGrid(placements, { placed, turns, orientation, gridMoves, groups, rebox, isOpen });
 }
 
 /** What the net reads and writes beside the placements (a realize level's, or a test's). */
@@ -121,11 +140,14 @@ export interface GridNetCtx {
   readonly gridMoves: GridMoves;
   readonly groups: ReadonlyMap<Placement, { readonly path: string }>;
   readonly rebox: (p: Placement, box: Box3) => void;
+  /** Is a world cell ("x,z") open floor (a way through)? Absent: no cell is known open. */
+  readonly isOpen?: (cell: string) => boolean;
 }
 
 /** The net over a list of placements (see the header). */
 export function snapPlacementsToGrid(placements: readonly Placement[], net: GridNetCtx): void {
   const { placed, turns, orientation, gridMoves, groups, rebox } = net;
+  const isOpen = net.isOpen ?? ((): boolean => false);
   const isTile = (p: Placement): boolean => placed.get(p)?.geom.originAt === "minCorner";
   const boxOf = (p: Placement): Box3 | undefined => placed.get(p)?.box;
 
@@ -256,6 +278,7 @@ export function snapPlacementsToGrid(placements: readonly Placement[], net: Grid
       near,
       set.some((p) => groups.has(p)),
       isTile,
+      isOpen,
     );
     const props = new Set(set.flatMap((p) => parts.get(partKey.get(p) ?? "")?.props ?? []));
     for (const p of set) {
@@ -317,6 +340,7 @@ function closingMoves(
   near: (b: Box3) => Set<Placement>,
   keepCells: boolean,
   isTile: (p: Placement) => boolean,
+  isOpen: (cell: string) => boolean,
 ): Map<Placement, V3> {
   const v = closingVector(set, r, boxOf, near, keepCells, isTile);
   const game = new Map<Placement, V3>(
@@ -360,13 +384,31 @@ function closingMoves(
   };
   const a = joined(ours);
   const g = joined(game);
-  // (an arrangement's tiles: never further out of their cells than the game's snap leaves them)
-  const out = (moves: ReadonlyMap<Placement, V3>): number =>
-    set.filter((p) => {
+  // never into a cell the game's own snap leaves the tile out of (a street cell, a way through, a door's landing)
+  // (the cells the set's tiles reach under each: a run keeps its whole span, which the game's own snap covers too)
+  const reach = (moves: ReadonlyMap<Placement, V3>): Set<string> => {
+    const out = new Set<string>();
+    for (const p of set) {
       const b = boxOf(p);
-      return !!b && cellsOf(shifted(b, moves.get(p) ?? [0, 0, 0])) !== cellsOf(b);
-    }).length;
-  if (keepCells && out(ours) > out(game)) return game;
+      if (b) for (const c of cellSet(shifted(b, moves.get(p) ?? [0, 0, 0]))) out.add(c);
+    }
+    return out;
+  };
+  const gameCells = reach(game);
+  if ([...reach(ours)].some((c) => !gameCells.has(c))) return game;
+  // and no tile into the part of an open cell (a street, a way through, a landing) its own snap by the game leaves
+  // free: read by half cells, the grid's own step across
+  const intoOpen = set.some((p) => {
+    const b = boxOf(p);
+    if (!b) return false;
+    const g = cellSet(shifted(b, game.get(p) ?? [0, 0, 0]), 0.5);
+    return [...cellSet(shifted(b, ours.get(p) ?? [0, 0, 0]), 0.5)].some((c) => {
+      if (g.has(c)) return false;
+      const [hx = 0, hz = 0] = c.split(",").map(Number);
+      return isOpen(`${String(Math.floor(hx / 2))},${String(Math.floor(hz / 2))}`);
+    });
+  });
+  if (intoOpen) return game;
   // never worse joined than the game's own snap: it wins when ours breaks a joint it keeps and is no better for it
   return a.broken > 0 && g.score >= a.score ? game : ours;
 }
