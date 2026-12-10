@@ -1,0 +1,257 @@
+/**
+ * The shape readings the joint closer and its checks share (arrange/joints.ts, arrange/jointsCover.ts): a placed
+ * piece's drawn box from its measured shape (palette/pieceShapes.ts), its drawn plan (a curve's own arc, not its
+ * square), boxes filed by the tiles their plan covers, and where the thing a stage builds is a closed body. Pieces and
+ * their measured shapes only, never a kind of thing.
+ */
+import type { PaletteVariant } from "../contracts/compiler";
+import type { MeasuredShape } from "../palette/measured";
+import { measuredShape } from "../palette/pieceShape";
+import { maxOf, minOf } from "../util/lists";
+import { rotateXZ } from "../util/turn";
+import type { Placed } from "./piece";
+
+export const JOINT = {
+  /** Two drawn ends this near meet (tiles: the touch of the joint rules). */
+  touch: 0.02,
+  /**
+   * The measured shapes' own reading error (tiles): a joint piece whose drawn top or foot meets the course beside it
+   * within the touch plus this meets it (a 0.51 strip under a course whose drawn foot is 0.01 under its collider).
+   */
+  reading: 0.01,
+  /** A piece whose drawn shape is centred through its thickness to this is the same seen from either face (tiles). */
+  mirror: 0.05,
+  /** A prop's joint overlap: at least this (tiles) ... */
+  overlapMin: 0.05,
+  /** ... and this share of the smaller piece's extent across the joint. */
+  overlapShare: 0.15,
+  /** Two pieces further apart than this beyond their own reach are not neighbours along a chain or a run (tiles). */
+  reach: 2.5,
+  /** A slit between courses up to this tall is a course joint (taller: two things, not a joint). */
+  slit: 1,
+  /**
+   * A joint piece laid under a course reaches at most this far into the course under it (tiles: one tile grid step up,
+   * the overlap a tile can make; deeper it would be another course, not a joint piece).
+   */
+  sink: 0.25,
+} as const;
+
+/**
+ * A piece where it stands, in any frame whose y is up: its asset and collider, its collider's footprint centre (x, z),
+ * its bottom (y) and its turn clockwise seen from above. The closer reads placed pieces so; verify reads placements so.
+ */
+export interface Pose {
+  readonly asset: string;
+  readonly geom: PaletteVariant["geom"];
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly yaw: number;
+}
+
+export const poseOf = (p: Placed): Pose => ({
+  asset: p.piece.variant.wanted,
+  geom: p.piece.variant.geom,
+  x: p.x,
+  y: p.y,
+  z: p.z,
+  yaw: p.yaw,
+});
+
+/** A box in the frame: min x, y, z and max x, y, z. */
+export type Box = { min: [number, number, number]; max: [number, number, number] };
+
+export const shapeOf = (p: Pose): MeasuredShape | undefined => measuredShape(p.asset, p.geom);
+
+/** The drawn box of a piece (its measured box turned by its yaw; else its collider's). */
+export function drawnBox(p: Pose): Box {
+  const s = shapeOf(p);
+  const g = p.geom.size;
+  const v = s?.visible ?? [-g.x / 2, 0, -g.z / 2, g.x / 2, g.y, g.z / 2];
+  const xs: number[] = [];
+  const zs: number[] = [];
+  for (const x of [v[0], v[3]])
+    for (const z of [v[2], v[5]]) {
+      const r = rotateXZ(x, z, p.yaw);
+      xs.push(r.x + p.x);
+      zs.push(r.z + p.z);
+    }
+  return {
+    min: [minOf(xs), p.y + v[1], minOf(zs)],
+    max: [maxOf(xs), p.y + v[4], maxOf(zs)],
+  };
+}
+
+/**
+ * Boxes filed by the whole tiles their plan covers, so a search asks only the boxes near it: `near(x0, z0, x1, z1)`
+ * gives, in index order, every box whose plan meets that rectangle (and maybe a few beside it).
+ */
+export function planIndex(
+  boxes: readonly Box[],
+): (x0: number, z0: number, x1: number, z1: number) => number[] {
+  const cells = new Map<string, number[]>();
+  const key = (u: number, v: number): string => `${String(u)},${String(v)}`;
+  boxes.forEach((b, i) => {
+    for (let u = Math.floor(b.min[0]); u <= Math.floor(b.max[0]); u++)
+      for (let v = Math.floor(b.min[2]); v <= Math.floor(b.max[2]); v++) {
+        const l = cells.get(key(u, v));
+        if (l) l.push(i);
+        else cells.set(key(u, v), [i]);
+      }
+  });
+  return (x0, z0, x1, z1) => {
+    const found = new Set<number>();
+    for (let u = Math.floor(x0); u <= Math.floor(x1); u++)
+      for (let v = Math.floor(z0); v <= Math.floor(z1); v++)
+        for (const i of cells.get(key(u, v)) ?? []) found.add(i);
+    return [...found].sort((a, b) => a - b);
+  };
+}
+
+/**
+ * A curved piece's arc seen from above, in the frame: the corner it turns about (its measured shape's `inside`), the
+ * radius of its band's middle and half the band's width, and the two ways from the corner to its ends (unit, turned
+ * with it). Its two end faces lie on the box's sides through the corner (a quarter round about the south-west corner
+ * ends on the south side and on the west side), so each one's extent across, from the corner, is the band's radii.
+ * Undefined for a piece that is no curve.
+ */
+export function arcOf(p: Pose):
+  | {
+      cx: number;
+      cz: number;
+      r: number;
+      half: number;
+      ends: readonly [readonly [number, number], readonly [number, number]];
+    }
+  | undefined {
+  const s = shapeOf(p);
+  if (s?.outline !== "curve" || s.inside === undefined) return undefined;
+  const v = s.visible;
+  const west = s.inside.includes("W");
+  const south = s.inside.includes("S");
+  const lx = west ? v[0] : v[3];
+  const lz = south ? v[2] : v[5];
+  // the end along x lies on the south (or north) side, its extent across x; the end along z on the west (or east) side
+  const ex = s.ends[south ? "S" : "N"];
+  const ez = s.ends[west ? "W" : "E"];
+  const radii = [Math.abs(ex[2] - lx), Math.abs(ex[3] - lx), Math.abs(ez[2] - lz), Math.abs(ez[3] - lz)];
+  const [inner, outer] = [
+    (Math.min(radii[0] ?? 0, radii[1] ?? 0) + Math.min(radii[2] ?? 0, radii[3] ?? 0)) / 2,
+    (Math.max(radii[0] ?? 0, radii[1] ?? 0) + Math.max(radii[2] ?? 0, radii[3] ?? 0)) / 2,
+  ];
+  const c = rotateXZ(lx, lz, p.yaw);
+  const wx = rotateXZ(west ? 1 : -1, 0, p.yaw);
+  const wz = rotateXZ(0, south ? 1 : -1, p.yaw);
+  return {
+    cx: p.x + c.x,
+    cz: p.z + c.z,
+    r: (inner + outer) / 2,
+    half: (outer - inner) / 2,
+    ends: [
+      [wx.x, wx.z],
+      [wz.x, wz.z],
+    ],
+  };
+}
+
+/**
+ * Does a piece's drawn plan hold the point (x, z), `pad` beyond its edges (negative: within them)? Its drawn box seen
+ * from above, and for a piece whose outline is a curve, the band of that curve only: about the corner its measured
+ * shape turns about, between the radii of its end faces (palette/pieceShapes.ts `inside`, `ends`), so a curved wall
+ * holds no point of the square it is drawn in but its own arc.
+ */
+export function planHolds(p: Pose, x: number, z: number, pad: number): boolean {
+  const s = shapeOf(p);
+  const g = p.geom.size;
+  const v = s?.visible ?? [-g.x / 2, 0, -g.z / 2, g.x / 2, g.y, g.z / 2];
+  const l = rotateXZ(x - p.x, z - p.z, -p.yaw);
+  if (l.x < v[0] - pad || l.x > v[3] + pad || l.z < v[2] - pad || l.z > v[5] + pad) return false;
+  const arc = arcOf(p);
+  if (!arc) return true;
+  const d = Math.hypot(x - arc.cx, z - arc.cz);
+  return d >= arc.r - arc.half - pad && d <= arc.r + arc.half + pad;
+}
+
+/** The sample step across a piece's plan for the shape tests (tiles). */
+export const SHAPE_STEP = 0.125;
+
+/** Sample points from `a` to `b` at most SHAPE_STEP apart, both ends included (the middle when b < a). */
+export function steps(a: number, b: number): number[] {
+  if (b <= a) return [(a + b) / 2];
+  const n = Math.max(1, Math.ceil((b - a) / SHAPE_STEP));
+  return Array.from({ length: n + 1 }, (_, k) => a + ((b - a) * k) / n);
+}
+
+export const footArea = (b: Box): number => (b.max[0] - b.min[0]) * (b.max[2] - b.min[2]);
+
+/** Where two drawn boxes overlap seen from above, or null. */
+export function overlapXZ(
+  a: Box,
+  b: Box,
+): { x0: number; x1: number; z0: number; z1: number; area: number } | null {
+  const x0 = Math.max(a.min[0], b.min[0]);
+  const x1 = Math.min(a.max[0], b.max[0]);
+  const z0 = Math.max(a.min[2], b.min[2]);
+  const z1 = Math.min(a.max[2], b.max[2]);
+  return x1 > x0 && z1 > z0 ? { x0, x1, z0, z1, area: (x1 - x0) * (z1 - z0) } : null;
+}
+
+export const planDistance = (b: Box, x: number, z: number): number =>
+  Math.hypot(Math.max(b.min[0] - x, x - b.max[0], 0), Math.max(b.min[2] - z, z - b.max[2], 0));
+
+/**
+ * Is a slit closed: from `top` (the lower piece's drawn top) to `foot` (the upper piece's drawn foot), where the two
+ * meet seen from above (`region`), along at least half its run? Its run is read on the upper piece's own plan (a curve's
+ * own arc): at each station along it (its long way, or round its arc), the slit is closed where some piece of `boxes`
+ * spans the slit's height and stands on that station's plan, in it or against either face within the touch and the
+ * reading's error (a joint piece in it, a band before it, a course's own piece set close behind it). So the closer and
+ * the checks read a slit the same whatever closed it, as the scene's seam check does across the face.
+ */
+export function slitCovered(
+  upper: Pose,
+  top: number,
+  foot: number,
+  region: { readonly x0: number; readonly x1: number; readonly z0: number; readonly z1: number },
+  boxes: readonly Box[],
+): boolean {
+  const meet = JOINT.touch + JOINT.reading;
+  const spanning = boxes.filter(
+    (b) =>
+      b.min[1] <= top + JOINT.touch &&
+      b.max[1] >= foot - JOINT.touch &&
+      b.max[0] >= region.x0 - meet &&
+      b.min[0] <= region.x1 + meet &&
+      b.max[2] >= region.z0 - meet &&
+      b.min[2] <= region.z1 + meet,
+  );
+  if (spanning.length === 0) return false;
+  const arc = arcOf(upper);
+  const s = shapeOf(upper);
+  const v = s?.visible;
+  const longX = v ? v[3] - v[0] >= v[5] - v[2] : true;
+  const way = longX ? rotateXZ(1, 0, upper.yaw) : rotateXZ(0, 1, upper.yaw);
+  const stations = new Map<number, boolean>();
+  for (const x of steps(region.x0, region.x1))
+    for (const z of steps(region.z0, region.z1)) {
+      if (!planHolds(upper, x, z, meet)) continue;
+      // (a station: how far along the run, by its long way or round its arc)
+      const at = arc
+        ? Math.atan2(z - arc.cz, x - arc.cx) * arc.r
+        : (x - upper.x) * way.x + (z - upper.z) * way.z;
+      const key = Math.round(at / SHAPE_STEP);
+      const hit = spanning.some(
+        (b) => x >= b.min[0] - meet && x <= b.max[0] + meet && z >= b.min[2] - meet && z <= b.max[2] + meet,
+      );
+      stations.set(key, (stations.get(key) ?? false) || hit);
+    }
+  if (stations.size === 0) return false;
+  let closed = 0;
+  for (const hit of stations.values()) if (hit) closed++;
+  return closed >= 0.5 * stations.size;
+}
+
+/**
+ * Is the point (x, z) between heights y0 and y1 hidden inside a closed body of the thing the parts make (a floor's
+ * slab under its walkable top, the stage's statement)? Absent: nothing is known hidden.
+ */
+export type HiddenAt = (x: number, z: number, y0: number, y1: number) => boolean;

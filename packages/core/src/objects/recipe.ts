@@ -240,16 +240,24 @@ export function buildObject<P extends ObjectParams>(
   // generator 8 (`jointsClosed`): each part's pieces carry its group and go through the shared joint closer
   const joints = noJointReport();
   const kept = generatorProfile(kit.generator).jointsClosed
-    ? closeParts(chosen.kept, (asset) => kit.byAsset(asset), joints, chosen.draft)
+    ? closeParts(chosen.kept, kit, joints, chosen.draft)
     : chosen.kept;
   const parts = unflicker(kept).map((p) => ({ ...p, pieces: tagTier(p.pieces, KIND_TIER[p.kind]) }));
   const count = countOf(parts);
-  // a part the closer set down to meet what carries it (a span its maker states free) is said, as a part built moved
-  const moved: UnbuiltPart[] = joints.spans.map((s) => ({
-    part: s.part,
-    why: `set ${Math.abs(s.by).toFixed(2)} lower to meet the part under it (its height above its footing is its own)`,
-    built: "moved",
-  }));
+  // a part the closer set down to meet what carries it (a span its maker states free) is said, as a part built moved;
+  // a joint closed by a band of props (no kit piece and no hidden overlap closes it) is said, so the kit can be changed
+  const moved: UnbuiltPart[] = [
+    ...joints.spans.map((s) => ({
+      part: s.part,
+      why: `set ${Math.abs(s.by).toFixed(2)} lower to meet the part under it (its height above its footing is its own)`,
+      built: "moved",
+    })),
+    ...joints.bands.map((b) => ({
+      part: b.upper,
+      why: `its joint with "${b.lower}" under it was closed by a band of ${String(b.pieces)} props: no piece of its kit and no hidden overlap closes it`,
+      built: "with a band of props",
+    })),
+  ];
   return {
     recipe: recipe.id,
     lod: chosen.lod,
@@ -278,10 +286,11 @@ export function buildObject<P extends ObjectParams>(
  */
 function closeParts(
   parts: readonly Part[],
-  pieceFor: PieceByAsset,
+  kit: Pick<ObjectKit, "byAsset" | "pieces">,
   report: JointReport,
   draft: Pick<Draft, "surfaces" | "spaces">,
 ): Part[] {
+  const pieceFor: PieceByAsset = (asset) => kit.byAsset(asset);
   const floors = [
     ...draft.surfaces.map((s) => ({ y: s.y, polygon: s.polygon })),
     ...draft.spaces.map((s) => ({ y: s.floorY, polygon: s.polygon })),
@@ -304,6 +313,7 @@ function closeParts(
           y0 >= s.y - JOINT.slit &&
           FLOOR_REACH.some(([dx, dz]) => inPolygon(s.polygon, x + dx, z + dz)),
       ),
+    kit.pieces(),
   );
   return parts.map((p, i) => ({ ...p, pieces: closed[i] ?? p.pieces }));
 }
