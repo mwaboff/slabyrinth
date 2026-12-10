@@ -12,7 +12,8 @@ import { memoryLogger } from "../../logger";
 import { createMeshHandler } from "../../workers/meshHandler";
 import type { MeshWorkerRequest, MeshWorkerResponse } from "../../workers/meshProtocol";
 import { SYNTH_INSTALL, inProcessPort, syntheticInstall, tempDir } from "../testing/view3dRig";
-import { MeshService } from "./meshService";
+import { cleanStaleTemp } from "./factsStore";
+import { MeshService, familyUnits } from "./meshService";
 import { PieceIndexStore, RETRY_MS, catalogFamilies } from "./pieceIndexStore";
 
 const uuid = (i: number): string => `cccccccc-0000-4000-8000-${String(i).padStart(12, "0")}`;
@@ -30,6 +31,7 @@ async function rig(n: number) {
   const factsDir = path.join(root, "pieces");
   /** Every request a reader was given, in order. */
   const posted: MeshWorkerRequest[] = [];
+  let onPost: (m: MeshWorkerRequest) => void = () => undefined;
   let enabled = true;
   const meshes = new MeshService({
     cacheDir: path.join(root, "meshes"),
@@ -40,6 +42,7 @@ async function rig(n: number) {
       const handle = createMeshHandler({ fs: synth.fs, extract: synth.extract });
       return inProcessPort<MeshWorkerRequest, MeshWorkerResponse>((msg, post) => {
         posted.push(msg);
+        onPost(msg);
         return handle(msg, post);
       });
     },
@@ -68,6 +71,11 @@ async function rig(n: number) {
     asked,
     meshes,
     posted,
+    reads: synth.reads,
+    factsDir,
+    onPost: (fn: (m: MeshWorkerRequest) => void) => {
+      onPost = fn;
+    },
     setCatalog: (c: AssetCatalog | null) => {
       cat = c;
     },
@@ -84,19 +92,40 @@ async function rig(n: number) {
 const split = (ids: readonly string[]): Record<string, string[]> =>
   Object.fromEntries(ids.map((id, i) => [`Kit ${String(i)}`, [id]]));
 
-describe("the facts pass, one kit folder at a time", () => {
-  it("reads and measures each folder in its own job, and a 3D read asked meanwhile goes before the next folder", async () => {
-    const r = await rig(4);
-    const [a, b, c, d] = r.ids;
-    const pass = r.meshes.measureFamilies(split([a ?? "", b ?? "", c ?? ""]));
-    const view = r.meshes.warm([d ?? ""]);
-    expect(await pass).toBe("done");
-    await view;
+/** What kind of job a reader was given. */
+const kindOf = (m: MeshWorkerRequest): string =>
+  m.groupByBundle
+    ? "groups"
+    : m.families
+      ? `measure ${String(Object.keys(m.families).length)} kits`
+      : m.factsDir === undefined
+        ? `read ${String(m.uuids.length)}`
+        : `warm ${String(m.uuids.length)}`;
+
+describe("the facts pass, in small units", () => {
+  it("reads a bundle per unit (each unpacked once), then measures whole folders, and a 3D read waits one unit at most", async () => {
+    // 61 pieces: the synthetic install puts 50 in bundle b0 and the rest in b1; the last is the 3D tab's
+    const r = await rig(61);
+    const tab: { view?: Promise<void> } = {};
+    // the 3D tab asks while the first bundle's unit is being read
+    r.onPost((m) => {
+      if (tab.view === undefined && kindOf(m) === "read 50") tab.view = r.meshes.warm([r.ids[60] ?? ""]);
+    });
+    expect(await r.meshes.measureFamilies(split(r.ids.slice(0, 60)))).toBe("done");
+    await tab.view;
+    expect(r.posted.map(kindOf)).toEqual(["groups", "read 50", "warm 1", "read 10", "measure 60 kits"]);
+    // the pass opened each bundle once (b1 once more for the 3D tab's own piece)
+    const opened = (b: string): number => r.reads.filter((p) => p.endsWith(`/Assets/${b}`)).length;
+    expect([opened("b0"), opened("b1")]).toEqual([1, 2]);
+  });
+
+  it("packs whole folders into measuring units of at most MEASURE_UNIT pieces, a larger folder alone", () => {
+    const ids = (n: number, p: string) => Array.from({ length: n }, (_, i) => `${p}${String(i)}`);
+    const units = familyUnits({ A: ids(300, "a"), B: ids(150, "b"), C: ids(500, "c"), D: ids(10, "d") }, 400);
+    expect(units.map((u) => Object.keys(u))).toEqual([["A"], ["B"], ["C"], ["D"]]);
     expect(
-      r.posted.map((m) => (m.families ? Object.keys(m.families).join() : `warm ${m.uuids.join()}`)),
-    ).toEqual(["Kit 0", `warm ${d ?? ""}`, "Kit 1", "Kit 2"]);
-    // each job's reader is given one folder's pieces only
-    expect(r.posted.map((m) => m.uuids.length)).toEqual([1, 1, 1, 1]);
+      familyUnits({ A: ids(100, "a"), B: ids(100, "b"), C: ids(250, "c") }, 400).map(Object.keys),
+    ).toEqual([["A", "B"], ["C"]]);
   });
 
   it("stops at Clear (reading cancelled) and when 3D is turned off, and says it stopped", async () => {
@@ -114,7 +143,7 @@ describe("the facts pass, one kit folder at a time", () => {
     const pass = r.meshes.measureFamilies(split(r.ids));
     expect(r.meshes.extracting).toBe(true);
     expect((await r.meshes.info()).message).toMatch(
-      /^Measuring TaleSpire's pieces .*: kit [12] of 2\. Clear stops it\.$/,
+      /^Measuring TaleSpire's pieces .*: (starting|reading, part 1 of 1|measuring, part 1 of 1)\. Turning 3D off in Settings stops it\.$/,
     );
     await pass;
     expect(r.meshes.extracting).toBe(false);
@@ -124,20 +153,57 @@ describe("the facts pass, one kit folder at a time", () => {
     const r = await rig(2);
     r.setEnabled(false); // every pass stops at once: the folders stay unmeasured
     await r.store.index();
-    await r.meshes.measureFamilies({}); // let the stopped pass end
-    await new Promise((res) => setTimeout(res, 0));
+    await r.store.settled();
     await r.store.index();
     expect(r.asked).toHaveLength(1);
     r.advance(RETRY_MS);
     await r.store.index();
     expect(r.asked).toHaveLength(2);
-    await new Promise((res) => setTimeout(res, 0));
+    await r.store.settled();
     r.advance(RETRY_MS);
     await r.store.index();
     expect(r.asked).toHaveLength(2);
     r.advance(RETRY_MS);
     await r.store.index();
     expect(r.asked).toHaveLength(3);
+  });
+
+  it("measures folders that appear after a finished pass (a game update) at once, with no wait", async () => {
+    const r = await rig(2);
+    r.setEnabled(false);
+    await r.store.index();
+    await r.store.settled(); // stopped: a back-off is set
+    r.advance(RETRY_MS);
+    r.setEnabled(true);
+    await r.store.index();
+    await r.store.settled(); // done: the back-off is gone
+    const updated: AssetCatalog = {
+      ...r.catalog,
+      assets: r.catalog.assets.map((a, i) => (i === 0 ? { ...a, folder: "A New Kit" } : a)),
+    };
+    r.setCatalog(updated);
+    await r.store.index();
+    const first = Object.keys(catalogFamilies(r.catalog));
+    expect(r.asked.map((f) => Object.keys(f))).toEqual([first, first, ["A New Kit"]]);
+  });
+
+  it("removes the temp files a killed write left in its folder, never this process's or anything else", async () => {
+    const r = await rig(1);
+    await fsp.mkdir(r.factsDir, { recursive: true });
+    const names = [
+      "facts.json.tmp-1234",
+      "kits.json.tmp-99",
+      `shapes.bin.tmp-${String(process.pid)}`,
+      "notes.tmp-1",
+      "facts.json",
+    ];
+    for (const n of names) await fsp.writeFile(path.join(r.factsDir, n), "x");
+    expect(await cleanStaleTemp(r.factsDir)).toBe(2);
+    expect((await fsp.readdir(r.factsDir)).sort()).toEqual([
+      "facts.json",
+      "notes.tmp-1",
+      `shapes.bin.tmp-${String(process.pid)}`,
+    ]);
   });
 });
 
@@ -155,7 +221,7 @@ describe("the app's piece index", () => {
     // nothing measured yet: the catalog's pieces by words and size only
     expect(first?.search({ shape: "block" }).total).toBe(0);
     expect(r.asked).toEqual([catalogFamilies(r.catalog)]);
-    await r.meshes.measureCatalog({}); // waits for the queued pass
+    await r.store.settled();
     const after = await r.store.index();
     expect(after).not.toBe(first);
     // the synthetic pieces are brick-red unit cubes, measured from their meshes
@@ -172,7 +238,7 @@ describe("the app's piece index", () => {
   it("uses a reading only on the collider the catalog gives", async () => {
     const r = await rig(2);
     await r.store.index();
-    await r.meshes.measureCatalog({});
+    await r.store.settled();
     const id = r.ids[0] ?? "";
     const reshaped: AssetCatalog = {
       ...r.catalog,

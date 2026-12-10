@@ -1,5 +1,5 @@
 import type { ReadonlyFs } from "@slabyrinth/core";
-import { installMeshSource, type BundleExtractor } from "@slabyrinth/scene3d";
+import { installMeshSource, type BundleExtractor, type PackAsset } from "@slabyrinth/scene3d";
 import { DiskMeshCache } from "../services/meshes/diskCache";
 import { updateCatalogFacts, updatePieceFacts } from "../services/meshes/factsStore";
 import { nodeReadonlyFs } from "../services/talespire/steamLocator";
@@ -11,6 +11,23 @@ import type { MeshWorkerRequest, MeshWorkerResponse } from "./meshProtocol";
  * the next), and writes the decoded shapes to the app's own cache folder, and, given a facts folder, each read piece's
  * measured facts there (and the kit table of each family it is given).
  */
+/**
+ * Asset ids grouped by the bundle file their first part is in (a piece of several bundles is read with the first, and
+ * its others opened then too), bundles in path order, ids in order; ids the index lacks form one last group.
+ */
+export function byBundle(assets: ReadonlyMap<string, PackAsset>, uuids: readonly string[]): string[][] {
+  const groups = new Map<string, string[]>();
+  for (const uuid of [...new Set(uuids)].sort()) {
+    const a = assets.get(uuid.toLowerCase());
+    const first = a?.parts[0];
+    const key = a && first ? `${a.packPath}/Assets/${first.bundleId}` : "￿";
+    const g = groups.get(key);
+    if (g) g.push(uuid);
+    else groups.set(key, [uuid]);
+  }
+  return [...groups.keys()].sort().map((k) => groups.get(k) ?? []);
+}
+
 export function createMeshHandler(
   o: { fs?: ReadonlyFs; extract?: BundleExtractor } = {},
 ): (msg: MeshWorkerRequest, post: (r: MeshWorkerResponse) => void) => Promise<void> {
@@ -29,6 +46,10 @@ export function createMeshHandler(
           post({ type: "progress", id: msg.id, done, total });
         },
       });
+      if (msg.groupByBundle) {
+        post({ type: "groups", id: msg.id, groups: byBundle((await source.index()).assets, msg.uuids) });
+        return;
+      }
       const got = await source.load(msg.uuids);
       let read = 0;
       for (const v of got.values()) if (v.kind === "mesh") read++;

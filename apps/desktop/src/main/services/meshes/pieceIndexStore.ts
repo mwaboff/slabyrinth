@@ -14,11 +14,12 @@ import { FACTS_FILE, KITS_FILE } from "./factsStore";
  * when the catalog, the palettes or either file changes.
  *
  * When the index is asked for with a catalog whose kit folders are not all measured, it starts the facts pass over the
- * missing ones in the background (MeshService.measureFamilies: one kit folder per job, 3D reads going first); the index
- * answers at once with what is measured so far (the digest says how much), and later asks see the rest. One pass at a
- * time. A pass that ends with folders still missing (stopped by Clear or 3D turned off, a reader that failed) is tried
- * again by a later ask, no sooner than RETRY_MS after it ended, the wait doubling each time up to RETRY_MAX_MS; a new
- * app start begins afresh. Nothing here writes a file.
+ * missing ones in the background (MeshService.measureFamilies: small units, each bundle unpacked once, 3D reads going
+ * first); the index answers at once with what is measured so far (the digest says how much), and later asks see the
+ * rest. One pass at a time. A pass that ends "done" leaves no wait (folders a game update adds are measured at the next
+ * ask); one that was stopped (3D turned off, reading cancelled) or failed is tried again by a later ask, no sooner than
+ * RETRY_MS after it ended, the wait doubling each time up to RETRY_MAX_MS; a new app start begins afresh. Nothing here
+ * writes a file.
  */
 export interface PieceIndexStoreDeps {
   /** The facts folder (userData/pieces). */
@@ -26,8 +27,11 @@ export interface PieceIndexStoreDeps {
   catalog: () => AssetCatalog | null;
   /** The palettes the app builds with (bundled and the user's), for the `theme` filter. */
   palettes: () => readonly Palette[];
-  /** Runs the facts pass over these families (kit folder to asset ids); absent: never from here. */
-  measure?: (families: Record<string, string[]>) => Promise<unknown>;
+  /**
+   * Runs the facts pass over these families (kit folder to asset ids): "done", or "stopped" / "failed" (tried again after
+   * the back-off). Absent: never from here.
+   */
+  measure?: (families: Record<string, string[]>) => Promise<"done" | "stopped" | "failed">;
   logger: { warn(msg: string, data?: Record<string, unknown>): void };
   now?: () => number;
 }
@@ -79,6 +83,13 @@ export class PieceIndexStore {
   /** No new pass before this time (ms); the wait the next unfinished pass sets. */
   private notBefore = 0;
   private wait = RETRY_MS;
+  /** The last pass started (settled when it has ended and its outcome is recorded). */
+  private pass: Promise<void> = Promise.resolve();
+
+  /** Resolves when the pass running now, if any, has ended. */
+  settled(): Promise<void> {
+    return this.pass;
+  }
 
   constructor(private readonly deps: PieceIndexStoreDeps) {}
 
@@ -118,17 +129,23 @@ export class PieceIndexStore {
     );
     if (Object.keys(missing).length === 0) return;
     this.measuring = true;
-    void measure(missing)
-      .catch((err: unknown) => {
+    this.pass = measure(missing)
+      .catch((err: unknown): "failed" => {
         this.deps.logger.warn("measuring the catalog's pieces failed", {
           error: err instanceof Error ? err.message : String(err),
         });
+        return "failed";
       })
-      .finally(() => {
+      .then((result) => {
         this.measuring = false;
-        // a pass that finished every folder needs no retry; the next ask finds nothing missing and starts none
-        this.notBefore = now() + this.wait;
-        this.wait = Math.min(this.wait * 2, RETRY_MAX_MS);
+        if (result === "done") {
+          // finished: folders that appear later (a game update) are measured at the next ask, with no wait
+          this.notBefore = 0;
+          this.wait = RETRY_MS;
+        } else {
+          this.notBefore = now() + this.wait;
+          this.wait = Math.min(this.wait * 2, RETRY_MAX_MS);
+        }
       });
   }
 }

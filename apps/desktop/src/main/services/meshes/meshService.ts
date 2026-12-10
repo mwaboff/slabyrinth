@@ -36,12 +36,36 @@ export interface MeshServiceDeps {
   readIdleMs?: number;
 }
 
-/** Where the facts pass is: family `family` of `families`, and of that family's read, `read` bundles of `of`. */
+/** Where the facts pass is: reading (a bundle a unit) or measuring (kit folders a unit), unit `unit` of `units`. */
 export interface FactsProgress {
-  family: number;
-  families: number;
-  read: number;
-  of: number;
+  phase: "reading" | "measuring";
+  unit: number;
+  units: number;
+}
+
+/** The most pieces one measuring unit of the facts pass takes (whole families; a larger family is a unit alone). */
+export const MEASURE_UNIT = 400;
+
+/** Families packed into units of at most `max` pieces each, in name order; a family over `max` is a unit alone. */
+export function familyUnits(
+  families: Readonly<Record<string, readonly string[]>>,
+  max: number,
+): Array<Record<string, string[]>> {
+  const units: Array<Record<string, string[]>> = [];
+  let unit: Record<string, string[]> = {};
+  let size = 0;
+  for (const name of Object.keys(families).sort()) {
+    const ids = [...(families[name] ?? [])];
+    if (size > 0 && size + ids.length > max) {
+      units.push(unit);
+      unit = {};
+      size = 0;
+    }
+    unit[name] = ids;
+    size += ids.length;
+  }
+  if (Object.keys(unit).length > 0) units.push(unit);
+  return units;
 }
 
 /**
@@ -57,7 +81,7 @@ const WORDS = {
   reading:
     "Reading TaleSpire's pieces (once after each game update). Pieces show as boxes until they're read.",
   measuring: (p: FactsProgress): string =>
-    `Measuring TaleSpire's pieces for Claude's piece search (once after each game update): kit ${String(p.family)} of ${String(p.families)}. Clear stops it.`,
+    `Measuring TaleSpire's pieces for Claude's piece search (once after each game update): ${p.units === 0 ? "starting" : `${p.phase}, part ${String(p.unit)} of ${String(p.units)}`}. Turning 3D off in Settings stops it.`,
 };
 
 export class MeshService {
@@ -79,6 +103,8 @@ export class MeshService {
 
   /** Where the facts pass is (measureFamilies), or null when none runs. */
   private facts: FactsProgress | null = null;
+  /** Reads (or bundle groupings) that failed so far: a pass that saw one more ends "failed". */
+  private failures = 0;
 
   /** Reading, for a scene or for the facts pass (which counts as reading between its families too). */
   get extracting(): boolean {
@@ -127,34 +153,99 @@ export class MeshService {
   }
 
   /**
-   * The whole-catalog facts pass in small units: one family (kit folder) per job, each read and measured in its own
-   * worker (so a worker holds one family's pieces, released when it ends), each queued only when the one before has
-   * ended. A read asked for meanwhile (the 3D tab, the model's pictures) is queued ahead of the next family, so it waits
-   * for one family at most. Stops ("stopped") when reading is cancelled (Clear, Read again, quitting) or 3D is turned
-   * off; `progress` says which family it is on and how far its read is.
+   * The whole-catalog facts pass in small units, each its own job in its own worker (so a worker holds one unit's
+   * pieces, released when it ends), each queued only when the one before has ended: a read asked for meanwhile (the 3D
+   * tab, the model's pictures) is queued ahead of the next unit, so it waits for one unit at most.
+   *  1. reading: the pieces grouped by the game bundle they are in, one bundle per unit, so each bundle (LZMA, seconds to
+   *     unpack) is unpacked once; their shapes go to the cache, nothing is measured yet;
+   *  2. measuring: whole families (kit folders) from the cache, as many as fit MEASURE_UNIT pieces per unit (a larger
+   *     family alone), each unit measuring its pieces and kits and writing the facts files once.
+   * Ends "stopped" when reading is cancelled (Read again, Clear, quitting) or 3D is turned off, "failed" when a unit's
+   * reader failed (its families stay unmeasured), else "done". `progress` hears at the start of every unit.
    */
   async measureFamilies(
     families: Readonly<Record<string, readonly string[]>>,
     progress?: (p: FactsProgress) => void,
-  ): Promise<"done" | "stopped"> {
+  ): Promise<"done" | "stopped" | "failed"> {
     if (this.deps.factsDir === undefined) return "done";
     const gen = this.generation;
-    const names = Object.keys(families).sort();
+    const failures = this.failures;
+    const stopped = (): boolean => gen !== this.generation || !this.deps.enabled();
+    const tell = (p: FactsProgress): void => {
+      this.facts = p;
+      progress?.(p);
+      void this.announce();
+    };
+    // reading from the start (while the pieces are grouped by bundle): units 0 of 0 until then
+    this.facts = { phase: "reading", unit: 0, units: 0 };
+    void this.announce();
     try {
-      for (const [i, name] of names.entries()) {
-        if (gen !== this.generation || !this.deps.enabled()) return "stopped";
-        const tell = (read: number, of: number): void => {
-          this.facts = { family: i + 1, families: names.length, read, of };
-          progress?.(this.facts);
-        };
-        tell(0, 0);
-        void this.announce();
-        await this.measureCatalog({ [name]: families[name] ?? [] }, tell);
+      const all = [...new Set(Object.values(families).flat())].sort();
+      const groups = all.length > 0 ? await this.bundleGroups(all) : [];
+      if (this.failures !== failures) return "failed";
+      for (const [i, group] of groups.entries()) {
+        if (stopped()) return "stopped";
+        tell({ phase: "reading", unit: i + 1, units: groups.length });
+        void this.queue(group, undefined, undefined, false);
+        await this.tail;
       }
-      return gen === this.generation ? "done" : "stopped";
+      const units = familyUnits(families, MEASURE_UNIT);
+      for (const [i, unit] of units.entries()) {
+        if (stopped()) return "stopped";
+        tell({ phase: "measuring", unit: i + 1, units: units.length });
+        await this.measureCatalog(unit);
+      }
+      if (gen !== this.generation) return "stopped";
+      return this.failures === failures ? "done" : "failed";
     } finally {
       this.facts = null;
       void this.announce();
+    }
+  }
+
+  /** The pieces grouped by their game bundle (the reader's pack indexes); one group when there is nothing to read. */
+  private async bundleGroups(uuids: string[]): Promise<string[][]> {
+    const where = await this.sceneMeshes();
+    if (where.mode !== "cache") return [];
+    const id = ++this.seq;
+    const worker = this.deps.spawn();
+    try {
+      return await new Promise<string[][]>((resolve, reject) => {
+        const idle = setTimeout(() => {
+          reject(new Error("grouping pieces by bundle: no answer"));
+        }, this.deps.readIdleMs ?? READ_IDLE_MS);
+        (idle as { unref?: () => void }).unref?.();
+        const fail = (err: Error): void => {
+          clearTimeout(idle);
+          reject(err);
+        };
+        worker.on("message", (r: MeshWorkerResponse) => {
+          if (r.id !== id) return;
+          if (r.type === "groups") {
+            clearTimeout(idle);
+            resolve(r.groups);
+          } else if (r.type === "error") fail(new Error(r.message));
+        });
+        worker.on("error", fail);
+        worker.on("exit", (code: number) => {
+          fail(new Error(`mesh worker exit ${String(code)}`));
+        });
+        worker.postMessage({
+          type: "read",
+          id,
+          installPath: where.installPath,
+          cacheDir: where.cacheDir,
+          limitBytes: where.limitBytes,
+          uuids,
+          groupByBundle: true,
+        });
+      });
+    } catch (err) {
+      this.failures++;
+      this.deps.logger.warn("grouping pieces by bundle failed", { error: err });
+      return [];
+    } finally {
+      void worker.terminate().catch(() => undefined);
     }
   }
 
@@ -162,6 +253,7 @@ export class MeshService {
     uuids: readonly string[],
     onProgress: ((done: number, total: number) => void) | undefined,
     families: Record<string, string[]> | undefined,
+    measure = true,
   ): Promise<void> {
     const list = [...new Set(uuids)].sort();
     // nothing to read: resolves when the reads already queued are done
@@ -191,8 +283,9 @@ export class MeshService {
       try {
         const where = await this.sceneMeshes();
         if (where.mode !== "cache") return;
-        await this.run(where, list, onProgress, read, families);
+        await this.run(where, list, onProgress, read, families, measure);
       } catch (err) {
+        this.failures++;
         this.deps.logger.warn("reading pieces' shapes failed", { error: err });
       }
     });
@@ -209,9 +302,11 @@ export class MeshService {
     uuids: string[],
     onProgress: ((done: number, total: number) => void) | undefined,
     read: () => void,
-    families?: Record<string, string[]>,
+    families: Record<string, string[]> | undefined,
+    measure: boolean,
   ): Promise<void> {
     const id = ++this.seq;
+    const factsDir = measure ? this.deps.factsDir : undefined;
     const worker = this.deps.spawn();
     const idleMs = this.deps.readIdleMs ?? READ_IDLE_MS;
     return new Promise<void>((resolve, reject) => {
@@ -256,7 +351,7 @@ export class MeshService {
           this.deps.logger.info("pieces' shapes read", { read: r.read, failed: r.failed, bytes: r.bytes });
           read();
           // with a facts folder the worker measures next and says when it is done
-          if (this.deps.factsDir === undefined) finish(resolve);
+          if (factsDir === undefined) finish(resolve);
           else awake();
         } else if (r.type === "measuring") awake();
         else if (r.type === "measured") {
@@ -267,7 +362,7 @@ export class MeshService {
           finish(resolve);
         } else
           finish(() => {
-            reject(new Error(r.message));
+            reject(new Error(r.type === "error" ? r.message : `unexpected ${r.type} answer`));
           });
       });
       worker.on("error", (err: Error) => {
@@ -287,7 +382,7 @@ export class MeshService {
         cacheDir: where.cacheDir,
         limitBytes: where.limitBytes,
         uuids,
-        ...(this.deps.factsDir !== undefined ? { factsDir: this.deps.factsDir } : {}),
+        ...(factsDir !== undefined ? { factsDir } : {}),
         ...(families !== undefined ? { families } : {}),
       };
       worker.postMessage(request);

@@ -97,7 +97,8 @@ export async function updatePieceFacts(
  * The whole-catalog pass over `families` (name to its pieces' asset ids), family by family: a family whose members
  * and readings are unchanged (its membersKey) is kept as it is; any other has each of its pieces measured once (the
  * reading kept in facts.json and shapes.bin, its samples used for the family's kits), its kits measured (scene3d
- * kitFacts), the files written, and its samples released before the next family. `onProgress` hears after each family.
+ * kitFacts), and its samples released before the next family; the files are written once at the end (when anything
+ * was measured). `onProgress` hears after each family.
  */
 export async function updateCatalogFacts(
   dir: string,
@@ -153,13 +154,39 @@ export async function updateCatalogFacts(
     }
     kits[name] = { members: key, kits: kitFacts(pieces) };
     kitsMeasured++;
+    onProgress(++done, names.length);
+  }
+  // once per call, not per family: a caller keeps each call small (MeshService.measureFamilies, MEASURE_UNIT pieces)
+  if (kitsMeasured > 0) {
     await fsp.mkdir(dir, { recursive: true });
     await writeWhole(path.join(dir, FACTS_FILE), encodeFactsFile(facts));
     await writeWhole(path.join(dir, PROBES_FILE), encodeProbes(probes));
     await writeWhole(path.join(dir, KITS_FILE), encodeKitsFile(kits));
-    onProgress(++done, names.length);
   }
   return { measured, kept, kits: kitsMeasured };
+}
+
+/** A temp file writeWhole leaves when the process is killed mid-write: `<one of the store's files>.tmp-<pid>`. */
+const STALE_TEMP = new RegExp(
+  `^(${[FACTS_FILE, PROBES_FILE, KITS_FILE].map((f) => f.replace(/\./g, "\\.")).join("|")})\\.tmp-(\\d+)$`,
+);
+
+/**
+ * Deletes the store's own temp files left in `dir` by an earlier process (killed mid-write); never one of this
+ * process's (a write may be under way), never anything else. Returns how many it deleted.
+ */
+export async function cleanStaleTemp(dir: string, pid: number = process.pid): Promise<number> {
+  const names = await fsp.readdir(dir).catch((): string[] => []);
+  let n = 0;
+  for (const name of names) {
+    const m = STALE_TEMP.exec(name);
+    if (!m || Number(m[2]) === pid) continue;
+    await fsp.rm(path.join(dir, name), { force: true }).then(
+      () => n++,
+      () => undefined,
+    );
+  }
+  return n;
 }
 
 async function writeWhole(file: string, data: string | Uint8Array): Promise<void> {

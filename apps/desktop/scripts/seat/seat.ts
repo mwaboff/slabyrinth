@@ -259,19 +259,31 @@ async function cmdNew(
   const sample = setInterval(() => {
     peak = Math.max(peak, process.memoryUsage().rss);
   }, 250);
+  // one line per unit of the pass (a bundle read, or kit folders measured) with its seconds: how long a 3D read waits
+  let unit: { label: string; at: number } | null = null;
+  const longest: Record<string, { label: string; s: number }> = {};
+  const ended = (now: number): void => {
+    if (!unit) return;
+    const s = (now - unit.at) / 1000;
+    io.err(`[seat] piece facts: ${unit.label}: ${s.toFixed(1)} s`);
+    const phase = unit.label.split(" ")[0] ?? "";
+    if (s > (longest[phase]?.s ?? -1)) longest[phase] = { label: unit.label, s };
+  };
   try {
-    let family = 0;
     const facts = await host.measurePieces((p) => {
-      // one line per kit folder (its pieces are read, then measured, in one unit)
-      if (p.family === family) return;
-      family = p.family;
-      io.err(
-        `[seat] piece facts: reading and measuring kit folder ${String(p.family)}/${String(p.families)}`,
-      );
+      const now = performance.now();
+      ended(now);
+      unit = { label: `${p.phase} ${String(p.unit)}/${String(p.units)}`, at: now };
     });
+    ended(performance.now());
+    const mb = Math.round(Math.max(peak, process.memoryUsage().rss) / 1048576);
+    const total = Math.round((performance.now() - t0) / 1000);
+    const slowest = Object.values(longest)
+      .map((l) => `${l.label} ${l.s.toFixed(1)} s`)
+      .join(", ");
     if (facts !== "none")
       io.out(
-        `piece facts: ${piecesDirOf(session.config)} (${facts === "kept" ? "already measured" : `measured now in ${String(Math.round((performance.now() - t0) / 1000))} s, peak memory ${String(Math.round(Math.max(peak, process.memoryUsage().rss) / 1048576))} MB`})`,
+        `piece facts: ${piecesDirOf(session.config)} (${facts === "kept" ? "already measured" : `measured now in ${String(total)} s, peak memory ${String(mb)} MB; longest units: ${slowest}`})`,
       );
   } finally {
     clearInterval(sample);

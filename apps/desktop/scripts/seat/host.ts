@@ -145,8 +145,8 @@ export class SeatHost implements EngineHost {
 
   /**
    * Measures every piece of the catalog into the seat's own facts folder (piecesDirOf) unless all its kit folders are
-   * measured there already: the app's facts pass (MeshService.measureFamilies over the app's mesh reader, one kit
-   * folder at a time, the missing ones only), run in this process, reading the install read-only. Waited for, so every
+   * measured there already: the app's facts pass (MeshService.measureFamilies over the app's mesh reader, in small
+   * units, the missing folders only), run in this process, reading the install read-only. Waited for, so every
    * answer of a session is given over the same facts and a replay gives it again. Nothing without a catalog or an
    * install.
    */

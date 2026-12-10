@@ -10,6 +10,11 @@ export type MeshWorkerRequest = {
   factsDir?: string;
   /** Families (name to asset ids, all among `uuids`) whose kit tables to measure into `factsDir` too. */
   families?: Record<string, string[]>;
+  /**
+   * Read nothing: answer `uuids` grouped by the game bundle their first part is in (one "groups" response), from the
+   * install's pack indexes only, so a pass can read one bundle's pieces at a time and unpack each bundle once.
+   */
+  groupByBundle?: true;
 };
 
 export type MeshWorkerResponse =
@@ -22,4 +27,6 @@ export type MeshWorkerResponse =
    * whose kits were (absent when no families were given).
    */
   | { type: "measured"; id: number; measured: number; kits?: number }
+  /** groupByBundle: the asset ids by bundle, bundles in path order (ids the index lacks in one last group). */
+  | { type: "groups"; id: number; groups: string[][] }
   | { type: "error"; id: number; message: string };

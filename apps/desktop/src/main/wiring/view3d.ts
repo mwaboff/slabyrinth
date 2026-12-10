@@ -7,6 +7,7 @@ import { agentSettings } from "../../shared/agentSettings";
 import type { Logger } from "../logger";
 import type { AppPaths } from "../paths";
 import type { EmitEvent } from "../services/events";
+import { cleanStaleTemp } from "../services/meshes/factsStore";
 import { MeshService } from "../services/meshes/meshService";
 import { PieceIndexStore } from "../services/meshes/pieceIndexStore";
 import type { PaletteService } from "../services/paletteService";
@@ -59,6 +60,10 @@ export function startView3d(d: {
     meshes,
     emit: d.emit,
     logger: d.logger.child("view3d"),
+  });
+  // temp files a killed write left in the facts folder (never one of this process's)
+  void cleanStaleTemp(d.paths.piecesDir).then((n) => {
+    if (n > 0) d.logger.info("stale piece facts temp files removed", { n });
   });
   const pieces = new PieceIndexStore({
     factsDir: d.paths.piecesDir,
