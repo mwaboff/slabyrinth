@@ -1783,7 +1783,7 @@ plans/chimney-lineup-v1@8 g feature sack 4
 plans/chimney-lineup-v1@8 g feature shelf_line 37
 plans/chimney-lineup-v1@8 g feature table 3
 plans/chimney-lineup-v1@8 g feature torch_wall 16
-plans/chimney-lineup-v1@8 grid net tiles 51, parts 20, props 0, reseated 0, left 0, stranded 0, turned 0, columns 0
+plans/chimney-lineup-v1@8 grid net tiles 51, parts 20, props 0, reseated 0, left 5, stranded 0, turned 0, columns 0
 plans/chimney-lineup-v1@8 grid net stage arrangements: 51
 plans/chimney-lineup-v1@8 diag info footprint_mismatch 3
 plans/chimney-lineup-v1@8 diag info structure_style_fallback 2
@@ -3577,9 +3577,9 @@ plans/gable-ends-street-v1@8 g pieces floor 1049
 plans/gable-ends-street-v1@8 g pieces ledge 184
 plans/gable-ends-street-v1@8 g pieces opening 64
 plans/gable-ends-street-v1@8 g pieces wall 1436
-plans/gable-ends-street-v1@8 g pieces wall_post 269
+plans/gable-ends-street-v1@8 g pieces wall_post 268
 plans/gable-ends-street-v1@8 g layer roof 1044
-plans/gable-ends-street-v1@8 g layer site 2118
+plans/gable-ends-street-v1@8 g layer site 2117
 plans/gable-ends-street-v1@8 g layer storey:0 648
 plans/gable-ends-street-v1@8 g layer storey:1 221
 plans/gable-ends-street-v1@8 g part approachLights@face:B:c3:front:0:out:S:11:21:op:c3~door0 2
@@ -4001,8 +4001,8 @@ plans/gable-ends-street-v1@8 g feature sack 5
 plans/gable-ends-street-v1@8 g feature shelf_line 30
 plans/gable-ends-street-v1@8 g feature table 2
 plans/gable-ends-street-v1@8 g feature torch_wall 15
-plans/gable-ends-street-v1@8 grid net tiles 82, parts 47, props 0, reseated 13, left 3, stranded 1, turned 0, columns 0
-plans/gable-ends-street-v1@8 grid net stage arrangements: 82
+plans/gable-ends-street-v1@8 grid net tiles 81, parts 35, props 0, reseated 13, left 4, stranded 1, turned 0, columns 0
+plans/gable-ends-street-v1@8 grid net stage arrangements: 81
 plans/gable-ends-street-v1@8 diag info footprint_mismatch 4
 plans/gable-ends-street-v1@8 diag info structure_style_fallback 2
 plans/gable-ends-street-v1@8 diag info verify_duplicate_removed 3
@@ -4357,9 +4357,9 @@ plans/ground-and-walls-v1@8 g pieces ledge 188
 plans/ground-and-walls-v1@8 g pieces link 2
 plans/ground-and-walls-v1@8 g pieces opening 41
 plans/ground-and-walls-v1@8 g pieces wall 786
-plans/ground-and-walls-v1@8 g pieces wall_post 185
+plans/ground-and-walls-v1@8 g pieces wall_post 180
 plans/ground-and-walls-v1@8 g layer roof 513
-plans/ground-and-walls-v1@8 g layer site 2599
+plans/ground-and-walls-v1@8 g layer site 2594
 plans/ground-and-walls-v1@8 g layer storey:0 354
 plans/ground-and-walls-v1@8 g layer storey:1 85
 plans/ground-and-walls-v1@8 g part floor:floor.dirt 25
@@ -4680,8 +4680,8 @@ plans/ground-and-walls-v1@8 g feature sack 1
 plans/ground-and-walls-v1@8 g feature shelf_line 34
 plans/ground-and-walls-v1@8 g feature table 7
 plans/ground-and-walls-v1@8 g feature torch_wall 4
-plans/ground-and-walls-v1@8 grid net tiles 111, parts 104, props 0, reseated 95, left 0, stranded 2, turned 0, columns 0
-plans/ground-and-walls-v1@8 grid net stage arrangements: 111
+plans/ground-and-walls-v1@8 grid net tiles 106, parts 23, props 0, reseated 90, left 0, stranded 2, turned 0, columns 0
+plans/ground-and-walls-v1@8 grid net stage arrangements: 106
 plans/ground-and-walls-v1@8 diag info footprint_mismatch 3
 plans/ground-and-walls-v1@8 diag info role_missing 1
 plans/ground-and-walls-v1@8 diag info structure_style_fallback 2
@@ -4879,8 +4879,8 @@ plans/gull-wharf-natural-v1@8 harbour pieces floor 1050
 plans/gull-wharf-natural-v1@8 harbour pieces link 2
 plans/gull-wharf-natural-v1@8 harbour pieces opening 1
 plans/gull-wharf-natural-v1@8 harbour pieces wall 15
-plans/gull-wharf-natural-v1@8 harbour pieces wall_post 13
-plans/gull-wharf-natural-v1@8 harbour layer site 1847
+plans/gull-wharf-natural-v1@8 harbour pieces wall_post 12
+plans/gull-wharf-natural-v1@8 harbour layer site 1846
 plans/gull-wharf-natural-v1@8 harbour part floor:floor.flagstone 100
 plans/gull-wharf-natural-v1@8 harbour part floor:floor.wood_plank 41
 plans/gull-wharf-natural-v1@8 harbour part kestrel~~cabin-aft~door 1
@@ -4928,10 +4928,10 @@ plans/gull-wharf-natural-v1@8 harbour feature crate 2
 plans/gull-wharf-natural-v1@8 harbour feature desk 1
 plans/gull-wharf-natural-v1@8 harbour feature rug 1
 plans/gull-wharf-natural-v1@8 harbour feature shelf_line 5
-plans/gull-wharf-natural-v1@8 grid net tiles 39, parts 37, props 0, reseated 44, left 0, stranded 2, turned 0, columns 0
-plans/gull-wharf-natural-v1@8 grid net stage arrangements: 39
+plans/gull-wharf-natural-v1@8 grid net tiles 38, parts 32, props 0, reseated 44, left 20, stranded 2, turned 0, columns 0
+plans/gull-wharf-natural-v1@8 grid net stage arrangements: 38
 plans/gull-wharf-natural-v1@8 diag info footprint_mismatch 2
-plans/gull-wharf-natural-v1@8 diag info verify_duplicate_removed 3
+plans/gull-wharf-natural-v1@8 diag info verify_duplicate_removed 2
 plans/gull-wharf-natural-v1@8 diag info verify_prop_nudged 1
 plans/gull-wharf-natural-v1@8 diag info verify_props_overlap 1
 plans/gull-wharf-natural-v1@8 diag info verify_water_level 1
@@ -7654,7 +7654,7 @@ plans/market-street-v3@8 g feature tree 1
 plans/market-street-v3@8 g feature vehicle 4
 plans/market-street-v3@8 g feature weapon_rack 1
 plans/market-street-v3@8 g feature well 1
-plans/market-street-v3@8 grid net tiles 100, parts 51, props 0, reseated 0, left 0, stranded 0, turned 0, columns 0
+plans/market-street-v3@8 grid net tiles 100, parts 39, props 0, reseated 0, left 3, stranded 0, turned 0, columns 0
 plans/market-street-v3@8 grid net stage arrangements: 98
 plans/market-street-v3@8 grid net stage features: 2
 plans/market-street-v3@8 diag info custom_unresolved 4
@@ -9317,7 +9317,7 @@ plans/reed-ferry-crossing-v1@8 landing feature desk 1
 plans/reed-ferry-crossing-v1@8 landing feature rug 1
 plans/reed-ferry-crossing-v1@8 landing feature shelf_line 3
 plans/reed-ferry-crossing-v1@8 landing feature torch_wall 1
-plans/reed-ferry-crossing-v1@8 grid net tiles 63, parts 54, props 0, reseated 47, left 0, stranded 14, turned 0, columns 0
+plans/reed-ferry-crossing-v1@8 grid net tiles 63, parts 54, props 0, reseated 118, left 0, stranded 14, turned 0, columns 0
 plans/reed-ferry-crossing-v1@8 grid net stage arrangements: 63
 plans/reed-ferry-crossing-v1@8 diag info footprint_mismatch 2
 plans/reed-ferry-crossing-v1@8 diag info verify_duplicate_removed 2
@@ -9341,8 +9341,8 @@ plans/single-room@8 l1 pieces feature 35
 plans/single-room@8 l1 pieces fill 30
 plans/single-room@8 l1 pieces floor 12
 plans/single-room@8 l1 pieces wall 15
-plans/single-room@8 l1 pieces wall_post 8
-plans/single-room@8 l1 layer site 100
+plans/single-room@8 l1 pieces wall_post 12
+plans/single-room@8 l1 layer site 104
 plans/single-room@8 l1 part cellar~room#0 1
 plans/single-room@8 l1 part cellar~room#1 1
 plans/single-room@8 l1 part cellar~room#10 1
@@ -9383,8 +9383,8 @@ plans/single-room@8 l1 feature sack 1
 plans/single-room@8 l1 feature shelf_line 3
 plans/single-room@8 l1 feature table 1
 plans/single-room@8 l1 feature torch_wall 1
-plans/single-room@8 grid net tiles 4, parts 4, props 0, reseated 0, left 1, stranded 0, turned 0, columns 0
-plans/single-room@8 grid net stage arrangements: 4
+plans/single-room@8 grid net tiles 8, parts 5, props 0, reseated 0, left 0, stranded 0, turned 0, columns 0
+plans/single-room@8 grid net stage arrangements: 8
 plans/single-room@8 diag info verify_prop_nudged 2
 plans/single-room@8 review flat_map 1
 plans/smugglers-grotto-v3 l1 pieces feature 184
@@ -10612,7 +10612,7 @@ plans/tern-cove-landing-v1@8 landing feature desk 1
 plans/tern-cove-landing-v1@8 landing feature rug 1
 plans/tern-cove-landing-v1@8 landing feature shelf_line 4
 plans/tern-cove-landing-v1@8 landing feature torch_wall 1
-plans/tern-cove-landing-v1@8 grid net tiles 38, parts 37, props 0, reseated 35, left 0, stranded 11, turned 0, columns 0
+plans/tern-cove-landing-v1@8 grid net tiles 38, parts 37, props 0, reseated 44, left 0, stranded 11, turned 0, columns 0
 plans/tern-cove-landing-v1@8 grid net stage arrangements: 38
 plans/tern-cove-landing-v1@8 diag info footprint_mismatch 2
 plans/tern-cove-landing-v1@8 diag info verify_duplicate_removed 2
@@ -11973,12 +11973,12 @@ plans/two-quarters-v1@8 g feature shelf_line 68
 plans/two-quarters-v1@8 g feature stool 4
 plans/two-quarters-v1@8 g feature table 2
 plans/two-quarters-v1@8 g feature torch_wall 13
-plans/two-quarters-v1@8 grid net tiles 34, parts 26, props 0, reseated 16, left 0, stranded 0, turned 0, columns 0
+plans/two-quarters-v1@8 grid net tiles 34, parts 15, props 0, reseated 12, left 0, stranded 0, turned 0, columns 0
 plans/two-quarters-v1@8 grid net stage arrangements: 32
 plans/two-quarters-v1@8 grid net stage structures: 2
 plans/two-quarters-v1@8 diag info footprint_mismatch 3
 plans/two-quarters-v1@8 diag info structure_style_fallback 1
-plans/two-quarters-v1@8 diag info verify_duplicate_removed 2
+plans/two-quarters-v1@8 diag info verify_duplicate_removed 3
 plans/two-quarters-v1@8 diag info verify_prop_nudged 11
 plans/two-quarters-v1@8 review cliff_unclad_low 1
 plans/two-quarters-v1@8 review pieces_substituted 1

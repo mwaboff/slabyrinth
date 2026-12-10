@@ -105,6 +105,14 @@ const restsOn = (q: Box3, b: Box3): boolean =>
   q.max.z > b.min.z &&
   q.min.z < b.max.z;
 
+/** Does box `q` hang from box `b`'s underside (its top at that underside, under it in plan)? */
+const hangsFrom = (q: Box3, b: Box3): boolean =>
+  Math.abs(q.max.y - b.min.y) <= TOUCH &&
+  q.max.x > b.min.x &&
+  q.min.x < b.max.x &&
+  q.max.z > b.min.z &&
+  q.min.z < b.max.z;
+
 /** The whole-tile cells a box's footprint reaches into (beyond a touch). */
 function cellSet(b: Box3, size = 1): Set<string> {
   const out = new Set<string>();
@@ -623,8 +631,9 @@ function ridersOf(
     if (!b) continue;
     for (const q of near(b)) {
       const qb = boxOf(q);
-      if (qb && (restsOn(qb, b) || (skinMove(qb, b, [1, 0, 1], skinOf(p)) !== null && !standing(q, qb))))
-        own.add(q);
+      if (!qb) continue;
+      const hung = (hangsFrom(qb, b) || skinMove(qb, b, [1, 0, 1], skinOf(p)) !== null) && !standing(q, qb);
+      if (restsOn(qb, b) || hung) own.add(q);
     }
   }
   return own;
@@ -751,7 +760,11 @@ function reseat(
       const across = v[0] !== 0 || v[2] !== 0 ? skinMove(qb, was, v, skin) : null;
       const stands = across !== null && standing();
       const by: V3 | null =
-        v[1] !== 0 && restsOn(qb, was) ? [0, v[1], 0] : across !== null && !stands ? across : null;
+        v[1] !== 0 && (restsOn(qb, was) || (hangsFrom(qb, was) && !standing()))
+          ? [0, v[1], 0]
+          : across !== null && !stands
+            ? across
+            : null;
       // a thing standing against the face stays where it stands; when the face moves away from it, it is reported
       if (stands && !k.isTile(q) && movesAway(qb, was, across)) {
         done.add(q);

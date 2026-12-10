@@ -241,6 +241,18 @@ describe("the grid net (generator 8, tilesOnGrid)", () => {
     expect(smooth.placements[1]?.z).toBeCloseTo(1.05, 9);
   });
 
+  it("keeps a thing hung under a moved tile hanging from it", () => {
+    const BEAM = geom([2, 0.25, 0.5], true);
+    // a beam stored 0.1 over the grid, a lantern hung from its underside (its top at the beam's foot)
+    const { placements, box, gridMoves } = net([
+      { x: 0, y: 2.1, z: 0, g: BEAM, element: "beam" },
+      { x: 1, y: 2.1 - 0.2, z: 0.25, g: PROP, element: "lantern" },
+    ]);
+    expect(placements[0]?.y).toBe(2);
+    expect(box(1).max.y).toBeCloseTo(box(0).min.y, 9);
+    expect(gridMoves.reseated).toBe(1);
+  });
+
   it("stores a tile turned off a quarter turn at the quarter turn the game draws it at, and counts it", () => {
     const { placements, gridMoves } = net([{ x: 0, y: 0, z: 0, g: WALL, element: "w", rot: 45 }]);
     expect(placements[0]?.rot).toBe(0);

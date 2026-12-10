@@ -231,6 +231,15 @@ function proudOf(
   return proud === null ? null : { across, along, z: proud - across / 2 };
 }
 
+/**
+ * The pitch a course of `length`-long pieces steps at: a prop's 0.97 of its length (neighbours overlap a little, so no
+ * seam shows); generator 8 (`tilesOnGrid`): a tile's whole collider length, so the course's pieces touch on their module
+ * and stand at one place off the game's grid, which one move puts them all on (the joint rules' rule 1: a tile's pitch
+ * is its collider size; at 0.97 each piece of a course stood somewhere else, and the grid split them by slits).
+ */
+const coursePitch = (piece: ArrangePiece, length: number, ctx: RecipeCtx): number =>
+  ctx.profile.tilesOnGrid && piece.variant.geom.originAt === "minCorner" ? length : length * 0.97;
+
 /** A straight run along a wall: a face or a storey line. */
 interface Run {
   readonly length: number;
@@ -464,7 +473,7 @@ export const bandCourses: Recipe<"storeyLine"> = {
       const p = {
         proud,
         depth: m.width,
-        pitch: m.length * 0.97,
+        pitch: coursePitch(beam, m.length, ctx),
         from: kin(beamSlot, beam),
         seed: `${ctx.seed}|band`,
       };
@@ -590,7 +599,7 @@ export const plinths: Recipe<"face"> = {
     const arr = course(run, module, {
       proud,
       depth,
-      pitch: along * 0.97,
+      pitch: coursePitch(piece, along, ctx),
       from: kin(from, piece),
       seed: `${ctx.seed}|plinth`,
     });

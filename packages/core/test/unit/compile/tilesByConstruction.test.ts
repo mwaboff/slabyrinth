@@ -14,7 +14,7 @@ import { readDetail } from "../../golden/generator8/runs";
  */
 const NET_STAGES: Readonly<Record<string, string>> = {
   arrangements:
-    "detail recipes compose trims in the anchor's frame (a band's or a plinth's depth and proud, a post's thickness) and makers lay hulls and decks by their own module; the engine does not yet lay a tile instance on the grid",
+    "detail recipes compose trims in the anchor's frame from the wall's surface (a band's or a plinth's proud and show, a post's thickness: a course of tiles now steps at its module, so one move puts it on the grid), and makers lay hulls and decks by their own module; neither yet lays an instance's tiles on the game's grid",
   features:
     "a placed feature's piece is centred on its cells by its collider, so a tile of an odd half width (a 0.5-wide beam, a filler) stands a quarter off the grid",
   structures:
