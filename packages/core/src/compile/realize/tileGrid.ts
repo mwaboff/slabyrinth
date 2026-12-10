@@ -29,6 +29,7 @@
  * Reads and writes: the level's placements, their boxes (`rebox`) and turns.
  */
 import type { Box3, OrientationCalibration, PlacedAsset, Placement } from "../../contracts/compiler";
+import { maxOf, minOf } from "../../util/lists";
 import { snapTile, TILE_STEP_ACROSS, TILE_STEP_UP, tileTurn } from "../../util/tileGrid";
 import { placementBox, worldTurn } from "../geometry";
 import type { RealizeLevel } from "./level";
@@ -65,6 +66,8 @@ export const noGridMoves = (): GridMoves => ({
 const TOUCH = 0.02;
 /** Hash cell of the contact index (tiles). */
 const CELL = 2;
+/** Its height (tiles). */
+const CELL_UP = 1;
 type V3 = readonly [number, number, number];
 
 const shifted = (b: Box3, v: V3): Box3 => ({
@@ -165,12 +168,21 @@ export function snapPlacementsToGrid(placements: readonly Placement[], net: Grid
   }
 
   // every placement's box in a hash, for the contacts a move makes or breaks (kept up to date as pieces move)
-  const index = new Map<string, Set<Placement>>();
-  const keysOf = (b: Box3): string[] => {
-    const out: string[] = [];
+  const index = new Map<number, Set<Placement>>();
+  // (filed by height too: a cave's rock and a tall wall stack many pieces over one cell, and every contact read here
+  // needs the boxes within a touch of each other up and down; a cell's key is a number, cells within ±2^12 of the
+  // origin each way)
+  const keysOf = (b: Box3): number[] => {
+    const out: number[] = [];
+    const o = 1 << 12;
     for (let x = Math.floor((b.min.x - TOUCH) / CELL); x <= Math.floor((b.max.x + TOUCH) / CELL); x++)
       for (let z = Math.floor((b.min.z - TOUCH) / CELL); z <= Math.floor((b.max.z + TOUCH) / CELL); z++)
-        out.push(`${String(x)},${String(z)}`);
+        for (
+          let y = Math.floor((b.min.y - TOUCH) / CELL_UP);
+          y <= Math.floor((b.max.y + TOUCH) / CELL_UP);
+          y++
+        )
+          out.push(((x + o) * 8192 + (z + o)) * 8192 + (y + o));
     return out;
   };
   const indexAdd = (p: Placement, b: Box3): void => {
@@ -280,13 +292,15 @@ export function snapPlacementsToGrid(placements: readonly Placement[], net: Grid
       isTile,
       isOpen,
     );
-    const props = new Set(set.flatMap((p) => parts.get(partKey.get(p) ?? "")?.props ?? []));
+    // (the set and its parts' props, once a set: a cave's rock is one set of hundreds of tiles)
+    const keys = new Set(set.map((p) => partKey.get(p) ?? ""));
+    const mine = new Set([...set, ...[...keys].flatMap((key) => parts.get(key)?.props ?? [])]);
     for (const p of set) {
       const v = moves.get(p) ?? [0, 0, 0];
       const was = boxOf(p);
       move(p, v, true);
       vectorOf.set(p, v);
-      reseat([{ p, was }], v, new Set([...set, ...props]), { placed, isTile, near, move, gridMoves, seated });
+      reseat([{ p, was }], v, mine, { placed, isTile, near, move, gridMoves, seated });
     }
     gridMoves.tiles += set.length;
     gridMoves.parts++;
@@ -310,19 +324,16 @@ const sameV = (a: V3 | undefined, b: V3): boolean =>
 
 /** Shared face area (tiles²) of two boxes' faces that face the same way within TOUCH of one plane. */
 function coplanarArea(a: Box3, b: Box3): number {
-  const lo = (x: Box3): number[] => [x.min.x, x.min.y, x.min.z];
-  const hi = (x: Box3): number[] => [x.max.x, x.max.y, x.max.z];
-  const [al, ah, bl, bh] = [lo(a), hi(a), lo(b), hi(b)];
+  // (the overlap along each axis, and whether the faces across it lie in one plane)
+  const dx = Math.min(a.max.x, b.max.x) - Math.max(a.min.x, b.min.x);
+  const dy = Math.min(a.max.y, b.max.y) - Math.max(a.min.y, b.min.y);
+  const dz = Math.min(a.max.z, b.max.z) - Math.max(a.min.z, b.min.z);
+  const plane = (al: number, bl: number, ah: number, bh: number): boolean =>
+    Math.abs(al - bl) <= TOUCH || Math.abs(ah - bh) <= TOUCH;
   let best = 0;
-  for (let k = 0; k < 3; k++) {
-    const [u, v] = [0, 1, 2].filter((i) => i !== k) as [number, number];
-    const du = Math.min(ah[u] ?? 0, bh[u] ?? 0) - Math.max(al[u] ?? 0, bl[u] ?? 0);
-    const dv = Math.min(ah[v] ?? 0, bh[v] ?? 0) - Math.max(al[v] ?? 0, bl[v] ?? 0);
-    if (du <= 0 || dv <= 0) continue;
-    const sameLo = Math.abs((al[k] ?? 0) - (bl[k] ?? 0)) <= TOUCH;
-    const sameHi = Math.abs((ah[k] ?? 0) - (bh[k] ?? 0)) <= TOUCH;
-    if (sameLo || sameHi) best = Math.max(best, du * dv);
-  }
+  if (dy > 0 && dz > 0 && plane(a.min.x, b.min.x, a.max.x, b.max.x)) best = Math.max(best, dy * dz);
+  if (dx > 0 && dz > 0 && plane(a.min.y, b.min.y, a.max.y, b.max.y)) best = Math.max(best, dx * dz);
+  if (dx > 0 && dy > 0 && plane(a.min.z, b.min.z, a.max.z, b.max.z)) best = Math.max(best, dx * dy);
   return best;
 }
 
@@ -342,7 +353,10 @@ function closingMoves(
   isTile: (p: Placement) => boolean,
   isOpen: (cell: string) => boolean,
 ): Map<Placement, V3> {
-  const v = closingVector(set, r, boxOf, near, keepCells, isTile);
+  // what the set holds up or carries on its faces rides with it (a prop is re-seated): its contacts say nothing about
+  // closure
+  const own = ridersOf(set, boxOf, near);
+  const v = closingVector(set, r, boxOf, near, keepCells, isTile, own);
   const game = new Map<Placement, V3>(
     set.map((p) => [
       p,
@@ -354,7 +368,6 @@ function closingMoves(
     ]),
   );
   const ours = new Map<Placement, V3>(set.map((p) => [p, v]));
-  const own = ridersOf(set, boxOf, near);
   // how the set is joined to what is outside it under some moves: joints made (a clean touch or overlap), less new
   // faces in one plane; and the joints the game's snap keeps that these moves break
   const joined = (moves: ReadonlyMap<Placement, V3>): { score: number; broken: number } => {
@@ -471,10 +484,9 @@ function closingVector(
   near: (b: Box3) => Set<Placement>,
   keepCells: boolean,
   isTile: (p: Placement) => boolean,
+  /** The set and what rides with it (ridersOf): their contacts say nothing about closure. */
+  own: ReadonlySet<Placement>,
 ): V3 {
-  // what the set holds up or carries on its faces rides with it (a prop is re-seated, below): its contacts say nothing
-  // about closure
-  const own = ridersOf(set, boxOf, near);
   const steps = [TILE_STEP_ACROSS, TILE_STEP_UP, TILE_STEP_ACROSS] as const;
   const [xs, ys, zs] = r.map((v, i) => axisMoves(v, steps[i] ?? 1)) as [number[], number[], number[]];
   // the game's own choice for the set's first tile (an exact half step goes to the even point)
@@ -486,6 +498,25 @@ function closingVector(
         snapTile(first.z, TILE_STEP_ACROSS) - first.z,
       ]
     : [0, 0, 0];
+  // each tile's neighbourhood read once for every candidate move (they stay within the box grown by the moves, and a
+  // contact counted below is a touch or an overlap with the moved box)
+  const span = (vs: readonly number[]): [number, number] => [Math.min(0, minOf(vs)), Math.max(0, maxOf(vs))];
+  const [[x0, x1], [y0, y1], [z0, z1]] = [span(xs), span(ys), span(zs)];
+  const around = new Map<Placement, Array<{ q: Placement; qb: Box3; tile: boolean }>>();
+  for (const p of set) {
+    const b = boxOf(p);
+    if (!b) continue;
+    const grown: Box3 = {
+      min: { x: b.min.x + x0, y: b.min.y + y0, z: b.min.z + z0 },
+      max: { x: b.max.x + x1, y: b.max.y + y1, z: b.max.z + z1 },
+    };
+    const list: Array<{ q: Placement; qb: Box3; tile: boolean }> = [];
+    for (const q of near(grown)) {
+      const qb = own.has(q) ? undefined : boxOf(q);
+      if (qb) list.push({ q, qb, tile: isTile(q) });
+    }
+    around.set(p, list);
+  }
   let best: { v: V3; out: number; score: number; size: number; game: boolean } | null = null;
   for (const vx of xs)
     for (const vy of ys)
@@ -499,11 +530,7 @@ function closingVector(
           if (!b) continue;
           const m = shifted(b, v);
           if (keepCells && cellsOf(m) !== cellsOf(b)) out++;
-          for (const q of near(m)) {
-            if (own.has(q)) continue;
-            const qb = boxOf(q);
-            if (qb) score += jointWith(m, b, qb, isTile(q));
-          }
+          for (const { qb, tile } of around.get(p) ?? []) score += jointWith(m, b, qb, tile);
         }
         const size = Math.abs(vx) + Math.abs(vy) + Math.abs(vz);
         const isGame = v.every((c, i) => Math.abs(c - (game[i] ?? 0)) < 1e-9);

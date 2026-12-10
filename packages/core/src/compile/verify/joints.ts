@@ -189,6 +189,14 @@ function partGap(items: readonly Item[], all: readonly Item[]): number | null {
     geom: it.pose.geom,
     pose: { turn: it.pose.yaw, at: { x: it.pose.x, y: it.pose.y, z: it.pose.z } },
   });
+  // first only "touching or not" (a reading out to just past the touch tells it, and tells "not measured" the same,
+  // for a fraction of the cost); a part held on is decided here, in the same pair as the full reading would
+  for (const { a, b } of pairs) {
+    const g = measuredPairGap(placed(a), placed(b), 2 * SEAMS.touch, SEAMS.touch);
+    if (!g.measured) return null;
+    if (g.gap <= SEAMS.touch) return g.gap;
+  }
+  // then, for a part touching nothing, how far it is (and whether any piece is near enough to say)
   for (const { a, b } of pairs) {
     const g = measuredPairGap(placed(a), placed(b), SEAMS.near);
     if (!g.measured) return null;

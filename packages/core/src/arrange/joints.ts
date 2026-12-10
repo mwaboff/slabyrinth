@@ -105,6 +105,30 @@ function drawnBox(p: Pose): Box {
   };
 }
 
+/**
+ * Boxes filed by the whole tiles their plan covers, so a search asks only the boxes near it: `near(x0, z0, x1, z1)`
+ * gives, in index order, every box whose plan meets that rectangle (and maybe a few beside it).
+ */
+function planIndex(boxes: readonly Box[]): (x0: number, z0: number, x1: number, z1: number) => number[] {
+  const cells = new Map<string, number[]>();
+  const key = (u: number, v: number): string => `${String(u)},${String(v)}`;
+  boxes.forEach((b, i) => {
+    for (let u = Math.floor(b.min[0]); u <= Math.floor(b.max[0]); u++)
+      for (let v = Math.floor(b.min[2]); v <= Math.floor(b.max[2]); v++) {
+        const l = cells.get(key(u, v));
+        if (l) l.push(i);
+        else cells.set(key(u, v), [i]);
+      }
+  });
+  return (x0, z0, x1, z1) => {
+    const found = new Set<number>();
+    for (let u = Math.floor(x0); u <= Math.floor(x1); u++)
+      for (let v = Math.floor(z0); v <= Math.floor(z1); v++)
+        for (const i of cells.get(key(u, v)) ?? []) found.add(i);
+    return [...found].sort((a, b) => a - b);
+  };
+}
+
 /** The own side of a piece turned `yaw` that faces the direction (dx, dz). */
 function sideFacing(yaw: number, dx: number, dz: number): Side {
   const own = rotateXZ(dx, dz, -yaw);
@@ -230,13 +254,17 @@ export function surfaceGaps(poses: readonly Pose[]): SurfaceGap[] {
   const out: SurfaceGap[] = [];
   const boxes = poses.map(drawnBox);
   const seen = new Set<string>();
+  const near = planIndex(boxes);
   poses.forEach((a, i) => {
     const sa = shapeOf(a);
     const ba = boxes[i];
     if (!sa || !ba || ((a.yaw % 90) + 90) % 90 !== 0) return;
     let over: { j: number; slit: number } | null = null;
-    boxes.forEach((bb, j) => {
-      if (j === i) return;
+    // (only the boxes over its plan can lie over it or fill its slit)
+    const above = near(ba.min[0], ba.min[2], ba.max[0], ba.max[2]);
+    above.forEach((j) => {
+      const bb = boxes[j];
+      if (j === i || !bb) return;
       const ox = Math.min(ba.max[0], bb.max[0]) - Math.max(ba.min[0], bb.min[0]);
       const oz = Math.min(ba.max[2], bb.max[2]) - Math.max(ba.min[2], bb.min[2]);
       const small = Math.min(
@@ -266,7 +294,7 @@ export function surfaceGaps(poses: readonly Pose[]): SurfaceGap[] {
         kb.max[1] >= foot - JOINT.touch
       );
     };
-    if (o && o.slit > JOINT.touch && o.slit <= JOINT.slit && !boxes.some((_, k) => filled(k)))
+    if (o && o.slit > JOINT.touch && o.slit <= JOINT.slit && !above.some((k) => filled(k)))
       out.push({ kind: "slit", i, j: o.j, gap: o.slit });
     if (sa.outline !== "straight") return;
     const g = a.geom.size;
@@ -279,8 +307,10 @@ export function surfaceGaps(poses: readonly Pose[]): SurfaceGap[] {
       const ex = a.x + ux * half;
       const ez = a.z + uz * half;
       let hole: { gap: number; j: number } | null = null;
-      boxes.forEach((bb, j) => {
-        if (j === i) return;
+      // (a box on the line within reach of the end meets the square of that reach about it)
+      near(ex - JOINT.reach, ez - JOINT.reach, ex + JOINT.reach, ez + JOINT.reach).forEach((j) => {
+        const bb = boxes[j];
+        if (j === i || !bb) return;
         if (bb.max[1] < ba.min[1] + JOINT.touch || bb.min[1] > ba.max[1] - JOINT.touch) return;
         const onLine =
           ux !== 0

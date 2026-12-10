@@ -24,8 +24,14 @@ export function measuredShape(asset: string, geom: MeasuredCollider): MeasuredSh
 /** The side silhouette of an asset built with collider `geom`, or undefined when it was never measured on it. */
 export function measuredSilhouette(asset: string, geom: MeasuredCollider): Silhouette | undefined {
   const m = measuredEntry(MEASURED_SILHOUETTES, asset, geom);
-  return m ? (parseSilhouette(m.silhouette) ?? undefined) : undefined;
+  if (!m) return undefined;
+  // (parsed once per table entry: the table is fixed, so the parse is too; the checks ask for it per pair)
+  let s = PARSED.get(m.silhouette);
+  if (s === undefined) PARSED.set(m.silhouette, (s = parseSilhouette(m.silhouette)));
+  return s ?? undefined;
 }
+
+const PARSED = new Map<string, Silhouette | null>();
 
 /**
  * Is a piece solid across its section, so its envelope is its shape (palette/silhouette.ts)? A run, a cap or a tile
@@ -47,8 +53,11 @@ export interface PlacedPiece {
   readonly pose: SilhouettePose;
 }
 
-/** The gap between two placed palette pieces from their committed silhouettes, or "not measured" (why). */
-export function measuredPairGap(a: PlacedPiece, b: PlacedPiece, reach?: number): PairGap {
+/**
+ * The gap between two placed palette pieces from their committed silhouettes, or "not measured" (why). `stopAt`: the
+ * caller needs only whether the gap is within it (silhouetteGap).
+ */
+export function measuredPairGap(a: PlacedPiece, b: PlacedPiece, reach?: number, stopAt?: number): PairGap {
   const placed = (p: PlacedPiece) => {
     const silhouette = measuredSilhouette(p.asset, p.geom);
     const shape = measuredShape(p.asset, p.geom);
@@ -57,5 +66,5 @@ export function measuredPairGap(a: PlacedPiece, b: PlacedPiece, reach?: number):
   const pa = placed(a);
   const pb = placed(b);
   if (!pa || !pb) return { measured: false, reason: "a piece's silhouette was not measured on its collider" };
-  return silhouetteGap(pa, pb, reach);
+  return silhouetteGap(pa, pb, reach, stopAt);
 }

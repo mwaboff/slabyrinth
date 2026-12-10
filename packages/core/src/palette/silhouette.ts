@@ -11,7 +11,7 @@
  * Text form: "<axis> <from> <to> <step>|<top> <bottom> <from> <to>|..." in hundredths of a tile, "-" for a station
  * that meets nothing.
  */
-import { rotateXZ } from "../util/turn";
+import { turnBasis } from "../util/turn";
 
 export interface Silhouette {
   readonly axis: "x" | "z";
@@ -83,17 +83,66 @@ export const SILHOUETTE_GAP = {
 /** The station positions along a silhouette's axis. */
 const stationAt = (s: Silhouette, k: number): number => Math.min(s.to, s.from + k * s.step);
 
-/** A point of a silhouette's frame (along, y, across) in the world where `pose` puts the piece. */
-function toWorld(
-  s: Silhouette,
-  pose: SilhouettePose,
-  along: number,
-  y: number,
-  across: number,
-): [number, number, number] {
-  const [x, z] = s.axis === "x" ? [along, across] : [across, along];
-  const r = rotateXZ(x, z, pose.turn);
-  return [r.x + pose.at.x, y + pose.at.y, r.z + pose.at.z];
+/** A placed envelope: its points (x, y, z flat), their box (min xyz, max xyz) and, once asked, their lattice. */
+interface Envelope {
+  readonly pts: number[];
+  readonly box: number[];
+  grid?: Map<number, number[]>;
+}
+
+/**
+ * A placed envelope, kept for the silhouette and pose it was made for (a check reads one piece against many
+ * neighbours; the envelope is a pure function of the two). A few hundred poses a silhouette are kept, then the oldest
+ * dropped.
+ */
+const ENVELOPES = new WeakMap<Silhouette, Map<string, Envelope>>();
+const POSES_KEPT = 256;
+function envelopeOf(p: PlacedSilhouette): Envelope {
+  let byPose = ENVELOPES.get(p.silhouette);
+  if (!byPose) ENVELOPES.set(p.silhouette, (byPose = new Map<string, Envelope>()));
+  const key = `${String(p.pose.turn)},${String(p.pose.at.x)},${String(p.pose.at.y)},${String(p.pose.at.z)}`;
+  let e = byPose.get(key);
+  if (!e) {
+    const pts = envelopePoints(p);
+    const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    for (let i = 0; i + 2 < pts.length; i += 3)
+      for (let c = 0; c < 3; c++) {
+        box[c] = Math.min(box[c] ?? 0, pts[i + c] ?? 0);
+        box[c + 3] = Math.max(box[c + 3] ?? 0, pts[i + c] ?? 0);
+      }
+    e = { pts, box };
+    if (byPose.size >= POSES_KEPT) {
+      const first = byPose.keys().next().value;
+      if (first !== undefined) byPose.delete(first);
+    }
+    byPose.set(key, e);
+  }
+  return e;
+}
+
+/** The lattice an envelope's points are filed in for the nearest-point search (tiles a cell). */
+const GRID_CELL = 0.05;
+/** A lattice cell's key (cells within ±2^14 of the origin: 800 tiles either way at 0.05). */
+function cellKey(u: number, v: number, w: number): number {
+  const o = 1 << 14;
+  return ((u + o) * 32768 + (v + o)) * 32768 + (w + o);
+}
+function gridOf(e: Envelope): Map<number, number[]> {
+  if (e.grid) return e.grid;
+  const grid = new Map<number, number[]>();
+  const pts = e.pts;
+  for (let i = 0; i + 2 < pts.length; i += 3) {
+    const k = cellKey(
+      Math.floor((pts[i] ?? 0) / GRID_CELL),
+      Math.floor((pts[i + 1] ?? 0) / GRID_CELL),
+      Math.floor((pts[i + 2] ?? 0) / GRID_CELL),
+    );
+    const l = grid.get(k);
+    if (l) l.push(i);
+    else grid.set(k, [i]);
+  }
+  e.grid = grid;
+  return grid;
 }
 
 /** The envelope's surface as points about SILHOUETTE_GAP.spacing apart, in the world. */
@@ -101,6 +150,13 @@ function envelopePoints(p: PlacedSilhouette): number[] {
   const s = p.silhouette;
   const sp = SILHOUETTE_GAP.spacing;
   const out: number[] = [];
+  // (each point of the silhouette's frame (along, y, across) put in the world where the pose puts the piece:
+  // rotateXZ's arithmetic, with the turn's basis read once, as a piece has thousands of points)
+  const { s: sn, c: cs } = turnBasis(p.pose.turn);
+  const { x: px, y: py, z: pz } = p.pose.at;
+  const alongX = s.axis === "x";
+  const len = (u: readonly number[], v: readonly number[]): number =>
+    Math.hypot((u[0] ?? 0) - (v[0] ?? 0), (u[1] ?? 0) - (v[1] ?? 0), (u[2] ?? 0) - (v[2] ?? 0));
   /** A quad between two edges (each from p to q in (along, y, across)), sampled on a lattice. */
   const quad = (
     a0: readonly number[],
@@ -108,19 +164,22 @@ function envelopePoints(p: PlacedSilhouette): number[] {
     b0: readonly number[],
     b1: readonly number[],
   ): void => {
-    const len = (u: readonly number[], v: readonly number[]): number =>
-      Math.hypot((u[0] ?? 0) - (v[0] ?? 0), (u[1] ?? 0) - (v[1] ?? 0), (u[2] ?? 0) - (v[2] ?? 0));
     const nu = Math.max(1, Math.ceil(Math.max(len(a0, b0), len(a1, b1)) / sp));
     const nv = Math.max(1, Math.ceil(Math.max(len(a0, a1), len(b0, b1)) / sp));
+    const [a00 = 0, a01 = 0, a02 = 0] = a0;
+    const [a10 = 0, a11 = 0, a12 = 0] = a1;
+    const [b00 = 0, b01 = 0, b02 = 0] = b0;
+    const [b10 = 0, b11 = 0, b12 = 0] = b1;
     for (let i = 0; i <= nu; i++)
       for (let j = 0; j <= nv; j++) {
         const u = i / nu;
         const v = j / nv;
-        const at = (c: number): number =>
-          (1 - u) * ((1 - v) * (a0[c] ?? 0) + v * (a1[c] ?? 0)) +
-          u * ((1 - v) * (b0[c] ?? 0) + v * (b1[c] ?? 0));
-        const [wx, wy, wz] = toWorld(s, p.pose, at(0), at(1), at(2));
-        out.push(wx, wy, wz);
+        const along = (1 - u) * ((1 - v) * a00 + v * a10) + u * ((1 - v) * b00 + v * b10);
+        const y = (1 - u) * ((1 - v) * a01 + v * a11) + u * ((1 - v) * b01 + v * b11);
+        const across = (1 - u) * ((1 - v) * a02 + v * a12) + u * ((1 - v) * b02 + v * b12);
+        const x = alongX ? along : across;
+        const z = alongX ? across : along;
+        out.push(x * cs + z * sn + px, y + py, -x * sn + z * cs + pz);
       }
   };
   /** The section at station k: its four corners (along, y, across). */
@@ -154,12 +213,38 @@ function envelopePoints(p: PlacedSilhouette): number[] {
   return out;
 }
 
-/** Is a world point inside a placed envelope (by more than a hundredth)? */
-function inside(p: PlacedSilhouette, x: number, y: number, z: number): boolean {
+/** The nearest of the listed points (indices into `pts`) to (x, y, z), if nearer than `best`; else `best`. */
+function nearestIn(
+  list: readonly number[],
+  pts: readonly number[],
+  x: number,
+  y: number,
+  z: number,
+  best: number,
+) {
+  for (const j of list) {
+    const d = Math.hypot(x - (pts[j] ?? 0), y - (pts[j + 1] ?? 0), z - (pts[j + 2] ?? 0));
+    if (d < best) best = d;
+  }
+  return best;
+}
+
+/** Is a world point inside a placed envelope (by more than a hundredth)? (The turn's basis read once per envelope.) */
+function insideOf(p: PlacedSilhouette): (x: number, y: number, z: number) => boolean {
+  const { s: sn, c: cs } = turnBasis(-p.pose.turn);
+  return (x, y, z) => {
+    const dx = x - p.pose.at.x;
+    const dz = z - p.pose.at.z;
+    // (rotateXZ by the inverse turn)
+    return insideLocal(p, dx * cs + dz * sn, y, -dx * sn + dz * cs);
+  };
+}
+
+function insideLocal(p: PlacedSilhouette, lx: number, y: number, lz: number): boolean {
   const s = p.silhouette;
-  const local = rotateXZ(x - p.pose.at.x, z - p.pose.at.z, -p.pose.turn);
   const ly = y - p.pose.at.y;
-  const [along, across] = s.axis === "x" ? [local.x, local.z] : [local.z, local.x];
+  const along = s.axis === "x" ? lx : lz;
+  const across = s.axis === "x" ? lz : lx;
   if (along < s.from || along > s.to) return false;
   const k = Math.min(s.stations.length - 2, Math.max(0, Math.floor((along - s.from) / s.step)));
   const a = s.stations[k];
@@ -178,20 +263,21 @@ function inside(p: PlacedSilhouette, x: number, y: number, z: number): boolean {
  * SILHOUETTE_GAP.touch (a lower bound of the real gap, to the reading's error) or when both pieces are solid across their
  * sections; "not measured" when the envelopes touch or overlap and either is not (its contact cannot be told).
  */
-export function silhouetteGap(a: PlacedSilhouette, b: PlacedSilhouette, reach = 0.5): PairGap {
-  const pa = envelopePoints(a);
-  const pb = envelopePoints(b);
-  const box = (pts: number[]): number[] => {
-    const m = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
-    for (let i = 0; i + 2 < pts.length; i += 3)
-      for (let c = 0; c < 3; c++) {
-        m[c] = Math.min(m[c] ?? 0, pts[i + c] ?? 0);
-        m[c + 3] = Math.max(m[c + 3] ?? 0, pts[i + c] ?? 0);
-      }
-    return m;
-  };
-  const bb = box(pb);
-  const ba = box(pa);
+export function silhouetteGap(
+  a: PlacedSilhouette,
+  b: PlacedSilhouette,
+  reach = 0.5,
+  /** Stop reading once the gap is at most this (the caller needs only "within it"): the gap then read is returned. */
+  stopAt = -1,
+): PairGap {
+  const ea = envelopeOf(a);
+  const eb = envelopeOf(b);
+  const pa = ea.pts;
+  const pb = eb.pts;
+  const bb = eb.box;
+  const ba = ea.box;
+  // (a stop above the touch could turn "touching, cannot be told" into a measured gap)
+  const stop = Math.min(stopAt, SILHOUETTE_GAP.touch);
   const near = (m: number[], x: number, y: number, z: number): boolean =>
     x >= (m[0] ?? 0) - reach &&
     x <= (m[3] ?? 0) + reach &&
@@ -199,16 +285,8 @@ export function silhouetteGap(a: PlacedSilhouette, b: PlacedSilhouette, reach = 
     y <= (m[4] ?? 0) + reach &&
     z >= (m[2] ?? 0) - reach &&
     z <= (m[5] ?? 0) + reach;
-  const cell = 0.05;
-  const key = (x: number, y: number, z: number): string =>
-    `${String(Math.floor(x / cell))},${String(Math.floor(y / cell))},${String(Math.floor(z / cell))}`;
-  const grid = new Map<string, number[]>();
-  for (let i = 0; i + 2 < pb.length; i += 3) {
-    const k = key(pb[i] ?? 0, pb[i + 1] ?? 0, pb[i + 2] ?? 0);
-    const l = grid.get(k);
-    if (l) l.push(i);
-    else grid.set(k, [i]);
-  }
+  const cell = GRID_CELL;
+  const grid = gridOf(eb);
   let best = Infinity;
   let overlap = false;
   const rMax = Math.ceil(reach / cell);
@@ -226,37 +304,54 @@ export function silhouetteGap(a: PlacedSilhouette, b: PlacedSilhouette, reach = 
     if (out <= reach) order.push([out, i]);
   }
   order.sort((p, q) => p[0] - q[0]);
+  // overlap first, either way round: it decides the answer without the gap (0 when both are solid, else not told)
+  const insideB = insideOf(b);
+  for (const [out, i] of order) {
+    if (out > 0) break;
+    if (insideB(pa[i] ?? 0, pa[i + 1] ?? 0, pa[i + 2] ?? 0)) {
+      overlap = true;
+      break;
+    }
+  }
+  const insideA = insideOf(a);
+  for (let i = 0; i + 2 < pb.length && !overlap; i += 3)
+    if (
+      near(ba, pb[i] ?? 0, pb[i + 1] ?? 0, pb[i + 2] ?? 0) &&
+      insideA(pb[i] ?? 0, pb[i + 1] ?? 0, pb[i + 2] ?? 0)
+    )
+      overlap = true;
+  if (overlap) return a.solid && b.solid ? { measured: true, gap: 0 } : NOT_TOLD;
   for (const [out, i] of order) {
     const x = pa[i] ?? 0;
     const y = pa[i + 1] ?? 0;
     const z = pa[i + 2] ?? 0;
-    if (!overlap && out === 0 && inside(b, x, y, z)) overlap = true;
-    if (out > best) {
-      if (overlap) break;
-      continue;
-    }
+    // (every later point is farther from the box than the best gap: none can better it)
+    if (best <= stop || out > best) break;
     const gx = Math.floor(x / cell);
     const gy = Math.floor(y / cell);
     const gz = Math.floor(z / cell);
+    const read = (u: number, v: number, w: number): void => {
+      const l = grid.get(cellKey(u, v, w));
+      if (l) best = nearestIn(l, pb, x, y, z, best);
+    };
     // shells of cells outward: one r cells out holds nothing nearer than (r - 1) cells
     for (let r = 0; r <= rMax && (r - 1) * cell <= best; r++)
       for (let u = gx - r; u <= gx + r; u++)
-        for (let v = gy - r; v <= gy + r; v++)
-          for (let w = gz - r; w <= gz + r; w++) {
-            if (Math.max(Math.abs(u - gx), Math.abs(v - gy), Math.abs(w - gz)) !== r) continue;
-            for (const j of grid.get(`${String(u)},${String(v)},${String(w)}`) ?? []) {
-              const d = Math.hypot(x - (pb[j] ?? 0), y - (pb[j + 1] ?? 0), z - (pb[j + 2] ?? 0));
-              if (d < best) best = d;
-            }
+        for (let v = gy - r; v <= gy + r; v++) {
+          // (on the shell's u or v face every w is on the shell; inside them only its two w faces are)
+          if (r === 0 || Math.abs(u - gx) === r || Math.abs(v - gy) === r)
+            for (let w = gz - r; w <= gz + r; w++) read(u, v, w);
+          else {
+            read(u, v, gz - r);
+            read(u, v, gz + r);
           }
+        }
   }
-  for (let i = 0; i + 2 < pb.length && !overlap; i += 3)
-    if (
-      near(ba, pb[i] ?? 0, pb[i + 1] ?? 0, pb[i + 2] ?? 0) &&
-      inside(a, pb[i] ?? 0, pb[i + 1] ?? 0, pb[i + 2] ?? 0)
-    )
-      overlap = true;
-  if (!overlap && best > SILHOUETTE_GAP.touch) return { measured: true, gap: best > reach ? Infinity : best };
-  if (a.solid && b.solid) return { measured: true, gap: overlap ? 0 : best };
-  return { measured: false, reason: "the envelopes touch and a piece is not solid across its section" };
+  if (best > SILHOUETTE_GAP.touch) return { measured: true, gap: best > reach ? Infinity : best };
+  return a.solid && b.solid ? { measured: true, gap: best } : NOT_TOLD;
 }
+
+const NOT_TOLD: PairGap = {
+  measured: false,
+  reason: "the envelopes touch and a piece is not solid across its section",
+};
