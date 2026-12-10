@@ -512,14 +512,16 @@ function closingMoves(
   // what the set holds up or carries on its faces rides with it (a prop is re-seated): its contacts say nothing about
   // closure
   const own = ridersOf(set, boxOf, near, skinOf);
-  // a move that takes space the plan keeps clear where the game's own snap leaves it free is never chosen
+  // a move that takes space the plan keeps clear where the game's own snap and the stage's own place leave it free is
+  // never chosen
   const gameRefused = new Map<Placement, boolean>();
   const takesKept = (p: Placement, m: Box3): boolean => {
     if (!refuses(m)) return false;
     let g = gameRefused.get(p);
     if (g === undefined) {
       const b = boxOf(p);
-      g = !!b && refuses(shifted(b, gameMove(p)));
+      // (kept space the game's snap or the stage itself put the tile in is not the net's doing)
+      g = !!b && (refuses(shifted(b, gameMove(p))) || refuses(b));
       gameRefused.set(p, g);
     }
     return !g;
@@ -568,12 +570,13 @@ function closingMoves(
   };
   const gameCells = reach(game);
   if ([...reach(ours)].some((c) => !gameCells.has(c))) return game;
-  // and no tile into the part of an open cell (a street, a way through, a landing) its own snap by the game leaves
-  // free: read by half cells, the grid's own step across
+  // and no tile into the part of an open cell (a street, a way through, a landing) its own snap by the game and its
+  // place as laid leave free: read by half cells, the grid's own step across (what the tile took as the stage laid it
+  // is its own: a move within it takes nothing new, as a trim set proud of a wall going back to the wall)
   const intoOpen = set.some((p) => {
     const b = boxOf(p);
     if (!b) return false;
-    const g = cellSet(shifted(b, game.get(p) ?? [0, 0, 0]), 0.5);
+    const g = new Set([...cellSet(shifted(b, game.get(p) ?? [0, 0, 0]), 0.5), ...cellSet(b, 0.5)]);
     return [...cellSet(shifted(b, ours.get(p) ?? [0, 0, 0]), 0.5)].some((c) => {
       if (g.has(c)) return false;
       const [hx = 0, hz = 0] = c.split(",").map(Number);

@@ -2597,8 +2597,8 @@ plans/dungeon-complex-v1@8 l1 pieces fill 193
 plans/dungeon-complex-v1@8 l1 pieces floor 229
 plans/dungeon-complex-v1@8 l1 pieces opening 10
 plans/dungeon-complex-v1@8 l1 pieces wall 365
-plans/dungeon-complex-v1@8 l1 pieces wall_post 65
-plans/dungeon-complex-v1@8 l1 layer site 1106
+plans/dungeon-complex-v1@8 l1 pieces wall_post 70
+plans/dungeon-complex-v1@8 l1 layer site 1111
 plans/dungeon-complex-v1@8 l1 part cells~aisle#0 1
 plans/dungeon-complex-v1@8 l1 part cells~aisle#1 1
 plans/dungeon-complex-v1@8 l1 part cells~aisle#2 1
@@ -3577,10 +3577,10 @@ plans/gable-ends-street-v1@8 g pieces floor 1049
 plans/gable-ends-street-v1@8 g pieces ledge 184
 plans/gable-ends-street-v1@8 g pieces opening 64
 plans/gable-ends-street-v1@8 g pieces wall 1436
-plans/gable-ends-street-v1@8 g pieces wall_post 268
+plans/gable-ends-street-v1@8 g pieces wall_post 239
 plans/gable-ends-street-v1@8 g layer roof 1044
-plans/gable-ends-street-v1@8 g layer site 2117
-plans/gable-ends-street-v1@8 g layer storey:0 648
+plans/gable-ends-street-v1@8 g layer site 2105
+plans/gable-ends-street-v1@8 g layer storey:0 631
 plans/gable-ends-street-v1@8 g layer storey:1 221
 plans/gable-ends-street-v1@8 g part approachLights@face:B:c3:front:0:out:S:11:21:op:c3~door0 2
 plans/gable-ends-street-v1@8 g part approachLights@face:B:c6:main:0:out:N:19:7:op:c6~door0 2
@@ -4001,11 +4001,11 @@ plans/gable-ends-street-v1@8 g feature sack 5
 plans/gable-ends-street-v1@8 g feature shelf_line 30
 plans/gable-ends-street-v1@8 g feature table 2
 plans/gable-ends-street-v1@8 g feature torch_wall 15
-plans/gable-ends-street-v1@8 grid net tiles 81, parts 35, props 0, reseated 13, left 4, stranded 1, turned 0, columns 0
-plans/gable-ends-street-v1@8 grid net stage arrangements: 81
+plans/gable-ends-street-v1@8 grid net tiles 52, parts 23, props 0, reseated 0, left 4, stranded 0, turned 0, columns 0
+plans/gable-ends-street-v1@8 grid net stage arrangements: 52
 plans/gable-ends-street-v1@8 diag info footprint_mismatch 4
 plans/gable-ends-street-v1@8 diag info structure_style_fallback 2
-plans/gable-ends-street-v1@8 diag info verify_duplicate_removed 3
+plans/gable-ends-street-v1@8 diag info verify_duplicate_removed 2
 plans/gable-ends-street-v1@8 diag info verify_prop_nudged 7
 plans/gable-ends-street-v1@8 review pieces_substituted 1
 plans/gable-ends-street-v1@8 review roof_squat 1
@@ -4357,10 +4357,10 @@ plans/ground-and-walls-v1@8 g pieces ledge 188
 plans/ground-and-walls-v1@8 g pieces link 2
 plans/ground-and-walls-v1@8 g pieces opening 41
 plans/ground-and-walls-v1@8 g pieces wall 786
-plans/ground-and-walls-v1@8 g pieces wall_post 180
+plans/ground-and-walls-v1@8 g pieces wall_post 76
 plans/ground-and-walls-v1@8 g layer roof 513
-plans/ground-and-walls-v1@8 g layer site 2594
-plans/ground-and-walls-v1@8 g layer storey:0 354
+plans/ground-and-walls-v1@8 g layer site 2512
+plans/ground-and-walls-v1@8 g layer storey:0 332
 plans/ground-and-walls-v1@8 g layer storey:1 85
 plans/ground-and-walls-v1@8 g part floor:floor.dirt 25
 plans/ground-and-walls-v1@8 g part floor:floor.flagstone 72
@@ -4680,12 +4680,12 @@ plans/ground-and-walls-v1@8 g feature sack 1
 plans/ground-and-walls-v1@8 g feature shelf_line 34
 plans/ground-and-walls-v1@8 g feature table 7
 plans/ground-and-walls-v1@8 g feature torch_wall 4
-plans/ground-and-walls-v1@8 grid net tiles 106, parts 23, props 0, reseated 90, left 0, stranded 2, turned 0, columns 0
-plans/ground-and-walls-v1@8 grid net stage arrangements: 106
+plans/ground-and-walls-v1@8 grid net tiles 2, parts 1, props 0, reseated 0, left 0, stranded 0, turned 0, columns 0
+plans/ground-and-walls-v1@8 grid net stage arrangements: 2
 plans/ground-and-walls-v1@8 diag info footprint_mismatch 3
 plans/ground-and-walls-v1@8 diag info role_missing 1
 plans/ground-and-walls-v1@8 diag info structure_style_fallback 2
-plans/ground-and-walls-v1@8 diag info verify_duplicate_removed 2
+plans/ground-and-walls-v1@8 diag info verify_duplicate_removed 1
 plans/ground-and-walls-v1@8 diag info verify_prop_nudged 6
 plans/ground-and-walls-v1@8 review cliff_unclad_low 1
 plans/ground-and-walls-v1@8 review pieces_substituted 1
@@ -4879,8 +4879,8 @@ plans/gull-wharf-natural-v1@8 harbour pieces floor 1050
 plans/gull-wharf-natural-v1@8 harbour pieces link 2
 plans/gull-wharf-natural-v1@8 harbour pieces opening 1
 plans/gull-wharf-natural-v1@8 harbour pieces wall 15
-plans/gull-wharf-natural-v1@8 harbour pieces wall_post 12
-plans/gull-wharf-natural-v1@8 harbour layer site 1846
+plans/gull-wharf-natural-v1@8 harbour pieces wall_post 6
+plans/gull-wharf-natural-v1@8 harbour layer site 1840
 plans/gull-wharf-natural-v1@8 harbour part floor:floor.flagstone 100
 plans/gull-wharf-natural-v1@8 harbour part floor:floor.wood_plank 41
 plans/gull-wharf-natural-v1@8 harbour part kestrel~~cabin-aft~door 1
@@ -4928,8 +4928,8 @@ plans/gull-wharf-natural-v1@8 harbour feature crate 2
 plans/gull-wharf-natural-v1@8 harbour feature desk 1
 plans/gull-wharf-natural-v1@8 harbour feature rug 1
 plans/gull-wharf-natural-v1@8 harbour feature shelf_line 5
-plans/gull-wharf-natural-v1@8 grid net tiles 38, parts 32, props 0, reseated 44, left 20, stranded 2, turned 0, columns 0
-plans/gull-wharf-natural-v1@8 grid net stage arrangements: 38
+plans/gull-wharf-natural-v1@8 grid net tiles 32, parts 31, props 0, reseated 44, left 20, stranded 2, turned 0, columns 0
+plans/gull-wharf-natural-v1@8 grid net stage arrangements: 32
 plans/gull-wharf-natural-v1@8 diag info footprint_mismatch 2
 plans/gull-wharf-natural-v1@8 diag info verify_duplicate_removed 2
 plans/gull-wharf-natural-v1@8 diag info verify_prop_nudged 1
@@ -5431,8 +5431,8 @@ plans/inn-interior-v1@8 l1 pieces fill 54
 plans/inn-interior-v1@8 l1 pieces floor 222
 plans/inn-interior-v1@8 l1 pieces opening 11
 plans/inn-interior-v1@8 l1 pieces wall 149
-plans/inn-interior-v1@8 l1 pieces wall_post 70
-plans/inn-interior-v1@8 l1 layer site 798
+plans/inn-interior-v1@8 l1 pieces wall_post 78
+plans/inn-interior-v1@8 l1 layer site 806
 plans/inn-interior-v1@8 l1 part armoury~room#0 1
 plans/inn-interior-v1@8 l1 part armoury~room#1 1
 plans/inn-interior-v1@8 l1 part armoury~room#10 1
@@ -6196,8 +6196,8 @@ plans/interiors-lineup-v1@8 l1 pieces feature 398
 plans/interiors-lineup-v1@8 l1 pieces floor 217
 plans/interiors-lineup-v1@8 l1 pieces opening 18
 plans/interiors-lineup-v1@8 l1 pieces wall 157
-plans/interiors-lineup-v1@8 l1 pieces wall_post 44
-plans/interiors-lineup-v1@8 l1 layer site 834
+plans/interiors-lineup-v1@8 l1 pieces wall_post 127
+plans/interiors-lineup-v1@8 l1 layer site 917
 plans/interiors-lineup-v1@8 l1 part chart~room#0 1
 plans/interiors-lineup-v1@8 l1 part chart~room#1 1
 plans/interiors-lineup-v1@8 l1 part chart~room#10 1
@@ -7105,10 +7105,10 @@ plans/market-street-v3@8 g pieces floor 962
 plans/market-street-v3@8 g pieces ledge 144
 plans/market-street-v3@8 g pieces opening 69
 plans/market-street-v3@8 g pieces wall 1604
-plans/market-street-v3@8 g pieces wall_post 258
+plans/market-street-v3@8 g pieces wall_post 254
 plans/market-street-v3@8 g layer roof 1161
 plans/market-street-v3@8 g layer site 1619
-plans/market-street-v3@8 g layer storey:0 764
+plans/market-street-v3@8 g layer storey:0 760
 plans/market-street-v3@8 g layer storey:1 238
 plans/market-street-v3@8 g part apothecary~canopy 4
 plans/market-street-v3@8 g part apothecary~deck 10
@@ -7654,14 +7654,14 @@ plans/market-street-v3@8 g feature tree 1
 plans/market-street-v3@8 g feature vehicle 4
 plans/market-street-v3@8 g feature weapon_rack 1
 plans/market-street-v3@8 g feature well 1
-plans/market-street-v3@8 grid net tiles 100, parts 39, props 0, reseated 0, left 3, stranded 0, turned 0, columns 0
-plans/market-street-v3@8 grid net stage arrangements: 98
+plans/market-street-v3@8 grid net tiles 82, parts 34, props 0, reseated 0, left 3, stranded 0, turned 0, columns 0
+plans/market-street-v3@8 grid net stage arrangements: 80
 plans/market-street-v3@8 grid net stage features: 2
 plans/market-street-v3@8 diag info custom_unresolved 4
 plans/market-street-v3@8 diag info footprint_mismatch 4
 plans/market-street-v3@8 diag info role_missing 1
 plans/market-street-v3@8 diag info structure_style_fallback 2
-plans/market-street-v3@8 diag info verify_duplicate_removed 3
+plans/market-street-v3@8 diag info verify_duplicate_removed 2
 plans/market-street-v3@8 diag info verify_prop_nudged 7
 plans/market-street-v3@8 review floor_patchwork 1
 plans/market-street-v3@8 review focal_unlit 1
@@ -8205,8 +8205,8 @@ plans/purpose-lineup-v1@8 l1 pieces fill 24
 plans/purpose-lineup-v1@8 l1 pieces floor 129
 plans/purpose-lineup-v1@8 l1 pieces opening 6
 plans/purpose-lineup-v1@8 l1 pieces wall 90
-plans/purpose-lineup-v1@8 l1 pieces wall_post 34
-plans/purpose-lineup-v1@8 l1 layer site 408
+plans/purpose-lineup-v1@8 l1 pieces wall_post 38
+plans/purpose-lineup-v1@8 l1 layer site 412
 plans/purpose-lineup-v1@8 l1 part antechamber~room#0 1
 plans/purpose-lineup-v1@8 l1 part antechamber~room#1 1
 plans/purpose-lineup-v1@8 l1 part antechamber~room#10 1
@@ -9341,8 +9341,8 @@ plans/single-room@8 l1 pieces feature 35
 plans/single-room@8 l1 pieces fill 30
 plans/single-room@8 l1 pieces floor 12
 plans/single-room@8 l1 pieces wall 15
-plans/single-room@8 l1 pieces wall_post 12
-plans/single-room@8 l1 layer site 104
+plans/single-room@8 l1 pieces wall_post 4
+plans/single-room@8 l1 layer site 96
 plans/single-room@8 l1 part cellar~room#0 1
 plans/single-room@8 l1 part cellar~room#1 1
 plans/single-room@8 l1 part cellar~room#10 1
@@ -9383,8 +9383,6 @@ plans/single-room@8 l1 feature sack 1
 plans/single-room@8 l1 feature shelf_line 3
 plans/single-room@8 l1 feature table 1
 plans/single-room@8 l1 feature torch_wall 1
-plans/single-room@8 grid net tiles 8, parts 5, props 0, reseated 0, left 0, stranded 0, turned 0, columns 0
-plans/single-room@8 grid net stage arrangements: 8
 plans/single-room@8 diag info verify_prop_nudged 2
 plans/single-room@8 review flat_map 1
 plans/smugglers-grotto-v3 l1 pieces feature 184
@@ -9881,8 +9879,8 @@ plans/stated-character-v1@8 workings pieces feature 76
 plans/stated-character-v1@8 workings pieces floor 36
 plans/stated-character-v1@8 workings pieces opening 2
 plans/stated-character-v1@8 workings pieces wall 34
-plans/stated-character-v1@8 workings pieces wall_post 6
-plans/stated-character-v1@8 workings layer site 154
+plans/stated-character-v1@8 workings pieces wall_post 12
+plans/stated-character-v1@8 workings layer site 160
 plans/stated-character-v1@8 workings part bunks~room#0 1
 plans/stated-character-v1@8 workings part bunks~room#1 1
 plans/stated-character-v1@8 workings part bunks~room#10 1
@@ -11973,12 +11971,12 @@ plans/two-quarters-v1@8 g feature shelf_line 68
 plans/two-quarters-v1@8 g feature stool 4
 plans/two-quarters-v1@8 g feature table 2
 plans/two-quarters-v1@8 g feature torch_wall 13
-plans/two-quarters-v1@8 grid net tiles 34, parts 15, props 0, reseated 12, left 0, stranded 0, turned 0, columns 0
-plans/two-quarters-v1@8 grid net stage arrangements: 32
+plans/two-quarters-v1@8 grid net tiles 15, parts 8, props 0, reseated 0, left 0, stranded 0, turned 0, columns 0
+plans/two-quarters-v1@8 grid net stage arrangements: 13
 plans/two-quarters-v1@8 grid net stage structures: 2
 plans/two-quarters-v1@8 diag info footprint_mismatch 3
 plans/two-quarters-v1@8 diag info structure_style_fallback 1
-plans/two-quarters-v1@8 diag info verify_duplicate_removed 3
+plans/two-quarters-v1@8 diag info verify_duplicate_removed 2
 plans/two-quarters-v1@8 diag info verify_prop_nudged 11
 plans/two-quarters-v1@8 review cliff_unclad_low 1
 plans/two-quarters-v1@8 review pieces_substituted 1
@@ -12000,8 +11998,8 @@ plans/two-rooms-door@8 l1 pieces fill 26
 plans/two-rooms-door@8 l1 pieces floor 25
 plans/two-rooms-door@8 l1 pieces opening 1
 plans/two-rooms-door@8 l1 pieces wall 22
-plans/two-rooms-door@8 l1 pieces wall_post 7
-plans/two-rooms-door@8 l1 layer site 89
+plans/two-rooms-door@8 l1 pieces wall_post 12
+plans/two-rooms-door@8 l1 layer site 94
 plans/two-rooms-door@8 l1 part back~room#0 1
 plans/two-rooms-door@8 l1 part back~room#1 1
 plans/two-rooms-door@8 l1 part back~room#2 1

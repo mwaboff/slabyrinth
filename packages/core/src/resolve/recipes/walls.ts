@@ -231,15 +231,6 @@ function proudOf(
   return proud === null ? null : { across, along, z: proud - across / 2 };
 }
 
-/**
- * The pitch a course of `length`-long pieces steps at: a prop's 0.97 of its length (neighbours overlap a little, so no
- * seam shows); generator 8 (`tilesOnGrid`): a tile's whole collider length, so the course's pieces touch on their module
- * and stand at one place off the game's grid, which one move puts them all on (the joint rules' rule 1: a tile's pitch
- * is its collider size; at 0.97 each piece of a course stood somewhere else, and the grid split them by slits).
- */
-const coursePitch = (piece: ArrangePiece, length: number, ctx: RecipeCtx): number =>
-  ctx.profile.tilesOnGrid && piece.variant.geom.originAt === "minCorner" ? length : length * 0.97;
-
 /** A straight run along a wall: a face or a storey line. */
 interface Run {
   readonly length: number;
@@ -473,7 +464,7 @@ export const bandCourses: Recipe<"storeyLine"> = {
       const p = {
         proud,
         depth: m.width,
-        pitch: coursePitch(beam, m.length, ctx),
+        pitch: m.length * 0.97,
         from: kin(beamSlot, beam),
         seed: `${ctx.seed}|band`,
       };
@@ -577,10 +568,21 @@ export const plinths: Recipe<"face"> = {
     course: { shape: () => beamShape(), fallback: "simplify" },
   },
   compose: (a, slots, ctx) => {
-    const footing = choose(slots.footing, ctx, "plinth");
-    const piece = footing ?? choose(slots.course, ctx, "plinth");
+    // generator 8 (`tilesOnGrid`): a plinth stands a fraction of a tile proud of its wall, which a tile cannot (the game
+    // draws it on the half-tile grid: flush inside the wall or a whole half tile out into the ground before it); the
+    // course is laid of props, which keep their fractions (the theme's own, else a beam borrowed in the trim's
+    // material, as a band borrows one), or left out
+    const fits = (s: FilledSlot | undefined): FilledSlot | undefined => {
+      if (!s || !ctx.profile.tilesOnGrid) return s;
+      const pieces = s.pieces.filter((p) => p.variant.geom.originAt !== "minCorner");
+      return pieces.length > 0 ? { ...s, pieces } : undefined;
+    };
+    const footSlot = fits(slots.footing);
+    const courseSlot = fits(slots.course) ?? (ctx.profile.tilesOnGrid ? fits(borrowBeam(a, ctx)) : undefined);
+    const footing = choose(footSlot, ctx, "plinth");
+    const piece = footing ?? choose(courseSlot, ctx, "plinth");
     if (!piece) return null;
-    const from = footing ? slots.footing : slots.course;
+    const from = footing ? footSlot : courseSlot;
     const m = piece.measures;
     const turned = m.runAxis === "z";
     const depth = turned ? piece.variant.geom.size.x : piece.variant.geom.size.z;
@@ -599,7 +601,7 @@ export const plinths: Recipe<"face"> = {
     const arr = course(run, module, {
       proud,
       depth,
-      pitch: coursePitch(piece, along, ctx),
+      pitch: along * 0.97,
       from: kin(from, piece),
       seed: `${ctx.seed}|plinth`,
     });

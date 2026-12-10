@@ -121,15 +121,17 @@ describe("the grid net (generator 8, tilesOnGrid)", () => {
     expect(box(1).min.x).toBeGreaterThanOrEqual(1);
   });
 
-  it("never moves a tile into the half of an open cell (a street) the game's own snap leaves free", () => {
-    // a half wall stored at 1.25 across in its cell: the game draws it at 1.0..1.5; closing on the wall at 2.0 would
-    // stand it at 1.5..2.0, the street's half of the cell
+  it("never moves a tile into the half of an open cell (a street) its own place and the game's snap leave free", () => {
+    // a half wall stored at 1.25 across in a street cell, 0.25 short of the building at 2.0: the game draws it at
+    // 1.0..1.5, half a tile off the building (a slit); closing on the building stands it at 1.5..2.0, which takes no
+    // part of the street it did not stand in as laid
     const items = [
       { x: 2, y: 0, z: 0, g: WALL, element: "building" },
-      { x: 1.25, y: 0, z: 0, g: WALL, element: "plinth" },
+      { x: 1.25, y: 0, z: 0, g: WALL, element: "trim" },
     ];
+    const street = (c: string): boolean => c.startsWith("1,");
     expect(net(items).placements[1]?.x).toBe(1.5);
-    expect(net(items, (c) => c.startsWith("1,")).placements[1]?.x).toBe(1);
+    expect(net(items, street).placements[1]?.x).toBe(1.5);
   });
 
   it("joins stacked courses of different parts the same whichever is listed first", () => {
