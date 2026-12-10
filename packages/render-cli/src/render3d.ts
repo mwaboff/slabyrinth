@@ -198,6 +198,10 @@ export async function render3d(a: Args, io: Io, env: RenderEnv): Promise<number>
               `declared: ${Object.entries(d.roles)
                 .map(([role, n]) => `${role} ${String(n)}`)
                 .join(", ")}`,
+              ...d.openings.map(
+                (o) =>
+                  `  opening in "${o.group}" between pieces ${String(o.pieces[0])} and ${String(o.pieces[1])}: ${o.width === null ? "wide" : `${o.width.toFixed(2)} wide`}${o.wayThrough ? "" : " (narrower than a way through: read as a gap)"}`,
+              ),
               ...d.notes.map((n) => `  ${n.role} "${n.group}": ${n.note}`),
             ].join("\n"),
           );

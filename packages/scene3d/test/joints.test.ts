@@ -321,8 +321,8 @@ describe("joint checks: sound builds report nothing", () => {
         .filter((f) => !NEW.includes(f.code))
         .map((f) => `${f.code} ${f.severity} ${JSON.stringify(f.measure)}`);
     const off = shown(runChecks(scene, null).findings);
-    // (pinned: the default checks' code only gained readings in support.ts; on the six stored scenes their findings
-    // were compared, message for message, with a run before the joint checks)
+    // (on real scenes: render-cli test/storedScenes.test.ts pins every check's findings on six stored scenes, compared
+    // with a run you make with the game's meshes)
     expect(off).toEqual([
       'floating fault {"pieces":1,"gap":0.35,"underBoxTop":-0.35}',
       'sunk warn {"buried":0.75,"depth":0.45}',

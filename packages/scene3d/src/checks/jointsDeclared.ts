@@ -12,9 +12,11 @@
  *
  *   surface  neighbouring pieces of a group (real surfaces within `seamMax`, nothing between them, along each flat
  *            piece's face) leave no slit of `seamWidth` or more; a gap is closed by any piece standing in it, by a
- *            passage the plan made there, or by an opening the build declares (`opensTo`);
- *   member   each end of each long piece (a section) meets some piece (inside it or within `joinGap`), and the group
- *            is one connected whole (a section missing between two nodes breaks it);
+ *            door, window or steps standing in it at any height, by a passage the plan made there, or by an opening
+ *            the build declares (`opensTo`) at least `openingWidth` wide (narrower, it is read as any gap); and a
+ *            group held by its ends or sides still rests on what is under it along its run (not lifted off it);
+ *   member   each end of each long piece (a section) meets some piece (lies in it, or touches it where the section
+ *            further in does not), and the group is one connected whole (a section missing between two nodes);
  *   part     joined on as above, and touching the group it is meant to reach (`on`) when the build names one;
  *   rests    the support check's, but what carries it must really touch it;
  *   apart    never detached; when it is in fact held only by a box reach the declarations report says so.
@@ -167,6 +169,94 @@ export function joinedOn(input: CheckInput): Joined {
   return out;
 }
 
+/**
+ * Is a surface component lifted off what is under it? A piece rests when it stands on the ground or really touches a
+ * piece under it outside the group (that piece's middle below its bottom, the two overlapping in plan: a joist under a
+ * slat, not a post beside a row). Otherwise its underside is probed on a grid over its plan (its own lowest surface at
+ * each point): a point rests when what is under it outside the group (a piece, or the level's base) is within
+ * `floatGap`, stands lifted when that is within `liftReach`, and says nothing over air, over the group's own pieces or
+ * inside another piece. A piece is lifted when no point rests and one is lifted; the component is lifted when more of
+ * its pieces are lifted than rest: a row in contact along its run is seated, one touching a post at its end, a cap over
+ * it or a block at one point is not.
+ */
+function liftedOff(
+  input: CheckInput,
+  js: JointSpace,
+  pieces: readonly number[],
+  inGroup: ReadonlySet<number>,
+): { lifted: number; seated: number; gap: number; under: number } | null {
+  const { scene, space, plan } = input;
+  const s = supportOf(input);
+  let lifted = 0;
+  let seated = 0;
+  let gap = Infinity;
+  let under = -1;
+  for (const i of pieces) {
+    const inst = scene.instances[i];
+    if (!inst) continue;
+    const b = inst.aabb;
+    // on the ground, or touching a piece under it (its middle below this one's bottom, the two overlapping in plan: a
+    // joist under a slat, not a post beside a row)
+    const onSomething = space.overlapping(grownBox(b, T.joinGap)).some((j) => {
+      const o = scene.instances[j];
+      if (j === i || !o || inGroup.has(j) || o.role === "marker") return false;
+      const across = Math.min(b.max.x, o.aabb.max.x) - Math.max(b.min.x, o.aabb.min.x);
+      const along = Math.min(b.max.z, o.aabb.max.z) - Math.max(b.min.z, o.aabb.min.z);
+      return (
+        (o.aabb.min.y + o.aabb.max.y) / 2 < b.min.y &&
+        across > T.joinGap &&
+        along > T.joinGap &&
+        touches(js, i, j)
+      );
+    });
+    if (s.roots[i] || onSomething) {
+      seated++;
+      continue;
+    }
+    const base = plan?.levelBase[inst.levelIndex] ?? -Infinity;
+    const nx = Math.max(1, Math.min(16, Math.ceil((b.max.x - b.min.x) / 0.25)));
+    const nz = Math.max(1, Math.min(16, Math.ceil((b.max.z - b.min.z) / 0.25)));
+    let rests = false;
+    let lift = Infinity;
+    let over = -1;
+    for (let u = 0; u < nx && !rests; u++)
+      for (let v = 0; v < nz && !rests; v++) {
+        const x = b.min.x + ((u + 0.5) * (b.max.x - b.min.x)) / nx;
+        const z = b.min.z + ((v + 0.5) * (b.max.z - b.min.z)) / nz;
+        const own = space.column(x, z, -Infinity, Infinity, (j) => j !== i);
+        const low = own[own.length - 1]?.at;
+        if (low === undefined) continue;
+        const p = { x, y: low, z };
+        if (js.inside(p, (j) => j === i || inGroup.has(j) || scene.instances[j]?.role === "marker") !== null)
+          continue;
+        const hit = space.column(
+          x,
+          z,
+          -Infinity,
+          low + T.floatGap,
+          (j) => j === i || scene.instances[j]?.role === "marker",
+        )[0];
+        if (hit && inGroup.has(hit.index)) continue;
+        const top = hit?.at ?? base;
+        const d = low - top;
+        if (d <= T.floatGap) rests = true;
+        else if (d <= T.liftReach && d < lift) {
+          lift = d;
+          over = hit?.index ?? -1;
+        }
+      }
+    if (rests) seated++;
+    else if (Number.isFinite(lift)) {
+      lifted++;
+      if (lift < gap) {
+        gap = lift;
+        under = over;
+      }
+    }
+  }
+  return lifted > seated ? { lifted, seated, gap, under } : null;
+}
+
 const centre = (b: Box3): Vec3 => ({
   x: (b.min.x + b.max.x) / 2,
   y: (b.min.y + b.max.y) / 2,
@@ -213,13 +303,37 @@ function plannedPassage(input: CheckInput, mid: Vec3, levelIndex: number): boole
 }
 
 /**
+ * Does a door, a window or a flight of steps stand in the gap between two pieces, at any height of it (a vertical line
+ * through the gap's middle, from the scene's bottom to the higher piece's top, meets it)? The gap is a way through then,
+ * its whole height: steps at different levels in it excuse the courses above them too.
+ */
+function wayInGap(js: JointSpace, a: Box3, b: Box3, mid: Vec3): boolean {
+  const scene = js.space.scene;
+  const p = { x: mid.x, y: scene.bounds.min.y, z: mid.z };
+  const q = { x: mid.x, y: Math.max(a.max.y, b.max.y), z: mid.z };
+  return js.space.overlapping({ min: p, max: q }).some((k) => {
+    const o = scene.instances[k];
+    return (
+      o !== undefined &&
+      (o.role === "opening" ||
+        o.role === "link" ||
+        o.colourClass === "opening" ||
+        o.colourClass === "stairs") &&
+      js.segmentPiece(k, p, q) !== null
+    );
+  });
+}
+
+/**
  * Slits in declared surfaces. Two pieces of a group are neighbours when their real surfaces come within `seamMax`,
  * each lies along the other's face (a flat piece), and no third piece of the group lies between them: one touching
  * both whose middle lies within `seamBetween` (as a slope) of the line between theirs, as the piece between two others
  * on a curve does. Neighbours at least `seamWidth` apart leave a slit unless something closes it: any piece the line
- * between their middles meets or whose solid holds its middle (of any group; a piece drawn as a box counts), a
- * passage the plan made there, or an opening the build declares between them. A pair with a piece drawn as a box is
- * not measured. One fault per pair; the pairs, for the shape-only reading not to say the same again.
+ * between their middles meets or whose solid holds its middle (of any group; a piece drawn as a box counts), a door,
+ * window or steps in the gap (`wayInGap`), a passage the plan made there, or an opening the build declares between
+ * them that is a way through (`openingWidth` wide; a narrower one is no excuse, and its slit says it was declared). A
+ * pair with a piece drawn as a box is not measured. One fault per pair; the pairs (a slit, or a declared way through),
+ * for the shape-only reading not to say the same again.
  */
 export function declaredSurfaceSeams(input: CheckInput): { findings: Finding[]; pairs: Set<string> } {
   const { scene, space } = input;
@@ -238,11 +352,13 @@ export function declaredSurfaceSeams(input: CheckInput): { findings: Finding[]; 
         const B = scene.instances[b];
         if (!B) continue;
         const key = pairKey(a, b);
-        if (opens.has(b) || (roleOf(input, b)?.opensTo ?? []).includes(a)) {
+        const gap = js.distance(a, b, T.seamMax);
+        // a declared opening is a way through only as wide as one: narrower, it is read as any gap (and said so)
+        const declaredOpen = opens.has(b) || (roleOf(input, b)?.opensTo ?? []).includes(a);
+        if (declaredOpen && gap >= T.openingWidth) {
           pairs.add(key);
           continue;
         }
-        const gap = js.distance(a, b, T.seamMax);
         if (!Number.isFinite(gap) || gap < T.seamWidth) continue;
         const ca = centre(A.aabb);
         const cb = centre(B.aabb);
@@ -261,12 +377,14 @@ export function declaredSurfaceSeams(input: CheckInput): { findings: Finding[]; 
         const mid = { x: (ca.x + cb.x) / 2, y: (ca.y + cb.y) / 2, z: (ca.z + cb.z) / 2 };
         const others = (k: number): boolean => k === a || k === b || scene.instances[k]?.role === "marker";
         if (js.segment(ca, cb, others) !== null || js.inside(mid, others) !== null) continue;
-        if (plannedPassage(input, mid, A.levelIndex)) continue;
+        if (plannedPassage(input, mid, A.levelIndex) || wayInGap(js, A.aabb, B.aabb, mid)) continue;
         pairs.add(key);
         findings.push({
           code: "open_seam",
           severity: "fault",
-          detail: `declared surface "${g.id}": neighbouring pieces do not meet`,
+          detail: declaredOpen
+            ? `declared surface "${g.id}": declared an opening, but ${tiles(gap)} wide is narrower than a way through (${tiles(T.openingWidth)})`
+            : `declared surface "${g.id}": neighbouring pieces do not meet`,
           where: {
             levelId: A.levelId,
             levelIndex: A.levelIndex,
@@ -353,8 +471,17 @@ export function declaredMemberBreaks(input: CheckInput): { findings: Finding[]; 
       const m = sectionOf(js, s);
       if (!m || m.length < T.memberAspect * m.thick) continue;
       const reach = Math.max(T.memberReach, m.length);
-      for (const e of m.ends) {
-        // met by any piece standing at the end, of whatever group (a support, a node, a sleeve)
+      for (const [k, e] of m.ends.entries()) {
+        // met by any piece standing at the end, of whatever group (a support, a node, a sleeve): the end lies in it, or
+        // touches it where the section further in does not (a piece the section lies against all along, a backing or
+        // the uprights it is fixed to, does not close its end)
+        const far = m.ends[k === 0 ? 1 : 0];
+        const back = Math.min(m.length / 2, Math.max(T.memberReach, 2 * m.thick));
+        const inward = {
+          x: e.x + ((far.x - e.x) / m.length) * back,
+          y: e.y + ((far.y - e.y) / m.length) * back,
+          z: e.z + ((far.z - e.z) / m.length) * back,
+        };
         const meets = space
           .overlapping(grownBox({ min: e, max: e }, T.joinGap))
           .some(
@@ -362,8 +489,9 @@ export function declaredMemberBreaks(input: CheckInput): { findings: Finding[]; 
               j !== s &&
               scene.instances[j]?.role !== "marker" &&
               (!js.measured(j) ||
-                js.inside(e, (k) => k !== j) === j ||
-                js.pointDistance(j, e, T.joinGap) <= T.joinGap),
+                js.inside(e, (x) => x !== j) === j ||
+                (js.pointDistance(j, e, T.joinGap) <= T.joinGap &&
+                  js.pointDistance(j, inward, T.joinGap) > T.joinGap)),
           );
         if (meets) continue;
         const close = reached(s);
@@ -459,8 +587,20 @@ export function declaredDetached(input: CheckInput): { findings: Finding[]; piec
     return [near, gap];
   };
   for (const c of components) {
-    if (c.pieces.every((i) => joined[i])) continue;
     const inGroup = new Set(c.group.pieces);
+    if (c.pieces.every((i) => joined[i])) {
+      // held by its ends or sides, a surface still sits on what is under it along its run
+      const lift = c.group.role === "surface" ? liftedOff(input, js, c.pieces, inGroup) : null;
+      if (lift)
+        push(
+          c.group,
+          c.pieces,
+          lift.under,
+          lift.gap,
+          `is lifted off what is under it (${String(lift.lifted)} of its pieces stand ${tiles(lift.gap)} or more above it, ${String(lift.seated)} rest on anything)`,
+        );
+      continue;
+    }
     const [near, gap] = nearest(c.pieces, (j) => joined[j] === true && !inGroup.has(j));
     push(c.group, c.pieces, near, gap, "touches nothing joined on outside it");
   }
@@ -490,6 +630,11 @@ export function declaredDetached(input: CheckInput): { findings: Finding[]; piec
 export interface DeclarationReport {
   roles: Partial<Record<PieceIntent, number>>;
   notes: Array<{ role: PieceIntent; group: string; pieces: number[]; note: string }>;
+  /**
+   * Every declared opening: its surface, its two pieces, their real surfaces' distance (null: more than
+   * `openingWidth` × 4), and whether that is a way through (at least `openingWidth`; narrower, it was read as a gap).
+   */
+  openings: Array<{ group: string; pieces: [number, number]; width: number | null; wayThrough: boolean }>;
 }
 
 export function declarationReport(input: CheckInput): DeclarationReport {
@@ -498,11 +643,28 @@ export function declarationReport(input: CheckInput): DeclarationReport {
   const s = supportOf(input);
   const roles: DeclarationReport["roles"] = {};
   const notes: DeclarationReport["notes"] = [];
+  const openings: DeclarationReport["openings"] = [];
   const note = (g: DeclaredGroup, pieces: number[], text: string): void => {
     notes.push({ role: g.role, group: g.id, pieces, note: text });
   };
   for (const g of declaredGroupsOf(input)) {
     roles[g.role] = (roles[g.role] ?? 0) + g.pieces.length;
+    if (g.role === "surface") {
+      const seen = new Set<string>();
+      for (const a of g.pieces)
+        for (const b of roleOf(input, a)?.opensTo ?? []) {
+          const key = pairKey(a, b);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const w = js.distance(a, b, T.openingWidth * 4);
+          openings.push({
+            group: g.id,
+            pieces: [Math.min(a, b), Math.max(a, b)],
+            width: Number.isFinite(w) ? r2(w) : null,
+            wayThrough: w >= T.openingWidth,
+          });
+        }
+    }
     if (g.role === "rests" || g.role === "apart") {
       for (const i of g.pieces) {
         if (!s.supported[i] || s.roots[i] || (s.restsOn[i]?.size ?? 0) > 0) continue;
@@ -537,5 +699,5 @@ export function declarationReport(input: CheckInput): DeclarationReport {
       if (!close) note(g, g.pieces, "its pieces are all far apart: no neighbours to compare");
     }
   }
-  return { roles, notes };
+  return { roles, notes, openings };
 }

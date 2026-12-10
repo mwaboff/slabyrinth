@@ -1,7 +1,8 @@
 /**
  * The joint checks driven by declared roles, on original builds made of props (no wall tiles): a closed row of round
- * uprights along a bending line, a floor of slats side by side, a curved row of blocks two courses high, a sagging line of thin
- * sections through small nodes, a ring of chord sections, and a part hung from a bar by a thin hanger. Each planted
+ * uprights along a bending line, a floor of slats side by side, a curved row of blocks two courses high, a row of panels
+ * between posts, a curved row with steps in a way through it, a rail along a backing, a sagging line of thin sections
+ * through small nodes, a ring of chord sections, and a part hung from a bar by a thin hanger. Each planted
  * fault is found by its own check as a fault when the roles are given; each sound build reports nothing. Without roles
  * the checks fall back to reading shapes, whose findings on these builds are recorded here (they may be poor).
  */
@@ -143,8 +144,9 @@ function blockRing(drop?: number): Piece[] {
  * A row of panels with a one-tile gap: with a piece of another group standing in it, or declared an opening (the
  * panels either side say so), or neither.
  */
-function wayThrough(o: { stander?: boolean; declared?: boolean }): Piece[] {
-  const out = [0, 1, 2, 4, 5, 6].map((x, k) =>
+function wayThrough(o: { stander?: boolean; declared?: boolean; gap?: number }): Piece[] {
+  const g = o.gap ?? 1;
+  const out = [0, 1, 2, 3 + g, 4 + g, 5 + g].map((x, k) =>
     prop("panel", box(0, 0, -0.1, 1, 2.2, 0.1), [x, 0, 0], {
       role: "surface",
       group: "row",
@@ -154,6 +156,74 @@ function wayThrough(o: { stander?: boolean; declared?: boolean }): Piece[] {
   if (o.stander === true)
     out.push(prop("stander", box(0.05, 0, -0.08, 0.95, 2.1, 0.08), [3, 0, 0], says("rests", "in the gap")));
   return out;
+}
+
+/**
+ * A row of four panels between two posts on a floor slab, a cap laid over the posts. The row may be lifted: its end
+ * panels still touch the posts, and a lift of 0.3 brings its top against the cap.
+ */
+function rowBetweenPosts(lift = 0): Piece[] {
+  return [
+    prop("floor slab", box(0, -0.2, -0.6, 6, 0, 0.6), [0, 0, 0], says("rests", "floor")),
+    prop("post", box(0, 0, -0.15, 0.3, 2.3, 0.15), [0, 0, 0], says("rests", "post a")),
+    prop("post", box(0, 0, -0.15, 0.3, 2.3, 0.15), [5.7, 0, 0], says("rests", "post b")),
+    prop("cap", box(0, 0, -0.15, 6, 0.2, 0.15), [0, 2.3, 0], says("rests", "cap")),
+    ...[0, 1, 2, 3].map((k) =>
+      prop("panel", box(0, 0, -0.1, 1.35, 2, 0.1), [0.3 + k * 1.35, lift, 0], says("surface", "row")),
+    ),
+  ];
+}
+
+/**
+ * A curved row of blocks a tile long, three courses high, with a one-block way through it, and a flight of three steps
+ * standing in the way at different levels (or not).
+ */
+function curvedGap(steps: boolean): Piece[] {
+  const s = says("surface", "curve");
+  const R = 1 / (2 * Math.sin((7.5 * Math.PI) / 180));
+  const out: Piece[] = [];
+  for (const y of [0, 0.5, 1])
+    for (let k = 0; k < 9; k++) {
+      if (k === 4) continue;
+      const t = k * 15;
+      const r = (t * Math.PI) / 180;
+      out.push(
+        prop("block", box(-0.5, 0, -0.15, 0.5, 0.5, 0.15), [R * Math.sin(r), y, R * Math.cos(r)], s, t),
+      );
+    }
+  if (steps) {
+    // in block 4's place, the flight climbing across the row
+    const t = 60;
+    const r = (t * Math.PI) / 180;
+    for (const [k, d] of [-0.4, 0, 0.4].entries()) {
+      const step = prop(
+        "step",
+        box(-0.45, 0, -0.2, 0.45, 0.25 * (k + 1), 0.2),
+        [(R + d) * Math.sin(r), 0, (R + d) * Math.cos(r)],
+        says("rests", `step ${String(k)}`),
+        t,
+      );
+      step.cls = "stairs";
+      out.push(step);
+    }
+  }
+  return out;
+}
+
+/**
+ * A rail of two sections fixed along a backing board, the board on uprights: the sections meet end to end between two
+ * uprights, or one slides along the board, still touching it all along.
+ */
+function railOnBacking(slide = 0): Piece[] {
+  const rail = says("member", "rail");
+  return [
+    ...[0.25, 1.25, 2.75, 3.75].map((x, k) =>
+      prop("upright", box(-0.05, 0, -0.05, 0.05, 2, 0.05), [x, 0, 0], says("rests", `upright ${String(k)}`)),
+    ),
+    prop("backing", box(0, 0, 0.05, 4, 0.6, 0.1), [0, 1.2, 0], says("part", "backing")),
+    prop("section", box(0, 0, 0.1, 2, 0.12, 0.2), [0, 1.4, 0], rail),
+    prop("section", box(0, 0, 0.1, 2, 0.12, 0.2), [2 + slide, 1.4, 0], rail),
+  ];
 }
 
 /** A bar of two sections over three supports of another group, each section ending on a support's face. */
@@ -276,6 +346,27 @@ describe("checks driven by declared roles: prop builds", () => {
       faults: [["the way through with nothing in it and not declared", wayThrough({}), "open_seam"]],
     },
     {
+      name: "a row of panels between two posts on a floor",
+      sound: rowBetweenPosts(),
+      // held at its ends by the posts (and at 0.3 by the cap over it), it no longer stands on the floor
+      faults: [
+        ["the row lifted 0.15, touching the posts", rowBetweenPosts(0.15), "detached"],
+        ["the row lifted 0.3, touching the posts and the cap", rowBetweenPosts(0.3), "detached"],
+      ],
+    },
+    {
+      name: "a curved row three courses high with steps in a way through it",
+      sound: curvedGap(true),
+      faults: [["the way with no steps in it and not declared", curvedGap(false), "open_seam"]],
+    },
+    {
+      name: "a rail of two sections along a backing on uprights",
+      sound: railOnBacking(),
+      faults: [
+        ["a section slid 0.3 along the backing, touching it all along", railOnBacking(0.3), "member_broken"],
+      ],
+    },
+    {
       name: "a member over a support of another group",
       sound: overSupport(),
       faults: [["a section stopping 0.3 short of the support", overSupport(0.3), "member_broken"]],
@@ -343,7 +434,24 @@ describe("checks driven by declared roles: prop builds", () => {
   }
 
   it("a declared opening between two pieces of a surface is not a slit", () => {
-    expect(jointCodes(wayThrough({ declared: true }), true)).toEqual([]);
+    const pieces = wayThrough({ declared: true });
+    expect(jointCodes(pieces, true)).toEqual([]);
+    const r = runChecks(sceneOf(pieces), planOf(), { joints: true, intent: saysOf(pieces) });
+    expect(r.declarations?.openings).toEqual([{ group: "row", pieces: [2, 3], width: 1, wayThrough: true }]);
+  });
+
+  it("a declared opening narrower than a way through hides no slit: it is read as a gap, and said so", () => {
+    const slit = wayThrough({ gap: 0.3 });
+    const declared = wayThrough({ gap: 0.3, declared: true });
+    expect(jointCodes(slit, true)).toEqual(["open_seam:fault"]);
+    const r = runChecks(sceneOf(declared), planOf(), { joints: true, intent: saysOf(declared) });
+    const seams = r.findings.filter((f) => f.code === "open_seam");
+    expect(seams.map((f) => `${f.severity}: ${f.detail ?? ""}`)).toEqual([
+      'fault: declared surface "row": declared an opening, but 0.30 tiles wide is narrower than a way through (0.90 tiles)',
+    ]);
+    expect(r.declarations?.openings).toEqual([
+      { group: "row", pieces: [2, 3], width: 0.3, wayThrough: false },
+    ]);
   });
 
   it("a piece drawn as a box inside a declared surface is taken as filling its place", () => {
@@ -369,7 +477,10 @@ describe("checks driven by declared roles: prop builds", () => {
     );
     const pieces = [wall, light];
     expect(codes(pieces, false).filter((c) => c.startsWith("floating"))).toEqual([]);
-    expect(codes(pieces, true).filter((c) => c.startsWith("floating"))).toEqual(["floating:fault"]);
+    // reported once: floating, not detached as well
+    expect(codes(pieces, true).filter((c) => c.startsWith("floating") || c.startsWith("detached"))).toEqual([
+      "floating:fault",
+    ]);
   });
 
   it("reports on the declarations themselves", () => {
@@ -380,6 +491,7 @@ describe("checks driven by declared roles: prop builds", () => {
     pieces.push(prop("far piece", box(0, 0, 0, 0.3, 0.3, 0.3), [14, 0, 9], says("surface", "far")));
     const r = runChecks(sceneOf(pieces), planOf(), { joints: true, intent: saysOf(pieces) });
     expect(r.declarations?.roles).toEqual({ rests: 2, member: 1, part: 2, surface: 2 });
+    expect(r.declarations?.openings).toEqual([]);
     expect(r.declarations?.notes.map((n) => `${n.group}: ${n.note}`)).toEqual([
       "bar: a group of one piece: nothing of it to compare",
       "bar: one section: no joint between sections to check",
@@ -393,8 +505,9 @@ describe("checks driven by declared roles: prop builds", () => {
   });
 
   it("without roles, the support check still reports the sound builds held by their ends or by supports set in", () => {
-    // its feet are the lowest vertices: a floor or a bar on supports set in from its corners, and a line held at its
-    // ends, find nothing under them (a fix that probed the underside changed a stored scene's finding: not made)
+    // its feet are the lowest vertices: a floor or a bar on supports set in from its corners, a line held at its ends
+    // and a backing held at its sides find nothing under them (a fix that probed the underside changed a stored
+    // scene's finding: not made)
     expect(cases.map((c) => [c.name, codes(c.sound, false)])).toMatchInlineSnapshot(`
       [
         [
@@ -404,6 +517,20 @@ describe("checks driven by declared roles: prop builds", () => {
         [
           "a row of panels with a one-tile way through it",
           [],
+        ],
+        [
+          "a row of panels between two posts on a floor",
+          [],
+        ],
+        [
+          "a curved row three courses high with steps in a way through it",
+          [],
+        ],
+        [
+          "a rail of two sections along a backing on uprights",
+          [
+            "floating:fault",
+          ],
         ],
         [
           "a member over a support of another group",
@@ -474,6 +601,40 @@ describe("checks driven by declared roles: prop builds", () => {
           "faults": [
             [
               "the way through with nothing in it and not declared",
+              0,
+            ],
+          ],
+          "sound": 0,
+        },
+        {
+          "build": "a row of panels between two posts on a floor",
+          "faults": [
+            [
+              "the row lifted 0.15, touching the posts",
+              0,
+            ],
+            [
+              "the row lifted 0.3, touching the posts and the cap",
+              0,
+            ],
+          ],
+          "sound": 0,
+        },
+        {
+          "build": "a curved row three courses high with steps in a way through it",
+          "faults": [
+            [
+              "the way with no steps in it and not declared",
+              0,
+            ],
+          ],
+          "sound": 0,
+        },
+        {
+          "build": "a rail of two sections along a backing on uprights",
+          "faults": [
+            [
+              "a section slid 0.3 along the backing, touching it all along",
               0,
             ],
           ],

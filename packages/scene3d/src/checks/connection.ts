@@ -28,7 +28,7 @@ import { boxOfPieces, grownBox } from "../geom/box";
 import { jointSpaceOf, sectionOf, type JointSpace, type Member } from "./jointsMeasure";
 import { findingPiece, hangs, structural } from "./pieces";
 import type { SceneSpace } from "./space";
-import { cellsOf, supportOf } from "./support";
+import { cellsOf, declaredSupport, supportOf } from "./support";
 import { CHECK_THRESHOLDS as T } from "./thresholds";
 import type { CheckInput, Finding, SceneCheck } from "./types";
 import { groups, r2, roleOf, tiles } from "./util";
@@ -301,9 +301,11 @@ export const detachedCheck: SceneCheck = {
       }
       if (changed) spread();
     }
-    // what the build declares is read too (its groups as wholes); pieces it reports are not said again here
+    // what the build declares is read too (its groups as wholes); pieces it reports are not said again here, nor a
+    // piece declared to rest that is held only by a box reach (the floating check reports it)
     const declared = declaredDetached(input);
-    const loose = unjoined().filter((i) => !declared.pieces.has(i));
+    const restsLoose = declaredSupport(input).restsLoose;
+    const loose = unjoined().filter((i) => !declared.pieces.has(i) && !restsLoose.has(i));
     if (loose.length === 0) return declared.findings;
     const pos = new Map(loose.map((i, k) => [i, k]));
     const clusters = groups(loose, (k) => {

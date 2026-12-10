@@ -191,6 +191,12 @@ export const CHECK_THRESHOLDS = {
    * neighbourhood (the next section through a node, and the one after): near a free end it is no broken joint.
    */
   memberDetour: 3,
+  /**
+   * A declared surface whose underside stands this far at most (and more than `floatGap`) above what is under it, along
+   * more of its run than it rests, is lifted off it (a course or a row raised a quarter or half a tile); farther is air
+   * (an opening, a span), not a lift.
+   */
+  liftReach: 0.6,
   /** How far round a detached group its nearest attached piece is looked for. */
   detachReach: 1.5,
 
