@@ -12,7 +12,9 @@ import {
   memberBreaks,
   noJointReport,
   partSlits,
+  partView,
   surfaceGaps,
+  type HiddenAt,
   type PieceGroup,
   type Placed,
   type Pose,
@@ -21,6 +23,7 @@ import { createKit } from "../../../src/objects/kit";
 import { bundledPalettes, jointBetween, kitOf, measuredKit, measuredShape } from "../../../src/palette";
 import { MEASURED_KITS } from "../../../src/palette/kitJoints";
 import { createPlanRoles } from "../../../src/palette/planRoles";
+import { rotateXZ } from "../../../src/util/turn";
 
 const kit = createKit(createPlanRoles(bundledPalettes(), 8), "generic");
 const pieceOf = (asset: string) => {
@@ -221,47 +224,189 @@ describe("the joint closer", () => {
 
 /**
  * Joints BETWEEN parts (arrange/joints.ts partSlits, closeBetween): two parts of one thing that should meet and do
- * not. Three unlike cases, none a vessel, each built of bundled palette pieces: each slit is found by the reading the
- * build's check uses (partSlits) before, and is gone after; the same parts with the closer's between step left out
- * (a part alone) keep it.
+ * not. Unlike cases, none a vessel, each built of bundled palette pieces: each slit is found by the reading the
+ * build's check uses (partSlits) before, and is gone after where the closer may close it; where it may not (a strip
+ * that would show past a face, pass through another piece, leave a curve, or clash in colour; a declared opening), it
+ * lays nothing and the joint stays counted (or, for an opening, is no joint at all).
  */
 describe("the joint closer between parts", () => {
   const POST = "2a52687e-6a6b-4330-a96d-6db8a5be540b"; // an upright beam 2 tall
   const FLOOR = "4d8ee8ef-2afc-4472-a088-cc8b4158faed"; // a floor tile 2 x 1, 0.5 thick
   const EDGE_WALL = "a25e97f9-6cee-47fb-89b7-d924791a7ae8"; // a plain-kit wall 2 tall (its kit lists a 0.5 strip on it)
   const LOW_RAIL = "a07cef93-5b9f-477e-aa9a-b66a1c76c471"; // the same family's low fence (a kit lower than the main one)
-  const views = (parts: Placed[][]) =>
-    parts.map((ps) => ({ poses: ps.map(pose), upper: ps[0]?.group?.role === "surface" }));
-
-  it("closes a raised upper course of a stacked wall with the kit's joint piece, along the whole run", () => {
+  const CONCRETE_PLANE = "0fa27a12-4fac-415a-8a2d-b62b1f6f715e"; // another family's wall 2 x 2, grey
+  const CURVED = "fc97447a-03a8-45fa-9bf4-94d8670830ff"; // a quarter-round wall on a 4 x 4 square
+  const SHIP_WALL = "c79b464e-17f9-4c0c-96ce-b9c18a71e0cb"; // the same family's straight wall 1 long
+  const views = (parts: Placed[][]) => parts.map((ps) => partView(ps.map(pose), ps[0]?.group));
+  const added = (closed: Placed[][], parts: Placed[][]) =>
+    closed.flatMap((ps, k) => ps.slice(parts[k]?.length));
+  const drawn = (p: Placed) => {
+    const v = measuredShape(p.piece.variant.wanted, p.piece.variant.geom)?.visible ?? [0, 0, 0, 0, 0, 0];
+    const xs: number[] = [];
+    const zs: number[] = [];
+    for (const x of [v[0], v[3]])
+      for (const z of [v[2], v[5]]) {
+        const r = rotateXZ(x, z, p.yaw);
+        xs.push(r.x + p.x);
+        zs.push(r.z + p.z);
+      }
+    return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+  };
+  /** A stacked wall: three 2-long courses along x at z 0, the upper one a joint piece's height over the lower. */
+  const stacked = (upperAsset = CASTLE_2): [Placed[], Placed[]] => {
     const wall = pieceOf(CASTLE_2);
+    const over = pieceOf(upperAsset);
     const w = wall.variant.geom.size.x;
-    const lower = grouped(
-      [0, 1, 2].map((k) => ({ piece: wall, x: k * w, y: 0, z: 0, yaw: 0 })),
-      { path: "lower course", role: "surface" },
-    );
-    // the upper course stands a joint piece's height over the lower one's top: a slit all along
-    const upper = grouped(
-      [0, 1, 2].map((k) => ({ piece: wall, x: k * w, y: 2.5, z: 0, yaw: 0 })),
-      { path: "upper course", role: "surface" },
-    );
+    return [
+      grouped(
+        [0, 1, 2].map((k) => ({ piece: wall, x: k * w, y: 0, z: 0, yaw: 0 })),
+        { path: "lower course", role: "surface" },
+      ),
+      grouped(
+        [0, 1, 2].map((k) => ({ piece: over, x: k * w, y: 2.5, z: 0, yaw: 0 })),
+        { path: "upper course", role: "surface" },
+      ),
+    ];
+  };
+  // a floor slab on the wall's -z side, its top at the slit's top (a storey's floor behind the wall)
+  const floorBehind: HiddenAt = (_x, z, y0, y1) => z < -0.22 && y0 >= 1.5 && y1 <= 2.55;
+
+  it("closes a raised upper course with the kit's joint piece along the whole run, its extra depth behind the wall", () => {
+    const [lower, upper] = stacked();
     expect(partSlits(views([lower, upper]))).toHaveLength(3);
     const report = noJointReport();
-    const closed = closeJoints([lower, upper], pieceOf, report);
+    const closed = closeJoints([lower, upper], pieceOf, report, [], floorBehind);
     expect(partSlits(views(closed))).toEqual([]);
     expect(report.between).toBe(3);
     expect(report.open).toBe(0);
-    // the kit's own piece, on the grid, touching end to end (never standing into one another), no course moved
-    const added = closed.flat().filter((p) => p.piece.variant.wanted !== CASTLE_2);
-    expect(new Set(added.map((p) => p.piece.variant.wanted)).size).toBe(1);
-    expect(kitOf(CASTLE_2)).toBe(kitOf(added[0]?.piece.variant.wanted ?? "") ?? kitOf(CASTLE_2));
-    for (const p of added) expect(Math.abs(p.y / 0.25 - Math.round(p.y / 0.25))).toBeLessThan(1e-9);
-    const xs = added.map((p) => p.x).sort((a, b) => a - b);
-    for (let k = 1; k < xs.length; k++) expect((xs[k] ?? 0) - (xs[k - 1] ?? 0)).toBeCloseTo(w, 6);
+    const laid = added(closed, [lower, upper]);
+    // the kit's own piece, on the grid, end to end, flush with the wall's open face (+z), its depth behind (-z)
+    expect(new Set(laid.map((p) => p.piece.variant.wanted)).size).toBe(1);
+    for (const p of laid) {
+      expect(Math.abs(p.y / 0.25 - Math.round(p.y / 0.25))).toBeLessThan(1e-9);
+      expect(drawn(p).z1).toBeLessThanOrEqual(0.25 + 0.05);
+    }
+    const xs = laid.map((p) => p.x).sort((a, b) => a - b);
+    for (let k = 1; k < xs.length; k++) expect((xs[k] ?? 0) - (xs[k - 1] ?? 0)).toBeCloseTo(2, 6);
     expect(closed[0]?.slice(0, 3)).toEqual(lower);
     expect(closed[1]?.slice(0, 3)).toEqual(upper);
-    // read as one part, the two courses' slit is the part's own (part 1's reading): the between step is what closes it
-    expect(partSlits(views([lower, upper]).map((v) => ({ ...v, upper: false })))).toEqual([]);
+  });
+
+  it("lays nothing in the slit of a thin free-standing screen: the strip is deeper than the wall and both faces show", () => {
+    const [lower, upper] = stacked();
+    const report = noJointReport();
+    const closed = closeJoints([lower, upper], pieceOf, report);
+    expect(closed).toEqual([lower, upper]);
+    expect(report.open).toBe(3);
+  });
+
+  it("lays no strip past the outer faces of an L-shaped raised course; its depth goes inside the L", () => {
+    const wall = pieceOf(CASTLE_2);
+    // one arm along x at z 0 (faces z ±0.25), the other along z at x -0.25 (faces x -0.5..0); the floor inside the L
+    const arm = (lift: number): Placed[] => [
+      ...[1, 3, 5].map((x) => ({ piece: wall, x, y: lift, z: 0, yaw: 0 })),
+      ...[1.25, 3.25, 5.25].map((z) => ({ piece: wall, x: -0.25, y: lift, z, yaw: 90 })),
+    ];
+    const lower = grouped(arm(0), { path: "lower course", role: "surface" });
+    const upper = grouped(arm(2.5), { path: "upper course", role: "surface" });
+    const inside: HiddenAt = (x, z, y0, y1) => x > 0 && z > 0.25 && y0 >= 1.5 && y1 <= 2.55;
+    const report = noJointReport();
+    const closed = closeJoints([lower, upper], pieceOf, report, [], inside);
+    const laid = added(closed, [lower, upper]);
+    expect(laid.length).toBeGreaterThan(0);
+    for (const p of laid) {
+      const b = drawn(p);
+      expect(b.z0).toBeGreaterThanOrEqual(-0.25 - 0.05);
+      expect(b.x0).toBeGreaterThanOrEqual(-0.5 - 0.05);
+    }
+  });
+
+  it("lays no straight strip along a curved course: an upper course over the quarter-round wall's square, off its arc", () => {
+    // a ring wall's quarter (its arc about the square's south-west corner) and, on a deck over it, a straight course
+    // standing in the square's middle: the straight strip that would fill the slit lies over no part of the arc
+    const curve = pieceOf(CURVED);
+    const straight = pieceOf(SHIP_WALL);
+    const lower = grouped([{ piece: curve, x: 0, y: 0, z: 0, yaw: 0 }], { path: "ring", role: "surface" });
+    const upper = grouped(
+      [-0.5, 0.5].map((x) => ({ piece: straight, x, y: 2.5, z: 0, yaw: 0 })),
+      { path: "course", role: "surface" },
+    );
+    expect(partSlits(views([lower, upper]))).toHaveLength(2);
+    const report = noJointReport();
+    // (a floor on both sides of the course hides any depth: only the arc under it is asked)
+    const closed = closeJoints([lower, upper], pieceOf, report, [], (_x, z) => Math.abs(z) > 0.2);
+    expect(added(closed, [lower, upper])).toEqual([]);
+    expect(report.open).toBe(2);
+    // stacked ring quarters a joint piece apart: no curved piece of the kit fits that slit, so nothing is laid
+    const ring = (lift: number): Placed[] =>
+      [0, 90, 180, 270].map((yaw) => {
+        const c = rotateXZ(-2, -2, yaw);
+        return { piece: curve, x: -c.x, y: lift, z: -c.z, yaw };
+      });
+    const r2 = noJointReport();
+    const rings = [
+      grouped(ring(0), { path: "storey 1", role: "surface" }),
+      grouped(ring(2.5), { path: "storey 2", role: "surface" }),
+    ];
+    const closedRings = closeJoints(rings, pieceOf, r2, [], (x, z) => Math.hypot(x, z) < 3.4);
+    expect(added(closedRings, rings)).toEqual([]);
+    expect(r2.open).toBe(4);
+  });
+
+  it("lays a strip only under the rail pieces that have a slit, never through a baluster that fills the others", () => {
+    const edge = pieceOf(EDGE_WALL);
+    const rail = pieceOf(LOW_RAIL);
+    const post = pieceOf(POST);
+    const d = edge.variant.geom.size.z;
+    const course = grouped(
+      [0, 1, 2, 3].map((k) => ({ piece: edge, x: 0, y: 0, z: k * d, yaw: 0 })),
+      { path: "edge", role: "surface" },
+    );
+    const railing = grouped(
+      [0, 1, 2, 3].map((k) => ({ piece: rail, x: 0, y: 2.5, z: k * d, yaw: 0 })),
+      { path: "rail", role: "surface" },
+    );
+    // balusters under rail pieces 0 and 2, standing from inside the edge course up to the rail's foot
+    const balusters = grouped(
+      [0, 2].map((k) => ({ piece: post, x: 0, y: 0.5, z: k * d, yaw: 0 })),
+      { path: "balusters", role: "part" },
+    );
+    const parts = [course, railing, balusters];
+    expect(partSlits(views(parts)).map((s) => s.upper[1])).toEqual([1, 3]);
+    const report = noJointReport();
+    const closed = closeJoints(parts, pieceOf, report);
+    const laid = added(closed, parts);
+    expect(laid.map((p) => Math.round(p.z / d))).toEqual([1, 3]);
+    expect(partSlits(views(closed))).toEqual([]);
+  });
+
+  it("leaves the slits under a part declared open alone: never filled, never reported", () => {
+    const edge = pieceOf(EDGE_WALL);
+    const rail = pieceOf(LOW_RAIL);
+    const d = edge.variant.geom.size.z;
+    const course = grouped(
+      [0, 1, 2].map((k) => ({ piece: edge, x: 0, y: 0, z: k * d, yaw: 0 })),
+      { path: "edge", role: "surface" },
+    );
+    const railing = grouped(
+      [0, 1, 2].map((k) => ({ piece: rail, x: 0, y: 2.5, z: k * d, yaw: 0 })),
+      { path: "rail", role: "surface", open: true },
+    );
+    expect(partSlits(views([course, railing]))).toEqual([]);
+    const report = noJointReport();
+    expect(closeJoints([course, railing], pieceOf, report)).toEqual([course, railing]);
+    expect(report.open).toBe(0);
+  });
+
+  it("lays no joint piece whose colour clashes with a course of another kit", () => {
+    // a grey course of another kit over a brown one: the brown kit's strip clashes with the grey, the grey's with the
+    // brown, so nothing is laid though a floor hides the strip's depth
+    const [lower, upper] = stacked(CONCRETE_PLANE);
+    expect(partSlits(views([lower, upper]))).toHaveLength(3);
+    const report = noJointReport();
+    const closed = closeJoints([lower, upper], pieceOf, report, [], floorBehind);
+    expect(closed).toEqual([lower, upper]);
+    expect(report.open).toBe(3);
   });
 
   it("sets a platform its stage states free down onto posts that stop short; a fixed one is left and counted", () => {
@@ -303,10 +448,10 @@ describe("the joint closer between parts", () => {
       [0, 1, 2].map((k) => ({ piece: edge, x: 0, y: 0, z: k * d, yaw: 0 })),
       { path: "edge", role: "surface" },
     );
-    // the rail along the edge, lifted a strip's height off its top; a railing is a surface meant to have gaps (open)
+    // the rail along the edge, lifted a strip's height off its top
     const railing = grouped(
       [0, 1, 2].map((k) => ({ piece: rail, x: 0, y: 2.5, z: k * d, yaw: 0 })),
-      { path: "rail", role: "surface", open: true },
+      { path: "rail", role: "surface" },
     );
     // (the kit table has no course over a low kit: inside one part, the seam is no seam)
     expect(jointBetween(EDGE_WALL, LOW_RAIL, "straight")).toBeNull();

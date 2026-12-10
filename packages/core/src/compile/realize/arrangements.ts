@@ -59,8 +59,7 @@ export function layArrangements(lv: RealizeLevel): void {
       const placed = lv.placements[lv.placements.length - 1];
       if (piece.group && placed) {
         lv.ctx.groups.set(placed, piece.group);
-        const body = isObjectBody(inst);
-        lv.ctx.wholes.set(placed, { id: body ? (objectOf(inst.id) ?? inst.id) : inst.id, byMaker: body });
+        lv.ctx.wholes.set(placed, { id: isObjectBody(inst) ? (objectOf(inst.id) ?? inst.id) : inst.id });
       }
     }
   }

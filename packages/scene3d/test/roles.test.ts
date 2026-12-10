@@ -464,31 +464,93 @@ describe("checks driven by declared roles: prop builds", () => {
     expect(r.findings.filter((f) => JOINTS.includes(f.code))).toEqual([]);
   });
 
-  it("a section whose end is seated inside a collar is joined to it though no surface touches", () => {
-    // a post on the ground carries a collar (two plates and a back, one piece); an arm's end lies between the plates,
-    // 0.3 off each and 0.15 off the back: enclosed, not touching, nothing under it to rest on
-    const plates = [
-      box(-0.3, 1.0, -0.3, 0.3, 1.05, 0.3),
-      box(-0.3, 1.75, -0.3, 0.3, 1.8, 0.3),
-      box(-0.35, 1.0, -0.3, -0.3, 1.8, 0.3),
-    ];
-    const collar: Piece["mesh"] = {
-      positions: Float32Array.from(plates.flatMap((m) => [...m.positions])),
-      indices: Uint32Array.from(
-        plates.flatMap((m, k) => [...m.indices].map((i) => i + (k * m.positions.length) / 3)),
-      ),
+  it("a section whose end is seated in a close collar is joined to it though no surface touches; one far between two plates is not", () => {
+    // a post on the ground carries a collar (two plates and a back, one piece) open on the arm's side; the arm (0.1
+    // thick) ends between the plates, 0.12 off each with its surface and 0.15 off the back
+    const collarOf = (lo: number, hi: number): Piece["mesh"] => {
+      const plates = [
+        box(-0.3, lo - 0.05, -0.3, 0.3, lo, 0.3),
+        box(-0.3, hi, -0.3, 0.3, hi + 0.05, 0.3),
+        box(-0.35, lo - 0.05, -0.3, -0.3, hi + 0.05, 0.3),
+      ];
+      return {
+        positions: Float32Array.from(plates.flatMap((m) => [...m.positions])),
+        indices: Uint32Array.from(
+          plates.flatMap((m, k) => [...m.indices].map((i) => i + (k * m.positions.length) / 3)),
+        ),
+      };
     };
-    const arm = (end: number): Piece[] => [
-      prop("post", box(-0.15, 0, -0.15, 0.15, 1.0, 0.15), [0, 0, 0], says("part", "stand")),
-      prop("collar", collar, [0, 0, 0], says("part", "stand")),
+    const arm = (end: number, lo: number, hi: number): Piece[] => [
+      prop("post", box(-0.15, 0, -0.15, 0.15, lo - 0.05, 0.15), [0, 0, 0], says("part", "stand")),
+      prop("collar", collarOf(lo, hi), [0, 0, 0], says("part", "stand")),
       prop("arm", rod(0.05, [end, 1.4, 0], [2, 1.4, 0]), [0, 0, 0], says("member", "arm")),
     ];
     const detached = (pieces: Piece[], withRoles: boolean): string[] =>
       codes(pieces, withRoles).filter((c) => c.startsWith("detached"));
-    expect(detached(arm(-0.15), true)).toEqual([]);
-    expect(detached(arm(-0.15), false)).toEqual([]);
+    // seated in a close collar: joined, read by roles or by shapes
+    expect(detached(arm(-0.15, 1.23, 1.57), true)).toEqual([]);
+    expect(detached(arm(-0.15, 1.23, 1.57), false)).toEqual([]);
+    // an end floating between two plates 0.45 off each and 0.4 off the back (their mesh above and below it): detached
+    expect(detached(arm(0.1, 0.9, 1.9), true)).toEqual(["detached:fault"]);
     // drawn out of the collar (its end 0.2 short of the plates' edge), it is detached
-    expect(detached(arm(0.5), true)).toEqual(["detached:fault"]);
+    expect(detached(arm(0.5, 1.23, 1.57), true)).toEqual(["detached:fault"]);
+  });
+
+  it("a member with two breaks is two findings: not an end-to-end break of its far pieces, not its sections detached", () => {
+    // a post on the ground; a member of three sections in line from the post's top, 0.3 apart at both joints
+    const s = says("member", "beam");
+    const pieces: Piece[] = [
+      prop("post", box(-0.15, 0, -0.15, 0.15, 1.5, 0.15), [0, 0, 0], says("part", "stand")),
+      ...[0, 1, 2].map((k) =>
+        prop("section", rod(0.06, [0, 1.4, 0], [1.5, 1.4, 0]), [0.1 + k * 1.8, 0, 0], s),
+      ),
+    ];
+    const got = jointCodes(pieces, true);
+    expect(got).toEqual(["member_broken:fault", "member_broken:fault"]);
+  });
+
+  it("a member of deliberately spaced sections is not broken at each space; a missing section is, once", () => {
+    // a sloping line hung from a post, made as pieces cannot tilt: a stepped row of level sections, each 0.7 down and
+    // 0.6 along from the one before (the steps are its design), its top one touching the post
+    const stepped = (drop?: number): Piece[] => [
+      prop("post", box(-0.1, 0, -0.1, 0.1, 6, 0.1), [0, 0, 0], says("part", "frame")),
+      ...Array.from({ length: 8 }, (_, k) => k)
+        .filter((k) => k !== drop)
+        .map((k) =>
+          prop(
+            "section",
+            rod(0.05, [0, 0, 0], [0.5, 0, 0]),
+            [0.1 + k * 0.6, 5.9 - k * 0.7, 0],
+            says("member", "line"),
+          ),
+        ),
+    ];
+    expect(jointCodes(stepped(), true)).toEqual([]);
+    expect(jointCodes(stepped(3), true)).toEqual(["member_broken:fault"]);
+  });
+
+  it("a piece declared to rest that hangs from a bracket it touches at its top is seated, not floating", () => {
+    const wall = prop("panel", box(0, 0, -1, 0.2, 2.6, 1), [1, 0, 0], says("surface", "panel"));
+    wall.role = "wall";
+    wall.cls = "wall";
+    const pieces: Piece[] = [
+      wall,
+      prop("post", box(-0.1, 0, -0.1, 0.1, 2.2, 0.1), [0, 0, 0], says("part", "stand")),
+      prop("bracket", box(0, 2.0, -0.05, 0.8, 2.1, 0.05), [0, 0, 0], says("part", "stand")),
+      // a wall light hung under the bracket's end (touching it at its top), 0.2 off the wall's face, nothing under it
+      prop(
+        "Torch wall wood stone on",
+        box(-0.1, -0.4, -0.1, 0.1, 0, 0.1),
+        [0.7, 2.0, 0],
+        says("rests", "light"),
+      ),
+    ];
+    expect(codes(pieces, true).filter((c) => /floating|detached/.test(c))).toEqual([]);
+    // moved 0.3 off the bracket it is still floating
+    const off = pieces.map((p) =>
+      p.says?.group === "light" ? { ...p, at: [0.7, 1.7, 0] as [number, number, number] } : p,
+    );
+    expect(codes(off, true).filter((c) => /floating/.test(c))).toEqual(["floating:fault"]);
   });
 
   it("a piece declared to rest but held only by a box reach is reported floating", () => {
