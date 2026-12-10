@@ -263,7 +263,10 @@ export async function openRunner(
 ): Promise<Runner> {
   const installFlag = flag(a, "install");
   const colour = colourModeOf(a);
-  const sceneOpts = colour === "true" ? { colour } : {};
+  const sceneOpts = {
+    ...(colour === "true" ? { colour } : {}),
+    ...(has(a, "as-stored") ? { asStored: true } : {}),
+  };
   const meshes: Meshes = await openMeshes({
     boxes: has(a, "boxes"),
     ...(colour === "true" ? { colour: true } : {}),

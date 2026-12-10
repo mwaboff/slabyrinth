@@ -1,7 +1,9 @@
 /**
- * The scene turns a piece as realize and the slab do (core `worldTurn`: the stored rotation with the calibration's
- * rotSense): under either rotation sense, every piece's box in the scene of a build is the box realize placed it with,
- * and the same pieces through the slab encoder and decoder land in the same place.
+ * The scene draws a tile where the game does (its turned footprint's min corner on the half tile across and the quarter
+ * up, at the quarter turn at or below its stored turn: the calibration pastes) and a prop where it is stored. It turns
+ * a piece as realize and the slab do (core `worldTurn`: the stored rotation with the calibration's rotSense): under
+ * either rotation sense, every piece's box in the scene of a build is the box realize placed it with, and the same
+ * pieces through the slab encoder and decoder land in the same place.
  */
 import {
   buildPaletteCatalog,
@@ -19,7 +21,15 @@ import {
   type Box3,
 } from "@slabyrinth/core";
 import { describe, expect, it } from "vitest";
-import { boxMeshSource, pieceLookup, sceneFromBuild, sceneFromSlab } from "../src/index";
+import {
+  assembleScene,
+  boxMeshSource,
+  pieceLookup,
+  sceneFromBuild,
+  sceneFromSlab,
+  type PieceLookup,
+  type ScenePiece,
+} from "../src/index";
 import { placedBox, placementOffset } from "../src/scene/place";
 import type { PieceGeom } from "../src/types/index";
 import { fixturePlan } from "./helpers";
@@ -32,7 +42,97 @@ const far = (a: Box3, b: Box3): number =>
     ]),
   );
 
-describe("a turned tile is drawn by core's one storage rule (scene/place.ts placementOffset)", () => {
+describe("tiles are drawn where the game draws them, props where they are stored (every scene, by default)", () => {
+  const WALL = "30000000-0000-4000-8000-000000000001";
+  const PROP = "30000000-0000-4000-8000-000000000002";
+  const wall: PieceGeom = {
+    size: { x: 1, y: 2, z: 0.25 },
+    boundsCenter: { x: 0.5, y: 1, z: 0.125 },
+    originAt: "minCorner",
+  };
+  const prop: PieceGeom = {
+    size: { x: 1, y: 2, z: 0.25 },
+    boundsCenter: { x: 0, y: 1, z: 0 },
+    originAt: "center",
+  };
+  const lookup: PieceLookup = {
+    info: (uuid) => ({
+      name: uuid === WALL ? "wall" : "crate",
+      geom: uuid === WALL ? wall : prop,
+      facts: null,
+    }),
+  };
+  const piece = (
+    uuid: string,
+    x: number,
+    y: number,
+    z: number,
+    storedRot: number,
+    sense = 1,
+  ): ScenePiece => ({
+    uuid,
+    stored: { x, y, z },
+    rotDeg: storedRot * sense,
+    storedRot,
+    levelId: "g",
+    layer: "site",
+    role: null,
+    elementId: null,
+    cell: null,
+    material: null,
+    geom: null,
+    name: null,
+  });
+  // the calibration pastes' values: x 25.25, 25.75, 17.25 (z 3.75, height 2.125, turns 30° and 45°)
+  const stored = [
+    [25.25, 2.125, 3.75, 0],
+    [25.75, 0, 0, 0],
+    [17.25, 0, 0, 30],
+    [3, 1.1, 0, 45],
+    [5, 0, 0, 105],
+  ] as const;
+  const sceneOf = (uuid: string, opts: { asStored?: boolean } = {}, sense = 1) =>
+    assembleScene(
+      "build",
+      stored.map(([x, y, z, r]) => piece(uuid, x, y, z, r, sense)),
+      [{ id: "g", name: "Ground" }],
+      lookup,
+      boxMeshSource(),
+      opts,
+    );
+
+  it.each([1, -1])(
+    "a tile at .25 / .75 across, an eighth up, 30° or 45°: on the game's grid (rotSense %i)",
+    async (s) => {
+      const scene = await sceneOf(WALL, {}, s);
+      const drawn = scene.instances.map((i) => [i.aabb.min.x, i.aabb.min.y, i.aabb.min.z, i.rotDeg * s + 0]);
+      expect(drawn).toEqual([
+        [25, 2, 4, 0],
+        [26, 0, 0, 0],
+        [17, 0, 0, 0],
+        [3, 1, 0, 0],
+        // 105° is drawn at 90°: its turned footprint's min corner on the stored (snapped) point
+        [5, 0, 0, 90],
+      ]);
+    },
+  );
+
+  it("a prop with the same stored values keeps them, turn and all", async () => {
+    const scene = await sceneOf(PROP);
+    expect(scene.instances.map((i) => [i.at.x, i.at.y, i.at.z, i.rotDeg])).toEqual(
+      stored.map(([x, y, z, r]) => [x, y, z, r]),
+    );
+  });
+
+  it("asStored draws a tile at its stored fractions and turn (debugging, comparison)", async () => {
+    const scene = await sceneOf(WALL, { asStored: true });
+    const first = scene.instances[0];
+    expect([first?.aabb.min.x, first?.aabb.min.y, first?.aabb.min.z]).toEqual([25.25, 2.125, 3.75]);
+    expect(scene.instances.map((i) => i.rotDeg)).toEqual(stored.map(([, , , r]) => r));
+  });
+});
+
+describe("a turned tile's collider stands by core's one storage rule (scene/place.ts placementOffset)", () => {
   // square and non-square footprints, with the collider's centre off the piece's origin as tiles have it
   const geoms: PieceGeom[] = [
     { size: { x: 1, y: 0.5, z: 1 }, boundsCenter: { x: 0.5, y: 0.25, z: 0.5 }, originAt: "minCorner" },
@@ -83,14 +183,18 @@ describe("rotation sense", () => {
       const resolved = resolvePlan(fixturePlan("inn-interior-v1"), palettes);
       const set = realize(resolved, palettes, { orientation });
       const lookup = pieceLookup(loadPalettes().palettes, null);
-      const scene = await sceneFromBuild(resolved, set, lookup, boxMeshSource(), { orientation });
+      // drawn as stored, so that every box is realize's (the game's grid is pinned above)
+      const asStored = await sceneFromBuild(resolved, set, lookup, boxMeshSource(), {
+        orientation,
+        asStored: true,
+      });
       const placements = set.levels.flatMap((l) => l.placements);
-      expect(scene.instances).toHaveLength(placements.length);
+      expect(asStored.instances).toHaveLength(placements.length);
       // the build: every scene box is realize's own box of the placement
       let senseMatters = 0;
       placements.forEach((p, i) => {
         const placed = set.placed.get(p);
-        const inst = scene.instances[i];
+        const inst = asStored.instances[i];
         if (!placed || !inst) throw new Error("placement without a scene piece");
         // (to the float32 of a mesh's vertices)
         expect(far(inst.aabb, placed.box), `${placed.name} at rot ${String(p.rot)}`).toBeLessThan(1e-3);
@@ -99,28 +203,27 @@ describe("rotation sense", () => {
           senseMatters++;
       });
       expect(senseMatters).toBeGreaterThan(0);
-      // the slab: the same pieces encoded and decoded land on the build's boxes (to the slab's 0.01 tile)
+      // the slab: the same pieces encoded and decoded land on the build's boxes (to the slab's 0.01 tile), both as the
+      // game draws them (the slab's origin on the game's grid, as the encoder's is)
+      const scene = await sceneFromBuild(resolved, set, lookup, boxMeshSource(), { orientation });
+      const o = {
+        x: Math.floor(scene.bounds.min.x) - 1,
+        y: Math.floor(scene.bounds.min.y * 4) / 4 - 1,
+        z: Math.floor(scene.bounds.min.z) - 1,
+      };
       const assets = placements.map((p) => ({
         uuid: p.asset,
-        sx: toScaled(p.x - scene.bounds.min.x + 1),
-        sy: toScaled(p.y - scene.bounds.min.y + 1),
-        sz: toScaled(p.z - scene.bounds.min.z + 1),
+        sx: toScaled(p.x - o.x),
+        sy: toScaled(p.y - o.y),
+        sz: toScaled(p.z - o.z),
         rot: degreesToRot(p.rot),
       }));
       const slab = await sceneFromSlab(decode(encode(assets).slab).assets, lookup, boxMeshSource(), {
         orientation,
       });
       const shift = (b: Box3): Box3 => ({
-        min: {
-          x: b.min.x - scene.bounds.min.x + 1,
-          y: b.min.y - scene.bounds.min.y + 1,
-          z: b.min.z - scene.bounds.min.z + 1,
-        },
-        max: {
-          x: b.max.x - scene.bounds.min.x + 1,
-          y: b.max.y - scene.bounds.min.y + 1,
-          z: b.max.z - scene.bounds.min.z + 1,
-        },
+        min: { x: b.min.x - o.x, y: b.min.y - o.y, z: b.min.z - o.z },
+        max: { x: b.max.x - o.x, y: b.max.y - o.y, z: b.max.z - o.z },
       });
       const left = slab.instances.slice();
       for (const inst of scene.instances) {

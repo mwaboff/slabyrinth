@@ -14,6 +14,7 @@ const BOOLEAN = new Set([
   "check",
   "dry",
   "overlaps",
+  "as-stored",
 ]);
 
 export interface Args {

@@ -119,7 +119,7 @@ export async function assembleScene(
   levels: ReadonlyArray<{ id: string; name: string }>,
   lookup: PieceLookup,
   source: MeshSource,
-  colour: Pick<SceneOptions, "colour" | "surfaceDetail" | "asTheGameDraws"> = {},
+  colour: Pick<SceneOptions, "colour" | "surfaceDetail" | "asStored"> = {},
 ): Promise<Scene> {
   const trueColour = colour.colour === "true";
   const liftMemo = new Map<number, Rgb>();
@@ -167,7 +167,7 @@ export async function assembleScene(
     }
     const mesh = meshes.get(meshKey);
     if (!mesh) continue;
-    const { stored, rotDeg } = colour.asTheGameDraws === true ? drawnAt(p, geom) : p;
+    const { stored, rotDeg } = colour.asStored === true ? p : drawnAt(p, geom);
     const at = placementOffset(geom, stored, rotDeg);
     const aabb = placedBox(localBox(meshKey, mesh), rotDeg, at);
     const li = levelIndex.get(p.levelId) ?? 0;
@@ -235,10 +235,11 @@ export interface SceneOptions {
   /** In "true": per vertex (default), per sub-mesh, or one colour per piece. */
   surfaceDetail?: SurfaceDetail;
   /**
-   * Draw tiles where the game draws them (geom/gameGrid.ts: x and z on the half tile, height on the quarter, turns at
-   * the quarter turn below), not where they are stored. Off by default: released pictures and findings do not move.
+   * true: draw every piece where it is stored, tiles at their stored fractions and in-between turns (for debugging, and
+   * to compare with the game's view). Default: tiles where the game draws them (geom/gameGrid.ts: x and z on the half
+   * tile, height on the quarter, turns at the quarter turn below), props as stored; the checks measure that scene.
    */
-  asTheGameDraws?: boolean;
+  asStored?: boolean;
 }
 
 /** The scene of a build: every realized placement, in the set's order, coloured by role, layer and material. */
