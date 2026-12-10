@@ -5,32 +5,43 @@
  * arithmetic places them, and this pass, run once a level's every stage has emitted, stores on the grid any tile that
  * is still off it, so the build, verify, the pictures and the slab all hold what the game draws:
  *
- * - The tiles of one part move by ONE common vector. A part is the element that laid them (an instance split into
- *   `<id>#<n>` is one element) and, for an arrangement's pieces, the group the maker or recipe declared, in its paste
- *   layer. Tiles of a part whose stored corners sit at different places off the grid (a rough rock face laid at seeded
- *   fractions) cannot share a vector: each such set (tiles with the same remainder on the grid) moves by its own. Tiles
- *   of different parts that touch at the same remainder join one set (two runs meeting end to end stay joined).
+ * - The tiles of one part move by ONE common vector. A declared part is the group a maker or recipe declared in the
+ *   thing it belongs to as a whole (RealizeCtx.wholes: an object's body however it was split), in its paste layer; the
+ *   pieces of an element with no group are split into the pieces that touch (a connected component of their boxes).
+ *   Tiles of a part whose stored corners sit at different places off the grid cannot share a vector: each such set
+ *   (tiles with the same remainder on the grid) moves by its own. Tiles of different parts that touch at the same
+ *   remainder join one set (two runs meeting end to end stay joined).
  * - The vector goes toward closure: of the grid points on either side on each axis (at most eight vectors), the one
  *   under which the set's tiles touch or overlap the most pieces outside the set (into an overlap, down onto what holds
  *   them, never to the side that opens a gap), a new overlap whose faces lie in one plane counting against it (it
  *   would flicker), an arrangement's tiles first keeping to the cells they were laid in (its instance claims them);
  *   among equals the shortest, then the one the game itself would draw (an exact half step: the even point), so a tile
- *   with no joint goes where the game puts it. Never worse than the game: when the vector puts a tile into a cell the
+ *   with no joint goes where the game puts it. A vector that puts a tile into space the plan keeps clear where the
+ *   game's own snap does not (a way through, a lane or door apron, an open cell's free centre, a feature or fixture:
+ *   resolve/recipes/keepClear.ts, the one rule every recipe keeps) is never weighed; with none left the set takes the
+ *   game's snap. Never worse than the game: when the vector puts a tile into a cell the
  *   game's own snap keeps it out of, or breaks a joint that snap keeps and is no better joined for it, the set takes
  *   the game's snap, tile by tile.
  * - The part's props move by the same vector when every tile of the part took that one (so a prop seated on the part's
  *   tiles stays seated); a part some of whose tiles already stood on the grid keeps its props where they are.
  * - A prop of another part that rested on a moved tile's top, or hung on its face, is re-seated with it (and what
- *   stands on that prop); a tile of another part there keeps its own vector and is only counted as left (reported).
+ *   stands on that prop); hung means within the face's reach, which grows with the tile's measured roughness (a torch
+ *   on rough rock hangs on its real face, inside the collider). A tile of another part there keeps its own vector and is
+ *   only counted as left; a prop standing against a face the move takes away from it is counted as stranded (both
+ *   reported on the set and in the golden detail).
  * - A tile stored at a turn that is not a quarter turn is stored at the quarter turn the game draws it at (counted).
  *
- * Every move is counted (`GridMoves`) and carried on the realized set, so the golden detail and the sweep report it
- * per plan; the aim for stages that lay on the grid by construction is none.
+ * Every move is counted (`GridMoves`, and the tiles moved by the stage that laid them, `RealizeCtx.gridStages`) and
+ * carried on the realized set, so the golden detail reports it per plan and stage; a stage that owns its arithmetic
+ * lays its tiles on the grid itself and is moved by none (test/unit/compile/tilesByConstruction.test.ts).
  * Reads and writes: the level's placements, their boxes (`rebox`) and turns.
  */
 import type { Box3, OrientationCalibration, PlacedAsset, Placement } from "../../contracts/compiler";
 import { maxOf, minOf } from "../../util/lists";
+import { faceRoughness } from "../../palette/pieceShape";
 import { snapTile, TILE_STEP_ACROSS, TILE_STEP_UP, tileTurn } from "../../util/tileGrid";
+import { LevelAnchors } from "../../resolve/anchors";
+import { KeepClear } from "../../resolve/recipes/keepClear";
 import { placementBox, worldTurn } from "../geometry";
 import type { RealizeLevel } from "./level";
 
@@ -46,6 +57,8 @@ export interface GridMoves {
   reseated: number;
   /** Tiles of another part that rested on a moved tile and moved by their own vector (or not at all). */
   left: number;
+  /** Props standing against a moved tile's face (not hung on it) that it moved away from: left where they stand. */
+  stranded: number;
   /** Tiles stored at a turn that is not a quarter turn, stored at the one the game draws. */
   turned: number;
   /** Rock faces the net left open and a face column closed (compile/realize/rockWalls.ts closeOpenedFaces). */
@@ -58,6 +71,7 @@ export const noGridMoves = (): GridMoves => ({
   props: 0,
   reseated: 0,
   left: 0,
+  stranded: 0,
   turned: 0,
   columns: 0,
 });
@@ -114,25 +128,118 @@ function remainder(v: number, step: number): number {
 /** The moves along one axis that bring a coordinate with remainder `r` onto the grid: none, or down and up. */
 const axisMoves = (r: number, step: number): number[] => (r === 0 ? [0] : [-r, step - r]);
 
-/** The part a placement belongs to (see the header). */
-function partOf(p: Placement, group: string | undefined): string {
-  const id = p.source.elementId ?? "";
-  const hash = id.lastIndexOf("#");
-  const element = hash > 0 && /^\d+$/.test(id.slice(hash + 1)) ? id.slice(0, hash) : id;
-  return `${element}\n${group ?? ""}\n${p.layer ?? ""}`;
+/** Is a tile stored on the grid already (to 1e-6 of a step)? */
+const storedOnGrid = (p: Placement): boolean =>
+  remainder(p.x, TILE_STEP_ACROSS) === 0 &&
+  remainder(p.y, TILE_STEP_UP) === 0 &&
+  remainder(p.z, TILE_STEP_ACROSS) === 0;
+
+/**
+ * The part each placement belongs to (see the header), as a key. A declared part is its group in the thing it belongs
+ * to as a whole (RealizeCtx.wholes: an object's body however it was split into instances and levels; else the element)
+ * and its paste layer. Pieces with no group are split further into the pieces that touch each other (a connected
+ * component of their boxes within a touch): an element's pieces that do not touch are not one part, and need not take
+ * one vector. (Only an element with a tile off the grid is split: the others are never moved.)
+ */
+function partsOf(
+  placements: readonly Placement[],
+  net: Pick<GridNetCtx, "groups" | "wholes">,
+  isTile: (p: Placement) => boolean,
+  boxOf: (p: Placement) => Box3 | undefined,
+  near: (b: Box3) => Set<Placement>,
+): Map<Placement, string> {
+  const byKey = new Map<string, Placement[]>();
+  for (const p of placements) {
+    const group = net.groups.get(p)?.path;
+    const whole = net.wholes?.get(p)?.id ?? p.source.elementId ?? "";
+    const key = `${whole}\n${group ?? ""}\n${p.layer ?? ""}`;
+    const l = byKey.get(key);
+    if (l) l.push(p);
+    else byKey.set(key, [p]);
+  }
+  const out = new Map<Placement, string>();
+  for (const [key, list] of byKey) {
+    const split = list.every((p) => !net.groups.has(p)) && list.some((p) => isTile(p) && !storedOnGrid(p));
+    if (!split) {
+      for (const p of list) out.set(p, key);
+      continue;
+    }
+    // the touching components of the element's pieces
+    const mine = new Set(list);
+    const root = new Map<Placement, Placement>(list.map((p) => [p, p]));
+    const find = (p: Placement): Placement => {
+      let r = p;
+      while (root.get(r) !== r) r = root.get(r) ?? r;
+      root.set(p, r);
+      return r;
+    };
+    for (const p of list) {
+      const b = boxOf(p);
+      if (!b) continue;
+      for (const q of near(b)) {
+        const qb = q !== p && mine.has(q) ? boxOf(q) : undefined;
+        if (!qb || !touches(b, qb)) continue;
+        const [ra, rb] = [find(p), find(q)];
+        if (ra !== rb) root.set(rb, ra);
+      }
+    }
+    const ids = new Map<Placement, number>();
+    for (const p of list) {
+      const r = find(p);
+      if (!ids.has(r)) ids.set(r, ids.size);
+      out.set(p, `${key}\n${String(ids.get(r))}`);
+    }
+  }
+  return out;
 }
 
 export function snapTilesToGrid(lv: RealizeLevel): void {
   const { ctx, placements, rebox } = lv;
   if (!ctx.profile.tilesOnGrid) return;
-  const { placed, turns, orientation, gridMoves, groups, frame } = ctx;
+  const { placed, turns, orientation, gridMoves, groups, wholes, frame, stageOf, gridStages } = ctx;
   // a world cell ("x,z") open on the level: walked, so a tile is never moved into it where the game leaves it free
   const isOpen = (key: string): boolean => {
     const [x = 0, z = 0] = key.split(",").map(Number);
     const [px, py] = frame.cellAt(x + 0.5, z + 0.5);
     return lv.V.inBounds(px, py) && lv.V.cell(px, py).open;
   };
-  snapPlacementsToGrid(placements, { placed, turns, orientation, gridMoves, groups, rebox, isOpen });
+  // what the plan keeps clear (the one rule every recipe keeps, resolve/recipes/keepClear.ts), asked only when a tile
+  // is to move
+  let clear: KeepClear | undefined;
+  const refuses = (b: Box3): boolean => {
+    clear ??= new KeepClear(
+      lv.L,
+      lv.V,
+      new LevelAnchors(lv.L, { defaultTheme: ctx.defaultTheme }).of("zone"),
+      () => null,
+      undefined,
+      (x, y) => lv.V.objectAt(x, y),
+    );
+    const [a, c] = [frame.point(b.min.x, b.min.z), frame.point(b.max.x, b.max.z)];
+    return (
+      clear.refuse({
+        x0: b.min.x,
+        x1: b.max.x,
+        y0: Math.min(a.z, c.z),
+        y1: Math.max(a.z, c.z),
+        z0: b.min.y,
+        z1: b.max.y,
+      }) !== null
+    );
+  };
+  snapPlacementsToGrid(placements, {
+    refuses,
+    placed,
+    turns,
+    orientation,
+    gridMoves,
+    groups,
+    wholes,
+    rebox,
+    isOpen,
+    stageOf,
+    gridStages,
+  });
 }
 
 /** What the net reads and writes beside the placements (a realize level's, or a test's). */
@@ -142,9 +249,21 @@ export interface GridNetCtx {
   readonly orientation: Pick<OrientationCalibration, "rotSense">;
   readonly gridMoves: GridMoves;
   readonly groups: ReadonlyMap<Placement, { readonly path: string }>;
+  /** The thing each grouped piece belongs to as a whole (RealizeCtx.wholes); absent: its element. */
+  readonly wholes?: ReadonlyMap<Placement, { readonly id: string }>;
   readonly rebox: (p: Placement, box: Box3) => void;
   /** Is a world cell ("x,z") open floor (a way through)? Absent: no cell is known open. */
   readonly isOpen?: (cell: string) => boolean;
+  /**
+   * Does the plan keep what a world box takes clear (a way through, a lane or a door's apron, the free centre of an open
+   * cell, a feature or fixture: resolve/recipes/keepClear.ts)? A move never takes such space the game's own snap leaves
+   * free. Absent: none is kept.
+   */
+  readonly refuses?: (b: Box3) => boolean;
+  /** The stage that emitted each placement (RealizeCtx.stageOf); absent: moves are not counted by stage. */
+  readonly stageOf?: ReadonlyMap<Placement, string>;
+  /** Tiles moved, by the stage that emitted them (written). */
+  readonly gridStages?: Map<string, number>;
 }
 
 /** The net over a list of placements (see the header). */
@@ -153,6 +272,16 @@ export function snapPlacementsToGrid(placements: readonly Placement[], net: Grid
   const isOpen = net.isOpen ?? ((): boolean => false);
   const isTile = (p: Placement): boolean => placed.get(p)?.geom.originAt === "minCorner";
   const boxOf = (p: Placement): Box3 | undefined => placed.get(p)?.box;
+  // how far from a tile's box a thing fastened to its face may stand (SKIN, more on a rough piece), per asset
+  const skins = new Map<string, number>();
+  const skinOf = (p: Placement): number => {
+    const info = placed.get(p);
+    if (!info) return SKIN;
+    let s = skins.get(p.asset);
+    if (s === undefined)
+      skins.set(p.asset, (s = SKIN + Math.min(SKIN_ROUGH_MAX, faceRoughness(p.asset, info.geom))));
+    return s;
+  };
 
   // the quarter turn the game draws a tile at
   for (const p of placements) {
@@ -206,8 +335,9 @@ export function snapPlacementsToGrid(placements: readonly Placement[], net: Grid
   const parts = new Map<string, { tiles: Placement[]; props: Placement[]; onGrid: number }>();
   const partKey = new Map<Placement, string>();
   const rkOf = new Map<Placement, string>();
+  const keyOf = partsOf(placements, net, isTile, boxOf, near);
   for (const p of placements) {
-    const key = partOf(p, groups.get(p)?.path);
+    const key = keyOf.get(p) ?? "";
     let part = parts.get(key);
     if (!part) parts.set(key, (part = { tiles: [], props: [], onGrid: 0 }));
     if (!isTile(p)) {
@@ -291,6 +421,8 @@ export function snapPlacementsToGrid(placements: readonly Placement[], net: Grid
       set.some((p) => groups.has(p)),
       isTile,
       isOpen,
+      net.refuses ?? ((): boolean => false),
+      skinOf,
     );
     // (the set and its parts' props, once a set: a cave's rock is one set of hundreds of tiles)
     const keys = new Set(set.map((p) => partKey.get(p) ?? ""));
@@ -300,10 +432,15 @@ export function snapPlacementsToGrid(placements: readonly Placement[], net: Grid
       const was = boxOf(p);
       move(p, v, true);
       vectorOf.set(p, v);
-      reseat([{ p, was }], v, mine, { placed, isTile, near, move, gridMoves, seated });
+      reseat([{ p, was }], v, mine, { placed, isTile, near, move, gridMoves, seated, skinOf });
     }
     gridMoves.tiles += set.length;
     gridMoves.parts++;
+    if (net.gridStages && net.stageOf)
+      for (const p of set) {
+        const stage = net.stageOf.get(p) ?? "";
+        net.gridStages.set(stage, (net.gridStages.get(stage) ?? 0) + 1);
+      }
   }
   // a part's props go with its tiles when they all took one vector (none of them stood on the grid already)
   for (const part of parts.values()) {
@@ -339,6 +476,13 @@ function coplanarArea(a: Box3, b: Box3): number {
   return best;
 }
 
+/** The move the game's own snap makes of a tile (where it draws it). */
+const gameMove = (p: Placement): V3 => [
+  snapTile(p.x, TILE_STEP_ACROSS) - p.x,
+  snapTile(p.y, TILE_STEP_UP) - p.y,
+  snapTile(p.z, TILE_STEP_ACROSS) - p.z,
+];
+
 /** Two faces facing one way in one plane over this much area flicker (the overlap meter's 0.05 tiles²). */
 const FLICKER_AREA = 0.05;
 
@@ -354,23 +498,28 @@ function closingMoves(
   keepCells: boolean,
   isTile: (p: Placement) => boolean,
   isOpen: (cell: string) => boolean,
+  refuses: (b: Box3) => boolean,
+  skinOf: (p: Placement) => number,
 ): Map<Placement, V3> {
   // what the set holds up or carries on its faces rides with it (a prop is re-seated): its contacts say nothing about
   // closure
-  const own = ridersOf(set, boxOf, near);
-  const v = closingVector(set, r, boxOf, near, keepCells, isTile, own);
-  const game = new Map<Placement, V3>(
-    set.map((p) => [
-      p,
-      [
-        snapTile(p.x, TILE_STEP_ACROSS) - p.x,
-        snapTile(p.y, TILE_STEP_UP) - p.y,
-        snapTile(p.z, TILE_STEP_ACROSS) - p.z,
-      ] as V3,
-    ]),
-  );
-  // (the game's own snap chosen for every tile: nothing to weigh)
-  if (set.every((p) => sameV(game.get(p), v))) return game;
+  const own = ridersOf(set, boxOf, near, skinOf);
+  // a move that takes space the plan keeps clear where the game's own snap leaves it free is never chosen
+  const gameRefused = new Map<Placement, boolean>();
+  const takesKept = (p: Placement, m: Box3): boolean => {
+    if (!refuses(m)) return false;
+    let g = gameRefused.get(p);
+    if (g === undefined) {
+      const b = boxOf(p);
+      g = !!b && refuses(shifted(b, gameMove(p)));
+      gameRefused.set(p, g);
+    }
+    return !g;
+  };
+  const v = closingVector(set, r, boxOf, near, keepCells, isTile, own, takesKept);
+  const game = new Map<Placement, V3>(set.map((p) => [p, gameMove(p)]));
+  // (the game's own snap chosen for every tile, or no vector free of what the plan keeps clear: nothing to weigh)
+  if (!v || set.every((p) => sameV(game.get(p), v))) return game;
   const ours = new Map<Placement, V3>(set.map((p) => [p, v]));
   // how the set is joined to what is outside it under some moves: joints made (a clean touch or overlap), less new
   // faces in one plane; and the joints the game's snap keeps that these moves break
@@ -461,6 +610,7 @@ function ridersOf(
   set: readonly Placement[],
   boxOf: (p: Placement) => Box3 | undefined,
   near: (b: Box3) => Set<Placement>,
+  skinOf: (p: Placement) => number,
 ): Set<Placement> {
   const own = new Set(set);
   const standing = (q: Placement, qb: Box3): boolean =>
@@ -473,7 +623,8 @@ function ridersOf(
     if (!b) continue;
     for (const q of near(b)) {
       const qb = boxOf(q);
-      if (qb && (restsOn(qb, b) || (skinMove(qb, b, [1, 0, 1]) !== null && !standing(q, qb)))) own.add(q);
+      if (qb && (restsOn(qb, b) || (skinMove(qb, b, [1, 0, 1], skinOf(p)) !== null && !standing(q, qb))))
+        own.add(q);
     }
   }
   return own;
@@ -489,7 +640,9 @@ function closingVector(
   isTile: (p: Placement) => boolean,
   /** The set and what rides with it (ridersOf): their contacts say nothing about closure. */
   own: ReadonlySet<Placement>,
-): V3 {
+  /** Would tile `p` moved to box `m` take space the plan keeps clear that the game's own snap leaves free? */
+  takesKept: (p: Placement, m: Box3) => boolean,
+): V3 | null {
   const steps = [TILE_STEP_ACROSS, TILE_STEP_UP, TILE_STEP_ACROSS] as const;
   const [xs, ys, zs] = r.map((v, i) => axisMoves(v, steps[i] ?? 1)) as [number[], number[], number[]];
   // the game's own choice for the set's first tile (an exact half step goes to the even point)
@@ -528,13 +681,20 @@ function closingVector(
         let score = 0;
         // an arrangement's tiles (a declared part) keep to the cells they were laid in: the instance claims them
         let out = 0;
+        let kept = false;
         for (const p of set) {
           const b = boxOf(p);
           if (!b) continue;
           const m = shifted(b, v);
+          if (takesKept(p, m)) {
+            kept = true;
+            break;
+          }
           if (keepCells && cellsOf(m) !== cellsOf(b)) out++;
           for (const { qb, tile } of around.get(p) ?? []) score += jointWith(m, b, qb, tile);
         }
+        // (never into space the plan keeps clear: such a vector is not weighed)
+        if (kept) continue;
         const size = Math.abs(vx) + Math.abs(vy) + Math.abs(vz);
         const isGame = v.every((c, i) => Math.abs(c - (game[i] ?? 0)) < 1e-9);
         const better =
@@ -546,7 +706,7 @@ function closingVector(
               (score === best.score && Math.abs(size - best.size) <= 1e-9 && isGame && !best.game)));
         if (better) best = { v, out, score, size, game: isGame };
       }
-  return best?.v ?? game;
+  return best?.v ?? null;
 }
 
 /**
@@ -565,12 +725,19 @@ function reseat(
     move: (p: Placement, v: V3, snap: boolean) => void;
     gridMoves: GridMoves;
     seated: Set<Placement>;
+    skinOf: (p: Placement) => number;
   },
 ): void {
   const done = new Set<Placement>();
-  for (const { was } of moved) {
+  for (const { p, was } of moved) {
     if (!was) continue;
-    for (const q of k.near(was)) {
+    const skin = k.skinOf(p);
+    // (read as far out as a face's reach)
+    const reach: Box3 = {
+      min: { x: was.min.x - skin, y: was.min.y, z: was.min.z - skin },
+      max: { x: was.max.x + skin, y: was.max.y, z: was.max.z + skin },
+    };
+    for (const q of k.near(reach)) {
       if (mine.has(q) || done.has(q) || k.seated.has(q)) continue;
       const qb = k.placed.get(q)?.box;
       if (!qb) continue;
@@ -581,14 +748,15 @@ function reseat(
           const sb = s !== q ? k.placed.get(s)?.box : undefined;
           return !!sb && restsOn(qb, sb);
         });
+      const across = v[0] !== 0 || v[2] !== 0 ? skinMove(qb, was, v, skin) : null;
+      const stands = across !== null && standing();
       const by: V3 | null =
-        v[1] !== 0 && restsOn(qb, was)
-          ? [0, v[1], 0]
-          : v[0] !== 0 || v[2] !== 0
-            ? skinMove(qb, was, v) && !standing()
-              ? skinMove(qb, was, v)
-              : null
-            : null;
+        v[1] !== 0 && restsOn(qb, was) ? [0, v[1], 0] : across !== null && !stands ? across : null;
+      // a thing standing against the face stays where it stands; when the face moves away from it, it is reported
+      if (stands && !k.isTile(q) && movesAway(qb, was, across)) {
+        done.add(q);
+        k.gridMoves.stranded++;
+      }
       if (!by) continue;
       done.add(q);
       if (k.isTile(q)) k.gridMoves.left++;
@@ -611,25 +779,36 @@ function reseat(
   }
 }
 
-/** A prop skins a side face this close to it, outside or set into it (tiles). */
+/** Does a face moving by `v` (across it) move away from the thing `q` beside it (`was`: the face's piece's box)? */
+const movesAway = (q: Box3, was: Box3, v: V3): boolean =>
+  (v[0] !== 0 && q.min.x + q.max.x > was.min.x + was.max.x === v[0] < 0) ||
+  (v[2] !== 0 && q.min.z + q.max.z > was.min.z + was.max.z === v[2] < 0);
+
+/**
+ * A prop skins a side face this close to it, outside or set into it (tiles), on a piece whose drawn faces are its box's;
+ * on a rough piece whose faces stand in from its box, that much more (palette/pieceShape.ts faceRoughness: a torch on
+ * rough rock hangs on the rock's real face, well inside its collider; 0.1 alone left one 0.37 off the rock it was on).
+ */
 const SKIN = 0.1;
+/** The most a piece's roughness adds to SKIN (tiles): a deeper reach would take a thing in front of a face for one on it. */
+const SKIN_ROUGH_MAX = 0.5;
 
 /**
  * The move that keeps a prop on the side face of a tile that moved by `v` (the component across that face), or null
  * when the prop is on none of its sides: its box at that side (within SKIN), beside the face along the other two axes.
  */
-function skinMove(q: Box3, was: Box3, v: V3): V3 | null {
+function skinMove(q: Box3, was: Box3, v: V3, skin: number): V3 | null {
   const beside = (a0: number, a1: number, b0: number, b1: number): boolean =>
     a1 > b0 + TOUCH && a0 < b1 - TOUCH;
   // (hung on the face: its foot above the tile's by more than a step up, so a thing standing on the floor beside the
   // tile is not taken for one fastened to it)
   const up = q.min.y > was.min.y + TILE_STEP_UP && beside(q.min.y, q.max.y, was.min.y, was.max.y);
   const atX =
-    Math.abs(q.min.x - was.max.x) <= SKIN || Math.abs(q.max.x - was.min.x) <= SKIN
+    Math.abs(q.min.x - was.max.x) <= skin || Math.abs(q.max.x - was.min.x) <= skin
       ? up && beside(q.min.z, q.max.z, was.min.z, was.max.z)
       : false;
   const atZ =
-    Math.abs(q.min.z - was.max.z) <= SKIN || Math.abs(q.max.z - was.min.z) <= SKIN
+    Math.abs(q.min.z - was.max.z) <= skin || Math.abs(q.max.z - was.min.z) <= skin
       ? up && beside(q.min.x, q.max.x, was.min.x, was.max.x)
       : false;
   if (atX && v[0] !== 0) return [v[0], 0, 0];

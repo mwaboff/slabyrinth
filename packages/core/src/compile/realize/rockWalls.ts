@@ -9,7 +9,7 @@
 import type { Placement } from "../../contracts/compiler";
 import type { ThemeId } from "../../contracts/plan";
 import { CELL, CELL_FLAG, EDGE } from "../../contracts/resolved";
-import { planCaveWall, type WallFace, type WallShape } from "../../gen/cavewall";
+import { planCaveWall, type CaveWallInput, type WallFace, type WallShape } from "../../gen/cavewall";
 import { ValueNoise } from "../../gen/noise";
 import { levelCeiling } from "../../plan/levels";
 import { ONE_CELL } from "../../palette/filters";
@@ -24,6 +24,7 @@ import {
 } from "../../palette/roles";
 import { placementBox, rotateXZ, storedPosition } from "../geometry";
 import { h32Utf16, hashUnitUtf16 } from "../../util/hash";
+import { snapTile, TILE_STEP_ACROSS, TILE_STEP_UP, tileGridBelow } from "../../util/tileGrid";
 import { ROCK_WALL_CLOSED, WALL_SAMPLE_INSET } from "../verify/limits";
 import { EPS, type RealizeLevel } from "./level";
 import type { SolidShellPlan } from "./solidShell";
@@ -219,6 +220,8 @@ function layRockMass(
       ceiling,
       // generator 4: solid rock, filled from the foot with no see-through gap
       ...(profile.solidCaveRock ? { solidCaveRock: true } : {}),
+      // generator 8: its tiles laid on the game's grid as the plan chooses them
+      ...(profile.tilesOnGrid ? { grid: massGrid(lv, vars) } : {}),
     });
     for (const f of faces) if (!plan.columns.has(`${f.x},${f.y}`)) columnLater.delete(`${f.x},${f.y}`);
     for (const pc of plan.pieces) {
@@ -257,6 +260,32 @@ function layRockMass(
         );
     }
   }
+}
+
+/**
+ * Generator 8 (`tilesOnGrid`): where the game draws a mass piece as layRockMass stores it (CaveWallInput.grid): the
+ * centre at which its stored corner (its turned footprint's, plus the variant's offset) stands on the half-tile grid,
+ * and its base at or below on the quarter-tile grid.
+ */
+function massGrid(lv: RealizeLevel, vars: readonly ResolvedVariant[]): NonNullable<CaveWallInput["grid"]> {
+  const { frame } = lv.ctx;
+  // (a plan step south is a world step along z, either way)
+  const zSign = frame.planVector(0, 1).z;
+  return {
+    centre: (shape, cx, cy, rot) => {
+      const q = vars[shape.id];
+      if (!q) return [cx, cy];
+      const deg = (((frame.planDegreesToWorld(rot) + q.rot) % 360) + 360) % 360;
+      const c = frame.point(cx, cy);
+      const at = storedPosition(q.geom, c.x, 0, c.z, deg * frame.o.rotSense);
+      const [x, z] = [at.x + q.offset.x, at.z + q.offset.z];
+      return [cx + snapTile(x, TILE_STEP_ACROSS) - x, cy + (snapTile(z, TILE_STEP_ACROSS) - z) * zSign];
+    },
+    base: (shape, b) => {
+      const off = vars[shape.id]?.offset.y ?? 0;
+      return tileGridBelow(b + off, TILE_STEP_UP) - off;
+    },
+  };
 }
 
 /** Cells the mass's foot stones keep clear of ("x,y"): within 2 of an opening or stair edge, within 1 of a feature. */

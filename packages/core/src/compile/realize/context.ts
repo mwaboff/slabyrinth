@@ -118,6 +118,14 @@ export interface RealizeCtx {
   /** What the grid net moved (realize/tileGrid.ts, generator 8 `tilesOnGrid`); the set carries it. */
   readonly gridMoves: GridMoves;
   /**
+   * The realize stage that emitted each placement (`RealizeLevel.stage` when it was emitted; compile/realize.ts names
+   * them): the grid net counts its moves by stage (`gridStages`), so a stage that lays its tiles off the game's grid is
+   * named, not hidden behind the net.
+   */
+  readonly stageOf: Map<Placement, string>;
+  /** The tiles the grid net moved, by the stage that emitted them (generator 8 `tilesOnGrid`); the set carries it. */
+  readonly gridStages: Map<string, number>;
+  /**
    * The role answers and the per-level facts (grid, faces, claims) of this build, shared with verify through the set
    * (compile/buildFacts.ts); links read the level above's grid from it.
    */
@@ -315,6 +323,8 @@ export function createRealizeCtx(
     groups: new Map(),
     wholes: new Map(),
     gridMoves: noGridMoves(),
+    stageOf: new Map(),
+    gridStages: new Map(),
     facts,
     lookup,
     pick,

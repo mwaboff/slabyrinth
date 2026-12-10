@@ -80,6 +80,17 @@ export interface CaveWallInput {
    * whole outline; tops swell broadly and come down toward the level's edge.
    */
   solidCaveRock?: boolean;
+  /**
+   * Generator 8 (switch `tilesOnGrid`): where the game draws a piece the plan turns in quarter turns only (a tile), so
+   * the plan lays it there as it chooses it, and judges cover, fit and closure on the pieces as the game draws them.
+   * `centre`: the nearest centre (plan tiles) at which the piece, at that turn, is stored with its corner on the game's
+   * grid across; `base`: the grid height at or below `b` at which it is stored (down: into what holds it, never off
+   * it). The realizer gives both, as it stores the piece. Absent: pieces stand where they are planned.
+   */
+  grid?: {
+    centre: (shape: WallShape, cx: number, cy: number, rot: number) => readonly [number, number];
+    base: (shape: WallShape, b: number) => number;
+  };
 }
 
 export interface WallPiece {
@@ -139,6 +150,14 @@ export const CAVE_WALL = {
   maxCourses: 4,
   /** Course 0 sinks this far below the base (tiles, 0..): tops of overlapping pieces never coincide. */
   sink: 0.15,
+  /**
+   * Generator 4: a layer piece sinks this far into the rock under it. Generator 8 (`tilesOnGrid`): a piece on the grid
+   * sinks to the grid step at or below its rest less `gridSeat` (at least a touch, at most a step more).
+   */
+  layerSink: 0.05,
+  gridSeat: 0.02,
+  /** Generator 8: a piece on the grid within two cells of the floor stands no nearer its twin than this (tiles). */
+  twinReach: 1.6,
   /** Foot stones: cluster field threshold, chance inside a cluster, spacing, how far they lean in (tiles). */
   toeCluster: 0.38,
   toeChance: 0.9,
@@ -194,14 +213,18 @@ function extent(rot: number, w: number, d: number): [number, number] {
   return [(w / 2) * c + (d / 2) * s, (w / 2) * s + (d / 2) * c];
 }
 
-function outlineFits(rock: (x: number, y: number) => boolean, r: Rect): boolean {
+function outlineFits(rock: (x: number, y: number) => boolean, r: Rect, exact = false): boolean {
   const a = (r.rot * Math.PI) / 180;
   const c = Math.cos(a);
   const s = Math.sin(a);
   // the verifier judges a piece by its axis-aligned box: it touches no open cell at all (0.08 margin), and
-  // the outline itself, sampled out to 0.12 beyond, stays in rock
-  const hw = r.w / 2 + 0.12;
-  const hd = r.d / 2 + 0.12;
+  // the outline itself, sampled out to 0.12 beyond, stays in rock. Generator 8: a piece laid on the grid at a quarter
+  // turn is its box exactly (no turned outline to allow for), so it may reach a rock cell's edge, as a wall column does
+  // (on the grid, the 0.12 margin would hold every piece half a tile back from the face)
+  const margin = exact ? -CAVE_WALL_TOUCH : 0.12;
+  const boxMargin = exact ? -CAVE_WALL_TOUCH : 0.08;
+  const hw = r.w / 2 + margin;
+  const hd = r.d / 2 + margin;
   for (const u of [-1, -0.5, 0, 0.5, 1])
     for (const v of [-1, 0, 1]) {
       const x = r.cx + u * hw * c - v * hd * s;
@@ -209,11 +232,14 @@ function outlineFits(rock: (x: number, y: number) => boolean, r: Rect): boolean 
       if (!rock(Math.floor(x), Math.floor(y))) return false;
     }
   const [ex, ey] = extent(r.rot, r.w, r.d);
-  for (let y = Math.floor(r.cy - ey - 0.08); y <= Math.floor(r.cy + ey + 0.08); y++)
-    for (let x = Math.floor(r.cx - ex - 0.08); x <= Math.floor(r.cx + ex + 0.08); x++)
+  for (let y = Math.floor(r.cy - ey - boxMargin); y <= Math.floor(r.cy + ey + boxMargin); y++)
+    for (let x = Math.floor(r.cx - ex - boxMargin); x <= Math.floor(r.cx + ex + boxMargin); x++)
       if (!rock(x, y)) return false;
   return true;
 }
+
+/** Two boxes this near touch (tiles: the joint rules' touch). */
+const CAVE_WALL_TOUCH = 0.02;
 
 interface Stored extends Rect {
   shape: WallShape;
@@ -406,6 +432,35 @@ function startCaveWall(input: CaveWallInput) {
   /** A turn the game can draw the shape at: a 15° step, or a quarter turn for a piece drawn at quarter turns only. */
   const snap = (deg: number, shape: WallShape): number =>
     shape.quarterTurns === true ? quarterTurn(deg) : (((Math.round(deg / 15) * 15) % 360) + 360) % 360;
+  // generator 8 (`tilesOnGrid`): a piece drawn at quarter turns only is laid where the game draws it (input.grid), so
+  // cover, fit and closure are judged on it there
+  const onGrid = input.grid;
+  const gridded = (shape: WallShape): boolean => onGrid !== undefined && shape.quarterTurns === true;
+  /** The rect as the game draws it. */
+  const laid = (r: Rect, shape: WallShape): Rect => {
+    if (!onGrid || !gridded(shape)) return r;
+    const [cx, cy] = onGrid.centre(shape, r.cx, r.cy, r.rot);
+    return { ...r, cx, cy };
+  };
+  /** A base as the game draws it: at or below `b`. */
+  const baseOf = (shape: WallShape, b: number): number =>
+    onGrid && gridded(shape) ? onGrid.base(shape, b) : b;
+  /**
+   * Generator 8: would a piece on the grid near the floor stand beside its twin (the same shape at the same turn, as a
+   * row reads: a square piece every quarter turn alike, a long one end for end) within `twinReach`? On the grid,
+   * pieces of one shape turned along the wall line up square, and a face of them reads as a palisade; the plan takes
+   * another piece or turn there instead (the kit's choice and the quarter turns are the variety the grid allows).
+   */
+  const twinNear = (r: Rect, shape: WallShape): boolean => {
+    const fold = Math.abs(shape.w - shape.d) < 0.08 ? 90 : 180;
+    const turn = ((r.rot % fold) + fold) % fold;
+    return stored.some(
+      (q) =>
+        q.shape.id === shape.id &&
+        ((q.rot % fold) + fold) % fold === turn &&
+        Math.hypot(q.cx - r.cx, q.cy - r.cy) < CAVE_WALL.twinReach,
+    );
+  };
 
   const course0 = mass.filter((s) => s.h >= CAVE_WALL.minCourse0);
   const small = mass.filter((s) => s.h >= CAVE_WALL.minCourse0 && s.w * s.d <= 2.2);
@@ -449,8 +504,10 @@ function startCaveWall(input: CaveWallInput) {
       const [hx, hy] = extent(rot, shape.w, shape.d);
       const cx = anywhere ? px + (rng.next() - 0.5) * hx * 1.6 : px + hx * (0.15 + rng.next() * 0.75);
       const cy = anywhere ? py + (rng.next() - 0.5) * hy * 1.6 : py + hy * (0.15 + rng.next() * 0.75);
-      const r: Rect = { cx, cy, rot, w: shape.w, d: shape.d, ...lapFor(shape) };
-      if (!inRect(r, px, py, -lapOf(r)) || !outlineFits(input.rock, r)) continue;
+      const r = laid({ cx, cy, rot, w: shape.w, d: shape.d, ...lapFor(shape) }, shape);
+      if (!inRect(r, px, py, -lapOf(r)) || !outlineFits(input.rock, r, gridded(shape))) continue;
+      // (a piece that closes a face cell takes whatever closes it)
+      if (!anywhere && d <= 2 && gridded(shape) && twinNear(r, shape)) continue;
       const gain = newArea(r);
       if (gain < minNew) continue;
       if (!best || gain * (0.85 + rng.next() * 0.3) > best.gain) best = { r, shape, gain };
@@ -465,7 +522,11 @@ function startCaveWall(input: CaveWallInput) {
         for (let x = Math.floor(r.cx - ex); x <= Math.floor(r.cx + ex); x++)
           if (depthOf(x, y) > 0) ground = Math.min(ground, groundAt(x, y));
     }
-    const base = ground - rng.next() * CAVE_WALL.sink;
+    // (on the grid: sunk a step or not, by the same draw, so the tops of overlapping pieces still differ)
+    const sink = rng.next() * CAVE_WALL.sink;
+    const base = gridded(shape)
+      ? baseOf(shape, sink < CAVE_WALL.sink / 2 ? ground : ground - sink)
+      : ground - sink;
     if (!ceilingOk(base, shape.h)) return false;
     mark(r, base + shape.h);
     stored.push({ ...r, shape, base, top: base + shape.h });
@@ -527,6 +588,10 @@ function startCaveWall(input: CaveWallInput) {
     mark,
     weightedPick,
     snap,
+    laid,
+    baseOf,
+    gridded,
+    twinNear,
     course0,
     small,
     ceilingOk,
@@ -689,6 +754,8 @@ function placeFootStones({
   snap,
   solid,
   out,
+  laid,
+  baseOf,
 }: CaveWall): void {
   const runOut = (f: WallFace, dir: [number, number], need: number): boolean => {
     for (let i = 1; i <= need; i++) {
@@ -722,8 +789,16 @@ function placeFootStones({
       const a = ((rot - angle) * Math.PI) / 180;
       const ext = sh.w * Math.abs(Math.sin(a)) + sh.d * Math.abs(Math.cos(a));
       const reach = 0.5 + ext / 2 + 0.2;
-      const cx = f.x + 0.5 - dir[0] * reach + tx * slide;
-      const cy = f.y + 0.5 - dir[1] * reach + ty * slide;
+      const { cx, cy } = laid(
+        {
+          cx: f.x + 0.5 - dir[0] * reach + tx * slide,
+          cy: f.y + 0.5 - dir[1] * reach + ty * slide,
+          rot,
+          w: sh.w,
+          d: sh.d,
+        },
+        sh,
+      );
       if (toePlaced.some((p) => Math.hypot(p.cx - cx, p.cy - cy) < CAVE_WALL.toeSpacing)) continue;
       const ox = Math.floor(cx);
       const oy = Math.floor(cy);
@@ -754,7 +829,7 @@ function placeFootStones({
         cx,
         cy,
         rot,
-        base: ground + (sh.lift ?? 0),
+        base: baseOf(sh, ground + (sh.lift ?? 0)),
         layer: 0,
         course: 0,
       });
@@ -768,7 +843,21 @@ function placeFootStones({
  */
 function raiseLayers(w: CaveWall, shuffled: ReadonlyArray<[number, number, number]>): void {
   const { input, solid, bounds, pointAt, targetTop, inLevel, depth, idx, depthOf, weightedPick, mass } = w;
-  const { rng, snap, wallAngle, reach, ceilingOk, mark, stored, out, closed } = w;
+  const {
+    rng,
+    snap,
+    wallAngle,
+    reach,
+    ceilingOk,
+    mark,
+    stored,
+    out,
+    closed,
+    laid,
+    baseOf,
+    gridded,
+    twinNear,
+  } = w;
   if (!solid) return;
   const PTS = SUB * SUB;
   const tgt = new Float64Array(bounds.w * bounds.h * PTS);
@@ -808,24 +897,28 @@ function raiseLayers(w: CaveWall, shuffled: ReadonlyArray<[number, number, numbe
           : snap(rng.range(0, 11) * 15, shape);
       const [hx, hy] = extent(rot, shape.w, shape.d);
       // a piece closing a face cell may lie any way round its middle; the sweep's lie near the point's upper left
-      const r: Rect = at
-        ? {
-            cx: px + (rng.next() - 0.5) * hx * 1.6,
-            cy: py + (rng.next() - 0.5) * hy * 1.6,
-            rot,
-            w: shape.w,
-            d: shape.d,
-            ...lapFor(shape),
-          }
-        : {
-            cx: px + hx * (0.15 + rng.next() * 0.75),
-            cy: py + hy * (0.15 + rng.next() * 0.75),
-            rot,
-            w: shape.w,
-            d: shape.d,
-            ...lapFor(shape),
-          };
-      if (!inRect(r, px, py, -lapOf(r)) || !outlineFits(input.rock, r)) continue;
+      const r = laid(
+        at
+          ? {
+              cx: px + (rng.next() - 0.5) * hx * 1.6,
+              cy: py + (rng.next() - 0.5) * hy * 1.6,
+              rot,
+              w: shape.w,
+              d: shape.d,
+              ...lapFor(shape),
+            }
+          : {
+              cx: px + hx * (0.15 + rng.next() * 0.75),
+              cy: py + hy * (0.15 + rng.next() * 0.75),
+              rot,
+              w: shape.w,
+              d: shape.d,
+              ...lapFor(shape),
+            },
+        shape,
+      );
+      if (!inRect(r, px, py, -lapOf(r)) || !outlineFits(input.rock, r, gridded(shape))) continue;
+      if (!at && d <= 2 && gridded(shape) && twinNear(r, shape)) continue;
       const pts0 = under(r);
       let base = Infinity;
       let ok = true;
@@ -839,7 +932,8 @@ function raiseLayers(w: CaveWall, shuffled: ReadonlyArray<[number, number, numbe
         base = Math.min(base, v);
       }
       if (!ok || !Number.isFinite(base)) continue;
-      base -= 0.05;
+      // (on the grid: the step at or below, sunk at least a touch into the rock under it)
+      base = gridded(shape) ? baseOf(shape, base - CAVE_WALL.gridSeat) : base - CAVE_WALL.layerSink;
       const top = base + shape.h;
       if (!ceilingOk(base, shape.h)) continue;
       let gain = 0;

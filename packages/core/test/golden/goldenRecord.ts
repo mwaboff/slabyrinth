@@ -162,6 +162,10 @@ export function runDetail(
         .map(([k, n]) => `${k} ${String(n)}`)
         .join(", ")}`,
     );
+  // and the tiles it moved, by the stage that laid them (test/unit/compile/tilesByConstruction.test.ts reads these)
+  const stages = (placements as Partial<Pick<RealizedSet, "gridStages">>).gridStages;
+  for (const [stage, n] of [...(stages ?? [])].sort((a, b) => a[0].localeCompare(b[0])))
+    out.push(`${name} grid net stage ${stage}: ${String(n)}`);
   for (const [k, n] of counted(diagnostics.map((d) => `${d.severity} ${d.code}`)))
     out.push(`${name} diag ${k} ${String(n)}`);
   for (const [k, n] of counted(notes.map((d) => d.code))) out.push(`${name} review ${k} ${String(n)}`);

@@ -5,6 +5,7 @@
  * Nothing reads it to build yet; the joint closer and the seam and connection checks will (no generator reads it until
  * a switch says so).
  */
+import { maxOf, minOf } from "../util/lists";
 import { measuredEntry, type MeasuredCollider, type MeasuredShape } from "./measured";
 import { MEASURED_SHAPES } from "./pieceShapes";
 import { MEASURED_SILHOUETTES } from "./pieceSilhouettes";
@@ -44,6 +45,27 @@ export function solidAcross(s: MeasuredShape): boolean {
     s.shape !== "organic" &&
     s.shape !== "pile"
   );
+}
+
+/**
+ * How far a piece's drawn side faces stand in from its collider box (tiles; 0 when it was never measured on that
+ * collider): the most of its drawn box's inset on any side and, along its side silhouette, how far its long faces stand
+ * back from their outermost point (the 90th percentile over the middle three fifths of its stations, so its tapered ends
+ * do not count). A thing fastened to the piece's face may stand that far inside the box and still be on the face: a
+ * rough rock's face lies well inside its collider (about 0.4 for the Cavern kit's walls), a dressed wall's on it.
+ */
+export function faceRoughness(asset: string, geom: MeasuredCollider): number {
+  const m = measuredShape(asset, geom);
+  const [hx, hz] = [geom.size.x / 2, geom.size.z / 2];
+  const box = m ? Math.max(0, hx + m.visible[0], hx - m.visible[3], hz + m.visible[2], hz - m.visible[5]) : 0;
+  const s = measuredSilhouette(asset, geom);
+  const st = (s?.stations ?? []).filter((x) => x !== null);
+  const mid = st.slice(Math.floor(st.length * 0.2), Math.ceil(st.length * 0.8));
+  if (mid.length === 0) return box;
+  const out = maxOf(mid.map((x) => x[3]));
+  const back = minOf(mid.map((x) => x[2]));
+  const dev = mid.map((x) => Math.max(out - x[3], x[2] - back)).sort((a, b) => a - b);
+  return Math.max(box, dev[Math.floor(dev.length * 0.9)] ?? 0);
 }
 
 /** A placed palette piece: its asset, the collider it is built with and where it stands. */
