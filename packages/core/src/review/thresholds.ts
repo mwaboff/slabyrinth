@@ -338,6 +338,16 @@ export const REVIEW = {
   substitutions: {
     weight: 4,
   },
+  /**
+   * Generator 8: the build's seam and connection checks over declared parts (compile/verify/joints.ts): an open seam on
+   * a surface (`surfaceSeams`), a member broken between pieces and a part touching nothing (`partsConnected`). Weighted
+   * between the structural notes and the taste notes.
+   */
+  joints: {
+    surfaceOpen: { weight: 4 },
+    memberBroken: { weight: 3.5 },
+    partDetached: { weight: 3 },
+  },
   pathEnd: {
     weight: 5,
     /** An end within this many cells of a feature, building, opening, water, another path or the board edge arrives somewhere. */

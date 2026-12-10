@@ -67,7 +67,8 @@ by box reach whose real surfaces touch nothing joined to the ground). Their thre
 `scene3d/src/checks/thresholds.ts` (joints).
 
 When a build says what its pieces are, the joint checks also read that: `--intent <file>` (with `--check` and one
-input at one seed; in code `runChecks(..., { intent })`). The file names groups, each with one role and its pieces by
+input at one seed; in code `runChecks(..., { intent })`). A generator-8 plan says it itself: without `--intent`, the
+groups its stages declared (core `declaredPieceGroups`) are read the same way. The file names groups, each with one role and its pieces by
 their index in the scene: for a slab, the order its assets are read in (chunks in file order, each chunk's assets in
 order, from 0); for a plan, the build's placements in order. Each finding in `index.json` gives its pieces' `index`.
 
@@ -105,8 +106,14 @@ comparison is skipped.
 
 `--fixture all --jobs N` renders a batch in N worker
 threads with the same output as one thread. `--compare generator:<n>`, `seed:<n>` or `<plan.json>` also builds each plan
-that way and writes `compare-<shot>.png` (before | after, same cameras) plus, with `--check`, the findings that are new,
+that way and writes `compare-<shot>.png` (the build asked for | the compared one, same cameras, each half captioned by its generator) plus, with `--check`, the findings that are new,
 fixed and unchanged. Every option is checked before TaleSpire is looked for or anything is built.
+
+A generator-8 plan may open no more seams than the same plan at generator 7 as the game draws it. CI holds this with
+core's own measures (the sweep's gate, `test/sweep/gameSeams.ts`: uncovered wall and cliff edges, a generator-7 build
+first laid where the game draws its tiles); the picture-level check, which also sees slits inside a wall run or course
+and seams on pieces that are not cell walls, is local: `npm run render -- 3d --fixture <name> --generator 8 --compare
+generator:7 --check` (its new, fixed and unchanged findings).
 
 ## Testing generation from the model's seat
 

@@ -303,8 +303,8 @@
     {
       "theme": "generic",
       "to": "joint.facility",
-      "uuid": "47e6c511-3020-48ba-b0e2-2af6d1417ee6",
-      "name": "space ship floor 2x1",
+      "uuid": "2d20a0d5-22c8-4eba-9a46-f926863ef84e",
+      "name": "space ship ceiling 2x1",
       "kind": "tile",
       "size": {
         "x": 2,
@@ -320,29 +320,6 @@
       "lengthAxis": "x",
       "footprintCells": {
         "x": 2,
-        "z": 1
-      }
-    },
-    {
-      "theme": "generic",
-      "to": "joint.facility",
-      "uuid": "6b7ba383-e729-47ef-b845-97c8524d4374",
-      "name": "space ship inner wall frame mid top",
-      "kind": "tile",
-      "size": {
-        "x": 1,
-        "y": 0.5,
-        "z": 0.5
-      },
-      "originAt": "minCorner",
-      "boundsCenter": {
-        "x": 0.5,
-        "y": 0.25,
-        "z": 0.25
-      },
-      "lengthAxis": "x",
-      "footprintCells": {
-        "x": 1,
         "z": 1
       }
     },
@@ -620,29 +597,6 @@
       "footprintCells": {
         "x": 2,
         "z": 1
-      }
-    },
-    {
-      "theme": "generic",
-      "to": "joint.ship",
-      "uuid": "9fd9c345-28f5-4a99-9630-1552f3df8dd6",
-      "name": "Ship fence curved bow L short",
-      "kind": "tile",
-      "size": {
-        "x": 4,
-        "y": 1.25,
-        "z": 4
-      },
-      "originAt": "minCorner",
-      "boundsCenter": {
-        "x": 2,
-        "y": 0.625,
-        "z": 2
-      },
-      "lengthAxis": "square",
-      "footprintCells": {
-        "x": 4,
-        "z": 4
       }
     },
     {

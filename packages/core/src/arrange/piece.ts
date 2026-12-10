@@ -40,6 +40,21 @@ export interface Placed {
    * finest detail (dropped first). Absent: 0.
    */
   readonly tier?: number;
+  /**
+   * Generator 8: the part that laid it and what it must do (ResolvedArrangementPiece.group): a surface, a member, a
+   * part, a piece that rests, or one meant apart. Set by the stage that declares its parts (arrange/joints.ts reads it).
+   */
+  readonly group?: PieceGroup;
+}
+
+/** What a part's pieces must do (arrange/joints.ts; the seam and connection checks read the same). */
+export type GroupRole = "surface" | "member" | "part" | "rests" | "apart";
+
+/** The group a piece was laid in: the part's path, its role, and whether it is meant to have gaps (`open`). */
+export interface PieceGroup {
+  readonly path: string;
+  readonly role: GroupRole;
+  readonly open?: boolean;
 }
 
 export type Arrangement = readonly Placed[];

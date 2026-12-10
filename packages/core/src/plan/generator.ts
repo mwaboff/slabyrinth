@@ -778,6 +778,22 @@ const SWITCHES = {
   ),
 
   // ── generator 8 (open) ──
+  tilesOnGrid: on(
+    8,
+    "Every tile realize stores has its min corner on the half-tile grid across and the quarter-tile grid up, at a quarter turn (util/tileGrid.ts). The stages still lay their tiles where their own arithmetic puts them; the net behind them (compile/realize/tileGrid.ts) moves each tile off the grid: the tiles of one part, and tiles of other parts touching them at the same remainder, by one vector toward closure, never joined worse than the game's own snap would leave them; the part's props with them; a prop resting on or hung on a moved tile re-seated, a tile there only counted (left); every move counted on the realized set. Before, a stage could store a tile off the grid, which the game draws up to a quarter tile across or an eighth up from where it was stored.",
+  ),
+  jointsClosed: on(
+    8,
+    "Composed objects' makers and the detail recipes declare their parts (ResolvedArrangementPiece.group: the part's path and role, surface, member, part, rests or apart; buildings, wall runs and terrain do not yet) and pass them through the shared joint closer (arrange/joints.ts), which reads joints inside one part only: a member's sections are seated on one axis (arrange/member.ts: each on the previous section's measured centreline, its foot kept where the maker fastened it, slid into the last until its near end is buried; a section whose own line still leaves it is reported); a hole in a surface's run is filled with the kit's own shorter pieces; a slit between a surface's courses is closed with the kit's joint piece the kit table lists for that joint's shape (palette/kits.ts) where it reaches across the slit as laid. Makers declare shells, sides and storeys as surfaces, a railing as an open surface and spars as members (objects/recipe.ts closeParts); a detail recipe's instance is one part (nothing in it is closed yet). Before, pieces were placed by their boxes and a joint was left as the box arithmetic left it.",
+  ),
+  partsConnected: on(
+    8,
+    "The build checks that a declared member's consecutive pieces meet on their measured ends (verify_member_broken) and that a declared part touches the rest of its element on the pieces' measured envelopes (verify_part_detached), never on collider boxes (compile/verify/joints.ts; review notes member_broken and part_detached). Before, support and clash read boxes only, which touched where the real pieces were apart.",
+  ),
+  surfaceSeams: on(
+    8,
+    "The build checks every declared surface (not marked open) for a slit between its courses or a hole in its runs of 0.1 tile or more on the pieces' measured shapes (verify_surface_open, compile/verify/joints.ts; review note surface_open). Before, gaps were probed only at fixed heights along planned wall runs.",
+  ),
 } as const satisfies Record<string, SwitchDeclaration>;
 
 /** The name of a behaviour switch: a key of SWITCHES, so a misspelt `profile.name` is a compile error. */

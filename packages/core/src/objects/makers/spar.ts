@@ -58,7 +58,7 @@ function bowsprit(ctx: MakerContext): Part[] {
       // (the piece's box centre lies its bounds centre ahead of its origin)
       out.push(at(q, ox + q.variant.geom.boundsCenter.z, oy, 0, SHIP_KIT_FRAME.bowYaw));
     });
-    return [part("bowsprit", "top", out, { hold: "fastened" })];
+    return [part("bowsprit", "top", out, { hold: "fastened", role: "member" })];
   }
   if (!timber) return [];
   const y0 = shellTop(d, half) - 0.35;
@@ -82,7 +82,12 @@ function bowsprit(ctx: MakerContext): Part[] {
     : [];
   const rise = (a: Arrangement, base: number): Placed[] =>
     a.map((q) => ({ ...q, y: base + 0.1 * (q.x - x0) }));
-  return [part("bowsprit", "top", [...rise(heavy, y0), ...rise(light, y0 + 0.3)], { hold: "fastened" })];
+  return [
+    part("bowsprit", "top", [...rise(heavy, y0), ...rise(light, y0 + 0.3)], {
+      hold: "fastened",
+      role: "member",
+    }),
+  ];
 }
 
 function boom(ctx: MakerContext): Part[] {
@@ -112,5 +117,5 @@ function boom(ctx: MakerContext): Part[] {
     ]),
     overlap: 0.08,
   });
-  return [part("boom", "top", transform(b, { dy: y }), { hold: "fastened" })];
+  return [part("boom", "top", transform(b, { dy: y }), { hold: "fastened", role: "member" })];
 }

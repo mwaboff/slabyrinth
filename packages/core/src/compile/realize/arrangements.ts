@@ -54,6 +54,9 @@ export function layArrangements(lv: RealizeLevel): void {
         { cell: [Math.floor(px), Math.floor(py)], elementId: inst.id },
         inst.layer,
       );
+      // generator 8: the group it was laid in (the grid net and the joint checks read it)
+      const placed = lv.placements[lv.placements.length - 1];
+      if (piece.group && placed) lv.ctx.groups.set(placed, piece.group);
     }
   }
 }

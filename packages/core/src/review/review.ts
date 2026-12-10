@@ -174,7 +174,10 @@ export type DesignNoteCode =
   | "corridor_heavy"
   | "entrances_few"
   | "drop_trap_dead"
-  | "hall_unbroken";
+  | "hall_unbroken"
+  | "surface_open"
+  | "member_broken"
+  | "part_detached";
 
 /** Bare face by class (gen/cover.ts: what really hides the face), for the cliff checks and for proofs and tests. */
 export interface CliffCoverage {
@@ -496,6 +499,8 @@ export function reviewDesign(
   // generator 5: how a complex of rooms is laid out (dead ends, size mix, corridors, ways in, ways back)
   pushAll(notes, layoutNotes(plan, resolved));
   pushAll(notes, substitutionNotes(opts.diagnostics ?? [], planLevelOf(resolved.levels[0]?.id ?? "")));
+  // generator 8: seams and connections of the declared parts, as the build found them
+  pushAll(notes, jointNotes(opts.diagnostics ?? [], planLevelOf(resolved.levels[0]?.id ?? "")));
   pushAll(notes, briefNotes(opts.brief, plan, resolved, REVIEW.brief.weight));
   const ranked = notes.sort(
     (a, b) => b.score - a.score || a.levelId.localeCompare(b.levelId) || a.code.localeCompare(b.code),
@@ -1842,6 +1847,51 @@ export function substitutionNotes(diags: readonly CompileDiagnostic[], levelId =
         "a wrong object is worse than none: change those hints or styles to pieces the theme has, or remove them",
     },
   ];
+}
+
+/**
+ * Generator 8: the build's seam and connection findings (verify_surface_open, verify_member_broken,
+ * verify_part_detached; compile/verify/joints.ts) as notes, one per finding, written over pieces and their parts' roles,
+ * never over a kind of thing. Empty when the build found none (and on every older generator, whose builds have none).
+ */
+export function jointNotes(diags: readonly CompileDiagnostic[], levelId = ""): DesignNote[] {
+  const T = REVIEW.joints;
+  const out: DesignNote[] = [];
+  for (const d of diags) {
+    const ids = d.elementId !== undefined ? { elementIds: [d.elementId] } : {};
+    const at = d.levelId ?? levelId;
+    const n = d.count ?? 1;
+    if (d.code === "verify_surface_open")
+      out.push({
+        code: "surface_open",
+        levelId: at,
+        score: T.surfaceOpen.weight * capped(0.8 + n * 0.1),
+        ...ids,
+        message: d.message,
+        action:
+          "close it: the kit's joint piece, an overlap, or a band of props over the joint, round corners and curves too (technique card join.close-every-seam)",
+      });
+    else if (d.code === "verify_member_broken")
+      out.push({
+        code: "member_broken",
+        levelId: at,
+        score: T.memberBroken.weight * capped(0.8 + n * 0.1),
+        ...ids,
+        message: d.message,
+        action:
+          "set each piece on the real end of the one before, overlapping (along with slope, or a shorter step)",
+      });
+    else if (d.code === "verify_part_detached")
+      out.push({
+        code: "part_detached",
+        levelId: at,
+        score: T.partDetached.weight * capped(0.8 + n * 0.1),
+        ...ids,
+        message: d.message,
+        action: "move them into what they belong to, sink the joint, or mark the part apart",
+      });
+  }
+  return out;
 }
 
 // ───────────────────────── repetition and symmetry ─────────────────────────

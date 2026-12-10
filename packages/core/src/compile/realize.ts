@@ -46,11 +46,12 @@ import { RealizeLevel } from "./realize/level";
 import { layLinks, layStairEdges } from "./realize/links";
 import { layOpenings } from "./realize/openings";
 import { finishLevel, finishRealize, type RealizedSet, type RealizeOutput } from "./realize/output";
-import { layRockWalls } from "./realize/rockWalls";
+import { closeOpenedFaces, layRockWalls } from "./realize/rockWalls";
 import { settleOnSupports } from "./realize/settle";
 import { builtLevelIn } from "../objects/siteIds";
 import { layShellCap, planSolidShell } from "./realize/solidShell";
 import { layStructures } from "./realize/structures";
+import { snapTilesToGrid } from "./realize/tileGrid";
 import { layCornerPosts, layWalls } from "./realize/walls";
 
 /** The plan's placements, with what realize knows about each of them on the set (`placed`: name, geometry, box). */
@@ -84,7 +85,7 @@ export function realize(
     const strips = new CornerStrips();
     const fullCells = layWalls(lv, shell, strips);
     layShellCap(lv, shell);
-    layRockWalls(lv, fullCells, shell);
+    const leftColumns = layRockWalls(lv, fullCells, shell);
     layKerbs(lv);
     layStairEdges(lv);
     layOpenings(lv, strips);
@@ -99,6 +100,14 @@ export function realize(
     layArrangements(lv);
     // things set on furniture, once every support stands with its final variant and turn
     settleOnSupports(lv);
+    // the safety net behind every stage: every tile on the game's grid, a part's tiles by one vector
+    snapTilesToGrid(lv);
+    // the rock faces the net opened get the column the mass had made unneeded (then on the grid like the rest)
+    const opened = closeOpenedFaces(lv, leftColumns);
+    if (opened > 0) {
+      lv.ctx.gridMoves.columns += opened;
+      snapTilesToGrid(lv);
+    }
 
     finishLevel(lv, out);
   }

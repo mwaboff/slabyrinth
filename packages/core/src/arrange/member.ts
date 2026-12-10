@@ -1,0 +1,243 @@
+/**
+ * A member made of several pieces end to end (a beam, a pole, a pipe, a rail: any long thing a stage lays as sections), read and seated on ONE AXIS (generator 8, `jointsClosed`; arrange/joints.ts rule 3):
+ *
+ *   axis      each piece's centreline from its measured side silhouette (palette/pieceSilhouettes.ts: the centre of its
+ *             cross-section at the stations near each end), or, for a piece standing upright in the chain, from its
+ *             drawn box (foot centre to top centre); with the cross-section's size at any distance along it;
+ *   one axis  every section after the first is moved so its near end lies on the previous section's axis: a section is
+ *             never moved off that line to make ends meet;
+ *   anchor    the first section (the member's foot, where the stage fastened it to what holds it) never moves; closing
+ *             a join moves the later sections toward the foot;
+ *   overlap   the next section slides back along the axis into the previous one: by the joint overlap, and further where
+ *             its near end is thicker than the previous section's far end, until that end is inside the previous
+ *             section's cross-section (the outline never thickens from a thinner end into the next piece), but never by
+ *             more than `MEMBER.swallow` of either section's length; a join that cannot be buried so keeps the joint
+ *             overlap only and is reported (`stepped`);
+ *   straight  where the next section's own axis leaves the line (its pieces are cut to another slope or turned) its far
+ *             end stands off the axis: reported (`offAxis`), never hidden. Fewer, longer pieces of the same family are the
+ *             stage's choice to make (the closer only reports).
+ * Pieces whose shape is not measured are left where they are.
+ */
+import { measuredShape, measuredSilhouette } from "../palette/pieceShape";
+import { maxOf } from "../util/lists";
+import { rotateXZ } from "../util/turn";
+import type { Placed } from "./piece";
+
+export const MEMBER = {
+  /** Two lines this near are one (tiles: the touch of the joint rules). */
+  touch: 0.02,
+  /** A section slides at most this share of its own or the previous section's length into the previous one. */
+  swallow: 0.4,
+  /** The share of a section's stations averaged for each end's centre. */
+  endShare: 0.25,
+  /** A prop's joint overlap: at least this (tiles), and this share of the smaller cross-section's width. */
+  overlapMin: 0.05,
+  overlapShare: 0.15,
+  /** A cross-section is read as the largest within this of the point asked (tiles): a cut tip is no thinner end. */
+  window: 0.15,
+  /** A foot farther than this from every other piece of its element is detached from what holds it (tiles). */
+  footReach: 0.1,
+} as const;
+
+type V3 = [number, number, number];
+
+/** A placed piece as the member rule reads it (a Placed's piece, or a placement's asset and collider). */
+export interface MemberPose {
+  readonly asset: string;
+  readonly geom: { readonly size: { x: number; y: number; z: number } } & Parameters<typeof measuredShape>[1];
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly yaw: number;
+}
+
+/** One section's axis in the part's frame: its two end centres and its cross-section (height, width) along it. */
+export interface MemberAxis {
+  readonly start: V3;
+  readonly head: V3;
+  readonly length: number;
+  /** The cross-section `d` along the axis from `start` (clamped to the piece). */
+  readonly sizeAt: (d: number) => { h: number; w: number };
+}
+
+const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const mul = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
+const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const norm = (a: V3): number => Math.hypot(a[0], a[1], a[2]);
+
+/** How far point `p` lies from the line through `a` along unit `d`. */
+export const offLine = (p: V3, a: V3, d: V3): number => {
+  const w = sub(p, a);
+  return norm(sub(w, mul(d, dot(w, d))));
+};
+
+/**
+ * A section's axis, its `start` the end nearer `toward` (the previous section's far end, or for the first section the
+ * end away from the next one: give the next section's centre and `away`). Undefined for a piece never measured.
+ */
+export function memberAxis(p: MemberPose, toward: V3, away = false): MemberAxis | undefined {
+  const s = measuredShape(p.asset, p.geom);
+  if (!s) return undefined;
+  const sil = measuredSilhouette(p.asset, p.geom);
+  // (a piece taller than it is long stands upright in its chain: its axis is vertical)
+  const v0 = s.visible;
+  const upright = v0[4] - v0[1] > Math.max(v0[3] - v0[0], v0[5] - v0[2]);
+  let ends: [V3, V3];
+  let sizeAt: (along: number) => { h: number; w: number };
+  let span: [number, number];
+  if (upright || !sil) {
+    // (upright, or no silhouette: foot centre to top centre of the drawn box)
+    const v = s.visible;
+    const mid = rotateXZ((v[0] + v[3]) / 2, (v[2] + v[5]) / 2, p.yaw);
+    const base: V3 = [p.x + mid.x, p.y + v[1], p.z + mid.z];
+    ends = [base, [base[0], p.y + v[4], base[2]]];
+    span = [0, v[4] - v[1]];
+    sizeAt = () => ({ h: v[3] - v[0], w: v[5] - v[2] });
+  } else {
+    const st = sil.stations
+      .map((q, k) => (q ? { at: Math.min(sil.to, sil.from + k * sil.step), q } : null))
+      .filter((q): q is { at: number; q: readonly [number, number, number, number] } => q !== null);
+    if (st.length === 0) return undefined;
+    const n = Math.max(1, Math.round(st.length * MEMBER.endShare));
+    const centre = (part: typeof st): V3 => {
+      let [sa, sy, sx] = [0, 0, 0];
+      for (const { at, q } of part) {
+        sa += at;
+        sy += (q[0] + q[1]) / 2;
+        sx += (q[2] + q[3]) / 2;
+      }
+      const [along, y, across] = [sa / part.length, sy / part.length, sx / part.length];
+      const [ox, oz] = sil.axis === "x" ? [along, across] : [across, along];
+      const r = rotateXZ(ox, oz, p.yaw);
+      return [p.x + r.x, p.y + y, p.z + r.z];
+    };
+    // the centreline through the two end quarters' centres, carried out to the piece's real ends
+    const lo = st.slice(0, n);
+    const hi = st.slice(-n);
+    const meanAt = (part: typeof st): number => part.reduce((t, q) => t + q.at, 0) / part.length;
+    const [c0, c1] = [centre(lo), centre(hi)];
+    const [m0, m1] = [meanAt(lo), meanAt(hi)];
+    span = [st[0]?.at ?? 0, st[st.length - 1]?.at ?? 0];
+    const at = (along: number): V3 =>
+      m1 - m0 < 1e-6 ? c0 : add(c0, mul(sub(c1, c0), (along - m0) / (m1 - m0)));
+    ends = [at(span[0]), at(span[1])];
+    // (the cross-section about a point: the largest within MEMBER.window of it, so a cut tip reads as the end it is)
+    sizeAt = (along) => {
+      const near = st.filter((q) => Math.abs(q.at - along) <= MEMBER.window);
+      const pool =
+        near.length > 0
+          ? near
+          : [st.reduce((b, q) => (Math.abs(q.at - along) < Math.abs(b.at - along) ? q : b))];
+      return { h: maxOf(pool.map((q) => q.q[0] - q.q[1])), w: maxOf(pool.map((q) => q.q[3] - q.q[2])) };
+    };
+  }
+  // the start is the end nearer `toward` (or farther, `away`)
+  const near0 = norm(sub(ends[0], toward)) <= norm(sub(ends[1], toward));
+  const first = near0 !== away;
+  const [start, head] = first ? ends : [ends[1], ends[0]];
+  const length = norm(sub(head, start));
+  const [a0, a1] = first ? span : [span[1], span[0]];
+  return {
+    start,
+    head,
+    length,
+    sizeAt: (d) => sizeAt(a0 + ((a1 - a0) * Math.max(0, Math.min(length, d))) / (length || 1)),
+  };
+}
+
+/** A join of two consecutive sections as read: how it is off the axis, apart, stepped thicker, or fine. */
+export interface MemberJoin {
+  /** Its far end's distance from the previous section's axis (tiles: 0 on one line). */
+  readonly offAxis: number;
+  /** Its near end's distance from that axis. */
+  readonly offset: number;
+  /** Along the axis: positive a gap, negative an overlap. */
+  readonly along: number;
+  /** How much thicker its near end is than the previous section where that end lies (tiles; 0 buried). */
+  readonly stepped: number;
+}
+
+/** Reads the join of section `b` after section `a` (the chain's previous one), or undefined when either is unmeasured. */
+export function memberJoin(a: MemberPose, b: MemberPose, before?: MemberPose): MemberJoin | undefined {
+  const cb: V3 = [b.x, b.y + b.geom.size.y / 2, b.z];
+  const ax = memberAxis(a, before ? [before.x, before.y, before.z] : cb, before === undefined);
+  if (!ax) return undefined;
+  const bx = memberAxis(b, ax.head);
+  if (!bx || ax.length < 1e-6) return undefined;
+  const d = mul(sub(ax.head, ax.start), 1 / ax.length);
+  const along = dot(sub(bx.start, ax.head), d);
+  const sb = bx.sizeAt(0);
+  // the previous section's cross-section where b's near end lies (past its head: nothing)
+  const at = ax.length + along;
+  const sa = at > ax.length + MEMBER.touch || at < 0 ? { h: 0, w: 0 } : ax.sizeAt(at);
+  return {
+    offAxis: offLine(bx.head, ax.start, d),
+    offset: offLine(bx.start, ax.start, d),
+    along,
+    stepped: Math.max(0, sb.h - sa.h, sb.w - sa.w),
+  };
+}
+
+/** What seating a member did, for the closer's report. */
+export interface MemberReport {
+  seated: number;
+  /** Joins left with a section's far end off the line. */
+  offAxis: number;
+  /** Joins whose thicker near end could not be buried within MEMBER.swallow. */
+  stepped: number;
+}
+
+/** The member's pieces in the stage's order, seated on one axis (see the header). */
+export function seatOnAxis(pieces: readonly Placed[], report: MemberReport): Placed[] {
+  const out: Placed[] = [];
+  let shift: V3 = [0, 0, 0];
+  const pose = (p: Placed): MemberPose => ({
+    asset: p.piece.variant.wanted,
+    geom: p.piece.variant.geom,
+    x: p.x,
+    y: p.y,
+    z: p.z,
+    yaw: p.yaw,
+  });
+  pieces.forEach((q, k) => {
+    const p: Placed = shift.some((v) => v !== 0)
+      ? { ...q, x: q.x + shift[0], y: q.y + shift[1], z: q.z + shift[2] }
+      : q;
+    const prev = out[k - 1];
+    out.push(p);
+    if (!prev) return;
+    const before = out[k - 2];
+    const cp: V3 = [p.x, p.y + p.piece.variant.geom.size.y / 2, p.z];
+    const ax = memberAxis(pose(prev), before ? [before.x, before.y, before.z] : cp, before === undefined);
+    const bx = ax ? memberAxis(pose(p), ax.head) : undefined;
+    if (!ax || !bx || ax.length < 1e-6 || bx.length < 1e-6) return;
+    const d = mul(sub(ax.head, ax.start), 1 / ax.length);
+    // how far back into the previous section the near end must go: the joint overlap, and until it is buried
+    const sb = bx.sizeAt(0);
+    const cap = MEMBER.swallow * Math.min(ax.length, bx.length);
+    const base = Math.max(MEMBER.overlapMin, MEMBER.overlapShare * Math.min(sb.w, ax.sizeAt(ax.length).w));
+    let slide = base;
+    while (slide <= cap) {
+      const sa = ax.sizeAt(ax.length - slide);
+      if (sa.h >= sb.h - MEMBER.touch && sa.w >= sb.w - MEMBER.touch) break;
+      slide += MEMBER.touch;
+    }
+    // (not buried within the cap: the joint overlap only, and the step reported)
+    if (slide > cap) {
+      slide = Math.min(base, cap);
+      report.stepped++;
+    }
+    const target = add(ax.head, mul(d, -slide));
+    const was = memberJoin(pose(prev), pose(p), before ? pose(before) : undefined);
+    // already on the line and buried as far as it must be: unchanged
+    if (was && was.offset <= MEMBER.touch && was.along <= -slide + MEMBER.touch && was.along >= -cap) return;
+    const move = sub(target, bx.start);
+    out[k] = { ...p, x: p.x + move[0], y: p.y + move[1], z: p.z + move[2] };
+    shift = add(shift, move);
+    report.seated++;
+    const moved = add(bx.head, move);
+    if (offLine(moved, ax.start, d) > MEMBER.touch) report.offAxis++;
+  });
+  return out;
+}

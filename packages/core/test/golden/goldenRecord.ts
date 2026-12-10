@@ -6,7 +6,7 @@
  */
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { compileResolved, realize } from "../../src/compile";
+import { compileResolved, realize, type RealizedSet } from "../../src/compile";
 import type { CompileDiagnostic, PlacementSet } from "../../src/contracts/compiler";
 import type { GeneratorVersion, MapPlan } from "../../src/contracts/plan";
 import type { ResolvedPlan } from "../../src/contracts/resolved";
@@ -154,6 +154,14 @@ export function runDetail(
   for (const L of resolved.levels)
     for (const [k, n] of counted(L.features.map((f) => f.type)))
       out.push(`${name} ${L.id} feature ${k} ${String(n)}`);
+  // generator 8 (`tilesOnGrid`): what the grid net behind every stage moved (none at older generators: no line)
+  const moves = (placements as Partial<Pick<RealizedSet, "gridMoves">>).gridMoves;
+  if (moves && Object.values(moves).some((n) => n > 0))
+    out.push(
+      `${name} grid net ${Object.entries(moves)
+        .map(([k, n]) => `${k} ${String(n)}`)
+        .join(", ")}`,
+    );
   for (const [k, n] of counted(diagnostics.map((d) => `${d.severity} ${d.code}`)))
     out.push(`${name} diag ${k} ${String(n)}`);
   for (const [k, n] of counted(notes.map((d) => d.code))) out.push(`${name} review ${k} ${String(n)}`);

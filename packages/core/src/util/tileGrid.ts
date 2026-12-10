@@ -6,7 +6,11 @@
  * goes to the even step (stored +0.25 is drawn at +0, +0.75 at +1). The one home of these numbers: the measuring
  * (scene3d), the renderer, the checks and the joint closer read them here.
  *
- * ASSUMED, not yet measured: the two rules in TILE_GRID_ASSUMED (the one place they live; flip them there).
+ * Turns: a tile stored 15°, 30°, 45°, 60° or 75° past a quarter turn is drawn at the quarter turn below (measured, the
+ * last two by calibration 3, 2026-12-10); a turned tile at .25 / .75 follows the same half-tile rule with its turned
+ * footprint's south-west corner on the snapped point (measured, calibration 3).
+ *
+ * ASSUMED, not yet measured: the one rule in TILE_GRID_ASSUMED (the one place it lives; flip it there).
  */
 
 /** The step of a tile's drawn x and z (tiles). */
@@ -19,18 +23,14 @@ export const TILE_STEP_UP = 0.25;
 export type TileTie = "even" | "down" | "up";
 
 /**
- * The two rules no paste test has measured yet (2026-12-09; a paste test for both waits on the owner). Everything that
- * snaps a tile (snapTilePoint, tileTurn, and through them the 3D renderer and the checks) reads them here, so a paste
- * test's answer is one edit:
+ * The one rule no paste test has measured. Everything that snaps a tile's height (snapTilePoint, and through it the 3D
+ * renderer and the checks) reads it here, so an answer is one edit:
  * - `tieUp`: where a tile stored exactly on an eighth of a tile in height is drawn (taken: the even quarter, as across).
- *   A slab holds hundredths of a tile, so a pasted height is never exactly on an eighth (0.125 is written 0.13): the
- *   rule only reaches a position that is not read from a slab.
- * - `turn60and75`: where a tile stored 60° or 75° past a quarter turn is drawn (taken: the quarter "below", as 15°, 30°
- *   and 45° are; "above" would draw it at the next quarter turn).
+ *   A slab stores hundredths of a tile, so an exact-eighth height cannot arise from a slab (0.125 is written 0.13): the
+ *   rule only reaches a position that never passes through a slab.
  */
-export const TILE_GRID_ASSUMED: { readonly tieUp: TileTie; readonly turn60and75: "below" | "above" } = {
+export const TILE_GRID_ASSUMED: { readonly tieUp: TileTie } = {
   tieUp: "even",
-  turn60and75: "below",
 };
 
 /**
@@ -67,18 +67,11 @@ export function tileGridNeighbours(v: number, step: number): number[] {
 }
 
 /**
- * The quarter turn the game draws a tile stored at `deg` (degrees clockwise) at: the quarter turn at or below it.
- * Measured for 15°, 30° and 45° past a quarter (drawn at the quarter below); 60° and 75° by
- * TILE_GRID_ASSUMED.turn60and75 (ASSUMED below). Not util/turn.ts quarterTurn, which rounds 45° up and which released
- * generators read.
+ * The quarter turn the game draws a tile stored at `deg` (degrees clockwise) at: the quarter turn at or below it
+ * (measured for 15° to 75° past a quarter: calibrations 2 and 3). Not util/turn.ts quarterTurn, which rounds 45° up
+ * and which released generators read.
  */
-export function tileTurn(
-  deg: number,
-  turn60and75: "below" | "above" = TILE_GRID_ASSUMED.turn60and75,
-): 0 | 90 | 180 | 270 {
-  const d = Math.round(deg * 1e6) / 1e6;
-  const below = Math.floor(d / 90);
-  const past = d - below * 90;
-  const n = turn60and75 === "above" && past > 45 ? below + 1 : below;
+export function tileTurn(deg: number): 0 | 90 | 180 | 270 {
+  const n = Math.floor(Math.round(deg * 1e6) / 1e6 / 90);
   return ((((n % 4) + 4) % 4) * 90) as 0 | 90 | 180 | 270;
 }

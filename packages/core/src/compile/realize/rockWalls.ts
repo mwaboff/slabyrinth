@@ -24,7 +24,7 @@ import {
 } from "../../palette/roles";
 import { placementBox, rotateXZ, storedPosition } from "../geometry";
 import { h32Utf16, hashUnitUtf16 } from "../../util/hash";
-import { ROCK_WALL_CLOSED } from "../verify/limits";
+import { ROCK_WALL_CLOSED, WALL_SAMPLE_INSET } from "../verify/limits";
 import { EPS, type RealizeLevel } from "./level";
 import type { SolidShellPlan } from "./solidShell";
 import type { FullCellColumn, FullCellColumns } from "./walls";
@@ -32,7 +32,26 @@ import type { FullCellColumn, FullCellColumns } from "./walls";
 /** A face of the rock mass: a column cell of a cave wall, with its theme. */
 type MassFace = WallFace & { theme: ThemeId };
 
-export function layRockWalls(lv: RealizeLevel, fullCells: FullCellColumns, shellPlan: SolidShellPlan): void {
+/** A wall face the rock mass closed, its column left out: where it stands and how to build it after all. */
+export interface LeftColumn {
+  readonly x: number;
+  readonly y: number;
+  /** The lowest and the highest base of the edges it closes, and their top. */
+  readonly base: number;
+  readonly high: number;
+  readonly top: number;
+  readonly build: () => void;
+}
+
+/**
+ * The rock walls of a level; returns the face columns the mass closed and left out (generator 8 `tilesOnGrid`: the
+ * grid net may move the mass off a face; `closeOpenedFaces` builds the column of a face it left open).
+ */
+export function layRockWalls(
+  lv: RealizeLevel,
+  fullCells: FullCellColumns,
+  shellPlan: SolidShellPlan,
+): LeftColumn[] {
   const { L, elev } = lv;
   const { resolved, seed, profile } = lv.ctx;
   // the extra blocks never rise through the floor of a level stacked above (verify_pokes_into_level_above)
@@ -41,6 +60,7 @@ export function layRockWalls(lv: RealizeLevel, fullCells: FullCellColumns, shell
   const massFaces: MassFace[] = [];
   /** The columns of the mass faces, built after the mass where no mass piece closes the face cell. */
   const columnLater = new Map<string, () => void>();
+  const planned: LeftColumn[] = [];
   for (const c of fullCells.values()) {
     const col = planColumn(lv, c, ceiling, wallNoise);
     if (!col) continue;
@@ -49,11 +69,51 @@ export function layRockWalls(lv: RealizeLevel, fullCells: FullCellColumns, shell
     if (profile.caveRockMass && c.roleName === NATURAL_WALL_ROLE) {
       massFaces.push({ x: c.x, y: c.y, base: col.base, top: col.top, edgeBase: c.base, theme: c.theme });
       columnLater.set(`${c.x},${c.y}`, col.build);
+      planned.push({ x: c.x, y: c.y, base: c.base, high: c.highestBase, top: c.top, build: col.build });
     } else col.build();
   }
   if (massFaces.length > 0) layRockMass(lv, massFaces, shellPlan, ceiling, columnLater);
   // the wall columns left as fill (all of them where no mass was planned)
   for (const build of columnLater.values()) build();
+  return planned.filter((c) => !columnLater.has(`${String(c.x)},${String(c.y)}`));
+}
+
+/**
+ * Generator 8 (`tilesOnGrid`): after the grid net, the face columns the mass had closed are built where the net left
+ * the face open: the face cell's middle, from a sample over its foot to ROCK_WALL_CLOSED up (the verifier's points),
+ * not inside a wall or fill piece of the level. Returns how many it built (each a face the net opened).
+ */
+export function closeOpenedFaces(lv: RealizeLevel, left: readonly LeftColumn[]): number {
+  if (!lv.ctx.profile.tilesOnGrid || left.length === 0) return 0;
+  const { placements, ctx } = lv;
+  const solid = placements.filter((p) => p.role === "wall" || p.role === "wall_post" || p.role === "fill");
+  const covered = (x: number, z: number, y: number): boolean =>
+    solid.some((p) => {
+      const b = ctx.placed.get(p)?.box;
+      // (the point strictly inside, as the verifier reads it: a box whose side the grid put on the point does not hold it)
+      return (
+        !!b &&
+        b.min.x < x - 0.005 &&
+        b.max.x > x + 0.005 &&
+        b.min.z < z - 0.005 &&
+        b.max.z > z + 0.005 &&
+        b.min.y <= y + 0.01 &&
+        b.max.y >= y - 0.01
+      );
+    });
+  let built = 0;
+  for (const c of left) {
+    const at = ctx.frame.point(c.x + 0.5, c.y + 0.5);
+    // (each edge it closes is sampled from its own base: the lowest and the highest)
+    const heights = [c.base, c.high].flatMap((b) => [
+      b + WALL_SAMPLE_INSET,
+      Math.min(c.top, b + ROCK_WALL_CLOSED) - WALL_SAMPLE_INSET,
+    ]);
+    if (heights.every((h) => covered(at.x, at.z, h))) continue;
+    c.build();
+    built++;
+  }
+  return built;
 }
 
 /**

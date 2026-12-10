@@ -16,7 +16,7 @@ import type {
   RoleName,
 } from "../../contracts/compiler";
 import type { LevelId, ThemeId } from "../../contracts/plan";
-import type { ResolvedPlan } from "../../contracts/resolved";
+import type { ResolvedArrangementPiece, ResolvedPlan } from "../../contracts/resolved";
 import { ValueNoise } from "../../gen/noise";
 import { frontSide } from "../../gen/pieceFacts";
 import { loadOrientation } from "../../palette/load";
@@ -28,6 +28,10 @@ import { familiesOfVariants, type FloorFamily } from "../../resolve/floorFamilie
 import { BuildFacts } from "../buildFacts";
 import { WorldFrame } from "../geometry";
 import { h32Utf16, hashUnitUtf16 } from "../../util/hash";
+import { noGridMoves, type GridMoves } from "./tileGrid";
+
+/** The group an arrangement piece was laid in (generator 8). */
+export type PieceGroup = NonNullable<ResolvedArrangementPiece["group"]>;
 
 export interface RealizeOptions {
   levels?: LevelId[];
@@ -90,6 +94,14 @@ export interface RealizeCtx {
   readonly turns: Map<Placement, number>;
   /** What each custom feature's hint became, in the order realize met them (realize/features.ts writes). */
   readonly customPieces: CustomPieceReport[];
+  /**
+   * Generator 8: the group each arrangement piece was laid in (ResolvedArrangementPiece.group), by placement
+   * (realize/arrangements.ts writes): the grid net moves a group's tiles together, and the set carries it so the 3D
+   * joint checks read declared roles (`RealizedSet.groups`).
+   */
+  readonly groups: Map<Placement, PieceGroup>;
+  /** What the grid net moved (realize/tileGrid.ts, generator 8 `tilesOnGrid`); the set carries it. */
+  readonly gridMoves: GridMoves;
   /**
    * The role answers and the per-level facts (grid, faces, claims) of this build, shared with verify through the set
    * (compile/buildFacts.ts); links read the level above's grid from it.
@@ -285,6 +297,8 @@ export function createRealizeCtx(
     placed: new Map(),
     turns: new Map(),
     customPieces: [],
+    groups: new Map(),
+    gridMoves: noGridMoves(),
     facts,
     lookup,
     pick,

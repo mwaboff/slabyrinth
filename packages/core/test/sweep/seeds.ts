@@ -26,7 +26,9 @@ import {
 import type { ResolvedPlan } from "../../src/contracts/resolved";
 import { bundledPalettes } from "../../src/palette";
 import { checkPlayability, resolvePlan } from "../../src/resolve/index";
+import { generatorProfile } from "../../src/plan/generator";
 import { slabCodec } from "../../src/slab";
+import { GATE_CODES, gameDiagnostics, gateCounts, gateFamilies } from "./gameSeams";
 import { GENERATOR_TEST_PLANS, loadPlan, STORED_PLANS, type StoredPlan } from "../fixtures";
 
 /** Every stored plan the sweep builds. */
@@ -164,6 +166,11 @@ export const KNOWN_WARNINGS: Readonly<Record<string, Readonly<Record<string, num
     verify_prop_in_wall: 1,
   },
   "smugglers-grotto-v3": { verify_prop_no_floor: 1 },
+  // generator 8 (`partsConnected`, the one-axis member check): the spar's stock sections are cut to slopes of their
+  // own, so seated on one another's centreline each join meets but the next section still leaves the line (0.43 on the
+  // ship's bowsprit); no longer piece of the family exists to replace them. Every seed (the spar is the plan's own).
+  "tern-cove-landing-v1": { verify_member_broken: 150 },
+  "gull-wharf-natural-v1": { verify_member_broken: 150 },
   // 1 before generator 7's `pathWaysUp`: the trail's graded slope up a 2-tile bank is a ramp, and the rock band leaves
   // the face beside a ramp bare as it does beside a rock ramp (seed 3428989595; backlog: face a cut slope's sides)
   "three-step-glen-v1": { verify_cliff_gap: 2 },
@@ -271,6 +278,34 @@ function build(plan: MapPlan): { resolved: ResolvedPlan; diagnostics: CompileDia
   return { resolved, diagnostics };
 }
 
+/**
+ * Generator 8 (`tilesOnGrid`) stores every tile where the game draws it, so verify sees the seams the game shows, which
+ * it never saw at generator 7 (it measured where 7 stored a tile, not where the game draws it). Such a build's seam
+ * warnings (gameSeams.ts GATE_CODES) are judged by the signed gate instead: allowed while the build has, family by
+ * family, no more than the same plan at generator 7 as the game draws it, else one error `gate_more_than_7`. An error
+ * is never excused: it stays in the build's failures whatever the counts.
+ */
+export function gated(plan: MapPlan, diagnostics: CompileDiagnostic[]): CompileDiagnostic[] {
+  const now = gateFamilies(gateCounts(diagnostics));
+  if (now.size === 0 || !generatorProfile(plan).tilesOnGrid) return diagnostics;
+  const before = gateFamilies(gateCounts(gameDiagnostics(plan, 7)));
+  const worse = [...now].filter(([code, n]) => n > (before.get(code) ?? 0));
+  // (the gate compares counts; it never excuses an error: a build error stays one, whatever generator 7 drew)
+  const rest = diagnostics.filter((d) => !GATE_CODES.has(d.code) || d.severity === "error");
+  if (worse.length === 0) return rest;
+  return [
+    ...rest,
+    {
+      severity: "error",
+      code: "gate_more_than_7" as CompileDiagnostic["code"],
+      message: `more at generator 8 than at generator 7 as the game draws it: ${worse
+        .map(([code, n]) => `${code} ${String(n)} against ${String(before.get(code) ?? 0)}`)
+        .join(", ")}`,
+      stage: "verify",
+    },
+  ];
+}
+
 /** The prefix of a playability code the build causes, among a build's warning codes ("play_unreachable"). */
 export const PLAY_PREFIX = "play_";
 
@@ -326,7 +361,9 @@ export function sweepFailures(
   const out: Record<string, SweepFailure> = {};
   for (const seed of seeds) {
     const plan = planOf(seed);
-    const { resolved, diagnostics } = build(plan);
+    const built = build(plan);
+    const { resolved } = built;
+    const diagnostics = gated(plan, built.diagnostics);
     const f = problems(diagnostics, "error");
     if (f) out[`${label}@${String(seed)}`] = f;
     if (!collect) continue;

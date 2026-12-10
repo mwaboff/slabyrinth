@@ -37,7 +37,7 @@ import {
 } from "@slabyrinth/scene3d";
 import { UsageError, flag, has, numbers, type Args } from "./args";
 import { checkScene, findingRecord, type ChecksRecord, type FindingRecord } from "./checks";
-import { readIntentFile } from "./intent";
+import { readIntentFile, rolesOfBuild } from "./intent";
 import { buildPlan, loadPlanFile, variant, type Built, type Input } from "./inputs";
 import { openMeshes, type Meshes } from "./meshes";
 import { overlapOptions, overlapScene, type OverlapRecord } from "./overlaps";
@@ -434,7 +434,15 @@ export async function openRunner(
       let findings: ReturnType<typeof checkScene>["findings"] = [];
       if (check) {
         const tc = performance.now();
-        const c = checkScene(scene, built?.resolved ?? null, objects, { folder, rel, pictures, size, roles });
+        // no intent file: what the build itself declares its pieces to be (generator 8's groups), if anything
+        const declared = roles ?? (built ? rolesOfBuild(built.set) : null);
+        const c = checkScene(scene, built?.resolved ?? null, objects, {
+          folder,
+          rel,
+          pictures,
+          size,
+          roles: declared,
+        });
         record.checks = c.record;
         findings = c.findings;
         record.ms.checks = Math.round(performance.now() - tc);
@@ -451,10 +459,14 @@ export async function openRunner(
         for (const { spec, img } of drawn) {
           const after = renderScene(r.scene, spec);
           const sheet = contactSheet([
-            { picture: downscale(img, Math.ceil(img.width / 512)), caption: `before: ${spec.id}` },
+            // (each half named by what it is, the build asked for on the left, the compared one on the right)
+            {
+              picture: downscale(img, Math.ceil(img.width / 512)),
+              caption: `${generator !== undefined ? `generator ${String(generator)}` : "as asked"}: ${spec.id}`,
+            },
             {
               picture: downscale(after, Math.ceil(after.width / 512)),
-              caption: `after (${compare.label}): ${spec.id}`,
+              caption: `${compare.generator !== undefined ? `generator ${String(compare.generator)}` : compare.label}: ${spec.id}`,
             },
           ]);
           const file = join(folder, `compare-${spec.id}.png`);

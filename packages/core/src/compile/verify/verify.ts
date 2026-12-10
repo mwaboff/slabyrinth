@@ -30,6 +30,7 @@ import type { RealizedSet } from "../realize/output";
 import { checkCliffBand, CLIFF_CODES } from "./cliffs";
 import { createVerifyCtx, type VerifiedSet, type VerifyCtx } from "./context";
 import { checkMaterialFidelity, FIDELITY_CODES } from "./fidelity";
+import { checkJoints, JOINT_CODES } from "./joints";
 import { checkLevelAbove, LEVEL_ABOVE_CODES } from "./levelAbove";
 import { LINE_CODES } from "./lines";
 import { checkLinks, LINK_CODES } from "./links";
@@ -75,6 +76,8 @@ export function verifyBuild(
   checkLevelAbove(ctx, solids);
   checkReachability(ctx, { runs, obstructed, doors, links });
   checkArrangementCap(ctx);
+  // generator 8: the declared parts' seams and connections, on measured shapes
+  checkJoints(ctx, set.groups);
 
   dropCoveredByPlan(ctx);
   recountStats(set);
@@ -132,6 +135,7 @@ export const VERIFY_CODES: readonly CompileDiagnosticCode[] = [
   ...LEVEL_ABOVE_CODES,
   ...REACH_CODES,
   ...ARRANGEMENT_CODES,
+  ...JOINT_CODES,
   ...CHUNK_VERIFY_CODES,
 ];
 
