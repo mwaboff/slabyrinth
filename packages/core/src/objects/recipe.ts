@@ -75,6 +75,12 @@ export interface Part {
   readonly role?: GroupRole;
   /** Its surface or member is meant to have gaps (a worn rail, a broken run): the seam check skips it. */
   readonly open?: true;
+  /**
+   * Generator 8 (`jointsClosed`): its height above what carries it is its own, tied to no deck, floor or storey pitch,
+   * so the joint closer may set it down onto the part under it by less than one module (arrange/joints.ts
+   * PartFreedom). Absent: fixed (every height tied to a deck or a storey is).
+   */
+  readonly footFree?: true;
 }
 
 /** A part's role: its maker's, else by how its pieces are held (a line is a member, a fastened piece a part). */
@@ -268,7 +274,12 @@ function closeParts(parts: readonly Part[], pieceFor: PieceByAsset, report: Join
       group: { path: p.name, role: roleOf(p), ...(p.open ? { open: true } : {}) },
     })),
   );
-  const closed = closeJoints(grouped, pieceFor, report);
+  const closed = closeJoints(
+    grouped,
+    pieceFor,
+    report,
+    parts.map((p) => (p.footFree ? { footFree: true } : undefined)),
+  );
   return parts.map((p, i) => ({ ...p, pieces: closed[i] ?? p.pieces }));
 }
 

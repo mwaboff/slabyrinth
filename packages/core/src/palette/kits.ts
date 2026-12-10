@@ -73,6 +73,21 @@ export function jointBetween(on: string, beside: string, shape: CourseShape): An
   return a[1].joints[shape].filter((f) => f.on === id && f.end === undefined);
 }
 
+/**
+ * The course pieces measured on surface piece `on`'s top for a joint of `shape`, best first, whatever stands over the
+ * joint: where two parts meet (a course of one part over another's, of the same kit or not) the piece that continues
+ * `on`'s faces is still `on`'s kit's, and the closer's reach test decides whether it closes the joint. null where
+ * `on`'s kit is a leaf or lower than its family's main kit (its top carries no course); undefined when `on` is no
+ * measured surface for that shape.
+ */
+export function courseFits(on: string, shape: CourseShape): Answer {
+  const a = kitFor(on, shape);
+  if (!a) return undefined;
+  if (a[1].leaf || a[1].low) return null;
+  const id = on.toLowerCase();
+  return a[1].joints[shape].filter((f) => f.on === id && f.end === undefined);
+}
+
 /** The side a piece's own side `own` faces when it is turned `turn` clockwise. */
 function turned(own: MeasuredSide, turn: number): MeasuredSide {
   const cw: Readonly<Record<MeasuredSide, MeasuredSide>> = { N: "E", E: "S", S: "W", W: "N" };

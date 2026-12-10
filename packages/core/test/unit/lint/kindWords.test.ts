@@ -70,6 +70,10 @@ const GUARDED_FILES: readonly string[] = [
   "packages/core/src/agent/pieceIndex.ts",
   "packages/core/src/agent/toolRun/findPieces.ts",
   "apps/desktop/src/main/services/meshes/pieceIndexStore.ts",
+  // a member on one axis, the game's grid net, the roles a build declares, the thing a piece belongs to
+  "packages/core/src/arrange/member.ts",
+  "packages/core/src/compile/realize/tileGrid.ts",
+  "packages/core/src/compile/pieceRoles.ts",
 ];
 const GUARDED_PATTERNS: readonly RegExp[] = [
   // the joint closer and the assembly operators (generator 8)

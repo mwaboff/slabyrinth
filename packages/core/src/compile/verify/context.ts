@@ -92,6 +92,8 @@ export type VerifiedSet = PlacementSet & {
   readonly turns?: ReadonlyMap<Placement, number>;
   /** Generator 8: the group each arrangement piece was laid in (RealizedSet.groups; the joint checks read it). */
   readonly groups?: ReadonlyMap<Placement, PieceGroup>;
+  /** Generator 8: the thing each grouped piece belongs to as a whole (RealizedSet.wholes; the joint checks read it). */
+  readonly wholes?: ReadonlyMap<Placement, { readonly id: string; readonly byMaker: boolean }>;
 };
 
 /**

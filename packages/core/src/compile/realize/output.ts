@@ -17,7 +17,7 @@ import type { ResolvedVariant } from "../../palette/resolve";
 import { MARKER_ROLE } from "../../palette/roles";
 import type { BuildFacts } from "../buildFacts";
 import { finiteBox, growBox } from "../geometry";
-import type { BundleSubstitution, PieceGroup, RealizeCtx } from "./context";
+import type { BundleSubstitution, PieceGroup, RealizeCtx, Whole } from "./context";
 import type { RealizeLevel } from "./level";
 import type { GridMoves } from "./tileGrid";
 
@@ -46,6 +46,8 @@ export interface RealizedSet extends PlacementSet {
   customPieces: readonly CustomPieceReport[];
   /** Generator 8: the group each arrangement piece was laid in, by placement (RealizeCtx.groups). */
   groups: ReadonlyMap<Placement, PieceGroup>;
+  /** Generator 8: the thing each grouped piece belongs to as a whole, by placement (RealizeCtx.wholes). */
+  wholes?: ReadonlyMap<Placement, Whole>;
   /** Generator 8: what the grid net moved (realize/tileGrid.ts); all zero before. */
   gridMoves: Readonly<GridMoves>;
   /** What realize built from (role answers, per-level grids, faces, claims): verify judges by the same (buildFacts.ts). */
@@ -121,6 +123,7 @@ export function finishRealize(ctx: RealizeCtx, out: RealizeOutput): RealizedSet 
     facts,
     customPieces,
     groups,
+    wholes,
     gridMoves,
   } = ctx;
   const { levels: outLevels, levelInfo, allBox } = out;
@@ -163,6 +166,7 @@ export function finishRealize(ctx: RealizeCtx, out: RealizeOutput): RealizedSet 
     turns,
     customPieces,
     groups,
+    wholes,
     gridMoves,
     facts,
     substitutions: [...subs.values()],

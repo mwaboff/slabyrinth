@@ -8,20 +8,24 @@
  *   verify_surface_open   (`surfaceSeams`) a declared surface, not open, with a slit between courses or a hole in a run
  *                         of `SEAMS.open` or more: one warning per part, its count and widest;
  *   verify_member_broken  (`partsConnected`) a declared member whose consecutive pieces' measured ends do not meet: one
- *                         warning per part, at its widest break, naming the two pieces and the gap;
+ *                         warning per part, at its widest break, naming the two pieces and the gap; not on a member a
+ *                         maker laid (an object's body: its author cannot change its pieces; the closer reports it);
  *   verify_part_detached  (`partsConnected`) a declared part whose pieces touch none of the rest of their element (the
  *                         nearest gap between envelopes more than `SEAMS.touch`), when some pair is near enough to read
  *                         and every such pair was measured.
- * A part is the element's pieces of one group path (an instance split into `<id>#<n>` is one element), in its level.
+ *   verify_surface_open   also between parts: a surface's course over another part of its thing with a slit between
+ *                         them (arrange/joints.ts partSlits, the closer's reading): one warning per pair of parts.
+ * A part is a thing's pieces of one group path; the thing is realize's whole (RealizedSet.wholes: an object's body over
+ * all its instances and levels, any other instance itself).
  */
 import type { CompileDiagnosticCode, Placement } from "../../contracts/compiler";
-import { memberBreaks, surfaceGaps, type Pose } from "../../arrange/joints";
+import { memberBreaks, partSlits, surfaceGaps, type Pose } from "../../arrange/joints";
 import { MEMBER } from "../../arrange/member";
 import type { PieceGroup } from "../../arrange/piece";
 import { measuredPairGap } from "../../palette/pieceShape";
 import { maxOf, minOf } from "../../util/lists";
 import { SILHOUETTE_GAP } from "../../palette/silhouette";
-import type { VerifyCtx } from "./context";
+import type { VerifiedSet, VerifyCtx } from "./context";
 
 /** The codes this file emits (VERIFY_CODES is the union of every check's list). */
 export const JOINT_CODES = [
@@ -45,25 +49,40 @@ interface Item {
   readonly box: { min: { x: number; y: number; z: number }; max: { x: number; y: number; z: number } };
 }
 
-const elementOf = (id: string): string => {
-  const hash = id.lastIndexOf("#");
-  return hash > 0 && /^\d+$/.test(id.slice(hash + 1)) ? id.slice(0, hash) : id;
-};
-
-export function checkJoints(ctx: VerifyCtx, groups: ReadonlyMap<Placement, PieceGroup> | undefined): void {
+export function checkJoints(
+  ctx: VerifyCtx,
+  groups: ReadonlyMap<Placement, PieceGroup> | undefined,
+  wholes?: VerifiedSet["wholes"],
+): void {
   const { profile, set, report } = ctx;
   if ((!profile.surfaceSeams && !profile.partsConnected) || !groups || groups.size === 0) return;
   const placed = set.placed;
+  // each thing's pieces (a whole: realize's RealizeCtx.wholes, an object over all its levels; else an element in its
+  // level), and its parts by path, in the build's order
+  const elements = new Map<
+    string,
+    {
+      name: string;
+      levelId: string;
+      byMaker: boolean;
+      all: Item[];
+      parts: Map<string, { g: PieceGroup; items: Item[] }>;
+    }
+  >();
   for (const lv of set.levels) {
-    // each element's pieces, and its parts by path, in the level's order
-    const elements = new Map<string, { all: Item[]; parts: Map<string, { g: PieceGroup; items: Item[] }> }>();
     for (const p of lv.placements) {
       const info = placed?.get(p);
       if (!info || p.source.elementId === undefined) continue;
       const g = groups.get(p);
-      const id = elementOf(p.source.elementId);
+      const whole = wholes?.get(p);
+      const name = whole?.id ?? p.source.elementId;
+      const id = whole !== undefined ? `\n${whole.id}` : `${lv.levelId}\n${name}`;
       let el = elements.get(id);
-      if (!el) elements.set(id, (el = { all: [], parts: new Map() }));
+      if (!el)
+        elements.set(
+          id,
+          (el = { name, levelId: lv.levelId, byMaker: whole?.byMaker ?? false, all: [], parts: new Map() }),
+        );
       const b = info.box;
       const item: Item = {
         p,
@@ -83,67 +102,110 @@ export function checkJoints(ctx: VerifyCtx, groups: ReadonlyMap<Placement, Piece
       if (!part) el.parts.set(g.path, (part = { g, items: [] }));
       part.items.push(item);
     }
-    for (const [element, el] of elements)
-      for (const [path, { g, items }] of el.parts) {
-        const where = { levelId: lv.levelId, elementId: element };
-        if (g.role === "surface" && profile.surfaceSeams && !g.open) {
-          const open = surfaceGaps(items.map((it) => it.pose)).filter((s) => s.gap >= SEAMS.open);
-          if (open.length === 0) continue;
-          const widest = maxOf(open.map((s) => s.gap));
-          report.add({
-            severity: "warning",
-            code: "verify_surface_open",
-            ...where,
-            count: open.length,
-            message: `${String(open.length)} open seam(s) on ${element} (${path}), the widest ${widest.toFixed(2)} tiles`,
-            hint: "Close it: the kit's joint piece, an overlap, or a band of props over the joint, round corners and curves too.",
-          });
-        }
-        if (g.role === "member" && profile.partsConnected && !g.open) {
-          const chain = chainOrder(items);
-          const breaks = memberBreaks(chain.map((it) => it.pose));
-          const worst = breaks.reduce<(typeof breaks)[number] | null>(
-            (w, b) => (!w || b.gap > w.gap ? b : w),
-            null,
-          );
-          // its foot on what holds it: some other piece of its element within reach of the first section's box
-          const foot = chain[0];
-          const others = el.all.filter((it) => !items.includes(it));
-          const held =
-            !foot ||
-            others.length === 0 ||
-            others.some((it) => boxDistance(it.box, foot.box) <= MEMBER.footReach);
-          if (!worst && held) continue;
-          const what = !worst
-            ? `stands off what holds it at its foot`
-            : worst.fault === "apart"
-              ? `breaks between pieces ${String(worst.i + 1)} and ${String(worst.j + 1)}, ${worst.gap.toFixed(2)} apart`
-              : worst.fault === "off axis"
-                ? `is not one straight line: piece ${String(worst.j + 1)} leaves the line of piece ${String(worst.i + 1)} by ${worst.gap.toFixed(2)}`
-                : `steps from thinner to thicker between pieces ${String(worst.i + 1)} and ${String(worst.j + 1)}, by ${worst.gap.toFixed(2)}`;
-          report.add({
-            severity: "warning",
-            code: "verify_member_broken",
-            ...where,
-            count: breaks.length + (held ? 0 : 1),
-            message: `${path} of ${element} ${what}`,
-            hint: "Set each piece on the line and the real end of the one before, overlapping; fewer, longer pieces where they will not line up.",
-          });
-        }
-        if (g.role === "part" && profile.partsConnected) {
-          const gap = partGap(items, el.all);
-          if (gap === null || gap <= SEAMS.touch) continue;
-          report.add({
-            severity: "warning",
-            code: "verify_part_detached",
-            ...where,
-            count: items.length,
-            message: `${String(items.length)} pieces of ${element} (${path}) touch nothing else, ${gap.toFixed(2)} from the rest`,
-            hint: "Move them into what they belong to, sink the joint, or mark the part apart.",
-          });
-        }
-      }
   }
+  if (profile.surfaceSeams)
+    for (const el of elements.values()) betweenParts(ctx, el.levelId, el.name, el.parts);
+  for (const { name: element, levelId, byMaker, all, parts } of elements.values())
+    for (const [path, { g, items }] of parts) {
+      const where = { levelId, elementId: element };
+      if (g.role === "surface" && profile.surfaceSeams && !g.open) {
+        const open = surfaceGaps(items.map((it) => it.pose)).filter((s) => s.gap >= SEAMS.open);
+        if (open.length === 0) continue;
+        const widest = maxOf(open.map((s) => s.gap));
+        report.add({
+          severity: "warning",
+          code: "verify_surface_open",
+          ...where,
+          count: open.length,
+          message: `${String(open.length)} open seam(s) on ${element} (${path}), the widest ${widest.toFixed(2)} tiles`,
+          hint: "Close it: the kit's joint piece, an overlap, or a band of props over the joint, round corners and curves too.",
+        });
+      }
+      // (a member a maker laid is the closer's: it seats it and counts what it could not, JointReport; the plan's author
+      // cannot reach its pieces, so a warning would only repeat on every seed)
+      if (g.role === "member" && profile.partsConnected && !g.open && !byMaker) {
+        const chain = chainOrder(items);
+        const breaks = memberBreaks(chain.map((it) => it.pose));
+        const worst = breaks.reduce<(typeof breaks)[number] | null>(
+          (w, b) => (!w || b.gap > w.gap ? b : w),
+          null,
+        );
+        // its foot on what holds it: some other piece of its element within reach of the first section's box
+        const foot = chain[0];
+        const others = all.filter((it) => !items.includes(it));
+        const held =
+          !foot ||
+          others.length === 0 ||
+          others.some((it) => boxDistance(it.box, foot.box) <= MEMBER.footReach);
+        if (!worst && held) continue;
+        const what = !worst
+          ? `stands off what holds it at its foot`
+          : worst.fault === "apart"
+            ? `breaks between pieces ${String(worst.i + 1)} and ${String(worst.j + 1)}, ${worst.gap.toFixed(2)} apart`
+            : worst.fault === "off axis"
+              ? `is not one straight line: piece ${String(worst.j + 1)} leaves the line of piece ${String(worst.i + 1)} by ${worst.gap.toFixed(2)}`
+              : `steps from thinner to thicker between pieces ${String(worst.i + 1)} and ${String(worst.j + 1)}, by ${worst.gap.toFixed(2)}`;
+        report.add({
+          severity: "warning",
+          code: "verify_member_broken",
+          ...where,
+          count: breaks.length + (held ? 0 : 1),
+          message: `${path} of ${element} ${what}`,
+          hint: "Set each piece on the line and the real end of the one before, overlapping; fewer, longer pieces where they will not line up.",
+        });
+      }
+      if (g.role === "part" && profile.partsConnected) {
+        const gap = partGap(items, all);
+        if (gap === null || gap <= SEAMS.touch) continue;
+        report.add({
+          severity: "warning",
+          code: "verify_part_detached",
+          ...where,
+          count: items.length,
+          message: `${String(items.length)} pieces of ${element} (${path}) touch nothing else, ${gap.toFixed(2)} from the rest`,
+          hint: "Move them into what they belong to, sink the joint, or mark the part apart.",
+        });
+      }
+    }
+}
+
+/**
+ * The joints between an element's parts the closer reads (arrange/joints.ts partSlits: a surface's course over another
+ * part's with a slit between them, open surfaces included), on the same poses: one `verify_surface_open` per pair of
+ * parts with a joint `SEAMS.open` or wider, its count and widest.
+ */
+function betweenParts(
+  ctx: VerifyCtx,
+  levelId: string,
+  element: string,
+  parts: ReadonlyMap<string, { g: PieceGroup; items: Item[] }>,
+): void {
+  const joinable = [...parts].filter(
+    ([, { g }]) => g.role === "surface" || g.role === "part" || g.role === "member",
+  );
+  if (joinable.length < 2 || !joinable.some(([, { g }]) => g.role === "surface")) return;
+  const slits = partSlits(
+    joinable.map(([, { g, items }]) => ({ poses: items.map((it) => it.pose), upper: g.role === "surface" })),
+  ).filter((s) => s.gap >= SEAMS.open);
+  const byPair = new Map<string, { lower: string; upper: string; gaps: number[] }>();
+  for (const s of slits) {
+    const lower = joinable[s.lower[0]]?.[0] ?? "";
+    const upper = joinable[s.upper[0]]?.[0] ?? "";
+    const key = `${lower}\n${upper}`;
+    const e = byPair.get(key) ?? { lower, upper, gaps: [] };
+    e.gaps.push(s.gap);
+    byPair.set(key, e);
+  }
+  for (const { lower, upper, gaps } of byPair.values())
+    ctx.report.add({
+      severity: "warning",
+      code: "verify_surface_open",
+      levelId,
+      elementId: element,
+      count: gaps.length,
+      message: `${String(gaps.length)} open seam(s) on ${element} between ${upper} and ${lower} under it, the widest ${maxOf(gaps).toFixed(2)} tiles`,
+      hint: "Close it: the kit's joint piece, an overlap, or a band of props over the joint, round corners and curves too.",
+    });
 }
 
 /** The gap between two boxes (0 when they touch or overlap). */
