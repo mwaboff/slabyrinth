@@ -23,6 +23,8 @@ export type TileTie = "even" | "down" | "up";
  * snaps a tile (snapTilePoint, tileTurn, and through them the 3D renderer and the checks) reads them here, so a paste
  * test's answer is one edit:
  * - `tieUp`: where a tile stored exactly on an eighth of a tile in height is drawn (taken: the even quarter, as across).
+ *   A slab holds hundredths of a tile, so a pasted height is never exactly on an eighth (0.125 is written 0.13): the
+ *   rule only reaches a position that is not read from a slab.
  * - `turn60and75`: where a tile stored 60° or 75° past a quarter turn is drawn (taken: the quarter "below", as 15°, 30°
  *   and 45° are; "above" would draw it at the next quarter turn).
  */

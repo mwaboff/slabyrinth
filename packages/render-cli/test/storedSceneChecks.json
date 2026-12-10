@@ -1,5 +1,5 @@
 {
-  "note": "the scene checks (joints on, no intent file) on six stored scenes at generator 7, recorded from a run with the game meshes: storedScenes.test.ts says how to compare or re-record",
+  "note": "the scene checks (joints on, no intent file) on six stored scenes at generator 7, tiles drawn where the game draws them (the default; not --as-stored), recorded from a run with the game meshes: storedScenes.test.ts says how to compare or re-record",
   "scenes": [
     {
       "input": "old-stones-glade-v6",
@@ -14,10 +14,8 @@
       "generator": 7,
       "seed": 20261119,
       "findings": {
-        "detached fault": 5,
-        "floating fault": 2,
-        "open_seam fault": 2,
-        "open_seam warn": 18
+        "floating fault": 3,
+        "open_seam warn": 21
       }
     },
     {
@@ -26,7 +24,7 @@
       "seed": 5203,
       "findings": {
         "open_seam fault": 6,
-        "open_seam warn": 17
+        "open_seam warn": 16
       }
     },
     {
@@ -48,8 +46,8 @@
         "clash fault": 1,
         "detached fault": 1,
         "floating fault": 1,
-        "open_seam fault": 4,
-        "open_seam warn": 8
+        "open_seam fault": 18,
+        "open_seam warn": 11
       }
     },
     {

@@ -4,7 +4,14 @@
  * lashed members report nothing new; dressing standing on the ground is not detached. Original shapes only; no game
  * meshes, no install.
  */
-import { TILE_STEP_ACROSS, TILE_STEP_UP, snapTile, snapTilePoint, tileTurn } from "@slabyrinth/core";
+import {
+  TILE_STEP_ACROSS,
+  TILE_STEP_UP,
+  snapTile,
+  snapTilePoint,
+  tileTurn,
+  toScaled,
+} from "@slabyrinth/core";
 import { describe, expect, it } from "vitest";
 import {
   GAME_GRID,
@@ -496,17 +503,21 @@ describe("tiles as the game draws them", () => {
     expect(tileAsDrawn({ x: 0, y: 0.6, z: 0 }, 105).rot).toBe(90);
   });
 
-  it("agrees with core's tile grid (its one home)", () => {
+  it("agrees with core's tile grid (its one home), read at the slab's hundredths", () => {
     expect(GAME_GRID.tileXZ).toBe(TILE_STEP_ACROSS);
     expect(GAME_GRID.tileY).toBe(TILE_STEP_UP);
+    const pasted = (v: number): number => toScaled(v) / 100;
     for (const [x, y, z, rot] of [
       [0.25, 0.125, 0.75, 15],
       [1.3, 0.6, -2.75, 60],
       [-0.25, 2.875, 4.49, 345],
+      [0.749, 1.12, 0.2496, 30],
     ] as const) {
       const d = tileAsDrawn({ x, y, z }, rot);
-      expect([d.stored.x, d.stored.y, d.stored.z]).toEqual(snapTilePoint(x, y, z));
+      expect([d.stored.x, d.stored.y, d.stored.z]).toEqual(snapTilePoint(pasted(x), pasted(y), pasted(z)));
       expect(d.rot).toBe(tileTurn(rot));
     }
+    // the slab holds hundredths: 0.749 is pasted as 0.75 (a tie, to the even 1.0), an eighth up as 0.13 (to 0.25)
+    expect(tileAsDrawn({ x: 0.749, y: 0.125, z: 0.2496 }, 0).stored).toEqual({ x: 1, y: 0.25, z: 0 });
   });
 });

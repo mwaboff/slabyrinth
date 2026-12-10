@@ -83,12 +83,12 @@ describe("tiles are drawn where the game draws them, props where they are stored
     geom: null,
     name: null,
   });
-  // the calibration pastes' values: x 25.25, 25.75, 17.25 (z 3.75, height 2.125, turns 30° and 45°)
+  // the calibration pastes' values: x 25.25, 25.75, 17.25 (z 3.75, heights 2.1 and 1.125, turns 30° and 45°)
   const stored = [
-    [25.25, 2.125, 3.75, 0],
+    [25.25, 2.1, 3.75, 0],
     [25.75, 0, 0, 0],
     [17.25, 0, 0, 30],
-    [3, 1.1, 0, 45],
+    [3, 1.125, 0, 45],
     [5, 0, 0, 105],
   ] as const;
   const sceneOf = (uuid: string, opts: { asStored?: boolean } = {}, sense = 1) =>
@@ -110,7 +110,8 @@ describe("tiles are drawn where the game draws them, props where they are stored
         [25, 2, 4, 0],
         [26, 0, 0, 0],
         [17, 0, 0, 0],
-        [3, 1, 0, 0],
+        // an eighth up is pasted as 1.13 (the slab's hundredths), so it is drawn at the quarter above
+        [3, 1.25, 0, 0],
         // 105° is drawn at 90°: its turned footprint's min corner on the stored (snapped) point
         [5, 0, 0, 90],
       ]);
@@ -127,7 +128,7 @@ describe("tiles are drawn where the game draws them, props where they are stored
   it("asStored draws a tile at its stored fractions and turn (debugging, comparison)", async () => {
     const scene = await sceneOf(WALL, { asStored: true });
     const first = scene.instances[0];
-    expect([first?.aabb.min.x, first?.aabb.min.y, first?.aabb.min.z]).toEqual([25.25, 2.125, 3.75]);
+    expect([first?.aabb.min.x, first?.aabb.min.y, first?.aabb.min.z]).toEqual([25.25, 2.1, 3.75]);
     expect(scene.instances.map((i) => i.rotDeg)).toEqual(stored.map(([, , , r]) => r));
   });
 });

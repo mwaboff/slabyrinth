@@ -4,7 +4,14 @@
  * home, which also holds the two rules no paste test has measured yet: TILE_GRID_ASSUMED); a prop keeps its stored
  * fractions and turns freely in 15° steps about its centre.
  */
-import { TILE_GRID_ASSUMED, TILE_STEP_ACROSS, TILE_STEP_UP, snapTilePoint, tileTurn } from "@slabyrinth/core";
+import {
+  TILE_GRID_ASSUMED,
+  TILE_STEP_ACROSS,
+  TILE_STEP_UP,
+  snapTilePoint,
+  tileTurn,
+  toScaled,
+} from "@slabyrinth/core";
 import type { Vec3 } from "../types/index";
 
 /** core's tile grid, as the scene reads it. */
@@ -21,8 +28,14 @@ export const GAME_GRID = {
   assumed: TILE_GRID_ASSUMED,
 } as const;
 
-/** A tile's stored position and turn as the game draws them. */
+/**
+ * A tile's stored position and turn as the game draws them. The game reads the slab, which holds a position in
+ * hundredths of a tile (core toScaled, from an origin on whole hundredths), so a build's position is first read as the
+ * slab will hold it: a tile 0.249 across is pasted at 0.25 and drawn at the even half, and no height is ever exactly on
+ * an eighth (0.125 is pasted as 0.13).
+ */
 export function tileAsDrawn(stored: Vec3, storedRot: number): { stored: Vec3; rot: number } {
-  const [x, y, z] = snapTilePoint(stored.x, stored.y, stored.z);
+  const pasted = (v: number): number => toScaled(v) / 100;
+  const [x, y, z] = snapTilePoint(pasted(stored.x), pasted(stored.y), pasted(stored.z));
   return { stored: { x, y, z }, rot: tileTurn(storedRot) };
 }
