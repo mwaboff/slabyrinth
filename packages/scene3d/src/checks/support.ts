@@ -15,8 +15,9 @@ import { bodyPiece, findingPiece, groundPiece, hangs, organic, structural } from
 import type { SceneSpace } from "./space";
 import { CHECK_THRESHOLDS as T } from "./thresholds";
 import type { CheckInput, Finding, SceneCheck } from "./types";
-import { boxOfPieces, boxesNear as near } from "../geom/box";
-import { groups, r2, tiles } from "./util";
+import { boxOfPieces, boxesNear as near, grownBox } from "../geom/box";
+import { jointSpaceOf } from "./jointsMeasure";
+import { groups, r2, roleOf, tiles } from "./util";
 
 const MAX_SAMPLES = T.footSamples;
 
@@ -185,13 +186,43 @@ export function support(input: CheckInput): Support {
   return { carriers, restsOn, roots, supported, below, under };
 }
 
+/**
+ * What the build's declared roles carry beyond the support rules: a piece declared one of a surface, a member or a
+ * part is held by what it really touches (real surfaces within `joinGap`) once that is carried, as the build says it
+ * hangs together (a line held at its ends, a deck on supports set in from its corners, a part on its hanger); whether
+ * the touch is the right one is the joint checks' to say. Without roles nothing changes.
+ */
+function declaredCarry(input: CheckInput, supported: readonly boolean[]): boolean[] {
+  const out = supported.slice();
+  if (!input.intent) return out;
+  const { scene, space } = input;
+  const js = jointSpaceOf(space);
+  const joins = (i: number): boolean => {
+    const r = roleOf(input, i)?.role;
+    return r === "surface" || r === "member" || r === "part";
+  };
+  const queue = out.flatMap((c, i) => (c ? [i] : []));
+  for (let q = 0; q < queue.length; q++) {
+    const j = queue[q] ?? 0;
+    const inst = scene.instances[j];
+    if (!inst) continue;
+    for (const i of space.overlapping(grownBox(inst.aabb, T.joinGap))) {
+      if (out[i] || !joins(i) || js.distance(i, j, T.joinGap, T.joinGap) > T.joinGap) continue;
+      out[i] = true;
+      queue.push(i);
+    }
+  }
+  return out;
+}
+
 export const floatingCheck: SceneCheck = {
   code: "floating",
   needsPlan: false,
   run(input) {
     const { scene } = input;
     const s = supportOf(input);
-    const loose = scene.instances.map((_, i) => i).filter((i) => !s.supported[i]);
+    const carried = declaredCarry(input, s.supported);
+    const loose = scene.instances.map((_, i) => i).filter((i) => !carried[i]);
     const out: Finding[] = [];
     const clusters = groupTouching(input.space, loose);
     for (const idx of clusters) {

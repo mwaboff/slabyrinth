@@ -4,154 +4,20 @@
  * lashed members report nothing new; dressing standing on the ground is not detached. Original shapes only; no game
  * meshes, no install.
  */
-import {
-  TILE_STEP_ACROSS,
-  TILE_STEP_UP,
-  snapTile,
-  snapTilePoint,
-  tileTurn,
-  turnBasis,
-  type PlacementRole,
-} from "@slabyrinth/core";
+import { TILE_STEP_ACROSS, TILE_STEP_UP, snapTile, snapTilePoint, tileTurn } from "@slabyrinth/core";
 import { describe, expect, it } from "vitest";
 import {
   GAME_GRID,
-  cuboid,
   runChecks,
   tileAsDrawn,
-  type Box3,
   type CheckCode,
-  type ColourClass,
   type MeshData,
   type PlanFacts,
   type PlanPassage,
+  type PieceRole,
   type Scene,
-  type SceneInstance,
 } from "../src/index";
-
-interface Piece {
-  name: string;
-  mesh: MeshData;
-  /** Where the mesh's own origin goes, and its turn (degrees clockwise from above). */
-  at: [number, number, number];
-  rot?: number;
-  role?: PlacementRole | null;
-  cls?: ColourClass;
-  element?: string;
-}
-
-/** A scene of pieces, each its own mesh placed by `at` and `rot` (boxes from the turned vertices). */
-function sceneOf(pieces: readonly Piece[]): Scene {
-  const meshes = new Map<string, MeshData>();
-  const instances: SceneInstance[] = pieces.map((p, i) => {
-    const key = `m${String(i)}`;
-    meshes.set(key, p.mesh);
-    const { c, s } = turnBasis(p.rot ?? 0);
-    const box: Box3 = {
-      min: { x: Infinity, y: Infinity, z: Infinity },
-      max: { x: -Infinity, y: -Infinity, z: -Infinity },
-    };
-    const P = p.mesh.positions;
-    for (let k = 0; k + 2 < P.length; k += 3) {
-      const x = P[k] ?? 0;
-      const z = P[k + 2] ?? 0;
-      const w = { x: x * c + z * s + p.at[0], y: (P[k + 1] ?? 0) + p.at[1], z: -x * s + z * c + p.at[2] };
-      box.min.x = Math.min(box.min.x, w.x);
-      box.min.y = Math.min(box.min.y, w.y);
-      box.min.z = Math.min(box.min.z, w.z);
-      box.max.x = Math.max(box.max.x, w.x);
-      box.max.y = Math.max(box.max.y, w.y);
-      box.max.z = Math.max(box.max.z, w.z);
-    }
-    return {
-      uuid: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
-      name: p.name,
-      meshKey: key,
-      rotDeg: p.rot ?? 0,
-      at: { x: p.at[0], y: p.at[1], z: p.at[2] },
-      aabb: box,
-      colourClass: p.cls ?? "prop",
-      colour: [128, 128, 128],
-      levelId: "L0",
-      levelIndex: 0,
-      layer: "site",
-      role: p.role === undefined ? "feature" : p.role,
-      elementId: p.element ?? `e${String(i)}`,
-      cell: [Math.floor(p.at[0]), Math.floor(p.at[2])],
-      stand: "mesh",
-    };
-  });
-  const bounds: Box3 = {
-    min: { x: Infinity, y: Infinity, z: Infinity },
-    max: { x: -Infinity, y: -Infinity, z: -Infinity },
-  };
-  for (const i of instances)
-    for (const a of ["x", "y", "z"] as const) {
-      bounds.min[a] = Math.min(bounds.min[a], i.aabb.min[a]);
-      bounds.max[a] = Math.max(bounds.max[a], i.aabb.max[a]);
-    }
-  return {
-    origin: "build",
-    instances,
-    meshes,
-    levels: [{ id: "L0", name: "Ground", index: 0, bounds }],
-    bounds,
-    fallbacks: [],
-    meshSource: "test",
-  };
-}
-
-/** Plan facts with nothing planned but the object bodies a test names. */
-function planOf(bodies: readonly string[] = [], passages: PlanPassage[] = []): PlanFacts {
-  return {
-    cells: [],
-    passages,
-    boundaries: [],
-    objects: [],
-    mounted: new Set(),
-    organic: new Set(),
-    features: new Set(),
-    sunkByPlan: new Set(),
-    spans: new Set(),
-    bodies: new Set(bodies),
-    levelBase: [0],
-    waterPlane: [-Infinity],
-    cellAt: () => null,
-  };
-}
-
-const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): MeshData =>
-  cuboid({ x: x0, y: y0, z: z0 }, { x: x1, y: y1, z: z1 });
-
-/** A prism over 8 corners (bit 1: +u, 2: +v, 4: +w), as a cuboid's triangles. */
-function prism(corner: (u: 0 | 1, v: 0 | 1, w: 0 | 1) => [number, number, number]): MeshData {
-  const m = cuboid({ x: 0, y: 0, z: 0 }, { x: 1, y: 1, z: 1 });
-  const positions = new Float32Array(24);
-  for (let i = 0; i < 8; i++) {
-    const p = corner((i & 1) as 0 | 1, ((i >> 1) & 1) as 0 | 1, ((i >> 2) & 1) as 0 | 1);
-    positions.set(p, i * 3);
-  }
-  return { positions, indices: m.indices };
-}
-
-/** A round part: a cylinder about the x axis (radius r, from x 0 to `len`), `n` sides. */
-function cylinderX(r: number, len: number, n = 16): MeshData {
-  const pos: number[] = [];
-  const idx: number[] = [];
-  for (let k = 0; k < n; k++) {
-    const a = (2 * Math.PI * k) / n;
-    pos.push(0, r * Math.cos(a), r * Math.sin(a), len, r * Math.cos(a), r * Math.sin(a));
-  }
-  pos.push(0, 0, 0, len, 0, 0);
-  const c0 = 2 * n;
-  const c1 = 2 * n + 1;
-  for (let k = 0; k < n; k++) {
-    const a0 = 2 * k;
-    const a1 = 2 * ((k + 1) % n);
-    idx.push(a0, a1, a0 + 1, a1, a1 + 1, a0 + 1, c0, a1, a0, c1, a0 + 1, a1 + 1);
-  }
-  return { positions: Float32Array.from(pos), indices: Uint32Array.from(idx) };
-}
+import { box, cylinderX, planOf, prism, sceneOf, type Piece } from "./jointScene";
 
 const NEW: readonly CheckCode[] = ["open_seam", "detached", "member_broken"];
 
@@ -409,11 +275,12 @@ describe("joint checks: sound builds report nothing", () => {
 
   it("takes what the build says its pieces are: a part meant to stand apart is not detached", () => {
     const scene = sceneOf(rodAndRound(0.2));
-    const apart = (i: number): "apart" | null => (scene.instances[i]?.name === "round part" ? "apart" : null);
+    const apart = (i: number): PieceRole | null =>
+      scene.instances[i]?.name === "round part" ? { role: "apart", group: "round" } : null;
     expect(runChecks(scene, planOf(["rig"]), { joints: true, intent: apart }).findings).toEqual([]);
     // a piece said not to be a member never chains
     const sections = sceneOf(member(true));
-    const notMember = (): "part" => "part";
+    const notMember = (): PieceRole => ({ role: "part", group: "p" });
     const codes = runChecks(sections, planOf(["frame"]), { joints: true, intent: notMember }).findings.map(
       (f) => f.code,
     );

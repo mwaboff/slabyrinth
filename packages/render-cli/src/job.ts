@@ -37,6 +37,7 @@ import {
 } from "@slabyrinth/scene3d";
 import { UsageError, flag, has, numbers, type Args } from "./args";
 import { checkScene, findingRecord, type ChecksRecord, type FindingRecord } from "./checks";
+import { readIntentFile } from "./intent";
 import { buildPlan, loadPlanFile, variant, type Built, type Input } from "./inputs";
 import { openMeshes, type Meshes } from "./meshes";
 import { overlapOptions, overlapScene, type OverlapRecord } from "./overlaps";
@@ -279,6 +280,8 @@ export async function openRunner(
   const generatorFlag = flag(a, "generator");
   const generator = generatorFlag !== undefined ? Number(generatorFlag) : undefined;
   const check = has(a, "check");
+  const intentFlag = flag(a, "intent");
+  const roles = intentFlag !== undefined ? readIntentFile(intentFlag, env.cwd) : null;
   const overlaps = overlapOptions(a);
   const shotOpts = shotOptions(a);
   const { pictures } = shotOpts;
@@ -428,7 +431,7 @@ export async function openRunner(
       let findings: ReturnType<typeof checkScene>["findings"] = [];
       if (check) {
         const tc = performance.now();
-        const c = checkScene(scene, built?.resolved ?? null, objects, { folder, rel, pictures, size });
+        const c = checkScene(scene, built?.resolved ?? null, objects, { folder, rel, pictures, size, roles });
         record.checks = c.record;
         findings = c.findings;
         record.ms.checks = Math.round(performance.now() - tc);

@@ -189,6 +189,57 @@ describe("render 3d", () => {
     expect(render?.shots.map((s) => s.id)).toEqual(["overview", "camera-1", "camera-2", "eye"]);
   });
 
+  it("reads what the pieces are from --intent for the joint checks, one input at a time", async () => {
+    const piece = "4c4e9e0b-8b6c-4e1f-9b7b-6a5b9e3e2f11";
+    const slab = encode([0, 1, 2].map((i) => ({ uuid: piece, sx: toScaled(i), sy: 0, sz: 0, rot: 0 }))).slab;
+    writeFileSync(join(tmp, "roles-slab.txt"), slab + "\n");
+    const roles = (pieces: number[]): string =>
+      JSON.stringify({
+        format: "slabyrinth-piece-roles",
+        version: 1,
+        groups: [{ id: "row", role: "surface", pieces }],
+      });
+    writeFileSync(join(tmp, "roles.json"), roles([0, 1, 2]));
+    writeFileSync(join(tmp, "roles-far.json"), roles([0, 7]));
+    writeFileSync(
+      join(tmp, "roles-bad.json"),
+      JSON.stringify({
+        format: "slabyrinth-piece-roles",
+        version: 1,
+        groups: [{ id: "x", role: "wall", pieces: [0] }],
+      }),
+    );
+    const base = ["3d", "--slab", "roles-slab.txt", "--boxes", "--shots", "top", "--size", "48x36"];
+    // usage: with --check only, one input, a well-formed file
+    expect((await run([...base, "--intent", "roles.json"])).code).toBe(2);
+    expect((await run([...base, "--check", "--intent", "roles-bad.json"])).err).toContain(
+      "role: one of surface",
+    );
+    expect(
+      (await run(["3d", "--fixture", "single-room,harbour", "--boxes", "--check", "--intent", "roles.json"]))
+        .code,
+    ).toBe(2);
+    const out = join(tmp, "roles");
+    const r = await run([...base, "--check", "--intent", "roles.json", "--out", out]);
+    expect(r.code).toBe(0);
+    const index = JSON.parse(readFileSync(join(out, "index.json"), "utf8")) as {
+      renders: Array<{ checks: { unmeasured?: number } }>;
+    };
+    // drawn as boxes, the pieces are counted as not measured (a box is not the piece's surface)
+    expect(index.renders[0]?.checks.unmeasured).toBe(3);
+    // a piece the scene does not have is refused
+    const far = await run([
+      ...base,
+      "--check",
+      "--intent",
+      "roles-far.json",
+      "--out",
+      join(tmp, "roles-far"),
+    ]);
+    expect(far.code).not.toBe(0);
+    expect(far.err).toContain("names piece 7");
+  });
+
   it("batches fixtures with the shot rules under a budget, with contact sheets", async () => {
     const out = join(tmp, "batch");
     const r = await run([

@@ -172,6 +172,7 @@ export {
 export type { ChosenShots, FocusNote, NamedShot, ShotContext, ShotName } from "./shots/request";
 export {
   CHECK_CODES,
+  PIECE_INTENTS,
   CHECK_THRESHOLDS,
   JOINT_CHECKS,
   JointSpace,
@@ -242,6 +243,7 @@ export type {
   PlanObject,
   PlanPassage,
   PieceIntent,
+  PieceRole,
   SceneCheck,
   Severity,
 } from "./checks/index";

@@ -180,6 +180,11 @@ export const CHECK_THRESHOLDS = {
    * another, not courses side by side): the joint a builder meant.
    */
   memberReach: 0.5,
+  /**
+   * In a declared member, a piece reached from a section through this many touching pieces of the group is its own
+   * neighbourhood (the next section through a node, and the one after): near a free end it is no broken joint.
+   */
+  memberDetour: 3,
   /** How far round a detached group its nearest attached piece is looked for. */
   detachReach: 1.5,
 

@@ -7,8 +7,9 @@
  * Every answer comes from the scene as given: a scene laid out another way (tiles snapped as the game draws them)
  * is measured the same way, with no change here.
  */
-import type { Box3, SceneInstance, Vec3 } from "../types/index";
+import type { Box3, MeshData, SceneInstance, Vec3 } from "../types/index";
 import { boxGap, grownBox as grow } from "../geom/box";
+import { principalAxes, type PrincipalAxes } from "../geom/principalAxes";
 import { TriangleGrid, type Xyz } from "../geom/samples";
 import { segmentTriangle, triangleTriangle } from "../geom/triangleDistance";
 import { dirToWorld, rayMeetsBox, toLocal, toWorld, type SceneSpace } from "./space";
@@ -17,6 +18,8 @@ import { dirToWorld, rayMeetsBox, toLocal, toWorld, type SceneSpace } from "./sp
 const GRID_CELL = 0.1;
 
 const xyz = (p: Vec3): Xyz => [p.x, p.y, p.z];
+
+const AXES = new WeakMap<MeshData, PrincipalAxes | null>();
 
 const SPACES = new WeakMap<SceneSpace, JointSpace>();
 
@@ -189,6 +192,25 @@ export class JointSpace {
     const n = { x: u[1] * v[2] - u[2] * v[1], y: u[2] * v[0] - u[0] * v[2], z: u[0] * v[1] - u[1] * v[0] };
     const l = Math.hypot(n.x, n.y, n.z) || 1;
     return { at: best, normal: dirToWorld(inst, { x: n.x / l, y: n.y / l, z: n.z / l }) };
+  }
+
+  /** The principal axes of a piece's surface, in its own frame (geom/principalAxes.ts), once per mesh. */
+  axes(idx: number): PrincipalAxes | null {
+    const inst = this.space.scene.instances[idx];
+    const mesh = inst ? this.space.scene.meshes.get(inst.meshKey) : undefined;
+    if (!mesh) return null;
+    let a = AXES.get(mesh);
+    if (a === undefined) AXES.set(mesh, (a = principalAxes(mesh)));
+    return a;
+  }
+
+  /** The distance from a world point to a piece's real surface when it is at most `reach` (else Infinity). */
+  pointDistance(idx: number, p: Vec3, reach: number): number {
+    const inst = this.space.scene.instances[idx];
+    const g = this.grid(idx);
+    if (!inst || !g) return Infinity;
+    const l = toLocal(inst, p);
+    return g.nearest(l.x, l.y, l.z, reach);
   }
 
   /** Is the piece drawn as its game mesh (a box stand-in is not measured: the joint checks would read a box)? */

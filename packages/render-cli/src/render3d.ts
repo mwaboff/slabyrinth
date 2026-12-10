@@ -10,6 +10,7 @@ import { join, resolve } from "node:path";
 import { contactSheet, encodePng } from "@slabyrinth/scene3d";
 import { UsageError, flag, has, seedList, type Args } from "./args";
 import { findingsTable, summaryTable } from "./checks";
+import { readIntentFile } from "./intent";
 import { runJobsInWorkers, type SpawnWorker } from "./batch";
 import { overlapOptions, overlapTable } from "./overlaps";
 import { REPO_ROOT, fixtureNames, loadFixture, loadPlanFile, loadSlabFile, type Input } from "./inputs";
@@ -49,6 +50,9 @@ options:
   --check                            run the scene checks: findings in index.json, a table per render, a summary
                                      for a batch, and finding-<n>.png (each cluster of findings marked);
                                      --check-pictures <n> draws at most n per render (default 12)
+  --intent <file>                    with --check, one input: what the pieces are (groups of surface, member,
+                                     part, rests or apart pieces by scene index; CONTRIBUTING.md); the joint checks
+                                     are then driven by those roles
   --overlaps                         the overlap report: pieces no view shows (a fixed view set, also with the
                                      upper floors cut away one height at a time), pieces that interpenetrate (one
                                      element, one object, or a collision), coplanar faces (flicker), and ranked
@@ -127,6 +131,15 @@ export async function render3d(a: Args, io: Io, env: RenderEnv): Promise<number>
   for (const input of inputs)
     for (const seed of input.kind === "plan" ? seeds : [undefined])
       jobs.push({ n: jobs.length, input, seed });
+  const intentFlag = flag(a, "intent");
+  if (intentFlag !== undefined) {
+    // the roles name one scene's pieces by index: one input at one seed, checked
+    if (!has(a, "check")) throw new UsageError("--intent goes with --check");
+    if (jobs.length !== 1)
+      throw new UsageError("--intent: one input at one seed (its pieces are named by index)");
+    if (compare) throw new UsageError("--intent: not with --compare (the two builds' pieces differ)");
+    readIntentFile(intentFlag, cwd);
+  }
 
   let outputs: JobOutput[];
   let meta: { meshSource: string; note: string; install: string | null; meshStats: unknown };

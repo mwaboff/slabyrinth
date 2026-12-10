@@ -16,7 +16,7 @@ import { openSeamCheck } from "./seams";
 import { SceneSpace } from "./space";
 import { floatingCheck, sunkCheck } from "./support";
 import { deckHoleCheck, floorOverOpenCheck, roofOpenCheck } from "./surfaces";
-import type { CheckCode, Finding, PieceIntent, SceneCheck } from "./types";
+import type { CheckCode, Finding, PieceRole, SceneCheck } from "./types";
 import { wayBlockedCheck } from "./ways";
 
 export const SCENE_CHECKS: readonly SceneCheck[] = [
@@ -60,7 +60,7 @@ export function runChecks(
     only?: readonly CheckCode[];
     now?: () => number;
     joints?: boolean;
-    intent?: (index: number) => PieceIntent | null;
+    intent?: (index: number) => PieceRole | null;
   } = {},
 ): CheckReport {
   const now = o.now ?? (() => 0);
@@ -88,13 +88,14 @@ export function runChecks(
   return { findings, ms, skipped, ...(joints ? { unmeasured } : {}) };
 }
 
-export { CHECK_CODES } from "./types";
+export { CHECK_CODES, PIECE_INTENTS } from "./types";
 export type {
   CheckCode,
   CheckInput,
   Finding,
   FindingPiece,
   PieceIntent,
+  PieceRole,
   SceneCheck,
   Severity,
 } from "./types";
