@@ -72,9 +72,11 @@ const TOOL_RUNS: Record<ToolName, ToolRun> = {
  */
 const LATER_TOOLS: ReadonlySet<ToolName> = new Set<ToolName>(["find_pieces"]);
 
-function offered(ctx: AgentToolContext, name: ToolName): boolean {
+/** Whether the executor runs `name` for a conversation on `toolsVersion` (the engine asks before it prepares a run). */
+export function offersTool(name: string, toolsVersion: string | undefined): boolean {
+  if (!isToolName(name)) return false;
   if (!LATER_TOOLS.has(name)) return true;
-  return ctx.toolsVersion !== undefined && conversationHasTool(name, true, ctx.toolsVersion);
+  return toolsVersion !== undefined && conversationHasTool(name, true, toolsVersion);
 }
 
 /** `onError`: told of failures a tool run falls back from (ToolRunCtx), for the host's log. */
@@ -84,7 +86,7 @@ export function createToolExecutor(
 ): AgentExecuteTool {
   const r = new ToolRunCtx(ports, onError);
   return async (ctx, name, input) => {
-    if (!isToolName(name) || !offered(ctx, name)) return unknownTool(ctx, name);
+    if (!isToolName(name) || !offersTool(name, ctx.toolsVersion)) return unknownTool(ctx, name);
     const raw = invalidJsonRaw(input);
     if (raw !== null) return invalidJson(raw);
     return inPlanWords(ctx, await TOOL_RUNS[name](r, ctx, input));

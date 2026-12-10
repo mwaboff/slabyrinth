@@ -13,9 +13,12 @@ import { FACTS_FILE, KITS_FILE } from "./factsStore";
  * reshaped, or one read by an older recipe, counts as not measured until it is read again. The index is built again
  * when the catalog, the palettes or either file changes.
  *
- * The first time the index is asked for with a catalog whose kit folders are not all measured, it starts the
- * whole-catalog facts pass (MeshService.measureCatalog) in the background, once per catalog; the index answers at once
- * with what is measured so far (the digest says how much), and later asks see the rest. Nothing here writes a file.
+ * When the index is asked for with a catalog whose kit folders are not all measured, it starts the facts pass over the
+ * missing ones in the background (MeshService.measureFamilies: one kit folder per job, 3D reads going first); the index
+ * answers at once with what is measured so far (the digest says how much), and later asks see the rest. One pass at a
+ * time. A pass that ends with folders still missing (stopped by Clear or 3D turned off, a reader that failed) is tried
+ * again by a later ask, no sooner than RETRY_MS after it ended, the wait doubling each time up to RETRY_MAX_MS; a new
+ * app start begins afresh. Nothing here writes a file.
  */
 export interface PieceIndexStoreDeps {
   /** The facts folder (userData/pieces). */
@@ -23,10 +26,15 @@ export interface PieceIndexStoreDeps {
   catalog: () => AssetCatalog | null;
   /** The palettes the app builds with (bundled and the user's), for the `theme` filter. */
   palettes: () => readonly Palette[];
-  /** Starts the whole-catalog facts pass over these families (kit folder to asset ids); absent: never from here. */
-  measure?: (families: Record<string, string[]>) => Promise<void>;
+  /** Runs the facts pass over these families (kit folder to asset ids); absent: never from here. */
+  measure?: (families: Record<string, string[]>) => Promise<unknown>;
   logger: { warn(msg: string, data?: Record<string, unknown>): void };
+  now?: () => number;
 }
+
+/** The first wait before a pass that left kit folders unmeasured is tried again, and the longest. */
+export const RETRY_MS = 60_000;
+export const RETRY_MAX_MS = 30 * 60_000;
 
 /** The catalog's families: each kit folder's pieces (deprecated ones left out), by name, ids in order. */
 export function catalogFamilies(catalog: AssetCatalog): Record<string, string[]> {
@@ -63,9 +71,14 @@ export class PieceIndexStore {
     catalog: AssetCatalog;
     palettes: readonly Palette[];
     files: string;
+    kits: Readonly<Record<string, KitFactsEntry>>;
     index: PieceIndex;
   } | null = null;
-  private measuring: AssetCatalog | null = null;
+  /** A pass is running. */
+  private measuring = false;
+  /** No new pass before this time (ms); the wait the next unfinished pass sets. */
+  private notBefore = 0;
+  private wait = RETRY_MS;
 
   constructor(private readonly deps: PieceIndexStoreDeps) {}
 
@@ -77,34 +90,45 @@ export class PieceIndexStore {
     const factsFile = path.join(this.deps.factsDir, FACTS_FILE);
     const kitsFile = path.join(this.deps.factsDir, KITS_FILE);
     const files = `${await stamp(factsFile)}|${await stamp(kitsFile)}`;
-    const b = this.built;
-    if (b?.catalog === catalog && b.palettes === palettes && b.files === files) return b.index;
-    const facts = decodeFactsFile(await fsp.readFile(factsFile, "utf8").catch(() => ""));
-    const kits: Record<string, KitFactsEntry> = decodeKitsFile(
-      await fsp.readFile(kitsFile, "utf8").catch(() => ""),
-    );
-    this.startMeasuring(catalog, kits);
-    const index = createPieceIndex({
-      assets: catalog.assets,
-      facts: currentFacts(catalog, facts),
-      kits,
-      palettes: Object.fromEntries(palettes.map((p) => [p.id, p])),
-    });
-    this.built = { catalog, palettes, files, index };
-    return index;
+    let b = this.built;
+    if (b?.catalog !== catalog || b.palettes !== palettes || b.files !== files) {
+      const facts = decodeFactsFile(await fsp.readFile(factsFile, "utf8").catch(() => ""));
+      const kits: Record<string, KitFactsEntry> = decodeKitsFile(
+        await fsp.readFile(kitsFile, "utf8").catch(() => ""),
+      );
+      const index = createPieceIndex({
+        assets: catalog.assets,
+        facts: currentFacts(catalog, facts),
+        kits,
+        palettes: Object.fromEntries(palettes.map((p) => [p.id, p])),
+      });
+      b = this.built = { catalog, palettes, files, kits, index };
+    }
+    this.startMeasuring(catalog, b.kits);
+    return b.index;
   }
 
-  /** Starts the whole-catalog pass once per catalog when a kit folder of it is not measured yet. */
+  /** Starts a pass over the kit folders not measured yet, unless one runs or the last unfinished one is too recent. */
   private startMeasuring(catalog: AssetCatalog, kits: Readonly<Record<string, KitFactsEntry>>): void {
     const measure = this.deps.measure;
-    if (!measure || this.measuring === catalog) return;
-    const families = catalogFamilies(catalog);
-    if (Object.keys(families).every((f) => Object.hasOwn(kits, f))) return;
-    this.measuring = catalog;
-    void measure(families).catch((err: unknown) => {
-      this.deps.logger.warn("measuring the catalog's pieces failed", {
-        error: err instanceof Error ? err.message : String(err),
+    const now = this.deps.now ?? Date.now;
+    if (!measure || this.measuring || now() < this.notBefore) return;
+    const missing = Object.fromEntries(
+      Object.entries(catalogFamilies(catalog)).filter(([f]) => !Object.hasOwn(kits, f)),
+    );
+    if (Object.keys(missing).length === 0) return;
+    this.measuring = true;
+    void measure(missing)
+      .catch((err: unknown) => {
+        this.deps.logger.warn("measuring the catalog's pieces failed", {
+          error: err instanceof Error ? err.message : String(err),
+        });
+      })
+      .finally(() => {
+        this.measuring = false;
+        // a pass that finished every folder needs no retry; the next ask finds nothing missing and starts none
+        this.notBefore = now() + this.wait;
+        this.wait = Math.min(this.wait * 2, RETRY_MAX_MS);
       });
-    });
   }
 }

@@ -136,6 +136,15 @@ describe("the piece index", () => {
     expect(three.lines[0]).toBe("No piece matches all of that. Nearest by shape and kind:");
     expect(names(three.lines.slice(1))).toEqual(["Tall Pole"]);
     // one loose filter: a near word is offered
+    // words or a use with no word in them, or a size with no side, are filters that match nothing: never the digest
+    for (const q of [{ words: "a of the" }, { words: "" }, { use: "x y" }, { size: {} }]) {
+      const r = index().search(q);
+      expect(r.digest, JSON.stringify(q)).toBeUndefined();
+      expect(r.lines, JSON.stringify(q)).toEqual(["No piece matches all of that."]);
+    }
+    expect(index().search({ words: "the", shape: "post" }).lines[0]).toBe(
+      "No piece matches all of that. Nearest by shape:",
+    );
     const loose = index().search({ words: "wheelz" });
     expect(loose.lines[0]).toBe("No piece matches all of that. Nearest by words:");
   });

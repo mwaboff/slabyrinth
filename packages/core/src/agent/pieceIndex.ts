@@ -475,7 +475,9 @@ export function createPieceIndex(input: PieceIndexInput): PieceIndex {
 
   /** The pieces that pass every filter, best first; `loose` widens words and size for a nearest answer. */
   const run = (f: Filters, loose = false): Entry[] => {
-    if (f.like === null) return [];
+    if (f.like === null || f.words?.length === 0 || f.use?.length === 0) return [];
+    if (f.size && f.size.about === undefined && f.size.min === undefined && f.size.max === undefined)
+      return [];
     const scored: Array<{ e: Entry; s: number }> = [];
     for (const e of searchable) {
       if (f.kind && e.asset.kind !== f.kind) continue;
@@ -536,13 +538,12 @@ export function createPieceIndex(input: PieceIndexInput): PieceIndex {
   };
 
   const filtersOf = (q: FindPiecesInput): Filters => {
+    // words or a use with no word in them, and a size with no side, are filters still: they match nothing
     const f: Filters = {};
-    const w = tokens(q.words);
-    if (w.length > 0) f.words = w;
-    const u = tokens(q.use);
-    if (u.length > 0) f.use = u;
+    if (q.words !== undefined) f.words = tokens(q.words);
+    if (q.use !== undefined) f.use = tokens(q.use);
     if (q.shape !== undefined) f.shape = q.shape;
-    if (q.size && (q.size.about ?? q.size.min ?? q.size.max) !== undefined) f.size = q.size;
+    if (q.size !== undefined) f.size = q.size;
     if (q.kind !== undefined) f.kind = q.kind;
     if (q.colour !== undefined) f.colour = q.colour;
     // an unknown or ambiguous id is like nothing (the tool refuses it before asking)

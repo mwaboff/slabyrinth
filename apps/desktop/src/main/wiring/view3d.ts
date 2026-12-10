@@ -64,7 +64,7 @@ export function startView3d(d: {
     factsDir: d.paths.piecesDir,
     catalog: () => d.catalog.current(),
     palettes: () => d.palettes.palettes(),
-    measure: (families) => meshes.measureCatalog(families),
+    measure: (families) => meshes.measureFamilies(families),
     logger: d.logger.child("pieces"),
   });
   return { meshes, view3d, pieces };

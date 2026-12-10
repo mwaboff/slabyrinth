@@ -13,7 +13,7 @@ import { createMeshHandler } from "../../workers/meshHandler";
 import type { MeshWorkerRequest, MeshWorkerResponse } from "../../workers/meshProtocol";
 import { SYNTH_INSTALL, inProcessPort, syntheticInstall, tempDir } from "../testing/view3dRig";
 import { MeshService } from "./meshService";
-import { PieceIndexStore, catalogFamilies } from "./pieceIndexStore";
+import { PieceIndexStore, RETRY_MS, catalogFamilies } from "./pieceIndexStore";
 
 const uuid = (i: number): string => `cccccccc-0000-4000-8000-${String(i).padStart(12, "0")}`;
 const dirs: string[] = [];
@@ -28,20 +28,27 @@ async function rig(n: number) {
   const synth = syntheticInstall(ids);
   const { catalog } = await buildCatalogFromInstall(synth.fs, SYNTH_INSTALL);
   const factsDir = path.join(root, "pieces");
+  /** Every request a reader was given, in order. */
+  const posted: MeshWorkerRequest[] = [];
+  let enabled = true;
   const meshes = new MeshService({
     cacheDir: path.join(root, "meshes"),
     factsDir,
     installPath: () => Promise.resolve(SYNTH_INSTALL),
-    enabled: () => true,
-    spawn: () =>
-      inProcessPort<MeshWorkerRequest, MeshWorkerResponse>(
-        createMeshHandler({ fs: synth.fs, extract: synth.extract }),
-      ),
+    enabled: () => enabled,
+    spawn: () => {
+      const handle = createMeshHandler({ fs: synth.fs, extract: synth.extract });
+      return inProcessPort<MeshWorkerRequest, MeshWorkerResponse>((msg, post) => {
+        posted.push(msg);
+        return handle(msg, post);
+      });
+    },
     emit: () => undefined,
     logger: memoryLogger(),
   });
   const asked: Array<Record<string, string[]>> = [];
   let cat: AssetCatalog | null = catalog;
+  let clock = 0;
   const palettes: [] = [];
   const store = new PieceIndexStore({
     factsDir,
@@ -49,9 +56,10 @@ async function rig(n: number) {
     palettes: () => palettes,
     measure: (families) => {
       asked.push(families);
-      return meshes.measureCatalog(families);
+      return meshes.measureFamilies(families);
     },
     logger: memoryLogger(),
+    now: () => clock,
   });
   return {
     ids,
@@ -59,11 +67,79 @@ async function rig(n: number) {
     store,
     asked,
     meshes,
+    posted,
     setCatalog: (c: AssetCatalog | null) => {
       cat = c;
     },
+    setEnabled: (on: boolean) => {
+      enabled = on;
+    },
+    advance: (ms: number) => {
+      clock += ms;
+    },
   };
 }
+
+/** The asset ids of a family map, in a different family each. */
+const split = (ids: readonly string[]): Record<string, string[]> =>
+  Object.fromEntries(ids.map((id, i) => [`Kit ${String(i)}`, [id]]));
+
+describe("the facts pass, one kit folder at a time", () => {
+  it("reads and measures each folder in its own job, and a 3D read asked meanwhile goes before the next folder", async () => {
+    const r = await rig(4);
+    const [a, b, c, d] = r.ids;
+    const pass = r.meshes.measureFamilies(split([a ?? "", b ?? "", c ?? ""]));
+    const view = r.meshes.warm([d ?? ""]);
+    expect(await pass).toBe("done");
+    await view;
+    expect(
+      r.posted.map((m) => (m.families ? Object.keys(m.families).join() : `warm ${m.uuids.join()}`)),
+    ).toEqual(["Kit 0", `warm ${d ?? ""}`, "Kit 1", "Kit 2"]);
+    // each job's reader is given one folder's pieces only
+    expect(r.posted.map((m) => m.uuids.length)).toEqual([1, 1, 1, 1]);
+  });
+
+  it("stops at Clear (reading cancelled) and when 3D is turned off, and says it stopped", async () => {
+    const r = await rig(3);
+    const pass = r.meshes.measureFamilies(split(r.ids));
+    r.meshes.cancel();
+    expect(await pass).toBe("stopped");
+    expect(r.posted.length).toBeLessThanOrEqual(1);
+    r.setEnabled(false);
+    expect(await r.meshes.measureFamilies(split(r.ids))).toBe("stopped");
+  });
+
+  it("counts as reading while it runs, for the status the 3D settings show", async () => {
+    const r = await rig(2);
+    const pass = r.meshes.measureFamilies(split(r.ids));
+    expect(r.meshes.extracting).toBe(true);
+    expect((await r.meshes.info()).message).toMatch(
+      /^Measuring TaleSpire's pieces .*: kit [12] of 2\. Clear stops it\.$/,
+    );
+    await pass;
+    expect(r.meshes.extracting).toBe(false);
+  });
+
+  it("tries a pass that left folders unmeasured again only after a wait that grows", async () => {
+    const r = await rig(2);
+    r.setEnabled(false); // every pass stops at once: the folders stay unmeasured
+    await r.store.index();
+    await r.meshes.measureFamilies({}); // let the stopped pass end
+    await new Promise((res) => setTimeout(res, 0));
+    await r.store.index();
+    expect(r.asked).toHaveLength(1);
+    r.advance(RETRY_MS);
+    await r.store.index();
+    expect(r.asked).toHaveLength(2);
+    await new Promise((res) => setTimeout(res, 0));
+    r.advance(RETRY_MS);
+    await r.store.index();
+    expect(r.asked).toHaveLength(2);
+    r.advance(RETRY_MS);
+    await r.store.index();
+    expect(r.asked).toHaveLength(3);
+  });
+});
 
 describe("the app's piece index", () => {
   it("is null without a catalog", async () => {

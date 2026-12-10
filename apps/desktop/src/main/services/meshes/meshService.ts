@@ -36,6 +36,14 @@ export interface MeshServiceDeps {
   readIdleMs?: number;
 }
 
+/** Where the facts pass is: family `family` of `families`, and of that family's read, `read` bundles of `of`. */
+export interface FactsProgress {
+  family: number;
+  families: number;
+  read: number;
+  of: number;
+}
+
 /**
  * A reader reports progress after every bundle; a bundle takes seconds (LZMA), so two minutes of silence means it is
  * stuck (a decode looping on a malformed file).
@@ -48,6 +56,8 @@ const WORDS = {
     "TaleSpire isn't installed on this PC (or Slabyrinth can't find it), so every piece shows as a box of its real size.",
   reading:
     "Reading TaleSpire's pieces (once after each game update). Pieces show as boxes until they're read.",
+  measuring: (p: FactsProgress): string =>
+    `Measuring TaleSpire's pieces for Claude's piece search (once after each game update): kit ${String(p.family)} of ${String(p.families)}. Clear stops it.`,
 };
 
 export class MeshService {
@@ -67,8 +77,12 @@ export class MeshService {
     this.limitBytes = deps.limitBytes ?? MESH_CACHE_LIMIT_BYTES;
   }
 
+  /** Where the facts pass is (measureFamilies), or null when none runs. */
+  private facts: FactsProgress | null = null;
+
+  /** Reading, for a scene or for the facts pass (which counts as reading between its families too). */
   get extracting(): boolean {
-    return this.pending > 0;
+    return this.pending > 0 || this.facts !== null;
   }
 
   /** Where the next scene's shapes come from. */
@@ -99,7 +113,8 @@ export class MeshService {
    * The whole-catalog facts pass: reads every piece of `families` (a family's name to its pieces' asset ids: the
    * catalog's kit folders) like `warm`, then measures each family's pieces, once each, and its kits into the facts
    * folder, family by family (written as it goes, with progress after each family). Resolves when all is measured.
-   * Nothing calls it yet: the piece search that reads the facts starts it.
+   * One job: it holds the read queue until it ends, and its worker holds every piece it reads. The piece search uses
+   * `measureFamilies`, which runs it one family at a time.
    */
   measureCatalog(
     families: Readonly<Record<string, readonly string[]>>,
@@ -109,6 +124,38 @@ export class MeshService {
     const copy = Object.fromEntries(Object.entries(families).map(([k, v]) => [k, [...v]]));
     void this.queue(Object.values(families).flat(), onProgress, copy);
     return this.tail;
+  }
+
+  /**
+   * The whole-catalog facts pass in small units: one family (kit folder) per job, each read and measured in its own
+   * worker (so a worker holds one family's pieces, released when it ends), each queued only when the one before has
+   * ended. A read asked for meanwhile (the 3D tab, the model's pictures) is queued ahead of the next family, so it waits
+   * for one family at most. Stops ("stopped") when reading is cancelled (Clear, Read again, quitting) or 3D is turned
+   * off; `progress` says which family it is on and how far its read is.
+   */
+  async measureFamilies(
+    families: Readonly<Record<string, readonly string[]>>,
+    progress?: (p: FactsProgress) => void,
+  ): Promise<"done" | "stopped"> {
+    if (this.deps.factsDir === undefined) return "done";
+    const gen = this.generation;
+    const names = Object.keys(families).sort();
+    try {
+      for (const [i, name] of names.entries()) {
+        if (gen !== this.generation || !this.deps.enabled()) return "stopped";
+        const tell = (read: number, of: number): void => {
+          this.facts = { family: i + 1, families: names.length, read, of };
+          progress?.(this.facts);
+        };
+        tell(0, 0);
+        void this.announce();
+        await this.measureCatalog({ [name]: families[name] ?? [] }, tell);
+      }
+      return gen === this.generation ? "done" : "stopped";
+    } finally {
+      this.facts = null;
+      void this.announce();
+    }
   }
 
   private queue(
@@ -270,7 +317,9 @@ export class MeshService {
         : state === "no_install"
           ? WORDS.noInstall
           : state === "reading"
-            ? WORDS.reading
+            ? this.facts !== null
+              ? WORDS.measuring(this.facts)
+              : WORDS.reading
             : `${String(stats.files)} pieces read from TaleSpire${this.lastBoxes > 0 ? `; ${String(this.lastBoxes)} shown as boxes in the last 3D view` : ""}. Kept on this PC only.`;
     return {
       state,

@@ -32,6 +32,7 @@ import {
   type UpdateBriefInput,
   checkPlan,
   conversationHasTool,
+  offersTool,
   outstandingIssues,
   PICTURE_BUDGET_CODE,
   noLookContent,
@@ -1276,7 +1277,9 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
       let outcome: ToolOutcome;
       try {
         const ctx = this.toolContext(t, signal);
-        if (PIECE_TOOLS.has(call.name)) ctx.pieces = await this.pieceIndex();
+        // only a call the conversation's tool list offers: a made-up one never starts reading the catalog
+        if (PIECE_TOOLS.has(call.name) && offersTool(call.name, ctx.toolsVersion))
+          ctx.pieces = await this.pieceIndex();
         outcome = await this.execute(ctx, call.name, call.input);
       } catch (err) {
         this.host.logger.warn("tool failed", {

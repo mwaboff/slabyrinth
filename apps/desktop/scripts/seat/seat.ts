@@ -254,19 +254,27 @@ async function cmdNew(
   io.out(`pieces: ${installPath ?? "boxes (no TaleSpire install)"}`);
   // find_pieces reads the seat's own piece facts: measured here once, so the model's first search does not wait
   const host = new SeatHost(worldOf(session));
+  const t0 = performance.now();
+  let peak = process.memoryUsage().rss;
+  const sample = setInterval(() => {
+    peak = Math.max(peak, process.memoryUsage().rss);
+  }, 250);
   try {
-    let said = -1;
-    const facts = await host.measurePieces((done, total) => {
-      const tenth = Math.floor((10 * done) / Math.max(1, total));
-      if (tenth !== said)
-        io.err(`[seat] measuring the catalog's pieces: ${String(done)}/${String(total)} kit folders`);
-      said = tenth;
+    let family = 0;
+    const facts = await host.measurePieces((p) => {
+      // one line per kit folder (its pieces are read, then measured, in one unit)
+      if (p.family === family) return;
+      family = p.family;
+      io.err(
+        `[seat] piece facts: reading and measuring kit folder ${String(p.family)}/${String(p.families)}`,
+      );
     });
     if (facts !== "none")
       io.out(
-        `piece facts: ${piecesDirOf(session.config)} (${facts === "kept" ? "already measured" : "measured now"})`,
+        `piece facts: ${piecesDirOf(session.config)} (${facts === "kept" ? "already measured" : `measured now in ${String(Math.round((performance.now() - t0) / 1000))} s, peak memory ${String(Math.round(Math.max(peak, process.memoryUsage().rss) / 1048576))} MB`})`,
       );
   } finally {
+    clearInterval(sample);
     host.dispose();
   }
   for (const l of lines) io.out(l);

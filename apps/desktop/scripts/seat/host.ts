@@ -33,7 +33,7 @@ import { createCoreCompileBackend, type CompileInput } from "../../src/main/port
 import type { CommitVersionInput, EngineHost } from "../../src/main/ports/engine";
 import { defaultSettings as appDefaultSettings } from "../../src/main/services/settingsStore";
 import { KITS_FILE } from "../../src/main/services/meshes/factsStore";
-import { MeshService } from "../../src/main/services/meshes/meshService";
+import { MeshService, type FactsProgress } from "../../src/main/services/meshes/meshService";
 import { PieceIndexStore, catalogFamilies } from "../../src/main/services/meshes/pieceIndexStore";
 import { View3dService } from "../../src/main/services/view3d/view3dService";
 import { inProcessPort } from "../../src/main/services/testing/view3dRig";
@@ -145,20 +145,21 @@ export class SeatHost implements EngineHost {
 
   /**
    * Measures every piece of the catalog into the seat's own facts folder (piecesDirOf) unless all its kit folders are
-   * measured there already: the app's whole-catalog facts pass (MeshService.measureCatalog over the app's mesh reader),
-   * run in this process, reading the install read-only. Waited for, so every answer of a session is given over the same
-   * facts and a replay gives it again. Nothing without a catalog or an install.
+   * measured there already: the app's facts pass (MeshService.measureFamilies over the app's mesh reader, one kit
+   * folder at a time, the missing ones only), run in this process, reading the install read-only. Waited for, so every
+   * answer of a session is given over the same facts and a replay gives it again. Nothing without a catalog or an
+   * install.
    */
-  async measurePieces(
-    onProgress?: (done: number, total: number) => void,
-  ): Promise<"measured" | "kept" | "none"> {
+  async measurePieces(onProgress?: (p: FactsProgress) => void): Promise<"measured" | "kept" | "none"> {
     const { config, catalog } = this.world;
     if (catalog === null || config.installPath === null) return "none";
     const dir = piecesDirOf(config);
     const kitsFile = join(dir, KITS_FILE);
     const kits = existsSync(kitsFile) ? decodeKitsFile(readFileSync(kitsFile, "utf8")) : {};
-    const families = catalogFamilies(catalog);
-    if (Object.keys(families).every((f) => Object.hasOwn(kits, f))) return "kept";
+    const missing = Object.fromEntries(
+      Object.entries(catalogFamilies(catalog)).filter(([f]) => !Object.hasOwn(kits, f)),
+    );
+    if (Object.keys(missing).length === 0) return "kept";
     const meshes = new MeshService({
       cacheDir: config.meshCacheDir,
       factsDir: dir,
@@ -171,7 +172,7 @@ export class SeatHost implements EngineHost {
       emit: noop,
       logger: this.logger.child("pieces"),
     });
-    await meshes.measureCatalog(families, onProgress);
+    await meshes.measureFamilies(missing, onProgress);
     return "measured";
   }
 
