@@ -6488,8 +6488,8 @@ export const BUNDLED_PALETTES: readonly unknown[] = [
         rotation: "inherit",
         variants: [
           {
-            asset: "47e6c511-3020-48ba-b0e2-2af6d1417ee6",
-            name: "space ship floor 2x1",
+            asset: "2d20a0d5-22c8-4eba-9a46-f926863ef84e",
+            name: "space ship ceiling 2x1",
             geom: {
               size: { x: 2, y: 0.5, z: 1 },
               originAt: "minCorner",
@@ -6497,17 +6497,6 @@ export const BUNDLED_PALETTES: readonly unknown[] = [
               lengthAxis: "x",
             },
             footprint: [2, 1],
-          },
-          {
-            asset: "6b7ba383-e729-47ef-b845-97c8524d4374",
-            name: "space ship inner wall frame mid top",
-            geom: {
-              size: { x: 1, y: 0.5, z: 0.5 },
-              originAt: "minCorner",
-              boundsCenter: { x: 0.5, y: 0.25, z: 0.25 },
-              lengthAxis: "x",
-            },
-            footprint: [1, 1],
           },
           {
             asset: "b008bd3e-ecfd-4de2-8508-8c5c41e52d69",
@@ -6670,17 +6659,6 @@ export const BUNDLED_PALETTES: readonly unknown[] = [
               lengthAxis: "x",
             },
             footprint: [2, 1],
-          },
-          {
-            asset: "9fd9c345-28f5-4a99-9630-1552f3df8dd6",
-            name: "Ship fence curved bow L short",
-            geom: {
-              size: { x: 4, y: 1.25, z: 4 },
-              originAt: "minCorner",
-              boundsCenter: { x: 2, y: 0.625, z: 2 },
-              lengthAxis: "square",
-            },
-            footprint: [4, 4],
           },
           {
             asset: "f9cdf07a-4614-4026-b0de-c2386b14a173",

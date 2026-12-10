@@ -27,6 +27,7 @@ import {
 import { MEASURED_KITS } from "../../../src/palette/kitJoints";
 import { MEASURED_SHAPES } from "../../../src/palette/pieceShapes";
 import { TILE_STEP_ACROSS, TILE_STEP_UP } from "../../../src/util";
+import { rotateXZ } from "../../../src/util/turn";
 
 const ID = {
   castleWall1x1: "d3f7dbbf-6f78-4c5b-93e3-a6c1d00cbefd",
@@ -64,6 +65,49 @@ function turnBringing(own: MeasuredSide, side: MeasuredSide): 0 | 90 | 180 | 270
   return 0;
 }
 
+interface Box {
+  min: [number, number, number];
+  max: [number, number, number];
+}
+const boxOf = (v: readonly number[]): Box => ({
+  min: [v[0] ?? 0, v[1] ?? 0, v[2] ?? 0],
+  max: [v[3] ?? 0, v[4] ?? 0, v[5] ?? 0],
+});
+/** A piece's drawn box turned `turn` clockwise about its collider's centre and moved by `offset` (the fit's frame). */
+function laidBox(v: readonly number[], turn: number, offset: readonly number[]): Box {
+  const b = boxOf(v);
+  const xs: number[] = [];
+  const zs: number[] = [];
+  for (const x of [b.min[0], b.max[0]])
+    for (const z of [b.min[2], b.max[2]]) {
+      const r = rotateXZ(x, z, turn);
+      xs.push(r.x);
+      zs.push(r.z);
+    }
+  const [ox, oy, oz] = [offset[0] ?? 0, offset[1] ?? 0, offset[2] ?? 0];
+  return {
+    min: [Math.min(...xs) + ox, b.min[1] + oy, Math.min(...zs) + oz],
+    max: [Math.max(...xs) + ox, b.max[1] + oy, Math.max(...zs) + oz],
+  };
+}
+/**
+ * The first face of `a` and `b` facing the same way within 0.02 of one plane over at least 0.05 tiles², or null (the
+ * rule the fit test applies, scene3d geom/kitJoints.ts KIT.flicker).
+ */
+function sharedFace(a: Box, b: Box): string | null {
+  const AX = ["x", "y", "z"] as const;
+  const c = (t: readonly number[], i: number): number => t[i] ?? 0;
+  for (let k = 0; k < 3; k++)
+    for (const side of ["min", "max"] as const) {
+      if (Math.abs(c(a[side], k) - c(b[side], k)) > 0.02) continue;
+      const [u, v] = [0, 1, 2].filter((i) => i !== k) as [number, number];
+      const du = Math.min(c(a.max, u), c(b.max, u)) - Math.max(c(a.min, u), c(b.min, u));
+      const dv = Math.min(c(a.max, v), c(b.max, v)) - Math.max(c(a.min, v), c(b.min, v));
+      if (du > 0 && dv > 0 && du * dv >= 0.05) return `${side} ${AX[k]}, ${(du * dv).toFixed(2)} tiles²`;
+    }
+  return null;
+}
+
 describe("the kit table", () => {
   it("finds a wall kit's corner filler for its runs' ends and convex corners, in three kits", () => {
     expect(endCaps(ID.castleWall1x1)).toContain(ID.castleFiller);
@@ -74,7 +118,11 @@ describe("the kit table", () => {
         ?.joints.outer.filter((f) => f.on === id && f.end !== undefined)
         .map((f) => f.piece) ?? [];
     expect(outer(ID.castleWall1x1)).toContain(ID.castleFiller);
-    expect(outer(ID.brickWall2x2)).toContain(ID.brickFiller);
+    // the brick filler closes the corners of the brick runs it stands beside without a face in their plane; on the
+    // 2x2 brick wall its sides lie in the wall's faces (it would flicker), so it is no fit there
+    const brick = measuredKit(kitOf(ID.brickWall2x2) ?? "");
+    expect(brick?.joints.outer.some((f) => f.piece === ID.brickFiller && f.end !== undefined)).toBe(true);
+    expect(outer(ID.brickWall2x2)).not.toContain(ID.brickFiller);
   });
 
   it("measures both run ends: each end's caps are those measured on that end", () => {
@@ -222,6 +270,39 @@ describe("the kit table", () => {
             true,
           );
         }
+  });
+
+  it("lays no joint piece with a large face coplanar with a visible face of its surface (it would flicker)", () => {
+    // the overlap meter's rule (scene3d checks/overlap/pairs.ts): two faces facing the same way within 0.02 of one
+    // plane over 0.05 tiles² flicker; read on the drawn boxes, the joint piece turned and laid at its grid fit
+    const coplanar: string[] = [];
+    for (const [name, kit] of Object.entries(MEASURED_KITS))
+      for (const s of JOINT_SHAPES)
+        for (const f of kit.joints[s]) {
+          const w = MEASURED_SHAPES[f.on]?.visible;
+          const j = MEASURED_SHAPES[f.piece]?.visible;
+          if (!w || !j) throw new Error(`${f.on} or ${f.piece} has no shape`);
+          const face = sharedFace(boxOf(w), laidBox(j, f.turn, f.offset));
+          if (face) coplanar.push(`${name} ${s}: ${f.piece} on ${f.on} (${face})`);
+        }
+    expect(coplanar).toEqual([]);
+  });
+
+  it("lays every fit's height on the quarter grid up (recounted at 0.25, not 0.5)", () => {
+    // (the design's first count of on-grid fit heights used a 0.5 step; the game's step up is TILE_STEP_UP)
+    expect(TILE_STEP_UP).toBe(0.25);
+    const off: string[] = [];
+    let fits = 0;
+    for (const kit of Object.values(MEASURED_KITS))
+      for (const s of JOINT_SHAPES)
+        for (const f of kit.joints[s]) {
+          fits++;
+          const q = f.offset[1] / TILE_STEP_UP;
+          if (Math.abs(q - Math.round(q)) >= 0.002)
+            off.push(`${f.piece} on ${f.on} at ${String(f.offset[1])}`);
+        }
+    expect(fits).toBeGreaterThan(0);
+    expect(off).toEqual([]);
   });
 
   it("commits only palette pieces on palette surfaces, each joint piece measured, its gaps within their limits", () => {

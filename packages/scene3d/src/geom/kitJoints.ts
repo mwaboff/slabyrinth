@@ -117,6 +117,13 @@ export const KIT = {
    * fills, a half-thickness filler) 0.25 to 0.33; this sits in that gap.
    */
   back: 0.6,
+  /**
+   * A joint piece laid where one of its drawn faces lies in the plane of a drawn face of the surface facing the same way
+   * (within `gap`, over at least `area` tiles² of both) would flicker where the two overlap: a cap sunk into a run whose
+   * sides are the run's own thickness, a band sunk into a top flush with its face. Such a placement is no fit (the
+   * overlap meter's rule, checks/overlap/pairs.ts COPLANAR, read on the drawn boxes).
+   */
+  flicker: { gap: 0.02, area: 0.05 },
   /** Module values: extents within this of each other are one (tiles); a value needs this many pieces. */
   cluster: 0.06,
   minCount: 2,
@@ -732,6 +739,32 @@ function turnedPlan(v: PieceShape["visible"], turn: Turn): [number, number, numb
   return [Math.min(a.x, b.x), Math.max(a.x, b.x), Math.min(a.z, b.z), Math.max(a.z, b.z)];
 }
 
+/**
+ * Would `j` laid on `w` at `turn` and `offset` (its collider's footprint centre and bottom less `w`'s) show a drawn face
+ * in the plane of a drawn face of `w` facing the same way, over KIT.flicker.area (KIT.flicker)?
+ */
+export function flickersOn(
+  w: PieceShape["visible"],
+  j: PieceShape["visible"],
+  turn: Turn,
+  offset: readonly [number, number, number],
+): boolean {
+  const [x0, x1, z0, z1] = turnedPlan(j, turn);
+  const b = {
+    min: [x0 + offset[0], j.min[1] + offset[1], z0 + offset[2]],
+    max: [x1 + offset[0], j.max[1] + offset[1], z1 + offset[2]],
+  };
+  for (let k = 0; k < 3; k++) {
+    const [u, v] = [0, 1, 2].filter((i) => i !== k) as [number, number];
+    const du = Math.min(w.max[u] ?? 0, b.max[u] ?? 0) - Math.max(w.min[u] ?? 0, b.min[u] ?? 0);
+    const dv = Math.min(w.max[v] ?? 0, b.max[v] ?? 0) - Math.max(w.min[v] ?? 0, b.min[v] ?? 0);
+    if (du <= 0 || dv <= 0 || du * dv < KIT.flicker.area) continue;
+    for (const side of ["min", "max"] as const)
+      if (Math.abs((w[side][k] ?? 0) - (b[side][k] ?? 0)) <= KIT.flicker.gap) return true;
+  }
+  return false;
+}
+
 /** The box seen from above of a face's points. */
 function faceBox(f: Face): [number, number, number, number] {
   let x0 = Infinity;
@@ -838,6 +871,7 @@ function bestCourseFit(
           }
           const rise = shift[1];
           if (!(Math.abs(across) <= KIT.proud) || rise > KIT.flush || -rise > KIT.sink * height(j)) continue;
+          if (flickersOn(w.shape.visible, j.shape.visible, rim.turn, plus(measured, shift))) continue;
           const fit: JointFit = {
             piece: j.id,
             on: w.id,
@@ -962,7 +996,8 @@ function endFit(
           along <= KIT.flush &&
           -along <= KIT.sink * depth &&
           shift[1] === 0 &&
-          covers(shiftEnd(endAfterTurn(j.shape, facing, t), facing, shift[0], shift[2]), we),
+          covers(shiftEnd(endAfterTurn(j.shape, facing, t), facing, shift[0], shift[2]), we) &&
+          !flickersOn(v, j.shape.visible, t, plus(measured, shift)),
       )
       .sort((a, b) => Math.abs(a.along) - Math.abs(b.along) || shiftSize(a.shift) - shiftSize(b.shift))[0];
     if (!laid) return [];

@@ -9,7 +9,7 @@
  * Each entry records the collider it was read against and its mesh's identity: palette/measured.ts applies it only
  * while the palette's collider is that one.
  *
- * Content hash b562270c1e5c7c3d (palette/measured.ts checkTableHash: a core test recomputes it).
+ * Content hash a6b3de75998e0899 (palette/measured.ts checkTableHash: a core test recomputes it).
  */
 import type { MeasuredShape } from "./measured";
 
@@ -1907,6 +1907,23 @@ export const MEASURED_SHAPES: Readonly<Record<string, MeasuredShape>> = {
     size: [1, 0.5, 1],
     mesh: "bc2be62e",
   },
+  "2d20a0d5-22c8-4eba-9a46-f926863ef84e": {
+    name: "space ship ceiling 2x1",
+    visible: [-1.019, -0.011, -0.513, 1.006, 0.546, 0.513],
+    ends: {
+      N: [-0.008, 0.515, -1.007, 0.996],
+      E: [-0.003, 0.512, -0.5, 0.503],
+      S: [-0.005, 0.511, -1.019, 0.997],
+      W: [-0.005, 0.514, -0.507, 0.5],
+    },
+    outline: "straight",
+    shape: "block",
+    colour: "black/dark",
+    front: ["W", 0.018],
+    kit: "Facility",
+    size: [2, 0.5, 1],
+    mesh: "042d998b",
+  },
   "2d623191-fd9b-4814-8634-f8e44a65c458": {
     name: "Lean to skin 02",
     visible: [-1.259, -0.048, -0.764, 1.26, 1.459, 0.769],
@@ -3274,23 +3291,6 @@ export const MEASURED_SHAPES: Readonly<Record<string, MeasuredShape>> = {
     kit: "Merchant",
     size: [1, 0.5, 1],
     mesh: "b14edff7",
-  },
-  "47e6c511-3020-48ba-b0e2-2af6d1417ee6": {
-    name: "space ship floor 2x1",
-    visible: [-1.042, -0.01, -0.539, 1.047, 0.505, 0.533],
-    ends: {
-      N: [-0.01, 0.408, -1.042, 1.047],
-      E: [-0.007, 0.477, -0.534, 0.533],
-      S: [-0.003, 0.411, -1.04, 1.044],
-      W: [-0.01, 0.429, -0.539, 0.532],
-    },
-    outline: "straight",
-    shape: "block",
-    colour: "grey/mid",
-    front: ["E", 0.022],
-    kit: "Facility",
-    size: [2, 0.5, 1],
-    mesh: "b2d9b158",
   },
   "4811a116-d048-4ed0-a071-2d624b2fb779": {
     name: "Road01 2x2",
@@ -5220,23 +5220,6 @@ export const MEASURED_SHAPES: Readonly<Record<string, MeasuredShape>> = {
     kit: "Nature",
     size: [0.48, 2.255, 0.524],
     mesh: "3002ba9c",
-  },
-  "6b7ba383-e729-47ef-b845-97c8524d4374": {
-    name: "space ship inner wall frame mid top",
-    visible: [-0.504, 0.101, -0.273, 0.502, 0.511, 0.273],
-    ends: {
-      N: [0.195, 0.465, -0.504, 0.502],
-      E: [0.101, 0.511, -0.273, 0.273],
-      S: [0.242, 0.245, -0.504, 0.502],
-      W: [0.101, 0.511, -0.273, 0.273],
-    },
-    outline: "straight",
-    shape: "block",
-    colour: "black/dark",
-    front: ["N", 0.076],
-    kit: "Facility",
-    size: [1, 0.5, 0.5],
-    mesh: "e9b609a0",
   },
   "6b834055-c529-4c15-a3e1-eaf72d7aef4b": {
     name: "Barrel",
@@ -7607,24 +7590,6 @@ export const MEASURED_SHAPES: Readonly<Record<string, MeasuredShape>> = {
     kit: "Ship",
     size: [2, 5, 4],
     mesh: "0ef66578",
-  },
-  "9fd9c345-28f5-4a99-9630-1552f3df8dd6": {
-    name: "Ship fence curved bow L short",
-    visible: [-2.018, -0.006, -2.074, 2.102, 1.484, 2.017],
-    ends: {
-      N: [-0.006, 1.285, -2.018, 2.102],
-      E: [0.008, 0.159, 1.773, 2.007],
-      S: [0.008, 1.085, -1.999, -1.013],
-      W: [-0.006, 1.254, -2.074, 2.017],
-    },
-    outline: "corner",
-    inside: "SE",
-    shape: "block",
-    colour: "brown/dark",
-    front: ["S", 0.127],
-    kit: "Ship",
-    size: [4, 1.25, 4],
-    mesh: "0170e91b",
   },
   "9fe3533a-43e4-4fb0-9fd6-5b19d4ed0b3e": {
     name: "Painting of farm life",

@@ -183,13 +183,18 @@ describe("the kit table's fit test", () => {
     expect(cap?.gap).toBe(0);
     expect(cap?.offset).toEqual(cap?.measured);
     // a band drawn 0.1 above its collider's bottom (its collider's bottom 1.9 over the wall's): of the grid points
-    // either side, 2.0 would leave a 0.1 slit under it, so it is laid at 1.75, sunk 0.15 into the top
-    const raised = piece("l-raised", [2, 0.5, 1], box(0, 0.1, 0, 2, 0.5, 1));
+    // either side, 2.0 would leave a 0.1 slit under it, so it is laid at 1.75, sunk 0.15 into the top (its drawn ends
+    // and its face set in and out of the wall's, so none of its faces lies in a face of the wall)
+    const raised = piece("l-raised", [2, 0.5, 1], box(0.05, 0.1, -0.05, 1.95, 0.5, 1));
     const up = oneKit([wall, short, raised]).joints.straight.find((f) => f.on === "a-wall");
     expect(up?.measured[1]).toBeCloseTo(1.9, 3);
     expect(up?.offset[1]).toBeCloseTo(1.75, 3);
+    // the same band with its ends and face in the wall's: sunk, its faces would lie in the wall's over 0.15 of their
+    // height and flicker (KIT.flicker), and raised it leaves a slit: no fit
+    const flush = piece("l-flush", [2, 0.5, 1], box(0, 0.1, 0, 2, 0.5, 1));
+    expect(oneKit([wall, short, flush]).joints.straight.find((f) => f.on === "a-wall")).toBeUndefined();
     // drawn 0.06 below it (2.06 over the wall): laid at 2.0, sunk 0.06 into the top
-    const low = piece("m-low", [2, 0.5, 1], box(0, -0.06, 0, 2, 0.5, 1));
+    const low = piece("m-low", [2, 0.5, 1], box(0.05, -0.06, -0.05, 1.95, 0.5, 1));
     const down = oneKit([wall, short, low]).joints.straight.find((f) => f.on === "a-wall");
     expect(down?.offset[1]).toBeCloseTo(2, 3);
     // a band drawn 0.3 above its collider's bottom, only 0.2 of it showing: sunk 0.2 is past half of it, raised 0.05 a
