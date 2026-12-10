@@ -12,6 +12,12 @@
 import { MEASURED_KITS } from "./kitJoints";
 import type { JointShapeName, MeasuredJointFit, MeasuredKit, MeasuredSide } from "./measured";
 
+/**
+ * A kit's name: its family (the catalog's kit folder) and the height its surfaces share, as the kit table and the
+ * piece index name it.
+ */
+export const kitName = (family: string, height: number): string => `${family} ${height.toFixed(2)}`;
+
 /** A kit's measured table, or undefined for a kit the bundled palettes do not use. */
 export function measuredKit(kit: string): MeasuredKit | undefined {
   return Object.hasOwn(MEASURED_KITS, kit) ? MEASURED_KITS[kit] : undefined;

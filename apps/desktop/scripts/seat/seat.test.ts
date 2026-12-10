@@ -17,10 +17,13 @@ import {
   systemPromptFor,
   toolsForConversation,
 } from "@slabyrinth/core/agent";
+import { buildCatalogFromInstall } from "@slabyrinth/core/catalog";
 import { renderTools } from "../../src/main/agent/provider/anthropic/render";
+import { SYNTH_INSTALL, syntheticInstall } from "../../src/main/services/testing/view3dRig";
 import { DUMP_GM_TEXT, seatDump } from "./dump";
+import { piecesDirOf } from "./host";
 import { runSeat, type Io } from "./seat";
-import { currentRequest, replay, wireBlocks, wireRequest } from "./seatEngine";
+import { applyEvent, currentRequest, newSeat, replay, wireBlocks, wireRequest } from "./seatEngine";
 import { GM_IDLE_MS, MODEL_STEP_MS, SeatError, Session, type SessionConfig } from "./session";
 import { REPLY_TAKEN, TURN_ENDED } from "./view";
 
@@ -188,6 +191,74 @@ describe("seat shell: what the seat itself decides", () => {
     const turn = seat.host.conv().items.find((i) => i.type === "assistant");
     expect(turn?.type === "assistant" ? turn.parts.map((p) => p.type) : []).toEqual(["text", "tool_call"]);
     seat.host.dispose();
+  });
+});
+
+describe("seat: find_pieces through the real engine", () => {
+  it("measures the catalog into its own facts folder once, and the engine answers the model's searches from it", async () => {
+    const root = await temp();
+    const ids = Array.from(
+      { length: 4 },
+      (_, i) => `dddddddd-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
+    );
+    const synth = syntheticInstall(ids);
+    const { catalog } = await buildCatalogFromInstall(synth.fs, SYNTH_INSTALL);
+    const config: SessionConfig = {
+      format: "slabyrinth/seat-session@1",
+      id: "pieces",
+      createdAt: new Date(0).toISOString(),
+      catalogPath: null,
+      installPath: SYNTH_INSTALL,
+      meshCacheDir: join(root, "meshes"),
+      selection: { providerId: "anthropic", modelId: "claude-sonnet-5-5", effort: "medium" },
+      agent: {},
+    };
+    const world = { config, catalog, session: null, reader: { fs: synth.fs, extract: synth.extract } };
+    const seat = await newSeat(world);
+    try {
+      expect(await seat.host.measurePieces()).toBe("done");
+      expect(await seat.host.measurePieces()).toBe("unchanged");
+      expect(readdirSync(piecesDirOf(config)).sort()).toEqual([
+        "facts.json",
+        "kits.json",
+        "shapes.bin",
+        "sources.json",
+      ]);
+      await applyEvent(seat, { kind: "gm", text: "Find me some pieces." }, 0);
+      await applyEvent(
+        seat,
+        {
+          kind: "step",
+          step: {
+            calls: [
+              { tool: "find_pieces", input: {} },
+              { tool: "find_pieces", input: { shape: "block", colour: "red" } },
+              { tool: "find_pieces", input: { words: "nothing of the sort" } },
+            ],
+          },
+        },
+        30_000,
+      );
+      const results = seat.host
+        .conv()
+        .items.flatMap((i) => (i.type === "tool_results" ? i.results : []))
+        .filter((r) => r.name === "find_pieces")
+        .map((r) => r.content.map((c) => (c.type === "text" ? c.text : "")).join("\n"));
+      expect(results).toHaveLength(3);
+      expect(results[0]).toMatch(
+        /^PIECE DIGEST: 4 pieces in your catalog \(4 props, 0 tiles\); shape and colour measured on 4\./,
+      );
+      // the four ids share all but their last hex digit, so each is shown whole (the shortest unique prefix)
+      const lines = results[1]?.split("\n") ?? [];
+      expect(lines[0]).toBe("4 pieces match:");
+      expect(lines.slice(1).map((l) => l.split(" | ").slice(0, 4))).toEqual(
+        ids.map((id, i) => [id.replace(/-/g, ""), `piece ${String(i)}`, "prop", "1 × 1 × 1"]),
+      );
+      for (const l of lines.slice(1)) expect(l).toMatch(/ \| block, red(, |$)/);
+      expect(results[2]).toBe("No piece matches all of that.");
+    } finally {
+      seat.host.dispose();
+    }
   });
 });
 

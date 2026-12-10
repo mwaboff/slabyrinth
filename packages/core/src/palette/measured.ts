@@ -153,6 +153,12 @@ export interface MeasuredKit {
   readonly joints: Readonly<Record<JointShapeName, readonly MeasuredJointFit[]>>;
 }
 
+/**
+ * A measured front (MeasuredShape.front, scene3d geom/pieceShape.ts FRONT.sure) that leads the next side by this share
+ * or more is sure; below it the side is a guess.
+ */
+export const MEASURED_FRONT_SURE = 0.25;
+
 /** A collider whose size differs from the measured one by more than this on any axis (tiles) is another piece. */
 export const MEASURED_SIZE_TOLERANCE = 0.01;
 

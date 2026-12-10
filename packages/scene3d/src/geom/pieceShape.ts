@@ -23,6 +23,7 @@
  * in), in tiles, unturned.
  */
 import {
+  MEASURED_FRONT_SURE,
   PIECE_COLOUR_FAMILIES,
   PIECE_SHAPE_CLASSES,
   type PieceColourFamily,
@@ -102,8 +103,8 @@ export const SLOPE = {
 export const FRONT = {
   /** The share of the box's depth, from each side, whose triangles count as that side's detail. */
   band: 0.3,
-  /** A front this far ahead of the next side (share) is sure; below it the side is a guess. */
-  sure: 0.25,
+  /** A front this far ahead of the next side (share) is sure; below it the side is a guess (core reads it so). */
+  sure: MEASURED_FRONT_SURE,
 } as const;
 
 /** The occupancy grid an outline is read on (cells a side). */

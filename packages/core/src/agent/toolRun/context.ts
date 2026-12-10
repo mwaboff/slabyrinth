@@ -21,6 +21,11 @@ export class ToolRunCtx {
     private readonly onError?: (what: string, err: unknown) => void,
   ) {}
 
+  /** Tells the host of a failure a tool run answered the model for (the bug behind it stays visible in the log). */
+  failed(what: string, err: unknown): void {
+    this.onError?.(what, err);
+  }
+
   /** The plan resolved against the palettes it is built with; null when the resolver is missing or fails. */
   resolve(palettes: PaletteCatalog, plan: MapPlan, version: number): ResolvedPlan | null {
     if (!this.ports.resolvePlan) return null;

@@ -1,0 +1,161 @@
+import * as fsp from "node:fs/promises";
+import * as path from "node:path";
+import { createPieceIndex, type PieceFacts, type PieceIndex } from "@slabyrinth/core/agent";
+import { geomOf } from "@slabyrinth/core/catalog";
+import type { AssetCatalog, Palette } from "@slabyrinth/core/contracts/compiler";
+import { decodeFactsFile, decodeKitsFile, factsKey, type KitFactsEntry } from "@slabyrinth/scene3d";
+import { FACTS_FILE, KITS_FILE } from "./factsStore";
+
+/**
+ * The piece index find_pieces reads (core agent/pieceIndex.ts): the user's catalog with the facts the facts pass keeps
+ * in the app's data folder (factsStore.ts: facts.json, kits.json), read-only. A reading is used only while its key is
+ * the one the catalog's collider gives (the mesh it was read from, that collider, the recipe): a piece the game
+ * reshaped, or one read by an older recipe, counts as not measured until it is read again. The index is built again
+ * when the catalog, the palettes or either file changes.
+ *
+ * When the index is asked for, it starts the facts pass over the catalog in the background (MeshService.measureFamilies:
+ * it plans from the index and the facts folder which pieces are new, unmeasured or changed by a game update, and reads
+ * only those, each bundle unpacked once, 3D reads going first); the index answers at once with what is measured so far
+ * (the digest says how much), and later asks see the rest. One pass at a time, none while nothing can be read (3D off,
+ * no install). A pass that ends "done" or "unchanged" is not run again for that catalog (a game update or a new scan
+ * gives a new catalog, planned at the next ask with no wait); one that was stopped or failed is tried again by a later
+ * ask, no sooner than RETRY_MS after it ended, the wait doubling each time up to RETRY_MAX_MS; a new app start begins
+ * afresh. Nothing here writes a file.
+ */
+export interface PieceIndexStoreDeps {
+  /** The facts folder (userData/pieces). */
+  factsDir: string;
+  catalog: () => AssetCatalog | null;
+  /** The palettes the app builds with (bundled and the user's), for the `theme` filter. */
+  palettes: () => readonly Palette[];
+  /**
+   * Runs the facts pass over the catalog's families (kit folder to asset ids): "done" or "unchanged" (nothing more
+   * until the catalog changes), or "stopped" / "failed" (tried again after the back-off). Absent: never from here.
+   */
+  measure?: (families: Record<string, string[]>) => Promise<"done" | "unchanged" | "stopped" | "failed">;
+  /** Whether anything can be read now (3D on and TaleSpire found); absent: always. No pass starts when not. */
+  available?: () => Promise<boolean>;
+  logger: { warn(msg: string, data?: Record<string, unknown>): void };
+  now?: () => number;
+}
+
+/** The first wait before a pass that left kit folders unmeasured is tried again, and the longest. */
+export const RETRY_MS = 60_000;
+export const RETRY_MAX_MS = 30 * 60_000;
+
+/** The catalog's families: each kit folder's pieces (deprecated ones left out), by name, ids in order. */
+export function catalogFamilies(catalog: AssetCatalog): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const a of catalog.assets) {
+    if (a.deprecated) continue;
+    (out[a.folder] ??= []).push(a.uuid.toLowerCase());
+  }
+  for (const ids of Object.values(out)) ids.sort();
+  return out;
+}
+
+/** The facts readings of `catalog`'s pieces that were taken on the collider the catalog gives. */
+export function currentFacts(
+  catalog: AssetCatalog,
+  entries: ReturnType<typeof decodeFactsFile>,
+): Record<string, PieceFacts> {
+  const out: Record<string, PieceFacts> = {};
+  for (const a of catalog.assets) {
+    const id = a.uuid.toLowerCase();
+    const e = Object.hasOwn(entries, id) ? entries[id] : undefined;
+    if (e && factsKey(e.mesh, geomOf(a)) === e.key) out[id] = e.shape;
+  }
+  return out;
+}
+
+async function stamp(file: string): Promise<string> {
+  const s = await fsp.stat(file).catch(() => null);
+  return s ? `${String(s.mtimeMs)}:${String(s.size)}` : "none";
+}
+
+export class PieceIndexStore {
+  private built: {
+    catalog: AssetCatalog;
+    palettes: readonly Palette[];
+    files: string;
+    index: PieceIndex;
+  } | null = null;
+  /** A pass is running. */
+  private measuring = false;
+  /** The catalog the last finished pass left nothing to do for. */
+  private upToDate: AssetCatalog | null = null;
+  /** No new pass before this time (ms); the wait the next unfinished pass sets. */
+  private notBefore = 0;
+  private wait = RETRY_MS;
+  /** The last pass started (settled when it has ended and its outcome is recorded). */
+  private pass: Promise<void> = Promise.resolve();
+
+  /** Resolves when the pass running now, if any, has ended. */
+  settled(): Promise<void> {
+    return this.pass;
+  }
+
+  constructor(private readonly deps: PieceIndexStoreDeps) {}
+
+  /** The index for the current catalog, or null without one. */
+  async index(): Promise<PieceIndex | null> {
+    const catalog = this.deps.catalog();
+    if (catalog === null) return null;
+    const palettes = this.deps.palettes();
+    const factsFile = path.join(this.deps.factsDir, FACTS_FILE);
+    const kitsFile = path.join(this.deps.factsDir, KITS_FILE);
+    const files = `${await stamp(factsFile)}|${await stamp(kitsFile)}`;
+    let b = this.built;
+    if (b?.catalog !== catalog || b.palettes !== palettes || b.files !== files) {
+      const facts = decodeFactsFile(await fsp.readFile(factsFile, "utf8").catch(() => ""));
+      const kits: Record<string, KitFactsEntry> = decodeKitsFile(
+        await fsp.readFile(kitsFile, "utf8").catch(() => ""),
+      );
+      const index = createPieceIndex({
+        assets: catalog.assets,
+        facts: currentFacts(catalog, facts),
+        kits,
+        palettes: Object.fromEntries(palettes.map((p) => [p.id, p])),
+      });
+      b = this.built = { catalog, palettes, files, index };
+    }
+    await this.startMeasuring(catalog);
+    return b.index;
+  }
+
+  /**
+   * Starts a pass over the catalog (the pass itself finds what is unmeasured or changed, piece by piece), unless one
+   * runs, nothing can be read (3D off, no install), the last unfinished one is too recent, or a pass already finished
+   * for this catalog (a game update or a new scan gives a new one).
+   */
+  private async startMeasuring(catalog: AssetCatalog): Promise<void> {
+    const measure = this.deps.measure;
+    const now = this.deps.now ?? Date.now;
+    if (!measure || this.measuring || this.upToDate === catalog || now() < this.notBefore) return;
+    // claimed before the wait, so two asks at once never start two passes
+    this.measuring = true;
+    if (this.deps.available && !(await this.deps.available())) {
+      this.measuring = false;
+      return;
+    }
+    this.pass = measure(catalogFamilies(catalog))
+      .catch((err: unknown): "failed" => {
+        this.deps.logger.warn("measuring the catalog's pieces failed", {
+          error: err instanceof Error ? err.message : String(err),
+        });
+        return "failed";
+      })
+      .then((result) => {
+        this.measuring = false;
+        if (result === "done" || result === "unchanged") {
+          // finished for this catalog: a game update (a new catalog) is planned again at the next ask, with no wait
+          this.upToDate = catalog;
+          this.notBefore = 0;
+          this.wait = RETRY_MS;
+        } else {
+          this.notBefore = now() + this.wait;
+          this.wait = Math.min(this.wait * 2, RETRY_MAX_MS);
+        }
+      });
+  }
+}
