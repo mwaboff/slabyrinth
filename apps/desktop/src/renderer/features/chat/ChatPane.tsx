@@ -8,6 +8,7 @@ import { Thread } from "./Thread";
 import { Composer, useSaveUnsent } from "./Composer";
 import { QueueAnnouncer, queuedCount } from "./QueueTray";
 import { RunAnnouncer } from "./WorkingCard";
+import { MeasuringLine } from "./MeasuringLine";
 
 export function ChatPane() {
   const collapsed = useApp((s) => s.chatCollapsed);
@@ -45,6 +46,7 @@ export function ChatPane() {
         )}
         <RunAnnouncer />
         <QueueAnnouncer />
+        <MeasuringLine quiet />
       </aside>
     );
   return (

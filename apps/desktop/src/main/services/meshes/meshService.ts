@@ -84,6 +84,9 @@ const WORDS = {
     `Measuring TaleSpire's pieces for Claude's piece search (once after each game update): ${p.units === 0 ? "starting" : `${p.phase}, part ${String(p.unit)} of ${String(p.units)}`}. Turning 3D off in Settings stops it.`,
 };
 
+/** The measuring pass's sentence (the chat's measuring line shortens it; conformance pins the fake's copy to it). */
+export const measuringWords = WORDS.measuring;
+
 export class MeshService {
   private readonly limitBytes: number;
   private tail: Promise<void> = Promise.resolve();

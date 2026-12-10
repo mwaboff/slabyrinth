@@ -981,6 +981,60 @@
   }
 }
 
+/* ───── measuring TaleSpire's pieces (background pass) ─────
+   A tab on the composer's top rule: centred on the rule, it covers only the thread's bottom padding and the
+   composer's top padding, so nothing moves when it comes and goes. The lead (what, how far) is never cut; the rest
+   is cut first when the chat is narrow; the whole sentence is the tooltip. */
+.measuring {
+  position: absolute;
+  top: 0;
+  left: var(--s12);
+  max-width: calc(100% - 2 * var(--s12));
+  height: 22px;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  gap: var(--s6);
+  padding: 0 var(--s10) 0 var(--s8);
+  background: var(--surface-2);
+  border: var(--line-w) solid var(--line);
+  border-radius: 11px;
+  font: var(--t-meta);
+  color: var(--muted);
+  white-space: nowrap;
+  z-index: 1;
+}
+
+.measuring__dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: working-pulse 1.6s ease-in-out infinite;
+}
+
+.measuring__lead {
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink-2);
+}
+
+.measuring__rest {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .measuring__dot {
+    animation: none;
+  }
+}
+
 /* model popover */
 .modelpop {
   left: var(--s12);
