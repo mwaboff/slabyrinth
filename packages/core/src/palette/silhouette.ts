@@ -229,8 +229,11 @@ function nearestIn(
   return best;
 }
 
-/** Is a world point inside a placed envelope (by more than a hundredth)? (The turn's basis read once per envelope.) */
-function insideOf(p: PlacedSilhouette): (x: number, y: number, z: number) => boolean {
+/**
+ * Is a world point inside a placed envelope (by more than a hundredth)? (The turn's basis read once per envelope; the
+ * gap reading's own test, for a caller that asks what stands where: a line of sight through a mass of pieces.)
+ */
+export function insideOf(p: PlacedSilhouette): (x: number, y: number, z: number) => boolean {
   const { s: sn, c: cs } = turnBasis(-p.pose.turn);
   return (x, y, z) => {
     const dx = x - p.pose.at.x;

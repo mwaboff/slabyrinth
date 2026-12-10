@@ -261,8 +261,42 @@ export function buildErrors(plan: MapPlan): SweepFailure | null {
 function build(plan: MapPlan): { resolved: ResolvedPlan; diagnostics: CompileDiagnostic[] } {
   const pal = bundledPalettes();
   const resolved = resolvePlan(plan, pal);
-  const { diagnostics } = compileResolved(resolved, pal, slabCodec, { createdAt: "sweep", plan });
-  return { resolved, diagnostics };
+  let moved: ReadonlyMap<string, number> = new Map();
+  const { diagnostics } = compileResolved(resolved, pal, slabCodec, {
+    createdAt: "sweep",
+    plan,
+    onRealized: (set) => {
+      moved = set.gridStages;
+    },
+  });
+  return { resolved, diagnostics: [...diagnostics, ...offGrid(moved)] };
+}
+
+/**
+ * The realize stages (compile/realize.ts names them) whose tiles the grid net may still move (generator 8
+ * `tilesOnGrid`), each with why: what in the stage's own arithmetic still puts a tile off the grid. Every other stage
+ * lays its tiles on the game's grid itself: the sweep fails any build, at any seed, where the net moved one of its tiles
+ * (`offGrid`), and tilesByConstruction.test.ts holds the golden's builds to it.
+ */
+export const NET_STAGES: Readonly<Record<string, string>> = {
+  arrangements:
+    "detail recipes compose trims in the anchor's frame from the wall's surface (a band's proud and depth, a post's thickness), and makers lay hulls and decks by their own module; neither yet lays an instance's tiles on the game's grid",
+  features:
+    "a placed feature's piece is centred on its cells by its collider, so a tile of an odd half width (a 0.5-wide beam, a filler) stands a quarter off the grid",
+  structures:
+    "a building's attachment (a chimney or a stall part) is laid by its collider's centre, as features are",
+};
+
+/** An error for each stage not in NET_STAGES whose tiles the net moved in a build (RealizedSet.gridStages). */
+export function offGrid(moved: ReadonlyMap<string, number>): CompileDiagnostic[] {
+  return [...moved]
+    .filter(([stage, n]) => n > 0 && !Object.hasOwn(NET_STAGES, stage))
+    .map(([stage, n]) => ({
+      severity: "error",
+      code: "net_moved_stage" as CompileDiagnostic["code"],
+      message: `the grid net moved ${String(n)} tile(s) of stage "${stage}", which lays its tiles on the grid itself`,
+      stage: "realize",
+    }));
 }
 
 /**

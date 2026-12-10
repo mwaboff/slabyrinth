@@ -9,7 +9,14 @@
 import type { Placement } from "../../contracts/compiler";
 import type { ThemeId } from "../../contracts/plan";
 import { CELL, CELL_FLAG, EDGE } from "../../contracts/resolved";
-import { planCaveWall, type CaveWallInput, type WallFace, type WallShape } from "../../gen/cavewall";
+import {
+  planCaveWall,
+  type CaveWallInput,
+  type CoverRect,
+  type WallFace,
+  type WallShape,
+} from "../../gen/cavewall";
+import { measuredShape } from "../../palette/pieceShape";
 import { ValueNoise } from "../../gen/noise";
 import { levelCeiling } from "../../plan/levels";
 import { ONE_CELL } from "../../palette/filters";
@@ -26,6 +33,11 @@ import { placementBox, rotateXZ, storedPosition } from "../geometry";
 import { h32Utf16, hashUnitUtf16 } from "../../util/hash";
 import { snapTile, TILE_STEP_ACROSS, TILE_STEP_UP, tileGridBelow } from "../../util/tileGrid";
 import { ROCK_WALL_CLOSED, WALL_SAMPLE_INSET } from "../verify/limits";
+import { seeThroughFaces, type SightLine } from "./rockSight";
+import { maxOf, minOf } from "../../util/lists";
+
+/** A raised column stands this far over the highest line of sight it closes (tiles: a reading's step up). */
+const SIGHT_HEADROOM = 0.25;
 import { EPS, type RealizeLevel } from "./level";
 import type { SolidShellPlan } from "./solidShell";
 import type { FullCellColumn, FullCellColumns } from "./walls";
@@ -33,7 +45,7 @@ import type { FullCellColumn, FullCellColumns } from "./walls";
 /** A face of the rock mass: a column cell of a cave wall, with its theme. */
 type MassFace = WallFace & { theme: ThemeId };
 
-/** A wall face the rock mass closed, its column left out: where it stands and how to build it after all. */
+/** A wall face of the rock mass and its column: where it stands, whether it is built, how to build or raise it. */
 export interface LeftColumn {
   readonly x: number;
   readonly y: number;
@@ -41,12 +53,16 @@ export interface LeftColumn {
   readonly base: number;
   readonly high: number;
   readonly top: number;
+  /** Was the column built as fill (no mass piece closed the face)? */
+  built: boolean;
   readonly build: () => void;
+  /** Lays blocks over the column's top up to `to` (absolute tiles), under the level above; returns how many. */
+  readonly extend: (to: number) => number;
 }
 
 /**
- * The rock walls of a level; returns the face columns the mass closed and left out (generator 8 `tilesOnGrid`: the
- * grid net may move the mass off a face; `closeOpenedFaces` builds the column of a face it left open).
+ * The rock walls of a level; returns the rock mass's face columns (generator 8 `tilesOnGrid`: `closeOpenedFaces`
+ * builds or raises the column of a face left open).
  */
 export function layRockWalls(
   lv: RealizeLevel,
@@ -70,24 +86,48 @@ export function layRockWalls(
     if (profile.caveRockMass && c.roleName === NATURAL_WALL_ROLE) {
       massFaces.push({ x: c.x, y: c.y, base: col.base, top: col.top, edgeBase: c.base, theme: c.theme });
       columnLater.set(`${c.x},${c.y}`, col.build);
-      planned.push({ x: c.x, y: c.y, base: c.base, high: c.highestBase, top: c.top, build: col.build });
+      planned.push({
+        x: c.x,
+        y: c.y,
+        base: c.base,
+        high: c.highestBase,
+        top: c.top,
+        built: false,
+        build: col.build,
+        extend: col.extend,
+      });
     } else col.build();
   }
   if (massFaces.length > 0) layRockMass(lv, massFaces, shellPlan, ceiling, columnLater);
   // the wall columns left as fill (all of them where no mass was planned)
   for (const build of columnLater.values()) build();
-  return planned.filter((c) => !columnLater.has(`${String(c.x)},${String(c.y)}`));
+  for (const c of planned) c.built = columnLater.has(`${String(c.x)},${String(c.y)}`);
+  return planned;
 }
 
 /**
- * Generator 8 (`tilesOnGrid`): after the grid net, the face columns the mass had closed are built where the net left
- * the face open: the face cell's middle, from a sample over its foot to ROCK_WALL_CLOSED up (the verifier's points),
- * not inside a wall or fill piece of the level. Returns how many it built (each a face the net opened).
+ * Generator 8 (`tilesOnGrid`): after the grid net, the face columns the mass had closed are built where the face is
+ * open after all: the face cell's middle, from a sample over its foot to ROCK_WALL_CLOSED up (the verifier's points),
+ * not inside a wall or fill piece of the level; or a line of sight crossing the rock there as drawn (rockSight.ts: a
+ * slit between the mass's pieces their boxes do not show). Returns how many it built.
  */
 export function closeOpenedFaces(lv: RealizeLevel, left: readonly LeftColumn[]): number {
   if (!lv.ctx.profile.tilesOnGrid || left.length === 0) return 0;
   const { placements, ctx } = lv;
-  const solid = placements.filter((p) => p.role === "wall" || p.role === "wall_post" || p.role === "fill");
+  const solidNow = (): Placement[] =>
+    placements.filter((p) => p.role === "wall" || p.role === "wall_post" || p.role === "fill");
+  const solid = solidNow();
+  // the faces a line of sight crosses through the rock as drawn (rockSight.ts): a slit between the mass's pieces
+  const sightOf = (cols?: readonly LeftColumn[]): Map<string, SightLine[]> =>
+    seeThroughFaces(
+      lv.L,
+      ctx.frame,
+      solidNow().flatMap((p) => {
+        const info = ctx.placed.get(p);
+        return info ? [{ asset: p.asset, geom: info.geom, box: info.box, turn: ctx.turns.get(p) ?? 0 }] : [];
+      }),
+      cols && new Set(cols.map((c) => `${String(c.x)},${String(c.y)}`)),
+    );
   const covered = (x: number, z: number, y: number): boolean =>
     solid.some((p) => {
       const b = ctx.placed.get(p)?.box;
@@ -102,8 +142,11 @@ export function closeOpenedFaces(lv: RealizeLevel, left: readonly LeftColumn[]):
         b.max.y >= y - 0.01
       );
     });
+  const key = (c: LeftColumn): string => `${String(c.x)},${String(c.y)}`;
   let built = 0;
+  // the faces open at the verifier's points
   for (const c of left) {
+    if (c.built) continue;
     const at = ctx.frame.point(c.x + 0.5, c.y + 0.5);
     // (each edge it closes is sampled from its own base: the lowest and the highest)
     const heights = [c.base, c.high].flatMap((b) => [
@@ -112,9 +155,84 @@ export function closeOpenedFaces(lv: RealizeLevel, left: readonly LeftColumn[]):
     ]);
     if (heights.every((h) => covered(at.x, at.z, h))) continue;
     c.build();
+    c.built = true;
     built++;
   }
+  // then each face a line of sight crosses: its column built, or raised over the line, or one stood where the walls
+  // planned none; until none is crossed (a column that closes one face can leave a notch beside the next)
+  const byKey = new Map(left.map((c) => [key(c), c]));
+  for (let round = 0; round < SIGHT_ROUNDS; round++) {
+    let changed = 0;
+    for (const [k, lines] of sightOf()) {
+      const [x = 0, y = 0] = k.split(",").map(Number);
+      let c = byKey.get(k);
+      if (!c) {
+        c = faceColumn(lv, x, y, minOf(lines.map((l) => l.floor)));
+        if (!c) continue;
+        byKey.set(k, c);
+      }
+      if (!c.built) {
+        c.build();
+        c.built = true;
+        changed++;
+      } else if (c.extend(maxOf(lines.map((l) => l.height)) + SIGHT_HEADROOM) > 0) changed++;
+    }
+    built += changed;
+    if (changed === 0) break;
+  }
   return built;
+}
+
+/** Rounds of the line-of-sight closing (each round's columns can leave a notch beside the next face). */
+const SIGHT_ROUNDS = 4;
+
+/**
+ * Generator 8: a column of the theme's natural wall blocks (1x1) for rock cell (x, y), where the walls planned none:
+ * stacked on the grid from the step at or below `from` less a step (its foot hidden under the floor beside it), one
+ * block when built, raised block by block, under the level above; undefined when the palette has no such block.
+ */
+function faceColumn(lv: RealizeLevel, x: number, y: number, from: number): LeftColumn | undefined {
+  const { L, V, elev, emit, blockTurn } = lv;
+  const { lookup, pick, frame, resolved } = lv.ctx;
+  const r1 = lookup(L.id, V.cell(x, y).theme, [NATURAL_WALL_ROLE], ONE_CELL);
+  const v = r1 ? pick(r1.variants, `${L.id}:wallblock:${String(x)},${String(y)}`) : undefined;
+  if (!v) return undefined;
+  const ceiling = levelCeiling(resolved.levels, elev);
+  const m = frame.rectMin(x, y, 1, 1);
+  const base = tileGridBelow(from - TILE_STEP_UP, TILE_STEP_UP);
+  let raised = 0;
+  const extend = (to: number): number => {
+    let added = 0;
+    while (base + raised * v.unitHeight < to - EPS && base + (raised + 1) * v.unitHeight <= ceiling + EPS) {
+      emit(
+        v,
+        "wall",
+        m.x,
+        base + raised * v.unitHeight,
+        m.z,
+        v.rot + blockTurn(v, `${String(x)},${String(y)}:${String(raised)}`),
+        {
+          cell: [x, y],
+          elementId: NATURAL_WALL_ROLE,
+        },
+      );
+      raised++;
+      added++;
+    }
+    return added;
+  };
+  return {
+    x,
+    y,
+    base,
+    high: from,
+    top: base,
+    built: false,
+    build: () => {
+      extend(base + v.unitHeight);
+    },
+    extend,
+  };
 }
 
 /**
@@ -127,7 +245,7 @@ function planColumn(
   c: FullCellColumn,
   ceiling: number,
   wallNoise: ValueNoise,
-): { base: number; top: number; build: () => void } | null {
+): { base: number; top: number; build: () => void; extend: (to: number) => number } | null {
   const { L, elev, blockTurn, emit } = lv;
   /** The column's cell as its seeded picks name it. */
   const k = `${c.x},${c.y}`;
@@ -166,14 +284,27 @@ function planColumn(
       ? ceiling - v.unitHeight
       : y;
   };
-  const build = (): void => {
-    for (let s = 0; s < n; s++)
-      emit(v, "wall", m.x, yAt(s), m.z, v.rot + (rockSkirt ? blockTurn(v, `${k}:${s}`) : 0), {
-        cell: [c.x, c.y],
-        elementId: c.roleName,
-      });
+  const block = (s: number, y: number): void => {
+    emit(v, "wall", m.x, y, m.z, v.rot + (rockSkirt ? blockTurn(v, `${k}:${s}`) : 0), {
+      cell: [c.x, c.y],
+      elementId: c.roleName,
+    });
   };
-  return { base, top: base + n * v.unitHeight, build };
+  const build = (): void => {
+    for (let s = 0; s < n; s++) block(s, yAt(s));
+  };
+  // (blocks over the column's top, never into the level above)
+  let raised = n;
+  const extend = (to: number): number => {
+    let added = 0;
+    while (base + raised * v.unitHeight < to - EPS && base + (raised + 1) * v.unitHeight <= ceiling + EPS) {
+      block(raised, base + raised * v.unitHeight);
+      raised++;
+      added++;
+    }
+    return added;
+  };
+  return { base, top: base + n * v.unitHeight, build, extend };
 }
 
 /**
@@ -288,6 +419,39 @@ function massGrid(lv: RealizeLevel, vars: readonly ResolvedVariant[]): NonNullab
   };
 }
 
+/**
+ * Generator 8: a mass piece's drawn cover over the plan at each quarter turn (CaveWallInput shapes' `cover`), from its
+ * measured shape (palette/pieceShapes.ts): its drawn box, less the quadrant at the inside corner of a corner or a curve
+ * (where a corner piece has no rock), turned and stored as layRockMass stores it. None when it was never measured.
+ */
+function measuredCover(lv: RealizeLevel, q: ResolvedVariant): Pick<WallShape, "cover"> {
+  const m = measuredShape(q.wanted, q.geom);
+  if (!m) return {};
+  const { frame } = lv.ctx;
+  const [x0, , z0, x1, , z1] = m.visible;
+  const [mx, mz] = [(x0 + x1) / 2, (z0 + z1) / 2];
+  // the drawn box in the piece's own axes (x east, z north at turn 0), less the inside quadrant
+  const local: Array<[number, number, number, number]> =
+    (m.outline === "corner" || m.outline === "curve") && m.inside
+      ? m.inside.startsWith("S")
+        ? [[x0, x1, mz, z1], m.inside.endsWith("W") ? [mx, x1, z0, mz] : [x0, mx, z0, mz]]
+        : [[x0, x1, z0, mz], m.inside.endsWith("W") ? [mx, x1, mz, z1] : [x0, mx, mz, z1]]
+      : [[x0, x1, z0, z1]];
+  const zSign = frame.planVector(0, 1).z;
+  const cover: Record<number, CoverRect[]> = {};
+  for (const rot of [0, 90, 180, 270]) {
+    const cw = ((((frame.planDegreesToWorld(rot) + q.rot) % 360) + 360) % 360) * frame.o.rotSense;
+    cover[rot] = local.map(([a0, a1, b0, b1]) => {
+      const corners = [rotateXZ(a0, b0, cw), rotateXZ(a1, b1, cw)];
+      // world offsets to plan offsets (a plan step south is a world step along z, either way)
+      const xs = corners.map((c) => c.x);
+      const ys = corners.map((c) => c.z * zSign);
+      return { x0: minOf(xs), x1: maxOf(xs), y0: minOf(ys), y1: maxOf(ys) };
+    });
+  }
+  return { cover };
+}
+
 /** Cells the mass's foot stones keep clear of ("x,y"): within 2 of an opening or stair edge, within 1 of a feature. */
 function massKeepClear(lv: RealizeLevel): { edgeBlocked: Set<string>; taken: Set<string> } {
   const { L, V } = lv;
@@ -337,6 +501,8 @@ function massShapes(lv: RealizeLevel, theme: ThemeId): { vars: ResolvedVariant[]
         ...(lv.ctx.profile.tilesStoredByFootprint && q.geom.originAt === "minCorner"
           ? { quarterTurns: true }
           : {}),
+        // generator 8 (`tilesOnGrid`): its cover is its measured drawn shape, not its collider less a margin
+        ...(lv.ctx.profile.tilesOnGrid && q.geom.originAt === "minCorner" ? measuredCover(lv, q) : {}),
       });
       vars.push(q);
     }

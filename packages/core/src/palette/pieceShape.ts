@@ -10,6 +10,7 @@ import { measuredEntry, type MeasuredCollider, type MeasuredShape } from "./meas
 import { MEASURED_SHAPES } from "./pieceShapes";
 import { MEASURED_SILHOUETTES } from "./pieceSilhouettes";
 import {
+  insideOf,
   parseSilhouette,
   silhouetteGap,
   type PairGap,
@@ -66,6 +67,46 @@ export function faceRoughness(asset: string, geom: MeasuredCollider): number {
   const back = minOf(mid.map((x) => x[2]));
   const dev = mid.map((x) => Math.max(out - x[3], x[2] - back)).sort((a, b) => a - b);
   return Math.max(box, dev[Math.floor(dev.length * 0.9)] ?? 0);
+}
+
+/**
+ * Where a placed palette piece's drawn shape is (its measured envelope, palette/silhouette.ts), as a test of world
+ * points; undefined when its silhouette was never measured on its collider.
+ */
+export function measuredInside(p: PlacedPiece): ((x: number, y: number, z: number) => boolean) | undefined {
+  const silhouette = measuredSilhouette(p.asset, p.geom);
+  if (!silhouette) return undefined;
+  const inside = insideOf({ silhouette, pose: p.pose, solid: true });
+  // a corner or a curve has no shape in the quadrant at its inside corner, which its one-axis silhouette fills
+  const hole = cornerHole(p.asset, p.geom);
+  if (!hole) return inside;
+  const r = (-p.pose.turn * Math.PI) / 180;
+  const [c, s] = [Math.cos(r), Math.sin(r)];
+  return (x, y, z) => {
+    const dx = x - p.pose.at.x;
+    const dz = z - p.pose.at.z;
+    // (into the piece's own axes, as palette/silhouette.ts turns a point: rotateXZ by the inverse turn)
+    const lx = dx * c + dz * s;
+    const lz = -dx * s + dz * c;
+    return !hole(lx, lz) && inside(x, y, z);
+  };
+}
+
+/**
+ * The quadrant of a corner or curve piece (its measured outline) at its inside corner, where it has no shape, as a test
+ * of points in its own axes (about its collider's centre); undefined for any other piece or one never measured.
+ */
+export function cornerHole(
+  asset: string,
+  geom: MeasuredCollider,
+): ((lx: number, lz: number) => boolean) | undefined {
+  const m = measuredShape(asset, geom);
+  if (!m || (m.outline !== "corner" && m.outline !== "curve") || !m.inside) return undefined;
+  const mx = (m.visible[0] + m.visible[3]) / 2;
+  const mz = (m.visible[2] + m.visible[5]) / 2;
+  const south = m.inside.startsWith("S");
+  const west = m.inside.endsWith("W");
+  return (lx, lz) => (south ? lz < mz : lz > mz) && (west ? lx < mx : lx > mx);
 }
 
 /** A placed palette piece: its asset, the collider it is built with and where it stands. */

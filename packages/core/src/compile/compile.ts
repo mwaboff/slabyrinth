@@ -40,6 +40,8 @@ export interface CompileOptions extends ChunkEncodeOptions {
   plan?: MapPlan;
   /** Paste layers to leave out of the build (Placement.layer), e.g. ["roof"] for a see-inside build. */
   omitLayers?: string[];
+  /** Hears the realized set once it is verified (a caller that measures the build reads it here, not by a second build). */
+  onRealized?: (set: RealizedSet) => void;
 }
 
 /** realize → verify, shared by compile and estimate. Verify diagnostics are appended to the set's diagnostics. */
@@ -85,6 +87,7 @@ export function compileResolved(
   opts: CompileOptions = {},
 ): ExportBundle {
   const set = realizeAndVerify(resolved, palettes, opts);
+  opts.onRealized?.(set);
   // (an object's pieces travel with the plan level it is written on: resolve/objects.ts objectLevels)
   const bundle = chunkAndEncode(
     set,

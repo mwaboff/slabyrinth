@@ -45,6 +45,20 @@ export interface WallShape {
    * it, docs/decisions.md), so the plan turns it in quarter turns and its outline here is the one the game draws.
    */
   quarterTurns?: boolean;
+  /**
+   * Generator 8: where the piece's drawn shape stands over the plan, by its plan turn (0, 90, 180, 270): rects about its
+   * centre (plan tiles), its measured drawn box less the inside quadrant of a corner or a curve (palette/pieceShapes.ts).
+   * Cover and closure are counted on these, not on the collider box less a margin. Absent: the collider box less the lap.
+   */
+  cover?: Readonly<Record<number, readonly CoverRect[]>>;
+}
+
+/** A rect of a piece's drawn cover about its centre (plan tiles). */
+export interface CoverRect {
+  readonly x0: number;
+  readonly x1: number;
+  readonly y0: number;
+  readonly y1: number;
 }
 
 /** A rock cell beside the floor (the realizer's wall column). */
@@ -185,9 +199,28 @@ interface Rect {
   d: number;
   /** How far inside the piece a point counts as covered by it (default CAVE_WALL.overlap). */
   lap?: number;
+  /** Generator 8: its measured drawn cover at its turn (WallShape.cover); when given, cover is counted on it alone. */
+  cover?: readonly CoverRect[];
 }
 
 const lapOf = (r: Rect): number => r.lap ?? CAVE_WALL.overlap;
+
+/**
+ * Does the piece cover plan point (px, py)? On its measured drawn cover when it has one (a corner's inside quadrant is
+ * empty), else on its box less its lap (`lap`: another margin than the piece's own).
+ */
+function covers(r: Rect, px: number, py: number, lap = lapOf(r)): boolean {
+  if (!r.cover) return inRect(r, px, py, -lap);
+  const dx = px - r.cx;
+  const dy = py - r.cy;
+  return r.cover.some((c) => dx >= c.x0 && dx <= c.x1 && dy >= c.y0 && dy <= c.y1);
+}
+
+/** A shape's measured cover at plan turn `rot`, as a Rect's field (none when it has none). */
+const coverFor = (shape: WallShape, rot: number): { cover?: readonly CoverRect[] } => {
+  const c = shape.cover?.[((rot % 360) + 360) % 360];
+  return c ? { cover: c } : {};
+};
 /** The overlap a shape's pieces are laid with, as a Rect's field. */
 const lapFor = (shape: WallShape): { lap?: number } =>
   shape.quarterTurns === true ? { lap: CAVE_WALL.squareOverlap } : {};
@@ -396,7 +429,7 @@ function startCaveWall(input: CaveWallInput) {
         for (let k = 0; k < SUB * SUB; k++) {
           if (covered[cell * SUB * SUB + k]) continue;
           const [px, py] = pointAt(cell, k);
-          if (inRect(r, px, py, -lapOf(r))) n++;
+          if (covers(r, px, py)) n++;
         }
       }
     return n;
@@ -411,7 +444,7 @@ function startCaveWall(input: CaveWallInput) {
         const cell = idx(x, y);
         for (let k = 0; k < SUB * SUB; k++) {
           const [px, py] = pointAt(cell, k);
-          if (inRect(r, px, py, -lapOf(r))) {
+          if (covers(r, px, py)) {
             covered[cell * SUB * SUB + k] = 1;
             if (solid) reach[cell * SUB * SUB + k] = Math.max(reach[cell * SUB * SUB + k] as number, top);
           }
@@ -504,8 +537,11 @@ function startCaveWall(input: CaveWallInput) {
       const [hx, hy] = extent(rot, shape.w, shape.d);
       const cx = anywhere ? px + (rng.next() - 0.5) * hx * 1.6 : px + hx * (0.15 + rng.next() * 0.75);
       const cy = anywhere ? py + (rng.next() - 0.5) * hy * 1.6 : py + hy * (0.15 + rng.next() * 0.75);
-      const r = laid({ cx, cy, rot, w: shape.w, d: shape.d, ...lapFor(shape) }, shape);
-      if (!inRect(r, px, py, -lapOf(r)) || !outlineFits(input.rock, r, gridded(shape))) continue;
+      const r = laid(
+        { cx, cy, rot, w: shape.w, d: shape.d, ...lapFor(shape), ...coverFor(shape, rot) },
+        shape,
+      );
+      if (!covers(r, px, py) || !outlineFits(input.rock, r, gridded(shape))) continue;
       // (a piece that closes a face cell takes whatever closes it)
       if (!anywhere && d <= 2 && gridded(shape) && twinNear(r, shape)) continue;
       const gain = newArea(r);
@@ -554,7 +590,7 @@ function startCaveWall(input: CaveWallInput) {
     // pieces over the middle of the cell, lowest first
     const over: Array<[number, number]> = [];
     // (the verifier wants the middle of the cell strictly inside the piece's box: a margin)
-    for (const q of stored) if (inRect(q, px, py, -0.05)) over.push([q.base, q.top]);
+    for (const q of stored) if (covers(q, px, py, 0.05)) over.push([q.base, q.top]);
     over.sort((a, b) => a[0] - b[0]);
     for (const [lo, hi] of over) {
       if (lo > reach + 0.02) break;
@@ -756,6 +792,7 @@ function placeFootStones({
   out,
   laid,
   baseOf,
+  gridded,
 }: CaveWall): void {
   const runOut = (f: WallFace, dir: [number, number], need: number): boolean => {
     for (let i = 1; i <= need; i++) {
@@ -788,7 +825,11 @@ function placeFootStones({
       const rot = snap(angle + (sh.w >= sh.d ? 0 : 90) + turn, sh);
       const a = ((rot - angle) * Math.PI) / 180;
       const ext = sh.w * Math.abs(Math.sin(a)) + sh.d * Math.abs(Math.cos(a));
-      const reach = 0.5 + ext / 2 + 0.2;
+      // (generator 8: a stone on the grid is its box exactly, and leans on the wall's cell edge as a column stands on it:
+      // a hand's width off the wall, the grid would set it half a tile out or into the wall)
+      const onGrid = gridded(sh);
+      const margin = onGrid ? -CAVE_WALL_TOUCH : 0.15;
+      const reach = 0.5 + ext / 2 + (onGrid ? 0 : 0.2);
       const { cx, cy } = laid(
         {
           cx: f.x + 0.5 - dir[0] * reach + tx * slide,
@@ -808,8 +849,8 @@ function placeFootStones({
       let clear = true;
       // the stone rests on the highest floor under its box (a stone never sinks into a step)
       let ground = input.floorTop(ox, oy);
-      for (let yy = Math.floor(cy - by - 0.15); yy <= Math.floor(cy + by + 0.15) && clear; yy++)
-        for (let xx = Math.floor(cx - bx - 0.15); xx <= Math.floor(cx + bx + 0.15); xx++) {
+      for (let yy = Math.floor(cy - by - margin); yy <= Math.floor(cy + by + margin) && clear; yy++)
+        for (let xx = Math.floor(cx - bx - margin); xx <= Math.floor(cx + bx + margin); xx++) {
           if (!input.open(xx, yy)) {
             clear = false;
             break;
@@ -876,8 +917,9 @@ function raiseLayers(w: CaveWall, shuffled: ReadonlyArray<[number, number, numbe
         const cell = idx(x, y);
         for (let k = 0; k < PTS; k++) {
           const [px, py] = pointAt(cell, k);
-          if (!inRect(r, px, py)) continue;
-          list.push({ p: cell * PTS + k, inner: inRect(r, px, py, -lapOf(r)) });
+          // (on its measured cover, a point is under the piece or not; on a box, the lap marks the inner part)
+          if (r.cover ? !covers(r, px, py) : !inRect(r, px, py)) continue;
+          list.push({ p: cell * PTS + k, inner: r.cover ? true : inRect(r, px, py, -lapOf(r)) });
         }
       }
     return list;
@@ -906,6 +948,7 @@ function raiseLayers(w: CaveWall, shuffled: ReadonlyArray<[number, number, numbe
               w: shape.w,
               d: shape.d,
               ...lapFor(shape),
+              ...coverFor(shape, rot),
             }
           : {
               cx: px + hx * (0.15 + rng.next() * 0.75),
@@ -914,10 +957,11 @@ function raiseLayers(w: CaveWall, shuffled: ReadonlyArray<[number, number, numbe
               w: shape.w,
               d: shape.d,
               ...lapFor(shape),
+              ...coverFor(shape, rot),
             },
         shape,
       );
-      if (!inRect(r, px, py, -lapOf(r)) || !outlineFits(input.rock, r, gridded(shape))) continue;
+      if (!covers(r, px, py) || !outlineFits(input.rock, r, gridded(shape))) continue;
       if (!at && d <= 2 && gridded(shape) && twinNear(r, shape)) continue;
       const pts0 = under(r);
       let base = Infinity;

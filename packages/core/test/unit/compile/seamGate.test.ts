@@ -38,14 +38,14 @@ describe("the seam gate (generator 8 against 7 as the game draws it)", () => {
     expect(gated(plan, [{ ...error, severity: "warning", code: "verify_mount_no_wall" }])).toEqual([]);
   });
 
-  it("caves are clean at 8: the rock is laid on the grid as planned, so the net opens no face", () => {
+  it("caves are clean at 8: the rock is laid on the grid as planned, so the net moves none of it", () => {
     const plan = loadPlan("cave", { generator: 8 });
     const pal = bundledPalettes();
     const r = resolvePlan(plan, pal);
     const set = realize(r, pal);
-    // (the mass planner judged closure on the rock where the game draws it: no face column was needed after the net)
+    // (the mass planner judged closure on the rock where the game draws it; the face columns built after it close the
+    // slits a line of sight finds through the rock as drawn: compile/realize/rockSight.ts, caveSeeThrough.test.ts)
     expect(set.gridStages.get("rock walls") ?? 0).toBe(0);
-    expect(set.gridMoves.columns).toBe(0);
     expect(verifyBuild(r, set, pal, { plan }).diagnostics.map((d) => d.code)).not.toContain(
       "verify_wall_gap",
     );
