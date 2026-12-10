@@ -469,21 +469,67 @@ export interface PartSlit {
 }
 
 /**
- * What a part is to the joints between parts: `upper` a surface not meant to have gaps (it must meet what carries
- * it), else only a lower. A surface declared `open` (meant to have gaps: a railing a way crosses, a band of
- * openings) is never an upper part: the slits under it are its declared openings, never filled and never reported.
+ * What a part is to the joints between parts: `upper` a surface (it must reach what it stands over), else only a
+ * lower. `open`: its own gaps are by design (the spaces between its bars or balusters, and the bays between the
+ * supports that carry it, `partSlits`); its seat is not excused: a stretch of it lifted off the part under it with
+ * nothing carrying it is a joint like any other.
  */
 export interface PartView {
   readonly poses: readonly Pose[];
-  /** Its pieces may stand on another part with a slit to close (a surface not `open`); else they only carry others. */
+  /** Its pieces may stand on another part with a slit to close (a surface); else they only carry others. */
   readonly upper: boolean;
+  /** A surface meant to have gaps (PieceGroup.open). */
+  readonly open?: boolean;
 }
 
-/** A part's view for the joints between parts (see PartView): an upper part is a surface not declared open. */
+/** A part's view for the joints between parts (see PartView). */
 export const partView = (poses: readonly Pose[], group: PieceGroup | undefined): PartView => ({
   poses,
-  upper: group?.role === "surface" && group.open !== true,
+  upper: group?.role === "surface",
+  ...(group?.open === true ? { open: true } : {}),
 });
+
+/**
+ * Is a slit under a piece of an open part (`u`, over `top`..`foot`) a bay between the supports that carry it, by
+ * design? The supports are pieces of the thing standing on its line through the slit (from the lower part's top to
+ * its foot or past: posts, balusters, feet); the slit is a bay when a support stands on either side of it along the
+ * run, the two no farther apart than the run's own support pitch (the closest two supports on its line).
+ */
+function inBay(
+  u: Box,
+  top: number,
+  foot: number,
+  flat: ReadonlyArray<{ box: Box }>,
+  near: (x0: number, z0: number, x1: number, z1: number) => number[],
+): boolean {
+  const ax: 0 | 2 = u.max[0] - u.min[0] >= u.max[2] - u.min[2] ? 0 : 2;
+  const perp: 0 | 2 = ax === 0 ? 2 : 0;
+  const reach = JOINT.reach * 4;
+  const [x0, x1] = ax === 0 ? [u.min[0] - reach, u.max[0] + reach] : [u.min[0], u.max[0]];
+  const [z0, z1] = ax === 2 ? [u.min[2] - reach, u.max[2] + reach] : [u.min[2], u.max[2]];
+  const at: number[] = [];
+  for (const n of near(x0, z0, x1, z1)) {
+    const b = flat[n]?.box;
+    if (!b || b === u) continue;
+    if (Math.min(b.max[perp], u.max[perp]) - Math.max(b.min[perp], u.min[perp]) <= JOINT.touch) continue;
+    if (b.min[1] > top + JOINT.touch || b.max[1] < foot - JOINT.touch) continue;
+    // (a support is narrow along the run: a course under the whole stretch is the lower part, not a support)
+    if (b.max[ax] - b.min[ax] > (u.max[ax] - u.min[ax]) / 2) continue;
+    at.push((b.min[ax] + b.max[ax]) / 2);
+  }
+  if (at.length < 2) return false;
+  at.sort((p, q) => p - q);
+  const pitch = minOf(
+    at
+      .slice(1)
+      .map((v, k) => v - (at[k] ?? v))
+      .filter((d) => d > JOINT.touch),
+  );
+  const c = (u.min[ax] + u.max[ax]) / 2;
+  const left = maxOf(at.filter((v) => v <= c));
+  const right = minOf(at.filter((v) => v >= c));
+  return Number.isFinite(left) && Number.isFinite(right) && right - left <= pitch + JOINT.touch;
+}
 
 const footArea = (b: Box): number => (b.max[0] - b.min[0]) * (b.max[2] - b.min[2]);
 
@@ -502,7 +548,9 @@ function overlapXZ(a: Box, b: Box): { x0: number; x1: number; z0: number; z1: nu
  * one's footprint, as a course over a course); where that piece is another part's and the two stand apart by more than
  * `JOINT.touch` and at most `JOINT.slit`, with no piece of the parts standing in the slit over at least half of where
  * the two meet, it is an open joint. A piece that stands on its own part, or on another part's within the touch, has
- * none. The closer and the build's check read the same (compile/verify/joints.ts).
+ * none; nor has a piece of an open part in a bay between the supports that carry it (`inBay`: its gaps are its
+ * design). An open part lifted off what is under it where nothing carries it is a joint like any other. The closer
+ * and the build's check read the same (compile/verify/joints.ts).
  */
 export function partSlits(parts: readonly PartView[]): PartSlit[] {
   const flat: Array<{ k: number; i: number; box: Box }> = [];
@@ -544,6 +592,8 @@ export function partSlits(parts: readonly PartView[]): PartSlit[] {
       covered += overlapXZ(f.box, { min: [o.x0, 0, o.z0], max: [o.x1, 0, o.z1] })?.area ?? 0;
     }
     if (covered >= 0.5 * o.area) continue;
+    // an open part's bay between the supports that carry it is its design, not a joint
+    if (parts[u.k]?.open && inBay(u.box, top, foot, flat, near)) continue;
     out.push({
       lower: [l.k, l.i],
       upper: [u.k, u.i],
@@ -687,7 +737,8 @@ function mayLay(
     const ox = Math.min(qb.max[0], o.max[0]) - Math.max(qb.min[0], o.min[0]);
     const oz = Math.min(qb.max[2], o.max[2]) - Math.max(qb.min[2], o.min[2]);
     const oy = Math.min(y1, o.max[1]) - Math.max(y0, o.min[1]);
-    if (ox <= JOINT.touch || oz <= JOINT.touch || oy <= JOINT.touch) continue;
+    // (overlaps within the touch and the reading's error are no overlap)
+    if (ox <= meet || oz <= meet || oy <= meet) continue;
     if (o.max[1] <= y0 + JOINT.sink + meet || o.min[1] >= y1 - meet) continue;
     return false;
   }
@@ -863,7 +914,6 @@ function closeBetween(
     const fits = slitFits(a, b, s, pieceFor);
     const first = fits.find((f) => ok(f.p, lo, up, f.proud)) ?? fits[0];
     if (!first) continue;
-    const to = first.below ? lo : up;
     const { ax, pitch } = runAxis(first.p);
     const across = drawnBox(poseOf(first.p));
     const perp: 0 | 2 = ax === 0 ? 2 : 0;
@@ -881,42 +931,41 @@ function closeBetween(
     for (const t of run) done.add(t);
     const from = minOf(run.map((t) => (ax === 0 ? t.region.x0 : t.region.z0)));
     const to1 = maxOf(run.map((t) => (ax === 0 ? t.region.x1 : t.region.z1)));
-    // (shorter pieces of the same line and height, for the run's end)
-    const line = fits.filter(
-      (f) => f.below === first.below && Math.abs(f.p.y - first.p.y) <= JOINT.touch && runAxis(f.p).ax === ax,
-    );
+    // (the fits on this line: either face, either course's, every length; the longest that fits first)
+    const line = fits
+      .filter((f) => runAxis(f.p).ax === ax)
+      .sort((f, g) => runAxis(g.p).pitch - runAxis(f.p).pitch);
     const regions = run.map((t) => t.region);
     const tile = first.p.piece.variant.geom.originAt === "minCorner";
     const start = tile ? snapTile(from, TILE_STEP_ACROSS) : from;
-    // the pieces of the run from one start (a grid step along it): only over a slit (at least half its pitch), through
-    // nothing, within the two parts' shape
-    const walk = (at0: number): Array<{ q: Placed; proud: number; len: number }> => {
-      const out: Array<{ q: Placed; proud: number; len: number }> = [];
+    // the pieces of the run from one start (a grid step along it): at each place, the first fit (longest first, as
+    // room allows) that lies over a slit (at least half its pitch), through nothing, within the two parts' shape
+    const walk = (at0: number): Array<{ q: Placed; proud: number; len: number; to: number }> => {
+      const out: Array<{ q: Placed; proud: number; len: number; to: number }> = [];
       for (let at = at0; at < to1 - JOINT.touch;) {
         const room = to1 - at;
-        const pick =
-          room >= pitch - JOINT.touch
-            ? first
-            : ([...line]
-                .filter((f) => runAxis(f.p).pitch <= room + JOINT.touch)
-                .sort((f, g) => runAxis(g.p).pitch - runAxis(f.p).pitch)[0] ?? first);
-        const len = runAxis(pick.p).pitch;
-        const own = ax === 0 ? pick.p.x : pick.p.z;
-        const q = shiftAlong(pick.p, ax, at + len / 2 - own);
-        if (covers(drawnBox(poseOf(q)), ax, regions) >= len / 2 && ok(q, lo, up, pick.proud))
-          out.push({ q, proud: pick.proud, len });
-        at += len;
+        let step = pitch;
+        for (const f of line) {
+          const len = runAxis(f.p).pitch;
+          if (len > room + JOINT.touch && len < pitch - JOINT.touch) continue;
+          const q = shiftAlong(f.p, ax, at + len / 2 - (ax === 0 ? f.p.x : f.p.z));
+          if (covers(drawnBox(poseOf(q)), ax, regions) < len / 2 || !ok(q, lo, up, f.proud)) continue;
+          out.push({ q, proud: f.proud, len, to: f.below ? lo : up });
+          step = len;
+          break;
+        }
+        at += step;
       }
       return out;
     };
     // (the start, of the grid steps within one pitch, whose pieces cover the most of the run)
-    let best: Array<{ q: Placed; proud: number; len: number }> = [];
+    let best: Array<{ q: Placed; proud: number; len: number; to: number }> = [];
     for (let k = 0; k * TILE_STEP_ACROSS < pitch - JOINT.touch; k++) {
       const pieces = walk(start - k * TILE_STEP_ACROSS);
       const sum = (ps: typeof pieces) => ps.reduce((t, p) => t + p.len, 0);
       if (sum(pieces) > sum(best) + JOINT.touch) best = pieces;
     }
-    for (const { q, proud } of best) lay(to, q, pair, proud);
+    for (const { q, proud, to } of best) lay(to, q, pair, proud);
   }
   // along the whole joint: where a joint's own pieces have no fit (a piece the kit table does not list), the joint piece
   // laid beside it on the same joint, carried on along the run by its own length

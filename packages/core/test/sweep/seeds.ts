@@ -166,9 +166,9 @@ export const KNOWN_WARNINGS: Readonly<Record<string, Readonly<Record<string, num
     verify_prop_in_wall: 1,
   },
   "smugglers-grotto-v3": { verify_prop_no_floor: 1 },
-  // generator 8 (`surfaceSeams`, the joints between parts): the closer fills the deck-thick slit between a body's raised
-  // course and its bottom with its kit's joint piece only where the strip stays within the two parts' shape (its depth
-  // under a floor); round the curved stern and under the end's unmeasured pieces it lays nothing and the joint is said.
+  // generator 8 (`surfaceSeams`, the joints between parts): the closer fills the deck-thick slits under a body's raised
+  // course and under its railing with its kit's joint piece only where the strip stays within the two parts' shape (its
+  // depth under a floor); round the curved end and under its unmeasured pieces it lays nothing and the joint is said.
   // `partsConnected`, the one-axis member check: the spar's stock sections are cut to slopes of their own, so seated on
   // one another's centreline each join meets but the next section still leaves the line (0.43 on the bowsprit); a
   // maker's member is reported as any other. Every seed (both are the plan's own).

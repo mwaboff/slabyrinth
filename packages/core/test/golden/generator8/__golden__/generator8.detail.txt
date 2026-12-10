@@ -4809,9 +4809,9 @@ plans/gull-wharf-natural-v1 diag info verify_props_overlap 1
 plans/gull-wharf-natural-v1 diag info verify_water_level 1
 plans/gull-wharf-natural-v1 review blank_lot 1
 plans/gull-wharf-natural-v1 review dead_space 1
-plans/gull-wharf-natural-v1@8 harbour~bed pieces feature 77
+plans/gull-wharf-natural-v1@8 harbour~bed pieces feature 81
 plans/gull-wharf-natural-v1@8 harbour~bed pieces floor 50
-plans/gull-wharf-natural-v1@8 harbour~bed layer site 127
+plans/gull-wharf-natural-v1@8 harbour~bed layer site 131
 plans/gull-wharf-natural-v1@8 harbour~bed part floor:floor.mud 50
 plans/gull-wharf-natural-v1@8 harbour~below pieces feature 46
 plans/gull-wharf-natural-v1@8 harbour~below pieces floor 30
@@ -10438,10 +10438,10 @@ plans/tern-cove-landing-v1 diag info verify_prop_nudged 3
 plans/tern-cove-landing-v1 diag info verify_props_overlap 2
 plans/tern-cove-landing-v1 diag info verify_water_level 2
 plans/tern-cove-landing-v1 review blank_lot 1
-plans/tern-cove-landing-v1@8 cove pieces feature 92
+plans/tern-cove-landing-v1@8 cove pieces feature 96
 plans/tern-cove-landing-v1@8 cove pieces floor 344
 plans/tern-cove-landing-v1@8 cove pieces ledge 79
-plans/tern-cove-landing-v1@8 cove layer site 515
+plans/tern-cove-landing-v1@8 cove layer site 519
 plans/tern-cove-landing-v1@8 cove part floor:floor.mud 344
 plans/tern-cove-landing-v1@8 landing~below2 pieces feature 1069
 plans/tern-cove-landing-v1@8 landing~below2 pieces floor 16

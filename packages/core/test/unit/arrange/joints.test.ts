@@ -353,48 +353,77 @@ describe("the joint closer between parts", () => {
     expect(r2.open).toBe(4);
   });
 
-  it("lays a strip only under the rail pieces that have a slit, never through a baluster that fills the others", () => {
+  /** An edge course along z, an open railing a strip's height over its top, and balusters under the given pieces. */
+  const railed = (n: number, posts: readonly number[], open = true): Placed[][] => {
     const edge = pieceOf(EDGE_WALL);
     const rail = pieceOf(LOW_RAIL);
     const post = pieceOf(POST);
     const d = edge.variant.geom.size.z;
-    const course = grouped(
-      [0, 1, 2, 3].map((k) => ({ piece: edge, x: 0, y: 0, z: k * d, yaw: 0 })),
-      { path: "edge", role: "surface" },
-    );
-    const railing = grouped(
-      [0, 1, 2, 3].map((k) => ({ piece: rail, x: 0, y: 2.5, z: k * d, yaw: 0 })),
-      { path: "rail", role: "surface" },
-    );
-    // balusters under rail pieces 0 and 2, standing from inside the edge course up to the rail's foot
-    const balusters = grouped(
-      [0, 2].map((k) => ({ piece: post, x: 0, y: 0.5, z: k * d, yaw: 0 })),
-      { path: "balusters", role: "part" },
-    );
-    const parts = [course, railing, balusters];
-    expect(partSlits(views(parts)).map((s) => s.upper[1])).toEqual([1, 3]);
+    return [
+      grouped(
+        Array.from({ length: n }, (_, k) => ({ piece: edge, x: 0, y: 0, z: k * d, yaw: 0 })),
+        { path: "edge", role: "surface" },
+      ),
+      grouped(
+        Array.from({ length: n }, (_, k) => ({ piece: rail, x: 0, y: 2.5, z: k * d, yaw: 0 })),
+        { path: "rail", role: "surface", ...(open ? { open: true } : {}) },
+      ),
+      // balusters standing from inside the edge course up to the rail's foot
+      grouped(
+        posts.map((k) => ({ piece: post, x: 0, y: 0.5, z: k * d, yaw: 0 })),
+        { path: "balusters", role: "part" },
+      ),
+    ];
+  };
+  const railD = () => pieceOf(EDGE_WALL).variant.geom.size.z;
+
+  it("lays a strip under a lifted stretch of an open railing, never in a bay between its balusters nor through one", () => {
+    // balusters under rail pieces 0 and 2 (two apart: the run's support pitch): piece 1 is a bay between seated
+    // supports, its gap the railing's design; piece 3 runs on past the last baluster with nothing carrying it, lifted
+    const parts = railed(4, [0, 2]);
+    expect(partSlits(views(parts)).map((s) => s.upper[1])).toEqual([3]);
     const report = noJointReport();
     const closed = closeJoints(parts, pieceOf, report);
     const laid = added(closed, parts);
-    expect(laid.map((p) => Math.round(p.z / d))).toEqual([1, 3]);
+    expect(laid.map((p) => Math.round(p.z / railD()))).toEqual([3]);
     expect(partSlits(views(closed))).toEqual([]);
+    // (the railing stays open: no strip under piece 1)
+    expect(laid.some((p) => Math.round(p.z / railD()) === 1)).toBe(false);
   });
 
-  it("leaves the slits under a part declared open alone: never filled, never reported", () => {
-    const edge = pieceOf(EDGE_WALL);
-    const rail = pieceOf(LOW_RAIL);
-    const d = edge.variant.geom.size.z;
-    const course = grouped(
-      [0, 1, 2].map((k) => ({ piece: edge, x: 0, y: 0, z: k * d, yaw: 0 })),
-      { path: "edge", role: "surface" },
-    );
-    const railing = grouped(
-      [0, 1, 2].map((k) => ({ piece: rail, x: 0, y: 2.5, z: k * d, yaw: 0 })),
-      { path: "rail", role: "surface", open: true },
-    );
-    expect(partSlits(views([course, railing]))).toEqual([]);
+  it("leaves an open railing standing on balusters that reach the course alone: every space is a bay", () => {
+    const parts = railed(5, [0, 2, 4]);
+    expect(partSlits(views(parts))).toEqual([]);
     const report = noJointReport();
-    expect(closeJoints([course, railing], pieceOf, report)).toEqual([course, railing]);
+    expect(closeJoints(parts, pieceOf, report)).toEqual(parts);
+    expect(report.open).toBe(0);
+  });
+
+  it("closes an open railing hovering over a wall top all along its run, and a stretch where a baluster is missing", () => {
+    // no balusters: the whole run is lifted off the course; its openness does not excuse a missing seat
+    const hovering = railed(3, []);
+    expect(partSlits(views(hovering))).toHaveLength(3);
+    const r1 = noJointReport();
+    const closed = closeJoints(hovering, pieceOf, r1);
+    expect(partSlits(views(closed))).toEqual([]);
+    expect(r1.between).toBeGreaterThan(0);
+    // balusters at 0, 2 and 6 (pitch 2): the stretch from 2 to 6 is wider than the pitch, so 3, 4 and 5 are lifted
+    const gap = railed(7, [0, 2, 6]);
+    expect(partSlits(views(gap)).map((s) => s.upper[1])).toEqual([3, 4, 5]);
+  });
+
+  it("leaves an open lattice over a void alone: nothing under it, no joint", () => {
+    const lattice = grouped(
+      [0, 1, 2].map((k) => ({ piece: pieceOf(LOW_RAIL), x: 0, y: 4, z: k * railD(), yaw: 0 })),
+      { path: "lattice", role: "surface", open: true },
+    );
+    const floorFar = grouped([{ piece: pieceOf(EDGE_WALL), x: 0, y: 0, z: 0, yaw: 0 }], {
+      path: "far below",
+      role: "surface",
+    });
+    expect(partSlits(views([floorFar, lattice]))).toEqual([]);
+    const report = noJointReport();
+    expect(closeJoints([floorFar, lattice], pieceOf, report)).toEqual([floorFar, lattice]);
     expect(report.open).toBe(0);
   });
 
