@@ -20,7 +20,11 @@ import { PieceIndexStore, RETRY_MS, catalogFamilies } from "./pieceIndexStore";
 
 const uuid = (i: number): string => `cccccccc-0000-4000-8000-${String(i).padStart(12, "0")}`;
 const dirs: string[] = [];
+/** Each rig's store: a pass a test started and didn't wait for still writes into its folder. */
+const stores: PieceIndexStore[] = [];
 afterEach(async () => {
+  // let every pass end before its folder goes (else the rm races its writes: ENOTEMPTY on Linux)
+  for (const s of stores.splice(0)) await s.settled();
   for (const d of dirs.splice(0)) await fsp.rm(d, { recursive: true, force: true });
 });
 
@@ -74,6 +78,7 @@ async function rig(n: number, o: { unreadable?: number; available?: boolean } = 
     now: () => clock,
     ...(o.available !== undefined ? { available: () => Promise.resolve(o.available ?? true) } : {}),
   });
+  stores.push(store);
   return {
     ids,
     catalog,

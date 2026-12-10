@@ -17,7 +17,7 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "preview": "electron-vite preview",
-    "typecheck": "tsc -b",
+    "typecheck": "tsc -b && tsc -p tsconfig.conformance.json",
     "test": "vitest run --root ../.. --project desktop-main --project desktop-renderer",
     "test:e2e": "electron-vite build --mode test && playwright test",
     "smoke:packaged": "tsx scripts/packaged-smoke.ts",

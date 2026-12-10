@@ -981,6 +981,65 @@
   }
 }
 
+/* ───── measuring TaleSpire's pieces (background pass) ─────
+   A tab on the composer's top rule: centred on the rule, it covers only the thread's bottom padding and the
+   composer's top padding, so nothing moves when it comes and goes. The lead (what, how far) is never cut; the rest
+   shows whole or not at all; the whole sentence is the tooltip. */
+.measuring {
+  position: absolute;
+  top: 0;
+  /* the composer's width always: a box can't shrink to a row whose last words wrapped away */
+  left: var(--s12);
+  right: var(--s12);
+  height: 22px;
+  transform: translateY(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: flex-start;
+  overflow: hidden;
+  gap: 0 var(--s6);
+  padding: 0 var(--s10) 0 var(--s8);
+  background: var(--surface-2);
+  border: var(--line-w) solid var(--line);
+  border-radius: 11px;
+  font: var(--t-meta);
+  line-height: 20px;
+  color: var(--muted);
+  white-space: nowrap;
+  z-index: 1;
+}
+
+.measuring__dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: working-pulse 1.6s ease-in-out infinite;
+}
+
+/* beside the dot always (cut only in a chat too narrow for it) */
+.measuring__lead {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: calc(100% - 6px - var(--s6));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink-2);
+}
+
+/* whole or not at all: a rest that doesn't fit wraps to a second row, out of sight */
+.measuring__rest {
+  flex: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .measuring__dot {
+    animation: none;
+  }
+}
+
 /* model popover */
 .modelpop {
   left: var(--s12);
