@@ -3,7 +3,8 @@
  * the measured piece facts, agent/pieceIndex.ts). No filter: the digest. Filters: the page of hits, or, when nothing
  * matches, a plain "no piece matches" with the nearest pieces. `show`: the pieces alone in one picture when the app
  * draws them (`PieceIndex.sheet`), else what is known of them. It reads, never changes the plan, and never throws: a
- * bad input, an unknown id or theme, a missing catalog and a failure inside the index are each answered as a rejection.
+ * bad input, an unknown id or theme and a failure inside the index are each answered as a rejection; no piece list at
+ * all is a plain answer (NO_PIECE_LIST).
  */
 import type { AssemblyPiece } from "../../contracts/plan";
 import { validateToolInput, type ReportError } from "../inputs";
@@ -20,6 +21,13 @@ const FILTERS = ["words", "shape", "size", "kind", "colour", "use", "like", "the
 
 const ID_HINT = "use an id as find_pieces shows it (its first column: 8 or more hex digits)";
 
+/**
+ * The answer whenever there is no piece list (ToolContext.pieces absent or null: TaleSpire not found, its asset library
+ * unreadable, or still in its first read): a plain answer, not a rejection, so the model does not call again.
+ */
+export const NO_PIECE_LIST =
+  "Piece search is not available now: the app has no list of TaleSpire's pieces on this computer (TaleSpire was not found, or its asset library could not be read or is still being read). Build with what the plan's words make and do not call find_pieces again this turn. If the GM wants pieces searched, tell them to check Settings › TaleSpire & assets.";
+
 export async function runFindPieces(
   r: ToolRunCtx,
   ctx: AgentToolContext,
@@ -28,14 +36,7 @@ export async function runFindPieces(
   const v = validateToolInput(TOOL, input);
   if (!v.ok) return fail(TOOL, ctx.head, v.errors);
   const pieces = ctx.pieces ?? null;
-  if (pieces === null)
-    return fail(TOOL, ctx.head, [
-      {
-        code: "unavailable",
-        msg: "the game's piece catalog is not available here (TaleSpire's pieces have not been read on this computer)",
-        hint: "build with what the plan's words make, and tell the GM that searching pieces needs TaleSpire found in Settings",
-      },
-    ]);
+  if (pieces === null) return { ok: true, content: [{ type: "text", text: NO_PIECE_LIST }] };
   try {
     const q = v.value;
     const refused = refusals(ctx, pieces, q);
@@ -78,19 +79,15 @@ function refusals(ctx: AgentToolContext, pieces: PieceIndex, q: FindPiecesInput)
   return out;
 }
 
+/** The search's answer: the digest, the "no piece matches" lines, or a page (its header line first, from the index). */
 function searchText(pieces: PieceIndex, q: FindPiecesInput): string {
   const found = pieces.search(q);
   if (found.digest !== undefined) return found.digest;
-  if (found.total === 0) return found.lines.join("\n");
-  const page = q.page ?? 1;
-  const pages = Math.ceil(found.total / PIECE_PAGE);
-  if (page > pages)
-    return `Page ${String(page)} is past the last page (${String(pages)}): ${String(found.total)} pieces match.`;
-  const where = pages > 1 ? `; page ${String(page)} of ${String(pages)}, ${String(PIECE_PAGE)} a page` : "";
-  return [
-    `${String(found.total)} ${found.total === 1 ? "piece matches" : "pieces match"}${where}:`,
-    ...found.lines,
-  ].join("\n");
+  if (found.total > 0 && found.lines.length === 0) {
+    const pages = Math.ceil(found.total / PIECE_PAGE);
+    return `Page ${String(q.page ?? 1)} is past the last page (${String(pages)}): ${String(found.total)} pieces match.`;
+  }
+  return found.lines.join("\n");
 }
 
 const fmt = (v: number): string => String(Math.round(v * 100) / 100);

@@ -5,7 +5,10 @@
  */
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { NO_PIECE_LIST } from "../../../src/agent/toolRun/findPieces";
 import {
+  ABOUT_SIZE,
+  LIKE_SIZE,
   DIGEST_MAX_CHARS,
   PIECE_COLOURS,
   PIECE_PAGE,
@@ -115,8 +118,12 @@ const KITS = {
 const index = (): PieceIndex =>
   createPieceIndex({ assets: Object.values(A), facts: FACTS, kits: KITS, palettes: {} });
 
-const ids = (lines: readonly string[]): string[] => lines.map((l) => l.split(" | ")[0] ?? "");
-const names = (lines: readonly string[]): string[] => lines.map((l) => l.split(" | ")[1] ?? "");
+/** The hit lines of an answer (its header and "no piece" lines left out). */
+const hitLines = (lines: readonly string[]): string[] => lines.filter((l) => l.includes(" | "));
+const ids = (lines: readonly string[]): string[] => hitLines(lines).map((l) => l.split(" | ")[0] ?? "");
+const names = (lines: readonly string[]): string[] => hitLines(lines).map((l) => l.split(" | ")[1] ?? "");
+/** The clause an answer carries while some pieces are unmeasured (6 of the 9 searchable pieces here are measured). */
+const SO_FAR = "(shape and colour known for 6 of 9 pieces so far)";
 
 describe("the piece index", () => {
   it("names the contract's shapes and colours after the measured classes and families", () => {
@@ -130,10 +137,10 @@ describe("the piece index", () => {
     expect(one.lines[0]).toBe("No piece matches all of that.");
     const two = index().search({ words: "zeppelinoid", shape: "upright_round" });
     expect(two.total).toBe(0);
-    expect(two.lines[0]).toBe("No piece matches all of that. Nearest by shape:");
+    expect(two.lines[0]).toBe(`No piece matches all of that. ${SO_FAR} Nearest by shape:`);
     expect(names(two.lines.slice(1)).sort()).toEqual(["Bronze Disc", "Spoked Wheel 01"]);
     const three = index().search({ shape: "post", colour: "red", kind: "tile" });
-    expect(three.lines[0]).toBe("No piece matches all of that. Nearest by shape and kind:");
+    expect(three.lines[0]).toBe(`No piece matches all of that. ${SO_FAR} Nearest by shape and kind:`);
     expect(names(three.lines.slice(1))).toEqual(["Tall Pole"]);
     // one loose filter: a near word is offered
     // words or a use with no word in them, or a size with no side, are filters that match nothing: never the digest
@@ -143,10 +150,56 @@ describe("the piece index", () => {
       expect(r.lines, JSON.stringify(q)).toEqual(["No piece matches all of that."]);
     }
     expect(index().search({ words: "the", shape: "post" }).lines[0]).toBe(
-      "No piece matches all of that. Nearest by shape:",
+      `No piece matches all of that. ${SO_FAR} Nearest by shape:`,
     );
     const loose = index().search({ words: "wheelz" });
-    expect(loose.lines[0]).toBe("No piece matches all of that. Nearest by words:");
+    expect(loose.lines[0]).toBe("No piece matches all of that. Nearest by parts of your words:");
+    // the other loosened answers say what was loosened, in the code's own numbers
+    expect(index().search({ size: { about: [2.9, 0.35, 2.9] } }).lines[0]).toBe(
+      `No piece matches all of that. Nearest within ${String(Math.round(200 * ABOUT_SIZE))} % of your size:`,
+    );
+  });
+
+  it("never lets a two-letter word of a name match inside a longer search word", () => {
+    const p = createPieceIndex({
+      assets: [asset({ uuid: "f1000001-0000-4000-8000-000000000001", name: "Hook On Wall" })],
+    });
+    // "button" holds "on": no near answer may come of that alone
+    expect(p.search({ words: "button" }).lines).toEqual(["No piece matches all of that."]);
+    // a word of three letters or more still counts loosely
+    expect(names(p.search({ words: "hooks" }).lines)).toEqual(["Hook On Wall"]);
+    expect(p.search({ words: "wallpaper" }).lines[0]).toBe(
+      "No piece matches all of that. Nearest by parts of your words:",
+    );
+  });
+
+  it("says how many pieces are measured when a measured filter passed over the rest, and only then", () => {
+    const p = index();
+    expect(p.search({ shape: "post" }).lines[0]).toBe(`1 piece matches ${SO_FAR}:`);
+    expect(p.search({ colour: "brown" }).lines[0]).toBe(`2 pieces match ${SO_FAR}:`);
+    // glow and the material colours are told by words, kind and size by the catalog: nothing passed over
+    expect(p.search({ shape: "glow" }).lines[0]).toBe("1 piece matches:");
+    expect(p.search({ colour: "wood" }).lines[0]).toBe("2 pieces match:");
+    expect(p.search({ kind: "tile" }).lines[0]).toBe("3 pieces match:");
+    // everything measured: no clause
+    const all = createPieceIndex({ assets: [A.wheel, A.disc], facts: FACTS });
+    expect(all.search({ shape: "upright_round" }).lines[0]).toBe("2 pieces match:");
+  });
+
+  it("says when `like` names a piece not measured yet, which is then compared by size only", () => {
+    const p = index();
+    const r = p.search({ like: "a1000005" });
+    expect(r.lines[0]).toBe("2 pieces match (a1000005 is not measured yet, so it is compared by size only):");
+    expect(names(r.lines)).toEqual(["Twin A", "Twin B"]);
+    const taller = asset({
+      uuid: "f2000001-0000-4000-8000-000000000001",
+      name: "Tall Box",
+      size: { x: 1, y: 1.7, z: 1 },
+    });
+    const none = createPieceIndex({ assets: [A.lamp, taller], facts: FACTS }).search({ like: "a1000005" });
+    expect(none.lines[0]).toBe(
+      "No piece matches all of that. (a1000005 is not measured yet, so it is compared by size only) Nearest within 80 % of its size:",
+    );
   });
 
   it("shows each piece by the shortest unique prefix of 8 or more hex digits, and takes it back", () => {
@@ -211,7 +264,9 @@ describe("the piece index", () => {
     const p = index();
     expect(p.search({ like: "a1000002" }).total).toBe(0);
     // the wheel is the same class and size but another colour: only the nearest
-    expect(p.search({ like: "a1000002" }).lines[0]).toBe("No piece matches all of that. Nearest by like:");
+    expect(p.search({ like: "a1000002" }).lines[0]).toBe(
+      `No piece matches all of that. ${SO_FAR} Nearest of the same shape, any colour, size within ${String(Math.round(200 * LIKE_SIZE))} %:`,
+    );
     expect(names(p.search({ like: "a1000002" }).lines.slice(1))).toEqual(["Spoked Wheel 01"]);
     const same = createPieceIndex({
       assets: [...Object.values(A), asset({ uuid: "a100000a-0000-4000-8000-000000000001", name: "Cog" })],
@@ -248,12 +303,13 @@ describe("the piece index", () => {
   });
 
   it("writes one line per hit: id | name | kind | size | shape, colour, front", () => {
-    const [line] = index().search({ words: "spoked" }).lines;
+    const [header, line] = index().search({ words: "spoked" }).lines;
+    expect(header).toBe("1 piece matches:");
     expect(line).toBe(
       "a1000001 | Spoked Wheel 01 | prop | 1 × 1 × 0.2 | upright_round, brown, wood, front S",
     );
-    expect(index().search({ words: "plank" }).lines[0]).toMatch(/\| long, light brown, wood, front unsure$/);
-    expect(index().search({ words: "lamp" }).lines[0]).toMatch(/\| 1 × 1 × 1 \| not measured, glow$/);
+    expect(index().search({ words: "plank" }).lines[1]).toMatch(/\| long, light brown, wood, front unsure$/);
+    expect(index().search({ words: "lamp" }).lines[1]).toMatch(/\| 1 × 1 × 1 \| not measured, glow$/);
   });
 
   it("pages 12 hits at a time", () => {
@@ -267,11 +323,12 @@ describe("the piece index", () => {
     const one = p.search({ words: "crate" });
     const three = p.search({ words: "crate", page: 3 });
     expect(one.total).toBe(30);
-    expect(one.lines).toHaveLength(PIECE_PAGE);
-    expect(three.lines).toHaveLength(6);
-    expect(new Set([...one.lines, ...p.search({ words: "crate", page: 2 }).lines, ...three.lines]).size).toBe(
-      30,
-    );
+    expect(one.lines[0]).toBe("30 pieces match; page 1 of 3, 12 a page:");
+    expect(hitLines(one.lines)).toHaveLength(PIECE_PAGE);
+    expect(hitLines(three.lines)).toHaveLength(6);
+    const all = [...one.lines, ...p.search({ words: "crate", page: 2 }).lines, ...three.lines];
+    expect(new Set(hitLines(all)).size).toBe(30);
+    expect(p.search({ words: "crate", page: 4 }).lines).toEqual([]);
   });
 
   it("snapshots a piece: the catalog's collider, the measured box and ends, its kit and a descriptor", () => {
@@ -331,7 +388,7 @@ describe("the digest", () => {
     expect(text).toContain("- glow 1 (by name): Hanging Lamp");
     expect(text).toContain("- metal 1 (by name): Bronze Disc");
     expect(text).toContain("- Setting One (3 kits): Kit Alpha 6, Kit Beta 1, Kit Gamma 1");
-    expect(text).toContain("- Setting Two (1 kits): Kit Alpha 1");
+    expect(text).toContain("- Setting Two (1 kit): Kit Alpha 1");
     // a page alone is no filter
     expect(index().search({ page: 2 }).digest).toBe(text);
   });
@@ -412,7 +469,7 @@ describe("find_pieces, the tool", () => {
     expect(text(await exec(ctx(), "find_pieces", {}))).toMatch(/^PIECE DIGEST: /);
     const hits = await exec(ctx(), "find_pieces", { shape: "upright_round" });
     expect(hits.ok).toBe(true);
-    expect(text(hits).split("\n")[0]).toBe("2 pieces match:");
+    expect(text(hits).split("\n")[0]).toBe(`2 pieces match ${SO_FAR}:`);
     expect(text(await exec(ctx(), "find_pieces", { shape: "upright_round", page: 2 }))).toBe(
       "Page 2 is past the last page (1): 2 pieces match.",
     );
@@ -436,10 +493,16 @@ describe("find_pieces, the tool", () => {
     expect(size.ok).toBe(false);
   });
 
-  it("says so without a catalog, and when the index fails inside the app", async () => {
-    const none = await exec(ctx({ pieces: null }), "find_pieces", {});
-    expect(none.ok).toBe(false);
-    expect(text(none)).toContain('"code":"unavailable"');
+  it("says so without a piece list (one plain answer, absent or null alike), and when the index fails inside the app", async () => {
+    const none = await exec(ctx({ pieces: null }), "find_pieces", { shape: "round" });
+    expect(none.ok).toBe(true);
+    expect(text(none)).toBe(NO_PIECE_LIST);
+    const absent = ctx();
+    delete absent.pieces;
+    expect(text(await exec(absent, "find_pieces", {}))).toBe(NO_PIECE_LIST);
+    expect(NO_PIECE_LIST).toBe(
+      "Piece search is not available now: the app has no list of TaleSpire's pieces on this computer (TaleSpire was not found, or its asset library could not be read or is still being read). Build with what the plan's words make and do not call find_pieces again this turn. If the GM wants pieces searched, tell them to check Settings › TaleSpire & assets.",
+    );
     const errors: string[] = [];
     const broken: PieceIndex = {
       search: () => {

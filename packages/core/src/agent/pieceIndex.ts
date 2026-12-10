@@ -309,6 +309,10 @@ function sizeMiss(size: Xyz, want: SizeFilter, share: number): number | null {
 }
 
 const fmt = (v: number): string => String(Math.round(v * 100) / 100);
+/** A count with thousands separated ("2,875"). */
+const count = (n: number): string => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+/** A share as a percentage ("60 %"). */
+const pct = (share: number): string => `${String(Math.round(share * 100))} %`;
 
 /** A catalog name as one field of a line. */
 const clean = (name: string): string => {
@@ -377,7 +381,12 @@ function wordScore(e: Entry, ts: readonly Token[], loose: boolean): number {
       if (e.name.has(f)) best = Math.max(best, 2.5 + own);
       else if (e.other.has(f)) best = Math.max(best, 0.8 + own / 2);
       else if (f.length >= 4 && [...e.name].some((w) => w.startsWith(f))) best = Math.max(best, 1.5);
-      else if (loose && f.length >= 3 && [...e.name, ...e.other].some((w) => w.includes(f) || f.includes(w)))
+      else if (
+        loose &&
+        f.length >= 3 &&
+        // a piece word inside a search word counts only from three letters ("on" is inside too many words)
+        [...e.name, ...e.other].some((w) => w.includes(f) || (w.length >= 3 && f.includes(w)))
+      )
         best = Math.max(best, 0.5);
     }
     if (best > 0 && t.shapes.some((s) => hasShape(e, s))) best += 0.5;
@@ -515,9 +524,37 @@ export function createPieceIndex(input: PieceIndexInput): PieceIndex {
   const named = (ks: readonly FilterName[]): string =>
     ks.length <= 1 ? (ks[0] ?? "") : `${ks.slice(0, -1).join(", ")} and ${ks[ks.length - 1] ?? ""}`;
 
+  const measuredCount = searchable.filter((e) => e.facts).length;
+  /**
+   * No hidden misses: a filter on what is measured (a shape class other than glow, a measured colour, or `like` of a
+   * measured piece) passes over every piece not measured yet, so the answer says how many are; "" when all are, or no
+   * such filter was used.
+   */
+  const coverage = (f: Filters): string => {
+    const measuredColour = f.colour !== undefined && !(f.colour in PIECE_MATERIAL_WORDS);
+    const uses =
+      (f.shape !== undefined && f.shape !== "glow") || measuredColour || f.like?.facts !== undefined;
+    if (!uses || measuredCount >= searchable.length) return "";
+    return ` (shape and colour known for ${count(measuredCount)} of ${count(searchable.length)} pieces so far)`;
+  };
+  /** `like` of a piece not measured yet: compared by size only, and the answer says so. */
+  const likeNote = (f: Filters): string =>
+    f.like && !f.like.facts ? ` (${f.like.short} is not measured yet, so it is compared by size only)` : "";
+
+  /** For one filter taken loosely: what was loosened, in the code's own numbers. */
+  const loosened = (only: FilterName, f: Filters): string | null => {
+    if (only === "words") return "Nearest by parts of your words:";
+    if (only === "size") return `Nearest within ${pct(2 * ABOUT_SIZE)} of your size:`;
+    if (only === "like")
+      return f.like?.facts
+        ? `Nearest of the same shape, any colour, size within ${pct(2 * LIKE_SIZE)}:`
+        : `Nearest within ${pct(2 * LIKE_SIZE)} of its size:`;
+    return null;
+  };
+
   /** Zero hits: say so, and the nearest by the other filters (or, for one filter, by it taken loosely). */
   const nearest = (f: Filters): string[] => {
-    const none = "No piece matches all of that.";
+    const none = `No piece matches all of that.${coverage(f)}${likeNote(f)}`;
     const ks = given(f);
     if (ks.length > 1) {
       for (const drop of DROP_ORDER) {
@@ -530,9 +567,10 @@ export function createPieceIndex(input: PieceIndexInput): PieceIndex {
       return [none];
     }
     const only = ks[0];
-    if (only === "words" || only === "size" || only === "like") {
+    const header = only === undefined ? null : loosened(only, f);
+    if (header !== null) {
       const hits = run(f, true).slice(0, 3);
-      if (hits.length > 0) return [`${none} Nearest by ${only}:`, ...hits.map(hitLine)];
+      if (hits.length > 0) return [`${none} ${header}`, ...hits.map(hitLine)];
     }
     return [none];
   };
@@ -564,10 +602,14 @@ export function createPieceIndex(input: PieceIndexInput): PieceIndex {
       const hits = run(f);
       if (hits.length === 0) return { lines: nearest(f), total: 0 };
       const page = Math.max(1, Math.floor(q.page ?? 1));
-      return {
-        lines: hits.slice((page - 1) * PIECE_PAGE, page * PIECE_PAGE).map(hitLine),
-        total: hits.length,
-      };
+      const pages = Math.ceil(hits.length / PIECE_PAGE);
+      const shown = hits.slice((page - 1) * PIECE_PAGE, page * PIECE_PAGE);
+      // a page past the last has no lines (the tool says so); any other starts with its header
+      if (shown.length === 0) return { lines: [], total: hits.length };
+      const where =
+        pages > 1 ? `; page ${String(page)} of ${String(pages)}, ${String(PIECE_PAGE)} a page` : "";
+      const header = `${count(hits.length)} ${hits.length === 1 ? "piece matches" : "pieces match"}${coverage(f)}${likeNote(f)}${where}:`;
+      return { lines: [header, ...shown.map(hitLine)], total: hits.length };
     },
     snapshot(idOrPrefix) {
       const e = find(idOrPrefix);
@@ -696,7 +738,7 @@ function digestLines(pieces: readonly Entry[], k: number, kitsShown: number): st
     const shown = kits.slice(0, kitsShown).map(([n, c]) => `${n} ${String(c)}`);
     const more = kits.length - shown.length;
     lines.push(
-      `- ${clean(pack)} (${String(kits.length)} kits): ${shown.join(", ")}${more > 0 ? `, and ${String(more)} more` : ""}`,
+      `- ${clean(pack)} (${String(kits.length)} ${kits.length === 1 ? "kit" : "kits"}): ${shown.join(", ")}${more > 0 ? `, and ${String(more)} more` : ""}`,
     );
   }
   lines.push(
