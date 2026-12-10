@@ -40,12 +40,18 @@ describe("working tool list (tools-1.14.0; published versions are pinned by hash
     expect(TOOLS_VERSION).toBe("tools-1.14.0");
   });
 
-  it("sp-1.18.0 and tools-1.14.0 start equal to the released sp-1.17.0 and tools-1.13.0 (delete this test with their first edit)", () => {
+  it("sp-1.18.0 starts equal to the released sp-1.17.0 (delete this check with its first edit)", () => {
     expect(SYSTEM_PROMPT).toBe(systemPromptFor("sp-1.17.0"));
-    expect(serializeTools(toolsForConversation(true))).toBe(serializeTools(TOOLS_1_13_0));
-    expect(serializeTools(toolsForConversation(false))).toBe(
-      serializeTools(toolsForConversation(false, "tools-1.13.0")),
-    );
+  });
+
+  it("tools-1.14.0 is tools-1.13.0 with find_pieces added at the end (generator 8), every other tool byte for byte", () => {
+    for (const images of [true, false]) {
+      const working = toolsForConversation(images);
+      const released = toolsForConversation(images, "tools-1.13.0");
+      expect(working.map((t) => t.name)).toEqual([...released.map((t) => t.name), "find_pieces"]);
+      expect(serializeTools(working.slice(0, -1))).toBe(serializeTools(released));
+    }
+    expect(serializeTools(toolsForConversation(true, "tools-1.13.0"))).toBe(serializeTools(TOOLS_1_13_0));
   });
 
   it("sp-1.17.0 and tools-1.13.0 add the 3D pictures' colour option and nothing else; 0.6.0's texts do not have it", () => {

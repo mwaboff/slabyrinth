@@ -1132,6 +1132,38 @@ export interface StampRef {
   notes?: string;
 }
 
+/**
+ * One piece of the catalog as the assembly was written with it: everything the build needs, so the plan never needs
+ * the catalog (compiler.ts dependency rule). The author writes only an id (or an 8+ hex digit prefix of it); the app
+ * fills the rest from the user's catalog and its measured piece facts when the assembly is written.
+ */
+export interface AssemblyPiece {
+  /** Full uuid, lower case. */
+  id: string;
+  name: string;
+  kind: "tile" | "prop";
+  /** Collider size at turn 0, tiles (x east-west, y up, z north-south). */
+  size: { x: number; y: number; z: number };
+  originAt: "minCorner" | "center" | "other";
+  boundsCenter: { x: number; y: number; z: number };
+  /** The drawn mesh's box relative to the footprint centre at the collider's bottom, when measured. */
+  visible?: { min: { x: number; y: number; z: number }; max: { x: number; y: number; z: number } };
+  /**
+   * Where the drawn shape really starts and ends, when measured (piece shape facts, read from the mesh's own vertices,
+   * exact to the mesh): for each side at turn 0 (N, E, S, W), the mesh's lowest and highest point within 0.05 of that
+   * end and its extent across it; and the rise per tile along the piece's length when its mesh slopes. Helpers chain
+   * pieces on these, and core's joint checks measure the gap between chained neighbours from them, not from boxes.
+   */
+  ends?: { N?: PieceEnd; E?: PieceEnd; S?: PieceEnd; W?: PieceEnd; slope?: number };
+  /** The piece family (kit) it belongs to, as the measured kit table names it; absent when none. */
+  kit?: string;
+  /** Fallback descriptor: shape class, colour family and a few words, to find a replacement when it is missing. */
+  like?: string[];
+}
+
+/** One end of a piece's drawn shape: heights (tiles above the collider's bottom) and the extent across, at turn 0. */
+export interface PieceEnd { lo: number; hi: number; across: readonly [from: number, to: number] }
+
 /** Vertical connection between two levels. */
 export interface LevelLink {
   id: ElementId;
