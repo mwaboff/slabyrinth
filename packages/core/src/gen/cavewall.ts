@@ -163,6 +163,18 @@ export const CAVE_WALL = {
 const D8: ReadonlyArray<readonly [number, number]> = [...D4, [1, 1], [-1, 1], [1, -1], [-1, -1]];
 const SUB = 4;
 
+/**
+ * Generator 8: the points of a face cell (from its corner) a face must be closed at with room for the grid: its middle
+ * and the half cells the verifier samples either side of it.
+ */
+const CLOSED_AT: ReadonlyArray<readonly [number, number]> = [
+  [0.5, 0.5],
+  [0.2, 0.5],
+  [0.8, 0.5],
+  [0.5, 0.2],
+  [0.5, 0.8],
+];
+
 interface Rect {
   cx: number;
   cy: number;
@@ -511,13 +523,7 @@ function startCaveWall(input: CaveWallInput) {
     // two stacked pieces its own way): a face counts as closed only with that much to spare, over the whole half cell
     // the verifier samples on each side of the middle, else its column stays
     const up = 2 * g.up;
-    return [
-      [0.5, 0.5],
-      [0.2, 0.5],
-      [0.8, 0.5],
-      [0.5, 0.2],
-      [0.5, 0.8],
-    ].every(([dx = 0, dy = 0]) => closedAt(f, f.x + dx, f.y + dy, g.across, up));
+    return CLOSED_AT.every(([dx, dy]) => closedAt(f, f.x + dx, f.y + dy, g.across, up));
   };
   return {
     input,
