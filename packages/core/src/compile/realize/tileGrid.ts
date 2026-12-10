@@ -322,14 +322,16 @@ export function snapPlacementsToGrid(placements: readonly Placement[], net: Grid
 const sameV = (a: V3 | undefined, b: V3): boolean =>
   !!a && a.every((c, i) => Math.abs(c - (b[i] ?? 0)) < 1e-9);
 
+/** Do two boxes' faces across one axis (their low ends, or their high ends) lie within TOUCH of one plane? */
+const plane = (al: number, bl: number, ah: number, bh: number): boolean =>
+  Math.abs(al - bl) <= TOUCH || Math.abs(ah - bh) <= TOUCH;
+
 /** Shared face area (tiles²) of two boxes' faces that face the same way within TOUCH of one plane. */
 function coplanarArea(a: Box3, b: Box3): number {
   // (the overlap along each axis, and whether the faces across it lie in one plane)
   const dx = Math.min(a.max.x, b.max.x) - Math.max(a.min.x, b.min.x);
   const dy = Math.min(a.max.y, b.max.y) - Math.max(a.min.y, b.min.y);
   const dz = Math.min(a.max.z, b.max.z) - Math.max(a.min.z, b.min.z);
-  const plane = (al: number, bl: number, ah: number, bh: number): boolean =>
-    Math.abs(al - bl) <= TOUCH || Math.abs(ah - bh) <= TOUCH;
   let best = 0;
   if (dy > 0 && dz > 0 && plane(a.min.x, b.min.x, a.max.x, b.max.x)) best = Math.max(best, dy * dz);
   if (dx > 0 && dz > 0 && plane(a.min.y, b.min.y, a.max.y, b.max.y)) best = Math.max(best, dx * dz);
@@ -367,6 +369,8 @@ function closingMoves(
       ] as V3,
     ]),
   );
+  // (the game's own snap chosen for every tile: nothing to weigh)
+  if (set.every((p) => sameV(game.get(p), v))) return game;
   const ours = new Map<Placement, V3>(set.map((p) => [p, v]));
   // how the set is joined to what is outside it under some moves: joints made (a clean touch or overlap), less new
   // faces in one plane; and the joints the game's snap keeps that these moves break
@@ -395,8 +399,6 @@ function closingMoves(
     }
     return { score, broken };
   };
-  const a = joined(ours);
-  const g = joined(game);
   // never into a cell the game's own snap leaves the tile out of (a street cell, a way through, a door's landing)
   // (the cells the set's tiles reach under each: a run keeps its whole span, which the game's own snap covers too)
   const reach = (moves: ReadonlyMap<Placement, V3>): Set<string> => {
@@ -423,7 +425,8 @@ function closingMoves(
   });
   if (intoOpen) return game;
   // never worse joined than the game's own snap: it wins when ours breaks a joint it keeps and is no better for it
-  return a.broken > 0 && g.score >= a.score ? game : ours;
+  const a = joined(ours);
+  return a.broken > 0 && joined(game).score >= a.score ? game : ours;
 }
 
 /** Would `m` (box `b` moved) newly show a face in one plane with `q` (it would flicker)? */
