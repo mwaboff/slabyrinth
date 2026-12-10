@@ -464,6 +464,33 @@ describe("checks driven by declared roles: prop builds", () => {
     expect(r.findings.filter((f) => JOINTS.includes(f.code))).toEqual([]);
   });
 
+  it("a section whose end is seated inside a collar is joined to it though no surface touches", () => {
+    // a post on the ground carries a collar (two plates and a back, one piece); an arm's end lies between the plates,
+    // 0.3 off each and 0.15 off the back: enclosed, not touching, nothing under it to rest on
+    const plates = [
+      box(-0.3, 1.0, -0.3, 0.3, 1.05, 0.3),
+      box(-0.3, 1.75, -0.3, 0.3, 1.8, 0.3),
+      box(-0.35, 1.0, -0.3, -0.3, 1.8, 0.3),
+    ];
+    const collar: Piece["mesh"] = {
+      positions: Float32Array.from(plates.flatMap((m) => [...m.positions])),
+      indices: Uint32Array.from(
+        plates.flatMap((m, k) => [...m.indices].map((i) => i + (k * m.positions.length) / 3)),
+      ),
+    };
+    const arm = (end: number): Piece[] => [
+      prop("post", box(-0.15, 0, -0.15, 0.15, 1.0, 0.15), [0, 0, 0], says("part", "stand")),
+      prop("collar", collar, [0, 0, 0], says("part", "stand")),
+      prop("arm", rod(0.05, [end, 1.4, 0], [2, 1.4, 0]), [0, 0, 0], says("member", "arm")),
+    ];
+    const detached = (pieces: Piece[], withRoles: boolean): string[] =>
+      codes(pieces, withRoles).filter((c) => c.startsWith("detached"));
+    expect(detached(arm(-0.15), true)).toEqual([]);
+    expect(detached(arm(-0.15), false)).toEqual([]);
+    // drawn out of the collar (its end 0.2 short of the plates' edge), it is detached
+    expect(detached(arm(0.5), true)).toEqual(["detached:fault"]);
+  });
+
   it("a piece declared to rest but held only by a box reach is reported floating", () => {
     const wall = prop("panel", box(0, 0, -0.1, 2, 2, 0.1), [0, 0, 0], says("surface", "panel"));
     wall.role = "wall";

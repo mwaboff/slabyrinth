@@ -62,12 +62,37 @@ export function declaredGroupsOf(input: CheckInput): DeclaredGroup[] {
   return [...out.values()];
 }
 
-/** Do two pieces really touch (a piece drawn as a box is taken as touching what it reaches)? */
+/**
+ * Does an end of either piece, read as a section (a long piece), lie inside the other's solid: a section seated into
+ * a collar, a socket or the body it passes into? Its surface may then stand off every surface of the other (it is
+ * enclosed, not touching), and it is joined all the same.
+ */
+export function endInside(js: JointSpace, i: number, j: number): boolean {
+  for (const [s, o] of [
+    [i, j],
+    [j, i],
+  ] as const) {
+    const m = sectionOf(js, s);
+    if (!m || m.length < T.memberAspect * m.thick) continue;
+    if (m.ends.some((e) => js.inside(e, (x) => x !== o) === o)) return true;
+  }
+  return false;
+}
+
+/**
+ * Do two pieces really touch (a piece drawn as a box is taken as touching what it reaches; a section's end inside the
+ * other counts, `endInside`)?
+ */
 function touches(js: JointSpace, i: number, j: number): boolean {
   const a = js.space.scene.instances[i];
   const b = js.space.scene.instances[j];
   if (!a || !b || boxGap(a.aabb, b.aabb) > T.joinGap) return false;
-  return !js.measured(i) || !js.measured(j) || js.distance(i, j, T.joinGap, T.joinGap) <= T.joinGap;
+  return (
+    !js.measured(i) ||
+    !js.measured(j) ||
+    js.distance(i, j, T.joinGap, T.joinGap) <= T.joinGap ||
+    endInside(js, i, j)
+  );
 }
 
 /** A group's components: its pieces split by their touches. */

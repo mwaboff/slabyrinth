@@ -16,11 +16,13 @@
  *   straight  where the next section's own axis leaves the line (its pieces are cut to another slope or turned) its far
  *             end stands off the axis: reported (`offAxis`), never hidden. Fewer, longer pieces of the same family are the
  *             stage's choice to make (the closer only reports).
- * Pieces whose shape is not measured are left where they are.
+ * Pieces whose shape is not measured are left where they are. A tile section is seated on the game's grid as its foot
+ * stands on it, at the point on the overlapping side (`onGrid`); a prop keeps the fractions its seat needs.
  */
 import { measuredShape, measuredSilhouette } from "../palette/pieceShape";
 import { maxOf } from "../util/lists";
-import { rotateXZ } from "../util/turn";
+import { TILE_STEP_ACROSS, TILE_STEP_UP, tileGridNeighbours } from "../util/tileGrid";
+import { rotateXZ, turnedHalfExtents } from "../util/turn";
 import type { Placed } from "./piece";
 
 export const MEMBER = {
@@ -188,6 +190,41 @@ export interface MemberReport {
   stepped: number;
 }
 
+/**
+ * A seating move for a tile: its footprint's corner on the game's grid (half a tile across, a quarter up) as the
+ * member's foot stands on it (at the foot's own remainder, so the realize net moves the member's tiles by one vector),
+ * at the grid point on the overlapping side of the joint (back along the axis `d` into the previous section; on an
+ * axis the member does not run along, the nearest point). A prop's move is its own (props keep fractions).
+ */
+function onGrid(p: Placed, move: V3, d: V3, foot: Placed): V3 {
+  const g = p.piece.variant.geom;
+  if (g.originAt !== "minCorner") return move;
+  const cornerOf = (q: Placed): V3 => {
+    const h = turnedHalfExtents(q.piece.variant.geom.size.x, q.piece.variant.geom.size.z, q.yaw);
+    return [q.x - h.x, q.y, q.z - h.z];
+  };
+  const at = cornerOf(p);
+  const corner: V3 = [at[0] + move[0], at[1] + move[1], at[2] + move[2]];
+  const base = cornerOf(foot);
+  const step = [TILE_STEP_ACROSS, TILE_STEP_UP, TILE_STEP_ACROSS] as const;
+  const snapped = corner.map((v0, k) => {
+    const s = step[k] ?? TILE_STEP_ACROSS;
+    const r = (base[k] ?? 0) - Math.floor((base[k] ?? 0) / s) * s;
+    const v = v0 - r;
+    const pts = tileGridNeighbours(v, s).map((q) => q + r);
+    const lo = pts[0] ?? v0;
+    const hi = pts[pts.length - 1] ?? v0;
+    const dk = d[k] ?? 0;
+    if (Math.abs(dk) > MEMBER.touch) return dk > 0 ? lo : hi;
+    return v0 - lo <= hi - v0 ? lo : hi;
+  });
+  return [
+    move[0] + (snapped[0] ?? 0) - corner[0],
+    move[1] + (snapped[1] ?? 0) - corner[1],
+    move[2] + (snapped[2] ?? 0) - corner[2],
+  ];
+}
+
 /** The member's pieces in the stage's order, seated on one axis (see the header). */
 export function seatOnAxis(pieces: readonly Placed[], report: MemberReport): Placed[] {
   const out: Placed[] = [];
@@ -232,7 +269,7 @@ export function seatOnAxis(pieces: readonly Placed[], report: MemberReport): Pla
     const was = memberJoin(pose(prev), pose(p), before ? pose(before) : undefined);
     // already on the line and buried as far as it must be: unchanged
     if (was && was.offset <= MEMBER.touch && was.along <= -slide + MEMBER.touch && was.along >= -cap) return;
-    const move = sub(target, bx.start);
+    const move = onGrid(p, sub(target, bx.start), d, out[0] ?? p);
     out[k] = { ...p, x: p.x + move[0], y: p.y + move[1], z: p.z + move[2] };
     shift = add(shift, move);
     report.seated++;
