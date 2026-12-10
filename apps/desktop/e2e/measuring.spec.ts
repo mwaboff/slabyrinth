@@ -7,7 +7,8 @@
 import { mkdirSync } from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, test, type ElectronApplication } from "@playwright/test";
+import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import { measuringWords, type FactsProgress } from "../src/main/services/meshes/meshWords";
 import type { MeshCacheInfo } from "../src/shared/ipc";
 import { cleanRun, invoke, launch, newRun, type Run } from "./helpers";
 import { UI_PLAN } from "./uiScript";
@@ -30,9 +31,8 @@ const STEPS = [
   { kind: "reply", usage, parts: [{ type: "text", text: "Here is a first draft of the crypt." }] },
 ];
 
-/** main's sentence while the pass runs (meshService.ts measuringWords; conformance pins the fake's copy to it). */
-const words = (where: string): string =>
-  `Measuring TaleSpire's pieces for Claude's piece search (once after each game update): ${where}. Turning 3D off in Settings stops it.`;
+/** Main's own sentence while the pass is at `p`. */
+const words = (p: FactsProgress): string => measuringWords(p);
 
 /** Main answers meshes:info with `info` from now on and pushes meshes:status, as its mesh service does at each step. */
 async function mainSays(app: ElectronApplication, info: MeshCacheInfo): Promise<void> {
@@ -48,15 +48,31 @@ async function mainSays(app: ElectronApplication, info: MeshCacheInfo): Promise<
   }, info);
 }
 
-const reading = (where: string): MeshCacheInfo => ({
+const reading = (p: FactsProgress): MeshCacheInfo => ({
   state: "reading",
   read: 120,
   boxes: 0,
   extracting: true,
   bytes: 0,
   limitBytes: 512 * 1024 * 1024,
-  message: words(where),
+  message: words(p),
 });
+const PART_3_OF_40: FactsProgress = { phase: "reading", unit: 3, units: 40 };
+
+/** The line's later sentences that show (whole, on the line's row); the others are wrapped out of sight. */
+async function restShown(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const line = document.querySelector<HTMLElement>(".measuring");
+    if (!line) return [];
+    const l = line.getBoundingClientRect();
+    return [...document.querySelectorAll<HTMLElement>(".measuring__rest")]
+      .filter((e) => {
+        const r = e.getBoundingClientRect();
+        return r.top >= l.top && r.bottom <= l.bottom && r.right <= l.right;
+      })
+      .map((e) => e.textContent);
+  });
+}
 
 let run: Run;
 test.beforeEach(() => {
@@ -92,26 +108,35 @@ test("the measuring line shows on the chat while the pass runs and goes when it 
     const chat = page.getByRole("complementary", { name: "Chat" });
     const before = await chat.locator(".thread").boundingBox();
 
-    await mainSays(app, reading("reading, part 3 of 40"));
+    await mainSays(app, reading(PART_3_OF_40));
     await expect(line).toHaveText(/^Measuring TaleSpire's pieces: reading, part 3 of 40\./);
-    await expect(line).toHaveAttribute("title", words("reading, part 3 of 40"));
+    await expect(line).toHaveAttribute("title", words(PART_3_OF_40));
     // nothing in the chat moved, and the composer kept the focus
     expect(await chat.locator(".thread").boundingBox()).toEqual(before);
     await expect(composer).toBeFocused();
+    console.log(`measuring line at the default chat width: ${JSON.stringify(await restShown(page))}`);
     await page.screenshot({ path: path.join(outDir, "window.png"), animations: "disabled" });
     await chat.screenshot({ path: path.join(outDir, "chat.png"), animations: "disabled" });
 
-    await mainSays(app, reading("measuring, part 7 of 9"));
+    // the widest chat
+    const resizer = page.getByRole("separator", { name: "Resize chat" });
+    for (let i = 0; i < 8; i++) await resizer.press("ArrowRight");
+    await expect(resizer).toHaveAttribute("aria-valuenow", "520");
+    const wide = await chat.locator(".thread").boundingBox();
+    console.log(`measuring line at the widest chat: ${JSON.stringify(await restShown(page))}`);
+    await chat.screenshot({ path: path.join(outDir, "chat-wide.png"), animations: "disabled" });
+
+    await mainSays(app, reading({ phase: "measuring", unit: 7, units: 9 }));
     await expect(line).toHaveText(/^Measuring TaleSpire's pieces: measuring, part 7 of 9\./);
 
     await mainSays(app, {
-      ...reading("x"),
+      ...reading(PART_3_OF_40),
       state: "ready",
       extracting: false,
       message: "1200 pieces read from TaleSpire. Kept on this PC only.",
     });
     await expect(line).toHaveCount(0);
-    expect(await chat.locator(".thread").boundingBox()).toEqual(before);
+    expect(await chat.locator(".thread").boundingBox()).toEqual(wide);
   } finally {
     await app.close();
   }

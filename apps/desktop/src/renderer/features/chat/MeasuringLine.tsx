@@ -96,7 +96,11 @@ export function MeasuringLine({ quiet = false }: { quiet?: boolean }) {
         <div className="measuring" title={line.full} data-testid="measuring-line">
           <span className="measuring__dot" aria-hidden="true" />
           <span className="measuring__lead">{line.lead}</span>
-          {line.rest !== "" && <span className="measuring__rest">{line.rest}</span>}
+          {line.rest.map((r) => (
+            <span key={r} className="measuring__rest">
+              {r}
+            </span>
+          ))}
         </div>
       )}
     </>

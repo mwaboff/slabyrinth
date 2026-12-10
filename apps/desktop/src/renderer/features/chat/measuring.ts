@@ -9,8 +9,8 @@ import type { MeshCacheInfo } from "../../../shared/ipc";
 export interface MeasuringLine {
   /** What is happening and how far along, first (never cut). */
   lead: string;
-  /** Why it happens and how to stop it, after the lead (cut with an ellipsis when the chat is narrow). */
-  rest: string;
+  /** How to stop it, then why it happens: after the lead, each shown whole or not at all, as the chat's width allows. */
+  rest: string[];
   /** Main's whole sentence, for the tooltip. */
   full: string;
 }
@@ -28,10 +28,10 @@ export function measuringLine(
   const full = info.message.trim();
   if (!PASS.test(full)) return null;
   const where = WHERE.exec(full)?.[1];
-  if (where === undefined) return { lead: full, rest: "", full };
+  if (where === undefined) return { lead: full, rest: [], full };
   return {
     lead: `Measuring TaleSpire's pieces: ${where}.`,
-    rest: "Once per game update; turning 3D off in Settings stops it.",
+    rest: ["Turning 3D off in Settings stops it.", "Once per game update."],
     full,
   };
 }

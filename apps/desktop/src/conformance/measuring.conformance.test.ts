@@ -4,7 +4,7 @@
  * chat, where the line would silently stop showing).
  */
 import { describe, expect, it } from "vitest";
-import { measuringWords } from "../main/services/meshes/meshService";
+import { measuringWords } from "../main/services/meshes/meshWords";
 import { measuringMessage } from "../renderer/bridge/fake/handlers/view3d";
 import { measuringLine } from "../renderer/features/chat/measuring";
 

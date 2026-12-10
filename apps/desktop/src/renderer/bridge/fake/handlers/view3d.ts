@@ -40,7 +40,7 @@ const MESSAGES: Readonly<Record<MeshCacheInfo["state"], string>> = {
   ready: "TaleSpire's pieces are read.",
 };
 
-/** Main's sentence for its measuring pass (meshService.ts WORDS.measuring), word for word. */
+/** Main's sentence for its measuring pass (main/services/meshes/meshWords.ts), word for word. */
 export function measuringMessage(p: FakeMeasuring): string {
   return `Measuring TaleSpire's pieces for Claude's piece search (once after each game update): ${p.units === 0 ? "starting" : `${p.phase}, part ${String(p.unit)} of ${String(p.units)}`}. Turning 3D off in Settings stops it.`;
 }

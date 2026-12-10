@@ -54,7 +54,7 @@ describe("the chat's measuring line", () => {
       message: measuringMessage({ phase: "reading", unit: 3, units: 40 }),
     });
     expect(l?.lead).toBe("Measuring TaleSpire's pieces: reading, part 3 of 40.");
-    expect(l?.rest).toBe("Once per game update; turning 3D off in Settings stops it.");
+    expect(l?.rest).toEqual(["Turning 3D off in Settings stops it.", "Once per game update."]);
     // a scene's own reading belongs to the 3D tab; other states show nothing
     expect(
       measuringLine({
@@ -89,7 +89,7 @@ describe("the chat's measuring line", () => {
     fake.measure({ phase: "measuring", unit: 1, units: 6 });
     await settle();
     expect(lineEl()).toHaveTextContent("Measuring TaleSpire's pieces: measuring, part 1 of 6.");
-    expect(lineEl()).toHaveTextContent("turning 3D off in Settings stops it.");
+    expect(lineEl()).toHaveTextContent("Turning 3D off in Settings stops it.");
     // the steps are not announced, only the start
     expect(announcer).toHaveTextContent(/^Measuring TaleSpire's pieces for Claude's piece search\./);
     // it never takes focus
