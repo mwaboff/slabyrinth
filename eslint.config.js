@@ -794,6 +794,18 @@ export default tseslint.config(
     languageOptions: { parserOptions: { projectService: false, project: false } },
   },
   {
+    // The conformance tests' project is checked on its own (`tsc -p`, not composite), so no tsconfig.json references
+    // it for the project service to find: name it.
+    files: ["apps/desktop/src/conformance/**/*.ts"],
+    languageOptions: {
+      parserOptions: {
+        projectService: false,
+        project: "./apps/desktop/tsconfig.conformance.json",
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+  },
+  {
     // Symbiote pages are classic browser scripts: the game calls their handlers by global name.
     files: ["symbiotes/*/**/*.js"],
     ignores: ["symbiotes/test/**"],

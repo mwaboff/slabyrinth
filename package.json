@@ -27,7 +27,7 @@
   "scripts": {
     "dev": "npm run dev -w @slabyrinth/desktop",
     "build": "tsc -b && npm run build -w @slabyrinth/desktop",
-    "typecheck": "tsc -b",
+    "typecheck": "tsc -b && tsc -p apps/desktop/tsconfig.conformance.json",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
