@@ -4,13 +4,20 @@
  * lashed members report nothing new; dressing standing on the ground is not detached. Original shapes only; no game
  * meshes, no install.
  */
-import { turnBasis, type PlacementRole } from "@slabyrinth/core";
+import {
+  TILE_STEP_ACROSS,
+  TILE_STEP_UP,
+  snapTile,
+  snapTilePoint,
+  tileTurn,
+  turnBasis,
+  type PlacementRole,
+} from "@slabyrinth/core";
 import { describe, expect, it } from "vitest";
 import {
   GAME_GRID,
   cuboid,
   runChecks,
-  snapHalfEven,
   tileAsDrawn,
   type Box3,
   type CheckCode,
@@ -600,10 +607,24 @@ describe("joint checks: paired members each keep their own chain", () => {
 describe("tiles as the game draws them", () => {
   it("snaps x and z to the half tile and height to the quarter, ties to the even step, turns to the quarter below", () => {
     expect(GAME_GRID).toMatchObject({ tileXZ: 0.5, tileY: 0.25, tileTurn: 90 });
-    expect([0, 0.2, 0.25, 0.3, 0.5, 0.7, 0.75, 0.8, 1.25, 1.75].map((v) => snapHalfEven(v, 0.5))).toEqual([
+    expect([0, 0.2, 0.25, 0.3, 0.5, 0.7, 0.75, 0.8, 1.25, 1.75].map((v) => snapTile(v, 0.5))).toEqual([
       0, 0, 0, 0.5, 0.5, 0.5, 1, 1, 1, 2,
     ]);
     expect(tileAsDrawn({ x: 3.3, y: 1.1, z: -0.2 }, 45)).toEqual({ stored: { x: 3.5, y: 1, z: 0 }, rot: 0 });
     expect(tileAsDrawn({ x: 0, y: 0.6, z: 0 }, 105).rot).toBe(90);
+  });
+
+  it("agrees with core's tile grid (its one home)", () => {
+    expect(GAME_GRID.tileXZ).toBe(TILE_STEP_ACROSS);
+    expect(GAME_GRID.tileY).toBe(TILE_STEP_UP);
+    for (const [x, y, z, rot] of [
+      [0.25, 0.125, 0.75, 15],
+      [1.3, 0.6, -2.75, 60],
+      [-0.25, 2.875, 4.49, 345],
+    ] as const) {
+      const d = tileAsDrawn({ x, y, z }, rot);
+      expect([d.stored.x, d.stored.y, d.stored.z]).toEqual(snapTilePoint(x, y, z));
+      expect(d.rot).toBe(tileTurn(rot));
+    }
   });
 });

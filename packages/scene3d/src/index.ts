@@ -37,7 +37,7 @@ export {
   surfaceSamples,
 } from "./geom/samples";
 export type { Pose, SurfaceSamples } from "./geom/samples";
-export { GAME_GRID, snapHalfEven, tileAsDrawn } from "./geom/gameGrid";
+export { GAME_GRID, tileAsDrawn } from "./geom/gameGrid";
 export {
   COLOUR_FAMILIES,
   END_BAND,
