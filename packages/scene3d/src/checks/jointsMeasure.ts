@@ -21,6 +21,39 @@ const xyz = (p: Vec3): Xyz => [p.x, p.y, p.z];
 
 const AXES = new WeakMap<MeshData, PrincipalAxes | null>();
 
+/** A placed long piece: its axis (unit), its two ends on that axis, its length, thickness and section. */
+export interface Member {
+  index: number;
+  u: Vec3;
+  ends: readonly [Vec3, Vec3];
+  length: number;
+  thick: number;
+  /** Its section: the wider and the narrower extent across its axis. */
+  section: readonly [number, number];
+}
+
+/** A piece's axis, ends, length and section from its real surface (null for a box stand-in or a marker). */
+export function sectionOf(js: JointSpace, idx: number): Member | null {
+  const inst = js.space.scene.instances[idx];
+  // a piece drawn as a box is not measured (its box is not its shape)
+  if (!inst || inst.role === "marker" || inst.stand !== "mesh") return null;
+  const a = js.axes(idx);
+  if (!a) return null;
+  const length = a.to[0] - a.from[0];
+  const thick = Math.max(a.to[1] - a.from[1], a.to[2] - a.from[2]);
+  const u0 = a.axes[0];
+  const end = (s: number): Vec3 =>
+    toWorld(inst, { x: a.centre[0] + s * u0[0], y: a.centre[1] + s * u0[1], z: a.centre[2] + s * u0[2] });
+  return {
+    index: idx,
+    u: dirToWorld(inst, { x: u0[0], y: u0[1], z: u0[2] }),
+    ends: [end(a.from[0]), end(a.to[0])],
+    length,
+    thick,
+    section: [thick, Math.min(a.to[1] - a.from[1], a.to[2] - a.from[2])],
+  };
+}
+
 const SPACES = new WeakMap<SceneSpace, JointSpace>();
 
 /** The one joint space of a scene space (the checks of one run share its grids and pair readings). */

@@ -10,6 +10,7 @@ import { degreesToRot, encode, toScaled } from "@slabyrinth/core";
 import { afterAll, describe, expect, it } from "vitest";
 import { USAGE, runRender } from "../src/index";
 import { FIXTURE_DIRS } from "../src/inputs";
+import { parseIntent } from "../src/intent";
 import {
   runJobsInWorkers,
   splitJobs,
@@ -236,8 +237,46 @@ describe("render 3d", () => {
       "--out",
       join(tmp, "roles-far"),
     ]);
-    expect(far.code).not.toBe(0);
+    expect(far.code).toBe(2);
     expect(far.err).toContain("names piece 7");
+    // before anything is read or built
+    expect(far.err).toContain("the slab has 3 pieces");
+  });
+
+  it("reads a surface's declared openings and a part's group in an intent file", () => {
+    const r = parseIntent(
+      {
+        format: "slabyrinth-piece-roles",
+        version: 1,
+        groups: [
+          { id: "w", role: "surface", pieces: [0, 1, 2], openings: [[1, 2]] },
+          { id: "p", role: "part", pieces: [3], on: "w" },
+        ],
+      },
+      "t",
+    );
+    expect(r.byIndex.get(1)).toEqual({ role: "surface", group: "w", opensTo: [2] });
+    expect(r.byIndex.get(3)).toEqual({ role: "part", group: "p", on: "w" });
+    expect(() =>
+      parseIntent(
+        {
+          format: "slabyrinth-piece-roles",
+          version: 1,
+          groups: [{ id: "w", role: "member", pieces: [0], on: "x" }],
+        },
+        "t",
+      ),
+    ).toThrow("parts only");
+    expect(() =>
+      parseIntent(
+        {
+          format: "slabyrinth-piece-roles",
+          version: 1,
+          groups: [{ id: "w", role: "surface", pieces: [0], openings: [[0, 5]] }],
+        },
+        "t",
+      ),
+    ).toThrow("openings");
   });
 
   it("batches fixtures with the shot rules under a budget, with contact sheets", async () => {

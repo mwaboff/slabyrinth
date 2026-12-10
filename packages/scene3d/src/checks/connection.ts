@@ -25,57 +25,25 @@
  */
 import type { SceneInstance, Vec3 } from "../types/index";
 import { boxOfPieces, grownBox } from "../geom/box";
-import { jointSpaceOf, type JointSpace } from "./jointsMeasure";
+import { jointSpaceOf, sectionOf, type JointSpace, type Member } from "./jointsMeasure";
 import { findingPiece, hangs, structural } from "./pieces";
-import { dirToWorld, toWorld, type SceneSpace } from "./space";
+import type { SceneSpace } from "./space";
 import { cellsOf, supportOf } from "./support";
 import { CHECK_THRESHOLDS as T } from "./thresholds";
 import type { CheckInput, Finding, SceneCheck } from "./types";
-import { declaredGroups, groups, r2, roleOf, tiles } from "./util";
-
-/** A placed member: its axis (unit), its two ends on that axis, its length and thickness. */
-export interface Member {
-  index: number;
-  u: Vec3;
-  ends: readonly [Vec3, Vec3];
-  length: number;
-  thick: number;
-  /** Its section: the wider and the narrower extent across its axis. */
-  section: readonly [number, number];
-}
+import { groups, r2, roleOf, tiles } from "./util";
+import { declaredDetached, declaredMemberBreaks } from "./jointsDeclared";
 
 /**
- * The piece as a member by its shape alone (the fallback when the build says nothing of it), or null: built structure
- * (a beam, a post, a rail, a line, never loose dressing a bottle's shape) at most `memberThick` across and at least
- * `memberAspect` times as long. A piece the build declares is read by its declared group instead.
+ * The piece as a member by its shape alone, or null: built structure (a beam, a post, a rail, a line, never loose
+ * dressing a bottle's shape) at most `memberThick` across and at least `memberAspect` times as long. A declaration
+ * never removes this reading: declared groups are read as well (jointsDeclared.ts).
  */
 export function memberOf(input: CheckInput, idx: number): Member | null {
   const inst = input.scene.instances[idx];
-  if (!inst || roleOf(input, idx) !== null || !structural(inst, input.plan)) return null;
+  if (!inst || !structural(inst, input.plan)) return null;
   const m = sectionOf(jointSpaceOf(input.space), idx);
   return m && m.thick <= T.memberThick && m.length >= T.memberAspect * m.thick ? m : null;
-}
-
-/** A piece's axis, ends, length and section from its real surface (null for a box stand-in or a marker). */
-function sectionOf(js: JointSpace, idx: number): Member | null {
-  const inst = js.space.scene.instances[idx];
-  // a piece drawn as a box is not measured (its box is not its shape)
-  if (!inst || inst.role === "marker" || inst.stand !== "mesh") return null;
-  const a = js.axes(idx);
-  if (!a) return null;
-  const length = a.to[0] - a.from[0];
-  const thick = Math.max(a.to[1] - a.from[1], a.to[2] - a.from[2]);
-  const u0 = a.axes[0];
-  const end = (s: number): Vec3 =>
-    toWorld(inst, { x: a.centre[0] + s * u0[0], y: a.centre[1] + s * u0[1], z: a.centre[2] + s * u0[2] });
-  return {
-    index: idx,
-    u: dirToWorld(inst, { x: u0[0], y: u0[1], z: u0[2] }),
-    ends: [end(a.from[0]), end(a.to[0])],
-    length,
-    thick,
-    section: [thick, Math.min(a.to[1] - a.from[1], a.to[2] - a.from[2])],
-  };
 }
 
 const dist = (a: Vec3, b: Vec3): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -228,8 +196,11 @@ export const memberBrokenCheck: SceneCheck = {
   run(input) {
     const { scene } = input;
     const out: Finding[] = [];
+    // what the build declares is read too; a pair it reads is not said again here
+    const declared = declaredMemberBreaks(input);
     for (const j of memberJoints(input)) {
-      if (j.closed) continue;
+      const key = `${String(Math.min(j.a.index, j.b.index))},${String(Math.max(j.a.index, j.b.index))}`;
+      if (j.closed || declared.pairs.has(key)) continue;
       const a = scene.instances[j.a.index];
       const b = scene.instances[j.b.index];
       if (!a || !b) continue;
@@ -250,7 +221,7 @@ export const memberBrokenCheck: SceneCheck = {
         message: `${a.name} and ${b.name} run on as one member (in line, ends ${tiles(dist(j.at[0], j.at[1]))} apart) but their real surfaces are ${far}${tiles(gap)} apart: the joint is open`,
       });
     }
-    for (const f of memberGroupBreaks(input)) out.push(f);
+    for (const f of declared.findings) out.push(f);
     return out;
   },
 };
@@ -314,9 +285,7 @@ export const detachedCheck: SceneCheck = {
     // what the support carries by reach but the ground's spread missed may still touch something joined that does not
     // carry it (a vine on roots, a bracket on a beam beside the wall it was hung on)
     const unjoined = (): number[] =>
-      scene.instances
-        .map((_, i) => i)
-        .filter((i) => s.supported[i] && !joined[i] && js.measured(i) && roleOf(input, i) === null);
+      scene.instances.map((_, i) => i).filter((i) => s.supported[i] && !joined[i] && js.measured(i));
     for (let changed = true; changed;) {
       changed = false;
       for (const i of unjoined()) {
@@ -332,8 +301,10 @@ export const detachedCheck: SceneCheck = {
       }
       if (changed) spread();
     }
-    const loose = unjoined();
-    if (loose.length === 0) return declaredParts(input);
+    // what the build declares is read too (its groups as wholes); pieces it reports are not said again here
+    const declared = declaredDetached(input);
+    const loose = unjoined().filter((i) => !declared.pieces.has(i));
+    if (loose.length === 0) return declared.findings;
     const pos = new Map(loose.map((i, k) => [i, k]));
     const clusters = groups(loose, (k) => {
       const i = loose[k] ?? -1;
@@ -380,9 +351,12 @@ export const detachedCheck: SceneCheck = {
       const at = Number.isFinite(gap)
         ? `${tiles(gap)} from the ${other?.name ?? "piece"} nearest it`
         : `more than ${tiles(T.detachReach)} from anything joined to the ground`;
+      // pieces the build declares apart are reported, not trusted, but as a warning: it says they stand alone
+      const apart = idx.every((i) => roleOf(input, i)?.role === "apart");
       out.push({
         code: "detached",
-        severity: "fault",
+        severity: apart ? "warn" : "fault",
+        ...(apart ? { detail: "declared apart, but held only by a box reach" } : {}),
         where: {
           levelId: first.levelId,
           levelIndex: first.levelIndex,
@@ -398,192 +372,7 @@ export const detachedCheck: SceneCheck = {
         message: `${String(idx.length)} piece(s) (${names.slice(0, 3).join(", ")}${names.length > 3 ? ", …" : ""}) are held up only by their box: their real surface touches nothing joined to the ground, ${at}`,
       });
     }
-    for (const f of declaredParts(input)) out.push(f);
+    for (const f of declared.findings) out.push(f);
     return out;
   },
 };
-
-/**
- * Breaks in declared members: the build says which pieces make one member (a group: its sections and the node pieces
- * that join them), whatever they are. A section is a piece of the group at least `memberAspect` times as long as it is
- * thick; the rest are nodes. Each end of a section must meet another piece of the group (the end's point lies inside
- * it or within `joinGap` of its surface). An end that meets nothing is broken when another piece of the group stands
- * within reach of it (the section's own length, at least `memberReach`) that does not touch the section and is not
- * reached from it through a few touching pieces of the group (`memberDetour`): the free end of an open line has only
- * its own neighbours near it. One finding per broken joint, with the real gap.
- */
-function memberGroupBreaks(input: CheckInput): Finding[] {
-  const { scene, space } = input;
-  const js = jointSpaceOf(space);
-  const out: Finding[] = [];
-  for (const [group, pieces] of declaredGroups(input, "member")) {
-    const ids = pieces.filter((i) => js.measured(i));
-    const inGroup = new Set(ids);
-    const touching = (i: number, j: number): boolean => js.distance(i, j, T.joinGap, T.joinGap) <= T.joinGap;
-    const near = new Map<number, number[]>();
-    for (const i of ids) {
-      const inst = scene.instances[i];
-      if (!inst) continue;
-      near.set(
-        i,
-        space
-          .overlapping(grownBox(inst.aabb, T.joinGap))
-          .filter((j) => j !== i && inGroup.has(j) && touching(i, j)),
-      );
-    }
-    /** Pieces reached from `from` through at most `memberDetour` touching pieces of the group. */
-    const reached = (from: number): Set<number> => {
-      const seen = new Set([from]);
-      let ring = [from];
-      for (let step = 0; step < T.memberDetour; step++) {
-        const next: number[] = [];
-        for (const i of ring)
-          for (const j of near.get(i) ?? [])
-            if (!seen.has(j)) {
-              seen.add(j);
-              next.push(j);
-            }
-        ring = next;
-      }
-      return seen;
-    };
-    const reported = new Set<string>();
-    for (const s of ids) {
-      const m = sectionOf(js, s);
-      const inst = scene.instances[s];
-      if (!m || !inst || m.length < T.memberAspect * m.thick) continue;
-      const reach = Math.max(T.memberReach, m.length);
-      for (const e of m.ends) {
-        const meets = ids.some(
-          (j) =>
-            j !== s && (js.inside(e, (k) => k !== j) === j || js.pointDistance(j, e, T.joinGap) <= T.joinGap),
-        );
-        if (meets) continue;
-        const close = reached(s);
-        let best = -1;
-        let bestGap = Infinity;
-        for (const j of space.overlapping(grownBox({ min: e, max: e }, reach))) {
-          if (!inGroup.has(j) || close.has(j)) continue;
-          if (!Number.isFinite(js.pointDistance(j, e, reach))) continue;
-          const gap = js.distance(s, j, reach);
-          if (gap < bestGap) {
-            bestGap = gap;
-            best = j;
-          }
-        }
-        const other = scene.instances[best];
-        if (!other) continue;
-        const key = `${String(Math.min(s, best))},${String(Math.max(s, best))}`;
-        if (reported.has(key)) continue;
-        reported.add(key);
-        out.push({
-          code: "member_broken",
-          severity: "fault",
-          detail: `declared member "${group}": a section's end meets nothing of it`,
-          where: {
-            levelId: inst.levelId,
-            levelIndex: inst.levelIndex,
-            box: boxOfPieces(scene, [s, best]),
-            cells: cellsOf(scene.instances, [s, best]),
-            elementId: inst.elementId,
-          },
-          pieces: [findingPiece(inst, s), findingPiece(other, best)],
-          measure: { gap: r2(bestGap) },
-          message: `the member "${group}" breaks between ${inst.name} and ${other.name}: their real surfaces are ${tiles(bestGap)} apart and nothing of it fills the joint`,
-        });
-      }
-    }
-  }
-  return out;
-}
-
-/**
- * Declared parts that hang free: a part must touch (real surfaces within `joinGap`) something joined on, that is
- * joined to the ground by a chain of real touches (from the support check's ground pieces; pieces drawn as boxes are
- * taken as touching what they reach). One finding per touching group of free parts, with the nearest joined piece and
- * the gap.
- */
-function declaredParts(input: CheckInput): Finding[] {
-  const parts = [...declaredGroups(input, "part").values()].flat();
-  if (parts.length === 0) return [];
-  const { scene, space } = input;
-  const js = jointSpaceOf(space);
-  const s = supportOf(input);
-  const touch = (i: number, j: number): boolean =>
-    !js.measured(i) ||
-    !js.measured(j) ||
-    s.restsOn[i]?.has(j) === true ||
-    js.distance(i, j, T.joinGap, T.joinGap) <= T.joinGap;
-  const joined = s.roots.slice();
-  scene.instances.forEach((inst, i) => {
-    if (inst.role === "marker") joined[i] = true;
-  });
-  const queue: number[] = [];
-  joined.forEach((r, i) => {
-    if (r) queue.push(i);
-  });
-  for (let q = 0; q < queue.length; q++) {
-    const j = queue[q] ?? 0;
-    const inst = scene.instances[j];
-    if (!inst) continue;
-    for (const i of space.overlapping(grownBox(inst.aabb, T.joinGap))) {
-      if (joined[i] || !touch(i, j)) continue;
-      joined[i] = true;
-      queue.push(i);
-    }
-  }
-  const free = parts.filter((i) => !joined[i] && js.measured(i));
-  const pos = new Map(free.map((i, k) => [i, k]));
-  const clusters = groups(free, (k) => {
-    const i = free[k] ?? -1;
-    const inst = scene.instances[i];
-    if (!inst) return [];
-    return space
-      .overlapping(grownBox(inst.aabb, T.joinGap))
-      .filter((j) => (pos.get(j) ?? -1) > k && touch(i, j))
-      .map((j) => pos.get(j) ?? -1);
-  });
-  const out: Finding[] = [];
-  for (const idx of clusters) {
-    const first = scene.instances[idx[0] ?? -1];
-    if (!first) continue;
-    let gap = Infinity;
-    let near = -1;
-    for (const i of idx) {
-      const inst = scene.instances[i];
-      if (!inst) continue;
-      for (const j of space.overlapping(grownBox(inst.aabb, T.detachReach))) {
-        if (!joined[j] || scene.instances[j]?.role === "marker") continue;
-        const d = js.distance(i, j, Math.min(gap, T.detachReach));
-        if (d < gap) {
-          gap = d;
-          near = j;
-        }
-      }
-    }
-    const other = scene.instances[near];
-    const group = roleOf(input, idx[0] ?? -1)?.group ?? "";
-    const where = Number.isFinite(gap)
-      ? `${tiles(gap)} from the ${other?.name ?? "piece"} nearest it`
-      : `nothing joined within ${tiles(T.detachReach)}`;
-    out.push({
-      code: "detached",
-      severity: "fault",
-      detail: `declared part "${group}": touches nothing joined on`,
-      where: {
-        levelId: first.levelId,
-        levelIndex: first.levelIndex,
-        box: boxOfPieces(scene, idx),
-        cells: cellsOf(scene.instances, idx),
-        elementId: first.elementId,
-      },
-      pieces: [
-        ...idx.map((i) => findingPiece(scene.instances[i] as SceneInstance, i)),
-        ...(other ? [findingPiece(other, near)] : []),
-      ],
-      measure: { pieces: idx.length, ...(Number.isFinite(gap) ? { gap: r2(gap) } : {}) },
-      message: `the part "${group}" (${String(idx.length)} piece(s)) touches nothing joined on: ${where}`,
-    });
-  }
-  return out;
-}

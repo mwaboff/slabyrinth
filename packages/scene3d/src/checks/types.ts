@@ -38,6 +38,10 @@ export const PIECE_INTENTS: readonly PieceIntent[] = ["surface", "member", "part
 export interface PieceRole {
   role: PieceIntent;
   group: string;
+  /** For a part: the group it must touch (what it is meant to reach); absent: anything joined on will do. */
+  on?: string;
+  /** For a surface: the pieces across a declared opening from this one (the gap between them is meant). */
+  opensTo?: readonly number[];
 }
 
 /** "fault": the build is wrong as built; "warn": worth a look, often acceptable. */

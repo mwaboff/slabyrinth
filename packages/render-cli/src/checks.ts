@@ -14,11 +14,13 @@ import {
   planFacts,
   runChecks,
   type CheckCode,
+  type DeclarationReport,
   type Finding,
   type ObjectPlan,
   type Scene,
 } from "@slabyrinth/scene3d";
 import { maxOf, type ResolvedPlan } from "@slabyrinth/core";
+import { UsageError } from "./args";
 import type { PieceRoles } from "./intent";
 
 /** Findings as index.json keeps them (pieces by name and element, not by scene index). */
@@ -45,6 +47,8 @@ export interface ChecksRecord {
   skipped: CheckCode[];
   /** Pieces drawn as boxes, which the joint checks do not measure. */
   unmeasured?: number;
+  /** With --intent: pieces per role, and groups or pieces whose declaration said little. */
+  declarations?: DeclarationReport;
   findings: FindingRecord[];
 }
 
@@ -84,7 +88,7 @@ export function checkScene(
   const plan = resolved ? planFacts(resolved, scene, { objects }) : null;
   const roles = o.roles ?? null;
   if (roles && roles.maxIndex >= scene.instances.length)
-    throw new Error(
+    throw new UsageError(
       `--intent names piece ${String(roles.maxIndex)}, but the scene has ${String(scene.instances.length)} pieces (0 to ${String(scene.instances.length - 1)})`,
     );
   const report = runChecks(scene, plan, {
@@ -113,6 +117,7 @@ export function checkScene(
       ms: report.ms,
       skipped: report.skipped,
       ...(report.unmeasured !== undefined ? { unmeasured: report.unmeasured } : {}),
+      ...(report.declarations ? { declarations: report.declarations } : {}),
       findings: records,
     },
     findings: report.findings,

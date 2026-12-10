@@ -244,6 +244,7 @@ export type {
   PlanPassage,
   PieceIntent,
   PieceRole,
+  DeclarationReport,
   SceneCheck,
   Severity,
 } from "./checks/index";

@@ -1,7 +1,7 @@
 /**
  * The joint checks driven by declared roles, on original builds made of props (no wall tiles): a closed row of round
- * uprights along a bending line, a deck of planks, a curved row of blocks two courses high, a sagging line of thin
- * sections through small nodes, a ring of chord sections, and a part hung from a member by a thin hanger. Each planted
+ * uprights along a bending line, a floor of slats side by side, a curved row of blocks two courses high, a sagging line of thin
+ * sections through small nodes, a ring of chord sections, and a part hung from a bar by a thin hanger. Each planted
  * fault is found by its own check as a fault when the roles are given; each sound build reports nothing. Without roles
  * the checks fall back to reading shapes, whose findings on these builds are recorded here (they may be poor).
  */
@@ -78,15 +78,15 @@ function uprightRow(o: { drop?: number; dropLast?: boolean } = {}): Piece[] {
   return out;
 }
 
-/** A deck of planks 0.3 wide side by side on two cross pieces standing on the ground. */
-function deck(o: { drop?: number } = {}): Piece[] {
+/** A floor of slats 0.3 wide side by side on two cross pieces standing on the ground. */
+function slats(o: { drop?: number } = {}): Piece[] {
   const out: Piece[] = [
     prop("cross piece", box(-0.15, 0, 0, 0.15, 0.42, 3), [0.4, 0, 0], says("member", "cross a")),
     prop("cross piece", box(-0.15, 0, 0, 0.15, 0.42, 3), [2.6, 0, 0], says("member", "cross b")),
   ];
   for (let k = 0; k < 10; k++) {
     if (k === o.drop) continue;
-    out.push(prop("plank", box(0, 0, 0, 3, 0.08, 0.3), [0, 0.42, k * 0.3], says("surface", "deck")));
+    out.push(prop("slat", box(0, 0, 0, 3, 0.08, 0.3), [0, 0.42, k * 0.3], says("surface", "slats")));
   }
   return out;
 }
@@ -116,12 +116,69 @@ function curvedCourses(lift = 0): Piece[] {
   return out;
 }
 
-/** A line sagging between two posts: small nodes along the sag, thin sections between them; one may slide. */
-function sagLine(o: { slide?: number; at?: number } = {}): Piece[] {
+/** A closed ring of twelve blocks on the ground, each turned 30° from the last, touching at their inner corners. */
+function blockRing(drop?: number): Piece[] {
+  const R = 1.5;
+  const L = 2 * R * Math.sin((15 * Math.PI) / 180) + 0.01;
+  const out: Piece[] = [];
+  for (let k = 0; k < 12; k++) {
+    if (k === drop) continue;
+    const t = k * 30;
+    const r = (t * Math.PI) / 180;
+    const d = R * Math.cos((15 * Math.PI) / 180);
+    out.push(
+      prop(
+        "block",
+        box(-L / 2, 0, -0.1, L / 2, 0.5, 0.1),
+        [d * Math.sin(r), 0, d * Math.cos(r)],
+        says("surface", "ring"),
+        t,
+      ),
+    );
+  }
+  return out;
+}
+
+/**
+ * A row of panels with a one-tile gap: with a piece of another group standing in it, or declared an opening (the
+ * panels either side say so), or neither.
+ */
+function wayThrough(o: { stander?: boolean; declared?: boolean }): Piece[] {
+  const out = [0, 1, 2, 4, 5, 6].map((x, k) =>
+    prop("panel", box(0, 0, -0.1, 1, 2.2, 0.1), [x, 0, 0], {
+      role: "surface",
+      group: "row",
+      ...(o.declared === true && k === 2 ? { opensTo: [3] } : {}),
+    }),
+  );
+  if (o.stander === true)
+    out.push(prop("stander", box(0.05, 0, -0.08, 0.95, 2.1, 0.08), [3, 0, 0], says("rests", "in the gap")));
+  return out;
+}
+
+/** A bar of two sections over three supports of another group, each section ending on a support's face. */
+function overSupport(short = 0): Piece[] {
+  const bar = says("member", "bar");
+  return [
+    ...[0, 2, 4].map((x) =>
+      prop(
+        "support",
+        box(-0.15, 0, -0.15, 0.15, 1.2, 0.15),
+        [x, 0, 0],
+        says("rests", `support ${String(x)}`),
+      ),
+    ),
+    prop("section", rod(0.05, [0.15, 1, 0], [1.85, 1, 0]), [0, 0, 0], bar),
+    prop("section", rod(0.05, [2.15 + short, 1, 0], [3.85, 1, 0]), [0, 0, 0], bar),
+  ];
+}
+
+/** A line sagging between two stands: small nodes along the sag, thin sections between them; one may slide. */
+function sagLine(o: { slide?: number; at?: number; drop?: number } = {}): Piece[] {
   const line = says("member", "line");
   const out: Piece[] = [
-    prop("post", box(-0.15, 0, -0.15, 0.15, 2.2, 0.15), [0, 0, 0], says("rests", "post a")),
-    prop("post", box(-0.15, 0, -0.15, 0.15, 2.2, 0.15), [6, 0, 0], says("rests", "post b")),
+    prop("stand", box(-0.15, 0, -0.15, 0.15, 2.2, 0.15), [0, 0, 0], says("rests", "stand a")),
+    prop("stand", box(-0.15, 0, -0.15, 0.15, 2.2, 0.15), [6, 0, 0], says("rests", "stand b")),
   ];
   const n = 8;
   const node = (k: number): [number, number, number] => {
@@ -131,13 +188,14 @@ function sagLine(o: { slide?: number; at?: number } = {}): Piece[] {
   for (let k = 1; k < n; k++)
     out.push(prop("node", box(-0.06, -0.06, -0.06, 0.06, 0.06, 0.06), node(k), line));
   for (let k = 0; k < n; k++) {
+    if (k === o.drop) continue;
     const a = node(k);
     const b = node(k + 1);
     const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]] as const;
     const l = Math.hypot(d[0], d[1], d[2]);
     const u = [d[0] / l, d[1] / l, d[2] / l] as const;
     const shift = k === o.at ? (o.slide ?? 0) : 0;
-    // the section runs node to node, ends sunk 0.03 into the nodes (or the posts), slid along itself by `shift`
+    // the section runs node to node, ends sunk 0.03 into the nodes (or the stands), slid along itself by `shift`
     const from: [number, number, number] = [-u[0] * 0.03, -u[1] * 0.03, -u[2] * 0.03];
     const to: [number, number, number] = [d[0] + u[0] * 0.03, d[1] + u[1] * 0.03, d[2] + u[2] * 0.03];
     out.push(
@@ -181,57 +239,95 @@ function chordRing(o: { slide?: number; drop?: number } = {}): Piece[] {
   return out;
 }
 
-/** A beam on two posts, and a part hung under it by a thin hanger; the part may be moved off sideways. */
-function hungPart(off = 0): Piece[] {
+/**
+ * A bar on two stands, and a part hung under it by a thin hanger, declared to be on the bar. The part may be moved off
+ * sideways, or stop short of the bar (0.28 below it) while standing on a grounded block.
+ */
+function hungPart(o: { off?: number; short?: boolean } = {}): Piece[] {
+  const part: PieceRole = { role: "part", group: "hung block", on: "bar" };
+  const off = o.off ?? 0;
+  const down = o.short === true ? 0.3 : 0;
   return [
-    prop("post", box(-0.15, 0, -0.15, 0.15, 2, 0.15), [0, 0, 0], says("rests", "post a")),
-    prop("post", box(-0.15, 0, -0.15, 0.15, 2, 0.15), [3, 0, 0], says("rests", "post b")),
-    prop("beam", box(-0.2, 0, -0.1, 3.2, 0.2, 0.1), [0, 2, 0], says("member", "beam")),
-    prop("hanger", rod(0.02, [0, 0, 0], [0, 0.42, 0]), [1.5, 1.6, off], says("part", "lamp")),
-    prop("lamp", box(-0.15, -0.3, -0.15, 0.15, 0.02, 0.15), [1.5, 1.6, off], says("part", "lamp")),
+    prop("stand", box(-0.15, 0, -0.15, 0.15, 2, 0.15), [0, 0, 0], says("rests", "stand a")),
+    prop("stand", box(-0.15, 0, -0.15, 0.15, 2, 0.15), [3, 0, 0], says("rests", "stand b")),
+    prop("bar", box(-0.2, 0, -0.1, 3.2, 0.2, 0.1), [0, 2, 0], says("member", "bar")),
+    prop("hanger", rod(0.02, [0, 0, 0], [0, 0.42, 0]), [1.5, 1.6 - down, off], part),
+    prop("hung block", box(-0.15, -0.3, -0.15, 0.15, 0.02, 0.15), [1.5, 1.6 - down, off], part),
+    ...(o.short === true
+      ? [prop("block under", box(-0.2, 0, -0.2, 0.2, 1.0, 0.2), [1.5, 0, 0], says("rests", "under"))]
+      : []),
   ];
 }
 
 describe("checks driven by declared roles: prop builds", () => {
-  const cases: ReadonlyArray<{ name: string; sound: Piece[]; faults: Array<[string, Piece[], CheckCode]> }> =
-    [
-      {
-        name: "a row of round uprights along a bending line",
-        sound: uprightRow(),
-        faults: [
-          ["one upright removed", uprightRow({ drop: 7 }), "open_seam"],
-          ["the run stopping short of its end piece", uprightRow({ dropLast: true }), "open_seam"],
+  const cases: ReadonlyArray<{
+    name: string;
+    sound: Piece[];
+    faults: Array<[string, Piece[], CheckCode | CheckCode[]]>;
+  }> = [
+    {
+      name: "a closed ring of twelve blocks turned 30° each",
+      sound: blockRing(),
+      faults: [["one block removed", blockRing(4), "open_seam"]],
+    },
+    {
+      name: "a row of panels with a one-tile way through it",
+      sound: wayThrough({ stander: true }),
+      faults: [["the way through with nothing in it and not declared", wayThrough({}), "open_seam"]],
+    },
+    {
+      name: "a member over a support of another group",
+      sound: overSupport(),
+      faults: [["a section stopping 0.3 short of the support", overSupport(0.3), "member_broken"]],
+    },
+    {
+      name: "a row of round uprights along a bending line",
+      sound: uprightRow(),
+      faults: [
+        ["one upright removed", uprightRow({ drop: 7 }), "open_seam"],
+        ["the run stopping short of its end piece", uprightRow({ dropLast: true }), "open_seam"],
+      ],
+    },
+    {
+      name: "a floor of slats side by side",
+      sound: slats(),
+      faults: [["one slat removed", slats({ drop: 4 }), "open_seam"]],
+    },
+    {
+      name: "a curved row of blocks two courses high",
+      sound: curvedCourses(),
+      // the lifted course is a slit and, touching nothing outside its group, a group lifted off what it sat on
+      faults: [["the upper course lifted 0.3", curvedCourses(0.3), ["open_seam", "detached"]]],
+    },
+    {
+      name: "a line sagging through small nodes",
+      sound: sagLine(),
+      faults: [
+        ["one section slid 0.3 along itself", sagLine({ at: 3, slide: 0.3 }), "member_broken"],
+        ["one section missing between two nodes", sagLine({ drop: 3 }), "member_broken"],
+      ],
+    },
+    {
+      name: "a ring of chord sections",
+      sound: chordRing(),
+      faults: [
+        ["one chord slid 0.3 along itself", chordRing({ slide: 0.3 }), "member_broken"],
+        ["one chord removed", chordRing({ drop: 5 }), "member_broken"],
+      ],
+    },
+    {
+      name: "a part hung from a bar by a thin hanger",
+      sound: hungPart(),
+      faults: [
+        ["the part moved 0.35 off", hungPart({ off: 0.35 }), "detached"],
+        [
+          "the part stopping short of the bar it is on, on something grounded",
+          hungPart({ short: true }),
+          "detached",
         ],
-      },
-      {
-        name: "a deck of planks",
-        sound: deck(),
-        faults: [["one plank removed", deck({ drop: 4 }), "open_seam"]],
-      },
-      {
-        name: "a curved row of blocks two courses high",
-        sound: curvedCourses(),
-        faults: [["the upper course lifted 0.3", curvedCourses(0.3), "open_seam"]],
-      },
-      {
-        name: "a line sagging through small nodes",
-        sound: sagLine(),
-        faults: [["one section slid 0.3 along itself", sagLine({ at: 3, slide: 0.3 }), "member_broken"]],
-      },
-      {
-        name: "a ring of chord sections",
-        sound: chordRing(),
-        faults: [
-          ["one chord slid 0.3 along itself", chordRing({ slide: 0.3 }), "member_broken"],
-          ["one chord removed", chordRing({ drop: 5 }), "member_broken"],
-        ],
-      },
-      {
-        name: "a part hung from a member by a thin hanger",
-        sound: hungPart(),
-        faults: [["the part moved 0.35 off", hungPart(0.35), "detached"]],
-      },
-    ];
+      ],
+    },
+  ];
 
   for (const c of cases) {
     it(`${c.name}: sound, nothing new; each planted fault found by its own check as a fault`, () => {
@@ -239,26 +335,115 @@ describe("checks driven by declared roles: prop builds", () => {
       for (const [what, pieces, code] of c.faults) {
         const got = jointCodes(pieces, true);
         expect(got.length, what).toBeGreaterThan(0);
-        expect(new Set(got), what).toEqual(new Set([`${code}:fault`]));
+        expect(new Set(got), what).toEqual(
+          new Set((Array.isArray(code) ? code : [code]).map((x) => `${x}:fault`)),
+        );
       }
     });
   }
+
+  it("a declared opening between two pieces of a surface is not a slit", () => {
+    expect(jointCodes(wayThrough({ declared: true }), true)).toEqual([]);
+  });
+
+  it("a piece drawn as a box inside a declared surface is taken as filling its place", () => {
+    const pieces = uprightRow();
+    const scene = sceneOf(pieces);
+    const k = scene.instances.findIndex((x, i) => x.name === "upright" && i > 6);
+    const inst = scene.instances[k];
+    if (inst) inst.stand = "box";
+    const r = runChecks(scene, planOf(), { joints: true, intent: saysOf(pieces) });
+    expect(r.findings.filter((f) => JOINTS.includes(f.code))).toEqual([]);
+  });
+
+  it("a piece declared to rest but held only by a box reach is reported floating", () => {
+    const wall = prop("panel", box(0, 0, -0.1, 2, 2, 0.1), [0, 0, 0], says("surface", "panel"));
+    wall.role = "wall";
+    wall.cls = "wall";
+    // a wall light the support check carries within its mount reach of the panel, 0.2 off its face
+    const light = prop(
+      "Torch wall wood stone on",
+      box(-0.1, 0, 0, 0.1, 0.3, 0.12),
+      [1, 1.2, 0.3],
+      says("rests", "light"),
+    );
+    const pieces = [wall, light];
+    expect(codes(pieces, false).filter((c) => c.startsWith("floating"))).toEqual([]);
+    expect(codes(pieces, true).filter((c) => c.startsWith("floating"))).toEqual(["floating:fault"]);
+  });
+
+  it("reports on the declarations themselves", () => {
+    const pieces = [
+      ...hungPart(),
+      prop("far piece", box(0, 0, 0, 0.3, 0.3, 0.3), [9, 0, 9], says("surface", "far")),
+    ];
+    pieces.push(prop("far piece", box(0, 0, 0, 0.3, 0.3, 0.3), [14, 0, 9], says("surface", "far")));
+    const r = runChecks(sceneOf(pieces), planOf(), { joints: true, intent: saysOf(pieces) });
+    expect(r.declarations?.roles).toEqual({ rests: 2, member: 1, part: 2, surface: 2 });
+    expect(r.declarations?.notes.map((n) => `${n.group}: ${n.note}`)).toEqual([
+      "bar: a group of one piece: nothing of it to compare",
+      "bar: one section: no joint between sections to check",
+      "far: its pieces are not all connected to each other",
+      "far: its pieces are all far apart: no neighbours to compare",
+    ]);
+  });
 
   it("with roles, no check at all reports the sound builds (the support check reads what the roles hold together)", () => {
     expect(cases.flatMap((c) => codes(c.sound, true).map((x) => `${c.name}: ${x}`))).toEqual([]);
   });
 
-  it("without roles, the support check still reports three sound builds held by their ends or by supports set in", () => {
-    // its feet are the lowest vertices: a deck or a beam on supports set in from its corners, and a line held at its
+  it("without roles, the support check still reports the sound builds held by their ends or by supports set in", () => {
+    // its feet are the lowest vertices: a floor or a bar on supports set in from its corners, and a line held at its
     // ends, find nothing under them (a fix that probed the underside changed a stored scene's finding: not made)
-    expect(cases.map((c) => [c.name, codes(c.sound, false)])).toEqual([
-      ["a row of round uprights along a bending line", []],
-      ["a deck of planks", ["floating:fault"]],
-      ["a curved row of blocks two courses high", []],
-      ["a line sagging through small nodes", ["floating:fault"]],
-      ["a ring of chord sections", []],
-      ["a part hung from a member by a thin hanger", ["floating:fault"]],
-    ]);
+    expect(cases.map((c) => [c.name, codes(c.sound, false)])).toMatchInlineSnapshot(`
+      [
+        [
+          "a closed ring of twelve blocks turned 30° each",
+          [],
+        ],
+        [
+          "a row of panels with a one-tile way through it",
+          [],
+        ],
+        [
+          "a member over a support of another group",
+          [
+            "floating:fault",
+            "floating:fault",
+          ],
+        ],
+        [
+          "a row of round uprights along a bending line",
+          [],
+        ],
+        [
+          "a floor of slats side by side",
+          [
+            "floating:fault",
+          ],
+        ],
+        [
+          "a curved row of blocks two courses high",
+          [],
+        ],
+        [
+          "a line sagging through small nodes",
+          [
+            "floating:fault",
+          ],
+        ],
+        [
+          "a ring of chord sections",
+          [],
+        ],
+        [
+          "a part hung from a bar by a thin hanger",
+          [
+            "floating:fault",
+          ],
+        ],
+      ]
+    `);
   });
 
   it("records what the shape-only fallback finds on the same builds without roles", () => {
@@ -267,11 +452,43 @@ describe("checks driven by declared roles: prop builds", () => {
       sound: jointCodes(c.sound, false).length,
       faults: c.faults.map(([what, pieces, code]) => [
         what,
-        jointCodes(pieces, false).filter((x) => x.startsWith(code)).length,
+        jointCodes(pieces, false).filter((x) =>
+          (Array.isArray(code) ? code : [code]).some((k) => x.startsWith(k)),
+        ).length,
       ]),
     }));
     expect(record).toMatchInlineSnapshot(`
       [
+        {
+          "build": "a closed ring of twelve blocks turned 30° each",
+          "faults": [
+            [
+              "one block removed",
+              0,
+            ],
+          ],
+          "sound": 0,
+        },
+        {
+          "build": "a row of panels with a one-tile way through it",
+          "faults": [
+            [
+              "the way through with nothing in it and not declared",
+              0,
+            ],
+          ],
+          "sound": 0,
+        },
+        {
+          "build": "a member over a support of another group",
+          "faults": [
+            [
+              "a section stopping 0.3 short of the support",
+              0,
+            ],
+          ],
+          "sound": 0,
+        },
         {
           "build": "a row of round uprights along a bending line",
           "faults": [
@@ -287,10 +504,10 @@ describe("checks driven by declared roles: prop builds", () => {
           "sound": 0,
         },
         {
-          "build": "a deck of planks",
+          "build": "a floor of slats side by side",
           "faults": [
             [
-              "one plank removed",
+              "one slat removed",
               0,
             ],
           ],
@@ -313,6 +530,10 @@ describe("checks driven by declared roles: prop builds", () => {
               "one section slid 0.3 along itself",
               0,
             ],
+            [
+              "one section missing between two nodes",
+              0,
+            ],
           ],
           "sound": 0,
         },
@@ -331,10 +552,14 @@ describe("checks driven by declared roles: prop builds", () => {
           "sound": 0,
         },
         {
-          "build": "a part hung from a member by a thin hanger",
+          "build": "a part hung from a bar by a thin hanger",
           "faults": [
             [
               "the part moved 0.35 off",
+              0,
+            ],
+            [
+              "the part stopping short of the bar it is on, on something grounded",
               0,
             ],
           ],

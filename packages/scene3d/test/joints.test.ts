@@ -273,18 +273,33 @@ describe("joint checks: sound builds report nothing", () => {
     ).toEqual([]);
   });
 
-  it("takes what the build says its pieces are: a part meant to stand apart is not detached", () => {
+  it("a declaration never silences a reading: a piece declared apart but held only by box reach is still reported", () => {
     const scene = sceneOf(rodAndRound(0.2));
     const apart = (i: number): PieceRole | null =>
       scene.instances[i]?.name === "round part" ? { role: "apart", group: "round" } : null;
-    expect(runChecks(scene, planOf(["rig"]), { joints: true, intent: apart }).findings).toEqual([]);
-    // a piece said not to be a member never chains
-    const sections = sceneOf(member(true));
-    const notMember = (): PieceRole => ({ role: "part", group: "p" });
-    const codes = runChecks(sections, planOf(["frame"]), { joints: true, intent: notMember }).findings.map(
-      (f) => f.code,
-    );
-    expect(codes).not.toContain("member_broken");
+    const r = runChecks(scene, planOf(["rig"]), { joints: true, intent: apart });
+    expect(r.findings.map((f) => [f.code, f.severity, f.detail])).toEqual([
+      ["detached", "warn", "declared apart, but held only by a box reach"],
+    ]);
+    expect(r.declarations?.notes.map((n) => n.note)).toEqual([
+      "declared apart: held only by a box reach (its real surface touches nothing that carries it)",
+    ]);
+  });
+
+  it("declaring the sections of a broken member as anything else does not hide the break", () => {
+    const pieces = member(true);
+    const plan = planOf(["frame"]);
+    for (const say of [
+      (): PieceRole => ({ role: "part", group: "p" }),
+      (): PieceRole => ({ role: "rests", group: "r" }),
+      (): PieceRole => ({ role: "apart", group: "a" }),
+      (i: number): PieceRole => ({ role: "member", group: `own ${String(i)}` }),
+    ]) {
+      const codes = runChecks(sceneOf(pieces), plan, { joints: true, intent: say }).findings.map(
+        (f) => f.code,
+      );
+      expect(codes).toContain("member_broken");
+    }
   });
 
   it("runs only when asked: the default checks (the app's pictures) never report the joint codes", () => {

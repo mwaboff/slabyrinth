@@ -138,7 +138,13 @@ export async function render3d(a: Args, io: Io, env: RenderEnv): Promise<number>
     if (jobs.length !== 1)
       throw new UsageError("--intent: one input at one seed (its pieces are named by index)");
     if (compare) throw new UsageError("--intent: not with --compare (the two builds' pieces differ)");
-    readIntentFile(intentFlag, cwd);
+    const roles = readIntentFile(intentFlag, cwd);
+    // a slab's pieces are known before anything is built (a plan's once it is: checked then)
+    const only = jobs[0]?.input;
+    if (only?.kind === "slab" && roles.maxIndex >= only.assets.length)
+      throw new UsageError(
+        `--intent names piece ${String(roles.maxIndex)}, but the slab has ${String(only.assets.length)} pieces (0 to ${String(only.assets.length - 1)})`,
+      );
   }
 
   let outputs: JobOutput[];
@@ -183,8 +189,19 @@ export async function render3d(a: Args, io: Io, env: RenderEnv): Promise<number>
   writeFileSync(join(out, "index.json"), JSON.stringify(index, null, 2) + "\n");
   if (has(a, "check")) {
     for (const r of records)
-      if (r.checks)
+      if (r.checks) {
         io.err(findingsTable(`${r.input}${r.plan ? ` s${String(r.plan.seed)}` : ""}`, r.checks.findings));
+        const d = r.checks.declarations;
+        if (d)
+          io.err(
+            [
+              `declared: ${Object.entries(d.roles)
+                .map(([role, n]) => `${role} ${String(n)}`)
+                .join(", ")}`,
+              ...d.notes.map((n) => `  ${n.role} "${n.group}": ${n.note}`),
+            ].join("\n"),
+          );
+      }
     if (records.length > 1)
       io.err(
         "\n" +

@@ -12,6 +12,7 @@ import { detachedCheck, memberBrokenCheck } from "./connection";
 import { facingCheck } from "./facing";
 import { shellGapCheck } from "./gaps";
 import type { PlanFacts } from "./plan";
+import { declarationReport, type DeclarationReport } from "./jointsDeclared";
 import { openSeamCheck } from "./seams";
 import { SceneSpace } from "./space";
 import { floatingCheck, sunkCheck } from "./support";
@@ -46,6 +47,8 @@ export interface CheckReport {
   skipped: CheckCode[];
   /** With the joint checks: pieces drawn as boxes, which they do not measure (a box is not the piece's surface). */
   unmeasured?: number;
+  /** With declared roles: pieces per role, and groups or pieces whose declaration said little (jointsDeclared.ts). */
+  declarations?: DeclarationReport;
 }
 
 /**
@@ -85,7 +88,14 @@ export function runChecks(
   }
   const joints = list.some((c) => JOINT_CHECKS.includes(c) && (!o.only || o.only.includes(c.code)));
   const unmeasured = scene.instances.filter((i) => i.role !== "marker" && i.stand === "box").length;
-  return { findings, ms, skipped, ...(joints ? { unmeasured } : {}) };
+  const declarations = o.intent ? declarationReport({ scene, space, plan, intent: o.intent }) : null;
+  return {
+    findings,
+    ms,
+    skipped,
+    ...(joints ? { unmeasured } : {}),
+    ...(declarations ? { declarations } : {}),
+  };
 }
 
 export { CHECK_CODES, PIECE_INTENTS } from "./types";
@@ -100,6 +110,7 @@ export type {
   Severity,
 } from "./types";
 export { JointSpace, jointSpaceOf } from "./jointsMeasure";
+export type { DeclarationReport } from "./jointsDeclared";
 export { CHECK_THRESHOLDS } from "./thresholds";
 export { planFacts } from "./plan";
 export type { ObjectPlan, PlanBoundary, PlanCell, PlanFacts, PlanObject, PlanPassage } from "./plan";

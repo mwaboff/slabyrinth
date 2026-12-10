@@ -36,7 +36,8 @@ import { dirToWorld, toWorld, type SceneSpace } from "./space";
 import { cellsOf } from "./support";
 import { CHECK_THRESHOLDS as T } from "./thresholds";
 import type { CheckInput, Finding, SceneCheck } from "./types";
-import { declaredGroups, groups, r2, roleOf, tiles } from "./util";
+import { groups, r2, tiles } from "./util";
+import { declaredSurfaceSeams } from "./jointsDeclared";
 
 /** A piece's side in its own frame: the axis and which way. */
 interface Side {
@@ -188,8 +189,6 @@ function surfacePiece(input: CheckInput, idx: number): boolean {
   const inst = input.scene.instances[idx];
   // a piece drawn as a box is not measured (its box is not its surface)
   if (!inst || inst.role === "marker" || inst.stand !== "mesh") return false;
-  // a piece the build says something of is read by its declared group (surfaceGroupSeams), never by shape
-  if (roleOf(input, idx) !== null) return false;
   // standing built faces by the scene's one classifier (scene/classify.ts: role, palette role, catalog, shape): not
   // floors, roofs, stairs and ladders, lines and banners, or the doors and windows set in a wall (a post is read too:
   // a wall stopping short of it is a slit, a rail merely beside it does not continue its face)
@@ -212,7 +211,7 @@ const roofPiece = (inst: SceneInstance): boolean => inst.layer === "roof" || ins
 function partner(input: CheckInput, idx: number): boolean {
   if (surfacePiece(input, idx)) return true;
   const inst = input.scene.instances[idx];
-  return input.intent?.(idx) == null && inst?.role === "opening" && inst.stand === "mesh" && !roofPiece(inst);
+  return inst?.role === "opening" && inst.stand === "mesh" && !roofPiece(inst);
 }
 
 /**
@@ -447,7 +446,10 @@ export const openSeamCheck: SceneCheck = {
       }
     });
     const out: Finding[] = [];
+    // what the build declares is read too; a pair it reads (a slit, or a declared opening) is not said again here
+    const declared = declaredSurfaceSeams(input);
     for (const [key, stations] of [...byPair].sort((a, b) => a[0].localeCompare(b[0], "en"))) {
+      if (declared.pairs.has(key)) continue;
       const [i, j] = key.split(",").map(Number) as [number, number];
       const runs = groups(stations, (k) => {
         const a = stations[k];
@@ -495,78 +497,7 @@ export const openSeamCheck: SceneCheck = {
         });
       }
     }
-    for (const f of surfaceGroupSeams(input, js)) out.push(f);
+    for (const f of declared.findings) out.push(f);
     return out;
   },
 };
-
-const centre = (b: { min: Vec3; max: Vec3 }): Vec3 => ({
-  x: (b.min.x + b.max.x) / 2,
-  y: (b.min.y + b.max.y) / 2,
-  z: (b.min.z + b.max.z) / 2,
-});
-
-/**
- * Slits in declared surfaces: the build says which pieces make one surface (a group), whatever they are (tiles,
- * props, turned props, curved rows). Two pieces of a group are neighbours when their real surfaces come within
- * `seamMax`, no other piece of the group stands between them (the line between their middles meets none), and, for a
- * flat piece, the other lies along its face rather than across it (the far side of a small ring faces it, it does not
- * continue it). Neighbours whose real surfaces stay at least `seamWidth` apart leave a slit: a fault, one per pair.
- */
-function surfaceGroupSeams(input: CheckInput, js: JointSpace): Finding[] {
-  const { scene, space } = input;
-  const out: Finding[] = [];
-  for (const [group, members] of declaredGroups(input, "surface")) {
-    const inGroup = new Set(members.filter((i) => js.measured(i)));
-    for (const a of inGroup) {
-      const A = scene.instances[a];
-      if (!A) continue;
-      for (const b of space.overlapping(grownBox(A.aabb, T.seamMax))) {
-        if (b <= a || !inGroup.has(b)) continue;
-        const B = scene.instances[b];
-        if (!B) continue;
-        const gap = js.distance(a, b, T.seamMax);
-        if (!Number.isFinite(gap) || gap < T.seamWidth) continue;
-        const ca = centre(A.aabb);
-        const cb = centre(B.aabb);
-        if (!alongFace(js, a, ca, cb) || !alongFace(js, b, cb, ca)) continue;
-        const between = (k: number): boolean => k === a || k === b || !inGroup.has(k);
-        const mid = { x: (ca.x + cb.x) / 2, y: (ca.y + cb.y) / 2, z: (ca.z + cb.z) / 2 };
-        if (js.segment(ca, cb, between) !== null || js.inside(mid, between) !== null) continue;
-        out.push({
-          code: "open_seam",
-          severity: "fault",
-          detail: `declared surface "${group}": neighbouring pieces do not meet`,
-          where: {
-            levelId: A.levelId,
-            levelIndex: A.levelIndex,
-            box: boxOfPieces(scene, [a, b]),
-            cells: cellsOf(scene.instances, [a, b]),
-            elementId: A.elementId,
-          },
-          pieces: [findingPiece(A, a), findingPiece(B, b)],
-          measure: { width: r2(gap) },
-          message: `a ${tiles(gap)} slit in the surface "${group}" between ${A.name} and ${B.name}: neighbouring pieces of it do not meet`,
-        });
-      }
-    }
-  }
-  return out;
-}
-
-/**
- * Does the way from piece `i`'s middle `from` to `to` run along its face? Only a flat piece (its thinnest extent at
- * most half its middle one) has a face to judge by: the way may not lie within 45° of its face's normal.
- */
-function alongFace(js: JointSpace, i: number, from: Vec3, to: Vec3): boolean {
-  const ax = js.axes(i);
-  const inst = js.space.scene.instances[i];
-  if (!ax || !inst) return true;
-  const mid = ax.to[1] - ax.from[1];
-  const thin = ax.to[2] - ax.from[2];
-  if (thin * 2 > mid) return true;
-  const n = dirToWorld(inst, { x: ax.axes[2][0], y: ax.axes[2][1], z: ax.axes[2][2] });
-  const v = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z };
-  const l = Math.hypot(v.x, v.y, v.z) || 1;
-  return Math.abs((v.x * n.x + v.y * n.y + v.z * n.z) / l) < Math.SQRT1_2;
-}

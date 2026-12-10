@@ -158,6 +158,12 @@ export const CHECK_THRESHOLDS = {
   seamShell: 0.6,
   /** A planned passage is open from its floor up this far (one storey, decisions: 2.5 tiles). */
   passageHeight: 2.5,
+  /**
+   * In a declared surface, a third piece touching two others lies between them when its middle is within this slope
+   * (tan 30°) of the line between theirs, seen from that line's middle: on a curve or a ring the piece between two
+   * others sits about tan 15° off their chord; a slab beside a hole in a grid sits a whole slab (tan 45°) off it.
+   */
+  seamBetween: 0.577,
   /** Wider than this, an open stretch is no joint of two pieces: the surface ends there or a planned opening is. */
   seamMax: 1.1,
   /** Stations of one seam lie within this of each other (both faces of a piece up to this thick are one seam). */
