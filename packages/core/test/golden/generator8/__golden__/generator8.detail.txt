@@ -2939,9 +2939,9 @@ plans/example-a@8 l2 pieces feature 41
 plans/example-a@8 l2 pieces fill 29
 plans/example-a@8 l2 pieces floor 129
 plans/example-a@8 l2 pieces link 9
-plans/example-a@8 l2 pieces wall 219
+plans/example-a@8 l2 pieces wall 221
 plans/example-a@8 l2 pieces wall_post 6
-plans/example-a@8 l2 layer site 433
+plans/example-a@8 l2 layer site 435
 plans/example-a@8 l2 part c3~room#0 1
 plans/example-a@8 l2 part chapel~room#0 1
 plans/example-a@8 l2 part chapel~room#1 1
@@ -3063,7 +3063,7 @@ plans/example-a@8 l1 feature shelf_line 6
 plans/example-a@8 l1 feature statue 1
 plans/example-a@8 l1 feature table 2
 plans/example-a@8 l1 feature torch_wall 8
-plans/example-a@8 grid net tiles 0, parts 0, props 0, reseated 0, left 0, stranded 0, turned 0, columns 13
+plans/example-a@8 grid net tiles 0, parts 0, props 0, reseated 0, left 0, stranded 0, turned 0, columns 14
 plans/example-a@8 diag info footprint_mismatch 4
 plans/example-a@8 diag info role_missing 2
 plans/example-a@8 diag info secret_door_plug 1
@@ -5004,8 +5004,8 @@ plans/heartroot-rift-v7@8 l1 pieces feature 626
 plans/heartroot-rift-v7@8 l1 pieces fill 463
 plans/heartroot-rift-v7@8 l1 pieces floor 491
 plans/heartroot-rift-v7@8 l1 pieces ledge 59
-plans/heartroot-rift-v7@8 l1 pieces wall 353
-plans/heartroot-rift-v7@8 l1 layer site 1992
+plans/heartroot-rift-v7@8 l1 pieces wall 357
+plans/heartroot-rift-v7@8 l1 layer site 1996
 plans/heartroot-rift-v7@8 l1 part floor:floor.bridge_wood 3
 plans/heartroot-rift-v7@8 l1 part floor:floor.flagstone 9
 plans/heartroot-rift-v7@8 l1 part floor:floor.lava 45
@@ -5047,7 +5047,7 @@ plans/heartroot-rift-v7@8 l1 feature tree_large 1
 plans/heartroot-rift-v7@8 l1 feature undergrowth 39
 plans/heartroot-rift-v7@8 l1 feature vines 8
 plans/heartroot-rift-v7@8 l1 feature wall_dressing 1
-plans/heartroot-rift-v7@8 grid net tiles 0, parts 0, props 0, reseated 0, left 0, stranded 0, turned 0, columns 17
+plans/heartroot-rift-v7@8 grid net tiles 0, parts 0, props 0, reseated 0, left 0, stranded 0, turned 0, columns 18
 plans/heartroot-rift-v7@8 diag info footprint_mismatch 10
 plans/heartroot-rift-v7@8 diag info landmark_short 1
 plans/heartroot-rift-v7@8 diag info verify_props_overlap 1
@@ -9428,8 +9428,8 @@ plans/smugglers-grotto-v3 review rise_timid 1
 plans/smugglers-grotto-v3@8 l1 pieces feature 538
 plans/smugglers-grotto-v3@8 l1 pieces fill 446
 plans/smugglers-grotto-v3@8 l1 pieces floor 342
-plans/smugglers-grotto-v3@8 l1 pieces wall 728
-plans/smugglers-grotto-v3@8 l1 layer site 2054
+plans/smugglers-grotto-v3@8 l1 pieces wall 730
+plans/smugglers-grotto-v3@8 l1 layer site 2056
 plans/smugglers-grotto-v3@8 l1 part floor:floor.rock 232
 plans/smugglers-grotto-v3@8 l1 feature accent_light 2
 plans/smugglers-grotto-v3@8 l1 feature barrel 1
@@ -9453,7 +9453,7 @@ plans/smugglers-grotto-v3@8 l1 feature stump 3
 plans/smugglers-grotto-v3@8 l1 feature torch_wall 10
 plans/smugglers-grotto-v3@8 l1 feature undergrowth 30
 plans/smugglers-grotto-v3@8 l1 feature wall_dressing 1
-plans/smugglers-grotto-v3@8 grid net tiles 0, parts 0, props 0, reseated 0, left 0, stranded 0, turned 0, columns 24
+plans/smugglers-grotto-v3@8 grid net tiles 0, parts 0, props 0, reseated 0, left 0, stranded 0, turned 0, columns 26
 plans/smugglers-grotto-v3@8 diag info footprint_mismatch 5
 plans/smugglers-grotto-v3@8 diag info landmark_short 1
 plans/smugglers-grotto-v3@8 diag info verify_prop_nudged 3
@@ -13504,8 +13504,8 @@ gen/dressed-cave-v2 review floor_patchwork 1
 gen/dressed-cave-v2@8 l1 pieces feature 1042
 gen/dressed-cave-v2@8 l1 pieces fill 560
 gen/dressed-cave-v2@8 l1 pieces floor 531
-gen/dressed-cave-v2@8 l1 pieces wall 414
-gen/dressed-cave-v2@8 l1 layer site 2547
+gen/dressed-cave-v2@8 l1 pieces wall 424
+gen/dressed-cave-v2@8 l1 layer site 2557
 gen/dressed-cave-v2@8 l1 part floor:floor.bridge_wood 4
 gen/dressed-cave-v2@8 l1 part floor:floor.lava 30
 gen/dressed-cave-v2@8 l1 part floor:floor.rock 483
@@ -13542,7 +13542,7 @@ gen/dressed-cave-v2@8 l1 feature torch_wall 27
 gen/dressed-cave-v2@8 l1 feature tree_large 1
 gen/dressed-cave-v2@8 l1 feature undergrowth 17
 gen/dressed-cave-v2@8 l1 feature vines 4
-gen/dressed-cave-v2@8 grid net tiles 0, parts 0, props 0, reseated 0, left 0, stranded 0, turned 0, columns 18
+gen/dressed-cave-v2@8 grid net tiles 0, parts 0, props 0, reseated 0, left 0, stranded 0, turned 0, columns 24
 gen/dressed-cave-v2@8 diag info footprint_mismatch 8
 gen/dressed-cave-v2@8 diag info landmark_short 1
 gen/dressed-cave-v2@8 diag info verify_duplicate_removed 1

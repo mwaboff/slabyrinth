@@ -23,7 +23,8 @@ export interface SightPiece {
 
 export const ROCK_SIGHT = {
   /** Where across a face cell the lines run, and their heights above the floor beside it (tiles). */
-  across: [0.15, 0.5, 0.85],
+  // (on the grid neighbouring pieces meet on cell edges, so the lines near the edges find the slits between them)
+  across: [0.05, 0.15, 0.5, 0.85, 0.95],
   heights: [0.4, 0.9, 1.4, 1.9],
   /** The step a line advances, and how far into the band it is followed (tiles). */
   step: 0.05,
@@ -47,6 +48,8 @@ export interface SightLine {
   /** The floor beside the face it enters (absolute tiles). */
   readonly floor: number;
   readonly height: number;
+  /** Where across the face cell it runs (0..1, along plan +x for a north or south face, +y for an east or west one). */
+  readonly across: number;
   readonly label: string;
 }
 
@@ -122,7 +125,7 @@ export function seeThroughFaces(
                 const k = `${String(x)},${String(y)}`;
                 out.set(k, [
                   ...(out.get(k) ?? []),
-                  { side, floor, height, label: `${side} +${String(lift)} t${String(t)}` },
+                  { side, floor, height, across: t, label: `${side} +${String(lift)} t${String(t)}` },
                 ]);
                 break;
               }

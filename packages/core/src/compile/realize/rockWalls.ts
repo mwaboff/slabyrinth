@@ -163,8 +163,24 @@ export function closeOpenedFaces(lv: RealizeLevel, left: readonly LeftColumn[]):
   const byKey = new Map(left.map((c) => [key(c), c]));
   for (let round = 0; round < SIGHT_ROUNDS; round++) {
     let changed = 0;
+    // (a line by a cell's edge runs between this cell's piece and the next one's: both get their column, which meet
+    // flush where pieces that stop short of their boxes leave a slit)
+    const todo = new Map<string, SightLine[]>();
     for (const [k, lines] of sightOf()) {
       const [x = 0, y = 0] = k.split(",").map(Number);
+      for (const l of lines) {
+        const step = l.across < SIGHT_EDGE ? -1 : l.across > 1 - SIGHT_EDGE ? 1 : 0;
+        const ns = l.side === "N" || l.side === "S";
+        for (const [cx, cy] of step === 0 ? [[x, y]] : [[x, y], ns ? [x + step, y] : [x, y + step]]) {
+          if (lv.V.inBounds(cx ?? x, cy ?? y) && lv.V.cell(cx ?? x, cy ?? y).open) continue;
+          const kk = `${String(cx)},${String(cy)}`;
+          todo.set(kk, [...(todo.get(kk) ?? []), l]);
+        }
+      }
+    }
+    for (const [k, lines] of todo) {
+      const [x = 0, y = 0] = k.split(",").map(Number);
+      if (!lv.V.inBounds(x, y)) continue;
       let c = byKey.get(k);
       if (!c) {
         c = faceColumn(lv, x, y, minOf(lines.map((l) => l.floor)));
@@ -182,6 +198,9 @@ export function closeOpenedFaces(lv: RealizeLevel, left: readonly LeftColumn[]):
   }
   return built;
 }
+
+/** A line within this of a face cell's edge (as a share of the cell) runs by the joint with the next cell's piece. */
+const SIGHT_EDGE = 0.1;
 
 /** Rounds of the line-of-sight closing (each round's columns can leave a notch beside the next face). */
 const SIGHT_ROUNDS = 4;
