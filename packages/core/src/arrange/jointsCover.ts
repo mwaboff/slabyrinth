@@ -451,7 +451,12 @@ function bandFor(t: Thing, run: Run, pool: readonly ArrangePiece[], id: number):
     })
     .map((p) => ({ p, rows: rowsFor(p, gap) }))
     .filter((c): c is { p: ArrangePiece; rows: number } => c.rows !== null)
-    .sort((x, y) => x.rows - y.rows || lengthOf(y.p) - lengthOf(x.p));
+    // (the band nearest the slit's own height first: the least of it over the courses, a strip rather than a log;
+    // then the fewer rows, then the longer piece)
+    .sort(
+      (x, y) =>
+        bandTall(x.p, x.rows) - bandTall(y.p, y.rows) || x.rows - y.rows || lengthOf(y.p) - lengthOf(x.p),
+    );
   for (const { p, rows } of candidates) {
     const laid = run.arc ? arcBand(run, pairs, p, rows, top, gap) : lineBand(t, pairs, p, rows, top, gap);
     if (laid && laid.every((q) => bandFits(t, run, q, id))) return laid;
@@ -480,12 +485,17 @@ const lengthOf = (p: ArrangePiece): number => {
   return Math.max((v[3] ?? 0) - (v[0] ?? 0), (v[5] ?? 0) - (v[2] ?? 0));
 };
 
-/** How many rows of `p` cover a slit `gap` tall, reaching at most `COVER.cover` over either course; null: none do. */
-function rowsFor(p: ArrangePiece, gap: number): number | null {
+/** How tall `rows` rows of `p` stand (drawn, stepped `COVER.rowStep` of their height). */
+function bandTall(p: ArrangePiece, rows: number): number {
   const v = visibleOf(p);
   const h = (v[4] ?? 0) - (v[1] ?? 0);
+  return h + (rows - 1) * h * COVER.rowStep;
+}
+
+/** How many rows of `p` cover a slit `gap` tall, reaching at most `COVER.cover` over either course; null: none do. */
+function rowsFor(p: ArrangePiece, gap: number): number | null {
   for (let r = 1; r <= COVER.rows; r++) {
-    const tall = h + (r - 1) * h * COVER.rowStep;
+    const tall = bandTall(p, r);
     if (tall < gap - JOINT.touch) continue;
     return (tall - gap) / 2 <= COVER.cover + JOINT.touch ? r : null;
   }
