@@ -245,7 +245,7 @@ export function buildObject<P extends ObjectParams>(
   const closing = generatorProfile(kit.generator).jointsClosed;
   const kept = closing ? closeParts(chosen.kept, kit, joints, chosen.draft) : chosen.kept;
   // (flat tops lifted out of flicker can lift what a fitting rests on or hangs from: seated again after, generator 8)
-  const lifted = unflicker(kept);
+  const lifted = unflicker(kept, generatorProfile(kit.generator).tilesOnGrid);
   const parts = (closing ? reseat(lifted, joints, chosen.draft) : lifted).map((p) => ({
     ...p,
     pieces: tagTier(p.pieces, KIND_TIER[p.kind]),
@@ -430,8 +430,13 @@ const PROP_LIFT = 0.08;
  * pieces before it that it truly lies over, by their turned footprints (coplanar tops flicker in TaleSpire): neighbours
  * end to end in a course of planks, a spar's two runs. A lift of at most 0.08 keeps a course on the one under it when
  * courses overlap by more than 0.03. Deterministic; a piece that no lift clears keeps its height.
+ *
+ * `onGrid` (generator 8, `tilesOnGrid`): a tile (a corner-origin piece) is never lifted. The game draws a tile on the
+ * quarter-tile grid up (util/tileGrid.ts), so a lift under an eighth is undone in the game and a larger one draws it a
+ * whole step off the floor it belongs to; stored off the grid, the realize net would close it a step up or down. Its
+ * top stays its floor's (the pieces of one floor level with each other); the props over it still lift clear of it.
  */
-export function unflicker(parts: readonly Part[]): Part[] {
+export function unflicker(parts: readonly Part[], onGrid = false): Part[] {
   const kept: { box: ReturnType<typeof placedBox>; foot: XZ[] }[] = [];
   const cell = new Map<string, number[]>();
   const keys = (b: ReturnType<typeof placedBox>): string[] => {
@@ -461,14 +466,17 @@ export function unflicker(parts: readonly Part[]): Part[] {
       const { size } = q.piece.variant.geom;
       const foot = turnedFootprint(q.x, q.z, size.x, size.z, q.yaw);
       const free = q.piece.measures.kind === "tile" || p.hold === "fastened";
-      const lift = LIFTS.find(
-        (d) =>
-          (free || Math.abs(d) <= PROP_LIFT) &&
-          !clashes(
-            { min: { ...base.min, y: base.min.y + d }, max: { ...base.max, y: base.max.y + d } },
-            foot,
-          ),
-      );
+      const fixed = onGrid && q.piece.variant.geom.originAt === "minCorner";
+      const lift = fixed
+        ? 0
+        : LIFTS.find(
+            (d) =>
+              (free || Math.abs(d) <= PROP_LIFT) &&
+              !clashes(
+                { min: { ...base.min, y: base.min.y + d }, max: { ...base.max, y: base.max.y + d } },
+                foot,
+              ),
+          );
       const moved = lift === undefined || lift === 0 ? q : { ...q, y: q.y + lift };
       const box = placedBox(moved);
       const i = kept.push({ box, foot }) - 1;
