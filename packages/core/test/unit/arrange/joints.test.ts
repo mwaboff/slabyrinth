@@ -122,7 +122,7 @@ describe("the joint closer", () => {
       expect(closed[k]?.x).toBeCloseTo(0, 6);
       expect(closed[k]?.z).toBeCloseTo(0, 6);
       expect(closed[k]?.y ?? 0).toBeCloseTo((closed[k - 1]?.y ?? 0) + h, 6);
-      // a tile: seated on the game's quarter grid up (as its foot stands), on the overlapping side
+      // a tile: seated on the game's quarter grid up (as its foot stands)
       const steps = ((closed[k]?.y ?? 0) - (closed[0]?.y ?? 0)) / 0.25;
       expect(Math.abs(steps - Math.round(steps))).toBeLessThan(1e-9);
     }

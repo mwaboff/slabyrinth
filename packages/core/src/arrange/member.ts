@@ -316,8 +316,19 @@ function seatChain(pieces: readonly Placed[], report: MemberReport, extra: numbe
       const g = pairGap(prev, q);
       if (g.measured && g.gap > MEMBER.touch && g.gap <= MEMBER.reach) move = add(move, mul(own, g.gap));
     }
+    // a section is never seated further than its joint's own reach (`cap`: MEMBER.swallow of the shorter section) from
+    // where it stands after the sections before it: one that would (not on the chain's line, or far from its end) is
+    // no section of this chain to seat; it stays where it was laid, the chain goes on from it, and its open joint is
+    // the checks' to report (verify_member_broken)
+    const total = add(shift, move);
+    if (Math.hypot(move[0], move[1], move[2]) > cap + 1e-9) {
+      out[k] = q;
+      shift = [0, 0, 0];
+      report.offAxis++;
+      return;
+    }
     out[k] = { ...p, x: p.x + move[0], y: p.y + move[1], z: p.z + move[2] };
-    shift = add(shift, move);
+    shift = total;
     report.seated++;
     const moved = add(bx.head, move);
     if (offLine(moved, ax.start, d) > MEMBER.touch) report.offAxis++;

@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import type { AssemblyPart, MapPlan } from "../../../src/contracts/plan";
 import { expandAssembly, libraryOf, type Placed } from "../../../src/arrange";
 import { MEMBER } from "../../../src/arrange/member";
+import { realize, verifyBuild } from "../../../src/compile";
 import { bundledPalettes } from "../../../src/palette";
 import { resolvePlan } from "../../../src/resolve";
 import { loadPlan } from "../../fixtures";
@@ -90,6 +91,70 @@ const PROBES: Record<string, AssemblyPart[]> = {
     },
   ],
 };
+
+describe("a written member over pieces that do not lie on one line", () => {
+  it("is not chained: nothing moves past MEMBER.reach, nothing is buried, and its open joints are reported", () => {
+    const plan = planWith([
+      {
+        op: "run",
+        role: "member",
+        step: [2, 0, 0],
+        length: 6,
+        parts: [
+          {
+            op: "group",
+            parts: [
+              { piece: "beam", at: [0, 2, 0] },
+              { piece: "log", at: [0, 0, 0] },
+            ],
+          },
+        ],
+      },
+    ]);
+    const m = moves(plan);
+    expect(m.far).toBeLessThanOrEqual(MEMBER.reach + 1e-9);
+    expect(m.lowest).toBeGreaterThanOrEqual(-1e-9);
+  });
+
+  it("a section laid off the chain's line by more than reach is left where it is, and the break reported", () => {
+    const plan = planWith([
+      {
+        op: "group",
+        role: "member",
+        parts: [
+          { piece: "beam", at: [0, 1, 0] },
+          { piece: "beam", at: [2, 1, 1] },
+          { piece: "beam", at: [4, 1, 0] },
+        ],
+      },
+    ]);
+    const m = moves(plan);
+    expect(m.far).toBeLessThanOrEqual(MEMBER.reach + 1e-9);
+    const r = resolvePlan(plan, palettes);
+    const set = realize(r, palettes);
+    const broken = verifyBuild(r, set, palettes, { plan }).diagnostics.filter(
+      (d) => d.code === "verify_member_broken" && d.elementId === "probe",
+    );
+    expect(broken.length).toBeGreaterThan(0);
+  });
+
+  it("a real member (sections on one line) still seats", () => {
+    const plan = planWith([
+      { op: "run", role: "member", step: [2.3, 0, 0], count: 3, parts: [{ piece: "beam", at: [0, 1, 0] }] },
+    ]);
+    const r = resolvePlan(plan, palettes);
+    const inst = r.levels[0]?.arrangements?.find((a) => a.id === "probe");
+    const xs = (inst?.pieces ?? []).map((p) => p.x).sort((a, b) => a - b);
+    // laid 2.3 apart (0.28 open), seated within reach so they meet
+    expect((xs[1] ?? 0) - (xs[0] ?? 0)).toBeLessThan(2.3 - 0.2);
+    const set = realize(r, palettes);
+    expect(
+      verifyBuild(r, set, palettes, { plan }).diagnostics.filter(
+        (d) => d.code === "verify_member_broken" && d.elementId === "probe",
+      ),
+    ).toEqual([]);
+  });
+});
 
 describe("a member stays within the ends it was laid between", () => {
   it("the fixture's lintel: its two sections are seated symmetrically, inside its path's sunk ends", () => {

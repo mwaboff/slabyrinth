@@ -73,6 +73,11 @@ describe("assembly_overlaps", () => {
     expect(overlaps(plan)).toEqual([expect.stringMatching(/a stair or a link/)]);
   });
 
+  it("over a level link", () => {
+    const plan = withShelter(loadPlan("multi-level-stairs"), "ground", [shelter([7, 5])]);
+    expect(resolvedOverlaps(plan)).toEqual([expect.stringMatching(/a stair or a link/)]);
+  });
+
   it("through a wall", () => {
     const base = loadPlan("assembly-ground");
     const yard = base.levels[0] as MapPlan["levels"][number];
