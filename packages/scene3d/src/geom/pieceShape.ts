@@ -24,6 +24,8 @@
  */
 import {
   MEASURED_FRONT_SURE,
+  maxOf,
+  minOf,
   PIECE_COLOUR_FAMILIES,
   PIECE_SHAPE_CLASSES,
   type PieceColourFamily,
@@ -467,10 +469,15 @@ function readOutline(
   const corners = [q(0, 0), q(1, 0), q(1, 1), q(0, 1)];
   if (share >= OUTLINE.full) {
     if (longish) return { outline: "straight" };
-    // a tile with one corner cut away by a curve (the others whole): its rounded corner
+    // a tile with one corner cut away by a curve (the others whole): its rounded corner, only where its rim truly is an
+    // arc about the corner opposite (an emptier corner alone is not one)
     const cut = corners.flatMap((f, k) => (f < OUTLINE.sharp ? [k] : []));
     const whole = corners.filter((f) => f >= OUTLINE.whole).length;
-    const rounded = cut.length === 1 && whole === 3 ? BOX_CORNERS[cut[0] ?? -1] : undefined;
+    const candidate = cut.length === 1 && whole === 3 ? BOX_CORNERS[cut[0] ?? -1] : undefined;
+    const rounded =
+      candidate !== undefined && quarterArc(n, xs, zs, [x0 ?? 0, x1 ?? 0, z0 ?? 0, z1 ?? 0], candidate)
+        ? candidate
+        : undefined;
     return rounded ? { outline: "area", rounded } : { outline: "area" };
   }
   if (longish) return { outline: "other" };
@@ -487,6 +494,48 @@ function readOutline(
   const opposite = corners[(best + 2) % 4] ?? 0;
   return { outline: opposite >= OUTLINE.sharp ? "corner" : "curve", inside };
 }
+
+/**
+ * Does the outline seen from above end in an arc about the corner opposite `cut` (a quarter disc's rim)? Its rim is
+ * read in ARC.bins equal turns across the quarter (from one side through the corner to the other): the farthest sample
+ * from the opposite corner in each turn. It is an arc when every turn holds samples and the rim's radius is one within
+ * ARC.residual of its middle, all the way across (a square box's rim instead runs out to its sides and corner, a 41 %
+ * spread; a piece whose one corner is merely emptier keeps that spread over most of the quarter).
+ */
+export function quarterArc(
+  n: number,
+  xs: Float32Array,
+  zs: Float32Array,
+  [x0, x1, z0, z1]: readonly [number, number, number, number],
+  cut: BoxCorner,
+): boolean {
+  const ox = cut.includes("W") ? x1 : x0;
+  const oz = cut.includes("S") ? z1 : z0;
+  const sx = cut.includes("W") ? -1 : 1;
+  const sz = cut.includes("S") ? -1 : 1;
+  const rim = new Float64Array(ARC.bins);
+  for (let i = 0; i < n; i++) {
+    const dx = ((xs[i] ?? 0) - ox) * sx;
+    const dz = ((zs[i] ?? 0) - oz) * sz;
+    if (dx < 0 || dz < 0) continue;
+    const b = Math.min(ARC.bins - 1, Math.floor((Math.atan2(dz, dx) / (Math.PI / 2)) * ARC.bins));
+    rim[b] = Math.max(rim[b] ?? 0, Math.hypot(dx, dz));
+  }
+  const rims = [...rim];
+  if (rims.some((r) => r <= 0)) return false;
+  return maxOf(rims) - minOf(rims) <= 2 * ARC.residual;
+}
+
+export const ARC = {
+  /** The turns a quarter's rim is read in (6° each). */
+  bins: 15,
+  /**
+   * How far a rim's radius may stray from one radius (tiles): two sample spacings (samples.ts SAMPLE_SPACING, 0.02: the
+   * rim in a turn is read within about one) and the faceting of a mesh's round edge (a 32-sided round of radius 4
+   * strays 0.02), so about 0.06.
+   */
+  residual: 0.06,
+} as const;
 
 export const OUTLINE = {
   /** Both sides at most this (tiles): a cap. */

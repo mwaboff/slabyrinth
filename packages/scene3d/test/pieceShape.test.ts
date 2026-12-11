@@ -7,6 +7,7 @@
  * version.
  */
 import { describe, expect, it } from "vitest";
+import { quarterArc } from "../src/geom/pieceShape";
 import { SILHOUETTE_GAP, parseSilhouette, silhouetteGap, silhouetteText } from "@slabyrinth/core";
 import {
   PIECE_FACTS_VERSION,
@@ -453,5 +454,28 @@ describe("the facts cache formats", () => {
     const old = bin.slice();
     old[4] = 0;
     expect(decodeProbes(old).size).toBe(0);
+  });
+});
+
+describe("a tile's rounded corner is read only where its outline is an arc", () => {
+  /** Samples on a 0.02 grid over the box [0, 4]² that `keep` keeps, as the outline reading takes them. */
+  const samples = (keep: (x: number, z: number) => boolean): [number, Float32Array, Float32Array] => {
+    const xs: number[] = [];
+    const zs: number[] = [];
+    for (let x = 0; x <= 4; x += 0.02)
+      for (let z = 0; z <= 4; z += 0.02)
+        if (keep(x, z)) {
+          xs.push(x);
+          zs.push(z);
+        }
+    return [xs.length, Float32Array.from(xs), Float32Array.from(zs)];
+  };
+  it("a quarter disc about the corner opposite its cut one is an arc", () => {
+    const [n, xs, zs] = samples((x, z) => Math.hypot(x, z) <= 3.95);
+    expect(quarterArc(n, xs, zs, [0, 4, 0, 4], "NE")).toBe(true);
+  });
+  it("a square with one emptier corner (a notch cut from it) is not", () => {
+    const [n, xs, zs] = samples((x, z) => !(x > 3.2 && z > 3.2));
+    expect(quarterArc(n, xs, zs, [0, 4, 0, 4], "NE")).toBe(false);
   });
 });

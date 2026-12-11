@@ -9,7 +9,7 @@
  * Each entry records the collider it was read against and its mesh's identity: palette/measured.ts applies it only
  * while the palette's collider is that one.
  *
- * Content hash bda93ed30582c420 (palette/measured.ts checkTableHash: a core test recomputes it).
+ * Content hash 22abb598faf7a485 (palette/measured.ts checkTableHash: a core test recomputes it).
  */
 import type { MeasuredShape } from "./measured";
 
@@ -387,7 +387,6 @@ export const MEASURED_SHAPES: Readonly<Record<string, MeasuredShape>> = {
       W: [-0.002, 2.243, -1.017, 1.017],
     },
     outline: "area",
-    rounded: "NE",
     shape: "block",
     colour: "grey/mid",
     front: ["W", 0.006],
@@ -1344,7 +1343,6 @@ export const MEASURED_SHAPES: Readonly<Record<string, MeasuredShape>> = {
       W: [-0.008, 0.508, -1.063, 0.993],
     },
     outline: "area",
-    rounded: "SE",
     shape: "block",
     colour: "brown/dark",
     front: ["S", 0.051],
@@ -2129,7 +2127,6 @@ export const MEASURED_SHAPES: Readonly<Record<string, MeasuredShape>> = {
       W: [0.056, 2.512, -1.085, 0.217],
     },
     outline: "area",
-    rounded: "SE",
     shape: "block",
     colour: "brown/dark",
     front: ["N", 0.153],
@@ -2181,7 +2178,6 @@ export const MEASURED_SHAPES: Readonly<Record<string, MeasuredShape>> = {
       W: [-0.013, 1.618, -0.417, 0.423],
     },
     outline: "area",
-    rounded: "NE",
     shape: "block",
     colour: "grey/mid",
     front: ["N", 0.551],
@@ -2320,7 +2316,6 @@ export const MEASURED_SHAPES: Readonly<Record<string, MeasuredShape>> = {
       W: [-0.008, 1.281, -1.063, 0.993],
     },
     outline: "area",
-    rounded: "SE",
     shape: "block",
     colour: "brown/dark",
     front: ["S", 0.084],
@@ -2770,7 +2765,6 @@ export const MEASURED_SHAPES: Readonly<Record<string, MeasuredShape>> = {
       W: [-0.005, 0.507, 0.137, 1.019],
     },
     outline: "area",
-    rounded: "SW",
     shape: "block",
     colour: "brown/dark",
     front: ["S", 0.215],
@@ -3819,7 +3813,6 @@ export const MEASURED_SHAPES: Readonly<Record<string, MeasuredShape>> = {
       W: [-0.008, 0.497, 0.127, 1.013],
     },
     outline: "area",
-    rounded: "SW",
     shape: "block",
     colour: "brown/dark",
     front: ["S", 0.011],
@@ -6271,7 +6264,6 @@ export const MEASURED_SHAPES: Readonly<Record<string, MeasuredShape>> = {
       W: [-0.008, 0.497, 0.127, 1.013],
     },
     outline: "area",
-    rounded: "SW",
     shape: "block",
     colour: "brown/dark",
     front: ["S", 0.145],
@@ -8789,7 +8781,6 @@ export const MEASURED_SHAPES: Readonly<Record<string, MeasuredShape>> = {
       W: [0.633, 2.508, 0.275, 1.018],
     },
     outline: "area",
-    rounded: "SW",
     shape: "block",
     colour: "brown/dark",
     front: ["N", 0.153],
@@ -10681,7 +10672,6 @@ export const MEASURED_SHAPES: Readonly<Record<string, MeasuredShape>> = {
       W: [-0.008, 0.503, -1.017, 0.993],
     },
     outline: "area",
-    rounded: "SE",
     shape: "block",
     colour: "brown/dark",
     front: ["S", 0.034],
@@ -11977,7 +11967,6 @@ export const MEASURED_SHAPES: Readonly<Record<string, MeasuredShape>> = {
       W: [0.013, 0.584, -1.012, 1.004],
     },
     outline: "area",
-    rounded: "SE",
     shape: "block",
     colour: "green/mid",
     front: ["W", 0.105],

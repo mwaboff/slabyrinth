@@ -127,7 +127,9 @@ export function arcOf(p: Pose):
     }
   | undefined {
   const s = shapeOf(p);
-  if (s?.outline === "area" && s.rounded !== undefined) return discOf(p, s);
+  // (a tile only: a floor or a surface that takes part in a joint; a prop's plan is read as its box)
+  if (s?.outline === "area" && s.rounded !== undefined && p.geom.originAt === "minCorner")
+    return discOf(p, s);
   if (s?.outline !== "curve" || s.inside === undefined) return undefined;
   const v = s.visible;
   const west = s.inside.includes("W");

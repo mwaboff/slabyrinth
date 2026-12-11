@@ -12,7 +12,7 @@
  * its gap there, a cap's run end and a corner cap's second runs. A shape with no piece is none (an empty list). A
  * surface chains: it meets another surface of its kit end to end. palette/kits.ts reads it.
  *
- * Content hash dddd781b1d2f7aa3 (palette/measured.ts checkTableHash: a core test recomputes it).
+ * Content hash 8c8822e095d5e5d9 (palette/measured.ts checkTableHash: a core test recomputes it).
  */
 import type { MeasuredKit } from "./measured";
 
@@ -425,7 +425,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
     family: "Castle Fortified",
     height: 2.04,
     module: {
-      heights: [2.04, 0.52],
+      heights: [2.04],
       widths: [2.09, 0.6, 1.03],
       rises: [],
     },
@@ -4157,7 +4157,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
     family: "Moorgoth",
     height: 2,
     module: {
-      heights: [2, 0.5],
+      heights: [2],
       widths: [2, 1],
       rises: [],
     },
