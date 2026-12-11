@@ -8,7 +8,14 @@ import { z } from "zod";
 import { FEATURE_TYPES, type DesignBrief } from "../contracts/plan";
 import type { PlanOp } from "../contracts/ops";
 import { GAME_SYSTEM_IDS } from "../plan/gameSystems";
-import { PlanOpSchema } from "../plan/schema";
+import {
+  AssemblyEditSchema,
+  AssemblyPartSchema,
+  AssemblySchema,
+  IdSchema,
+  PIECE_KEY,
+  PlanOpSchema,
+} from "../plan/schema";
 import { zodIssueToPlanIssue } from "../plan/zodIssues";
 import type {
   AskQuestionsInput,
@@ -20,6 +27,7 @@ import type {
   UpdateBriefInput,
   ViewMapImageInput,
   ViewPlanInput,
+  WriteAssemblyInput,
 } from "./tools";
 import { PIECE_COLOURS, PIECE_SHAPES, RENDER3D_COLOURS } from "./tools";
 
@@ -221,6 +229,30 @@ const FindPiecesSchema = z.strictObject({
   show: z.array(z.string()).min(1).max(4).optional(),
 });
 
+/**
+ * write_assembly (tools-1.14.0 on): the tool's loose JSON part is checked here by the plan's own part schema
+ * (each operator's fields and limits), naming the part's path; edits by the ops' edit schema, without the piece-table
+ * form (pieces are written as `pieces`).
+ */
+const WriteAssemblySchema = z.strictObject({
+  baseVersion: z.int().min(0),
+  id: IdSchema,
+  name: z.string().min(1).max(60).optional(),
+  meant: AssemblySchema.shape.meant.unwrap().optional(),
+  pieces: z
+    .array(z.strictObject({ key: z.string().regex(PIECE_KEY), id: z.string().max(64) }))
+    .max(64)
+    .optional(),
+  parts: z.array(AssemblyPartSchema).min(1).max(160).optional(),
+  edits: z
+    .array(AssemblyEditSchema.options[0].or(AssemblyEditSchema.options[1]).or(AssemblyEditSchema.options[2]))
+    .min(1)
+    .max(40)
+    .optional(),
+  decks: AssemblySchema.shape.decks.unwrap().optional(),
+  notes: z.string().max(1000).optional(),
+});
+
 export interface CreatePlanEnvelope {
   replace: boolean;
   summary: string;
@@ -246,6 +278,7 @@ export interface ToolInputs {
   compile_preview: CompilePreviewInput;
   list_catalog: ListCatalogInput;
   find_pieces: FindPiecesInput;
+  write_assembly: WriteAssemblyInput;
 }
 
 /** Each tool's input schema (what the executor holds a call to; test/unit/agent/toolSchemas.test.ts ties it to the
@@ -261,6 +294,7 @@ export const TOOL_INPUT_SCHEMAS: { readonly [K in ToolName]: z.ZodType } = {
   compile_preview: CompilePreviewSchema,
   list_catalog: ListCatalogSchema,
   find_pieces: FindPiecesSchema,
+  write_assembly: WriteAssemblySchema,
 };
 
 export type ValidatedInput<K extends ToolName> =

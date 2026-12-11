@@ -17,9 +17,9 @@
  *   ctx (current plan/head, resolver cache, palettes, image renderer callback).
  */
 import type {
-  AssemblyPiece, MapPlan, LevelId, ElementId, PlanIssue, DesignBrief,
+  Assembly, AssemblyPart, AssemblyPiece, MapPlan, LevelId, ElementId, PlanIssue, DesignBrief,
 } from "./plan";
-import type { PlanOp, OpError } from "./ops";
+import type { AssemblyEdit, PlanOp, OpError } from "./ops";
 import type { CompileEstimate } from "./compiler";
 
 // ───────────────────────────── neutral tool types ─────────────────────────────
@@ -48,7 +48,8 @@ export type ToolName =
   | "view_build_3d"
   | "compile_preview"
   | "list_catalog"
-  | "find_pieces";
+  | "find_pieces"
+  | "write_assembly";
 
 // ───────────────────────────── inputs ─────────────────────────────
 
@@ -78,8 +79,9 @@ export interface AskQuestionsAnswer {
   note?: string;
 }
 
-/** Plan as authored by the model: app fills schema/generator/id. */
-export type AuthoredPlan = Omit<MapPlan, "schema" | "generator" | "id" | "seed"> & { seed?: number };
+/** Plan as authored by the model: app fills schema/generator/id; assemblies are written with write_assembly. */
+export type AuthoredPlan =
+  Omit<MapPlan, "schema" | "generator" | "id" | "seed" | "assemblies" | "pieces" | "kits"> & { seed?: number };
 
 export interface CreatePlanInput {
   /** Must be true when a plan already exists (prevents accidental wipes). */
@@ -148,6 +150,22 @@ export interface FindPiecesInput {
   page?: number;
   /** Up to 4 ids drawn alone (one picture, counted as a close-up). */
   show?: string[];
+}
+
+/**
+ * write_assembly: a whole assembly (`parts`), or changes to an existing one (`edits`). Pieces by key → id or id
+ * prefix ("" removes a key nothing uses), as a list so the tool schema needs no map keyword.
+ */
+export interface WriteAssemblyInput {
+  baseVersion: number;
+  id: ElementId;
+  name?: string;
+  meant?: Assembly["meant"];
+  pieces?: Array<{ key: string; id: string }>;
+  parts?: AssemblyPart[];
+  edits?: Array<Exclude<AssemblyEdit, { pieces: unknown }>>;
+  decks?: Assembly["decks"];
+  notes?: string;
 }
 
 // ───────────────────────────── outcomes (engine-facing) ─────────────────────────────

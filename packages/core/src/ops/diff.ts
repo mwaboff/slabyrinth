@@ -33,6 +33,10 @@ const META_FIELDS = [
   "theme",
   "entryLevel",
   "notes",
+  // generator 8: plan-wide, so an assembly's change reads as the plan's (contracts/ops.ts DiffKind)
+  "assemblies",
+  "pieces",
+  "kits",
 ] as const;
 const LEVEL_FIELDS = [
   "name",
