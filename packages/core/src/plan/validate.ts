@@ -31,6 +31,7 @@ import type { ElementLocation } from "./elements";
 import { linkGeometry, linkKindInfo } from "./links";
 import { withWings } from "./building";
 import { objectProblems } from "./composedObjects";
+import { assemblyPlanProblems } from "./assemblies";
 import { MapPlanSchema } from "./schema";
 import { boxesIntersect, polylineProblems, shapeCellBox, shapeProblems } from "./shapes";
 import type { CellBox } from "./shapes";
@@ -99,9 +100,40 @@ export function validatePlan(input: unknown, ctx: ValidateContext): ValidationRe
 
 // ───────────────────────────── checks ─────────────────────────────
 
+/**
+ * The plan fields measured apart from the rest (generator 8: MapPlan.assemblies, pieces and kits, against
+ * PLAN_LIMITS.assembliesJsonBytes); the rest of the plan is held to planJsonBytes. Older plans have none of them, so a
+ * plan valid before keeps its size check exactly.
+ */
+const ASSEMBLY_FIELDS = ["assemblies", "pieces", "kits"] as const;
+
 function checkSize(input: unknown): PlanIssue | null {
   // JSON.stringify returns undefined for these; Zod reports the type error.
   if (input === undefined || typeof input === "function" || typeof input === "symbol") return null;
+  const record = typeof input === "object" && input !== null && !Array.isArray(input);
+  const fields = record ? (input as Record<string, unknown>) : {};
+  const apart = ASSEMBLY_FIELDS.filter((f) => fields[f] !== undefined);
+  if (apart.length > 0) {
+    const isApart = (k: string): boolean => (apart as readonly string[]).includes(k);
+    const rest = Object.fromEntries(Object.entries(fields).filter(([k]) => !isApart(k)));
+    const held = Object.fromEntries(Object.entries(fields).filter(([k]) => isApart(k)));
+    const designs = jsonSize(held);
+    if (typeof designs !== "number") return designs;
+    if (designs > PLAN_LIMITS.assembliesJsonBytes)
+      return {
+        severity: "error",
+        code: "limit_exceeded",
+        path: "",
+        message: `the plan's assemblies, pieces and kits are ${designs} bytes of JSON; the limit is ${PLAN_LIMITS.assembliesJsonBytes}`,
+        hint: "remove assemblies nothing places, or build large ones from fewer parts (run, grid, ring and use repeat parts)",
+      };
+    return sizeIssue(jsonSize(rest));
+  }
+  return sizeIssue(jsonSize(input));
+}
+
+/** The plan's JSON size in bytes, or the issue when it is not JSON. */
+function jsonSize(input: unknown): number | PlanIssue {
   let json: string | undefined;
   try {
     json = JSON.stringify(input);
@@ -114,7 +146,12 @@ function checkSize(input: unknown): PlanIssue | null {
       hint: "send plain JSON (no cycles or BigInt values)",
     };
   }
-  const bytes = utf8Length(json);
+  return utf8Length(json);
+}
+
+/** The issue of a plan (its fields other than the assemblies') `bytes` long, or null within planJsonBytes. */
+function sizeIssue(bytes: number | PlanIssue): PlanIssue | null {
+  if (typeof bytes !== "number") return bytes;
   if (bytes > PLAN_LIMITS.planJsonBytes) {
     return {
       severity: "error",
@@ -213,10 +250,14 @@ export function structuralChecks(
   checkIds(plan, elements, sink);
   checkLevels(plan, sink, ctx.limits ?? sizeLimits());
   checkKeys(plan, sink);
+  checkPlanVocabulary(plan, sink);
   plan.levels.forEach((level, li) => {
     checkLevelContents(plan, level, li, sink);
   });
   checkObjects(plan, sink);
+  if (generatorProfile(plan).assemblies)
+    for (const p of assemblyPlanProblems(plan, elements))
+      sink.add(p.severity, p.code, p.path, p.message, p.hint, p);
   checkLinks(plan, sink);
   if (ctx.themes !== undefined) checkThemes(plan, ctx.themes, sink);
   return sink.issues;
@@ -332,6 +373,9 @@ function checkLevels(plan: MapPlan, sink: IssueSink, limits: SizeLimits): void {
     } else {
       seen.set(level.elevation, level.id);
     }
+    // generator 8 builds placements of the plan's assemblies (plan/assemblies.ts checks them); anything else stays
+    // reserved, as it is for every placement below it
+    if (generatorProfile(plan).assemblies) return;
     if (level.stamps !== undefined && level.stamps.length > 0) {
       sink.error(
         "stamp_unsupported",
@@ -445,7 +489,7 @@ function checkVocabulary(plan: MapPlan, level: Level, li: number, sink: IssueSin
   const known = generatorProfile(plan).vocabulary;
   const base = `/levels/${li}`;
   const refuse = (
-    kind: keyof GeneratorVocabulary,
+    kind: Exclude<keyof GeneratorVocabulary, "planFields">,
     word: string,
     path: string,
     what: string,
@@ -497,6 +541,22 @@ function checkVocabulary(plan: MapPlan, level: Level, li: number, sink: IssueSin
         { elementId: t.id, levelId: level.id },
       );
   });
+}
+
+/** Plan fields a later generator added (VOCABULARY planFields), used below that generator: refused, code `schema`. */
+function checkPlanVocabulary(plan: MapPlan, sink: IssueSink): void {
+  const known = generatorProfile(plan).vocabulary.planFields ?? new Set<string>();
+  for (const field of Object.keys(plan)) {
+    const since = own(VOCABULARY_SINCE.planFields, field);
+    if (since === undefined || known.has(field)) continue;
+    sink.error(
+      "schema",
+      `/${field}`,
+      `the plan: ${field} needs generator ${since}; this plan is generator ${plan.generator}`,
+      `set the plan generator to ${since} (new plans have it), or remove ${field}`,
+      {},
+    );
+  }
 }
 
 function checkLevelContents(plan: MapPlan, level: Level, li: number, sink: IssueSink): void {
