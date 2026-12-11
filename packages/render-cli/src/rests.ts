@@ -258,6 +258,8 @@ export function shapeFields(s: PieceShape, kit: string | undefined): string[] {
     ...(s.slopeAxis !== undefined ? [`slopeAxis: "${s.slopeAxis}"`] : []),
     `outline: "${s.outline}"`,
     ...(s.inside ? [`inside: "${s.inside}"`] : []),
+    // (a tile whose one corner a curve cuts away: its arc is about the corner opposite, read by core as a curve's)
+    ...(s.rounded ? [`rounded: "${s.rounded}"`] : []),
     `shape: "${s.shape}"`,
     ...(s.colour ? [`colour: "${s.colour.family}/${s.colour.value}"`] : []),
     ...(s.front ? [`front: ["${s.front.side}", ${String(r3(s.front.confidence))}]`] : []),

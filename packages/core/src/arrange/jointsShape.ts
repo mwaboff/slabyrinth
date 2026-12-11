@@ -112,8 +112,10 @@ export function planIndex(
  * A curved piece's arc seen from above, in the frame: the corner it turns about (its measured shape's `inside`), the
  * radius of its band's middle and half the band's width, and the two ways from the corner to its ends (unit, turned
  * with it). Its two end faces lie on the box's sides through the corner (a quarter round about the south-west corner
- * ends on the south side and on the west side), so each one's extent across, from the corner, is the band's radii.
- * Undefined for a piece that is no curve.
+ * ends on the south side and on the west side), so each one's extent across, from the corner, is the band's radii. A
+ * tile with one corner cut away by a curve (`rounded`) is a quarter disc about the corner opposite: its band runs from
+ * that corner (0) out to its rim, read where the rim meets the two sides beside the cut corner. Undefined for a piece
+ * that is neither.
  */
 export function arcOf(p: Pose):
   | {
@@ -125,6 +127,7 @@ export function arcOf(p: Pose):
     }
   | undefined {
   const s = shapeOf(p);
+  if (s?.outline === "area" && s.rounded !== undefined) return discOf(p, s);
   if (s?.outline !== "curve" || s.inside === undefined) return undefined;
   const v = s.visible;
   const west = s.inside.includes("W");
@@ -147,6 +150,40 @@ export function arcOf(p: Pose):
     cz: p.z + c.z,
     r: (inner + outer) / 2,
     half: (outer - inner) / 2,
+    ends: [
+      [wx.x, wx.z],
+      [wz.x, wz.z],
+    ],
+  };
+}
+
+/** A rounded tile's quarter disc (see arcOf): about the corner opposite the cut one, out to its rim. */
+function discOf(p: Pose, s: MeasuredShape): NonNullable<ReturnType<typeof arcOf>> | undefined {
+  const cut = s.rounded;
+  if (cut === undefined) return undefined;
+  const v = s.visible;
+  // the corner opposite the cut one: the disc's middle
+  const west = !cut.includes("W");
+  const south = !cut.includes("S");
+  const lx = west ? v[0] : v[3];
+  const lz = south ? v[2] : v[5];
+  // where the rim meets the side across x from the middle (the cut corner's side: its extent across ends there) and the
+  // side across z
+  const sx = s.ends[west ? "E" : "W"];
+  const sz = s.ends[south ? "N" : "S"];
+  // (toward the cut corner: away from the middle)
+  const zAt = south ? Math.max(sx[2], sx[3]) : Math.min(sx[2], sx[3]);
+  const xAt = west ? Math.max(sz[2], sz[3]) : Math.min(sz[2], sz[3]);
+  const outer =
+    (Math.hypot((west ? v[3] : v[0]) - lx, zAt - lz) + Math.hypot(xAt - lx, (south ? v[5] : v[2]) - lz)) / 2;
+  const c = rotateXZ(lx, lz, p.yaw);
+  const wx = rotateXZ(west ? 1 : -1, 0, p.yaw);
+  const wz = rotateXZ(0, south ? 1 : -1, p.yaw);
+  return {
+    cx: p.x + c.x,
+    cz: p.z + c.z,
+    r: outer / 2,
+    half: outer / 2,
     ends: [
       [wx.x, wx.z],
       [wz.x, wz.z],

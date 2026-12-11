@@ -172,7 +172,7 @@ export const KNOWN_WARNINGS: Readonly<
     // wale over them, the curves by nothing the committed palettes measure (the kit's 4 x 4 rounded floor pieces read as
     // an area, or carry no kit), so the eight curved slits are said every seed
     "round-ends-mooring-v1": { verify_surface_open: 150 },
-    "dressed-cave":{ verify_prop_no_floor: 11 },
+    "dressed-cave": { verify_prop_no_floor: 11 },
     "dressed-cave-v2": { verify_prop_no_floor: 17 },
     "hillside-v5": { verify_prop_no_floor: 10, play_unreachable: 60 },
   },

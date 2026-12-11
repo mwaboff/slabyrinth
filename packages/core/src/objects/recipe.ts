@@ -251,29 +251,7 @@ export function buildObject<P extends ObjectParams>(
     pieces: tagTier(p.pieces, KIND_TIER[p.kind]),
   }));
   const count = countOf(parts);
-  // a part the closer set down to meet what carries it (a span its maker states free) is said, as a part built moved;
-  // a joint closed by a band of props (no kit piece and no hidden overlap closes it) is said, so the kit can be changed
-  const moved: UnbuiltPart[] = [
-    ...joints.spans.map((s) => ({
-      part: s.part,
-      why: `set ${Math.abs(s.by).toFixed(2)} lower to meet the part under it (its height above its footing is its own)`,
-      built: "moved",
-    })),
-    // (the design's §1.6: "joint closed by overlap", "joint closed by a band of props", so the model can choose another
-    // kit)
-    ...joints.overlapped.map((b) => ({
-      part: b.upper,
-      why: `joint with "${b.lower}" under it closed by overlap (${String(b.pieces)} of its pieces repeated behind it)`,
-      built: "with an overlap",
-      hint: JOINT_HINT,
-    })),
-    ...joints.bands.map((b) => ({
-      part: b.upper,
-      why: `joint with "${b.lower}" under it closed by a band of props (${String(b.pieces)}): no piece of its kit and no hidden overlap closes it`,
-      built: "with a band of props",
-      hint: JOINT_HINT,
-    })),
-  ];
+  const moved = jointNotes(joints);
   return {
     recipe: recipe.id,
     lod: chosen.lod,
@@ -292,6 +270,34 @@ export function buildObject<P extends ObjectParams>(
     ...(chosen.draft.anchors ? { anchors: chosen.draft.anchors } : {}),
     joints,
   };
+}
+
+/**
+ * What the closer did that the object's notes say: a part it set down to meet what carries it (a span its maker states
+ * free), as a part built moved; a joint closed by overlap or by a band of props (no kit piece closes it), in the
+ * design's words (§1.6: "joint closed by overlap", "joint closed by a band of props") with the hint that the model may
+ * choose another kit.
+ */
+export function jointNotes(joints: Pick<JointReport, "spans" | "overlapped" | "bands">): UnbuiltPart[] {
+  return [
+    ...joints.spans.map((s) => ({
+      part: s.part,
+      why: `set ${Math.abs(s.by).toFixed(2)} lower to meet the part under it (its height above its footing is its own)`,
+      built: "moved",
+    })),
+    ...joints.overlapped.map((b) => ({
+      part: b.upper,
+      why: `joint with "${b.lower}" under it closed by overlap (${String(b.pieces)} of its pieces repeated behind it)`,
+      built: "with an overlap",
+      hint: JOINT_HINT,
+    })),
+    ...joints.bands.map((b) => ({
+      part: b.upper,
+      why: `joint with "${b.lower}" under it closed by a band of props (${String(b.pieces)}): no piece of its kit and no hidden overlap closes it`,
+      built: "with a band of props",
+      hint: JOINT_HINT,
+    })),
+  ];
 }
 
 /** The declared floors of a draft (its walkable tops and its spaces' floors), at their heights. */

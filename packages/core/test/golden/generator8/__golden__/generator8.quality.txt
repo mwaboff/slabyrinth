@@ -1147,7 +1147,7 @@ plans/stated-character-v1@8 dead_ends_empty –
 plans/stated-character-v1@8 no_way_back 3
 plans/tern-cove-landing-v1@8 pieces 2120
 plans/tern-cove-landing-v1@8 prop_share 0.598
-plans/tern-cove-landing-v1@8 overlap_share 0.666
+plans/tern-cove-landing-v1@8 overlap_share 0.667
 plans/tern-cove-landing-v1@8 pieces_per_tile 1.449
 plans/tern-cove-landing-v1@8 pieces_per_column 5.049
 plans/tern-cove-landing-v1@8 prop_off_axis 0.344

@@ -215,7 +215,10 @@ function placementIssues(plan: MapPlan, resolved: ResolvedPlan, sites: readonly 
 }
 
 /** A warning for every part its maker built nothing for, naming the part and why. */
-function unbuiltIssues(plan: MapPlan, sites: readonly ObjectSite[]): PlanIssue[] {
+export function unbuiltIssues(
+  plan: MapPlan,
+  sites: ReadonlyArray<Pick<ObjectSite, "spec"> & { built: Pick<ObjectSite["built"], "unbuilt"> }>,
+): PlanIssue[] {
   const where = objectsAt(plan);
   return sites.flatMap((s) => {
     const at = where.get(s.spec.id);
