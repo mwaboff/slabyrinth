@@ -781,6 +781,7 @@ function mayLay(
           : Math.abs(b.min[1] - y1) <= meet) && planHolds(p, x, z, meet),
     );
   const d = proud + meet;
+  const at = { piece: q, joined: [...lo, ...up] };
   const xs = steps(qb.min[0] + d, qb.max[0] - d);
   const zs = steps(qb.min[2] + d, qb.max[2] - d);
   for (const x of xs)
@@ -789,7 +790,7 @@ function mayLay(
       if (!planHolds(q, x, z, -d)) continue;
       if (holds(loB, x, z, true) && holds(upB, x, z, false)) continue;
       // (its heights within the touch of its ends: a strip meets the course over it by that much)
-      if (hidden?.(x, z, y0, y1) || inside(x, z, y0 + meet, y1 - meet)) continue;
+      if (hidden?.(x, z, y0, y1, at) || inside(x, z, y0 + meet, y1 - meet)) continue;
       return false;
     }
   return true;

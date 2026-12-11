@@ -320,7 +320,13 @@ export function slitCovered(
  * core, a bank behind a wall)? Absent: nothing is. Where the thing's own pieces hide it is read from their measured
  * solid (`insideSolid`), never from a stage's guess at their thickness.
  */
-export type HiddenAt = (x: number, z: number, y0: number, y1: number) => boolean;
+export type HiddenAt = (x: number, z: number, y0: number, y1: number, at?: JointAt) => boolean;
+
+/** The joint a point is asked for: the closing piece and the parts it joins (their pieces). */
+export interface JointAt {
+  readonly piece: Pose;
+  readonly joined: readonly Pose[];
+}
 
 /** A floor a stage declares: its walkable top's height and its outline seen from above. */
 export interface DeclaredFloor {
@@ -329,11 +335,13 @@ export interface DeclaredFloor {
 }
 
 /**
- * Where a joint piece's extra depth is hidden inside a declared floor's layer: in plan within the floor's outline (no
- * margin past it), and in height wholly within the band of the floor pieces actually laid there (their measured
- * underside to their top, within the touch and the reading's error): the void inside a deck no one in the room under
- * it or on it can see. A floor with no piece of the thing at its top has no band. One definition: the closer reads
- * hidden depth from this and from the pieces' own solid (`insideSolid`), nothing else.
+ * Where a joint piece's extra depth is hidden inside a declared floor's layer: in height wholly within the band of the
+ * floor pieces actually laid there (their measured underside to their top, within the touch and the reading's error),
+ * and in plan within the floor's outline or, for a closing piece (`at`), in the gap between the outline's edge and the
+ * joined parts' measured plan: the piece reaches the floor's edge, and from the point away from the floor it meets the
+ * joined parts within its own plan (the void at a ceiling's edge where a floor stops short of its wall). Never past the
+ * joined parts (outside, the proud limit governs), never below the band. A floor with no piece of the thing at its top
+ * has no band. One definition: the closer reads hidden depth from this and from the pieces' own solid (`insideSolid`).
  */
 export function floorLayers(
   floors: readonly DeclaredFloor[],
@@ -354,8 +362,41 @@ export function floorLayers(
     const foot = under[Math.floor(under.length / 2)];
     return foot === undefined ? [] : [{ f, foot }];
   });
-  return (x, z, y0, y1) =>
-    bands.some(({ f, foot }) => y1 <= f.y + meet && y0 >= foot - meet && inPolygon(f.polygon, x, z));
+  return (x, z, y0, y1, at) =>
+    bands.some(({ f, foot }) => {
+      if (y1 > f.y + meet || y0 < foot - meet) return false;
+      if (inPolygon(f.polygon, x, z)) return true;
+      if (!at) return false;
+      // the floor's edge nearest the point, within the closing piece's own plan (it bridges the gap)
+      const [qx, qz] = nearestOnOutline(f.polygon, x, z);
+      if (!planHolds(at.piece, qx, qz, meet)) return false;
+      const d = Math.hypot(x - qx, z - qz);
+      if (d <= meet) return true;
+      // away from the floor, within the piece's own plan, the joined parts' measured plan
+      const [ux, uz] = [(x - qx) / d, (z - qz) / d];
+      for (let t = 0; ; t += SHAPE_STEP) {
+        const [px, pz] = [x + ux * t, z + uz * t];
+        if (!planHolds(at.piece, px, pz, meet)) return false;
+        if (at.joined.some((p) => planHolds(p, px, pz, meet))) return true;
+      }
+    });
+}
+
+/** The point of an outline's edges nearest (x, z). */
+function nearestOnOutline(poly: readonly XZ[], x: number, z: number): [number, number] {
+  let best: [number, number] = [x, z];
+  let bestD = Infinity;
+  for (let i = 0, k = poly.length - 1; i < poly.length; k = i++) {
+    const [ax, az] = poly[k] ?? [0, 0];
+    const [bx, bz] = poly[i] ?? [0, 0];
+    const [dx, dz] = [bx - ax, bz - az];
+    const len = dx * dx + dz * dz;
+    const t = len > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / len)) : 0;
+    const [px, pz] = [ax + dx * t, az + dz * t];
+    const d = Math.hypot(x - px, z - pz);
+    if (d < bestD) [best, bestD] = [[px, pz], d];
+  }
+  return best;
 }
 
 /** The pieces of a thing filed by plan, for `insideSolid`. */

@@ -562,11 +562,53 @@ describe("the joint closer between parts", () => {
     expect(added(closed, [lower, upper, deck]).length).toBe(3);
     expect(r1.open).toBe(0);
     expect(partSlits(views(closed.slice(0, 2)), deck.map(pose))).toEqual([]);
-    // (c) the same floor's outline stopping short of where the strip's depth reaches: it leaves the floor, nothing laid
+    // (c) a floor declared behind the first stretch only: the strips past its side leave the floor into open air where
+    // no floor is declared, so only the first is laid
     const r2 = noJointReport();
-    const short = floorLayers([{ y: top, polygon: behind(back + 0.2) }], [deck]);
-    expect(closeJoints([lower, upper, deck], pieceOf, r2, AIR, [], short)).toEqual([lower, upper, deck]);
-    expect(r2.open).toBe(3);
+    const side: Array<[number, number]> = [
+      [-1.1, -0.25],
+      [1, -0.25],
+      [1, -3.25],
+      [-1.1, -3.25],
+    ];
+    const one = added(
+      closeJoints(
+        [lower, upper, deck],
+        pieceOf,
+        r2,
+        AIR,
+        [],
+        floorLayers([{ y: top, polygon: side }], [deck]),
+      ),
+      [lower, upper, deck],
+    );
+    expect(one.map((p) => p.x)).toEqual([0]);
+    expect(r2.open).toBe(2);
+    // (d) the floor's outline stopping 0.45 short of the wall's back face: the strip fills the gap at the ceiling's edge
+    // between them, inside the band: laid, slits closed
+    const r3 = noJointReport();
+    const gap = floorLayers([{ y: top, polygon: behind(-0.25 - 0.45) }], [deck]);
+    const filled = closeJoints([lower, upper, deck], pieceOf, r3, AIR, [], gap);
+    expect(added(filled, [lower, upper, deck]).length).toBe(3);
+    expect(r3.open).toBe(0);
+    expect(partSlits(views(filled.slice(0, 2)), deck.map(pose))).toEqual([]);
+    // (e) the same gap but the deck's band above the strip's foot (its underside 0.2 higher: the strip would stand
+    // below it, in the room), or no floor declared at all: nothing laid
+    const higher = grouped(
+      deck.map((p) => ({ ...p, y: p.y + 0.2 })),
+      { path: "deck", role: "part" },
+    );
+    const r4 = noJointReport();
+    const above = floorLayers([{ y: top + 0.2, polygon: behind(-0.25 - 0.45) }], [higher]);
+    expect(closeJoints([lower, upper, higher], pieceOf, r4, AIR, [], above)).toEqual([lower, upper, higher]);
+    expect(r4.open).toBe(3);
+    const r5 = noJointReport();
+    expect(closeJoints([lower, upper, deck], pieceOf, r5, AIR, [], floorLayers([], [deck]))).toEqual([
+      lower,
+      upper,
+      deck,
+    ]);
+    expect(r5.open).toBe(3);
   });
 
   it("lays nothing in the slit of a thin free-standing screen: the strip is deeper than the wall and both faces show", () => {
