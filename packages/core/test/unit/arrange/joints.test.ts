@@ -164,6 +164,15 @@ describe("the joint closer", () => {
     expect(breaks).toHaveLength(1);
     expect(breaks[0]?.fault).toBe("apart");
     expect(breaks[0]?.gap).toBeGreaterThan(0.1);
+    // two rungs touching each other off the rails' plane: touching each other is no path to the rails, both apart
+    const h = (measuredShape(THIN_BEAM, rung.variant.geom)?.visible[4] ?? 0.157) - 0.001;
+    const pair = [
+      ...rails,
+      ...rungs.slice(0, 5),
+      { piece: rung, x: 0, y: 3.0, z: 0.6, yaw: 0 },
+      { piece: rung, x: 0, y: 3.0 + h, z: 0.6, yaw: 0 },
+    ];
+    expect(memberBreaks(chain(pair)).map((b) => b.fault)).toEqual(["apart", "apart"]);
   });
 
   it("slides a prop section cut to another slope along its own axis until its real surface meets the last one's", () => {
@@ -249,6 +258,28 @@ describe("the joint closer", () => {
     const r3 = noJointReport();
     expect(closeJoints([course, tile], pieceOf, r3)[1]).toEqual(tile);
     expect(r3.short).toBe(1);
+    // a lamp on the stage's floor (no part) with the bracket 0.2 over its head: carried by the floor, never lifted
+    const onFloor = grouped([{ piece: lamp, x: 0, y: 0, z: 0, yaw: 0 }], { path: "lamp", role: "rests" });
+    const shelf = grouped([{ piece: beam, x: 0, y: lv[4] + 0.2 - bv[1], z: 0, yaw: 0 }], {
+      path: "shelf",
+      role: "part",
+    });
+    const floor = (_x: number, _z: number, y: number) => Math.abs(y - lv[1]) <= 0.03;
+    expect(
+      closeJoints([shelf, onFloor], pieceOf, noJointReport(), [], undefined, undefined, floor)[1],
+    ).toEqual(onFloor);
+    // a lamp hung beside a bracket, 0.15 off its side, nothing under or over it: drawn to it until they touch
+    const side = grouped([{ piece: beam, x: 0, y: 2, z: 0, yaw: 0 }], { path: "bracket", role: "part" });
+    const lampW = (lv[5] - lv[2]) / 2;
+    const beside = grouped([{ piece: lamp, x: 0, y: 2, z: -(0.08 + lampW + 0.15), yaw: 0 }], {
+      path: "lamp",
+      role: "rests",
+    });
+    const r4 = noJointReport();
+    const [, drawn = []] = closeJoints([side, beside], pieceOf, r4);
+    expect(r4.rested).toBe(1);
+    expect(drawn[0]?.z ?? 0).toBeGreaterThan(beside[0]?.z ?? 0);
+    expect(Math.abs((drawn[0]?.z ?? 0) - (beside[0]?.z ?? 0))).toBeLessThanOrEqual(0.25 + 0.03);
   });
 
   it("fills a hole in a wall run with the kit's own shorter pieces of its height", () => {
@@ -763,7 +794,8 @@ describe("the joint closer's later steps: a hidden overlap, else a band of props
       grouped(facetRing(stone, 3.2, 30, 1.25), { path: "upper ring", role: "surface" }),
     ];
     // a filled round core inside the ring (a plinth's fill): hidden inside the facets' inner faces
-    const core: HiddenAt = (x, z) => Math.hypot(x, z) < 3.0;
+    // (filled up to the facets: under their inner halves too, where their ends turn out)
+    const core: HiddenAt = (x, z) => Math.hypot(x, z) < 3.2;
     const report = noJointReport();
     const closed = closeJoints(parts, pieceOf, report, [], core);
     expect(partSlits(views(closed))).toEqual([]);
@@ -777,61 +809,61 @@ describe("the joint closer's later steps: a hidden overlap, else a band of props
     }
   });
 
-  it("lays a band of beams along a straight wall's 0.25 slit, proud of both faces; a 1.0 slit no band can span stays open", () => {
-    const pool = [pieceOf(THIN_BEAM), pieceOf(STONE_PANEL), pieceOf(CASTLE_2)];
-    const parts = tileWall(0.25);
+  it("lays a band of the courses' own kit along a timber wall's slit (wood on wood), proud of both faces", () => {
+    // a wall of two courses of large beams (props), the upper one 0.3 over the lower; another kit's thin beam offered too
+    const beam = pieceOf(BEAM);
+    const course = (y: number, path: string) =>
+      grouped(
+        [0, 2.05, 4.1].map((x) => ({ piece: beam, x, y, z: 0, yaw: 0 })),
+        { path, role: "surface" },
+      );
+    const v = measuredShape(BEAM, beam.variant.geom)?.visible ?? [0, 0, 0, 0, 0, 0];
+    const parts = [course(0, "lower course"), course(v[4] - v[1] + 0.3, "upper course")];
+    expect(partSlits(views(parts))).toHaveLength(3);
     const report = noJointReport();
-    const closed = closeJoints(parts, pieceOf, report, [], undefined, pool);
+    const closed = closeJoints(parts, pieceOf, report, [], undefined, [pieceOf(THIN_BEAM), beam]);
     expect(partSlits(views(closed))).toEqual([]);
-    expect(report.overlaps).toBe(0);
     expect(report.bands).toHaveLength(1);
     const band = added(closed, parts);
-    expect(report.bands[0]).toEqual({ lower: "lower course", upper: "upper course", pieces: band.length });
-    // two rows of the beam (the only long solid prop of the wall's colour) along the run, end to end
-    expect(new Set(band.map((p) => p.piece.variant.wanted))).toEqual(new Set([THIN_BEAM]));
-    expect(band).toHaveLength(6);
-    const top = 2.01;
+    // the courses' own kit's beam, never the other kit's (whatever its measured colour family)
+    expect(new Set(band.map((p) => p.piece.variant.wanted))).toEqual(new Set([BEAM]));
+    const face = v[5];
     for (const p of band) {
-      const v = measuredShape(THIN_BEAM, p.piece.variant.geom)?.visible ?? [0, 0, 0, 0, 0, 0];
-      const b = { y0: p.y + v[1], y1: p.y + v[4], z1: p.z + Math.max(Math.abs(v[2]), Math.abs(v[5])) };
-      // within the slit's height and at most a quarter step over either course
-      expect(b.y0).toBeGreaterThanOrEqual(top - 0.25);
-      expect(b.y1).toBeLessThanOrEqual(top + 0.25 + 0.25);
-      // 0.02 to 0.05 proud of the wall's face (z 0.253), on one side
-      expect(Math.abs(b.z1) - 0.253).toBeGreaterThanOrEqual(0.02 - 1e-6);
-      expect(Math.abs(b.z1) - 0.253).toBeLessThanOrEqual(0.05 + 1e-6);
-      expect(p.yaw % 90).toBe(0);
+      // 0.02 to 0.05 proud of the courses' face, on one side
+      const out = Math.max(p.z + v[5], -(p.z + v[2]));
+      expect(out - face).toBeGreaterThanOrEqual(0.02 - 1e-6);
+      expect(out - face).toBeLessThanOrEqual(0.05 + 1e-6);
     }
-    // the rows cover the slit from the lower course's top to the upper's foot
-    const ys = band.map((p) => p.y);
-    expect(Math.min(...ys)).toBeLessThanOrEqual(top);
-    expect(Math.max(...ys) + 0.157).toBeGreaterThanOrEqual(top + 0.25);
-    // a 1.0 slit: three rows of the beam do not reach across it, nothing else fits: left and counted
-    const tall = tileWall(1);
-    const r2 = noJointReport();
-    expect(closeJoints(tall, pieceOf, r2, [], undefined, pool)).toEqual(tall);
-    expect(r2.open).toBe(3);
-    expect(r2.bands).toEqual([]);
   });
 
-  it("lays no band of another colour family: a grey wall's slit with only brown beams offered stays open", () => {
-    const grey = pieceOf(CONCRETE_WALL);
-    const parts = [
-      grouped(
-        [0, 2].map((x) => ({ piece: grey, x, y: 0, z: 0, yaw: 0 })),
-        { path: "lower course", role: "surface" },
-      ),
-      grouped(
-        [0, 2].map((x) => ({ piece: grey, x, y: 2.27, z: 0, yaw: 0 })),
-        { path: "upper course", role: "surface" },
-      ),
-    ];
-    const report = noJointReport();
-    expect(closeJoints(parts, pieceOf, report, [], undefined, [pieceOf(THIN_BEAM)])).toEqual(parts);
-    expect(report.open).toBe(2);
+  it("lays no band of another kit: timber on a stone wall, and on wooden rings another kit's beam, stay open", () => {
+    // the stone wall measures "brown/mid", as the timber beams do: the colour family alone would have let them through
+    expect(measuredShape(CASTLE_2, pieceOf(CASTLE_2).variant.geom)?.colour).toBe(
+      measuredShape(THIN_BEAM, pieceOf(THIN_BEAM).variant.geom)?.colour,
+    );
+    const pool = [pieceOf(THIN_BEAM), pieceOf(BEAM), pieceOf(STONE_PANEL)];
+    for (const slit of [0.25, 1]) {
+      const parts = tileWall(slit);
+      const report = noJointReport();
+      expect(closeJoints(parts, pieceOf, report, [], undefined, pool)).toEqual(parts);
+      expect(report.open).toBe(3);
+      expect(report.bands).toEqual([]);
+    }
   });
 
-  it("lays a band of facets round stacked rings of curved wall tiles, 30° apart, every slit closed, the rings unmoved", () => {
+  it("reads a slit open where a piece against it covers only part of its run", () => {
+    // a stone panel 2 long against the wall's face over x 0..2: each 2-long course above has half its slit covered
+    const parts = tileWall(0.5);
+    const panel = pieceOf(STONE_PANEL);
+    const pv = measuredShape(STONE_PANEL, panel.variant.geom)?.visible ?? [0, 0, 0, 0, 0, 0];
+    const against = grouped(
+      [{ piece: panel, x: 1, y: 1.7 - pv[1], z: 0.253 + (pv[5] - pv[2]) / 2 + 0.005, yaw: 0 }],
+      { path: "panel", role: "part" },
+    );
+    expect(partSlits(views([...parts, against]))).toHaveLength(3);
+  });
+
+  it("lays no band of another kit round stacked rings of curved wall tiles: every slit left open and counted", () => {
     const curve = pieceOf(CURVE_4);
     const ring = (lift: number): Placed[] =>
       [0, 90, 180, 270].map((yaw) => {
@@ -860,25 +892,10 @@ describe("the joint closer's later steps: a hidden overlap, else a band of props
       ),
       { path: "floor", role: "rests" },
     );
+    // (the beams are of other kits than the rings: none may band them, though a floor hides any depth at the joint)
     const closed = closeJoints([...parts, slab], pieceOf, report, [], floor, pool);
-    expect(partSlits(views(closed))).toEqual([]);
-    expect(report.bands).toHaveLength(1);
-    const band = added(closed, [...parts, slab]);
-    // one row of the large beam (the fewest rows), a facet every 30° round the circle: twelve, each turned along it
-    expect(new Set(band.map((p) => p.piece.variant.wanted))).toEqual(new Set([BEAM]));
-    expect(band).toHaveLength(12);
-    for (const p of band) {
-      expect(p.yaw % 15).toBe(0);
-      const phi = (Math.atan2(p.z, p.x) * 180) / Math.PI;
-      // (its middle at a whole 15° turn off the quarter turns, its long way across the radius)
-      expect(Math.abs(((phi % 30) + 30) % 30) - 15).toBeLessThan(1);
-    }
-    // the rings themselves unmoved
-    expect(closed[0]?.slice(0, 4)).toEqual(parts[0]);
-    expect(closed[1]?.slice(0, 4)).toEqual(parts[1]);
-    // nothing hides the band's depth inside the ring (no floor at the joint): no piece offered fits, all four left
-    const r2 = noJointReport();
-    expect(closeJoints(parts, pieceOf, r2, [], undefined, pool)).toEqual(parts);
-    expect(r2.open).toBe(4);
+    expect(closed.slice(0, 2)).toEqual(parts);
+    expect(report.bands).toEqual([]);
+    expect(report.open).toBe(4);
   });
 });

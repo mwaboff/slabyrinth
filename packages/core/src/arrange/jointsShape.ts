@@ -200,54 +200,79 @@ export const planDistance = (b: Box, x: number, z: number): number =>
   Math.hypot(Math.max(b.min[0] - x, x - b.max[0], 0), Math.max(b.min[2] - z, z - b.max[2], 0));
 
 /**
+ * Does a piece laid in a joint (a kit's joint piece, a course repeated, a band) match the two pieces it joins? It must
+ * be of the catalog kit (palette/pieceShapes.ts `kit`, the kit folder) of one of them: a piece of another kit never is,
+ * since the tables hold neither its material nor a colour fine enough to match it by (the measured colour is a coarse
+ * family: a grey stone wall and a brown timber can both read "brown/mid"). Where the two are of different kits it must
+ * also be of the measured colour, family and value, of both. A piece whose kit is not in the tables does not match.
+ */
+export function styleMatches(
+  piece: { readonly variant: { readonly wanted: string; readonly geom: PaletteVariant["geom"] } },
+  a: { readonly variant: { readonly wanted: string; readonly geom: PaletteVariant["geom"] } },
+  b: { readonly variant: { readonly wanted: string; readonly geom: PaletteVariant["geom"] } },
+): boolean {
+  const facts = (q: typeof piece) => measuredShape(q.variant.wanted, q.variant.geom);
+  const [fp, fa, fb] = [facts(piece), facts(a), facts(b)];
+  const kit = fp?.kit;
+  if (kit === undefined || (kit !== fa?.kit && kit !== fb?.kit)) return false;
+  if (fa?.kit === fb?.kit) return true;
+  return fp?.colour !== undefined && fp.colour === fa?.colour && fp.colour === fb?.colour;
+}
+
+/**
  * Is a slit closed: from `top` (the lower piece's drawn top) to `foot` (the upper piece's drawn foot), where the two
- * meet seen from above (`region`), along at least half its run? Its run is read on the upper piece's own plan (a curve's
- * own arc): at each station along it (its long way, or round its arc), the slit is closed where some piece of `boxes`
- * spans the slit's height and stands on that station's plan, in it or against either face within the touch and the
- * reading's error (a joint piece in it, a band before it, a course's own piece set close behind it). So the closer and
- * the checks read a slit the same whatever closed it, as the scene's seam check does across the face.
+ * meet seen from above (`region`), all along its run? Its run is read on the upper piece's own plan (a curve's own arc):
+ * at every station along it (its long way, or round its arc), some piece of `cover` must span the slit's height and
+ * hold that station by its measured plan (`planHolds`: a curve's own arc, not its square), in it or against either face
+ * within the touch and the reading's error (a joint piece in it, a band before it, a course's own piece set close
+ * behind it, a band of trim another part lays over it). A station no piece holds leaves the slit open there. So the
+ * closer and the checks read a slit the same whatever closed it, as the scene's seam check does across the face.
  */
 export function slitCovered(
   upper: Pose,
   top: number,
   foot: number,
   region: { readonly x0: number; readonly x1: number; readonly z0: number; readonly z1: number },
-  boxes: readonly Box[],
+  cover: readonly Pose[],
 ): boolean {
   const meet = JOINT.touch + JOINT.reading;
-  const spanning = boxes.filter(
-    (b) =>
+  const spanning = cover.filter((p) => {
+    const b = drawnBox(p);
+    return (
       b.min[1] <= top + JOINT.touch &&
       b.max[1] >= foot - JOINT.touch &&
       b.max[0] >= region.x0 - meet &&
       b.min[0] <= region.x1 + meet &&
       b.max[2] >= region.z0 - meet &&
-      b.min[2] <= region.z1 + meet,
-  );
+      b.min[2] <= region.z1 + meet
+    );
+  });
   if (spanning.length === 0) return false;
   const arc = arcOf(upper);
-  const s = shapeOf(upper);
-  const v = s?.visible;
-  const longX = v ? v[3] - v[0] >= v[5] - v[2] : true;
-  const way = longX ? rotateXZ(1, 0, upper.yaw) : rotateXZ(0, 1, upper.yaw);
+  const g = upper.geom.size;
+  const way = g.x >= g.z ? rotateXZ(1, 0, upper.yaw) : rotateXZ(0, 1, upper.yaw);
+  // (along a straight run, the piece's own pitch: its collider's length; its mesh may reach past it into the next
+  // piece's, whose own slit that is)
+  const pitch = Math.max(g.x, g.z) / 2;
   const stations = new Map<number, boolean>();
   for (const x of steps(region.x0, region.x1))
     for (const z of steps(region.z0, region.z1)) {
-      if (!planHolds(upper, x, z, meet)) continue;
+      if (!planHolds(upper, x, z, 0)) continue;
       // (a station: how far along the run, by its long way or round its arc)
       const at = arc
         ? Math.atan2(z - arc.cz, x - arc.cx) * arc.r
         : (x - upper.x) * way.x + (z - upper.z) * way.z;
+      if (!arc && Math.abs(at) > pitch) continue;
       const key = Math.round(at / SHAPE_STEP);
-      const hit = spanning.some(
-        (b) => x >= b.min[0] - meet && x <= b.max[0] + meet && z >= b.min[2] - meet && z <= b.max[2] + meet,
+      if (stations.get(key) === true) continue;
+      stations.set(
+        key,
+        spanning.some((p) => planHolds(p, x, z, meet)),
       );
-      stations.set(key, (stations.get(key) ?? false) || hit);
     }
   if (stations.size === 0) return false;
-  let closed = 0;
-  for (const hit of stations.values()) if (hit) closed++;
-  return closed >= 0.5 * stations.size;
+  for (const hit of stations.values()) if (!hit) return false;
+  return true;
 }
 
 /**

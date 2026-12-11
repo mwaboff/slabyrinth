@@ -540,6 +540,25 @@ describe("checks driven by declared roles: prop builds", () => {
     expect(new Set(jointCodes(ladder(0.3), true))).toEqual(new Set(["member_broken:fault"]));
   });
 
+  it("reads a hung ladder of rails and unevenly spaced rungs, all one member, like with like: whole; a rung off it broken", () => {
+    // two upright rails hung from a beam, rungs between them at uneven heights, every piece one declared member: a
+    // rail's free end is not a break where a rung stands near it across, nor a rung's where the next rung stands by
+    const beam = prop("beam", box(-0.2, 3, -0.2, 2.2, 3.2, 0.2), [0, 0, 0], says("part", "beam"));
+    const post = prop("post", box(-0.4, 0, -0.1, -0.2, 3.2, 0.1), [0, 0, 0], says("part", "beam"));
+    const hung = (off: number): Piece[] => [
+      beam,
+      post,
+      prop("rail", rod(0.05, [0, 0.4, 0], [0, 3.0, 0]), [0, 0, 0], says("member", "ladder")),
+      prop("rail", rod(0.05, [2, 0.4, 0], [2, 3.0, 0]), [0, 0, 0], says("member", "ladder")),
+      ...[0.6, 1.0, 1.7, 2.1, 2.7].map((y, k) =>
+        prop("rung", rod(0.04, [0, y, 0], [2, y, 0]), [0, 0, k === 4 ? off : 0], says("member", "ladder")),
+      ),
+    ];
+    expect(jointCodes(hung(0), true)).toEqual([]);
+    // the top rung slid 0.5 off the rails' plane: it touches nothing of the member, one break
+    expect(jointCodes(hung(0.5), true)).toEqual(["member_broken:fault"]);
+  });
+
   it("a piece declared to rest that hangs from a bracket it touches at its top is seated, not floating", () => {
     const wall = prop("panel", box(0, 0, -1, 0.2, 2.6, 1), [1, 0, 0], says("surface", "panel"));
     wall.role = "wall";

@@ -27,6 +27,7 @@ import {
   type XZ,
 } from "../arrange/piece";
 import { JOINT, closeJoints, noJointReport, type JointReport, type PieceByAsset } from "../arrange/joints";
+import { seatRests } from "../arrange/jointsSeat";
 import { inPolygon } from "../arrange/scatter";
 import type { GroupRole } from "../arrange/piece";
 import { transform } from "../arrange/transform";
@@ -148,6 +149,8 @@ export interface UnbuiltPart {
   readonly why: string;
   /** What was built when it is less than the part asked ("2 a side of the 12 asked"); absent when nothing was. */
   readonly built?: string;
+  /** What to do about it, when not the general hint. */
+  readonly hint?: string;
 }
 
 export interface SlotDef {
@@ -239,10 +242,14 @@ export function buildObject<P extends ObjectParams>(
   if (!chosen) throw new Error(`${recipe.id}: no level of detail`);
   // generator 8 (`jointsClosed`): each part's pieces carry its group and go through the shared joint closer
   const joints = noJointReport();
-  const kept = generatorProfile(kit.generator).jointsClosed
-    ? closeParts(chosen.kept, kit, joints, chosen.draft)
-    : chosen.kept;
-  const parts = unflicker(kept).map((p) => ({ ...p, pieces: tagTier(p.pieces, KIND_TIER[p.kind]) }));
+  const closing = generatorProfile(kit.generator).jointsClosed;
+  const kept = closing ? closeParts(chosen.kept, kit, joints, chosen.draft) : chosen.kept;
+  // (flat tops lifted out of flicker can lift what a fitting rests on or hangs from: seated again after, generator 8)
+  const lifted = unflicker(kept);
+  const parts = (closing ? reseat(lifted, joints, chosen.draft) : lifted).map((p) => ({
+    ...p,
+    pieces: tagTier(p.pieces, KIND_TIER[p.kind]),
+  }));
   const count = countOf(parts);
   // a part the closer set down to meet what carries it (a span its maker states free) is said, as a part built moved;
   // a joint closed by a band of props (no kit piece and no hidden overlap closes it) is said, so the kit can be changed
@@ -252,10 +259,19 @@ export function buildObject<P extends ObjectParams>(
       why: `set ${Math.abs(s.by).toFixed(2)} lower to meet the part under it (its height above its footing is its own)`,
       built: "moved",
     })),
+    // (the design's §1.6: "joint closed by overlap", "joint closed by a band of props", so the model can choose another
+    // kit)
+    ...joints.overlapped.map((b) => ({
+      part: b.upper,
+      why: `joint with "${b.lower}" under it closed by overlap (${String(b.pieces)} of its pieces repeated behind it)`,
+      built: "with an overlap",
+      hint: JOINT_HINT,
+    })),
     ...joints.bands.map((b) => ({
       part: b.upper,
-      why: `its joint with "${b.lower}" under it was closed by a band of ${String(b.pieces)} props: no piece of its kit and no hidden overlap closes it`,
+      why: `joint with "${b.lower}" under it closed by a band of props (${String(b.pieces)}): no piece of its kit and no hidden overlap closes it`,
       built: "with a band of props",
+      hint: JOINT_HINT,
     })),
   ];
   return {
@@ -278,6 +294,36 @@ export function buildObject<P extends ObjectParams>(
   };
 }
 
+/** The declared floors of a draft (its walkable tops and its spaces' floors), at their heights. */
+function floorsOf(draft: Pick<Draft, "surfaces" | "spaces">): Array<{ y: number; polygon: readonly XZ[] }> {
+  return [
+    ...draft.surfaces.map((s) => ({ y: s.y, polygon: s.polygon })),
+    ...draft.spaces.map((s) => ({ y: s.floorY, polygon: s.polygon })),
+  ];
+}
+
+/** What stands on a declared floor is carried by it (arrange/jointsSeat.ts never moves it). */
+const carriedBy =
+  (floors: ReadonlyArray<{ y: number; polygon: readonly XZ[] }>) =>
+  (x: number, z: number, y: number): boolean =>
+    floors.some((s) => Math.abs(y - s.y) <= JOINT.touch + JOINT.reading && inPolygon(s.polygon, x, z));
+
+/** The parts with their rests seated again (after the flat tops are lifted), counted in the report. */
+function reseat(
+  parts: readonly Part[],
+  report: JointReport,
+  draft: Pick<Draft, "surfaces" | "spaces">,
+): Part[] {
+  const pieces = parts.map((p) => [...p.pieces]);
+  const seated = seatRests(pieces, carriedBy(floorsOf(draft)));
+  report.rested += seated.moved;
+  return parts.map((p, i) => ({ ...p, pieces: pieces[i] ?? p.pieces }));
+}
+
+/** What a joint closed by an overlap or a band tells the model (the design's §1.6: it may choose another kit). */
+const JOINT_HINT =
+  "choose another kit whose own joint piece closes it, if this does not read as the body's own";
+
 /**
  * The parts with their pieces in their groups (the part's name and role, `open` where meant to have gaps), each through
  * the joint closer (arrange/joints.ts); what it adds joins the part. The closed body the object makes, where a joint
@@ -291,10 +337,7 @@ function closeParts(
   draft: Pick<Draft, "surfaces" | "spaces">,
 ): Part[] {
   const pieceFor: PieceByAsset = (asset) => kit.byAsset(asset);
-  const floors = [
-    ...draft.surfaces.map((s) => ({ y: s.y, polygon: s.polygon })),
-    ...draft.spaces.map((s) => ({ y: s.floorY, polygon: s.polygon })),
-  ];
+  const floors = floorsOf(draft);
   const grouped = parts.map((p) =>
     p.pieces.map((q): Placed => ({
       ...q,
@@ -314,6 +357,8 @@ function closeParts(
           FLOOR_REACH.some(([dx, dz]) => inPolygon(s.polygon, x + dx, z + dz)),
       ),
     kit.pieces(),
+    // (what stands on a declared walkable top or a space's floor is carried by it)
+    carriedBy(floors),
   );
   return parts.map((p, i) => ({ ...p, pieces: closed[i] ?? p.pieces }));
 }

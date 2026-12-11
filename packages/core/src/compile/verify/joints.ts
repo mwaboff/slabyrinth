@@ -99,12 +99,17 @@ export function checkJoints(
     }
   }
   if (profile.surfaceSeams)
-    for (const el of elements.values()) betweenParts(ctx, el.levelId, el.name, el.parts);
+    for (const el of elements.values()) betweenParts(ctx, el.levelId, el.name, el.parts, el.all);
   for (const { name: element, levelId, all, parts } of elements.values())
     for (const [path, { g, items }] of parts) {
       const where = { levelId, elementId: element };
       if (g.role === "surface" && profile.surfaceSeams && !g.open) {
-        const open = surfaceGaps(items.map((it) => it.pose)).filter((s) => s.gap >= SEAMS.open);
+        // (the thing's other pieces may close a slit: trim another part lays over the joint)
+        const mine = new Set(items);
+        const open = surfaceGaps(
+          items.map((it) => it.pose),
+          all.filter((it) => !mine.has(it)).map((it) => it.pose),
+        ).filter((s) => s.gap >= SEAMS.open);
         if (open.length === 0) continue;
         const widest = maxOf(open.map((s) => s.gap));
         report.add({
@@ -173,11 +178,13 @@ function betweenParts(
   levelId: string,
   element: string,
   parts: ReadonlyMap<string, { g: PieceGroup; items: Item[] }>,
+  all: readonly Item[],
 ): void {
   const joinable = [...parts].filter(
     ([, { g }]) => g.role === "surface" || g.role === "part" || g.role === "member",
   );
   if (joinable.length < 2 || !joinable.some(([, { g }]) => g.role === "surface")) return;
+  const read = new Set(joinable.flatMap(([, { items }]) => items));
   const slits = partSlits(
     joinable.map(([, { g, items }]) =>
       partView(
@@ -185,6 +192,7 @@ function betweenParts(
         g,
       ),
     ),
+    all.filter((it) => !read.has(it)).map((it) => it.pose),
   ).filter((s) => s.gap >= SEAMS.open);
   const byPair = new Map<string, { lower: string; upper: string; gaps: number[] }>();
   for (const s of slits) {

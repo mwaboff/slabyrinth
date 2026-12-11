@@ -228,10 +228,11 @@ function unbuiltIssues(plan: MapPlan, sites: readonly ObjectSite[]): PlanIssue[]
           u.built !== undefined
             ? `object "${s.spec.id}" part "${u.part}" was built ${u.built}, not as asked: ${u.why}`
             : `object "${s.spec.id}" part "${u.part}" was built from nothing: ${u.why}`,
-        hint: `remove the part, or change what it needs`,
+        hint: u.hint ?? `remove the part, or change what it needs`,
         elementId: s.spec.id,
         levelId: s.spec.level,
-        ...(at ? { path: `${at.path}/parts/${pi}` } : {}),
+        // (a part the maker named itself, no part of the plan: no path)
+        ...(at && pi >= 0 ? { path: `${at.path}/parts/${pi}` } : {}),
       };
     });
   });

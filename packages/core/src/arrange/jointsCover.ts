@@ -19,7 +19,6 @@
  * Neither step fills a part's own openings: the slits it is given are joints (arrange/joints.ts partSlits leaves a
  * declared open part's bays out). Pieces and their measured shapes only, never a kind of thing.
  */
-import { PIECE_MATERIAL_WORDS, pieceWordStem, type PieceMaterialFamily } from "../catalog/pieceWords";
 import { measuredSilhouette, solidAcross } from "../palette/pieceShape";
 import { maxOf, minOf } from "../util/lists";
 import { TILE_STEP_ACROSS, TILE_STEP_UP } from "../util/tileGrid";
@@ -34,6 +33,7 @@ import {
   poseOf,
   shapeOf,
   steps,
+  styleMatches,
   type Box,
   type HiddenAt,
   type Pose,
@@ -56,7 +56,7 @@ export const COVER = {
   /** A band's rows step this share of their height (closed prop courses: 0.98, T5b). */
   rowStep: 0.98,
   /** The turns a band's facets step round a curve (degrees; 15° and 30° rings read as round in the game). */
-  facets: [30, 15],
+  facets: [15, 30],
   /** A band piece is solid: its side silhouette spans this share of its height at this share of its stations. */
   solid: 0.8,
 } as const;
@@ -116,12 +116,15 @@ function along(p: Pose, w: readonly [number, number]): [number, number] {
   return [minOf(ds), maxOf(ds)];
 }
 
-/** A piece's frame: its long way is its drawn box's longer side, turned with it. */
+/**
+ * A piece's frame: its long way is its collider's longer side (the way a run lays it: a wall's drawn box can be nearly
+ * square where its face carries relief), its drawn box's on a square collider, turned with it.
+ */
 function frameOf(p: Pose): Frame {
   const s = shapeOf(p);
   const g = p.geom.size;
   const v = s?.visible ?? [-g.x / 2, 0, -g.z / 2, g.x / 2, g.y, g.z / 2];
-  const longX = v[3] - v[0] >= v[5] - v[2];
+  const longX = Math.abs(g.x - g.z) > JOINT.touch ? g.x > g.z : v[3] - v[0] >= v[5] - v[2];
   const a = longX ? rotateXZ(1, 0, p.yaw) : rotateXZ(0, 1, p.yaw);
   const u: [number, number] = [a.x, a.z];
   const n: [number, number] = [-a.z, a.x];
@@ -130,23 +133,7 @@ function frameOf(p: Pose): Frame {
   return { u, n, u0, u1, n0, n1 };
 }
 
-/** The material family a piece's words tell (its name and kit), or undefined. */
-function materialOf(p: ArrangePiece): PieceMaterialFamily | undefined {
-  const s = measuredShape(p);
-  const words = `${s?.name ?? ""} ${s?.kit ?? ""}`
-    .replace(/([a-z])([A-Z])/g, "$1 $2")
-    .split(/[^A-Za-z]+/)
-    .filter((w) => w.length > 0)
-    .map(pieceWordStem);
-  for (const [family, list] of Object.entries(PIECE_MATERIAL_WORDS) as Array<
-    [PieceMaterialFamily, readonly string[]]
-  >)
-    if (words.some((w) => list.includes(w))) return family;
-  return undefined;
-}
-
 const measuredShape = (p: ArrangePiece) => shapeOf(poseOf({ piece: p, x: 0, y: 0, z: 0, yaw: 0 }));
-const hueOf = (p: ArrangePiece): string | undefined => measuredShape(p)?.colour?.split("/")[0];
 
 /**
  * The pool's pieces a band may be of, by asset: props, measured, long and straight, and solid all along (a beam, a
@@ -266,7 +253,8 @@ function planSamples(p: Pose, inset: number): Array<readonly [number, number]> {
   const out: Array<readonly [number, number]> = [];
   for (const x of steps(b.min[0] + inset, b.max[0] - inset))
     for (const z of steps(b.min[2] + inset, b.max[2] - inset))
-      if (planHolds(p, x, z, -inset)) out.push([x, z]);
+      // (its own edge samples, `inset` in, are its plan's: a hair's tolerance for the float of the turn)
+      if (planHolds(p, x, z, -inset + 1e-6)) out.push([x, z]);
   return out;
 }
 
@@ -320,11 +308,13 @@ function copyFits(t: Thing, s: CoverSlit, a: Placed, b: Placed, q: Placed): bool
   // (copies of one course overlap one another as the course's own pieces do; a band is another thing)
   if (t.laid.some((l) => l.run !== -1 && clash(l.box, qb))) return false;
   const own = (k: number): boolean => k === s.lower[0] || k === s.upper[0];
-  for (const [x, z] of planSamples(qp, MEET)) {
+  // (sampled to its very edges, and held by the courses' plans exactly: a prop set 0.05 behind the face stands 0.05
+  // out of the back, which must be hidden too)
+  for (const [x, z] of planSamples(qp, JOINT.reading / 2)) {
     // its column there: inside the course under it or the one over it, or in the slit between them (where it shows
     // through the slit, as meant); what is left must be hidden
-    const inA = planHolds(poseOf(a), x, z, MEET);
-    const inB = planHolds(poseOf(b), x, z, MEET);
+    const inA = planHolds(poseOf(a), x, z, 0);
+    const inB = planHolds(poseOf(b), x, z, 0);
     const held: Array<readonly [number, number]> = [
       ...(inA ? [[ab.min[1], ab.max[1]] as const] : []),
       ...(inB ? [[bb.min[1], bb.max[1]] as const] : []),
@@ -434,21 +424,11 @@ function bandFor(t: Thing, run: Run, pool: readonly ArrangePiece[], id: number):
   // a band follows a face it can read: both courses' outlines a straight run or a curve (an area's or an odd shape's
   // face is not measured)
   if (pairs.some(({ a, b }) => !faced(a) || !faced(b))) return null;
-  // matched to both courses' colour family, and to their material family where their words tell one
-  const hues = new Set(pairs.flatMap(({ a, b }) => [hueOf(a.piece), hueOf(b.piece)]));
-  const materials = new Set(
-    pairs.flatMap(({ a, b }) => [materialOf(a.piece), materialOf(b.piece)]).filter((m) => m !== undefined),
-  );
-  if (hues.size !== 1 || hues.has(undefined)) return null;
-  const hue = [...hues][0];
   const top = first.top;
   const gap = first.foot - first.top;
+  // of the courses' own style all along the run (jointsShape.ts styleMatches: their kit, the colour of both)
   const candidates = bandPieces(pool)
-    .filter((p) => hueOf(p) === hue)
-    .filter((p) => {
-      const m = materialOf(p);
-      return m === undefined || materials.size === 0 || materials.has(m);
-    })
+    .filter((p) => pairs.every(({ a, b }) => styleMatches(p, a.piece, b.piece)))
     .map((p) => ({ p, rows: rowsFor(p, gap) }))
     .filter((c): c is { p: ArrangePiece; rows: number } => c.rows !== null)
     // (the band nearest the slit's own height first: the least of it over the courses, a strip rather than a log;
@@ -656,12 +636,16 @@ function arcBand(
         }
         if (angles.size === 0) continue;
         const laid: BandPiece[] = [];
-        // (each facet's ends on the band's radius, its middle within it: a chord, as facets round a curve stand)
-        const rad = face + (outward ? COVER.proud : -COVER.proud);
-        const chord = 2 * Math.abs(rad) * Math.sin((step * Math.PI) / 360);
+        // a facet is a chord: outward, its middle stands `COVER.proud` off the face and its ends farther out; inward, its
+        // ends stand that off the face and its middle farther in. Along the whole facet it must stay 0.02 to 0.05 proud
         const half = lengthOf(piece) / 2;
-        if (2 * half < chord - JOINT.touch || half >= rad) continue;
-        const m = Math.sqrt(rad * rad - half * half);
+        const near = face + (outward ? COVER.proud : -COVER.proud);
+        if (half >= Math.abs(near)) continue;
+        const m = outward ? near : Math.sqrt(near * near - half * half);
+        const far = outward ? Math.hypot(m, half) - face : face - m;
+        if (far > COVER.proudMax + 1e-9) continue;
+        const chord = 2 * Math.hypot(m, half) * Math.sin((step * Math.PI) / 360);
+        if (2 * half < chord - JOINT.touch) continue;
         let ok = true;
         for (const deg of [...angles].sort((x, y) => x - y)) {
           const phi = (deg * Math.PI) / 180;
@@ -688,7 +672,7 @@ function arcBand(
                 z: arc.cz + radial[1] * cn + tangent[1] * cu,
                 yaw: turned.yaw,
               },
-              proud: COVER.proud + spread,
+              proud: far + spread,
             });
         }
         if (ok && laid.length > 0) return laid;
