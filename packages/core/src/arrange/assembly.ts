@@ -1,0 +1,481 @@
+/**
+ * The assembly expander (generator 8, switch `assemblies`): an assembly of the plan (MapPlan.assemblies) expanded into
+ * placed pieces in its own frame (x east, y up, z north, tiles; the origin on the ground at the middle of its
+ * footprint; its front to the south), from the plan's piece snapshots only (MapPlan.pieces), so the build never reads
+ * a catalog. Pure and deterministic: every placement of an assembly builds the same pieces.
+ *
+ * Its parts, each an operator over the parts inside it (contracts/plan.ts AssemblyPart):
+ *   piece   one piece at `at`, turned `turn`;
+ *   run, stack, grid, ring   copies (arrange/assemblyCopies.ts, with their end rules);
+ *   mirror  the parts and a copy reflected across a line, each piece turned to point the reflected way (a piece
+ *           cannot be mirror-imaged): its `pieceAxis` (default: the mirror's axis) is the one reflected;
+ *   group   the parts turned about the group's origin and moved to `at`;
+ *   use     another assembly of the plan, turned and moved like a group (nesting at most PLAN_LIMITS.assemblyDepth
+ *           deep, no cycles);
+ *   along   one piece end to end along a path (arrange/assemblyAlong.ts).
+ *
+ * Every piece carries the group of the part that laid it (its path and role, for the joint closer and the checks):
+ * the innermost operator over it, or a piece part's own when it states a role; the role written, else the operator's
+ * default (a closed ring or a stack with a height: surface; an along or a run with a length: member; a grid: rests;
+ * anything else: part). `detail` puts a part's pieces in the budget's finest tier.
+ *
+ * Tiles (the design's §1.7): a tile turned off a quarter turn, by its own turn or by an operator's, refuses the part
+ * that turned it (`assembly_invalid`, the part named and the fix); every part's tiles are put on the game's grid by
+ * one vector for the part (its props with them), a tile still off it alone, and every move is logged. A placement of
+ * an assembly that holds a tile has its origin put on the grid first (`placementOrigin`), so its tiles stand as here.
+ */
+import type {
+  Assembly,
+  AssemblyMirror,
+  AssemblyPart,
+  AssemblyPiece,
+  MapPlan,
+  PlanIssue,
+  Tiles3,
+} from "../contracts/plan";
+import { PLAN_LIMITS } from "../contracts/plan";
+import { snapTile, tileGridBelow, TILE_STEP_ACROSS, TILE_STEP_UP } from "../util/tileGrid";
+import { alongPieces } from "./assemblyAlong";
+import { gridCopies, ringCopies, runCopies, stackCopies, type CopyContext } from "./assemblyCopies";
+import {
+  holdsTile,
+  isTile,
+  num,
+  on15,
+  onGrid,
+  onQuarter,
+  SnapshotPieces,
+  type ExpandLog,
+} from "./assemblyFrame";
+import { pushAll } from "../util/lists";
+import { snapYaw, type ArrangePiece, type GroupRole, type PieceGroup, type Placed } from "./piece";
+import { transform } from "./transform";
+
+export type { AssemblyProblem, ExpandLog, TileMove } from "./assemblyFrame";
+
+/** What an expansion reads: the plan's assemblies (for `use`) and its piece snapshots. */
+export interface AssemblyLibrary {
+  readonly assemblies: readonly Assembly[];
+  readonly pieces: Readonly<Record<string, AssemblyPiece>>;
+}
+
+/** The library of a plan. */
+export const libraryOf = (plan: Pick<MapPlan, "assemblies" | "pieces">): AssemblyLibrary => ({
+  assemblies: plan.assemblies ?? [],
+  pieces: plan.pieces ?? {},
+});
+
+/** An assembly expanded: its pieces in its own frame, and what the expander refused, changed and moved. */
+export interface AssemblyExpansion extends ExpandLog {
+  readonly pieces: readonly Placed[];
+}
+
+/** The expansion's state: the library, the snapshot pieces made so far, and the log. */
+interface Run {
+  readonly lib: AssemblyLibrary;
+  readonly snaps: SnapshotPieces;
+  readonly log: ExpandLog;
+  /** The root assembly (names every seed, so placements of it build alike). */
+  readonly root: string;
+}
+
+/** Where a part is: its assembly, the assemblies `use`d down to it, its pointer, and its group path. */
+interface Where {
+  readonly assembly: Assembly;
+  /** Assembly ids from the root down to this one. */
+  readonly chain: readonly string[];
+  /** JSON pointer of the part within its assembly. */
+  readonly pointer: string;
+  /** The group path: the pointer, below the `use` parts that led here. */
+  readonly path: string;
+  /** Under a part marked `detail`. */
+  readonly detail: boolean;
+}
+
+/** The part as notes and problems name it. */
+const labelOf = (part: AssemblyPart, w: Where): string =>
+  `${w.chain.length > 1 ? `${w.assembly.id} ` : ""}part ${part.id !== undefined ? `"${part.id}"` : w.pointer}`;
+
+/** Expands the plan assembly `id` (a missing one: no pieces and a problem). */
+export function expandAssembly(id: string, lib: AssemblyLibrary): AssemblyExpansion {
+  const run: Run = {
+    lib,
+    snaps: new SnapshotPieces(lib.pieces),
+    log: { problems: [], notes: [], moves: [] },
+    root: id,
+  };
+  const assembly = lib.assemblies.find((a) => a.id === id);
+  if (assembly === undefined) {
+    run.log.problems.push({
+      assembly: id,
+      path: "",
+      message: `no assembly "${id}"`,
+      hint: "name one of the plan's assemblies",
+    });
+    return { ...run.log, pieces: [] };
+  }
+  checkWritten(assembly, run);
+  const pieces = partsOf(
+    assembly.parts,
+    { assembly, chain: [id], pointer: "", path: "", detail: false },
+    run,
+    true,
+  );
+  if (pieces.length > PLAN_LIMITS.piecesPerAssembly)
+    refuse(
+      run,
+      assembly,
+      "",
+      `assembly "${id}" expands to ${pieces.length} pieces; the limit is ${PLAN_LIMITS.piecesPerAssembly}`,
+      "use fewer copies, larger pieces, or split it into designs placed apart",
+    );
+  return { ...run.log, pieces: run.log.problems.length > 0 ? [] : pieces };
+}
+
+function refuse(run: Run, a: Assembly, path: string, message: string, hint: string): void {
+  run.log.problems.push({ assembly: a.id, path, message, hint });
+}
+
+/** What is wrong with an assembly as written, before any part is expanded: too many parts, a part id used twice. */
+function checkWritten(a: Assembly, run: Run): void {
+  let count = 0;
+  const ids = new Map<string, string>();
+  const walk = (parts: readonly AssemblyPart[], pointer: string): void => {
+    parts.forEach((p, i) => {
+      count += 1;
+      const at = `${pointer}/parts/${i}`;
+      if (p.id !== undefined) {
+        const had = ids.get(p.id);
+        if (had !== undefined)
+          refuse(
+            run,
+            a,
+            `${at}/id`,
+            `part id "${p.id}" is used at ${had} and again at ${at}`,
+            "give each part its own id",
+          );
+        else ids.set(p.id, at);
+      }
+      if ("parts" in p) walk(p.parts, at);
+    });
+  };
+  walk(a.parts, "");
+  if (count > PLAN_LIMITS.partsPerAssembly)
+    refuse(
+      run,
+      a,
+      "/parts",
+      `assembly "${a.id}" has ${count} written parts (nested parts counted); the limit is ${PLAN_LIMITS.partsPerAssembly}`,
+      "repeat parts with run, grid, stack or ring instead of writing each, or place another assembly with use",
+    );
+}
+
+/** A list of parts, each expanded at its pointer; `top`: the assembly's own list (every piece leaves with a group). */
+function partsOf(parts: readonly AssemblyPart[], w: Where, run: Run, top: boolean): Placed[] {
+  const out: Placed[] = [];
+  parts.forEach((part, i) => {
+    const pointer = `${w.pointer}/parts/${i}`;
+    const at: Where = {
+      ...w,
+      pointer,
+      path: `${w.path}/parts/${i}`,
+      detail: w.detail || part.detail === true,
+    };
+    const laid = partOf(part, at, run);
+    pushAll(out, top ? withGroup(laid, groupOf(part, at)) : laid);
+  });
+  return out;
+}
+
+/** The role a part's pieces take: written, else its operator's default. */
+function roleOf(part: AssemblyPart): GroupRole {
+  if (part.role !== undefined) return part.role;
+  if (!("op" in part)) return "part";
+  switch (part.op) {
+    case "ring":
+      return part.closed === true ? "surface" : "part";
+    case "stack":
+      return part.height !== undefined ? "surface" : "part";
+    case "run":
+      return part.length !== undefined ? "member" : "part";
+    case "along":
+      return "member";
+    case "grid":
+      return "rests";
+    default:
+      return "part";
+  }
+}
+
+const groupOf = (part: AssemblyPart, w: Where): PieceGroup => ({
+  path: w.path,
+  role: roleOf(part),
+  ...(part.open === true ? { open: true } : {}),
+});
+
+/** Pieces with no group yet take `g`. */
+const withGroup = (a: readonly Placed[], g: PieceGroup): Placed[] =>
+  a.map((p) => (p.group ? p : { ...p, group: g }));
+
+/** One part expanded in its parent's frame, its tiles on the grid; [] when it is refused. */
+function partOf(part: AssemblyPart, w: Where, run: Run): Placed[] {
+  const label = labelOf(part, w);
+  const state = { refused: false };
+  const no = (message: string, hint: string): void => {
+    state.refused = true;
+    refuse(run, w.assembly, w.pointer, `${label}: ${message}`, hint);
+  };
+  let laid = layPart(part, w, run, label, no);
+  if (state.refused || laid === null) return [];
+  // an operator's pieces belong to it; a bare piece's to the operator over it, unless it states a role of its own
+  if ("op" in part || part.role !== undefined || part.open === true) laid = withGroup(laid, groupOf(part, w));
+  if (w.detail) laid = laid.map((p) => ({ ...p, tier: 3 }));
+  return onGrid(laid, label, run.log);
+}
+
+/** The pieces a part lays, before its group and the grid; null when it is refused (`no` says why). */
+function layPart(
+  part: AssemblyPart,
+  w: Where,
+  run: Run,
+  label: string,
+  no: (message: string, hint: string) => void,
+): Placed[] | null {
+  if (!("op" in part)) return pieceAt(part.piece, part.at, part.turn ?? 0, w, run, no);
+  if (part.op === "use") return usePart(part, w, run, no);
+  if (part.op === "along") {
+    const piece = pieceOf(part.piece, w, run, no);
+    const slope = part.slope === undefined ? undefined : pieceOf(part.slope, w, run, no);
+    if (piece === null || slope === null) return null;
+    const laid = alongPieces(part, piece, slope, copyContext(part, w, run, label, no));
+    return laid === null
+      ? null
+      : turnsChecked(laid, no, "lay tiles only along east-west or north-south stretches");
+  }
+  const child = partsOf(part.parts, w, run, false);
+  // parts refused inside it leave nothing to copy (their problems are logged)
+  if (child.length === 0) return [];
+  const c = copyContext(part, w, run, label, no);
+  switch (part.op) {
+    case "run":
+      return runCopies(part, child, c);
+    case "stack":
+      return stackCopies(part, child, c);
+    case "grid":
+      return gridCopies(part, child, c);
+    case "ring": {
+      const laid = ringCopies(part, child, c);
+      return laid === null
+        ? null
+        : turnsChecked(laid, no, "a ring turns tiles only with face keep, or every a multiple of 90");
+    }
+    case "mirror":
+      return mirrored(part, child);
+    case "group": {
+      const turn = part.turn ?? 0;
+      if (!on15(turn)) {
+        no(`turn ${num(turn)}° is not a multiple of 15`, "a piece turns in 15° steps: 0, 15, 30, 45, …");
+        return null;
+      }
+      const [dx, dy, dz] = part.at ?? [0, 0, 0];
+      return turnsChecked(transform(child, { turn, dx, dy, dz }), no, "turn the group a quarter turn");
+    }
+  }
+}
+
+function copyContext(
+  part: AssemblyPart,
+  w: Where,
+  run: Run,
+  label: string,
+  no: (message: string, hint: string) => void,
+): CopyContext {
+  return {
+    snaps: run.snaps,
+    log: run.log,
+    label,
+    seed: `${run.root}${w.path}`,
+    role: roleOf(part),
+    open: part.open === true,
+    table: run.lib.pieces,
+    refuse: no,
+  };
+}
+
+/** The arrangement piece of a key of the part's assembly; null (and refused) when the key or its snapshot is missing. */
+function pieceOf(
+  key: string,
+  w: Where,
+  run: Run,
+  no: (message: string, hint: string) => void,
+): ArrangePiece | null {
+  const uuid = w.assembly.pieces[key];
+  if (uuid === undefined) {
+    const keys = Object.keys(w.assembly.pieces);
+    no(
+      `names piece "${key}", which assembly "${w.assembly.id}" has no key for`,
+      keys.length > 0 ? `its keys: ${keys.join(", ")}` : "add the piece to the assembly's pieces",
+    );
+    return null;
+  }
+  const snap = run.lib.pieces[uuid];
+  if (snap === undefined) {
+    no(
+      `piece "${key}" (${uuid}) has no snapshot in the plan's pieces`,
+      "write the assembly again so the app stores it",
+    );
+    return null;
+  }
+  return run.snaps.piece(snap);
+}
+
+/** One piece at `at`, turned `turn`: a multiple of 15, a tile's a quarter turn. */
+function pieceAt(
+  key: string,
+  at: Tiles3,
+  turn: number,
+  w: Where,
+  run: Run,
+  no: (message: string, hint: string) => void,
+): Placed[] | null {
+  const piece = pieceOf(key, w, run, no);
+  if (piece === null) return null;
+  if (!on15(turn)) {
+    no(`turn ${num(turn)}° is not a multiple of 15`, "a piece turns in 15° steps: 0, 15, 30, 45, …");
+    return null;
+  }
+  if (piece.measures.kind === "tile" && !onQuarter(turn)) {
+    no(
+      `tile "${key}" (${piece.variant.name ?? key}) is turned ${num(turn)}°; the game draws a tile only at quarter turns`,
+      "turn it 0, 90, 180 or 270; for a slant, use a prop of like shape (find_pieces kind prop) or the kit's own curved piece",
+    );
+    return null;
+  }
+  return [{ piece, x: at[0], y: at[1], z: at[2], yaw: snapYaw(turn) }];
+}
+
+/**
+ * The pieces an operator turned, refused when it turned a tile off a quarter turn. Its parts' own tiles were checked
+ * when they were laid, so a tile off a quarter turn here is this operator's doing.
+ */
+function turnsChecked(
+  laid: readonly Placed[],
+  no: (message: string, hint: string) => void,
+  fix: string,
+): Placed[] | null {
+  const off = laid.filter((p) => isTile(p) && !onQuarter(p.yaw));
+  if (off.length === 0) return [...laid];
+  const first = off[0] as Placed;
+  no(
+    `it turns ${off.length} tile(s) off a quarter turn (${first.piece.variant.name ?? "a tile"} to ${num(first.yaw)}°); the game draws a tile only at quarter turns`,
+    `${fix}; or use props of like shape for the pieces it turns`,
+  );
+  return null;
+}
+
+/** `mirror`: the parts and a copy reflected across the line, each piece turned so its `pieceAxis` points the reflected way. */
+function mirrored(part: AssemblyMirror, child: readonly Placed[]): Placed[] {
+  const pieceAxis = part.pieceAxis ?? part.axis;
+  // reflecting x turns a piece's own x to 180 - yaw and its own z to -yaw; reflecting z the other way round
+  const flip = (yaw: number): number => snapYaw((part.axis === pieceAxis ? 180 : 0) - yaw);
+  const copy = child.map((p) =>
+    part.axis === "x"
+      ? { ...p, x: 2 * part.line - p.x, yaw: flip(p.yaw) }
+      : { ...p, z: 2 * part.line - p.z, yaw: flip(p.yaw) },
+  );
+  return [...child, ...copy];
+}
+
+/** `use`: another assembly's parts, turned about its origin and moved; no cycle, at most PLAN_LIMITS.assemblyDepth deep. */
+function usePart(
+  part: Extract<AssemblyPart, { op: "use" }>,
+  w: Where,
+  run: Run,
+  no: (message: string, hint: string) => void,
+): Placed[] | null {
+  const inner = run.lib.assemblies.find((a) => a.id === part.assembly);
+  if (inner === undefined) {
+    const ids = run.lib.assemblies.map((a) => a.id);
+    no(
+      `uses assembly "${part.assembly}", which the plan does not have`,
+      `assemblies: ${ids.join(", ") || "(none)"}`,
+    );
+    return null;
+  }
+  if (w.chain.includes(inner.id)) {
+    no(
+      `uses "${inner.id}", which leads back to itself (${[...w.chain, inner.id].join(" → ")})`,
+      "an assembly cannot contain itself: copy the parts you need instead",
+    );
+    return null;
+  }
+  if (w.chain.length > PLAN_LIMITS.assemblyDepth) {
+    no(
+      `nests assemblies ${w.chain.length} deep (${[...w.chain, inner.id].join(" → ")}); the limit is ${PLAN_LIMITS.assemblyDepth}`,
+      "flatten one level: write its parts into the design that uses it",
+    );
+    return null;
+  }
+  const turn = part.turn ?? 0;
+  if (!on15(turn)) {
+    no(`turn ${num(turn)}° is not a multiple of 15`, "a piece turns in 15° steps: 0, 15, 30, 45, …");
+    return null;
+  }
+  const at: Where = {
+    assembly: inner,
+    chain: [...w.chain, inner.id],
+    pointer: "",
+    path: `${w.path}/${inner.id}`,
+    detail: w.detail,
+  };
+  const before = run.log.problems.length;
+  const own = partsOf(inner.parts, at, run, true);
+  if (run.log.problems.length > before) return null;
+  const [dx, dy, dz] = part.at ?? [0, 0, 0];
+  return turnsChecked(transform(own, { turn, dx, dy, dz }), no, "turn the use a quarter turn");
+}
+
+/**
+ * Where a placement's origin goes (the design's §1.7 point 4): for an assembly that holds a tile, x and z to the
+ * nearest point of the half-tile grid and y down to the quarter-tile grid, so its tiles stand on the game's grid as
+ * the expansion laid them; `moved` says by how much (absent: not moved). An assembly of props only keeps its origin.
+ */
+export function placementOrigin(origin: Tiles3, holdsTiles: boolean): { at: Tiles3; moved?: Tiles3 } {
+  if (!holdsTiles) return { at: origin };
+  const at: Tiles3 = [
+    snapTile(origin[0], TILE_STEP_ACROSS),
+    tileGridBelow(origin[1], TILE_STEP_UP),
+    snapTile(origin[2], TILE_STEP_ACROSS),
+  ];
+  const by: Tiles3 = [at[0] - origin[0], at[1] - origin[1], at[2] - origin[2]];
+  return by.every((v) => Math.abs(v) < 1e-9) ? { at: origin } : { at, moved: by };
+}
+
+/** Whether an expansion holds a tile (its placements' origins then go to the grid). */
+export const expansionHoldsTile = (e: Pick<AssemblyExpansion, "pieces">): boolean => holdsTile(e.pieces);
+
+/**
+ * The plan issues of every assembly's expansion (`assembly_invalid`, an error each, at the part's path in the plan,
+ * the part named and the fix), each problem once though a design used inside others is expanded with each.
+ */
+export function assemblyIssues(plan: MapPlan): PlanIssue[] {
+  const lib = libraryOf(plan);
+  const seen = new Set<string>();
+  const out: PlanIssue[] = [];
+  for (const a of lib.assemblies)
+    for (const p of expandAssembly(a.id, lib).problems) {
+      const key = `${p.assembly}\n${p.path}\n${p.message}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const index = lib.assemblies.findIndex((d) => d.id === p.assembly);
+      out.push({
+        severity: "error",
+        code: "assembly_invalid",
+        message: p.message,
+        path: `/assemblies/${index}${p.path}`,
+        elementId: p.assembly,
+        hint: p.hint,
+      });
+    }
+  return out;
+}

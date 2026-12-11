@@ -12,6 +12,8 @@
  */
 import { z } from "zod";
 import {
+  ASSEMBLY_CLAIMS,
+  type AssemblyPart,
   ATTACHMENT_TYPES,
   DRESS_PRESETS,
   ROOF_TYPES,
@@ -467,13 +469,261 @@ export const LabelSchema = z.strictObject({
   size: z.enum(["s", "m", "l"]).exactOptional(),
 });
 
+// ───────────────────────────── assemblies (generator 8) ─────────────────────────────
+
+/** A full piece id as the plan stores it: a lower-case uuid. */
+export const PIECE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const pieceUuid = z.string().regex(PIECE_UUID, { message: "a full lower-case uuid" });
+/** A key of an assembly's piece table (contracts/plan.ts Assembly.pieces). */
+export const PIECE_KEY = /^[a-z][a-z0-9_]{0,23}$/;
+const pieceKey = z.string().regex(PIECE_KEY, { message: "a piece key must match /^[a-z][a-z0-9_]{0,23}$/" });
+/** Bounds the contract leaves open for assemblies (tiles, degrees, counts): generous, so nothing grows unbounded. */
+export const ASSEMBLY_BOUNDS = {
+  /** |x|, |y|, |z| of a point in an assembly's frame. */
+  coord: 256,
+  /** |x|, |y|, |z| of a step. */
+  step: 64,
+  /** |turn| written on a piece, a group or a use. */
+  turn: 720,
+  /** Copies one run, stack or ring makes; copies along one axis of a grid. */
+  copies: 1024,
+  /** Points of an along path. */
+  pathPoints: 64,
+  /** Words of a piece's fallback descriptor. */
+  likeWords: 8,
+  /** Kits a plan holds; fits and surface pieces of one joint shape. */
+  kits: 256,
+  fits: 64,
+} as const;
+const frame = z.number().min(-ASSEMBLY_BOUNDS.coord).max(ASSEMBLY_BOUNDS.coord);
+const stepPart = z.number().min(-ASSEMBLY_BOUNDS.step).max(ASSEMBLY_BOUNDS.step);
+const turn = z.number().min(-ASSEMBLY_BOUNDS.turn).max(ASSEMBLY_BOUNDS.turn);
+const copies = z.int().min(1).max(ASSEMBLY_BOUNDS.copies);
+const span = z
+  .number()
+  .gt(0)
+  .max(ASSEMBLY_BOUNDS.coord * 2);
+const tiles3 = z.tuple([frame, frame, frame]).readonly();
+const tilesXZ = z.tuple([frame, frame]).readonly();
+const xyz = z.strictObject({ x: z.number(), y: z.number(), z: z.number() });
+const size3 = z.strictObject({ x: z.number().gt(0), y: z.number().gt(0), z: z.number().gt(0) });
+
+export const PieceEndSchema = z.strictObject({
+  lo: z.number(),
+  hi: z.number(),
+  across: z.tuple([z.number(), z.number()]).readonly(),
+});
+
+export const AssemblyPieceSchema = z.strictObject({
+  id: pieceUuid,
+  name: z.string().max(200),
+  kind: z.enum(["tile", "prop"]),
+  size: size3,
+  originAt: z.enum(["minCorner", "center", "other"]),
+  boundsCenter: xyz,
+  visible: z.strictObject({ min: xyz, max: xyz }).exactOptional(),
+  ends: z
+    .strictObject({
+      N: PieceEndSchema.exactOptional(),
+      E: PieceEndSchema.exactOptional(),
+      S: PieceEndSchema.exactOptional(),
+      W: PieceEndSchema.exactOptional(),
+      slope: z.number().exactOptional(),
+    })
+    .exactOptional(),
+  kit: z.string().min(1).max(128).exactOptional(),
+  like: z.array(z.string().min(1).max(40)).max(ASSEMBLY_BOUNDS.likeWords).exactOptional(),
+});
+
+const SIDES4 = ["N", "E", "S", "W"] as const;
+export const KitJointShapeSchema = z.enum(["straight", "inner", "outer", "curve", "end"]);
+export const KitJointFitSchema = z.strictObject({
+  piece: pieceUuid,
+  on: pieceUuid,
+  turn: z.literal([0, 90, 180, 270]),
+  offset: z.tuple([z.number(), z.number(), z.number()]).readonly(),
+  gap: z.number(),
+  sunk: z.number(),
+  end: z.enum(SIDES4).exactOptional(),
+  meets: z
+    .partialRecord(z.enum(SIDES4), z.array(z.string().max(64)).max(ASSEMBLY_BOUNDS.fits))
+    .exactOptional(),
+});
+export const KitSnapshotSchema = z.strictObject({
+  module: z.strictObject({
+    heights: z.array(z.number()).max(ASSEMBLY_BOUNDS.fits),
+    widths: z.array(z.number()).max(ASSEMBLY_BOUNDS.fits),
+    rises: z.array(z.number()).max(ASSEMBLY_BOUNDS.fits).exactOptional(),
+  }),
+  low: z.boolean().exactOptional(),
+  leaf: z.boolean().exactOptional(),
+  surfaces: z.partialRecord(KitJointShapeSchema, z.array(pieceUuid).max(ASSEMBLY_BOUNDS.fits)),
+  joints: z.partialRecord(KitJointShapeSchema, z.array(KitJointFitSchema).max(ASSEMBLY_BOUNDS.fits)),
+});
+
+export const AssemblyVarySchema = z.strictObject({
+  shift: z.number().min(0).max(0.25).exactOptional(),
+  turn: z.number().min(0).max(45).multipleOf(15).exactOptional(),
+  skip: z.number().min(0).max(0.3).exactOptional(),
+});
+
+const partCommon = {
+  id: IdSchema.exactOptional(),
+  detail: z.boolean().exactOptional(),
+  open: z.boolean().exactOptional(),
+  role: z.enum(["surface", "member", "part", "rests", "apart"]).exactOptional(),
+  note: text(200).exactOptional(),
+};
+/**
+ * A part's own parts. Typed by the contract's AssemblyPart (the getters break the schemas' recursion for the compiler);
+ * schemaTypes.ts proves the union itself equals the contract's.
+ */
+type PartsSchema = z.ZodArray<z.ZodType<AssemblyPart, AssemblyPart>>;
+const childParts = (): PartsSchema => z.array(AssemblyPartSchema).min(1).max(PLAN_LIMITS.partsPerAssembly);
+
+export const AssemblyPieceAtSchema = z.strictObject({
+  ...partCommon,
+  piece: pieceKey,
+  at: tiles3,
+  turn: turn.exactOptional(),
+});
+export const AssemblyRunSchema = z.strictObject({
+  ...partCommon,
+  op: z.literal("run"),
+  step: z.tuple([stepPart, stepPart, stepPart]).readonly(),
+  count: copies.exactOptional(),
+  length: span.exactOptional(),
+  vary: AssemblyVarySchema.exactOptional(),
+  get parts(): PartsSchema {
+    return childParts();
+  },
+});
+export const AssemblyStackSchema = z.strictObject({
+  ...partCommon,
+  op: z.literal("stack"),
+  rise: z.number().gt(0).max(ASSEMBLY_BOUNDS.step),
+  count: copies.exactOptional(),
+  height: span.exactOptional(),
+  get parts(): PartsSchema {
+    return childParts();
+  },
+});
+export const AssemblyGridSchema = z.strictObject({
+  ...partCommon,
+  op: z.literal("grid"),
+  step: z.tuple([stepPart, stepPart]).readonly(),
+  counts: z.tuple([copies, copies]).readonly(),
+  vary: AssemblyVarySchema.exactOptional(),
+  get parts(): PartsSchema {
+    return childParts();
+  },
+});
+export const AssemblyRingSchema = z.strictObject({
+  ...partCommon,
+  op: z.literal("ring"),
+  centre: tilesXZ,
+  count: copies.exactOptional(),
+  every: z.number().gt(0).max(360).exactOptional(),
+  face: z.enum(["out", "in", "along", "keep"]).exactOptional(),
+  closed: z.boolean().exactOptional(),
+  get parts(): PartsSchema {
+    return childParts();
+  },
+});
+export const AssemblyMirrorSchema = z.strictObject({
+  ...partCommon,
+  op: z.literal("mirror"),
+  axis: z.enum(["x", "z"]),
+  line: frame,
+  pieceAxis: z.enum(["x", "z"]).exactOptional(),
+  get parts(): PartsSchema {
+    return childParts();
+  },
+});
+export const AssemblyGroupSchema = z.strictObject({
+  ...partCommon,
+  op: z.literal("group"),
+  at: tiles3.exactOptional(),
+  turn: turn.exactOptional(),
+  get parts(): PartsSchema {
+    return childParts();
+  },
+});
+export const AssemblyUseSchema = z.strictObject({
+  ...partCommon,
+  op: z.literal("use"),
+  assembly: IdSchema,
+  at: tiles3.exactOptional(),
+  turn: turn.exactOptional(),
+});
+export const AssemblyAlongSchema = z.strictObject({
+  ...partCommon,
+  op: z.literal("along"),
+  piece: pieceKey,
+  slope: pieceKey.exactOptional(),
+  path: z
+    .array(z.union([tilesXZ, tiles3]))
+    .min(2)
+    .max(ASSEMBLY_BOUNDS.pathPoints),
+  y: frame.exactOptional(),
+  closed: z.boolean().exactOptional(),
+  face: z.enum(["out", "in", "along"]).exactOptional(),
+  sink: z.number().min(0).max(2).exactOptional(),
+  vary: AssemblyVarySchema.exactOptional(),
+});
+export const AssemblyPartSchema = z.union([
+  AssemblyPieceAtSchema,
+  AssemblyRunSchema,
+  AssemblyStackSchema,
+  AssemblyGridSchema,
+  AssemblyRingSchema,
+  AssemblyMirrorSchema,
+  AssemblyGroupSchema,
+  AssemblyUseSchema,
+  AssemblyAlongSchema,
+]);
+
+export const AssemblySchema = z.strictObject({
+  id: IdSchema,
+  name: z.string().min(1).max(60),
+  meant: z
+    .strictObject({
+      we: z.number().gt(0).exactOptional(),
+      ns: z.number().gt(0).exactOptional(),
+      tall: z.number().gt(0).exactOptional(),
+    })
+    .exactOptional(),
+  pieces: z.record(pieceKey, pieceUuid),
+  parts: childParts(),
+  decks: z
+    .array(z.strictObject({ x0: frame, z0: frame, x1: frame, z1: frame, y: frame }))
+    .max(8)
+    .exactOptional(),
+  notes: text(UNSPECIFIED_LIMITS.elementNotes).exactOptional(),
+});
+
+const mountHeight = heightSchema(0, UNSPECIFIED_LIMITS.elevation);
+export const AssemblyMountSchema = z.discriminatedUnion("to", [
+  z.strictObject({ to: z.literal("ground") }),
+  z.strictObject({ to: z.literal("roof"), building: IdSchema }),
+  z.strictObject({ to: z.literal("face"), side: SideSchema, height: mountHeight.exactOptional() }),
+  z.strictObject({ to: z.literal("air"), height: mountHeight }),
+]);
+
 export const StampRefSchema = z.strictObject({
   id: IdSchema,
-  stampId: z.string().min(1).max(128),
+  stampId: z.string().min(1).max(128).exactOptional(),
+  assembly: IdSchema.exactOptional(),
   at: Vec2Schema,
   rot: RotationSchema,
+  shift: z
+    .tuple([z.number().min(-0.99).max(0.99), z.number().min(-0.99).max(0.99)])
+    .readonly()
+    .exactOptional(),
   lift: terrainHeight.exactOptional(),
-  name: z.string().max(80),
+  on: AssemblyMountSchema.exactOptional(),
+  claim: z.enum(ASSEMBLY_CLAIMS).exactOptional(),
+  name: z.string().max(80).exactOptional(),
   description: text(1000).exactOptional(),
   connections: z
     .array(z.strictObject({ at: Vec2Schema, side: SideSchema, label: text(60).exactOptional() }))
@@ -775,7 +1025,7 @@ const levelFields = {
   bounds: BoundsSchema,
   base: LevelBaseSchema,
   theme: ThemeIdSchema.exactOptional(),
-  stamps: z.array(StampRefSchema).exactOptional(),
+  stamps: z.array(StampRefSchema).max(PLAN_LIMITS.stampsPerLevel).exactOptional(),
   structures: z.array(StructureSchema).max(PLAN_LIMITS.structuresPerLevel).exactOptional(),
   stalls: z.array(StallRowSchema).max(8).exactOptional(),
   lines: z.array(OverheadLineSchema).max(12).exactOptional(),
@@ -816,6 +1066,9 @@ export const MapPlanSchema = z.strictObject({
   levels: z.array(LevelSchema).min(1).max(PLAN_LIMITS.levels),
   entryLevel: IdSchema.exactOptional(),
   links: z.array(LevelLinkSchema).max(PLAN_LIMITS.links),
+  assemblies: z.array(AssemblySchema).max(PLAN_LIMITS.assemblies).exactOptional(),
+  pieces: z.record(pieceUuid, AssemblyPieceSchema).exactOptional(),
+  kits: z.record(z.string().min(1).max(128), KitSnapshotSchema).exactOptional(),
   notes: text(4000).exactOptional(),
 });
 

@@ -44,7 +44,7 @@ export const PLAN_SCHEMA = "slabyrinth/plan@1" as const;
  *     since (test/golden/generator7 pins it).
  *  8: things the model builds from the game's pieces (assemblies, placed through Level.stamps), districts of
  *     generated streets and buildings, pieces placed on their measured shapes with every joint closed and every part
- *     connected, review notes scoped by map kind. Open.
+ *     connected, every tile stored on the game's grid, review notes scoped by map kind. Open.
  *  What each version does is its profile in plan/generator.ts (`generatorProfile(plan)`): new behaviour is a named
  *  switch, off in the released profiles and on from the open generator; code reads the switch, never the number.
  */
@@ -550,8 +550,9 @@ export interface Level {
   terrain: TerrainOp[];   // ≤ 64
   labels: Label[];        // ≤ 200
   /**
-   * RESERVED (future "imported slab stamps", docs/architecture.md §9.2). v1 readers accept the field;
-   * v1 validation reports error "stamp_unsupported" if it is non-empty, and v1 writers omit it.
+   * Generator 8: placements of the plan's assemblies (`StampRef.assembly`), ≤ PLAN_LIMITS.stampsPerLevel. A placement
+   * naming `stampId` (an imported slab, docs/architecture.md §9.2) is still reserved: validation reports
+   * "stamp_unsupported" for it, and for any placement on a plan below generator 8.
    */
   stamps?: StampRef[];
   /** Buildings and enclosures (generator 2): see `Structure`. ≤ PLAN_LIMITS.structuresPerLevel. */
@@ -1113,22 +1114,91 @@ export interface Enclosure {
 }
 
 /**
- * RESERVED — placement of an imported slab ("stamp") stored in the project file's `stamps` table.
- * The stamp's assets are opaque: never reverse-compiled into plan primitives.
+ * A placement. Generator 8: of one of the plan's assemblies (`assembly`), built as its pieces at this cell. Reserved:
+ * of an imported slab (`stampId`, a key into ProjectFile.stamps; its assets are opaque, never reverse-compiled; not
+ * built yet). Exactly one of `assembly` and `stampId`.
  */
 export interface StampRef {
   id: ElementId;
-  /** Key into ProjectFile.stamps. */
-  stampId: string;
-  /** Cell of the stamp footprint's top-left (after rotation). */
+  /** Reserved: key into ProjectFile.stamps. */
+  stampId?: string;
+  /** Generator 8: the id of an entry of MapPlan.assemblies. */
+  assembly?: ElementId;
+  /**
+   * An assembly: the cell under its origin (the middle of its footprint, on its base). A stamp: the cell of its
+   * footprint's top-left (after rotation).
+   */
   at: Vec2;
+  /** Quarter turn, clockwise seen from above. An assembly mounted on a wall face takes its turn from the face. */
   rot: Rotation;
-  /** Vertical offset of the stamp's base relative to the level elevation (tiles). */
+  /**
+   * Generator 8, assemblies: the origin moved by less than a tile, tiles east (dx) and north (dz), -0.99..0.99. For an
+   * assembly that holds a tile, the moved origin then goes to the half-tile grid, and down to the quarter-tile grid in
+   * y, so its tiles stand on the game's grid as designed (the build reports the move).
+   */
+  shift?: readonly [dx: number, dz: number];
+  /** Vertical offset of the base above where the mount puts it (tiles, multiple of 0.25). */
   lift?: Height;
-  name: string;
+  /** Generator 8, assemblies: how it sits. Default { to: "ground" }. */
+  on?: AssemblyMount;
+  /** Generator 8, assemblies: the space it takes. Default "solid" (ground, roof), "over" (air; a face above 2 tiles). */
+  claim?: AssemblyClaim;
+  name?: string;
   description?: string;
   /** Cells (stamp-local, before rotation) the user marked as connection points (entrances). */
   connections?: Array<{ at: Vec2; side: Side; label?: string }>;
+  notes?: string;
+}
+
+/**
+ * Where an assembly's base is. ground: the floor top of the cell `at` (inside a room, on a street or on open ground).
+ * roof: the top of that building's highest roof deck or flat roof. face: hung on the wall on side `side` of the cell
+ * `at`, its back (its own +z side) against the wall's outer face, `height` tiles above the cell's floor (default 0).
+ * air: `height` tiles above the level's floor at `at`; its lowest pieces need no support.
+ */
+export type AssemblyMount =
+  | { to: "ground" }
+  | { to: "roof"; building: ElementId }
+  | { to: "face"; side: Side; height?: Height }
+  | { to: "air"; height: Height };
+
+/**
+ * The space a placed assembly takes on the plan grid (the cells its pieces cover, a cell counted when a quarter of it
+ * is covered). solid: those cells block walking and dressing. walk: its `decks` are walkable floor at their heights,
+ * the rest is solid. over: people walk under it (2 tiles of headroom are checked); dressing keeps off. none: small
+ * decoration that never blocks.
+ */
+export const ASSEMBLY_CLAIMS = ["solid", "walk", "over", "none"] as const;
+export type AssemblyClaim = (typeof ASSEMBLY_CLAIMS)[number];
+
+/** A point or a step in an assembly's frame: tiles, x east, y up, z north. */
+export type Tiles3 = readonly [x: number, y: number, z: number];
+/** A point on the ground of an assembly's frame: tiles, x east, z north. */
+export type TilesXZ = readonly [x: number, z: number];
+
+/**
+ * Generator 8: a thing built from the game's pieces by the plan's author, defined once and placed by `StampRef`s.
+ * Its frame: x east, y up, z north, tiles; the origin on the ground at the middle of its footprint; its front faces
+ * south (-z) before a placement turns it. A piece stands with its collider footprint's centre at `at` and its bottom
+ * at `at[1]`, turned `turn` degrees clockwise seen from above (a multiple of 15; a tile's a multiple of 90, see
+ * AssemblyPart). Every placement builds the same pieces.
+ */
+export interface Assembly {
+  /** Plan-wide unique, like every element id. */
+  id: ElementId;
+  /** ≤ 60 characters. */
+  name: string;
+  /** What it should measure, tiles (west-east, north-south, tall, as CompileEstimate reports); the scale check compares. */
+  meant?: { we?: number; ns?: number; tall?: number };
+  /**
+   * The pieces it uses: a key /^[a-z][a-z0-9_]{0,23}$/ the parts name → a full uuid, whose snapshot is in
+   * MapPlan.pieces (one table for the whole plan, so a piece used by many designs is stored once). ≤ 64 entries.
+   */
+  pieces: Record<string, string>;
+  /** ≤ PLAN_LIMITS.partsPerAssembly written parts (nested parts counted); expands to ≤ piecesPerAssembly pieces. */
+  parts: AssemblyPart[];
+  /** Walkable surfaces in its frame (a claim "walk" makes them floor): x0 < x1, z0 < z1, y the walking height. ≤ 8. */
+  decks?: Array<{ x0: number; z0: number; x1: number; z1: number; y: number }>;
   notes?: string;
 }
 
@@ -1141,6 +1211,10 @@ export interface AssemblyPiece {
   /** Full uuid, lower case. */
   id: string;
   name: string;
+  /**
+   * As the game's index lists it. tile: drawn with its footprint's min corner on a half-tile grid across and a
+   * quarter-tile grid up, at quarter turns only; prop: drawn where it is stored, turned in 15° steps about its centre.
+   */
   kind: "tile" | "prop";
   /** Collider size at turn 0, tiles (x east-west, y up, z north-south). */
   size: { x: number; y: number; z: number };
@@ -1161,8 +1235,145 @@ export interface AssemblyPiece {
   like?: string[];
 }
 
+/**
+ * A kit's measured facts (the measuring pass, the same for every family; palette/measured.ts MeasuredKit for the
+ * bundled kits): its module (the common visible heights, widths and rises of its pieces); `low` when it is lower than
+ * its family's main kit (no course joint is measured on it); `leaf` when its surfaces are leaves set in an opening
+ * (no seam to close); and, per joint shape, the fits that close such a joint, best first. A fit is listed only when
+ * the measured fit test passes where the game draws it (the joint piece, a tile, laid at the neighbouring grid point
+ * where it closes best; its rim within 0.02 of the face it closes; a cap covering at least 0.6 of the run end it
+ * closes), never by a look. `surfaces` lists, per shape, the kit's surface pieces, so a lookup answers as
+ * palette/kits.ts does: the fits; none (`[]`); not a seam to close (`null`: `leaf`, or `low` for a course); not
+ * measured (`undefined`: a piece not listed for that shape). The plan holds only the fits and surfaces of pieces its
+ * assemblies use.
+ */
+export type KitJointShape = "straight" | "inner" | "outer" | "curve" | "end";
+
+export interface KitSnapshot {
+  /** Visible measured sizes; a tile's pitch on the grid is its collider size (AssemblyPiece.size). */
+  module: { heights: number[]; widths: number[]; rises?: number[] };
+  low?: boolean;
+  leaf?: boolean;
+  /** Per shape, the kit's surface pieces (full uuids, lower case); a piece not listed is not measured for it. */
+  surfaces: Partial<Record<KitJointShape, string[]>>;
+  joints: Partial<Record<KitJointShape, KitJointFit[]>>;
+}
+
+/**
+ * One measured fit (palette/measured.ts MeasuredJointFit without its off-grid reference values): the joint piece, the
+ * surface piece it closes on, its quarter turn relative to the surface at turn 0, its offset (its collider's footprint
+ * centre and bottom less the surface's, at the surface's turn 0, tiles, on the game's grid with the surface's corner on
+ * it), its signed gap there (a course: positive proud, negative set back; a cap: its face off the run's end, negative
+ * sunk into the run), how far it is sunk into the surface, and for a cap the run end it closes and, for a corner cap,
+ * the run ends ("<piece>:<side>") its side faces meet. `piece`, `on` and the piece ids in `meets` are full uuids, lower
+ * case.
+ */
+export interface KitJointFit {
+  piece: string;
+  on: string;
+  turn: 0 | 90 | 180 | 270;
+  offset: readonly [x: number, y: number, z: number];
+  gap: number;
+  sunk: number;
+  end?: "N" | "E" | "S" | "W";
+  meets?: Partial<Record<"N" | "E" | "S" | "W", string[]>>;
+}
+
 /** One end of a piece's drawn shape: heights (tiles above the collider's bottom) and the extent across, at turn 0. */
 export interface PieceEnd { lo: number; hi: number; across: readonly [from: number, to: number] }
+
+/** Fields every part may carry. */
+export interface AssemblyPartCommon {
+  /** /^[a-z][a-z0-9_]{0,31}$/, unique within the assembly: lets an edit address the part. */
+  id?: string;
+  /** Fine detail: its pieces are thinned first when a budget is exceeded. */
+  detail?: boolean;
+  /** A surface meant to have gaps (a railing, a screen of bars, a ruin): the seam checks skip it. */
+  open?: boolean;
+  /**
+   * What the part's pieces must do, for the joint closer and the connection and seam checks:
+   * surface: one continuous face (neighbours closed, every joint, straight or curved, horizontal or vertical);
+   * member: one body end to end (each piece's real surface meets the next);
+   * part: one touching group attached to the rest of the assembly;
+   * rests: dressing that counts as attached when it rests on something (the support check);
+   * apart: meant to stand free (loose cargo, rubble, a thing hanging free on purpose): no connection check.
+   * Default by operator: revolve, loft, a closed ring, stack with height → surface; along, run with length → member;
+   * grid → rests; anything else → part. `open` keeps a surface's or member's connection checks but skips its seams.
+   */
+  role?: "surface" | "member" | "part" | "rests" | "apart";
+  /** For the author; never built. ≤ 200 characters. */
+  note?: string;
+}
+
+/**
+ * Small seeded imperfection: shifts (tiles, ≤ 0.25), turns (degrees, a multiple of 15, ≤ 45), skips (share, ≤ 0.3).
+ * Shifts and turns move props only; a varied part's tiles keep their places. Skips apply to both.
+ */
+export interface AssemblyVary { shift?: number; turn?: number; skip?: number }
+
+/** One piece. */
+export interface AssemblyPieceAt extends AssemblyPartCommon { piece: string; at: Tiles3; turn?: number }
+/**
+ * Copies 0..n-1 moved by `step` each; with `length` (tiles along the step) the copies fill it, the last flush (tiles:
+ * fitted to their module first, `01-design.md` §1.6 rule 1). A run
+ * whose copies would not touch (a step longer than a copy's measured extent along it, end to end, less the joint overlap) is built
+ * with the step shortened to keep them joined, and the result says so, unless the part is `apart`.
+ */
+export interface AssemblyRun extends AssemblyPartCommon {
+  op: "run"; step: Tiles3; count?: number; length?: number; vary?: AssemblyVary; parts: AssemblyPart[];
+}
+/**
+ * Copies straight up by `rise`; with `height` they fill it, the last course flush with the top (tiles: fitted to their
+ * module first, `01-design.md` §1.6 rule 1).
+ */
+export interface AssemblyStack extends AssemblyPartCommon {
+  op: "stack"; rise: number; count?: number; height?: number; parts: AssemblyPart[];
+}
+/** counts[0] copies along x by step[0] times counts[1] along z by step[1]. */
+export interface AssemblyGrid extends AssemblyPartCommon {
+  op: "grid"; step: TilesXZ; counts: readonly [nx: number, nz: number]; vary?: AssemblyVary; parts: AssemblyPart[];
+}
+/**
+ * Copies about the vertical line through `centre`, `every` degrees apart (a multiple of 15) or `count` round; each
+ * copy moved round and turned (face out, in, along the circle) or only moved (keep). closed: the count is raised until
+ * neighbours overlap.
+ */
+export interface AssemblyRing extends AssemblyPartCommon {
+  op: "ring"; centre: TilesXZ; count?: number; every?: number; face?: "out" | "in" | "along" | "keep";
+  closed?: boolean; parts: AssemblyPart[];
+}
+/** The parts and a copy reflected across x = line (axis "x") or z = line (axis "z"), turned to point the reflected way. */
+export interface AssemblyMirror extends AssemblyPartCommon {
+  op: "mirror"; axis: "x" | "z"; line: number; pieceAxis?: "x" | "z"; parts: AssemblyPart[];
+}
+/** The parts in their own frame, turned about its origin and moved to `at`. */
+export interface AssemblyGroup extends AssemblyPartCommon {
+  op: "group"; at?: Tiles3; turn?: number; parts: AssemblyPart[];
+}
+/** Another assembly of the plan, turned and moved like a group (depth ≤ PLAN_LIMITS.assemblyDepth, no cycles). */
+export interface AssemblyUse extends AssemblyPartCommon { op: "use"; assembly: ElementId; at?: Tiles3; turn?: number }
+/**
+ * One piece (or, where the path rises, `slope`) end to end along a path: points [x, z] at height `y`, or [x, y, z]
+ * where it rises or falls. 15° facets, overlapping joints, the end flush. Pieces cannot tilt, so a rising stretch is
+ * built from the `slope` piece along its own measured slope where it matches within 5°, else from level pieces
+ * stepped so each overlaps the one below by the joint overlap; the result says which. `sink`: how far each end goes
+ * into what it meets (tiles, default the joint overlap).
+ */
+export interface AssemblyAlong extends AssemblyPartCommon {
+  op: "along"; piece: string; slope?: string; path: Array<TilesXZ | Tiles3>; y?: number; closed?: boolean;
+  face?: "out" | "in" | "along"; sink?: number; vary?: AssemblyVary;
+}
+
+/**
+ * Tiles and props in every part: the game draws a tile with its footprint's min corner on a half-tile grid across
+ * (x, z) and a quarter-tile grid up (y), at quarter turns only, and a prop exactly where it is stored, turned in 15°
+ * steps. So a part lays a tile only at a quarter turn (one that would turn it otherwise is `assembly_invalid`), steps,
+ * overlaps and sinks it only in grid steps, and stores it at the grid point that closes its joint, else the nearest;
+ * props keep every fraction. revolve lays props only. The write result lists the tiles moved.
+ */
+export type AssemblyPart =
+  | AssemblyPieceAt | AssemblyRun | AssemblyStack | AssemblyGrid | AssemblyRing | AssemblyMirror | AssemblyGroup
+  | AssemblyUse | AssemblyAlong;
 
 /** Vertical connection between two levels. */
 export interface LevelLink {
@@ -1203,6 +1414,19 @@ export interface MapPlan {
   /** Level where the party enters (UI orders tabs from here; elevationIndex 0). Default: lowest |elevation|. */
   entryLevel?: LevelId;
   links: LevelLink[];      // ≤ 64
+  /** Generator 8: things built from the game's pieces, placed by Level.stamps. ≤ PLAN_LIMITS.assemblies. */
+  assemblies?: Assembly[];
+  /**
+   * Generator 8: the snapshot of every piece an assembly names, and of every joint piece of the kits in `kits`, by full
+   * uuid (the app writes it; the author never does). Pieces nothing needs any more are dropped when the plan is stored.
+   */
+  pieces?: Record<string, AssemblyPiece>;
+  /**
+   * Generator 8: the kit facts of every kit an assembly's pieces belong to, as measured on the machine that wrote it
+   * (the app writes it): so the joint closer works for any kit, measured once, and the build never reads a cache.
+   * Each holds only the fits and surfaces of pieces the plan's assemblies use.
+   */
+  kits?: Record<string, KitSnapshot>;
   notes?: string;          // ≤ 4000
 }
 
@@ -1254,7 +1478,12 @@ export type PlanIssueCode =
   | "object_invalid"          // a composed object that cannot be built as written (a part with a field its maker does not take, attached to nothing, off the map…)
   | "object_part_unbuilt"     // a part of a composed object its maker built nothing for, or less than it asked (no piece in the theme, no room for it…); warning with why
   | "object_overlaps_structure" // a composed object's pieces rise through a floor of the map that is not its own (a bridge, a walkway over the hull)
-  | "object_part_made";       // what a composed object's part by hint became: the piece's name, its size and which way it faces; info
+  | "object_part_made"        // what a composed object's part by hint became: the piece's name, its size and which way it faces; info
+  | "assembly_invalid"        // generator 8: an assembly that cannot be expanded (unknown piece key, a turn off the 15° grid, a tile turned off a quarter turn, a cycle, over its limits); error
+  | "assembly_unplaced"       // an assembly no placement uses; info
+  | "assembly_overlaps"       // a solid placement over a road carriageway, a stair run, a structure, an object or another solid placement; warning
+  | "assembly_mount_invalid"  // a roof mount on a building without a roof deck, a face mount on a cell side with no wall; error
+  | "assembly_piece_missing"; // a piece the user's catalog lacks (the build drops it), with its fallback words; warning
 
 export interface PlanIssue {
   severity: Severity;
@@ -1302,6 +1531,17 @@ export const PLAN_LIMITS = {
   structuresPerLevel: 32,
   objectsPerLevel: 6,
   partsPerObject: 40,
+  /** Generator 8. */
+  assemblies: 32,
+  partsPerAssembly: 160,
+  piecesPerAssembly: 1024,
+  assemblyDepth: 3,
+  /** Every placement on a level, the ones districts make included. */
+  stampsPerLevel: 400,
+  /** Pieces of all assembly placements on the map; their own budget, apart from the recipes' per-level cap. */
+  assemblyPiecesPerMap: 12000,
+  /** MapPlan.assemblies, pieces and kits together, as JSON; planJsonBytes keeps holding the rest of the plan. */
+  assembliesJsonBytes: 512 * 1024,
   links: 64,
   polygonPoints: 64,
   maskSide: 64,

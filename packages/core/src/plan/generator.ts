@@ -794,6 +794,10 @@ const SWITCHES = {
     8,
     "The build checks every declared surface (not marked open) for a slit between its courses or a hole in its runs of 0.1 tile or more on the pieces' measured shapes (verify_surface_open, compile/verify/joints.ts; review note surface_open). Before, gaps were probed only at fixed heights along planned wall runs.",
   ),
+  assemblies: on(
+    8,
+    "Assemblies and their placements on the ground are resolved and built: MapPlan.assemblies are expanded into pieces by their parts' operators (arrange/assembly.ts: run, stack, grid, ring, mirror, group, use, along; a run's length and a stack's height filled with the last copy flush, a tile's run and course fitted to its module, a closed ring's count raised until neighbours overlap, every tile at a quarter turn and on the game's grid, the moves said) and placed through Level.stamps (a placement naming `assembly` is valid; one naming `stampId` stays stamp_unsupported; mounts other than the ground are refused, not yet built). Before, every non-empty Level.stamps was stamp_unsupported.",
+  ),
 } as const satisfies Record<string, SwitchDeclaration>;
 
 /** The name of a behaviour switch: a key of SWITCHES, so a misspelt `profile.name` is a compile error. */
@@ -855,6 +859,11 @@ interface VocabularyDeclaration {
   readonly featureTypes: readonly string[];
   readonly levelFields: readonly string[];
   readonly areaFields: readonly string[];
+  /**
+   * Fields of the plan itself (MapPlan) that exist only from a generator on. Optional: absent on rows 1–7, so the
+   * released profiles keep their exact shape; read as empty when absent.
+   */
+  readonly planFields?: readonly string[];
 }
 
 const VOCABULARY: Readonly<Record<GeneratorVersion, VocabularyDeclaration>> = {
@@ -865,7 +874,7 @@ const VOCABULARY: Readonly<Record<GeneratorVersion, VocabularyDeclaration>> = {
   5: { featureTypes: [], levelFields: [], areaFields: [] },
   6: { featureTypes: [], levelFields: [], areaFields: [] },
   7: { featureTypes: [], levelFields: ["objects"], areaFields: [] },
-  8: { featureTypes: [], levelFields: [], areaFields: [] },
+  8: { featureTypes: [], levelFields: [], areaFields: [], planFields: ["assemblies", "pieces", "kits"] },
 };
 
 /** The plan vocabulary one generator understands (what it added and what the generators before it did). */
@@ -873,6 +882,7 @@ export interface GeneratorVocabulary {
   readonly featureTypes: ReadonlySet<string>;
   readonly levelFields: ReadonlySet<string>;
   readonly areaFields: ReadonlySet<string>;
+  readonly planFields?: ReadonlySet<string>;
 }
 
 export type GeneratorProfile = {
@@ -898,7 +908,7 @@ function profileFor(version: GeneratorVersion): GeneratorProfile {
     ]),
   );
   const words = (key: keyof VocabularyDeclaration): ReadonlySet<string> =>
-    new Set(upTo.flatMap((v) => VOCABULARY[v][key]));
+    new Set(upTo.flatMap((v) => VOCABULARY[v][key] ?? []));
   return {
     version,
     ...switches,
@@ -907,6 +917,9 @@ function profileFor(version: GeneratorVersion): GeneratorProfile {
       featureTypes: words("featureTypes"),
       levelFields: words("levelFields"),
       areaFields: words("areaFields"),
+      ...(upTo.some((v) => VOCABULARY[v].planFields !== undefined)
+        ? { planFields: words("planFields") }
+        : {}),
     },
   } as GeneratorProfile;
 }
@@ -933,13 +946,13 @@ export function generatorProfile(subject: { readonly generator: number } | numbe
  * Validation refuses a word below its generator (see VocabularyDeclaration).
  */
 export const VOCABULARY_SINCE: {
-  readonly [K in keyof GeneratorVocabulary]: Readonly<Record<string, GeneratorVersion>>;
+  readonly [K in keyof GeneratorVocabulary]-?: Readonly<Record<string, GeneratorVersion>>;
 } = (() => {
-  const since = { featureTypes: {}, levelFields: {}, areaFields: {} } as {
-    [K in keyof GeneratorVocabulary]: Record<string, GeneratorVersion>;
+  const since = { featureTypes: {}, levelFields: {}, areaFields: {}, planFields: {} } as {
+    [K in keyof GeneratorVocabulary]-?: Record<string, GeneratorVersion>;
   };
   for (const v of [...GENERATOR_VERSIONS].reverse())
     for (const kind of Object.keys(since) as Array<keyof GeneratorVocabulary>)
-      for (const word of GENERATOR_PROFILES[v].vocabulary[kind]) since[kind][word] = v;
+      for (const word of GENERATOR_PROFILES[v].vocabulary[kind] ?? []) since[kind][word] = v;
   return since;
 })();

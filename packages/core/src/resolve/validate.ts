@@ -20,6 +20,8 @@ import { objectIssues } from "./objects";
 import { resolvePlan } from "./resolvePlan";
 import { pushAll } from "../util/lists";
 import { areaObject } from "../objects/siteIds";
+import { assemblyIssues } from "../arrange/assembly";
+import { generatorProfile } from "../plan/generator";
 
 /** Codes the resolver may emit that WP1's own (structural) checks already cover — dropped to avoid duplicates. */
 const WP1_CODES = new Set<PlanIssueCode>(["ref_unknown", "link_mismatch"]);
@@ -61,6 +63,8 @@ export function geometryChecks(
     ];
   }
   const issues = resolved.issues.filter((i) => !fromWp1(i));
+  // generator 8: what only an expansion of an assembly can tell (a part's keys, turns and limits; arrange/assembly.ts)
+  if (generatorProfile(plan).assemblies) pushAll(issues, assemblyIssues(plan));
   for (const lvl of resolved.levels) {
     pushAll(issues, disconnectedAreas(plan, lvl));
     pushAll(issues, narrowCorridors(plan, lvl));
