@@ -1,11 +1,11 @@
 plans/assembly-ground pieces 166
 plans/assembly-ground prop_share 0.096
-plans/assembly-ground overlap_share 0.072
+plans/assembly-ground overlap_share 0.06
 plans/assembly-ground pieces_per_tile 0.769
 plans/assembly-ground pieces_per_column 1.963
 plans/assembly-ground prop_off_axis 0.125
 plans/assembly-ground structure_off_axis 0
-plans/assembly-ground prop_off_height_grid 0.375
+plans/assembly-ground prop_off_height_grid 0.25
 plans/assembly-ground prop_rest_contact 0.75
 plans/assembly-ground prop_on_prop 0
 plans/assembly-ground symmetry_structure 0.807

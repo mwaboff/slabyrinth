@@ -91,7 +91,13 @@ export const offLine = (p: V3, a: V3, d: V3): number => {
  * A section's axis, its `start` the end nearer `toward` (the previous section's far end, or for the first section the
  * end away from the next one: give the next section's centre and `away`). Undefined for a piece never measured.
  */
-export function memberAxis(p: MemberPose, toward: V3, away = false): MemberAxis | undefined {
+export function memberAxis(
+  p: MemberPose,
+  toward: V3,
+  away = false,
+  // (the centreline fitted to the body's stations only, no height-less sliver at a cut end: see below)
+  bodyOnly = false,
+): MemberAxis | undefined {
   const s = measuredShape(p.asset, p.geom);
   if (!s) return undefined;
   const sil = measuredSilhouette(p.asset, p.geom);
@@ -114,7 +120,6 @@ export function memberAxis(p: MemberPose, toward: V3, away = false): MemberAxis 
       .map((q, k) => (q ? { at: Math.min(sil.to, sil.from + k * sil.step), q } : null))
       .filter((q): q is { at: number; q: readonly [number, number, number, number] } => q !== null);
     if (st.length === 0) return undefined;
-    const n = Math.max(1, Math.round(st.length * MEMBER.endShare));
     const centre = (part: typeof st): V3 => {
       let [sa, sy, sx] = [0, 0, 0];
       for (const { at, q } of part) {
@@ -127,9 +132,16 @@ export function memberAxis(p: MemberPose, toward: V3, away = false): MemberAxis 
       const r = rotateXZ(ox, oz, p.yaw);
       return [p.x + r.x, p.y + y, p.z + r.z];
     };
-    // the centreline through the two end quarters' centres, carried out to the piece's real ends
-    const lo = st.slice(0, n);
-    const hi = st.slice(-n);
+    // the centreline through the two end quarters' centres, carried out to the piece's real ends; a station with no
+    // height (a sliver where the mesh's end is cut or capped, read at one height) is no part of the body's centre: one
+    // left in lifted or dropped an end quarter's centre, tilting a level beam's line (a stock roof beam's 0.25 cap
+    // against its 0.06 tip: 0.02 a section, the sag a chain of them carried)
+    // (only where asked: the makers' members, placed by box, still read every station, as their goldens were made)
+    const body = bodyOnly ? st.filter((q) => q.q[0] - q.q[1] > MEMBER.touch) : st;
+    const fit = body.length >= 2 ? body : st;
+    const n = Math.max(1, Math.round(fit.length * MEMBER.endShare));
+    const lo = fit.slice(0, n);
+    const hi = fit.slice(-n);
     const meanAt = (part: typeof st): number => part.reduce((t, q) => t + q.at, 0) / part.length;
     const [c0, c1] = [centre(lo), centre(hi)];
     const [m0, m1] = [meanAt(lo), meanAt(hi)];
@@ -258,6 +270,108 @@ export function seatOnAxis(pieces: readonly Placed[], report: MemberReport): Pla
   const growth =
     len < 1e-6 ? 0 : dot([zSeated.x - z.x, zSeated.y - z.y, zSeated.z - z.z], mul(span, 1 / len));
   return seatChain(pieces, report, growth > MEMBER.touch ? growth / joints : 0);
+}
+
+/**
+ * A member's sections read as one run, as laid: the foot's measured axis (its start the end away from the second
+ * section), every later section's measured axis (its start the end nearer the foot's), how far each later section's
+ * start stands off the foot's axis (`off`), and the run's line: from the foot's start to the last section's start, the
+ * line the sections were laid along. It is never read from a section's measured centreline, which is a hair off its
+ * run (about 0.02 a section on a stock roof beam), so a line read from it carries that tilt down the chain. Undefined
+ * when a section's shape is not measured or there is no second section.
+ */
+export function runLine(
+  poses: readonly MemberPose[],
+): { foot: MemberAxis; axes: MemberAxis[]; off: number[]; d: V3 } | undefined {
+  const [first, second] = poses;
+  if (!first || !second) return undefined;
+  const foot = memberAxis(first, [second.x, second.y + second.geom.size.y / 2, second.z], true, true);
+  if (!foot || foot.length < 1e-6) return undefined;
+  const axes: MemberAxis[] = [];
+  for (const p of poses.slice(1)) {
+    const bx = memberAxis(p, foot.start, false, true);
+    if (!bx || bx.length < 1e-6) return undefined;
+    axes.push(bx);
+  }
+  const own = mul(sub(foot.head, foot.start), 1 / foot.length);
+  const last = axes[axes.length - 1];
+  const laid = last ? sub(last.start, foot.start) : own;
+  const n = norm(laid);
+  return {
+    foot,
+    axes,
+    off: axes.map((bx) => offLine(bx.start, foot.start, own)),
+    d: n < 1e-6 ? own : mul(laid, 1 / n),
+  };
+}
+
+/**
+ * How a stage placed a member's sections: by their boxes (a maker's: positions approximate, so chaining from the foot
+ * is the repair and the far end is meant to move: `seatOnAxis`), or by their measured shapes (an assembly's expander
+ * joins them on measured extents with the joint overlap, so where a section stands is the author's intent and the
+ * closer is a safety net: `seatByMeasure`).
+ */
+export type SectionsPlaced = "box" | "measure";
+
+/**
+ * A member placed by measure, seated as a whole or not at all. The foot (the first section) stays. The sections are one
+ * chain only when every section's near end lies within MEMBER.seatGap of the foot's measured axis; the chain's line runs
+ * from the foot's near end to the last section's, as laid. Each later section is brought onto that line (its only move
+ * off it is that correction) and back along it until its near end lies in the previous section's far end by the joint
+ * overlap (a section that already overlaps that much keeps its place along the line; never moved outward). Every
+ * section's whole move from where it was laid must be within MEMBER.seatGap and its joint overlap; if any would be
+ * more, or the sections are not one chain, nothing moves (`offAxis` counts it) and the checks report the open joint
+ * (verify_member_broken). The line is never read from a section's measured centreline: chaining each section on the
+ * previous one's measured end carried that centreline's small tilt into the next, a sag of about 0.02 a joint.
+ */
+export function seatByMeasure(pieces: readonly Placed[], report: MemberReport): Placed[] {
+  const foot = pieces[0];
+  const pose = (p: Placed): MemberPose => ({
+    asset: p.piece.variant.wanted,
+    geom: p.piece.variant.geom,
+    x: p.x,
+    y: p.y,
+    z: p.z,
+    yaw: p.yaw,
+  });
+  const run = runLine(pieces.map(pose));
+  if (!foot || !run) return [...pieces];
+  // not one chain (a section's near end beyond MEMBER.seatGap of the foot's axis): nothing moves
+  if (run.off.some((o) => o > MEMBER.seatGap + 1e-9)) {
+    report.offAxis++;
+    return [...pieces];
+  }
+  const { foot: ax0, axes, d } = run;
+  const at = (v: V3): number => dot(sub(v, ax0.start), d);
+  const onLine = (t: number): V3 => add(ax0.start, mul(d, t));
+  const out: Placed[] = [foot];
+  let headT = at(ax0.head);
+  let prevWidth = ax0.sizeAt(ax0.length).w;
+  let prevTile = foot.piece.variant.geom.originAt === "minCorner";
+  let moved = 0;
+  for (const [k, q] of pieces.slice(1).entries()) {
+    const bx = axes[k];
+    if (!bx) return [...pieces];
+    const tile = q.piece.variant.geom.originAt === "minCorner";
+    const overlap =
+      tile && prevTile
+        ? 0
+        : Math.max(MEMBER.overlapMin, MEMBER.overlapShare * Math.min(bx.sizeAt(0).w, prevWidth));
+    const laidT = at(bx.start);
+    const t = laidT <= headT - overlap + MEMBER.touch ? laidT : headT - overlap;
+    const move = onGrid(q, sub(onLine(t), bx.start), d, foot);
+    if (Math.hypot(move[0], move[1], move[2]) > MEMBER.seatGap + overlap + 1e-9) {
+      report.offAxis++;
+      return [...pieces];
+    }
+    if (Math.hypot(move[0], move[1], move[2]) > 1e-9) moved++;
+    out.push({ ...q, x: q.x + move[0], y: q.y + move[1], z: q.z + move[2] });
+    headT = at(add(bx.head, move));
+    prevWidth = bx.sizeAt(bx.length).w;
+    prevTile = tile;
+  }
+  report.seated += moved;
+  return out;
 }
 
 /** One seating pass, each joint overlapping by `extra` more than it must. */
