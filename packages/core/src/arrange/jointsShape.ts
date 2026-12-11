@@ -454,3 +454,11 @@ export function insideSolid(
     );
   });
 }
+
+/**
+ * Does the stage keep the space of box `b` clear for walking: a way through or past the thing (a port its side is left
+ * open for, a doorway, a lane)? The stage asks its own source of truth (a composed object its frame's declared ways,
+ * objects/recipe.ts Draft.ways; verify the plan's, resolve/recipes/keepClear.ts). A hole in a run there is the thing's
+ * opening, not a joint, and the closer lays nothing there. Absent: nothing is kept clear.
+ */
+export type KeptClear = (b: Box) => boolean;

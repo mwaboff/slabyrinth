@@ -9577,13 +9577,13 @@ plans/round-ends-mooring-v1@8 jetty~below part hulk~~hold-2~room#6 1
 plans/round-ends-mooring-v1@8 jetty~below part hulk~~hold-2~room#7 1
 plans/round-ends-mooring-v1@8 jetty~below part hulk~~hold-2~room#8 1
 plans/round-ends-mooring-v1@8 jetty~below part hulk~~hold-2~room#9 1
-plans/round-ends-mooring-v1@8 jetty pieces feature 59
+plans/round-ends-mooring-v1@8 jetty pieces feature 58
 plans/round-ends-mooring-v1@8 jetty pieces floor 97
 plans/round-ends-mooring-v1@8 jetty pieces link 2
 plans/round-ends-mooring-v1@8 jetty pieces opening 2
 plans/round-ends-mooring-v1@8 jetty pieces wall 43
 plans/round-ends-mooring-v1@8 jetty pieces wall_post 12
-plans/round-ends-mooring-v1@8 jetty layer site 215
+plans/round-ends-mooring-v1@8 jetty layer site 214
 plans/round-ends-mooring-v1@8 jetty part floor:floor.bridge_wood 60
 plans/round-ends-mooring-v1@8 jetty part floor:floor.wood_plank 37
 plans/round-ends-mooring-v1@8 jetty part hulk~entry 1
