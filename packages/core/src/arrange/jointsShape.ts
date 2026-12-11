@@ -6,10 +6,11 @@
  */
 import type { PaletteVariant } from "../contracts/compiler";
 import type { MeasuredShape } from "../palette/measured";
-import { measuredShape } from "../palette/pieceShape";
+import { measuredShape, measuredSilhouette, solidAcross } from "../palette/pieceShape";
 import { maxOf, minOf } from "../util/lists";
 import { rotateXZ } from "../util/turn";
-import type { Placed } from "./piece";
+import type { Placed, XZ } from "./piece";
+import { inPolygon } from "./scatter";
 
 export const JOINT = {
   /** Two drawn ends this near meet (tiles: the touch of the joint rules). */
@@ -315,10 +316,144 @@ export function slitCovered(
 }
 
 /**
- * Is the point (x, z) between heights y0 and y1 hidden inside a closed body of the thing the parts make (a floor's
- * slab under its walkable top, the stage's statement)? Absent: nothing is known hidden.
+ * Is the point (x, z) between heights y0 and y1 hidden inside a closed body a stage knows of beyond its pieces (a rock's
+ * core, a bank behind a wall)? Absent: nothing is. Where the thing's own pieces hide it is read from their measured
+ * solid (`insideSolid`), never from a stage's guess at their thickness.
  */
-export type HiddenAt = (x: number, z: number, y0: number, y1: number) => boolean;
+export type HiddenAt = (x: number, z: number, y0: number, y1: number, at?: JointAt) => boolean;
+
+/** The joint a point is asked for: the closing piece and the parts it joins (their pieces). */
+export interface JointAt {
+  readonly piece: Pose;
+  readonly joined: readonly Pose[];
+}
+
+/** A floor a stage declares: its walkable top's height and its outline seen from above. */
+export interface DeclaredFloor {
+  readonly y: number;
+  readonly polygon: readonly XZ[];
+  /**
+   * How thick, drawn, the piece the floor will be paved with after the thing is built is (asked of the build's
+   * palette); absent when nothing paves it later or that is unknown.
+   */
+  readonly paved?: number | undefined;
+}
+
+/**
+ * Where a joint piece's extra depth is hidden inside a declared floor's layer: in height wholly within the band of the
+ * floor pieces actually laid there (their measured underside to their top, within the touch and the reading's error),
+ * else, where the thing lays none, of the piece it will be paved with (its top the floor's height, its underside that
+ * piece's measured thickness under it; unknown: no band),
+ * and in plan within the floor's outline or, for a closing piece (`at`), in the gap between the outline's edge and the
+ * joined parts' measured plan: the piece reaches the floor's edge, and from the point away from the floor it meets the
+ * joined parts within its own plan (the void at a ceiling's edge where a floor stops short of its wall). Never past the
+ * joined parts (outside, the proud limit governs), never below the band. One definition: the closer reads hidden depth from this and from the pieces' own solid (`insideSolid`).
+ */
+export function floorLayers(
+  floors: readonly DeclaredFloor[],
+  parts: readonly (readonly Placed[])[],
+): HiddenAt {
+  const meet = JOINT.touch + JOINT.reading;
+  const pieces = parts.flat().map((p) => drawnBox(poseOf(p)));
+  const bands = floors.flatMap((f) => {
+    // (the floor's own pieces: their drawn top at its height, their middle within its outline)
+    const under = pieces
+      .filter(
+        (b) =>
+          Math.abs(b.max[1] - f.y) <= meet &&
+          inPolygon(f.polygon, (b.min[0] + b.max[0]) / 2, (b.min[2] + b.max[2]) / 2),
+      )
+      .map((b) => b.min[1])
+      .sort((a, b) => a - b);
+    const foot = under[Math.floor(under.length / 2)] ?? (f.paved === undefined ? undefined : f.y - f.paved);
+    return foot === undefined ? [] : [{ f, foot }];
+  });
+  return (x, z, y0, y1, at) =>
+    bands.some(({ f, foot }) => {
+      if (y1 > f.y + meet || y0 < foot - meet) return false;
+      if (inPolygon(f.polygon, x, z)) return true;
+      if (!at) return false;
+      // the floor's edge nearest the point, within the closing piece's own plan (it bridges the gap)
+      const [qx, qz] = nearestOnOutline(f.polygon, x, z);
+      if (!planHolds(at.piece, qx, qz, meet)) return false;
+      const d = Math.hypot(x - qx, z - qz);
+      if (d <= meet) return true;
+      // away from the floor, within the piece's own plan, the joined parts' measured plan
+      const [ux, uz] = [(x - qx) / d, (z - qz) / d];
+      for (let t = 0; ; t += SHAPE_STEP) {
+        const [px, pz] = [x + ux * t, z + uz * t];
+        if (!planHolds(at.piece, px, pz, meet)) return false;
+        if (at.joined.some((p) => planHolds(p, px, pz, meet))) return true;
+      }
+    });
+}
+
+/** The point of an outline's edges nearest (x, z). */
+function nearestOnOutline(poly: readonly XZ[], x: number, z: number): [number, number] {
+  let best: [number, number] = [x, z];
+  let bestD = Infinity;
+  for (let i = 0, k = poly.length - 1; i < poly.length; k = i++) {
+    const [ax, az] = poly[k] ?? [0, 0];
+    const [bx, bz] = poly[i] ?? [0, 0];
+    const [dx, dz] = [bx - ax, bz - az];
+    const len = dx * dx + dz * dz;
+    const t = len > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / len)) : 0;
+    const [px, pz] = [ax + dx * t, az + dz * t];
+    const d = Math.hypot(x - px, z - pz);
+    if (d < bestD) [best, bestD] = [[px, pz], d];
+  }
+  return best;
+}
+
+/** The pieces of a thing filed by plan, for `insideSolid`. */
+export interface Solids {
+  readonly parts: readonly (readonly Placed[])[];
+  readonly flat: ReadonlyArray<{ readonly k: number; readonly i: number; readonly box: Box }>;
+  readonly near: (x0: number, z0: number, x1: number, z1: number) => number[];
+}
+
+export function solidsOf(parts: readonly (readonly Placed[])[]): Solids {
+  const flat = parts.flatMap((ps, k) => ps.map((p, i) => ({ k, i, box: drawnBox(poseOf(p)) })));
+  return { parts, flat, near: planIndex(flat.map((f) => f.box)) };
+}
+
+/**
+ * Is the column (x, z) from y0 to y1 inside a piece of the thing, not of a part `skip` names: a piece solid across its
+ * section (palette/pieceShape.ts solidAcross), whose side silhouette at that station holds the point across and the
+ * column's heights? A box is not enough: a hollow piece's box holds the room inside it, and a floor is as thick as its
+ * own measured solid, not a guessed slab.
+ */
+export function insideSolid(
+  t: Solids,
+  x: number,
+  z: number,
+  y0: number,
+  y1: number,
+  skip: (k: number) => boolean,
+): boolean {
+  return t.near(x, z, x, z).some((n) => {
+    const f = t.flat[n];
+    const p = f ? t.parts[f.k]?.[f.i] : undefined;
+    if (!f || !p || skip(f.k)) return false;
+    const b = f.box;
+    if (x < b.min[0] || x > b.max[0] || z < b.min[2] || z > b.max[2] || b.min[1] > y0 || b.max[1] < y1)
+      return false;
+    const s = measuredShape(p.piece.variant.wanted, p.piece.variant.geom);
+    const sil = measuredSilhouette(p.piece.variant.wanted, p.piece.variant.geom);
+    if (!s || !sil || !solidAcross(s)) return false;
+    const l = rotateXZ(x - p.x, z - p.z, -p.yaw);
+    const [at, across] = sil.axis === "x" ? [l.x, l.z] : [l.z, l.x];
+    const q = sil.stations[Math.round((at - sil.from) / sil.step)];
+    return (
+      q !== undefined &&
+      q !== null &&
+      across >= q[2] &&
+      across <= q[3] &&
+      y0 - p.y >= q[1] - JOINT.reading &&
+      y1 - p.y <= q[0] + JOINT.reading
+    );
+  });
+}
 
 /**
  * Does the stage keep the space of box `b` clear for walking: a way through or past the thing (a port its side is left

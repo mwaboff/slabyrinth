@@ -28,6 +28,7 @@ import type {
   LevelId,
   LevelLink,
   MapPlan,
+  Material,
   ObjectStoreyUse,
   Opening,
   PlanIssue,
@@ -199,6 +200,8 @@ const ADDED_LEVEL_NAME: Readonly<Record<SiteLevelTag, string>> = {
 };
 /** The most levels of one kind one plan level may get (one per hull depth or deck height of its objects). */
 const MAX_BEDS = 12;
+/** The floor a body's decks and rooms aboard are paved with (the object's closer is told it: `paving`). */
+const ABOARD_FLOOR: Material = "wood_plank";
 
 /** The names of the levels the site stage may add for the objects on each of the plan's levels, by their ids. */
 export function siteLevelNames(plan: Pick<MapPlan, "levels">): Map<string, string> {
@@ -833,6 +836,12 @@ function expandVessel(
   const params0: ComposedParams = {
     ...composedParamsOf(spec, spec.seed ?? `${String(plan.seed)}:${spec.id}`),
     ...placeLook(ground.get(deckLevel.id), spec),
+    // what its decks (courtyards in the level's theme) and its rooms (in their walls' theme) are paved with below: the
+    // joint closer reads those floors' layers from the same pieces (objects/recipe.ts closeParts)
+    paving: {
+      surface: { material: ABOARD_FLOOR },
+      space: { material: ABOARD_FLOOR, ...(roomWall.theme !== undefined ? { theme: roomWall.theme } : {}) },
+    },
   };
   const unsunk = composedLayout(params0, kit);
   // an open body and a raft have no rooms aboard: placed whole on the water (a raft's platform is its deck)
@@ -897,7 +906,7 @@ function expandVessel(
       kind: "room",
       name,
       shape: maskOf(cells),
-      floor: "wood_plank",
+      floor: ABOARD_FLOOR,
       // (at its level's floor whatever it is painted over, the plan's water half a tile down; less a sunk body's sink)
       floorHeight: aboardHeight(lv),
       walls: "auto",
@@ -914,7 +923,7 @@ function expandVessel(
       kind: "courtyard",
       name,
       shape: maskOf(cells),
-      floor: "wood_plank",
+      floor: ABOARD_FLOOR,
       floorHeight: aboardHeight(lv),
       walls: "none",
     });

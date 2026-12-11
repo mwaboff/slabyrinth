@@ -12,7 +12,7 @@
  * its gap there, a cap's run end and a corner cap's second runs. A shape with no piece is none (an empty list). A
  * surface chains: it meets another surface of its kit end to end. palette/kits.ts reads it.
  *
- * Content hash 8c8822e095d5e5d9 (palette/measured.ts checkTableHash: a core test recomputes it).
+ * Content hash aeeae3e1cdbcc0d5 (palette/measured.ts checkTableHash: a core test recomputes it).
  */
 import type { MeasuredKit } from "./measured";
 
@@ -47,7 +47,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
     family: "Abandoned Village",
     height: 2.1,
     module: {
-      heights: [2.1],
+      heights: [2.1, 0.52],
       widths: [2.21],
       rises: [],
     },
@@ -130,7 +130,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
     family: "Brick Building",
     height: 2.02,
     module: {
-      heights: [2.02, 1.04],
+      heights: [2.02, 1.04, 0.54],
       widths: [1.06, 2.03],
       rises: [],
     },
@@ -425,7 +425,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
     family: "Castle Fortified",
     height: 2.04,
     module: {
-      heights: [2.04],
+      heights: [2.04, 0.51, 0.6, 0.93],
       widths: [2.09, 0.6, 1.03],
       rises: [],
     },
@@ -855,7 +855,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
     family: "Concrete Building",
     height: 2.02,
     module: {
-      heights: [2.02, 0.51],
+      heights: [2.02, 0.51, 1.02],
       widths: [2.02, 1.02, 0.51],
       rises: [],
     },
@@ -2155,7 +2155,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
     family: "Desert Village",
     height: 2.01,
     module: {
-      heights: [2.02, 1.01, 0.51],
+      heights: [2.02, 1, 0.51, 0.77],
       widths: [2.02, 1.01, 0.52],
       rises: [],
     },
@@ -3053,7 +3053,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
     family: "Dungeon Cellar",
     height: 2.05,
     module: {
-      heights: [2.05],
+      heights: [2.05, 0.51],
       widths: [2.05],
       rises: [],
     },
@@ -3888,7 +3888,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
     family: "Marble Palace",
     height: 2.03,
     module: {
-      heights: [2.03, 0.52],
+      heights: [2.03, 0.52, 0.61, 1],
       widths: [2.02, 1.02],
       rises: [],
     },
@@ -4131,7 +4131,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
     family: "MegaDungeon",
     height: 2.04,
     module: {
-      heights: [2.04, 0.61],
+      heights: [2.04, 0.6],
       widths: [2.08, 4.04, 1.05],
       rises: [],
     },
@@ -4157,7 +4157,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
     family: "Moorgoth",
     height: 2,
     module: {
-      heights: [2],
+      heights: [2, 0.5],
       widths: [2, 1],
       rises: [],
     },
@@ -4222,7 +4222,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
     family: "Outpost",
     height: 2.03,
     module: {
-      heights: [2.03, 0.53],
+      heights: [0.53, 2.03, 0.62],
       widths: [2.04, 1.05],
       rises: [],
     },
@@ -4309,7 +4309,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
     family: "Rural",
     height: 2.05,
     module: {
-      heights: [2.04],
+      heights: [2.04, 0.5],
       widths: [2.03],
       rises: [],
     },
@@ -4680,7 +4680,7 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
     family: "Shogun Palace",
     height: 2.02,
     module: {
-      heights: [2.02, 0.51],
+      heights: [2.02, 0.51, 0.27, 1.01],
       widths: [1.01, 2.02, 0.56],
       rises: [],
     },

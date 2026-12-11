@@ -36,11 +36,14 @@ import {
   type PieceByAsset,
 } from "../arrange/joints";
 import { seatRests } from "../arrange/jointsSeat";
+import { floorLayers, type HiddenAt } from "../arrange/jointsShape";
 import { inPolygon } from "../arrange/scatter";
 import type { GroupRole } from "../arrange/piece";
 import { transform } from "../arrange/transform";
+import type { Material, ThemeId } from "../contracts/plan";
 import { generatorProfile } from "../plan/generator";
 import { maxOf, minOf } from "../util/lists";
+import { TILE_GRID_ASSUMED } from "../util/tileGrid";
 import { overlapArea, rotateXZ, turnedFootprint } from "../util/turn";
 import type { ObjectKit } from "./kit";
 
@@ -124,6 +127,18 @@ export interface ObjectParams {
   /** Piece budget (default: the recipe's own). */
   readonly budget?: number;
   readonly condition?: Condition;
+  /**
+   * What the level paves the object's declared floors with after it is built (its walkable tops, its spaces' floors),
+   * as the stage that sets it on the map will ask it: the joint closer reads such a floor's layer from that piece's
+   * measured thickness (arrange/jointsShape.ts floorLayers). Absent: the level paves nothing the object knows of.
+   */
+  readonly paving?: { readonly surface?: Paving; readonly space?: Paving };
+}
+
+/** A floor material and the theme its piece is asked in (default: the kit's). */
+export interface Paving {
+  readonly material: Material;
+  readonly theme?: ThemeId;
 }
 
 export type Condition = "new" | "worn" | "derelict";
@@ -258,7 +273,7 @@ export function buildObject<P extends ObjectParams>(
   // generator 8 (`jointsClosed`): each part's pieces carry its group and go through the shared joint closer
   const joints = noJointReport();
   const closing = generatorProfile(kit.generator).jointsClosed;
-  const kept = closing ? closeParts(chosen.kept, kit, joints, chosen.draft) : chosen.kept;
+  const kept = closing ? closeParts(chosen.kept, kit, joints, chosen.draft, params.paving) : chosen.kept;
   // (flat tops lifted out of flicker can lift what a fitting rests on or hangs from: seated again after, generator 8)
   const lifted = unflicker(kept);
   const parts = (closing ? reseat(lifted, joints, chosen.draft) : lifted).map((p) => ({
@@ -315,11 +330,17 @@ export function jointNotes(joints: Pick<JointReport, "spans" | "overlapped" | "b
   ];
 }
 
-/** The declared floors of a draft (its walkable tops and its spaces' floors), at their heights. */
-function floorsOf(draft: Pick<Draft, "surfaces" | "spaces">): Array<{ y: number; polygon: readonly XZ[] }> {
+/**
+ * What carries things in a draft: its walkable tops and its spaces' floors at their heights, and the ground it stands
+ * on (its footprint at its frame's y = 0).
+ */
+function floorsOf(
+  draft: Pick<Draft, "surfaces" | "spaces" | "footprint">,
+): Array<{ y: number; polygon: readonly XZ[] }> {
   return [
     ...draft.surfaces.map((s) => ({ y: s.y, polygon: s.polygon })),
     ...draft.spaces.map((s) => ({ y: s.floorY, polygon: s.polygon })),
+    { y: 0, polygon: draft.footprint },
   ];
 }
 
@@ -333,7 +354,7 @@ const carriedBy =
 function reseat(
   parts: readonly Part[],
   report: JointReport,
-  draft: Pick<Draft, "surfaces" | "spaces">,
+  draft: Pick<Draft, "surfaces" | "spaces" | "footprint">,
 ): Part[] {
   const pieces = parts.map((p) => [...p.pieces]);
   const seated = seatRests(pieces, carriedBy(floorsOf(draft)));
@@ -347,19 +368,25 @@ const JOINT_HINT =
 
 /**
  * The parts with their pieces in their groups (the part's name and role, `open` where meant to have gaps), each through
- * the joint closer (arrange/joints.ts); what it adds joins the part. The closed body the object makes, where a joint
- * piece's extra depth may stand: a floor's own slab (under a declared walkable top or a space's floor, within a course
- * joint's reach of its top), which reaches the walls round its declared outline (`FLOOR_REACH`). The ways it keeps
- * clear (Draft.ways): the closer lays nothing there and reads no joint across them.
+ * the joint closer (arrange/joints.ts); what it adds joins the part. A joint piece's extra depth may stand only inside
+ * the thing's own pieces' measured solid, which the closer reads itself, or inside a declared floor's layer: as thick
+ * as the floor pieces the object lays there, else as the piece the level will pave it with (`paving`, asked of the
+ * build's palette as realize asks it), else no layer. `replay`: a hidden zone stated instead of the floors' layers (a
+ * probe replaying an earlier rule against this one; never a build). The ways it keeps clear (Draft.ways): the closer
+ * lays nothing there and reads no joint across them.
  */
-function closeParts(
+export function closeParts(
   parts: readonly Part[],
-  kit: Pick<ObjectKit, "byAsset" | "pieces">,
+  kit: Pick<ObjectKit, "byAsset" | "pieces" | "floorThickness">,
   report: JointReport,
-  draft: Pick<Draft, "surfaces" | "spaces" | "ways">,
+  draft: Pick<Draft, "surfaces" | "spaces" | "footprint" | "ways">,
+  paving: ObjectParams["paving"],
+  replay?: HiddenAt,
+  overlapFlickers: boolean = TILE_GRID_ASSUMED.sameOverlapFlickers,
 ): Part[] {
   const ways = draft.ways ?? [];
   // (a box takes a way when it stands into it by more than a touch every way)
+  // (a hole is read whole: one that only partly overlaps a way is an opening too; backlog: clip it to the way)
   const clear: KeptClear = (b) =>
     ways.some(
       (w) =>
@@ -367,6 +394,13 @@ function closeParts(
         Math.min(b.max[1], w.max.y) - Math.max(b.min[1], w.min.y) > JOINT.touch &&
         Math.min(b.max[2], w.max.z) - Math.max(b.min[2], w.min.z) > JOINT.touch,
     );
+  const thick = (p: Paving | undefined): number | undefined =>
+    p === undefined ? undefined : kit.floorThickness(p.material, p.theme);
+  const [surfacePaved, spacePaved] = [thick(paving?.surface), thick(paving?.space)];
+  const layers = [
+    ...draft.surfaces.map((s) => ({ y: s.y, polygon: s.polygon, paved: surfacePaved })),
+    ...draft.spaces.map((s) => ({ y: s.floorY, polygon: s.polygon, paved: spacePaved })),
+  ];
   const pieceFor: PieceByAsset = (asset) => kit.byAsset(asset);
   const floors = floorsOf(draft);
   const grouped = parts.map((p) =>
@@ -379,33 +413,18 @@ function closeParts(
     grouped,
     pieceFor,
     report,
-    parts.map((p) => (p.footFree ? { footFree: true } : undefined)),
-    (x, z, y0, y1) =>
-      floors.some(
-        (s) =>
-          y1 <= s.y + JOINT.touch + JOINT.reading &&
-          y0 >= s.y - JOINT.slit &&
-          FLOOR_REACH.some(([dx, dz]) => inPolygon(s.polygon, x + dx, z + dz)),
-      ),
-    kit.pieces(),
-    // (what stands on a declared walkable top or a space's floor is carried by it)
+    // (what stands on a declared walkable top, a space's floor or the ground the thing stands on is carried by it)
     carriedBy(floors),
+    parts.map((p) => (p.footFree ? { footFree: true } : undefined)),
+    // (a joint piece's depth is hidden inside a declared floor's layer, as thick as the floor pieces laid there, or
+    // inside a piece's measured solid, which the closer reads itself)
+    replay ?? floorLayers(layers, grouped),
+    kit.pieces(),
+    overlapFlickers,
     ways.length > 0 ? clear : undefined,
   );
   return parts.map((p, i) => ({ ...p, pieces: closed[i] ?? p.pieces }));
 }
-
-/**
- * A declared walkable top or space is its room's clear outline; its floor's slab runs on under the walls round it, so
- * a point within half a tile of the outline (across either way) is over that slab.
- */
-const FLOOR_REACH: ReadonlyArray<readonly [number, number]> = [
-  [0, 0],
-  [0.5, 0],
-  [-0.5, 0],
-  [0, 0.5],
-  [0, -0.5],
-];
 
 function tagTier(a: Arrangement, tier: number): Placed[] {
   return a.map((q) => (tier > 0 ? { ...q, tier } : q));
@@ -526,7 +545,9 @@ export function unflicker(parts: readonly Part[]): Part[] {
             foot,
           ),
       );
-      const moved = lift === undefined || lift === 0 ? q : { ...q, y: q.y + lift };
+      // (a piece stepped back over its own run's neighbour to close the run's remainder stays in the run's plane: one
+      // band; the plane it shares is the checks' to count, not hidden by a lift)
+      const moved = lift === undefined || lift === 0 || q.stepped === true ? q : { ...q, y: q.y + lift };
       const box = placedBox(moved);
       const i = kept.push({ box, foot }) - 1;
       for (const k of keys(box)) {

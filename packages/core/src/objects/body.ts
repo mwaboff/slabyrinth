@@ -872,48 +872,53 @@ export function tileRun(
 }
 
 /**
- * Whether a piece of the side stands in the gangway port: within the port's cell along the length, on its side of
- * the hull, and reaching above the bottom of the floor of the deck on the bottom's rim (the gangway's floor runs
- * through there); under the next storey's floor when the hull has wall storeys (the entry port is in the rim storey's
- * side, the decks over it closed).
+ * The gangway port, the one definition of the way a body's side is left open for (the frame, before the recipe's
+ * turn), or null: the port's cell along the length; on its side, from half the rim's half width at its station out past
+ * the hull; from the bottom of the floor of the deck on the bottom's rim (the gangway's floor runs through there) up to
+ * the next storey's floor when the hull has wall storeys (the entry port is in the rim storey's side, the decks over it
+ * closed), else open above.
+ */
+function gangwayPort(d: BodyFrame): { readonly box: LocalBox; readonly side: 1 | -1 } | null {
+  const g = d.gangway;
+  if (!g) return null;
+  const inner = halfWidthAt(closedOutline(sideAt(d, d.rim)), g.x) / 2;
+  const out = d.plan.halfBeam + 1;
+  const [z0, z1] = g.side === 1 ? [inner, out] : [-out, -inner];
+  const top = d.storeys.length > 1 ? d.rim + STOREY - DECK_FLOOR : Infinity;
+  return {
+    box: { min: { x: g.x - 0.5, y: d.rim - 0.5, z: z0 }, max: { x: g.x + 0.5, y: top, z: z1 } },
+    side: g.side,
+  };
+}
+
+/**
+ * Whether a piece of the side stands in the gangway port (`gangwayPort`): over its cell along the length, centred past
+ * its inner face, and reaching into its height.
  */
 export function inGangway(d: BodyFrame, q: Placed): boolean {
-  const g = d.gangway;
-  if (!g) return false;
+  const port = gangwayPort(d);
+  if (!port) return false;
+  const { box: w, side } = port;
   const b = placedBox(q);
-  const w = portReach(d, g);
-  const top = d.storeys.length > 1 ? d.rim + STOREY - DECK_FLOOR : Infinity;
+  // (the inner face, doubled: a piece's centre compared without halving its ends)
+  const inner = 2 * (side === 1 ? w.min.z : -w.max.z);
   return (
-    b.max.x > g.x - 0.5 &&
-    b.min.x < g.x + 0.5 &&
-    g.side * (b.min.z + b.max.z) > w &&
-    b.max.y > d.rim - 0.5 - 0.01 &&
-    b.min.y < top - 0.01
+    b.max.x > w.min.x &&
+    b.min.x < w.max.x &&
+    side * (b.min.z + b.max.z) > inner &&
+    b.max.y > w.min.y - 0.01 &&
+    b.min.y < w.max.y - 0.01
   );
 }
 
-/** The half width of the body at the rim at the gangway's station: a piece centred past half of it is on its side. */
-const portReach = (d: BodyFrame, g: NonNullable<BodyFrame["gangway"]>): number =>
-  halfWidthAt(closedOutline(sideAt(d, d.rim)), g.x);
-
 /**
- * The ways a body keeps clear for walking through its side (the frame, before the recipe's turn): the gangway port, its
- * cell along the length on its side (as `inGangway` reads it, out past the hull), from the rim deck's floor to a
- * storey's head room over it. The joint closer lays nothing there and reads no joint across it (objects/recipe.ts
- * Draft.ways).
+ * The ways a body keeps clear for walking through its side: its gangway port (`gangwayPort`, the box `inGangway`
+ * reads). The joint closer lays nothing there and reads no joint across it (objects/recipe.ts Draft.ways); a maker
+ * that cuts another opening declares it here once.
  */
 export function bodyWays(d: BodyFrame): LocalBox[] {
-  const g = d.gangway;
-  if (!g) return [];
-  const w = portReach(d, g) / 2;
-  const out = d.plan.halfBeam + 1;
-  const [z0, z1] = g.side === 1 ? [w, out] : [-out, -w];
-  return [
-    {
-      min: { x: g.x - 0.5, y: d.rim, z: z0 },
-      max: { x: g.x + 0.5, y: d.rim + STOREY - DECK_FLOOR, z: z1 },
-    },
-  ];
+  const port = gangwayPort(d);
+  return port ? [port.box] : [];
 }
 
 /**

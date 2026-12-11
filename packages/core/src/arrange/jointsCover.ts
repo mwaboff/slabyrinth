@@ -19,7 +19,7 @@
  * Neither step fills a part's own openings: the slits it is given are joints (arrange/joints.ts partSlits leaves a
  * declared open part's bays out). Pieces and their measured shapes only, never a kind of thing.
  */
-import { measuredSilhouette, solidAcross } from "../palette/pieceShape";
+import { measuredSilhouette } from "../palette/pieceShape";
 import { maxOf, minOf } from "../util/lists";
 import { TILE_STEP_ACROSS, TILE_STEP_UP } from "../util/tileGrid";
 import { rotateXZ } from "../util/turn";
@@ -28,6 +28,7 @@ import {
   JOINT,
   arcOf,
   drawnBox,
+  insideSolid,
   planHolds,
   planIndex,
   poseOf,
@@ -38,6 +39,7 @@ import {
   type HiddenAt,
   type KeptClear,
   type Pose,
+  type Solids,
 } from "./jointsShape";
 
 export const COVER = {
@@ -169,10 +171,9 @@ function bandPieces(pool: readonly ArrangePiece[]): ArrangePiece[] {
 }
 
 /** The thing the slits are in: every piece's drawn box, filed by plan, and its middle seen from above. */
-interface Thing {
+interface Thing extends Solids {
   readonly parts: Placed[][];
   readonly flat: Array<{ readonly k: number; readonly i: number; readonly box: Box }>;
-  readonly near: (x0: number, z0: number, x1: number, z1: number) => number[];
   readonly middle: readonly [number, number];
   /** Pieces the steps laid, with the run that laid them (-1: a copy). */
   readonly laid: Array<{ readonly box: Box; readonly run: number }>;
@@ -196,43 +197,6 @@ function clash(a: Box, b: Box): boolean {
   for (let k = 0; k < 3; k++)
     if (Math.min(a.max[k] ?? 0, b.max[k] ?? 0) - Math.max(a.min[k] ?? 0, b.min[k] ?? 0) <= MEET) return false;
   return true;
-}
-
-/**
- * Is the column (x, z) from y0 to y1 inside another piece of the thing, not one of `skip`: a piece solid across its
- * section (palette/pieceShape.ts solidAcross), whose side silhouette at that station holds the point across and the
- * column's heights? A box is not enough: a hollow piece's box holds the room inside it.
- */
-function insideOther(
-  t: Thing,
-  x: number,
-  z: number,
-  y0: number,
-  y1: number,
-  skip: (k: number) => boolean,
-): boolean {
-  return t.near(x, z, x, z).some((n) => {
-    const f = t.flat[n];
-    const p = f ? t.parts[f.k]?.[f.i] : undefined;
-    if (!f || !p || skip(f.k)) return false;
-    const b = f.box;
-    if (x < b.min[0] || x > b.max[0] || z < b.min[2] || z > b.max[2] || b.min[1] > y0 || b.max[1] < y1)
-      return false;
-    const s = measuredShape(p.piece);
-    const sil = measuredSilhouette(p.piece.variant.wanted, p.piece.variant.geom);
-    if (!s || !sil || !solidAcross(s)) return false;
-    const l = rotateXZ(x - p.x, z - p.z, -p.yaw);
-    const [at, across] = sil.axis === "x" ? [l.x, l.z] : [l.z, l.x];
-    const q = sil.stations[Math.round((at - sil.from) / sil.step)];
-    return (
-      q !== undefined &&
-      q !== null &&
-      across >= q[2] &&
-      across <= q[3] &&
-      y0 - p.y >= q[1] - JOINT.reading &&
-      y1 - p.y <= q[0] + JOINT.reading
-    );
-  });
 }
 
 /** The stretches of y0..y1 that none of `held` covers (to the touch and the reading's error). */
@@ -327,7 +291,7 @@ function copyFits(t: Thing, s: CoverSlit, a: Placed, b: Placed, q: Placed): bool
     ];
     for (const [u0, u1] of uncovered(qb.min[1], qb.max[1], held)) {
       if (t.hidden?.(x, z, u0, u1)) continue;
-      if (insideOther(t, x, z, u0, u1, own)) continue;
+      if (insideSolid(t, x, z, u0, u1, own)) continue;
       return false;
     }
   }
@@ -733,7 +697,7 @@ function bandFits(t: Thing, run: Run, q: BandPiece, id: number): boolean {
   for (const [x, z] of planSamples(qp, q.proud + MEET)) {
     if (courses.some((p) => planHolds(p, x, z, MEET))) continue;
     if (t.hidden?.(x, z, qb.min[1], qb.max[1])) continue;
-    if (insideOther(t, x, z, qb.min[1], qb.max[1], (k) => k === lo || k === up)) continue;
+    if (insideSolid(t, x, z, qb.min[1], qb.max[1], (k) => k === lo || k === up)) continue;
     return false;
   }
   return true;

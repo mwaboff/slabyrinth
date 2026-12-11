@@ -15,6 +15,7 @@
  */
 import {
   ARRANGE_LIMITS,
+  JOINT,
   closeJoints,
   noJointReport,
   placedBox,
@@ -46,6 +47,7 @@ import {
 import { LevelGrid } from "../levelGrid";
 import type { ArrangementRecords } from "../level/arrangements";
 import { spend, type Proposal } from "./budget";
+import { groundAt } from "./footing";
 import { KeepClear, type ClearReason, type PlanBox } from "./keepClear";
 import { fillSlot } from "./slots";
 import { RECIPES } from "./table";
@@ -195,11 +197,18 @@ export function runRecipes(
     const laid = separate(p.inst, own);
     // generator 8 (`jointsClosed`): the instance's pieces are one declared part (arrange/joints.ts), held by the wall
     // when it is fastened to one, else resting; the closer passes such parts as they are
+    const { at, base, turn = 0 } = p.inst.spec.anchor;
     const declared = profile.jointsClosed
       ? closeJoints(
           [laid.map((q) => ({ ...q, group: { path: p.inst.spec.recipe, role: recipeRole(p.inst.spec) } }))],
           () => null,
           noJointReport(),
+          // (what stands on the level's floor under it, in the instance's frame, is carried by it)
+          (x, z, y) => {
+            const [px, py] = planPointOf(at, turn, x, z);
+            const top = groundAt(rctx, px, py, 0);
+            return top !== null && Math.abs(y - (top - base)) <= JOINT.touch + JOINT.reading;
+          },
         ).flat()
       : laid;
     const kept = records.attach(profile, toInstance(declared, p.inst.spec));

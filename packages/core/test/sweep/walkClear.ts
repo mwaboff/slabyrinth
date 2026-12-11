@@ -10,7 +10,8 @@
  *
  * Honestly, what it cannot see: props (a stage's furniture is the room furnisher's to keep off lanes, and is not on the
  * grid), the open floor's free centre (verify_cell_obstructed and the sweep's gate count that), and a tile that takes
- * a kept cell at both generators (it compares with 7, it does not judge 7).
+ * a kept cell at both generators (it compares with 7, it does not judge 7), and a way only a thing declares in its own
+ * frame (objects/recipe.ts Draft.ways) that the plan has no opening or link for (backlog: read those too).
  */
 import { placedName, realize } from "../../src/compile";
 import { placementBox, WorldFrame } from "../../src/compile/geometry";
