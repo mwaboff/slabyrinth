@@ -1,3 +1,14 @@
+plans/assembly-ground yard pieces feature 56
+plans/assembly-ground yard pieces floor 54
+plans/assembly-ground yard pieces ledge 56
+plans/assembly-ground yard layer site 166
+plans/assembly-ground yard part floor:floor.grass 54
+plans/assembly-ground review bare_ground 1
+plans/assembly-ground review board_rectangular 1
+plans/assembly-ground review dead_space 1
+plans/assembly-ground review flat_map 1
+plans/assembly-ground review no_focal_point 1
+plans/assembly-ground review no_relief 1
 plans/building-rooms-street-v1 g pieces feature 402
 plans/building-rooms-street-v1 g pieces fill 48
 plans/building-rooms-street-v1 g pieces floor 571

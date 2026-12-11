@@ -1,0 +1,112 @@
+{
+  "schema": "slabyrinth/plan@1",
+  "generator": 8,
+  "id": "8a5e3b1c-0d42-4f6e-9a7b-2c1d0e5f8a01",
+  "title": "Yard Shelters",
+  "summary": "Two brick-backed shelters built from the game's pieces, one turned, on open ground.",
+  "kind": "outdoor",
+  "seed": 4211,
+  "theme": "wood_town",
+  "levels": [
+    {
+      "id": "yard",
+      "name": "Yard",
+      "elevation": 0,
+      "bounds": { "x": 0, "y": 0, "w": 18, "h": 12 },
+      "base": { "type": "ground", "material": "grass" },
+      "areas": [],
+      "openings": [],
+      "walls": [],
+      "features": [],
+      "terrain": [],
+      "labels": [],
+      "stamps": [
+        { "id": "shelter_west", "assembly": "shelter", "at": [5, 6], "rot": 0 },
+        { "id": "shelter_east", "assembly": "shelter", "at": [12, 5], "rot": 90, "shift": [0.3, -0.2] }
+      ]
+    }
+  ],
+  "links": [],
+  "assemblies": [
+    {
+      "id": "shelter",
+      "name": "Brick-backed shelter",
+      "meant": { "we": 4.2, "ns": 3.4, "tall": 4.3 },
+      "pieces": {
+        "cobble": "3bc61730-aa14-4df3-b5a9-8f8e99efab86",
+        "brick": "1072c6a5-c5b0-4dab-bab8-b0ba63474b4b",
+        "log": "320267c9-03ee-4490-9782-462effe25bb1",
+        "beam": "554030ee-573a-46f4-bba0-7f176dd88818",
+        "barrel": "6b834055-c529-4c15-a3e1-eaf72d7aef4b",
+        "crate": "d9dcd448-2c03-4b16-a67e-54d8f4b11a04"
+      },
+      "parts": [
+        {
+          "op": "grid",
+          "id": "paving",
+          "step": [1, 1],
+          "counts": [4, 3],
+          "role": "surface",
+          "parts": [{ "piece": "cobble", "at": [-1.5, 0, -1] }]
+        },
+        {
+          "op": "stack",
+          "id": "back_wall",
+          "role": "surface",
+          "rise": 2,
+          "height": 4,
+          "parts": [
+            {
+              "op": "run",
+              "step": [1, 0, 0],
+              "length": 4,
+              "parts": [{ "piece": "brick", "at": [-1.5, 0, 1.75] }]
+            }
+          ]
+        },
+        {
+          "op": "mirror",
+          "id": "posts",
+          "axis": "x",
+          "line": 0,
+          "role": "rests",
+          "parts": [{ "piece": "log", "at": [1.8, 0.25, -1.3] }]
+        },
+        {
+          "op": "along",
+          "id": "lintel",
+          "piece": "beam",
+          "path": [
+            [-1.8, -1.3],
+            [1.8, -1.3]
+          ],
+          "y": 2.25
+        },
+        {
+          "op": "ring",
+          "id": "barrels",
+          "centre": [0.9, 0.6],
+          "count": 3,
+          "face": "keep",
+          "role": "rests",
+          "parts": [{ "piece": "barrel", "at": [0.9, 0.25, 0.25] }]
+        },
+        { "id": "crate", "piece": "crate", "at": [-1.1, 0.25, 0.5], "turn": 15, "role": "rests" }
+      ],
+      "notes": "Fixture: a small shelter built only from pieces the bundled palettes name."
+    }
+  ],
+  "pieces": {
+    "3bc61730-aa14-4df3-b5a9-8f8e99efab86": {"id":"3bc61730-aa14-4df3-b5a9-8f8e99efab86","name":"CobbleStone Floor Small","kind":"tile","size":{"x":1,"y":0.25,"z":1},"originAt":"minCorner","boundsCenter":{"x":0.5,"y":0.125,"z":0.5},"visible":{"min":{"x":-0.5,"y":-0.001,"z":-0.5},"max":{"x":0.5,"y":0.253,"z":0.5}},"ends":{"N":{"lo":-0.001,"hi":0.233,"across":[-0.5,0.5]},"E":{"lo":-0.001,"hi":0.227,"across":[-0.5,0.5]},"S":{"lo":-0.001,"hi":0.234,"across":[-0.5,0.5]},"W":{"lo":-0.001,"hi":0.253,"across":[-0.5,0.5]}},"like":["block","grey"]},
+    "1072c6a5-c5b0-4dab-bab8-b0ba63474b4b": {"id":"1072c6a5-c5b0-4dab-bab8-b0ba63474b4b","name":"Brick wall 1x1","kind":"tile","size":{"x":1,"y":2,"z":0.5},"originAt":"minCorner","boundsCenter":{"x":0.5,"y":1,"z":0.25},"visible":{"min":{"x":-0.535,"y":-0.029,"z":-0.284},"max":{"x":0.535,"y":2.025,"z":0.284}},"ends":{"N":{"lo":-0.028,"hi":2.025,"across":[-0.534,0.535]},"E":{"lo":-0.023,"hi":2.025,"across":[-0.272,0.282]},"S":{"lo":-0.029,"hi":2.022,"across":[-0.534,0.534]},"W":{"lo":-0.028,"hi":2.022,"across":[-0.284,0.282]}},"kit":"Brick Building 2.02","like":["block","brown"]},
+    "320267c9-03ee-4490-9782-462effe25bb1": {"id":"320267c9-03ee-4490-9782-462effe25bb1","name":"Haunted roof log 2x2 tall","kind":"prop","size":{"x":0.2674,"y":2.0102,"z":0.2778},"originAt":"center","boundsCenter":{"x":0.0048,"y":1,"z":-0.0019},"visible":{"min":{"x":-0.156,"y":-0.017,"z":-0.142},"max":{"x":0.144,"y":2.033,"z":0.143}},"ends":{"N":{"lo":-0.015,"hi":2.02,"across":[-0.143,0.127]},"E":{"lo":-0.003,"hi":2.019,"across":[-0.132,0.131]},"S":{"lo":-0.004,"hi":2.033,"across":[-0.156,0.138]},"W":{"lo":-0.005,"hi":2.031,"across":[-0.136,0.136]}},"like":["post","brown"]},
+    "554030ee-573a-46f4-bba0-7f176dd88818": {"id":"554030ee-573a-46f4-bba0-7f176dd88818","name":"abandoned_village_roof_beam_large_01","kind":"prop","size":{"x":2.0208,"y":0.5417,"z":0.5347},"originAt":"center","boundsCenter":{"x":-0.0035,"y":0.2847,"z":0.0174},"visible":{"min":{"x":-1.049,"y":-0.004,"z":-0.289},"max":{"x":1.039,"y":0.544,"z":0.259}},"ends":{"N":{"lo":0.01,"hi":0.525,"across":[-1.02,1.014]},"E":{"lo":0.015,"hi":0.512,"across":[-0.263,0.231]},"S":{"lo":0.015,"hi":0.519,"across":[-1.031,1.027]},"W":{"lo":0.011,"hi":0.517,"across":[-0.27,0.235]}},"like":["long","brown"]},
+    "6b834055-c529-4c15-a3e1-eaf72d7aef4b": {"id":"6b834055-c529-4c15-a3e1-eaf72d7aef4b","name":"Barrel","kind":"prop","size":{"x":0.613,"y":0.758,"z":0.624},"originAt":"center","boundsCenter":{"x":0,"y":0.3792,"z":0},"visible":{"min":{"x":-0.307,"y":-0.007,"z":-0.312},"max":{"x":0.307,"y":0.758,"z":0.312}},"ends":{"N":{"lo":0.056,"hi":0.696,"across":[-0.153,0.16]},"E":{"lo":0.002,"hi":0.755,"across":[-0.154,0.155]},"S":{"lo":0.056,"hi":0.694,"across":[-0.151,0.161]},"W":{"lo":0,"hi":0.754,"across":[-0.158,0.157]}},"like":["round","brown"]},
+    "d9dcd448-2c03-4b16-a67e-54d8f4b11a04": {"id":"d9dcd448-2c03-4b16-a67e-54d8f4b11a04","name":"Crate - Large","kind":"prop","size":{"x":0.943,"y":0.951,"z":0.947},"originAt":"center","boundsCenter":{"x":0,"y":0.4756,"z":0},"visible":{"min":{"x":-0.471,"y":0,"z":-0.473},"max":{"x":0.471,"y":0.951,"z":0.473}},"ends":{"N":{"lo":0,"hi":0.951,"across":[-0.471,0.471]},"E":{"lo":0,"hi":0.951,"across":[-0.473,0.473]},"S":{"lo":0,"hi":0.951,"across":[-0.471,0.471]},"W":{"lo":0,"hi":0.951,"across":[-0.473,0.473]}},"like":["block","orange"]},
+    "37784286-dd6d-412b-ada2-91467debcbee": {"id":"37784286-dd6d-412b-ada2-91467debcbee","name":"brick floor 1x1 side v2","kind":"tile","size":{"x":2,"y":0.5,"z":1},"originAt":"minCorner","boundsCenter":{"x":1,"y":0.25,"z":0.5},"visible":{"min":{"x":-1.044,"y":-0.02,"z":-0.509},"max":{"x":1.033,"y":0.521,"z":0.527}},"ends":{"N":{"lo":-0.02,"hi":0.503,"across":[-1.043,1.033]},"E":{"lo":-0.02,"hi":0.521,"across":[-0.509,0.527]},"S":{"lo":-0.018,"hi":0.521,"across":[-1.044,1.033]},"W":{"lo":-0.02,"hi":0.514,"across":[-0.501,0.527]}},"like":["block","brown"]},
+    "0fe1fcd8-ee9c-4498-951a-06e64f1e834b": {"id":"0fe1fcd8-ee9c-4498-951a-06e64f1e834b","name":"Brick wall short","kind":"tile","size":{"x":1,"y":1,"z":0.5},"originAt":"minCorner","boundsCenter":{"x":0.5,"y":0.5,"z":0.25},"visible":{"min":{"x":-0.53,"y":-0.022,"z":-0.29},"max":{"x":0.53,"y":1.022,"z":0.29}},"ends":{"N":{"lo":-0.022,"hi":1.013,"across":[-0.527,0.51]},"E":{"lo":0.002,"hi":1.009,"across":[-0.29,0.29]},"S":{"lo":-0.021,"hi":1.022,"across":[-0.526,0.53]},"W":{"lo":-0.001,"hi":0.974,"across":[-0.275,0.271]}},"kit":"Brick Building 1.04","like":["block","brown"]}
+  },
+  "kits": {
+    "Brick Building 2.02": {"module":{"heights":[2.02,1.04,0.54],"widths":[1.06,2.03]},"surfaces":{"straight":["1072c6a5-c5b0-4dab-bab8-b0ba63474b4b"],"end":["1072c6a5-c5b0-4dab-bab8-b0ba63474b4b"]},"joints":{"straight":[{"piece":"37784286-dd6d-412b-ada2-91467debcbee","on":"1072c6a5-c5b0-4dab-bab8-b0ba63474b4b","turn":180,"offset":[0,2,0.25],"gap":0.004,"sunk":0.045},{"piece":"0fe1fcd8-ee9c-4498-951a-06e64f1e834b","on":"1072c6a5-c5b0-4dab-bab8-b0ba63474b4b","turn":0,"offset":[0,2,0],"gap":-0.008,"sunk":0.047}]}}
+  }
+}

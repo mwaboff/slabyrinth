@@ -276,7 +276,7 @@ describe("run", () => {
       },
     ]);
     expect(e.pieces).toHaveLength(7);
-    expect(e.notes).toEqual(['part "course": length 7.3 → 7, the module of its tiles is 1']);
+    expect(e.notes).toEqual(['part "course": length 7.3 → 7 to fit the module of block (1).']);
     const tie = expand([
       { op: "run", step: [1, 0, 0], length: 4.5, parts: [{ piece: "block", at: [0.5, 0, 0.5] }] },
     ]);
@@ -301,9 +301,7 @@ describe("run", () => {
     expect(at(e).map((p) => p[0])).toEqual([0.5, 1.5, 2.5, 3.25]);
     expect(e.pieces.every(onGrid)).toBe(true);
     expect(e.notes).toEqual([
-      expect.stringMatching(
-        /^part "course": length 3.5 ends in piece 5 \(0.5 long\), the kit's shorter piece/,
-      ),
+      expect.stringMatching(/^part "course": ends in half, the kit's shorter piece\.$/),
     ]);
   });
 
@@ -329,7 +327,7 @@ describe("stack", () => {
     expect(at(e).map((p) => p[1])).toEqual([0, 2]);
     expect(e.notes).toEqual([
       'part "wallup": rise 1.5 → 2, the height of its tiles, so the courses touch',
-      'part "wallup": height 5 → 4, the course of its tiles is 2',
+      'part "wallup": height 5 → 4 to fit the module of wall (2).',
     ]);
   });
 });
@@ -429,6 +427,130 @@ describe("ring", () => {
     ]);
     expect(quarter.problems).toEqual([]);
     expect(quarter.pieces.every(onGrid)).toBe(true);
+  });
+});
+
+/** Each group of an expansion with its role and how many pieces it holds, sorted by path. */
+const groups = (e: AssemblyExpansion): Array<[string, string, number]> => {
+  const by = new Map<string, [string, string, number]>();
+  for (const p of e.pieces) {
+    const g = p.group;
+    if (!g) continue;
+    const had = by.get(g.path);
+    if (had) had[2]++;
+    else by.set(g.path, [g.path, g.role, 1]);
+  }
+  return [...by.values()].sort((a, b) => a[0].localeCompare(b[0]));
+};
+
+describe("which group a copied piece belongs to", () => {
+  it("a run's own copies of single pieces are one whole (its member chain)", () => {
+    const e = expand([
+      { op: "run", step: [0.95, 0, 0], count: 3, role: "member", parts: [{ piece: "plank", at: [0, 0, 0] }] },
+    ]);
+    expect(groups(e)).toEqual([["/parts/0", "member", 3]]);
+  });
+
+  it("copies an operator makes of a member are separate members: two rails in a grid", () => {
+    const e = expand([
+      {
+        op: "grid",
+        step: [1, 3],
+        counts: [1, 2],
+        parts: [
+          {
+            op: "run",
+            step: [0.95, 0, 0],
+            count: 3,
+            role: "member",
+            parts: [{ piece: "plank", at: [0, 0, 0] }],
+          },
+        ],
+      },
+    ]);
+    expect(groups(e)).toEqual([
+      ["/parts/0/parts/0#0", "member", 3],
+      ["/parts/0/parts/0#1", "member", 3],
+    ]);
+  });
+
+  it("a run with no written role over a group is a container: N copies of the group, each its own part", () => {
+    const e = expand([
+      {
+        op: "run",
+        step: [2, 0, 0],
+        length: 6,
+        parts: [
+          {
+            op: "group",
+            parts: [
+              { piece: "plank", at: [0, 2, 0] },
+              { piece: "post", at: [0, 0, 0] },
+            ],
+          },
+        ],
+      },
+    ]);
+    const gs = groups(e);
+    expect(gs.every(([, role, n]) => role === "part" && n === 2)).toBe(true);
+    expect(gs.length).toBe(e.pieces.length / 2);
+  });
+
+  it("a mirror of a member is two members", () => {
+    const e = expand([
+      {
+        op: "mirror",
+        axis: "x",
+        line: 0,
+        parts: [{ op: "run", step: [0.95, 0, 0], length: 3, parts: [{ piece: "plank", at: [1, 0, 0] }] }],
+      },
+    ]);
+    expect(groups(e).map(([path, role]) => [path, role])).toEqual([
+      ["/parts/0/parts/0#0", "member"],
+      ["/parts/0/parts/0#1", "member"],
+    ]);
+  });
+
+  it("a ring of stated surfaces is one surface per copy; a ring's own copies of pieces are one surface", () => {
+    const own = expand([
+      { op: "ring", centre: [0, 0], count: 4, closed: true, parts: [{ piece: "panel", at: [0, 0, -0.5] }] },
+    ]);
+    expect(groups(own).map(([path, role]) => [path, role])).toEqual([["/parts/0", "surface"]]);
+    const of = expand([
+      {
+        op: "ring",
+        centre: [0, 0],
+        count: 4,
+        parts: [{ op: "group", role: "surface", parts: [{ piece: "panel", at: [0, 0, -2] }] }],
+      },
+    ]);
+    expect(groups(of).map(([path]) => path)).toEqual([
+      "/parts/0/parts/0#0",
+      "/parts/0/parts/0#1",
+      "/parts/0/parts/0#2",
+      "/parts/0/parts/0#3",
+    ]);
+  });
+
+  it("a stack whose author wrote a role is the whole over parts with default roles; one with none keeps them", () => {
+    const course = {
+      op: "run" as const,
+      step: [1, 0, 0] as const,
+      length: 3,
+      parts: [{ piece: "wall", at: [0.5, 0, 0.25] as const }],
+    };
+    const wall = expand([{ op: "stack", rise: 2, count: 2, role: "surface", parts: [course] }]);
+    expect(groups(wall)).toEqual([["/parts/0", "surface", 6]]);
+    const courses = expand([{ op: "stack", rise: 2, count: 2, parts: [course] }]);
+    expect(groups(courses)).toEqual([
+      ["/parts/0/parts/0#0", "member", 3],
+      ["/parts/0/parts/0#1", "member", 3],
+    ]);
+    // a role written on a part below a copier with a written role stands
+    const stated = expand([
+      { op: "stack", rise: 2, count: 2, role: "surface", parts: [{ ...course, role: "member" as const }] },
+    ]);
+    expect(groups(stated).map(([, role]) => role)).toEqual(["member", "member"]);
   });
 });
 

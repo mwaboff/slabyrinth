@@ -37,6 +37,36 @@ export interface ExpandLog {
   readonly moves: TileMove[];
 }
 
+/**
+ * A snapshot as an arrangement piece (palette and role "": no palette lists it), its variant built from the geometry
+ * the plan stores. Realize places an assembly's piece from the same variant, so the two agree.
+ */
+export function snapshotPiece(
+  snap: Pick<AssemblyPiece, "id" | "name" | "kind" | "size" | "originAt" | "boundsCenter">,
+): ArrangePiece {
+  const geom = { size: { ...snap.size }, originAt: snap.originAt, boundsCenter: { ...snap.boundsCenter } };
+  return {
+    palette: "",
+    role: "",
+    variant: {
+      uuid: snap.id,
+      wanted: snap.id,
+      substituted: false,
+      geom,
+      name: snap.name,
+      weight: 1,
+      variant: undefined,
+      footprint: [Math.max(1, Math.round(snap.size.x)), Math.max(1, Math.round(snap.size.z))],
+      rot: 0,
+      offset: { x: 0, y: 0, z: 0 },
+      unitHeight: snap.size.y,
+      facing: undefined,
+    },
+    // the game's index says which pieces are tiles, not the origin rule
+    measures: { ...measurePiece(geom), kind: snap.kind },
+  };
+}
+
 /** The plan's piece snapshots as arrangement pieces (palette and role "": no palette lists them), made once each. */
 export class SnapshotPieces {
   private readonly made = new Map<string, ArrangePiece>();
@@ -47,27 +77,7 @@ export class SnapshotPieces {
   piece(snap: AssemblyPiece): ArrangePiece {
     const had = this.made.get(snap.id);
     if (had !== undefined) return had;
-    const geom = { size: { ...snap.size }, originAt: snap.originAt, boundsCenter: { ...snap.boundsCenter } };
-    const piece: ArrangePiece = {
-      palette: "",
-      role: "",
-      variant: {
-        uuid: snap.id,
-        wanted: snap.id,
-        substituted: false,
-        geom,
-        name: snap.name,
-        weight: 1,
-        variant: undefined,
-        footprint: [Math.max(1, Math.round(snap.size.x)), Math.max(1, Math.round(snap.size.z))],
-        rot: 0,
-        offset: { x: 0, y: 0, z: 0 },
-        unitHeight: snap.size.y,
-        facing: undefined,
-      },
-      // the game's index says which pieces are tiles, not the origin rule
-      measures: { ...measurePiece(geom), kind: snap.kind },
-    };
+    const piece = snapshotPiece(snap);
     this.made.set(snap.id, piece);
     this.byUuid.set(snap.id, snap);
     return piece;
