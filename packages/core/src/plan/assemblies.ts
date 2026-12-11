@@ -29,6 +29,12 @@ export const PIECE_TABLE_MAX = 64;
 const BUILT_MOUNTS: ReadonlySet<string> = new Set(["ground"]);
 const BUILT_CLAIMS: ReadonlySet<string> = new Set(["solid"]);
 
+/**
+ * Whether this build places and builds assemblies. Until the resolve and realize stages exist, a placement would
+ * compile to nothing, so every placement is refused rather than dropped without a word. (Removed with the build path.)
+ */
+const ASSEMBLIES_BUILT: boolean = false;
+
 /** Every problem of the plan's assemblies and placements that needs no expansion, in plan order. */
 export function assemblyPlanProblems(
   plan: MapPlan,
@@ -140,13 +146,23 @@ export function assemblyPlanProblems(
           hint: 'leave on out (the ground) or set it to { "to": "ground" }; raise the base with lift',
           ...extra,
         });
+      // no signed code names a claim; a placement field this build does not support yet is stamp_unsupported's
       if (s.claim !== undefined && !BUILT_CLAIMS.has(s.claim))
         out.push({
           severity: "error",
-          code: "assembly_mount_invalid",
+          code: "stamp_unsupported",
           path: `${path}/claim`,
           message: `stamp "${s.id}": the claim "${s.claim}" is not yet built; only "solid" is`,
           hint: 'leave claim out (solid) or set it to "solid"',
+          ...extra,
+        });
+      if (!ASSEMBLIES_BUILT)
+        out.push({
+          severity: "error",
+          code: "stamp_unsupported",
+          path,
+          message: `stamp "${s.id}": assemblies are not built yet in this build`,
+          hint: "remove the placement for now; the assembly stays in the plan",
           ...extra,
         });
     });

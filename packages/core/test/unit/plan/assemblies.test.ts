@@ -4,7 +4,7 @@
  * the expansion's refusals through the resolver's checks (arrange/assembly.ts), and the two byte budgets.
  */
 import { describe, expect, it } from "vitest";
-import type { Assembly, AssemblyPiece, MapPlan, StampRef } from "../../../src/contracts/plan";
+import type { Assembly, AssemblyPiece, MapPlan, PlanIssue, StampRef } from "../../../src/contracts/plan";
 import { PLAN_LIMITS } from "../../../src/contracts/plan";
 import { bundledPalettes } from "../../../src/palette";
 import { STRUCTURE_ONLY, parsePlan, validatePlan } from "../../../src/plan";
@@ -41,15 +41,19 @@ function planWith(generator: number, stamps: StampRef[] = [], extra: Partial<Map
 }
 const placed: StampRef = { id: "pile", assembly: "crates", at: [4, 6], rot: 0 };
 
+/** Until the build places assemblies, every placement is refused so none is dropped unbuilt (tested on its own). */
+const NOT_BUILT = /assemblies are not built yet in this build/;
+const checked = (plan: MapPlan): PlanIssue[] =>
+  validatePlan(plan, STRUCTURE_ONLY).issues.filter((i) => !NOT_BUILT.test(i.message));
 const issues = (plan: MapPlan): Array<{ severity: string; code: string; path: string | undefined }> =>
-  validatePlan(plan, STRUCTURE_ONLY).issues.map((i) => ({
+  checked(plan).map((i) => ({
     severity: i.severity,
     code: i.code,
     path: i.path,
   }));
 const errors = (plan: MapPlan): string[] =>
-  validatePlan(plan, STRUCTURE_ONLY)
-    .issues.filter((i) => i.severity === "error")
+  checked(plan)
+    .filter((i) => i.severity === "error")
     .map((i) => `${i.code} ${i.path ?? ""}`);
 
 describe("below generator 8", () => {
@@ -80,8 +84,16 @@ describe("below generator 8", () => {
 });
 
 describe("generator 8", () => {
-  it("a placement of one of the plan's assemblies on the ground is valid", () => {
+  it("a placement of one of the plan's assemblies on the ground has no problem of its own", () => {
     expect(issues(planWith(8, [placed]))).toEqual([]);
+  });
+
+  it("while this build places no assembly, every placement is refused rather than dropped unbuilt", () => {
+    const found = validatePlan(planWith(8, [placed]), STRUCTURE_ONLY).issues;
+    expect(found.map((i) => [i.severity, i.code, i.path])).toEqual([
+      ["error", "stamp_unsupported", "/levels/0/stamps/0"],
+    ]);
+    expect(found[0]?.message).toBe('stamp "pile": assemblies are not built yet in this build');
   });
 
   it("a placement naming an imported slab stays stamp_unsupported; one naming nothing is a schema error", () => {
@@ -99,16 +111,13 @@ describe("generator 8", () => {
     expect(errors(planWith(8, [{ ...placed, at: [40, 6] }]))).toEqual([
       "bounds_exceeded /levels/0/stamps/0/at",
     ]);
-    const roof = validatePlan(
-      planWith(8, [{ ...placed, on: { to: "roof", building: "x" } }]),
-      STRUCTURE_ONLY,
-    ).issues;
+    const roof = checked(planWith(8, [{ ...placed, on: { to: "roof", building: "x" } }]));
     expect(roof.map((i) => `${i.code} ${i.path ?? ""}`)).toEqual([
       "assembly_mount_invalid /levels/0/stamps/0/on",
     ]);
     expect(roof[0]?.message).toMatch(/the roof mount is not yet built; only the ground is/);
     expect(errors(planWith(8, [{ ...placed, on: { to: "ground" }, claim: "walk" }]))).toEqual([
-      "assembly_mount_invalid /levels/0/stamps/0/claim",
+      "stamp_unsupported /levels/0/stamps/0/claim",
     ]);
     expect(errors(planWith(8, [{ ...placed, claim: "solid" }]))).toEqual([]);
   });
@@ -139,7 +148,8 @@ describe("generator 8", () => {
   });
 
   it("the expansion's refusals come through the resolver's checks, at the part's path", () => {
-    const plan = planWith(8, [placed]);
+    // every design is expanded, placed or not
+    const plan = planWith(8);
     (plan.assemblies as Assembly[])[0] = {
       ...crates,
       parts: [{ op: "group", parts: [{ id: "slab", piece: "block", at: [0.5, 0, 0.5], turn: 45 }] }],
