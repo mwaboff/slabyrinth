@@ -13,7 +13,6 @@
  */
 import { describe, expect, it } from "vitest";
 import { realize } from "../../../src/compile";
-import type { Placement } from "../../../src/contracts/compiler";
 import { createKit } from "../../../src/objects/kit";
 import { floorOver } from "../../../src/objects/deck";
 import { bundledPalettes } from "../../../src/palette";
