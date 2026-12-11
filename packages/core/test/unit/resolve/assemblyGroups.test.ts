@@ -159,6 +159,26 @@ describe("a written member over pieces that do not lie on one line", () => {
     expect(broken.length).toBeGreaterThan(0);
   });
 
+  it("a straight run of overlapping sections reads as one line however long: 2, 4, 8 and 16 report nothing", () => {
+    for (const count of [2, 4, 8, 16]) {
+      const plan = planWith([
+        { op: "run", role: "member", step: [1.8, 0, 0], count, parts: [{ piece: "beam", at: [0, 1, 0] }] },
+      ]);
+      const laid = expandAssembly("shelter", libraryOf(plan)).pieces.map((p) => [p.x, p.y, p.z]);
+      const r = resolvePlan(plan, palettes);
+      const built = (r.levels[0]?.arrangements?.find((a) => a.id === "probe")?.pieces ?? []).map((p) => [
+        p.x,
+        p.y,
+        p.z,
+      ]);
+      const moved = Math.max(
+        ...built.map((b, k) => Math.max(...b.map((v, n) => Math.abs(v - (laid[k]?.[n] ?? 0))))),
+      );
+      expect(moved, `${String(count)} sections`).toBeLessThan(1e-6);
+      expect(memberBroken(plan), `${String(count)} sections`).toBe(0);
+    }
+  });
+
   it("a real member (sections on one line) still seats", () => {
     const plan = planWith([
       { op: "run", role: "member", step: [2.1, 0, 0], count: 3, parts: [{ piece: "beam", at: [0, 1, 0] }] },
