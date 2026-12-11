@@ -183,10 +183,9 @@ describe("the seam and connection checks (generator 8)", () => {
     const open = d.filter((x) => x.code === "verify_surface_open" && x.elementId === "tern");
     const tern = objectsOf("tern-cove-landing-v1", 8).find((o) => o.id === "tern")?.built;
     expect(tern?.joints.between).toBeGreaterThan(0);
-    // (a stretch no whole strip covers: the slit between the parts, and the gap between the strips laid either side)
+    // (a run's remainder is closed by a strip stepped back over its neighbour: only the joints no strip fits stay open)
     expect(open.map((x) => x.message)).toEqual([
       expect.stringMatching(/^\d+ open seam\(s\) on tern between raised sides and hull under it/),
-      expect.stringMatching(/^\d+ open seam\(s\) on tern \(raised sides\)/),
     ]);
     // (the joints between parts: as many as the closer left open)
     const between = open.filter((x) => x.message.includes(" between "));

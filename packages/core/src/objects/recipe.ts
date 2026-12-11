@@ -28,7 +28,7 @@ import {
 } from "../arrange/piece";
 import { JOINT, closeJoints, noJointReport, type JointReport, type PieceByAsset } from "../arrange/joints";
 import { seatRests } from "../arrange/jointsSeat";
-import { floorLayers } from "../arrange/jointsShape";
+import { floorLayers, type HiddenAt } from "../arrange/jointsShape";
 import { inPolygon } from "../arrange/scatter";
 import type { GroupRole } from "../arrange/piece";
 import { transform } from "../arrange/transform";
@@ -355,14 +355,16 @@ const JOINT_HINT =
  * the joint closer (arrange/joints.ts); what it adds joins the part. A joint piece's extra depth may stand only inside
  * the thing's own pieces' measured solid, which the closer reads itself, or inside a declared floor's layer: as thick
  * as the floor pieces the object lays there, else as the piece the level will pave it with (`paving`, asked of the
- * build's palette as realize asks it), else no layer.
+ * build's palette as realize asks it), else no layer. `replay`: a hidden zone stated instead of the floors' layers (a
+ * probe replaying an earlier rule against this one; never a build).
  */
-function closeParts(
+export function closeParts(
   parts: readonly Part[],
   kit: Pick<ObjectKit, "byAsset" | "pieces" | "floorThickness">,
   report: JointReport,
   draft: Pick<Draft, "surfaces" | "spaces" | "footprint">,
   paving: ObjectParams["paving"],
+  replay?: HiddenAt,
 ): Part[] {
   const thick = (p: Paving | undefined): number | undefined =>
     p === undefined ? undefined : kit.floorThickness(p.material, p.theme);
@@ -388,7 +390,7 @@ function closeParts(
     parts.map((p) => (p.footFree ? { footFree: true } : undefined)),
     // (a joint piece's depth is hidden inside a declared floor's layer, as thick as the floor pieces laid there, or
     // inside a piece's measured solid, which the closer reads itself)
-    floorLayers(layers, grouped),
+    replay ?? floorLayers(layers, grouped),
     kit.pieces(),
   );
   return parts.map((p, i) => ({ ...p, pieces: closed[i] ?? p.pieces }));
@@ -494,7 +496,9 @@ export function unflicker(parts: readonly Part[]): Part[] {
             foot,
           ),
       );
-      const moved = lift === undefined || lift === 0 ? q : { ...q, y: q.y + lift };
+      // (a piece stepped back over its own run's neighbour to close the run's remainder stays in the run's plane: one
+      // band; the plane it shares is the checks' to count, not hidden by a lift)
+      const moved = lift === undefined || lift === 0 || q.stepped === true ? q : { ...q, y: q.y + lift };
       const box = placedBox(moved);
       const i = kept.push({ box, foot }) - 1;
       for (const k of keys(box)) {
