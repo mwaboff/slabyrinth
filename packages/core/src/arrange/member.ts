@@ -44,6 +44,14 @@ export const MEMBER = {
    * touch it (tiles: one grid step up; sections cut to other slopes leave 0.14 to 0.18).
    */
   reach: 0.25,
+  /**
+   * The widest joint the closer seats (tiles): a section whose seating move is more than this plus its joint overlap
+   * (the gap it closes, along the chain and across it together) stays where it was laid. One bound for every section,
+   * whatever its length; the sections before it carry it no further than their own joints allowed, so its whole move
+   * is the sum of its chain's joints' bounds. The smallest in 0.05 steps that seats the gaps the closer's own tests
+   * lay (0.3 apart and stepped 0.2; 0.35 does not).
+   */
+  seatGap: 0.4,
 } as const;
 
 type V3 = [number, number, number];
@@ -316,12 +324,12 @@ function seatChain(pieces: readonly Placed[], report: MemberReport, extra: numbe
       const g = pairGap(prev, q);
       if (g.measured && g.gap > MEMBER.touch && g.gap <= MEMBER.reach) move = add(move, mul(own, g.gap));
     }
-    // a section is never seated further than its joint's own reach (`cap`: MEMBER.swallow of the shorter section) from
-    // where it stands after the sections before it: one that would (not on the chain's line, or far from its end) is
-    // no section of this chain to seat; it stays where it was laid, the chain goes on from it, and its open joint is
-    // the checks' to report (verify_member_broken)
+    // a section is never seated across more than the joint it closes (MEMBER.seatGap and the joint's overlap): one that
+    // would (laid on another line, a deliberate rise, far from its neighbour's end) is no section of this chain to
+    // seat; it stays where it was laid, the chain goes on from it as laid, and its open joint is the checks' to report
+    // (verify_member_broken)
     const total = add(shift, move);
-    if (Math.hypot(move[0], move[1], move[2]) > cap + 1e-9) {
+    if (Math.hypot(move[0], move[1], move[2]) > MEMBER.seatGap + slide + 1e-9) {
       out[k] = q;
       shift = [0, 0, 0];
       report.offAxis++;

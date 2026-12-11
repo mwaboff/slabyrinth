@@ -27,6 +27,15 @@ function planWith(parts: AssemblyPart[]): MapPlan {
   return plan;
 }
 
+/** How many verify_member_broken the build of the probe placement reports. */
+function memberBroken(plan: MapPlan): number {
+  const r = resolvePlan(plan, palettes);
+  const set = realize(r, palettes);
+  return verifyBuild(r, set, palettes, { plan }).diagnostics.filter(
+    (d) => d.code === "verify_member_broken" && d.elementId === "probe",
+  ).length;
+}
+
 /** How far the closer moved each built piece from the nearest piece of the same asset the expansion laid. */
 function moves(plan: MapPlan): { far: number; lowest: number; groups: number } {
   const laid = expandAssembly("shelter", libraryOf(plan)).pieces;
@@ -114,6 +123,18 @@ describe("a written member over pieces that do not lie on one line", () => {
     const m = moves(plan);
     expect(m.far).toBeLessThanOrEqual(MEMBER.reach + 1e-9);
     expect(m.lowest).toBeGreaterThanOrEqual(-1e-9);
+    expect(memberBroken(plan)).toBeGreaterThan(0);
+  });
+
+  it("a rising run of level sections keeps its rise: nothing seated past the joint's bound, and it is reported", () => {
+    const plan = planWith([
+      { op: "run", role: "member", step: [2, 0.6, 0], count: 4, parts: [{ piece: "beam", at: [0, 0.5, 0] }] },
+    ]);
+    const laid = expandAssembly("shelter", libraryOf(plan)).pieces.map((p) => p.y);
+    const r = resolvePlan(plan, palettes);
+    const ys = (r.levels[0]?.arrangements?.find((a) => a.id === "probe")?.pieces ?? []).map((p) => p.y);
+    expect(ys).toEqual(laid);
+    expect(memberBroken(plan)).toBeGreaterThan(0);
   });
 
   it("a section laid off the chain's line by more than reach is left where it is, and the break reported", () => {

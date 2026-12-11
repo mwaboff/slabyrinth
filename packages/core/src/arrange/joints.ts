@@ -200,6 +200,12 @@ const IN_LINE = Math.cos(Math.PI / 6);
  */
 export function memberBreaks(
   poses: readonly Pose[],
+  /**
+   * A member whose every piece must lie end to end on one line (an assembly's: its author wrote or chose a member,
+   * a chain of sections): a piece joined only by contact is off its line, `off axis`, by its middle's distance from
+   * the line of the member's first piece. Absent: sections joined by contact are whole (a maker's rungs).
+   */
+  oneLine = false,
 ): Array<{ i: number; j: number; gap: number; fault: MemberFault }> {
   const out: Array<{ i: number; j: number; gap: number; fault: MemberFault }> = [];
   const lined = new Set<number>();
@@ -236,6 +242,25 @@ export function memberBreaks(
   // sections joined by contact only must reach, touch by touch, the member's line or its foot (the first piece): two
   // rungs touching each other off the rails are still apart
   if (poses.length < 2) return out;
+  if (oneLine) {
+    const base = way[0];
+    for (let i = 1; i < poses.length; i++) {
+      if (lined.has(i) && lined.has(0)) continue;
+      const w = way[i];
+      const gap =
+        base && w
+          ? Math.hypot(
+              ...w.mid.map((v, n) => {
+                const rel = w.mid.map((m, k) => m - (base.mid[k] ?? 0));
+                const t = rel.reduce((s, x, k) => s + x * (base.d[k] ?? 0), 0);
+                return v - (base.mid[n] ?? 0) - t * (base.d[n] ?? 0);
+              }),
+            )
+          : 0;
+      out.push({ i: 0, j: i, gap, fault: "off axis" });
+    }
+    return out;
+  }
   const placed = (p: Pose) => ({
     asset: p.asset,
     geom: p.geom,
