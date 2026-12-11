@@ -4930,7 +4930,7 @@ plans/gull-wharf-natural-v1@8 harbour feature crate 2
 plans/gull-wharf-natural-v1@8 harbour feature desk 1
 plans/gull-wharf-natural-v1@8 harbour feature rug 1
 plans/gull-wharf-natural-v1@8 harbour feature shelf_line 5
-plans/gull-wharf-natural-v1@8 grid net tiles 32, parts 31, props 0, reseated 44, left 20, stranded 2, turned 0, columns 0
+plans/gull-wharf-natural-v1@8 grid net tiles 32, parts 29, props 0, reseated 22, left 0, stranded 7, turned 0, columns 0
 plans/gull-wharf-natural-v1@8 grid net stage arrangements: 32
 plans/gull-wharf-natural-v1@8 diag info footprint_mismatch 2
 plans/gull-wharf-natural-v1@8 diag info verify_duplicate_removed 2
@@ -9322,8 +9322,8 @@ plans/reed-ferry-crossing-v1@8 landing feature desk 1
 plans/reed-ferry-crossing-v1@8 landing feature rug 1
 plans/reed-ferry-crossing-v1@8 landing feature shelf_line 3
 plans/reed-ferry-crossing-v1@8 landing feature torch_wall 1
-plans/reed-ferry-crossing-v1@8 grid net tiles 63, parts 54, props 0, reseated 118, left 0, stranded 14, turned 0, columns 0
-plans/reed-ferry-crossing-v1@8 grid net stage arrangements: 63
+plans/reed-ferry-crossing-v1@8 grid net tiles 61, parts 48, props 0, reseated 96, left 0, stranded 20, turned 0, columns 0
+plans/reed-ferry-crossing-v1@8 grid net stage arrangements: 61
 plans/reed-ferry-crossing-v1@8 diag info footprint_mismatch 2
 plans/reed-ferry-crossing-v1@8 diag info verify_duplicate_removed 2
 plans/reed-ferry-crossing-v1@8 diag info verify_prop_nudged 1
@@ -10978,7 +10978,7 @@ plans/tern-cove-landing-v1@8 landing feature desk 1
 plans/tern-cove-landing-v1@8 landing feature rug 1
 plans/tern-cove-landing-v1@8 landing feature shelf_line 4
 plans/tern-cove-landing-v1@8 landing feature torch_wall 1
-plans/tern-cove-landing-v1@8 grid net tiles 38, parts 37, props 0, reseated 44, left 0, stranded 11, turned 0, columns 0
+plans/tern-cove-landing-v1@8 grid net tiles 38, parts 37, props 0, reseated 27, left 0, stranded 16, turned 0, columns 0
 plans/tern-cove-landing-v1@8 grid net stage arrangements: 38
 plans/tern-cove-landing-v1@8 diag info footprint_mismatch 2
 plans/tern-cove-landing-v1@8 diag info verify_duplicate_removed 2
