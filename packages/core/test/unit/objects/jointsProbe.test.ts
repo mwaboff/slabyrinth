@@ -97,35 +97,47 @@ describe("the hidden-depth regression probe", () => {
           ];
           const beforeParts = closeParts(kept, kit, noJointReport(), draft, params.paving, guessed(floors));
           const before = openBetween(beforeParts);
-          const nowParts = closeParts(kept, kit, noJointReport(), draft, params.paving);
-          const now = openBetween(nowParts);
-          // (within a part: a hole or slit now with none of the earlier ones near it)
           const was = openWithin(beforeParts);
           const ownCount = (k: number) => kept[k]?.pieces.length ?? 0;
-          for (const w of openWithin(nowParts)) {
-            if (!was.some((b) => b.part === w.part && Math.hypot(b.x - w.x, b.z - w.z) < 0.5))
-              reopened.push(`${name} ${o.id} within ${w.part} at ${w.x.toFixed(2)},${w.z.toFixed(2)}`);
-            // (between two pieces the closer laid on one run: a remainder)
-            const k = nowParts.findIndex((p) => p.name === w.part);
-            if (w.i >= ownCount(k) && w.j >= ownCount(k))
-              remainders.push(`${name} ${o.id} within ${w.part} at ${w.x.toFixed(2)},${w.z.toFixed(2)}`);
-          }
-          for (const n of now)
-            if (!before.some((b) => b.pair === n.pair && overlaps(b.s.region, n.s.region)))
-              reopened.push(`${name} ${o.id} ${n.pair} ${JSON.stringify(n.s.region)}`);
-          // (an open joint beside a joint piece laid on the same joint, on its line: a remainder a stepped piece leaves)
-          const laid = nowParts.flatMap((p, k) => p.pieces.slice(kept[k]?.pieces.length ?? p.pieces.length));
-          for (const n of now) {
-            const r = n.s.region;
-            const beside = laid.some((q) => {
-              const b = { x: q.x, z: q.z };
-              return (
-                Math.abs(b.x - (r.x0 + r.x1) / 2) + Math.abs(b.z - (r.z0 + r.z1) / 2) < 2 &&
-                n.s.gap > JOINT.touch &&
-                overlapsLine(q, r)
+          // (both answers to whether two same tiles overlapped in one plane flicker: util/tileGrid.ts TILE_GRID_ASSUMED)
+          for (const flickers of [true, false]) {
+            const tag = `${name} ${o.id} (overlap flickers: ${String(flickers)})`;
+            const nowParts = closeParts(
+              kept,
+              kit,
+              noJointReport(),
+              draft,
+              params.paving,
+              undefined,
+              flickers,
+            );
+            const now = openBetween(nowParts);
+            // (within a part: a hole or slit now with none of the earlier ones near it; and a hole between two pieces
+            // the closer laid, a remainder mid-run)
+            for (const w of openWithin(nowParts)) {
+              if (!was.some((b) => b.part === w.part && Math.hypot(b.x - w.x, b.z - w.z) < 0.5))
+                reopened.push(`${tag} within ${w.part} at ${w.x.toFixed(2)},${w.z.toFixed(2)}`);
+              const k = nowParts.findIndex((p) => p.name === w.part);
+              if (w.i >= ownCount(k) && w.j >= ownCount(k))
+                remainders.push(`${tag} mid-run in ${w.part} at ${w.x.toFixed(2)},${w.z.toFixed(2)}`);
+            }
+            for (const n of now)
+              if (!before.some((b) => b.pair === n.pair && overlaps(b.s.region, n.s.region)))
+                reopened.push(`${tag} ${n.pair} ${JSON.stringify(n.s.region)}`);
+            if (flickers) continue;
+            // (a stepped piece may close a run's remainder: an open joint beside a joint piece laid on its line is one
+            // no piece could cover, or a fault)
+            const laid = nowParts.flatMap((p, k) => p.pieces.slice(ownCount(k)));
+            for (const n of now) {
+              const r = n.s.region;
+              const beside = laid.some(
+                (q) =>
+                  Math.abs(q.x - (r.x0 + r.x1) / 2) + Math.abs(q.z - (r.z0 + r.z1) / 2) < 2 &&
+                  n.s.gap > JOINT.touch &&
+                  overlapsLine(q, r),
               );
-            });
-            if (beside) remainders.push(`${name} ${o.id} ${n.pair} ${JSON.stringify(r)}`);
+              if (beside) remainders.push(`${tag} ${n.pair} ${JSON.stringify(r)}`);
+            }
           }
         }
     }

@@ -34,6 +34,7 @@ import type { GroupRole } from "../arrange/piece";
 import { transform } from "../arrange/transform";
 import type { Material, ThemeId } from "../contracts/plan";
 import { generatorProfile } from "../plan/generator";
+import { TILE_GRID_ASSUMED } from "../util/tileGrid";
 import { overlapArea, rotateXZ, turnedFootprint } from "../util/turn";
 import type { ObjectKit } from "./kit";
 
@@ -365,6 +366,7 @@ export function closeParts(
   draft: Pick<Draft, "surfaces" | "spaces" | "footprint">,
   paving: ObjectParams["paving"],
   replay?: HiddenAt,
+  overlapFlickers: boolean = TILE_GRID_ASSUMED.sameOverlapFlickers,
 ): Part[] {
   const thick = (p: Paving | undefined): number | undefined =>
     p === undefined ? undefined : kit.floorThickness(p.material, p.theme);
@@ -392,6 +394,7 @@ export function closeParts(
     // inside a piece's measured solid, which the closer reads itself)
     replay ?? floorLayers(layers, grouped),
     kit.pieces(),
+    overlapFlickers,
   );
   return parts.map((p, i) => ({ ...p, pieces: closed[i] ?? p.pieces }));
 }
