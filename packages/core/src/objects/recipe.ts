@@ -300,11 +300,17 @@ export function jointNotes(joints: Pick<JointReport, "spans" | "overlapped" | "b
   ];
 }
 
-/** The declared floors of a draft (its walkable tops and its spaces' floors), at their heights. */
-function floorsOf(draft: Pick<Draft, "surfaces" | "spaces">): Array<{ y: number; polygon: readonly XZ[] }> {
+/**
+ * What carries things in a draft: its walkable tops and its spaces' floors at their heights, and the ground it stands
+ * on (its footprint at its frame's y = 0).
+ */
+function floorsOf(
+  draft: Pick<Draft, "surfaces" | "spaces" | "footprint">,
+): Array<{ y: number; polygon: readonly XZ[] }> {
   return [
     ...draft.surfaces.map((s) => ({ y: s.y, polygon: s.polygon })),
     ...draft.spaces.map((s) => ({ y: s.floorY, polygon: s.polygon })),
+    { y: 0, polygon: draft.footprint },
   ];
 }
 
@@ -318,7 +324,7 @@ const carriedBy =
 function reseat(
   parts: readonly Part[],
   report: JointReport,
-  draft: Pick<Draft, "surfaces" | "spaces">,
+  draft: Pick<Draft, "surfaces" | "spaces" | "footprint">,
 ): Part[] {
   const pieces = parts.map((p) => [...p.pieces]);
   const seated = seatRests(pieces, carriedBy(floorsOf(draft)));
@@ -332,15 +338,14 @@ const JOINT_HINT =
 
 /**
  * The parts with their pieces in their groups (the part's name and role, `open` where meant to have gaps), each through
- * the joint closer (arrange/joints.ts); what it adds joins the part. The closed body the object makes, where a joint
- * piece's extra depth may stand: a floor's own slab (under a declared walkable top or a space's floor, within a course
- * joint's reach of its top), which reaches the walls round its declared outline (`FLOOR_REACH`).
+ * the joint closer (arrange/joints.ts); what it adds joins the part. A joint piece's extra depth may stand only inside
+ * the thing's own pieces' measured solid (a deck as thick as its pieces are), which the closer reads itself.
  */
 function closeParts(
   parts: readonly Part[],
   kit: Pick<ObjectKit, "byAsset" | "pieces">,
   report: JointReport,
-  draft: Pick<Draft, "surfaces" | "spaces">,
+  draft: Pick<Draft, "surfaces" | "spaces" | "footprint">,
 ): Part[] {
   const pieceFor: PieceByAsset = (asset) => kit.byAsset(asset);
   const floors = floorsOf(draft);
@@ -354,32 +359,15 @@ function closeParts(
     grouped,
     pieceFor,
     report,
-    parts.map((p) => (p.footFree ? { footFree: true } : undefined)),
-    (x, z, y0, y1) =>
-      floors.some(
-        (s) =>
-          y1 <= s.y + JOINT.touch + JOINT.reading &&
-          y0 >= s.y - JOINT.slit &&
-          FLOOR_REACH.some(([dx, dz]) => inPolygon(s.polygon, x + dx, z + dz)),
-      ),
-    kit.pieces(),
-    // (what stands on a declared walkable top or a space's floor is carried by it)
+    // (what stands on a declared walkable top, a space's floor or the ground the thing stands on is carried by it)
     carriedBy(floors),
+    parts.map((p) => (p.footFree ? { footFree: true } : undefined)),
+    // (where a joint piece's depth is hidden is read from the thing's own pieces' measured solid, not stated here)
+    undefined,
+    kit.pieces(),
   );
   return parts.map((p, i) => ({ ...p, pieces: closed[i] ?? p.pieces }));
 }
-
-/**
- * A declared walkable top or space is its room's clear outline; its floor's slab runs on under the walls round it, so
- * a point within half a tile of the outline (across either way) is over that slab.
- */
-const FLOOR_REACH: ReadonlyArray<readonly [number, number]> = [
-  [0, 0],
-  [0.5, 0],
-  [-0.5, 0],
-  [0, 0.5],
-  [0, -0.5],
-];
 
 function tagTier(a: Arrangement, tier: number): Placed[] {
   return a.map((q) => (tier > 0 ? { ...q, tier } : q));

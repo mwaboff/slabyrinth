@@ -43,6 +43,7 @@ import {
   JOINT,
   drawnBox,
   footArea,
+  insideSolid,
   overlapXZ,
   planDistance,
   planHolds,
@@ -50,6 +51,7 @@ import {
   poseOf,
   shapeOf,
   slitCovered,
+  solidsOf,
   styleMatches,
   steps,
   type Box,
@@ -60,6 +62,7 @@ import { coverSlits, type CoverSlit } from "./jointsCover";
 import { seatRests, type CarriedAt } from "./jointsSeat";
 
 export type { HiddenAt, Pose } from "./jointsShape";
+export type { CarriedAt } from "./jointsSeat";
 
 export { JOINT } from "./jointsShape";
 
@@ -736,9 +739,9 @@ interface Laid {
  *     another joint piece in its way: it would pass through it);
  *   - it lies within the shape of the two parts: over its whole drawn plan, a piece of the lower part reaches under it
  *     and a piece of the upper part over it (`planHolds`: a curve's own arc), except within its fit's measured proud
- *     depth (and the reading's touch) of their faces, or where it is hidden inside a closed body of the thing
- *     (`hidden`); a straight piece laid along a curve, a stub past a corner or a strip deeper than the wall on a side
- *     that can be seen does not.
+ *     depth (and the reading's touch) of their faces, or where it is hidden inside another piece's measured solid
+ *     (`inside`) or a closed body the stage states (`hidden`); a straight piece laid along a curve, a stub past a corner,
+ *     a strip deeper than the wall on a side that can be seen, or one standing into a room under a deck, does not.
  */
 function mayLay(
   q: Pose,
@@ -747,6 +750,7 @@ function mayLay(
   up: readonly Pose[],
   others: readonly Box[],
   hidden: HiddenAt | undefined,
+  inside: HiddenAt,
 ): boolean {
   const qb = drawnBox(q);
   const meet = JOINT.touch + JOINT.reading;
@@ -759,6 +763,12 @@ function mayLay(
     // (overlaps within the touch and the reading's error are no overlap)
     if (ox <= meet || oz <= meet || oy <= meet) continue;
     if (o.max[1] <= y0 + JOINT.sink + meet || o.min[1] >= y1 - meet) continue;
+    // (where it overlaps a piece only inside that piece's measured solid, it is hidden in it, not passing through it)
+    const [cy0, cy1] = [Math.max(y0, o.min[1]), Math.min(y1, o.max[1])];
+    const within = (a0: number, a1: number) => steps(a0 + meet, a1 - meet);
+    const xs = within(Math.max(qb.min[0], o.min[0]), Math.min(qb.max[0], o.max[0]));
+    const zs = within(Math.max(qb.min[2], o.min[2]), Math.min(qb.max[2], o.max[2]));
+    if (xs.every((x) => zs.every((z) => inside(x, z, cy0 + meet, cy1 - meet)))) continue;
     return false;
   }
   const loB = lo.map((p) => ({ p, b: drawnBox(p) }));
@@ -778,7 +788,8 @@ function mayLay(
       // (a point of its own drawn plan, its proud depth in from its edges)
       if (!planHolds(q, x, z, -d)) continue;
       if (holds(loB, x, z, true) && holds(upB, x, z, false)) continue;
-      if (hidden?.(x, z, y0, y1)) continue;
+      // (its heights within the touch of its ends: a strip meets the course over it by that much)
+      if (hidden?.(x, z, y0, y1) || inside(x, z, y0 + meet, y1 - meet)) continue;
       return false;
     }
   return true;
@@ -883,6 +894,8 @@ function closeBetween(
   const boxesOf = (k: number): Box[] => (parts[k] ?? []).map((p) => drawnBox(poseOf(p)));
   const thing = parts.flatMap((_, k) => boxesOf(k));
   const near = planIndex(thing);
+  // (where a joint piece's depth is hidden in the thing's own pieces: their measured solid, before anything is laid)
+  const solids = solidsOf(parts.map((ps) => [...ps]));
   const laid: Laid[] = [];
   const lay = (to: number, p: Placed, pair: string, proud: number): void => {
     const group = parts[to]?.[0]?.group;
@@ -899,7 +912,8 @@ function closeBetween(
       ...near(qb.min[0], qb.min[2], qb.max[0], qb.max[2]).flatMap((n) => (thing[n] ? [thing[n]] : [])),
       ...laid.map((l) => l.box),
     ];
-    return mayLay(poseOf(q), proud, posesOf(lo), posesOf(up), others, hidden);
+    const inside: HiddenAt = (x, z, y0, y1) => insideSolid(solids, x, z, y0, y1, (k) => k === lo || k === up);
+    return mayLay(poseOf(q), proud, posesOf(lo), posesOf(up), others, hidden, inside);
   };
   const ends = (s: PartSlit) => {
     const lo = joinable[s.lower[0]] ?? -1;
@@ -1072,19 +1086,20 @@ function slitsLeft(parts: ReadonlyArray<readonly Placed[]>): CoverSlit[] {
  * slits closed by their kit (see the header), then the joints between parts (`closeBetween`), then every slit still
  * open, within a part or between two, by the later steps of the order (arrange/jointsCover.ts: a course's own piece
  * repeated behind it where that is hidden, else a band of props from `pool`). Parts of another role, open ones, and
- * pieces with no group pass their own joints unchanged; an open surface still meets the parts under it. `freedom` is
- * what the stage states of each part (by index), `hidden` where the thing it makes is a closed body (a joint piece's
- * extra depth may stand there), `pool` the props of the standard catalog the stage's palettes name (a band's), and
- * `carried` where the stage's own floor carries what stands on it (arrange/jointsSeat.ts never moves such a piece).
+ * pieces with no group pass their own joints unchanged; an open surface still meets the parts under it. `carried` is
+ * what carries a piece where it stands beyond the parts (the stage's floors and its ground: every stage says, so
+ * arrange/jointsSeat.ts never moves what stands on them), `freedom` what the stage states of each part (by index),
+ * `hidden` a closed body the stage knows of beyond its pieces (a joint piece's extra depth may stand there), and `pool`
+ * the props of the standard catalog the stage's palettes name (a band's).
  */
 export function closeJoints(
   parts: ReadonlyArray<readonly Placed[]>,
   pieceFor: PieceByAsset,
   report: JointReport,
+  carried: CarriedAt,
   freedom: ReadonlyArray<PartFreedom | undefined> = [],
   hidden?: HiddenAt,
   pool?: readonly ArrangePiece[],
-  carried?: CarriedAt,
 ): Placed[][] {
   const own = parts.map((ps) => {
     const g = ps[0]?.group;

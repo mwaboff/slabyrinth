@@ -6,7 +6,7 @@
  */
 import type { PaletteVariant } from "../contracts/compiler";
 import type { MeasuredShape } from "../palette/measured";
-import { measuredShape } from "../palette/pieceShape";
+import { measuredShape, measuredSilhouette, solidAcross } from "../palette/pieceShape";
 import { maxOf, minOf } from "../util/lists";
 import { rotateXZ } from "../util/turn";
 import type { Placed } from "./piece";
@@ -315,7 +315,58 @@ export function slitCovered(
 }
 
 /**
- * Is the point (x, z) between heights y0 and y1 hidden inside a closed body of the thing the parts make (a floor's
- * slab under its walkable top, the stage's statement)? Absent: nothing is known hidden.
+ * Is the point (x, z) between heights y0 and y1 hidden inside a closed body a stage knows of beyond its pieces (a rock's
+ * core, a bank behind a wall)? Absent: nothing is. Where the thing's own pieces hide it is read from their measured
+ * solid (`insideSolid`), never from a stage's guess at their thickness.
  */
 export type HiddenAt = (x: number, z: number, y0: number, y1: number) => boolean;
+
+/** The pieces of a thing filed by plan, for `insideSolid`. */
+export interface Solids {
+  readonly parts: readonly (readonly Placed[])[];
+  readonly flat: ReadonlyArray<{ readonly k: number; readonly i: number; readonly box: Box }>;
+  readonly near: (x0: number, z0: number, x1: number, z1: number) => number[];
+}
+
+export function solidsOf(parts: readonly (readonly Placed[])[]): Solids {
+  const flat = parts.flatMap((ps, k) => ps.map((p, i) => ({ k, i, box: drawnBox(poseOf(p)) })));
+  return { parts, flat, near: planIndex(flat.map((f) => f.box)) };
+}
+
+/**
+ * Is the column (x, z) from y0 to y1 inside a piece of the thing, not of a part `skip` names: a piece solid across its
+ * section (palette/pieceShape.ts solidAcross), whose side silhouette at that station holds the point across and the
+ * column's heights? A box is not enough: a hollow piece's box holds the room inside it, and a floor is as thick as its
+ * own measured solid, not a guessed slab.
+ */
+export function insideSolid(
+  t: Solids,
+  x: number,
+  z: number,
+  y0: number,
+  y1: number,
+  skip: (k: number) => boolean,
+): boolean {
+  return t.near(x, z, x, z).some((n) => {
+    const f = t.flat[n];
+    const p = f ? t.parts[f.k]?.[f.i] : undefined;
+    if (!f || !p || skip(f.k)) return false;
+    const b = f.box;
+    if (x < b.min[0] || x > b.max[0] || z < b.min[2] || z > b.max[2] || b.min[1] > y0 || b.max[1] < y1)
+      return false;
+    const s = measuredShape(p.piece.variant.wanted, p.piece.variant.geom);
+    const sil = measuredSilhouette(p.piece.variant.wanted, p.piece.variant.geom);
+    if (!s || !sil || !solidAcross(s)) return false;
+    const l = rotateXZ(x - p.x, z - p.z, -p.yaw);
+    const [at, across] = sil.axis === "x" ? [l.x, l.z] : [l.z, l.x];
+    const q = sil.stations[Math.round((at - sil.from) / sil.step)];
+    return (
+      q !== undefined &&
+      q !== null &&
+      across >= q[2] &&
+      across <= q[3] &&
+      y0 - p.y >= q[1] - JOINT.reading &&
+      y1 - p.y <= q[0] + JOINT.reading
+    );
+  });
+}

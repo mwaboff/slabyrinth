@@ -1,7 +1,7 @@
 /**
  * Seating what rests or hangs just short of its support (generator 8, `jointsClosed`; the design's §1.6 rule 4, part
- * 2c), for a declared `rests` prop that nothing is known to carry (no piece meets it, and the stage's floor, `carried`,
- * is not under its foot):
+ * 2c), for a declared `rests` prop that nothing is known to carry (no piece meets it, and the stage's floors and ground,
+ * `carried`, which every stage states, are not under its foot within reach: what stands on them stands, never hangs):
  *   - one whose drawn foot stands a little above the drawn top of the pieces under it is moved straight down onto them;
  *   - one whose drawn head stands a little below the drawn foot of the piece over it (hung from it) is moved up to it;
  *   - one with nothing under or over it (hung beside what holds it: a lamp by its hook) is moved toward the nearest
@@ -57,8 +57,20 @@ const placedOf = (p: Placed) => ({
   pose: { turn: p.yaw, at: { x: p.x, y: p.y, z: p.z } },
 });
 
-/** The parts with their `rests` props seated (see the header), in place: props moved, and tiles left short. */
-export function seatRests(parts: Placed[][], carried?: CarriedAt): { moved: number; short: number } {
+/**
+ * Does the stage's floor or ground (`carried`) lie under (x, z) from height y down to `SEAT.reach` below it? Then what
+ * stands there stands on it: it is never lifted to what is over it nor drawn sideways to what is beside it.
+ */
+function floorUnder(carried: CarriedAt, x: number, z: number, y: number): boolean {
+  for (let d = 0; d <= SEAT.reach + 1e-9; d += SEAT.meet) if (carried(x, z, y - d)) return true;
+  return false;
+}
+
+/**
+ * The parts with their `rests` props seated (see the header), in place: props moved, and tiles left short. `carried`
+ * is what carries a piece beyond the parts (the stage's floors and ground; every stage says).
+ */
+export function seatRests(parts: Placed[][], carried: CarriedAt): { moved: number; short: number } {
   const flat = parts.flatMap((ps, k) => ps.map((p, i) => ({ k, i, box: drawnBox(poseOf(p)) })));
   const near = planIndex(flat.map((f) => f.box));
   let moved = 0;
@@ -70,8 +82,8 @@ export function seatRests(parts: Placed[][], carried?: CarriedAt): { moved: numb
       const box = drawnBox(poseOf(p));
       const cx = (box.min[0] + box.max[0]) / 2;
       const cz = (box.min[2] + box.max[2]) / 2;
-      // (on the stage's floor: carried)
-      if (carried?.(cx, cz, box.min[1])) return;
+      // (on the stage's floor or ground, or just over it: it stands there)
+      if (floorUnder(carried, cx, cz, box.min[1])) return;
       let down = Infinity;
       let up = Infinity;
       const beside: Placed[] = [];
