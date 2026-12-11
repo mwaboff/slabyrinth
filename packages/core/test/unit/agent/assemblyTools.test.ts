@@ -1,0 +1,168 @@
+/**
+ * Assemblies through the model's tools (generator 8, tools-1.14.0): write_assembly writes and changes one, edit_plan
+ * places it (a stamp), changes it (edit_assembly) and removes it only once nothing places it; create_plan takes no
+ * assemblies and a replace keeps the plan's. Each refusal names what to write instead.
+ */
+import { describe, expect, it } from "vitest";
+import { createToolExecutor, type AgentToolContext } from "../../../src/agent";
+import type { Assembly, MapPlan } from "../../../src/contracts/plan";
+import { bundledPalettes } from "../../../src/palette";
+import { loadPlan } from "../../fixtures";
+
+const exec = createToolExecutor();
+const pal = bundledPalettes();
+
+function ctx(plan: MapPlan | null, head: number): AgentToolContext {
+  return {
+    plan,
+    head,
+    brief: {},
+    renderImage: null,
+    estimate: () => null,
+    catalog: { themes: [{ id: "wood_town", name: "Wood town" }], featureCoverage: () => ({}) },
+    newSeed: () => 4417,
+    newPlanId: () => "00000000-0000-4000-8000-000000000009",
+    palettes: pal,
+    nextVersion: head + 1,
+    toolsVersion: "tools-1.14.0",
+  };
+}
+
+const text = (o: { content: Array<{ type: string; text?: string }> }): string =>
+  o.content.map((c) => c.text ?? "").join("\n");
+
+const fixture = (): MapPlan => loadPlan("assembly-ground");
+const shelter = (): Assembly => fixture().assemblies?.[0] as Assembly;
+/** The fixture with no assemblies and no placements (what create_plan makes). */
+function bare(): MapPlan {
+  const p = fixture();
+  delete p.assemblies;
+  delete p.pieces;
+  delete p.kits;
+  p.levels = p.levels.map((l) => ({ ...l, stamps: [] }));
+  return p;
+}
+function authored(plan: MapPlan): Record<string, unknown> {
+  const left = new Set(["schema", "generator", "id"]);
+  return Object.fromEntries(Object.entries(plan).filter(([k]) => !left.has(k)));
+}
+const writeInput = (over: Record<string, unknown> = {}) => {
+  const a = shelter();
+  return {
+    baseVersion: 3,
+    id: a.id,
+    name: a.name,
+    pieces: Object.entries(a.pieces).map(([key, id]) => ({ key, id })),
+    parts: a.parts,
+    ...over,
+  };
+};
+
+describe("write_assembly", () => {
+  it("writes a new assembly, says it is not placed yet, and stores its pieces", async () => {
+    const out = await exec(ctx(bare(), 3), "write_assembly", writeInput());
+    expect(out.ok, text(out)).toBe(true);
+    if (!out.ok) return;
+    expect(text(out)).toMatch(/^ASSEMBLY shelter "Brick-backed shelter" v4: \d+ pieces/);
+    expect(text(out)).toContain('Not placed yet: add an element of kind "stamp" with assembly: "shelter".');
+    const plan = out.newPlan?.plan;
+    expect(plan?.assemblies?.[0]?.parts).toEqual(shelter().parts);
+    for (const id of Object.values(shelter().pieces)) expect(plan?.pieces?.[id], id).toBeDefined();
+  });
+
+  it("changes a placed one by part id and says where the meant size stands", async () => {
+    const out = await exec(ctx(fixture(), 3), "write_assembly", {
+      baseVersion: 3,
+      id: "shelter",
+      meant: { we: 4.2, ns: 3.4, tall: 4.3 },
+      edits: [{ part: "posts", set: { note: "two logs" } }],
+    });
+    expect(out.ok, text(out)).toBe(true);
+    if (!out.ok) return;
+    expect(text(out)).toMatch(/^meant we 4\.2, ns 3\.4, tall 4\.3: (within|off by .+)$/m);
+    expect(text(out)).not.toContain("Not placed yet");
+    const posts = out.newPlan?.plan.assemblies?.[0]?.parts.find((p) => p.id === "posts");
+    expect(posts?.note).toBe("two logs");
+  });
+
+  it("refuses a new assembly without parts, a piece the palettes do not name, and a stale version", async () => {
+    const none = await exec(ctx(bare(), 3), "write_assembly", { baseVersion: 3, id: "kiosk", name: "Kiosk" });
+    expect(none.ok).toBe(false);
+    expect(text(none)).toContain('assembly \\"kiosk\\" is new: give its parts');
+    const unknown = await exec(
+      ctx(bare(), 3),
+      "write_assembly",
+      writeInput({ pieces: [{ key: "cobble", id: "ffffffff-ffff-4fff-8fff-ffffffffffff" }] }),
+    );
+    expect(unknown.ok).toBe(false);
+    const stale = await exec(ctx(bare(), 3), "write_assembly", writeInput({ baseVersion: 2 }));
+    expect(stale.ok).toBe(false);
+    expect(text(stale)).toContain("stale_version");
+  });
+
+  it("refuses a plan of an earlier generator", async () => {
+    const old = { ...bare(), generator: 7 } as unknown as MapPlan;
+    const out = await exec(ctx(old, 3), "write_assembly", writeInput());
+    expect(out.ok).toBe(false);
+    expect(text(out)).toContain("this plan is generator 7; assemblies are built from generator 8");
+  });
+});
+
+describe("assemblies through edit_plan and create_plan", () => {
+  const edit = (plan: MapPlan, ops: unknown[]) =>
+    exec(ctx(plan, 3), "edit_plan", { baseVersion: 3, summary: "assemblies", changes: [], ops });
+
+  it("places an assembly with a stamp, changes it with edit_assembly, and removes it only once nothing places it", async () => {
+    const placed = await edit(fixture(), [
+      {
+        op: "add",
+        element: {
+          kind: "stamp",
+          level: "yard",
+          value: { id: "shelter_mid", assembly: "shelter", at: [9, 3], rot: 180 },
+        },
+      },
+      { op: "edit_assembly", id: "shelter", edits: [{ part: "posts", set: { note: "logs" } }] },
+    ]);
+    expect(placed.ok, text(placed)).toBe(true);
+    if (!placed.ok) return;
+    const plan = placed.newPlan?.plan;
+    expect(plan?.levels[0]?.stamps?.map((s) => s.id)).toEqual([
+      "shelter_west",
+      "shelter_east",
+      "shelter_mid",
+    ]);
+    expect(plan?.assemblies?.[0]?.parts.find((p) => p.id === "posts")?.note).toBe("logs");
+
+    const refused = await edit(fixture(), [{ op: "remove", ids: ["shelter"] }]);
+    expect(refused.ok).toBe(false);
+    expect(text(refused)).toContain('assembly \\"shelter\\" is placed by shelter_west');
+
+    const removed = await edit(fixture(), [
+      { op: "remove", ids: ["shelter_west", "shelter_east"] },
+      { op: "remove", ids: ["shelter"] },
+    ]);
+    expect(removed.ok, text(removed)).toBe(true);
+    if (removed.ok) expect(removed.newPlan?.plan.assemblies).toBeUndefined();
+  });
+
+  it("create_plan takes no assemblies, and a replace keeps the plan's", async () => {
+    const written = await exec(ctx(null, 0), "create_plan", {
+      replace: false,
+      summary: "Yard",
+      plan: authored(fixture()),
+    });
+    expect(written.ok).toBe(false);
+    expect(text(written)).toContain("Assemblies are written with write_assembly after the plan exists");
+
+    const replaced = await exec(ctx(fixture(), 3), "create_plan", {
+      replace: true,
+      summary: "Yard again",
+      plan: authored(bare()),
+    });
+    expect(replaced.ok, text(replaced)).toBe(true);
+    if (!replaced.ok) return;
+    expect(replaced.newPlan?.plan.assemblies).toEqual(fixture().assemblies);
+    expect(replaced.newPlan?.plan.pieces).toEqual(fixture().pieces);
+  });
+});

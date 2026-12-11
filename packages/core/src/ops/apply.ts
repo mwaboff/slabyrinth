@@ -145,7 +145,10 @@ class Draft {
 
   ids(): Set<ElementId> {
     // (generator 8: an assembly's id is plan-wide unique, like every element's)
-    return new Set([...listElements(this.plan).map((e) => e.id), ...(this.plan.assemblies ?? []).map((a) => a.id)]);
+    return new Set([
+      ...listElements(this.plan).map((e) => e.id),
+      ...(this.plan.assemblies ?? []).map((a) => a.id),
+    ]);
   }
 
   level(id: LevelId): Level | undefined {

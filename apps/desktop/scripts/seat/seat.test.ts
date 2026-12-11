@@ -139,6 +139,8 @@ describe("seat dump", () => {
   it("offers every tool but the 2D map image, in the engine's order", async () => {
     const d = await seatDump({ config, catalog: null, session: null });
     expect(d.tools.map((t) => t.name)).toContain("view_map_image");
+    // (generator 8's tools come with the app's list: no seat-only code)
+    expect(d.seatTools.map((t) => t.name)).toEqual(expect.arrayContaining(["find_pieces", "write_assembly"]));
     expect(d.seatTools.map((t) => t.name)).toEqual(
       d.tools.map((t) => t.name).filter((n) => n !== "view_map_image"),
     );
