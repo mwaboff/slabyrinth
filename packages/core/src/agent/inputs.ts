@@ -17,6 +17,7 @@ import {
   PlanOpSchema,
 } from "../plan/schema";
 import { zodIssueToPlanIssue } from "../plan/zodIssues";
+import { JSON_DEPTH_MAX, nestsDeeperThan } from "../util/depth";
 import type {
   AskQuestionsInput,
   CompilePreviewInput,
@@ -327,6 +328,17 @@ function validateWith<K extends ToolName>(name: K, schema: z.ZodType, input: unk
       ],
     };
   }
+  if (nestsDeeperThan(input))
+    return {
+      ok: false,
+      errors: [
+        {
+          code: "invalid_input",
+          msg: `the tool input nests more than ${JSON_DEPTH_MAX} levels deep`,
+          hint: "nest parts fewer levels deep: put repeated parts side by side in one operator",
+        },
+      ],
+    };
   const parsed = schema.safeParse(input);
   if (parsed.success) return { ok: true, value: parsed.data as ToolInputs[K] };
   const errors: ReportError[] = parsed.error.issues.map((issue) => {

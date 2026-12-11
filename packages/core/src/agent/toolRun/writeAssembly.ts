@@ -134,8 +134,9 @@ export async function runWriteAssembly(
     if (errors.length > 0) return fail(TOOL, ctx.head, errors);
     parts = scratch.assemblies?.[0]?.parts ?? parts;
   }
+  const named = keysNamed(parts);
   for (const key of removed)
-    if (JSON.stringify(parts).includes(`"${key}"`))
+    if (named.has(key))
       errors.push({
         code: "invalid_value",
         path: "/pieces",
@@ -205,6 +206,20 @@ export async function runWriteAssembly(
       ops: [{ op: "set_assembly", value: assembly }],
     },
   };
+}
+
+/** The piece keys the parts name (a piece part's piece, an along's piece and slope), at any depth. */
+function keysNamed(parts: readonly AssemblyPart[]): Set<string> {
+  const out = new Set<string>();
+  const walk = (ps: readonly AssemblyPart[]): void => {
+    for (const p of ps) {
+      if ("piece" in p) out.add(p.piece);
+      if ("slope" in p && p.slope !== undefined) out.add(p.slope);
+      if ("parts" in p) walk(p.parts);
+    }
+  };
+  walk(parts);
+  return out;
 }
 
 /** A piece by id or prefix: the user's piece index, else the pieces the bundled palettes name. */

@@ -68,7 +68,26 @@ export function removeAssembly(plan: MapPlan, id: string, sink: AssemblyOpSink):
   }
   plan.assemblies = (plan.assemblies ?? []).filter((a) => a.id !== id);
   if (plan.assemblies.length === 0) delete plan.assemblies;
+  dropUnusedSnapshots(plan);
   sink.changed(id, "removed");
+}
+
+/**
+ * The plan's piece snapshots kept to those an assembly names or a kit's facts name (its joint pieces); with no
+ * assemblies left, no snapshots and no kit facts either.
+ */
+function dropUnusedSnapshots(plan: MapPlan): void {
+  if (plan.assemblies === undefined) {
+    delete plan.pieces;
+    delete plan.kits;
+    return;
+  }
+  if (plan.pieces === undefined) return;
+  const named = new Set(plan.assemblies.flatMap((a) => Object.values(a.pieces)));
+  const kitText = JSON.stringify(plan.kits ?? {});
+  plan.pieces = Object.fromEntries(
+    Object.entries(plan.pieces).filter(([uuid]) => named.has(uuid) || kitText.includes(uuid)),
+  );
 }
 
 /** A part's list and its index there, by part id, at any depth. */

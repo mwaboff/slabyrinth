@@ -320,12 +320,13 @@ function applyOne(d: Draft, op: PlanOp): void {
     case "remove": {
       const parts = op.ids.filter((id) => objectPart(d, id));
       for (const id of parts) opRemovePart(d, id);
-      // generator 8: an assembly is removed by its id once nothing places it (ops/assemblies.ts)
+      // generator 8: an assembly is removed by its id once nothing places it (ops/assemblies.ts), so the op's other
+      // ids (its placements among them) go first, as the refusal's hint says ("in this op or an earlier one")
       const designs = op.ids.filter((id) => !parts.includes(id) && isAssembly(d.plan, id));
-      for (const id of designs) removeAssembly(d.plan, id, edits(d, `/ids/${op.ids.indexOf(id)}`));
       const rest = op.ids.filter((id) => !parts.includes(id) && !designs.includes(id));
       if (rest.length > 0 || op.where !== undefined)
         opRemove(d, removalIds(d, rest, op.where), op.keepDependents ?? false);
+      for (const id of designs) removeAssembly(d.plan, id, edits(d, `/ids/${op.ids.indexOf(id)}`));
       return;
     }
     case "move":

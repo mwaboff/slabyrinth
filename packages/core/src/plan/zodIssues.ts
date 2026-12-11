@@ -130,6 +130,89 @@ function describe(v: unknown): string {
   return typeof v === "number" || typeof v === "boolean" ? String(v) : typeof v;
 }
 
+/**
+ * Assembly operators the signed write_assembly text offers that this build does not make yet, with what stands in
+ * (02-contract-text §3.3; the core schema has no form for them).
+ */
+const OPS_NOT_BUILT: Readonly<Record<string, string>> = {
+  revolve: "for a round shape use ring (copies round a centre) and stack (courses of them)",
+  loft: "for an outline built up in courses use along with closed (one course) inside stack",
+};
+
+/**
+ * A union no form of which matched, read as the form it was meant as: an assembly part by its `op` (or a piece part,
+ * with no op), an assembly edit by its fields. An op not built yet says so; an unknown op lists the ops; otherwise the
+ * form whose own fields it breaks least names the field that is missing or wrong. Undefined: the generic text stands.
+ */
+function unionByOp(
+  issue: z.core.$ZodIssue,
+  actual: unknown,
+  root: unknown,
+  rootSchema: z.ZodType,
+  path: readonly Key[],
+  pointer: string,
+): PlanIssue | undefined {
+  if (issue.code !== "invalid_union" || !isRecord(actual)) return undefined;
+  const op = typeof actual["op"] === "string" ? actual["op"] : undefined;
+  const parent = path[path.length - 2];
+  if (op === undefined && parent !== "edits" && !("piece" in actual)) return undefined;
+  const at = op !== undefined ? `the ${op} part at ${pointer}` : pointer;
+  if (op !== undefined && OPS_NOT_BUILT[op] !== undefined)
+    return {
+      severity: "error",
+      code: "schema",
+      path: pointer,
+      message: `${at}: ${op} is not built yet`,
+      hint: OPS_NOT_BUILT[op],
+    };
+  const branches = ("errors" in issue ? issue.errors : []) as z.core.$ZodIssue[][];
+  // a form whose own op this is not: its op is another literal, or it has no op at all
+  const otherOp = (b: readonly z.core.$ZodIssue[]): boolean =>
+    b.some(
+      (e) =>
+        (e.code === "invalid_value" && e.path.length === 1 && e.path[0] === "op") ||
+        (e.code === "unrecognized_keys" && e.path.length === 0 && e.keys.includes("op")),
+    );
+  const ops = branches.flatMap((b) =>
+    b.flatMap((e) =>
+      e.code === "invalid_value" && e.path.length === 1 && e.path[0] === "op" ? e.values.map(String) : [],
+    ),
+  );
+  const meant = op !== undefined ? branches.filter((b) => !otherOp(b)) : branches;
+  if (op !== undefined && meant.length === 0) {
+    const near = nearest(op, ops);
+    return {
+      severity: "error",
+      code: "schema",
+      path: pointer,
+      message: `unknown op "${op}" at ${pointer}`,
+      hint: `${near !== undefined ? `did you mean "${near}"? ` : ""}valid op values: ${listForHint(ops, 30)}`,
+    };
+  }
+  const fewest = Math.min(...meant.map((b) => b.length));
+  const best = meant.filter((b) => b.length === fewest);
+  const [first] = best;
+  if (first === undefined || first[0] === undefined) return undefined;
+  if (best.length > 1) {
+    // (forms that each lack one field: name them all)
+    const missing = best
+      .map((b) => b[0])
+      .filter((e) => e !== undefined && e.path.length === 1 && actual[String(e.path[0])] === undefined);
+    if (missing.length !== best.length) return undefined;
+    const fields = missing.map((e) => `"${String(e?.path[0])}"`);
+    return {
+      severity: "error",
+      code: "schema",
+      path: pointer,
+      message: `${at} needs ${fields.join(" or ")}`,
+      hint: `add one of ${fields.join(", ")}`,
+    };
+  }
+  const inner = zodIssueToPlanIssue(first[0], root, rootSchema, path);
+  // (a union inside a union at the same place has named it already)
+  return inner.message.startsWith(at) ? inner : { ...inner, message: `${at}: ${inner.message}` };
+}
+
 /** Maps one Zod issue to a PlanIssue. `root` is the raw input; `rootSchema` the schema it was parsed with. */
 export function zodIssueToPlanIssue(
   issue: z.core.$ZodIssue,
@@ -242,6 +325,8 @@ export function zodIssueToPlanIssue(
         message = `route endpoint at ${pointer} must be an area id or a [x, y] cell, got ${describe(actual)}`;
         hint = 'use an area id like "hall" or a cell like [4, 7]';
       } else {
+        const named = unionByOp(issue, actual, root, rootSchema, path, pointer);
+        if (named) return { ...named, ...(ids.elementId !== undefined ? { elementId: ids.elementId } : {}) };
         message = `${describe(actual)} at ${pointer} does not match any allowed form`;
         hint = "check the field's type against the schema";
       }

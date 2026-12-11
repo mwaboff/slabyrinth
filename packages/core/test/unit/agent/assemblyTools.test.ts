@@ -165,4 +165,62 @@ describe("assemblies through edit_plan and create_plan", () => {
     expect(replaced.newPlan?.plan.assemblies).toEqual(fixture().assemblies);
     expect(replaced.newPlan?.plan.pieces).toEqual(fixture().pieces);
   });
+
+  it("removes placements and their assembly in one op, and drops the snapshots nothing names", async () => {
+    const out = await edit(fixture(), [{ op: "remove", ids: ["shelter", "shelter_west", "shelter_east"] }]);
+    expect(out.ok, text(out)).toBe(true);
+    if (!out.ok) return;
+    expect(out.newPlan?.plan.assemblies).toBeUndefined();
+    expect(out.newPlan?.plan.levels[0]?.stamps ?? []).toEqual([]);
+    expect(out.newPlan?.plan.pieces).toBeUndefined();
+  });
+});
+
+describe("a part or an edit the schema refuses names what is wrong", () => {
+  const write = (over: Record<string, unknown>) => exec(ctx(bare(), 3), "write_assembly", writeInput(over));
+
+  it("revolve and loft are not built yet, and the refusal says what stands in", async () => {
+    for (const [op, instead] of [
+      ["revolve", "ring"],
+      ["loft", "along"],
+    ] as const) {
+      const out = await write({ parts: [{ op, piece: "cobble", radius: 2, height: 2 }] });
+      expect(out.ok).toBe(false);
+      expect(text(out)).toContain(`the ${op} part at /parts/0: ${op} is not built yet`);
+      expect(text(out)).toContain(instead);
+    }
+  });
+
+  it("an operator missing a field, an unknown op, and an edit with neither set nor remove", async () => {
+    const run = await write({
+      parts: [{ op: "run", count: 2, parts: [{ piece: "cobble", at: [0, 0, 0] }] }],
+    });
+    expect(text(run)).toContain('the run part at /parts/0: required field \\"step\\" is missing');
+    const spin = await write({ parts: [{ op: "spin", parts: [] }] });
+    expect(text(spin)).toContain('unknown op \\"spin\\" at /parts/0');
+    const edit0 = await exec(ctx(fixture(), 3), "write_assembly", {
+      baseVersion: 3,
+      id: "shelter",
+      edits: [{ part: "posts" }],
+    });
+    expect(text(edit0)).toContain('/edits/0 needs \\"set\\" or \\"remove\\"');
+  });
+
+  it("refuses parts nested past the depth cap in words, not a crash", async () => {
+    let part: Record<string, unknown> = { piece: "cobble", at: [0, 0, 0] };
+    for (let i = 0; i < 3000; i++) part = { op: "group", parts: [part] };
+    const out = await write({ parts: [part] });
+    expect(out.ok).toBe(false);
+    expect(text(out)).toContain("the tool input nests more than 64 levels deep");
+  });
+
+  it("a key is still named only by a part that names the piece, not by an id or a note with the same word", async () => {
+    const out = await exec(ctx(fixture(), 3), "write_assembly", {
+      baseVersion: 3,
+      id: "shelter",
+      pieces: [{ key: "spare", id: "" }],
+      edits: [{ part: "posts", set: { note: "spare" } }],
+    });
+    expect(out.ok, text(out)).toBe(true);
+  });
 });
