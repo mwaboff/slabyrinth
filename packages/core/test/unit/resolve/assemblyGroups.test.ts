@@ -161,13 +161,14 @@ describe("a written member over pieces that do not lie on one line", () => {
 
   it("a real member (sections on one line) still seats", () => {
     const plan = planWith([
-      { op: "run", role: "member", step: [2.3, 0, 0], count: 3, parts: [{ piece: "beam", at: [0, 1, 0] }] },
+      { op: "run", role: "member", step: [2.1, 0, 0], count: 3, parts: [{ piece: "beam", at: [0, 1, 0] }] },
     ]);
     const r = resolvePlan(plan, palettes);
     const inst = r.levels[0]?.arrangements?.find((a) => a.id === "probe");
     const xs = (inst?.pieces ?? []).map((p) => p.x).sort((a, b) => a - b);
-    // laid 2.3 apart (0.28 open), seated within reach so they meet
-    expect((xs[1] ?? 0) - (xs[0] ?? 0)).toBeLessThan(2.3 - 0.2);
+    // laid 2.1 apart (about 0.08 open), every section's whole move within the joint's bound, so they meet
+    expect((xs[1] ?? 0) - (xs[0] ?? 0)).toBeLessThan(2.1 - 0.05);
+    expect((xs[2] ?? 0) - (xs[1] ?? 0)).toBeLessThan(2.1 - 0.05);
     const set = realize(r, palettes);
     expect(
       verifyBuild(r, set, palettes, { plan }).diagnostics.filter(

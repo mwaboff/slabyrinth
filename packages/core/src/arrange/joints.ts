@@ -40,7 +40,16 @@ import { SILHOUETTE_GAP } from "../palette/silhouette";
 import { maxOf, minOf } from "../util/lists";
 import { snapTile, TILE_GRID_ASSUMED, TILE_STEP_ACROSS, TILE_STEP_UP } from "../util/tileGrid";
 import { rotateXZ } from "../util/turn";
-import { MEMBER, memberAxis, memberJoin, seatOnAxis, type MemberReport } from "./member";
+import {
+  MEMBER,
+  memberAxis,
+  memberJoin,
+  runLine,
+  seatByMeasure,
+  seatOnAxis,
+  type MemberReport,
+  type SectionsPlaced,
+} from "./member";
 import { snapYaw, type ArrangePiece, type PieceGroup, type Placed } from "./piece";
 import {
   JOINT,
@@ -208,6 +217,9 @@ export function memberBreaks(
   oneLine = false,
 ): Array<{ i: number; j: number; gap: number; fault: MemberFault }> {
   const out: Array<{ i: number; j: number; gap: number; fault: MemberFault }> = [];
+  // one line: read as the closer reads a member placed by measure (arrange/member.ts runLine), every section's near end
+  // on the foot's measured axis, and its joints apart or stepped as below
+  const run = oneLine ? runLine(poses) : undefined;
   const lined = new Set<number>();
   const way = poses.map((p) => {
     const centre: [number, number, number] = [p.x, p.y + p.geom.size.y / 2, p.z];
@@ -234,8 +246,12 @@ export function memberBreaks(
     const m = memberJoin(a, b, poses[k - 2]);
     if (!m) continue;
     const t = MEMBER.touch;
-    if (m.along > t) out.push({ i: k - 1, j: k, gap: m.along, fault: "apart" });
-    else if (Math.max(m.offset, m.offAxis) > t)
+    const off = run?.off[k - 1];
+    if (off !== undefined && off > t) out.push({ i: 0, j: k, gap: off, fault: "off axis" });
+    else if (m.along > t) out.push({ i: k - 1, j: k, gap: m.along, fault: "apart" });
+    else if (run) {
+      if (m.stepped > t) out.push({ i: k - 1, j: k, gap: m.stepped, fault: "stepped" });
+    } else if (Math.max(m.offset, m.offAxis) > t)
       out.push({ i: k - 1, j: k, gap: Math.max(m.offset, m.offAxis), fault: "off axis" });
     else if (m.stepped > t) out.push({ i: k - 1, j: k, gap: m.stepped, fault: "stepped" });
   }
@@ -322,8 +338,12 @@ const boxGap = (a: Box, b: Box): number =>
   );
 
 /** Rule 3 over a member's pieces, in the order the stage laid them: one axis, its foot kept (arrange/member.ts). */
-export function seatMember(pieces: readonly Placed[], report: JointReport): Placed[] {
-  return seatOnAxis(pieces, report);
+export function seatMember(
+  pieces: readonly Placed[],
+  report: JointReport,
+  placedBy: SectionsPlaced = "box",
+): Placed[] {
+  return placedBy === "measure" ? seatByMeasure(pieces, report) : seatOnAxis(pieces, report);
 }
 
 /**
@@ -1420,11 +1440,14 @@ export function closeJoints(
   sharedPlaneFlickers: boolean = TILE_GRID_ASSUMED.sharedPlaneFlickers,
   // (the floors the stage paves after the thing is built, whose tiles' tops are those floors' heights)
   pavedLater: readonly DeclaredFloor[] = [],
+  // (how the stage placed its members' sections: by box, chained from the foot; by measure, seated whole or not at all:
+  // arrange/member.ts SectionsPlaced)
+  placedBy: SectionsPlaced = "box",
 ): Placed[][] {
   const own = parts.map((ps) => {
     const g = ps[0]?.group;
     if (!g || g.open) return [...ps];
-    if (g.role === "member") return seatMember(ps, report);
+    if (g.role === "member") return seatMember(ps, report, placedBy);
     if (g.role === "surface") return closeSurface(ps, pieceFor, report, true, clear);
     return [...ps];
   });

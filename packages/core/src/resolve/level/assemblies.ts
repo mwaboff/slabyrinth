@@ -33,6 +33,7 @@ import {
 } from "../../arrange";
 import { SnapshotPieces } from "../../arrange/assemblyFrame";
 import { floorLayers } from "../../arrange/jointsShape";
+import { TILE_GRID_ASSUMED } from "../../util/tileGrid";
 import { withPlanMeasures } from "../../palette/planMeasures";
 import type { ArrangementRecords } from "./arrangements";
 import type { FeatureWork } from "./features";
@@ -178,6 +179,12 @@ function closed(
       [],
       floorLayers(floors.slice(1), parts),
       pool,
+      TILE_GRID_ASSUMED.sameOverlapFlickers,
+      undefined,
+      TILE_GRID_ASSUMED.sharedPlaneFlickers,
+      [],
+      // (the expander lays its sections on their measured extents with the joint overlap: where they stand is meant)
+      "measure",
     ).flat(),
   );
 }
