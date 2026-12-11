@@ -21,6 +21,7 @@ import {
   extent,
   type ArrangePiece,
   type Arrangement,
+  type LocalBox,
   type Placed,
   type XZ,
   placedBox,
@@ -880,7 +881,7 @@ export function inGangway(d: BodyFrame, q: Placed): boolean {
   const g = d.gangway;
   if (!g) return false;
   const b = placedBox(q);
-  const w = halfWidthAt(closedOutline(sideAt(d, d.rim)), g.x);
+  const w = portReach(d, g);
   const top = d.storeys.length > 1 ? d.rim + STOREY - DECK_FLOOR : Infinity;
   return (
     b.max.x > g.x - 0.5 &&
@@ -889,6 +890,30 @@ export function inGangway(d: BodyFrame, q: Placed): boolean {
     b.max.y > d.rim - 0.5 - 0.01 &&
     b.min.y < top - 0.01
   );
+}
+
+/** The half width of the body at the rim at the gangway's station: a piece centred past half of it is on its side. */
+const portReach = (d: BodyFrame, g: NonNullable<BodyFrame["gangway"]>): number =>
+  halfWidthAt(closedOutline(sideAt(d, d.rim)), g.x);
+
+/**
+ * The ways a body keeps clear for walking through its side (the frame, before the recipe's turn): the gangway port, its
+ * cell along the length on its side (as `inGangway` reads it, out past the hull), from the rim deck's floor to a
+ * storey's head room over it. The joint closer lays nothing there and reads no joint across it (objects/recipe.ts
+ * Draft.ways).
+ */
+export function bodyWays(d: BodyFrame): LocalBox[] {
+  const g = d.gangway;
+  if (!g) return [];
+  const w = portReach(d, g) / 2;
+  const out = d.plan.halfBeam + 1;
+  const [z0, z1] = g.side === 1 ? [w, out] : [-out, -w];
+  return [
+    {
+      min: { x: g.x - 0.5, y: d.rim, z: z0 },
+      max: { x: g.x + 0.5, y: d.rim + STOREY - DECK_FLOOR, z: z1 },
+    },
+  ];
 }
 
 /**

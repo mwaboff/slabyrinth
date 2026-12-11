@@ -36,6 +36,7 @@ import {
   styleMatches,
   type Box,
   type HiddenAt,
+  type KeptClear,
   type Pose,
 } from "./jointsShape";
 
@@ -78,10 +79,14 @@ export interface CoverResult {
   readonly bands: ReadonlyArray<{ readonly lower: number; readonly upper: number; readonly pieces: number }>;
 }
 
-/** What a stage gives the steps: where its thing is a closed body, and the props a band may be laid of. */
+/**
+ * What a stage gives the steps: where its thing is a closed body, the props a band may be laid of, and where it keeps a
+ * way through (no copy or band piece is laid there).
+ */
 export interface CoverCtx {
   readonly hidden?: HiddenAt | undefined;
   readonly pool?: readonly ArrangePiece[] | undefined;
+  readonly clear?: KeptClear | undefined;
 }
 
 const MEET = JOINT.touch + JOINT.reading;
@@ -752,9 +757,11 @@ export function coverSlits(parts: Placed[][], slits: readonly CoverSlit[], ctx: 
     t.laid.push({ box: drawnBox(poseOf(p)), run });
   };
   const overlaps: CoverSlit[] = [];
+  // (never into a way the stage keeps clear)
+  const takes = (p: Placed): boolean => ctx.clear?.(drawnBox(poseOf(p))) ?? false;
   for (const s of slits) {
     const c = overlapFor(t, s);
-    if (!c) continue;
+    if (!c || takes(c.p)) continue;
     lay(c.to, c.p, -1);
     closed.add(s);
     overlaps.push(s);
@@ -768,7 +775,7 @@ export function coverSlits(parts: Placed[][], slits: readonly CoverSlit[], ctx: 
     ).forEach((run, id) => {
       const band = bandFor(t, run, pool, id);
       const first = run.slits[0];
-      if (!band || !first) return;
+      if (!band || !first || band.some((q) => takes(q.p))) return;
       for (const q of band) lay(first.lower[0], q.p, id);
       for (const s of run.slits) closed.add(s);
       bands.push({ lower: first.lower[0], upper: first.upper[0], pieces: band.length });

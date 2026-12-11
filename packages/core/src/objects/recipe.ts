@@ -23,15 +23,24 @@ import {
   snapYaw,
   type ArrangePiece,
   type Arrangement,
+  type LocalBox,
   type Placed,
   type XZ,
 } from "../arrange/piece";
-import { JOINT, closeJoints, noJointReport, type JointReport, type PieceByAsset } from "../arrange/joints";
+import {
+  JOINT,
+  closeJoints,
+  noJointReport,
+  type JointReport,
+  type KeptClear,
+  type PieceByAsset,
+} from "../arrange/joints";
 import { seatRests } from "../arrange/jointsSeat";
 import { inPolygon } from "../arrange/scatter";
 import type { GroupRole } from "../arrange/piece";
 import { transform } from "../arrange/transform";
 import { generatorProfile } from "../plan/generator";
+import { maxOf, minOf } from "../util/lists";
 import { overlapArea, rotateXZ, turnedFootprint } from "../util/turn";
 import type { ObjectKit } from "./kit";
 
@@ -129,6 +138,12 @@ export interface Draft {
   readonly clearance: number;
   readonly surfaces: readonly Surface[];
   readonly spaces: readonly Space[];
+  /**
+   * Where the object keeps a way through it clear for walking (frame boxes: a body's gangway port, objects/body.ts
+   * `bodyWays`): its makers leave it open, and the joint closer (generator 8) lays nothing there and reads no joint
+   * across it. Absent: none.
+   */
+  readonly ways?: readonly LocalBox[];
   /** A composed object's parts its makers built nothing for, and why (objects/composed.ts). */
   readonly unbuilt?: readonly UnbuiltPart[];
   /** What a composed object's parts by free words became (part id -> the piece, its size and facing, in words). */
@@ -334,14 +349,24 @@ const JOINT_HINT =
  * The parts with their pieces in their groups (the part's name and role, `open` where meant to have gaps), each through
  * the joint closer (arrange/joints.ts); what it adds joins the part. The closed body the object makes, where a joint
  * piece's extra depth may stand: a floor's own slab (under a declared walkable top or a space's floor, within a course
- * joint's reach of its top), which reaches the walls round its declared outline (`FLOOR_REACH`).
+ * joint's reach of its top), which reaches the walls round its declared outline (`FLOOR_REACH`). The ways it keeps
+ * clear (Draft.ways): the closer lays nothing there and reads no joint across them.
  */
 function closeParts(
   parts: readonly Part[],
   kit: Pick<ObjectKit, "byAsset" | "pieces">,
   report: JointReport,
-  draft: Pick<Draft, "surfaces" | "spaces">,
+  draft: Pick<Draft, "surfaces" | "spaces" | "ways">,
 ): Part[] {
+  const ways = draft.ways ?? [];
+  // (a box takes a way when it stands into it by more than a touch every way)
+  const clear: KeptClear = (b) =>
+    ways.some(
+      (w) =>
+        Math.min(b.max[0], w.max.x) - Math.max(b.min[0], w.min.x) > JOINT.touch &&
+        Math.min(b.max[1], w.max.y) - Math.max(b.min[1], w.min.y) > JOINT.touch &&
+        Math.min(b.max[2], w.max.z) - Math.max(b.min[2], w.min.z) > JOINT.touch,
+    );
   const pieceFor: PieceByAsset = (asset) => kit.byAsset(asset);
   const floors = floorsOf(draft);
   const grouped = parts.map((p) =>
@@ -365,6 +390,7 @@ function closeParts(
     kit.pieces(),
     // (what stands on a declared walkable top or a space's floor is carried by it)
     carriedBy(floors),
+    ways.length > 0 ? clear : undefined,
   );
   return parts.map((p, i) => ({ ...p, pieces: closed[i] ?? p.pieces }));
 }
@@ -402,6 +428,25 @@ export function turnDraft(d: Draft, turn: number): Draft {
     ...(d.waterline ? { waterline: poly(d.waterline) } : {}),
     surfaces: d.surfaces.map((s) => ({ ...s, polygon: poly(s.polygon) })),
     spaces: d.spaces.map((s) => ({ ...s, polygon: poly(s.polygon) })),
+    ...(d.ways
+      ? {
+          // (each box's four corners turned, and the box round them)
+          ways: d.ways.map((w) => {
+            const c = poly([
+              [w.min.x, w.min.z],
+              [w.max.x, w.min.z],
+              [w.max.x, w.max.z],
+              [w.min.x, w.max.z],
+            ]);
+            const xs = c.map((p) => p[0]);
+            const zs = c.map((p) => p[1]);
+            return {
+              min: { x: minOf(xs), y: w.min.y, z: minOf(zs) },
+              max: { x: maxOf(xs), y: w.max.y, z: maxOf(zs) },
+            };
+          }),
+        }
+      : {}),
     ...(d.anchors
       ? {
           anchors: new Map(

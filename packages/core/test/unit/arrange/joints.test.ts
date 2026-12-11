@@ -17,6 +17,7 @@ import {
   surfaceGaps,
   type ArrangePiece,
   type HiddenAt,
+  type KeptClear,
   type PieceGroup,
   type Placed,
   type Pose,
@@ -309,6 +310,30 @@ describe("the joint closer", () => {
     expect(added.reduce((s, p) => s + p.piece.variant.geom.size.x, 0)).toBeCloseTo(hole, 2);
     for (const p of added) expect(kitOf(p.piece.variant.wanted)).toBe(kitOf(CASTLE_2));
     expect(surfaceGaps(closed.map(pose)).filter((g) => g.kind === "hole")).toEqual([]);
+  });
+
+  it("leaves a hole the stage keeps clear for walking open: an opening, not a joint, and nothing laid in it", () => {
+    const wall = pieceOf(CASTLE_2);
+    const w = wall.variant.geom.size.x;
+    // a doorway's width between two walls of a run, and the stage keeping its walking space clear
+    const laid = grouped(
+      [
+        { piece: wall, x: 0, y: 0, z: 0, yaw: 0 },
+        { piece: wall, x: w + 1, y: 0, z: 0, yaw: 0 },
+      ],
+      { path: "run", role: "surface" },
+    );
+    const way: KeptClear = (b) => b.max[0] > w / 2 + 0.02 && b.min[0] < w / 2 + 1 - 0.02 && b.min[1] < 2;
+    expect(surfaceGaps(laid.map(pose)).filter((g) => g.kind === "hole")).toHaveLength(1);
+    expect(surfaceGaps(laid.map(pose), [], way)).toEqual([]);
+    const report = noJointReport();
+    const [closed = []] = closeJoints([laid], pieceOf, report, [], undefined, undefined, undefined, way);
+    expect(closed).toHaveLength(2);
+    expect(report.added).toBe(0);
+    expect(report.open).toBe(0);
+    // (without the way the same hole is filled: the rule above)
+    const [filled = []] = closeJoints([laid], pieceOf, noJointReport());
+    expect(filled.length).toBeGreaterThan(2);
   });
 
   it("closes a slit between two wall courses with the kit's joint piece, for every straight course fit the kit table lists", () => {
