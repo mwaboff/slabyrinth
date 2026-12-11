@@ -456,7 +456,7 @@ function inBay(
   const reach = JOINT.reach * 4;
   const [x0, x1] = ax === 0 ? [u.min[0] - reach, u.max[0] + reach] : [u.min[0], u.max[0]];
   const [z0, z1] = ax === 2 ? [u.min[2] - reach, u.max[2] + reach] : [u.min[2], u.max[2]];
-  const at: number[] = [];
+  const supports: Box[] = [];
   for (const n of near(x0, z0, x1, z1)) {
     const b = flat[n]?.box;
     if (!b || b === u) continue;
@@ -464,15 +464,21 @@ function inBay(
     if (b.min[1] > top + JOINT.touch || b.max[1] < foot - JOINT.touch) continue;
     // (a support is narrow along the run: a course under the whole stretch is the lower part, not a support)
     if (b.max[ax] - b.min[ax] > (u.max[ax] - u.min[ax]) / 2) continue;
-    at.push((b.min[ax] + b.max[ax]) / 2);
+    supports.push(b);
   }
-  if (at.length < 2) return false;
-  at.sort((p, q) => p - q);
+  if (supports.length < 2) return false;
+  const mid = (b: Box): number => (b.min[ax] + b.max[ax]) / 2;
+  supports.sort((p, q) => mid(p) - mid(q));
+  const at = supports.map(mid);
   const c = (u.min[ax] + u.max[ax]) / 2;
-  const left = maxOf(at.filter((v) => v <= c));
-  const right = minOf(at.filter((v) => v >= c));
+  const leftBox = supports.filter((b) => mid(b) <= c).at(-1);
+  const rightBox = supports.find((b) => mid(b) >= c);
   // (past the last support: lifted)
-  if (!Number.isFinite(left) || !Number.isFinite(right)) return false;
+  if (!leftBox || !rightBox) return false;
+  // a piece that itself reaches from one support to the other spans its bay, however wide (a gate's wider bay)
+  if (u.min[ax] <= leftBox.max[ax] + JOINT.touch && u.max[ax] >= rightBox.min[ax] - JOINT.touch) return true;
+  const left = mid(leftBox);
+  const right = mid(rightBox);
   // the span the run is laid to bridge: its most common spacing between supports (ties: the wider), never less than
   // the piece's own length; this bay is its design when its own two supports are no farther apart
   const counts = new Map<number, number>();

@@ -445,6 +445,45 @@ describe("the joint closer between parts", () => {
     expect(partSlits(views(railed(4, [0]))).map((s) => s.upper[1])).toEqual([1, 2, 3]);
   });
 
+  it("leaves a gate alone: one rail piece reaching from post to post over a bay wider than the rest is the design", () => {
+    const edge = pieceOf(EDGE_WALL);
+    const rail = pieceOf(LOW_RAIL);
+    const post = pieceOf(POST);
+    const gate = pieceOf(CASTLE_2);
+    // posts 1 apart, then a bay of 2.2 spanned by one 2-long piece (from face to face of its posts), then 1 apart again
+    const posts = [0, 1, 2, 4.2, 5.2, 6.2];
+    const parts = [
+      grouped(
+        Array.from({ length: 7 }, (_, k) => ({ piece: edge, x: 0, y: 0, z: k, yaw: 0 })),
+        { path: "edge", role: "surface" },
+      ),
+      grouped(
+        [
+          ...[0, 1, 5.2, 6.2].map((z) => ({ piece: rail, x: 0, y: 2.5, z, yaw: 0 })),
+          { piece: gate, x: 0, y: 2.5, z: 3.1, yaw: 90 },
+        ],
+        { path: "rail", role: "surface", open: true },
+      ),
+      grouped(
+        posts.map((z) => ({ piece: post, x: 0, y: 0.5, z, yaw: 0 })),
+        { path: "posts", role: "part" },
+      ),
+    ];
+    expect(partSlits(views(parts))).toEqual([]);
+    const report = noJointReport();
+    expect(closeJoints(parts, pieceOf, report)).toEqual(parts);
+    // the same bay spanned by short pieces with nothing under their middle: lifted, as a missing post
+    const short = [
+      parts[0] ?? [],
+      grouped(
+        [0, 1, 2.6, 3.6, 5.2, 6.2].map((z) => ({ piece: rail, x: 0, y: 2.5, z, yaw: 0 })),
+        { path: "rail", role: "surface", open: true },
+      ),
+      parts[2] ?? [],
+    ];
+    expect(partSlits(views(short)).map((s) => s.upper[1])).toEqual([2, 3]);
+  });
+
   it("leaves an open lattice over a void alone: nothing under it, no joint", () => {
     const lattice = grouped(
       [0, 1, 2].map((k) => ({ piece: pieceOf(LOW_RAIL), x: 0, y: 4, z: k * railD(), yaw: 0 })),
