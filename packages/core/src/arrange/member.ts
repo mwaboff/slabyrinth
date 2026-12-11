@@ -230,8 +230,30 @@ function onGrid(p: Placed, move: V3, d: V3, foot: Placed): V3 {
   ];
 }
 
-/** The member's pieces in the stage's order, seated on one axis (see the header). */
+/**
+ * The member's pieces in the stage's order, seated on one axis (see the header), and kept within the ends the stage
+ * laid: where seating would carry the chain's far end out past where its last section stood (the joints overlapped
+ * less than the stage laid them, so the chain grew), it is seated again with that growth shared out as extra overlap
+ * at every joint (each within `MEMBER.swallow`), so a member never reaches past what it was laid between.
+ */
 export function seatOnAxis(pieces: readonly Placed[], report: MemberReport): Placed[] {
+  const first = seatChain(pieces, { seated: 0, offAxis: 0, stepped: 0 }, 0);
+  const a = pieces[0];
+  const z = pieces[pieces.length - 1];
+  const zSeated = first[first.length - 1];
+  const joints = pieces.length - 1;
+  if (a === undefined || z === undefined || zSeated === undefined || joints < 1) {
+    return seatChain(pieces, report, 0);
+  }
+  const span: V3 = [z.x - a.x, z.y - a.y, z.z - a.z];
+  const len = Math.hypot(span[0], span[1], span[2]);
+  const growth =
+    len < 1e-6 ? 0 : dot([zSeated.x - z.x, zSeated.y - z.y, zSeated.z - z.z], mul(span, 1 / len));
+  return seatChain(pieces, report, growth > MEMBER.touch ? growth / joints : 0);
+}
+
+/** One seating pass, each joint overlapping by `extra` more than it must. */
+function seatChain(pieces: readonly Placed[], report: MemberReport, extra: number): Placed[] {
   const out: Placed[] = [];
   let shift: V3 = [0, 0, 0];
   const pose = (p: Placed): MemberPose => ({
@@ -258,7 +280,13 @@ export function seatOnAxis(pieces: readonly Placed[], report: MemberReport): Pla
     // how far back into the previous section the near end must go: the joint overlap, and until it is buried
     const sb = bx.sizeAt(0);
     const cap = MEMBER.swallow * Math.min(ax.length, bx.length);
-    const base = Math.max(MEMBER.overlapMin, MEMBER.overlapShare * Math.min(sb.w, ax.sizeAt(ax.length).w));
+    // two tiles end to end close by touching on their module (the design's §1.6 rule 1); props overlap
+    const tiles =
+      p.piece.variant.geom.originAt === "minCorner" && prev.piece.variant.geom.originAt === "minCorner";
+    const overlap = tiles
+      ? 0
+      : Math.max(MEMBER.overlapMin, MEMBER.overlapShare * Math.min(sb.w, ax.sizeAt(ax.length).w));
+    const base = Math.min(cap, extra + overlap);
     let slide = base;
     while (slide <= cap) {
       const sa = ax.sizeAt(ax.length - slide);
