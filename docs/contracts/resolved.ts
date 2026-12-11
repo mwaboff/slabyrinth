@@ -10,7 +10,7 @@
  * (Uint8Array/Int16Array have the same indexing) — implementations choose; IPC transfers typed arrays.
  */
 import type {
-  AreaId, AreaKind, BridgeSpan, ElementId, FeatureType, Height, LevelId, LinkKind, Material, OpeningKind,
+  AreaId, AreaKind, AssemblyClaim, BridgeSpan, ElementId, FeatureType, Height, LevelId, LinkKind, Material, OpeningKind,
   PlanIssue, RoomPurpose, Rotation, Side, ThemeId, Vec2, WallStyle,
 } from "./plan";
 
@@ -508,9 +508,10 @@ export interface ResolvedArrangement {
   pieces: ResolvedArrangementPiece[];
   /**
    * Generator 5, detail recipes: "wall" when the pieces are fastened to a wall (posts, bands, trims): they are built as
-   * wall structure (placement role wall_post), held by the wall, not standing on a floor. Absent: loose pieces.
+   * wall structure (placement role wall_post), held by the wall, not standing on a floor. Generator 8: "air" for an
+   * assembly placed in the air (its lowest pieces need no support). Absent: loose pieces.
    */
-  mount?: "wall";
+  mount?: "wall" | "air";
   /** Generator 5: the paste layer of its pieces (a building's "storey:<n>"); absent = the site. */
   layer?: string;
   /**
@@ -523,6 +524,10 @@ export interface ResolvedArrangement {
    * "frame:framed courses:plain ..."), the same on every instance of that subject.
    */
   treatment?: string;
+  /** Generator 8: the assembly this instance places (recipe "assembly"), and the space it claims. A composed object's
+   * pieces under `jointsClosed` are also instances (as they are since generator 5) whose pieces carry `group`. */
+  assembly?: ElementId;
+  claim?: AssemblyClaim;
 }
 
 export interface ResolvedArrangementPiece {
@@ -537,6 +542,14 @@ export interface ResolvedArrangementPiece {
   yaw: number;
   /** Budget tier: 0 (absent) is kept longest, 3 is thinned first when a level is over its piece cap. */
   tier?: number;
+  /**
+   * Generator 8, assemblies: the piece's geometry as the plan stores it (an asset no palette lists). When present,
+   * realize places the piece from it and `palette` and `role` are "" (no palette lookup).
+   */
+  snapshot?: { name: string; kind: "tile" | "prop"; size: { x: number; y: number; z: number };
+    originAt: "minCorner" | "center" | "other";
+    boundsCenter: { x: number; y: number; z: number }; visible?: { min: { x: number; y: number; z: number };
+    max: { x: number; y: number; z: number } } };
   /**
    * Generator 8: the part that laid the piece (its path) and what it must do (Assembly part `role`, or the role a
    * maker or recipe gives its parts: a shell's courses are a surface, a spar a member, a fitting a part, dressing

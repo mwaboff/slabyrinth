@@ -6,7 +6,8 @@
  * a switch says so).
  */
 import { maxOf, minOf } from "../util/lists";
-import { measuredEntry, type MeasuredCollider, type MeasuredShape } from "./measured";
+import { fitsMeasured, measuredEntry, type MeasuredCollider, type MeasuredShape } from "./measured";
+import { planShape } from "./planMeasures";
 import { MEASURED_SHAPES } from "./pieceShapes";
 import { MEASURED_SILHOUETTES } from "./pieceSilhouettes";
 import {
@@ -20,7 +21,14 @@ import {
 
 /** The measured shape of an asset built with collider `geom`, or undefined when it was never measured on that collider. */
 export function measuredShape(asset: string, geom: MeasuredCollider): MeasuredShape | undefined {
-  return measuredEntry(MEASURED_SHAPES, asset, geom);
+  // (generator 8: a plan's own measured pieces, only while a stage runs with them: palette/planMeasures.ts)
+  return measuredEntry(MEASURED_SHAPES, asset, geom) ?? planShapeOn(asset, geom);
+}
+
+/** The plan's measured shape of an asset, under the same collider guard as the tables'. */
+function planShapeOn(asset: string, geom: MeasuredCollider): MeasuredShape | undefined {
+  const m = planShape(asset);
+  return m !== undefined && fitsMeasured(m, geom) ? m : undefined;
 }
 
 /** The side silhouette of an asset built with collider `geom`, or undefined when it was never measured on it. */

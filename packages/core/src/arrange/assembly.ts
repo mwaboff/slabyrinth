@@ -253,11 +253,29 @@ function roleOf(part: AssemblyPart): GroupRole {
   }
 }
 
-const groupOf = (part: AssemblyPart, w: Where): PieceGroup => ({
-  path: w.path,
-  role: roleOf(part),
-  ...(part.open === true ? { open: true } : {}),
-});
+/** Groups a part's author stated (a written role or `open`): a copying operator over them keeps them. */
+const WRITTEN = new WeakSet<PieceGroup>();
+
+function groupOf(part: AssemblyPart, w: Where): PieceGroup {
+  const g: PieceGroup = { path: w.path, role: roleOf(part), ...(part.open === true ? { open: true } : {}) };
+  if (part.role !== undefined || part.open === true) WRITTEN.add(g);
+  return g;
+}
+
+/**
+ * The parts a copying operator (run, stack, grid, ring, mirror) copies, ready to be its own part: the copier is the
+ * part its copies make (a run with a length is one member, a closed ring one surface), so a group its parts took by
+ * default (a structural group's, a bare piece's) gives way to it; a group whose role the author wrote stays, one
+ * group across every copy (a run of stated members is one member chain).
+ */
+function forCopies(child: readonly Placed[]): Placed[] {
+  return child.map((p) => {
+    if (!p.group || WRITTEN.has(p.group)) return p;
+    const q = { ...p };
+    delete q.group;
+    return q;
+  });
+}
 
 /** Pieces with no group yet take `g`. */
 const withGroup = (a: readonly Placed[], g: PieceGroup): Placed[] =>
@@ -298,9 +316,10 @@ function layPart(
       ? null
       : turnsChecked(laid, no, "lay tiles only along east-west or north-south stretches");
   }
-  const child = partsOf(part.parts, w, run, false);
+  const parts = partsOf(part.parts, w, run, false);
   // parts refused inside it leave nothing to copy (their problems are logged)
-  if (child.length === 0) return [];
+  if (parts.length === 0) return [];
+  const child = part.op === "group" ? parts : forCopies(parts);
   const c = copyContext(part, w, run, label, no);
   switch (part.op) {
     case "run":
@@ -484,9 +503,19 @@ function usePart(
   }
   if (chain.length > run.deepest.length) run.deepest = chain;
   // its pieces under this use's path, in the finest tier under a detail part
+  const moved = new Map<PieceGroup, PieceGroup>();
+  const regroup = (g: PieceGroup): PieceGroup => {
+    let to = moved.get(g);
+    if (to === undefined) {
+      to = { ...g, path: `${w.path}/${inner.id}${g.path}` };
+      if (WRITTEN.has(g)) WRITTEN.add(to);
+      moved.set(g, to);
+    }
+    return to;
+  };
   const laid = own.pieces.map((p) => ({
     ...p,
-    ...(p.group ? { group: { ...p.group, path: `${w.path}/${inner.id}${p.group.path}` } } : {}),
+    ...(p.group ? { group: regroup(p.group) } : {}),
     ...(w.detail ? { tier: 3 } : {}),
   }));
   const [dx, dy, dz] = part.at ?? [0, 0, 0];

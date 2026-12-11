@@ -25,6 +25,7 @@ import type { CompileDiagnostic, CompileDiagnosticCode, PaletteCatalog } from ".
 import type { ResolvedPlan } from "../../contracts/resolved";
 import { checkPlayability } from "../../resolve";
 import { CHUNK_VERIFY_CODES } from "../chunk";
+import { ASSEMBLY_CODES } from "../realize/assemblies";
 import { ARRANGEMENT_CODES, checkArrangementCap } from "./arrangements";
 import type { RealizedSet } from "../realize/output";
 import { checkCliffBand, CLIFF_CODES } from "./cliffs";
@@ -136,6 +137,7 @@ export const VERIFY_CODES: readonly CompileDiagnosticCode[] = [
   ...REACH_CODES,
   ...ARRANGEMENT_CODES,
   ...JOINT_CODES,
+  ...ASSEMBLY_CODES,
   ...CHUNK_VERIFY_CODES,
 ];
 

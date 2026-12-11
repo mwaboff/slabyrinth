@@ -432,6 +432,45 @@ describe("ring", () => {
   });
 });
 
+describe("which part a copied piece belongs to", () => {
+  it("a copier is the part its copies make: a group inside it gives way to it", () => {
+    const e = expand([
+      {
+        op: "run",
+        id: "beam",
+        step: [0.95, 0, 0],
+        length: 3,
+        parts: [
+          {
+            op: "group",
+            parts: [
+              { piece: "plank", at: [0, 0, 0] },
+              { piece: "post", at: [0, 0.2, 0] },
+            ],
+          },
+        ],
+      },
+    ]);
+    expect(new Set(e.pieces.map((p) => JSON.stringify(p.group)))).toEqual(
+      new Set([JSON.stringify({ path: "/parts/0", role: "member" })]),
+    );
+  });
+
+  it("a part whose role the author wrote keeps it, one group across every copy", () => {
+    const e = expand([
+      {
+        op: "grid",
+        step: [1, 1],
+        counts: [2, 2],
+        parts: [{ op: "group", role: "surface", parts: [{ piece: "panel", at: [0, 0, 0] }] }],
+      },
+    ]);
+    expect(new Set(e.pieces.map((p) => JSON.stringify(p.group)))).toEqual(
+      new Set([JSON.stringify({ path: "/parts/0/parts/0", role: "surface" })]),
+    );
+  });
+});
+
 describe("mirror, group, use", () => {
   it("mirror adds a reflected copy, each piece turned to point the reflected way", () => {
     const e = expand([

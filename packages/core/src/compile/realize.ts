@@ -29,6 +29,7 @@ import type { PaletteCatalog } from "../contracts/compiler";
 import type { ResolvedPlan } from "../contracts/resolved";
 import { emptyBox } from "./geometry";
 import { layArrangements } from "./realize/arrangements";
+import { keptAssemblyPieces } from "./realize/assemblies";
 import { CliffTones, planRockBand } from "./realize/cliffBand";
 import { createRealizeCtx, type RealizeOptions } from "./realize/context";
 import { CornerStrips } from "./realize/edges";
@@ -63,6 +64,10 @@ export function realize(
   const ctx = createRealizeCtx(resolved, palettes, opts);
   const levelsWanted = opts.levels ? new Set(opts.levels) : null;
   const out: RealizeOutput = { levels: [], levelInfo: [], allBox: emptyBox() };
+  // generator 8: the map's assembly pieces, decided once for the whole map (its budget, the user's catalog)
+  const assemblies = ctx.profile.assemblies
+    ? keptAssemblyPieces(resolved, palettes, ctx.addDiag)
+    : new Map<string, ReadonlySet<number>>();
 
   for (const L of resolved.levels) {
     // (a level a composed object's site built belongs to its plan level: objects/siteIds.ts builtLevelIn)
@@ -102,7 +107,7 @@ export function realize(
     at("features", layFeatures, lv, tones);
     at("outcrop dressing", dressOutcrops, lv);
     at("structures", layStructures, lv);
-    at("arrangements", layArrangements, lv);
+    at("arrangements", layArrangements, lv, assemblies);
     // things set on furniture, once every support stands with its final variant and turn
     at("settle", settleOnSupports, lv);
     // the safety net behind every stage: every tile on the game's grid, a part's tiles by one vector

@@ -219,6 +219,14 @@ export class WalkGraph {
       });
       const extra = new Uint8Array(w * h);
       for (const i of options.extraBlocked?.[l.id] ?? []) if (i >= 0 && i < w * h) extra[i] = 1;
+      // generator 8: a solid assembly placement blocks the cells it covers, as a blocking feature does
+      for (const a of l.arrangements ?? [])
+        if (a.assembly !== undefined && a.claim === "solid")
+          for (const [x, y] of a.cells) {
+            const lx = x - l.bounds.x;
+            const ly = y - l.bounds.y;
+            if (lx >= 0 && ly >= 0 && lx < w && ly < h) extra[ly * w + lx] = 1;
+          }
       const blockedOpening = new Map<string, { sides: Set<0 | 1>; reason?: string }>();
       for (const b of options.extraBlockedOpenings?.[l.id] ?? []) {
         const e = blockedOpening.get(b.openingId) ?? { sides: new Set<0 | 1>() };
