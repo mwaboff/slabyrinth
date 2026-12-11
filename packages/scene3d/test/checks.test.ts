@@ -228,6 +228,23 @@ describe("floating and sunk", () => {
     expect(f[0]?.message).toContain("bench top");
   });
 
+  it("passes a lamp hung by its top from a beam it touches; a lamp a little short of the beam floats", () => {
+    const post: Spec = {
+      name: "post",
+      min: [0, 0.5, 0],
+      max: [0.2, 2.5, 0.2],
+      role: "wall_post",
+      cls: "wall",
+    };
+    // a loose beam (no structure) lying on the post's top, out over the floor
+    const beam: Spec = { name: "beam", min: [0, 2.5, 0], max: [2, 2.66, 0.2] };
+    // (hung by a hook at its side: the beam is over its edge, not over its middle)
+    const hung: Spec = { name: "lamp", min: [0.9, 2.0, 0.15], max: [1.1, 2.5, 0.45] };
+    expect(codes(sceneOf([...floor(0, 2, 0, 2), post, beam, hung]), null, "floating")).toEqual([]);
+    const short: Spec = { name: "lamp", min: [0.9, 1.8, 0.15], max: [1.1, 2.3, 0.45] };
+    expect(codes(sceneOf([...floor(0, 2, 0, 2), post, beam, short]), null, "floating")).toHaveLength(1);
+  });
+
   it("passes a lantern hung under a canopy; measures the air under a stack, not inside it", () => {
     const canopy: Spec = { name: "canopy", min: [0, 2.5, 0], max: [2, 2.7, 2], role: "wall", cls: "roof" };
     const post: Spec = {

@@ -24,6 +24,7 @@ import {
 import { createKit } from "../../../src/objects/kit";
 import { bundledPalettes, jointBetween, kitOf, measuredKit, measuredShape } from "../../../src/palette";
 import { MEASURED_KITS } from "../../../src/palette/kitJoints";
+import { measuredPairGap } from "../../../src/palette/pieceShape";
 import { createPlanRoles } from "../../../src/palette/planRoles";
 import { rotateXZ } from "../../../src/util/turn";
 
@@ -49,6 +50,11 @@ const CASTLE_2 = "64b2846b-2f02-4595-9f17-013ad7ca612e";
 const CONCRETE_WALL = "a185afd8-7d4f-40da-952c-0be1418d3cf1";
 const STONE_PANEL = "4e8c2ded-fd67-4c63-890e-8c655d445d1d"; // a low stone wall prop, 2 long, 1 tall, grey
 const THIN_BEAM = "09cbc9b9-6947-449f-b971-e0d4fb2fc645"; // a long beam prop, 2 long, 0.16 square, brown
+// a raked pole's three stock sections, each cut to its own slope
+const RAKE_BASE = "278b1398-f4e7-45ac-984e-42bed47b7725";
+const RAKE_MID = "af427954-e038-491e-972c-edb2f44eaa8d";
+const RAKE_TOP = "f90a0a80-3151-4870-b22c-9618fc1adbaf";
+const LAMP = "9b776019-78a4-4f0a-abbd-db91420dfa07"; // a small lamp prop
 const CURVE_4 = "fc97447a-03a8-45fa-9bf4-94d8670830ff"; // a quarter-round wall tile on a 4 x 4 square, brown
 
 /** Props facing round a circle of `radius` about the origin, one every `step` degrees, their long way along it. */
@@ -140,6 +146,108 @@ describe("the joint closer", () => {
       { path: "rail", role: "member" },
     );
     expect(memberBreaks(stepped.map(pose)).map((b) => b.fault)).toEqual(["off axis"]);
+  });
+
+  it("reads a member of rails and rungs like with like: rungs joined by contact are whole; a rung touching nothing is one break", () => {
+    const post = pieceOf(POLE);
+    const rung = pieceOf(THIN_BEAM);
+    // two rails of two upright sections each, 2 apart, and rungs across between them every half tile up
+    const rails = [-1, 1].flatMap((x) => [0, 2].map((y) => ({ piece: post, x, y, z: 0, yaw: 0 })));
+    const rungs = [0.5, 1, 1.5, 2, 2.5, 3, 3.5].map((y) => ({ piece: rung, x: 0, y, z: 0, yaw: 0 }));
+    // (in the order the build's check reads a member: along its widest spread, then up)
+    const chain = (ps: Placed[]): Pose[] => [...ps].sort((a, b) => a.x - b.x || a.y - b.y).map(pose);
+    expect(memberBreaks(chain([...rails, ...rungs]))).toEqual([]);
+    // a rung slid off the rails' plane touches nothing of the member: one finding, at it, apart
+    const loose = [...rails, ...rungs.slice(0, 6), { piece: rung, x: 0, y: 3.5, z: 0.6, yaw: 0 }];
+    const breaks = memberBreaks(chain(loose));
+    expect(breaks).toHaveLength(1);
+    expect(breaks[0]?.fault).toBe("apart");
+    expect(breaks[0]?.gap).toBeGreaterThan(0.1);
+  });
+
+  it("slides a prop section cut to another slope along its own axis until its real surface meets the last one's", () => {
+    // a raked pole of three stock sections, each cut to its own slope, laid by their boxes' measured ends (as a stage's
+    // arithmetic lays them): the real surfaces stand apart at the joins though the axis reading seats them
+    const ids = [RAKE_BASE, RAKE_MID, RAKE_TOP];
+    const ends = [
+      { low: [0, 0], high: [3.38, 2.47] },
+      { low: [-0.14, -0.2], high: [3.4, 2.49] },
+      { low: [-0.13, -0.19], high: [3.32, 2.35] },
+    ];
+    let [oz, oy] = [0, 0];
+    const laid = grouped(
+      ids.map((id, i) => {
+        const q = pieceOf(id);
+        const prev = ends[i - 1];
+        const e = ends[i];
+        if (prev && e) {
+          oz += (prev.high[0] ?? 0) - (e.low[0] ?? 0);
+          oy += (prev.high[1] ?? 0) - Math.max(e.low[1] ?? 0, 0);
+        }
+        return { piece: q, x: 0, y: oy, z: oz + q.variant.geom.boundsCenter.z, yaw: 0 };
+      }),
+      { path: "raked pole", role: "member" },
+    );
+    const gap = (a: Placed | undefined, b: Placed | undefined): number => {
+      if (!a || !b) return Infinity;
+      const at = (p: Placed) => ({
+        asset: p.piece.variant.wanted,
+        geom: p.piece.variant.geom,
+        pose: { turn: p.yaw, at: { x: p.x, y: p.y, z: p.z } },
+      });
+      const g = measuredPairGap(at(a), at(b), 0.5);
+      // (envelopes that touch where a piece is not solid across: they touch)
+      if (!g.measured) return g.reason.includes("touch") ? 0 : Infinity;
+      return g.gap;
+    };
+    const before = [gap(laid[0], laid[1]), gap(laid[1], laid[2])];
+    expect(Math.max(...before)).toBeGreaterThan(0.1);
+    const [closed = []] = closeJoints([laid], pieceOf, noJointReport());
+    const after = [gap(closed[0], closed[1]), gap(closed[1], closed[2])];
+    // both joins meet (each section slid along its own axis toward the one before, the foot kept)
+    for (const g of after) expect(g).toBeLessThanOrEqual(0.03);
+    expect(closed[0]).toBe(laid[0]);
+  });
+
+  it("seats a lamp resting 0.2 above its bracket onto it, and a lamp hung 0.2 under a beam up to it; a tile is left", () => {
+    const lamp = pieceOf(LAMP);
+    const beam = pieceOf(THIN_BEAM);
+    const lv = measuredShape(LAMP, lamp.variant.geom)?.visible ?? [0, 0, 0, 0, 0, 0];
+    const bv = measuredShape(THIN_BEAM, beam.variant.geom)?.visible ?? [0, 0, 0, 0, 0, 0];
+    // a bracket (a beam) whose drawn top is at 1, a lamp whose drawn foot stands 0.2 above it
+    const bracket = grouped([{ piece: beam, x: 0, y: 1 - bv[4], z: 0, yaw: 0 }], {
+      path: "bracket",
+      role: "part",
+    });
+    const resting = grouped([{ piece: lamp, x: 0, y: 1.2 - lv[1], z: 0, yaw: 0 }], {
+      path: "lamp",
+      role: "rests",
+    });
+    const r1 = noJointReport();
+    const [, seated = []] = closeJoints([bracket, resting], pieceOf, r1);
+    expect((seated[0]?.y ?? 0) + lv[1]).toBeCloseTo(1, 6);
+    expect(r1.rested).toBe(1);
+    // hung under a beam whose drawn foot is at 3, its drawn head 0.2 short: up to it
+    const over = grouped([{ piece: beam, x: 0, y: 3 - bv[1], z: 0, yaw: 0 }], { path: "beam", role: "part" });
+    const hung = grouped([{ piece: lamp, x: 0, y: 2.8 - lv[4], z: 0, yaw: 0 }], {
+      path: "lamp",
+      role: "rests",
+    });
+    const [, up = []] = closeJoints([over, hung], pieceOf, noJointReport());
+    expect((up[0]?.y ?? 0) + lv[4]).toBeCloseTo(3, 6);
+    // farther than a grid step: meant apart, left
+    const far = grouped([{ piece: lamp, x: 0, y: 1.5 - lv[1], z: 0, yaw: 0 }], {
+      path: "lamp",
+      role: "rests",
+    });
+    expect(closeJoints([bracket, far], pieceOf, noJointReport())[1]).toEqual(far);
+    // a tile 0.2 over a course moves only in grid steps: left, and counted short
+    const wall = pieceOf(CASTLE_2);
+    const course = grouped([{ piece: wall, x: 0, y: 0, z: 0, yaw: 0 }], { path: "course", role: "surface" });
+    const tile = grouped([{ piece: wall, x: 0, y: 2.2, z: 0, yaw: 0 }], { path: "block", role: "rests" });
+    const r3 = noJointReport();
+    expect(closeJoints([course, tile], pieceOf, r3)[1]).toEqual(tile);
+    expect(r3.short).toBe(1);
   });
 
   it("fills a hole in a wall run with the kit's own shorter pieces of its height", () => {

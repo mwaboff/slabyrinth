@@ -12,7 +12,8 @@ import { verifyBuild } from "../../../src/compile/verify/verify";
 import type { GeneratorVersion } from "../../../src/contracts/plan";
 import { composed, composedParamsOf } from "../../../src/objects/composed";
 import { createKit } from "../../../src/objects/kit";
-import { buildObject } from "../../../src/objects/recipe";
+import { SEAT } from "../../../src/arrange/jointsSeat";
+import { buildObject, roleOf } from "../../../src/objects/recipe";
 import { loadPalettes, measuredShape } from "../../../src/palette";
 import { createPlanRoles } from "../../../src/palette/planRoles";
 import { jointNotes } from "../../../src/review/review";
@@ -134,9 +135,20 @@ describe("the seam and connection checks (generator 8)", () => {
           if (p7.role === "member") continue;
           const p8 = o8?.parts.find((p) => p.name === p7.name);
           const at = (ps: readonly Placed[]) => ps.map((q) => [q.x, q.y, q.z, q.yaw]);
-          expect(at(p8?.pieces.slice(0, p7.pieces.length) ?? []), `${name} ${o7.id} ${p7.name}`).toEqual(
-            at(p7.pieces),
-          );
+          const got = p8?.pieces.slice(0, p7.pieces.length) ?? [];
+          // (a resting prop just short of what carries it is seated on it, straight down or up by less than a grid
+          // step, arrange/jointsSeat.ts; nothing else of it moves)
+          if (roleOf(p7) === "rests") {
+            const flat = (ps: readonly Placed[]) => ps.map((q) => [q.x, q.z, q.yaw]);
+            expect(flat(got), `${name} ${o7.id} ${p7.name}`).toEqual(flat(p7.pieces));
+            got.forEach((q, i) => {
+              const dy = Math.abs(q.y - (p7.pieces[i]?.y ?? q.y));
+              expect(dy, `${name} ${o7.id} ${p7.name}`).toBeLessThanOrEqual(SEAT.reach + 1e-9);
+              if (dy > 0) expect(q.piece.measures.kind).toBe("prop");
+            });
+            continue;
+          }
+          expect(at(got), `${name} ${o7.id} ${p7.name}`).toEqual(at(p7.pieces));
           expect(p8?.footFree, `${name} ${o7.id} ${p7.name}`).toBeUndefined();
         }
       });

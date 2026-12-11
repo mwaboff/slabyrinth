@@ -32,11 +32,12 @@
  */
 import { courseFits, jointBetween, kitOf, measuredKit, type CourseShape } from "../palette/kits";
 import type { MeasuredShape } from "../palette/measured";
-import { measuredShape } from "../palette/pieceShape";
+import { measuredPairGap, measuredShape } from "../palette/pieceShape";
+import { SILHOUETTE_GAP } from "../palette/silhouette";
 import { maxOf, minOf } from "../util/lists";
 import { snapTile, TILE_STEP_ACROSS, TILE_STEP_UP } from "../util/tileGrid";
 import { rotateXZ } from "../util/turn";
-import { MEMBER, memberJoin, seatOnAxis, type MemberReport } from "./member";
+import { MEMBER, memberAxis, memberJoin, seatOnAxis, type MemberReport } from "./member";
 import { snapYaw, type ArrangePiece, type PieceGroup, type Placed } from "./piece";
 import {
   JOINT,
@@ -55,6 +56,7 @@ import {
   type Pose,
 } from "./jointsShape";
 import { coverSlits, type CoverSlit } from "./jointsCover";
+import { seatRests } from "./jointsSeat";
 
 export type { HiddenAt, Pose } from "./jointsShape";
 
@@ -76,6 +78,10 @@ export interface JointReport extends MemberReport {
   open: number;
   /** Parts a stage states free, set down onto what carries them (by: the change in their height, tiles). */
   spans: Array<{ part: string; by: number }>;
+  /** Resting or hanging props seated on what carries them (arrange/jointsSeat.ts). */
+  rested: number;
+  /** Resting or hanging tiles just short of what carries them, left (a tile moves in grid steps only). */
+  short: number;
 }
 
 export const noJointReport = (): JointReport => ({
@@ -89,6 +95,8 @@ export const noJointReport = (): JointReport => ({
   offAxis: 0,
   stepped: 0,
   spans: [],
+  rested: 0,
+  short: 0,
 });
 
 /** A piece of a kit by its asset id, as the calling stage can supply it (its palettes), or null. */
@@ -165,19 +173,46 @@ export function memberJoint(
 /** What is wrong with a member's join: its sections apart, off one line, or stepped thicker without being buried. */
 export type MemberFault = "apart" | "off axis" | "stepped";
 
+/** Two sections' axes this near parallel, and a step between them this near along them, are end to end (cos 30°). */
+const IN_LINE = Math.cos(Math.PI / 6);
+
 /**
- * The consecutive pieces of a member that do not read as one: apart along the axis (the gap), off the previous
- * section's line (how far its far end stands off), or thicker at its near end than the previous section where it
- * meets it (by how much); read on one axis (arrange/member.ts), as the closer seats them (compile/verify/joints.ts).
+ * The consecutive pieces of a member that do not read as one, its ends compared like with like: two sections laid end to
+ * end (their axes parallel and the step between their middles along them) that are apart along the axis (the gap), off
+ * the previous section's line (how far its far end stands off), or thicker at its near end than the previous section
+ * where it meets it (by how much), read on one axis (arrange/member.ts) as the closer seats them. Sections that are not
+ * end to end (a run of rungs side by side, a rung against a rail across it) are joined by contact, not by a line: such
+ * a section that touches no other piece of the member by their measured silhouettes is one finding, `apart`, at the
+ * nearest; one that touches one is whole (compile/verify/joints.ts reads it so).
  */
 export function memberBreaks(
   poses: readonly Pose[],
 ): Array<{ i: number; j: number; gap: number; fault: MemberFault }> {
   const out: Array<{ i: number; j: number; gap: number; fault: MemberFault }> = [];
+  const lined = new Set<number>();
+  const way = poses.map((p) => {
+    const centre: [number, number, number] = [p.x, p.y + p.geom.size.y / 2, p.z];
+    const ax = memberAxis(p, [centre[0] + 1e3, centre[1], centre[2]]);
+    if (!ax || ax.length < 1e-6) return undefined;
+    const d = ax.head.map((v, k) => (v - (ax.start[k] ?? 0)) / ax.length) as [number, number, number];
+    const mid = ax.head.map((v, k) => (v + (ax.start[k] ?? 0)) / 2) as [number, number, number];
+    return { d, mid };
+  });
   for (let k = 1; k < poses.length; k++) {
     const a = poses[k - 1];
     const b = poses[k];
-    const m = a && b ? memberJoin(a, b, poses[k - 2]) : undefined;
+    const wa = way[k - 1];
+    const wb = way[k];
+    if (!a || !b || !wa || !wb) continue;
+    // (like with like: end to end, else not a join of this line)
+    const step = wb.mid.map((v, n) => v - (wa.mid[n] ?? 0));
+    const len = Math.hypot(...step);
+    const dot = (u: readonly number[], v: readonly number[]) => u.reduce((s, x, n) => s + x * (v[n] ?? 0), 0);
+    if (Math.abs(dot(wa.d, wb.d)) < IN_LINE || len < 1e-6 || Math.abs(dot(step, wa.d)) / len < IN_LINE)
+      continue;
+    lined.add(k - 1);
+    lined.add(k);
+    const m = memberJoin(a, b, poses[k - 2]);
     if (!m) continue;
     const t = MEMBER.touch;
     if (m.along > t) out.push({ i: k - 1, j: k, gap: m.along, fault: "apart" });
@@ -185,8 +220,46 @@ export function memberBreaks(
       out.push({ i: k - 1, j: k, gap: Math.max(m.offset, m.offAxis), fault: "off axis" });
     else if (m.stepped > t) out.push({ i: k - 1, j: k, gap: m.stepped, fault: "stepped" });
   }
+  // a section joined by contact only must touch the member somewhere
+  const placed = (p: Pose) => ({
+    asset: p.asset,
+    geom: p.geom,
+    pose: { turn: p.yaw, at: { x: p.x, y: p.y, z: p.z } },
+  });
+  const boxes = poses.map(drawnBox);
+  poses.forEach((p, i) => {
+    if (lined.has(i) || poses.length < 2) return;
+    const bi = boxes[i];
+    if (!bi) return;
+    // (nearest boxes first: a touch is found early; first only "touching or not", the full reading only if none is)
+    const near = poses
+      .map((q, j) => ({ q, j, d: boxes[j] ? boxGap(bi, boxes[j]) : Infinity }))
+      .filter(({ j, d }) => j !== i && d <= CONTACT_REACH)
+      .sort((x, y) => x.d - y.d);
+    for (const { q } of near) {
+      const g = measuredPairGap(placed(p), placed(q), 2 * SILHOUETTE_GAP.touch, SILHOUETTE_GAP.touch);
+      // (a pair not measured: the member is not judged here)
+      if (!g.measured || g.gap <= SILHOUETTE_GAP.touch) return;
+    }
+    let best: { j: number; gap: number } | null = null;
+    for (const { q, j } of near) {
+      const g = measuredPairGap(placed(p), placed(q), CONTACT_REACH);
+      if (g.measured && (!best || g.gap < best.gap)) best = { j, gap: g.gap };
+    }
+    if (best) out.push({ i, j: best.j, gap: best.gap, fault: "apart" });
+  });
   return out;
 }
+
+/** A section joined by contact is read against the member's pieces whose boxes come this near (tiles). */
+const CONTACT_REACH = 0.5;
+
+const boxGap = (a: Box, b: Box): number =>
+  Math.hypot(
+    Math.max(a.min[0] - b.max[0], b.min[0] - a.max[0], 0),
+    Math.max(a.min[1] - b.max[1], b.min[1] - a.max[1], 0),
+    Math.max(a.min[2] - b.max[2], b.min[2] - a.max[2], 0),
+  );
 
 /** Rule 3 over a member's pieces, in the order the stage laid them: one axis, its foot kept (arrange/member.ts). */
 export function seatMember(pieces: readonly Placed[], report: JointReport): Placed[] {
@@ -992,7 +1065,23 @@ export function closeJoints(
   });
   closeBetween(own, pieceFor, report, freedom, hidden);
   const slits = slitsLeft(own);
-  if (slits.length === 0) return own;
+  if (slits.length > 0) cover(own, slits, report, hidden, pool);
+  // last, what rests or hangs just short of what carries it, on it (arrange/jointsSeat.ts): only where the stage gives
+  // the thing's parts (a lone part's carriers lie outside what the closer sees: a floor, the ground)
+  const seated = own.length > 1 ? seatRests(own) : { moved: 0, short: 0 };
+  report.rested += seated.moved;
+  report.short += seated.short;
+  return own;
+}
+
+/** Rule 2 b and c over the slits left (arrange/jointsCover.ts), counted in the report. */
+function cover(
+  own: Placed[][],
+  slits: readonly CoverSlit[],
+  report: JointReport,
+  hidden: HiddenAt | undefined,
+  pool: readonly ArrangePiece[] | undefined,
+): void {
   const done = coverSlits(own, slits, { hidden, pool });
   const path = (k: number): string => own[k]?.[0]?.group?.path ?? "";
   for (const s of done.overlaps) {
@@ -1006,5 +1095,4 @@ export function closeJoints(
     report.bands.push({ lower: path(b.lower), upper: path(b.upper), pieces: b.pieces });
   }
   report.open += slits.length - done.closed.size;
-  return own;
 }
