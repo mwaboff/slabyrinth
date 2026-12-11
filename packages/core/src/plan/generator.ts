@@ -796,7 +796,7 @@ const SWITCHES = {
   ),
   assemblies: on(
     8,
-    "Assemblies and their placements on the ground are resolved and built: MapPlan.assemblies are expanded into pieces by their parts' operators (arrange/assembly.ts: run, stack, grid, ring, mirror, group, use, along; a run's length and a stack's height filled with the last copy flush, a tile's run and course fitted to its module, a closed ring's count raised until neighbours overlap, every tile at a quarter turn and on the game's grid, the moves said) and placed through Level.stamps (a placement naming `assembly` is valid; one naming `stampId` stays stamp_unsupported; mounts other than the ground are refused, not yet built). Before, every non-empty Level.stamps was stamp_unsupported.",
+    "Assemblies and their placements on the ground are checked (built from the next step on: until then every placement is refused, stamp_unsupported, rather than dropped): MapPlan.assemblies are expanded into pieces by their parts' operators (arrange/assembly.ts: run, stack, grid, ring, mirror, group, use, along; a run's length and a stack's height filled with the last copy flush, a tile's run and course fitted to its module, a closed ring's count raised until neighbours overlap, every tile at a quarter turn and on the game's grid, the moves said) and placed through Level.stamps (a placement naming `assembly` is valid; one naming `stampId` stays stamp_unsupported; mounts other than the ground are refused, not yet built). Before, every non-empty Level.stamps was stamp_unsupported.",
   ),
 } as const satisfies Record<string, SwitchDeclaration>;
 

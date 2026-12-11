@@ -6,8 +6,8 @@
  * End rules, the same for every operator (the design's §1.3, §1.6 rule 1, §1.7):
  *   props  a length or height is filled with the last copy pulled back flush with its end (the overlap grows, never a
  *          hole); a run whose copies would not touch (its step longer than a copy's drawn extent along it less the
- *          joint overlap) has its step shortened so they do, and says so, unless the part is meant apart, rests or
- *          is open;
+ *          joint overlap) has its step shortened so they do, and says so, unless the part is meant apart or rests
+ *          (an open part keeps its connection checks, so its copies are joined too);
  *   tiles  a step is the copy's module on the grid (its collider extent along the step, so neighbours touch), a rise
  *          its collider height on the quarter grid; a length or height is fitted to whole modules: the kit's own
  *          shorter piece of the same profile where the plan's pieces hold one, else the span changed to the nearest
@@ -66,8 +66,11 @@ export interface CopyContext {
 
 /** A tile part that keeps its written step (on grid steps) rather than its module. */
 const tilesFree = (c: CopyContext): boolean => c.open || c.role === "apart";
-/** A prop part whose copies need not touch. */
-const propsFree = (c: CopyContext): boolean => c.open || c.role === "apart" || c.role === "rests";
+/**
+ * A prop part whose copies need not touch: one meant apart (the signed text's one exception), or dressing that rests
+ * (it holds by resting, not on its neighbours). An open part keeps its connection checks, so its copies are joined.
+ */
+const propsFree = (c: CopyContext): boolean => c.role === "apart" || c.role === "rests";
 
 const round9 = (v: number): number => Math.round(v * 1e9) / 1e9 + 0;
 /** `v` on a grid of `step`, the nearest point, never zero when `v` is not. */
@@ -209,7 +212,13 @@ export function runCopies(part: AssemblyRun, child: readonly Placed[], c: CopyCo
     return null;
   }
   const tiles = holdsTile(child);
-  const step = tiles ? tileStep(written, child, c) : propsFree(c) ? written : touchingStep(written, child, c);
+  // (one copy has no neighbour to touch)
+  const alone = part.length === undefined && (part.count ?? 1) <= 1;
+  const step = tiles
+    ? tileStep(written, child, c)
+    : propsFree(c) || alone
+      ? written
+      : touchingStep(written, child, c);
   if (tiles) noteStep(written, step, c);
   const pitch = Math.hypot(step[0], step[1], step[2]);
   const dir = unitOf(step);

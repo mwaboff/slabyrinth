@@ -70,20 +70,39 @@ export interface AssemblyExpansion extends ExpandLog {
   readonly pieces: readonly Placed[];
 }
 
-/** The expansion's state: the library, the snapshot pieces made so far, and the log. */
-interface Run {
-  readonly lib: AssemblyLibrary;
-  readonly snaps: SnapshotPieces;
-  readonly log: ExpandLog;
-  /** The root assembly (names every seed, so placements of it build alike). */
-  readonly root: string;
+/** An expansion with the deepest chain of designs it nests (itself first), for the nesting limit. */
+interface Expanded extends AssemblyExpansion {
+  readonly deepest: readonly string[];
 }
 
-/** Where a part is: its assembly, the assemblies `use`d down to it, its pointer, and its group path. */
+/**
+ * The expansions of one library, each design expanded once (a `use` reads the design's own expansion, never expands it
+ * again), and the designs being expanded now (a `use` of one of them is a cycle).
+ */
+interface Memo {
+  readonly done: Map<string, Expanded>;
+  readonly busy: string[];
+  readonly snaps: SnapshotPieces;
+}
+const MEMOS = new WeakMap<AssemblyLibrary, Memo>();
+
+/** The expansion's state: the library, its memo, the log, and whether the piece budget is spent. */
+interface Run {
+  readonly lib: AssemblyLibrary;
+  readonly memo: Memo;
+  readonly snaps: SnapshotPieces;
+  readonly log: ExpandLog;
+  /** The assembly being expanded (names every seed, so placements of it build alike). */
+  readonly root: string;
+  /** The deepest chain of designs its `use`s reach (itself first). */
+  deepest: readonly string[];
+  /** Past PLAN_LIMITS.piecesPerAssembly somewhere: refused, nothing more is expanded. */
+  over: boolean;
+}
+
+/** Where a part is: its assembly, its pointer, and its group path. */
 interface Where {
   readonly assembly: Assembly;
-  /** Assembly ids from the root down to this one. */
-  readonly chain: readonly string[];
   /** JSON pointer of the part within its assembly. */
   readonly pointer: string;
   /** The group path: the pointer, below the `use` parts that led here. */
@@ -94,15 +113,36 @@ interface Where {
 
 /** The part as notes and problems name it. */
 const labelOf = (part: AssemblyPart, w: Where): string =>
-  `${w.chain.length > 1 ? `${w.assembly.id} ` : ""}part ${part.id !== undefined ? `"${part.id}"` : w.pointer}`;
+  `part ${part.id !== undefined ? `"${part.id}"` : w.pointer}`;
 
-/** Expands the plan assembly `id` (a missing one: no pieces and a problem). */
+const CAP = PLAN_LIMITS.piecesPerAssembly;
+
+/**
+ * Expands the plan assembly `id` (a missing one: no pieces and a problem). Each design of a library is expanded once
+ * (memoised by the library object); a design it uses is read from that design's own expansion, and its problems are
+ * listed with it. No list of pieces grows past PLAN_LIMITS.piecesPerAssembly by more than one part's own pieces: the
+ * expansion stops there and refuses the part.
+ */
 export function expandAssembly(id: string, lib: AssemblyLibrary): AssemblyExpansion {
+  return expanded(id, lib);
+}
+
+function expanded(id: string, lib: AssemblyLibrary): Expanded {
+  let memo = MEMOS.get(lib);
+  if (memo === undefined) {
+    memo = { done: new Map(), busy: [], snaps: new SnapshotPieces(lib.pieces) };
+    MEMOS.set(lib, memo);
+  }
+  const had = memo.done.get(id);
+  if (had !== undefined) return had;
   const run: Run = {
     lib,
-    snaps: new SnapshotPieces(lib.pieces),
+    memo,
+    snaps: memo.snaps,
     log: { problems: [], notes: [], moves: [] },
     root: id,
+    deepest: [id],
+    over: false,
   };
   const assembly = lib.assemblies.find((a) => a.id === id);
   if (assembly === undefined) {
@@ -112,24 +152,19 @@ export function expandAssembly(id: string, lib: AssemblyLibrary): AssemblyExpans
       message: `no assembly "${id}"`,
       hint: "name one of the plan's assemblies",
     });
-    return { ...run.log, pieces: [] };
+    return { ...run.log, pieces: [], deepest: [id] };
   }
+  memo.busy.push(id);
   checkWritten(assembly, run);
-  const pieces = partsOf(
-    assembly.parts,
-    { assembly, chain: [id], pointer: "", path: "", detail: false },
-    run,
-    true,
-  );
-  if (pieces.length > PLAN_LIMITS.piecesPerAssembly)
-    refuse(
-      run,
-      assembly,
-      "",
-      `assembly "${id}" expands to ${pieces.length} pieces; the limit is ${PLAN_LIMITS.piecesPerAssembly}`,
-      "use fewer copies, larger pieces, or split it into designs placed apart",
-    );
-  return { ...run.log, pieces: run.log.problems.length > 0 ? [] : pieces };
+  const pieces = partsOf(assembly.parts, { assembly, pointer: "", path: "", detail: false }, run, true);
+  memo.busy.pop();
+  const result: Expanded = {
+    ...run.log,
+    pieces: run.log.problems.length > 0 ? [] : pieces,
+    deepest: run.deepest,
+  };
+  memo.done.set(id, result);
+  return result;
 }
 
 function refuse(run: Run, a: Assembly, path: string, message: string, hint: string): void {
@@ -173,7 +208,8 @@ function checkWritten(a: Assembly, run: Run): void {
 /** A list of parts, each expanded at its pointer; `top`: the assembly's own list (every piece leaves with a group). */
 function partsOf(parts: readonly AssemblyPart[], w: Where, run: Run, top: boolean): Placed[] {
   const out: Placed[] = [];
-  parts.forEach((part, i) => {
+  for (const [i, part] of parts.entries()) {
+    if (run.over) return [];
     const pointer = `${w.pointer}/parts/${i}`;
     const at: Where = {
       ...w,
@@ -183,8 +219,18 @@ function partsOf(parts: readonly AssemblyPart[], w: Where, run: Run, top: boolea
     };
     const laid = partOf(part, at, run);
     pushAll(out, top ? withGroup(laid, groupOf(part, at)) : laid);
-  });
-  return out;
+    if (out.length > CAP) {
+      run.over = true;
+      refuse(
+        run,
+        w.assembly,
+        pointer,
+        `${labelOf(part, at)}: the pieces reach ${out.length} here, past the limit of ${CAP} an assembly expands to`,
+        "use fewer copies, larger pieces, or split it into designs placed apart",
+      );
+    }
+  }
+  return run.over ? [] : out;
 }
 
 /** The role a part's pieces take: written, else its operator's default. */
@@ -270,6 +316,10 @@ function layPart(
         : turnsChecked(laid, no, "a ring turns tiles only with face keep, or every a multiple of 90");
     }
     case "mirror":
+      if (child.length * 2 > CAP) {
+        no(`it makes ${child.length * 2} pieces, over ${CAP} pieces`, "mirror fewer parts");
+        return null;
+      }
       return mirrored(part, child);
     case "group": {
       const turn = part.turn ?? 0;
@@ -402,17 +452,10 @@ function usePart(
     );
     return null;
   }
-  if (w.chain.includes(inner.id)) {
+  if (run.memo.busy.includes(inner.id)) {
     no(
-      `uses "${inner.id}", which leads back to itself (${[...w.chain, inner.id].join(" → ")})`,
+      `uses "${inner.id}", which leads back to itself (${[...run.memo.busy, inner.id].join(" → ")})`,
       "an assembly cannot contain itself: copy the parts you need instead",
-    );
-    return null;
-  }
-  if (w.chain.length > PLAN_LIMITS.assemblyDepth) {
-    no(
-      `nests assemblies ${w.chain.length} deep (${[...w.chain, inner.id].join(" → ")}); the limit is ${PLAN_LIMITS.assemblyDepth}`,
-      "flatten one level: write its parts into the design that uses it",
     );
     return null;
   }
@@ -421,18 +464,33 @@ function usePart(
     no(`turn ${num(turn)}° is not a multiple of 15`, "a piece turns in 15° steps: 0, 15, 30, 45, …");
     return null;
   }
-  const at: Where = {
-    assembly: inner,
-    chain: [...w.chain, inner.id],
-    pointer: "",
-    path: `${w.path}/${inner.id}`,
-    detail: w.detail,
-  };
-  const before = run.log.problems.length;
-  const own = partsOf(inner.parts, at, run, true);
-  if (run.log.problems.length > before) return null;
+  // the design's own expansion, once per library; its problems are listed with it
+  const own = expanded(inner.id, run.lib);
+  for (const p of own.problems) if (!run.log.problems.includes(p)) run.log.problems.push(p);
+  if (own.problems.length > 0) {
+    no(
+      `uses "${inner.id}", which cannot be built (its problems are listed with it)`,
+      `fix "${inner.id}" first`,
+    );
+    return null;
+  }
+  const chain = [w.assembly.id, ...own.deepest];
+  if (chain.length - 1 > PLAN_LIMITS.assemblyDepth) {
+    no(
+      `nests assemblies ${chain.length - 1} deep (${chain.join(" → ")}); the limit is ${PLAN_LIMITS.assemblyDepth}`,
+      "flatten one level: write its parts into the design that uses it",
+    );
+    return null;
+  }
+  if (chain.length > run.deepest.length) run.deepest = chain;
+  // its pieces under this use's path, in the finest tier under a detail part
+  const laid = own.pieces.map((p) => ({
+    ...p,
+    ...(p.group ? { group: { ...p.group, path: `${w.path}/${inner.id}${p.group.path}` } } : {}),
+    ...(w.detail ? { tier: 3 } : {}),
+  }));
   const [dx, dy, dz] = part.at ?? [0, 0, 0];
-  return turnsChecked(transform(own, { turn, dx, dy, dz }), no, "turn the use a quarter turn");
+  return turnsChecked(transform(laid, { turn, dx, dy, dz }), no, "turn the use a quarter turn");
 }
 
 /**
