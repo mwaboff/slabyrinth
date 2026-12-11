@@ -62,6 +62,13 @@ export interface CopyContext {
   readonly table: Readonly<Record<string, AssemblyPiece>>;
   /** Refuses the part (assembly_invalid): what is wrong, and the fix. */
   readonly refuse: (message: string, hint: string) => void;
+  /**
+   * Copy `k` of the operator's parts as one instance: a group a part below it carries is that copy's own (its path
+   * gains the copy's index), so copies never join into one group across the operator (arrange/assembly.ts).
+   */
+  readonly copy: (child: readonly Placed[], k: number) => Placed[];
+  /** The key of a piece (by uuid) in the part's assembly, as the notes name it. */
+  readonly keyOf: (uuid: string) => string;
 }
 
 /** A tile part that keeps its written step (on grid steps) rather than its module. */
@@ -178,9 +185,20 @@ function shorterPiece(tile: Placed, along: "x" | "z", rest: number, c: CopyConte
   return null;
 }
 
-/** Copies of `child` moved by `offsets` along `dir`. */
-const copiesAlong = (child: readonly Placed[], dir: V3, offsets: readonly number[]): Placed[] =>
-  offsets.flatMap((t) => transform(child, { dx: dir[0] * t, dy: dir[1] * t, dz: dir[2] * t }));
+/** Copies of `child` moved by `offsets` along `dir`, each marked as its copy (`CopyContext.copy`). */
+const copiesAlong = (
+  child: readonly Placed[],
+  dir: V3,
+  offsets: readonly number[],
+  c: CopyContext,
+): Placed[] =>
+  offsets.flatMap((t, k) => transform(c.copy(child, k), { dx: dir[0] * t, dy: dir[1] * t, dz: dir[2] * t }));
+
+/** The key (Assembly.pieces) of the first tile of `child`, as the notes name a module. */
+const moduleKey = (child: readonly Placed[], c: CopyContext): string => {
+  const tile = child.find(isTile);
+  return tile ? c.keyOf(tile.piece.variant.uuid) : "its tiles";
+};
 
 /** A part's `vary`: props shifted and turned, tiles kept, both skipped. */
 export function varied(a: Placed[], v: AssemblyRun["vary"], seed: string): Placed[] {
@@ -230,6 +248,7 @@ export function runCopies(part: AssemblyRun, child: readonly Placed[], c: CopyCo
         child,
         dir,
         Array.from({ length: n }, (_, i) => i * pitch),
+        c,
       ),
       part.vary,
       c.seed,
@@ -248,21 +267,21 @@ export function runCopies(part: AssemblyRun, child: readonly Placed[], c: CopyCo
         if (overBudget(whole + 1, child, c)) return null;
         const near = -colliderExtent(child, dir) / 2 + (only.x * dir[0] + only.z * dir[2]);
         const at = near + whole * pitch + rest / 2 - (only.x * dir[0] + only.z * dir[2]);
+        const [lastOne] = c.copy([only], whole);
         const last: Placed = {
-          ...only,
+          ...(lastOne ?? only),
           piece: c.snaps.piece(short),
           x: only.x + dir[0] * at,
           z: only.z + dir[2] * at,
         };
-        c.log.notes.push(
-          `${c.label}: length ${num(length)} ends in ${short.name} (${num(rest)} long), the kit's shorter piece`,
-        );
+        c.log.notes.push(`${c.label}: ends in ${c.keyOf(short.id)}, the kit's shorter piece.`);
         return varied(
           [
             ...copiesAlong(
               child,
               dir,
               Array.from({ length: whole }, (_, i) => i * pitch),
+              c,
             ),
             last,
           ],
@@ -274,7 +293,7 @@ export function runCopies(part: AssemblyRun, child: readonly Placed[], c: CopyCo
     const n = modulesIn(length, pitch);
     if (Math.abs(n * pitch - length) > JOINT.touch)
       c.log.notes.push(
-        `${c.label}: length ${num(length)} → ${num(n * pitch)}, the module of its tiles is ${num(pitch)}`,
+        `${c.label}: length ${num(length)} → ${num(n * pitch)} to fit the module of ${moduleKey(child, c)} (${num(pitch)}).`,
       );
     if (overBudget(n, child, c)) return null;
     return varied(
@@ -282,6 +301,7 @@ export function runCopies(part: AssemblyRun, child: readonly Placed[], c: CopyCo
         child,
         dir,
         Array.from({ length: n }, (_, i) => i * pitch),
+        c,
       ),
       part.vary,
       c.seed,
@@ -290,7 +310,7 @@ export function runCopies(part: AssemblyRun, child: readonly Placed[], c: CopyCo
   const size = tiles ? colliderExtent(child, dir) : drawnExtent(child, dir, c.snaps);
   const offsets = fillOffsets(length, size, pitch);
   if (overBudget(offsets.length, child, c)) return null;
-  return varied(copiesAlong(child, dir, offsets), part.vary, c.seed);
+  return varied(copiesAlong(child, dir, offsets, c), part.vary, c.seed);
 }
 
 /** `stack`: copies straight up by `rise`, by `count`, or filling `height` (the last course flush with the top). */
@@ -315,7 +335,7 @@ export function stackCopies(part: AssemblyStack, child: readonly Placed[], c: Co
     const n = modulesIn(part.height, rise);
     if (Math.abs(n * rise - part.height) > JOINT.touch)
       c.log.notes.push(
-        `${c.label}: height ${num(part.height)} → ${num(n * rise)}, the course of its tiles is ${num(rise)}`,
+        `${c.label}: height ${num(part.height)} → ${num(n * rise)} to fit the module of ${moduleKey(child, c)} (${num(rise)}).`,
       );
     offsets = Array.from({ length: n }, (_, i) => i * rise);
   } else
@@ -325,7 +345,7 @@ export function stackCopies(part: AssemblyStack, child: readonly Placed[], c: Co
       rise,
     );
   if (overBudget(offsets.length, child, c)) return null;
-  return copiesAlong(child, up, offsets);
+  return copiesAlong(child, up, offsets, c);
 }
 
 /** `grid`: counts[0] copies along x by step[0] times counts[1] along z by step[1]. */
@@ -340,7 +360,8 @@ export function gridCopies(part: AssemblyGrid, child: readonly Placed[], c: Copy
   }
   const out: Placed[] = [];
   for (let j = 0; j < nz; j++)
-    for (let i = 0; i < nx; i++) pushAll(out, transform(child, { dx: i * sx, dz: j * sz }));
+    for (let i = 0; i < nx; i++)
+      pushAll(out, transform(c.copy(child, j * nx + i), { dx: i * sx, dz: j * sz }));
   return varied(out, part.vary, c.seed);
 }
 
@@ -432,8 +453,8 @@ export function ringCopies(part: AssemblyRing, child: readonly Placed[], c: Copy
   for (let k = 0; k < count; k++) {
     if (face === "keep") {
       const at = rotateXZ(mx - cx, mz - cz, k * step);
-      pushAll(out, transform(first, { dx: cx + at.x - mx, dz: cz + at.z - mz }));
-    } else pushAll(out, transform(first, { turn: k * step, about: [cx, cz] }));
+      pushAll(out, transform(c.copy(first, k), { dx: cx + at.x - mx, dz: cz + at.z - mz }));
+    } else pushAll(out, transform(c.copy(first, k), { turn: k * step, about: [cx, cz] }));
   }
   return out;
 }

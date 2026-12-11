@@ -52,6 +52,7 @@
         {
           "op": "stack",
           "id": "back_wall",
+          "role": "surface",
           "rise": 2,
           "height": 4,
           "parts": [
