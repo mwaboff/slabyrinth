@@ -3,9 +3,9 @@
  * among a stand-in's near candidates, and the record of what stood in for what (the proof's and the report's list of
  * stand-ins used, borrowed, simplified and missing).
  */
-import type { ThemeId } from "../contracts/plan";
+import type { Material, ThemeId } from "../contracts/plan";
 import { fromVariant, type ArrangePiece } from "../arrange/piece";
-import type { PlanRoles } from "../palette/planRoles";
+import { thinnestDrawnFloor, type PlanRoles } from "../palette/planRoles";
 import { GENERIC_THEME } from "../palette/resolve";
 import { hashUnitMixed } from "../util/hash";
 import { findByHint, findStandIn, STAND_INS, type StandIn, type StandInDef, type StandInId } from "./lexicon";
@@ -33,6 +33,11 @@ export interface ObjectKit {
   byAsset(asset: string): ArrangePiece | null;
   /** Every piece the theme's palettes list (the props a joint's band may be of: arrange/jointsCover.ts); memoized. */
   pieces(): readonly ArrangePiece[];
+  /**
+   * How thick, drawn, the floor the level paves with `material` in `theme` (default: the kit's) is at least, asked of
+   * the palette the build uses as realize asks it (palette/planRoles.ts `thinnestDrawnFloor`); undefined when unknown.
+   */
+  floorThickness(material: Material, theme?: ThemeId): number | undefined;
 }
 
 /** A shape a piece by hint must have, by a name (the memo's key) and its test. */
@@ -128,6 +133,7 @@ export function createKit(
       all ??= [...byId.values()];
       return all;
     },
+    floorThickness: (material, at = theme) => thinnestDrawnFloor(roles, at, material),
   };
 }
 

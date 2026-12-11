@@ -23,6 +23,7 @@ import {
   type Pose,
 } from "../../../src/arrange";
 import { floorLayers } from "../../../src/arrange/jointsShape";
+import type { Material } from "../../../src/contracts/plan";
 import { createKit } from "../../../src/objects/kit";
 import { bundledPalettes, jointBetween, kitOf, measuredKit, measuredShape } from "../../../src/palette";
 import { MEASURED_KITS } from "../../../src/palette/kitJoints";
@@ -609,6 +610,35 @@ describe("the joint closer between parts", () => {
       deck,
     ]);
     expect(r5.open).toBe(3);
+  });
+
+  it("reads a floor the level paves later from the piece it will be paved with, as the build's palette gives it", () => {
+    const [lower, upper] = stacked();
+    const known = added(closeJoints([lower, upper], pieceOf, noJointReport(), AIR, [], floorBehind), [
+      lower,
+      upper,
+    ]);
+    const head = Math.max(
+      ...known.map(
+        (p) => p.y + (measuredShape(p.piece.variant.wanted, p.piece.variant.geom)?.visible[4] ?? 0),
+      ),
+    );
+    // a declared floor behind the wall, its top at the strip's head, not yet paved (no piece of the thing there), a room
+    // under it: of a material the palette knows, its piece's measured thickness is its band and the strips are laid
+    const plank = kit.floorThickness("wood_plank");
+    expect(plank).toBeGreaterThan(0.45);
+    const r1 = noJointReport();
+    const paved = floorLayers([{ y: head, polygon: behind(-0.25), paved: plank }], []);
+    const closed = closeJoints([lower, upper], pieceOf, r1, AIR, [], paved);
+    expect(added(closed, [lower, upper]).length).toBe(3);
+    expect(r1.open).toBe(0);
+    // a material the palette does not know: no thickness, no band, nothing laid (never a constant)
+    const unknown = kit.floorThickness("no such material" as Material);
+    expect(unknown).toBeUndefined();
+    const r2 = noJointReport();
+    const blind = floorLayers([{ y: head, polygon: behind(-0.25), paved: unknown }], []);
+    expect(closeJoints([lower, upper], pieceOf, r2, AIR, [], blind)).toEqual([lower, upper]);
+    expect(r2.open).toBe(3);
   });
 
   it("lays nothing in the slit of a thin free-standing screen: the strip is deeper than the wall and both faces show", () => {

@@ -32,6 +32,7 @@ import { floorLayers } from "../arrange/jointsShape";
 import { inPolygon } from "../arrange/scatter";
 import type { GroupRole } from "../arrange/piece";
 import { transform } from "../arrange/transform";
+import type { Material, ThemeId } from "../contracts/plan";
 import { generatorProfile } from "../plan/generator";
 import { overlapArea, rotateXZ, turnedFootprint } from "../util/turn";
 import type { ObjectKit } from "./kit";
@@ -116,6 +117,18 @@ export interface ObjectParams {
   /** Piece budget (default: the recipe's own). */
   readonly budget?: number;
   readonly condition?: Condition;
+  /**
+   * What the level paves the object's declared floors with after it is built (its walkable tops, its spaces' floors),
+   * as the stage that sets it on the map will ask it: the joint closer reads such a floor's layer from that piece's
+   * measured thickness (arrange/jointsShape.ts floorLayers). Absent: the level paves nothing the object knows of.
+   */
+  readonly paving?: { readonly surface?: Paving; readonly space?: Paving };
+}
+
+/** A floor material and the theme its piece is asked in (default: the kit's). */
+export interface Paving {
+  readonly material: Material;
+  readonly theme?: ThemeId;
 }
 
 export type Condition = "new" | "worn" | "derelict";
@@ -244,7 +257,7 @@ export function buildObject<P extends ObjectParams>(
   // generator 8 (`jointsClosed`): each part's pieces carry its group and go through the shared joint closer
   const joints = noJointReport();
   const closing = generatorProfile(kit.generator).jointsClosed;
-  const kept = closing ? closeParts(chosen.kept, kit, joints, chosen.draft) : chosen.kept;
+  const kept = closing ? closeParts(chosen.kept, kit, joints, chosen.draft, params.paving) : chosen.kept;
   // (flat tops lifted out of flicker can lift what a fitting rests on or hangs from: seated again after, generator 8)
   const lifted = unflicker(kept);
   const parts = (closing ? reseat(lifted, joints, chosen.draft) : lifted).map((p) => ({
@@ -302,17 +315,16 @@ export function jointNotes(joints: Pick<JointReport, "spans" | "overlapped" | "b
 }
 
 /**
- * What carries things in a draft: its walkable tops and its spaces' floors at their heights, and (`ground`) the ground
- * it stands on (its footprint at its frame's y = 0).
+ * What carries things in a draft: its walkable tops and its spaces' floors at their heights, and the ground it stands
+ * on (its footprint at its frame's y = 0).
  */
 function floorsOf(
   draft: Pick<Draft, "surfaces" | "spaces" | "footprint">,
-  ground = true,
 ): Array<{ y: number; polygon: readonly XZ[] }> {
   return [
     ...draft.surfaces.map((s) => ({ y: s.y, polygon: s.polygon })),
     ...draft.spaces.map((s) => ({ y: s.floorY, polygon: s.polygon })),
-    ...(ground ? [{ y: 0, polygon: draft.footprint }] : []),
+    { y: 0, polygon: draft.footprint },
   ];
 }
 
@@ -341,14 +353,24 @@ const JOINT_HINT =
 /**
  * The parts with their pieces in their groups (the part's name and role, `open` where meant to have gaps), each through
  * the joint closer (arrange/joints.ts); what it adds joins the part. A joint piece's extra depth may stand only inside
- * the thing's own pieces' measured solid (a deck as thick as its pieces are), which the closer reads itself.
+ * the thing's own pieces' measured solid, which the closer reads itself, or inside a declared floor's layer: as thick
+ * as the floor pieces the object lays there, else as the piece the level will pave it with (`paving`, asked of the
+ * build's palette as realize asks it), else no layer.
  */
 function closeParts(
   parts: readonly Part[],
-  kit: Pick<ObjectKit, "byAsset" | "pieces">,
+  kit: Pick<ObjectKit, "byAsset" | "pieces" | "floorThickness">,
   report: JointReport,
   draft: Pick<Draft, "surfaces" | "spaces" | "footprint">,
+  paving: ObjectParams["paving"],
 ): Part[] {
+  const thick = (p: Paving | undefined): number | undefined =>
+    p === undefined ? undefined : kit.floorThickness(p.material, p.theme);
+  const [surfacePaved, spacePaved] = [thick(paving?.surface), thick(paving?.space)];
+  const layers = [
+    ...draft.surfaces.map((s) => ({ y: s.y, polygon: s.polygon, paved: surfacePaved })),
+    ...draft.spaces.map((s) => ({ y: s.floorY, polygon: s.polygon, paved: spacePaved })),
+  ];
   const pieceFor: PieceByAsset = (asset) => kit.byAsset(asset);
   const floors = floorsOf(draft);
   const grouped = parts.map((p) =>
@@ -366,7 +388,7 @@ function closeParts(
     parts.map((p) => (p.footFree ? { footFree: true } : undefined)),
     // (a joint piece's depth is hidden inside a declared floor's layer, as thick as the floor pieces laid there, or
     // inside a piece's measured solid, which the closer reads itself)
-    floorLayers(floorsOf(draft, false), grouped),
+    floorLayers(layers, grouped),
     kit.pieces(),
   );
   return parts.map((p, i) => ({ ...p, pieces: closed[i] ?? p.pieces }));

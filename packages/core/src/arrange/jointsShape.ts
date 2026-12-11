@@ -332,16 +332,22 @@ export interface JointAt {
 export interface DeclaredFloor {
   readonly y: number;
   readonly polygon: readonly XZ[];
+  /**
+   * How thick, drawn, the piece the floor will be paved with after the thing is built is (asked of the build's
+   * palette); absent when nothing paves it later or that is unknown.
+   */
+  readonly paved?: number | undefined;
 }
 
 /**
  * Where a joint piece's extra depth is hidden inside a declared floor's layer: in height wholly within the band of the
  * floor pieces actually laid there (their measured underside to their top, within the touch and the reading's error),
+ * else, where the thing lays none, of the piece it will be paved with (its top the floor's height, its underside that
+ * piece's measured thickness under it; unknown: no band),
  * and in plan within the floor's outline or, for a closing piece (`at`), in the gap between the outline's edge and the
  * joined parts' measured plan: the piece reaches the floor's edge, and from the point away from the floor it meets the
  * joined parts within its own plan (the void at a ceiling's edge where a floor stops short of its wall). Never past the
- * joined parts (outside, the proud limit governs), never below the band. A floor with no piece of the thing at its top
- * has no band. One definition: the closer reads hidden depth from this and from the pieces' own solid (`insideSolid`).
+ * joined parts (outside, the proud limit governs), never below the band. One definition: the closer reads hidden depth from this and from the pieces' own solid (`insideSolid`).
  */
 export function floorLayers(
   floors: readonly DeclaredFloor[],
@@ -359,7 +365,7 @@ export function floorLayers(
       )
       .map((b) => b.min[1])
       .sort((a, b) => a - b);
-    const foot = under[Math.floor(under.length / 2)];
+    const foot = under[Math.floor(under.length / 2)] ?? (f.paved === undefined ? undefined : f.y - f.paved);
     return foot === undefined ? [] : [{ f, foot }];
   });
   return (x, z, y0, y1, at) =>
