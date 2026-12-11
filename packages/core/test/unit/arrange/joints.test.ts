@@ -115,12 +115,13 @@ describe("the joint closer", () => {
     expect(memberBreaks(laid.map(pose)).length).toBeGreaterThan(0);
     const [closed = []] = closeJoints([laid], pieceOf, noJointReport(), AIR);
     expect(memberBreaks(closed.map(pose))).toEqual([]);
-    // one line: every section over the foot, which did not move; each overlapping the one under it
+    // one line: every section over the foot, which did not move; each on the one under it (tiles close by touching on
+    // their module, rule 1: never a grid step into each other, where like tiles in one plane would flicker)
     expect(closed[0]).toBe(laid[0]);
     for (let k = 1; k < closed.length; k++) {
       expect(closed[k]?.x).toBeCloseTo(0, 6);
       expect(closed[k]?.z).toBeCloseTo(0, 6);
-      expect(closed[k]?.y ?? 0).toBeLessThan((closed[k - 1]?.y ?? 0) + h);
+      expect(closed[k]?.y ?? 0).toBeCloseTo((closed[k - 1]?.y ?? 0) + h, 6);
       // a tile: seated on the game's quarter grid up (as its foot stands), on the overlapping side
       const steps = ((closed[k]?.y ?? 0) - (closed[0]?.y ?? 0)) / 0.25;
       expect(Math.abs(steps - Math.round(steps))).toBeLessThan(1e-9);

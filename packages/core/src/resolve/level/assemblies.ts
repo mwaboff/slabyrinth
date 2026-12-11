@@ -119,7 +119,10 @@ export function stepAssemblies(
           hint: "move it (at, shift) or turn it (rot) so it keeps off them",
         },
       );
-    for (const i of cells) solid.set(i, s.id);
+    for (const i of cells) {
+      solid.set(i, s.id);
+      work.assemblyCells.set(i, s.id);
+    }
     features.reserve(cells);
   }
 }

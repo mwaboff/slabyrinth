@@ -173,6 +173,11 @@ export class ResolveGrid {
   readonly height: Int16Array;
   readonly flags: Uint8Array;
   readonly theme: Uint16Array;
+  /**
+   * Generator 8: the solid assembly placement each cell is taken by (resolve/level/assemblies.ts writes it, before the
+   * features), so a feature refused there is told what took it. Empty on every level without one.
+   */
+  readonly assemblyCells = new Map<number, string>();
   /** The object each area belongs to (`<object>~~<part>`, objects/siteIds.ts `areaObject`), by area index. */
   private readonly areaObjects: ReadonlyArray<string | null>;
   /** The cells an object's hull stands in on this level (LevelContext.objectGround), by local index. */
@@ -830,6 +835,9 @@ export class ResolveGrid {
       if ((this.flags[i] as number) & CELL_FLAG.LINK)
         return `cell ${x},${y} is taken by stairs or a level link`;
       if ((this.flags[i] as number) & CELL_FLAG.STEPS) return `cell ${x},${y} holds a flight of steps`;
+      const placement = this.assemblyCells.get(i);
+      if (info.blocking && placement !== undefined)
+        return `cell ${x},${y} is taken by stamp "${placement}" (a solid assembly placement)`;
       if (info.blocking && (this.flags[i] as number) & CELL_FLAG.FEATURE)
         return `cell ${x},${y} is taken by another feature`;
     }
