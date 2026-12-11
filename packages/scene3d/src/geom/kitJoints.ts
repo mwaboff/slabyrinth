@@ -34,6 +34,8 @@
  * shape it has has none for it: an empty list, a valid answer (the closer then overlaps or lays a proud band).
  */
 import {
+  CURVE_COURSE_PROUD,
+  JOINT_FIT_PROUD,
   JOINT_SHAPES,
   maxOf,
   minOf,
@@ -81,7 +83,7 @@ export const KIT = {
    * 0.056 off the faces they continue. Each fit records its signed gap, so flush pieces are told from proud and set-back
    * ones. An end cap must match the run's end profile within the same limit on every side.
    */
-  proud: 0.06,
+  proud: JOINT_FIT_PROUD,
   /** A course joint piece is at least this tall: a band, not a flat cover laid over the top (tiles). */
   minBand: 0.1,
   /** A course joint piece covers at least this share of the surface's top seen from above (it closes the slit). */
@@ -386,7 +388,10 @@ function kitOf(
       for (const j of all) {
         if (j.id === w.id || j.tile === false || !outlineMatches(w, j)) continue;
         if (height(j) < KIT.minBand || height(j) > height(w) - KIT.lower) continue;
-        const best = bestCourseFit(w, j, faceSet, shape === "straight", rimsOf(j), faces.box);
+        // (a true-arc piece on a curve, laid as a continuous course round it, may stand CURVE_COURSE_PROUD proud: the
+        // owner's decision of 2026-12-10; the closer lays such a fit only as a whole course, checked along its arc)
+        const proud = shape === "curve" && j.shape.rounded !== undefined ? CURVE_COURSE_PROUD : KIT.proud;
+        const best = bestCourseFit(w, j, faceSet, shape === "straight", rimsOf(j), faces.box, proud);
         if (!best) continue;
         const h = Math.round(height(j) / KIT.cluster);
         const had = byHeight.get(h);
@@ -794,10 +799,18 @@ function faceBox(f: Face): [number, number, number, number] {
  * points find the rim on (positive: proud, out of the face; negative: set back); Infinity when more than the rest of
  * the face has none within KIT.proud (the rim does not follow the face).
  */
-function faceGap(f: Face, box: readonly number[], rim: Outline, ox: number, oz: number): number {
+function faceGap(
+  f: Face,
+  box: readonly number[],
+  rim: Outline,
+  ox: number,
+  oz: number,
+  proud: number = KIT.proud,
+): number {
   // a piece whose box does not reach over most of the face cannot close it
   const [fx0 = 0, fx1 = 0, fz0 = 0, fz1 = 0] = box;
   const [px0, px1, pz0, pz1] = rim.plan;
+  // (how much of the face it must reach over: the fit limit's, whatever its own allowance)
   const reachX = Math.min(fx1, px1 + ox) - Math.max(fx0, px0 + ox) + KIT.proud;
   const reachZ = Math.min(fz1, pz1 + oz) - Math.max(fz0, pz0 + oz) + KIT.proud;
   if (reachX < KIT.share * (fx1 - fx0) || reachZ < KIT.share * (fz1 - fz0)) return Infinity;
@@ -812,7 +825,7 @@ function faceGap(f: Face, box: readonly number[], rim: Outline, ox: number, oz: 
       (f.zs[i] ?? 0) - oz,
       f.ox[i] ?? 0,
       f.oz[i] ?? 0,
-      KIT.proud,
+      proud,
       KIT.along,
     );
     if (d === Infinity && ++missed > allowed) return Infinity;
@@ -828,7 +841,7 @@ function faceGap(f: Face, box: readonly number[], rim: Outline, ox: number, oz: 
  * The best placement of `j` on top of `w` for a course joint over `faces`: tried at each turn, its footprint lined up
  * with `w`'s at each side's edges or centred, covering KIT.cover of `w`'s top section (`top`, seen from above: it closes
  * the slit, not only a face); its gap is the face's (`any`: the best face; else the worst of them, every face must
- * close). Null when no placement brings it within KIT.proud.
+ * close). Null when no placement brings it within `proud` (KIT.proud; a true-arc course on a curve, CURVE_COURSE_PROUD).
  */
 function bestCourseFit(
   w: KitPiece,
@@ -837,6 +850,7 @@ function bestCourseFit(
   any: boolean,
   rims: readonly Outline[],
   top: readonly [number, number, number, number],
+  proud: number,
 ): JointFit | null {
   const whx = w.geom.size.x / 2;
   const whz = w.geom.size.z / 2;
@@ -844,7 +858,7 @@ function bestCourseFit(
   const [tx0, tx1, tz0, tz1] = top;
   const topArea = Math.max(1e-6, (tx1 - tx0) * (tz1 - tz0));
   const gapAt = (rim: Outline, ox: number, oz: number): number => {
-    const gaps = faces.map((f, k) => faceGap(f, boxes[k] ?? [], rim, ox, oz));
+    const gaps = faces.map((f, k) => faceGap(f, boxes[k] ?? [], rim, ox, oz, proud));
     const sizes = gaps.map((g) => Math.abs(g));
     const pick = any ? minOf(sizes) : maxOf(sizes);
     return gaps[sizes.indexOf(pick)] ?? Infinity;
@@ -862,7 +876,8 @@ function bestCourseFit(
           Math.max(0, Math.min(tz1, pz1 + oz) - Math.max(tz0, pz0 + oz));
         if (overlap < KIT.cover * topArea) continue;
         const gap = gapAt(rim, ox, oz);
-        if (!(Math.abs(gap) <= KIT.proud)) continue;
+        // (proud up to the piece's allowance; set back, never past the fit limit)
+        if (!(gap <= proud && gap >= -KIT.proud)) continue;
         // laid on the grid, at the neighbouring grid point where it closes best: across, the face's gap where it
         // lands; up, a rise leaves a slit under it (never more than flush), a drop sinks it into the top (closing
         // while no more than KIT.sink of it goes in)
@@ -878,7 +893,8 @@ function bestCourseFit(
             acrossAt.set(key, across);
           }
           const rise = shift[1];
-          if (!(Math.abs(across) <= KIT.proud) || rise > KIT.flush || -rise > KIT.sink * height(j)) continue;
+          if (!(across <= proud && across >= -KIT.proud) || rise > KIT.flush || -rise > KIT.sink * height(j))
+            continue;
           if (flickersOn(w.shape.visible, j.shape.visible, rim.turn, plus(measured, shift))) continue;
           const fit: JointFit = {
             piece: j.id,

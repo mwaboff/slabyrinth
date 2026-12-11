@@ -50,6 +50,11 @@ export interface Placed {
    * (arrange/joints.ts): it keeps the run's plane (one band), never lifted out of it.
    */
   readonly stepped?: true;
+  /**
+   * Generator 8: laid by the joint closer as one piece of a course round a curved run (a true-arc piece on its curve):
+   * kept only as part of a whole course, judged along its arc (arrange/jointsCurve.ts).
+   */
+  readonly curved?: true;
 }
 
 /** What a part's pieces must do (arrange/joints.ts; the seam and connection checks read the same). */

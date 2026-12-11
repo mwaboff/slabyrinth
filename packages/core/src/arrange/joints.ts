@@ -34,7 +34,7 @@
  * pitch puts it, and the realize net (compile/realize/tileGrid.ts) moves a part's tiles by one vector after.
  */
 import { courseFits, jointBetween, kitOf, measuredKit, type CourseShape } from "../palette/kits";
-import type { MeasuredShape } from "../palette/measured";
+import { fitAllowed, type MeasuredShape } from "../palette/measured";
 import { measuredPairGap, measuredShape, solidAcross } from "../palette/pieceShape";
 import { SILHOUETTE_GAP } from "../palette/silhouette";
 import { maxOf, minOf } from "../util/lists";
@@ -58,11 +58,13 @@ import {
   styleMatches,
   steps,
   type Box,
+  type DeclaredFloor,
   type HiddenAt,
   type KeptClear,
   type Pose,
 } from "./jointsShape";
 import { coverSlits, type CoverSlit } from "./jointsCover";
+import { judgeCourses } from "./jointsCurve";
 import { seatRests, type CarriedAt } from "./jointsSeat";
 
 export type { HiddenAt, KeptClear, Pose } from "./jointsShape";
@@ -472,20 +474,40 @@ export function closeSurface(
   return [...pieces, ...added];
 }
 
-/** The kit's joint piece that fills the slit between `a` and the course `b` over it, at its listed fit. */
+/**
+ * The kit's joint piece that fills the slit between `a` and the course `b` over it, at its listed fit. A curve's course
+ * piece is never laid here: it goes through the same laying test as every joint piece between parts (`closeBetween`).
+ */
 function courseJoint(a: Placed, b: Placed, pieceFor: PieceByAsset): Placed[] {
+  return courseCandidates(a, b, pieceFor)
+    .filter((c) => !c.curved)
+    .slice(0, 1)
+    .map((c) => c.p);
+}
+
+/** Every listed fit of the kit's joint pieces in the slit between `a` and the course `b` over it, best first. */
+function courseCandidates(
+  a: Placed,
+  b: Placed,
+  pieceFor: PieceByAsset,
+): Array<{ readonly p: Placed; readonly proud: number; readonly curved: boolean }> {
   const sa = shapeOf(poseOf(a));
   const sb = shapeOf(poseOf(b));
   if (!sa || !sb || ((a.yaw % 90) + 90) % 90 !== 0) return [];
-  const fits = courseShapes(sa).flatMap(
-    (shape) => jointBetween(a.piece.variant.wanted, b.piece.variant.wanted, shape) ?? [],
+  const out: Array<{ p: Placed; proud: number; curved: boolean }> = [];
+  const fits = courseShapes(sa).flatMap((shape) =>
+    (jointBetween(a.piece.variant.wanted, b.piece.variant.wanted, shape) ?? []).map((fit) => ({
+      ...fit,
+      shape,
+    })),
   );
   const top = a.y + sa.visible[4];
   const under = b.y + sb.visible[1];
   for (const fit of fits) {
     const piece = pieceFor(fit.piece);
     const m = piece ? measuredShape(piece.variant.wanted, piece.variant.geom) : undefined;
-    if (!piece || !m) continue;
+    // (the fit's measured gap within what the piece may stand: palette/measured.ts fitAllowed)
+    if (!piece || !m || !fitAllowed(fit.shape, m, fit.measuredGap)) continue;
     // laid where the kit table lists it (sunk into the course under it by its `sunk`), its drawn shape must reach from
     // that course's top to the next course's foot, and stop there (further into it, its faces would lie in that
     // course's and flicker)
@@ -493,9 +515,18 @@ function courseJoint(a: Placed, b: Placed, pieceFor: PieceByAsset): Placed[] {
     const head = foot + m.visible[4] - m.visible[1];
     if (foot > top + JOINT.touch || Math.abs(head - under) > JOINT.touch) continue;
     const r = rotateXZ(fit.offset[0], fit.offset[2], a.yaw);
-    return [{ piece, x: a.x + r.x, y: a.y + fit.offset[1], z: a.z + r.z, yaw: snapYaw(a.yaw + fit.turn) }];
+    // (a true-arc piece on a curve: a course piece, judged as a whole course round it: closeJoints)
+    const curved = fit.shape === "curve" && m.rounded !== undefined;
+    const p: Placed = {
+      piece,
+      x: a.x + r.x,
+      y: a.y + fit.offset[1],
+      z: a.z + r.z,
+      yaw: snapYaw(a.yaw + fit.turn),
+    };
+    out.push({ p, proud: Math.max(0, fit.gap), curved });
   }
-  return [];
+  return out;
 }
 
 /**
@@ -720,8 +751,8 @@ function slitFits(
   b: Placed,
   s: PartSlit,
   pieceFor: PieceByAsset,
-): Array<{ readonly p: Placed; readonly below: boolean; readonly proud: number }> {
-  const out: Array<{ p: Placed; below: boolean; proud: number }> = [];
+): Array<{ readonly p: Placed; readonly below: boolean; readonly proud: number; readonly curved: boolean }> {
+  const out: Array<{ p: Placed; below: boolean; proud: number; curved: boolean }> = [];
   for (const [on, below] of [
     [a, true],
     [b, false],
@@ -729,19 +760,23 @@ function slitFits(
     const so = shapeOf(poseOf(on));
     // (the kit table's fits are tiles at quarter turns)
     if (!so || ((on.yaw % 90) + 90) % 90 !== 0) continue;
-    const fits = courseShapes(so).flatMap((shape) => courseFits(on.piece.variant.wanted, shape) ?? []);
+    const fits = courseShapes(so).flatMap((shape) =>
+      (courseFits(on.piece.variant.wanted, shape) ?? []).map((fit) => ({ ...fit, shape })),
+    );
     const v = so.visible;
     const even = Math.abs(v[0] + v[3]) / 2 <= JOINT.mirror && Math.abs(v[2] + v[5]) / 2 <= JOINT.mirror;
     for (const fit of fits) {
       const piece = pieceFor(fit.piece);
       const m = piece ? measuredShape(piece.variant.wanted, piece.variant.geom) : undefined;
-      if (!piece || !m || !sameStyle(piece, a, b)) continue;
+      if (!piece || !m || !sameStyle(piece, a, b) || !fitAllowed(fit.shape, m, fit.measuredGap)) continue;
+      // (a true-arc piece on a curve: a course piece, laid only as a whole course round it)
+      const curved = fit.shape === "curve" && m.rounded !== undefined;
       const raw = below ? on.y + fit.offset[1] : s.foot - m.visible[4];
       const y = !below && piece.variant.geom.originAt === "minCorner" ? snapTile(raw, TILE_STEP_UP) : raw;
       for (const half of even ? [0, 180] : [0]) {
         const r = rotateXZ(fit.offset[0], fit.offset[2], on.yaw + half);
         const p: Placed = { piece, x: on.x + r.x, y, z: on.z + r.z, yaw: snapYaw(on.yaw + half + fit.turn) };
-        if (reaches(p, s)) out.push({ p, below, proud: Math.max(0, fit.gap) });
+        if (reaches(p, s)) out.push({ p, below, proud: Math.max(0, fit.gap), curved });
       }
     }
   }
@@ -775,7 +810,7 @@ interface Laid {
  *     (`inside`) or a closed body the stage states (`hidden`); a straight piece laid along a curve, a stub past a corner,
  *     a strip deeper than the wall on a side that can be seen, or one standing into a room under a deck, does not.
  */
-function mayLay(
+export function mayLay(
   q: Pose,
   proud: number,
   lo: readonly Pose[],
@@ -787,6 +822,21 @@ function mayLay(
   const qb = drawnBox(q);
   const meet = JOINT.touch + JOINT.reading;
   const [y0, y1] = [qb.min[1], qb.max[1]];
+  // (a tile's drawn shape may reach past its square by its own measured overhang: where a neighbour overlaps it only
+  // within that band at the box's edge, the two meet there, overlapping inside one another, not one passing through)
+  const g = q.geom.size;
+  const turned = ((Math.round(q.yaw / 90) % 2) + 2) % 2 === 1;
+  const [gx, gz] = turned ? [g.z, g.x] : [g.x, g.z];
+  const tile = q.geom.originAt === "minCorner";
+  const atEdge = (ax: 0 | 2, a: number, b: number): boolean => {
+    if (!tile) return false;
+    const half = (ax === 0 ? gx : gz) / 2;
+    const [s0, s1] = ax === 0 ? [q.x - half, q.x + half] : [q.z - half, q.z + half];
+    // (within the band from the box's edge in to its square, on a side where it overhangs)
+    const low = qb.min[ax] < s0 - JOINT.reading && a >= qb.min[ax] - meet && b <= s0 + meet;
+    const high = qb.max[ax] > s1 + JOINT.reading && a >= s1 - meet && b <= qb.max[ax] + meet;
+    return low || high;
+  };
   // nothing passes through it but what it sits on and what sits on it
   for (const o of others) {
     const ox = Math.min(qb.max[0], o.max[0]) - Math.max(qb.min[0], o.min[0]);
@@ -794,6 +844,8 @@ function mayLay(
     const oy = Math.min(y1, o.max[1]) - Math.max(y0, o.min[1]);
     // (overlaps within the touch and the reading's error are no overlap)
     if (ox <= meet || oz <= meet || oy <= meet) continue;
+    if (atEdge(0, Math.max(qb.min[0], o.min[0]), Math.min(qb.max[0], o.max[0]))) continue;
+    if (atEdge(2, Math.max(qb.min[2], o.min[2]), Math.min(qb.max[2], o.max[2]))) continue;
     if (o.max[1] <= y0 + JOINT.sink + meet || o.min[1] >= y1 - meet) continue;
     // (where it overlaps a piece only inside that piece's measured solid, it is hidden in it, not passing through it)
     const [cy0, cy1] = [Math.max(y0, o.min[1]), Math.min(y1, o.max[1])];
@@ -919,7 +971,8 @@ function closeBetween(
 ): void {
   const roleAt = (k: number) => parts[k]?.[0]?.group?.role;
   const joinable = joinableParts(parts);
-  if (joinable.length < 2 || !joinable.some((k) => roleAt(k) === "surface")) return;
+  const betweenParts = joinable.length >= 2 && joinable.some((k) => roleAt(k) === "surface");
+  if (!betweenParts && !parts.some((ps) => ps[0]?.group?.role === "surface")) return;
   const view = (): PartView[] =>
     joinable.map((k) => partView((parts[k] ?? []).map(poseOf), parts[k]?.[0]?.group));
   // (the thing's other pieces close slits too: trim another part lays over a joint)
@@ -932,12 +985,12 @@ function closeBetween(
   // (where a joint piece's depth is hidden in the thing's own pieces: their measured solid, before anything is laid)
   const solids = solidsOf(parts.map((ps) => [...ps]));
   const laid: Laid[] = [];
-  const lay = (to: number, p: Placed, pair: string, proud: number): void => {
+  const lay = (to: number, p: Placed, pair: string, proud: number, between = true): void => {
     const group = parts[to]?.[0]?.group;
     parts[to]?.push(group ? { ...p, group } : p);
     laid.push({ to, p, box: drawnBox(poseOf(p)), pair, proud });
     report.added++;
-    report.between++;
+    if (between) report.between++;
     report.kit++;
   };
   const posesOf = (k: number): Pose[] => (parts[k] ?? []).map(poseOf);
@@ -1112,6 +1165,23 @@ function closeBetween(
     }
     return fwd;
   };
+  // a curve's course within one surface part: its pieces through the same laying test as any joint piece (its shape,
+  // hidden depth, proud, ways kept clear), the part both under and over it; the course is judged whole after
+  const courseBoxes = (): Set<Box> => new Set(laid.filter((l) => l.p.curved === true).map((l) => l.box));
+  parts.forEach((ps, k) => {
+    const g = ps[0]?.group;
+    if (g?.role !== "surface" || g.open) return;
+    for (const gap of surfaceGaps(ps.map(poseOf), [], clear)) {
+      const a = ps[gap.i];
+      const b = ps[gap.j];
+      if (gap.kind !== "slit" || !a || !b) continue;
+      const fit = courseCandidates(a, b, pieceFor).find(
+        (c) => c.curved && sameStyle(c.p.piece, a, b) && ok(c.p, k, k, c.proud, courseBoxes()),
+      );
+      if (fit) lay(k, { ...fit.p, curved: true }, `${String(k)}>${String(k)}`, fit.proud, false);
+    }
+  });
+  if (!betweenParts) return;
   // the kit's joint piece of each joint, laid along the joint's whole run: from the run's start at the piece's own
   // pitch (so neighbouring joint pieces touch, never stand into each other), the kit's shorter piece at the end
   const slits = partSlits(view());
@@ -1124,6 +1194,15 @@ function closeBetween(
     const fits = slitFits(a, b, s, pieceFor);
     const first = fits.find((f) => ok(f.p, lo, up, f.proud)) ?? fits[0];
     if (!first) continue;
+    // a curve's course piece: laid on its own curved piece where the kit table lists it, never carried along a line
+    // (a copy shifted along would face the wrong way, or run on past the curve's end); the course is judged whole after
+    if (first.curved) {
+      done.add(s);
+      // (its ends meet the course's other pieces round the curve: their boxes overlap there, judged as one course)
+      const fit = fits.find((f) => f.curved && ok(f.p, lo, up, f.proud, courseBoxes()));
+      if (fit) lay(fit.below ? lo : up, { ...fit.p, curved: true }, pair, fit.proud);
+      continue;
+    }
     const { ax, pitch } = runAxis(first.p);
     const across = drawnBox(poseOf(first.p));
     const perp: 0 | 2 = ax === 0 ? 2 : 0;
@@ -1203,7 +1282,8 @@ function closeBetween(
     const cx = (s.region.x0 + s.region.x1) / 2;
     const cz = (s.region.z0 + s.region.z1) / 2;
     const templates = laid
-      .filter((q) => q.pair === pair)
+      // (a curve's course piece is never carried along: it would run on past the curve's end)
+      .filter((q) => q.pair === pair && q.p.curved !== true)
       .sort((q, r) => planDistance(q.box, cx, cz) - planDistance(r.box, cx, cz));
     for (const t of templates) {
       const copy = runCopy(t, s, (q) => ok(q, lo, up, t.proud));
@@ -1310,6 +1390,11 @@ export function closeJoints(
   // stepped back over its run's neighbour; util/tileGrid.ts TILE_GRID_ASSUMED, an input so both answers are tested)
   overlapFlickers: boolean = TILE_GRID_ASSUMED.sameOverlapFlickers,
   clear?: KeptClear,
+  // (whether two different tiles whose tops share a plane flicker in the game: while they do, no curve's course whose
+  // top shares one with another piece is kept; TILE_GRID_ASSUMED, an input so both answers are tested)
+  sharedPlaneFlickers: boolean = TILE_GRID_ASSUMED.sharedPlaneFlickers,
+  // (the floors the stage paves after the thing is built, whose tiles' tops are those floors' heights)
+  pavedLater: readonly DeclaredFloor[] = [],
 ): Placed[][] {
   const own = parts.map((ps) => {
     const g = ps[0]?.group;
@@ -1319,6 +1404,11 @@ export function closeJoints(
     return [...ps];
   });
   closeBetween(own, pieceFor, report, freedom, hidden, !overlapFlickers, clear);
+  // a curve's course pieces kept only as one whole course round it (arrange/jointsCurve.ts); the slits of a course taken
+  // up go on to the later steps, which count what stays open
+  const courses = judgeCourses(own, sharedPlaneFlickers, pavedLater);
+  report.added -= courses.removed;
+  report.kit -= courses.removed;
   const slits = slitsLeft(own);
   if (slits.length > 0) cover(own, slits, report, hidden, pool, clear);
   // last, what rests or hangs just short of what carries it, on it (arrange/jointsSeat.ts): only where the stage gives
