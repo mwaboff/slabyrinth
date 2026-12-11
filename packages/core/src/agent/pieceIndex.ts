@@ -705,6 +705,8 @@ function digestLines(pieces: readonly Entry[], k: number, kitsShown: number): st
   };
   const lines = [
     `PIECE DIGEST: ${String(pieces.length)} pieces in your catalog (${String(props)} props, ${String(pieces.length - props)} tiles); shape and colour measured on ${String(measured)}${measured < pieces.length ? `, the other ${String(pieces.length - measured)} found by words, size and kind only` : ""}.`,
+    // (02-contract-text §3.2, amendment 05)
+    `Tiles (grid, quarter turns): ${String(pieces.length - props)}. Props (anywhere, 15° turns): ${String(props)}.`,
     "Shape classes (pieces: examples):",
     ...SHAPE_LIST.map((s) =>
       row(

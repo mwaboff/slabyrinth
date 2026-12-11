@@ -112,6 +112,17 @@ const KNOWN_UNSHOWN = [
   ]),
   "view_map_image.level: minLength enforced 1, shown nothing",
   "compile_preview.levels: maxItems enforced 8, shown nothing",
+  // write_assembly (tools-1.14.0, the signed §3.3 text): the plan's own limits on a deck and a name, and the parts list
+  // shown through its $ref (this comparison does not follow one)
+  "write_assembly.baseVersion: minimum enforced 0, shown nothing",
+  ...["x0", "x1", "y", "z0", "z1"].flatMap((k) => [
+    `write_assembly.decks[].${k}: maximum enforced 256, shown nothing`,
+    `write_assembly.decks[].${k}: minimum enforced -256, shown nothing`,
+  ]),
+  "write_assembly.name: minLength enforced 1, shown nothing",
+  "write_assembly.parts: maxItems enforced 160, shown nothing",
+  "write_assembly.parts: minItems enforced 1, shown nothing",
+  "write_assembly.pieces[].id: maxLength enforced 64, shown nothing",
 ];
 
 describe("tool input schemas: what is enforced is what the model is shown", () => {

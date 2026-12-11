@@ -48,7 +48,14 @@ const words = (list: readonly (string | number)[]): string[] => list.map(String)
 
 describe("the objects text says what the code does", () => {
   it("is in the working prompt and names every word of the plan word's lists", () => {
-    expect(SYSTEM_PROMPT).toContain(OBJECTS_GUIDANCE);
+    // (sp-1.18.0's R1 sends what cannot be an object to "Building from pieces"; the rest of the text is unchanged)
+    const r1 =
+      "For a cart or a wagon use the cart or wagon feature; a siege engine, an airship or a spacecraft cannot be built yet: tell the GM so.";
+    expect(OBJECTS_GUIDANCE).toContain(r1);
+    for (const piece of OBJECTS_GUIDANCE.split(r1)) expect(SYSTEM_PROMPT).toContain(piece);
+    expect(SYSTEM_PROMPT).toContain(
+      'For a cart or a wagon use the cart or wagon feature. Anything else built whole (on land, in the air, on a roof, against a wall) is an assembly: see "Building from pieces".',
+    );
     for (const w of [
       ...words(OBJECT_MAKES),
       ...words(OBJECT_FITTINGS),
