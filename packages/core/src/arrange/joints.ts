@@ -32,10 +32,10 @@
  */
 import { courseFits, jointBetween, kitOf, measuredKit, type CourseShape } from "../palette/kits";
 import type { MeasuredShape } from "../palette/measured";
-import { measuredPairGap, measuredShape } from "../palette/pieceShape";
+import { measuredPairGap, measuredShape, solidAcross } from "../palette/pieceShape";
 import { SILHOUETTE_GAP } from "../palette/silhouette";
 import { maxOf, minOf } from "../util/lists";
-import { snapTile, TILE_STEP_ACROSS, TILE_STEP_UP } from "../util/tileGrid";
+import { snapTile, TILE_GRID_ASSUMED, TILE_STEP_ACROSS, TILE_STEP_UP } from "../util/tileGrid";
 import { rotateXZ } from "../util/turn";
 import { MEMBER, memberAxis, memberJoin, seatOnAxis, type MemberReport } from "./member";
 import { snapYaw, type ArrangePiece, type PieceGroup, type Placed } from "./piece";
@@ -385,6 +385,7 @@ export function surfaceGaps(poses: readonly Pose[], others: readonly Pose[] = []
       const ex = a.x + ux * half;
       const ez = a.z + uz * half;
       let hole: { gap: number; j: number } | null = null;
+      const run = { spanned: false };
       // (a box on the line within reach of the end meets the square of that reach about it)
       near(ex - JOINT.reach, ez - JOINT.reach, ex + JOINT.reach, ez + JOINT.reach).forEach((j) => {
         const bb = boxes[j];
@@ -396,11 +397,15 @@ export function surfaceGaps(poses: readonly Pose[], others: readonly Pose[] = []
             : ex > bb.min[0] + JOINT.touch && ex < bb.max[0] - JOINT.touch;
         const near =
           ux > 0 ? bb.min[0] - ex : ux < 0 ? ex - bb.max[0] : uz > 0 ? bb.min[2] - ez : ez - bb.max[2];
+        // (a piece of the run stepped over this one's end, reaching on past it: the run goes on, no hole there)
+        const past =
+          ux > 0 ? bb.max[0] - ex : ux < 0 ? ex - bb.min[0] : uz > 0 ? bb.max[2] - ez : ez - bb.min[2];
+        if (onLine && near < -JOINT.touch && past > JOINT.touch) run.spanned = true;
         if (!onLine || near < -JOINT.touch || near > JOINT.reach) return;
         if (!hole || near < hole.gap) hole = { gap: near, j };
       });
       const h = hole as { gap: number; j: number } | null;
-      if (!h || h.gap <= JOINT.touch) continue;
+      if (run.spanned || !h || h.gap <= JOINT.touch) continue;
       const pair = `${String(Math.min(i, h.j))},${String(Math.max(i, h.j))}`;
       if (seen.has(pair)) continue;
       seen.add(pair);
@@ -781,6 +786,7 @@ function mayLay(
           : Math.abs(b.min[1] - y1) <= meet) && planHolds(p, x, z, meet),
     );
   const d = proud + meet;
+  const at = { piece: q, joined: [...lo, ...up] };
   const xs = steps(qb.min[0] + d, qb.max[0] - d);
   const zs = steps(qb.min[2] + d, qb.max[2] - d);
   for (const x of xs)
@@ -789,7 +795,7 @@ function mayLay(
       if (!planHolds(q, x, z, -d)) continue;
       if (holds(loB, x, z, true) && holds(upB, x, z, false)) continue;
       // (its heights within the touch of its ends: a strip meets the course over it by that much)
-      if (hidden?.(x, z, y0, y1) || inside(x, z, y0 + meet, y1 - meet)) continue;
+      if (hidden?.(x, z, y0, y1, at) || inside(x, z, y0 + meet, y1 - meet)) continue;
       return false;
     }
   return true;
@@ -881,6 +887,7 @@ function closeBetween(
   report: JointReport,
   freedom: ReadonlyArray<PartFreedom | undefined>,
   hidden: HiddenAt | undefined,
+  stepping: boolean,
 ): void {
   const roleAt = (k: number) => parts[k]?.[0]?.group?.role;
   const joinable = joinableParts(parts);
@@ -906,11 +913,17 @@ function closeBetween(
     report.kit++;
   };
   const posesOf = (k: number): Pose[] => (parts[k] ?? []).map(poseOf);
-  const ok = (q: Placed, lo: number, up: number, proud: number): boolean => {
+  const ok = (
+    q: Placed,
+    lo: number,
+    up: number,
+    proud: number,
+    beside: ReadonlySet<Box> = new Set(),
+  ): boolean => {
     const qb = drawnBox(poseOf(q));
     const others = [
       ...near(qb.min[0], qb.min[2], qb.max[0], qb.max[2]).flatMap((n) => (thing[n] ? [thing[n]] : [])),
-      ...laid.map((l) => l.box),
+      ...laid.flatMap((l) => (beside.has(l.box) ? [] : [l.box])),
     ];
     const inside: HiddenAt = (x, z, y0, y1) => insideSolid(solids, x, z, y0, y1, (k) => k === lo || k === up);
     return mayLay(poseOf(q), proud, posesOf(lo), posesOf(up), others, hidden, inside);
@@ -925,6 +938,149 @@ function closeBetween(
       b: parts[up]?.[s.upper[1]],
       pair: `${String(lo)}>${String(up)}`,
     };
+  };
+  type RunPiece = { q: Placed; proud: number; len: number; to: number };
+  const remainders: Array<{
+    lo: number;
+    up: number;
+    pair: string;
+    from: number;
+    to: number;
+    regions: Array<PartSlit["region"]>;
+    ax: 0 | 2;
+    first: RunPiece;
+    last: RunPiece;
+    tile: boolean;
+  }> = [];
+  const extent = (b: Box, ax: 0 | 2): [number, number] => [b.min[ax], b.max[ax]];
+  /** The stretches of [from, to] no laid joint piece of the pair covers along the run's line. */
+  const openOf = (r: (typeof remainders)[number]): Array<[number, number]> => {
+    const spans = laid
+      .filter((l) => l.pair === r.pair && covers(l.box, r.ax, r.regions) > JOINT.touch)
+      .map((l) => extent(l.box, r.ax))
+      .sort((a, b) => a[0] - b[0]);
+    const out: Array<[number, number]> = [];
+    let at = r.from;
+    for (const [a, b] of spans) {
+      if (a > at + JOINT.touch) out.push([at, Math.min(a, r.to)]);
+      at = Math.max(at, b);
+    }
+    if (at < r.to - JOINT.touch) out.push([at, r.to]);
+    return out.filter(([a, b]) => b - a > JOINT.touch);
+  };
+  /** The run's piece `p` moved along its line so its drawn stretch starts at `min` (a tile's on the grid). */
+  const placedAt = (p: RunPiece, ax: 0 | 2, edge: number, end: "min" | "max", tile: boolean): Placed => {
+    const [a, b] = extent(drawnBox(poseOf(p.q)), ax);
+    let d = end === "max" ? edge - b : edge - a;
+    // (a tile steps on the grid: back over its neighbour, never past the run's end)
+    if (tile)
+      d =
+        end === "max"
+          ? Math.ceil(d / TILE_STEP_ACROSS) * TILE_STEP_ACROSS
+          : Math.floor(d / TILE_STEP_ACROSS) * TILE_STEP_ACROSS;
+    return shiftAlong(p.q, ax, d);
+  };
+  const closeRemainder = (r: (typeof remainders)[number]): void => {
+    const gaps = openOf(r);
+    const endGap = gaps.find(([, b]) => b >= r.to - JOINT.touch);
+    const startGap = gaps.find(([a]) => a <= r.from + JOINT.touch);
+    const tries: Array<{ gap: [number, number]; q: Placed; p: RunPiece }> = [];
+    if (endGap) tries.push({ gap: endGap, q: placedAt(r.last, r.ax, r.to, "max", r.tile), p: r.last });
+    if (startGap)
+      tries.push({ gap: startGap, q: placedAt(r.first, r.ax, r.from, "min", r.tile), p: r.first });
+    for (const t of tries) {
+      const b = drawnBox(poseOf(t.q));
+      const [a0, a1] = extent(b, r.ax);
+      if (a0 > t.gap[0] + JOINT.touch || a1 < t.gap[1] - JOINT.touch) continue;
+      // (it stands over its own neighbours on the line: only the run's own pieces, never anything else)
+      const own = new Set(
+        laid
+          .filter((l) => l.pair === r.pair && l.p.piece.variant.wanted === t.q.piece.variant.wanted)
+          .map((l) => l.box),
+      );
+      if (!ok(t.q, r.lo, r.up, t.p.proud, own)) continue;
+      lay(t.p.to, { ...t.q, stepped: true }, r.pair, t.p.proud);
+      return;
+    }
+  };
+  /**
+   * Of a run's pieces laid from its start (`fwd`) and from its end (`back`), the ones that cover more; on a tie, the ones
+   * whose open remainder is least exposed, by measured facts in order: an end where the slit is not see-through (what
+   * stands behind it is a piece's measured solid or a floor's layer), then an end beside another run's joint piece,
+   * then the end farther from an opening piece in the course over it (one not solid across its section). Never a
+   * remainder mid-run: each is contiguous from its end.
+   */
+  const leastExposed = (
+    fwd: RunPiece[],
+    back: RunPiece[],
+    run: { lo: number; up: number; ax: 0 | 2; from: number; to: number; regions: Array<PartSlit["region"]> },
+  ): RunPiece[] => {
+    const span = (ps: RunPiece[]): number => ps.reduce((t, p) => t + p.len, 0);
+    if (Math.abs(span(fwd) - span(back)) > JOINT.touch) return span(fwd) > span(back) ? fwd : back;
+    const reach = (ps: RunPiece[]): [number, number] => {
+      const ex = ps.map((p) => extent(drawnBox(poseOf(p.q)), run.ax));
+      return [minOf(ex.map((e) => e[0])), maxOf(ex.map((e) => e[1]))];
+    };
+    const tmpl = fwd[0] ?? back[0];
+    if (!tmpl) return fwd;
+    const [, fwdEnd] = reach(fwd);
+    const [backStart] = reach(back);
+    const atEnd: [number, number] = [fwdEnd, run.to];
+    const atStart: [number, number] = [run.from, backStart];
+    if (atEnd[1] - atEnd[0] <= JOINT.touch) return fwd;
+    if (atStart[1] - atStart[0] <= JOINT.touch) return back;
+    const joined = [...posesOf(run.lo), ...posesOf(run.up)];
+    const upper = parts[run.up] ?? [];
+    const rank = ([a, b]: [number, number], outer: number): [number, number, number] => {
+      const mid = (a + b) / 2;
+      const q = shiftAlong(tmpl.q, run.ax, mid - (run.ax === 0 ? tmpl.q.x : tmpl.q.z));
+      const qb = drawnBox(poseOf(q));
+      const [y0, y1] = [qb.min[1], qb.max[1]];
+      const meet = JOINT.touch + JOINT.reading;
+      // (behind the slit: the stretch's points past the two courses' plan, each hidden or solid)
+      let behind = 0;
+      let shown = 0;
+      const xs = run.ax === 0 ? steps(a, b) : steps(qb.min[0], qb.max[0]);
+      const zs = run.ax === 2 ? steps(a, b) : steps(qb.min[2], qb.max[2]);
+      for (const x of xs)
+        for (const z of zs) {
+          if (joined.some((p) => planHolds(p, x, z, meet))) continue;
+          behind++;
+          const at = { piece: poseOf(q), joined };
+          const solid = insideSolid(solids, x, z, y0 + meet, y1 - meet, (k) => k === run.lo || k === run.up);
+          if (!(hidden?.(x, z, y0, y1, at) === true || solid)) shown++;
+        }
+      const seeThrough = behind === 0 || shown > 0 ? 1 : 0;
+      // (another run's joint piece at that end, on the line)
+      const beside = laid.some((l) => {
+        const [la, lb] = extent(l.box, run.ax);
+        const perp = run.ax === 0 ? 2 : 0;
+        return (
+          Math.min(l.box.max[perp], qb.max[perp]) - Math.max(l.box.min[perp], qb.min[perp]) > JOINT.touch &&
+          (Math.abs(la - outer) <= meet || Math.abs(lb - outer) <= meet)
+        );
+      })
+        ? 0
+        : 1;
+      // (an opening piece in the course over it: the nearer, the more exposed)
+      const [cx, cz] = run.ax === 0 ? [mid, (qb.min[2] + qb.max[2]) / 2] : [(qb.min[0] + qb.max[0]) / 2, mid];
+      const openings = upper.filter((p) => {
+        const s = measuredShape(p.piece.variant.wanted, p.piece.variant.geom);
+        return s !== undefined && !solidAcross(s);
+      });
+      const near =
+        openings.length === 0
+          ? Infinity
+          : minOf(openings.map((p) => planDistance(drawnBox(poseOf(p)), cx, cz)));
+      return [seeThrough, beside, -near];
+    };
+    const e = rank(atEnd, run.to);
+    const s = rank(atStart, run.from);
+    for (let k = 0; k < 3; k++) {
+      const [ek, sk] = [e[k] ?? 0, s[k] ?? 0];
+      if (Math.abs(ek - sk) > 1e-9) return ek < sk ? fwd : back;
+    }
+    return fwd;
   };
   // the kit's joint piece of each joint, laid along the joint's whole run: from the run's start at the piece's own
   // pitch (so neighbouring joint pieces touch, never stand into each other), the kit's shorter piece at the end
@@ -961,36 +1117,55 @@ function closeBetween(
       .sort((f, g) => runAxis(g.p).pitch - runAxis(f.p).pitch);
     const regions = run.map((t) => t.region);
     const tile = first.p.piece.variant.geom.originAt === "minCorner";
-    const start = tile ? snapTile(from, TILE_STEP_ACROSS) : from;
-    // the pieces of the run from one start (a grid step along it): at each place, the first fit (longest first, as
-    // room allows) that lies over a slit (at least half its pitch), through nothing, within the two parts' shape
-    const walk = (at0: number): Array<{ q: Placed; proud: number; len: number; to: number }> => {
-      const out: Array<{ q: Placed; proud: number; len: number; to: number }> = [];
-      for (let at = at0; at < to1 - JOINT.touch;) {
-        const room = to1 - at;
+    const snap = (v: number): number => (tile ? snapTile(v, TILE_STEP_ACROSS) : v);
+    // the pieces of the run from one of its ends (`dir` +1: from its start, -1: from its end), contiguous: at each place,
+    // the first fit (longest first, as room allows) that lies over a slit (at least half its pitch), through nothing,
+    // within the two parts' shape
+    const walk = (dir: 1 | -1): RunPiece[] => {
+      const out: RunPiece[] = [];
+      for (let at = snap(dir > 0 ? from : to1); dir > 0 ? at < to1 - JOINT.touch : at > from + JOINT.touch;) {
+        const room = dir > 0 ? to1 - at : at - from;
         let step = pitch;
         for (const f of line) {
           const len = runAxis(f.p).pitch;
           if (len > room + JOINT.touch && len < pitch - JOINT.touch) continue;
-          const q = shiftAlong(f.p, ax, at + len / 2 - (ax === 0 ? f.p.x : f.p.z));
+          const q = shiftAlong(f.p, ax, at + (dir * len) / 2 - (ax === 0 ? f.p.x : f.p.z));
           if (covers(drawnBox(poseOf(q)), ax, regions) < len / 2 || !ok(q, lo, up, f.proud)) continue;
           out.push({ q, proud: f.proud, len, to: f.below ? lo : up });
           step = len;
           break;
         }
-        at += step;
+        at += dir * step;
       }
-      return out;
+      return dir > 0 ? out : out.reverse();
     };
-    // (the start, of the grid steps within one pitch, whose pieces cover the most of the run)
-    let best: Array<{ q: Placed; proud: number; len: number; to: number }> = [];
-    for (let k = 0; k * TILE_STEP_ACROSS < pitch - JOINT.touch; k++) {
-      const pieces = walk(start - k * TILE_STEP_ACROSS);
-      const sum = (ps: typeof pieces) => ps.reduce((t, p) => t + p.len, 0);
-      if (sum(pieces) > sum(best) + JOINT.touch) best = pieces;
-    }
-    for (const { q, proud, to } of best) lay(to, q, pair, proud);
+    // contiguous from one end, whatever the pieces that may be laid (the phase never depends on them). Where a piece
+    // stepped back over its neighbour may close the remainder, from the start, the remainder closed after every run's own
+    // pieces (an end piece keeps its place); else from the end that leaves the remainder least exposed
+    const forward = walk(1);
+    const pieces = stepping
+      ? forward
+      : leastExposed(forward, walk(-1), { lo, up, ax, from, to: to1, regions });
+    for (const { q, proud, to } of pieces) lay(to, q, pair, proud);
+    const lastPiece = pieces[pieces.length - 1];
+    if (lastPiece)
+      remainders.push({
+        lo,
+        up,
+        pair,
+        from,
+        to: to1,
+        regions,
+        ax,
+        last: lastPiece,
+        first: pieces[0] ?? lastPiece,
+        tile,
+      });
   }
+  // a run's remainder: one more piece of the run's own kind, same line, height and turn, stepped back over its neighbour
+  // on the grid so its far end meets the run's end (overlap over a gap); where it may not be laid there, the same at the
+  // run's start, the open stretch left where it is least exposed; else left and reported
+  if (stepping) for (const r of remainders) closeRemainder(r);
   // along the whole joint: where a joint's own pieces have no fit (a piece the kit table does not list), the joint piece
   // laid beside it on the same joint, carried on along the run by its own length
   for (const s of partSlits(view())) {
@@ -1001,9 +1176,9 @@ function closeBetween(
       .filter((q) => q.pair === pair)
       .sort((q, r) => planDistance(q.box, cx, cz) - planDistance(r.box, cx, cz));
     for (const t of templates) {
-      const along = runCopy(t, s, (q) => ok(q, lo, up, t.proud));
-      if (!along) continue;
-      lay(t.to, along, pair, t.proud);
+      const copy = runCopy(t, s, (q) => ok(q, lo, up, t.proud));
+      if (!copy) continue;
+      lay(t.to, copy, pair, t.proud);
       break;
     }
   }
@@ -1100,6 +1275,9 @@ export function closeJoints(
   freedom: ReadonlyArray<PartFreedom | undefined> = [],
   hidden?: HiddenAt,
   pool?: readonly ArrangePiece[],
+  // (whether two tiles of the same piece overlapped in one plane flicker in the game: while they do, no piece is
+  // stepped back over its run's neighbour; util/tileGrid.ts TILE_GRID_ASSUMED, an input so both answers are tested)
+  overlapFlickers: boolean = TILE_GRID_ASSUMED.sameOverlapFlickers,
 ): Placed[][] {
   const own = parts.map((ps) => {
     const g = ps[0]?.group;
@@ -1108,7 +1286,7 @@ export function closeJoints(
     if (g.role === "surface") return closeSurface(ps, pieceFor, report, true);
     return [...ps];
   });
-  closeBetween(own, pieceFor, report, freedom, hidden);
+  closeBetween(own, pieceFor, report, freedom, hidden, !overlapFlickers);
   const slits = slitsLeft(own);
   if (slits.length > 0) cover(own, slits, report, hidden, pool);
   // last, what rests or hangs just short of what carries it, on it (arrange/jointsSeat.ts): only where the stage gives

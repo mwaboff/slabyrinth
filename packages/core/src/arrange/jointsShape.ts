@@ -9,7 +9,8 @@ import type { MeasuredShape } from "../palette/measured";
 import { measuredShape, measuredSilhouette, solidAcross } from "../palette/pieceShape";
 import { maxOf, minOf } from "../util/lists";
 import { rotateXZ } from "../util/turn";
-import type { Placed } from "./piece";
+import type { Placed, XZ } from "./piece";
+import { inPolygon } from "./scatter";
 
 export const JOINT = {
   /** Two drawn ends this near meet (tiles: the touch of the joint rules). */
@@ -319,7 +320,90 @@ export function slitCovered(
  * core, a bank behind a wall)? Absent: nothing is. Where the thing's own pieces hide it is read from their measured
  * solid (`insideSolid`), never from a stage's guess at their thickness.
  */
-export type HiddenAt = (x: number, z: number, y0: number, y1: number) => boolean;
+export type HiddenAt = (x: number, z: number, y0: number, y1: number, at?: JointAt) => boolean;
+
+/** The joint a point is asked for: the closing piece and the parts it joins (their pieces). */
+export interface JointAt {
+  readonly piece: Pose;
+  readonly joined: readonly Pose[];
+}
+
+/** A floor a stage declares: its walkable top's height and its outline seen from above. */
+export interface DeclaredFloor {
+  readonly y: number;
+  readonly polygon: readonly XZ[];
+  /**
+   * How thick, drawn, the piece the floor will be paved with after the thing is built is (asked of the build's
+   * palette); absent when nothing paves it later or that is unknown.
+   */
+  readonly paved?: number | undefined;
+}
+
+/**
+ * Where a joint piece's extra depth is hidden inside a declared floor's layer: in height wholly within the band of the
+ * floor pieces actually laid there (their measured underside to their top, within the touch and the reading's error),
+ * else, where the thing lays none, of the piece it will be paved with (its top the floor's height, its underside that
+ * piece's measured thickness under it; unknown: no band),
+ * and in plan within the floor's outline or, for a closing piece (`at`), in the gap between the outline's edge and the
+ * joined parts' measured plan: the piece reaches the floor's edge, and from the point away from the floor it meets the
+ * joined parts within its own plan (the void at a ceiling's edge where a floor stops short of its wall). Never past the
+ * joined parts (outside, the proud limit governs), never below the band. One definition: the closer reads hidden depth from this and from the pieces' own solid (`insideSolid`).
+ */
+export function floorLayers(
+  floors: readonly DeclaredFloor[],
+  parts: readonly (readonly Placed[])[],
+): HiddenAt {
+  const meet = JOINT.touch + JOINT.reading;
+  const pieces = parts.flat().map((p) => drawnBox(poseOf(p)));
+  const bands = floors.flatMap((f) => {
+    // (the floor's own pieces: their drawn top at its height, their middle within its outline)
+    const under = pieces
+      .filter(
+        (b) =>
+          Math.abs(b.max[1] - f.y) <= meet &&
+          inPolygon(f.polygon, (b.min[0] + b.max[0]) / 2, (b.min[2] + b.max[2]) / 2),
+      )
+      .map((b) => b.min[1])
+      .sort((a, b) => a - b);
+    const foot = under[Math.floor(under.length / 2)] ?? (f.paved === undefined ? undefined : f.y - f.paved);
+    return foot === undefined ? [] : [{ f, foot }];
+  });
+  return (x, z, y0, y1, at) =>
+    bands.some(({ f, foot }) => {
+      if (y1 > f.y + meet || y0 < foot - meet) return false;
+      if (inPolygon(f.polygon, x, z)) return true;
+      if (!at) return false;
+      // the floor's edge nearest the point, within the closing piece's own plan (it bridges the gap)
+      const [qx, qz] = nearestOnOutline(f.polygon, x, z);
+      if (!planHolds(at.piece, qx, qz, meet)) return false;
+      const d = Math.hypot(x - qx, z - qz);
+      if (d <= meet) return true;
+      // away from the floor, within the piece's own plan, the joined parts' measured plan
+      const [ux, uz] = [(x - qx) / d, (z - qz) / d];
+      for (let t = 0; ; t += SHAPE_STEP) {
+        const [px, pz] = [x + ux * t, z + uz * t];
+        if (!planHolds(at.piece, px, pz, meet)) return false;
+        if (at.joined.some((p) => planHolds(p, px, pz, meet))) return true;
+      }
+    });
+}
+
+/** The point of an outline's edges nearest (x, z). */
+function nearestOnOutline(poly: readonly XZ[], x: number, z: number): [number, number] {
+  let best: [number, number] = [x, z];
+  let bestD = Infinity;
+  for (let i = 0, k = poly.length - 1; i < poly.length; k = i++) {
+    const [ax, az] = poly[k] ?? [0, 0];
+    const [bx, bz] = poly[i] ?? [0, 0];
+    const [dx, dz] = [bx - ax, bz - az];
+    const len = dx * dx + dz * dz;
+    const t = len > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / len)) : 0;
+    const [px, pz] = [ax + dx * t, az + dz * t];
+    const d = Math.hypot(x - px, z - pz);
+    if (d < bestD) [best, bestD] = [[px, pz], d];
+  }
+  return best;
+}
 
 /** The pieces of a thing filed by plan, for `insideSolid`. */
 export interface Solids {

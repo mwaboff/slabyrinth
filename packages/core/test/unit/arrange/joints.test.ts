@@ -22,6 +22,8 @@ import {
   type Placed,
   type Pose,
 } from "../../../src/arrange";
+import { floorLayers } from "../../../src/arrange/jointsShape";
+import type { Material } from "../../../src/contracts/plan";
 import { createKit } from "../../../src/objects/kit";
 import { bundledPalettes, jointBetween, kitOf, measuredKit, measuredShape } from "../../../src/palette";
 import { MEASURED_KITS } from "../../../src/palette/kitJoints";
@@ -517,6 +519,125 @@ describe("the joint closer between parts", () => {
     const over = deck(2.5);
     const r2 = noJointReport();
     expect(closeJoints([lower, upper, over], pieceOf, r2, AIR)).toEqual([lower, upper, over]);
+    expect(r2.open).toBe(3);
+    // and with that deck declared a floor right up to the wall: the strip's foot is far below its underside, in the room
+    const floorOver = floorLayers([{ y: 2.5 + fv[4] - fv[1], polygon: behind(-0.25) }], [over]);
+    const r3 = noJointReport();
+    expect(closeJoints([lower, upper, over], pieceOf, r3, AIR, [], floorOver)).toEqual([lower, upper, over]);
+    expect(r3.open).toBe(3);
+  });
+
+  /** A floor outline behind the wall (-z) from `edge` back three tiles, along the whole run. */
+  const behind = (edge: number): Array<[number, number]> => [
+    [-1.1, edge],
+    [5.1, edge],
+    [5.1, edge - 3],
+    [-1.1, edge - 3],
+  ];
+
+  it("hides a strip's extra depth in a declared floor's layer: within its outline and its pieces' measured band", () => {
+    const [lower, upper] = stacked();
+    const known = added(closeJoints([lower, upper], pieceOf, noJointReport(), AIR, [], floorBehind), [
+      lower,
+      upper,
+    ]);
+    const at = (p: Placed) =>
+      measuredShape(p.piece.variant.wanted, p.piece.variant.geom)?.visible ?? [0, 0, 0, 0, 0, 0];
+    const foot = Math.min(...known.map((p) => p.y + at(p)[1]));
+    const head = Math.max(...known.map((p) => p.y + at(p)[4]));
+    const back = Math.min(...known.map((p) => drawn(p).z0));
+    const floor = pieceOf(FLOOR);
+    const fv = measuredShape(FLOOR, floor.variant.geom)?.visible ?? [0, 0, 0, 0, 0, 0];
+    // a deck whose tiles stop well short of the wall (a void inside the floor layer between them and the wall), their
+    // band from the strip's foot to its head: a room under it
+    const deck = grouped(
+      [0, 2, 4].map((x) => ({ piece: floor, x, y: foot - fv[1], z: back - 0.3 - fv[5], yaw: 0 })),
+      { path: "deck", role: "part" },
+    );
+    const top = foot + fv[4] - fv[1];
+    expect(top).toBeGreaterThanOrEqual(head - 0.03);
+    // (b) the floor declared right up to the wall's back face: the strip's depth lies in its layer, laid, slit closed
+    const r1 = noJointReport();
+    const inLayer = floorLayers([{ y: top, polygon: behind(-0.25) }], [deck]);
+    const closed = closeJoints([lower, upper, deck], pieceOf, r1, AIR, [], inLayer);
+    expect(added(closed, [lower, upper, deck]).length).toBe(3);
+    expect(r1.open).toBe(0);
+    expect(partSlits(views(closed.slice(0, 2)), deck.map(pose))).toEqual([]);
+    // (c) a floor declared behind the first stretch only: the strips past its side leave the floor into open air where
+    // no floor is declared, so only the first is laid
+    const r2 = noJointReport();
+    const side: Array<[number, number]> = [
+      [-1.1, -0.25],
+      [1, -0.25],
+      [1, -3.25],
+      [-1.1, -3.25],
+    ];
+    const one = added(
+      closeJoints(
+        [lower, upper, deck],
+        pieceOf,
+        r2,
+        AIR,
+        [],
+        floorLayers([{ y: top, polygon: side }], [deck]),
+      ),
+      [lower, upper, deck],
+    );
+    expect(one.map((p) => p.x)).toEqual([0]);
+    expect(r2.open).toBe(2);
+    // (d) the floor's outline stopping 0.45 short of the wall's back face: the strip fills the gap at the ceiling's edge
+    // between them, inside the band: laid, slits closed
+    const r3 = noJointReport();
+    const gap = floorLayers([{ y: top, polygon: behind(-0.25 - 0.45) }], [deck]);
+    const filled = closeJoints([lower, upper, deck], pieceOf, r3, AIR, [], gap);
+    expect(added(filled, [lower, upper, deck]).length).toBe(3);
+    expect(r3.open).toBe(0);
+    expect(partSlits(views(filled.slice(0, 2)), deck.map(pose))).toEqual([]);
+    // (e) the same gap but the deck's band above the strip's foot (its underside 0.2 higher: the strip would stand
+    // below it, in the room), or no floor declared at all: nothing laid
+    const higher = grouped(
+      deck.map((p) => ({ ...p, y: p.y + 0.2 })),
+      { path: "deck", role: "part" },
+    );
+    const r4 = noJointReport();
+    const above = floorLayers([{ y: top + 0.2, polygon: behind(-0.25 - 0.45) }], [higher]);
+    expect(closeJoints([lower, upper, higher], pieceOf, r4, AIR, [], above)).toEqual([lower, upper, higher]);
+    expect(r4.open).toBe(3);
+    const r5 = noJointReport();
+    expect(closeJoints([lower, upper, deck], pieceOf, r5, AIR, [], floorLayers([], [deck]))).toEqual([
+      lower,
+      upper,
+      deck,
+    ]);
+    expect(r5.open).toBe(3);
+  });
+
+  it("reads a floor the level paves later from the piece it will be paved with, as the build's palette gives it", () => {
+    const [lower, upper] = stacked();
+    const known = added(closeJoints([lower, upper], pieceOf, noJointReport(), AIR, [], floorBehind), [
+      lower,
+      upper,
+    ]);
+    const head = Math.max(
+      ...known.map(
+        (p) => p.y + (measuredShape(p.piece.variant.wanted, p.piece.variant.geom)?.visible[4] ?? 0),
+      ),
+    );
+    // a declared floor behind the wall, its top at the strip's head, not yet paved (no piece of the thing there), a room
+    // under it: of a material the palette knows, its piece's measured thickness is its band and the strips are laid
+    const plank = kit.floorThickness("wood_plank");
+    expect(plank).toBeGreaterThan(0.45);
+    const r1 = noJointReport();
+    const paved = floorLayers([{ y: head, polygon: behind(-0.25), paved: plank }], []);
+    const closed = closeJoints([lower, upper], pieceOf, r1, AIR, [], paved);
+    expect(added(closed, [lower, upper]).length).toBe(3);
+    expect(r1.open).toBe(0);
+    // a material the palette does not know: no thickness, no band, nothing laid (never a constant)
+    const unknown = kit.floorThickness("no such material" as Material);
+    expect(unknown).toBeUndefined();
+    const r2 = noJointReport();
+    const blind = floorLayers([{ y: head, polygon: behind(-0.25), paved: unknown }], []);
+    expect(closeJoints([lower, upper], pieceOf, r2, AIR, [], blind)).toEqual([lower, upper]);
     expect(r2.open).toBe(3);
   });
 

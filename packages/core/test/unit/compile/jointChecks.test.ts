@@ -18,6 +18,7 @@ import { loadPalettes, measuredShape } from "../../../src/palette";
 import { createPlanRoles } from "../../../src/palette/planRoles";
 import { jointNotes } from "../../../src/review/review";
 import { resolvePlan } from "../../../src/resolve";
+import { TILE_STEP_UP } from "../../../src/util/tileGrid";
 import { STORED_PLANS, loadPlan, type StoredPlan } from "../../fixtures";
 import { handLevel, handPlan } from "./handResolved";
 
@@ -28,8 +29,11 @@ const pieceOf = (asset: string) => {
   if (!p) throw new Error(`no palette piece ${asset}`);
   return p;
 };
-/** The most generator 7 drops or lifts a tile off its floor (a deck margin's 0.12 and a flicker lift's 0.16). */
-const DROP_LIFT = 0.12 + 0.16;
+/**
+ * Less than this between a tile's height at 7 and at 8: generator 7's deck-margin drop and flicker lift, which 8 leaves
+ * out, never add up to a whole grid step (the most on the stored plans is 0.24), so a tile moved a step fails.
+ */
+const UNDER_A_STEP = TILE_STEP_UP - 1e-6;
 const BEAM = "554030ee-573a-46f4-bba0-7f176dd88818";
 const WALL = "64b2846b-2f02-4595-9f17-013ad7ca612e";
 
@@ -87,15 +91,26 @@ describe("the seam and connection checks (generator 8)", () => {
     expect(notes).toEqual(expect.arrayContaining(["surface_open", "member_broken", "part_detached"]));
   });
 
-  /** A stored plan's composed objects built at a generator, seeded as resolve seeds them. */
+  /**
+   * A stored plan's composed objects built at a generator, seeded as resolve seeds them and told what their decks and
+   * rooms are paved with, as resolve/objectSite.ts tells a body (planks, in the theme the plan's wood walls are in).
+   */
   const objectsOf = (name: StoredPlan, generator: 7 | 8) => {
     const plan = loadPlan(name, { generator });
     const kit = createKit(createPlanRoles(cat, generator), plan.theme);
+    const plank = { material: "wood_plank" as const };
     return plan.levels
       .flatMap((l) => l.objects ?? [])
       .map((o) => ({
         id: o.id,
-        built: buildObject(composed, composedParamsOf(o, `${String(plan.seed)}:${o.id}`), kit),
+        built: buildObject(
+          composed,
+          {
+            ...composedParamsOf(o, `${String(plan.seed)}:${o.id}`),
+            paving: { surface: plank, space: plank },
+          },
+          kit,
+        ),
       }));
   };
 
@@ -146,9 +161,7 @@ describe("the seam and connection checks (generator 8)", () => {
               const y7 = p7.pieces[i]?.y ?? q.y;
               // (a tile without generator 7's drop or lift: see below)
               if (q.piece.variant.geom.originAt === "minCorner") {
-                expect(Math.abs(q.y - y7), `${name} ${o7.id} ${p7.name}`).toBeLessThanOrEqual(
-                  DROP_LIFT + 1e-9,
-                );
+                expect(Math.abs(q.y - y7), `${name} ${o7.id} ${p7.name}`).toBeLessThan(UNDER_A_STEP);
                 return;
               }
               const dy = Math.abs(q.y - y7);
@@ -166,10 +179,9 @@ describe("the seam and connection checks (generator 8)", () => {
           expect(across(got), `${name} ${o7.id} ${p7.name}`).toEqual(across(p7.pieces));
           got.forEach((q, i) => {
             if (tile(q))
-              expect(
-                Math.abs(q.y - (p7.pieces[i]?.y ?? q.y)),
-                `${name} ${o7.id} ${p7.name}`,
-              ).toBeLessThanOrEqual(DROP_LIFT + 1e-9);
+              expect(Math.abs(q.y - (p7.pieces[i]?.y ?? q.y)), `${name} ${o7.id} ${p7.name}`).toBeLessThan(
+                UNDER_A_STEP,
+              );
           });
           expect(p8?.footFree, `${name} ${o7.id} ${p7.name}`).toBeUndefined();
         }
@@ -185,7 +197,7 @@ describe("the seam and connection checks (generator 8)", () => {
 
   it("read the joints between an object's parts over all its levels, as the closer leaves them", () => {
     // a stored fixture's body: a course over its bottom, stood on the deck's top a deck's thickness over it; the closer
-    // fills the stretch its kit's strip may close (inside the shape, its depth inside the pieces' own solid) and leaves
+    // fills the stretch its kit's strip may close (inside the shape, its depth inside a floor's layer or a solid) and leaves
     // the rest (the curved and unmeasured end pieces, and where a strip's depth would stand in the open); verify reads
     // the same joints and says so, as many as the closer left
     const plan = loadPlan("tern-cove-landing-v1", { generator: 8 });
@@ -194,11 +206,13 @@ describe("the seam and connection checks (generator 8)", () => {
     const open = d.filter((x) => x.code === "verify_surface_open" && x.elementId === "tern");
     const tern = objectsOf("tern-cove-landing-v1", 8).find((o) => o.id === "tern")?.built;
     expect(tern?.joints.between).toBeGreaterThan(0);
+    // (a run's remainder is closed by a strip stepped back over its neighbour: only the joints no strip fits stay open)
     expect(open.map((x) => x.message)).toEqual([
-      expect.stringMatching(/^\d+ open seam\(s\) on tern between bulwark rail and raised sides under it/),
       expect.stringMatching(/^\d+ open seam\(s\) on tern between raised sides and hull under it/),
     ]);
-    const said = open.reduce((n, x) => n + Number(/^(\d+)/.exec(x.message)?.[1] ?? 0), 0);
+    // (the joints between parts: as many as the closer left open)
+    const between = open.filter((x) => x.message.includes(" between "));
+    const said = between.reduce((n, x) => n + Number(/^(\d+)/.exec(x.message)?.[1] ?? 0), 0);
     expect(said).toBe(tern?.joints.open);
   });
 

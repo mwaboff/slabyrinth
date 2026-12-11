@@ -45,6 +45,11 @@ export interface Placed {
    * part, a piece that rests, or one meant apart. Set by the stage that declares its parts (arrange/joints.ts reads it).
    */
   readonly group?: PieceGroup;
+  /**
+   * Generator 8: laid by the joint closer stepped back over a neighbour of its own run to close the run's remainder
+   * (arrange/joints.ts): it keeps the run's plane (one band), never lifted out of it.
+   */
+  readonly stepped?: true;
 }
 
 /** What a part's pieces must do (arrange/joints.ts; the seam and connection checks read the same). */
