@@ -527,6 +527,17 @@ describe("checks driven by declared roles: prop builds", () => {
     ];
     expect(jointCodes(stepped(), true)).toEqual([]);
     expect(jointCodes(stepped(3), true)).toEqual(["member_broken:fault"]);
+    // a ladder lying on the ground: rungs evenly spaced between two rails; their spaces are the design, but a rung's
+    // end must still meet the rail it is fixed to
+    const ladder = (short: number): Piece[] => [
+      prop("rail", rod(0.06, [0, 0.06, 0], [3, 0.06, 0]), [0, 0, 0], says("part", "rails")),
+      prop("rail", rod(0.06, [0, 0.06, 2], [3, 0.06, 2]), [0, 0, 0], says("part", "rails")),
+      ...[0.5, 1.0, 1.5, 2.0, 2.5].map((x) =>
+        prop("rung", rod(0.04, [0, 0.06, 0], [0, 0.06, 2 - short]), [x, 0, 0], says("member", "rungs")),
+      ),
+    ];
+    expect(jointCodes(ladder(0), true)).toEqual([]);
+    expect(new Set(jointCodes(ladder(0.3), true))).toEqual(new Set(["member_broken:fault"]));
   });
 
   it("a piece declared to rest that hangs from a bracket it touches at its top is seated, not floating", () => {
