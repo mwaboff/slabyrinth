@@ -228,7 +228,10 @@ describe("the kit table's fit test", () => {
 
   it("finds the module's common extents", () => {
     expect(common([2.01, 2.02, 0.5, 0.51, 0.49, 1.3])).toEqual([0.5, 2.02]);
-    // the kit's own pieces: its surfaces and the pieces that close its joints (a value needs two of them)
-    expect(oneKit([wall, short, band, post, shy]).module.heights).toEqual([2]);
+    // the kit's own pieces: its surfaces and the pieces that close its joints (a value needs two of them, or one joint
+    // piece closing the joints of two surfaces: the band on both walls is the kit's 0.5 course over its 2)
+    const kit = oneKit([wall, short, band, post, shy]);
+    expect(new Set(kit.joints.straight.filter((f) => f.piece === "b-band").map((f) => f.on)).size).toBe(2);
+    expect(kit.module.heights).toEqual([2, 0.5]);
   });
 });
