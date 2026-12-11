@@ -18,6 +18,7 @@ import { loadPalettes, measuredShape } from "../../../src/palette";
 import { createPlanRoles } from "../../../src/palette/planRoles";
 import { jointNotes } from "../../../src/review/review";
 import { resolvePlan } from "../../../src/resolve";
+import { TILE_STEP_UP } from "../../../src/util/tileGrid";
 import { STORED_PLANS, loadPlan, type StoredPlan } from "../../fixtures";
 import { handLevel, handPlan } from "./handResolved";
 
@@ -28,6 +29,11 @@ const pieceOf = (asset: string) => {
   if (!p) throw new Error(`no palette piece ${asset}`);
   return p;
 };
+/**
+ * Less than this between a tile's height at 7 and at 8: generator 7's deck-margin drop and flicker lift, which 8 leaves
+ * out, never add up to a whole grid step (the most on the stored plans is 0.24), so a tile moved a step fails.
+ */
+const UNDER_A_STEP = TILE_STEP_UP - 1e-6;
 const BEAM = "554030ee-573a-46f4-bba0-7f176dd88818";
 const WALL = "64b2846b-2f02-4595-9f17-013ad7ca612e";
 
@@ -145,7 +151,6 @@ describe("the seam and connection checks (generator 8)", () => {
         for (const p7 of o7.built.parts) {
           if (p7.role === "member") continue;
           const p8 = o8?.parts.find((p) => p.name === p7.name);
-          const at = (ps: readonly Placed[]) => ps.map((q) => [q.x, q.y, q.z, q.yaw]);
           const got = p8?.pieces.slice(0, p7.pieces.length) ?? [];
           // (a resting prop just short of what carries it is seated on it, straight down or up by less than a grid
           // step, arrange/jointsSeat.ts; nothing else of it moves)
@@ -153,13 +158,31 @@ describe("the seam and connection checks (generator 8)", () => {
             const flat = (ps: readonly Placed[]) => ps.map((q) => [q.x, q.z, q.yaw]);
             expect(flat(got), `${name} ${o7.id} ${p7.name}`).toEqual(flat(p7.pieces));
             got.forEach((q, i) => {
-              const dy = Math.abs(q.y - (p7.pieces[i]?.y ?? q.y));
+              const y7 = p7.pieces[i]?.y ?? q.y;
+              // (a tile without generator 7's drop or lift: see below)
+              if (q.piece.variant.geom.originAt === "minCorner") {
+                expect(Math.abs(q.y - y7), `${name} ${o7.id} ${p7.name}`).toBeLessThan(UNDER_A_STEP);
+                return;
+              }
+              const dy = Math.abs(q.y - y7);
               expect(dy, `${name} ${o7.id} ${p7.name}`).toBeLessThanOrEqual(SEAT.reach + 1e-9);
               if (dy > 0) expect(q.piece.measures.kind).toBe("prop");
             });
             continue;
           }
-          expect(at(got), `${name} ${o7.id} ${p7.name}`).toEqual(at(p7.pieces));
+          // (a tile at 8 takes no margin drop and no flicker lift, objects/deck.ts and recipe.ts unflicker: the game
+          // draws a tile on its grid, never at the fraction, so it stands where 7 has it across and within that of its
+          // height. Where the game draws it, level with its floor, is held in the world: tilesLevel.test.ts)
+          const tile = (q: Placed): boolean => q.piece.variant.geom.originAt === "minCorner";
+          const across = (ps: readonly Placed[]) =>
+            ps.map((q) => (tile(q) ? [q.x, q.z, q.yaw] : [q.x, q.y, q.z, q.yaw]));
+          expect(across(got), `${name} ${o7.id} ${p7.name}`).toEqual(across(p7.pieces));
+          got.forEach((q, i) => {
+            if (tile(q))
+              expect(Math.abs(q.y - (p7.pieces[i]?.y ?? q.y)), `${name} ${o7.id} ${p7.name}`).toBeLessThan(
+                UNDER_A_STEP,
+              );
+          });
           expect(p8?.footFree, `${name} ${o7.id} ${p7.name}`).toBeUndefined();
         }
       });
