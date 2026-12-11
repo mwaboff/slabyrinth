@@ -530,6 +530,38 @@ function spacedRun(js: JointSpace, pieces: readonly number[]): Array<[number, nu
 }
 
 /**
+ * Is section `o` laid on after section `m`'s end `e`, as the next section of one line (straight or bending round a
+ * curve) would be: its axis turned from `m`'s by at most `LAID_ON` and its nearest end ahead of `e` along `m`'s way out
+ * of that end (within `LAID_ON`)? A rung beside a rung, or one a rail's end stands past, is not. Not a section: no.
+ */
+function inLine(
+  m: NonNullable<ReturnType<typeof sectionOf>>,
+  o: ReturnType<typeof sectionOf>,
+  e: Vec3,
+): boolean {
+  if (!o || o.length < T.memberAspect * o.thick) return false;
+  if (Math.abs(m.u.x * o.u.x + m.u.y * o.u.y + m.u.z * o.u.z) < LAID_ON) return false;
+  // (m's way out of this end: from its other end to it)
+  const other =
+    Math.hypot(m.ends[0].x - e.x, m.ends[0].y - e.y, m.ends[0].z - e.z) < 1e-9 ? m.ends[1] : m.ends[0];
+  const out = { x: e.x - other.x, y: e.y - other.y, z: e.z - other.z };
+  const lo = Math.hypot(out.x, out.y, out.z) || 1;
+  const d = (p: Vec3) => Math.hypot(p.x - e.x, p.y - e.y, p.z - e.z);
+  const n = d(o.ends[0]) <= d(o.ends[1]) ? o.ends[0] : o.ends[1];
+  const c = { x: n.x - e.x, y: n.y - e.y, z: n.z - e.z };
+  const l = Math.hypot(c.x, c.y, c.z);
+  // (its near end at this end: in line)
+  if (l < T.joinGap) return true;
+  return (c.x * out.x + c.y * out.y + c.z * out.z) / (l * lo) >= LAID_ON;
+}
+
+/**
+ * Two sections of one line turn from each other, and lie ahead of each other's end, within about 66° (cos 0.4): two
+ * chords of a ring 30° apart with one missing between them are still one line; a rung across a rail is not.
+ */
+const LAID_ON = 0.4;
+
+/**
  * Breaks in declared members. A section is a piece of the group at least `memberAspect` times as long as it is thick
  * (the others are nodes). Each end of a section must meet some piece, of any group (its end point inside it or within
  * `joinGap` of its surface). An end that meets nothing is broken when a piece of the group stands within reach of it
@@ -673,6 +705,10 @@ export function declaredMemberBreaks(input: CheckInput): { findings: Finding[]; 
         let bestGap = Infinity;
         for (const j of space.overlapping(grownBox({ min: e, max: e }, reach))) {
           if (!inGroup.has(j) || close.has(j)) continue;
+          // like with like (core arrange/joints.ts memberBreaks): only a section laid on in line with this one is what
+          // its end should meet; a rung beside a rung, or a rail across a rung's end, is joined by contact (the
+          // connected-whole reading below)
+          if (!inLine(m, sectionOf(js, j), e)) continue;
           if (!Number.isFinite(js.pointDistance(j, e, reach))) continue;
           const gap = js.distance(s, j, reach);
           if (gap < bestGap) {

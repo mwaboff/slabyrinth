@@ -168,6 +168,10 @@ export const KNOWN_WARNINGS: Readonly<
     // maker's member is reported as any other. Every seed (both are the plan's own).
     "tern-cove-landing-v1": { verify_surface_open: 150, verify_member_broken: 150 },
     "gull-wharf-natural-v1": { verify_surface_open: 150, verify_member_broken: 150 },
+    // the joints round a body's rounded ends between its wall storeys: the straight runs are closed by the maker's own
+    // wale over them, the curves by nothing the committed palettes measure (the kit's 4 x 4 rounded floor pieces read as
+    // an area, or carry no kit), so the eight curved slits are said every seed
+    "round-ends-mooring-v1": { verify_surface_open: 150 },
     "dressed-cave": { verify_prop_no_floor: 11 },
     "dressed-cave-v2": { verify_prop_no_floor: 17 },
     "hillside-v5": { verify_prop_no_floor: 10, play_unreachable: 60 },

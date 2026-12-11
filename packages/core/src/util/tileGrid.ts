@@ -10,7 +10,7 @@
  * last two by calibration 3, 2026-12-10); a turned tile at .25 / .75 follows the same half-tile rule with its turned
  * footprint's south-west corner on the snapped point (measured, calibration 3).
  *
- * ASSUMED, not yet measured: the one rule in TILE_GRID_ASSUMED (the one place it lives; flip it there).
+ * ASSUMED, not yet measured: the rules in TILE_GRID_ASSUMED (the one place they live; flip them there).
  */
 
 /** The step of a tile's drawn x and z (tiles). */
@@ -23,14 +23,18 @@ export const TILE_STEP_UP = 0.25;
 export type TileTie = "even" | "down" | "up";
 
 /**
- * The one rule no paste test has measured. Everything that snaps a tile's height (snapTilePoint, and through it the 3D
- * renderer and the checks) reads it here, so an answer is one edit:
+ * The rules no paste test has measured. What reads one reads it here, so an answer is one edit:
  * - `tieUp`: where a tile stored exactly on an eighth of a tile in height is drawn (taken: the even quarter, as across).
  *   A slab stores hundredths of a tile, so an exact-eighth height cannot arise from a slab (0.125 is written 0.13): the
- *   rule only reaches a position that never passes through a slab.
+ *   rule only reaches a position that never passes through a slab. Everything that snaps a tile's height reads it
+ *   (snapTilePoint, and through it the 3D renderer and the checks).
+ * - `sameOverlapFlickers`: whether two tiles of the same piece overlapped in one plane flicker in the game (taken: they
+ *   do). While they do, the joint closer lays no piece stepped back over its run's neighbour to close a run's remainder
+ *   (arrange/joints.ts closeJoints); the remainder stays open at the run end least exposed.
  */
-export const TILE_GRID_ASSUMED: { readonly tieUp: TileTie } = {
+export const TILE_GRID_ASSUMED: { readonly tieUp: TileTie; readonly sameOverlapFlickers: boolean } = {
   tieUp: "even",
+  sameOverlapFlickers: true,
 };
 
 /**

@@ -9,7 +9,7 @@
  * Each entry records the collider it was read against and its mesh's identity: palette/measured.ts applies it only
  * while the palette's collider is that one.
  *
- * Content hash a6b3de75998e0899 (palette/measured.ts checkTableHash: a core test recomputes it).
+ * Content hash 22abb598faf7a485 (palette/measured.ts checkTableHash: a core test recomputes it).
  */
 import type { MeasuredShape } from "./measured";
 
@@ -10378,6 +10378,7 @@ export const MEASURED_SHAPES: Readonly<Record<string, MeasuredShape>> = {
       W: [-0.004, 0.48, 1.45, 2.043],
     },
     outline: "area",
+    rounded: "SW",
     shape: "block",
     colour: "brown/dark",
     front: ["W", 0.003],
@@ -11876,6 +11877,7 @@ export const MEASURED_SHAPES: Readonly<Record<string, MeasuredShape>> = {
       W: [-0.004, 0.503, -2.05, 1.994],
     },
     outline: "area",
+    rounded: "SE",
     shape: "block",
     colour: "brown/dark",
     front: ["S", 0.007],

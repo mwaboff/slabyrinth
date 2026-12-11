@@ -215,7 +215,10 @@ function placementIssues(plan: MapPlan, resolved: ResolvedPlan, sites: readonly 
 }
 
 /** A warning for every part its maker built nothing for, naming the part and why. */
-function unbuiltIssues(plan: MapPlan, sites: readonly ObjectSite[]): PlanIssue[] {
+export function unbuiltIssues(
+  plan: MapPlan,
+  sites: ReadonlyArray<Pick<ObjectSite, "spec"> & { built: Pick<ObjectSite["built"], "unbuilt"> }>,
+): PlanIssue[] {
   const where = objectsAt(plan);
   return sites.flatMap((s) => {
     const at = where.get(s.spec.id);
@@ -228,10 +231,11 @@ function unbuiltIssues(plan: MapPlan, sites: readonly ObjectSite[]): PlanIssue[]
           u.built !== undefined
             ? `object "${s.spec.id}" part "${u.part}" was built ${u.built}, not as asked: ${u.why}`
             : `object "${s.spec.id}" part "${u.part}" was built from nothing: ${u.why}`,
-        hint: `remove the part, or change what it needs`,
+        hint: u.hint ?? `remove the part, or change what it needs`,
         elementId: s.spec.id,
         levelId: s.spec.level,
-        ...(at ? { path: `${at.path}/parts/${pi}` } : {}),
+        // (a part the maker named itself, no part of the plan: no path)
+        ...(at && pi >= 0 ? { path: `${at.path}/parts/${pi}` } : {}),
       };
     });
   });

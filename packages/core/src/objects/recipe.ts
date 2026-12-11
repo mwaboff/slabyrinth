@@ -27,10 +27,14 @@ import {
   type XZ,
 } from "../arrange/piece";
 import { JOINT, closeJoints, noJointReport, type JointReport, type PieceByAsset } from "../arrange/joints";
+import { seatRests } from "../arrange/jointsSeat";
+import { floorLayers, type HiddenAt } from "../arrange/jointsShape";
 import { inPolygon } from "../arrange/scatter";
 import type { GroupRole } from "../arrange/piece";
 import { transform } from "../arrange/transform";
+import type { Material, ThemeId } from "../contracts/plan";
 import { generatorProfile } from "../plan/generator";
+import { TILE_GRID_ASSUMED } from "../util/tileGrid";
 import { overlapArea, rotateXZ, turnedFootprint } from "../util/turn";
 import type { ObjectKit } from "./kit";
 
@@ -114,6 +118,18 @@ export interface ObjectParams {
   /** Piece budget (default: the recipe's own). */
   readonly budget?: number;
   readonly condition?: Condition;
+  /**
+   * What the level paves the object's declared floors with after it is built (its walkable tops, its spaces' floors),
+   * as the stage that sets it on the map will ask it: the joint closer reads such a floor's layer from that piece's
+   * measured thickness (arrange/jointsShape.ts floorLayers). Absent: the level paves nothing the object knows of.
+   */
+  readonly paving?: { readonly surface?: Paving; readonly space?: Paving };
+}
+
+/** A floor material and the theme its piece is asked in (default: the kit's). */
+export interface Paving {
+  readonly material: Material;
+  readonly theme?: ThemeId;
 }
 
 export type Condition = "new" | "worn" | "derelict";
@@ -148,6 +164,8 @@ export interface UnbuiltPart {
   readonly why: string;
   /** What was built when it is less than the part asked ("2 a side of the 12 asked"); absent when nothing was. */
   readonly built?: string;
+  /** What to do about it, when not the general hint. */
+  readonly hint?: string;
 }
 
 export interface SlotDef {
@@ -239,17 +257,16 @@ export function buildObject<P extends ObjectParams>(
   if (!chosen) throw new Error(`${recipe.id}: no level of detail`);
   // generator 8 (`jointsClosed`): each part's pieces carry its group and go through the shared joint closer
   const joints = noJointReport();
-  const kept = generatorProfile(kit.generator).jointsClosed
-    ? closeParts(chosen.kept, (asset) => kit.byAsset(asset), joints, chosen.draft)
-    : chosen.kept;
-  const parts = unflicker(kept).map((p) => ({ ...p, pieces: tagTier(p.pieces, KIND_TIER[p.kind]) }));
-  const count = countOf(parts);
-  // a part the closer set down to meet what carries it (a span its maker states free) is said, as a part built moved
-  const moved: UnbuiltPart[] = joints.spans.map((s) => ({
-    part: s.part,
-    why: `set ${Math.abs(s.by).toFixed(2)} lower to meet the part under it (its height above its footing is its own)`,
-    built: "moved",
+  const closing = generatorProfile(kit.generator).jointsClosed;
+  const kept = closing ? closeParts(chosen.kept, kit, joints, chosen.draft, params.paving) : chosen.kept;
+  // (flat tops lifted out of flicker can lift what a fitting rests on or hangs from: seated again after, generator 8)
+  const lifted = unflicker(kept);
+  const parts = (closing ? reseat(lifted, joints, chosen.draft) : lifted).map((p) => ({
+    ...p,
+    pieces: tagTier(p.pieces, KIND_TIER[p.kind]),
   }));
+  const count = countOf(parts);
+  const moved = jointNotes(joints);
   return {
     recipe: recipe.id,
     lod: chosen.lod,
@@ -271,21 +288,95 @@ export function buildObject<P extends ObjectParams>(
 }
 
 /**
- * The parts with their pieces in their groups (the part's name and role, `open` where meant to have gaps), each through
- * the joint closer (arrange/joints.ts); what it adds joins the part. The closed body the object makes, where a joint
- * piece's extra depth may stand: a floor's own slab (under a declared walkable top or a space's floor, within a course
- * joint's reach of its top), which reaches the walls round its declared outline (`FLOOR_REACH`).
+ * What the closer did that the object's notes say: a part it set down to meet what carries it (a span its maker states
+ * free), as a part built moved; a joint closed by overlap or by a band of props (no kit piece closes it), in the
+ * design's words (§1.6: "joint closed by overlap", "joint closed by a band of props") with the hint that the model may
+ * choose another kit.
  */
-function closeParts(
-  parts: readonly Part[],
-  pieceFor: PieceByAsset,
-  report: JointReport,
-  draft: Pick<Draft, "surfaces" | "spaces">,
-): Part[] {
-  const floors = [
+export function jointNotes(joints: Pick<JointReport, "spans" | "overlapped" | "bands">): UnbuiltPart[] {
+  return [
+    ...joints.spans.map((s) => ({
+      part: s.part,
+      why: `set ${Math.abs(s.by).toFixed(2)} lower to meet the part under it (its height above its footing is its own)`,
+      built: "moved",
+    })),
+    ...joints.overlapped.map((b) => ({
+      part: b.upper,
+      why: `joint with "${b.lower}" under it closed by overlap (${String(b.pieces)} of its pieces repeated behind it)`,
+      built: "with an overlap",
+      hint: JOINT_HINT,
+    })),
+    ...joints.bands.map((b) => ({
+      part: b.upper,
+      why: `joint with "${b.lower}" under it closed by a band of props (${String(b.pieces)}): no piece of its kit and no hidden overlap closes it`,
+      built: "with a band of props",
+      hint: JOINT_HINT,
+    })),
+  ];
+}
+
+/**
+ * What carries things in a draft: its walkable tops and its spaces' floors at their heights, and the ground it stands
+ * on (its footprint at its frame's y = 0).
+ */
+function floorsOf(
+  draft: Pick<Draft, "surfaces" | "spaces" | "footprint">,
+): Array<{ y: number; polygon: readonly XZ[] }> {
+  return [
     ...draft.surfaces.map((s) => ({ y: s.y, polygon: s.polygon })),
     ...draft.spaces.map((s) => ({ y: s.floorY, polygon: s.polygon })),
+    { y: 0, polygon: draft.footprint },
   ];
+}
+
+/** What stands on a declared floor is carried by it (arrange/jointsSeat.ts never moves it). */
+const carriedBy =
+  (floors: ReadonlyArray<{ y: number; polygon: readonly XZ[] }>) =>
+  (x: number, z: number, y: number): boolean =>
+    floors.some((s) => Math.abs(y - s.y) <= JOINT.touch + JOINT.reading && inPolygon(s.polygon, x, z));
+
+/** The parts with their rests seated again (after the flat tops are lifted), counted in the report. */
+function reseat(
+  parts: readonly Part[],
+  report: JointReport,
+  draft: Pick<Draft, "surfaces" | "spaces" | "footprint">,
+): Part[] {
+  const pieces = parts.map((p) => [...p.pieces]);
+  const seated = seatRests(pieces, carriedBy(floorsOf(draft)));
+  report.rested += seated.moved;
+  return parts.map((p, i) => ({ ...p, pieces: pieces[i] ?? p.pieces }));
+}
+
+/** What a joint closed by an overlap or a band tells the model (the design's §1.6: it may choose another kit). */
+const JOINT_HINT =
+  "choose another kit whose own joint piece closes it, if this does not read as the body's own";
+
+/**
+ * The parts with their pieces in their groups (the part's name and role, `open` where meant to have gaps), each through
+ * the joint closer (arrange/joints.ts); what it adds joins the part. A joint piece's extra depth may stand only inside
+ * the thing's own pieces' measured solid, which the closer reads itself, or inside a declared floor's layer: as thick
+ * as the floor pieces the object lays there, else as the piece the level will pave it with (`paving`, asked of the
+ * build's palette as realize asks it), else no layer. `replay`: a hidden zone stated instead of the floors' layers (a
+ * probe replaying an earlier rule against this one; never a build).
+ */
+export function closeParts(
+  parts: readonly Part[],
+  kit: Pick<ObjectKit, "byAsset" | "pieces" | "floorThickness">,
+  report: JointReport,
+  draft: Pick<Draft, "surfaces" | "spaces" | "footprint">,
+  paving: ObjectParams["paving"],
+  replay?: HiddenAt,
+  overlapFlickers: boolean = TILE_GRID_ASSUMED.sameOverlapFlickers,
+): Part[] {
+  const thick = (p: Paving | undefined): number | undefined =>
+    p === undefined ? undefined : kit.floorThickness(p.material, p.theme);
+  const [surfacePaved, spacePaved] = [thick(paving?.surface), thick(paving?.space)];
+  const layers = [
+    ...draft.surfaces.map((s) => ({ y: s.y, polygon: s.polygon, paved: surfacePaved })),
+    ...draft.spaces.map((s) => ({ y: s.floorY, polygon: s.polygon, paved: spacePaved })),
+  ];
+  const pieceFor: PieceByAsset = (asset) => kit.byAsset(asset);
+  const floors = floorsOf(draft);
   const grouped = parts.map((p) =>
     p.pieces.map((q): Placed => ({
       ...q,
@@ -296,29 +387,17 @@ function closeParts(
     grouped,
     pieceFor,
     report,
+    // (what stands on a declared walkable top, a space's floor or the ground the thing stands on is carried by it)
+    carriedBy(floors),
     parts.map((p) => (p.footFree ? { footFree: true } : undefined)),
-    (x, z, y0, y1) =>
-      floors.some(
-        (s) =>
-          y1 <= s.y + JOINT.touch + JOINT.reading &&
-          y0 >= s.y - JOINT.slit &&
-          FLOOR_REACH.some(([dx, dz]) => inPolygon(s.polygon, x + dx, z + dz)),
-      ),
+    // (a joint piece's depth is hidden inside a declared floor's layer, as thick as the floor pieces laid there, or
+    // inside a piece's measured solid, which the closer reads itself)
+    replay ?? floorLayers(layers, grouped),
+    kit.pieces(),
+    overlapFlickers,
   );
   return parts.map((p, i) => ({ ...p, pieces: closed[i] ?? p.pieces }));
 }
-
-/**
- * A declared walkable top or space is its room's clear outline; its floor's slab runs on under the walls round it, so
- * a point within half a tile of the outline (across either way) is over that slab.
- */
-const FLOOR_REACH: ReadonlyArray<readonly [number, number]> = [
-  [0, 0],
-  [0.5, 0],
-  [-0.5, 0],
-  [0, 0.5],
-  [0, -0.5],
-];
 
 function tagTier(a: Arrangement, tier: number): Placed[] {
   return a.map((q) => (tier > 0 ? { ...q, tier } : q));
@@ -420,7 +499,9 @@ export function unflicker(parts: readonly Part[]): Part[] {
             foot,
           ),
       );
-      const moved = lift === undefined || lift === 0 ? q : { ...q, y: q.y + lift };
+      // (a piece stepped back over its own run's neighbour to close the run's remainder stays in the run's plane: one
+      // band; the plane it shares is the checks' to count, not hidden by a lift)
+      const moved = lift === undefined || lift === 0 || q.stepped === true ? q : { ...q, y: q.y + lift };
       const box = placedBox(moved);
       const i = kept.push({ box, foot }) - 1;
       for (const k of keys(box)) {

@@ -19,7 +19,7 @@
  * Pieces whose shape is not measured are left where they are. A tile section is seated on the game's grid as its foot
  * stands on it, at the point on the overlapping side (`onGrid`); a prop keeps the fractions its seat needs.
  */
-import { measuredShape, measuredSilhouette } from "../palette/pieceShape";
+import { measuredPairGap, measuredShape, measuredSilhouette } from "../palette/pieceShape";
 import { maxOf } from "../util/lists";
 import { TILE_STEP_ACROSS, TILE_STEP_UP, tileGridNeighbours } from "../util/tileGrid";
 import { rotateXZ, turnedHalfExtents } from "../util/turn";
@@ -39,6 +39,11 @@ export const MEMBER = {
   window: 0.15,
   /** A foot farther than this from every other piece of its element is detached from what holds it (tiles). */
   footReach: 0.1,
+  /**
+   * A prop section whose real surface stands at most this short of the previous one's slides on along its own axis to
+   * touch it (tiles: one grid step up; sections cut to other slopes leave 0.14 to 0.18).
+   */
+  reach: 0.25,
 } as const;
 
 type V3 = [number, number, number];
@@ -269,7 +274,20 @@ export function seatOnAxis(pieces: readonly Placed[], report: MemberReport): Pla
     const was = memberJoin(pose(prev), pose(p), before ? pose(before) : undefined);
     // already on the line and buried as far as it must be: unchanged
     if (was && was.offset <= MEMBER.touch && was.along <= -slide + MEMBER.touch && was.along >= -cap) return;
-    const move = onGrid(p, sub(target, bx.start), d, out[0] ?? p);
+    let move = onGrid(p, sub(target, bx.start), d, out[0] ?? p);
+    // seated on the axis, a prop cut to another slope (its far end leaves the line) whose real surface still stands
+    // short of the previous section's slides on along its own axis toward it until they touch, by at most
+    // MEMBER.reach; a tile cannot
+    const own = mul(sub(bx.start, bx.head), 1 / bx.length);
+    if (
+      p.piece.variant.geom.originAt !== "minCorner" &&
+      offLine(add(bx.head, move), ax.start, d) > MEMBER.touch
+    ) {
+      // (once: the gap read along the shortest way is at most the slide along the axis that closes it)
+      const q = { ...p, x: p.x + move[0], y: p.y + move[1], z: p.z + move[2] };
+      const g = pairGap(prev, q);
+      if (g.measured && g.gap > MEMBER.touch && g.gap <= MEMBER.reach) move = add(move, mul(own, g.gap));
+    }
     out[k] = { ...p, x: p.x + move[0], y: p.y + move[1], z: p.z + move[2] };
     shift = add(shift, move);
     report.seated++;
@@ -278,3 +296,27 @@ export function seatOnAxis(pieces: readonly Placed[], report: MemberReport): Pla
   });
   return out;
 }
+
+/**
+ * The real gap between two sections (palette/pieceShape.ts measuredPairGap, out to MEMBER.reach), kept by their assets,
+ * turns and the second's place relative to the first: a member a build lays again (another seed, another copy of the
+ * thing) is read once.
+ */
+function pairGap(a: Placed, b: Placed): ReturnType<typeof measuredPairGap> {
+  const r = (v: number): string => v.toFixed(4);
+  const key = `${a.piece.variant.wanted} ${String(a.yaw)} ${b.piece.variant.wanted} ${String(b.yaw)} ${r(b.x - a.x)} ${r(b.y - a.y)} ${r(b.z - a.z)}`;
+  let g = PAIR_GAPS.get(key);
+  if (!g) {
+    if (PAIR_GAPS.size >= 4096) PAIR_GAPS.clear();
+    PAIR_GAPS.set(key, (g = measuredPairGap(placedOf(a), placedOf(b), MEMBER.reach, MEMBER.touch)));
+  }
+  return g;
+}
+const PAIR_GAPS = new Map<string, ReturnType<typeof measuredPairGap>>();
+
+/** A placed piece as the silhouette gap reads it. */
+const placedOf = (p: Placed) => ({
+  asset: p.piece.variant.wanted,
+  geom: p.piece.variant.geom,
+  pose: { turn: p.yaw, at: { x: p.x, y: p.y, z: p.z } },
+});

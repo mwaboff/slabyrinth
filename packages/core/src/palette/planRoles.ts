@@ -20,8 +20,10 @@ import {
   resolveRole,
   type ResolveOutcome,
   type ResolvePalettes,
+  type ResolvedVariant,
   type VariantFilter,
 } from "./resolve";
+import { measuredShape } from "./pieceShape";
 import { floorRole, wallRole } from "./roles";
 import { wallTopMaterial } from "./wallTop";
 import { traitPool, traitQueryKey, type TraitPool, type TraitQuery } from "./traitPools";
@@ -106,6 +108,25 @@ export function createPlanRoles(catalog: ResolvePalettes, generator: number): Pl
  * piece sunk into the floor may sink into (util/sunk.ts).
  */
 export function thinnestFloor(roles: PlanRoles, theme: ThemeId, material: string): number | undefined {
-  const vs = roles.resolve(theme, floorRole(material)).resolution?.variants ?? [];
+  const vs = floorPieces(roles, theme, material);
   return vs.length === 0 ? undefined : minOf(vs.map((v) => v.geom.size.y));
+}
+
+/** The pieces the floor of `material` in `theme` is laid with (its floor role's, as realize resolves it). */
+function floorPieces(roles: PlanRoles, theme: ThemeId, material: string): readonly ResolvedVariant[] {
+  return roles.resolve(theme, floorRole(material)).resolution?.variants ?? [];
+}
+
+/**
+ * How thick the floor of `material` in `theme` is at least, drawn: the thinnest measured piece of its floor role (any of
+ * them may be the one realize lays), undefined when the role has none or any of them is not measured (no constant
+ * stands in for a piece's size).
+ */
+export function thinnestDrawnFloor(roles: PlanRoles, theme: ThemeId, material: string): number | undefined {
+  const vs = floorPieces(roles, theme, material);
+  const hs = vs.map((v) => {
+    const s = measuredShape(v.wanted, v.geom);
+    return s ? s.visible[4] - s.visible[1] : undefined;
+  });
+  return hs.length === 0 || hs.some((h) => h === undefined) ? undefined : minOf(hs.map((h) => h ?? 0));
 }

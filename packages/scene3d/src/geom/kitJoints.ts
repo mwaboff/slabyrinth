@@ -441,6 +441,14 @@ function kitOf(
     ...JOINT_SHAPES.flatMap((s) => joints[s].map((f) => f.piece)),
   ]);
   const members = all.filter((p) => ids.has(p.id));
+  // (a height is common to the kit when pieces of it share it, or when one joint piece closes the joints of at least
+  // KIT.minCount of its surfaces: a course's own strip on every wall is a module height though it is one piece)
+  const on = new Map<string, Set<string>>();
+  for (const s of JOINT_SHAPES)
+    for (const f of joints[s]) on.set(f.piece, (on.get(f.piece) ?? new Set()).add(f.on));
+  const shared = members.filter(
+    (p) => height(p) < kitHeight - KIT.cluster && (on.get(p.id)?.size ?? 0) >= KIT.minCount,
+  );
   const thick = kit
     .filter((p) => p.shape.outline === "straight")
     .map((p) => Math.min(planX(p), planZ(p)))
@@ -448,7 +456,7 @@ function kitOf(
   return {
     height: kitHeight,
     module: {
-      heights: common(members.map(height)),
+      heights: common([...members, ...shared].map(height)),
       widths: common(members.map((p) => Math.max(planX(p), planZ(p)))),
       rises: common(members.flatMap((p) => (p.shape.slope === undefined ? [] : [Math.abs(p.shape.slope)]))),
     },

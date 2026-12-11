@@ -1,0 +1,59 @@
+{
+  "schema": "slabyrinth/plan@1",
+  "generator": 7,
+  "id": "e7c2a9d4-5b16-4f3e-8a21-6d0c3f9b7e58",
+  "title": "round-ends-mooring-v1",
+  "kind": "town",
+  "seed": 7311,
+  "theme": "wood_town",
+  "summary": "A deep body of three storeys with rounded ends at both ends, moored along a plain timber jetty: the rounded ends' wall storeys stack over the bottom's rounded blocks, so the joints between storeys run round the curves.",
+  "entryLevel": "jetty",
+  "levels": [
+    {
+      "id": "bed",
+      "name": "Bed",
+      "elevation": -5.5,
+      "bounds": { "x": 0, "y": 0, "w": 40, "h": 24 },
+      "base": { "type": "ground", "material": "mud" },
+      "areas": [],
+      "openings": [],
+      "walls": [],
+      "features": [],
+      "terrain": [],
+      "labels": []
+    },
+    {
+      "id": "jetty",
+      "name": "Jetty",
+      "elevation": 0,
+      "bounds": { "x": 0, "y": 0, "w": 40, "h": 24 },
+      "base": { "type": "void" },
+      "areas": [
+        { "id": "jetty", "kind": "courtyard", "name": "Jetty", "shape": { "type": "rect", "x": 0, "y": 0, "w": 40, "h": 6 }, "floor": "bridge_wood", "walls": "none" }
+      ],
+      "openings": [],
+      "walls": [],
+      "features": [],
+      "terrain": [],
+      "labels": [],
+      "objects": [
+        {
+          "id": "hulk",
+          "at": [20, 12],
+          "heading": 90,
+          "boardFrom": "left",
+          "body": {
+            "length": 26,
+            "form": "deep",
+            "front": "round",
+            "back": "round",
+            "raised": [],
+            "storeys": [{ "use": "hold" }, { "use": "berth" }, { "use": "gun_deck" }]
+          },
+          "parts": [{ "id": "hull", "make": "shell" }]
+        }
+      ]
+    }
+  ],
+  "links": []
+}

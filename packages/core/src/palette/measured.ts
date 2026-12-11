@@ -72,6 +72,11 @@ export interface MeasuredShape extends Measured {
   readonly outline: MeasuredOutline;
   /** For a corner or a curve: the box corner it turns about (its inside). */
   readonly inside?: "SW" | "SE" | "NE" | "NW";
+  /**
+   * For a tile (outline area): the one box corner a curve cuts away, the others whole: its rim is an arc about the
+   * corner opposite (a quarter disc's), read by the joint closer as a curve's.
+   */
+  readonly rounded?: "SW" | "SE" | "NE" | "NW";
   /** The coarse shape class (catalog/pieceWords.ts PIECE_SHAPE_CLASSES). */
   readonly shape: PieceShapeClass;
   /** Its read colours' family and value, "<family>/<dark|mid|light>". */

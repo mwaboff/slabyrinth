@@ -135,6 +135,18 @@ export function support(input: CheckInput): Support {
       return j === i || !o || !structural(o, plan);
     }))
       rests.add(h.index);
+    // any piece it hangs from by its top: what stands just over its top whose real surface it touches (a lamp hung by
+    // its hook from a beam, a sign from a bar), the same reading as the joint checks' touch
+    for (const j of space.overlapping({
+      min: { x: inst.aabb.min.x, y: top - T.touch, z: inst.aabb.min.z },
+      max: { x: inst.aabb.max.x, y: top + T.touch, z: inst.aabb.max.z },
+    })) {
+      const o = scene.instances[j];
+      if (j === i || !o || o.role === "marker" || rests.has(j) || o.aabb.min.y < top - T.mountReach) continue;
+      const js = jointSpaceOf(space);
+      if (js.measured(i) && js.measured(j) && js.distance(i, j, T.joinGap, T.joinGap) <= T.joinGap)
+        rests.add(j);
+    }
     const base = plan?.levelBase[inst.levelIndex] ?? sceneBase;
     // (an object's body reaching into the board's water floats: the water carries it, whatever lies under it)
     roots[i] =

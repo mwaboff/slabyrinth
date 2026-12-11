@@ -12,7 +12,8 @@ import { verifyBuild } from "../../../src/compile/verify/verify";
 import type { GeneratorVersion } from "../../../src/contracts/plan";
 import { composed, composedParamsOf } from "../../../src/objects/composed";
 import { createKit } from "../../../src/objects/kit";
-import { buildObject } from "../../../src/objects/recipe";
+import { SEAT } from "../../../src/arrange/jointsSeat";
+import { buildObject, roleOf } from "../../../src/objects/recipe";
 import { loadPalettes, measuredShape } from "../../../src/palette";
 import { createPlanRoles } from "../../../src/palette/planRoles";
 import { jointNotes } from "../../../src/review/review";
@@ -84,15 +85,26 @@ describe("the seam and connection checks (generator 8)", () => {
     expect(notes).toEqual(expect.arrayContaining(["surface_open", "member_broken", "part_detached"]));
   });
 
-  /** A stored plan's composed objects built at a generator, seeded as resolve seeds them. */
+  /**
+   * A stored plan's composed objects built at a generator, seeded as resolve seeds them and told what their decks and
+   * rooms are paved with, as resolve/objectSite.ts tells a body (planks, in the theme the plan's wood walls are in).
+   */
   const objectsOf = (name: StoredPlan, generator: 7 | 8) => {
     const plan = loadPlan(name, { generator });
     const kit = createKit(createPlanRoles(cat, generator), plan.theme);
+    const plank = { material: "wood_plank" as const };
     return plan.levels
       .flatMap((l) => l.objects ?? [])
       .map((o) => ({
         id: o.id,
-        built: buildObject(composed, composedParamsOf(o, `${String(plan.seed)}:${o.id}`), kit),
+        built: buildObject(
+          composed,
+          {
+            ...composedParamsOf(o, `${String(plan.seed)}:${o.id}`),
+            paving: { surface: plank, space: plank },
+          },
+          kit,
+        ),
       }));
   };
 
@@ -134,9 +146,20 @@ describe("the seam and connection checks (generator 8)", () => {
           if (p7.role === "member") continue;
           const p8 = o8?.parts.find((p) => p.name === p7.name);
           const at = (ps: readonly Placed[]) => ps.map((q) => [q.x, q.y, q.z, q.yaw]);
-          expect(at(p8?.pieces.slice(0, p7.pieces.length) ?? []), `${name} ${o7.id} ${p7.name}`).toEqual(
-            at(p7.pieces),
-          );
+          const got = p8?.pieces.slice(0, p7.pieces.length) ?? [];
+          // (a resting prop just short of what carries it is seated on it, straight down or up by less than a grid
+          // step, arrange/jointsSeat.ts; nothing else of it moves)
+          if (roleOf(p7) === "rests") {
+            const flat = (ps: readonly Placed[]) => ps.map((q) => [q.x, q.z, q.yaw]);
+            expect(flat(got), `${name} ${o7.id} ${p7.name}`).toEqual(flat(p7.pieces));
+            got.forEach((q, i) => {
+              const dy = Math.abs(q.y - (p7.pieces[i]?.y ?? q.y));
+              expect(dy, `${name} ${o7.id} ${p7.name}`).toBeLessThanOrEqual(SEAT.reach + 1e-9);
+              if (dy > 0) expect(q.piece.measures.kind).toBe("prop");
+            });
+            continue;
+          }
+          expect(at(got), `${name} ${o7.id} ${p7.name}`).toEqual(at(p7.pieces));
           expect(p8?.footFree, `${name} ${o7.id} ${p7.name}`).toBeUndefined();
         }
       });
@@ -151,21 +174,23 @@ describe("the seam and connection checks (generator 8)", () => {
 
   it("read the joints between an object's parts over all its levels, as the closer leaves them", () => {
     // a stored fixture's body: a course over its bottom, stood on the deck's top a deck's thickness over it; the closer
-    // fills the stretch its kit's strip may close (inside the shape, its depth under a floor) and leaves the rest
-    // (the curved and unmeasured end pieces); verify reads the same joints and says so, as many as the closer left
+    // fills the stretch its kit's strip may close (inside the shape, its depth inside a floor's layer or a solid) and leaves
+    // the rest (the curved and unmeasured end pieces, and where a strip's depth would stand in the open); verify reads
+    // the same joints and says so, as many as the closer left
     const plan = loadPlan("tern-cove-landing-v1", { generator: 8 });
     const r = resolvePlan(plan, cat);
     const d = verifyBuild(r, realize(r, cat), cat, { plan }).diagnostics;
     const open = d.filter((x) => x.code === "verify_surface_open" && x.elementId === "tern");
     const tern = objectsOf("tern-cove-landing-v1", 8).find((o) => o.id === "tern")?.built;
     expect(tern?.joints.between).toBeGreaterThan(0);
+    // (a run's remainder is closed by a strip stepped back over its neighbour: only the joints no strip fits stay open)
     expect(open.map((x) => x.message)).toEqual([
-      expect.stringMatching(
-        new RegExp(
-          `^${String(tern?.joints.open)} open seam\\(s\\) on tern between raised sides and hull under it`,
-        ),
-      ),
+      expect.stringMatching(/^\d+ open seam\(s\) on tern between raised sides and hull under it/),
     ]);
+    // (the joints between parts: as many as the closer left open)
+    const between = open.filter((x) => x.message.includes(" between "));
+    const said = between.reduce((n, x) => n + Number(/^(\d+)/.exec(x.message)?.[1] ?? 0), 0);
+    expect(said).toBe(tern?.joints.open);
   });
 
   it("report nothing on a generator-7 build of the same pieces (the checks are generator 8's)", () => {
