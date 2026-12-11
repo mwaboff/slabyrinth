@@ -715,7 +715,15 @@ function bandFits(t: Thing, run: Run, q: BandPiece, id: number): boolean {
   if (t.laid.some((l) => l.run !== id && clash(l.box, qb))) return false;
   for (const n of t.near(qb.min[0], qb.min[2], qb.max[0], qb.max[2])) {
     const f = t.flat[n];
-    if (f && f.k !== lo && f.k !== up && clash(f.box, qb)) return false;
+    // (another piece may hold it only where it is buried in it all its height: a floor slab at the joint)
+    if (
+      f &&
+      f.k !== lo &&
+      f.k !== up &&
+      clash(f.box, qb) &&
+      (f.box.min[1] > qb.min[1] + MEET || f.box.max[1] < qb.max[1] - MEET)
+    )
+      return false;
   }
   const courses = [lo, up].flatMap((k) =>
     (t.parts[k] ?? []).map(poseOf).filter((p) => {

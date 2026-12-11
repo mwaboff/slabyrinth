@@ -54,6 +54,7 @@ const THIN_BEAM = "09cbc9b9-6947-449f-b971-e0d4fb2fc645"; // a long beam prop, 2
 const RAKE_BASE = "278b1398-f4e7-45ac-984e-42bed47b7725";
 const RAKE_MID = "af427954-e038-491e-972c-edb2f44eaa8d";
 const RAKE_TOP = "f90a0a80-3151-4870-b22c-9618fc1adbaf";
+const FLOOR_2X1 = "4d8ee8ef-2afc-4472-a088-cc8b4158faed"; // a floor tile 2 x 1, 0.5 thick
 const LAMP = "9b776019-78a4-4f0a-abbd-db91420dfa07"; // a small lamp prop
 const CURVE_4 = "fc97447a-03a8-45fa-9bf4-94d8670830ff"; // a quarter-round wall tile on a 4 x 4 square, brown
 
@@ -841,17 +842,28 @@ describe("the joint closer's later steps: a hidden overlap, else a band of props
     const top = v[4] - v[1];
     const parts = [
       grouped(ring(0), { path: "lower ring", role: "surface" }),
-      grouped(ring(top + 0.4), { path: "upper ring", role: "surface" }),
+      // (the storey pitch: 2.5, the rings 2.0 tall)
+      grouped(ring(2.5), { path: "upper ring", role: "surface" }),
     ];
     expect(partSlits(views(parts))).toHaveLength(4);
     // a storey's floor inside the ring at the joint's height hides a band's depth there
     const floor: HiddenAt = (x, z, y0, y1) => Math.hypot(x, z) < 3.6 && y0 >= top - 0.3 && y1 <= top + 0.7;
     const pool = [pieceOf(THIN_BEAM), pieceOf(BEAM)];
     const report = noJointReport();
-    const closed = closeJoints(parts, pieceOf, report, [], floor, pool);
+    // (its slab, 0.5 thick at the joint, laid as a part: a band piece may stand buried in it, not through it)
+    const slab = grouped(
+      [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5].flatMap((z) =>
+        [-2, 0, 2]
+          // (within the ring's inner face)
+          .filter((x) => Math.hypot(Math.abs(x) + 1, Math.abs(z) + 0.5) < 3.6)
+          .map((x) => ({ piece: pieceOf(FLOOR_2X1), x, y: 2, z, yaw: 0 })),
+      ),
+      { path: "floor", role: "rests" },
+    );
+    const closed = closeJoints([...parts, slab], pieceOf, report, [], floor, pool);
     expect(partSlits(views(closed))).toEqual([]);
     expect(report.bands).toHaveLength(1);
-    const band = added(closed, parts);
+    const band = added(closed, [...parts, slab]);
     // one row of the large beam (the fewest rows), a facet every 30° round the circle: twelve, each turned along it
     expect(new Set(band.map((p) => p.piece.variant.wanted))).toEqual(new Set([BEAM]));
     expect(band).toHaveLength(12);
