@@ -165,11 +165,31 @@ export interface MeasuredKit {
 export const MEASURED_FRONT_SURE = 0.25;
 
 /**
+ * The kit fit limit (tiles): a joint piece's rim may lie this far across from the face it continues, proud or set back
+ * (the kit table's measuring, scene3d KIT.proud, and the closer read it here). Rule 2's proud band (0.02 to 0.05) plus
+ * the samples' spacing allowance.
+ */
+export const JOINT_FIT_PROUD = 0.06;
+
+/**
  * How far a continuous course of true-arc pieces (MeasuredShape.rounded) closing the seam round a curved run may stand
  * proud of the curved wall's face (tiles), all along the arc: the owner's decision of 2026-12-10 on the rounded-end
- * trial (docs/decisions.md). Only such a course: every other joint keeps the kit fit limit (scene3d KIT.proud, 0.06).
+ * trial (docs/decisions.md). Proud only (set back, the fit limit holds), and only such a course: every other joint keeps
+ * JOINT_FIT_PROUD.
  */
 export const CURVE_COURSE_PROUD = 0.15;
+
+/**
+ * May a joint piece measured `m` close a joint of `shape` at a fit whose rim stands `gap` across from the face (positive
+ * proud)? A true-arc piece only round a curve, up to CURVE_COURSE_PROUD proud; every other piece, and set back, within
+ * JOINT_FIT_PROUD.
+ */
+export function fitAllowed(shape: string, m: Pick<MeasuredShape, "rounded">, gap: number): boolean {
+  const reading = 0.001;
+  if (m.rounded !== undefined)
+    return shape === "curve" && gap <= CURVE_COURSE_PROUD + reading && gap >= -JOINT_FIT_PROUD - reading;
+  return Math.abs(gap) <= JOINT_FIT_PROUD + reading;
+}
 
 /** A collider whose size differs from the measured one by more than this on any axis (tiles) is another piece. */
 export const MEASURED_SIZE_TOLERANCE = 0.01;

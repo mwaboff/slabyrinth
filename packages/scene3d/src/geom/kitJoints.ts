@@ -35,6 +35,7 @@
  */
 import {
   CURVE_COURSE_PROUD,
+  JOINT_FIT_PROUD,
   JOINT_SHAPES,
   maxOf,
   minOf,
@@ -82,7 +83,7 @@ export const KIT = {
    * 0.056 off the faces they continue. Each fit records its signed gap, so flush pieces are told from proud and set-back
    * ones. An end cap must match the run's end profile within the same limit on every side.
    */
-  proud: 0.06,
+  proud: JOINT_FIT_PROUD,
   /** A course joint piece is at least this tall: a band, not a flat cover laid over the top (tiles). */
   minBand: 0.1,
   /** A course joint piece covers at least this share of the surface's top seen from above (it closes the slit). */
@@ -809,8 +810,9 @@ function faceGap(
   // a piece whose box does not reach over most of the face cannot close it
   const [fx0 = 0, fx1 = 0, fz0 = 0, fz1 = 0] = box;
   const [px0, px1, pz0, pz1] = rim.plan;
-  const reachX = Math.min(fx1, px1 + ox) - Math.max(fx0, px0 + ox) + proud;
-  const reachZ = Math.min(fz1, pz1 + oz) - Math.max(fz0, pz0 + oz) + proud;
+  // (how much of the face it must reach over: the fit limit's, whatever its own allowance)
+  const reachX = Math.min(fx1, px1 + ox) - Math.max(fx0, px0 + ox) + KIT.proud;
+  const reachZ = Math.min(fz1, pz1 + oz) - Math.max(fz0, pz0 + oz) + KIT.proud;
   if (reachX < KIT.share * (fx1 - fx0) || reachZ < KIT.share * (fz1 - fz0)) return Infinity;
   const n = f.xs.length;
   if (n === 0) return Infinity;
@@ -874,7 +876,8 @@ function bestCourseFit(
           Math.max(0, Math.min(tz1, pz1 + oz) - Math.max(tz0, pz0 + oz));
         if (overlap < KIT.cover * topArea) continue;
         const gap = gapAt(rim, ox, oz);
-        if (!(Math.abs(gap) <= proud)) continue;
+        // (proud up to the piece's allowance; set back, never past the fit limit)
+        if (!(gap <= proud && gap >= -KIT.proud)) continue;
         // laid on the grid, at the neighbouring grid point where it closes best: across, the face's gap where it
         // lands; up, a rise leaves a slit under it (never more than flush), a drop sinks it into the top (closing
         // while no more than KIT.sink of it goes in)
@@ -890,7 +893,8 @@ function bestCourseFit(
             acrossAt.set(key, across);
           }
           const rise = shift[1];
-          if (!(Math.abs(across) <= proud) || rise > KIT.flush || -rise > KIT.sink * height(j)) continue;
+          if (!(across <= proud && across >= -KIT.proud) || rise > KIT.flush || -rise > KIT.sink * height(j))
+            continue;
           if (flickersOn(w.shape.visible, j.shape.visible, rim.turn, plus(measured, shift))) continue;
           const fit: JointFit = {
             piece: j.id,

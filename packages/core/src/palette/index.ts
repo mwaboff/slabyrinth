@@ -66,7 +66,9 @@ export type { CourseShape, RunEnd } from "./kits";
 export type { PieceAxis } from "./lineAxis";
 export {
   CURVE_COURSE_PROUD,
+  JOINT_FIT_PROUD,
   JOINT_SHAPES,
+  fitAllowed,
   MEASURED_FRONT_SURE,
   MEASURED_SIZE_TOLERANCE,
   TABLE_HASH_PREFIX,
