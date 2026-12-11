@@ -45,7 +45,11 @@ describe("the tile grid", () => {
   it("keeps the unmeasured rules (a height exactly on an eighth, same tiles overlapped) in one place, a flip away", () => {
     // what is assumed until a paste settles it (a slab's hundredths never hold an exact eighth; two same tiles
     // overlapped in one plane taken to flicker, so the joint closer steps none over another)
-    expect(TILE_GRID_ASSUMED).toEqual({ tieUp: "even", sameOverlapFlickers: true });
+    expect(TILE_GRID_ASSUMED).toEqual({
+      tieUp: "even",
+      sameOverlapFlickers: true,
+      sharedPlaneFlickers: true,
+    });
     expect(snapTilePoint(0, 1.125, 0)).toEqual([0, 1, 0]);
     expect(snapTilePoint(0, 1.375, 0)).toEqual([0, 1.5, 0]);
     // the other answers, as the flip would draw them

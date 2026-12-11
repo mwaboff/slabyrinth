@@ -65,6 +65,7 @@ export { capJoint, courseFits, jointBetween, kitName, kitOf, measuredKit } from 
 export type { CourseShape, RunEnd } from "./kits";
 export type { PieceAxis } from "./lineAxis";
 export {
+  CURVE_COURSE_PROUD,
   JOINT_SHAPES,
   MEASURED_FRONT_SURE,
   MEASURED_SIZE_TOLERANCE,

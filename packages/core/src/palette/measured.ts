@@ -164,6 +164,13 @@ export interface MeasuredKit {
  */
 export const MEASURED_FRONT_SURE = 0.25;
 
+/**
+ * How far a continuous course of true-arc pieces (MeasuredShape.rounded) closing the seam round a curved run may stand
+ * proud of the curved wall's face (tiles), all along the arc: the owner's decision of 2026-12-10 on the rounded-end
+ * trial (docs/decisions.md). Only such a course: every other joint keeps the kit fit limit (scene3d KIT.proud, 0.06).
+ */
+export const CURVE_COURSE_PROUD = 0.15;
+
 /** A collider whose size differs from the measured one by more than this on any axis (tiles) is another piece. */
 export const MEASURED_SIZE_TOLERANCE = 0.01;
 
