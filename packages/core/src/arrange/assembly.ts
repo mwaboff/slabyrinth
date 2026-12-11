@@ -289,7 +289,7 @@ function copier(): (child: readonly Placed[], k: number) => Placed[] {
   const made = new Map<PieceGroup, Map<number, PieceGroup>>();
   const own = (g: PieceGroup, k: number): PieceGroup => {
     let byCopy = made.get(g);
-    if (byCopy === undefined) made.set(g, (byCopy = new Map()));
+    if (byCopy === undefined) made.set(g, (byCopy = new Map<number, PieceGroup>()));
     let to = byCopy.get(k);
     if (to === undefined) {
       to = { ...g, path: `${g.path}#${k}` };

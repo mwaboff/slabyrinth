@@ -301,9 +301,7 @@ describe("run", () => {
     expect(at(e).map((p) => p[0])).toEqual([0.5, 1.5, 2.5, 3.25]);
     expect(e.pieces.every(onGrid)).toBe(true);
     expect(e.notes).toEqual([
-      expect.stringMatching(
-        /^part "course": ends in half, the kit's shorter piece\.$/,
-      ),
+      expect.stringMatching(/^part "course": ends in half, the kit's shorter piece\.$/),
     ]);
   });
 
