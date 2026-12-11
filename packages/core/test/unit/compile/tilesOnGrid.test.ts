@@ -29,14 +29,23 @@ const PROP = geom([0.2, 0.2, 0.2], false);
 
 /** Placements with their boxes, as realize would record them, and the net run over them. */
 function net(
-  items: Array<{ x: number; y: number; z: number; g: PaletteVariant["geom"]; element: string; rot?: number }>,
+  items: Array<{
+    x: number;
+    y: number;
+    z: number;
+    g: PaletteVariant["geom"];
+    element: string;
+    rot?: number;
+    asset?: string;
+  }>,
   isOpen?: (cell: string) => boolean,
+  refuses?: (b: Box3) => boolean,
 ) {
   const placed = new Map<Placement, PlacedAsset>();
   const turns = new Map<Placement, number>();
   const placements = items.map((it, i) => {
     const p: Placement = {
-      asset: `a${String(i)}`,
+      asset: it.asset ?? `a${String(i)}`,
       x: it.x,
       y: it.y,
       z: it.z,
@@ -58,6 +67,7 @@ function net(
     groups: new Map(),
     rebox: () => undefined,
     ...(isOpen ? { isOpen } : {}),
+    ...(refuses ? { refuses } : {}),
   });
   const box = (i: number): Box3 => {
     const p = placements[i];
@@ -111,15 +121,17 @@ describe("the grid net (generator 8, tilesOnGrid)", () => {
     expect(box(1).min.x).toBeGreaterThanOrEqual(1);
   });
 
-  it("never moves a tile into the half of an open cell (a street) the game's own snap leaves free", () => {
-    // a half wall stored at 1.25 across in its cell: the game draws it at 1.0..1.5; closing on the wall at 2.0 would
-    // stand it at 1.5..2.0, the street's half of the cell
+  it("never moves a tile into the half of an open cell (a street) its own place and the game's snap leave free", () => {
+    // a half wall stored at 1.25 across in a street cell, 0.25 short of the building at 2.0: the game draws it at
+    // 1.0..1.5, half a tile off the building (a slit); closing on the building stands it at 1.5..2.0, which takes no
+    // part of the street it did not stand in as laid
     const items = [
       { x: 2, y: 0, z: 0, g: WALL, element: "building" },
-      { x: 1.25, y: 0, z: 0, g: WALL, element: "plinth" },
+      { x: 1.25, y: 0, z: 0, g: WALL, element: "trim" },
     ];
+    const street = (c: string): boolean => c.startsWith("1,");
     expect(net(items).placements[1]?.x).toBe(1.5);
-    expect(net(items, (c) => c.startsWith("1,")).placements[1]?.x).toBe(1);
+    expect(net(items, street).placements[1]?.x).toBe(1.5);
   });
 
   it("joins stacked courses of different parts the same whichever is listed first", () => {
@@ -186,6 +198,60 @@ describe("the grid net (generator 8, tilesOnGrid)", () => {
     ]);
     expect(placements[0]?.x).toBe(0);
     expect(box(1).min.x).toBeCloseTo(box(0).max.x, 9);
+    expect(gridMoves.reseated).toBe(1);
+  });
+
+  it("moves the touching pieces of an element as a part, not the whole element by one vector", () => {
+    // one element's two pieces far apart, each a quarter off the grid beside a wall on the grid: one closes left, the
+    // other right (one vector for the element would open one of them a whole half tile)
+    const { box } = net([
+      { x: -0.5, y: 0, z: 0, g: WALL, element: "west" },
+      { x: 0.25, y: 0, z: 0, g: WALL, element: "rock" },
+      { x: 10.25, y: 0, z: 0, g: WALL, element: "rock" },
+      { x: 11, y: 0, z: 0, g: WALL, element: "east" },
+    ]);
+    expect(box(1).min.x).toBeCloseTo(box(0).max.x, 9);
+    expect(box(2).max.x).toBeCloseTo(box(3).min.x, 9);
+  });
+
+  it("never moves a tile into space the plan keeps clear where the game's own snap leaves it free", () => {
+    const items = [
+      { x: 0.25, y: 0, z: 0, g: WALL, element: "trim" },
+      { x: 1, y: 0, z: 0, g: WALL, element: "wall" },
+    ];
+    // toward closure it would reach the wall at 1.0; the game draws it at 0..0.5
+    expect(net(items).box(0).max.x).toBeCloseTo(1, 9);
+    // the plan keeps 0.9 to 1.0 clear (a lane, a door's apron): it goes where the game draws it
+    const kept = (b: Box3): boolean => b.max.x > 0.9 && b.min.x < 1;
+    expect(net(items, undefined, kept).box(0).max.x).toBeCloseTo(0.5, 9);
+  });
+
+  it("keeps a thing hung on a rough piece's real face with it, inside the piece's box", () => {
+    // a Cavern kit wall (its long faces stand up to about 0.4 inside its collider: palette/pieceShape.ts
+    // faceRoughness) and a torch hung 0.3 inside the box's face, where the rock really is
+    const ROCK = { asset: "39f5b1a9-6316-4d13-90d6-12a0bac9c38e", g: geom([2, 2, 1], true) };
+    const items = [
+      { x: 0, y: 0, z: 0.25, ...ROCK, element: "rock" },
+      { x: 0.9, y: 1, z: 1.25 - 0.3 + 0.1, g: PROP, element: "torch" },
+    ];
+    const rough = net(items);
+    expect(rough.placements[0]?.z).toBe(0);
+    expect(rough.placements[1]?.z).toBeCloseTo(1.05 - 0.25, 9);
+    expect(rough.gridMoves.reseated).toBe(1);
+    // the same box with no measured shape: its face is its box, and the torch 0.3 inside it is not on that face
+    const smooth = net(items.map(({ x, y, z, g, element }) => ({ x, y, z, g, element })));
+    expect(smooth.placements[1]?.z).toBeCloseTo(1.05, 9);
+  });
+
+  it("keeps a thing hung under a moved tile hanging from it", () => {
+    const BEAM = geom([2, 0.25, 0.5], true);
+    // a beam stored 0.1 over the grid, a lantern hung from its underside (its top at the beam's foot)
+    const { placements, box, gridMoves } = net([
+      { x: 0, y: 2.1, z: 0, g: BEAM, element: "beam" },
+      { x: 1, y: 2.1 - 0.2, z: 0.25, g: PROP, element: "lantern" },
+    ]);
+    expect(placements[0]?.y).toBe(2);
+    expect(box(1).max.y).toBeCloseTo(box(0).min.y, 9);
     expect(gridMoves.reseated).toBe(1);
   });
 

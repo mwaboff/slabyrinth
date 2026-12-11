@@ -11,6 +11,7 @@ import { ONE_CELL } from "../../palette/filters";
 import { SOLID_CAP_ROLE, wallRole } from "../../palette/roles";
 import { wallTopRoles } from "../../palette/wallTop";
 import { h32Utf16 } from "../../util/hash";
+import { TILE_STEP_UP, tileGridBelow } from "../../util/tileGrid";
 import { SHELL, isCarvedLevel, planShell, type Shell } from "../shell";
 import type { EdgeCtx } from "./edges";
 import type { RealizeLevel } from "./level";
@@ -117,7 +118,7 @@ function layCap(lv: RealizeLevel, shell: Shell, capVariants: readonly ResolvedVa
       for (let dy = 0; dy < s; dy++) for (let dx = 0; dx < s; dx++) capUsed.add(`${c.x + dx},${c.y + dy}`);
       const m = frame.rectMin(c.x, c.y, s, s);
       const steps = (h32Utf16(`${seed}:${L.id}:caprot:${c.x}:${c.y}`) % 4) * 6;
-      emit(v, "fill", m.x, c.top - v.geom.size.y, m.z, steps * 15 + v.rot, {
+      emit(v, "fill", m.x, flushUnder(lv, v, c.top), m.z, steps * 15 + v.rot, {
         cell: [c.x, c.y],
         elementId: "shell",
       });
@@ -142,6 +143,18 @@ function layStrips(lv: RealizeLevel, shell: Shell): void {
       : undefined;
     if (!sv) continue;
     const m = frame.rectMin(s.x, s.y, 1, 1);
-    emit(sv, "fill", m.x, s.top - sv.geom.size.y, m.z, sv.rot, { cell: [s.x, s.y], elementId: "shell" });
+    emit(sv, "fill", m.x, flushUnder(lv, sv, s.top), m.z, sv.rot, { cell: [s.x, s.y], elementId: "shell" });
   }
+}
+
+/**
+ * The bottom of a cap or strip piece laid flush under `top`. Generator 8 (`tilesOnGrid`): a tile whose thickness is not
+ * a whole grid step up is laid on the step at or below flush, its top a hair under the wall tops it closes, never over
+ * them (the game draws a tile on the grid: util/tileGrid.ts).
+ */
+function flushUnder(lv: RealizeLevel, v: ResolvedVariant, top: number): number {
+  const y = top - v.geom.size.y;
+  return lv.ctx.profile.tilesOnGrid && v.geom.originAt === "minCorner"
+    ? tileGridBelow(y + v.offset.y, TILE_STEP_UP) - v.offset.y
+    : y;
 }

@@ -66,6 +66,9 @@ export function tileGridNeighbours(v: number, step: number): number[] {
   return (q === lo ? [lo] : [lo, lo + 1]).map((n) => n * step + 0);
 }
 
+/** The grid point at or below `v` on a grid of `step` (`v` itself when it is on the grid, to 1e-6 of a step). */
+export const tileGridBelow = (v: number, step: number): number => tileGridNeighbours(v, step)[0] ?? v;
+
 /**
  * The quarter turn the game draws a tile stored at `deg` (degrees clockwise) at: the quarter turn at or below it
  * (measured for 15° to 75° past a quarter: calibrations 2 and 3). Not util/turn.ts quarterTurn, which rounds 45° up
