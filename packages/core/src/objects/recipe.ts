@@ -23,10 +23,18 @@ import {
   snapYaw,
   type ArrangePiece,
   type Arrangement,
+  type LocalBox,
   type Placed,
   type XZ,
 } from "../arrange/piece";
-import { JOINT, closeJoints, noJointReport, type JointReport, type PieceByAsset } from "../arrange/joints";
+import {
+  JOINT,
+  closeJoints,
+  noJointReport,
+  type JointReport,
+  type KeptClear,
+  type PieceByAsset,
+} from "../arrange/joints";
 import { seatRests } from "../arrange/jointsSeat";
 import { floorLayers, type HiddenAt } from "../arrange/jointsShape";
 import { inPolygon } from "../arrange/scatter";
@@ -34,6 +42,7 @@ import type { GroupRole } from "../arrange/piece";
 import { transform } from "../arrange/transform";
 import type { Material, ThemeId } from "../contracts/plan";
 import { generatorProfile } from "../plan/generator";
+import { maxOf, minOf } from "../util/lists";
 import { TILE_GRID_ASSUMED } from "../util/tileGrid";
 import { overlapArea, rotateXZ, turnedFootprint } from "../util/turn";
 import type { ObjectKit } from "./kit";
@@ -144,6 +153,12 @@ export interface Draft {
   readonly clearance: number;
   readonly surfaces: readonly Surface[];
   readonly spaces: readonly Space[];
+  /**
+   * Where the object keeps a way through it clear for walking (frame boxes: a body's gangway port, objects/body.ts
+   * `bodyWays`): its makers leave it open, and the joint closer (generator 8) lays nothing there and reads no joint
+   * across it. Absent: none.
+   */
+  readonly ways?: readonly LocalBox[];
   /** A composed object's parts its makers built nothing for, and why (objects/composed.ts). */
   readonly unbuilt?: readonly UnbuiltPart[];
   /** What a composed object's parts by free words became (part id -> the piece, its size and facing, in words). */
@@ -357,17 +372,28 @@ const JOINT_HINT =
  * the thing's own pieces' measured solid, which the closer reads itself, or inside a declared floor's layer: as thick
  * as the floor pieces the object lays there, else as the piece the level will pave it with (`paving`, asked of the
  * build's palette as realize asks it), else no layer. `replay`: a hidden zone stated instead of the floors' layers (a
- * probe replaying an earlier rule against this one; never a build).
+ * probe replaying an earlier rule against this one; never a build). The ways it keeps clear (Draft.ways): the closer
+ * lays nothing there and reads no joint across them.
  */
 export function closeParts(
   parts: readonly Part[],
   kit: Pick<ObjectKit, "byAsset" | "pieces" | "floorThickness">,
   report: JointReport,
-  draft: Pick<Draft, "surfaces" | "spaces" | "footprint">,
+  draft: Pick<Draft, "surfaces" | "spaces" | "footprint" | "ways">,
   paving: ObjectParams["paving"],
   replay?: HiddenAt,
   overlapFlickers: boolean = TILE_GRID_ASSUMED.sameOverlapFlickers,
 ): Part[] {
+  const ways = draft.ways ?? [];
+  // (a box takes a way when it stands into it by more than a touch every way)
+  // (a hole is read whole: one that only partly overlaps a way is an opening too; backlog: clip it to the way)
+  const clear: KeptClear = (b) =>
+    ways.some(
+      (w) =>
+        Math.min(b.max[0], w.max.x) - Math.max(b.min[0], w.min.x) > JOINT.touch &&
+        Math.min(b.max[1], w.max.y) - Math.max(b.min[1], w.min.y) > JOINT.touch &&
+        Math.min(b.max[2], w.max.z) - Math.max(b.min[2], w.min.z) > JOINT.touch,
+    );
   const thick = (p: Paving | undefined): number | undefined =>
     p === undefined ? undefined : kit.floorThickness(p.material, p.theme);
   const [surfacePaved, spacePaved] = [thick(paving?.surface), thick(paving?.space)];
@@ -395,6 +421,7 @@ export function closeParts(
     replay ?? floorLayers(layers, grouped),
     kit.pieces(),
     overlapFlickers,
+    ways.length > 0 ? clear : undefined,
   );
   return parts.map((p, i) => ({ ...p, pieces: closed[i] ?? p.pieces }));
 }
@@ -420,6 +447,25 @@ export function turnDraft(d: Draft, turn: number): Draft {
     ...(d.waterline ? { waterline: poly(d.waterline) } : {}),
     surfaces: d.surfaces.map((s) => ({ ...s, polygon: poly(s.polygon) })),
     spaces: d.spaces.map((s) => ({ ...s, polygon: poly(s.polygon) })),
+    ...(d.ways
+      ? {
+          // (each box's four corners turned, and the box round them)
+          ways: d.ways.map((w) => {
+            const c = poly([
+              [w.min.x, w.min.z],
+              [w.max.x, w.min.z],
+              [w.max.x, w.max.z],
+              [w.min.x, w.max.z],
+            ]);
+            const xs = c.map((p) => p[0]);
+            const zs = c.map((p) => p[1]);
+            return {
+              min: { x: minOf(xs), y: w.min.y, z: minOf(zs) },
+              max: { x: maxOf(xs), y: w.max.y, z: maxOf(zs) },
+            };
+          }),
+        }
+      : {}),
     ...(d.anchors
       ? {
           anchors: new Map(

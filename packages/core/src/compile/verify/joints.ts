@@ -6,7 +6,8 @@
  * not close they report:
  *
  *   verify_surface_open   (`surfaceSeams`) a declared surface, not open, with a slit between courses or a hole in a run
- *                         of `SEAMS.open` or more: one warning per part, its count and widest;
+ *                         of `SEAMS.open` or more: one warning per part, its count and widest (a hole where the plan
+ *                         keeps a way through, resolve/recipes/keepClear.ts, is an opening, as the closer reads it);
  *   verify_member_broken  (`partsConnected`) a declared member whose consecutive pieces' measured ends do not meet: one
  *                         warning per part, at its widest break, naming the two pieces and the gap (a maker's member
  *                         too: what the closer could not close is reported, never hidden);
@@ -19,13 +20,23 @@
  * all its instances and levels, any other instance itself).
  */
 import type { CompileDiagnosticCode, Placement } from "../../contracts/compiler";
-import { memberBreaks, partSlits, partView, surfaceGaps, type Pose } from "../../arrange/joints";
+import {
+  memberBreaks,
+  partSlits,
+  partView,
+  surfaceGaps,
+  type KeptClear,
+  type Pose,
+} from "../../arrange/joints";
 import { MEMBER } from "../../arrange/member";
 import type { PieceGroup } from "../../arrange/piece";
 import { measuredPairGap } from "../../palette/pieceShape";
+import { LevelAnchors } from "../../resolve/anchors";
+import { KeepClear } from "../../resolve/recipes/keepClear";
 import { maxOf, minOf } from "../../util/lists";
 import { SILHOUETTE_GAP } from "../../palette/silhouette";
 import type { VerifiedSet, VerifyCtx } from "./context";
+import type { SolidIndex } from "./grid";
 
 /** The codes this file emits (VERIFY_CODES is the union of every check's list). */
 export const JOINT_CODES = [
@@ -45,18 +56,68 @@ export const SEAMS = {
 
 interface Item {
   readonly p: Placement;
+  readonly levelId: string;
   readonly pose: Pose;
   readonly box: { min: { x: number; y: number; z: number }; max: { x: number; y: number; z: number } };
+}
+
+/**
+ * What the plan keeps clear for walking, as the joint readings ask it (arrange/jointsShape.ts KeptClear): a world box
+ * the shared keep-clear rule (resolve/recipes/keepClear.ts: a way beside a passage, stairs, links and ramps, a room's
+ * lanes and door aprons) refuses on any of `levels`. An object's own ground is not refused as such: its ways are.
+ */
+function walkClear(
+  ctx: VerifyCtx,
+  plan: Pick<SolidIndex, "toPlan">,
+): (levels: ReadonlySet<string>) => KeptClear {
+  const rules = new Map<string, KeepClear | null>();
+  const ruleOf = (id: string): KeepClear | null => {
+    let r = rules.get(id);
+    if (r === undefined) {
+      const L = ctx.levelOf.get(id);
+      const g = ctx.grids.get(id);
+      r =
+        L && g
+          ? new KeepClear(
+              L,
+              g,
+              new LevelAnchors(L, { defaultTheme: ctx.facts.roles.defaultTheme }).of("zone"),
+              () => null,
+            )
+          : null;
+      rules.set(id, r);
+    }
+    return r;
+  };
+  return (levels) => (b) => {
+    const a = plan.toPlan(b.min[0], b.min[2]);
+    const c = plan.toPlan(b.max[0], b.max[2]);
+    const box = {
+      x0: Math.min(a.px, c.px),
+      x1: Math.max(a.px, c.px),
+      y0: Math.min(a.py, c.py),
+      y1: Math.max(a.py, c.py),
+      z0: b.min[1],
+      z1: b.max[1],
+    };
+    return [...levels].some((id) => {
+      const why = ruleOf(id)?.refuse(box);
+      return why === "way" || why === "lane";
+    });
+  };
 }
 
 export function checkJoints(
   ctx: VerifyCtx,
   groups: ReadonlyMap<Placement, PieceGroup> | undefined,
   wholes?: VerifiedSet["wholes"],
+  plan?: Pick<SolidIndex, "toPlan">,
 ): void {
   const { profile, set, report } = ctx;
   if ((!profile.surfaceSeams && !profile.partsConnected) || !groups || groups.size === 0) return;
   const placed = set.placed;
+  // (a hole in a run where the plan keeps a way through is the thing's opening, as the closer reads it)
+  const clearOn = plan ? walkClear(ctx, plan) : null;
   // each thing's pieces (a whole: realize's RealizeCtx.wholes, an object over all its levels; else an element in its
   // level), and its parts by path, in the build's order
   const elements = new Map<
@@ -81,6 +142,7 @@ export function checkJoints(
       const b = info.box;
       const item: Item = {
         p,
+        levelId: lv.levelId,
         box: b,
         pose: {
           asset: p.asset,
@@ -109,6 +171,7 @@ export function checkJoints(
         const open = surfaceGaps(
           items.map((it) => it.pose),
           all.filter((it) => !mine.has(it)).map((it) => it.pose),
+          clearOn?.(new Set(items.map((it) => it.levelId))),
         ).filter((s) => s.gap >= SEAMS.open);
         if (open.length === 0) continue;
         const widest = maxOf(open.map((s) => s.gap));

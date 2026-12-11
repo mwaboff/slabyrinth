@@ -77,7 +77,7 @@ export function verifyBuild(
   checkReachability(ctx, { runs, obstructed, doors, links });
   checkArrangementCap(ctx);
   // generator 8: the declared parts' seams and connections, on measured shapes
-  checkJoints(ctx, set.groups, set.wholes);
+  checkJoints(ctx, set.groups, set.wholes, solids);
 
   dropCoveredByPlan(ctx);
   recountStats(set);

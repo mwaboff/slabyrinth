@@ -24,6 +24,9 @@
  *            first the kit's own joint piece fills it (measured on the lower piece's top, else on the upper's and laid
  *            at its foot; the least proud out of the thing first), laid along the joint's whole run at its pitch; then
  *            a part its stage states free (`PartFreedom`) is set down by less than one module, and said (`spans`).
+ *   ways     what the stage keeps clear for walking (`KeptClear`: a port its side is left open for, a doorway, a lane)
+ *            is never a joint: a hole in a run there is the thing's opening (not filled, not counted open), and no
+ *            rule lays a piece there; verify reads the plan's own ways the same way.
  * A joint no rule closes is left as it is: the build's checks find it with the same readings (`memberBreaks`,
  * `surfaceGaps`, `partSlits`; compile/verify/joints.ts). What the closer did is counted (`JointReport`).
  *
@@ -56,12 +59,13 @@ import {
   steps,
   type Box,
   type HiddenAt,
+  type KeptClear,
   type Pose,
 } from "./jointsShape";
 import { coverSlits, type CoverSlit } from "./jointsCover";
 import { seatRests, type CarriedAt } from "./jointsSeat";
 
-export type { HiddenAt, Pose } from "./jointsShape";
+export type { HiddenAt, KeptClear, Pose } from "./jointsShape";
 export type { CarriedAt } from "./jointsSeat";
 
 export { JOINT } from "./jointsShape";
@@ -322,9 +326,14 @@ export interface SurfaceGap {
  * The open joints of a surface's pieces (see the header): for each piece, the lowest piece of the surface over its
  * top with a slit between them, and, along a straight piece's run, the nearest piece of the surface beyond either end
  * at its heights, with a hole between them. Each joint once. `others`: the rest of the thing's pieces, which may close
- * a slit (a band of trim another part lays over the joint) but bound none.
+ * a slit (a band of trim another part lays over the joint) but bound none. `clear`: where the stage keeps a way through
+ * (KeptClear); a hole whose span lies there is the thing's opening (a port, a doorway), not a joint.
  */
-export function surfaceGaps(poses: readonly Pose[], others: readonly Pose[] = []): SurfaceGap[] {
+export function surfaceGaps(
+  poses: readonly Pose[],
+  others: readonly Pose[] = [],
+  clear?: KeptClear,
+): SurfaceGap[] {
   const out: SurfaceGap[] = [];
   const boxes = poses.map(drawnBox);
   const seen = new Set<string>();
@@ -409,31 +418,49 @@ export function surfaceGaps(poses: readonly Pose[], others: readonly Pose[] = []
       const pair = `${String(Math.min(i, h.j))},${String(Math.max(i, h.j))}`;
       if (seen.has(pair)) continue;
       seen.add(pair);
+      // (the hole's span: from the run's end to the next piece, as thick and as tall as the run's piece)
+      if (clear && clear(holeBox(ba, ex, ez, ux, uz, h.gap))) continue;
       out.push({ kind: "hole", i, j: h.j, gap: h.gap, end: { x: ex, z: ez, ux, uz } });
     }
   });
   return out;
 }
 
+/** The span of a run's hole: from its end (ex, ez) along (ux, uz) by `gap`, as thick and as tall as box `b`. */
+function holeBox(b: Box, ex: number, ez: number, ux: number, uz: number, gap: number): Box {
+  const [x0, x1] =
+    ux === 0 ? [b.min[0], b.max[0]] : [Math.min(ex, ex + ux * gap), Math.max(ex, ex + ux * gap)];
+  const [z0, z1] =
+    uz === 0 ? [b.min[2], b.max[2]] : [Math.min(ez, ez + uz * gap), Math.max(ez, ez + uz * gap)];
+  return { min: [x0, b.min[1], z0], max: [x1, b.max[1], z1] };
+}
+
+/** Does the stage keep clear what piece `p` would take (KeptClear on its drawn box)? */
+const takesClear = (p: Placed, clear: KeptClear | undefined): boolean =>
+  !!clear && clear(drawnBox(poseOf(p)));
+
 /**
  * Rules 1a and 2a over one surface part (see the header): the part's pieces and the ones added to fill its run holes
  * and close its course slits, from the kit of the pieces each joint is on. `pieceFor` supplies a kit's piece by asset.
- * `later`: a slit no kit piece closes is left for the later steps (closeJoints), not counted open here.
+ * `later`: a slit no kit piece closes is left for the later steps (closeJoints), not counted open here. `clear`: where
+ * the stage keeps a way through (KeptClear): a hole there is the thing's opening, and nothing is laid there.
  */
 export function closeSurface(
   pieces: readonly Placed[],
   pieceFor: PieceByAsset,
   report: JointReport,
   later = false,
+  clear?: KeptClear,
 ): Placed[] {
   const added: Placed[] = [];
   const group = pieces[0]?.group;
   const withGroup = (p: Placed): Placed => (group ? { ...p, group } : p);
-  for (const gap of surfaceGaps(pieces.map(poseOf))) {
+  for (const gap of surfaceGaps(pieces.map(poseOf), [], clear)) {
     const a = pieces[gap.i];
     const b = pieces[gap.j];
     if (!a || !b) continue;
-    const laid = gap.kind === "slit" ? courseJoint(a, b, pieceFor) : runFill(a, gap, pieceFor);
+    const fit = gap.kind === "slit" ? courseJoint(a, b, pieceFor) : runFill(a, gap, pieceFor);
+    const laid = fit.some((p) => takesClear(p, clear)) ? [] : fit;
     if (laid.length === 0) {
       if (!(later && gap.kind === "slit")) report.open++;
       continue;
@@ -888,6 +915,7 @@ function closeBetween(
   freedom: ReadonlyArray<PartFreedom | undefined>,
   hidden: HiddenAt | undefined,
   stepping: boolean,
+  clear: KeptClear | undefined,
 ): void {
   const roleAt = (k: number) => parts[k]?.[0]?.group?.role;
   const joinable = joinableParts(parts);
@@ -921,6 +949,8 @@ function closeBetween(
     beside: ReadonlySet<Box> = new Set(),
   ): boolean => {
     const qb = drawnBox(poseOf(q));
+    // (never into a way the stage keeps clear)
+    if (clear?.(qb)) return false;
     const others = [
       ...near(qb.min[0], qb.min[2], qb.max[0], qb.max[2]).flatMap((n) => (thing[n] ? [thing[n]] : [])),
       ...laid.flatMap((l) => (beside.has(l.box) ? [] : [l.box])),
@@ -1264,8 +1294,9 @@ function slitsLeft(parts: ReadonlyArray<readonly Placed[]>): CoverSlit[] {
  * pieces with no group pass their own joints unchanged; an open surface still meets the parts under it. `carried` is
  * what carries a piece where it stands beyond the parts (the stage's floors and its ground: every stage says, so
  * arrange/jointsSeat.ts never moves what stands on them), `freedom` what the stage states of each part (by index),
- * `hidden` a closed body the stage knows of beyond its pieces (a joint piece's extra depth may stand there), and `pool`
- * the props of the standard catalog the stage's palettes name (a band's).
+ * `hidden` a closed body the stage knows of beyond its pieces (a joint piece's extra depth may stand there), `pool`
+ * the props of the standard catalog the stage's palettes name (a band's), and `clear` where it keeps a way through
+ * (KeptClear): a hole in a run there is the thing's opening, never filled, and no step lays a piece there.
  */
 export function closeJoints(
   parts: ReadonlyArray<readonly Placed[]>,
@@ -1278,17 +1309,18 @@ export function closeJoints(
   // (whether two tiles of the same piece overlapped in one plane flicker in the game: while they do, no piece is
   // stepped back over its run's neighbour; util/tileGrid.ts TILE_GRID_ASSUMED, an input so both answers are tested)
   overlapFlickers: boolean = TILE_GRID_ASSUMED.sameOverlapFlickers,
+  clear?: KeptClear,
 ): Placed[][] {
   const own = parts.map((ps) => {
     const g = ps[0]?.group;
     if (!g || g.open) return [...ps];
     if (g.role === "member") return seatMember(ps, report);
-    if (g.role === "surface") return closeSurface(ps, pieceFor, report, true);
+    if (g.role === "surface") return closeSurface(ps, pieceFor, report, true, clear);
     return [...ps];
   });
-  closeBetween(own, pieceFor, report, freedom, hidden, !overlapFlickers);
+  closeBetween(own, pieceFor, report, freedom, hidden, !overlapFlickers, clear);
   const slits = slitsLeft(own);
-  if (slits.length > 0) cover(own, slits, report, hidden, pool);
+  if (slits.length > 0) cover(own, slits, report, hidden, pool, clear);
   // last, what rests or hangs just short of what carries it, on it (arrange/jointsSeat.ts): only where the stage gives
   // the thing's parts (a lone part's carriers lie outside what the closer sees: a floor, the ground)
   const seated = own.length > 1 ? seatRests(own, carried) : { moved: 0, short: 0 };
@@ -1304,8 +1336,9 @@ function cover(
   report: JointReport,
   hidden: HiddenAt | undefined,
   pool: readonly ArrangePiece[] | undefined,
+  clear: KeptClear | undefined,
 ): void {
-  const done = coverSlits(own, slits, { hidden, pool });
+  const done = coverSlits(own, slits, { hidden, pool, clear });
   const path = (k: number): string => own[k]?.[0]?.group?.path ?? "";
   for (const s of done.overlaps) {
     report.added++;
