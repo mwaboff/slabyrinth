@@ -16,6 +16,7 @@
  */
 import type { ResolvedArrangement, ResolvedArrangementPiece } from "../../contracts/resolved";
 import { planPointOf, snapYaw } from "../../arrange";
+import { isObjectBody, objectOf } from "../../objects/siteIds";
 import type { ResolvedVariant } from "../../palette/resolve";
 import { toScaled } from "../../slab/codec";
 import { quarterTurn } from "../../util/turn";
@@ -56,7 +57,10 @@ export function layArrangements(lv: RealizeLevel): void {
       );
       // generator 8: the group it was laid in (the grid net and the joint checks read it)
       const placed = lv.placements[lv.placements.length - 1];
-      if (piece.group && placed) lv.ctx.groups.set(placed, piece.group);
+      if (piece.group && placed) {
+        lv.ctx.groups.set(placed, piece.group);
+        lv.ctx.wholes.set(placed, { id: isObjectBody(inst) ? (objectOf(inst.id) ?? inst.id) : inst.id });
+      }
     }
   }
 }

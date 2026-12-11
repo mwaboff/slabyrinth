@@ -33,6 +33,11 @@ import { noGridMoves, type GridMoves } from "./tileGrid";
 /** The group an arrangement piece was laid in (generator 8). */
 export type PieceGroup = NonNullable<ResolvedArrangementPiece["group"]>;
 
+/** The thing a grouped piece belongs to as a whole (RealizeCtx.wholes). */
+export interface Whole {
+  readonly id: string;
+}
+
 export interface RealizeOptions {
   levels?: LevelId[];
   seed?: number;
@@ -100,6 +105,13 @@ export interface RealizeCtx {
    * joint checks read declared roles (`RealizedSet.groups`).
    */
   readonly groups: Map<Placement, PieceGroup>;
+  /**
+   * Generator 8: the thing each grouped piece belongs to as a whole (realize/arrangements.ts writes): an object's body
+   * is one thing however it was split into instances (`<id>#<n>`) and levels (`<id>@<level>`), objects/siteIds.ts
+   * objectOf; any other instance is itself (two instances of one recipe are two things). The joint checks read parts
+   * within a whole, so a joint between two parts of an object split over levels is read as one.
+   */
+  readonly wholes: Map<Placement, Whole>;
   /** What the grid net moved (realize/tileGrid.ts, generator 8 `tilesOnGrid`); the set carries it. */
   readonly gridMoves: GridMoves;
   /**
@@ -298,6 +310,7 @@ export function createRealizeCtx(
     turns: new Map(),
     customPieces: [],
     groups: new Map(),
+    wholes: new Map(),
     gridMoves: noGridMoves(),
     facts,
     lookup,

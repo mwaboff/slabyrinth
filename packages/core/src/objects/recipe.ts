@@ -26,7 +26,8 @@ import {
   type Placed,
   type XZ,
 } from "../arrange/piece";
-import { closeJoints, noJointReport, type JointReport, type PieceByAsset } from "../arrange/joints";
+import { JOINT, closeJoints, noJointReport, type JointReport, type PieceByAsset } from "../arrange/joints";
+import { inPolygon } from "../arrange/scatter";
 import type { GroupRole } from "../arrange/piece";
 import { transform } from "../arrange/transform";
 import { generatorProfile } from "../plan/generator";
@@ -75,6 +76,12 @@ export interface Part {
   readonly role?: GroupRole;
   /** Its surface or member is meant to have gaps (a worn rail, a broken run): the seam check skips it. */
   readonly open?: true;
+  /**
+   * Generator 8 (`jointsClosed`): its height above what carries it is its own, tied to no deck, floor or storey pitch,
+   * so the joint closer may set it down onto the part under it by less than one module (arrange/joints.ts
+   * PartFreedom). Absent: fixed (every height tied to a deck or a storey is).
+   */
+  readonly footFree?: true;
 }
 
 /** A part's role: its maker's, else by how its pieces are held (a line is a member, a fastened piece a part). */
@@ -233,10 +240,16 @@ export function buildObject<P extends ObjectParams>(
   // generator 8 (`jointsClosed`): each part's pieces carry its group and go through the shared joint closer
   const joints = noJointReport();
   const kept = generatorProfile(kit.generator).jointsClosed
-    ? closeParts(chosen.kept, (asset) => kit.byAsset(asset), joints)
+    ? closeParts(chosen.kept, (asset) => kit.byAsset(asset), joints, chosen.draft)
     : chosen.kept;
   const parts = unflicker(kept).map((p) => ({ ...p, pieces: tagTier(p.pieces, KIND_TIER[p.kind]) }));
   const count = countOf(parts);
+  // a part the closer set down to meet what carries it (a span its maker states free) is said, as a part built moved
+  const moved: UnbuiltPart[] = joints.spans.map((s) => ({
+    part: s.part,
+    why: `set ${Math.abs(s.by).toFixed(2)} lower to meet the part under it (its height above its footing is its own)`,
+    built: "moved",
+  }));
   return {
     recipe: recipe.id,
     lod: chosen.lod,
@@ -250,7 +263,7 @@ export function buildObject<P extends ObjectParams>(
     budget,
     count,
     over: count > budget,
-    unbuilt: chosen.draft.unbuilt ?? [],
+    unbuilt: [...(chosen.draft.unbuilt ?? []), ...moved],
     made: chosen.draft.made ?? new Map(),
     ...(chosen.draft.anchors ? { anchors: chosen.draft.anchors } : {}),
     joints,
@@ -259,18 +272,53 @@ export function buildObject<P extends ObjectParams>(
 
 /**
  * The parts with their pieces in their groups (the part's name and role, `open` where meant to have gaps), each through
- * the joint closer (arrange/joints.ts); what it adds joins the part.
+ * the joint closer (arrange/joints.ts); what it adds joins the part. The closed body the object makes, where a joint
+ * piece's extra depth may stand: a floor's own slab (under a declared walkable top or a space's floor, within a course
+ * joint's reach of its top), which reaches the walls round its declared outline (`FLOOR_REACH`).
  */
-function closeParts(parts: readonly Part[], pieceFor: PieceByAsset, report: JointReport): Part[] {
+function closeParts(
+  parts: readonly Part[],
+  pieceFor: PieceByAsset,
+  report: JointReport,
+  draft: Pick<Draft, "surfaces" | "spaces">,
+): Part[] {
+  const floors = [
+    ...draft.surfaces.map((s) => ({ y: s.y, polygon: s.polygon })),
+    ...draft.spaces.map((s) => ({ y: s.floorY, polygon: s.polygon })),
+  ];
   const grouped = parts.map((p) =>
     p.pieces.map((q): Placed => ({
       ...q,
       group: { path: p.name, role: roleOf(p), ...(p.open ? { open: true } : {}) },
     })),
   );
-  const closed = closeJoints(grouped, pieceFor, report);
+  const closed = closeJoints(
+    grouped,
+    pieceFor,
+    report,
+    parts.map((p) => (p.footFree ? { footFree: true } : undefined)),
+    (x, z, y0, y1) =>
+      floors.some(
+        (s) =>
+          y1 <= s.y + JOINT.touch + JOINT.reading &&
+          y0 >= s.y - JOINT.slit &&
+          FLOOR_REACH.some(([dx, dz]) => inPolygon(s.polygon, x + dx, z + dz)),
+      ),
+  );
   return parts.map((p, i) => ({ ...p, pieces: closed[i] ?? p.pieces }));
 }
+
+/**
+ * A declared walkable top or space is its room's clear outline; its floor's slab runs on under the walls round it, so
+ * a point within half a tile of the outline (across either way) is over that slab.
+ */
+const FLOOR_REACH: ReadonlyArray<readonly [number, number]> = [
+  [0, 0],
+  [0.5, 0],
+  [-0.5, 0],
+  [0, 0.5],
+  [0, -0.5],
+];
 
 function tagTier(a: Arrangement, tier: number): Placed[] {
   return a.map((q) => (tier > 0 ? { ...q, tier } : q));

@@ -13,7 +13,8 @@
  *
  * detached: the support check carries a piece by its lowest points resting on a mesh below, or by reach (structure
  * whose box touches structure, a hung thing within reach of a wall, a line through its middle or over its top). Here
- * every carry by reach must also be a touch of the two real surfaces (within `joinGap`), or a touch of anything already
+ * every carry by reach must also be a touch of the two real surfaces (within `joinGap`, or a long piece's end inside the
+ * other's solid: a section seated in a collar or a body, jointsDeclared.ts endInside), or a touch of anything already
  * joined: what the support check carries but no chain of real touches joins to the ground is detached, one finding per
  * group of such pieces that touch each other. A thing that stands on the ground or on anything else by its own lowest
  * points is attached, as it is in the game; a thing that touches nothing at all is the floating check's. A chained
@@ -32,7 +33,7 @@ import { cellsOf, declaredSupport, supportOf } from "./support";
 import { CHECK_THRESHOLDS as T } from "./thresholds";
 import type { CheckInput, Finding, SceneCheck } from "./types";
 import { groups, r2, roleOf, tiles } from "./util";
-import { declaredDetached, declaredMemberBreaks } from "./jointsDeclared";
+import { declaredDetached, declaredMemberBreaks, endInside } from "./jointsDeclared";
 
 /**
  * The piece as a member by its shape alone, or null: built structure (a beam, a post, a rail, a line, never loose
@@ -254,7 +255,7 @@ export const detachedCheck: SceneCheck = {
     const touch = (i: number, j: number): boolean => {
       if (!js.measured(i) || !js.measured(j)) return true;
       const r = reachOf(i, j);
-      return js.distance(i, j, r, r) <= r;
+      return js.distance(i, j, r, r) <= r || endInside(js, i, j);
     };
     // joined to the ground by real touches: spread from the ground along the support's carries, each carry by reach
     // checked on the two meshes

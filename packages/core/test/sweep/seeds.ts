@@ -166,11 +166,14 @@ export const KNOWN_WARNINGS: Readonly<Record<string, Readonly<Record<string, num
     verify_prop_in_wall: 1,
   },
   "smugglers-grotto-v3": { verify_prop_no_floor: 1 },
-  // generator 8 (`partsConnected`, the one-axis member check): the spar's stock sections are cut to slopes of their
-  // own, so seated on one another's centreline each join meets but the next section still leaves the line (0.43 on the
-  // ship's bowsprit); no longer piece of the family exists to replace them. Every seed (the spar is the plan's own).
-  "tern-cove-landing-v1": { verify_member_broken: 150 },
-  "gull-wharf-natural-v1": { verify_member_broken: 150 },
+  // generator 8 (`surfaceSeams`, the joints between parts): the closer fills the deck-thick slits under a body's raised
+  // course and under its railing with its kit's joint piece only where the strip stays within the two parts' shape (its
+  // depth under a floor); round the curved end and under its unmeasured pieces it lays nothing and the joint is said.
+  // `partsConnected`, the one-axis member check: the spar's stock sections are cut to slopes of their own, so seated on
+  // one another's centreline each join meets but the next section still leaves the line (0.43 on the bowsprit); a
+  // maker's member is reported as any other. Every seed (both are the plan's own).
+  "tern-cove-landing-v1": { verify_surface_open: 150, verify_member_broken: 150 },
+  "gull-wharf-natural-v1": { verify_surface_open: 150, verify_member_broken: 150 },
   // 1 before generator 7's `pathWaysUp`: the trail's graded slope up a 2-tile bank is a ramp, and the rock band leaves
   // the face beside a ramp bare as it does beside a rock ramp (seed 3428989595; backlog: face a cut slope's sides)
   "three-step-glen-v1": { verify_cliff_gap: 2 },

@@ -10,12 +10,14 @@ import { toInstance, type PieceGroup, type Placed } from "../../../src/arrange";
 import { realize } from "../../../src/compile";
 import { verifyBuild } from "../../../src/compile/verify/verify";
 import type { GeneratorVersion } from "../../../src/contracts/plan";
+import { composed, composedParamsOf } from "../../../src/objects/composed";
 import { createKit } from "../../../src/objects/kit";
+import { buildObject } from "../../../src/objects/recipe";
 import { loadPalettes, measuredShape } from "../../../src/palette";
 import { createPlanRoles } from "../../../src/palette/planRoles";
 import { jointNotes } from "../../../src/review/review";
 import { resolvePlan } from "../../../src/resolve";
-import { loadPlan } from "../../fixtures";
+import { STORED_PLANS, loadPlan, type StoredPlan } from "../../fixtures";
 import { handLevel, handPlan } from "./handResolved";
 
 const cat = loadPalettes();
@@ -43,6 +45,9 @@ function build(generator: GeneratorVersion) {
     { piece: beam, x: -2 + len + 0.4, y: 0, z: -2, yaw: 0, group: g("beam", "member") },
     // another 0.2 off the end of the beam, touching nothing of the thing
     { piece: beam, x: -2 + 2 * len + 0.6, y: 0, z: -2, yaw: 0, group: g("loose", "part") },
+    // a course of another part stood half a tile over a wall's top: a slit between two parts
+    { piece: wall, x: 2, y: 0, z: -4, yaw: 0, group: g("base", "surface") },
+    { piece: wall, x: 2, y: 2.5, z: -4, yaw: 0, group: g("top", "surface") },
   ];
   const level = handLevel({
     id: "g",
@@ -68,18 +73,99 @@ describe("the seam and connection checks (generator 8)", () => {
     // (0.4 between the sections' boxes; their drawn ends a hundredth or so less)
     expect(broken?.message).toMatch(/beam of thing breaks between pieces 1 and 2, 0\.(39|40|41) apart/);
     expect(broken?.elementId).toBe("thing");
+    // the slit between two parts, read as the closer reads it
+    expect(d.map((x) => x.message)).toContainEqual(
+      expect.stringMatching(
+        /^1 open seam\(s\) on thing between top and base under it, the widest 0\.4\d tiles/,
+      ),
+    );
     // the review gives each its note, worded over the pieces and their part, never a kind of thing
     const notes = jointNotes(d).map((n) => n.code);
     expect(notes).toEqual(expect.arrayContaining(["surface_open", "member_broken", "part_detached"]));
   });
 
-  it("report a member whose sections do not lie on one line though each join touches (a stored fixture's spar)", () => {
+  /** A stored plan's composed objects built at a generator, seeded as resolve seeds them. */
+  const objectsOf = (name: StoredPlan, generator: 7 | 8) => {
+    const plan = loadPlan(name, { generator });
+    const kit = createKit(createPlanRoles(cat, generator), plan.theme);
+    return plan.levels
+      .flatMap((l) => l.objects ?? [])
+      .map((o) => ({
+        id: o.id,
+        built: buildObject(composed, composedParamsOf(o, `${String(plan.seed)}:${o.id}`), kit),
+      }));
+  };
+
+  it("report a maker's own member that will not lie on one line, as the closer counts it (reported, never hidden)", () => {
     // its sections are cut to slopes of their own: seated on one another's axis at each join, the second still leaves
-    // the first one's line, which no move of a prop's 15° turns can fix and no longer piece of its family replaces
+    // the first one's line, which no move of a prop's 15° turns can fix
     const plan = loadPlan("tern-cove-landing-v1", { generator: 8 });
     const r = resolvePlan(plan, cat);
     const d = verifyBuild(r, realize(r, cat), cat, { plan }).diagnostics;
-    expect(d.map((x) => x.message).join("\n")).toMatch(/is not one straight line/);
+    const broken = d.filter((x) => x.code === "verify_member_broken");
+    expect(broken.map((x) => x.severity)).toEqual(["warning"]);
+    expect(broken[0]?.message).toMatch(/is not one straight line/);
+    const tern = objectsOf("tern-cove-landing-v1", 8).find((o) => o.id === "tern");
+    expect(tern?.built.joints.offAxis).toBeGreaterThan(0);
+  });
+
+  it("never move a floor, a deck or a storey: at 8 every piece of every part but a member stands where 7 has it", () => {
+    // decisions 2026-12-10: the 2.5 storey pitch is fixed; a joint between parts is filled, never closed by moving one.
+    // The closer only adds pieces (a member's sections are seated on their axis, so members are left out here)
+    const withObjects = STORED_PLANS.filter((n) =>
+      loadPlan(n).levels.some((l) => (l.objects ?? []).length > 0),
+    );
+    expect(withObjects.length).toBeGreaterThan(0);
+    let between = 0;
+    for (const name of withObjects) {
+      const seven = objectsOf(name, 7);
+      const eight = objectsOf(name, 8);
+      expect(
+        eight.map((o) => o.id),
+        name,
+      ).toEqual(seven.map((o) => o.id));
+      seven.forEach((o7, k) => {
+        const o8 = eight[k]?.built;
+        between += o8?.joints.between ?? 0;
+        expect(o8?.joints.spans, `${name} ${o7.id}`).toEqual([]);
+        expect(o8?.surfaces, `${name} ${o7.id}`).toEqual(o7.built.surfaces);
+        expect(o8?.spaces, `${name} ${o7.id}`).toEqual(o7.built.spaces);
+        for (const p7 of o7.built.parts) {
+          if (p7.role === "member") continue;
+          const p8 = o8?.parts.find((p) => p.name === p7.name);
+          const at = (ps: readonly Placed[]) => ps.map((q) => [q.x, q.y, q.z, q.yaw]);
+          expect(at(p8?.pieces.slice(0, p7.pieces.length) ?? []), `${name} ${o7.id} ${p7.name}`).toEqual(
+            at(p7.pieces),
+          );
+          expect(p8?.footFree, `${name} ${o7.id} ${p7.name}`).toBeUndefined();
+        }
+      });
+      const levels = (g: 7 | 8) => {
+        const r = resolvePlan(loadPlan(name, { generator: g }), cat);
+        return realize(r, cat).levelInfo.map((l) => [l.levelId, l.elevation]);
+      };
+      expect(levels(8), name).toEqual(levels(7));
+    }
+    expect(between).toBeGreaterThan(0);
+  });
+
+  it("read the joints between an object's parts over all its levels, as the closer leaves them", () => {
+    // a stored fixture's body: a course over its bottom, stood on the deck's top a deck's thickness over it; the closer
+    // fills the stretch its kit's strip may close (inside the shape, its depth under a floor) and leaves the rest
+    // (the curved and unmeasured end pieces); verify reads the same joints and says so, as many as the closer left
+    const plan = loadPlan("tern-cove-landing-v1", { generator: 8 });
+    const r = resolvePlan(plan, cat);
+    const d = verifyBuild(r, realize(r, cat), cat, { plan }).diagnostics;
+    const open = d.filter((x) => x.code === "verify_surface_open" && x.elementId === "tern");
+    const tern = objectsOf("tern-cove-landing-v1", 8).find((o) => o.id === "tern")?.built;
+    expect(tern?.joints.between).toBeGreaterThan(0);
+    expect(open.map((x) => x.message)).toEqual([
+      expect.stringMatching(
+        new RegExp(
+          `^${String(tern?.joints.open)} open seam\\(s\\) on tern between raised sides and hull under it`,
+        ),
+      ),
+    ]);
   });
 
   it("report nothing on a generator-7 build of the same pieces (the checks are generator 8's)", () => {
