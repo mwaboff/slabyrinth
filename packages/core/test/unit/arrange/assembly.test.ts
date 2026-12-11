@@ -187,13 +187,54 @@ describe("run", () => {
     expect(e.notes).toEqual([expect.stringMatching(/^part "rail": step 1.2 → 0.95, so the copies touch/)]);
   });
 
-  it("an apart, resting or open run keeps its step", () => {
-    for (const extra of [{ role: "apart" as const }, { role: "rests" as const }, { open: true }]) {
+  it("an apart or resting run keeps its step; an open one is still joined (it keeps its connection checks)", () => {
+    for (const extra of [{ role: "apart" as const }, { role: "rests" as const }]) {
       const e = expand([
         { op: "run", step: [2, 0, 0], count: 2, ...extra, parts: [{ piece: "post", at: [0, 0, 0] }] },
       ]);
       expect(at(e).map((p) => p[0])).toEqual([0, 2]);
     }
+    // a post 0.2 across: its copies meet with the joint overlap of 0.05
+    const open = expand([
+      { op: "run", step: [2, 0, 0], count: 2, open: true, parts: [{ piece: "post", at: [0, 0, 0] }] },
+    ]);
+    expect(at(open).map((p) => p[0])).toEqual([0, 0.15]);
+    expect(open.notes).toHaveLength(1);
+  });
+
+  it("one copy has nothing to touch: its step is not shortened or said", () => {
+    const e = expand([{ op: "run", step: [3, 0, 0], count: 1, parts: [{ piece: "plank", at: [0, 0, 0] }] }]);
+    expect(e.notes).toEqual([]);
+  });
+
+  it("a design fanned through nested uses is refused at the piece limit in milliseconds, never built out", () => {
+    // four designs, each using the next twelve times, onto a run of 1000 posts: 1.7 million pieces if built out
+    const designs = [
+      design("f4", [
+        { op: "run", step: [0, 0, 1], count: 1000, role: "apart", parts: [{ piece: "post", at: [0, 0, 0] }] },
+      ]),
+      ...["f3", "f2", "f1"].map((id, i) =>
+        design(
+          id,
+          Array.from({ length: 12 }, (_, k) => ({
+            op: "use" as const,
+            assembly: `f${4 - i}`,
+            at: [k, 0, 0] as const,
+          })),
+        ),
+      ),
+    ];
+    const library = lib(...designs);
+    const start = performance.now();
+    const all = designs.map((d) => expandAssembly(d.id, library));
+    expect(performance.now() - start).toBeLessThan(500);
+    expect(all.every((e) => e.pieces.length <= PLAN_LIMITS.piecesPerAssembly)).toBe(true);
+    expect(all[0]?.problems).toEqual([]);
+    const f3 = all[1]?.problems.map((p) => p.message) ?? [];
+    expect(f3).toEqual([expect.stringMatching(/the pieces reach 2000 here, past the limit of 1024/)]);
+    expect(all[3]?.problems.map((p) => p.message)).toContainEqual(
+      expect.stringMatching(/uses "f2", which cannot be built/),
+    );
   });
 
   it("props fill a length with the last copy flush with its end", () => {

@@ -15,6 +15,7 @@
  *                    the middle of the path's points.
  */
 import type { AssemblyAlong } from "../contracts/plan";
+import { PLAN_LIMITS } from "../contracts/plan";
 import { TILE_STEP_ACROSS, TILE_STEP_UP } from "../util/tileGrid";
 import { rotateXZ } from "../util/turn";
 import { pushAll } from "../util/lists";
@@ -66,6 +67,21 @@ export function alongPieces(
     stretches.push({ a: [...a], b: [...b] });
   }
   if (!closed) sinkEnds(stretches, part.sink, tile, overlap);
+  // refused before a piece is made when the path would take more than an assembly may hold
+  const height = colliderExtent(module, [0, 1, 0]);
+  const reach = Math.max(1e-3, Math.min(len, drawn) - overlap);
+  const rise = Math.max(1e-3, height - (tile ? TILE_STEP_UP : overlap));
+  const estimate = stretches.reduce((sum, s) => {
+    const h = Math.hypot(s.b[0] - s.a[0], s.b[2] - s.a[2]);
+    return sum + Math.max(Math.ceil(h / reach), Math.ceil(Math.abs(s.b[1] - s.a[1]) / rise)) + 2;
+  }, 0);
+  if (estimate > PLAN_LIMITS.piecesPerAssembly) {
+    c.refuse(
+      `its path takes about ${estimate} pieces, over ${PLAN_LIMITS.piecesPerAssembly}`,
+      "use a longer piece, or a shorter path",
+    );
+    return null;
+  }
 
   const out: Placed[] = [];
   // level stretches in a row are one run (its bends closed together); a rising stretch is laid alone
