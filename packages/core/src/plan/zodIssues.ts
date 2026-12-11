@@ -5,6 +5,7 @@
  */
 import { z } from "zod";
 import type { PlanIssue, PlanIssueCode } from "../contracts/plan";
+import { minOf } from "../util/lists";
 import { listForHint, nearest } from "../util/strings";
 import { ID_PATTERN } from "./schema";
 
@@ -165,7 +166,7 @@ function unionByOp(
       message: `${at}: ${op} is not built yet`,
       hint: OPS_NOT_BUILT[op],
     };
-  const branches = ("errors" in issue ? issue.errors : []) as z.core.$ZodIssue[][];
+  const branches = issue.errors;
   // a form whose own op this is not: its op is another literal, or it has no op at all
   const otherOp = (b: readonly z.core.$ZodIssue[]): boolean =>
     b.some(
@@ -189,7 +190,7 @@ function unionByOp(
       hint: `${near !== undefined ? `did you mean "${near}"? ` : ""}valid op values: ${listForHint(ops, 30)}`,
     };
   }
-  const fewest = Math.min(...meant.map((b) => b.length));
+  const fewest = minOf(meant.map((b) => b.length));
   const best = meant.filter((b) => b.length === fewest);
   const [first] = best;
   if (first === undefined || first[0] === undefined) return undefined;
