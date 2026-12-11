@@ -12,7 +12,7 @@
  * Answers are memoized for the life of the object (one build, or one palette view).
  */
 import type { RoleName } from "../contracts/compiler";
-import type { ThemeId } from "../contracts/plan";
+import type { Material, ThemeId } from "../contracts/plan";
 import { minOf } from "../util/lists";
 import { own } from "../util/own";
 import {
@@ -22,7 +22,8 @@ import {
   type ResolvePalettes,
   type VariantFilter,
 } from "./resolve";
-import { floorRole } from "./roles";
+import { floorRole, wallRole } from "./roles";
+import { wallTopMaterial } from "./wallTop";
 import { traitPool, traitQueryKey, type TraitPool, type TraitQuery } from "./traitPools";
 
 export interface PlanRoles {
@@ -40,6 +41,11 @@ export interface PlanRoles {
   pool(theme: ThemeId, query: TraitQuery): TraitPool;
   /** Every role the theme's palette and the default theme's list (the roles a piece may be looked up in by name). */
   roleNames(theme: ThemeId): readonly RoleName[];
+  /**
+   * What a wall of `style` in the theme is made of as the palette builds it (palette/wallTop.ts wallTopMaterial: the
+   * wall's own role resolved, then its style's surface or its palette's floor), or undefined when nothing names it.
+   */
+  wallMaterial(theme: ThemeId, style: string): Material | undefined;
 }
 
 /** The theme a catalog asks for a theme it has no palette for: `generic` when it has one, else its first palette. */
@@ -58,7 +64,7 @@ export function createPlanRoles(catalog: ResolvePalettes, generator: number): Pl
   const paletteTheme = (theme: ThemeId): ThemeId => (hasPalette(theme) ? theme : defaultTheme);
   const answers = new Map<string, ResolveOutcome>();
   const pools = new Map<string, TraitPool>();
-  return {
+  const roles: PlanRoles = {
     generator,
     defaultTheme,
     hasPalette,
@@ -77,6 +83,9 @@ export function createPlanRoles(catalog: ResolvePalettes, generator: number): Pl
       const of = (t: ThemeId): string[] => Object.keys(own(catalog.palettes, t)?.roles ?? {});
       return [...new Set([...of(paletteTheme(theme)), ...of(defaultTheme)])].sort();
     },
+    wallMaterial(theme, style) {
+      return wallTopMaterial(catalog.palettes, style, roles.resolve(theme, wallRole(style)).resolution);
+    },
     pool(theme, query) {
       const t = paletteTheme(theme);
       const k = `${t}\u0000${traitQueryKey(query)}`;
@@ -88,6 +97,7 @@ export function createPlanRoles(catalog: ResolvePalettes, generator: number): Pl
       return p;
     },
   };
+  return roles;
 }
 
 /**

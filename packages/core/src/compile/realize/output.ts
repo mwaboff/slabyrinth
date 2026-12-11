@@ -50,6 +50,8 @@ export interface RealizedSet extends PlacementSet {
   wholes?: ReadonlyMap<Placement, Whole>;
   /** Generator 8: what the grid net moved (realize/tileGrid.ts); all zero before. */
   gridMoves: Readonly<GridMoves>;
+  /** Generator 8: the tiles the grid net moved, by the realize stage that emitted them (RealizeCtx.gridStages). */
+  gridStages: ReadonlyMap<string, number>;
   /** What realize built from (role answers, per-level grids, faces, claims): verify judges by the same (buildFacts.ts). */
   facts: BuildFacts;
   substitutions: BundleSubstitution[];
@@ -125,6 +127,7 @@ export function finishRealize(ctx: RealizeCtx, out: RealizeOutput): RealizedSet 
     groups,
     wholes,
     gridMoves,
+    gridStages,
   } = ctx;
   const { levels: outLevels, levelInfo, allBox } = out;
   // alignment marker asset
@@ -168,6 +171,7 @@ export function finishRealize(ctx: RealizeCtx, out: RealizeOutput): RealizedSet 
     groups,
     wholes,
     gridMoves,
+    gridStages,
     facts,
     substitutions: [...subs.values()],
     assetSource:

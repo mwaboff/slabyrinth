@@ -55,6 +55,12 @@ export class RealizeLevel {
    */
   readonly outsideGround: number;
 
+  /**
+   * The stage now emitting (compile/realize.ts sets it before each pass; `emit` records it in `ctx.stageOf`, which the
+   * grid net counts its moves by).
+   */
+  stage = "";
+
   /** Seeded quarter turn for square whole-cell blocks (mixes up repeated rock faces). */
   readonly blockTurn: (v: ResolvedVariant, key: string) => number;
   /** Absolute floor top of a cell. */
@@ -117,6 +123,7 @@ export class RealizeLevel {
       const box = placementBox(v.geom, p.x, p.y, p.z, cw);
       placed.set(p, { name: v.name ?? palettes.availability.name(v.uuid) ?? v.uuid, geom: v.geom, box });
       turns.set(p, cw);
+      ctx.stageOf.set(p, this.stage);
       growBox(levelBox, box);
       placements.push(p);
     };

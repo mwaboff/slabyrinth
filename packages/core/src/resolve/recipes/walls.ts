@@ -46,7 +46,15 @@ import { THEME_WALL_STYLE, isLowWallStyle, wallStyleInfo } from "../../gen/wallS
 import { THEME_POST_ROLE, floorRole, partRole, postRole } from "../../palette/roles";
 import type { TraitQuery } from "../../palette/traitPools";
 import { hashUnitMixed } from "../../util/hash";
-import { baysOf, blankStretches, type FaceEnd, type FaceGap, type StoreyLineAnchor } from "../anchors";
+import { measuredShape } from "../../palette/pieceShape";
+import {
+  baysOf,
+  blankStretches,
+  type FaceAnchor,
+  type FaceEnd,
+  type FaceGap,
+  type StoreyLineAnchor,
+} from "../anchors";
 import type { ComposeCtx, FilledSlot, Recipe, RecipeCtx, SlotRole } from "./types";
 
 /** Role families structure may borrow from (no furniture, signs or rubble of the right shape). */
@@ -544,6 +552,66 @@ function doubled(
   });
 }
 
+/** Is a piece a tile (the game draws it on its grid: util/tileGrid.ts)? */
+const isTile = (p: ArrangePiece): boolean => p.variant.geom.originAt === "minCorner";
+
+/** A course piece's collider depth across the wall (its run along local x, turned when it runs along z). */
+const depthOf = (p: ArrangePiece): number =>
+  p.measures.runAxis === "z" ? p.variant.geom.size.x : p.variant.geom.size.z;
+
+/** Its drawn depth across the wall as measured (palette/pieceShape.ts), else its collider's. */
+function measuredDepth(p: ArrangePiece): number {
+  const m = measuredShape(p.variant.wanted, p.variant.geom);
+  if (!m) return depthOf(p);
+  return p.measures.runAxis === "z" ? m.visible[3] - m.visible[0] : m.visible[5] - m.visible[2];
+}
+
+/** The wood or stone family a floor material is (a wall's material as built, palette/wallTop.ts), else null. */
+function materialFamily(material: string | undefined): "wood" | "stone" | null {
+  if (material === undefined) return null;
+  if (/wood|plank/.test(material)) return "wood";
+  if (/flagstone|stone|marble|brick|cobble|rock|concrete|asphalt/.test(material)) return "stone";
+  return null;
+}
+
+/**
+ * Generator 8: a prop to lay a plinth of in place of the tile `tile` generator 7 lays, of the same material: the trim's
+ * (a timber trim's wood, a masonry trim's stone), else the wall's as built (palette/wallTop.ts), else the tile's own by
+ * its names; from the slots' own props, else the trait pool's thin beams (as a band borrows one). Undefined when no prop
+ * of that material exists: never one of another material.
+ */
+function plinthProp(
+  a: FaceAnchor,
+  slots: Readonly<Record<string, FilledSlot>>,
+  ctx: ComposeCtx,
+  tile: ArrangePiece,
+): { piece: ArrangePiece; slot: FilledSlot } | undefined {
+  const want =
+    trimMaterial(ctx.trim) ??
+    materialFamily(ctx.roles.wallMaterial(a.theme, a.style)) ??
+    pieceMaterial(`${tile.role} ${tile.variant.name ?? ""} ${tile.variant.wanted}`);
+  if (want === null) return undefined;
+  const madeOf = (p: ArrangePiece): string | null =>
+    pieceMaterial(`${p.role} ${p.variant.name ?? ""} ${p.variant.wanted}`);
+  const pool = ctx.roles.pool(ctx.roles.paletteTheme(a.theme), beamShape());
+  const borrowed: FilledSlot = {
+    pieces: pool.pieces
+      .filter(
+        (p) => pieceMaterial(`${p.roles.join(" ")} ${p.variant.name ?? ""} ${p.variant.wanted}`) === want,
+      )
+      .map((p) => fromPool(pool, p)),
+    source: "borrowed",
+  };
+  for (const slot of [slots.footing, slots.course, borrowed]) {
+    if (!slot) continue;
+    // (the borrowed pieces were matched by every role they are listed under)
+    const props = slot.pieces.filter((p) => !isTile(p) && (slot === borrowed || madeOf(p) === want));
+    const piece = choose({ ...slot, pieces: props }, ctx, "plinth");
+    if (piece) return { piece, slot: { ...slot, pieces: props } };
+  }
+  return undefined;
+}
+
 export const plinths: Recipe<"face"> = {
   id: "plinths",
   doc: "a low course where a seen wall meets the ground and has no footing of its own (D3, D5), past windows, not doors",
@@ -569,31 +637,54 @@ export const plinths: Recipe<"face"> = {
   },
   compose: (a, slots, ctx) => {
     const footing = choose(slots.footing, ctx, "plinth");
-    const piece = footing ?? choose(slots.course, ctx, "plinth");
-    if (!piece) return null;
-    const from = footing ? slots.footing : slots.course;
-    const m = piece.measures;
-    const turned = m.runAxis === "z";
-    const depth = turned ? piece.variant.geom.size.x : piece.variant.geom.size.z;
-    // never through the wall to show inside: its back stays within the wall (`seated`) (readableTrims: a
-    // taller, prouder step that changes the building's foot at a distance)
+    const chosen = footing ?? choose(slots.course, ctx, "plinth");
+    if (!chosen) return null;
     const [proudRange, showRange] = readable(ctx)
       ? [PLINTH_PROUD_RELIEF, PLINTH_SHOW_RELIEF]
       : [PLINTH_PROUD, PLINTH_SHOW];
-    const proud = seated(depth, within(ctx, "plinthProud", proudRange), proudRange[1] + 0.12, a);
-    if (proud === null) return null;
-    const show = Math.min(m.height, within(ctx, "plinthShow", showRange));
-    const module = transform(single(piece, turned ? 90 : 0), { dz: proud - depth / 2, dy: show - m.height });
+    // never through the wall to show inside: its back stays within the wall (`seated`) (readableTrims: a
+    // taller, prouder step that changes the building's foot at a distance)
+    const proudOfPiece = (p: ArrangePiece): number | null =>
+      seated(depthOf(p), within(ctx, "plinthProud", proudRange), proudRange[1] + 0.12, a);
+    if (proudOfPiece(chosen) === null) return null;
+    // generator 8 (`tilesOnGrid`): the plinth generator 7 lays here, and only that. Its piece stands a fraction of a
+    // tile proud of the wall, which a tile cannot (the game draws a tile on the half-tile grid: flush inside the wall
+    // or a whole step out): a tile is replaced by a prop of the same material, the slots' own or one borrowed, which
+    // keeps its fraction; with none, the tile course stands out by its own measured depth, on its module (the keep-clear
+    // rule refuses it where that takes a way or a lane: the engine says which were left out)
+    const show = (p: ArrangePiece): number =>
+      Math.min(p.measures.height, within(ctx, "plinthShow", showRange));
     // doors break it; windows sit on it
     const run: Run = { ...a, gaps: a.gaps.filter((g) => isPassage(g.kind)) };
-    const along = turned ? piece.variant.geom.size.z : piece.variant.geom.size.x;
-    const arr = course(run, module, {
-      proud,
-      depth,
-      pitch: along * 0.97,
-      from: kin(from, piece),
-      seed: `${ctx.seed}|plinth`,
-    });
+    /** The course of `piece` standing `proud`, stepping `pitch` of its length, mixed from `from`. */
+    const courseOf = (
+      piece: ArrangePiece,
+      proud: number,
+      onModule: boolean,
+      from: readonly ArrangePiece[],
+    ) => {
+      const turned = piece.measures.runAxis === "z";
+      const depth = depthOf(piece);
+      const module = transform(single(piece, turned ? 90 : 0), {
+        dz: proud - depth / 2,
+        dy: show(piece) - piece.measures.height,
+      });
+      const along = turned ? piece.variant.geom.size.z : piece.variant.geom.size.x;
+      // (a tile course on its module: its pieces touch and one move puts them all on the grid)
+      const pitch = onModule ? along : along * 0.97;
+      return course(run, module, { proud, depth, pitch, from, seed: `${ctx.seed}|plinth` });
+    };
+    const from7 = footing ? slots.footing : slots.course;
+    const as7 = courseOf(chosen, proudOfPiece(chosen) ?? 0, false, kin(from7, chosen));
+    if (!ctx.profile.tilesOnGrid || !isTile(chosen)) return as7.length > 0 ? as7 : null;
+    // (generator 7 lays no plinth where the keep-clear rule refuses every piece of its course: nor does 8)
+    if (ctx.clearAt && !as7.some((p) => ctx.clearAt?.(p) === true)) return null;
+    const prop = plinthProp(a, slots, ctx, chosen);
+    const proud = prop ? proudOfPiece(prop.piece) : measuredDepth(chosen);
+    if (proud === null) return null;
+    const arr = prop
+      ? courseOf(prop.piece, proud, false, kin(prop.slot, prop.piece))
+      : courseOf(chosen, proud, true, [chosen]);
     return arr.length > 0 ? arr : null;
   },
 };
