@@ -24,6 +24,7 @@ import {
   type Pose,
 } from "../../../src/arrange";
 import { floorLayers } from "../../../src/arrange/jointsShape";
+import { MEMBER } from "../../../src/arrange/member";
 import type { Material } from "../../../src/contracts/plan";
 import { createKit } from "../../../src/objects/kit";
 import { bundledPalettes, jointBetween, kitOf, measuredKit, measuredShape } from "../../../src/palette";
@@ -450,6 +451,34 @@ describe("the joint closer", () => {
  * that would show past a face, pass through another piece, leave a curve, or clash in colour; a declared opening), it
  * lays nothing and the joint stays counted (or, for an opening, is no joint at all).
  */
+describe("the joint closer's bound on seating a member", () => {
+  /** A member of `asset` laid `gap` apart along x (sections end to end at its measured length). */
+  const laidApart = (asset: string, gap: number): Placed[] => {
+    const piece = pieceOf(asset);
+    const len = (measuredShape(asset, piece.variant.geom)?.visible[3] ?? 0) * 2;
+    return grouped(
+      [0, 1].map((k) => ({ piece, x: k * (len + gap), y: 0, z: 0, yaw: 0 })),
+      { path: "m", role: "member" },
+    );
+  };
+
+  it("is one joint gap for every section, not a share of its length: 0.3 is seated, 0.6 is not", () => {
+    for (const asset of [BEAM, THIN_BEAM]) {
+      const near = laidApart(asset, 0.3);
+      const [seated = []] = closeJoints([near], pieceOf, noJointReport(), AIR);
+      expect(seated[1]?.x, asset).toBeLessThan(near[1]?.x ?? 0);
+      const far = laidApart(asset, 0.6);
+      const report = noJointReport();
+      const [left = []] = closeJoints([far], pieceOf, report, AIR);
+      // (a 2-long section: a share of 0.4 of its length would have seated 0.6)
+      expect(left[1], asset).toBe(far[1]);
+      expect(report.offAxis, asset).toBe(1);
+      expect(memberBreaks(left.map(pose)).length, asset).toBeGreaterThan(0);
+    }
+    expect(MEMBER.seatGap).toBe(0.4);
+  });
+});
+
 describe("the joint closer between parts", () => {
   const POST = "2a52687e-6a6b-4330-a96d-6db8a5be540b"; // an upright beam 2 tall
   const FLOOR = "4d8ee8ef-2afc-4472-a088-cc8b4158faed"; // a floor tile 2 x 1, 0.5 thick
