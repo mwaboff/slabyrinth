@@ -14,7 +14,6 @@
  */
 import type { PaletteCatalog } from "../../contracts/compiler";
 import type { Assembly, AssemblyPart, AssemblyPiece, KitSnapshot, MapPlan } from "../../contracts/plan";
-import type { AssemblyEdit } from "../../contracts/ops";
 import { expandAssembly, libraryOf, placementOrigin, expansionHoldsTile, type Placed } from "../../arrange";
 import { editAssembly } from "../../ops/assemblies";
 import { gateApplied } from "../../ops/gate";
@@ -76,12 +75,12 @@ export async function runWriteAssembly(
   const errors: ReportError[] = [];
 
   // the piece table: keys to full ids, snapshots looked up once
-  const table: Record<string, string> = { ...(existing?.pieces ?? {}) };
+  const keys = new Map(Object.entries(existing?.pieces ?? {}));
   const found: Record<string, AssemblyPiece> = {};
   const removed: string[] = [];
   (q.pieces ?? []).forEach((p, i) => {
     if (p.id === "") {
-      delete table[p.key];
+      keys.delete(p.key);
       removed.push(p.key);
       return;
     }
@@ -95,7 +94,7 @@ export async function runWriteAssembly(
       });
       return;
     }
-    table[p.key] = snap.id;
+    keys.set(p.key, snap.id);
     found[snap.id] = snap;
   });
 
@@ -116,6 +115,7 @@ export async function runWriteAssembly(
       hint: "a name of 60 characters or fewer",
     });
   if (errors.length > 0 || parts === undefined || name === undefined) return fail(TOOL, ctx.head, errors);
+  const table: Record<string, string> = Object.fromEntries(keys);
 
   // edits on a copy (ops/assemblies.ts, as edit_plan's edit_assembly)
   if (q.edits !== undefined) {
@@ -123,7 +123,7 @@ export async function runWriteAssembly(
       ...plan,
       assemblies: [{ id: q.id, name, pieces: table, parts: cloneJson(parts) }],
     };
-    editAssembly(scratch, q.id, q.edits as AssemblyEdit[], {
+    editAssembly(scratch, q.id, q.edits, {
       err: (code, path, message, hint) => {
         const e: ReportError = { code, path, msg: message };
         if (hint !== undefined) e.hint = hint;

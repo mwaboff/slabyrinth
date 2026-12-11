@@ -1335,6 +1335,7 @@ const levelSchema: JsonSchema = {
         "Generator 7. Things built whole as a body and its parts (today: a ship, a barge, a boat), each moored on this level's water beside its dry ground. Never build such a thing from rooms and custom features. See the object definition.",
       items: { $ref: "#/$defs/object" },
     },
+    stamps: { type: "array", maxItems: 400, items: { $ref: "#/$defs/stamp" } },
     stalls: {
       type: "array",
       maxItems: 8,
@@ -1387,6 +1388,67 @@ const levelSchema: JsonSchema = {
   },
 };
 
+/** Generator 8: a placement of an assembly (02-contract-text §3.5, as signed). */
+const stampSchema: JsonSchema = {
+  type: "object",
+  additionalProperties: false,
+  description:
+    "A placement of an assembly. at: the cell under its origin. rot: quarter turn. on: how it sits (ground by default; roof of a building; face: hung on the wall on side `side` of the cell at, height above its floor; air: height above the floor). claim: solid (default), walk (its decks are floor), over (people walk under it; 2 tiles headroom), none (small decoration).",
+  properties: {
+    id: { type: "string", pattern: "^[a-z][a-z0-9_]{0,31}$" },
+    assembly: { type: "string" },
+    at: { type: "array", items: { type: "integer" }, minItems: 2, maxItems: 2 },
+    rot: { type: "integer", enum: [0, 90, 180, 270] },
+    shift: {
+      type: "array",
+      items: { type: "number", minimum: -0.99, maximum: 0.99 },
+      minItems: 2,
+      maxItems: 2,
+      description: "Tiles east, north.",
+    },
+    lift: { type: "number", description: "Tiles, a multiple of 0.25." },
+    on: {
+      oneOf: [
+        {
+          type: "object",
+          additionalProperties: false,
+          properties: { to: { const: "ground" } },
+          required: ["to"],
+        },
+        {
+          type: "object",
+          additionalProperties: false,
+          properties: { to: { const: "roof" }, building: { type: "string" } },
+          required: ["to", "building"],
+        },
+        {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            to: { const: "face" },
+            side: { type: "string", enum: ["N", "E", "S", "W"] },
+            height: { type: "number", minimum: 0, description: "Tiles, a multiple of 0.25." },
+          },
+          required: ["to", "side"],
+        },
+        {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            to: { const: "air" },
+            height: { type: "number", minimum: 0, description: "Tiles, a multiple of 0.25." },
+          },
+          required: ["to", "height"],
+        },
+      ],
+    },
+    claim: { type: "string", enum: ["solid", "walk", "over", "none"] },
+    name: { type: "string", maxLength: 60 },
+    notes: { type: "string", maxLength: 2000 },
+  },
+  required: ["id", "assembly", "at", "rot"],
+};
+
 const defs = {
   shape: shapeSchema,
   area: areaSchema,
@@ -1399,6 +1461,7 @@ const defs = {
   level: levelSchema,
   structure: structureSchema,
   object: objectSchema,
+  stamp: stampSchema,
 };
 
 const planOpSchema: JsonSchema = {
@@ -1480,6 +1543,12 @@ const planOpSchema: JsonSchema = {
               required: ["kind", "value"],
               additionalProperties: false,
               properties: { kind: { const: "level" }, value: { $ref: "#/$defs/level" } },
+            },
+            {
+              additionalProperties: false,
+              properties: { kind: { const: "stamp" }, level: { type: "string" }, value: { $ref: "#/$defs/stamp" } },
+              required: ["kind", "level", "value"],
+              type: "object",
             },
           ],
         },
@@ -1693,7 +1762,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
     name: "create_plan",
     streamInput: true,
     description:
-      "Create the map plan from scratch (or replace it wholesale with replace=true). Call this once the GM has agreed on the brief, " +
+      "Create the map plan from scratch (or replace it wholesale with replace=true). Assemblies are written with write_assembly after the plan exists; create_plan with replace keeps them. Call this once the GM has agreed on the brief, " +
       "to produce the FIRST complete draft. For any later change use edit_plan instead — never re-send the whole plan to change a part of it. " +
       "The app validates the plan; if it is rejected nothing changes and the result lists every problem with hints.",
     inputSchema: {
@@ -1735,6 +1804,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
       "nothing is applied and you get every problem with hints — fix them and call edit_plan again. Use for every change after the first draft: " +
       "add/update/remove/move/duplicate elements by id, reshape areas, materialize generated features. Group related changes into one call. " +
       'A composed object is an element too (add with kind "object"); update or remove one of its parts by "<object id>.<part id>", and add a part by updating the object\'s whole parts list. ' +
+      'An assembly is placed by an element of kind "stamp" ({id, assembly, at, rot, shift?, lift?, on?, claim?}) and written with write_assembly; remove an assembly by its id once nothing places it. ' +
       "baseVersion must be the current plan version.",
     inputSchema: {
       type: "object",

@@ -34,7 +34,9 @@ export function setAssembly(plan: MapPlan, value: Assembly, sink: AssemblyOpSink
 
 /** The placements (stamp ids) and the assemblies (`use`) that build an assembly. */
 export function placementsOf(plan: MapPlan, id: string): { stamps: string[]; uses: string[] } {
-  const stamps = plan.levels.flatMap((l) => (l.stamps ?? []).filter((s) => s.assembly === id).map((s) => s.id));
+  const stamps = plan.levels.flatMap((l) =>
+    (l.stamps ?? []).filter((s) => s.assembly === id).map((s) => s.id),
+  );
   const uses = (plan.assemblies ?? [])
     .filter((a) => a.id !== id && usesIn(a.parts).includes(id))
     .map((a) => a.id);
@@ -104,18 +106,18 @@ export function editAssembly(
     return;
   }
   const a = cloneJson(original);
-  let failed = false;
+  const state = { failed: false };
   const no = (path: string, code: OpError["code"], message: string, hint: string): void => {
-    failed = true;
+    state.failed = true;
     sink.err(code, path, message, hint);
   };
   edits.forEach((e, i) => {
     const path = `/edits/${i}`;
     if ("pieces" in e) {
-      for (const [key, uuid] of Object.entries(e.pieces)) {
-        if (uuid === null) delete a.pieces[key];
-        else a.pieces[key] = uuid;
-      }
+      const next = { ...a.pieces, ...e.pieces };
+      a.pieces = Object.fromEntries(
+        Object.entries(next).filter((kv): kv is [string, string] => kv[1] !== null),
+      );
       return;
     }
     if ("add" in e) {
@@ -145,11 +147,11 @@ export function editAssembly(
       found.list.splice(found.index, 1);
       return;
     }
-    const merged: Record<string, unknown> = { ...(found.part as unknown as Record<string, unknown>) };
-    for (const [k, v] of Object.entries(e.set)) {
-      if (v === null) delete merged[k];
-      else merged[k] = v;
-    }
+    const merged: Record<string, unknown> = Object.fromEntries(
+      Object.entries({ ...(found.part as unknown as Record<string, unknown>), ...e.set }).filter(
+        ([, v]) => v !== null,
+      ),
+    );
     const parsed = AssemblyPartSchema.safeParse(merged);
     if (!parsed.success) {
       for (const issue of parsed.error.issues) {
@@ -158,9 +160,9 @@ export function editAssembly(
       }
       return;
     }
-    found.list[found.index] = parsed.data as AssemblyPart;
+    found.list[found.index] = parsed.data;
   });
-  if (failed) return;
+  if (state.failed) return;
   list[at] = a;
   sink.changed(id, "updated");
 }
