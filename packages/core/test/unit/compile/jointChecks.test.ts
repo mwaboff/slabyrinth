@@ -163,7 +163,7 @@ describe("the seam and connection checks (generator 8)", () => {
 
   it("read the joints between an object's parts over all its levels, as the closer leaves them", () => {
     // a stored fixture's body: a course over its bottom, stood on the deck's top a deck's thickness over it; the closer
-    // fills the stretch its kit's strip may close (inside the shape, its depth inside the pieces' own solid) and leaves
+    // fills the stretch its kit's strip may close (inside the shape, its depth inside a floor's layer or a solid) and leaves
     // the rest (the curved and unmeasured end pieces, and where a strip's depth would stand in the open); verify reads
     // the same joints and says so, as many as the closer left
     const plan = loadPlan("tern-cove-landing-v1", { generator: 8 });
@@ -173,7 +173,6 @@ describe("the seam and connection checks (generator 8)", () => {
     const tern = objectsOf("tern-cove-landing-v1", 8).find((o) => o.id === "tern")?.built;
     expect(tern?.joints.between).toBeGreaterThan(0);
     expect(open.map((x) => x.message)).toEqual([
-      expect.stringMatching(/^\d+ open seam\(s\) on tern between bulwark rail and raised sides under it/),
       expect.stringMatching(/^\d+ open seam\(s\) on tern between raised sides and hull under it/),
     ]);
     const said = open.reduce((n, x) => n + Number(/^(\d+)/.exec(x.message)?.[1] ?? 0), 0);

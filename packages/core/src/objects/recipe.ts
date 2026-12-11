@@ -28,6 +28,7 @@ import {
 } from "../arrange/piece";
 import { JOINT, closeJoints, noJointReport, type JointReport, type PieceByAsset } from "../arrange/joints";
 import { seatRests } from "../arrange/jointsSeat";
+import { floorLayers } from "../arrange/jointsShape";
 import { inPolygon } from "../arrange/scatter";
 import type { GroupRole } from "../arrange/piece";
 import { transform } from "../arrange/transform";
@@ -301,16 +302,17 @@ export function jointNotes(joints: Pick<JointReport, "spans" | "overlapped" | "b
 }
 
 /**
- * What carries things in a draft: its walkable tops and its spaces' floors at their heights, and the ground it stands
- * on (its footprint at its frame's y = 0).
+ * What carries things in a draft: its walkable tops and its spaces' floors at their heights, and (`ground`) the ground
+ * it stands on (its footprint at its frame's y = 0).
  */
 function floorsOf(
   draft: Pick<Draft, "surfaces" | "spaces" | "footprint">,
+  ground = true,
 ): Array<{ y: number; polygon: readonly XZ[] }> {
   return [
     ...draft.surfaces.map((s) => ({ y: s.y, polygon: s.polygon })),
     ...draft.spaces.map((s) => ({ y: s.floorY, polygon: s.polygon })),
-    { y: 0, polygon: draft.footprint },
+    ...(ground ? [{ y: 0, polygon: draft.footprint }] : []),
   ];
 }
 
@@ -362,8 +364,9 @@ function closeParts(
     // (what stands on a declared walkable top, a space's floor or the ground the thing stands on is carried by it)
     carriedBy(floors),
     parts.map((p) => (p.footFree ? { footFree: true } : undefined)),
-    // (where a joint piece's depth is hidden is read from the thing's own pieces' measured solid, not stated here)
-    undefined,
+    // (a joint piece's depth is hidden inside a declared floor's layer, as thick as the floor pieces laid there, or
+    // inside a piece's measured solid, which the closer reads itself)
+    floorLayers(floorsOf(draft, false), grouped),
     kit.pieces(),
   );
   return parts.map((p, i) => ({ ...p, pieces: closed[i] ?? p.pieces }));

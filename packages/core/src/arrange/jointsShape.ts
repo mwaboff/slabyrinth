@@ -9,7 +9,8 @@ import type { MeasuredShape } from "../palette/measured";
 import { measuredShape, measuredSilhouette, solidAcross } from "../palette/pieceShape";
 import { maxOf, minOf } from "../util/lists";
 import { rotateXZ } from "../util/turn";
-import type { Placed } from "./piece";
+import type { Placed, XZ } from "./piece";
+import { inPolygon } from "./scatter";
 
 export const JOINT = {
   /** Two drawn ends this near meet (tiles: the touch of the joint rules). */
@@ -320,6 +321,42 @@ export function slitCovered(
  * solid (`insideSolid`), never from a stage's guess at their thickness.
  */
 export type HiddenAt = (x: number, z: number, y0: number, y1: number) => boolean;
+
+/** A floor a stage declares: its walkable top's height and its outline seen from above. */
+export interface DeclaredFloor {
+  readonly y: number;
+  readonly polygon: readonly XZ[];
+}
+
+/**
+ * Where a joint piece's extra depth is hidden inside a declared floor's layer: in plan within the floor's outline (no
+ * margin past it), and in height wholly within the band of the floor pieces actually laid there (their measured
+ * underside to their top, within the touch and the reading's error): the void inside a deck no one in the room under
+ * it or on it can see. A floor with no piece of the thing at its top has no band. One definition: the closer reads
+ * hidden depth from this and from the pieces' own solid (`insideSolid`), nothing else.
+ */
+export function floorLayers(
+  floors: readonly DeclaredFloor[],
+  parts: readonly (readonly Placed[])[],
+): HiddenAt {
+  const meet = JOINT.touch + JOINT.reading;
+  const pieces = parts.flat().map((p) => drawnBox(poseOf(p)));
+  const bands = floors.flatMap((f) => {
+    // (the floor's own pieces: their drawn top at its height, their middle within its outline)
+    const under = pieces
+      .filter(
+        (b) =>
+          Math.abs(b.max[1] - f.y) <= meet &&
+          inPolygon(f.polygon, (b.min[0] + b.max[0]) / 2, (b.min[2] + b.max[2]) / 2),
+      )
+      .map((b) => b.min[1])
+      .sort((a, b) => a - b);
+    const foot = under[Math.floor(under.length / 2)];
+    return foot === undefined ? [] : [{ f, foot }];
+  });
+  return (x, z, y0, y1) =>
+    bands.some(({ f, foot }) => y1 <= f.y + meet && y0 >= foot - meet && inPolygon(f.polygon, x, z));
+}
 
 /** The pieces of a thing filed by plan, for `insideSolid`. */
 export interface Solids {
