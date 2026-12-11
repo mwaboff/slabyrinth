@@ -274,15 +274,19 @@ export function seatOnAxis(pieces: readonly Placed[], report: MemberReport): Pla
 
 /**
  * A member's sections read as one run, as laid: the foot's measured axis (its start the end away from the second
- * section), every later section's measured axis (its start the end nearer the foot's), how far each later section's
- * start stands off the foot's axis (`off`), and the run's line: from the foot's start to the last section's start, the
- * line the sections were laid along. It is never read from a section's measured centreline, which is a hair off its
- * run (about 0.02 a section on a stock roof beam), so a line read from it carries that tilt down the chain. Undefined
- * when a section's shape is not measured or there is no second section.
+ * section), every later section's measured axis (its start the end nearer the foot's), and the run's line: from the
+ * foot's start to the last section's start, the line the sections were laid along. Read on it: how far each later
+ * section's start stands off the line (`off`), and how far each section's far end, the foot's included, leaves the
+ * line's direction from its own start (`turn`: a section lying across the run, or a level section in a rising run).
+ * Both are a section's own, so a long straight run reads as straight as a short one: a reading against the foot's own
+ * axis grew with the distance from the foot (its residual tilt, 0.03 at the eighth of eight beams). The line is never
+ * read from a section's measured centreline, which carries its tilt down the chain. Undefined when a section's shape
+ * is not measured or there is no second section. The closer (seatByMeasure) and the checks (memberBreaks oneLine)
+ * read a member placed by measure through this one reading.
  */
 export function runLine(
   poses: readonly MemberPose[],
-): { foot: MemberAxis; axes: MemberAxis[]; off: number[]; d: V3 } | undefined {
+): { foot: MemberAxis; axes: MemberAxis[]; off: number[]; turn: number[]; d: V3 } | undefined {
   const [first, second] = poses;
   if (!first || !second) return undefined;
   const foot = memberAxis(first, [second.x, second.y + second.geom.size.y / 2, second.z], true, true);
@@ -297,11 +301,13 @@ export function runLine(
   const last = axes[axes.length - 1];
   const laid = last ? sub(last.start, foot.start) : own;
   const n = norm(laid);
+  const d = n < 1e-6 ? own : mul(laid, 1 / n);
   return {
     foot,
     axes,
-    off: axes.map((bx) => offLine(bx.start, foot.start, own)),
-    d: n < 1e-6 ? own : mul(laid, 1 / n),
+    off: axes.map((bx) => offLine(bx.start, foot.start, d)),
+    turn: [foot, ...axes].map((bx) => offLine(bx.head, bx.start, d)),
+    d,
   };
 }
 
@@ -314,9 +320,9 @@ export function runLine(
 export type SectionsPlaced = "box" | "measure";
 
 /**
- * A member placed by measure, seated as a whole or not at all. The foot (the first section) stays. The sections are one
- * chain only when every section's near end lies within MEMBER.seatGap of the foot's measured axis; the chain's line runs
- * from the foot's near end to the last section's, as laid. Each later section is brought onto that line (its only move
+ * A member placed by measure, seated as a whole or not at all. The foot (the first section) stays. The chain's line runs
+ * from the foot's near end to the last section's, as laid (runLine); the sections are one chain only when none turns
+ * off its direction (by more than MEMBER.touch) and every near end lies within MEMBER.seatGap of it. Each later section is brought onto that line (its only move
  * off it is that correction) and back along it until its near end lies in the previous section's far end by the joint
  * overlap (a section that already overlaps that much keeps its place along the line; never moved outward). Every
  * section's whole move from where it was laid must be within MEMBER.seatGap and its joint overlap; if any would be
@@ -336,8 +342,8 @@ export function seatByMeasure(pieces: readonly Placed[], report: MemberReport): 
   });
   const run = runLine(pieces.map(pose));
   if (!foot || !run) return [...pieces];
-  // not one chain (a section's near end beyond MEMBER.seatGap of the foot's axis): nothing moves
-  if (run.off.some((o) => o > MEMBER.seatGap + 1e-9)) {
+  // not one chain (a section turned off the run's line, or its near end beyond MEMBER.seatGap of it): nothing moves
+  if (run.turn.some((t) => t > MEMBER.touch) || run.off.some((o) => o > MEMBER.seatGap + 1e-9)) {
     report.offAxis++;
     return [...pieces];
   }

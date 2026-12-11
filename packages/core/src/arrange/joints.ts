@@ -246,7 +246,10 @@ export function memberBreaks(
     const m = memberJoin(a, b, poses[k - 2]);
     if (!m) continue;
     const t = MEMBER.touch;
-    const off = run?.off[k - 1];
+    // (each section's own reading on the run's line, never one that grows with its distance from the foot)
+    const off = run
+      ? Math.max(run.off[k - 1] ?? 0, run.turn[k] ?? 0, k === 1 ? (run.turn[0] ?? 0) : 0)
+      : undefined;
     if (off !== undefined && off > t) out.push({ i: 0, j: k, gap: off, fault: "off axis" });
     else if (m.along > t) out.push({ i: k - 1, j: k, gap: m.along, fault: "apart" });
     else if (run) {
