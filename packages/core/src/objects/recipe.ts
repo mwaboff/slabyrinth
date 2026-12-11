@@ -383,6 +383,7 @@ export function closeParts(
   paving: ObjectParams["paving"],
   replay?: HiddenAt,
   overlapFlickers: boolean = TILE_GRID_ASSUMED.sameOverlapFlickers,
+  sharedPlaneFlickers: boolean = TILE_GRID_ASSUMED.sharedPlaneFlickers,
 ): Part[] {
   const ways = draft.ways ?? [];
   // (a box takes a way when it stands into it by more than a touch every way)
@@ -422,6 +423,9 @@ export function closeParts(
     kit.pieces(),
     overlapFlickers,
     ways.length > 0 ? clear : undefined,
+    sharedPlaneFlickers,
+    // (the floors the level paves after the thing is built, at their heights)
+    layers.filter((f) => f.paved !== undefined),
   );
   return parts.map((p, i) => ({ ...p, pieces: closed[i] ?? p.pieces }));
 }

@@ -15,6 +15,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
+  CURVE_COURSE_PROUD,
   JOINT_SHAPES,
   capJoint,
   jointBetween,
@@ -314,9 +315,12 @@ describe("the kit table", () => {
         for (const f of kit.joints[s]) {
           expect(palette.has(f.on) && palette.has(f.piece), `${name} ${s} ${f.piece} on ${f.on}`).toBe(true);
           expect(MEASURED_SHAPES[f.piece], `${name} ${s} ${f.piece} has a shape`).toBeDefined();
-          expect(Math.abs(f.measuredGap)).toBeLessThanOrEqual(0.06);
+          // (the fit limit; a true-arc piece's course round a curve, the owner's allowance of 2026-12-10)
+          const limit =
+            s === "curve" && MEASURED_SHAPES[f.piece]?.rounded !== undefined ? CURVE_COURSE_PROUD : 0.06;
+          expect(Math.abs(f.measuredGap)).toBeLessThanOrEqual(limit);
           // laid on the grid: at most a proud gap, a flush slit, or a cap sunk at most half a step into the run
-          expect(f.gap).toBeLessThanOrEqual(0.06);
+          expect(f.gap).toBeLessThanOrEqual(limit);
           expect(f.gap).toBeGreaterThanOrEqual(f.end === undefined ? -0.06 : -TILE_STEP_ACROSS / 2);
           if (f.end !== undefined) expect(f.gap).toBeLessThanOrEqual(0.02);
           for (const ids of Object.values(f.meets ?? {}))
