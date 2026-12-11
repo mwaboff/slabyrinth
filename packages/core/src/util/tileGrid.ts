@@ -31,10 +31,19 @@ export type TileTie = "even" | "down" | "up";
  * - `sameOverlapFlickers`: whether two tiles of the same piece overlapped in one plane flicker in the game (taken: they
  *   do). While they do, the joint closer lays no piece stepped back over its run's neighbour to close a run's remainder
  *   (arrange/joints.ts closeJoints); the remainder stays open at the run end least exposed.
+ * - `sharedPlaneFlickers`: whether two different tiles whose tops lie in one plane where they overlap seen from above
+ *   flicker in the game (taken: they do; tiles snap to quarter heights, so it arises wherever a joint course's top meets
+ *   a floor's). While they do, the joint closer lays no curve's course whose top shares a plane with another piece over
+ *   it (arrange/jointsCurve.ts).
  */
-export const TILE_GRID_ASSUMED: { readonly tieUp: TileTie; readonly sameOverlapFlickers: boolean } = {
+export const TILE_GRID_ASSUMED: {
+  readonly tieUp: TileTie;
+  readonly sameOverlapFlickers: boolean;
+  readonly sharedPlaneFlickers: boolean;
+} = {
   tieUp: "even",
   sameOverlapFlickers: true,
+  sharedPlaneFlickers: true,
 };
 
 /**

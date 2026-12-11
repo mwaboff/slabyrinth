@@ -12,7 +12,7 @@
  * its gap there, a cap's run end and a corner cap's second runs. A shape with no piece is none (an empty list). A
  * surface chains: it meets another surface of its kit end to end. palette/kits.ts reads it.
  *
- * Content hash aeeae3e1cdbcc0d5 (palette/measured.ts checkTableHash: a core test recomputes it).
+ * Content hash 50256d4ac3b85c92 (palette/measured.ts checkTableHash: a core test recomputes it).
  */
 import type { MeasuredKit } from "./measured";
 
@@ -4438,8 +4438,8 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
     family: "Ship",
     height: 2.01,
     module: {
-      heights: [2.01, 1.49, 0.51, 1.28, 1.71],
-      widths: [1.03, 2.02, 1.11, 4.11, 4.99, 4.02],
+      heights: [2.01, 0.51, 1.49, 1.28, 1.71],
+      widths: [1.03, 2.02, 4.11, 1.11, 4.99, 4.02],
       rises: [0.52],
     },
     shapes: ["straight", "inner", "curve", "end"],
@@ -4645,6 +4645,16 @@ export const MEASURED_KITS: Readonly<Record<string, MeasuredKit>> = {
           sunk: 0.007,
           measured: [0, 2.007, 0],
           measuredGap: 0.049,
+        },
+        {
+          piece: "d4b11a1a-60a2-4c59-afa1-dd29c1653c94",
+          on: "fc97447a-03a8-45fa-9bf4-94d8670830ff",
+          turn: 180,
+          offset: [0, 2, 0],
+          gap: 0.093,
+          sunk: 0.011,
+          measured: [0, 2.011, 0],
+          measuredGap: 0.093,
         },
       ],
       end: [],
