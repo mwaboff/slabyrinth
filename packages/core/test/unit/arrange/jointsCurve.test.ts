@@ -7,7 +7,7 @@
  * height apart, in one part.
  */
 import { describe, expect, it } from "vitest";
-import { JOINT, closeJoints, noJointReport, type CarriedAt, type Placed } from "../../../src/arrange";
+import { JOINT, closeJoints, mayLay, noJointReport, type CarriedAt, type Placed } from "../../../src/arrange";
 import { judgeCourses } from "../../../src/arrange/jointsCurve";
 import { arcOf, drawnBox, floorLayers, poseOf, type DeclaredFloor } from "../../../src/arrange/jointsShape";
 import { buildObject, closeParts, composed, composedParamsOf } from "../../../src/objects";
@@ -128,6 +128,39 @@ describe("the course round a curved run", () => {
     expect(judgeCourses([[...walls, ...course, past]], false).removed).toBe(3);
     // the whole course as laid stays
     expect(judgeCourses([[...walls, ...course]], false).removed).toBe(0);
+  });
+
+  it("lets a neighbour overlap a course piece only within its own overhang at its edge, never through its middle", () => {
+    const ring = halfRound();
+    const floors = [floorOver(ring)];
+    const { closed } = closeRing(true, false);
+    const q = closed.find((p) => p.curved === true);
+    if (!q) throw new Error("no course piece");
+    const pose = poseOf(q);
+    const qb = drawnBox(pose);
+    const walls = ring.map(poseOf);
+    const hidden = floorLayers(floors, [ring]);
+    // (no other piece's solid hides anything here: only the overhang band is asked)
+    const noSolid = (): boolean => false;
+    const proud = 0.1;
+    const box = (
+      x0: number,
+      x1: number,
+    ): { min: [number, number, number]; max: [number, number, number] } => ({
+      min: [x0, qb.min[1] - 1, qb.min[2]],
+      max: [x1, qb.max[1] + 1, qb.max[2]],
+    });
+    expect(mayLay(pose, proud, walls, walls, [], hidden, noSolid)).toBe(true);
+    // a thin neighbour (0.06 across) standing through the middle of the piece: refused
+    const mid = (qb.min[0] + qb.max[0]) / 2;
+    expect(mayLay(pose, proud, walls, walls, [box(mid - 0.03, mid + 0.03)], hidden, noSolid)).toBe(false);
+    // one meeting it within its overhang past its square, at the box's edge: they meet there
+    const half = (pose.yaw % 180 === 0 ? pose.geom.size.x : pose.geom.size.z) / 2;
+    const square = pose.x + half;
+    expect(qb.max[0]).toBeGreaterThan(square);
+    expect(mayLay(pose, proud, walls, walls, [box(square + 0.005, square + 0.3)], hidden, noSolid)).toBe(
+      true,
+    );
   });
 
   it("gives the allowance only to a true-arc piece round a curve, proud only", () => {

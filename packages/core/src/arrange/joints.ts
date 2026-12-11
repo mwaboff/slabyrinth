@@ -810,7 +810,7 @@ interface Laid {
  *     (`inside`) or a closed body the stage states (`hidden`); a straight piece laid along a curve, a stub past a corner,
  *     a strip deeper than the wall on a side that can be seen, or one standing into a room under a deck, does not.
  */
-function mayLay(
+export function mayLay(
   q: Pose,
   proud: number,
   lo: readonly Pose[],
@@ -822,21 +822,30 @@ function mayLay(
   const qb = drawnBox(q);
   const meet = JOINT.touch + JOINT.reading;
   const [y0, y1] = [qb.min[1], qb.max[1]];
-  // (a tile's drawn shape may reach past its square by its own measured overhang: where it meets a neighbour there,
-  // the two meet, overlapping inside one another, not one passing through the other)
+  // (a tile's drawn shape may reach past its square by its own measured overhang: where a neighbour overlaps it only
+  // within that band at the box's edge, the two meet there, overlapping inside one another, not one passing through)
   const g = q.geom.size;
   const turned = ((Math.round(q.yaw / 90) % 2) + 2) % 2 === 1;
   const [gx, gz] = turned ? [g.z, g.x] : [g.x, g.z];
   const tile = q.geom.originAt === "minCorner";
-  const overX = tile ? Math.max(0, (qb.max[0] - qb.min[0] - gx) / 2) : 0;
-  const overZ = tile ? Math.max(0, (qb.max[2] - qb.min[2] - gz) / 2) : 0;
+  const atEdge = (ax: 0 | 2, a: number, b: number): boolean => {
+    if (!tile) return false;
+    const half = (ax === 0 ? gx : gz) / 2;
+    const [s0, s1] = ax === 0 ? [q.x - half, q.x + half] : [q.z - half, q.z + half];
+    // (within the band from the box's edge in to its square, on a side where it overhangs)
+    const low = qb.min[ax] < s0 - JOINT.reading && a >= qb.min[ax] - meet && b <= s0 + meet;
+    const high = qb.max[ax] > s1 + JOINT.reading && a >= s1 - meet && b <= qb.max[ax] + meet;
+    return low || high;
+  };
   // nothing passes through it but what it sits on and what sits on it
   for (const o of others) {
     const ox = Math.min(qb.max[0], o.max[0]) - Math.max(qb.min[0], o.min[0]);
     const oz = Math.min(qb.max[2], o.max[2]) - Math.max(qb.min[2], o.min[2]);
     const oy = Math.min(y1, o.max[1]) - Math.max(y0, o.min[1]);
     // (overlaps within the touch and the reading's error are no overlap)
-    if (ox <= meet + overX || oz <= meet + overZ || oy <= meet) continue;
+    if (ox <= meet || oz <= meet || oy <= meet) continue;
+    if (atEdge(0, Math.max(qb.min[0], o.min[0]), Math.min(qb.max[0], o.max[0]))) continue;
+    if (atEdge(2, Math.max(qb.min[2], o.min[2]), Math.min(qb.max[2], o.max[2]))) continue;
     if (o.max[1] <= y0 + JOINT.sink + meet || o.min[1] >= y1 - meet) continue;
     // (where it overlaps a piece only inside that piece's measured solid, it is hidden in it, not passing through it)
     const [cy0, cy1] = [Math.max(y0, o.min[1]), Math.min(y1, o.max[1])];
