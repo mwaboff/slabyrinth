@@ -45,7 +45,7 @@ import type { PathRecords } from "./paths";
  * One library (and so one expansion of each design) per plan object within one build (util/build.ts buildCache): a
  * plan changed in place between builds is expanded as it is now.
  */
-const LIBRARIES = buildCache<MapPlan, AssemblyLibrary>();
+const LIBRARIES = buildCache<AssemblyLibrary>();
 const libFor = (plan: MapPlan): AssemblyLibrary => LIBRARIES(plan, () => libraryOf(plan));
 
 /** A covered cell counts when at least this share of it is under the placement's pieces (contracts AssemblyClaim). */

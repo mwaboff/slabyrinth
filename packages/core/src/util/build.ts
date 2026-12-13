@@ -32,10 +32,10 @@ export function onBuildEnd(release: () => void): void {
  * worked out again in the next: so an input object changed in place between two builds is read as it is now. Outside
  * every build nothing is kept (each call works it out).
  */
-export function buildCache<K extends object, V>(): (key: K, make: () => V) => V {
-  let kept = new WeakMap<K, { v: V }>();
+export function buildCache<V>(): (key: object, make: () => V) => V {
+  let kept = new WeakMap<object, { v: V }>();
   onBuildEnd(() => {
-    kept = new WeakMap<K, { v: V }>();
+    kept = new WeakMap<object, { v: V }>();
   });
   return (key, make) => {
     if (running === 0) return make();
