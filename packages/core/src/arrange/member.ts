@@ -459,21 +459,12 @@ function seatChain(pieces: readonly Placed[], report: MemberReport, extra: numbe
 }
 
 /**
- * The real gap between two sections (palette/pieceShape.ts measuredPairGap, out to MEMBER.reach), kept by their assets,
- * turns and the second's place relative to the first: a member a build lays again (another seed, another copy of the
- * thing) is read once.
+ * The real gap between two sections (palette/pieceShape.ts measuredPairGap, out to MEMBER.reach): read in the one
+ * store of pair readings, so a member a build lays again (another seed, another copy of the thing) is read once, and
+ * the reading is the same whatever was read before.
  */
-function pairGap(a: Placed, b: Placed): ReturnType<typeof measuredPairGap> {
-  const r = (v: number): string => v.toFixed(4);
-  const key = `${a.piece.variant.wanted} ${String(a.yaw)} ${b.piece.variant.wanted} ${String(b.yaw)} ${r(b.x - a.x)} ${r(b.y - a.y)} ${r(b.z - a.z)}`;
-  let g = PAIR_GAPS.get(key);
-  if (!g) {
-    if (PAIR_GAPS.size >= 4096) PAIR_GAPS.clear();
-    PAIR_GAPS.set(key, (g = measuredPairGap(placedOf(a), placedOf(b), MEMBER.reach, MEMBER.touch)));
-  }
-  return g;
-}
-const PAIR_GAPS = new Map<string, ReturnType<typeof measuredPairGap>>();
+const pairGap = (a: Placed, b: Placed): ReturnType<typeof measuredPairGap> =>
+  measuredPairGap(placedOf(a), placedOf(b), MEMBER.reach, MEMBER.touch);
 
 /** A placed piece as the silhouette gap reads it. */
 const placedOf = (p: Placed) => ({

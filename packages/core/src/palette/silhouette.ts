@@ -83,42 +83,89 @@ export const SILHOUETTE_GAP = {
 /** The station positions along a silhouette's axis. */
 const stationAt = (s: Silhouette, k: number): number => Math.min(s.to, s.from + k * s.step);
 
-/** A placed envelope: its points (x, y, z flat), their box (min xyz, max xyz) and, once asked, their lattice. */
+/**
+ * An envelope at the frame's origin, at one turn: its points (x, y, z flat), their box (min xyz, max xyz) and, once
+ * asked, their lattice; `cost` is what it holds (its coordinates, and its lattice's entries once filed).
+ */
 interface Envelope {
   readonly pts: number[];
   readonly box: number[];
   grid?: Map<number, number[]>;
+  /** The lattice's cells (u, v, w flat), filed with it. */
+  cells?: number[];
+  cost: number;
+  /** Still among the kept (a reading may hold one the budget has just dropped). */
+  kept: boolean;
 }
 
 /**
- * A placed envelope, kept for the silhouette and pose it was made for (a check reads one piece against many
- * neighbours; the envelope is a pure function of the two). A few hundred poses a silhouette are kept, then the oldest
- * dropped.
+ * The envelopes kept, by silhouette and turn: a gap reading places one piece's at the origin and reads the other's
+ * moved by their offset, so one envelope serves every position. Each is a pure function of its silhouette and turn,
+ * so dropping one changes no reading. The least recently used are dropped once what they hold passes the budget: 12
+ * million numbers, counting a point's three coordinates (8 bytes each), its lattice index, and a lattice cell as 15
+ * (its coordinates, map entry and list), about 100 MB however long the process runs; only the two envelopes of the
+ * reading in hand may stand past it. An envelope at the reading's 0.01 spacing holds about 150 thousand numbers a
+ * square tile of surface (a piece of 1 × 2 tiles about 1 million, one of 4 × 5 × 4 about 5 million), so the budget keeps a
+ * dozen or so large pieces at a few turns each. (A test may lower it for a while.)
  */
-const ENVELOPES = new WeakMap<Silhouette, Map<string, Envelope>>();
-const POSES_KEPT = 256;
-function envelopeOf(p: PlacedSilhouette): Envelope {
-  let byPose = ENVELOPES.get(p.silhouette);
-  if (!byPose) ENVELOPES.set(p.silhouette, (byPose = new Map<string, Envelope>()));
-  const key = `${String(p.pose.turn)},${String(p.pose.at.x)},${String(p.pose.at.y)},${String(p.pose.at.z)}`;
-  let e = byPose.get(key);
-  if (!e) {
-    const pts = envelopePoints(p);
-    const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
-    for (let i = 0; i + 2 < pts.length; i += 3)
-      for (let c = 0; c < 3; c++) {
-        box[c] = Math.min(box[c] ?? 0, pts[i + c] ?? 0);
-        box[c + 3] = Math.max(box[c + 3] ?? 0, pts[i + c] ?? 0);
-      }
-    e = { pts, box };
-    if (byPose.size >= POSES_KEPT) {
-      const first = byPose.keys().next().value;
-      if (first !== undefined) byPose.delete(first);
-    }
-    byPose.set(key, e);
+export const ENVELOPE_BUDGET = { numbers: 12_000_000 };
+const ENVELOPES = new Map<string, Envelope>();
+let envelopesHeld = 0;
+const SILHOUETTE_IDS = new WeakMap<Silhouette, number>();
+let silhouetteCount = 0;
+
+/** Envelopes built (not answered from the kept ones): what a cost guard counts. */
+export const ENVELOPE_BUILDS = { made: 0 };
+
+/** A turn as a key and as read: degrees in [0, 360), to a millionth. */
+const turnRead = (deg: number): number => Math.round((((deg % 360) + 360) % 360) * 1e6) / 1e6 + 0;
+
+/** Counts what a kept envelope grew by, and drops the least recently used past the budget (never `e` itself). */
+function keep(e: Envelope, grown: number): void {
+  if (!e.kept) return;
+  e.cost += grown;
+  envelopesHeld += grown;
+  for (const [k, old] of ENVELOPES) {
+    if (envelopesHeld <= ENVELOPE_BUDGET.numbers) break;
+    if (old === e) continue;
+    ENVELOPES.delete(k);
+    old.kept = false;
+    envelopesHeld -= old.cost;
   }
+}
+
+function envelopeAt(s: Silhouette, turn: number): Envelope {
+  let id = SILHOUETTE_IDS.get(s);
+  if (id === undefined) SILHOUETTE_IDS.set(s, (id = silhouetteCount++));
+  const t = turnRead(turn);
+  const key = `${String(id)} ${String(t)}`;
+  const had = ENVELOPES.get(key);
+  if (had) {
+    // (most recently used last)
+    ENVELOPES.delete(key);
+    ENVELOPES.set(key, had);
+    keep(had, 0);
+    return had;
+  }
+  ENVELOPE_BUILDS.made++;
+  const pts = envelopePoints({ silhouette: s, pose: { turn: t, at: { x: 0, y: 0, z: 0 } }, solid: true });
+  const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+  for (let i = 0; i + 2 < pts.length; i += 3)
+    for (let c = 0; c < 3; c++) {
+      box[c] = Math.min(box[c] ?? 0, pts[i + c] ?? 0);
+      box[c + 3] = Math.max(box[c + 3] ?? 0, pts[i + c] ?? 0);
+    }
+  const e: Envelope = { pts, box, cost: 0, kept: true };
+  ENVELOPES.set(key, e);
+  keep(e, pts.length);
   return e;
 }
+
+/** What the kept envelopes hold now (numbers), and how many there are: for a test of the bound. */
+export const envelopesKept = (): { held: number; count: number } => ({
+  held: envelopesHeld,
+  count: ENVELOPES.size,
+});
 
 /** The lattice an envelope's points are filed in for the nearest-point search (tiles a cell). */
 const GRID_CELL = 0.05;
@@ -130,19 +177,49 @@ function cellKey(u: number, v: number, w: number): number {
 function gridOf(e: Envelope): Map<number, number[]> {
   if (e.grid) return e.grid;
   const grid = new Map<number, number[]>();
+  const cells: number[] = [];
   const pts = e.pts;
   for (let i = 0; i + 2 < pts.length; i += 3) {
-    const k = cellKey(
-      Math.floor((pts[i] ?? 0) / GRID_CELL),
-      Math.floor((pts[i + 1] ?? 0) / GRID_CELL),
-      Math.floor((pts[i + 2] ?? 0) / GRID_CELL),
-    );
+    const u = Math.floor((pts[i] ?? 0) / GRID_CELL);
+    const v = Math.floor((pts[i + 1] ?? 0) / GRID_CELL);
+    const w = Math.floor((pts[i + 2] ?? 0) / GRID_CELL);
+    const k = cellKey(u, v, w);
     const l = grid.get(k);
     if (l) l.push(i);
-    else grid.set(k, [i]);
+    else {
+      grid.set(k, [i]);
+      cells.push(u, v, w);
+    }
   }
   e.grid = grid;
+  e.cells = cells;
+  keep(e, pts.length / 3 + 15 * grid.size);
   return grid;
+}
+
+/**
+ * The indices of an envelope's points in the lattice cells that meet a box (min xyz, max xyz, in the envelope's own
+ * frame), cell by cell: every point inside the box among them, and some beside it.
+ */
+function pointsNear(e: Envelope, box: readonly number[]): number[] {
+  const grid = gridOf(e);
+  const cells = e.cells ?? [];
+  const c = (v: number | undefined): number => Math.floor((v ?? 0) / GRID_CELL);
+  const [u0, v0, w0, u1, v1, w1] = [c(box[0]), c(box[1]), c(box[2]), c(box[3]), c(box[4]), c(box[5])];
+  const out: number[] = [];
+  if ((u1 - u0 + 1) * (v1 - v0 + 1) * (w1 - w0 + 1) <= cells.length / 3) {
+    for (let u = u0; u <= u1; u++)
+      for (let v = v0; v <= v1; v++)
+        for (let w = w0; w <= w1; w++) for (const i of grid.get(cellKey(u, v, w)) ?? []) out.push(i);
+  } else
+    for (let k = 0; k + 2 < cells.length; k += 3) {
+      const u = cells[k] ?? 0;
+      const v = cells[k + 1] ?? 0;
+      const w = cells[k + 2] ?? 0;
+      if (u < u0 || u > u1 || v < v0 || v > v1 || w < w0 || w > w1) continue;
+      for (const i of grid.get(cellKey(u, v, w)) ?? []) out.push(i);
+    }
+  return out;
 }
 
 /** The envelope's surface as points about SILHOUETTE_GAP.spacing apart, in the world. */
@@ -265,6 +342,9 @@ function insideLocal(p: PlacedSilhouette, lx: number, y: number, lz: number): bo
  * The gap between two placed pieces' envelopes (looking no farther than `reach`): measured when it is more than
  * SILHOUETTE_GAP.touch (a lower bound of the real gap, to the reading's error) or when both pieces are solid across their
  * sections; "not measured" when the envelopes touch or overlap and either is not (its contact cannot be told).
+ *
+ * Read in `b`'s frame: its envelope at the origin, `a`'s moved by their offset (each envelope kept by silhouette and
+ * turn), so the reading is a function of the two silhouettes, their turns and that offset, wherever the pair stands.
  */
 export function silhouetteGap(
   a: PlacedSilhouette,
@@ -273,12 +353,24 @@ export function silhouetteGap(
   /** Stop reading once the gap is at most this (the caller needs only "within it"): the gap then read is returned. */
   stopAt = -1,
 ): PairGap {
-  const ea = envelopeOf(a);
-  const eb = envelopeOf(b);
+  const ox = a.pose.at.x - b.pose.at.x;
+  const oy = a.pose.at.y - b.pose.at.y;
+  const oz = a.pose.at.z - b.pose.at.z;
+  const ea = envelopeAt(a.silhouette, a.pose.turn);
+  const eb = envelopeAt(b.silhouette, b.pose.turn);
+  // a's points and box moved into b's frame (a point of a is ea.pts[i] plus the offset)
   const pa = ea.pts;
   const pb = eb.pts;
   const bb = eb.box;
-  const ba = ea.box;
+  const ba = ea.box.map((v, i) => v + (i % 3 === 0 ? ox : i % 3 === 1 ? oy : oz));
+  const inFrameA: PlacedSilhouette = {
+    ...a,
+    pose: { turn: turnRead(a.pose.turn), at: { x: ox, y: oy, z: oz } },
+  };
+  const inFrameB: PlacedSilhouette = {
+    ...b,
+    pose: { turn: turnRead(b.pose.turn), at: { x: 0, y: 0, z: 0 } },
+  };
   // (a stop above the touch could turn "touching, cannot be told" into a measured gap)
   const stop = Math.min(stopAt, SILHOUETTE_GAP.touch);
   const near = (m: number[], x: number, y: number, z: number): boolean =>
@@ -295,60 +387,93 @@ export function silhouetteGap(
   const rMax = Math.ceil(reach / cell);
   // the points of `a` within reach of `b`'s box, nearest the box first, so the best gap is found early and every point
   // farther from the box than it is passed over
-  const outOf = (i: number): number =>
+  const outOf = (x: number, y: number, z: number): number =>
     Math.hypot(
-      Math.max((bb[0] ?? 0) - (pa[i] ?? 0), 0, (pa[i] ?? 0) - (bb[3] ?? 0)),
-      Math.max((bb[1] ?? 0) - (pa[i + 1] ?? 0), 0, (pa[i + 1] ?? 0) - (bb[4] ?? 0)),
-      Math.max((bb[2] ?? 0) - (pa[i + 2] ?? 0), 0, (pa[i + 2] ?? 0) - (bb[5] ?? 0)),
+      Math.max((bb[0] ?? 0) - x, 0, x - (bb[3] ?? 0)),
+      Math.max((bb[1] ?? 0) - y, 0, y - (bb[4] ?? 0)),
+      Math.max((bb[2] ?? 0) - z, 0, z - (bb[5] ?? 0)),
     );
-  const order: Array<[number, number]> = [];
-  for (let i = 0; i + 2 < pa.length; i += 3) {
-    const out = outOf(i);
-    if (out <= reach) order.push([out, i]);
-  }
-  order.sort((p, q) => p[0] - q[0]);
-  // overlap first, either way round: it decides the answer without the gap (0 when both are solid, else not told)
-  const insideB = insideOf(b);
-  for (const [out, i] of order) {
-    if (out > 0) break;
-    if (insideB(pa[i] ?? 0, pa[i + 1] ?? 0, pa[i + 2] ?? 0)) {
+  // overlap first, either way round: it decides the answer without the gap (0 when both are solid, else not told).
+  // Only a's points inside b's box can be inside b, and only b's points inside a's box inside a: each read from its
+  // envelope's own lattice (a's in its own frame), stopping at the first
+  const insideB = insideOf(inFrameB);
+  for (const i of pointsNear(ea, [
+    (bb[0] ?? 0) - ox,
+    (bb[1] ?? 0) - oy,
+    (bb[2] ?? 0) - oz,
+    (bb[3] ?? 0) - ox,
+    (bb[4] ?? 0) - oy,
+    (bb[5] ?? 0) - oz,
+  ])) {
+    const x = (pa[i] ?? 0) + ox;
+    const y = (pa[i + 1] ?? 0) + oy;
+    const z = (pa[i + 2] ?? 0) + oz;
+    if (outOf(x, y, z) === 0 && insideB(x, y, z)) {
       overlap = true;
       break;
     }
   }
-  const insideA = insideOf(a);
-  for (let i = 0; i + 2 < pb.length && !overlap; i += 3)
+  const insideA = insideOf(inFrameA);
+  const nearA = ba.map((v, k) => (k < 3 ? v - reach : v + reach));
+  for (const i of overlap ? [] : pointsNear(eb, nearA))
     if (
       near(ba, pb[i] ?? 0, pb[i + 1] ?? 0, pb[i + 2] ?? 0) &&
       insideA(pb[i] ?? 0, pb[i + 1] ?? 0, pb[i + 2] ?? 0)
-    )
+    ) {
       overlap = true;
+      break;
+    }
   if (overlap) return a.solid && b.solid ? { measured: true, gap: 0 } : NOT_TOLD;
-  for (const [out, i] of order) {
-    const x = pa[i] ?? 0;
-    const y = pa[i + 1] ?? 0;
-    const z = pa[i + 2] ?? 0;
-    // (every later point is farther from the box than the best gap: none can better it)
-    if (best <= stop || out > best) break;
-    const gx = Math.floor(x / cell);
-    const gy = Math.floor(y / cell);
-    const gz = Math.floor(z / cell);
-    const read = (u: number, v: number, w: number): void => {
-      const l = grid.get(cellKey(u, v, w));
-      if (l) best = nearestIn(l, pb, x, y, z, best);
-    };
-    // shells of cells outward: one r cells out holds nothing nearer than (r - 1) cells
-    for (let r = 0; r <= rMax && (r - 1) * cell <= best; r++)
-      for (let u = gx - r; u <= gx + r; u++)
-        for (let v = gy - r; v <= gy + r; v++) {
-          // (on the shell's u or v face every w is on the shell; inside them only its two w faces are)
-          if (r === 0 || Math.abs(u - gx) === r || Math.abs(v - gy) === r)
-            for (let w = gz - r; w <= gz + r; w++) read(u, v, w);
-          else {
-            read(u, v, gz - r);
-            read(u, v, gz + r);
+  // the gap: a's lattice cells within reach of b's box, the nearest first (a cell's box, moved into b's frame, is
+  // never nearer b than its points), each point read against b's lattice in shells outward; a cell farther from b's
+  // box than the best gap holds nothing better, nor does any after it
+  gridOf(ea);
+  const cellsA = ea.cells ?? [];
+  const reachA: Array<[lower: number, k: number]> = [];
+  for (let k = 0; k + 2 < cellsA.length; k += 3) {
+    const x0 = (cellsA[k] ?? 0) * cell + ox;
+    const y0 = (cellsA[k + 1] ?? 0) * cell + oy;
+    const z0 = (cellsA[k + 2] ?? 0) * cell + oz;
+    const lower = Math.hypot(
+      Math.max((bb[0] ?? 0) - (x0 + cell), 0, x0 - (bb[3] ?? 0)),
+      Math.max((bb[1] ?? 0) - (y0 + cell), 0, y0 - (bb[4] ?? 0)),
+      Math.max((bb[2] ?? 0) - (z0 + cell), 0, z0 - (bb[5] ?? 0)),
+    );
+    if (lower <= reach) reachA.push([lower, k]);
+  }
+  reachA.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  const gridA = ea.grid ?? new Map<number, number[]>();
+  for (const [lower, k] of reachA) {
+    if (best <= stop || lower > best) break;
+    const list = gridA.get(cellKey(cellsA[k] ?? 0, cellsA[k + 1] ?? 0, cellsA[k + 2] ?? 0)) ?? [];
+    for (const i of list) {
+      if (best <= stop) break;
+      const x = (pa[i] ?? 0) + ox;
+      const y = (pa[i + 1] ?? 0) + oy;
+      const z = (pa[i + 2] ?? 0) + oz;
+      const out = outOf(x, y, z);
+      // (out of reach, or no nearer than the best gap: it cannot better it)
+      if (out > reach || out > best) continue;
+      const gx = Math.floor(x / cell);
+      const gy = Math.floor(y / cell);
+      const gz = Math.floor(z / cell);
+      const read = (u: number, v: number, w: number): void => {
+        const l = grid.get(cellKey(u, v, w));
+        if (l) best = nearestIn(l, pb, x, y, z, best);
+      };
+      // shells of cells outward: one r cells out holds nothing nearer than (r - 1) cells
+      for (let r = 0; r <= rMax && (r - 1) * cell <= best; r++)
+        for (let u = gx - r; u <= gx + r; u++)
+          for (let v = gy - r; v <= gy + r; v++) {
+            // (on the shell's u or v face every w is on the shell; inside them only its two w faces are)
+            if (r === 0 || Math.abs(u - gx) === r || Math.abs(v - gy) === r)
+              for (let w = gz - r; w <= gz + r; w++) read(u, v, w);
+            else {
+              read(u, v, gz - r);
+              read(u, v, gz + r);
+            }
           }
-        }
+    }
   }
   if (best > SILHOUETTE_GAP.touch) return { measured: true, gap: best > reach ? Infinity : best };
   return a.solid && b.solid ? { measured: true, gap: best } : NOT_TOLD;
