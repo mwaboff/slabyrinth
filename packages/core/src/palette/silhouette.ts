@@ -105,7 +105,7 @@ interface Envelope {
  * million numbers, counting a point's three coordinates (8 bytes each), its lattice index, and a lattice cell as 15
  * (its coordinates, map entry and list), about 100 MB however long the process runs; only the two envelopes of the
  * reading in hand may stand past it. An envelope at the reading's 0.01 spacing holds about 150 thousand numbers a
- * square tile of surface (a 1 × 2 wall about 1 million, a ship's hull section about 5 million), so the budget keeps a
+ * square tile of surface (a piece of 1 × 2 tiles about 1 million, one of 4 × 5 × 4 about 5 million), so the budget keeps a
  * dozen or so large pieces at a few turns each. (A test may lower it for a while.)
  */
 export const ENVELOPE_BUDGET = { numbers: 12_000_000 };
