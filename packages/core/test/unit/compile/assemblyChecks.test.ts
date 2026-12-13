@@ -149,6 +149,35 @@ describe("verify_assembly_floating", () => {
     expect(found[0]?.hint).toBe("Lower the placement's lift until it stands on what is under it.");
   });
 
+  it("every group that would stand on the ground but for the lift names the lift; one that would float anyway does not", () => {
+    const plan = loadPlan("assembly-ground");
+    const west = plan.levels[0]?.stamps?.find((s) => s.id === "shelter_west");
+    const design = plan.assemblies?.[0];
+    if (!west || !design) throw new Error("the fixture has no shelter_west");
+    west.lift = 1;
+    // two posts standing apart, the same size (a tie), and a crate up in the air touching nothing
+    design.parts = [
+      { id: "post_a", piece: "log", at: [-1.5, 0, 0] },
+      { id: "post_b", piece: "log", at: [1.5, 0, 0] },
+      { id: "high_crate", piece: "crate", at: [0, 1.5, 0] },
+    ];
+    delete design.meant;
+    const found = build(undefined, plan).filter(
+      (d) => d.code === "verify_assembly_floating" && d.elementId === "shelter_west",
+    );
+    const lifted = "Lower the placement's lift until it stands on what is under it.";
+    const plain =
+      "Rest the part on what is below or sink it into it; mark it apart if it hangs free on purpose.";
+    expect(found.map((d) => [/ at (\S+?),/.exec(d.message)?.[1], d.hint]).sort()).toEqual([
+      ["high_crate", plain],
+      ["post_a", lifted],
+      ["post_b", lifted],
+    ]);
+    expect(found.filter((d) => d.hint === lifted).every((d) => d.message.endsWith(": its lift is 1"))).toBe(
+      true,
+    );
+  });
+
   it("a lifted placement with a loose part too: its main group names the lift, the loose part its own fault", () => {
     const plan = loadPlan("assembly-ground");
     const west = plan.levels[0]?.stamps?.find((s) => s.id === "shelter_west");
@@ -480,6 +509,19 @@ describe("verify_assembly_flicker", () => {
           "1 pair of pieces of plinth_a has large faces in one plane closer than 0.02, which the game may draw flickering at base",
           "Move one piece of each pair more than 0.02 off the plane of every face the two share, into the other or away from it (a tile by a grid step).",
         ],
+      ]);
+    });
+  });
+
+  it("several pairs on pieces no part names end the note without a dangling 'the first'", () => {
+    measured(() => {
+      const found = assemblyFindings(
+        "heap_a",
+        [posed(BLOCK, 0, 0, 0), posed(BLOCK, 0.5, 0, 0), posed(BLOCK, 0, 0, 0.5)],
+        0,
+      );
+      expect(found.map((f) => f.message)).toEqual([
+        "3 pairs of pieces of heap_a have large faces in one plane closer than 0.02, which the game may draw flickering",
       ]);
     });
   });

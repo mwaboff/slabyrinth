@@ -20,7 +20,7 @@ import type { Assembly, ElementId, MapPlan } from "../contracts/plan";
 import { placedBox, type PieceGroup, type Placed } from "../arrange";
 import { isTile } from "../arrange/assemblyFrame";
 import { poseOf } from "../arrange/jointsShape";
-import { assemblyFindings, partLabel } from "../compile/verify/assemblies";
+import { assemblyFindings, expansionOf, partLabel } from "../compile/verify/assemblies";
 import {
   betweenPartFindings,
   partFindings,
@@ -61,6 +61,7 @@ export function checkAssemblyOnProbes(plan: MapPlan, id: ElementId): AssemblyChe
   return withPlanMeasures(plan, () => {
     const placed = designPieces(plan, id);
     if (!placed) return null;
+    const expansion = expansionOf(plan, id);
     const profile = generatorProfile(plan);
     const items = placed.map((p): CheckedPiece => {
       const b = placedBox(p);
@@ -90,11 +91,13 @@ export function checkAssemblyOnProbes(plan: MapPlan, id: ElementId): AssemblyChe
         placed.map((p, i) => ({
           pose: items[i]?.pose ?? poseOf(p),
           ...(p.group ? { group: p.group } : {}),
+          // (alone, the design's own frame is the frame it stands in)
+          laid: { x: p.x, y: p.y, z: p.z },
           tile: isTile(p),
         })),
         inAir ? null : 0,
         [],
-        { design },
+        { design, ...(expansion ? { expansion } : {}) },
       ),
     ];
     const size = sizeOf(placed);

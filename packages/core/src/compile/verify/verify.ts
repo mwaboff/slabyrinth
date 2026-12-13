@@ -96,7 +96,7 @@ function verifyWith(
   // generator 8: the declared parts' seams and connections, on measured shapes
   checkJoints(ctx, set.groups, set.wholes, solids);
   // generator 8: each assembly placement held up and free of flicker, on measured shapes
-  checkAssemblies(ctx, set.groups);
+  checkAssemblies(ctx, set.groups, set.laidAt);
 
   dropCoveredByPlan(ctx);
   recountStats(set);

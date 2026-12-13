@@ -8,7 +8,7 @@
  *                             support slack, of each other) that reaches neither the placement's ground (where its
  *                             mount puts its base, below any lift; an air mount has none, and its largest group holds
  *                             itself) nor a piece of another element: one per group, its pieces, part and height above
- *                             what is under it (the main group of a placement lifted off its ground names the lift). A group made
+ *                             what is under it (a group that would stand on its ground but for the placement's lift names the lift). A group made
  *                             only of `apart` parts is meant to stand or hang free and is not reported;
  *   verify_assembly_flicker   (info) pairs of the placement's pieces with large faces in one plane: two tops, or two
  *                             sides facing the same way (parallel turns only), closer than `COPLANAR.gap` over at least
@@ -33,14 +33,16 @@
 import type { CompileDiagnosticCode, Placement } from "../../contracts/compiler";
 import type { Assembly, AssemblyPart } from "../../contracts/plan";
 import { drawnBox, planIndex, shapeOf, type Box, type Pose } from "../../arrange/jointsShape";
-import type { PieceGroup } from "../../arrange/piece";
+import { expandAssembly, libraryOf, type AssemblyLibrary } from "../../arrange/assembly";
+import type { PieceGroup, Placed } from "../../arrange/piece";
 import type { MeasuredShape } from "../../palette/measured";
 import { measuredInside, measuredPairGap, measuredSilhouette } from "../../palette/pieceShape";
+import { silhouetteBox } from "../../palette/silhouette";
 import { maxOf, minOf } from "../../util/lists";
 import { SUPPORT_SLACK } from "../../util/sunk";
 import { TILE_GRID_ASSUMED } from "../../util/tileGrid";
 import { overlapArea, rotateXZ, turnedHalfExtents, type PlanPoint } from "../../util/turn";
-import type { VerifyCtx } from "./context";
+import type { VerifiedSet, VerifyCtx } from "./context";
 import type { PieceFinding } from "./joints";
 
 /** The codes this file emits (VERIFY_CODES lists them). */
@@ -77,10 +79,14 @@ export interface PosedPiece {
   readonly pose: Pose;
   readonly group?: PieceGroup;
   readonly tile: boolean;
-  /** Its place among its group's pieces as they were laid (0, 1, …), when known. */
-  readonly seq?: number;
-  /** Its part follows a path (an `along`), laying its pieces one after another. */
+  /** Where it stands in its placement's own frame (the design's), as resolve laid it, when known. */
+  readonly laid?: { readonly x: number; readonly y: number; readonly z: number };
+  /** Its part follows a path (an `along`), laying its pieces one after another (inPathOrder sets it). */
   readonly follows?: boolean;
+  /** Its section's place along that path (0, 1, …), of how many, and whether the path closes on itself. */
+  readonly seq?: number;
+  readonly of?: number;
+  readonly closed?: boolean;
 }
 
 /** A group of pieces with nothing under it: its pieces (indices), the part it is read at, where, and how high. */
@@ -116,25 +122,56 @@ const placedOf = (p: Pose) => ({
  */
 function touches(a: Pose, b: Pose, ba: Box, bb: Box): boolean {
   if (boxGap(ba, bb) > FLOAT.gap) return false;
-  // (their drawn boxes as turned, apart by more than the gap and the silhouettes' reading error: no reading needed)
-  if (turnedGap(a, b) > FLOAT.gap + BOX_MARGIN) return false;
+  // (their shapes' bounding boxes as turned, apart by more than the gap: no reading needed)
+  if (BOX_FILTER.on && turnedGap(a, b) > FLOAT.gap + BOX_MARGIN) return false;
   // (read no farther than the gap: whether the two come within it is all that is asked)
   const g = measuredPairGap(placedOf(a), placedOf(b), FLOAT.gap, FLOAT.gap);
   return !g.measured || g.gap <= FLOAT.gap;
 }
 
-/** How far a silhouette may stand past its piece's drawn box (tiles: the table's hundredths, rounded either way). */
-const BOX_MARGIN = 0.01;
+/** Floating arithmetic only: the bound below holds every point exactly, turned (tiles). */
+const BOX_MARGIN = 1e-6;
 
 /**
- * A lower bound of the gap between two measured pieces' drawn shapes: their drawn boxes turned as they stand (a
- * rectangle in plan times a height range each), separated along one of the rectangles' sides or in height (0 when no
- * such side parts them). Each shape lies inside its drawn box, so the shapes are at least this far apart.
+ * Whether `touches` passes over pairs `turnedGap` proves apart (always; a test turns it off for a while to show the
+ * verdicts are the same without it).
+ */
+export const BOX_FILTER = { on: true };
+
+/**
+ * A piece's bounding box in its own frame, unturned (min x, y, z, max x, y, z): its drawn box, grown to its
+ * silhouette's own box where it has one. Its drawn shape lies in the drawn box, and its envelope (the shape a reading
+ * measures) is made of blends of its silhouette's stations, all of which lie in the silhouette's own box; a
+ * silhouette's stations are read in hundredths and its drawn box in thousandths, so the two may differ by the
+ * rounding (a station up to 0.005 past the drawn box), which a box of the drawn box alone would miss.
+ */
+export function boundOf(p: Pose, m: MeasuredShape): readonly [number, number, number, number, number, number] {
+  const v = m.visible;
+  const s = measuredSilhouette(p.asset, p.geom);
+  if (!s) return v;
+  const b = silhouetteBox(s);
+  return [
+    Math.min(v[0], b[0]),
+    Math.min(v[1], b[1]),
+    Math.min(v[2], b[2]),
+    Math.max(v[3], b[3]),
+    Math.max(v[4], b[4]),
+    Math.max(v[5], b[5]),
+  ];
+}
+
+/**
+ * A lower bound of the gap between two measured pieces' shapes as read: their bounding boxes (boundOf) turned as they
+ * stand (a rectangle in plan times a height range each), separated along one of the rectangles' sides or in height
+ * (0 when no such side parts them). Every point of each shape, drawn or read, lies in its box, so they are at least
+ * this far apart (to floating error).
  */
 function turnedGap(a: Pose, b: Pose): number {
-  const ma = shapeOf(a);
-  const mb = shapeOf(b);
-  if (!ma || !mb) return 0;
+  const sa = shapeOf(a);
+  const sb = shapeOf(b);
+  if (!sa || !sb) return 0;
+  const ma = { visible: boundOf(a, sa) };
+  const mb = { visible: boundOf(b, sb) };
   const corners = (p: Pose, v: MeasuredShape["visible"]): Array<[number, number]> =>
     (
       [
@@ -447,16 +484,16 @@ const KEPT_PLANE = 1e-6;
 
 /**
  * Two consecutive sections of one path-following part (an `along`: the pieces it lays one after another along its
- * path, turned to each stretch): the joint the builder closes where one stretch meets the next, at any turn.
+ * path, turned to each stretch; on a closed path the last and the first too): the joint the builder closes where one
+ * section meets the next, at any turn.
  */
-const pathJoint = (a: PosedPiece, b: PosedPiece): boolean =>
-  a.follows === true &&
-  b.follows === true &&
-  a.group !== undefined &&
-  a.group.path === b.group?.path &&
-  a.seq !== undefined &&
-  b.seq !== undefined &&
-  Math.abs(a.seq - b.seq) === 1;
+function pathJoint(a: PosedPiece, b: PosedPiece): boolean {
+  if (!a.follows || !b.follows || a.group === undefined || a.group.path !== b.group?.path) return false;
+  if (a.seq === undefined || b.seq === undefined) return false;
+  const apart = Math.abs(a.seq - b.seq);
+  const of = a.of ?? 0;
+  return apart === 1 || (a.closed === true && of > 2 && apart === of - 1);
+}
 
 /**
  * Two tiles of one piece at one turn whose colliders abut (they share a face of their colliders and no more: laid on
@@ -648,18 +685,51 @@ function partAt(design: Assembly, path: string): AssemblyPart | undefined {
 }
 
 /**
- * The pieces of one placement (or one design) as laid, in the order its expansion laid them: each with its place
- * among its group's pieces, and whether its part follows a path (the design says), for the flicker reading's joints.
+ * Each piece of a path-following part (an `along`), with its section's place along the path: read from the design's
+ * own expansion (the sections of each such part in the order the path lays them), the piece matched to the nearest
+ * section of its part and piece by where it stands in the placement's own frame (`laid`). The order is the
+ * expansion's, and where a piece stands in its own frame is what resolve keeps whatever else it does to a
+ * placement's pieces (their order, a turned or moved placement, the grid net, the budget's thinning), so a design
+ * reads the same alone and placed. A piece of any other part, or with no frame place, is returned as it is.
  */
-export function inLaidOrder(pieces: readonly PosedPiece[], design: Assembly | undefined): PosedPiece[] {
-  const counts = new Map<string, number>();
+export function inPathOrder(
+  pieces: readonly PosedPiece[],
+  design: Assembly | undefined,
+  expansion: readonly Placed[] | undefined,
+): PosedPiece[] {
+  if (!design || !expansion) return [...pieces];
+  const sections = new Map<string, { list: Placed[]; closed: boolean } | null>();
+  const sectionsOf = (path: string): { list: Placed[]; closed: boolean } | null => {
+    let s = sections.get(path);
+    if (s === undefined) {
+      const part = partAt(design, path);
+      s =
+        part && "op" in part && part.op === "along"
+          ? { list: expansion.filter((q) => q.group?.path === path), closed: part.closed === true }
+          : null;
+      sections.set(path, s);
+    }
+    return s;
+  };
   return pieces.map((p) => {
     const path = p.group?.path;
-    if (path === undefined) return p;
-    const seq = counts.get(path) ?? 0;
-    counts.set(path, seq + 1);
-    const part = design ? partAt(design, path) : undefined;
-    return { ...p, seq, ...(part && "op" in part && part.op === "along" ? { follows: true } : {}) };
+    const s = path === undefined || !p.laid ? null : sectionsOf(path);
+    if (!s || !p.laid || s.list.length === 0) return p;
+    const at = p.laid;
+    const asset = p.pose.asset.toLowerCase();
+    let seq = -1;
+    let best = Infinity;
+    s.list.forEach((q, k) => {
+      if (q.piece.variant.wanted.toLowerCase() !== asset) return;
+      const d = Math.hypot(q.x - at.x, q.y - at.y, q.z - at.z);
+      if (d < best) {
+        best = d;
+        seq = k;
+      }
+    });
+    return seq < 0
+      ? p
+      : { ...p, follows: true, seq, of: s.list.length, ...(s.closed ? { closed: true } : {}) };
   });
 }
 
@@ -690,6 +760,8 @@ export function partLabel(design: Assembly | undefined, path: string): string {
 /** What the findings read beside the pieces: the design (its parts' ids) and the placement's lift. */
 export interface FindingsOf {
   readonly design?: Assembly;
+  /** The design's expansion, its pieces in the order it laid them (the order of a path's sections). */
+  readonly expansion?: readonly Placed[];
   readonly lift?: number;
 }
 
@@ -704,20 +776,16 @@ export function assemblyFindings(
   const out: PieceFinding[] = [];
   const lift = of.lift ?? 0;
   const groups = floatingGroups(pieces, base, others);
-  // a placement off its ground by its lift: its main group (the largest that floats) is held off by the lift, not by a
-  // part of the design
-  const main =
-    lift > 0
-      ? groups.reduce<FloatingGroup | undefined>(
-          (m, g) => (!m || g.pieces.length > m.pieces.length ? g : m),
-          undefined,
-        )
-      : undefined;
+  // a placement off its ground by its lift: a group that would stand on the ground with no lift (its lowest point
+  // within the gap of the ground plus the lift) floats because of the lift, not because of a part of the design
+  const byLift = (f: FloatingGroup): boolean =>
+    lift > 0 && base !== null && (f.at[1] ?? Infinity) <= base + lift + FLOAT.gap;
   for (const f of groups) {
     const n = f.pieces.length;
     const part = partLabel(of.design, f.path);
     const d = f.above === null ? null : f.above.toFixed(2);
-    const whole = n === pieces.length && f === main;
+    const lifted = byLift(f);
+    const whole = n === pieces.length && lifted;
     const at = part === "" ? "" : ` at ${part}`;
     const counted =
       n === 1
@@ -729,22 +797,21 @@ export function assemblyFindings(
       count: n,
       message: whole
         ? `${name} hangs whole with nothing under it${d === null ? "" : `, ${d} tiles above what is under it`}: its lift is ${String(lift)}`
-        : f === main
+        : lifted
           ? `${counted}: its lift is ${String(lift)}`
           : counted,
-      hint:
-        f === main
-          ? "Lower the placement's lift until it stands on what is under it."
-          : "Rest the part on what is below or sink it into it; mark it apart if it hangs free on purpose.",
+      hint: lifted
+        ? "Lower the placement's lift until it stands on what is under it."
+        : "Rest the part on what is below or sink it into it; mark it apart if it hangs free on purpose.",
       path: f.path,
       at: f.at,
     });
   }
-  const laid = inLaidOrder(pieces, of.design);
+  const laid = inPathOrder(pieces, of.design, of.expansion);
   const pairs = flickerPairs(laid);
   const first = pairs[0];
   if (first) {
-    const path = pieces[first.a]?.group?.path ?? "";
+    const path = laid[first.a]?.group?.path ?? "";
     const part = partLabel(of.design, path);
     const at = part === "" ? "" : ` at ${part}`;
     const n = pairs.length;
@@ -755,13 +822,27 @@ export function assemblyFindings(
       message:
         n === 1
           ? `1 pair of pieces of ${name} has large faces in one plane closer than ${String(COPLANAR.gap)}, which the game may draw flickering${at}`
-          : `${String(n)} pairs of pieces of ${name} have large faces in one plane closer than ${String(COPLANAR.gap)}, which the game may draw flickering; the first${at}`,
+          : `${String(n)} pairs of pieces of ${name} have large faces in one plane closer than ${String(COPLANAR.gap)}, which the game may draw flickering${at === "" ? "" : `; the first${at}`}`,
       hint: "Move one piece of each pair more than 0.02 off the plane of every face the two share, into the other or away from it (a tile by a grid step).",
       path,
       at: first.at,
     });
   }
   return out;
+}
+
+/** One library per plan object, so each design is expanded once (arrange/assembly.ts keeps an expansion per library). */
+const LIBRARIES = new WeakMap<object, AssemblyLibrary>();
+
+/** A design's expansion, its pieces in the order it laid them (none when it cannot be expanded). */
+export function expansionOf(
+  plan: Parameters<typeof libraryOf>[0],
+  id: string,
+): readonly Placed[] | undefined {
+  let lib = LIBRARIES.get(plan);
+  if (!lib) LIBRARIES.set(plan, (lib = libraryOf(plan)));
+  const exp = expandAssembly(id, lib);
+  return exp.problems.length > 0 ? undefined : exp.pieces;
 }
 
 /**
@@ -772,6 +853,7 @@ export function assemblyFindings(
 export function checkAssemblies(
   ctx: VerifyCtx,
   groups: ReadonlyMap<Placement, PieceGroup> | undefined,
+  laidAt?: VerifiedSet["laidAt"],
 ): void {
   const { profile, set, report } = ctx;
   if (!profile.assemblies) return;
@@ -803,8 +885,14 @@ export function checkAssemblies(
       owner.push(id);
       if (id === undefined || ctx.arrangementOf(lv.levelId, id)?.assembly === undefined) continue;
       const g = groups?.get(p);
+      const laid = laidAt?.get(p);
       const list = mine.get(id) ?? [];
-      list.push({ pose, ...(g ? { group: g } : {}), tile: info.geom.originAt === "minCorner" });
+      list.push({
+        pose,
+        ...(g ? { group: g } : {}),
+        ...(laid ? { laid } : {}),
+        tile: info.geom.originAt === "minCorner",
+      });
       mine.set(id, list);
     }
     if (mine.size === 0) continue;
@@ -830,8 +918,10 @@ export function checkAssemblies(
         .map((k) => reach[k])
         .filter((b): b is Box => b !== undefined);
       const design = inst?.assembly !== undefined ? designs.get(inst.assembly) : undefined;
+      const expansion = design && ctx.opts.plan ? expansionOf(ctx.opts.plan, design.id) : undefined;
       for (const f of assemblyFindings(id, pieces, base, others, {
         ...(design ? { design } : {}),
+        ...(expansion ? { expansion } : {}),
         lift,
       }))
         report.add({

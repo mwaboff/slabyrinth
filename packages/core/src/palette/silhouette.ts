@@ -161,6 +161,9 @@ function envelopeAt(s: Silhouette, turn: number): Envelope {
   return e;
 }
 
+/** A silhouette's envelope at the origin at one turn, its points (x, y, z flat), as a reading reads it: for tests. */
+export const envelopePointsAt = (s: Silhouette, turn: number): readonly number[] => envelopeAt(s, turn).pts;
+
 /** What the kept envelopes hold now (numbers), and how many there are: for a test of the bound. */
 export const envelopesKept = (): { held: number; count: number } => ({
   held: envelopesHeld,
@@ -169,7 +172,6 @@ export const envelopesKept = (): { held: number; count: number } => ({
 
 /** The lattice an envelope's points are filed in for the nearest-point search (tiles a cell). */
 const GRID_CELL = 0.05;
-/** A silhouette's own box, unturned, at the origin (min x, y, z, max x, y, z): every envelope point lies in it. */
 /**
  * Whether a reading passes over the points and cells the second piece's own unturned box rules out (always; a test
  * turns it off for a while to show the reading is the same without it).
@@ -177,6 +179,13 @@ const GRID_CELL = 0.05;
 export const LOCAL_PRUNE = { on: true };
 type Box6 = readonly [number, number, number, number, number, number];
 const LOCAL_BOXES = new WeakMap<Silhouette, Box6>();
+
+/**
+ * A silhouette's own box, unturned, about its piece's footprint centre and bottom (min x, y, z, max x, y, z): the box
+ * of its stations. Every envelope point is a blend of two stations' corners (envelopePoints), so it lies in it.
+ */
+export const silhouetteBox = (s: Silhouette): Box6 => localBox(s);
+
 function localBox(s: Silhouette): Box6 {
   const had = LOCAL_BOXES.get(s);
   if (had) return had;
