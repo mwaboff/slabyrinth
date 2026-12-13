@@ -596,7 +596,7 @@ export type CompileDiagnosticCode =
   | "verify_assembly_cap"        // warning: the map's assembly pieces exceed PLAN_LIMITS.assemblyPiecesPerMap; detail thinned
   | "verify_surface_open"        // warning: an open seam of 0.1 tile or more on a declared or detected surface (any element built at generator 8)
   | "verify_assembly_flicker"    // info: two large faces of an assembly closer than 0.02 and parallel
-  | "verify_part_detached"      // warning: a group of an element's pieces that touches none of the rest (gap given), not marked apart
+  | "verify_part_detached"       // warning: a group of an element's pieces that touches none of the rest (gap given), not marked apart
   | "verify_member_broken";      // warning: a part whose role is member (along, run with length, or stated) whose pieces do not touch end to end
 
 export interface CompileDiagnostic {
