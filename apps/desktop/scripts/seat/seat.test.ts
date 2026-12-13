@@ -22,7 +22,7 @@ import { renderTools } from "../../src/main/agent/provider/anthropic/render";
 import { SYNTH_INSTALL, syntheticInstall } from "../../src/main/services/testing/view3dRig";
 import { DUMP_GM_TEXT, seatDump } from "./dump";
 import { piecesDirOf } from "./host";
-import { runSeat, type Io } from "./seat";
+import { finishRenderArgs, runSeat, type Io } from "./seat";
 import { applyEvent, currentRequest, newSeat, replay, wireBlocks, wireRequest } from "./seatEngine";
 import { GM_IDLE_MS, MODEL_STEP_MS, SeatError, Session, type SessionConfig } from "./session";
 import { REPLY_TAKEN, TURN_ENDED } from "./view";
@@ -144,6 +144,16 @@ describe("seat dump", () => {
     expect(d.seatTools.map((t) => t.name)).toEqual(
       d.tools.map((t) => t.name).filter((n) => n !== "view_map_image"),
     );
+  });
+});
+
+describe("seat finish: the final pictures are of the session's own build", () => {
+  it("renders the slab finish built with the session's catalog, never the plan rebuilt without it", () => {
+    const args = finishRenderArgs("/s/final/slab.txt", "/s/final/renders", "/ts");
+    expect(args.slice(2, 5)).toEqual(["3d", "--slab", "/s/final/slab.txt"]);
+    expect(args).not.toContain("--plan");
+    expect(args.slice(-2)).toEqual(["--install", "/ts"]);
+    expect(finishRenderArgs("a", "b", null).at(-1)).toBe("--boxes");
   });
 });
 

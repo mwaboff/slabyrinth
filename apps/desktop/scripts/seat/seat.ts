@@ -293,6 +293,27 @@ async function cmdNew(
   return 0;
 }
 
+/**
+ * The standard 3D renders of a finished session (render-cli, true colour, from the install the session reads), drawn
+ * from the slab `finish` built with the session's own catalog and piece facts. A plan given to render-cli is built
+ * again with the bundled palettes only, so what the session's catalog matched (a custom feature's piece) went missing.
+ */
+export function finishRenderArgs(slabFile: string, out: string, installPath: string | null): string[] {
+  return [
+    fileURLToPath(import.meta.resolve("tsx/cli")),
+    join(REPO_ROOT, "packages", "render-cli", "src", "index.ts"),
+    "3d",
+    "--slab",
+    slabFile,
+    "--colour",
+    "true",
+    "--sheet",
+    "--out",
+    out,
+    ...(installPath !== null ? ["--install", installPath] : ["--boxes"]),
+  ];
+}
+
 async function cmdFinish(session: Session, flags: Map<string, string | true>, io: Io): Promise<number> {
   const unlock = lock(session.dir);
   let seat: Seat | null = null;
@@ -354,22 +375,8 @@ async function cmdFinish(session: Session, flags: Map<string, string | true>, io
     );
     io.out(`summary: ${join(dir, "summary.json")}`);
     if (flags.get("no-renders") === true) return 0;
-    // the standard 3D renders (render-cli), in true colour, from the install the session reads
-    const tsx = fileURLToPath(import.meta.resolve("tsx/cli"));
     const renders = join(dir, "renders");
-    const args = [
-      tsx,
-      join(REPO_ROOT, "packages", "render-cli", "src", "index.ts"),
-      "3d",
-      "--plan",
-      planFile,
-      "--colour",
-      "true",
-      "--sheet",
-      "--out",
-      renders,
-      ...(session.config.installPath !== null ? ["--install", session.config.installPath] : ["--boxes"]),
-    ];
+    const args = finishRenderArgs(join(dir, "slab.txt"), renders, session.config.installPath);
     const r = spawnSync(process.execPath, args, {
       cwd: REPO_ROOT,
       stdio: ["ignore", "pipe", "pipe"],
