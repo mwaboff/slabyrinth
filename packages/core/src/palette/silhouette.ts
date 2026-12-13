@@ -11,7 +11,7 @@
  * Text form: "<axis> <from> <to> <step>|<top> <bottom> <from> <to>|..." in hundredths of a tile, "-" for a station
  * that meets nothing.
  */
-import { turnBasis } from "../util/turn";
+import { turnBasis, turnIn360 } from "../util/turn";
 
 export interface Silhouette {
   readonly axis: "x" | "z";
@@ -117,8 +117,8 @@ let silhouetteCount = 0;
 /** Envelopes built (not answered from the kept ones): what a cost guard counts. */
 export const ENVELOPE_BUILDS = { made: 0 };
 
-/** A turn as a key and as read: degrees in [0, 360), to a millionth. */
-const turnRead = (deg: number): number => Math.round((((deg % 360) + 360) % 360) * 1e6) / 1e6 + 0;
+/** A turn as a key and as read (util/turn.ts). */
+const turnRead = turnIn360;
 
 /** Counts what a kept envelope grew by, and drops the least recently used past the budget (never `e` itself). */
 function keep(e: Envelope, grown: number): void {

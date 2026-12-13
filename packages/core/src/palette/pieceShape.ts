@@ -6,6 +6,7 @@
  * a switch says so).
  */
 import { maxOf, minOf } from "../util/lists";
+import { turnIn360 as turnKey } from "../util/turn";
 import { fitsMeasured, measuredEntry, type MeasuredCollider, type MeasuredShape } from "./measured";
 import { planShape } from "./planMeasures";
 import { MEASURED_SHAPES } from "./pieceShapes";
@@ -147,7 +148,6 @@ export function forgetPairReadings(): void {
 }
 
 const stepped = (v: number): number => Math.round(v / PAIR_OFFSET_STEP) * PAIR_OFFSET_STEP + 0;
-const turnKey = (deg: number): number => Math.round((((deg % 360) + 360) % 360) * 1e6) / 1e6 + 0;
 
 /**
  * The gap between two placed palette pieces from their committed silhouettes, or "not measured" (why). `stopAt`: the
