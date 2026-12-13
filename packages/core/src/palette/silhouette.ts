@@ -176,8 +176,12 @@ let buildsRunning = 0;
  * kept (a ship's outline resolve held 50 MB of them), and not needed across builds, since each reading a later build
  * repeats is answered from the pair store (palette/pieceShape.ts), whose values are small (measured: resolving that
  * ship again, or with its hull made longer, took no longer with them released). So any host that lives long (the
- * app's main process resolving for the outline, a worker reused for many requests) keeps none between builds without
- * knowing they exist. Readings made outside any build (a test, a tool reading a pair) keep theirs within the budget.
+ * app's main process resolving for the outline, the seat harness, the render CLI, the sweep, a worker reused for many
+ * requests) keeps none between builds without knowing they exist. A build that throws releases them too, and a build
+ * inside another releases nothing until the outer one ends. Readings made outside every build (a test, a host calling
+ * a lower function) keep theirs within the budget, the bound for every host, until the next build ends. (Making each
+ * such reading a build of its own was tried: a test reading 80 pairs outside a build took over 11 s instead of about
+ * 1 s, each reading building its envelopes again.)
  */
 export function asOneBuild<T>(run: () => T): T {
   buildsRunning++;

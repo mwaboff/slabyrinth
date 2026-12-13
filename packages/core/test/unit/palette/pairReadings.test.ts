@@ -14,7 +14,7 @@ import { compileResolved } from "../../../src/compile";
 import { bundledPalettes } from "../../../src/palette";
 import { forgetPairReadings, measuredPairGap, PAIR_READINGS } from "../../../src/palette/pieceShape";
 import { MEASURED_SILHOUETTES } from "../../../src/palette/pieceSilhouettes";
-import { ENVELOPE_BUDGET, envelopesKept } from "../../../src/palette/silhouette";
+import { asOneBuild, ENVELOPE_BUDGET, envelopesKept } from "../../../src/palette/silhouette";
 import { resolvePlan } from "../../../src/resolve";
 import { slabCodec } from "../../../src/slab";
 import { createPrng } from "../../../src/util/prng";
@@ -121,13 +121,17 @@ describe("a pair reading is a pure function of its key", () => {
     try {
       ENVELOPE_BUDGET.numbers = 200_000;
       forgetPairReadings();
-      const after = list.map((p) => {
-        const g = read(p, [5, 0, 5]);
-        // (past the budget only while the reading in hand holds its two)
-        const kept = envelopesKept();
-        expect(kept.held <= ENVELOPE_BUDGET.numbers || kept.count <= 2).toBe(true);
-        return g;
-      });
+      // (as one build, so the envelopes are kept between readings and the bound is what drops them)
+      const after = asOneBuild(() =>
+        list.map((p) => {
+          const g = read(p, [5, 0, 5]);
+          // (past the budget only while the reading in hand holds its two)
+          const kept = envelopesKept();
+          expect(kept.count).toBeGreaterThan(0);
+          expect(kept.held <= ENVELOPE_BUDGET.numbers || kept.count <= 2).toBe(true);
+          return g;
+        }),
+      );
       expect(after).toEqual(before);
     } finally {
       ENVELOPE_BUDGET.numbers = was;
