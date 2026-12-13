@@ -116,7 +116,16 @@ export function stepWallRuns(work: ResolveGrid): void {
         }
         if (run.op === "add") {
           // generator 8 (`flightsStayOpen`): a flight of steps (stepStairs, before the runs) is a way through
-          if (work.profile.flightsStayOpen && ed.e.kind[ed.i] === EDGE.STAIR) continue;
+          // still on the run for anything that asks (an opening placed there takes its style and height)
+          if (work.profile.flightsStayOpen && ed.e.kind[ed.i] === EDGE.STAIR) {
+            work.setRunOverFlight(
+              ed.e,
+              ed.i,
+              run.style ?? THEME_WALL_STYLE,
+              run.height ?? work.defaultWallHeight,
+            );
+            continue;
+          }
           const [ca, cb] = work.edgeCells(ed.orient, ed.i);
           if (
             isNaturalWallStyle(run.style ?? THEME_WALL_STYLE) &&
@@ -135,7 +144,7 @@ export function stepWallRuns(work: ResolveGrid): void {
           ed.e.style[ed.i] = null;
           ed.e.height[ed.i] = 0;
           ed.e.run[ed.i] = 0;
-        }
+        } else if (work.clearRunOverFlight(ed.e, ed.i)) removed++;
       }
     }
     if (run.op === "remove" && removed === 0)

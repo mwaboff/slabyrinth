@@ -13,7 +13,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { MapPlan, Side } from "../../../src/contracts/plan";
 import { bundledPalettes } from "../../../src/palette";
 import { GENERATOR_PROFILES, type GeneratorProfile } from "../../../src/plan/generator";
+import { EDGE } from "../../../src/contracts/resolved";
 import { checkPlayability, resolvePlan } from "../../../src/resolve";
+import { sideEdgeIndex } from "../../../src/resolve/levelGrid";
 import { hintedStairs, hintsLeftStanding } from "../../sweep/hintsClear";
 
 const pal = bundledPalettes();
@@ -111,10 +113,100 @@ describe("an unreachable warning's hinted stairs op clears it", () => {
     expect(hintsLeftStanding(plan, warned)).toHaveLength(2);
   });
 
-  it("a half-tile rimmed base with steps as its approach opens its rim before the door (lowRimGaps)", () => {
-    const plan = rimmedBase("W", 0.5, [12, 7], "steps");
-    expect(unreachable(plan)).toEqual([]);
-    P8.lowRimGaps = false;
-    expect(unreachable(plan).map((i) => i.elementId)).toEqual(["tower"]);
+  for (const [front, at] of [
+    ["W", [12, 7]],
+    ["S", [9, 3]],
+  ] as Array<[Side, [number, number]]>)
+    it(`a half-tile rimmed base with steps as its approach opens its rim before its ${front} door (lowRimGaps)`, () => {
+      const plan = rimmedBase(front, 0.5, at, "steps");
+      expect(unreachable(plan)).toEqual([]);
+      P8.lowRimGaps = false;
+      expect(unreachable(plan).map((i) => i.elementId)).toEqual(["tower"]);
+    });
+});
+
+/**
+ * A wall run left open for a flight is still the run there (ResolveGrid.runOverFlight): a gate the plan puts at the
+ * head of a flight, in the wall run along a terrace's edge, stands in that run, as in generator 7.
+ */
+describe("a gate at the head of a flight stands in the wall run the flight crosses", () => {
+  /** A 2-tile terrace east of x=10, stairs up to it on row 9, a stone wall run along its edge and a gate in it. */
+  function gatedTerrace(generator: 7 | 8): MapPlan {
+    return {
+      schema: "slabyrinth/plan@1",
+      generator,
+      id: "gated-terrace",
+      title: "Gated terrace",
+      kind: "outdoor",
+      theme: "outdoor",
+      links: [],
+      seed: 3,
+      levels: [
+        {
+          id: "g",
+          name: "G",
+          elevation: 0,
+          bounds: { x: 0, y: 0, w: 22, h: 18 },
+          base: { type: "ground", material: "grass" },
+          areas: [],
+          features: [],
+          labels: [],
+          structures: [],
+          walls: [
+            {
+              id: "terrace_wall",
+              op: "add",
+              points: [
+                [10, 4],
+                [10, 16],
+              ],
+              style: "brick",
+              height: 1.5,
+            },
+          ],
+          openings: [{ id: "gate", kind: "door", at: { x: 10, y: 9, side: "W" }, width: 2 }],
+          terrain: [
+            {
+              id: "terrace",
+              op: "platform",
+              shape: { type: "rect", x: 10, y: 4, w: 8, h: 12 },
+              tiers: 1,
+              rise: 2,
+              edge: "clean",
+            },
+            { id: "steps", op: "stairs", from: [5, 9], to: [10, 9], width: 2 },
+          ],
+        },
+      ],
+    } as unknown as MapPlan;
+  }
+
+  /** The resolve issues, the gate's style and its two edges (kind, height). */
+  function gate(generator: 7 | 8) {
+    const r = resolvePlan(gatedTerrace(generator), pal);
+    const L = r.levels[0];
+    if (!L) throw new Error("no level");
+    const edges = [9, 10].map((y) => {
+      const i = sideEdgeIndex(L.bounds, 10, y, "W");
+      return [L.vEdges.kind[i], L.vEdges.height[i]];
+    });
+    return {
+      issues: r.issues.map((i) => i.code),
+      style: L.openings.find((o) => o.id === "gate")?.wallStyle,
+      edges,
+    };
+  }
+
+  it("no warning, and the gate takes the run's style and height, as generator 7 builds it", () => {
+    const g8 = gate(8);
+    expect(g8).toEqual({
+      issues: [],
+      style: "brick",
+      edges: [
+        [EDGE.OPENING, 1.5],
+        [EDGE.OPENING, 1.5],
+      ],
+    });
+    expect(g8).toEqual(gate(7));
   });
 });

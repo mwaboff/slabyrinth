@@ -800,7 +800,7 @@ const SWITCHES = {
   ),
   flightsStayOpen: on(
     8,
-    "A wall run never closes a flight of steps: an edge a stairs op, a platform's or a path's way up made a stair edge keeps it, and an added wall run (the plan's own, a plinth's rim, a yard's wall) leaves a gap there (resolve/level/edges.ts stepWallRuns). Before, a run laid after the stairs walled the flight over and kept its steps at the wall's foot: a keep's plinth rim closed the stairs op the unreachable warning's hint asked for, so the same warning came back.",
+    "A wall run never closes a flight of steps: an edge a stairs op, a platform's or a path's way up made a stair edge keeps it, and an added wall run (the plan's own, a plinth's rim, a yard's wall) leaves a gap there (resolve/level/edges.ts stepWallRuns), still the run's for anything that asks: a door or gate placed on that edge stands in the run, with its style and height (ResolveGrid.runOverFlight). Before, a run laid after the stairs walled the flight over and kept its steps at the wall's foot: a keep's plinth rim closed the stairs op the unreachable warning's hint asked for, so the same warning came back.",
   ),
   lowRimGaps: on(
     8,
