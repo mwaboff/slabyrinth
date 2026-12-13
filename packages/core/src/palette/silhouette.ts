@@ -170,12 +170,12 @@ export const envelopesKept = (): { held: number; count: number } => ({
 
 /**
  * Envelopes are a build's scratch (util/build.ts): every kept envelope is dropped when the outermost build ends. Kept,
- * they come to tens of megabytes (a ship's outline resolve held 50 MB of them), and no later build needs them, since
- * each reading a later build repeats is answered from the pair store (palette/pieceShape.ts), whose values are small
- * (measured: resolving that ship again, or with its hull made longer, took no longer with them released). Readings
- * made outside every build (a test, a host calling a lower function) keep theirs within the budget, the bound for
- * every host, until the next build ends. No reading changes: each envelope is rebuilt from its silhouette and turn
- * when next needed.
+ * they come to tens of megabytes (one generator-8 fixture's outline resolve held 50 MB of them), and no later build
+ * needs them, since each reading a later build repeats is answered from the pair store (palette/pieceShape.ts), whose
+ * values are small (measured: resolving it again, or with a part of it made longer, took no longer with them
+ * released). Readings made outside every build (a test, a host calling a lower function) keep theirs within the
+ * budget, the bound for every host, until the next build ends. No reading changes: each envelope is rebuilt from its
+ * silhouette and turn when next needed.
  */
 onBuildEnd(() => {
   for (const e of ENVELOPES.values()) e.kept = false;
