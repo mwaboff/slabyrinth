@@ -24,6 +24,7 @@
 import type { CompileDiagnostic, CompileDiagnosticCode, PaletteCatalog } from "../../contracts/compiler";
 import type { ResolvedPlan } from "../../contracts/resolved";
 import { checkPlayability } from "../../resolve";
+import { asOneBuild } from "../../palette/silhouette";
 import { CHUNK_VERIFY_CODES } from "../chunk";
 import { ASSEMBLY_CODES } from "../realize/assemblies";
 import { withPlanMeasures } from "../../palette/planMeasures";
@@ -56,10 +57,13 @@ export function verifyBuild(
 ): VerifyResult {
   // generator 8: an assembly's pieces no committed table measured are judged on the plan's own facts
   // (palette/planMeasures.ts), as the closer laid them; without the plan they read as unmeasured
+  // (one build: palette/silhouette.ts asOneBuild)
   const plan = opts.plan;
-  return plan
-    ? withPlanMeasures(plan, () => verifyWith(resolved, set, palettes, opts))
-    : verifyWith(resolved, set, palettes, opts);
+  return asOneBuild(() =>
+    plan
+      ? withPlanMeasures(plan, () => verifyWith(resolved, set, palettes, opts))
+      : verifyWith(resolved, set, palettes, opts),
+  );
 }
 
 function verifyWith(

@@ -167,6 +167,35 @@ export const envelopesKept = (): { held: number; count: number } => ({
   count: ENVELOPES.size,
 });
 
+/** How many builds are running (nested: a compile resolves, verifies and reviews inside it). */
+let buildsRunning = 0;
+
+/**
+ * Runs one build (a resolve, a realize, a verify, a compile, an estimate, a review: core's entry points call it), and
+ * when the outermost build ends, releases every kept envelope. Envelopes are a build's scratch: tens of megabytes when
+ * kept (a ship's outline resolve held 50 MB of them), and not needed across builds, since each reading a later build
+ * repeats is answered from the pair store (palette/pieceShape.ts), whose values are small (measured: resolving that
+ * ship again, or with its hull made longer, took no longer with them released). So any host that lives long (the
+ * app's main process resolving for the outline, a worker reused for many requests) keeps none between builds without
+ * knowing they exist. Readings made outside any build (a test, a tool reading a pair) keep theirs within the budget.
+ */
+export function asOneBuild<T>(run: () => T): T {
+  buildsRunning++;
+  try {
+    return run();
+  } finally {
+    buildsRunning--;
+    if (buildsRunning === 0) releaseEnvelopes();
+  }
+}
+
+/** Drops every kept envelope (no reading changes: each is rebuilt from its silhouette and turn when next needed). */
+function releaseEnvelopes(): void {
+  for (const e of ENVELOPES.values()) e.kept = false;
+  ENVELOPES.clear();
+  envelopesHeld = 0;
+}
+
 /** The lattice an envelope's points are filed in for the nearest-point search (tiles a cell). */
 const GRID_CELL = 0.05;
 /** A lattice cell's key (cells within ±2^14 of the origin: 800 tiles either way at 0.05). */

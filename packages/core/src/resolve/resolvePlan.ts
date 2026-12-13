@@ -3,6 +3,7 @@
  * view and the slab compiler. Pure and deterministic: the same plan and palettes give byte-identical canonical JSON.
  */
 import type { LevelId, MapPlan, PlanIssue, ThemeId } from "../contracts/plan";
+import { asOneBuild } from "../palette/silhouette";
 import { generatorProfile } from "../plan/generator";
 import { linkGeometry, linkKindInfo } from "../plan/links";
 import type { ResolvedLevel, ResolvedLink, ResolvedPlan } from "../contracts/resolved";
@@ -49,13 +50,18 @@ export interface ResolveOptions {
  * Resolves `plan` against `palettes`: the palettes it is compiled with (bundled, user files, game availability), so
  * the 2D preview, the agent's views and checks, and the build all describe the same map. What the resolver asks of
  * them (piece sizes, room pieces, covered-stall forms, floor tile sizes) depends on the plan's generator
- * (palette/view.ts `resolveView`). A caller that means the bundled palettes alone passes `bundledPalettes()`.
+ * (palette/view.ts `resolveView`). A caller that means the bundled palettes alone passes `bundledPalettes()`. One build
+ * (palette/silhouette.ts asOneBuild: what it reads in scratch is released when it ends).
  */
 export function resolvePlan(
   plan: MapPlan,
   palettes: ResolvePalettes,
   opts: ResolveOptions = {},
 ): ResolvedPlan {
+  return asOneBuild(() => resolveAll(plan, palettes, opts));
+}
+
+function resolveAll(plan: MapPlan, palettes: ResolvePalettes, opts: ResolveOptions): ResolvedPlan {
   const profile = generatorProfile(plan);
   // step 0, generator 7: the level's composed objects are placed as sites (resolve/objects.ts); the site stage resolves
   // the plan without them, with their decks and rooms added, and places their pieces
