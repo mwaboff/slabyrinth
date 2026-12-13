@@ -10,6 +10,12 @@ import { describe, expect, it } from "vitest";
 import type { AssemblyPart, MapPlan, StampRef } from "../../../src/contracts/plan";
 import { checkAssemblyOnProbes } from "../../../src/agent/assemblyCheck";
 import { realize, verifyBuild } from "../../../src/compile";
+import {
+  flickerPairs,
+  inPathOrder,
+  laidDesign,
+  type PosedPiece,
+} from "../../../src/compile/verify/assemblies";
 import { bundledPalettes } from "../../../src/palette";
 import { resolvePlan } from "../../../src/resolve";
 import { createPrng } from "../../../src/util/prng";
@@ -20,6 +26,7 @@ const BEAM = "554030ee-573a-46f4-bba0-7f176dd88818";
 const CRATE = "d9dcd448-2c03-4b16-a67e-54d8f4b11a04";
 const BARREL = "6b834055-c529-4c15-a3e1-eaf72d7aef4b";
 const LOG = "320267c9-03ee-4490-9782-462effe25bb1";
+const BRICK = "1072c6a5-c5b0-4dab-bab8-b0ba63474b4b";
 
 const CODES = ["verify_assembly_flicker", "verify_assembly_floating"] as const;
 const WORD: Record<(typeof CODES)[number], string> = {
@@ -27,20 +34,30 @@ const WORD: Record<(typeof CODES)[number], string> = {
   verify_assembly_floating: "floating",
 };
 
-/** The fixture with its one design replaced by `parts`, placed at each turn in `rots` on open ground. */
-function placed(parts: AssemblyPart[], rots: ReadonlyArray<0 | 90 | 180 | 270>): MapPlan {
+/**
+ * The fixture with its one design replaced by `parts`, placed at each turn in `rots` on open ground `spacing` cells
+ * apart; `others` are more designs of the same pieces (`parts` may use them).
+ */
+function placed(
+  parts: AssemblyPart[],
+  rots: ReadonlyArray<0 | 90 | 180 | 270>,
+  others: ReadonlyArray<readonly [id: string, parts: AssemblyPart[]]> = [],
+  spacing = 12,
+): MapPlan {
   const p = loadPlan("assembly-ground");
   const design = p.assemblies?.[0];
   const level = p.levels[0];
   if (!design || !level) throw new Error("the fixture has no design");
-  design.pieces = { beam: BEAM, crate: CRATE, barrel: BARREL, log: LOG };
+  const pieces = { beam: BEAM, crate: CRATE, barrel: BARREL, log: LOG, brick: BRICK };
+  design.pieces = pieces;
   design.parts = parts;
   delete design.meant;
-  level.bounds = { x: 0, y: 0, w: 12 * rots.length + 4, h: 14 };
+  p.assemblies = [design, ...others.map(([id, ps]) => ({ id, name: id, pieces, parts: ps }))];
+  level.bounds = { x: 0, y: 0, w: spacing * rots.length + 4, h: spacing + 2 };
   level.stamps = rots.map((rot, i): StampRef => ({
     id: `p${String(i)}`,
     assembly: design.id,
-    at: [6 + 12 * i, 7],
+    at: [spacing / 2 + spacing * i, spacing / 2 + 1],
     rot,
   }));
   return p;
@@ -163,5 +180,109 @@ describe("flicker and floating agree between the build and the design alone", ()
     }
     // (the seeded designs do hang and overlap: the comparison is not of empty lists only)
     expect(compared).toBeGreaterThan(3);
+  });
+});
+
+describe("a path is one path wherever it sits in the design and however often it is copied", () => {
+  /** The beam laid along a path with one right-angle bend (its own joint at the bend). */
+  const L = (): AssemblyPart => ({
+    op: "along",
+    id: "beam",
+    piece: "beam",
+    y: 0,
+    path: [
+      [-2, 0],
+      [2, 0],
+      [2, 3],
+    ],
+  });
+  const flickers = (l: string[]): string[] => l.filter((f) => f.startsWith("flicker"));
+  const cases: Array<[string, AssemblyPart[], Array<readonly [string, AssemblyPart[]]>]> = [
+    ["under a use", [{ op: "use", id: "one", assembly: "L" }], [["L", [L()]]]],
+    [
+      "under a use two deep",
+      [{ op: "use", id: "outer", assembly: "L1" }],
+      [
+        ["L1", [{ op: "use", id: "inner", assembly: "L" }]],
+        ["L", [L()]],
+      ],
+    ],
+    ["under a mirror", [{ op: "mirror", id: "pair", axis: "x", line: 3, parts: [L()] }], []],
+    ["under a grid", [{ op: "grid", id: "row", step: [7, 0], counts: [2, 1], parts: [L()] }], []],
+    [
+      "under a grid with a written role",
+      [{ op: "grid", id: "row", role: "member", step: [7, 0], counts: [2, 1], parts: [L()] }],
+      [],
+    ],
+    ["under a ring", [{ op: "ring", id: "round", centre: [0, -4], count: 3, parts: [L()] }], []],
+  ];
+  for (const [name, parts, others] of cases)
+    it(`${name}: no flicker at its own joints, placed at every turn as alone`, () => {
+      const plan = placed(parts, [0, 90, 180, 270], others, 26);
+      const own = alone(plan);
+      expect(flickers(own)).toEqual([]);
+      for (const [id, found] of built(plan)) expect([id, found]).toEqual([id, own]);
+    });
+
+  it("copies overlapping each other: each copy's joints spared, the overlaps between copies read", () => {
+    // two copies of the path a tile apart, by a grid with a written role (one group for both), and as two parts
+    const copied = placed(
+      [{ op: "grid", id: "row", role: "member", step: [1, 0], counts: [2, 1], parts: [L()] }],
+      [0, 90],
+      [],
+      16,
+    );
+    const shifted = { ...L(), id: "beam_b" } as AssemblyPart & { path: Array<readonly [number, number]> };
+    shifted.path = shifted.path.map(([x, z]) => [x + 1, z] as const);
+    const written = placed([L(), shifted], [0], [], 16);
+    const own = alone(copied);
+    expect(flickers(own).length).toBe(1);
+    // (the same count of pairs as the two paths written apart: only pairs between the two paths)
+    const count = (l: string[]): string => flickers(l)[0]?.split(" ")[1] ?? "0";
+    expect(count(own)).toBe(count(alone(written)));
+    expect(Number(count(own))).toBeGreaterThan(0);
+    for (const [id, found] of built(copied)) expect([id, found]).toEqual([id, own]);
+  });
+
+  it("a piece nothing laid on the path (one the joint closer adds), and a placement thinned: nothing wrongly spared", () => {
+    // the bent beam as laid, and a further section of it standing between two of its sections, laid by no operator
+    const plan = placed([L()], [0], [], 12);
+    const laid = laidDesign(plan, plan.assemblies?.[0]?.id ?? "") ?? [];
+    expect(laid.length).toBeGreaterThan(2);
+    const posedOf = (q: (typeof laid)[number], dx = 0): PosedPiece => ({
+      pose: {
+        asset: q.piece.variant.wanted,
+        geom: q.piece.variant.geom,
+        x: q.x + dx,
+        y: q.y,
+        z: q.z,
+        yaw: q.yaw,
+      },
+      ...(q.group ? { group: q.group } : {}),
+      laid: { x: q.x + dx, y: q.y, z: q.z },
+      tile: false,
+    });
+    const [a, b] = laid;
+    if (!a || !b) throw new Error("no sections");
+    const added = posedOf(a, 0.3);
+    const read = inPathOrder([posedOf(a), posedOf(b), added], laid);
+    expect(read.map((p) => p.section?.index)).toEqual([0, 1, undefined]);
+    // (its overlaps with the sections beside it are read like any other pair, not spared as the path's joints)
+    expect(flickerPairs(read).some((f) => f.a === 2 || f.b === 2)).toBe(true);
+    // a placement thinned (as the map's piece cap drops pieces): every other section of the bent beam taken out
+    const r = resolvePlan(plan, palettes);
+    const set = realize(r, palettes);
+    const lv = set.levels[0];
+    if (!lv) throw new Error("no level");
+    const beams = lv.placements.filter((q) => q.source.elementId === "p0" && q.asset === BEAM);
+    const dropped = new Set(beams.filter((_, i) => i % 2 === 1));
+    lv.placements = lv.placements.filter((q) => !dropped.has(q));
+    const thinned = verifyBuild(r, set, palettes, { plan }).diagnostics.filter(
+      (d) => d.code === "verify_assembly_flicker" && d.elementId === "p0",
+    );
+    // (the sections left are not next to each other along the path, so none of their pairs is spared as a joint:
+    // whatever flickers is reported; here they no longer meet at all)
+    expect(dropped.size).toBeGreaterThan(0);
+    expect(thinned).toEqual([]);
   });
 });

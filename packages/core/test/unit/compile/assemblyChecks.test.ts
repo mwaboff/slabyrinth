@@ -411,11 +411,13 @@ describe("verify_assembly_flicker", () => {
     measured(() => {
       const along = { path: "/parts/0", role: "member" } as const;
       // an along's two stretches meeting at a right angle: the beam along x, then the beam along z from its end
-      const first = posed(BEAM, 0, 0, 0, { group: along, follows: true, seq: 0 });
-      const turned = posed(BEAM, 0.75, 0, 0.75, { group: along, follows: true, seq: 1 }, 270);
+      const path = (index: number, p = "beam") => ({ section: { path: p, index, of: 3, closed: false } });
+      const first = posed(BEAM, 0, 0, 0, { group: along, ...path(0) });
+      const turned = posed(BEAM, 0.75, 0, 0.75, { group: along, ...path(1) }, 270);
       expect(flickerPairs([first, turned])).toEqual([]);
-      // the same two not consecutive along it, or laid as two parts the model wrote, are read as any pair
-      expect(flickerPairs([first, { ...turned, seq: 2 }])).toHaveLength(1);
+      // the same two not consecutive along it, on two paths, or laid as two parts the model wrote, are read as any pair
+      expect(flickerPairs([first, { ...turned, ...path(2) }])).toHaveLength(1);
+      expect(flickerPairs([first, { ...turned, ...path(1, "beam#1") }])).toHaveLength(1);
       const written = posed(BEAM, 0.75, 0, 0.75, { group: { path: "/parts/1", role: "part" } }, 270);
       expect(
         flickerPairs([posed(BEAM, 0, 0, 0, { group: { path: "/parts/0", role: "part" } }), written]),

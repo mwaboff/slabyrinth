@@ -31,10 +31,11 @@
  * readings made), so repeated placements and regular operators read each pose once.
  */
 import type { CompileDiagnosticCode, Placement } from "../../contracts/compiler";
-import type { Assembly, AssemblyPart } from "../../contracts/plan";
+import type { Assembly, AssemblyPart, MapPlan } from "../../contracts/plan";
 import { drawnBox, planIndex, shapeOf, type Box, type Pose } from "../../arrange/jointsShape";
-import { expandAssembly, libraryOf, type AssemblyLibrary } from "../../arrange/assembly";
-import type { PieceGroup, Placed } from "../../arrange/piece";
+import type { PathSection, PieceGroup, Placed } from "../../arrange/piece";
+import { withPlanMeasures } from "../../palette/planMeasures";
+import { designPieces } from "../../resolve/level/assemblies";
 import type { MeasuredShape } from "../../palette/measured";
 import { measuredInside, measuredPairGap, measuredSilhouette } from "../../palette/pieceShape";
 import { silhouetteBox } from "../../palette/silhouette";
@@ -81,12 +82,8 @@ export interface PosedPiece {
   readonly tile: boolean;
   /** Where it stands in its placement's own frame (the design's), as resolve laid it, when known. */
   readonly laid?: { readonly x: number; readonly y: number; readonly z: number };
-  /** Its part follows a path (an `along`), laying its pieces one after another (inPathOrder sets it). */
-  readonly follows?: boolean;
-  /** Its section's place along that path (0, 1, …), of how many, and whether the path closes on itself. */
-  readonly seq?: number;
-  readonly of?: number;
-  readonly closed?: boolean;
+  /** The section of a laid path it is (Placed.section; inPathOrder reads it from the laid design). */
+  readonly section?: PathSection;
 }
 
 /** A group of pieces with nothing under it: its pieces (indices), the part it is read at, where, and how high. */
@@ -477,6 +474,8 @@ function sections(a: PosedPiece, b: PosedPiece): readonly [number, number, numbe
     (ga.role === "member" || ga.role === "surface") &&
     a.pose.asset.toLowerCase() === b.pose.asset.toLowerCase() &&
     sameTurn(a.pose.yaw, b.pose.yaw) &&
+    // (two laid paths are two lines, however their copies are grouped: a section of one is no section of the other)
+    a.section?.path === b.section?.path &&
     Math.hypot(...d) > KEPT_PLANE
     ? d
     : null;
@@ -486,16 +485,16 @@ function sections(a: PosedPiece, b: PosedPiece): readonly [number, number, numbe
 const KEPT_PLANE = 1e-6;
 
 /**
- * Two consecutive sections of one path-following part (an `along`: the pieces it lays one after another along its
- * path, turned to each stretch; on a closed path the last and the first too): the joint the builder closes where one
- * section meets the next, at any turn.
+ * Two consecutive sections of one laid path (Placed.section: an `along`'s pieces, one after another along its path,
+ * turned to each stretch; on a closed path the last and the first too): the joint the operator closes where one
+ * section meets the next, at any turn, wherever the path sits in the design and however often it is copied.
  */
 function pathJoint(a: PosedPiece, b: PosedPiece): boolean {
-  if (!a.follows || !b.follows || a.group === undefined || a.group.path !== b.group?.path) return false;
-  if (a.seq === undefined || b.seq === undefined) return false;
-  const apart = Math.abs(a.seq - b.seq);
-  const of = a.of ?? 0;
-  return apart === 1 || (a.closed === true && of > 2 && apart === of - 1);
+  const sa = a.section;
+  const sb = b.section;
+  if (!sa || !sb || sa.path !== sb.path) return false;
+  const apart = Math.abs(sa.index - sb.index);
+  return apart === 1 || (sa.closed && sa.of > 2 && apart === sa.of - 1);
 }
 
 /**
@@ -673,66 +672,43 @@ function sidePair(
   return null;
 }
 
-/** The part a group path reaches in a design (copies, `#k`, are the part's own; not looking into a design it uses). */
-function partAt(design: Assembly, path: string): AssemblyPart | undefined {
-  const toks = path.replace(/#\d+/g, "").split("/").filter(Boolean);
-  let parts: readonly AssemblyPart[] | undefined = design.parts;
-  let part: AssemblyPart | undefined;
-  for (let k = 0; k + 1 < toks.length && parts; k += 2) {
-    if (toks[k] !== "parts") return undefined;
-    part = parts[Number(toks[k + 1])];
-    if (!part || ("op" in part && part.op === "use")) return part;
-    parts = "parts" in part ? part.parts : undefined;
-  }
-  return part;
-}
+/** How near (tiles) a built piece's place in its frame must be to a laid piece's to be that piece. */
+const SAME_PLACE = 1e-6;
 
 /**
- * Each piece of a path-following part (an `along`), with its section's place along the path: read from the design's
- * own expansion (the sections of each such part in the order the path lays them), the piece matched to the nearest
- * section of its part and piece by where it stands in the placement's own frame (`laid`). The order is the
- * expansion's, and where a piece stands in its own frame is what resolve keeps whatever else it does to a
- * placement's pieces (their order, a turned or moved placement, the grid net, the budget's thinning), so a design
- * reads the same alone and placed. A piece of any other part, or with no frame place, is returned as it is.
+ * Each piece with the path section it is, as the design laid it (Placed.section, stated by the operator that laid the
+ * path and carried through every copier and `use`): the piece matched to the laid piece of its group and piece that
+ * stands at its place in the placement's own frame (`laid`; resolve stores each piece where the design laid it, so a
+ * piece of the build stands exactly where its laid piece does, whatever resolve did to the placement's order, turn,
+ * place or count). A piece nothing laid there (one the joint closer added), with no frame place, or of no path, is
+ * returned as it is.
  */
 export function inPathOrder(
   pieces: readonly PosedPiece[],
-  design: Assembly | undefined,
-  expansion: readonly Placed[] | undefined,
+  laid: readonly Placed[] | undefined,
 ): PosedPiece[] {
-  if (!design || !expansion) return [...pieces];
-  const sections = new Map<string, { list: Placed[]; closed: boolean } | null>();
-  const sectionsOf = (path: string): { list: Placed[]; closed: boolean } | null => {
-    let s = sections.get(path);
-    if (s === undefined) {
-      const part = partAt(design, path);
-      s =
-        part && "op" in part && part.op === "along"
-          ? { list: expansion.filter((q) => q.group?.path === path), closed: part.closed === true }
-          : null;
-      sections.set(path, s);
-    }
-    return s;
-  };
+  if (!laid) return [...pieces];
+  const byGroup = new Map<string, Placed[]>();
+  for (const q of laid) {
+    if (!q.section) continue;
+    const k = q.group?.path ?? "";
+    const l = byGroup.get(k);
+    if (l) l.push(q);
+    else byGroup.set(k, [q]);
+  }
   return pieces.map((p) => {
-    const path = p.group?.path;
-    const s = path === undefined || !p.laid ? null : sectionsOf(path);
-    if (!s || !p.laid || s.list.length === 0) return p;
     const at = p.laid;
+    const list = at ? byGroup.get(p.group?.path ?? "") : undefined;
+    if (!at || !list) return p;
     const asset = p.pose.asset.toLowerCase();
-    let seq = -1;
-    let best = Infinity;
-    s.list.forEach((q, k) => {
-      if (q.piece.variant.wanted.toLowerCase() !== asset) return;
-      const d = Math.hypot(q.x - at.x, q.y - at.y, q.z - at.z);
-      if (d < best) {
-        best = d;
-        seq = k;
-      }
-    });
-    return seq < 0
-      ? p
-      : { ...p, follows: true, seq, of: s.list.length, ...(s.closed ? { closed: true } : {}) };
+    const q = list.find(
+      (s) =>
+        s.piece.variant.wanted.toLowerCase() === asset &&
+        Math.abs(s.x - at.x) <= SAME_PLACE &&
+        Math.abs(s.y - at.y) <= SAME_PLACE &&
+        Math.abs(s.z - at.z) <= SAME_PLACE,
+    );
+    return q?.section ? { ...p, section: q.section } : p;
   });
 }
 
@@ -763,8 +739,8 @@ export function partLabel(design: Assembly | undefined, path: string): string {
 /** What the findings read beside the pieces: the design (its parts' ids) and the placement's lift. */
 export interface FindingsOf {
   readonly design?: Assembly;
-  /** The design's expansion, its pieces in the order it laid them (the order of a path's sections). */
-  readonly expansion?: readonly Placed[];
+  /** The design's pieces as resolve lays them, each with its path section (laidDesign). */
+  readonly laid?: readonly Placed[];
   readonly lift?: number;
 }
 
@@ -810,7 +786,7 @@ export function assemblyFindings(
       at: f.at,
     });
   }
-  const laid = inPathOrder(pieces, of.design, of.expansion);
+  const laid = inPathOrder(pieces, of.laid);
   const pairs = flickerPairs(laid);
   const first = pairs[0];
   if (first) {
@@ -834,18 +810,20 @@ export function assemblyFindings(
   return out;
 }
 
-/** One library per plan object, so each design is expanded once (arrange/assembly.ts keeps an expansion per library). */
-const LIBRARIES = new WeakMap<object, AssemblyLibrary>();
+/** Each plan object's designs as laid, by id (laid once per plan object). */
+const LAID = new WeakMap<object, Map<string, readonly Placed[] | null>>();
 
-/** A design's expansion, its pieces in the order it laid them (none when it cannot be expanded). */
-export function expansionOf(
-  plan: Parameters<typeof libraryOf>[0],
-  id: string,
-): readonly Placed[] | undefined {
-  let lib = LIBRARIES.get(plan);
-  if (!lib) LIBRARIES.set(plan, (lib = libraryOf(plan)));
-  const exp = expandAssembly(id, lib);
-  return exp.problems.length > 0 ? undefined : exp.pieces;
+/**
+ * A design's pieces as resolve lays every placement of it before its turn and place (resolve/level/assemblies.ts
+ * designPieces: its expansion through the joint closer, each with the path section its operator stated); none when
+ * it cannot be built.
+ */
+export function laidDesign(plan: MapPlan, id: string): readonly Placed[] | undefined {
+  let byId = LAID.get(plan);
+  if (!byId) LAID.set(plan, (byId = new Map<string, readonly Placed[] | null>()));
+  let laid = byId.get(id);
+  if (laid === undefined) byId.set(id, (laid = withPlanMeasures(plan, () => designPieces(plan, id))));
+  return laid ?? undefined;
 }
 
 /**
@@ -921,10 +899,10 @@ export function checkAssemblies(
         .map((k) => reach[k])
         .filter((b): b is Box => b !== undefined);
       const design = inst?.assembly !== undefined ? designs.get(inst.assembly) : undefined;
-      const expansion = design && ctx.opts.plan ? expansionOf(ctx.opts.plan, design.id) : undefined;
+      const laid = design && ctx.opts.plan ? laidDesign(ctx.opts.plan, design.id) : undefined;
       for (const f of assemblyFindings(id, pieces, base, others, {
         ...(design ? { design } : {}),
-        ...(expansion ? { expansion } : {}),
+        ...(laid ? { laid } : {}),
         lift,
       }))
         report.add({
