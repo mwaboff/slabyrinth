@@ -23,7 +23,9 @@ import {
   type Placed,
   type Pose,
 } from "../../../src/arrange";
+import { seatMember } from "../../../src/arrange/joints";
 import { floorLayers } from "../../../src/arrange/jointsShape";
+import { MEMBER } from "../../../src/arrange/member";
 import type { Material } from "../../../src/contracts/plan";
 import { createKit } from "../../../src/objects/kit";
 import { bundledPalettes, jointBetween, kitOf, measuredKit, measuredShape } from "../../../src/palette";
@@ -115,13 +117,14 @@ describe("the joint closer", () => {
     expect(memberBreaks(laid.map(pose)).length).toBeGreaterThan(0);
     const [closed = []] = closeJoints([laid], pieceOf, noJointReport(), AIR);
     expect(memberBreaks(closed.map(pose))).toEqual([]);
-    // one line: every section over the foot, which did not move; each overlapping the one under it
+    // one line: every section over the foot, which did not move; each on the one under it (tiles close by touching on
+    // their module, rule 1: never a grid step into each other, where like tiles in one plane would flicker)
     expect(closed[0]).toBe(laid[0]);
     for (let k = 1; k < closed.length; k++) {
       expect(closed[k]?.x).toBeCloseTo(0, 6);
       expect(closed[k]?.z).toBeCloseTo(0, 6);
-      expect(closed[k]?.y ?? 0).toBeLessThan((closed[k - 1]?.y ?? 0) + h);
-      // a tile: seated on the game's quarter grid up (as its foot stands), on the overlapping side
+      expect(closed[k]?.y ?? 0).toBeCloseTo((closed[k - 1]?.y ?? 0) + h, 6);
+      // a tile: seated on the game's quarter grid up (as its foot stands)
       const steps = ((closed[k]?.y ?? 0) - (closed[0]?.y ?? 0)) / 0.25;
       expect(Math.abs(steps - Math.round(steps))).toBeLessThan(1e-9);
     }
@@ -449,6 +452,105 @@ describe("the joint closer", () => {
  * that would show past a face, pass through another piece, leave a curve, or clash in colour; a declared opening), it
  * lays nothing and the joint stays counted (or, for an opening, is no joint at all).
  */
+describe("the joint closer's bound on seating a member", () => {
+  /** A member of `asset` laid `gap` apart along x (sections end to end at its measured length). */
+  const laidApart = (asset: string, gap: number): Placed[] => {
+    const piece = pieceOf(asset);
+    const len = (measuredShape(asset, piece.variant.geom)?.visible[3] ?? 0) * 2;
+    return grouped(
+      [0, 1].map((k) => ({ piece, x: k * (len + gap), y: 0, z: 0, yaw: 0 })),
+      { path: "m", role: "member" },
+    );
+  };
+
+  it("is one joint gap for every section, not a share of its length: 0.3 is seated, 0.6 is not", () => {
+    for (const asset of [BEAM, THIN_BEAM]) {
+      const near = laidApart(asset, 0.3);
+      const [seated = []] = closeJoints([near], pieceOf, noJointReport(), AIR);
+      expect(seated[1]?.x, asset).toBeLessThan(near[1]?.x ?? 0);
+      const far = laidApart(asset, 0.6);
+      const report = noJointReport();
+      const [left = []] = closeJoints([far], pieceOf, report, AIR);
+      // (a 2-long section: a share of 0.4 of its length would have seated 0.6)
+      expect(left[1], asset).toBe(far[1]);
+      expect(report.offAxis, asset).toBe(1);
+      expect(memberBreaks(left.map(pose)).length, asset).toBeGreaterThan(0);
+    }
+    expect(MEMBER.seatGap).toBe(0.4);
+  });
+});
+
+describe("a member placed by measure: seated whole or not at all, on the foot's line", () => {
+  /** `n` sections of `asset` along x, each `step` after the last and `rise` above it. */
+  const run = (asset: string, n: number, step: number, rise = 0): Placed[] => {
+    const piece = pieceOf(asset);
+    return grouped(
+      Array.from({ length: n }, (_, k) => ({ piece, x: k * step, y: k * rise, z: 0, yaw: 0 })),
+      { path: "m", role: "member" },
+    );
+  };
+  const len = (asset: string) => {
+    const v = measuredShape(asset, pieceOf(asset).variant.geom)?.visible ?? [0, 0, 0, 0, 0, 0];
+    return v[3] - v[0];
+  };
+  /** The joint overlap the closer seats two sections at: how far a section laid touching is moved back. */
+  const overlapOf = (asset: string) => {
+    const two = run(asset, 2, len(asset));
+    const seated = seatMember(two, noJointReport(), "measure");
+    return (two[1]?.x ?? 0) - (seated[1]?.x ?? 0);
+  };
+  const moves = (laid: Placed[], seated: Placed[]) =>
+    seated.map((p, k) =>
+      Math.hypot(p.x - (laid[k]?.x ?? 0), p.y - (laid[k]?.y ?? 0), p.z - (laid[k]?.z ?? 0)),
+    );
+
+  it("seats 4 sections laid 0.05 apart, each moved its share of the gaps (0.05 to 0.15)", () => {
+    for (const asset of [BEAM, THIN_BEAM]) {
+      const ov = overlapOf(asset);
+      expect(ov, asset).toBeGreaterThan(0);
+      const laid = run(asset, 4, len(asset) - ov + 0.05);
+      const report = noJointReport();
+      const seated = seatMember(laid, report, "measure");
+      const m = moves(laid, seated);
+      expect(m[0], asset).toBe(0);
+      for (const k of [1, 2, 3]) expect(m[k], `${asset} #${k}`).toBeCloseTo(0.05 * k, 6);
+      expect(report.offAxis, asset).toBe(0);
+    }
+  });
+
+  it("moves nothing when 8 sections 0.35 apart would carry the last past the bound, and the open joints are found", () => {
+    for (const asset of [BEAM, THIN_BEAM]) {
+      const laid = run(asset, 8, len(asset) + 0.35);
+      const report = noJointReport();
+      const seated = seatMember(laid, report, "measure");
+      expect(seated, asset).toEqual(laid);
+      expect(report.offAxis, asset).toBe(1);
+      expect(memberBreaks(seated.map(pose), true).length, asset).toBeGreaterThan(0);
+    }
+  });
+
+  it("moves nothing in a run of 8 rising 0.3 a section, and finds it is not one line", () => {
+    for (const asset of [BEAM, THIN_BEAM]) {
+      const laid = run(asset, 8, len(asset) - overlapOf(asset), 0.3);
+      const report = noJointReport();
+      const seated = seatMember(laid, report, "measure");
+      expect(seated, asset).toEqual(laid);
+      expect(report.offAxis, asset).toBe(1);
+      expect(memberBreaks(seated.map(pose), true).length, asset).toBeGreaterThan(0);
+    }
+  });
+
+  it("ends the last of 8 sections level with the first (no sag a joint)", () => {
+    for (const asset of [BEAM, THIN_BEAM]) {
+      const laid = run(asset, 8, len(asset) - overlapOf(asset) + 0.02);
+      const seated = seatMember(laid, noJointReport(), "measure");
+      expect(seated[7]?.y, asset).toBeCloseTo(seated[0]?.y ?? 1, 6);
+      expect(seated[7]?.z, asset).toBeCloseTo(seated[0]?.z ?? 1, 6);
+      expect(seated[7]?.x, asset).toBeLessThan(laid[7]?.x ?? 0);
+    }
+  });
+});
+
 describe("the joint closer between parts", () => {
   const POST = "2a52687e-6a6b-4330-a96d-6db8a5be540b"; // an upright beam 2 tall
   const FLOOR = "4d8ee8ef-2afc-4472-a088-cc8b4158faed"; // a floor tile 2 x 1, 0.5 thick

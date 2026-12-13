@@ -10,6 +10,7 @@
  * it to build yet; the joint closer will (no generator reads it until a switch says so).
  */
 import { MEASURED_KITS } from "./kitJoints";
+import { planKit, planKitOf } from "./planMeasures";
 import type { JointShapeName, MeasuredJointFit, MeasuredKit, MeasuredSide } from "./measured";
 
 /**
@@ -20,7 +21,8 @@ export const kitName = (family: string, height: number): string => `${family} ${
 
 /** A kit's measured table, or undefined for a kit the bundled palettes do not use. */
 export function measuredKit(kit: string): MeasuredKit | undefined {
-  return Object.hasOwn(MEASURED_KITS, kit) ? MEASURED_KITS[kit] : undefined;
+  // (generator 8: a plan's own kits, only while a stage runs with them: palette/planMeasures.ts)
+  return Object.hasOwn(MEASURED_KITS, kit) ? MEASURED_KITS[kit] : planKit(kit);
 }
 
 /** Each surface piece's kit (a surface piece is in one kit: its family's group of its height). */
@@ -32,7 +34,7 @@ const KIT_OF: ReadonlyMap<string, string> = new Map(
 
 /** The kit whose surface piece `piece` is, or undefined when it is no measured kit's surface. */
 export function kitOf(piece: string): string | undefined {
-  return KIT_OF.get(piece.toLowerCase());
+  return KIT_OF.get(piece.toLowerCase()) ?? planKitOf(piece);
 }
 
 /** The joint shapes a course is laid over: a piece set on one surface's top that continues its faces. */

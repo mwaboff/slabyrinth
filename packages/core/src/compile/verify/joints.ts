@@ -187,7 +187,12 @@ export function checkJoints(
       // (a member a maker laid is reported as any other: what the closer could not close is said, never hidden)
       if (g.role === "member" && profile.partsConnected && !g.open) {
         const chain = chainOrder(items);
-        const breaks = memberBreaks(chain.map((it) => it.pose));
+        // (an assembly's member is one line of sections: a piece the closer would not seat on it is reported)
+        const oneLine = ctx.arrangementOf(levelId, element)?.assembly !== undefined;
+        const breaks = memberBreaks(
+          chain.map((it) => it.pose),
+          oneLine,
+        );
         const worst = breaks.reduce<(typeof breaks)[number] | null>(
           (w, b) => (!w || b.gap > w.gap ? b : w),
           null,

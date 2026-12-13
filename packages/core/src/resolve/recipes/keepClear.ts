@@ -52,7 +52,7 @@ export interface PlanBox {
 }
 
 /** Why a box was refused (for tests and the proof). */
-export type ClearReason = "way" | "lane" | "open" | "feature" | "fixture" | "object";
+export type ClearReason = "way" | "lane" | "open" | "feature" | "fixture" | "object" | "assembly";
 
 const overlap = (a0: number, a1: number, b0: number, b1: number): number =>
   Math.min(a1, b1) - Math.max(a0, b0);
@@ -127,7 +127,17 @@ export class KeepClear {
     }
     for (const st of L.structures ?? [])
       for (const box of structureFixtures(L, st)) this.boxes.push({ box, why: "fixture" });
+    // generator 8: the cells an assembly placement takes (every claim but none), at any height
+    for (const a of L.arrangements ?? [])
+      if (a.assembly !== undefined && a.claim !== "none")
+        for (const [x, y] of a.cells) {
+          const i = g.index(x, y);
+          if (i >= 0) this.assemblyCells.add(i);
+        }
   }
+
+  /** Generator 8: cells an assembly placement takes; no recipe's piece goes there. */
+  private readonly assemblyCells = new Set<number>();
 
   private addHard(x: number, y: number): void {
     const i = this.g.index(x, y);
@@ -146,6 +156,7 @@ export class KeepClear {
         // furnisher, never by a detail recipe (moss, cover stones and wall trims are the level's look, not a deck's)
         if ((this.objectAt?.(x, y) ?? null) !== null) return "object";
         const i = g.index(x, y);
+        if (this.assemblyCells.has(i)) return "assembly";
         if (i < 0 || !g.cell(x, y).floor) continue;
         const top = g.top(x, y);
         if (overlap(b.z0, b.z1, top, top + HEAD) <= TOUCH) continue;

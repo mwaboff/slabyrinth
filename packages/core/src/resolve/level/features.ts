@@ -108,6 +108,18 @@ export class FeatureWork {
     this.list.push(f);
   }
 
+  /**
+   * Generator 8: cells a solid assembly placement covers (resolve/level/assemblies.ts): taken as a blocking feature's
+   * are, so the dressing that follows keeps off them and the cells read as blocked.
+   */
+  reserve(cells: readonly number[]): void {
+    for (const i of cells) {
+      if (i < 0) continue;
+      this.occ[i] = (this.occ[i] as number) + 1;
+      this.work.flags[i] = (this.work.flags[i] as number) | CELL_FLAG.FEATURE;
+    }
+  }
+
   /** Generator 5: cells a room's furnisher kept clear (standing room, the way in, landings): ResolvedLevel.keptClear. */
   keepClearOf(cells: ReadonlyArray<readonly [number, number]>): void {
     for (const [x, y] of cells) {

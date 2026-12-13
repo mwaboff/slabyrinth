@@ -41,10 +41,7 @@ function planWith(generator: number, stamps: StampRef[] = [], extra: Partial<Map
 }
 const placed: StampRef = { id: "pile", assembly: "crates", at: [4, 6], rot: 0 };
 
-/** Until the build places assemblies, every placement is refused so none is dropped unbuilt (tested on its own). */
-const NOT_BUILT = /assemblies are not built yet in this build/;
-const checked = (plan: MapPlan): PlanIssue[] =>
-  validatePlan(plan, STRUCTURE_ONLY).issues.filter((i) => !NOT_BUILT.test(i.message));
+const checked = (plan: MapPlan): PlanIssue[] => validatePlan(plan, STRUCTURE_ONLY).issues;
 const issues = (plan: MapPlan): Array<{ severity: string; code: string; path: string | undefined }> =>
   checked(plan).map((i) => ({
     severity: i.severity,
@@ -84,16 +81,8 @@ describe("below generator 8", () => {
 });
 
 describe("generator 8", () => {
-  it("a placement of one of the plan's assemblies on the ground has no problem of its own", () => {
+  it("a placement of one of the plan's assemblies on the ground is valid", () => {
     expect(issues(planWith(8, [placed]))).toEqual([]);
-  });
-
-  it("while this build places no assembly, every placement is refused rather than dropped unbuilt", () => {
-    const found = validatePlan(planWith(8, [placed]), STRUCTURE_ONLY).issues;
-    expect(found.map((i) => [i.severity, i.code, i.path])).toEqual([
-      ["error", "stamp_unsupported", "/levels/0/stamps/0"],
-    ]);
-    expect(found[0]?.message).toBe('stamp "pile": assemblies are not built yet in this build');
   });
 
   it("a placement naming an imported slab stays stamp_unsupported; one naming nothing is a schema error", () => {

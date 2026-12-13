@@ -25,6 +25,8 @@ import type { CompileDiagnostic, CompileDiagnosticCode, PaletteCatalog } from ".
 import type { ResolvedPlan } from "../../contracts/resolved";
 import { checkPlayability } from "../../resolve";
 import { CHUNK_VERIFY_CODES } from "../chunk";
+import { ASSEMBLY_CODES } from "../realize/assemblies";
+import { withPlanMeasures } from "../../palette/planMeasures";
 import { ARRANGEMENT_CODES, checkArrangementCap } from "./arrangements";
 import type { RealizedSet } from "../realize/output";
 import { checkCliffBand, CLIFF_CODES } from "./cliffs";
@@ -51,6 +53,20 @@ export function verifyBuild(
   set: VerifiedSet,
   palettes: PaletteCatalog,
   opts: VerifyOptions = {},
+): VerifyResult {
+  // generator 8: an assembly's pieces no committed table measured are judged on the plan's own facts
+  // (palette/planMeasures.ts), as the closer laid them; without the plan they read as unmeasured
+  const plan = opts.plan;
+  return plan
+    ? withPlanMeasures(plan, () => verifyWith(resolved, set, palettes, opts))
+    : verifyWith(resolved, set, palettes, opts);
+}
+
+function verifyWith(
+  resolved: ResolvedPlan,
+  set: VerifiedSet,
+  palettes: PaletteCatalog,
+  opts: VerifyOptions,
 ): VerifyResult {
   const t0 = Date.now();
   const ctx = createVerifyCtx(resolved, set, palettes, opts);
@@ -136,6 +152,7 @@ export const VERIFY_CODES: readonly CompileDiagnosticCode[] = [
   ...REACH_CODES,
   ...ARRANGEMENT_CODES,
   ...JOINT_CODES,
+  ...ASSEMBLY_CODES,
   ...CHUNK_VERIFY_CODES,
 ];
 

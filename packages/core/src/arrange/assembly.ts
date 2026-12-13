@@ -253,11 +253,53 @@ function roleOf(part: AssemblyPart): GroupRole {
   }
 }
 
-const groupOf = (part: AssemblyPart, w: Where): PieceGroup => ({
-  path: w.path,
-  role: roleOf(part),
-  ...(part.open === true ? { open: true } : {}),
-});
+/** Groups a part's author stated (a written role or `open`): a copying operator over them keeps them. */
+const WRITTEN = new WeakSet<PieceGroup>();
+
+function groupOf(part: AssemblyPart, w: Where): PieceGroup {
+  const g: PieceGroup = { path: w.path, role: roleOf(part), ...(part.open === true ? { open: true } : {}) };
+  if (part.role !== undefined || part.open === true) WRITTEN.add(g);
+  return g;
+}
+
+/**
+ * Which group a piece of a copying operator (run, stack, grid, ring, mirror) is in. A group is the part that carries
+ * the role, and the copy of every copier above it:
+ *   - copies the role-carrying part makes itself are sections of one whole (a run whose role is member, written or
+ *     its default, over single pieces is one chain);
+ *   - copies an operator makes of a part that carries a role are separate instances, each its own group (two rails in
+ *     a grid are two members; a mirror of a member is two members);
+ *   - a copier whose author wrote a role is the whole only over what carries no role of its own: the groups its parts
+ *     took by default give way to it, a role written on a part below it stands (the signed text: a part's role says
+ *     what its own pieces must do, so a written role is never overruled). With no written role the copier is a
+ *     container and its parts keep their own roles, copy by copy.
+ * `forCopies` strips the default groups under a written role; `copyOf` makes each copy's groups its own.
+ */
+function forCopies(child: readonly Placed[]): Placed[] {
+  return child.map((p) => {
+    if (!p.group || WRITTEN.has(p.group)) return p;
+    const q = { ...p };
+    delete q.group;
+    return q;
+  });
+}
+
+/** Copy `k` of an operator's parts: every group a part below carries becomes this copy's own (`<path>#<k>`). */
+function copier(): (child: readonly Placed[], k: number) => Placed[] {
+  const made = new Map<PieceGroup, Map<number, PieceGroup>>();
+  const own = (g: PieceGroup, k: number): PieceGroup => {
+    let byCopy = made.get(g);
+    if (byCopy === undefined) made.set(g, (byCopy = new Map<number, PieceGroup>()));
+    let to = byCopy.get(k);
+    if (to === undefined) {
+      to = { ...g, path: `${g.path}#${k}` };
+      if (WRITTEN.has(g)) WRITTEN.add(to);
+      byCopy.set(k, to);
+    }
+    return to;
+  };
+  return (child, k) => child.map((p) => (p.group ? { ...p, group: own(p.group, k) } : p));
+}
 
 /** Pieces with no group yet take `g`. */
 const withGroup = (a: readonly Placed[], g: PieceGroup): Placed[] =>
@@ -298,9 +340,11 @@ function layPart(
       ? null
       : turnsChecked(laid, no, "lay tiles only along east-west or north-south stretches");
   }
-  const child = partsOf(part.parts, w, run, false);
+  const parts = partsOf(part.parts, w, run, false);
   // parts refused inside it leave nothing to copy (their problems are logged)
-  if (child.length === 0) return [];
+  if (parts.length === 0) return [];
+  const written = part.role !== undefined || part.open === true;
+  const child = part.op !== "group" && written ? forCopies(parts) : parts;
   const c = copyContext(part, w, run, label, no);
   switch (part.op) {
     case "run":
@@ -320,7 +364,7 @@ function layPart(
         no(`it makes ${child.length * 2} pieces, over ${CAP} pieces`, "mirror fewer parts");
         return null;
       }
-      return mirrored(part, child);
+      return mirrored(part, child, c.copy);
     case "group": {
       const turn = part.turn ?? 0;
       if (!on15(turn)) {
@@ -349,6 +393,8 @@ function copyContext(
     open: part.open === true,
     table: run.lib.pieces,
     refuse: no,
+    copy: copier(),
+    keyOf: (uuid) => Object.entries(w.assembly.pieces).find(([, id]) => id === uuid)?.[0] ?? uuid,
   };
 }
 
@@ -424,7 +470,11 @@ function turnsChecked(
 }
 
 /** `mirror`: the parts and a copy reflected across the line, each piece turned so its `pieceAxis` points the reflected way. */
-function mirrored(part: AssemblyMirror, child: readonly Placed[]): Placed[] {
+function mirrored(
+  part: AssemblyMirror,
+  child: readonly Placed[],
+  copyOf: (child: readonly Placed[], k: number) => Placed[],
+): Placed[] {
   const pieceAxis = part.pieceAxis ?? part.axis;
   // reflecting x turns a piece's own x to 180 - yaw and its own z to -yaw; reflecting z the other way round
   const flip = (yaw: number): number => snapYaw((part.axis === pieceAxis ? 180 : 0) - yaw);
@@ -433,7 +483,7 @@ function mirrored(part: AssemblyMirror, child: readonly Placed[]): Placed[] {
       ? { ...p, x: 2 * part.line - p.x, yaw: flip(p.yaw) }
       : { ...p, z: 2 * part.line - p.z, yaw: flip(p.yaw) },
   );
-  return [...child, ...copy];
+  return [...copyOf(child, 0), ...copyOf(copy, 1)];
 }
 
 /** `use`: another assembly's parts, turned about its origin and moved; no cycle, at most PLAN_LIMITS.assemblyDepth deep. */
@@ -484,9 +534,19 @@ function usePart(
   }
   if (chain.length > run.deepest.length) run.deepest = chain;
   // its pieces under this use's path, in the finest tier under a detail part
+  const moved = new Map<PieceGroup, PieceGroup>();
+  const regroup = (g: PieceGroup): PieceGroup => {
+    let to = moved.get(g);
+    if (to === undefined) {
+      to = { ...g, path: `${w.path}/${inner.id}${g.path}` };
+      if (WRITTEN.has(g)) WRITTEN.add(to);
+      moved.set(g, to);
+    }
+    return to;
+  };
   const laid = own.pieces.map((p) => ({
     ...p,
-    ...(p.group ? { group: { ...p.group, path: `${w.path}/${inner.id}${p.group.path}` } } : {}),
+    ...(p.group ? { group: regroup(p.group) } : {}),
     ...(w.detail ? { tier: 3 } : {}),
   }));
   const [dx, dy, dz] = part.at ?? [0, 0, 0];

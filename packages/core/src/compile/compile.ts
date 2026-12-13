@@ -23,6 +23,7 @@ import {
 import { realize } from "./realize";
 import type { RealizedSet } from "./realize/output";
 import { verifyBuild, type VerifyOptions } from "./verify/verify";
+import { assemblyEstimate } from "./realize/assemblies";
 import { pushAll } from "../util/lists";
 import { diagnosticsInPlanWords, estimateInPlanWords, objectLevels, planWords } from "../resolve/objects";
 
@@ -256,6 +257,16 @@ export function estimate(
     // what each custom hint became: its own field, so the model sees it without every info note joining the list
     ...(set.customPieces.length > 0 ? { customPieces: [...set.customPieces] } : {}),
   };
+  // generator 8: each assembly as built (the pieces the build placed, by placement)
+  const placedBy = new Map<string, number>();
+  for (const l of set.levels)
+    for (const p of l.placements) {
+      const el = p.source.elementId;
+      if (el !== undefined) placedBy.set(el, (placedBy.get(el) ?? 0) + 1);
+    }
+  const names = new Map((opts.plan?.assemblies ?? []).map((a) => [a.id, a.name] as const));
+  const assemblies = assemblyEstimate(resolved, placedBy, palettes, names);
+  if (assemblies) est.assemblies = assemblies;
   // (in the plan's own words for every caller that knows the plan: the tools and the app's badge alike)
   return opts.plan ? estimateInPlanWords(opts.plan, est, resolved) : est;
 }

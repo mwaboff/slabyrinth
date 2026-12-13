@@ -591,6 +591,8 @@ export type CompileDiagnosticCode =
   | "verify_cliff_gap"           // warning: a natural cliff edge left to the rock band has no rock in front and no face behind
   | "verify_stall_uncovered"     // warning (generator 4): a covered stall the palette cannot build (a part is missing); a table stands on its footprint
   | "verify_arrangement_cap"    // warning (generator 5): a level's arrangement instances place more pieces than the per-level cap
+  | "verify_assembly_piece_missing" // warning: an assembly's piece is not in the user's catalog; it was dropped
+  | "verify_assembly_cap"        // warning: the map's assembly pieces exceed PLAN_LIMITS.assemblyPiecesPerMap; detail thinned
   | "verify_surface_open"        // warning: an open seam of 0.1 tile or more on a declared or detected surface (any element built at generator 8)
   | "verify_part_detached"       // warning: a group of an element's pieces that touches none of the rest (gap given), not marked apart
   | "verify_member_broken";      // warning: a part whose role is member (along, run with length, or stated) whose pieces do not touch end to end
@@ -647,6 +649,12 @@ export interface CompileEstimate {
   diagnostics: CompileDiagnostic[];   // role_missing etc., aggregated
   /** What each `custom` feature's hint became, in plan order (absent from estimates made before it existed). */
   customPieces?: CustomPieceReport[];
+  /** Generator 8: each assembly as built (absent when the plan has none). */
+  assemblies?: Array<{
+    id: ElementId; name: string; placements: number; pieces: number; missing: number;
+    /** Measured size, tiles: west-east, north-south, tall (turn 0). */
+    size: { we: number; ns: number; tall: number };
+  }>;
 }
 
 /**

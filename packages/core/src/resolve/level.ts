@@ -18,6 +18,7 @@
  * when the level asks for it) checks its own switch on its first line and names it in its doc comment.
  */
 import { checkAreaFields, stepAreas, stepBase } from "./level/areas";
+import { stepAssemblies } from "./level/assemblies";
 import { stepBridgeRubble, stepBridges, stepRailings } from "./level/bridges";
 import { stepCaveOutlines, stepCaveRelief } from "./level/caves";
 import type { ResolvedLevel } from "../contracts/resolved";
@@ -71,6 +72,8 @@ export function runPhase1(s: ResolveLevelState): void {
 export function runPhase2(s: ResolveLevelState): void {
   const work = s.grid;
   const features = s.features;
+  // generator 8: the plan's assemblies first, so what follows keeps off the cells a solid one takes
+  stepAssemblies(work, features, s.arrangements, s.paths);
   stepExplicitFeatures(work, features, s.paths);
   stepMarket(work, features, s.lines, s.paths, s.openings);
   stepBridgeRubble(work, features, s.bridges);
