@@ -798,6 +798,14 @@ const SWITCHES = {
     8,
     "Assemblies and their placements on the ground are resolved and built (resolve/level/assemblies.ts: before the level's features, a solid placement's cells reserved, its parts through the shared joint closer; compile/realize/arrangements.ts places each piece from its snapshot, no palette, within PLAN_LIMITS.assemblyPiecesPerMap): MapPlan.assemblies are expanded into pieces by their parts' operators (arrange/assembly.ts: run, stack, grid, ring, mirror, group, use, along; a run's length and a stack's height filled with the last copy flush, a tile's run and course fitted to its module, a closed ring's count raised until neighbours overlap, every tile at a quarter turn and on the game's grid, the moves said) and placed through Level.stamps (a placement naming `assembly` is valid; one naming `stampId` stays stamp_unsupported; mounts other than the ground are refused, not yet built). Before, every non-empty Level.stamps was stamp_unsupported.",
   ),
+  flightsStayOpen: on(
+    8,
+    "A wall run never closes a flight of steps: an edge a stairs op, a platform's or a path's way up made a stair edge keeps it, and an added wall run (the plan's own, a plinth's rim, a yard's wall) leaves a gap there (resolve/level/edges.ts stepWallRuns). Before, a run laid after the stairs walled the flight over and kept its steps at the wall's foot: a keep's plinth rim closed the stairs op the unreachable warning's hint asked for, so the same warning came back.",
+  ),
+  lowRimGaps: on(
+    8,
+    "A plinth no higher than a walkable step (half a tile) with steps as its approach leaves its rim open before each door, as a taller one does where its flight comes down (resolve/structure.ts plinthElements). Before, it got no flight and so no gap: its rim closed every door (a keep's half-tile base sealed the gatehouse).",
+  ),
 } as const satisfies Record<string, SwitchDeclaration>;
 
 /** The name of a behaviour switch: a key of SWITCHES, so a misspelt `profile.name` is a compile error. */
