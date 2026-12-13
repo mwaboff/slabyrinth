@@ -228,7 +228,9 @@ describe("a part or an edit the schema refuses names what is wrong", () => {
 describe("an operator part is judged as that operator, and a field on the wrong form says which forms take it", () => {
   const write = (parts: unknown[]) => exec(ctx(bare(), 3), "write_assembly", writeInput({ parts }));
   /** No hint repeats the word it was given as a suggestion. */
-  const noEcho = (t: string) => expect(t).not.toMatch(/\\"(\w+)\\" → did you mean \\"\1\\"/);
+  const noEcho = (t: string): void => {
+    expect(t).not.toMatch(/\\"(\w+)\\" → did you mean \\"\1\\"/);
+  };
 
   it("a stack written with a piece of its own is refused as a stack, never with the piece form's fields", async () => {
     const out = await write([{ op: "stack", piece: "brick", at: [0, 0, 1], rise: 1, count: 3 }]);
