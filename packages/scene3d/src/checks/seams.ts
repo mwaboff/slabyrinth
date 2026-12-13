@@ -31,6 +31,7 @@ import type { MeshData, SceneInstance, Vec3 } from "../types/index";
 import { boxOfPieces, emptyBox, growBox, grownBox } from "../geom/box";
 import { surfaceSamples } from "../geom/samples";
 import { jointSpaceOf, type JointSpace } from "./jointsMeasure";
+import { passageExcuses } from "./plan";
 import { findingPiece } from "./pieces";
 import { dirToWorld, toWorld, type SceneSpace } from "./space";
 import { cellsOf } from "./support";
@@ -409,15 +410,13 @@ function openingRule(
   if (set.some(way)) return "an opening piece or steps are set in it";
   const plan = input.plan;
   if (plan) {
-    for (const p of plan.passages) {
+    // a door or arch, or a gap the plan left between walls (PlanFacts.wallGaps)
+    for (const p of [...plan.passages, ...(plan.wallGaps ?? [])]) {
       // from the steps up to it (through a plinth under its floor) to a storey above its floor
       if (p.levelIndex !== levelIndex || hi < p.a.y - T.walkerHeight || lo > p.a.y + T.passageHeight)
         continue;
-      const ab = { x: p.b.x - p.a.x, z: p.b.z - p.a.z };
-      const l2 = ab.x * ab.x + ab.z * ab.z;
-      const t = l2 > 0 ? Math.max(0, Math.min(1, ((mid.x - p.a.x) * ab.x + (mid.z - p.a.z) * ab.z) / l2)) : 0;
-      if (Math.hypot(mid.x - (p.a.x + ab.x * t), mid.z - (p.a.z + ab.z * t)) <= T.openingWidth)
-        return "the plan made a passage there";
+      if (passageExcuses(p, mid))
+        return p.kind === "gap" ? "the plan left a gap between walls there" : "the plan made a passage there";
     }
     return null;
   }

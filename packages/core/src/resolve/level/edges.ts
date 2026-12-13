@@ -3,7 +3,8 @@
  * Reads: cell owners and heights, the bridge decks (BridgeRecords), the areas' wall modes and styles, the stair edges
  * that platform and stairs ops and inclined bridges asked for (the grid's `stairEdges`), and the level's explicit wall
  * runs. Writes: the edge arrays `hE` / `vE`: area walls (kind, style, height), ledges where floors differ in height,
- * stair edges (and the STEPS flag on the lower cell), and the walls a wall run adds or removes.
+ * stair edges (and the STEPS flag on the lower cell), and the walls a wall run adds or removes (generator 8,
+ * `flightsStayOpen`: never over a stair edge).
  */
 import type { Side, Vec2 } from "../../contracts/plan";
 import { CELL, CELL_FLAG, EDGE } from "../../contracts/resolved";
@@ -114,6 +115,17 @@ export function stepWallRuns(work: ResolveGrid): void {
           continue;
         }
         if (run.op === "add") {
+          // generator 8 (`flightsStayOpen`): a flight of steps (stepStairs, before the runs) is a way through
+          // still on the run for anything that asks (an opening placed there takes its style and height)
+          if (work.profile.flightsStayOpen && ed.e.kind[ed.i] === EDGE.STAIR) {
+            work.setRunOverFlight(
+              ed.e,
+              ed.i,
+              run.style ?? THEME_WALL_STYLE,
+              run.height ?? work.defaultWallHeight,
+            );
+            continue;
+          }
           const [ca, cb] = work.edgeCells(ed.orient, ed.i);
           if (
             isNaturalWallStyle(run.style ?? THEME_WALL_STYLE) &&
@@ -132,7 +144,7 @@ export function stepWallRuns(work: ResolveGrid): void {
           ed.e.style[ed.i] = null;
           ed.e.height[ed.i] = 0;
           ed.e.run[ed.i] = 0;
-        }
+        } else if (work.clearRunOverFlight(ed.e, ed.i)) removed++;
       }
     }
     if (run.op === "remove" && removed === 0)

@@ -101,7 +101,8 @@ export function placeOpening(
   }
   const first = idx[0] as number;
   const [a, b] = work.edgeCells(orient, first);
-  const anyWall = idx.some((i) => e.kind[i] === EDGE.WALL);
+  // (a wall run left open for a flight is still a planned wall there: ResolveGrid.runOverFlight)
+  const anyWall = idx.some((i) => e.kind[i] === EDGE.WALL || work.runOverFlight(e, i) !== undefined);
   if (explicitAt && !anyWall && !isGap(o.kind)) {
     const [x, y] = work.edgeStart(orient, first);
     work.issue(
@@ -127,7 +128,7 @@ export function placeOpening(
       },
     );
   }
-  const style = e.style[first] ?? THEME_WALL_STYLE;
+  const style = e.style[first] ?? work.runOverFlight(e, first)?.style ?? THEME_WALL_STYLE;
   const k = out.length;
   const rec: ResolvedOpening = {
     id: o.id,
@@ -144,6 +145,16 @@ export function placeOpening(
   out.push(rec);
   for (const i of idx) {
     const wasWall = e.kind[i] === EDGE.WALL;
+    const overFlight = work.runOverFlight(e, i);
+    if (overFlight && !isGap(o.kind)) {
+      // the opening stands in the run as gen 7 had it, the run's wall cut by it
+      e.kind[i] = EDGE.OPENING;
+      e.ref[i] = k;
+      e.height[i] = overFlight.height;
+      e.style[i] = overFlight.style;
+      e.run[i] = 1;
+      continue;
+    }
     if (isGap(o.kind)) {
       e.kind[i] = EDGE.NONE;
       e.style[i] = null;
