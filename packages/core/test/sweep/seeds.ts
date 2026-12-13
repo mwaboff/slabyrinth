@@ -3,7 +3,8 @@
  * the proof plans and the generator test plans) and the plan the desktop e2e test builds, built under the newest
  * generator with fixed lists of other seeds, has no verify error, and no warning but those KNOWN_WARNINGS still lists;
  * the warnings include the playability issues (resolve/playability.ts) the build causes, and the plan's own playability
- * issues are allowed per plan by KNOWN_PLAN_ISSUES (`playability` says whose an issue is).
+ * issues are allowed per plan by KNOWN_PLAN_ISSUES (`playability` says whose an issue is); and every unreachable
+ * warning's hinted stairs op, added as the hint says, gives its rise a way up (hintsClear.ts, HINT_LEFT_STANDING).
  * The goldens pin one seed per plan; a fault that shows for a few seeds in a hundred only shows across many (a stored
  * seed is the one the plan was revised at until it built cleanly, so it says little about the others).
  *
@@ -29,6 +30,7 @@ import { checkPlayability, resolvePlan } from "../../src/resolve/index";
 import { generatorProfile } from "../../src/plan/generator";
 import { slabCodec } from "../../src/slab";
 import { GATE_CODES, gameDiagnostics, gateCounts, gateFamilies } from "./gameSeams";
+import { hintsLeftStanding } from "./hintsClear";
 import { GENERATOR_TEST_PLANS, loadPlan, STORED_PLANS, type StoredPlan } from "../fixtures";
 
 /** Every stored plan the sweep builds. */
@@ -361,6 +363,9 @@ export function playability(plan: MapPlan, resolved: ResolvedPlan): { own: PlanI
   };
 }
 
+/** A sweep failure's code: an unreachable warning's hinted stairs op, added as hinted, left it standing (hintsClear.ts). */
+export const HINT_LEFT_STANDING = "hint_left_standing";
+
 /** What a sweep collects beside the failures: builds with warnings, and the plan's own playability issues. */
 export interface SweepCollect {
   /** "<plan>@<seed>" -> the build's warning codes (ENVIRONMENT_WARNINGS left out; `play_<code>` for playability). */
@@ -393,6 +398,13 @@ export function sweepFailures(
     if (f) out[`${label}@${String(seed)}`] = f;
     if (!collect) continue;
     const play = playability(plan, resolved);
+    // a hint that names a stairs op, followed exactly, gives its rise a way up (hintsClear.ts)
+    const standing = hintsLeftStanding(plan, [...play.own, ...play.built]);
+    if (standing.length > 0) {
+      const key = `${label}@${String(seed)}`;
+      const codes = [...(out[key]?.codes ?? []), HINT_LEFT_STANDING].sort();
+      out[key] = { codes, first: out[key]?.first ?? standing[0] ?? "" };
+    }
     for (const i of play.own) {
       const at = collect.planOwn.get(playKey(i)) ?? { seeds: [], first: i.message };
       at.seeds.push(seed);

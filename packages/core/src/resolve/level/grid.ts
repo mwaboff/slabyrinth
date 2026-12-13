@@ -750,6 +750,29 @@ export class ResolveGrid {
     this.stairPairs.add(a < b ? `${a},${b}` : `${b},${a}`);
   }
 
+  /**
+   * Generator 8 (`flightsStayOpen`): the wall run that crossed edge `i` of `e` but left it open for a flight of steps,
+   * its style and height; recorded by stepWallRuns, so anything asking "is there a planned wall here" sees the run.
+   */
+  private readonly runsOverFlights = new Map<EdgeArrays, Map<number, { style: WallStyle; height: number }>>();
+
+  /** Records a wall run's style and height on an edge it left open for a flight (stepWallRuns). */
+  setRunOverFlight(e: EdgeArrays, i: number, style: WallStyle, height: number): void {
+    let m = this.runsOverFlights.get(e);
+    if (!m) this.runsOverFlights.set(e, (m = new Map<number, { style: WallStyle; height: number }>()));
+    m.set(i, { style, height });
+  }
+
+  /** The wall run that crossed edge `i` of `e` and left it open for a flight, if one did. */
+  runOverFlight(e: EdgeArrays, i: number): { style: WallStyle; height: number } | undefined {
+    return this.runsOverFlights.get(e)?.get(i);
+  }
+
+  /** Forgets the run over a flight on edge `i` of `e` (a wall run that removes it); true when there was one. */
+  clearRunOverFlight(e: EdgeArrays, i: number): boolean {
+    return this.runsOverFlights.get(e)?.delete(i) ?? false;
+  }
+
   /** True when a stair edge was asked for between cells a and b. */
   hasStairEdge(a: number, b: number): boolean {
     return this.stairPairs.has(a < b ? `${a},${b}` : `${b},${a}`);

@@ -124,55 +124,61 @@ export interface PlacedPiece {
   readonly pose: SilhouettePose;
 }
 
-/** Silhouette readings of pairs made (not answered from the kept ones): what the cost guards count. */
+/** Pair readings made (not answered from the kept ones): what a cost guard counts. */
 export const PAIR_READINGS = { made: 0 };
 
+/** The step a pair's offset is read to (tiles): its key, and the offset the reading is made at. */
+export const PAIR_OFFSET_STEP = 1e-4;
+
 /**
- * The pair readings kept, by the two pieces (asset, collider, solid), their turns and the second's offset from the
- * first, and what was asked (reach, stop): a pair's gap does not depend on where the two stand together, so a design
- * placed many times, and an operator's copies at one step, are read once. Cleared when full.
+ * The pair readings kept (palette/pieceShape.ts is their one store: the joint closer, member seating and the build's
+ * checks all read pairs here), by the two pieces (asset, collider, solid or not, turn), the second's offset from the
+ * first to PAIR_OFFSET_STEP, and what was asked (reach, stop). Each is made in a canonical frame, the first piece at
+ * the origin and the second at the key's own offset, so a kept value is a pure function of its key: a build reads the
+ * same whatever was read before it, and clearing the store changes nothing but the time. Cleared when full.
  */
 const KEPT = new Map<string, PairGap>();
 const KEPT_MAX = 50_000;
 
-/** Starts the count afresh, with nothing kept (a test of the cost; a reading made fresh). */
+/** Empties the store and starts the count afresh (a test's fresh start; readings are the same either way). */
 export function forgetPairReadings(): void {
   KEPT.clear();
   PAIR_READINGS.made = 0;
 }
 
-const r6 = (v: number): string => (Math.round(v * 1e6) / 1e6 + 0).toFixed(6);
-const turnOf = (deg: number): string => r6(((deg % 360) + 360) % 360);
+const stepped = (v: number): number => Math.round(v / PAIR_OFFSET_STEP) * PAIR_OFFSET_STEP + 0;
+const turnKey = (deg: number): number => Math.round((((deg % 360) + 360) % 360) * 1e6) / 1e6 + 0;
 
 /**
  * The gap between two placed palette pieces from their committed silhouettes, or "not measured" (why). `stopAt`: the
- * caller needs only whether the gap is within it (silhouetteGap). A pair already read at the same relative pose is
- * answered from what was kept.
+ * caller needs only whether the gap is within it (silhouetteGap). Read in the canonical frame and kept (see KEPT).
  */
 export function measuredPairGap(a: PlacedPiece, b: PlacedPiece, reach?: number, stopAt?: number): PairGap {
   const placed = (p: PlacedPiece) => {
     const silhouette = measuredSilhouette(p.asset, p.geom);
     const shape = measuredShape(p.asset, p.geom);
-    return silhouette && shape ? { silhouette, pose: p.pose, solid: solidAcross(shape) } : null;
+    return silhouette && shape ? { silhouette, solid: solidAcross(shape) } : null;
   };
   const pa = placed(a);
   const pb = placed(b);
   if (!pa || !pb) return { measured: false, reason: "a piece's silhouette was not measured on its collider" };
-  const one = (p: PlacedPiece, solid: boolean): string =>
-    `${p.asset.toLowerCase()} ${r6(p.geom.size.x)} ${r6(p.geom.size.y)} ${r6(p.geom.size.z)} ${String(solid)} ${turnOf(p.pose.turn)}`;
-  const key = [
-    one(a, pa.solid),
-    one(b, pb.solid),
-    r6(b.pose.at.x - a.pose.at.x),
-    r6(b.pose.at.y - a.pose.at.y),
-    r6(b.pose.at.z - a.pose.at.z),
-    String(reach),
-    String(stopAt),
-  ].join("|");
+  const ta = turnKey(a.pose.turn);
+  const tb = turnKey(b.pose.turn);
+  const dx = stepped(b.pose.at.x - a.pose.at.x);
+  const dy = stepped(b.pose.at.y - a.pose.at.y);
+  const dz = stepped(b.pose.at.z - a.pose.at.z);
+  const one = (p: PlacedPiece, solid: boolean, turn: number): string =>
+    `${p.asset.toLowerCase()} ${String(p.geom.size.x)} ${String(p.geom.size.y)} ${String(p.geom.size.z)} ${String(solid)} ${String(turn)}`;
+  const key = [one(a, pa.solid, ta), one(b, pb.solid, tb), dx, dy, dz, reach, stopAt].map(String).join("|");
   const kept = KEPT.get(key);
   if (kept !== undefined) return kept;
   PAIR_READINGS.made++;
-  const g = silhouetteGap(pa, pb, reach, stopAt);
+  const g = silhouetteGap(
+    { silhouette: pa.silhouette, solid: pa.solid, pose: { turn: ta, at: { x: 0, y: 0, z: 0 } } },
+    { silhouette: pb.silhouette, solid: pb.solid, pose: { turn: tb, at: { x: dx, y: dy, z: dz } } },
+    reach,
+    stopAt,
+  );
   if (KEPT.size >= KEPT_MAX) KEPT.clear();
   KEPT.set(key, g);
   return g;

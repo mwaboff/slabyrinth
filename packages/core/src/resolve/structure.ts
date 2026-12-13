@@ -1188,7 +1188,7 @@ function addBuildings(x: Expansion): void {
     for (const p of b.porches) {
       areas.push({ id: p.id, kind: "courtyard", walls: "none", floor: p.floor, shape: maskShape(p.cells) });
     }
-    if (b.plinth) plinthElements(b, terrain, walls, work, inBounds);
+    if (b.plinth) plinthElements(b, terrain, walls, work, inBounds, generatorProfile(plan).lowRimGaps);
     if (generatorProfile(plan).buildingRooms) addGroundRooms(x, b, area);
   });
 }
@@ -1428,6 +1428,7 @@ function plinthElements(
   walls: WallRun[],
   work: StructureWork,
   inBounds: (x: number, y: number) => boolean,
+  lowRimGaps: boolean,
 ): void {
   const p = b.plinth;
   if (!p) return;
@@ -1438,7 +1439,9 @@ function plinthElements(
   if (top.length > 0)
     terrain.push({ id: `${id}~plinth`, op: "paint", layer: "over", shape: maskShape(top), material: p.face });
   const gaps = new Set<string>(); // "x,y,side" of rim edges left open for a flight
-  if (p.approach === "steps" && p.height > BUILD_CONSTANTS.floorThickness) {
+  const flights = p.height > BUILD_CONSTANTS.floorThickness;
+  // generator 8 (`lowRimGaps`): a base no higher than a step needs no flight, but its rim still opens before each door
+  if (p.approach === "steps" && (flights || lowRimGaps)) {
     const n = Math.ceil(p.height);
     b.ground.forEach((g, gi) => {
       if (!isPassage(g.kind) || isSecret(g.kind)) return;
@@ -1447,6 +1450,15 @@ function plinthElements(
       let m = 1;
       while (pset.has(key(g.at[0] + dx * (m + 1), g.at[1] + dy * (m + 1)))) m++;
       const to: Vec2 = [g.at[0] + dx * m, g.at[1] + dy * m];
+      if (!flights) {
+        for (let k = 0; k < g.width; k++)
+          gaps.add(
+            g.side === "N" || g.side === "S"
+              ? `${to[0] + k},${to[1]},${g.side}`
+              : `${to[0]},${to[1] + k},${g.side}`,
+          );
+        return;
+      }
       const from: Vec2 = [g.at[0] + dx * (m + n), g.at[1] + dy * (m + n)];
       const width = g.side === "N" || g.side === "S" ? g.width : g.width;
       const ok = inBounds(from[0], from[1]) && !pset.has(key(from[0], from[1]));
