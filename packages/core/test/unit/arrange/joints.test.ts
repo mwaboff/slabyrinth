@@ -25,7 +25,7 @@ import {
 } from "../../../src/arrange";
 import { seatMember } from "../../../src/arrange/joints";
 import { floorLayers } from "../../../src/arrange/jointsShape";
-import { MEMBER } from "../../../src/arrange/member";
+import { MEMBER, memberAxis } from "../../../src/arrange/member";
 import type { Material } from "../../../src/contracts/plan";
 import { createKit } from "../../../src/objects/kit";
 import { bundledPalettes, jointBetween, kitOf, measuredKit, measuredShape } from "../../../src/palette";
@@ -477,6 +477,28 @@ describe("the joint closer's bound on seating a member", () => {
       expect(memberBreaks(left.map(pose)).length, asset).toBeGreaterThan(0);
     }
     expect(MEMBER.seatGap).toBe(0.4);
+  });
+});
+
+describe("a section's measured axis is its body's, not a sliver's at a cut end", () => {
+  // BEAM's mesh ends in height-less slivers read at different heights (a cap at one end, a tip at the other)
+  it("a level section with sliver ends reads level", () => {
+    const piece = pieceOf(BEAM);
+    const ax = memberAxis({ asset: BEAM, geom: piece.variant.geom, x: 0, y: 0, z: 0, yaw: 0 }, [-10, 0, 0]);
+    expect(ax).toBeDefined();
+    expect(Math.abs((ax?.head[1] ?? 1) - (ax?.start[1] ?? 0))).toBeLessThan(0.005);
+  });
+
+  it("a member placed by box (a maker's) of 8 such sections laid level ends level: no sag a joint", () => {
+    const piece = pieceOf(BEAM);
+    const v = measuredShape(BEAM, piece.variant.geom)?.visible ?? [0, 0, 0, 0, 0, 0];
+    const laid = grouped(
+      Array.from({ length: 8 }, (_, k) => ({ piece, x: k * (v[3] - v[0] + 0.05), y: 1, z: 0, yaw: 0 })),
+      { path: "spar", role: "member" },
+    );
+    const seated = seatMember(laid, noJointReport(), "box");
+    expect(Math.abs((seated[7]?.y ?? 0) - 1)).toBeLessThan(0.02);
+    expect(seated[7]?.x ?? 0).toBeLessThan(laid[7]?.x ?? 0);
   });
 });
 

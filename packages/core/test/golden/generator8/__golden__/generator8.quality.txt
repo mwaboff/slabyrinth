@@ -446,7 +446,7 @@ plans/gull-wharf-natural-v1@8 pieces 2095
 plans/gull-wharf-natural-v1@8 prop_share 0.149
 plans/gull-wharf-natural-v1@8 overlap_share 0.218
 plans/gull-wharf-natural-v1@8 pieces_per_tile 1.397
-plans/gull-wharf-natural-v1@8 pieces_per_column 2.453
+plans/gull-wharf-natural-v1@8 pieces_per_column 2.455
 plans/gull-wharf-natural-v1@8 prop_off_axis 0.304
 plans/gull-wharf-natural-v1@8 structure_off_axis 0
 plans/gull-wharf-natural-v1@8 prop_off_height_grid 0.719
@@ -1186,7 +1186,7 @@ plans/tern-cove-landing-v1@8 pieces 2122
 plans/tern-cove-landing-v1@8 prop_share 0.598
 plans/tern-cove-landing-v1@8 overlap_share 0.667
 plans/tern-cove-landing-v1@8 pieces_per_tile 1.45
-plans/tern-cove-landing-v1@8 pieces_per_column 5.043
+plans/tern-cove-landing-v1@8 pieces_per_column 5.044
 plans/tern-cove-landing-v1@8 prop_off_axis 0.344
 plans/tern-cove-landing-v1@8 structure_off_axis 0
 plans/tern-cove-landing-v1@8 prop_off_height_grid 0.867

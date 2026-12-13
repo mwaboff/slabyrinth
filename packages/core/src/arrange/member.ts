@@ -91,13 +91,7 @@ export const offLine = (p: V3, a: V3, d: V3): number => {
  * A section's axis, its `start` the end nearer `toward` (the previous section's far end, or for the first section the
  * end away from the next one: give the next section's centre and `away`). Undefined for a piece never measured.
  */
-export function memberAxis(
-  p: MemberPose,
-  toward: V3,
-  away = false,
-  // (the centreline fitted to the body's stations only, no height-less sliver at a cut end: see below)
-  bodyOnly = false,
-): MemberAxis | undefined {
+export function memberAxis(p: MemberPose, toward: V3, away = false): MemberAxis | undefined {
   const s = measuredShape(p.asset, p.geom);
   if (!s) return undefined;
   const sil = measuredSilhouette(p.asset, p.geom);
@@ -135,9 +129,9 @@ export function memberAxis(
     // the centreline through the two end quarters' centres, carried out to the piece's real ends; a station with no
     // height (a sliver where the mesh's end is cut or capped, read at one height) is no part of the body's centre: one
     // left in lifted or dropped an end quarter's centre, tilting a level beam's line (a stock roof beam's 0.25 cap
-    // against its 0.06 tip: 0.02 a section, the sag a chain of them carried)
-    // (only where asked: the makers' members, placed by box, still read every station, as their goldens were made)
-    const body = bodyOnly ? st.filter((q) => q.q[0] - q.q[1] > MEMBER.touch) : st;
+    // against its 0.06 tip: 0.02 a section, the sag a chain of them carried), for members placed by box and by measure
+    // alike (every reader is generator 8's: jointsClosed, partsConnected)
+    const body = st.filter((q) => q.q[0] - q.q[1] > MEMBER.touch);
     const fit = body.length >= 2 ? body : st;
     const n = Math.max(1, Math.round(fit.length * MEMBER.endShare));
     const lo = fit.slice(0, n);
@@ -289,11 +283,11 @@ export function runLine(
 ): { foot: MemberAxis; axes: MemberAxis[]; off: number[]; turn: number[]; d: V3 } | undefined {
   const [first, second] = poses;
   if (!first || !second) return undefined;
-  const foot = memberAxis(first, [second.x, second.y + second.geom.size.y / 2, second.z], true, true);
+  const foot = memberAxis(first, [second.x, second.y + second.geom.size.y / 2, second.z], true);
   if (!foot || foot.length < 1e-6) return undefined;
   const axes: MemberAxis[] = [];
   for (const p of poses.slice(1)) {
-    const bx = memberAxis(p, foot.start, false, true);
+    const bx = memberAxis(p, foot.start);
     if (!bx || bx.length < 1e-6) return undefined;
     axes.push(bx);
   }
