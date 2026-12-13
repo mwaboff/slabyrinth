@@ -1,9 +1,11 @@
 /**
- * A pair reading is a pure function of its key (palette/pieceShape.ts measuredPairGap, the one store of pair gaps):
- * read in a canonical frame, so the same two pieces at the same turns and relative offset read exactly the same
- * wherever they stand and whatever was read before; and so a build is the same whatever was built before it in the
- * process. The envelopes the readings use are kept within a bound (palette/silhouette.ts ENVELOPE_BUDGET), and
- * dropping them changes no reading.
+ * A pair reading is a pure function of its key (palette/pieceShape.ts measuredPairGap, the one store of pair gaps),
+ * and the key a pure function of the build's inputs: read in a canonical frame, so a key reads exactly the same at any
+ * position whose offset rounds to it, whatever was read before (two placements of a pair whose offsets round to
+ * neighbouring keys may read a little differently; a reading with a stop is only known to be at most the stop). The
+ * envelopes the readings use are kept within a bound (palette/silhouette.ts ENVELOPE_BUDGET), and dropping them
+ * changes no reading. That a whole build does not depend on what the process built before it is held in a fresh core
+ * per build (buildHistory.test.ts).
  */
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
@@ -68,7 +70,7 @@ const read = (p: Pair, at: readonly [number, number, number], stop = true) =>
   );
 
 describe("a pair reading is a pure function of its key", () => {
-  it("the same relative pair reads exactly the same at other positions, and after other readings in any order", () => {
+  it("a key reads exactly the same at other positions whose offsets round to it, after other readings in any order", () => {
     expect(PIECES.length).toBeGreaterThan(10);
     const list = pairs(80, 7);
     const here = list.map((p) => {
@@ -89,6 +91,14 @@ describe("a pair reading is a pure function of its key", () => {
       return read(p, [17.3, 4, 999.15]);
     });
     expect(shuffled).toEqual(here);
+    // (the positions were chosen so each pair's offset rounds to one key at all three: a second reading is kept)
+    for (const p of list) {
+      forgetPairReadings();
+      read(p, [3.7, 1.25, -5.1]);
+      read(p, [103.95, -7.75, 40.35]);
+      read(p, [17.3, 4, 999.15]);
+      expect(PAIR_READINGS.made).toBe(1);
+    }
   });
 
   it("a value kept under one stop never answers another question", () => {
