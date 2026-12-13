@@ -97,6 +97,17 @@ describe("verify_assembly_floating", () => {
     expect(found[0]?.message).toMatch(/0\.4\d tiles above what is under them/);
   });
 
+  it("a placement lifted off the ground with nothing under it floats whole; its ground is below the lift", () => {
+    const plan = loadPlan("assembly-ground");
+    const west = plan.levels[0]?.stamps?.find((s) => s.id === "shelter_west");
+    if (!west) throw new Error("the fixture has no shelter_west");
+    west.lift = 1;
+    const found = build(undefined, plan).filter((d) => d.code === "verify_assembly_floating");
+    expect(found.map((d) => d.elementId)).toEqual(["shelter_west"]);
+    // (a tile lift, less how far the lowest brick's drawn shape reaches below its collider)
+    expect(found[0]?.message).toMatch(/^28 pieces of shelter_west .*, 0\.97 tiles above what is under them$/);
+  });
+
   it("reads measured pieces no table holds, and spares a group meant to hang free (apart)", () => {
     measured(() => {
       const top = posed(BLOCK, 0, 1.3, 0, { group: { path: "/parts/1", role: "part" } });

@@ -5,8 +5,9 @@
  * whatever comes near its box, and to flicker with nothing):
  *
  *   verify_assembly_floating  (warning) a group of the placement's touching pieces (envelopes within `FLOAT.gap`, the
- *                             support check's float gap, of each other) that reaches neither the placement's base
- *                             (its ground; an air mount has none, and its largest group holds itself) nor a piece of
+ *                             support check's float gap, of each other) that reaches neither the placement's ground
+ *                             (where its mount puts its base, below any lift; an air mount has none, and its largest
+ *                             group holds itself) nor a piece of
  *                             another element: one per group, its pieces, part and height above what is under it. A
  *                             group made only of `apart` parts is meant to stand or hang free and is not reported;
  *   verify_assembly_flicker   (info) pairs of the placement's pieces with large faces in one plane: two tops, or two
@@ -18,7 +19,7 @@
  *                             `sharedPlaneFlickers` for the tops of two different ones). One per placement, its count.
  *
  * The readings (`floatingGroups`, `flickerPairs`) are pure over posed pieces in any frame whose y is up, so a design
- * alone is judged by the same (compile/assemblyCheck.ts).
+ * alone is judged by the same (agent/assemblyCheck.ts).
  */
 import type { CompileDiagnosticCode, Placement } from "../../contracts/compiler";
 import { drawnBox, planIndex, shapeOf, type Box, type Pose } from "../../arrange/jointsShape";
@@ -493,8 +494,8 @@ export function assemblyFindings(
 
 /**
  * The verify check (see the header): every placement of an assembly on every level, its pieces read with their groups
- * (RealizedSet.groups), its base the instance's (ResolvedArrangement.base), the pieces of other elements near it as
- * what may hold it.
+ * (RealizedSet.groups), its ground the instance's base (ResolvedArrangement.base) less the placement's `lift` (read
+ * from the plan when verify has it), the pieces of other elements near it as what may hold it.
  */
 export function checkAssemblies(
   ctx: VerifyCtx,
@@ -535,9 +536,13 @@ export function checkAssemblies(
     }
     if (mine.size === 0) continue;
     const nearAny = planIndex(reach);
+    const lifts = new Map(
+      (ctx.opts.plan?.levels.find((l) => l.id === lv.levelId)?.stamps ?? []).map((s) => [s.id, s.lift ?? 0]),
+    );
     for (const [id, pieces] of mine) {
       const inst = ctx.arrangementOf(lv.levelId, id);
-      const base = inst?.mount === "air" ? null : (inst?.base ?? 0);
+      // its ground: where the mount puts its base, below any lift (a lifted placement stands on what is under it)
+      const base = inst?.mount === "air" ? null : (inst?.base ?? 0) - (lifts.get(id) ?? 0);
       // the pieces of other things near this placement
       const own = pieces.map((p) => drawnBox(p.pose));
       const g = FLOAT.gap;

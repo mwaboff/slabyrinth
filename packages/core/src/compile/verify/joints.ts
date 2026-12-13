@@ -20,7 +20,7 @@
  * all its instances and levels, any other instance itself).
  *
  * The readings over one thing (`partFindings`, `betweenPartFindings`) are pure and frame-free, each finding with the
- * part it is on and a point at it, so the same checks judge a design alone in its own frame (compile/assemblyCheck.ts).
+ * part it is on and a point at it, so the same checks judge a design alone in its own frame (agent/assemblyCheck.ts).
  */
 import type { CompileDiagnosticCode, Placement } from "../../contracts/compiler";
 import {
