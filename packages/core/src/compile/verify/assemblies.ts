@@ -8,24 +8,26 @@
  *                             support slack, of each other) that reaches neither the placement's ground (where its
  *                             mount puts its base, below any lift; an air mount has none, and its largest group holds
  *                             itself) nor a piece of another element: one per group, its pieces, part and height above
- *                             what is under it (a whole placement lifted off its ground names the lift). A group made
+ *                             what is under it (the main group of a placement lifted off its ground names the lift). A group made
  *                             only of `apart` parts is meant to stand or hang free and is not reported;
  *   verify_assembly_flicker   (info) pairs of the placement's pieces with large faces in one plane: two tops, or two
  *                             sides facing the same way (parallel turns only), closer than `COPLANAR.gap` over at least
  *                             `COPLANAR.area` of face both measured shapes hold, exposed (no third piece's envelope
  *                             over it) at `COPLANAR.share` of the points read: the overlap meter's rule (scene3d
  *                             checks/overlap/pairs.ts) on measured shapes. Not reported: what the builder lays by
- *                             construction, so following the hint clears every pair that is: two sections of one joined
- *                             part overlapped along their line (util/tileGrid.ts TILE_GRID_ASSUMED
- *                             `sectionOverlapFlickers`), and two tiles of one piece whose colliders abut on its module
- *                             (they meet only by their drawn overhang: how a kit is laid). Two tiles otherwise follow
+ *                             construction, so following the hint clears every pair that is, under util/tileGrid.ts
+ *                             TILE_GRID_ASSUMED `sectionOverlapFlickers`: of two sections of one joined part, the faces
+ *                             whose plane the move between them keeps; two consecutive sections of one path-following
+ *                             part (its joint, at any turn); and two tiles of one piece whose colliders abut on its
+ *                             module (they meet only by their drawn overhang: how a kit is laid). Two tiles otherwise follow
  *                             the game's assumed rules (`sameOverlapFlickers` for two of one piece,
  *                             `sharedPlaneFlickers` for the tops of two different ones). One per placement, its count.
  *
  * The readings (`floatingGroups`, `flickerPairs`) are pure over posed pieces in any frame whose y is up, so a design
  * alone is judged by the same (agent/assemblyCheck.ts). Their cost is bounded by design: floating settles every piece
- * its drawn boxes can settle and reads silhouettes only along the edges that decide a piece's verdict, each reading
- * kept by the two pieces and their relative pose (palette/pieceShape.ts measuredPairGap; `PAIR_READINGS` counts the
+ * its drawn boxes can settle and reads silhouettes only along the edges that decide a piece's verdict (not where the
+ * drawn boxes, turned as they stand, are apart, and no farther than the gap), each reading kept by the two pieces and
+ * their relative pose (palette/pieceShape.ts measuredPairGap; `PAIR_READINGS` counts the
  * readings made), so repeated placements and regular operators read each pose once.
  */
 import type { CompileDiagnosticCode, Placement } from "../../contracts/compiler";
@@ -75,6 +77,10 @@ export interface PosedPiece {
   readonly pose: Pose;
   readonly group?: PieceGroup;
   readonly tile: boolean;
+  /** Its place among its group's pieces as they were laid (0, 1, …), when known. */
+  readonly seq?: number;
+  /** Its part follows a path (an `along`), laying its pieces one after another. */
+  readonly follows?: boolean;
 }
 
 /** A group of pieces with nothing under it: its pieces (indices), the part it is read at, where, and how high. */
@@ -110,8 +116,57 @@ const placedOf = (p: Pose) => ({
  */
 function touches(a: Pose, b: Pose, ba: Box, bb: Box): boolean {
   if (boxGap(ba, bb) > FLOAT.gap) return false;
-  const g = measuredPairGap(placedOf(a), placedOf(b), 2 * FLOAT.gap, FLOAT.gap);
+  // (their drawn boxes as turned, apart by more than the gap and the silhouettes' reading error: no reading needed)
+  if (turnedGap(a, b) > FLOAT.gap + BOX_MARGIN) return false;
+  // (read no farther than the gap: whether the two come within it is all that is asked)
+  const g = measuredPairGap(placedOf(a), placedOf(b), FLOAT.gap, FLOAT.gap);
   return !g.measured || g.gap <= FLOAT.gap;
+}
+
+/** How far a silhouette may stand past its piece's drawn box (tiles: the table's hundredths, rounded either way). */
+const BOX_MARGIN = 0.01;
+
+/**
+ * A lower bound of the gap between two measured pieces' drawn shapes: their drawn boxes turned as they stand (a
+ * rectangle in plan times a height range each), separated along one of the rectangles' sides or in height (0 when no
+ * such side parts them). Each shape lies inside its drawn box, so the shapes are at least this far apart.
+ */
+function turnedGap(a: Pose, b: Pose): number {
+  const ma = shapeOf(a);
+  const mb = shapeOf(b);
+  if (!ma || !mb) return 0;
+  const corners = (p: Pose, v: MeasuredShape["visible"]): Array<[number, number]> =>
+    (
+      [
+        [v[0], v[2]],
+        [v[3], v[2]],
+        [v[3], v[5]],
+        [v[0], v[5]],
+      ] as const
+    ).map(([x, z]) => {
+      const r = rotateXZ(x, z, p.yaw);
+      return [p.x + r.x, p.z + r.z];
+    });
+  const ca = corners(a, ma.visible);
+  const cb = corners(b, mb.visible);
+  let plan = 0;
+  for (const yaw of [a.yaw, b.yaw])
+    for (const [ux, uz] of [
+      [1, 0],
+      [0, 1],
+    ] as const) {
+      const u = rotateXZ(ux, uz, yaw);
+      const on = (c: Array<[number, number]>): number[] => c.map(([x, z]) => x * u.x + z * u.z);
+      const pa = on(ca);
+      const pb = on(cb);
+      plan = Math.max(plan, minOf(pb) - maxOf(pa), minOf(pa) - maxOf(pb));
+    }
+  const up = Math.max(
+    0,
+    b.y + mb.visible[1] - (a.y + ma.visible[4]),
+    a.y + ma.visible[1] - (b.y + mb.visible[4]),
+  );
+  return Math.hypot(Math.max(0, plan), up);
 }
 
 /**
@@ -367,21 +422,41 @@ const sameTurn = (a: number, b: number): boolean => {
 
 /**
  * Two sections of one joined part, overlapped along their line: the same piece at the same turn (so one is the other
- * moved), in one group whose role joins its pieces (a member or a surface), as an operator lays a beam, a fence, a run
- * or a course with the joint overlap.
+ * moved, by the offset returned), in one group whose role joins its pieces (a member or a surface), as an operator lays
+ * a beam, a fence, a run or a course with the joint overlap; null when not (a piece at the same place is not a
+ * section of another). Only the faces whose plane the move keeps are the joint's (their normal at right angles to the
+ * offset): faces that face along it are read as any others.
  */
-function sections(a: PosedPiece, b: PosedPiece): boolean {
+function sections(a: PosedPiece, b: PosedPiece): readonly [number, number, number] | null {
   const ga = a.group;
   const gb = b.group;
-  return (
-    ga !== undefined &&
+  const d = [b.pose.x - a.pose.x, b.pose.y - a.pose.y, b.pose.z - a.pose.z] as const;
+  return ga !== undefined &&
     gb !== undefined &&
     ga.path === gb.path &&
     (ga.role === "member" || ga.role === "surface") &&
     a.pose.asset.toLowerCase() === b.pose.asset.toLowerCase() &&
-    sameTurn(a.pose.yaw, b.pose.yaw)
-  );
+    sameTurn(a.pose.yaw, b.pose.yaw) &&
+    Math.hypot(...d) > KEPT_PLANE
+    ? d
+    : null;
 }
+
+/** An offset this small (tiles) along a face's normal keeps its plane. */
+const KEPT_PLANE = 1e-6;
+
+/**
+ * Two consecutive sections of one path-following part (an `along`: the pieces it lays one after another along its
+ * path, turned to each stretch): the joint the builder closes where one stretch meets the next, at any turn.
+ */
+const pathJoint = (a: PosedPiece, b: PosedPiece): boolean =>
+  a.follows === true &&
+  b.follows === true &&
+  a.group !== undefined &&
+  a.group.path === b.group?.path &&
+  a.seq !== undefined &&
+  b.seq !== undefined &&
+  Math.abs(a.seq - b.seq) === 1;
 
 /**
  * Two tiles of one piece at one turn whose colliders abut (they share a face of their colliders and no more: laid on
@@ -448,8 +523,12 @@ export function flickerPairs(
       const mb = shapes[j];
       const bb = boxes[j];
       if (!pb || !mb || !bb || boxGap(ba, bb) > g) continue;
-      // what the builder lays by construction: sections of one joined part, a kit's tiles on their module
-      if (!assumed.sectionOverlapFlickers && sections(pa, pb)) continue;
+      // what the builder lays by construction: a path's consecutive sections, the faces two sections of one joined
+      // part keep in their plane, a kit's tiles on their module
+      if (!assumed.sectionOverlapFlickers && pathJoint(pa, pb)) continue;
+      const moved = assumed.sectionOverlapFlickers ? null : sections(pa, pb);
+      const kept = (nx: number, ny: number, nz: number): boolean =>
+        moved !== null && Math.abs(nx * moved[0] + ny * moved[1] + nz * moved[2]) <= KEPT_PLANE;
       if (onModule(pa, pb)) continue;
       const tiles = pa.tile && pb.tile;
       const same = pa.pose.asset.toLowerCase() === pb.pose.asset.toLowerCase();
@@ -464,10 +543,10 @@ export function flickerPairs(
         mb,
         ba,
         bb,
-        tiles && !same && !assumed.sharedPlaneFlickers,
+        (tiles && !same && !assumed.sharedPlaneFlickers) || kept(0, 1, 0),
         exposed,
       );
-      const found = pair ?? sidePair(i, j, pa.pose, pb.pose, ma, mb, exposed);
+      const found = pair ?? sidePair(i, j, pa.pose, pb.pose, ma, mb, exposed, (nx, nz) => kept(nx, 0, nz));
       if (found) out.push(found);
     }
   });
@@ -518,6 +597,8 @@ function sidePair(
   ma: MeasuredShape,
   mb: MeasuredShape,
   exposed: (i: number, j: number, pts: ReadonlyArray<readonly [number, number, number]>) => number,
+  /** Faces facing this way are a joint's, not read (two sections' faces the move keeps in their plane). */
+  spared: (nx: number, nz: number) => boolean = () => false,
 ): FlickerPair | null {
   const rel = (((a.yaw - b.yaw) % 90) + 90) % 90;
   if (rel > 1e-6 && rel < 90 - 1e-6) return null;
@@ -528,6 +609,7 @@ function sidePair(
     [0, -1],
   ] as const) {
     const n = rotateXZ(lx, lz, a.yaw);
+    if (spared(n.x, n.z)) continue;
     const fa = sideFace(a, ma, n.x, n.z);
     const fb = sideFace(b, mb, n.x, n.z);
     if (!fa || !fb || Math.abs(fa.plane - fb.plane) >= COPLANAR.gap) continue;
@@ -549,6 +631,36 @@ function sidePair(
     return { a: i, b: j, face: "side", at: [n.x * p - n.z * t, (y0 + y1) / 2, n.z * p + n.x * t] };
   }
   return null;
+}
+
+/** The part a group path reaches in a design (copies, `#k`, are the part's own; not looking into a design it uses). */
+function partAt(design: Assembly, path: string): AssemblyPart | undefined {
+  const toks = path.replace(/#\d+/g, "").split("/").filter(Boolean);
+  let parts: readonly AssemblyPart[] | undefined = design.parts;
+  let part: AssemblyPart | undefined;
+  for (let k = 0; k + 1 < toks.length && parts; k += 2) {
+    if (toks[k] !== "parts") return undefined;
+    part = parts[Number(toks[k + 1])];
+    if (!part || ("op" in part && part.op === "use")) return part;
+    parts = "parts" in part ? part.parts : undefined;
+  }
+  return part;
+}
+
+/**
+ * The pieces of one placement (or one design) as laid, in the order its expansion laid them: each with its place
+ * among its group's pieces, and whether its part follows a path (the design says), for the flicker reading's joints.
+ */
+export function inLaidOrder(pieces: readonly PosedPiece[], design: Assembly | undefined): PosedPiece[] {
+  const counts = new Map<string, number>();
+  return pieces.map((p) => {
+    const path = p.group?.path;
+    if (path === undefined) return p;
+    const seq = counts.get(path) ?? 0;
+    counts.set(path, seq + 1);
+    const part = design ? partAt(design, path) : undefined;
+    return { ...p, seq, ...(part && "op" in part && part.op === "along" ? { follows: true } : {}) };
+  });
 }
 
 /**
@@ -591,30 +703,45 @@ export function assemblyFindings(
 ): PieceFinding[] {
   const out: PieceFinding[] = [];
   const lift = of.lift ?? 0;
-  for (const f of floatingGroups(pieces, base, others)) {
+  const groups = floatingGroups(pieces, base, others);
+  // a placement off its ground by its lift: its main group (the largest that floats) is held off by the lift, not by a
+  // part of the design
+  const main =
+    lift > 0
+      ? groups.reduce<FloatingGroup | undefined>(
+          (m, g) => (!m || g.pieces.length > m.pieces.length ? g : m),
+          undefined,
+        )
+      : undefined;
+  for (const f of groups) {
     const n = f.pieces.length;
     const part = partLabel(of.design, f.path);
     const d = f.above === null ? null : f.above.toFixed(2);
-    // the whole placement off its ground by its lift: the lift is the fault, not a part of the design
-    const whole = n === pieces.length && lift > 0;
+    const whole = n === pieces.length && f === main;
     const at = part === "" ? "" : ` at ${part}`;
+    const counted =
+      n === 1
+        ? `1 piece of ${name} hangs with nothing under it${at}${d === null ? "" : `, ${d} tiles above what is under it`}`
+        : `${String(n)} pieces of ${name} hang with nothing under them${at}${d === null ? "" : `, ${d} tiles above what is under them`}`;
     out.push({
       severity: "warning",
       code: "verify_assembly_floating",
       count: n,
       message: whole
         ? `${name} hangs whole with nothing under it${d === null ? "" : `, ${d} tiles above what is under it`}: its lift is ${String(lift)}`
-        : n === 1
-          ? `1 piece of ${name} hangs with nothing under it${at}${d === null ? "" : `, ${d} tiles above what is under it`}`
-          : `${String(n)} pieces of ${name} hang with nothing under them${at}${d === null ? "" : `, ${d} tiles above what is under them`}`,
-      hint: whole
-        ? "Lower the placement's lift until it stands on what is under it."
-        : "Rest the part on what is below or sink it into it; mark it apart if it hangs free on purpose.",
+        : f === main
+          ? `${counted}: its lift is ${String(lift)}`
+          : counted,
+      hint:
+        f === main
+          ? "Lower the placement's lift until it stands on what is under it."
+          : "Rest the part on what is below or sink it into it; mark it apart if it hangs free on purpose.",
       path: f.path,
       at: f.at,
     });
   }
-  const pairs = flickerPairs(pieces);
+  const laid = inLaidOrder(pieces, of.design);
+  const pairs = flickerPairs(laid);
   const first = pairs[0];
   if (first) {
     const path = pieces[first.a]?.group?.path ?? "";

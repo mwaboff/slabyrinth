@@ -12,7 +12,7 @@ import { compileResolved } from "../../../src/compile";
 import { bundledPalettes } from "../../../src/palette";
 import { forgetPairReadings, measuredPairGap, PAIR_READINGS } from "../../../src/palette/pieceShape";
 import { MEASURED_SILHOUETTES } from "../../../src/palette/pieceSilhouettes";
-import { ENVELOPE_BUDGET, envelopesKept } from "../../../src/palette/silhouette";
+import { ENVELOPE_BUDGET, envelopesKept, LOCAL_PRUNE } from "../../../src/palette/silhouette";
 import { resolvePlan } from "../../../src/resolve";
 import { slabCodec } from "../../../src/slab";
 import { createPrng } from "../../../src/util/prng";
@@ -90,6 +90,47 @@ describe("a pair reading is a pure function of its key", () => {
     });
     expect(shuffled).toEqual(here);
   });
+
+  it("passing over what the second piece's own box rules out changes no reading", () => {
+    const CRATE = "d9dcd448-2c03-4b16-a67e-54d8f4b11a04";
+    const geom = { size: { x: 0.943, y: 0.951, z: 0.947 } };
+    const prng = createPrng(5);
+    const at = Array.from({ length: 36 }, (_, n) => ({
+      x: (n % 6) * 0.9 + prng.range(-0.05, 0.05),
+      y: prng.range(-0.02, 0.02),
+      z: Math.floor(n / 6) * 0.9 + prng.range(-0.05, 0.05),
+      turn: 15 * prng.int(24),
+    }));
+    const readAll = (): unknown[] =>
+      [
+        [0.06, 0.06],
+        [0.12, 0.06],
+        [0.3, 0.03],
+        [0.3, undefined],
+      ].flatMap(([reach, stop]) =>
+        at.flatMap((a, i) =>
+          at
+            .slice(i + 1)
+            .map((b) =>
+              measuredPairGap(
+                { asset: CRATE, geom, pose: { turn: a.turn, at: a } },
+                { asset: CRATE, geom, pose: { turn: b.turn, at: b } },
+                reach,
+                stop,
+              ),
+            ),
+        ),
+      );
+    forgetPairReadings();
+    const pruned = readAll();
+    try {
+      LOCAL_PRUNE.on = false;
+      forgetPairReadings();
+      expect(readAll()).toEqual(pruned);
+    } finally {
+      LOCAL_PRUNE.on = true;
+    }
+  }, 120_000);
 
   it("a value kept under one stop never answers another question", () => {
     const [p] = pairs(1, 11);

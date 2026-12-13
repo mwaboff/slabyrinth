@@ -22,6 +22,26 @@ const lintel = (a: Assembly): Extract<AssemblyPart, { op: "along" }> => {
 };
 
 describe("checkAssemblyOnProbes", () => {
+  it("an along bent through a right angle closes its own bend; two beams the author set at a corner flicker", () => {
+    const p = fixture();
+    lintel(shelter(p)).path = [
+      [-1.8, -1.3],
+      [1.8, -1.3],
+      [1.8, 1.3],
+    ];
+    const bent = checkAssemblyOnProbes(p, "shelter");
+    expect(bent?.findings.filter((f) => f.code === "flicker")).toEqual([]);
+    const q = fixture();
+    const s = shelter(q);
+    s.parts = s.parts.filter((x) => x.id !== "lintel");
+    s.parts.push(
+      { id: "beam_a", piece: "beam", at: [0, 2.25, -1.3] },
+      { id: "beam_b", piece: "beam", at: [0.75, 2.25, -0.55], turn: 90 },
+    );
+    const corner = checkAssemblyOnProbes(q, "shelter");
+    expect(corner?.findings.filter((f) => f.code === "flicker").map((f) => f.part)).toEqual(["beam_a"]);
+  });
+
   it("measures the design alone on probes: its pieces, its size, and what the build's checks find", () => {
     const r = checkAssemblyOnProbes(fixture(), "shelter");
     expect(r).toMatchObject({ measuredOn: "probes", pieces: 28, size: { we: 4, ns: 3.57, tall: 4 } });

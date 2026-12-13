@@ -21,6 +21,8 @@ import { bundledPalettes } from "../../../src/palette";
 import { forgetPairReadings, measuredSilhouette, PAIR_READINGS } from "../../../src/palette/pieceShape";
 import { withPlanMeasures } from "../../../src/palette/planMeasures";
 import { resolvePlan } from "../../../src/resolve";
+import { ENVELOPE_BUILDS } from "../../../src/palette/silhouette";
+import { createPrng } from "../../../src/util/prng";
 import { TILE_GRID_ASSUMED } from "../../../src/util/tileGrid";
 import { loadPlan } from "../../fixtures";
 import { movePlaced } from "./placedSet";
@@ -147,6 +149,29 @@ describe("verify_assembly_floating", () => {
     expect(found[0]?.hint).toBe("Lower the placement's lift until it stands on what is under it.");
   });
 
+  it("a lifted placement with a loose part too: its main group names the lift, the loose part its own fault", () => {
+    const plan = loadPlan("assembly-ground");
+    const west = plan.levels[0]?.stamps?.find((s) => s.id === "shelter_west");
+    const design = plan.assemblies?.[0];
+    if (!west || !design) throw new Error("the fixture has no shelter_west");
+    west.lift = 1;
+    // a crate set up off to the side, touching nothing
+    design.parts.push({ id: "loose_crate", piece: "crate", at: [3.5, 1.5, 0] });
+    const found = build(undefined, plan).filter(
+      (d) => d.code === "verify_assembly_floating" && d.elementId === "shelter_west",
+    );
+    expect(found.map((d) => [d.count, d.hint])).toEqual([
+      [28, "Lower the placement's lift until it stands on what is under it."],
+      [1, "Rest the part on what is below or sink it into it; mark it apart if it hangs free on purpose."],
+    ]);
+    expect(found[0]?.message).toMatch(
+      /^28 pieces of shelter_west hang with nothing under them at \S+, 0\.97 tiles above what is under them: its lift is 1$/,
+    );
+    expect(found[1]?.message).toMatch(
+      /^1 piece of shelter_west hangs with nothing under it at loose_crate, /,
+    );
+  });
+
   it("reads measured pieces no table holds, and spares a group meant to hang free (apart)", () => {
     measured(() => {
       const top = posed(BLOCK, 0, 1.3, 0, { group: { path: "/parts/1", role: "part" } });
@@ -206,6 +231,28 @@ describe("the floating reading's cost is bounded and its verdicts are the full r
     const turned = pieces.map((p) => crate(p.pose.z + 100, p.pose.y, -p.pose.x + 50, 90));
     expect(floatingGroups(turned, 0).map((g) => g.pieces.length)).toEqual([4]);
     expect(PAIR_READINGS.made).toBeLessThanOrEqual(2 * made);
+  });
+
+  it("1,024 crates set by hand off the ground, every pose its own, cost about a reading a crate and an envelope a turn", () => {
+    const prng = createPrng(5);
+    const pieces: PosedPiece[] = [];
+    for (let i = 0; i < 32; i++)
+      for (let k = 0; k < 32; k++)
+        pieces.push(
+          crate(
+            i * 0.9 + prng.range(-0.05, 0.05),
+            1 + prng.range(-0.02, 0.02),
+            k * 0.9 + prng.range(-0.05, 0.05),
+            15 * prng.int(24),
+          ),
+        );
+    forgetPairReadings();
+    const built = ENVELOPE_BUILDS.made;
+    const groups = floatingGroups(pieces, 0);
+    expect(groups.reduce((n, g) => n + g.pieces.length, 0)).toBe(1024);
+    expect(PAIR_READINGS.made).toBeLessThanOrEqual(1024);
+    // (one envelope a turn of the one piece, at most: none again once kept)
+    expect(ENVELOPE_BUILDS.made - built).toBeLessThanOrEqual(24);
   });
 
   it("a map of many placements of one design is read as one placement is (each turn once)", () => {
@@ -315,6 +362,39 @@ describe("verify_assembly_flicker", () => {
       // a section turned off its line is not a section
       const off = posed(BEAM, 1.6, 0, 0, { group: member }, 180);
       expect(flickerPairs([a, off])).toHaveLength(1);
+    });
+  });
+
+  it("two pieces the model wrote into one member, a hair apart, are no joint: their faces along the offset flicker", () => {
+    measured(() => {
+      const member = { path: "/parts/0", role: "member" } as const;
+      const pair = flickerPairs([
+        posed(BLOCK, 0, 0, 0, { group: member }),
+        posed(BLOCK, 0.01, 0, 0, { group: member }),
+      ]);
+      // (the top and the sides along the offset keep their planes and are spared; the ends facing along it are not)
+      expect(pair.map((f) => f.face)).toEqual(["side"]);
+      expect(Math.abs(pair[0]?.at[0] ?? 0)).toBeGreaterThan(0.4);
+    });
+  });
+
+  it("consecutive sections of a path-following part meet at a joint the builder closes, at any turn; a model's corner does not", () => {
+    measured(() => {
+      const along = { path: "/parts/0", role: "member" } as const;
+      // an along's two stretches meeting at a right angle: the beam along x, then the beam along z from its end
+      const first = posed(BEAM, 0, 0, 0, { group: along, follows: true, seq: 0 });
+      const turned = posed(BEAM, 0.75, 0, 0.75, { group: along, follows: true, seq: 1 }, 270);
+      expect(flickerPairs([first, turned])).toEqual([]);
+      // the same two not consecutive along it, or laid as two parts the model wrote, are read as any pair
+      expect(flickerPairs([first, { ...turned, seq: 2 }])).toHaveLength(1);
+      const written = posed(BEAM, 0.75, 0, 0.75, { group: { path: "/parts/1", role: "part" } }, 270);
+      expect(
+        flickerPairs([posed(BEAM, 0, 0, 0, { group: { path: "/parts/0", role: "part" } }), written]),
+      ).toHaveLength(1);
+      // and under the other answer to the assumption, the path's joint is read too
+      expect(
+        flickerPairs([first, turned], { ...TILE_GRID_ASSUMED, sectionOverlapFlickers: true }),
+      ).toHaveLength(1);
     });
   });
 
