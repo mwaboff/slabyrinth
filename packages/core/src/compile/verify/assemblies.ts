@@ -145,7 +145,10 @@ export const BOX_FILTER = { on: true };
  * silhouette's stations are read in hundredths and its drawn box in thousandths, so the two may differ by the
  * rounding (a station up to 0.005 past the drawn box), which a box of the drawn box alone would miss.
  */
-export function boundOf(p: Pose, m: MeasuredShape): readonly [number, number, number, number, number, number] {
+export function boundOf(
+  p: Pose,
+  m: MeasuredShape,
+): readonly [number, number, number, number, number, number] {
   const v = m.visible;
   const s = measuredSilhouette(p.asset, p.geom);
   if (!s) return v;
@@ -779,7 +782,7 @@ export function assemblyFindings(
   // a placement off its ground by its lift: a group that would stand on the ground with no lift (its lowest point
   // within the gap of the ground plus the lift) floats because of the lift, not because of a part of the design
   const byLift = (f: FloatingGroup): boolean =>
-    lift > 0 && base !== null && (f.at[1] ?? Infinity) <= base + lift + FLOAT.gap;
+    lift > 0 && base !== null && f.at[1] <= base + lift + FLOAT.gap;
   for (const f of groups) {
     const n = f.pieces.length;
     const part = partLabel(of.design, f.path);
