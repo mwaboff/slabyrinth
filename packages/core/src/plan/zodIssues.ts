@@ -83,6 +83,14 @@ function pickOption(
     }
     return undefined;
   }
+  // an object option the data names by one of its literal fields (an assembly part's op) before the first object option
+  if (isRecord(data)) {
+    const named = options.find((o) => {
+      const lits = literalFields(unwrap(o));
+      return lits.length > 0 && lits.every(([k, lit]) => lit.values.has(data[k] as never));
+    });
+    if (named !== undefined) return unwrap(named);
+  }
   for (const o of options) {
     const u = unwrap(o);
     if (u instanceof z.ZodObject && isRecord(data)) return u;
@@ -90,6 +98,47 @@ function pickOption(
   }
   return undefined;
 }
+
+/** An object schema's literal fields (`op: "grid"`), by key. */
+function literalFields(s: z.ZodType): Array<[string, z.ZodLiteral]> {
+  if (!(s instanceof z.ZodObject)) return [];
+  return Object.entries(s.shape as Record<string, z.ZodType>).flatMap(([k, v]) =>
+    v instanceof z.ZodLiteral ? [[k, v] as [string, z.ZodLiteral]] : [],
+  );
+}
+
+/** The union the value at `path` is checked against, if it is one (the options before one is picked). */
+function unionAt(schema: z.ZodType, root: unknown, path: readonly Key[]): z.ZodUnion | undefined {
+  if (path.length === 0) return undefined;
+  const parent = schemaAt(schema, root, path.slice(0, -1));
+  const k = path[path.length - 1];
+  let s: z.ZodType | undefined;
+  if (parent instanceof z.ZodObject && typeof k === "string")
+    s = (parent.shape as Record<string, z.ZodType | undefined>)[k];
+  else if (parent instanceof z.ZodArray) s = parent.element as z.ZodType;
+  else if (parent instanceof z.ZodTuple && typeof k === "number")
+    s = (parent.def.items as readonly z.ZodType[])[k];
+  s = s === undefined ? undefined : unwrap(s);
+  return s instanceof z.ZodUnion ? s : undefined;
+}
+
+/** A form of a union in words: its literal (`grid`) or, with none, its required fields (`{piece, at}`). */
+function formName(s: z.ZodType): string {
+  const lits = literalFields(s);
+  if (lits.length > 0) return lits.map(([, l]) => [...l.values].map(String).join("|")).join(" ");
+  if (!(s instanceof z.ZodObject)) return "another form";
+  const shape = s.shape as Record<string, z.ZodType>;
+  const required = Object.keys(shape).filter(
+    (k) => !(shape[k] instanceof z.ZodExactOptional || shape[k] instanceof z.ZodOptional),
+  );
+  return `{${required.join(", ")}}`;
+}
+
+/** How an operator part is placed, for a placing field it does not take (the signed write_assembly text). */
+const PLACED_BY: Readonly<Record<string, (op: string) => string>> = {
+  at: (op) => `a ${op} part is placed by the at of the parts inside it, or by a group with at round it`,
+  turn: (op) => `a ${op} part is turned by the turn of the parts inside it, or by a group with turn round it`,
+};
 
 /** Walks `schema` along `path` (using `root` data to choose union options). */
 export function schemaAt(schema: z.ZodType, root: unknown, path: readonly Key[]): z.ZodType | undefined {
@@ -335,9 +384,42 @@ export function zodIssueToPlanIssue(
     }
     case "unrecognized_keys": {
       const target = schemaAt(rootSchema, root, path);
+      // the union chose a form the value does not name (a part written as an operator, refused as a piece part, whose
+      // op is "unknown"): judge it as the form it names instead
+      if (
+        target instanceof z.ZodObject &&
+        isRecord(actual) &&
+        issue.keys.some((k) => literalFields(target).some(([lk]) => lk === k))
+      ) {
+        const own = target.safeParse(actual);
+        const inner = own.success
+          ? []
+          : own.error.issues.map((e) => zodIssueToPlanIssue(e, root, rootSchema, path));
+        if (inner.length > 0) {
+          // (everything the form refuses at once, so one more call fixes it)
+          const at = `the ${formName(target)} part at ${pointer}`;
+          return {
+            severity: "error",
+            code: "schema",
+            path: pointer,
+            message: `${at}: ${inner.map((i) => i.message).join("; ")}`,
+            hint: inner.flatMap((i) => (i.hint !== undefined ? [i.hint] : [])).join("; "),
+            ...(ids.elementId !== undefined ? { elementId: ids.elementId } : {}),
+          };
+        }
+      }
       const valid = target instanceof z.ZodObject ? Object.keys(target.shape) : [];
+      const union = unionAt(rootSchema, root, path);
+      const siblings = (union?.options ?? []).map((o) => unwrap(o as z.ZodType)).filter((o) => o !== target);
+      const op = isRecord(actual) && typeof actual["op"] === "string" ? actual["op"] : undefined;
       const parts = issue.keys.map((k) => {
         const near = nearest(k, valid);
+        const takers = siblings
+          .filter((o) => o instanceof z.ZodObject && k in (o.shape as object))
+          .map(formName);
+        const placing = op !== undefined ? PLACED_BY[k] : undefined;
+        if (takers.length > 0)
+          return `"${k}" is a field of ${listForHint(takers, 12)}, not of ${target ? formName(target) : "this form"}${placing ? `: ${placing(op ?? "")}` : ""}`;
         return near !== undefined ? `"${k}" → did you mean "${near}"?` : `"${k}"`;
       });
       message = `unknown field(s) ${issue.keys.map((k) => `"${k}"`).join(", ")} at ${pointer === "" ? "plan root" : pointer}`;

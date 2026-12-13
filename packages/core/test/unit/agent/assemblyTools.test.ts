@@ -224,3 +224,44 @@ describe("a part or an edit the schema refuses names what is wrong", () => {
     expect(out.ok, text(out)).toBe(true);
   });
 });
+
+describe("an operator part is judged as that operator, and a field on the wrong form says which forms take it", () => {
+  const write = (parts: unknown[]) => exec(ctx(bare(), 3), "write_assembly", writeInput({ parts }));
+  /** No hint repeats the word it was given as a suggestion. */
+  const noEcho = (t: string) => expect(t).not.toMatch(/\\"(\w+)\\" → did you mean \\"\1\\"/);
+
+  it("a stack written with a piece of its own is refused as a stack, never with the piece form's fields", async () => {
+    const out = await write([{ op: "stack", piece: "brick", at: [0, 0, 1], rise: 1, count: 3 }]);
+    expect(out.ok).toBe(false);
+    const t = text(out);
+    expect(t).toContain("the stack part at /parts/0");
+    expect(t).not.toContain('unknown field(s) \\"op\\"');
+    expect(t).not.toContain("valid fields: id, detail, open, role, note, piece, at, turn");
+    noEcho(t);
+  });
+
+  it("a ring given at says which forms take at and how a ring is placed, with no did-you-mean of the same word", async () => {
+    const out = await write([
+      { op: "ring", centre: [0, 0], count: 4, at: [0, 0, 0], parts: [{ piece: "log", at: [1, 0, 0] }] },
+    ]);
+    expect(out.ok).toBe(false);
+    const t = text(out);
+    expect(t).toContain('unknown field(s) \\"at\\" at /parts/0');
+    expect(t).toContain('\\"at\\" is a field of {piece, at}, group, use, not of ring');
+    expect(t).toContain(
+      "a ring part is placed by the at of the parts inside it, or by a group with at round it",
+    );
+    noEcho(t);
+  });
+
+  it("the same at inside a group is written as it should be: accepted", async () => {
+    const out = await write([
+      {
+        op: "group",
+        at: [0, 0, 0],
+        parts: [{ op: "ring", centre: [0, 0], count: 4, parts: [{ piece: "log", at: [1, 0, 0] }] }],
+      },
+    ]);
+    expect(out.ok, text(out)).toBe(true);
+  });
+});

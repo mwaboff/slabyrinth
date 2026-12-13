@@ -213,5 +213,9 @@ describe("strings", () => {
     expect(nearest("hal", ["entry", "hall", "guard"])).toBe("hall");
     expect(nearest("zzzzzz", ["entry", "hall"])).toBeUndefined();
     expect(nearest("floorheight", ["floor", "floorHeight"])).toBe("floorHeight");
+    // never the word itself: a "did you mean" that repeats what was written says nothing
+    expect(nearest("at", ["at", "turn"])).toBeUndefined();
+    expect(nearest("at", ["id", "at", "turn"])).toBe("id");
+    expect(nearest("Hall", ["hall"])).toBe("hall");
   });
 });
