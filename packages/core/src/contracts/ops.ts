@@ -8,8 +8,9 @@
  * has validation errors, nothing is committed.
  */
 import type {
-  Area, ComposedObject, Feature, FeatureType, Label, Level, LevelId, LevelLink, MapKind, MapPlan, Opening, PlanIssue,
-  Seed, Shape, Structure, TerrainOp, ThemeId, ElementId, WallRun,
+  Area, Assembly, AssemblyPart, ComposedObject, Feature, FeatureType, Label, Level, LevelId,
+  LevelLink, MapKind, MapPlan, Opening, PlanIssue, Seed, Shape, StampRef, Structure, TerrainOp, ThemeId, ElementId,
+  WallRun,
 } from "./plan";
 
 /** Element union addressable by id. `kind` discriminates the element type for `add`. */
@@ -23,6 +24,8 @@ export type NewElement =
   | { kind: "structure"; level: LevelId; value: Structure }
   /** Generator 7: a composed object; `update` / `remove` address it by id, and one of its parts as "<object>.<part>". */
   | { kind: "object"; level: LevelId; value: ComposedObject }
+  /** Generator 8: a placement of an assembly (`value.assembly`). */
+  | { kind: "stamp"; level: LevelId; value: StampRef }
   | { kind: "link"; value: LevelLink }
   | { kind: "level"; value: Omit<Level, "areas" | "openings" | "walls" | "features" | "terrain" | "labels"> & Partial<Pick<Level, "areas" | "openings" | "walls" | "features" | "terrain" | "labels">> };
 
@@ -68,10 +71,28 @@ export type PlanOp =
   | { op: "materialize"; id: ElementId; keepOp?: boolean }
   /** Plan-level fields. */
   | { op: "set_meta"; title?: string; summary?: string | null; kind?: MapKind; seed?: Seed; theme?: ThemeId; notes?: string | null }
+  /**
+   * Generator 8: add or replace an assembly whole (its id may be new). The `remove` op's `ids` may also name an
+   * assembly (generator 8): it is removed when nothing places it, else the op fails naming the placements.
+   */
+  | { op: "set_assembly"; value: Assembly }
+  /** Generator 8: change parts of an assembly in order. */
+  | { op: "edit_assembly"; id: ElementId; edits: AssemblyEdit[] }
   /** Replace an area's shape (sugar for update {set:{shape}}). */
   | { op: "reshape"; id: ElementId; shape: Shape }
   /** Reassign numeric room keys 1..n in (level elevation, painter) order. Only on explicit user request. */
   | { op: "renumber" };
+
+/**
+ * One change to an assembly: set fields of a part (by its id; nested objects replaced whole, null deletes), remove a
+ * part, add a part after another (null or absent: at the start of the top list), or add, replace (an object) or remove
+ * (null) piece-table entries.
+ */
+export type AssemblyEdit =
+  | { part: string; set: Record<string, unknown> }
+  | { part: string; remove: true }
+  | { add: AssemblyPart; after?: string | null; into?: string }
+  | { pieces: Record<string, string | null> };
 
 export interface OpError {
   opIndex: number;

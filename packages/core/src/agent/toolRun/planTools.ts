@@ -67,7 +67,33 @@ export function runCreatePlan(r: ToolRunCtx, ctx: AgentToolContext, input: unkno
       },
     ]);
   }
-  const candidate = completeAuthoredPlan(v.value.plan, ctx.newPlanId(), ctx.newSeed());
+  // the plan's assemblies are write_assembly's (AuthoredPlan leaves them out): none authored here, and a replace keeps
+  // the ones the plan has, with their pieces and kits
+  const written = (["assemblies", "pieces", "kits"] as const).filter((k) => k in v.value.plan);
+  if (written.length > 0) {
+    return fail(
+      "create_plan",
+      ctx.head,
+      written.map((k) => ({
+        code: "invalid_value",
+        path: `/plan/${k}`,
+        msg: `${k} are not written in create_plan`,
+        hint: "Assemblies are written with write_assembly after the plan exists; create_plan with replace keeps them.",
+      })),
+    );
+  }
+  const kept =
+    ctx.plan?.assemblies !== undefined && ctx.plan.assemblies.length > 0
+      ? {
+          assemblies: ctx.plan.assemblies,
+          ...(ctx.plan.pieces !== undefined ? { pieces: ctx.plan.pieces } : {}),
+          ...(ctx.plan.kits !== undefined ? { kits: ctx.plan.kits } : {}),
+        }
+      : {};
+  const candidate = {
+    ...completeAuthoredPlan(v.value.plan, ctx.newPlanId(), ctx.newSeed()),
+    ...kept,
+  };
   const first = planGate(r.validateFor(ctx, candidate).issues, "edit");
   if (first.blocking.length > 0) {
     return fail(

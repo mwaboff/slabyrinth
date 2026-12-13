@@ -702,6 +702,18 @@ export const AssemblySchema = z.strictObject({
   notes: text(UNSPECIFIED_LIMITS.elementNotes).exactOptional(),
 });
 
+/** One change to an assembly (contracts/ops.ts AssemblyEdit); a set's fields are checked on the part they make. */
+export const AssemblyEditSchema = z.union([
+  z.strictObject({ part: z.string(), set: z.record(z.string(), z.unknown()) }),
+  z.strictObject({ part: z.string(), remove: z.literal(true) }),
+  z.strictObject({
+    add: AssemblyPartSchema,
+    after: z.string().nullable().exactOptional(),
+    into: z.string().exactOptional(),
+  }),
+  z.strictObject({ pieces: z.record(pieceKey, pieceUuid.nullable()) }),
+]);
+
 const mountHeight = heightSchema(0, UNSPECIFIED_LIMITS.elevation);
 export const AssemblyMountSchema = z.discriminatedUnion("to", [
   z.strictObject({ to: z.literal("ground") }),
@@ -1104,6 +1116,7 @@ export const NewElementSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("label"), level: IdSchema, value: LabelSchema }),
   z.strictObject({ kind: z.literal("structure"), level: IdSchema, value: StructureSchema }),
   z.strictObject({ kind: z.literal("object"), level: IdSchema, value: ComposedObjectSchema }),
+  z.strictObject({ kind: z.literal("stamp"), level: IdSchema, value: StampRefSchema }),
   z.strictObject({ kind: z.literal("link"), value: LevelLinkSchema }),
   z.strictObject({ kind: z.literal("level"), value: NewLevelSchema }),
 ]);
@@ -1164,6 +1177,12 @@ export const PlanOpSchema = z.discriminatedUnion("op", [
   }),
   z.strictObject({ op: z.literal("reshape"), id: z.string(), shape: ShapeSchema }),
   z.strictObject({ op: z.literal("renumber") }),
+  z.strictObject({ op: z.literal("set_assembly"), value: AssemblySchema }),
+  z.strictObject({
+    op: z.literal("edit_assembly"),
+    id: IdSchema,
+    edits: z.array(AssemblyEditSchema).min(1).max(40),
+  }),
 ]);
 export const PLAN_OP_KINDS = [
   "add",
@@ -1177,4 +1196,6 @@ export const PLAN_OP_KINDS = [
   "set_meta",
   "reshape",
   "renumber",
+  "set_assembly",
+  "edit_assembly",
 ] as const;

@@ -114,10 +114,11 @@ describe("one piece", () => {
     const e = expand([{ id: "corner", piece: "block", at: [0.5, 0, 0.5], turn: 30 }]);
     expect(e.pieces).toEqual([]);
     expect(e.problems).toHaveLength(1);
-    expect(e.problems[0]?.message).toMatch(
-      /part "corner": tile "block" .* turned 30°; the game draws a tile only at quarter turns/,
+    // (the signed refusal, 02-contract-text §3.7)
+    expect(e.problems[0]?.message).toBe('part "corner": block is a tile and turns only in quarter turns.');
+    expect(e.problems[0]?.hint).toBe(
+      "Use a prop of the same shape (find_pieces like:00000000 kind:prop) or the kit's own curved piece.",
     );
-    expect(e.problems[0]?.hint).toMatch(/prop of like shape/);
   });
 
   it("an unknown key is refused with the keys there are", () => {
@@ -420,8 +421,7 @@ describe("ring", () => {
       { op: "ring", id: "round", centre: [0, 0], every: 45, parts: [{ piece: "block", at: [0.5, 0, -2] }] },
     ]);
     expect(e.pieces).toEqual([]);
-    expect(e.problems[0]?.message).toMatch(/part "round": it turns .* tile\(s\) off a quarter turn/);
-    expect(e.problems[0]?.hint).toMatch(/face keep, or every a multiple of 90/);
+    expect(e.problems[0]?.message).toBe('part "round": block is a tile and turns only in quarter turns.');
     const quarter = expand([
       { op: "ring", centre: [0, 0], every: 90, parts: [{ piece: "block", at: [0, 0, -2] }] },
     ]);
@@ -589,9 +589,7 @@ describe("mirror, group, use", () => {
       { op: "group", id: "slant", turn: 45, parts: [{ piece: "block", at: [0.5, 0, 0.5] }] },
     ]);
     expect(e.problems).toHaveLength(1);
-    expect(e.problems[0]?.message).toMatch(
-      /part "slant": it turns 1 tile\(s\) off a quarter turn \(piece 3 to 45°\)/,
-    );
+    expect(e.problems[0]?.message).toBe('part "slant": block is a tile and turns only in quarter turns.');
   });
 
   it("use places another assembly, its own groups kept under the use's path", () => {
@@ -674,7 +672,7 @@ describe("along", () => {
         ],
       },
     ]);
-    expect(slant.problems[0]?.message).toMatch(/part "edge": its tiles would lie along a stretch at/);
+    expect(slant.problems[0]?.message).toBe('part "edge": block is a tile and turns only in quarter turns.');
     const straight = expand([
       {
         op: "along",
@@ -687,7 +685,7 @@ describe("along", () => {
       },
     ]);
     expect(straight.pieces).toHaveLength(3);
-    expect(straight.notes).toEqual(['part "edge": stretch 3.3 → 3, the module of its tiles is 1']);
+    expect(straight.notes).toEqual(['part "edge": length 3.3 → 3 to fit the module of block (1).']);
     expect(straight.pieces.every(onGrid)).toBe(true);
   });
 

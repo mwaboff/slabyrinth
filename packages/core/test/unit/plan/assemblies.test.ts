@@ -150,7 +150,7 @@ describe("generator 8", () => {
     expect(found.map((i) => [i.severity, i.path, i.elementId])).toEqual([
       ["error", "/assemblies/0/parts/0/parts/0", "crates"],
     ]);
-    expect(found[0]?.message).toMatch(/part "slab": tile "block" \(a block\) is turned 45°/);
+    expect(found[0]?.message).toBe('part "slab": block is a tile and turns only in quarter turns.');
   });
 
   it("a generator-7 plan's checks never expand assemblies", () => {

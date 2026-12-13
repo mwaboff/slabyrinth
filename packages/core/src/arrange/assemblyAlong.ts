@@ -21,7 +21,7 @@ import { rotateXZ } from "../util/turn";
 import { pushAll } from "../util/lists";
 import { run } from "./along";
 import { varied, type CopyContext } from "./assemblyCopies";
-import { colliderExtent, drawnExtent, jointOverlap, modulesIn, num, onQuarter } from "./assemblyFrame";
+import { colliderExtent, drawnExtent, jointOverlap, modulesIn, num } from "./assemblyFrame";
 import { headingOf, polyline } from "./path";
 import { lengthwise, snapYaw, type ArrangePiece, type Placed, type XZ } from "./piece";
 import { transform } from "./transform";
@@ -166,19 +166,13 @@ function tilesAlong(
   for (const s of level) {
     const dx = s.b[0] - s.a[0];
     const dz = s.b[2] - s.a[2];
+    // (a stretch off the quarter turns turns its tiles off them: the expander refuses the part, arrange/assembly.ts)
     const heading = headingOf(dx, dz);
-    if (!onQuarter(heading)) {
-      c.refuse(
-        `its tiles would lie along a stretch at ${num(snapYaw(heading))}° (from [${num(s.a[0])}, ${num(s.a[2])}]); a tile lies only east-west or north-south`,
-        "use a prop of like shape for an along that turns off the quarter turns, or straighten the path",
-      );
-      return null;
-    }
     const h = Math.hypot(dx, dz);
     const count = modulesIn(h, len);
     if (Math.abs(count * len - h) > 0.02)
       c.log.notes.push(
-        `${c.label}: stretch ${num(h)} → ${num(count * len)}, the module of its tiles is ${num(len)}`,
+        `${c.label}: length ${num(h)} → ${num(count * len)} to fit the module of ${c.keyOf((module[0] as Placed).piece.variant.uuid)} (${num(len)}).`,
       );
     for (let k = 0; k < count; k++) {
       const t = len / 2 + k * len;
@@ -246,13 +240,6 @@ function rising(
     }
     c.log.notes.push(`${c.label}: stretch ${index} rises on its slope piece along its own slope`);
     return out;
-  }
-  if (tile && !onQuarter(heading)) {
-    c.refuse(
-      `its tiles would lie along a rising stretch at ${num(snapYaw(heading))}°; a tile lies only east-west or north-south`,
-      "use a prop of like shape, or straighten the path",
-    );
-    return null;
   }
   const height = colliderExtent(module, [0, 1, 0]);
   const maxRise = Math.max(tile ? TILE_STEP_UP : 1e-3, height - (tile ? TILE_STEP_UP : overlap));

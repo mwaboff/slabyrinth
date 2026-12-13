@@ -38,6 +38,7 @@ import type { CellBox } from "./shapes";
 import { zodIssueToPlanIssue } from "./zodIssues";
 import { SIZE_TIER_ORDER, SIZE_TIERS, sizeLimits, smallestTierFor, type SizeLimits } from "./sizeTiers";
 import { pushAll } from "../util/lists";
+import { JSON_DEPTH_MAX, nestsDeeperThan } from "../util/depth";
 
 // ───────────────────────────── context and checks ─────────────────────────────
 
@@ -73,6 +74,19 @@ export type ParsePlanResult = { ok: true; plan: MapPlan } | { ok: false; issues:
 
 /** Size limit + Zod structure only. Use for untrusted JSON (imports, project files, tool input). */
 export function parsePlan(input: unknown): ParsePlanResult {
+  if (nestsDeeperThan(input))
+    return {
+      ok: false,
+      issues: [
+        {
+          severity: "error",
+          code: "limit_exceeded",
+          path: "",
+          message: `the plan nests more than ${JSON_DEPTH_MAX} levels deep`,
+          hint: "nest parts fewer levels deep: put repeated parts side by side in one operator",
+        },
+      ],
+    };
   const sizeIssue = checkSize(input);
   if (sizeIssue !== null) return { ok: false, issues: [sizeIssue] };
   const parsed = MapPlanSchema.safeParse(input);

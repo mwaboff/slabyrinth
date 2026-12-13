@@ -101,7 +101,7 @@ export const RETRY_MAX_OUTPUT = 128_000;
 export const BUSY_BACKOFF_MS = [4_000, 12_000, 30_000] as const;
 export const MODEL_CACHE_MS = 24 * 60 * 60 * 1000;
 /** The tools that read the user's piece index (ToolContext.pieces); only their calls ask the host for it. */
-const PIECE_TOOLS: ReadonlySet<string> = new Set(["find_pieces"]);
+const PIECE_TOOLS: ReadonlySet<string> = new Set(["find_pieces", "write_assembly"]);
 
 export interface EngineOptions {
   registry?: ProviderRegistry;

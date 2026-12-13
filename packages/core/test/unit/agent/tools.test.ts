@@ -40,18 +40,63 @@ describe("working tool list (tools-1.14.0; published versions are pinned by hash
     expect(TOOLS_VERSION).toBe("tools-1.14.0");
   });
 
-  it("sp-1.18.0 starts equal to the released sp-1.17.0 (delete this check with its first edit)", () => {
-    expect(SYSTEM_PROMPT).toBe(systemPromptFor("sp-1.17.0"));
+  it("sp-1.18.0 is sp-1.17.0 with the signed revisions R1, R3 and R4 (02-contract-text §5) and nothing else", () => {
+    const sp117 = systemPromptFor("sp-1.17.0") ?? "";
+    const r1 = [
+      "For a cart or a wagon use the cart or wagon feature; a siege engine, an airship or a spacecraft cannot be built yet: tell the GM so.",
+      'For a cart or a wagon use the cart or wagon feature. Anything else built whole (on land, in the air, on a roof, against a wall) is an assembly: see "Building from pieces".',
+    ] as const;
+    const r3 = [
+      "If something cannot be expressed in the plan (curved walls, specific TaleSpire assets, more than 8 levels), say so and offer the closest option.",
+      "If something cannot be expressed in the plan (more than 8 levels, a piece that tilts or scales), say so and offer the closest option; a curved wall or a specific piece is built as an assembly.",
+    ] as const;
+    const anchor =
+      'Change an object with edit_plan: update or remove it by its id, and one part by "<object id>.<part id>".';
+    for (const [from] of [r1, r3, [anchor]]) expect(sp117.split(from)).toHaveLength(2);
+    const at = SYSTEM_PROMPT.indexOf(
+      `${anchor}\n\n# Building from pieces\n\n- An assembly is a thing you build yourself`,
+    );
+    expect(at).toBeGreaterThan(0);
+    // the section runs to the next heading; taking it out, and undoing R1 and R3, gives sp-1.17.0 back
+    const rest = SYSTEM_PROMPT.slice(at + anchor.length);
+    const next = rest.indexOf("\n\n#", 2);
+    const section = next < 0 ? rest : rest.slice(0, next);
+    expect(section).toContain("- Each result says what is left this message.");
+    expect(SYSTEM_PROMPT).not.toContain("# Towns and city blocks: districts");
+    const undone = (SYSTEM_PROMPT.slice(0, at + anchor.length) + rest.slice(section.length))
+      .replace(r1[1], r1[0])
+      .replace(r3[1], r3[0]);
+    expect(undone).toBe(sp117);
   });
 
-  it("tools-1.14.0 is tools-1.13.0 with find_pieces added at the end (generator 8), every other tool byte for byte", () => {
+  it("tools-1.14.0 is tools-1.13.0 with find_pieces and write_assembly at the end and edit_plan and create_plan changed as signed", () => {
+    const changed = new Set(["edit_plan", "create_plan"]);
     for (const images of [true, false]) {
       const working = toolsForConversation(images);
       const released = toolsForConversation(images, "tools-1.13.0");
-      expect(working.map((t) => t.name)).toEqual([...released.map((t) => t.name), "find_pieces"]);
-      expect(serializeTools(working.slice(0, -1))).toBe(serializeTools(released));
+      expect(working.map((t) => t.name)).toEqual([
+        ...released.map((t) => t.name),
+        "find_pieces",
+        "write_assembly",
+      ]);
+      for (const t of working.slice(0, -2).filter((d) => !changed.has(d.name)))
+        expect(t, t.name).toEqual(released.find((r) => r.name === t.name));
     }
     expect(serializeTools(toolsForConversation(true, "tools-1.13.0"))).toBe(serializeTools(TOOLS_1_13_0));
+    const now = (n: string) => toolsForConversation(true).find((t) => t.name === n);
+    const then = (n: string) => toolsForConversation(true, "tools-1.13.0").find((t) => t.name === n);
+    expect(now("create_plan")?.description).toBe(
+      (then("create_plan")?.description ?? "").replace(
+        "(or replace it wholesale with replace=true). ",
+        "(or replace it wholesale with replace=true). Assemblies are written with write_assembly after the plan exists; create_plan with replace keeps them. ",
+      ),
+    );
+    expect(now("edit_plan")?.description).toBe(
+      (then("edit_plan")?.description ?? "").replace(
+        "whole parts list. ",
+        'whole parts list. An assembly is placed by an element of kind "stamp" ({id, assembly, at, rot, shift?, lift?, on?, claim?}) and written with write_assembly; remove an assembly by its id once nothing places it. ',
+      ),
+    );
   });
 
   it("sp-1.17.0 and tools-1.13.0 add the 3D pictures' colour option and nothing else; 0.6.0's texts do not have it", () => {

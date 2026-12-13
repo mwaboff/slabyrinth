@@ -19,6 +19,7 @@ import { runListCatalog } from "./toolRun/catalogTool";
 import { runCompilePreview } from "./toolRun/compilePreview";
 import { ToolRunCtx } from "./toolRun/context";
 import { runFindPieces } from "./toolRun/findPieces";
+import { runWriteAssembly } from "./toolRun/writeAssembly";
 import { runCreatePlan, runEditPlan } from "./toolRun/planTools";
 import type { AgentExecuteTool, AgentToolContext, ExecutorPorts } from "./toolRun/ports";
 import { defaultExecutorPorts } from "./toolRun/ports";
@@ -63,6 +64,7 @@ const TOOL_RUNS: Record<ToolName, ToolRun> = {
   compile_preview: (_r, ctx, input) => runCompilePreview(ctx, input),
   list_catalog: (_r, ctx, input) => runListCatalog(ctx, input),
   find_pieces: runFindPieces,
+  write_assembly: runWriteAssembly,
 };
 
 /**
@@ -70,7 +72,7 @@ const TOOL_RUNS: Record<ToolName, ToolRun> = {
  * shows them (`toolsVersion`; absent: a version before them), so one on a released list is answered as for any tool it
  * was never given.
  */
-const LATER_TOOLS: ReadonlySet<ToolName> = new Set<ToolName>(["find_pieces"]);
+const LATER_TOOLS: ReadonlySet<ToolName> = new Set<ToolName>(["find_pieces", "write_assembly"]);
 
 /** Whether the executor runs `name` for a conversation on `toolsVersion` (the engine asks before it prepares a run). */
 export function offersTool(name: string, toolsVersion: string | undefined): boolean {

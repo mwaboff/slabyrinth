@@ -336,9 +336,7 @@ function layPart(
     const slope = part.slope === undefined ? undefined : pieceOf(part.slope, w, run, no);
     if (piece === null || slope === null) return null;
     const laid = alongPieces(part, piece, slope, copyContext(part, w, run, label, no));
-    return laid === null
-      ? null
-      : turnsChecked(laid, no, "lay tiles only along east-west or north-south stretches");
+    return laid === null ? null : turnsChecked(laid, no, w);
   }
   const parts = partsOf(part.parts, w, run, false);
   // parts refused inside it leave nothing to copy (their problems are logged)
@@ -355,9 +353,7 @@ function layPart(
       return gridCopies(part, child, c);
     case "ring": {
       const laid = ringCopies(part, child, c);
-      return laid === null
-        ? null
-        : turnsChecked(laid, no, "a ring turns tiles only with face keep, or every a multiple of 90");
+      return laid === null ? null : turnsChecked(laid, no, w);
     }
     case "mirror":
       if (child.length * 2 > CAP) {
@@ -372,7 +368,7 @@ function layPart(
         return null;
       }
       const [dx, dy, dz] = part.at ?? [0, 0, 0];
-      return turnsChecked(transform(child, { turn, dx, dy, dz }), no, "turn the group a quarter turn");
+      return turnsChecked(transform(child, { turn, dx, dy, dz }), no, w);
     }
   }
 }
@@ -441,10 +437,7 @@ function pieceAt(
     return null;
   }
   if (piece.measures.kind === "tile" && !onQuarter(turn)) {
-    no(
-      `tile "${key}" (${piece.variant.name ?? key}) is turned ${num(turn)}°; the game draws a tile only at quarter turns`,
-      "turn it 0, 90, 180 or 270; for a slant, use a prop of like shape (find_pieces kind prop) or the kit's own curved piece",
-    );
+    turnedTile(key, piece.variant.uuid, no);
     return null;
   }
   return [{ piece, x: at[0], y: at[1], z: at[2], yaw: snapYaw(turn) }];
@@ -457,16 +450,22 @@ function pieceAt(
 function turnsChecked(
   laid: readonly Placed[],
   no: (message: string, hint: string) => void,
-  fix: string,
+  w: Where,
 ): Placed[] | null {
-  const off = laid.filter((p) => isTile(p) && !onQuarter(p.yaw));
-  if (off.length === 0) return [...laid];
-  const first = off[0] as Placed;
-  no(
-    `it turns ${off.length} tile(s) off a quarter turn (${first.piece.variant.name ?? "a tile"} to ${num(first.yaw)}°); the game draws a tile only at quarter turns`,
-    `${fix}; or use props of like shape for the pieces it turns`,
-  );
+  const off = laid.find((p) => isTile(p) && !onQuarter(p.yaw));
+  if (off === undefined) return [...laid];
+  const uuid = off.piece.variant.uuid;
+  const key = Object.entries(w.assembly.pieces).find(([, id]) => id === uuid)?.[0] ?? uuid;
+  turnedTile(key, uuid, no);
   return null;
+}
+
+/** The signed refusal of a tile turned off a quarter turn (02-contract-text §3.7), after the part's path. */
+function turnedTile(key: string, uuid: string, no: (message: string, hint: string) => void): void {
+  no(
+    `${key} is a tile and turns only in quarter turns.`,
+    `Use a prop of the same shape (find_pieces like:${uuid.slice(0, 8)} kind:prop) or the kit's own curved piece.`,
+  );
 }
 
 /** `mirror`: the parts and a copy reflected across the line, each piece turned so its `pieceAxis` points the reflected way. */
@@ -550,7 +549,8 @@ function usePart(
     ...(w.detail ? { tier: 3 } : {}),
   }));
   const [dx, dy, dz] = part.at ?? [0, 0, 0];
-  return turnsChecked(transform(laid, { turn, dx, dy, dz }), no, "turn the use a quarter turn");
+  // (a tile of the used design is named by its key there)
+  return turnsChecked(transform(laid, { turn, dx, dy, dz }), no, { ...w, assembly: inner });
 }
 
 /**
