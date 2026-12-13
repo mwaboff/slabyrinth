@@ -18,6 +18,9 @@
  *                         them (arrange/joints.ts partSlits, the closer's reading): one warning per pair of parts.
  * A part is a thing's pieces of one group path; the thing is realize's whole (RealizedSet.wholes: an object's body over
  * all its instances and levels, any other instance itself).
+ *
+ * The readings over one thing (`partFindings`, `betweenPartFindings`) are pure and frame-free, each finding with the
+ * part it is on and a point at it, so the same checks judge a design alone in its own frame (compile/assemblyCheck.ts).
  */
 import type { CompileDiagnosticCode, Placement } from "../../contracts/compiler";
 import {
@@ -28,6 +31,7 @@ import {
   type KeptClear,
   type Pose,
 } from "../../arrange/joints";
+import { drawnBox } from "../../arrange/jointsShape";
 import { MEMBER } from "../../arrange/member";
 import type { PieceGroup } from "../../arrange/piece";
 import { measuredPairGap } from "../../palette/pieceShape";
@@ -54,11 +58,42 @@ export const SEAMS = {
   near: 0.3,
 } as const;
 
-interface Item {
-  readonly p: Placement;
-  readonly levelId: string;
+/** A box in a frame whose y is up (a collider's, for candidate pairs only: never a reading). */
+export interface FrameBox {
+  readonly min: { readonly x: number; readonly y: number; readonly z: number };
+  readonly max: { readonly x: number; readonly y: number; readonly z: number };
+}
+
+/** A piece as the checks read it, in any frame whose y is up: where it stands, its collider's box, its level. */
+export interface CheckedPiece {
   readonly pose: Pose;
-  readonly box: { min: { x: number; y: number; z: number }; max: { x: number; y: number; z: number } };
+  readonly box: FrameBox;
+  /** The level it stands on ("" outside a build: a design alone). */
+  readonly levelId: string;
+}
+
+/** One thing's pieces: all of them, and its declared parts by group path (apart and rests parts not among them). */
+export interface CheckedThing<P extends CheckedPiece = CheckedPiece> {
+  readonly name: string;
+  readonly levelId: string;
+  readonly all: P[];
+  readonly parts: Map<string, { g: PieceGroup; items: P[] }>;
+}
+
+/** What a check found on one thing: its diagnostic's text, the part it is on and a point at it (the pieces' frame). */
+export interface PieceFinding {
+  readonly severity: "warning" | "info";
+  readonly code: CompileDiagnosticCode;
+  readonly count: number;
+  readonly message: string;
+  readonly hint: string;
+  /** The group path of the part ("" for the thing as a whole). */
+  readonly path: string;
+  readonly at: readonly [x: number, y: number, z: number];
+}
+
+interface Item extends CheckedPiece {
+  readonly p: Placement;
 }
 
 /**
@@ -107,33 +142,23 @@ function walkClear(
   };
 }
 
-export function checkJoints(
+/**
+ * Each thing's pieces (a whole: realize's RealizeCtx.wholes, an object over all its levels; else an element in its
+ * level), and its parts by path, in the build's order. Every placement realize recorded counts; a placement without an
+ * element is no thing's.
+ */
+export function thingsOf(
   ctx: VerifyCtx,
   groups: ReadonlyMap<Placement, PieceGroup> | undefined,
   wholes?: VerifiedSet["wholes"],
-  plan?: Pick<SolidIndex, "toPlan">,
-): void {
-  const { profile, set, report } = ctx;
-  if ((!profile.surfaceSeams && !profile.partsConnected) || !groups || groups.size === 0) return;
-  const placed = set.placed;
-  // (a hole in a run where the plan keeps a way through is the thing's opening, as the closer reads it)
-  const clearOn = plan ? walkClear(ctx, plan) : null;
-  // each thing's pieces (a whole: realize's RealizeCtx.wholes, an object over all its levels; else an element in its
-  // level), and its parts by path, in the build's order
-  const elements = new Map<
-    string,
-    {
-      name: string;
-      levelId: string;
-      all: Item[];
-      parts: Map<string, { g: PieceGroup; items: Item[] }>;
-    }
-  >();
-  for (const lv of set.levels) {
+): Map<string, CheckedThing<Item>> {
+  const placed = ctx.set.placed;
+  const elements = new Map<string, CheckedThing<Item>>();
+  for (const lv of ctx.set.levels) {
     for (const p of lv.placements) {
       const info = placed?.get(p);
       if (!info || p.source.elementId === undefined) continue;
-      const g = groups.get(p);
+      const g = groups?.get(p);
       const whole = wholes?.get(p);
       const name = whole?.id ?? p.source.elementId;
       const id = whole !== undefined ? `\n${whole.id}` : `${lv.levelId}\n${name}`;
@@ -160,51 +185,124 @@ export function checkJoints(
       part.items.push(item);
     }
   }
+  return elements;
+}
+
+export function checkJoints(
+  ctx: VerifyCtx,
+  groups: ReadonlyMap<Placement, PieceGroup> | undefined,
+  wholes?: VerifiedSet["wholes"],
+  plan?: Pick<SolidIndex, "toPlan">,
+): void {
+  const { profile, report } = ctx;
+  if ((!profile.surfaceSeams && !profile.partsConnected) || !groups || groups.size === 0) return;
+  // (a hole in a run where the plan keeps a way through is the thing's opening, as the closer reads it)
+  const clearOn = plan ? walkClear(ctx, plan) : null;
+  const elements = thingsOf(ctx, groups, wholes);
+  const add = (el: CheckedThing, f: PieceFinding): void => {
+    report.add({
+      severity: f.severity,
+      code: f.code,
+      levelId: el.levelId,
+      elementId: el.name,
+      count: f.count,
+      message: f.message,
+      hint: f.hint,
+    });
+  };
   if (profile.surfaceSeams)
-    for (const el of elements.values()) betweenParts(ctx, el.levelId, el.name, el.parts, el.all);
-  for (const { name: element, levelId, all, parts } of elements.values())
-    for (const [path, { g, items }] of parts) {
-      const where = { levelId, elementId: element };
-      if (g.role === "surface" && profile.surfaceSeams && !g.open) {
-        // (the thing's other pieces may close a slit: trim another part lays over the joint)
-        const mine = new Set(items);
-        const open = surfaceGaps(
-          items.map((it) => it.pose),
-          all.filter((it) => !mine.has(it)).map((it) => it.pose),
-          clearOn?.(new Set(items.map((it) => it.levelId))),
-        ).filter((s) => s.gap >= SEAMS.open);
-        if (open.length === 0) continue;
-        const widest = maxOf(open.map((s) => s.gap));
-        report.add({
+    for (const el of elements.values()) for (const f of betweenPartFindings(el)) add(el, f);
+  for (const el of elements.values())
+    for (const f of partFindings(el, {
+      surfaceSeams: profile.surfaceSeams,
+      partsConnected: profile.partsConnected,
+      // (an assembly's member is one line of sections: a piece the closer would not seat on it is reported)
+      oneLine: ctx.arrangementOf(el.levelId, el.name)?.assembly !== undefined,
+      ...(clearOn ? { clearOn } : {}),
+    }))
+      add(el, f);
+}
+
+/** Which of the readings run, and how a thing's members and holes are read. */
+export interface PartReadings {
+  readonly surfaceSeams: boolean;
+  readonly partsConnected: boolean;
+  /** Its members are one line of sections each (an assembly's). */
+  readonly oneLine: boolean;
+  /** Where the plan keeps a way through, on the pieces' levels (absent: nowhere). */
+  readonly clearOn?: (levels: ReadonlySet<string>) => KeptClear;
+}
+
+/** The middle of a piece's drawn box. */
+function middleOf(p: Pose): [number, number, number] {
+  const b = drawnBox(p);
+  return [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2];
+}
+
+/** Half way between two points. */
+const between = (a: readonly number[], b: readonly number[]): [number, number, number] => [
+  ((a[0] ?? 0) + (b[0] ?? 0)) / 2,
+  ((a[1] ?? 0) + (b[1] ?? 0)) / 2,
+  ((a[2] ?? 0) + (b[2] ?? 0)) / 2,
+];
+
+/** Each declared part's own seams and connection, in the thing's part order (see the header). */
+export function partFindings(el: CheckedThing, o: PartReadings): PieceFinding[] {
+  const out: PieceFinding[] = [];
+  const { name: element, all, parts } = el;
+  for (const [path, { g, items }] of parts) {
+    if (g.role === "surface" && o.surfaceSeams && !g.open) {
+      // (the thing's other pieces may close a slit: trim another part lays over the joint)
+      const mine = new Set(items);
+      const poses = items.map((it) => it.pose);
+      const open = surfaceGaps(
+        poses,
+        all.filter((it) => !mine.has(it)).map((it) => it.pose),
+        o.clearOn?.(new Set(items.map((it) => it.levelId))),
+      ).filter((s) => s.gap >= SEAMS.open);
+      if (open.length > 0) {
+        const widest = open.reduce((w, s) => (s.gap > w.gap ? s : w));
+        const widestGap = maxOf(open.map((s) => s.gap));
+        const a = poses[widest.i];
+        const b = poses[widest.j];
+        // a slit: on the lower piece's drawn top, between the two; a hole: where the run ends, toward the next piece
+        const mid = a && b ? between(middleOf(a), middleOf(b)) : ([0, 0, 0] as [number, number, number]);
+        const at: [number, number, number] =
+          a && widest.kind === "slit"
+            ? [mid[0], drawnBox(a).max[1], mid[2]]
+            : a && widest.end
+              ? [widest.end.x, middleOf(a)[1], widest.end.z]
+              : mid;
+        out.push({
           severity: "warning",
           code: "verify_surface_open",
-          ...where,
           count: open.length,
-          message: `${String(open.length)} open seam(s) on ${element} (${path}), the widest ${widest.toFixed(2)} tiles`,
+          message: `${String(open.length)} open seam(s) on ${element} (${path}), the widest ${widestGap.toFixed(2)} tiles`,
           hint: "Close it: the kit's joint piece, an overlap, or a band of props over the joint, round corners and curves too.",
+          path,
+          at,
         });
       }
-      // (a member a maker laid is reported as any other: what the closer could not close is said, never hidden)
-      if (g.role === "member" && profile.partsConnected && !g.open) {
-        const chain = chainOrder(items);
-        // (an assembly's member is one line of sections: a piece the closer would not seat on it is reported)
-        const oneLine = ctx.arrangementOf(levelId, element)?.assembly !== undefined;
-        const breaks = memberBreaks(
-          chain.map((it) => it.pose),
-          oneLine,
-        );
-        const worst = breaks.reduce<(typeof breaks)[number] | null>(
-          (w, b) => (!w || b.gap > w.gap ? b : w),
-          null,
-        );
-        // its foot on what holds it: some other piece of its element within reach of the first section's box
-        const foot = chain[0];
-        const others = all.filter((it) => !items.includes(it));
-        const held =
-          !foot ||
-          others.length === 0 ||
-          others.some((it) => boxDistance(it.box, foot.box) <= MEMBER.footReach);
-        if (!worst && held) continue;
+    }
+    // (a member a maker laid is reported as any other: what the closer could not close is said, never hidden)
+    if (g.role === "member" && o.partsConnected && !g.open) {
+      const chain = chainOrder(items);
+      const breaks = memberBreaks(
+        chain.map((it) => it.pose),
+        o.oneLine,
+      );
+      const worst = breaks.reduce<(typeof breaks)[number] | null>(
+        (w, b) => (!w || b.gap > w.gap ? b : w),
+        null,
+      );
+      // its foot on what holds it: some other piece of its element within reach of the first section's box
+      const foot = chain[0];
+      const others = all.filter((it) => !items.includes(it));
+      const held =
+        !foot ||
+        others.length === 0 ||
+        others.some((it) => boxDistance(it.box, foot.box) <= MEMBER.footReach);
+      if (worst || !held) {
         const what = !worst
           ? `stands off what holds it at its foot`
           : worst.fault === "apart"
@@ -212,46 +310,58 @@ export function checkJoints(
             : worst.fault === "off axis"
               ? `is not one straight line: piece ${String(worst.j + 1)} leaves the line of piece ${String(worst.i + 1)} by ${worst.gap.toFixed(2)}`
               : `steps from thinner to thicker between pieces ${String(worst.i + 1)} and ${String(worst.j + 1)}, by ${worst.gap.toFixed(2)}`;
-        report.add({
+        const pi = worst ? chain[worst.i] : undefined;
+        const pj = worst ? chain[worst.j] : undefined;
+        const at: [number, number, number] =
+          pi && pj
+            ? between(middleOf(pi.pose), middleOf(pj.pose))
+            : foot
+              ? [foot.pose.x, foot.pose.y, foot.pose.z]
+              : [0, 0, 0];
+        out.push({
           severity: "warning",
           code: "verify_member_broken",
-          ...where,
           count: breaks.length + (held ? 0 : 1),
           message: `${path} of ${element} ${what}`,
           hint: "Set each piece on the line and the real end of the one before, overlapping; fewer, longer pieces where they will not line up.",
-        });
-      }
-      if (g.role === "part" && profile.partsConnected) {
-        const gap = partGap(items, all);
-        if (gap === null || gap <= SEAMS.touch) continue;
-        report.add({
-          severity: "warning",
-          code: "verify_part_detached",
-          ...where,
-          count: items.length,
-          message: `${String(items.length)} pieces of ${element} (${path}) touch nothing else, ${gap.toFixed(2)} from the rest`,
-          hint: "Move them into what they belong to, sink the joint, or mark the part apart.",
+          path,
+          at,
         });
       }
     }
+    if (g.role === "part" && o.partsConnected) {
+      const gap = partGap(items, all);
+      if (gap === null || gap <= SEAMS.touch) continue;
+      const boxes = items.map((it) => drawnBox(it.pose));
+      out.push({
+        severity: "warning",
+        code: "verify_part_detached",
+        count: items.length,
+        message: `${String(items.length)} pieces of ${element} (${path}) touch nothing else, ${gap.toFixed(2)} from the rest`,
+        hint: "Move them into what they belong to, sink the joint, or mark the part apart.",
+        path,
+        at: [
+          (minOf(boxes.map((b) => b.min[0])) + maxOf(boxes.map((b) => b.max[0]))) / 2,
+          minOf(boxes.map((b) => b.min[1])),
+          (minOf(boxes.map((b) => b.min[2])) + maxOf(boxes.map((b) => b.max[2]))) / 2,
+        ],
+      });
+    }
+  }
+  return out;
 }
 
 /**
- * The joints between an element's parts the closer reads (arrange/joints.ts partSlits: a surface's course over another
+ * The joints between a thing's parts the closer reads (arrange/joints.ts partSlits: a surface's course over another
  * part's with a slit between them, open surfaces included), on the same poses: one `verify_surface_open` per pair of
  * parts with a joint `SEAMS.open` or wider, its count and widest.
  */
-function betweenParts(
-  ctx: VerifyCtx,
-  levelId: string,
-  element: string,
-  parts: ReadonlyMap<string, { g: PieceGroup; items: Item[] }>,
-  all: readonly Item[],
-): void {
+export function betweenPartFindings(el: CheckedThing): PieceFinding[] {
+  const { name: element, parts, all } = el;
   const joinable = [...parts].filter(
     ([, { g }]) => g.role === "surface" || g.role === "part" || g.role === "member",
   );
-  if (joinable.length < 2 || !joinable.some(([, { g }]) => g.role === "surface")) return;
+  if (joinable.length < 2 || !joinable.some(([, { g }]) => g.role === "surface")) return [];
   const read = new Set(joinable.flatMap(([, { items }]) => items));
   const slits = partSlits(
     joinable.map(([, { g, items }]) =>
@@ -262,29 +372,32 @@ function betweenParts(
     ),
     all.filter((it) => !read.has(it)).map((it) => it.pose),
   ).filter((s) => s.gap >= SEAMS.open);
-  const byPair = new Map<string, { lower: string; upper: string; gaps: number[] }>();
+  const byPair = new Map<
+    string,
+    { lower: string; upper: string; gaps: number[]; widest: (typeof slits)[number] }
+  >();
   for (const s of slits) {
     const lower = joinable[s.lower[0]]?.[0] ?? "";
     const upper = joinable[s.upper[0]]?.[0] ?? "";
     const key = `${lower}\n${upper}`;
-    const e = byPair.get(key) ?? { lower, upper, gaps: [] };
+    const e = byPair.get(key) ?? { lower, upper, gaps: [], widest: s };
     e.gaps.push(s.gap);
+    if (s.gap > e.widest.gap) e.widest = s;
     byPair.set(key, e);
   }
-  for (const { lower, upper, gaps } of byPair.values())
-    ctx.report.add({
-      severity: "warning",
-      code: "verify_surface_open",
-      levelId,
-      elementId: element,
-      count: gaps.length,
-      message: `${String(gaps.length)} open seam(s) on ${element} between ${upper} and ${lower} under it, the widest ${maxOf(gaps).toFixed(2)} tiles`,
-      hint: "Close it: the kit's joint piece, an overlap, or a band of props over the joint, round corners and curves too.",
-    });
+  return [...byPair.values()].map(({ lower, upper, gaps, widest: w }) => ({
+    severity: "warning",
+    code: "verify_surface_open",
+    count: gaps.length,
+    message: `${String(gaps.length)} open seam(s) on ${element} between ${upper} and ${lower} under it, the widest ${maxOf(gaps).toFixed(2)} tiles`,
+    hint: "Close it: the kit's joint piece, an overlap, or a band of props over the joint, round corners and curves too.",
+    path: upper,
+    at: [(w.region.x0 + w.region.x1) / 2, (w.top + w.foot) / 2, (w.region.z0 + w.region.z1) / 2],
+  }));
 }
 
 /** The gap between two boxes (0 when they touch or overlap). */
-function boxDistance(a: Item["box"], b: Item["box"]): number {
+function boxDistance(a: FrameBox, b: FrameBox): number {
   return Math.hypot(
     Math.max(a.min.x - b.max.x, b.min.x - a.max.x, 0),
     Math.max(a.min.y - b.max.y, b.min.y - a.max.y, 0),
@@ -293,7 +406,7 @@ function boxDistance(a: Item["box"], b: Item["box"]): number {
 }
 
 /** A member's pieces in chain order: along the axis its pieces spread most on, then up. */
-function chainOrder(items: readonly Item[]): Item[] {
+function chainOrder<P extends CheckedPiece>(items: readonly P[]): P[] {
   const xs = items.map((it) => it.pose.x);
   const zs = items.map((it) => it.pose.z);
   const span = (v: number[]): number => maxOf(v) - minOf(v);
@@ -305,24 +418,21 @@ function chainOrder(items: readonly Item[]): Item[] {
  * The nearest gap between a part's pieces and the rest of its element, read on the pieces' envelopes; null when it
  * cannot be told (no other piece of the element, or a near pair not measured).
  */
-function partGap(items: readonly Item[], all: readonly Item[]): number | null {
-  const own = new Set(items.map((it) => it.p));
-  const rest = all.filter((it) => !own.has(it.p));
+function partGap(items: readonly CheckedPiece[], all: readonly CheckedPiece[]): number | null {
+  const own = new Set(items);
+  const rest = all.filter((it) => !own.has(it));
   if (rest.length === 0) return null;
   // the pairs near enough to read, nearest boxes first (a touch is found early)
-  const pairs: Array<{ a: Item; b: Item; d: number }> = [];
+  const pairs: Array<{ a: CheckedPiece; b: CheckedPiece; d: number }> = [];
   for (const a of items)
     for (const b of rest) {
-      const dx = Math.max(a.box.min.x - b.box.max.x, b.box.min.x - a.box.max.x, 0);
-      const dy = Math.max(a.box.min.y - b.box.max.y, b.box.min.y - a.box.max.y, 0);
-      const dz = Math.max(a.box.min.z - b.box.max.z, b.box.min.z - a.box.max.z, 0);
-      const d = Math.hypot(dx, dy, dz);
+      const d = boxDistance(a.box, b.box);
       if (d <= SEAMS.near) pairs.push({ a, b, d });
     }
   pairs.sort((p, q) => p.d - q.d);
   let best = Infinity;
-  const placed = (it: Item) => ({
-    asset: it.p.asset,
+  const placed = (it: CheckedPiece) => ({
+    asset: it.pose.asset,
     geom: it.pose.geom,
     pose: { turn: it.pose.yaw, at: { x: it.pose.x, y: it.pose.y, z: it.pose.z } },
   });

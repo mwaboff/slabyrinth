@@ -24,6 +24,7 @@ import { generatorProfile } from "../../plan/generator";
 import { planGate } from "../../plan/gate";
 import { cloneJson } from "../../util/canonical";
 import { turnedHalfExtents } from "../../util/turn";
+import { SCALE_SHARE } from "../assemblyCheck";
 import { validateToolInput, type ReportError } from "../inputs";
 import { fromOpError, fromPlanIssue } from "../report";
 import type { PlanChangeReport, ToolOutcome, ToolResultContent } from "../tools";
@@ -40,8 +41,8 @@ const FINDINGS_SHOWN = 8;
 /** Tiles to feet (1 tile = 5 ft). */
 const FEET = 5;
 
-/** A measured size off `meant` by more than this share is "off" (the design's scale check, §2.3). */
-const MEANT_SHARE = 0.25;
+/** A measured size off `meant` by more than this share is "off" (the scale check's, agent/assemblyCheck.ts). */
+const MEANT_SHARE = SCALE_SHARE;
 
 const ID_HINT = "use an id as find_pieces shows it (its first column: 8 or more hex digits)";
 

@@ -289,4 +289,17 @@ export interface PieceIndex {
   sheet?: (ids: string[]) => Promise<Uint8Array>;
 }
 
+export interface AssemblyCheckReport {
+  /** "meshes" when measured on the real pieces in the scene worker; "probes" on measured ends and sample sets in core. */
+  measuredOn: "meshes" | "probes";
+  pieces: number;
+  size: { we: number; ns: number; tall: number };
+  findings: Array<{
+    code: "open_seam" | "detached" | "member_broken" | "floating" | "flicker" | "hidden" | "clash" | "scale" | "headroom";
+    part: string;
+    at: readonly [x: number, y: number, z: number];
+    text: string;
+  }>;
+}
+
 export type ExecuteTool = (ctx: ToolContext, name: string, input: unknown) => Promise<ToolOutcome>;

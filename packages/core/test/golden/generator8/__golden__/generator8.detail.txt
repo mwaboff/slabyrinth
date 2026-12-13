@@ -3,6 +3,7 @@ plans/assembly-ground yard pieces floor 54
 plans/assembly-ground yard pieces ledge 56
 plans/assembly-ground yard layer site 166
 plans/assembly-ground yard part floor:floor.grass 54
+plans/assembly-ground diag info verify_assembly_flicker 2
 plans/assembly-ground review bare_ground 1
 plans/assembly-ground review board_rectangular 1
 plans/assembly-ground review dead_space 1

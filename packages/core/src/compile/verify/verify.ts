@@ -28,6 +28,7 @@ import { CHUNK_VERIFY_CODES } from "../chunk";
 import { ASSEMBLY_CODES } from "../realize/assemblies";
 import { withPlanMeasures } from "../../palette/planMeasures";
 import { ARRANGEMENT_CODES, checkArrangementCap } from "./arrangements";
+import { ASSEMBLY_CHECK_CODES, checkAssemblies } from "./assemblies";
 import type { RealizedSet } from "../realize/output";
 import { checkCliffBand, CLIFF_CODES } from "./cliffs";
 import { createVerifyCtx, type VerifiedSet, type VerifyCtx } from "./context";
@@ -94,6 +95,8 @@ function verifyWith(
   checkArrangementCap(ctx);
   // generator 8: the declared parts' seams and connections, on measured shapes
   checkJoints(ctx, set.groups, set.wholes, solids);
+  // generator 8: each assembly placement held up and free of flicker, on measured shapes
+  checkAssemblies(ctx, set.groups);
 
   dropCoveredByPlan(ctx);
   recountStats(set);
@@ -152,6 +155,7 @@ export const VERIFY_CODES: readonly CompileDiagnosticCode[] = [
   ...REACH_CODES,
   ...ARRANGEMENT_CODES,
   ...JOINT_CODES,
+  ...ASSEMBLY_CHECK_CODES,
   ...ASSEMBLY_CODES,
   ...CHUNK_VERIFY_CODES,
 ];
