@@ -48,6 +48,76 @@ describe("plan facts", () => {
     },
   );
 
+  it("read a gap the plan left between two wall runs as a wall gap, and a whole planned wall as none", async () => {
+    // a stone wall in two runs along y=5 with one cell left out at x=6, and one whole run along y=10
+    const plan = {
+      schema: "slabyrinth/plan@1",
+      generator: 8,
+      id: "gaps",
+      title: "Gaps",
+      kind: "outdoor",
+      theme: "outdoor",
+      links: [],
+      seed: 5,
+      levels: [
+        {
+          id: "g",
+          name: "G",
+          elevation: 0,
+          bounds: { x: 0, y: 0, w: 14, h: 14 },
+          base: { type: "ground", material: "grass" },
+          areas: [],
+          openings: [],
+          features: [],
+          labels: [],
+          structures: [],
+          terrain: [],
+          walls: [
+            {
+              id: "w1",
+              op: "add",
+              points: [
+                [2, 5],
+                [6, 5],
+              ],
+              style: "stone",
+              height: 1,
+            },
+            {
+              id: "w2",
+              op: "add",
+              points: [
+                [7, 5],
+                [12, 5],
+              ],
+              style: "stone",
+              height: 1,
+            },
+            {
+              id: "w3",
+              op: "add",
+              points: [
+                [2, 10],
+                [12, 10],
+              ],
+              style: "stone",
+              height: 1,
+            },
+          ],
+        },
+      ],
+    } as unknown as Parameters<typeof buildPlan>[0];
+    const b = buildPlan(plan);
+    const scene = await sceneFromBuild(
+      b.resolved,
+      b.set,
+      pieceLookup(loadPalettes().palettes, null),
+      boxMeshSource(),
+    );
+    const gaps = planFacts(b.resolved, scene).wallGaps ?? [];
+    expect(gaps.map((g) => [g.id, g.width])).toEqual([["gap h 6,5", 1]]);
+  });
+
   it("core's frame turns a world point back into its plan cell", () => {
     for (const flipZ of [true, false]) {
       const f = new WorldFrame({ ...loadOrientation().orientation, flipZ }, 12);

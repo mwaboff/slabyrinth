@@ -346,7 +346,8 @@ function alongFace(js: JointSpace, i: number, from: Vec3, to: Vec3): boolean {
 
 /** Is a planned passage there (on the level of `levelIndex`, from the steps below its floor to a storey above)? */
 function plannedPassage(input: CheckInput, mid: Vec3, levelIndex: number): boolean {
-  for (const p of input.plan?.passages ?? []) {
+  // a door or arch, or a gap the plan left between walls (PlanFacts.wallGaps)
+  for (const p of [...(input.plan?.passages ?? []), ...(input.plan?.wallGaps ?? [])]) {
     if (p.levelIndex !== levelIndex || mid.y < p.a.y - T.walkerHeight || mid.y > p.a.y + T.passageHeight)
       continue;
     const ab = { x: p.b.x - p.a.x, z: p.b.z - p.a.z };
