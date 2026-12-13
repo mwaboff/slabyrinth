@@ -244,6 +244,70 @@ describe("a path is one path wherever it sits in the design and however often it
     for (const [id, found] of built(copied)) expect([id, found]).toEqual([id, own]);
   });
 
+  /** What those two read before flush joints were stated (and must still). */
+  const CLOSE_PAIRS = 2;
+  const TWICE_PAIRS = 13;
+  /** The beam laid straight, 4 tiles. */
+  const straight = (): AssemblyPart => ({
+    op: "along",
+    id: "beam",
+    piece: "beam",
+    y: 0,
+    path: [
+      [-2, 0],
+      [2, 0],
+    ],
+  });
+  const flushCases: Array<[string, AssemblyPart[]]> = [
+    [
+      "a run filling a length, with the role written",
+      [{ op: "run", id: "rafter", role: "member", step: [4.2, 0, 0], length: 9, parts: [straight()] }],
+    ],
+    [
+      "a run filling a length, no role written",
+      [{ op: "run", id: "rafter", step: [4.2, 0, 0], length: 9, parts: [straight()] }],
+    ],
+    ["a stack filling a height", [{ op: "stack", id: "pile", rise: 0.5, height: 1.3, parts: [straight()] }]],
+  ];
+  for (const [name, parts] of flushCases)
+    it(`${name} over a path: the copy pulled flush is the operator's own joint, spared at every turn as alone`, () => {
+      const plan = placed(parts, [0, 90, 180, 270], [], 16);
+      // (the operator pulled its last copy back onto the one before: the fact is stated on both copies)
+      const laid = laidDesign(plan, plan.assemblies?.[0]?.id ?? "") ?? [];
+      expect(laid.some((p) => p.flush?.some((f) => f.pulled))).toBe(true);
+      expect(laid.some((p) => p.flush?.some((f) => !f.pulled))).toBe(true);
+      const own = alone(plan);
+      expect(flickers(own)).toEqual([]);
+      for (const [id, found] of built(plan)) expect([id, found]).toEqual([id, own]);
+    });
+
+  it("copies closer than their pieces, and one design used twice a hundredth apart: still read", () => {
+    const flickerCount = (l: string[]): number => Number(flickers(l)[0]?.split(" ")[1] ?? "0");
+    // a run by count stepped closer than its paths are long (no length to fill: nothing pulled flush)
+    const close = placed(
+      [{ op: "run", id: "rafter", role: "member", step: [3, 0, 0], count: 3, parts: [straight()] }],
+      [0, 90],
+      [],
+      16,
+    );
+    const ownClose = alone(close);
+    expect(flickerCount(ownClose)).toBe(CLOSE_PAIRS);
+    for (const [id, found] of built(close)) expect([id, found]).toEqual([id, ownClose]);
+    // the same design used twice, 0.01 apart
+    const twice = placed(
+      [
+        { op: "use", id: "one", assembly: "L" },
+        { op: "use", id: "two", assembly: "L", at: [0.01, 0, 0] },
+      ],
+      [0, 90],
+      [["L", [L()]]],
+      16,
+    );
+    const ownTwice = alone(twice);
+    expect(flickerCount(ownTwice)).toBe(TWICE_PAIRS);
+    for (const [id, found] of built(twice)) expect([id, found]).toEqual([id, ownTwice]);
+  });
+
   it("a piece nothing laid on the path (one the joint closer adds), and a placement thinned: nothing wrongly spared", () => {
     // the bent beam as laid, and a further section of it standing between two of its sections, laid by no operator
     const plan = placed([L()], [0], [], 12);

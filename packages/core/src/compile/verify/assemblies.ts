@@ -33,7 +33,7 @@
 import type { CompileDiagnosticCode, Placement } from "../../contracts/compiler";
 import type { Assembly, AssemblyPart, MapPlan } from "../../contracts/plan";
 import { drawnBox, planIndex, shapeOf, type Box, type Pose } from "../../arrange/jointsShape";
-import type { PathSection, PieceGroup, Placed } from "../../arrange/piece";
+import type { FlushJoint, PathSection, PieceGroup, Placed } from "../../arrange/piece";
 import { withPlanMeasures } from "../../palette/planMeasures";
 import { designPieces } from "../../resolve/level/assemblies";
 import type { MeasuredShape } from "../../palette/measured";
@@ -84,6 +84,8 @@ export interface PosedPiece {
   readonly laid?: { readonly x: number; readonly y: number; readonly z: number };
   /** The section of a laid path it is (Placed.section; inPathOrder reads it from the laid design). */
   readonly section?: PathSection;
+  /** The flush joints it is a side of (Placed.flush; inPathOrder reads them from the laid design). */
+  readonly flush?: readonly FlushJoint[];
 }
 
 /** A group of pieces with nothing under it: its pieces (indices), the part it is read at, where, and how high. */
@@ -498,6 +500,27 @@ function pathJoint(a: PosedPiece, b: PosedPiece): boolean {
 }
 
 /**
+ * Two pieces on the two sides of one flush joint (Placed.flush: a `run` or `stack` filling a length or height pulled
+ * its last copy back onto the one before it): the move between the two copies, read from the first piece and its twin
+ * (the piece at its place in the other copy), whatever the copies are made of; null when not, or when the twin is not
+ * in the build. Only the faces whose plane the move keeps are the joint's, as for sections.
+ */
+function flushMove(
+  a: PosedPiece,
+  b: PosedPiece,
+  twinOf: (joint: string, pulled: boolean, index: number) => PosedPiece | undefined,
+): readonly [number, number, number] | null {
+  for (const fa of a.flush ?? []) {
+    if (!(b.flush ?? []).some((fb) => fb.joint === fa.joint && fb.pulled !== fa.pulled)) continue;
+    const twin = twinOf(fa.joint, !fa.pulled, fa.index);
+    if (!twin) continue;
+    const d = [twin.pose.x - a.pose.x, twin.pose.y - a.pose.y, twin.pose.z - a.pose.z] as const;
+    if (Math.hypot(...d) > KEPT_PLANE) return d;
+  }
+  return null;
+}
+
+/**
  * Two tiles of one piece at one turn whose colliders abut (they share a face of their colliders and no more: laid on
  * the piece's module), meeting only where a drawn shape overhangs its collider: how a kit is laid.
  */
@@ -551,6 +574,12 @@ export function flickerPairs(
     }
     return open / pts.length;
   };
+  // each side of each flush joint, by its place in its copy (flushMove)
+  const sides = new Map<string, PosedPiece>();
+  for (const p of pieces)
+    for (const f of p.flush ?? []) sides.set(`${f.joint} ${String(f.pulled)} ${String(f.index)}`, p);
+  const twinOf = (joint: string, pulled: boolean, index: number): PosedPiece | undefined =>
+    sides.get(`${joint} ${String(pulled)} ${String(index)}`);
   const out: FlickerPair[] = [];
   boxes.forEach((ba, i) => {
     const pa = pieces[i];
@@ -563,9 +592,9 @@ export function flickerPairs(
       const bb = boxes[j];
       if (!pb || !mb || !bb || boxGap(ba, bb) > g) continue;
       // what the builder lays by construction: a path's consecutive sections, the faces two sections of one joined
-      // part keep in their plane, a kit's tiles on their module
+      // part or the two sides of a flush joint keep in their plane, a kit's tiles on their module
       if (!assumed.sectionOverlapFlickers && pathJoint(pa, pb)) continue;
-      const moved = assumed.sectionOverlapFlickers ? null : sections(pa, pb);
+      const moved = assumed.sectionOverlapFlickers ? null : (sections(pa, pb) ?? flushMove(pa, pb, twinOf));
       const kept = (nx: number, ny: number, nz: number): boolean =>
         moved !== null && Math.abs(nx * moved[0] + ny * moved[1] + nz * moved[2]) <= KEPT_PLANE;
       if (onModule(pa, pb)) continue;
@@ -676,12 +705,12 @@ function sidePair(
 const SAME_PLACE = 1e-6;
 
 /**
- * Each piece with the path section it is, as the design laid it (Placed.section, stated by the operator that laid the
- * path and carried through every copier and `use`): the piece matched to the laid piece of its group and piece that
+ * Each piece with the path section it is and the flush joints it is a side of, as the design laid it (Placed.section,
+ * Placed.flush, stated by the operator that laid them and carried through every copier and `use`): the piece matched to the laid piece of its group and piece that
  * stands at its place in the placement's own frame (`laid`; resolve stores each piece where the design laid it, so a
  * piece of the build stands exactly where its laid piece does, whatever resolve did to the placement's order, turn,
- * place or count). A piece nothing laid there (one the joint closer added), with no frame place, or of no path, is
- * returned as it is.
+ * place or count). A piece nothing laid there (one the joint closer added), with no frame place, or of no path and no
+ * flush joint, is returned as it is.
  */
 export function inPathOrder(
   pieces: readonly PosedPiece[],
@@ -690,7 +719,7 @@ export function inPathOrder(
   if (!laid) return [...pieces];
   const byGroup = new Map<string, Placed[]>();
   for (const q of laid) {
-    if (!q.section) continue;
+    if (!q.section && !q.flush) continue;
     const k = q.group?.path ?? "";
     const l = byGroup.get(k);
     if (l) l.push(q);
@@ -708,7 +737,8 @@ export function inPathOrder(
         Math.abs(s.y - at.y) <= SAME_PLACE &&
         Math.abs(s.z - at.z) <= SAME_PLACE,
     );
-    return q?.section ? { ...p, section: q.section } : p;
+    if (!q) return p;
+    return { ...p, ...(q.section ? { section: q.section } : {}), ...(q.flush ? { flush: q.flush } : {}) };
   });
 }
 

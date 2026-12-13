@@ -298,12 +298,13 @@ function copier(): (child: readonly Placed[], k: number) => Placed[] {
     }
     return to;
   };
-  // (and every path a part below laid becomes this copy's own path: Placed.section)
+  // (and every path and flush joint a part below laid becomes this copy's own: Placed.section, Placed.flush)
   return (child, k) =>
     child.map((p) => ({
       ...p,
       ...(p.group ? { group: own(p.group, k) } : {}),
       ...(p.section ? { section: { ...p.section, path: `${p.section.path}#${String(k)}` } } : {}),
+      ...(p.flush ? { flush: p.flush.map((f) => ({ ...f, joint: `${f.joint}#${String(k)}` })) } : {}),
     }));
 }
 
@@ -554,6 +555,7 @@ function usePart(
     ...(p.group ? { group: regroup(p.group) } : {}),
     // (a path the used design laid is this use's own: another use of it lays another)
     ...(p.section ? { section: { ...p.section, path: `${w.path}/${inner.id}:${p.section.path}` } } : {}),
+    ...(p.flush ? { flush: p.flush.map((f) => ({ ...f, joint: `${w.path}/${inner.id}:${f.joint}` })) } : {}),
     ...(w.detail ? { tier: 3 } : {}),
   }));
   const [dx, dy, dz] = part.at ?? [0, 0, 0];

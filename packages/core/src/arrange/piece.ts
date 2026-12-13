@@ -61,6 +61,23 @@ export interface Placed {
    * each copy's path its own, so a path is one path wherever and however often it is copied.
    */
   readonly section?: PathSection;
+  /**
+   * Generator 8: the piece is in the copy a `run` or `stack` pulled back flush with the end of the length or height it
+   * fills, or in the copy that one was pulled onto: the joint the operator lays overlapped by its end rule. Stated by
+   * the operator; every copier and `use` makes each copy's joint its own, as a path's.
+   */
+  readonly flush?: readonly FlushJoint[];
+}
+
+/**
+ * One side of a flush joint (Placed.flush): the joint (unique to each laid copy of its operator in the design), whether
+ * the piece is in the pulled copy or the one it was pulled onto, and its place in its copy (the same place in the
+ * other copy is its twin: the two copies differ by the pull alone).
+ */
+export interface FlushJoint {
+  readonly joint: string;
+  readonly pulled: boolean;
+  readonly index: number;
 }
 
 /**
