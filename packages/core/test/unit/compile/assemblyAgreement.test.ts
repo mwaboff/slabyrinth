@@ -272,13 +272,13 @@ describe("a path is one path wherever it sits in the design and however often it
   for (const [name, parts] of flushCases)
     it(`${name} over a path: the copy pulled flush is the operator's own joint, spared at every turn as alone`, () => {
       const plan = placed(parts, [0, 90, 180, 270], [], 16);
+      const own = alone(plan);
+      expect(flickers(own)).toEqual([]);
+      for (const [id, found] of built(plan)) expect([id, found]).toEqual([id, own]);
       // (the operator pulled its last copy back onto the one before: the fact is stated on both copies)
       const laid = laidDesign(plan, plan.assemblies?.[0]?.id ?? "") ?? [];
       expect(laid.some((p) => p.flush?.some((f) => f.pulled))).toBe(true);
       expect(laid.some((p) => p.flush?.some((f) => !f.pulled))).toBe(true);
-      const own = alone(plan);
-      expect(flickers(own)).toEqual([]);
-      for (const [id, found] of built(plan)) expect([id, found]).toEqual([id, own]);
     });
 
   it("copies closer than their pieces, and one design used twice a hundredth apart: still read", () => {
