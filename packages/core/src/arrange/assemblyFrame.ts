@@ -115,8 +115,8 @@ function drawnCorners(p: Placed, snaps: SnapshotPieces): V3[] {
   return out;
 }
 
-/** How far an arrangement's drawn pieces reach along a direction (a unit vector), from its nearest point to its farthest. */
-export function drawnExtent(a: readonly Placed[], dir: V3, snaps: SnapshotPieces): number {
+/** Where an arrangement's drawn pieces reach along a direction (a unit vector): its nearest and farthest point. */
+export function drawnSpan(a: readonly Placed[], dir: V3, snaps: SnapshotPieces): [lo: number, hi: number] {
   let lo = Infinity;
   let hi = -Infinity;
   for (const p of a)
@@ -125,6 +125,12 @@ export function drawnExtent(a: readonly Placed[], dir: V3, snaps: SnapshotPieces
       lo = Math.min(lo, t);
       hi = Math.max(hi, t);
     }
+  return [lo, hi];
+}
+
+/** How far an arrangement's drawn pieces reach along a direction (a unit vector), from its nearest point to its farthest. */
+export function drawnExtent(a: readonly Placed[], dir: V3, snaps: SnapshotPieces): number {
+  const [lo, hi] = drawnSpan(a, dir, snaps);
   return hi > lo ? hi - lo : 0;
 }
 

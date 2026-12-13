@@ -12,12 +12,14 @@
  *   group   the parts turned about the group's origin and moved to `at`;
  *   use     another assembly of the plan, turned and moved like a group (nesting at most PLAN_LIMITS.assemblyDepth
  *           deep, no cycles);
- *   along   one piece end to end along a path (arrange/assemblyAlong.ts).
+ *   along   one piece end to end along a path (arrange/assemblyAlong.ts);
+ *   revolve a round surface of one prop, rings course on course (arrange/assemblyRevolve.ts; switch `shapeHelpers`);
+ *   loft    a closed outline built up in courses (arrange/assemblyLoft.ts; switch `shapeHelpers`).
  *
  * Every piece carries the group of the part that laid it (its path and role, for the joint closer and the checks):
  * the innermost operator over it, or a piece part's own when it states a role; the role written, else the operator's
- * default (a closed ring or a stack with a height: surface; an along or a run with a length: member; a grid: rests;
- * anything else: part). `detail` puts a part's pieces in the budget's finest tier.
+ * default (a revolve, a loft, a closed ring or a stack with a height: surface; an along or a run with a length: member;
+ * a grid: rests; anything else: part). `detail` puts a part's pieces in the budget's finest tier.
  *
  * Tiles (the design's §1.7): a tile turned off a quarter turn, by its own turn or by an operator's, refuses the part
  * that turned it (`assembly_invalid`, the part named and the fix); every part's tiles are put on the game's grid by
@@ -26,16 +28,21 @@
  */
 import type {
   Assembly,
+  AssemblyLoft,
   AssemblyMirror,
   AssemblyPart,
   AssemblyPiece,
+  AssemblyRevolve,
   MapPlan,
   PlanIssue,
   Tiles3,
 } from "../contracts/plan";
 import { PLAN_LIMITS } from "../contracts/plan";
-import { snapTile, tileGridBelow, TILE_STEP_ACROSS, TILE_STEP_UP } from "../util/tileGrid";
+import { generatorProfile } from "../plan/generator";
+import { snapTile, tileGridBelow, TILE_GRID_ASSUMED, TILE_STEP_ACROSS, TILE_STEP_UP } from "../util/tileGrid";
 import { alongPieces } from "./assemblyAlong";
+import { loftPieces } from "./assemblyLoft";
+import { revolvePieces, type ShellContext } from "./assemblyRevolve";
 import { gridCopies, ringCopies, runCopies, stackCopies, type CopyContext } from "./assemblyCopies";
 import {
   holdsTile,
@@ -53,16 +60,23 @@ import { transform } from "./transform";
 
 export type { AssemblyProblem, ExpandLog, TileMove } from "./assemblyFrame";
 
-/** What an expansion reads: the plan's assemblies (for `use`) and its piece snapshots. */
+/**
+ * What an expansion reads: the plan's assemblies (for `use`) and its piece snapshots; whether its generator builds the
+ * shape helpers (`shapeHelpers`: absent, it does), and the flicker assumptions the helpers keep to (util/tileGrid.ts
+ * TILE_GRID_ASSUMED by default; a test may give either answer).
+ */
 export interface AssemblyLibrary {
   readonly assemblies: readonly Assembly[];
   readonly pieces: Readonly<Record<string, AssemblyPiece>>;
+  readonly shapeHelpers?: boolean;
+  readonly flickers?: { readonly sameOverlap: boolean; readonly sharedPlane: boolean };
 }
 
 /** The library of a plan. */
-export const libraryOf = (plan: Pick<MapPlan, "assemblies" | "pieces">): AssemblyLibrary => ({
+export const libraryOf = (plan: Pick<MapPlan, "assemblies" | "pieces" | "generator">): AssemblyLibrary => ({
   assemblies: plan.assemblies ?? [],
   pieces: plan.pieces ?? {},
+  shapeHelpers: generatorProfile(plan).shapeHelpers,
 });
 
 /** An assembly expanded: its pieces in its own frame, and what the expander refused, changed and moved. */
@@ -246,6 +260,9 @@ function roleOf(part: AssemblyPart): GroupRole {
       return part.length !== undefined ? "member" : "part";
     case "along":
       return "member";
+    case "revolve":
+    case "loft":
+      return "surface";
     case "grid":
       return "rests";
     default:
@@ -331,6 +348,7 @@ function layPart(
 ): Placed[] | null {
   if (!("op" in part)) return pieceAt(part.piece, part.at, part.turn ?? 0, w, run, no);
   if (part.op === "use") return usePart(part, w, run, no);
+  if (part.op === "revolve" || part.op === "loft") return shapePart(part, w, run, label, no);
   if (part.op === "along") {
     const piece = pieceOf(part.piece, w, run, no);
     const slope = part.slope === undefined ? undefined : pieceOf(part.slope, w, run, no);
@@ -392,6 +410,87 @@ function copyContext(
     copy: copier(),
     keyOf: (uuid) => Object.entries(w.assembly.pieces).find(([, id]) => id === uuid)?.[0] ?? uuid,
   };
+}
+
+/**
+ * What stands in for a shape helper where the plan's generator does not build them (`shapeHelpers` off; the text the
+ * schema gave before they were built).
+ */
+const SHAPES_NOT_BUILT: Readonly<Record<"revolve" | "loft", string>> = {
+  revolve: "for a round shape use ring (copies round a centre) and stack (courses of them)",
+  loft: "for an outline built up in courses use along with closed (one course) inside stack",
+};
+
+/**
+ * `revolve` and `loft` (switch `shapeHelpers`): their pieces from the assembly's keys, laid by arrange/assemblyRevolve.ts
+ * and assemblyLoft.ts with the flicker assumptions of util/tileGrid.ts. A revolve lays props only (its facets turn in
+ * 15° steps): a tile as its piece or band is refused as any tile turned off a quarter turn is, a tile cap likewise; a
+ * loft's tiles are refused where they would turn off a quarter turn (a side or a corner's facet at a slant, a corner
+ * tile at a corner that is not square), naming the part.
+ */
+function shapePart(
+  part: AssemblyRevolve | AssemblyLoft,
+  w: Where,
+  run: Run,
+  label: string,
+  no: (message: string, hint: string) => void,
+): Placed[] | null {
+  if (run.lib.shapeHelpers === false) {
+    no(`${part.op} is not built yet`, SHAPES_NOT_BUILT[part.op]);
+    return null;
+  }
+  const flickers = run.lib.flickers ?? {
+    sameOverlap: TILE_GRID_ASSUMED.sameOverlapFlickers,
+    sharedPlane: TILE_GRID_ASSUMED.sharedPlaneFlickers,
+  };
+  const c: ShellContext = {
+    ...copyContext(part, w, run, label, no),
+    overlapFlickers: flickers.sameOverlap,
+    planeFlickers: flickers.sharedPlane,
+    path: w.path,
+  };
+  const optional = (key: string | undefined): ArrangePiece | null | undefined =>
+    key === undefined ? undefined : pieceOf(key, w, run, no);
+  const piece = pieceOf(part.piece, w, run, no);
+  const band = optional(part.band);
+  if (part.op === "revolve") {
+    const cap = optional(part.cap);
+    if (piece === null || band === null || cap === null) return null;
+    for (const [key, p] of [
+      [part.piece, piece],
+      [part.band, band],
+    ] as const)
+      if (key !== undefined && p !== undefined && p.measures.kind === "tile") {
+        turnedTile(key, p.variant.uuid, no);
+        return null;
+      }
+    if (part.cap !== undefined && cap !== undefined && cap.measures.kind === "tile") {
+      no(
+        `${part.cap} is a tile: revolve lays props only.`,
+        `Use a prop of the same shape (find_pieces like:${cap.variant.uuid.slice(0, 8)} kind:prop).`,
+      );
+      return null;
+    }
+    return revolvePieces(
+      part,
+      { piece, ...(cap !== undefined ? { cap } : {}), ...(band !== undefined ? { band } : {}) },
+      c,
+    );
+  }
+  const corner = optional(part.corner);
+  const top = optional(part.top);
+  if (piece === null || band === null || corner === null || top === null) return null;
+  const laid = loftPieces(
+    part,
+    {
+      piece,
+      ...(corner !== undefined ? { corner } : {}),
+      ...(top !== undefined ? { top } : {}),
+      ...(band !== undefined ? { band } : {}),
+    },
+    c,
+  );
+  return laid === null ? null : turnsChecked(laid, no, w);
 }
 
 /** The arrangement piece of a key of the part's assembly; null (and refused) when the key or its snapshot is missing. */

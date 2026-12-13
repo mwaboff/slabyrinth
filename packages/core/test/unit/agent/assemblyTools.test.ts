@@ -179,16 +179,56 @@ describe("assemblies through edit_plan and create_plan", () => {
 describe("a part or an edit the schema refuses names what is wrong", () => {
   const write = (over: Record<string, unknown>) => exec(ctx(bare(), 3), "write_assembly", writeInput(over));
 
-  it("revolve and loft are not built yet, and the refusal says what stands in", async () => {
-    for (const [op, instead] of [
-      ["revolve", "ring"],
-      ["loft", "along"],
-    ] as const) {
-      const out = await write({ parts: [{ op, piece: "cobble", radius: 2, height: 2 }] });
-      expect(out.ok).toBe(false);
-      expect(text(out)).toContain(`the ${op} part at /parts/0: ${op} is not built yet`);
-      expect(text(out)).toContain(instead);
-    }
+  it("revolve and loft are written (shapeHelpers): a field missing is named, a revolve of a tile refused naming the part", async () => {
+    const centre = await write({ parts: [{ op: "revolve", piece: "crate", radius: 2, height: 2 }] });
+    expect(centre.ok).toBe(false);
+    expect(text(centre)).toContain('the revolve part at /parts/0: required field \\"centre\\" is missing');
+    const outline = await write({ parts: [{ op: "loft", piece: "crate", courses: [0] }] });
+    expect(outline.ok).toBe(false);
+    expect(text(outline)).toContain('the loft part at /parts/0: required field \\"outline\\" is missing');
+    const tile = await write({
+      parts: [
+        {
+          op: "revolve",
+          id: "drum",
+          piece: "cobble",
+          centre: [0, 0],
+          shape: "cylinder",
+          radius: 2,
+          height: 1,
+        },
+      ],
+    });
+    expect(tile.ok).toBe(false);
+    expect(text(tile)).toContain("cobble is a tile and turns only in quarter turns.");
+    const built = await write({
+      parts: [
+        {
+          op: "revolve",
+          id: "drum",
+          piece: "crate",
+          centre: [0, 0],
+          shape: "cylinder",
+          radius: 1.5,
+          height: 2,
+        },
+        {
+          op: "loft",
+          id: "base",
+          piece: "crate",
+          at: [0, 3],
+          outline: { we: 3, ns: 2, corner: 0.5 },
+          courses: [0],
+        },
+      ],
+    });
+    expect(built.ok, text(built)).toBe(true);
+    if (!built.ok) return;
+    const plan = built.newPlan?.plan;
+    expect(plan?.assemblies?.[0]?.parts.map((p) => ("op" in p ? p.op : "piece"))).toEqual([
+      "revolve",
+      "loft",
+    ]);
   });
 
   it("an operator missing a field, an unknown op, and an edit with neither set nor remove", async () => {
@@ -249,7 +289,7 @@ describe("an operator part is judged as that operator, and a field on the wrong 
     expect(out.ok).toBe(false);
     const t = text(out);
     expect(t).toContain('unknown field(s) \\"at\\" at /parts/0');
-    expect(t).toContain('\\"at\\" is a field of {piece, at}, group, use, not of ring');
+    expect(t).toContain('\\"at\\" is a field of {piece, at}, group, use, loft, not of ring');
     expect(t).toContain(
       "a ring part is placed by the at of the parts inside it, or by a group with at round it",
     );

@@ -1,0 +1,518 @@
+/**
+ * The shape helpers (generator 8, switch `shapeHelpers`): `revolve` and `loft` (arrange/assemblyRevolve.ts,
+ * assemblyLoft.ts, laid by assemblyShell.ts).
+ *
+ * On the fixture `shape-helpers-yard` (bundled pieces, measured silhouettes): a convex and a concave revolve and a
+ * four-course loft on a polygon outline leave no line of sight through their shells on the pieces' measured shapes
+ * (palette/pieceShape.ts measuredInside, the readings the seam checks share), sideways at every height and from above
+ * over every closed top, and the build's own seam and connection checks report nothing; seeded faults (a facet
+ * removed, a course shifted, courses stacked box on box without the overlap) are found by the same reading. On
+ * synthetic pieces:
+ * facet counts divide 24, the refusals name the part (a revolve's tile, a loft's corner tile at a corner that is not
+ * square, a loft's tile on a slanting side), tiles stand on the grid, the flicker assumption is read, and generator 7
+ * (the switch off) refuses both operators.
+ */
+import { describe, expect, it } from "vitest";
+import type { Assembly, AssemblyPart, AssemblyPiece, MapPlan } from "../../../src/contracts/plan";
+import {
+  expandAssembly,
+  libraryOf,
+  placedBox,
+  type AssemblyExpansion,
+  type AssemblyLibrary,
+  type Placed,
+} from "../../../src/arrange";
+import { measured } from "../../../src/arrange/assemblyShell";
+import { SnapshotPieces } from "../../../src/arrange/assemblyFrame";
+import { PROUD } from "../../../src/arrange/fused";
+import { measuredInside } from "../../../src/palette/pieceShape";
+import { bundledPalettes } from "../../../src/palette";
+import { validatePlan } from "../../../src/plan";
+import { generatorProfile } from "../../../src/plan/generator";
+import { planRules, resolvePlan } from "../../../src/resolve";
+import { compileResolved } from "../../../src/compile";
+import { slabCodec } from "../../../src/slab";
+import { TILE_STEP_ACROSS, TILE_STEP_UP } from "../../../src/util/tileGrid";
+import { turnedHalfExtents } from "../../../src/util/turn";
+import { loadPlan } from "../../fixtures";
+
+type V3 = readonly [number, number, number];
+
+// ─────────────────────────────── measured lines of sight ───────────────────────────────
+
+/** The pieces' measured shapes as one test of points (every piece of the fixture is measured). */
+function solidOf(pieces: readonly Placed[]): (x: number, y: number, z: number) => boolean {
+  const cells = new Map<string, Array<(x: number, y: number, z: number) => boolean>>();
+  for (const p of pieces) {
+    const inside = measuredInside({
+      asset: p.piece.variant.wanted,
+      geom: p.piece.variant.geom,
+      pose: { turn: p.yaw, at: { x: p.x, y: p.y, z: p.z } },
+    });
+    if (!inside) throw new Error(`${p.piece.variant.name} is not measured`);
+    const b = placedBox(p);
+    for (let x = Math.floor(b.min.x - 0.5); x <= Math.floor(b.max.x + 0.5); x++)
+      for (let z = Math.floor(b.min.z - 0.5); z <= Math.floor(b.max.z + 0.5); z++) {
+        const k = `${String(x)},${String(z)}`;
+        const l = cells.get(k) ?? [];
+        l.push(inside);
+        cells.set(k, l);
+      }
+  }
+  return (x, y, z) =>
+    (cells.get(`${String(Math.floor(x))},${String(Math.floor(z))}`) ?? []).some((f) => f(x, y, z));
+}
+
+/** Does the line from `a` to `b` pass every piece (meet none)? */
+function through(held: (x: number, y: number, z: number) => boolean, a: V3, b: V3, step = 0.02): boolean {
+  const d = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  const n = Math.ceil(d / step);
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    if (held(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t)) return false;
+  }
+  return true;
+}
+
+/** The drawn top of a set of pieces (their colliders' tops; the fixture's pieces are drawn to them within 0.02). */
+const topOf = (ps: readonly Placed[]): number =>
+  Math.max(...ps.map((p) => p.y + p.piece.variant.geom.size.y));
+
+/**
+ * The top of a shell's skyline a level line may pass: the dips in its top edge are the piece's own shape, not a seam
+ * (the 3D seam check's least slit length, 0.25, as compile/realize/rockSight.ts reads a skyline).
+ */
+const SKYLINE = 0.25;
+
+/**
+ * Lines of sight through a round shell about `c`: level ones from outside to the axis at every height of the shell
+ * below its skyline, every `every` degrees; and, from above, straight down at the radii given.
+ */
+function roundSight(
+  shell: readonly Placed[],
+  all: readonly Placed[],
+  c: readonly [number, number],
+  reach: number,
+  downAt: readonly number[],
+  every = 2,
+): { level: string[]; down: string[] } {
+  const held = solidOf(all);
+  const top = topOf(shell);
+  const level: string[] = [];
+  for (let y = 0.05; y < top - SKYLINE; y += 0.1)
+    for (let a = 0; a < 360; a += every) {
+      const u = [Math.cos((a * Math.PI) / 180), Math.sin((a * Math.PI) / 180)];
+      const from: V3 = [c[0] + (u[0] ?? 0) * reach, y, c[1] + (u[1] ?? 0) * reach];
+      if (through(held, from, [c[0], y, c[1]])) level.push(`${a}° at ${y.toFixed(2)}`);
+    }
+  const down: string[] = [];
+  for (const r of downAt)
+    for (let a = 0; a < 360; a += 10) {
+      const x = c[0] + r * Math.cos((a * Math.PI) / 180);
+      const z = c[1] + r * Math.sin((a * Math.PI) / 180);
+      if (through(held, [x, top + 1.5, z], [x, -0.05, z])) down.push(`r ${r.toFixed(2)} ${a}°`);
+    }
+  return { level, down };
+}
+
+const plan = (): MapPlan => loadPlan("shape-helpers-yard");
+const expanded = (p: MapPlan, id: string): AssemblyExpansion => expandAssembly(id, libraryOf(p));
+const of = (e: AssemblyExpansion, path: string): Placed[] => e.pieces.filter((p) => p.group?.path === path);
+const range = (from: number, to: number, step: number): number[] => {
+  const out: number[] = [];
+  for (let v = from; v <= to + 1e-9; v += step) out.push(v);
+  return out;
+};
+
+describe("the fixture's shells close on the pieces' measured shapes", () => {
+  it("expands with no problem, every revolve and loft piece's role a surface, its band and cap parts of their own", () => {
+    const p = plan();
+    for (const id of ["domed_shell", "flared_shell", "leaning_courses"]) {
+      const e = expanded(p, id);
+      expect(e.problems, id).toEqual([]);
+      expect(of(e, "/parts/0").length, id).toBeGreaterThan(30);
+      expect(new Set(of(e, "/parts/0").map((q) => q.group?.role))).toEqual(new Set(["surface"]));
+    }
+    expect(of(expanded(p, "domed_shell"), "/parts/0/cap").map((q) => q.group?.role)).toEqual(["part"]);
+    // (one band round each joint between courses, each its own part)
+    const bands = expanded(p, "leaning_courses").pieces.filter((q) =>
+      q.group?.path.startsWith("/parts/0/band/"),
+    );
+    expect(new Set(bands.map((q) => q.group?.path))).toEqual(
+      new Set(["/parts/0/band/0", "/parts/0/band/1", "/parts/0/band/2"]),
+    );
+    expect(new Set(bands.map((q) => q.group?.role))).toEqual(new Set(["part"]));
+    expect(new Set(of(expanded(p, "leaning_courses"), "/parts/0/top").map((q) => q.group?.role))).toEqual(
+      new Set(["surface"]),
+    );
+  });
+
+  it("the convex revolve (a dome): no line of sight through it sideways at any height, nor down through its top", () => {
+    const e = expanded(plan(), "domed_shell");
+    const sight = roundSight(of(e, "/parts/0"), e.pieces, [0, 0], 4, range(0, 2.3, 0.1));
+    expect(sight.level).toEqual([]);
+    expect(sight.down).toEqual([]);
+  }, 60_000);
+
+  it("the concave revolve (a profile flaring out): none sideways, none down onto its stepped rings", () => {
+    const e = expanded(plan(), "flared_shell");
+    // (its middle stays open: the rings' innermost faces stand about 0.8 from the axis)
+    const sight = roundSight(of(e, "/parts/0"), e.pieces, [0, 0], 4, range(1, 2.4, 0.1));
+    expect(sight.level).toEqual([]);
+    expect(sight.down).toEqual([]);
+  }, 60_000);
+
+  it("the four-course loft on a polygon: none sideways toward its middle at any height, none down through its top", () => {
+    const p = plan();
+    const e = expanded(p, "leaning_courses");
+    const held = solidOf(e.pieces);
+    const shell = of(e, "/parts/0");
+    const top = topOf(shell);
+    const level: string[] = [];
+    for (let y = 0.05; y < top - SKYLINE; y += 0.1)
+      for (let a = 0; a < 360; a += 2) {
+        const u = [Math.cos((a * Math.PI) / 180), Math.sin((a * Math.PI) / 180)];
+        if (through(held, [(u[0] ?? 0) * 6, y, (u[1] ?? 0) * 6], [0, y, 0]))
+          level.push(`${a}° at ${y.toFixed(2)}`);
+      }
+    expect(level).toEqual([]);
+    // from above, over the last course's outline less a little (its corners are rounded)
+    const last = [
+      [-2.5, -1.85],
+      [1.3, -1.85],
+      [2.4, 0],
+      [1.3, 1.85],
+      [-2.5, 1.85],
+    ] as const;
+    const insideLast = (x: number, z: number): boolean => {
+      let hit = false;
+      for (let i = 0, j = last.length - 1; i < last.length; j = i++) {
+        const [ax, az] = last[i] as readonly [number, number];
+        const [bx, bz] = last[j] as readonly [number, number];
+        if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) hit = !hit;
+      }
+      return hit;
+    };
+    const down: string[] = [];
+    for (let x = -2.4; x <= 2.3; x += 0.1)
+      for (let z = -1.8; z <= 1.8; z += 0.1)
+        if (insideLast(x, z) && through(held, [x, top + 2, z], [x, -0.05, z]))
+          down.push(`${x.toFixed(1)}, ${z.toFixed(1)}`);
+    expect(down).toEqual([]);
+  }, 60_000);
+
+  it("every ring's facet count divides 24, every piece turns in 15° steps", () => {
+    for (const id of ["domed_shell", "flared_shell"]) {
+      const shell = of(expanded(plan(), id), "/parts/0");
+      // (a ring: the pieces at one height whose distances from the axis lie within 0.05 of each other's)
+      const rings = new Map<string, number>();
+      const byHeight = new Map<string, number[]>();
+      for (const q of shell)
+        byHeight.set(q.y.toFixed(3), [...(byHeight.get(q.y.toFixed(3)) ?? []), Math.hypot(q.x, q.z)]);
+      for (const [y, rs] of byHeight) {
+        const sorted = [...rs].sort((a, b) => a - b);
+        let start = 0;
+        sorted.forEach((r, i) => {
+          if (i + 1 === sorted.length || (sorted[i + 1] ?? 0) - r > 0.05) {
+            rings.set(`${y} r${r.toFixed(2)}`, i + 1 - start);
+            start = i + 1;
+          }
+        });
+      }
+      for (const [y, n] of rings) expect(24 % n, `${id} ring at ${y}: ${n} facets`).toBe(0);
+      for (const q of shell) expect(q.yaw % 15).toBe(0);
+    }
+  });
+
+  it("the build's own seam and connection checks report nothing on the fixture, and it validates clean", () => {
+    const palettes = bundledPalettes();
+    const p = plan();
+    expect(validatePlan(p, planRules(palettes)).issues.filter((i) => i.severity !== "info")).toEqual([]);
+    // (the whole compile: realize, then verify's seam, connection and support checks on the measured shapes)
+    const bundle = compileResolved(resolvePlan(p, palettes), palettes, slabCodec, {
+      createdAt: "t",
+      plan: p,
+    });
+    expect(bundle.diagnostics.map((d) => `${d.code}: ${d.message}`)).toEqual([]);
+  }, 60_000);
+});
+
+describe("seeded faults are found by the same reading", () => {
+  /** A cylinder of the fixture's stone piece: three rings of 12, the last flush with the top. */
+  const cylinder = (): { e: AssemblyExpansion; lib: AssemblyLibrary } => {
+    const p = plan();
+    const design: Assembly = {
+      id: "drum",
+      name: "drum",
+      pieces: { stone: "4e8c2ded-fd67-4c63-890e-8c655d445d1d" },
+      parts: [{ op: "revolve", piece: "stone", centre: [0, 0], shape: "cylinder", radius: 2.3, height: 2.5 }],
+    };
+    const lib = libraryOf({ ...p, assemblies: [design] });
+    return { e: expandAssembly("drum", lib), lib };
+  };
+  /** The rings, lowest first: pieces within 0.2 of each other's height (a ring's pieces stand on planes PROUD apart). */
+  const ringsOf = (ps: readonly Placed[]): Placed[][] => {
+    const out: Placed[][] = [];
+    for (const q of [...ps].sort((a, b) => a.y - b.y)) {
+      const last = out[out.length - 1];
+      if (last && q.y - (last[0]?.y ?? 0) < 0.2) last.push(q);
+      else out.push([q]);
+    }
+    return out;
+  };
+
+  it("the helper's own cylinder is closed", () => {
+    const { e } = cylinder();
+    expect(e.problems).toEqual([]);
+    expect(ringsOf(e.pieces).map((r) => r.length)).toEqual([12, 12, 12]);
+    expect(roundSight(e.pieces, e.pieces, [0, 0], 3.5, [], 1).level).toEqual([]);
+  }, 60_000);
+
+  it("a facet removed from the middle course opens a line of sight", () => {
+    const { e } = cylinder();
+    const [r0, r1, r2] = ringsOf(e.pieces);
+    const cut = [...(r0 ?? []), ...(r1 ?? []).slice(1), ...(r2 ?? [])];
+    expect(roundSight(cut, cut, [0, 0], 3.5, [], 1).level.length).toBeGreaterThan(0);
+  }, 60_000);
+
+  it("the middle course shifted up 0.3 opens a slit under it", () => {
+    const { e } = cylinder();
+    const [r0, r1, r2] = ringsOf(e.pieces);
+    const moved = [...(r0 ?? []), ...(r1 ?? []).map((q) => ({ ...q, y: q.y + 0.3 })), ...(r2 ?? [])];
+    expect(roundSight(moved, moved, [0, 0], 3.5, [], 1).level.length).toBeGreaterThan(0);
+  }, 60_000);
+
+  it("the courses laid without the helper's overlap (each on the box top of the one under it) open slits", () => {
+    const { e, lib } = cylinder();
+    const [r0, r1] = ringsOf(e.pieces);
+    const snaps = new SnapshotPieces(lib.pieces);
+    const stone = snaps.piece(lib.pieces["4e8c2ded-fd67-4c63-890e-8c655d445d1d"] as AssemblyPiece);
+    const m = measured(stone, snaps);
+    // the helper's step: at most the drawn height less the course overlap and the dips in the measured top
+    const step = (r1?.[0]?.y ?? 0) - (r0?.[0]?.y ?? 0);
+    expect(step).toBeLessThanOrEqual(m.height - m.topDip - 0.02 + 1e-9);
+    expect(step).toBeGreaterThan(m.height - m.topDip - 0.05);
+    // a box rule's: courses stacked a whole drawn height apart (touching boxes, no overlap)
+    const boxed = [0, 1].flatMap((k) => (r0 ?? []).map((q) => ({ ...q, y: q.y + k * m.height })));
+    expect(roundSight(boxed, boxed, [0, 0], 3.5, [], 1).level.length).toBeGreaterThan(0);
+  }, 60_000);
+});
+
+// ─────────────────────────────── synthetic pieces ───────────────────────────────
+
+const uuid = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+function snap(
+  n: number,
+  kind: "tile" | "prop",
+  x: number,
+  y: number,
+  z: number,
+  more: Partial<AssemblyPiece> = {},
+): AssemblyPiece {
+  return {
+    id: uuid(n),
+    name: `piece ${n}`,
+    kind,
+    size: { x, y, z },
+    originAt: kind === "tile" ? "minCorner" : "center",
+    boundsCenter: { x: 0, y: y / 2, z: 0 },
+    ...more,
+  };
+}
+const PANEL = snap(1, "prop", 1, 1, 0.1);
+const SLAB = snap(2, "prop", 2, 1, 0.4);
+const WALL = snap(3, "tile", 1, 2, 0.5, { kit: "wallkit" });
+const CURVE = snap(4, "tile", 1, 2, 1, { kit: "wallkit" });
+const FLAT = snap(5, "prop", 1, 0.2, 1);
+const TABLE: Record<string, AssemblyPiece> = Object.fromEntries(
+  [PANEL, SLAB, WALL, CURVE, FLAT].map((p) => [p.id, p]),
+);
+const KEYS = { panel: PANEL.id, slab: SLAB.id, wall: WALL.id, curve: CURVE.id, flat: FLAT.id };
+const lib = (parts: AssemblyPart[], more: Partial<AssemblyLibrary> = {}): AssemblyLibrary => ({
+  assemblies: [{ id: "thing", name: "thing", pieces: KEYS, parts }],
+  pieces: TABLE,
+  ...more,
+});
+const expand = (parts: AssemblyPart[], more: Partial<AssemblyLibrary> = {}): AssemblyExpansion =>
+  expandAssembly("thing", lib(parts, more));
+
+describe("refusals name the part", () => {
+  it("a revolve with a tile piece is refused as any tile turned off a quarter turn (the signed text)", () => {
+    const e = expand([
+      { op: "revolve", id: "shell", piece: "wall", centre: [0, 0], shape: "cylinder", radius: 2, height: 2 },
+    ]);
+    expect(e.pieces).toEqual([]);
+    expect(e.problems.map((p) => [p.path, p.message, p.hint])).toEqual([
+      [
+        "/parts/0",
+        'part "shell": wall is a tile and turns only in quarter turns.',
+        "Use a prop of the same shape (find_pieces like:00000000 kind:prop) or the kit's own curved piece.",
+      ],
+    ]);
+  });
+
+  it("a revolve's band or cap that is a tile is refused, naming the part", () => {
+    const band = expand([
+      {
+        op: "revolve",
+        id: "shell",
+        piece: "slab",
+        band: "wall",
+        centre: [0, 0],
+        shape: "cylinder",
+        radius: 2,
+        height: 2,
+      },
+    ]);
+    expect(band.problems[0]?.message).toBe('part "shell": wall is a tile and turns only in quarter turns.');
+    const cap = expand([
+      {
+        op: "revolve",
+        id: "shell",
+        piece: "slab",
+        cap: "wall",
+        centre: [0, 0],
+        shape: "dome",
+        radius: 2,
+        height: 2,
+      },
+    ]);
+    expect(cap.problems[0]?.message).toBe('part "shell": wall is a tile: revolve lays props only.');
+  });
+
+  it("a loft whose corner is a tile at a corner that is not square is refused, naming the part (the signed text)", () => {
+    const e = expand([
+      {
+        op: "loft",
+        id: "body",
+        piece: "slab",
+        corner: "curve",
+        outline: {
+          points: [
+            [-2, -2],
+            [2, -2],
+            [0, 2],
+          ],
+          corner: 1,
+        },
+        courses: [0],
+      },
+    ]);
+    expect(e.pieces).toEqual([]);
+    expect(e.problems.map((p) => [p.path, p.message])).toEqual([
+      ["/parts/0", 'part "body": curve is a tile and turns only in quarter turns.'],
+    ]);
+  });
+
+  it("a loft of tiles on a slanting side is refused, naming the part", () => {
+    const e = expand([
+      {
+        op: "loft",
+        id: "body",
+        piece: "wall",
+        outline: {
+          points: [
+            [-2, -2],
+            [2, -2],
+            [0, 2],
+          ],
+        },
+        courses: [0],
+      },
+    ]);
+    expect(e.problems[0]?.message).toBe('part "body": wall is a tile and turns only in quarter turns.');
+  });
+
+  it("neither shape nor profile, or a shape without its sizes, is refused naming the part", () => {
+    expect(expand([{ op: "revolve", id: "s", piece: "slab", centre: [0, 0] }]).problems[0]?.message).toBe(
+      'part "s": it has neither shape nor profile',
+    );
+    expect(
+      expand([{ op: "revolve", id: "s", piece: "slab", centre: [0, 0], shape: "dome" }]).problems[0]?.message,
+    ).toBe('part "s": a dome needs radius and height');
+  });
+});
+
+describe("tiles in a loft", () => {
+  it("a rectangle of wall tiles: every tile at a quarter turn and on the game's grid, courses touching, a curved tile one per corner", () => {
+    const e = expand([
+      {
+        op: "loft",
+        id: "body",
+        piece: "wall",
+        corner: "curve",
+        outline: { we: 6, ns: 4, corner: 1 },
+        courses: [0, 0],
+      },
+    ]);
+    expect(e.problems).toEqual([]);
+    const corner = (p: Placed): [number, number, number] => {
+      const s = p.piece.variant.geom.size;
+      const h = turnedHalfExtents(s.x, s.z, p.yaw);
+      return [p.x - h.x, p.y, p.z - h.z];
+    };
+    const on = (v: number, step: number): boolean => Math.abs(v / step - Math.round(v / step)) < 1e-6;
+    for (const p of e.pieces) {
+      const [x, y, z] = corner(p);
+      expect(p.yaw % 90).toBe(0);
+      expect(
+        on(x, TILE_STEP_ACROSS) && on(y, TILE_STEP_UP) && on(z, TILE_STEP_ACROSS),
+        JSON.stringify([x, y, z]),
+      ).toBe(true);
+    }
+    const curves = e.pieces.filter((p) => p.piece.variant.uuid === CURVE.id);
+    expect(curves).toHaveLength(8);
+    expect(new Set(curves.map((p) => p.yaw)).size).toBe(4);
+    expect([...new Set(e.pieces.map((p) => p.y))].sort()).toEqual([0, 2]);
+  });
+});
+
+describe("the flicker assumption is read where courses overlap in one plane", () => {
+  const drum: AssemblyPart[] = [
+    { op: "revolve", id: "drum", piece: "panel", centre: [0, 0], shape: "cylinder", radius: 3, height: 1.6 },
+  ];
+  const radii = (e: AssemblyExpansion): number[] =>
+    [...new Set(e.pieces.map((p) => Math.round(Math.hypot(p.x, p.z) * 1000) / 1000))].sort((a, b) => a - b);
+
+  it("while one piece overlapped in one plane flickers, the course over its own outline stands PROUD off it", () => {
+    const on = expand(drum, { flickers: { sameOverlap: true, sharedPlane: true } });
+    expect(on.problems).toEqual([]);
+    // 24 facets (no half-facet turn on the 15° grid), two courses of one outline
+    expect(on.pieces).toHaveLength(48);
+    const r = radii(on);
+    expect(r).toHaveLength(2);
+    expect((r[1] ?? 0) - (r[0] ?? 0)).toBeCloseTo(2 * PROUD, 6);
+  });
+
+  it("while it does not, both courses keep the one plane", () => {
+    const off = expand(drum, { flickers: { sameOverlap: false, sharedPlane: false } });
+    expect(radii(off)).toHaveLength(1);
+  });
+});
+
+describe("the switch", () => {
+  it("off (generator 7), revolve and loft are refused as not built, naming the part", () => {
+    const e = expand(
+      [{ op: "revolve", id: "s", piece: "slab", centre: [0, 0], shape: "dome", radius: 2, height: 2 }],
+      {
+        shapeHelpers: false,
+      },
+    );
+    expect(e.problems[0]?.message).toBe('part "s": revolve is not built yet');
+    const l = expand([{ op: "loft", id: "l", piece: "slab", outline: { we: 4, ns: 4 }, courses: [0] }], {
+      shapeHelpers: false,
+    });
+    expect(l.problems[0]?.message).toBe('part "l": loft is not built yet');
+  });
+
+  it("generator 7 has it off and refuses the fixture's assemblies; generator 8 has it on", () => {
+    expect(generatorProfile(7).shapeHelpers).toBe(false);
+    expect(generatorProfile(8).shapeHelpers).toBe(true);
+    expect(libraryOf(loadPlan("shape-helpers-yard", { generator: 7 })).shapeHelpers).toBe(false);
+    const issues = validatePlan(
+      loadPlan("shape-helpers-yard", { generator: 7 }),
+      planRules(bundledPalettes()),
+    ).issues;
+    expect(issues.filter((i) => i.severity === "error").length).toBeGreaterThan(0);
+  });
+});

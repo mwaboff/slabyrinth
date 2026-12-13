@@ -181,18 +181,9 @@ function describe(v: unknown): string {
 }
 
 /**
- * Assembly operators the signed write_assembly text offers that this build does not make yet, with what stands in
- * (02-contract-text §3.3; the core schema has no form for them).
- */
-const OPS_NOT_BUILT: Readonly<Record<string, string>> = {
-  revolve: "for a round shape use ring (copies round a centre) and stack (courses of them)",
-  loft: "for an outline built up in courses use along with closed (one course) inside stack",
-};
-
-/**
  * A union no form of which matched, read as the form it was meant as: an assembly part by its `op` (or a piece part,
- * with no op), an assembly edit by its fields. An op not built yet says so; an unknown op lists the ops; otherwise the
- * form whose own fields it breaks least names the field that is missing or wrong. Undefined: the generic text stands.
+ * with no op), an assembly edit by its fields. An unknown op lists the ops; otherwise the form whose own fields it
+ * breaks least names the field that is missing or wrong. Undefined: the generic text stands.
  */
 function unionByOp(
   issue: z.core.$ZodIssue,
@@ -207,14 +198,6 @@ function unionByOp(
   const parent = path[path.length - 2];
   if (op === undefined && parent !== "edits" && !("piece" in actual)) return undefined;
   const at = op !== undefined ? `the ${op} part at ${pointer}` : pointer;
-  if (op !== undefined && OPS_NOT_BUILT[op] !== undefined)
-    return {
-      severity: "error",
-      code: "schema",
-      path: pointer,
-      message: `${at}: ${op} is not built yet`,
-      hint: OPS_NOT_BUILT[op],
-    };
   const branches = issue.errors;
   // a form whose own op this is not: its op is another literal, or it has no op at all
   const otherOp = (b: readonly z.core.$ZodIssue[]): boolean =>
@@ -374,6 +357,10 @@ export function zodIssueToPlanIssue(
       } else if (last === "from" || last === "to") {
         message = `route endpoint at ${pointer} must be an area id or a [x, y] cell, got ${describe(actual)}`;
         hint = 'use an area id like "hall" or a cell like [4, 7]';
+      } else if (actual === undefined && last !== undefined && parent !== undefined) {
+        // (a required field whose type is a union of forms, absent: missing, as any required field)
+        message = `required field "${String(last)}" is missing`;
+        hint = `add "${String(last)}"`;
       } else {
         const named = unionByOp(issue, actual, root, rootSchema, path, pointer);
         if (named) return { ...named, ...(ids.elementId !== undefined ? { elementId: ids.elementId } : {}) };
