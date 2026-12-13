@@ -72,7 +72,9 @@ const read = (p: Pair, at: readonly [number, number, number], stop = true) =>
 describe("a pair reading is a pure function of its key", () => {
   it("a key reads exactly the same at other positions whose offsets round to it, after other readings in any order", () => {
     expect(PIECES.length).toBeGreaterThan(10);
-    const list = pairs(80, 7);
+    // (each fresh reading costs a few milliseconds and up, so the test makes three of each pair and no more: one alone
+    // and two after a different history each, the history being the readings made before it in the store)
+    const list = pairs(60, 7);
     const here = list.map((p) => {
       forgetPairReadings();
       return read(p, [3.7, 1.25, -5.1]);
@@ -84,21 +86,23 @@ describe("a pair reading is a pure function of its key", () => {
       .map((p) => read(p, [103.95, -7.75, 40.35]))
       .reverse();
     expect(there).toEqual(here);
-    // elsewhere again, each read after a different history
-    const shuffled = list.map((p, i) => {
-      forgetPairReadings();
-      for (const q of list.slice(i + 1, i + 4)) read(q, [-61.3, 0.5, 12.85]);
-      return read(p, [17.3, 4, 999.15]);
-    });
+    // elsewhere again, fresh, in a shuffled order: each read after a different history
+    forgetPairReadings();
+    const prng = createPrng(5);
+    const order = list.map((_, i) => ({ i, r: prng.next() })).sort((a, b) => a.r - b.r);
+    const shuffled = new Array<ReturnType<typeof read>>(list.length);
+    for (const { i } of order) {
+      const p = list[i];
+      if (p) shuffled[i] = read(p, [17.3, 4, 999.15]);
+    }
     expect(shuffled).toEqual(here);
     // (the positions were chosen so each pair's offset rounds to one key at all three: a second reading is kept)
+    expect(PAIR_READINGS.made).toBe(list.length);
     for (const p of list) {
-      forgetPairReadings();
       read(p, [3.7, 1.25, -5.1]);
       read(p, [103.95, -7.75, 40.35]);
-      read(p, [17.3, 4, 999.15]);
-      expect(PAIR_READINGS.made).toBe(1);
     }
+    expect(PAIR_READINGS.made).toBe(list.length);
   });
 
   it("a value kept under one stop never answers another question", () => {
