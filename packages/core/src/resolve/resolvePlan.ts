@@ -3,7 +3,7 @@
  * view and the slab compiler. Pure and deterministic: the same plan and palettes give byte-identical canonical JSON.
  */
 import type { LevelId, MapPlan, PlanIssue, ThemeId } from "../contracts/plan";
-import { asOneBuild } from "../palette/silhouette";
+import { asOneBuild } from "../util/build";
 import { generatorProfile } from "../plan/generator";
 import { linkGeometry, linkKindInfo } from "../plan/links";
 import type { ResolvedLevel, ResolvedLink, ResolvedPlan } from "../contracts/resolved";
@@ -51,7 +51,7 @@ export interface ResolveOptions {
  * the 2D preview, the agent's views and checks, and the build all describe the same map. What the resolver asks of
  * them (piece sizes, room pieces, covered-stall forms, floor tile sizes) depends on the plan's generator
  * (palette/view.ts `resolveView`). A caller that means the bundled palettes alone passes `bundledPalettes()`. One build
- * (palette/silhouette.ts asOneBuild: what it reads in scratch is released when it ends).
+ * (util/build.ts asOneBuild: what it keeps as scratch is released when it ends).
  */
 export function resolvePlan(
   plan: MapPlan,

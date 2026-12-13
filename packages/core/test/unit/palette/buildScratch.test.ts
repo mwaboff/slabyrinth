@@ -1,5 +1,5 @@
 /**
- * Envelopes are a build's scratch (palette/silhouette.ts asOneBuild): every build entry point of core releases them
+ * Envelopes are a build's scratch (util/build.ts asOneBuild): every build entry point of core releases them
  * when the outermost build ends (a build that throws too, a nested one only with the outer; a reading outside every
  * build keeps its envelopes, within the budget, until the next build ends), so a long-lived host (the app's main process resolving for the outline, the seat harness,
  * the render CLI, the sweep, a reused worker) keeps none between builds; releasing changes no build (and no reading:
@@ -10,7 +10,8 @@ import { compileResolved, createCompilePlan, estimate, realize, verifyBuild } fr
 import { bundledPalettes } from "../../../src/palette";
 import { forgetPairReadings, measuredPairGap, PAIR_READINGS } from "../../../src/palette/pieceShape";
 import { MEASURED_SILHOUETTES } from "../../../src/palette/pieceSilhouettes";
-import { asOneBuild, ENVELOPE_BUILDS, envelopesKept } from "../../../src/palette/silhouette";
+import { ENVELOPE_BUILDS, envelopesKept } from "../../../src/palette/silhouette";
+import { asOneBuild } from "../../../src/util/build";
 import { resolvePlan, resolveWithObjects } from "../../../src/resolve";
 import { reviewDesign } from "../../../src/review";
 import { slabCodec } from "../../../src/slab";

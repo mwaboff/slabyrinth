@@ -11,7 +11,7 @@ import type {
 } from "../contracts/compiler";
 import type { LevelId, MapPlan, ValidationResult } from "../contracts/plan";
 import type { ResolvedPlan } from "../contracts/resolved";
-import { asOneBuild } from "../palette/silhouette";
+import { asOneBuild } from "../util/build";
 import { generatorProfile } from "../plan/generator";
 import { slabCodec } from "../slab/codec";
 import {
@@ -57,7 +57,7 @@ interface RealizeVerifyOptions {
 }
 
 /**
- * realize → verify, shared by compile and estimate, as one build (palette/silhouette.ts asOneBuild). Verify
+ * realize → verify, shared by compile and estimate, as one build (util/build.ts asOneBuild). Verify
  * diagnostics are appended to the set's diagnostics.
  */
 function realizeAndVerify(
@@ -141,7 +141,7 @@ export interface CompileDeps {
  * which are injected so this module does not depend on their implementation status.
  */
 export function createCompilePlan(deps: CompileDeps): CompilePlan {
-  // (resolve and the rest of the build as one build: palette/silhouette.ts asOneBuild)
+  // (resolve and the rest of the build as one build: util/build.ts asOneBuild)
   return (plan: MapPlan, palettes: PaletteCatalog, codec: SlabCodec, opts?: ChunkOptions): ExportBundle =>
     asOneBuild(() => compilePlanWith(deps, plan, palettes, codec, opts));
 }

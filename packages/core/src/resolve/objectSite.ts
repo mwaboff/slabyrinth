@@ -49,7 +49,7 @@ import { planPointOf, type Placed } from "../arrange";
 import { elementCharacter, wealthIndex } from "./character";
 import type { Wealth } from "../objects/body";
 import { placedBox } from "../arrange/piece";
-import { asOneBuild } from "../palette/silhouette";
+import { asOneBuild } from "../util/build";
 import { SIDE_STEP, SIDES } from "../gen/gridGeometry";
 import { forEachMaskCell } from "../gen/mask";
 import { shell } from "../gen/pieceFacts";
@@ -1664,7 +1664,7 @@ export function objectGround(
   return out;
 }
 
-/** The plan resolved with its objects placed as sites (see the file header). One build (palette/silhouette.ts asOneBuild). */
+/** The plan resolved with its objects placed as sites (see the file header). One build (util/build.ts asOneBuild). */
 export function resolveWithObjects(
   plan: MapPlan,
   specs: readonly ObjectSpec[],

@@ -11,6 +11,7 @@
  * Text form: "<axis> <from> <to> <step>|<top> <bottom> <from> <to>|..." in hundredths of a tile, "-" for a station
  * that meets nothing.
  */
+import { onBuildEnd } from "../util/build";
 import { turnBasis, turnIn360 } from "../util/turn";
 
 export interface Silhouette {
@@ -167,38 +168,20 @@ export const envelopesKept = (): { held: number; count: number } => ({
   count: ENVELOPES.size,
 });
 
-/** How many builds are running (nested: a compile resolves, verifies and reviews inside it). */
-let buildsRunning = 0;
-
 /**
- * Runs one build (a resolve, a realize, a verify, a compile, an estimate, a review: core's entry points call it), and
- * when the outermost build ends, releases every kept envelope. Envelopes are a build's scratch: tens of megabytes when
- * kept (a ship's outline resolve held 50 MB of them), and not needed across builds, since each reading a later build
- * repeats is answered from the pair store (palette/pieceShape.ts), whose values are small (measured: resolving that
- * ship again, or with its hull made longer, took no longer with them released). So any host that lives long (the
- * app's main process resolving for the outline, the seat harness, the render CLI, the sweep, a worker reused for many
- * requests) keeps none between builds without knowing they exist. A build that throws releases them too, and a build
- * inside another releases nothing until the outer one ends. Readings made outside every build (a test, a host calling
- * a lower function) keep theirs within the budget, the bound for every host, until the next build ends. (Making each
- * such reading a build of its own was tried: a test reading 80 pairs outside a build took over 11 s instead of about
- * 1 s, each reading building its envelopes again.)
+ * Envelopes are a build's scratch (util/build.ts): every kept envelope is dropped when the outermost build ends. Kept,
+ * they come to tens of megabytes (a ship's outline resolve held 50 MB of them), and no later build needs them, since
+ * each reading a later build repeats is answered from the pair store (palette/pieceShape.ts), whose values are small
+ * (measured: resolving that ship again, or with its hull made longer, took no longer with them released). Readings
+ * made outside every build (a test, a host calling a lower function) keep theirs within the budget, the bound for
+ * every host, until the next build ends. No reading changes: each envelope is rebuilt from its silhouette and turn
+ * when next needed.
  */
-export function asOneBuild<T>(run: () => T): T {
-  buildsRunning++;
-  try {
-    return run();
-  } finally {
-    buildsRunning--;
-    if (buildsRunning === 0) releaseEnvelopes();
-  }
-}
-
-/** Drops every kept envelope (no reading changes: each is rebuilt from its silhouette and turn when next needed). */
-function releaseEnvelopes(): void {
+onBuildEnd(() => {
   for (const e of ENVELOPES.values()) e.kept = false;
   ENVELOPES.clear();
   envelopesHeld = 0;
-}
+});
 
 /** The lattice an envelope's points are filed in for the nearest-point search (tiles a cell). */
 const GRID_CELL = 0.05;

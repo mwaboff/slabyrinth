@@ -27,7 +27,7 @@
  */
 import type { PaletteCatalog } from "../contracts/compiler";
 import type { ResolvedPlan } from "../contracts/resolved";
-import { asOneBuild } from "../palette/silhouette";
+import { asOneBuild } from "../util/build";
 import { emptyBox } from "./geometry";
 import { layArrangements } from "./realize/arrangements";
 import { keptAssemblyPieces } from "./realize/assemblies";
@@ -58,7 +58,7 @@ import { layCornerPosts, layWalls } from "./realize/walls";
 
 /**
  * The plan's placements, with what realize knows about each of them on the set (`placed`: name, geometry, box). One
- * build (palette/silhouette.ts asOneBuild).
+ * build (util/build.ts asOneBuild).
  */
 export function realize(
   resolved: ResolvedPlan,
