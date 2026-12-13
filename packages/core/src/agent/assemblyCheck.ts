@@ -16,11 +16,11 @@
  * floating, scale), flicker (a note) last; then the larger first.
  */
 import type { CompileDiagnosticCode } from "../contracts/compiler";
-import type { Assembly, AssemblyPart, ElementId, MapPlan } from "../contracts/plan";
+import type { Assembly, ElementId, MapPlan } from "../contracts/plan";
 import { placedBox, type PieceGroup, type Placed } from "../arrange";
 import { isTile } from "../arrange/assemblyFrame";
 import { poseOf } from "../arrange/jointsShape";
-import { assemblyFindings } from "../compile/verify/assemblies";
+import { assemblyFindings, partLabel } from "../compile/verify/assemblies";
 import {
   betweenPartFindings,
   partFindings,
@@ -34,6 +34,8 @@ import { designPieces } from "../resolve/level/assemblies";
 import { maxOf, minOf } from "../util/lists";
 import { turnedHalfExtents } from "../util/turn";
 import type { AssemblyCheckReport } from "./toolContract";
+
+export { partLabel };
 
 /** A design measuring more than this share off its `meant` on an axis is off scale (the design's 25 %). */
 export const SCALE_SHARE = 0.25;
@@ -91,6 +93,8 @@ export function checkAssemblyOnProbes(plan: MapPlan, id: ElementId): AssemblyChe
           tile: isTile(p),
         })),
         inAir ? null : 0,
+        [],
+        { design },
       ),
     ];
     const size = sizeOf(placed);
@@ -159,29 +163,8 @@ function scaleOff(design: Assembly, size: AssemblyCheckReport["size"]): string |
     return want > 0 && Math.abs(size[k] / want - 1) > SCALE_SHARE;
   });
   if (!off) return null;
+  // (both labelled alike: every axis the size has, the axes meant says)
+  const measured = (["we", "ns", "tall"] as const).map((k) => `${k} ${String(size[k])}`).join(", ");
   const said = axes.map((k) => `${k} ${String(r2(meant[k] ?? 0))}`).join(", ");
-  return `${design.name} measures ${String(size.we)} × ${String(size.ns)} × ${String(size.tall)} tiles, meant ${said}`;
-}
-
-/**
- * The part a group path is on, as the author names it: the id of the deepest part along the path that has one (not
- * looking into a design it uses: that part is the `use`), else the pointer of the part the path reaches ("" for none).
- * Copies (`#k`) are the part's own.
- */
-export function partLabel(design: Assembly, path: string): string {
-  const toks = path.replace(/#\d+/g, "").split("/").filter(Boolean);
-  let parts: readonly AssemblyPart[] | undefined = design.parts;
-  let label = "";
-  let pointer = "";
-  for (let k = 0; k + 1 < toks.length && parts; k += 2) {
-    if (toks[k] !== "parts") break;
-    const i = Number(toks[k + 1]);
-    const part: AssemblyPart | undefined = parts[i];
-    if (!part) break;
-    pointer = `${pointer}/parts/${String(i)}`;
-    if (part.id !== undefined) label = part.id;
-    if ("op" in part && part.op === "use") break;
-    parts = "parts" in part ? part.parts : undefined;
-  }
-  return label !== "" ? label : pointer;
+  return `${design.name} measures ${measured}, meant ${said}`;
 }

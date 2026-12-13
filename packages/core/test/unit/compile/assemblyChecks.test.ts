@@ -2,15 +2,23 @@
  * Generator 8: the floating and flicker checks of an assembly's pieces on their measured shapes
  * (compile/verify/assemblies.ts: "verify_assembly_floating", "verify_assembly_flicker"), in the build and on posed
  * pieces in any frame, for pieces of any kind: the bundled fixture's and measured pieces no committed table holds (the
- * plan's own snapshots). The game's assumed tile rules are read from util/tileGrid.ts TILE_GRID_ASSUMED.
+ * plan's own snapshots). The game's assumed rules are read from util/tileGrid.ts TILE_GRID_ASSUMED. What the builder
+ * lays by construction is not flagged; what the model placed is, and following the hint clears it. The floating
+ * reading's cost is bounded (counted readings) and it agrees with the full reading.
  */
 import { describe, expect, it } from "vitest";
 import type { Placement } from "../../../src/contracts/compiler";
-import type { AssemblyPiece, MapPlan } from "../../../src/contracts/plan";
+import type { Assembly, AssemblyPiece, MapPlan } from "../../../src/contracts/plan";
 import type { Pose } from "../../../src/arrange/jointsShape";
 import { realize, verifyBuild } from "../../../src/compile";
-import { flickerPairs, floatingGroups, type PosedPiece } from "../../../src/compile/verify/assemblies";
+import {
+  assemblyFindings,
+  flickerPairs,
+  floatingGroups,
+  type PosedPiece,
+} from "../../../src/compile/verify/assemblies";
 import { bundledPalettes } from "../../../src/palette";
+import { forgetPairReadings, measuredSilhouette, PAIR_READINGS } from "../../../src/palette/pieceShape";
 import { withPlanMeasures } from "../../../src/palette/planMeasures";
 import { resolvePlan } from "../../../src/resolve";
 import { TILE_GRID_ASSUMED } from "../../../src/util/tileGrid";
@@ -19,10 +27,20 @@ import { movePlaced } from "./placedSet";
 
 const palettes = bundledPalettes();
 
-/** A measured prop or tile no committed table holds: a box of `x` × `y` × `z`, its drawn shape its collider. */
-function snapshot(id: string, kind: "prop" | "tile", x: number, y: number, z: number): AssemblyPiece {
-  const ns = { lo: 0, hi: y, across: [-x / 2, x / 2] as const };
-  const ew = { lo: 0, hi: y, across: [-z / 2, z / 2] as const };
+/**
+ * A measured prop or tile no committed table holds: a box of `x` × `y` × `z`, its drawn shape its collider grown by
+ * `over` on each side (a kit tile's overhang).
+ */
+function snapshot(
+  id: string,
+  kind: "prop" | "tile",
+  x: number,
+  y: number,
+  z: number,
+  over = 0,
+): AssemblyPiece {
+  const ns = { lo: 0, hi: y, across: [-x / 2 - over, x / 2 + over] as const };
+  const ew = { lo: 0, hi: y, across: [-z / 2 - over, z / 2 + over] as const };
   return {
     id,
     name: `measured ${kind} ${String(x)}x${String(y)}x${String(z)}`,
@@ -30,7 +48,10 @@ function snapshot(id: string, kind: "prop" | "tile", x: number, y: number, z: nu
     size: { x, y, z },
     originAt: kind === "tile" ? "minCorner" : "center",
     boundsCenter: kind === "tile" ? { x: x / 2, y: y / 2, z: z / 2 } : { x: 0, y: y / 2, z: 0 },
-    visible: { min: { x: -x / 2, y: 0, z: -z / 2 }, max: { x: x / 2, y, z: z / 2 } },
+    visible: {
+      min: { x: -x / 2 - over, y: 0, z: -z / 2 - over },
+      max: { x: x / 2 + over, y, z: z / 2 + over },
+    },
     ends: { N: ns, E: ew, S: ns, W: ew },
     like: ["block", "grey"],
   };
@@ -39,9 +60,11 @@ function snapshot(id: string, kind: "prop" | "tile", x: number, y: number, z: nu
 const BLOCK = snapshot("abcdef01-0000-4000-8000-0000000000b1", "prop", 1, 1, 1);
 const POST = snapshot("abcdef01-0000-4000-8000-0000000000b2", "prop", 0.5, 1, 0.5);
 const LID = snapshot("abcdef01-0000-4000-8000-0000000000b3", "prop", 1.2, 0.2, 1.2);
+const BEAM = snapshot("abcdef01-0000-4000-8000-0000000000b4", "prop", 2, 0.5, 0.5);
 const SLAB = snapshot("abcdef01-0000-4000-8000-0000000000c1", "tile", 1, 0.5, 1);
 const FLAG = snapshot("abcdef01-0000-4000-8000-0000000000c2", "tile", 0.5, 0.5, 0.5);
-const PIECES = { [BLOCK.id]: BLOCK, [POST.id]: POST, [LID.id]: LID, [SLAB.id]: SLAB, [FLAG.id]: FLAG };
+const KIT = snapshot("abcdef01-0000-4000-8000-0000000000c3", "tile", 1, 2, 0.5, 0.1);
+const PIECES = Object.fromEntries([BLOCK, POST, LID, BEAM, SLAB, FLAG, KIT].map((s) => [s.id, s]));
 
 /** A piece posed in a frame (its footprint centre and bottom at x, y, z), as the checks read it. */
 const posed = (
@@ -50,6 +73,7 @@ const posed = (
   y: number,
   z: number,
   more: Partial<PosedPiece> = {},
+  yaw = 0,
 ): PosedPiece => {
   const pose: Pose = {
     asset: s.id,
@@ -57,14 +81,14 @@ const posed = (
     x,
     y,
     z,
-    yaw: 0,
+    yaw,
   };
   return { pose, tile: s.kind === "tile", ...more };
 };
 
 const measured = <T>(run: () => T): T => withPlanMeasures({ pieces: PIECES }, run);
 
-/** The fixture, built: its realized set and what verify says, after `seed` changes the set. */
+/** The fixture, built: what verify says, after `seed` changes the realized set. */
 function build(
   seed?: (set: ReturnType<typeof realize>) => void,
   plan: MapPlan = loadPlan("assembly-ground"),
@@ -86,18 +110,30 @@ describe("verify_assembly_floating", () => {
     expect(build().filter((d) => d.code === "verify_assembly_floating")).toEqual([]);
   });
 
-  it("a part lifted off what holds it is reported once per placement it floats in, at its part", () => {
+  it("a part lifted off what holds it is reported once per placement it floats in, by the part's id", () => {
     const found = build((set) => {
       // the lintel (parts/3) lifted half a tile off its posts in the west placement
       for (const p of partOf(set, "shelter_west", "/parts/3")) movePlaced(set, p, 0, 0.5, 0);
     }).filter((d) => d.code === "verify_assembly_floating");
     expect(found).toHaveLength(1);
     expect(found[0]).toMatchObject({ severity: "warning", elementId: "shelter_west", count: 2 });
-    expect(found[0]?.message).toContain("/parts/3");
-    expect(found[0]?.message).toMatch(/0\.4\d tiles above what is under them/);
+    expect(found[0]?.message).toMatch(
+      /^2 pieces of shelter_west hang with nothing under them at lintel, 0\.4\d tiles above what is under them$/,
+    );
   });
 
-  it("a placement lifted off the ground with nothing under it floats whole; its ground is below the lift", () => {
+  it("one piece is said in the singular", () => {
+    const found = build((set) => {
+      for (const p of partOf(set, "shelter_west", "/parts/5")) movePlaced(set, p, 0, 0.5, 0);
+    }).filter((d) => d.code === "verify_assembly_floating");
+    expect(found.map((d) => d.message)).toEqual([
+      expect.stringMatching(
+        /^1 piece of shelter_west hangs with nothing under it at crate, 0\.\d\d tiles above what is under it$/,
+      ),
+    ]);
+  });
+
+  it("a placement lifted off the ground with nothing under it floats whole, and its lift is named", () => {
     const plan = loadPlan("assembly-ground");
     const west = plan.levels[0]?.stamps?.find((s) => s.id === "shelter_west");
     if (!west) throw new Error("the fixture has no shelter_west");
@@ -105,7 +141,10 @@ describe("verify_assembly_floating", () => {
     const found = build(undefined, plan).filter((d) => d.code === "verify_assembly_floating");
     expect(found.map((d) => d.elementId)).toEqual(["shelter_west"]);
     // (a tile lift, less how far the lowest brick's drawn shape reaches below its collider)
-    expect(found[0]?.message).toMatch(/^28 pieces of shelter_west .*, 0\.97 tiles above what is under them$/);
+    expect(found[0]?.message).toBe(
+      "shelter_west hangs whole with nothing under it, 0.97 tiles above what is under it: its lift is 1",
+    );
+    expect(found[0]?.hint).toBe("Lower the placement's lift until it stands on what is under it.");
   });
 
   it("reads measured pieces no table holds, and spares a group meant to hang free (apart)", () => {
@@ -133,21 +172,176 @@ describe("verify_assembly_floating", () => {
   });
 });
 
-describe("verify_assembly_flicker", () => {
-  it("reports the fixture's lintel, whose two beam sections overlap end to end with their sides in one plane", () => {
-    const found = build().filter((d) => d.code === "verify_assembly_flicker");
-    expect(found.map((d) => `${d.elementId ?? ""} ${d.severity} ${String(d.count)}`).sort()).toEqual([
-      "shelter_east info 1",
-      "shelter_west info 1",
-    ]);
-    expect(found[0]?.message).toContain("/parts/3");
+describe("the floating reading's cost is bounded and its verdicts are the full reading's", () => {
+  /** A bundled crate (measured, with a committed silhouette), at a pitch of one tile. */
+  const CRATE = "d9dcd448-2c03-4b16-a67e-54d8f4b11a04";
+  const crateGeom = {
+    size: { x: 0.943, y: 0.951, z: 0.947 },
+    originAt: "center" as const,
+    boundsCenter: { x: 0, y: 0.4756, z: 0 },
+  };
+  const crate = (x: number, y: number, z: number, yaw = 0): PosedPiece => ({
+    pose: { asset: CRATE, geom: crateGeom, x, y, z, yaw },
+    group: { path: "/parts/0", role: "rests" },
+    tile: false,
   });
 
-  it("two pieces with large faces in one plane flicker; set apart by more than 0.02 they do not", () => {
+  it("a 1,024-crate design in two layers is read in a handful of readings, and its repeat in none", () => {
+    expect(measuredSilhouette(CRATE, crateGeom)).toBeDefined();
+    const pieces: PosedPiece[] = [];
+    for (let i = 0; i < 16; i++) for (let k = 0; k < 32; k++) pieces.push(crate(i, 0, k), crate(i, 0.951, k));
+    // and four crates hung over it, overlapping, one floating group (the grid's pitch leaves its crates exactly the
+    // float gap apart, a reading on the knife edge: the layers hold them)
+    for (let k = 0; k < 4; k++) pieces.push(crate(20 + 0.9 * k, 3, 0));
+    forgetPairReadings();
+    const first = floatingGroups(pieces, 0);
+    expect(first.map((g) => g.pieces.length)).toEqual([4]);
+    expect(PAIR_READINGS.made).toBeLessThanOrEqual(8);
+    // the same design placed again elsewhere: every reading is kept
+    const made = PAIR_READINGS.made;
+    const moved = pieces.map((p) => crate(p.pose.x + 100.5, p.pose.y + 0.25, p.pose.z + 50));
+    expect(floatingGroups(moved, 0.25).map((g) => g.pieces.length)).toEqual([4]);
+    expect(PAIR_READINGS.made).toBe(made);
+    // turned a quarter (x east goes to south, z north to east): read again once, no more
+    const turned = pieces.map((p) => crate(p.pose.z + 100, p.pose.y, -p.pose.x + 50, 90));
+    expect(floatingGroups(turned, 0).map((g) => g.pieces.length)).toEqual([4]);
+    expect(PAIR_READINGS.made).toBeLessThanOrEqual(2 * made);
+  });
+
+  it("a map of many placements of one design is read as one placement is (each turn once)", () => {
+    /** `n` placements, turned 0 and 90 by turns, of a design of two courses of four by five crates. */
+    const map = (n: number): MapPlan => {
+      const p = loadPlan("assembly-ground");
+      const snap = p.pieces?.[CRATE];
+      if (!snap) throw new Error("the fixture has no crate");
+      p.pieces = { [CRATE]: snap };
+      delete p.kits;
+      p.assemblies = [
+        {
+          id: "crates",
+          name: "Crates",
+          pieces: { crate: CRATE },
+          parts: [
+            {
+              op: "stack",
+              rise: 0.951,
+              count: 2,
+              parts: [
+                { op: "grid", step: [1, 1], counts: [4, 5], parts: [{ piece: "crate", at: [-1.5, 0, -2] }] },
+              ],
+            },
+          ],
+        },
+      ];
+      const L = p.levels[0];
+      if (!L) throw new Error("the fixture has no level");
+      L.bounds = { x: 0, y: 0, w: 10 * 6 + 2, h: Math.ceil(n / 10) * 6 + 2 };
+      L.stamps = Array.from({ length: n }, (_, i) => ({
+        id: `c${String(i)}`,
+        assembly: "crates",
+        at: [4 + (i % 10) * 6, 4 + Math.floor(i / 10) * 6] as [number, number],
+        rot: i % 2 === 0 ? 0 : 90,
+      }));
+      return p;
+    };
+    const readings = (n: number): number => {
+      forgetPairReadings();
+      build(undefined, map(n));
+      return PAIR_READINGS.made;
+    };
+    const thirty = readings(30);
+    expect(thirty).toBeLessThanOrEqual(20);
+    expect(readings(60)).toBe(thirty);
+  });
+
+  it("the settled reading and the full reading agree on a mixed case", () => {
+    measured(() => {
+      const pieces: PosedPiece[] = [
+        // a stack on the ground, a slit in it (the top floats), crates on crates, a turned crate leaning on one
+        posed(BLOCK, 0, 0, 0),
+        posed(BLOCK, 0, 1.02, 0),
+        posed(BLOCK, 0, 2.3, 0, { group: { path: "/parts/2", role: "part" } }),
+        crate(3, 0, 0),
+        crate(3, 0.951, 0),
+        crate(3.9, 0.6, 0, 45),
+        // hung free, apart; hung free, not apart; two touching up in the air
+        posed(BLOCK, 6, 2, 0, { group: { path: "/parts/3", role: "apart" } }),
+        crate(8, 2, 0),
+        posed(BLOCK, 10, 4, 0),
+        posed(BLOCK, 11.03, 4, 0),
+        // held by another thing
+        posed(BLOCK, 13, 1, 0),
+      ];
+      const others = [{ min: [12.5, 0, -0.5], max: [13.5, 1, 0.5] }] as const;
+      const box = others.map((b) => ({
+        min: [...b.min] as [number, number, number],
+        max: [...b.max] as [number, number, number],
+      }));
+      forgetPairReadings();
+      const settled = floatingGroups(pieces, 0, box);
+      // (the full reading made fresh: nothing kept from the settled one)
+      forgetPairReadings();
+      expect(floatingGroups(pieces, 0, box, true)).toEqual(settled);
+      expect(settled.map((g) => g.pieces)).toEqual([[2], [7], [8, 9]]);
+      forgetPairReadings();
+      const air = floatingGroups(pieces, null, box, true);
+      forgetPairReadings();
+      expect(floatingGroups(pieces, null, box)).toEqual(air);
+    });
+  });
+});
+
+describe("verify_assembly_flicker", () => {
+  it("a design whose overlaps the operators made reports none (the fixture's lintel beams overlap end to end)", () => {
+    expect(build().filter((d) => d.code === "verify_assembly_flicker")).toEqual([]);
+  });
+
+  it("two sections of one joined part do not flicker while TILE_GRID_ASSUMED says so; other overlaps do", () => {
+    measured(() => {
+      const member = { path: "/parts/0", role: "member" } as const;
+      const a = posed(BEAM, 0, 0, 0, { group: member });
+      const b = posed(BEAM, 1.6, 0, 0, { group: member });
+      expect(TILE_GRID_ASSUMED.sectionOverlapFlickers).toBe(false);
+      expect(flickerPairs([a, b])).toEqual([]);
+      expect(flickerPairs([a, b], { ...TILE_GRID_ASSUMED, sectionOverlapFlickers: true })).toHaveLength(1);
+      // the model's own placements keep the note: two single pieces it wrote, a grid stepped closer than its pieces
+      const one = posed(BEAM, 0, 0, 0, { group: { path: "/parts/0", role: "part" } });
+      const two = posed(BEAM, 1.6, 0, 0, { group: { path: "/parts/1", role: "part" } });
+      expect(flickerPairs([one, two])).toHaveLength(1);
+      const grid = { path: "/parts/2", role: "rests" } as const;
+      expect(
+        flickerPairs([posed(BLOCK, 0, 0, 0, { group: grid }), posed(BLOCK, 0.6, 0, 0, { group: grid })]),
+      ).toHaveLength(1);
+      // a section turned off its line is not a section
+      const off = posed(BEAM, 1.6, 0, 0, { group: member }, 180);
+      expect(flickerPairs([a, off])).toHaveLength(1);
+    });
+  });
+
+  it("a kit's tiles laid on their module, meeting only by their drawn overhang, do not flicker", () => {
+    measured(() => {
+      const a = posed(KIT, 0, 0, 0);
+      expect(flickerPairs([a, posed(KIT, 1, 0, 0)])).toEqual([]);
+      // off the module, overlapped, they do
+      expect(flickerPairs([a, posed(KIT, 0.5, 0, 0)])).toHaveLength(1);
+    });
+  });
+
+  it("following the hint (more than 0.02 off every shared plane, into the other or away) clears the note", () => {
     measured(() => {
       const a = posed(BLOCK, 0, 0, 0);
+      // the pair shares its top and its north and south sides
       expect(flickerPairs([a, posed(BLOCK, 0.5, 0, 0)])).toHaveLength(1);
-      expect(flickerPairs([a, posed(BLOCK, 0.5, 0.05, 0.05)])).toEqual([]);
+      expect(flickerPairs([a, posed(BLOCK, 0.5, -0.05, 0.05)])).toEqual([]);
+      expect(flickerPairs([a, posed(BLOCK, 0.5, 0.05, -0.05)])).toEqual([]);
+      // two different tiles' tops: one moved down a grid step
+      expect(flickerPairs([posed(SLAB, 0, 0, 0), posed(FLAG, 0, 0, 0)])).toHaveLength(1);
+      expect(flickerPairs([posed(SLAB, 0, 0, 0), posed(FLAG, 0, -0.25, 0)])).toEqual([]);
+      // two beams the model wrote, one set back across the line
+      const one = posed(BEAM, 0, 0, 0, { group: { path: "/parts/0", role: "part" } });
+      expect(
+        flickerPairs([one, posed(BEAM, 1.6, 0.05, 0.05, { group: { path: "/parts/1", role: "part" } })]),
+      ).toEqual([]);
       // side by side, touching: their faces meet only at the edges they share
       expect(flickerPairs([a, posed(BLOCK, 1, 0, 0)])).toEqual([]);
     });
@@ -166,7 +360,7 @@ describe("verify_assembly_flicker", () => {
     measured(() => {
       const slab = posed(SLAB, 0, 0, 0);
       const flag = posed(FLAG, 0, 0, 0);
-      const both = { sameOverlapFlickers: true, sharedPlaneFlickers: true };
+      const both = { ...TILE_GRID_ASSUMED, sameOverlapFlickers: true, sharedPlaneFlickers: true };
       // two different tiles, tops in one plane
       expect(flickerPairs([slab, flag], both)).toHaveLength(1);
       expect(flickerPairs([slab, flag], { ...both, sharedPlaneFlickers: false })).toEqual([]);
@@ -176,6 +370,37 @@ describe("verify_assembly_flicker", () => {
       expect(flickerPairs([slab, again], { ...both, sameOverlapFlickers: false })).toEqual([]);
       // the default is the recorded assumption
       expect(flickerPairs([slab, again])).toEqual(flickerPairs([slab, again], TILE_GRID_ASSUMED));
+    });
+  });
+
+  it("the note names the part by its id, says one pair in the singular, and states no assumption as fact", () => {
+    const design: Assembly = {
+      id: "plinth",
+      name: "Plinth",
+      pieces: { block: BLOCK.id },
+      parts: [
+        { id: "base", piece: "block", at: [0, 0, 0] },
+        { id: "cap", piece: "block", at: [0.5, 0, 0] },
+      ],
+    };
+    measured(() => {
+      const found = assemblyFindings(
+        "plinth_a",
+        [
+          posed(BLOCK, 0, 0, 0, { group: { path: "/parts/0#1", role: "part" } }),
+          posed(BLOCK, 0.5, 0, 0, { group: { path: "/parts/1", role: "part" } }),
+        ],
+        0,
+        [],
+        { design },
+      );
+      expect(found.map((f) => [f.code, f.message, f.hint])).toEqual([
+        [
+          "verify_assembly_flicker",
+          "1 pair of pieces of plinth_a has large faces in one plane closer than 0.02, which the game may draw flickering at base",
+          "Move one piece of each pair more than 0.02 off the plane of every face the two share, into the other or away from it (a tile by a grid step).",
+        ],
+      ]);
     });
   });
 });

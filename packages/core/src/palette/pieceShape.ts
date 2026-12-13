@@ -124,9 +124,30 @@ export interface PlacedPiece {
   readonly pose: SilhouettePose;
 }
 
+/** Silhouette readings of pairs made (not answered from the kept ones): what the cost guards count. */
+export const PAIR_READINGS = { made: 0 };
+
+/**
+ * The pair readings kept, by the two pieces (asset, collider, solid), their turns and the second's offset from the
+ * first, and what was asked (reach, stop): a pair's gap does not depend on where the two stand together, so a design
+ * placed many times, and an operator's copies at one step, are read once. Cleared when full.
+ */
+const KEPT = new Map<string, PairGap>();
+const KEPT_MAX = 50_000;
+
+/** Starts the count afresh, with nothing kept (a test of the cost; a reading made fresh). */
+export function forgetPairReadings(): void {
+  KEPT.clear();
+  PAIR_READINGS.made = 0;
+}
+
+const r6 = (v: number): string => (Math.round(v * 1e6) / 1e6 + 0).toFixed(6);
+const turnOf = (deg: number): string => r6(((deg % 360) + 360) % 360);
+
 /**
  * The gap between two placed palette pieces from their committed silhouettes, or "not measured" (why). `stopAt`: the
- * caller needs only whether the gap is within it (silhouetteGap).
+ * caller needs only whether the gap is within it (silhouetteGap). A pair already read at the same relative pose is
+ * answered from what was kept.
  */
 export function measuredPairGap(a: PlacedPiece, b: PlacedPiece, reach?: number, stopAt?: number): PairGap {
   const placed = (p: PlacedPiece) => {
@@ -137,5 +158,22 @@ export function measuredPairGap(a: PlacedPiece, b: PlacedPiece, reach?: number, 
   const pa = placed(a);
   const pb = placed(b);
   if (!pa || !pb) return { measured: false, reason: "a piece's silhouette was not measured on its collider" };
-  return silhouetteGap(pa, pb, reach, stopAt);
+  const one = (p: PlacedPiece, solid: boolean): string =>
+    `${p.asset.toLowerCase()} ${r6(p.geom.size.x)} ${r6(p.geom.size.y)} ${r6(p.geom.size.z)} ${String(solid)} ${turnOf(p.pose.turn)}`;
+  const key = [
+    one(a, pa.solid),
+    one(b, pb.solid),
+    r6(b.pose.at.x - a.pose.at.x),
+    r6(b.pose.at.y - a.pose.at.y),
+    r6(b.pose.at.z - a.pose.at.z),
+    String(reach),
+    String(stopAt),
+  ].join("|");
+  const kept = KEPT.get(key);
+  if (kept !== undefined) return kept;
+  PAIR_READINGS.made++;
+  const g = silhouetteGap(pa, pb, reach, stopAt);
+  if (KEPT.size >= KEPT_MAX) KEPT.clear();
+  KEPT.set(key, g);
+  return g;
 }

@@ -35,15 +35,22 @@ export type TileTie = "even" | "down" | "up";
  *   flicker in the game (taken: they do; tiles snap to quarter heights, so it arises wherever a joint course's top meets
  *   a floor's). While they do, the joint closer lays no curve's course whose top shares a plane with another piece over
  *   it (arrange/jointsCurve.ts).
+ * - `sectionOverlapFlickers`: whether two sections of one joined part (a member or a surface: the same piece at the same
+ *   turn, one moved along from the other, as an operator lays a beam, a fence or a course with the joint overlap)
+ *   flicker visibly in the game where their faces share a plane over the overlap (taken: they do not; a paste of such
+ *   a run, looked at from the side at the overlaps, would measure it). While they do not, the flicker check does not
+ *   report such a pair (compile/verify/assemblies.ts flickerPairs).
  */
 export const TILE_GRID_ASSUMED: {
   readonly tieUp: TileTie;
   readonly sameOverlapFlickers: boolean;
   readonly sharedPlaneFlickers: boolean;
+  readonly sectionOverlapFlickers: boolean;
 } = {
   tieUp: "even",
   sameOverlapFlickers: true,
   sharedPlaneFlickers: true,
+  sectionOverlapFlickers: false,
 };
 
 /**

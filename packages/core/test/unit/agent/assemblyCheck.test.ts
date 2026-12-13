@@ -25,15 +25,16 @@ describe("checkAssemblyOnProbes", () => {
   it("measures the design alone on probes: its pieces, its size, and what the build's checks find", () => {
     const r = checkAssemblyOnProbes(fixture(), "shelter");
     expect(r).toMatchObject({ measuredOn: "probes", pieces: 28, size: { we: 4, ns: 3.57, tall: 4 } });
-    // the lintel's two beam sections overlap end to end, their sides in one plane
-    expect(r?.findings).toEqual([
-      {
-        code: "flicker",
-        part: "lintel",
-        at: [0, 2.52, -1.04],
-        text: expect.stringContaining("large faces in one plane") as string,
-      },
-    ]);
+    // (the lintel's two beam sections overlap end to end as the operator lays them: no flicker)
+    expect(r?.findings).toEqual([]);
+  });
+
+  it("two pieces the author placed with large faces in one plane are a flicker finding, by part id", () => {
+    const p = fixture();
+    // a second crate written into the first one's place, moved half a tile east
+    shelter(p).parts.push({ id: "crate_two", piece: "crate", at: [-0.6, 0.25, 0.5], turn: 15 });
+    const r = checkAssemblyOnProbes(p, "shelter");
+    expect(r?.findings.map((f) => [f.code, f.part])).toEqual([["flicker", "crate"]]);
   });
 
   it("a part lifted off what holds it floats, named by its id, at its place in the design's frame; worst first", () => {
@@ -44,7 +45,6 @@ describe("checkAssemblyOnProbes", () => {
     expect(r?.findings.map((f) => [f.code, f.part])).toEqual([
       ["member_broken", "lintel"],
       ["floating", "lintel"],
-      ["flicker", "lintel"],
     ]);
     const [x, y, z] = r?.findings[1]?.at ?? [];
     expect(x).toBeCloseTo(0, 1);
@@ -60,7 +60,7 @@ describe("checkAssemblyOnProbes", () => {
       code: "scale",
       part: "",
       at: [0, 2, 0],
-      text: "Brick-backed shelter measures 4 × 3.57 × 4 tiles, meant we 4.2, tall 2",
+      text: "Brick-backed shelter measures we 4, ns 3.57, tall 4, meant we 4.2, tall 2",
     });
     shelter(p).meant = { we: 4.2, tall: 4.3 };
     expect(checkAssemblyOnProbes(p, "shelter")?.findings.some((f) => f.code === "scale")).toBe(false);
