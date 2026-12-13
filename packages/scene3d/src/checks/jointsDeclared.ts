@@ -28,6 +28,7 @@ import type { Box3, Vec3 } from "../types/index";
 import { boxGap, boxOfPieces, grownBox } from "../geom/box";
 import { jointSpaceOf, sectionOf, type JointSpace } from "./jointsMeasure";
 import { findingPiece, groundPiece } from "./pieces";
+import { passageExcuses } from "./plan";
 import { dirToWorld, type SceneSpace } from "./space";
 import { cellsOf, supportOf } from "./support";
 import { CHECK_THRESHOLDS as T } from "./thresholds";
@@ -350,10 +351,7 @@ function plannedPassage(input: CheckInput, mid: Vec3, levelIndex: number): boole
   for (const p of [...(input.plan?.passages ?? []), ...(input.plan?.wallGaps ?? [])]) {
     if (p.levelIndex !== levelIndex || mid.y < p.a.y - T.walkerHeight || mid.y > p.a.y + T.passageHeight)
       continue;
-    const ab = { x: p.b.x - p.a.x, z: p.b.z - p.a.z };
-    const l2 = ab.x * ab.x + ab.z * ab.z;
-    const t = l2 > 0 ? Math.max(0, Math.min(1, ((mid.x - p.a.x) * ab.x + (mid.z - p.a.z) * ab.z) / l2)) : 0;
-    if (Math.hypot(mid.x - (p.a.x + ab.x * t), mid.z - (p.a.z + ab.z * t)) <= T.openingWidth) return true;
+    if (passageExcuses(p, mid)) return true;
   }
   return false;
 }

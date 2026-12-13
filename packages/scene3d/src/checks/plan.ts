@@ -102,8 +102,9 @@ export interface PlanFacts {
   passages: PlanPassage[];
   /**
    * The gaps the plan left between walls on one line: runs of edges the resolved grid has no wall or opening on, with a
-   * wall at both ends (a rim open before a door or at a flight, a gate gap between two wall runs). A slit there is the
-   * plan's, not a missing piece; the seam checks read them as passages (`kind` "gap"), the way checks do not.
+   * wall at both ends and open floor on both sides (a rim open before a door or at a flight, a gate gap between two wall
+   * runs). A slit there is the plan's, not a missing piece; the seam checks read them as passages (`kind` "gap") that
+   * excuse only a seam within their own span (no reach past their ends, as a door's frame has), the way checks do not.
    */
   wallGaps?: PlanPassage[];
   boundaries: PlanBoundary[];
@@ -519,8 +520,9 @@ interface LevelCells {
 
 /**
  * The gaps a level's resolved grid leaves between walls on one edge line (PlanFacts.wallGaps): each run of edges with
- * neither a wall nor an opening on it, a wall or an opening at both its ends, as a passage over the run at the higher
- * floor beside its first edge.
+ * neither a wall nor an opening on it, a wall or an opening at both its ends, and open floor on both sides of every
+ * edge (a way through, not rock or nothing between two rooms), as a passage over the run at the higher floor beside its
+ * first edge.
  */
 function wallGapsOf(
   grid: LevelGrid,
@@ -540,13 +542,18 @@ function wallGapsOf(
       : x === b.x + b.w
         ? grid.edgeKind(x - 1, y, "E")
         : grid.edgeKind(x, y, "W");
+  // a way through only where a figure could stand on both sides: open floor (LevelGrid.cell, as the cells above read it)
+  const floored = (x: number, y: number): boolean => grid.cell(x, y).floor;
+  const crossable = (orient: "h" | "v", line: number, s: number): boolean =>
+    orient === "h" ? floored(s, line - 1) && floored(s, line) : floored(line - 1, s) && floored(line, s);
   const scan = (orient: "h" | "v", line: number, from: number, to: number): void => {
     let start = -1; // first gap edge of the run being read, after a wall
     let wallBefore = false;
+    let walkable = true; // every edge of the run so far has floor on both sides
     for (let s = from; s < to; s++) {
       const k = orient === "h" ? kindAt("h", s, line) : kindAt("v", line, s);
       if (walled(k)) {
-        if (wallBefore && start >= 0) {
+        if (wallBefore && start >= 0 && walkable) {
           const [ax, ay, bx, by] = orient === "h" ? [start, line, s, line] : [line, start, line, s];
           const [c1, c2] =
             orient === "h"
@@ -567,12 +574,30 @@ function wallGapsOf(
         }
         wallBefore = true;
         start = -1;
-      } else if (start < 0) start = s;
+        walkable = true;
+      } else {
+        if (start < 0) start = s;
+        if (!crossable(orient, line, s)) walkable = false;
+      }
     }
   };
   for (let y = b.y; y <= b.y + b.h; y++) scan("h", y, b.x, b.x + b.w);
   for (let x = b.x; x <= b.x + b.w; x++) scan("v", x, b.y, b.y + b.h);
   return out;
+}
+
+/**
+ * Does planned passage `p` excuse a seam whose middle is `mid` (heights aside)? Within `openingWidth` of its run: a door
+ * or arch also a little past its ends (its piece has a frame); a gap between walls (`kind` "gap") only along its own
+ * span, so the wall ends and corners beside it are still held to closing.
+ */
+export function passageExcuses(p: PlanPassage, mid: { x: number; z: number }): boolean {
+  const ab = { x: p.b.x - p.a.x, z: p.b.z - p.a.z };
+  const l2 = ab.x * ab.x + ab.z * ab.z;
+  const raw = l2 > 0 ? ((mid.x - p.a.x) * ab.x + (mid.z - p.a.z) * ab.z) / l2 : 0;
+  if (p.kind === "gap" && (raw < 0 || raw > 1)) return false;
+  const t = Math.max(0, Math.min(1, raw));
+  return Math.hypot(mid.x - (p.a.x + ab.x * t), mid.z - (p.a.z + ab.z * t)) <= T.openingWidth;
 }
 
 /** The cells of a level a stair, ladder or stairwell stands in (core `resolvedLinkCells`). */

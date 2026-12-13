@@ -412,6 +412,20 @@ describe("joint checks: openings need a plan's word or an opening piece", () => 
     expect(f[0]?.detail).toContain("no planned passage");
   });
 
+  it("excuses a slit only within a gap's own span: one at a wall end beside a gap is still reported, a door's frame reaches", () => {
+    // a gap over 5..6 ends half a tile past the slit's middle (4.5): it is the next edge's, not this one's
+    const beside = (kind: string) => ({
+      ...planOf(),
+      wallGaps: [{ ...door(0), id: "beside", kind, a: { x: 5, y: 0, z: 0 }, b: { x: 6, y: 0, z: 0 } }],
+    });
+    const f = runChecks(sceneOf(shortOnFloor()), beside("gap"), { joints: true }).findings;
+    expect(f.map((x) => x.code)).toEqual(["open_seam"]);
+    // a door there keeps its reach (its piece has a frame)
+    const asDoor = { ...planOf(), passages: beside("door").wallGaps };
+    const g = runChecks(sceneOf(shortOnFloor()), asDoor, { joints: true }).findings;
+    expect(g.filter((x) => x.code === "open_seam")).toEqual([]);
+  });
+
   it("falls back to the shape only with no plan (a bare slab)", () => {
     expect(runChecks(sceneOf(shortOnFloor()), null, { joints: true }).findings).toEqual([]);
   });

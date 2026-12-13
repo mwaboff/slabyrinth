@@ -118,6 +118,48 @@ describe("plan facts", () => {
     expect(gaps.map((g) => [g.id, g.width])).toEqual([["gap h 6,5", 1]]);
   });
 
+  it("read no gap where the space between two aligned walls is rock nobody can stand in", async () => {
+    // two rooms in solid rock, one cell of rock between them: their north and south walls lie on one line each, with
+    // an unwalled edge between (rock on both sides), and the rooms' shared line holds no gap either
+    const plan = {
+      schema: "slabyrinth/plan@1",
+      generator: 8,
+      id: "rock-gap",
+      title: "Rock between rooms",
+      kind: "dungeon",
+      theme: "stone_dungeon",
+      links: [],
+      seed: 5,
+      levels: [
+        {
+          id: "l1",
+          name: "L1",
+          elevation: 0,
+          bounds: { x: 0, y: 0, w: 14, h: 8 },
+          base: { type: "solid" },
+          areas: [
+            { id: "a", kind: "room", shape: { type: "rect", x: 1, y: 1, w: 5, h: 5 } },
+            { id: "b", kind: "room", shape: { type: "rect", x: 7, y: 1, w: 5, h: 5 } },
+          ],
+          openings: [],
+          features: [],
+          labels: [],
+          structures: [],
+          terrain: [],
+          walls: [],
+        },
+      ],
+    } as unknown as Parameters<typeof buildPlan>[0];
+    const b = buildPlan(plan);
+    const scene = await sceneFromBuild(
+      b.resolved,
+      b.set,
+      pieceLookup(loadPalettes().palettes, null),
+      boxMeshSource(),
+    );
+    expect(planFacts(b.resolved, scene).wallGaps).toEqual([]);
+  });
+
   it("core's frame turns a world point back into its plan cell", () => {
     for (const flipZ of [true, false]) {
       const f = new WorldFrame({ ...loadOrientation().orientation, flipZ }, 12);
