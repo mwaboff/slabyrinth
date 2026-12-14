@@ -1,0 +1,62 @@
+{
+  "schema": "slabyrinth/plan@1",
+  "generator": 8,
+  "id": "3b8e1f6a-92c4-4d1e-a7b5-5c0f8e2d9a17",
+  "title": "upper-rooms-city-v1",
+  "kind": "outdoor",
+  "seed": 4417,
+  "theme": "city",
+  "summary": "A city street for the rooms upstairs: an L-shaped tenement of two wings and three storeys, a three-storey counting house and a narrow clock tower of four storeys.",
+  "levels": [
+    {
+      "id": "g",
+      "name": "Ropewalk Street",
+      "elevation": 0,
+      "bounds": { "x": 0, "y": 0, "w": 50, "h": 26 },
+      "base": { "type": "ground", "material": "flagstone" },
+      "areas": [],
+      "openings": [],
+      "walls": [],
+      "features": [],
+      "labels": [],
+      "terrain": [
+        { "id": "street", "op": "path", "points": [[0, 22], [49, 22]], "width": 3, "material": "cobble" }
+      ],
+      "structures": [
+        {
+          "id": "tenement",
+          "name": "Ropewalk tenement",
+          "style": "modern",
+          "use": "tenement",
+          "seed": 31,
+          "wings": [
+            { "x": 2, "y": 3, "w": 13, "h": 7 },
+            { "x": 2, "y": 10, "w": 7, "h": 9 }
+          ],
+          "storeys": 3,
+          "front": "S"
+        },
+        {
+          "id": "counting",
+          "name": "Harbour counting house",
+          "style": "modern",
+          "use": "counting house",
+          "seed": 32,
+          "wings": [{ "x": 19, "y": 6, "w": 12, "h": 10 }],
+          "storeys": 3,
+          "front": "S"
+        },
+        {
+          "id": "clock",
+          "name": "Clock tower",
+          "style": "tower",
+          "seed": 33,
+          "wings": [{ "x": 36, "y": 8, "w": 6, "h": 6 }],
+          "storeys": 4,
+          "front": "S"
+        }
+      ]
+    }
+  ],
+  "links": []
+}

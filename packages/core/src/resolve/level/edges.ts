@@ -9,10 +9,12 @@
 import type { Side, Vec2 } from "../../contracts/plan";
 import { CELL, CELL_FLAG, EDGE } from "../../contracts/resolved";
 import { THEME_WALL_STYLE, isNaturalWallStyle } from "../../gen/wallStyles";
+import { storeyLevelOf } from "../../objects/siteIds";
 import type { BridgeRecords } from "./bridges";
 import type { AreaInfo, EdgeArrays, ReadOnly, ResolveGrid } from "./grid";
 
 export function stepEdges(work: ResolveGrid, bridges: ReadOnly<BridgeRecords>): void {
+  const storeyRooms = work.profile.upperRooms && storeyLevelOf(work.level.id) !== null;
   const one = (orient: "h" | "v", e: EdgeArrays, i: number): void => {
     const [a, b] = work.edgeCells(orient, i);
     const ra = work.region(a);
@@ -50,6 +52,9 @@ export function stepEdges(work: ResolveGrid, bridges: ReadOnly<BridgeRecords>): 
         e.kind[i] = EDGE.WALL;
         e.style[i] = info.wallStyle;
         e.height[i] = info.wallHeight;
+        // generator 8 (`upperRooms`): on a building's storey level, a wall only one side builds stands on that side (a
+        // landing builds none: its rooms' walls and doors stand in the rooms, and a corridor 1 wide keeps its width)
+        if (demand !== 2 && ra >= 0 && rb >= 0 && storeyRooms) e.hostSet[i] = side;
         return;
       }
     }

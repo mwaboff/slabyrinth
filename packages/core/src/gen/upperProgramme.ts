@@ -129,13 +129,13 @@ export const UPPER_PROGRAMMES: Readonly<Record<UpperKind, UpperRow>> = {
         1,
         48,
         [
-          { room: GUEST, attached: [WASH], repeat: [2, 4], detachable: true },
+          { room: GUEST, attached: [WASH], repeat: [2, 6], detachable: true },
           { room: LINEN, shared: true, optional: true },
         ],
         { poor: 0, modest: 0.5, wealthy: 2, lavish: 3 },
       ),
       P("inn-guest-rooms", 2, 36, [
-        { room: GUEST, repeat: [2, 4] },
+        { room: GUEST, repeat: [2, 8] },
         { room: WASH, shared: true },
         { room: LINEN, shared: true, optional: true },
       ]),
@@ -172,21 +172,20 @@ export const UPPER_PROGRAMMES: Readonly<Record<UpperKind, UpperRow>> = {
   },
   office: {
     programmes: [
-      P("offices", 2, 24, [{ room: OFFICE, repeat: [2, 3] }, { room: WASH, shared: true }]),
+      P("offices", 2, 24, [{ room: OFFICE, repeat: [2, 6] }, { room: WASH, shared: true }]),
       P("office-records", 1, 18, [{ room: OFFICE }, { room: RECORDS }]),
     ],
     top: [P("office-records-top", 1, 18, [{ room: OFFICE }, { room: RECORDS }])],
     single: OFFICE,
   },
   apartments: {
+    // a flat is a unit: its kitchen off the landing, its bedroom (and washroom) entered through it
     programmes: [
-      P("flat", 2, 24, [{ room: KITCHEN }, { room: BEDROOM }, { room: WASH, shared: true }]),
-      P("flat-two-bedrooms", 1, 34, [
-        { room: KITCHEN },
-        { room: BEDROOM },
-        { room: SMALL },
+      P("flats", 2, 30, [
+        { room: KITCHEN, attached: [BEDROOM], repeat: [1, 4] },
         { room: WASH, shared: true },
       ]),
+      P("flats-own-washrooms", 1, 40, [{ room: KITCHEN, attached: [BEDROOM, WASH], repeat: [1, 3] }]),
     ],
     single: BEDROOM,
   },

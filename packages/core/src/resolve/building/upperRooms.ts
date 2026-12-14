@@ -111,6 +111,13 @@ export function upperStoreyRooms(
   return { programme: "single", rooms: [{ name: row.single.name, cells }], doors: [], dropped: [] };
 }
 
+/**
+ * The id of a room (`<building>~s<n>room<k>`) or of a doorway between rooms (`<building>~s<n>inner<k>`) of a building's
+ * storey: the one place these ids are made (objects/siteIds.ts reads them back).
+ */
+export const storeyElementId = (building: string, n: number, kind: "room" | "inner", k: number): string =>
+  `${building}~s${String(n)}${kind}${String(k)}`;
+
 /** A storey's cells as the storey stage reads them. */
 interface StoreyCell {
   readonly x: number;
@@ -139,18 +146,18 @@ export function storeyAreas(
   for (const c of cells) byTop.set(c.floorTop, [...(byTop.get(c.floorTop) ?? []), c]);
   const areas: Area[] = [];
   const doors: Opening[] = [];
-  const prefix = `${building}~s${String(n)}`;
   for (const [top, plate] of [...byTop.entries()].sort((a, b) => a[0] - b[0])) {
     const floor = plate[0]?.floor;
     const xy = plate.map((c): Vec2 => [c.x, c.y]);
-    const room = (name: string | undefined, roomCells: readonly Vec2[]): void => {
+    const room = (name: string | undefined, roomCells: readonly Vec2[], landing = false): void => {
       areas.push({
-        id: `${prefix}room${String(areas.length + 1)}`,
+        id: storeyElementId(building, n, "room", areas.length + 1),
         kind: "room",
         shape: cellsShape(roomCells),
         floorHeight: top - BUILD_CONSTANTS.floorThickness - elevation,
         ...(floor !== undefined ? { floor } : {}),
         ...(name !== undefined ? { name } : {}),
+        ...(landing ? { walls: "none" as const } : {}),
       });
     };
     if (upper === null) {
@@ -163,10 +170,12 @@ export function storeyAreas(
       continue;
     }
     const laid = upperStoreyRooms(upper, xy, ladder, windows, onward);
-    for (const r of laid.rooms) room(r.name, r.cells);
+    // the landing builds no wall of its own: the rooms off it build theirs, standing in the rooms, so a corridor 1 wide
+    // keeps its width in a theme of thick walls (between two areas the larger hosts the wall: resolve/level/edges.ts)
+    laid.rooms.forEach((r, i) => room(r.name, r.cells, i === 0));
     for (const d of laid.doors)
       doors.push({
-        id: `${prefix}inner${String(doors.length + 1)}`,
+        id: storeyElementId(building, n, "inner", doors.length + 1),
         kind: d.kind,
         at: { x: d.at[0], y: d.at[1], side: d.side },
         width: 1,
