@@ -17,7 +17,14 @@
  *    stale picture goes;
  *  - otherwise, while it is warm, at most KEEP_STALE_WARM stale pictures stay; beyond that the oldest go.
  */
-import { pictureVersionOf, withoutPicture, type NoLookReason } from "@slabyrinth/core/agent";
+import {
+  closeUpAssembly,
+  isCloseUp,
+  pictureVersionOf,
+  withoutPicture,
+  type NoLookReason,
+} from "@slabyrinth/core/agent";
+import type { MapPlan } from "@slabyrinth/core/contracts/plan";
 import type { ChatItem } from "./provider/types";
 
 /** The sheet's size (shared/view3dPictures.ts SHEET_SIZE; kept here so main's engine does not import the renderer's). */
@@ -104,6 +111,35 @@ export function failedLook(message: string): Extract<NoLookReason, { kind: "fail
   if (/too big/i.test(message)) return "too_big";
   if (/restarted/i.test(message)) return "restarted";
   return "error";
+}
+
+/**
+ * The version each assembly was last seen at in a close-up of this conversation (generator 8): a view_build_3d call
+ * that named close:<placement id> or design:<assembly id> and got a picture (a picture dropped since still counts: the
+ * model saw it). A placement is read as the assembly `plan` places there now.
+ */
+export function lastLooks(items: readonly ChatItem[], plan: MapPlan | null): Map<string, number> {
+  const asked = new Map<string, string>();
+  const out = new Map<string, number>();
+  for (const it of items) {
+    if (it.type === "assistant")
+      for (const p of it.parts)
+        if (p.type === "tool_call" && p.name === "view_build_3d") {
+          const shots = (p.input as { shots?: unknown } | null)?.shots;
+          const close: unknown = Array.isArray(shots)
+            ? (shots as unknown[]).find((s) => typeof s === "string" && isCloseUp(s))
+            : undefined;
+          if (typeof close === "string") asked.set(p.callId, close);
+        }
+    if (it.type !== "tool_results") continue;
+    for (const r of it.results) {
+      const shot = asked.get(r.callId);
+      const version = shot === undefined || r.isError ? null : pictureVersionOf(r.content);
+      const id = shot === undefined ? null : closeUpAssembly(plan, shot);
+      if (version !== null && id !== null) out.set(id, Math.max(out.get(id) ?? -1, version));
+    }
+  }
+  return out;
 }
 
 /** The conversation has already had its first draft (a create_plan call that was applied). */

@@ -12,10 +12,15 @@
 import {
   createToolExecutor,
   systemPromptFor,
+  tellsBudgets,
   toolsForConversation,
   type AgentExecuteTool,
 } from "@slabyrinth/core/agent";
-import { DEFAULT_MAX_OUTPUT, SlabyrinthConversationEngine } from "../../src/main/agent/engine";
+import {
+  DEFAULT_MAX_OUTPUT,
+  MAX_STEPS_PER_TURN,
+  SlabyrinthConversationEngine,
+} from "../../src/main/agent/engine";
 import { ProviderFailure } from "../../src/main/agent/provider/errors";
 import { BetaFlags } from "../../src/main/agent/provider/anthropic/betas";
 import { modelSpec, staticDescriptors } from "../../src/main/agent/provider/anthropic/models";
@@ -38,7 +43,7 @@ import type {
 import { ZERO_USAGE } from "../../src/main/agent/cost";
 import { newProject } from "../../src/main/agent/testing/memoryHost";
 import type { ChatEvent } from "../../src/shared/ipc";
-import { agentSettings } from "../../src/shared/agentSettings";
+import { agentSettings, turnLimits } from "../../src/shared/agentSettings";
 import { SeatHost, type SeatWorld } from "./host";
 import {
   SeatError,
@@ -256,10 +261,22 @@ export async function applyEvent(seat: Seat, e: NewEvent, at: number): Promise<v
     case "continue": {
       if (provider.waiting) throw new SeatError("the model's turn is still open");
       const end = lastTurnEnd(seat);
-      if (end?.type !== "turn_finished" || end.stopReason !== "revision_limit")
-        throw new SeatError(`"Keep going" is offered only after the revision limit stopped a turn`);
-      // RevisionLimitCard: "Keep going" grants another allowance of the settings' size
-      await engine.continue({ allowance: agentSettings(host.getSettings()).maxRevisionsPerTurn });
+      if (
+        end?.type !== "turn_finished" ||
+        (end.stopReason !== "revision_limit" && end.stopReason !== "assembly_limit")
+      )
+        throw new SeatError(`"Keep going" is offered only after a limit stopped a turn`);
+      // RevisionLimitCard: "Keep going" grants another allowance of the settings' size, of the budget it stopped on
+      if (end.stopReason === "assembly_limit")
+        await engine.continue({
+          allowance: turnLimits(host.getSettings()).assemblyRevisions,
+          budget: "assembly",
+        });
+      else
+        await engine.continue({
+          allowance: agentSettings(host.getSettings()).maxRevisionsPerTurn,
+          budget: "map",
+        });
       break;
     }
     case "step": {
@@ -342,6 +359,8 @@ export interface SeatStatus {
   /** GM messages so far ("Keep going" counts as one, as in the app). */
   turns: number;
   stepsThisTurn: number;
+  /** The engine's step limit for the conversation (generator-8 texts: the settings', 60 unset; before them 24). */
+  stepLimit: number;
   versionsThisTurn: number;
   revisionLimit: number;
   picturesThisTurn: number;
@@ -364,9 +383,13 @@ export function statusOf(seat: Seat): SeatStatus {
   const turn = start >= 0 ? ev.slice(start) : [];
   const settings = agentSettings(seat.host.getSettings());
   const end = lastTurnEnd(seat);
+  const conv = seat.host.getProject()?.conversations.find((c) => !c.archived);
   return {
     turns: ev.filter((e) => e.type === "turn_started").length,
     stepsThisTurn: turn.filter((e) => e.type === "step_started").length,
+    stepLimit: tellsBudgets(conv?.toolsVersion)
+      ? turnLimits(seat.host.getSettings()).steps
+      : MAX_STEPS_PER_TURN,
     versionsThisTurn: turn.filter((e) => e.type === "tool_call_finished" && e.newVersion !== undefined)
       .length,
     revisionLimit: settings.maxRevisionsPerTurn,
@@ -386,7 +409,7 @@ export function statusOf(seat: Seat): SeatStatus {
 export function statusLine(s: SeatStatus): string {
   return [
     `turn ${String(s.turns)}`,
-    `steps ${String(s.stepsThisTurn)}/24`,
+    `steps ${String(s.stepsThisTurn)}/${String(s.stepLimit)}`,
     `versions this message ${String(s.versionsThisTurn)}/${String(s.revisionLimit)}`,
     `pictures ${String(s.picturesThisTurn)}/${String(s.pictureLimit)}`,
     `head v${String(s.head)}`,

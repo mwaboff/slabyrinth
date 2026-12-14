@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { BriefPatchSchema } from "@slabyrinth/core/agent";
 import { PlanOpSchema } from "@slabyrinth/core/plan";
-import { REVISION_LIMIT_RANGE } from "../agentSettings";
+import { CONTINUE_ALLOWANCE_RANGE } from "../agentSettings";
 import type { IpcRequests, IpcSends, View3dShot } from "../ipc";
 import {
   effortSchema,
@@ -252,7 +252,13 @@ export const requestSchemas: RequestSchemas = {
   "chat:continue": z.union([
     voidReq,
     z.strictObject({
-      allowance: z.number().int().min(REVISION_LIMIT_RANGE.min).max(REVISION_LIMIT_RANGE.max).optional(),
+      allowance: z
+        .number()
+        .int()
+        .min(CONTINUE_ALLOWANCE_RANGE.min)
+        .max(CONTINUE_ALLOWANCE_RANGE.max)
+        .optional(),
+      budget: z.enum(["map", "assembly"]).optional(),
     }),
   ]),
   "chat:previewSwitch": z.strictObject({ selection: modelSelectionSchema }),

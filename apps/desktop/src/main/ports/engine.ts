@@ -157,8 +157,11 @@ export interface ConversationEngine {
   estimate(req: IpcRequests["chat:estimate"]["req"]): Promise<IpcRequests["chat:estimate"]["res"]>;
   cancel(turnId: string): Promise<void>;
   retry(req: IpcRequests["chat:retry"]["req"]): Promise<{ turnId: string }>;
-  /** allowance: the new turn's revision limit ("Keep going" after "revision_limit"); absent = the settings value. */
-  continue(req?: { allowance?: number }): Promise<{ turnId: string }>;
+  /**
+   * allowance: the new turn's limit of `budget`'s versions ("Keep going" after "revision_limit" or "assembly_limit");
+   * absent = the settings value. budget: absent = the one the last turn stopped on.
+   */
+  continue(req?: { allowance?: number; budget?: "map" | "assembly" }): Promise<{ turnId: string }>;
   selectAlternative(req: IpcRequests["chat:selectAlternative"]["req"]): Promise<void>;
   previewSwitch(selection: ModelSelection): Promise<SwitchImpact>;
   setSelection(selection: ModelSelection): Promise<{ selection: ModelSelection }>;

@@ -7,6 +7,7 @@ import {
   conversationHasTool,
   serializeTools,
   systemPromptFor,
+  tellsBudgets,
   toolsForConversation,
   validateToolInput,
 } from "../../../src/agent";
@@ -44,8 +45,12 @@ describe("working tool list (tools-1.14.0; published versions are pinned by hash
     expect(TOOLS_VERSION).toBe("tools-1.14.0");
   });
 
-  it("sp-1.18.0 is sp-1.17.0 with the signed revisions R1, R3, R4 (02-contract-text §5) and the stand-in rule (08) and nothing else", () => {
+  it("sp-1.18.0 is sp-1.17.0 with the signed revisions R1 to R4 (02-contract-text §5) and the stand-in rule (08) and nothing else", () => {
     const sp117 = systemPromptFor("sp-1.17.0") ?? "";
+    const r2 = [
+      "at most one look per round of edits.",
+      'at most one look per round of edits. An assembly is the exception: look at every new or changed one (see "Building from pieces").',
+    ] as const;
     const r1 = [
       "For a cart or a wagon use the cart or wagon feature; a siege engine, an airship or a spacecraft cannot be built yet: tell the GM so.",
       'For a cart or a wagon use the cart or wagon feature. Anything else built whole (on land, in the air, on a roof, against a wall) is an assembly: see "Building from pieces".',
@@ -65,8 +70,8 @@ describe("working tool list (tools-1.14.0; published versions are pinned by hash
     ] as const;
     const anchor =
       'Change an object with edit_plan: update or remove it by its id, and one part by "<object id>.<part id>".';
-    for (const [from] of [r1, r3, s2, s5, [anchor]]) expect(sp117.split(from)).toHaveLength(2);
-    for (const [, to] of [s2, s5]) expect(SYSTEM_PROMPT.split(to)).toHaveLength(2);
+    for (const [from] of [r1, r2, r3, s2, s5, [anchor]]) expect(sp117.split(from)).toHaveLength(2);
+    for (const [, to] of [r2, s2, s5]) expect(SYSTEM_PROMPT.split(to)).toHaveLength(2);
     const at = SYSTEM_PROMPT.indexOf(
       `${anchor}\n\n# Building from pieces\n\n- An assembly is a thing you build yourself`,
     );
@@ -83,6 +88,7 @@ describe("working tool list (tools-1.14.0; published versions are pinned by hash
     expect(SYSTEM_PROMPT).not.toContain("# Towns and city blocks: districts");
     const undone = (SYSTEM_PROMPT.slice(0, at + anchor.length) + rest.slice(section.length))
       .replace(r1[1], r1[0])
+      .replace(r2[1], r2[0])
       .replace(r3[1], r3[0])
       .replace(s2[1], s2[0])
       .replace(s5[1], s5[0]);
@@ -98,6 +104,20 @@ describe("working tool list (tools-1.14.0; published versions are pinned by hash
       expect(text).not.toContain("If the asset is the thing but sits wrong");
       expect(text).not.toContain("plain walls and fences");
     }
+  });
+
+  it("no tools version without the two budgets offers write_assembly (the renderer's limit cards count on it)", () => {
+    // apps/desktop renderer stores/changeCounts.ts reads the budget gate as open for every conversation: only a
+    // conversation with the budgets can make a version that changes only assemblies
+    for (let minor = 8; minor <= 13; minor++) {
+      const v = `tools-1.${String(minor)}.0`;
+      expect(tellsBudgets(v), v).toBe(false);
+      expect(
+        toolsForConversation(true, v).map((t) => t.name),
+        v,
+      ).not.toContain("write_assembly");
+    }
+    expect(tellsBudgets(TOOLS_VERSION)).toBe(true);
   });
 
   it("tools-1.14.0 is tools-1.13.0 with find_pieces and write_assembly at the end and edit_plan, create_plan and view_build_3d changed as signed", () => {
