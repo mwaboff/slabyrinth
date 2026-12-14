@@ -28,6 +28,28 @@ export function onBuildEnd(release: () => void): void {
 }
 
 /**
+ * A table a build's stages write and its later stages read, keyed by an object of the build (a link of the plan copy a
+ * stage generated): kept while the build runs, emptied when it ends. Writing outside a build is a mistake (nothing
+ * would read it) and throws; reading outside one finds nothing.
+ */
+export function buildTable<K extends object, V>(
+  what: string,
+): { get: (key: K) => V | undefined; set: (key: K, value: V) => void } {
+  let kept = new WeakMap<K, V>();
+  onBuildEnd(() => {
+    kept = new WeakMap<K, V>();
+  });
+  return {
+    get: (key) => (running === 0 ? undefined : kept.get(key)),
+    set: (key, value) => {
+      if (running === 0)
+        throw new Error(`${what} is written only while a build runs (util/build.ts asOneBuild)`);
+      kept.set(key, value);
+    },
+  };
+}
+
+/**
  * What a build works out from one of its input objects (a plan's design library, say), kept while the build runs and
  * worked out again in the next: so an input object changed in place between two builds is read as it is now. Outside
  * every build nothing is kept (each call works it out).

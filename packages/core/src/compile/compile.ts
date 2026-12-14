@@ -118,11 +118,13 @@ export function compileResolved(
  * read as the object and named places: resolve/objects.ts planWords).
  */
 function bundleInPlanWords(plan: MapPlan, bundle: ExportBundle, resolved: ResolvedPlan): ExportBundle {
+  // (what a building's storey level says is said on its plan level, objects or not: objects/siteIds.ts inStoreyWords)
+  const diagnostics = diagnosticsInPlanWords(plan, bundle.diagnostics, resolved);
   const words = planWords(plan, resolved);
-  if (words === null) return bundle;
+  if (words === null) return { ...bundle, diagnostics };
   return {
     ...bundle,
-    diagnostics: diagnosticsInPlanWords(plan, bundle.diagnostics, resolved),
+    diagnostics,
     instructions: words(bundle.instructions),
     chunks: bundle.chunks.map((c) => ({ ...c, pasteNote: words(c.pasteNote), label: words(c.label) })),
   };

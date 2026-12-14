@@ -27,6 +27,7 @@ import {
   mainVolumeId,
   openingsByStorey,
   storeyFaces,
+  storeyLayer,
   storeyWallFaces,
   structureNeighbours,
   volumeTag,
@@ -81,14 +82,23 @@ function edgeLine(side: Side, x: number, y: number): number {
   }
 }
 
-/** Every wall anchor of the level. */
-export function wallAnchors(L: ResolvedLevel, g: LevelGrid, walls: WallFaces, mountOf: MountOf): WallAnchors {
+/**
+ * Every wall anchor of the level. `buildingWide` (generator 8, `buildingStoreyTags`): a building's storeys are counted
+ * across its stacked volumes in their paste layers (resolve/structureFaces.ts storeyLayer).
+ */
+export function wallAnchors(
+  L: ResolvedLevel,
+  g: LevelGrid,
+  walls: WallFaces,
+  mountOf: MountOf,
+  buildingWide = false,
+): WallAnchors {
   const faces: FaceDraft[] = [];
   const openings: OpeningAnchor[] = [];
   const storeyLines: LineDraft[] = [];
   levelFaces(L, g, walls, mountOf, faces, openings);
-  for (const st of L.structures ?? []) buildingFaces(L, st, faces, openings, storeyLines);
-  const corners = cornersOf(faces);
+  for (const st of L.structures ?? []) buildingFaces(L, st, faces, openings, storeyLines, buildingWide);
+  const corners = cornersOf(faces, buildingWide);
   meetings(storeyLines, () => undefined);
   return { faces, openings, corners, storeyLines };
 }
@@ -245,6 +255,7 @@ function buildingFaces(
   faces: FaceDraft[],
   openings: OpeningAnchor[],
   storeyLines: LineDraft[],
+  buildingWide: boolean,
 ): void {
   // a ruin's walls break off column by column: nothing is dressed on them; a ruin that lost bays (generator 5,
   // ruin.bays) stands sound elsewhere, and its standing walls are faces like any other (a cut column is none)
@@ -273,7 +284,18 @@ function buildingFaces(
       const standing = (f: FaceCell, top: number): boolean =>
         (caps.get(faceKey(f.x, f.y, f.face)) ?? Infinity) >= top - EPS;
       const own = (wallsOf[s] ?? []).filter((f) => standing(f, sp.wallTop));
-      const ctx: StoreyCtx = { st, v, s, sp, ops, boarded, ground, foreign, tag: tagOf(v.id) };
+      const ctx: StoreyCtx = {
+        st,
+        v,
+        s,
+        sp,
+        ops,
+        boarded,
+        ground,
+        foreign,
+        tag: tagOf(v.id),
+        layer: storeyLayer(vols, v.id, s, buildingWide),
+      };
       for (const run of faceRunsOf(own)) {
         const outside = buildingRun(ctx, run, true, groundRoom);
         faces.push(outside.face);
@@ -302,6 +324,8 @@ interface StoreyCtx {
   readonly ground: boolean;
   readonly foreign: ReadonlySet<string>;
   readonly tag: string;
+  /** The paste layer of the storey's pieces (`storeyLayer`). */
+  readonly layer: string;
 }
 
 /** The frame of a run of a building's face cells: outside (0.5 out, normal out) or inside (on the edge, normal in). */
@@ -364,7 +388,7 @@ function buildingRun(
     room: outside ? null : groundRoom,
     outside,
     seen,
-    layer: `storey:${s}`,
+    layer: c.layer,
     length: hi - lo + 1,
     height: sp.wallTop - sp.floorTop,
     style: sp.walls ?? "",
@@ -403,7 +427,7 @@ function storeyLine(c: StoreyCtx, run: readonly FaceCell[]): LineDraft {
     room: null,
     outside: true,
     seen,
-    layer: `storey:${s}`,
+    layer: c.layer,
     line: base ? "base" : "floor",
     length: hi - lo + 1,
     band: base ? 0 : 0.5,
@@ -516,10 +540,13 @@ function meetings<R extends Run>(
 }
 
 /** The corners where faces meet (both faces' `ends` set). */
-function cornersOf(faces: FaceDraft[]): CornerAnchor[] {
+function cornersOf(faces: FaceDraft[], buildingWide: boolean): CornerAnchor[] {
   const out: CornerAnchor[] = [];
   meetings(faces, (a, b, p, convex) => {
     const base = Math.min(a.frame.base, b.frame.base);
+    // generator 8 (`buildingStoreyTags`): the post stands from the lower face's base, so it is pasted with that face's
+    // storey (a stacked volume's face meeting the one under it at a corner is the storey above)
+    const lower = buildingWide && b.frame.base < a.frame.base ? b : a;
     out.push({
       kind: "corner",
       key: `corner:${a.key}|${b.key}`,
@@ -531,7 +558,7 @@ function cornersOf(faces: FaceDraft[]): CornerAnchor[] {
       room: a.room,
       outside: a.outside,
       seen: a.seen && b.seen,
-      ...(a.layer !== undefined ? { layer: a.layer } : {}),
+      ...(lower.layer !== undefined ? { layer: lower.layer } : {}),
       convex,
       height: Math.min(a.height + a.frame.base, b.height + b.frame.base) - base,
       faces: [

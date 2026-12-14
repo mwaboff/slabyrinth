@@ -5,6 +5,9 @@
 import type { LevelId, MapPlan, PlanIssue, ThemeId } from "../contracts/plan";
 import { asOneBuild } from "../util/build";
 import { generatorProfile } from "../plan/generator";
+import { builtLevelIn, inStoreyWords } from "../objects/siteIds";
+import { LEAST_LEVEL_GAP, LEVEL_GAP_WORDS } from "../plan/levels";
+import { storeyBuildingAt } from "./levelGrid";
 import { linkGeometry, linkKindInfo } from "../plan/links";
 import type { ResolvedLevel, ResolvedLink, ResolvedPlan } from "../contracts/resolved";
 import { CELL, CELL_FLAG } from "../contracts/resolved";
@@ -99,10 +102,14 @@ function resolveAll(plan: MapPlan, palettes: ResolvePalettes, opts: ResolveOptio
   for (const { grid } of works) if (!byId.has(grid.level.id)) byId.set(grid.level.id, grid);
 
   for (const w of works) runPhase1(w);
-  // each level's ceiling: the next level up, whose floor cells are laid now (dressing asks it in phase 2)
+  // each level's ceiling: the next level up, whose floor cells are laid now (dressing asks it in phase 2); generator 8
+  // (`ceilingPerCell`): the level over each cell, of every level (ResolveGrid.headroomAt)
   const byElev = [...works].sort((a, b) => a.grid.level.elevation - b.grid.level.elevation);
-  for (const w of works)
+  const grids = works.map((w) => w.grid);
+  for (const w of works) {
     w.grid.above = byElev.find((o) => o.grid.level.elevation > w.grid.level.elevation)?.grid ?? null;
+    w.grid.levels = grids;
+  }
   const links = resolveLinks(plan, byId, issues);
   // floor openings look into the next level down (rubble heaps and checks happen on both sides)
   linkFloorOpenings(works);
@@ -129,14 +136,19 @@ function resolveAll(plan: MapPlan, palettes: ResolvePalettes, opts: ResolveOptio
   // generator 5: the board's one water plane stays under the dry floors of other levels inside the water
   if (profile.waterUnderFloors) capWaterUnderOtherFloors(levels, issues);
 
+  // what a building's storey level says is said on its plan level, the storey named (objects/siteIds.ts inStoreyWords)
+  const said = issues.map((is) => inStoreyWords(is, storeyBuildingAt({ levels })));
+  // (a level asked for keeps the levels built for it: objects/siteIds.ts builtLevelIn)
   const keep = opts.levels ? new Set(opts.levels) : null;
   const out: ResolvedPlan = {
     planId: plan.id,
     planVersion: opts.planVersion ?? 0,
     generator: plan.generator,
-    levels: keep ? levels.filter((l) => keep.has(l.id)) : levels,
-    links: keep ? links.filter((l) => keep.has(l.fromLevel) || keep.has(l.toLevel)) : links,
-    issues: keep ? issues.filter((is) => is.levelId === undefined || keep.has(is.levelId)) : issues,
+    levels: keep ? levels.filter((l) => builtLevelIn(l.id, keep)) : levels,
+    links: keep
+      ? links.filter((l) => builtLevelIn(l.fromLevel, keep) || builtLevelIn(l.toLevel, keep))
+      : links,
+    issues: keep ? said.filter((is) => is.levelId === undefined || keep.has(is.levelId)) : said,
     hash: "",
   };
   out.hash = resolvedHash(out);
@@ -222,7 +234,15 @@ function resolveLinks(plan: MapPlan, byId: Map<string, ResolveGrid>, issues: Pla
           hint: !generatorProfile(plan).explainedLinkRuns
             ? `the run covers ${geo.lowerCells.map((p) => `${p[0]},${p[1]}`).join(" ")}; move from.at or change dir`
             : kind.footprint === "run"
-              ? `a rise of ${rise} needs a straight run of ${geo.length} cells (1 per tile of rise) from from.at ${link.from.at[0]},${link.from.at[1]} in direction ${dir}: ${geo.lowerCells.map((p) => `${p[0]},${p[1]}`).join(" ")}; it does not fit, so move from.at to where ${geo.length} free floor cells lie in a line, change dir, or space the levels closer (not under 3.5) or use a ladder for a short link`
+              ? `a rise of ${rise} needs a straight run of ${geo.length} cells (1 per tile of rise) from from.at ${link.from.at[0]},${link.from.at[1]} in direction ${dir}: ${geo.lowerCells.map((p) => `${p[0]},${p[1]}`).join(" ")}; it does not fit, so move from.at to where ${geo.length} free floor cells lie in a line, change dir, or ${
+                  // generator 8 (`softStoreyHints`): the true minimum between levels (plan/levels.ts), offered only
+                  // while the levels stand further apart than it
+                  !generatorProfile(plan).softStoreyHints
+                    ? "space the levels closer (not under 3.5) or "
+                    : rise > LEAST_LEVEL_GAP + 1e-9
+                      ? `${LEVEL_GAP_WORDS.closer} or `
+                      : ""
+                }use a ladder for a short link`
               : `the cells it needs: ${geo.lowerCells.map((p) => `${p[0]},${p[1]}`).join(" ")}; move from.at`,
         });
         break;
@@ -265,7 +285,8 @@ function resolveLinks(plan: MapPlan, byId: Map<string, ResolveGrid>, issues: Pla
       upperCells: geo.upperCells,
       arrival: geo.arrival,
       dir,
-      rise,
+      // (the elevation difference, or a generated link's own floor-to-floor rise: plan/links.ts registerLinkShape)
+      rise: geo.rise,
       theme: lo.themeAt(fromIdx),
     };
     if (link.label !== undefined) rl.label = link.label;
