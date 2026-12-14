@@ -10,6 +10,7 @@
  * Returns which links do not work and why (`LinkVerdicts`), which reachability reads.
  */
 import type { CompileDiagnosticCode } from "../../contracts/compiler";
+import { BUILD_CONSTANTS } from "../../contracts/plan";
 import type { ResolvedLevel, ResolvedPlan } from "../../contracts/resolved";
 import { CELL_FLAG } from "../../contracts/resolved";
 import { OPPOSITE, SIDE_STEP } from "../../gen/gridGeometry";
@@ -355,8 +356,13 @@ function checkShaftOpen(
 ): void {
   for (const c of lk.upperCells) {
     const pc = solids.toWorld(c[0] + 0.5, c[1] + 0.5);
+    // generator 8 (`ceilingPerCell`): the upper floor where it stands over this cell (a storey level's floor stands at
+    // each building's own height)
+    const under = ctx.profile.ceilingPerCell
+      ? gu.top(c[0], c[1]) - BUILD_CONSTANTS.floorThickness
+      : upper.elevation;
     const floorsAbove = solids
-      .at(pc.x, pc.z, upper.elevation - 0.01, upper.elevation + SHAFT_FLOOR_PROBE)
+      .at(pc.x, pc.z, under - 0.01, under + SHAFT_FLOOR_PROBE)
       .filter((s) => s.levelId === upper.id && (s.role === "floor" || s.role === "fill"));
     if (!gu.cell(c[0], c[1]).floor && !floorsAbove.length) continue;
     verdicts.fail(

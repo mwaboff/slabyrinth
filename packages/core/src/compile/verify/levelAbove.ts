@@ -12,7 +12,7 @@ import { BUILD_CONSTANTS } from "../../contracts/plan";
 import type { ResolvedLevel } from "../../contracts/resolved";
 import { shell } from "../../gen/pieceFacts";
 import type { GeneratorProfile } from "../../plan/generator";
-import { areaObject, isObjectBody, objectOf } from "../../objects/siteIds";
+import { areaObject, isObjectBody, objectOf, storeyLevelOf } from "../../objects/siteIds";
 import { LEVEL_GAP_WORDS } from "../../plan/levels";
 import { floorTopOf, floorUndersideOf, type LevelGrid } from "../../resolve/levelGrid";
 import type { VerifyCtx } from "./context";
@@ -106,6 +106,15 @@ function checkPerCell(ctx: VerifyCtx, solids: SolidIndex): void {
  * same way (the site stage puts each piece with the level whose floor carries it).
  */
 function ownStorey(ctx: VerifyCtx, L: ResolvedLevel, U: ResolvedLevel, s: Solid, area: number): boolean {
+  // generator 8 (`storeyLevels`): a building's storey level is the building's own floor; its shell's pieces stand round
+  // and through it as the shell lays them (their ids start with the building's: "<building>~...")
+  const building = U.areas[area - 1]?.building;
+  if (
+    building !== undefined &&
+    storeyLevelOf(U.id) !== null &&
+    s.p.source.elementId?.split("~")[0] === building
+  )
+    return true;
   const inst = ctx.arrangementOf(L.id, s.p.source.elementId);
   const body = inst !== undefined && isObjectBody(inst);
   const owner = shell(s.name) || body ? objectOf(s.p.source.elementId) : null;
@@ -154,5 +163,9 @@ function pokeHint(
   const needs = profile.softStoreyHints
     ? LEVEL_GAP_WORDS.apart
     : `a storey of walls needs ${round2(STOREY_NEEDS)} or more: 2-tall walls, 0.5 floor, 1 of air`;
+  // generator 8 (`storeyLevels`): a building's storey level is not the plan's to raise; its floor is the building's
+  const storey = storeyLevelOf(U.id);
+  if (storey !== null)
+    return `The tallest piece reaches ${round2(top - L.elevation)} above level ${L.id}'s base, ${poke} past the underside of the floor of storey ${String(storey.storey)} of the building over it: ${worst}. Choices: lower that element or move it out from under the building's upper floor.`;
   return `The tallest piece reaches ${round2(top - L.elevation)} above level ${L.id}'s base, ${poke} past the underside of ${U.id}'s floor (${U.id} is only ${round2(gap)} above ${L.id}): ${worst}. Choices: raise ${U.id} by at least ${round2(poke)} (${needs}), or, if it is a platform or feature (not the walls), lower that element or move it out from under ${U.id}'s floor.`;
 }

@@ -43,43 +43,92 @@ export const planLevelOf = (levelId: string): string => levelId.split("~")[0] as
  */
 export const storeyLevelId = (planLevel: string, storey: number): string => `${planLevel}~s${String(storey)}`;
 
+/**
+ * The levels that stand over the whole map: every level but a building's storey level, which holds only its buildings'
+ * storeys (generator 8). The readers of "the next level up" for the whole of a level ask these (the cap over a rock
+ * wall, a cave's shelves); what is over one cell is asked cell by cell (resolve/levelGrid.ts levelOver).
+ */
+export const mapWideLevels = <T extends { readonly id: string }>(levels: readonly T[]): T[] =>
+  levels.filter((l) => storeyLevelOf(l.id) === null);
+
 /** A storey level's id (`storeyLevelId`, with a cluster letter or not: "street~s1", "street~s1b"), read back; else null. */
 export function storeyLevelOf(levelId: string): { planLevel: string; storey: number } | null {
   const m = /^([^~]+)~s(\d+)[a-z]?$/.exec(levelId);
   return m ? { planLevel: m[1] as string, storey: Number(m[2]) } : null;
 }
 
-/** The building an element of a storey level belongs to (its rooms and doors are "<building>~s<n>..."), or null. */
+/** The building an element of a storey level belongs to (its rooms and ladders are "<building>~s<n>..."), or null. */
 export function storeyBuildingOf(elementId: string | undefined): string | null {
   const m = elementId === undefined ? null : /^([^~]+)~s\d+[a-z]/.exec(elementId);
   return m?.[1] ?? null;
 }
 
+/** A storey level's generated elements as they are written in text: "<building>~s<n>room<k>", "<building>~s<n>ladder". */
+const STOREY_ELEMENT = /\b([A-Za-z0-9_-]+)~s(\d+)(room|ladder)\d*/g;
+
 /**
- * An issue or diagnostic raised on a building's storey level, said on its plan level with the storey named: "(storey 1
- * of building inn)" after its message ("(storey 1)" when no building is known), the building from its element, else
- * from `buildingAt` (the building whose room holds its
- * cell on that level). Anything else is returned as it is. The one fold of what storey levels say: resolve's issues and
- * the build's diagnostics pass through it, so the app and the model only ever see plan level ids.
+ * Text that names a building's storey level or one of its generated elements, in the plan's own words: a storey level
+ * ("street~s1", one of `storeyIds`) reads "street (storey 1)", a storey's room "storey 1 of building inn", its ladder
+ * "the ladder to storey 1 of building inn". No storey level's internal id reaches the GM or the model as something to
+ * edit. The one writer of those words (`inStoreyWords` passes every issue and diagnostic through it).
+ */
+export function storeyWords(text: string, storeyIds: readonly string[] = []): string {
+  let out = text.replace(STOREY_ELEMENT, (_whole, b: string, n: string, kind: string) =>
+    kind === "ladder" ? `the ladder to storey ${n} of building ${b}` : `storey ${n} of building ${b}`,
+  );
+  for (const id of storeyIds) {
+    const at = storeyLevelOf(id);
+    if (at === null || !out.includes(id)) continue;
+    // (the whole id only: not inside "bigstreet~s1" or "street~s12")
+    const whole = new RegExp(`(?<![A-Za-z0-9_-])${id.replace(/[-]/g, "\\-")}(?![0-9a-z])`, "g");
+    out = out.replace(whole, `${at.planLevel} (storey ${String(at.storey)})`);
+  }
+  return out;
+}
+
+/**
+ * An issue or diagnostic in the plan's own words about a building's storeys: one raised on a storey level is said on its
+ * plan level with the storey named, "(storey 1 of building inn)" after its message ("(storey 1)" when no building is
+ * known; the building from its element, else from `buildingAt`, the building whose room holds its cell on that level);
+ * its message and hint name storey levels and their elements as `storeyWords` does, and its element is the building.
+ * Anything else is returned as it is. The one fold of what storey levels say: resolve's issues and the build's
+ * diagnostics pass through it, so the app and the model only ever see plan level ids.
  */
 export function inStoreyWords<
   T extends {
     readonly levelId?: string | undefined;
     readonly message: string;
+    readonly hint?: string | undefined;
     readonly elementId?: string | undefined;
     readonly cell?: readonly [number, number] | undefined;
   },
->(said: T, buildingAt?: (levelId: string, cell: readonly [number, number]) => string | undefined): T {
+>(
+  said: T,
+  buildingAt?: (levelId: string, cell: readonly [number, number]) => string | undefined,
+  storeyIds: readonly string[] = [],
+): T {
   const at = said.levelId === undefined ? null : storeyLevelOf(said.levelId);
-  if (at === null || said.levelId === undefined) return said;
-  const building =
-    storeyBuildingOf(said.elementId) ??
-    (said.cell !== undefined ? buildingAt?.(said.levelId, said.cell) : undefined) ??
-    null;
+  const building = storeyBuildingOf(said.elementId);
+  const words = (t: string): string => storeyWords(t, storeyIds);
+  const message = words(said.message);
+  const hint = said.hint === undefined ? undefined : words(said.hint);
+  if (at === null || said.levelId === undefined) {
+    if (message === said.message && hint === said.hint && building === null) return said;
+    return {
+      ...said,
+      message,
+      ...(hint !== undefined ? { hint } : {}),
+      ...(building !== null ? { elementId: building } : {}),
+    };
+  }
+  const named =
+    building ?? (said.cell !== undefined ? buildingAt?.(said.levelId, said.cell) : undefined) ?? null;
   return {
     ...said,
     levelId: at.planLevel,
-    message: `${said.message} (storey ${String(at.storey)}${building !== null ? ` of building ${building}` : ""})`,
+    message: `${message} (storey ${String(at.storey)}${named !== null ? ` of building ${named}` : ""})`,
+    ...(hint !== undefined ? { hint } : {}),
+    ...(building !== null ? { elementId: building } : {}),
   };
 }
 

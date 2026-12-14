@@ -12,6 +12,7 @@ import type {
   PlacementSet,
 } from "../../contracts/compiler";
 import type { LevelId } from "../../contracts/plan";
+import type { ResolvedPlan } from "../../contracts/resolved";
 import { storeyLevelId, storeyLevelOf } from "../../objects/siteIds";
 import { waterRangeOf } from "../../resolve/level/waterSurface";
 import type { ResolvedVariant } from "../../palette/resolve";
@@ -114,19 +115,32 @@ export function finishLevel(lv: RealizeLevel, out: RealizeOutput): void {
 }
 
 /**
- * Generator 8 (`storeyLevels`): every piece a plan level's buildings lay for storey n ≥ 1 (its paste layer
+ * Generator 8 (`storeyLevels`): every piece a plan level's building lays for its storey n ≥ 1 (its paste layer
  * "storey:<n>", counted across the building's volumes: resolve/structureFaces.ts storeyLayer) moves to that plan level's
- * storey level `<level>~s<n>` when the build has it, after its own pieces, in their order: a storey's walls, seams and
- * details are its level's, with the floor it lays. Places are absolute, so nothing moves in the world.
+ * storey level `<level>~s<n>` when that level holds the building's storey, after the level's own pieces, in their order:
+ * a storey's walls, windows, seams and details are its level's, with the floor it lays. A piece is a building's by its
+ * id ("<building>~...") or, a detail recipe's, by the building it dresses. Places are absolute: nothing moves.
  */
-function rehomeStoreys(levels: PlacementSet["levels"]): void {
+function rehomeStoreys(levels: PlacementSet["levels"], resolved: ResolvedPlan): void {
   const byId = new Map(levels.map((l) => [l.levelId, l]));
+  // the buildings each storey level holds
+  const holds = new Map(
+    resolved.levels
+      .filter((L) => storeyLevelOf(L.id) !== null)
+      .map((L) => [L.id, new Set(L.areas.flatMap((a) => (a.building !== undefined ? [a.building] : [])))]),
+  );
   for (const l of levels) {
     if (storeyLevelOf(l.levelId) !== null) continue;
+    const L = resolved.levels.find((q) => q.id === l.levelId);
+    const hostOf = new Map((L?.arrangements ?? []).map((a) => [a.id, a.host]));
     const stay: typeof l.placements = [];
     for (const p of l.placements) {
       const n = /^storey:(\d+)$/.exec(p.layer ?? "")?.[1];
-      const to = n !== undefined && n !== "0" ? byId.get(storeyLevelId(l.levelId, Number(n))) : undefined;
+      const id = n !== undefined && n !== "0" ? storeyLevelId(l.levelId, Number(n)) : undefined;
+      const el = p.source.elementId ?? "";
+      const building = hostOf.get(el) ?? el.split("~")[0];
+      const to =
+        id !== undefined && building !== undefined && holds.get(id)?.has(building) ? byId.get(id) : undefined;
       if (to !== undefined) to.placements.push(p);
       else stay.push(p);
     }
@@ -156,7 +170,7 @@ export function finishRealize(ctx: RealizeCtx, out: RealizeOutput): RealizedSet 
   } = ctx;
   const { levels: outLevels, levelInfo, allBox } = out;
   // generator 8 (`storeyLevels`): a building's pieces of storey n are pasted with its storey level's
-  if (ctx.profile.storeyLevels) rehomeStoreys(outLevels);
+  if (ctx.profile.storeyLevels) rehomeStoreys(outLevels, resolved);
   // alignment marker asset
   const mres = lookup(resolved.levels[0]?.id ?? "", defaultTheme, [MARKER_ROLE], undefined, true);
   const mv = mres?.variants[0];

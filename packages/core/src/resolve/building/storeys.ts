@@ -231,6 +231,14 @@ export function addStoreyLevels(plan: MapPlan, first: ResolvedPlan): StoreyStage
     for (const st of P.structures ?? []) {
       if (st.kind !== "building" || st.condition === "ruined" || st.ruin !== undefined) continue;
       const chimneys = new Set(st.chimneys.map((c) => key(c.at[0], c.at[1])));
+      // no ladder stands before a window of any storey (its sill light, its view)
+      const windows = new Set(
+        st.upperOpenings.flatMap((u) =>
+          Array.from({ length: u.width }, (_, k) =>
+            u.side === "N" || u.side === "S" ? key(u.at[0] + k, u.at[1]) : key(u.at[0], u.at[1] + k),
+          ),
+        ),
+      );
       // the storey below: the ground storey's floored cells out of the ways in
       let below = new Set(st.cells.filter(([x, y]) => gp.hasFloorAt(x, y)).map(([x, y]) => key(x, y)));
       let belowTop = (x: number, y: number): number => gp.top(x, y);
@@ -266,6 +274,7 @@ export function addStoreyLevels(plan: MapPlan, first: ResolvedPlan): StoreyStage
           ...doors,
           ...reserved,
           ...chimneys,
+          ...windows,
           ...(lastLadder !== null ? [lastLadder] : []),
         ]);
         const at = ladderCell(

@@ -5,7 +5,7 @@
 import type { LevelId, MapPlan, PlanIssue, ThemeId } from "../contracts/plan";
 import { asOneBuild } from "../util/build";
 import { generatorProfile } from "../plan/generator";
-import { builtLevelIn, inStoreyWords } from "../objects/siteIds";
+import { builtLevelIn, inStoreyWords, storeyLevelOf } from "../objects/siteIds";
 import { LEAST_LEVEL_GAP, LEVEL_GAP_WORDS } from "../plan/levels";
 import { addStoreyLevels } from "./building/storeys";
 import { storeyBuildingAt } from "./levelGrid";
@@ -142,12 +142,14 @@ function resolveAll(plan: MapPlan, palettes: ResolvePalettes, opts: ResolveOptio
         r.waterLevel = plane;
         r.waterRange = [plane, plane];
       }
-  // step 11: detail recipes, each level within its share of the map's detail budget
+  // step 11: detail recipes, each level within its share of the map's detail budget; a building's storey level takes
+  // none (generator 8: its walls' trims are its plan level's, laid with the shell and pasted with their storey)
+  const detailed = finished.filter((x) => storeyLevelOf(x.r.id) === null);
   const budgets = detailBudgets(
-    finished.map((x) => x.r),
+    detailed.map((x) => x.r),
     profile.detailBudget,
   );
-  for (const { r, i } of finished) {
+  for (const { r, i } of detailed) {
     const w = works[i];
     if (w) runDetail(w, r, budgets.get(r.id) ?? 0);
   }
@@ -156,7 +158,8 @@ function resolveAll(plan: MapPlan, palettes: ResolvePalettes, opts: ResolveOptio
   if (profile.waterUnderFloors) capWaterUnderOtherFloors(levels, issues);
 
   // what a building's storey level says is said on its plan level, the storey named (objects/siteIds.ts inStoreyWords)
-  const said = issues.map((is) => inStoreyWords(is, storeyBuildingAt({ levels })));
+  const ids = levels.map((l) => l.id);
+  const said = issues.map((is) => inStoreyWords(is, storeyBuildingAt({ levels }), ids));
   // (a level asked for keeps the levels built for it: objects/siteIds.ts builtLevelIn)
   const keep = opts.levels ? new Set(opts.levels) : null;
   const out: ResolvedPlan = {

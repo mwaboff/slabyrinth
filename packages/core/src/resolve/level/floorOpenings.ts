@@ -325,7 +325,15 @@ function linkOpeningsPerCell(
     if (belowId !== undefined) fo.below = belowId;
     fo.floorBelow = [...under.values()].reduce((n, cells) => n + cells.length, 0);
     if (fo.floorBelow < Math.ceil(xy.length * FLOOR_BELOW_SHARE))
-      littleFloorBelow(work, fo, xy, belowId ?? "", first ?? xy[0], path);
+      littleFloorBelow(
+        work,
+        fo,
+        xy,
+        belowId ?? "",
+        first ?? xy[0],
+        path,
+        under.size > 0 ? [...under.keys()].map((s) => s.grid.level.id) : [belowId ?? ""],
+      );
     if (!fo.rubble) continue;
     for (const [s, cells] of under) {
       s.floorOpenings.rubbleUnder.push({ id: fo.id, cells, seed: fo.seed });
@@ -348,7 +356,10 @@ function noLevelBelow(work: ResolveGrid, id: string, path: string): void {
   );
 }
 
-/** A floor opening with open floor under too few of its cells (`first`: one without), on level `belowId`. */
+/**
+ * A floor opening with open floor under too few of its cells (`first`: one without), on level `belowId` (generator 8,
+ * `ceilingPerCell`: the floor counted on every level under it, `belowIds`, and all of them named).
+ */
 function littleFloorBelow(
   work: ResolveGrid,
   fo: { id: string; floorBelow: number },
@@ -356,11 +367,12 @@ function littleFloorBelow(
   belowId: string,
   first: Vec2 | undefined,
   path: string,
+  belowIds: readonly string[] = [belowId],
 ): void {
   work.issue(
     "warning",
     "opening_no_floor_below",
-    `floor opening "${fo.id}" on ${work.level.id}: only ${fo.floorBelow} of its ${xy.length} cells have open floor on ${belowId} under them (e.g. ${first?.[0]},${first?.[1]} is solid rock, void or another hole); you would look into rock`,
+    `floor opening "${fo.id}" on ${work.level.id}: only ${fo.floorBelow} of its ${xy.length} cells have open floor on ${belowIds.join(" and ")} under them (e.g. ${first?.[0]},${first?.[1]} is solid rock, void or another hole); you would look into rock`,
     {
       path,
       elementId: fo.id,

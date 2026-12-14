@@ -11,6 +11,7 @@ import type { Side } from "../../contracts/plan";
 import { BUILD_CONSTANTS } from "../../contracts/plan";
 import { EDGE } from "../../contracts/resolved";
 import { SIDE_STEP } from "../../gen/gridGeometry";
+import { planLevelOf, storeyLevelOf } from "../../objects/siteIds";
 import { wallRole } from "../../palette/roles";
 import { sideOrient, type LevelGrid } from "../../resolve/levelGrid";
 import { edgeWallHeight } from "../../resolve/wallspan";
@@ -120,9 +121,11 @@ function checkWallCoverage(
         const res = ctx.resolveRole(face.theme, wallRole(style)).resolution;
         if (!res) continue; // role_missing already reported by realize
         const mount = res.def.mount ?? "half-cell";
-        const base = face.base;
         const inside = hostedHere ? other : here; // shells host outside the footprint
         const floorTop = L.elevation + inside.height + BUILD_CONSTANTS.floorThickness;
+        // a building's storey level (generator 8): its shell's walls stand on the storey's own floor, its ladder's hatch
+        // beside them included (the span's base reads only floored cells)
+        const base = face.claimed && storeyLevelOf(L.id) !== null ? floorTop : face.base;
         // a building's shell edge (compile/realize/structures/) stands on the building's own floor: its storey height is
         // measured from there, not from higher ground outside; a ruin's walls only need to stand a tile above it
         const top = face.claimed
@@ -142,10 +145,15 @@ function checkWallCoverage(
             : mount === "full-cell"
               ? [base + WALL_SAMPLE_INSET, Math.min(top, base + ROCK_WALL_CLOSED) - WALL_SAMPLE_INSET]
               : [base + WALL_SAMPLE_INSET];
+        // (a storey level's shell edge is also closed by its building's pieces that stay with the plan level: a chimney
+        // breast rising from the ground)
+        const shellLevel = face.claimed && storeyLevelOf(L.id) !== null ? planLevelOf(L.id) : L.id;
         const covered = heights.every((yy) =>
           solids
             .at(pt.x, pt.z, yy - 0.01, yy + 0.01, 0.005)
-            .some((s) => s.levelId === L.id && (wallish(s) || s.role === "fill")),
+            .some(
+              (s) => (s.levelId === L.id || s.levelId === shellLevel) && (wallish(s) || s.role === "fill"),
+            ),
         );
         if (covered) continue;
         gaps++;

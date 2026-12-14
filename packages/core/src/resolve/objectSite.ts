@@ -78,6 +78,7 @@ import {
   siteAreaId,
   siteGroundId,
   areaObject,
+  mapWideLevels,
   type BuiltObject,
   type GroundAt,
   type PlacedObject,
@@ -205,7 +206,8 @@ export function siteLevelNames(plan: Pick<MapPlan, "levels">): Map<string, strin
 
 /** The level at `elevation`: the plan's own, else a new empty one (void base, the deck level's bounds and theme). */
 function levelAt(plan: MapPlan, deck: Level, elevation: number, tag: SiteLevelTag): Level {
-  const found = plan.levels.find((l) => l.elevation === elevation);
+  // (never a building's storey level: it holds only its buildings' storeys)
+  const found = mapWideLevels(plan.levels).find((l) => l.elevation === elevation);
   if (found) return found;
   let id = `${deck.id}~${tag}`;
   for (let k = 2; plan.levels.some((l) => l.id === id); k++) id = `${deck.id}~${tag}${k}`;

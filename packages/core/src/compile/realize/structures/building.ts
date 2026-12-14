@@ -64,7 +64,7 @@ interface BuildingShape {
   foreign: ReadonlySet<string>;
   ruined: boolean;
   /** The floors its storey levels lay (generator 8: resolve/structureFaces.ts storeyRoomFloors). */
-  owned: ReadonlyMap<string, number>;
+  owned: ReadonlyMap<string, readonly number[]>;
 }
 
 /** The building's steps, in the order their placements are emitted. */

@@ -187,8 +187,8 @@ export function storeyRoomFloors(
   levels: readonly ResolvedLevel[],
   planLevel: string,
   building: string,
-): ReadonlyMap<string, number> {
-  const out = new Map<string, number>();
+): ReadonlyMap<string, readonly number[]> {
+  const out = new Map<string, number[]>();
   for (const L of levels) {
     if (storeyLevelOf(L.id)?.planLevel !== planLevel) continue;
     const mine = new Set(L.areas.flatMap((a, k) => (a.building === building ? [k + 1] : [])));
@@ -197,17 +197,20 @@ export function storeyRoomFloors(
       if (!mine.has(L.cells.area[i] ?? 0)) continue;
       const x = L.bounds.x + (i % L.bounds.w);
       const y = L.bounds.y + Math.floor(i / L.bounds.w);
-      out.set(key(x, y), L.elevation + (L.cells.height[i] ?? 0) / 4 + BUILD_CONSTANTS.floorThickness);
+      const tops = out.get(key(x, y)) ?? [];
+      tops.push(L.elevation + (L.cells.height[i] ?? 0) / 4 + BUILD_CONSTANTS.floorThickness);
+      out.set(key(x, y), tops);
     }
   }
   return out;
 }
 
 /** Whether a floor at `top` over cell "x,y" is one a storey level lays (`storeyRoomFloors`). */
-export const ownedByStorey = (floors: ReadonlyMap<string, number>, k: string, top: number): boolean => {
-  const t = floors.get(k);
-  return t !== undefined && Math.abs(t - top) < 0.26;
-};
+export const ownedByStorey = (
+  floors: ReadonlyMap<string, readonly number[]>,
+  k: string,
+  top: number,
+): boolean => floors.get(k)?.some((t) => Math.abs(t - top) < 0.26) === true;
 
 /** Element id prefix of a volume's pieces: the main volume's is the building's id. */
 export const volumeTag = (st: ResolvedStructure, mainId: string, volume: string): string =>

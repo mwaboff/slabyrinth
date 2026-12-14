@@ -539,7 +539,8 @@ export function diagnosticsInPlanWords(
   resolved?: Pick<ResolvedPlan, "levels">,
 ): CompileDiagnostic[] {
   // what a building's storey level says is said on its plan level, the storey named (objects/siteIds.ts inStoreyWords)
-  const folded = diags.map((d) => inStoreyWords(d, storeyBuildingAt(resolved)));
+  const storeyIds = resolved?.levels.map((l) => l.id) ?? [];
+  const folded = diags.map((d) => inStoreyWords(d, storeyBuildingAt(resolved), storeyIds));
   const objects = objectsAt(plan);
   const words = planWords(plan, resolved);
   if (objects.size === 0 || words === null) return folded;
