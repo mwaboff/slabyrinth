@@ -189,6 +189,25 @@ function toolCalls(item: AssistantItem): Array<Extract<AssistantPart, { type: "t
  */
 const closeUpRefusal = (message: string, code: string): Error => Object.assign(new Error(message), { code });
 
+/** What one GM message has spent of its budgets (carried across "Keep going" under generator-8 texts). */
+interface Spent {
+  mapVersions: number;
+  assemblyVersions: number;
+  pictures: number;
+  closeUps: number;
+  closeUpsOf: ReadonlyMap<string, number>;
+  /** The message's limits of map and assembly versions as they stood (absent: the settings' values). */
+  mapLimit?: number;
+  assemblyLimit?: number;
+}
+const NOTHING_SPENT: Spent = {
+  mapVersions: 0,
+  assemblyVersions: 0,
+  pictures: 0,
+  closeUps: 0,
+  closeUpsOf: new Map(),
+};
+
 const roundCostLadder = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50];
 const roundSecondsLadder = [5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300, 600];
 function roundUp(v: number, ladder: readonly number[]): number {
@@ -289,6 +308,8 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
   private lastLimit: "map" | "assembly" = "map";
   /** The assemblies the last turn changed (a continued turn, the same GM message, carries them on). */
   private lastChanged = new Map<string, number>();
+  /** What the last turn's message had spent (a continued turn carries it on under generator-8 texts). */
+  private lastSpent: Spent = NOTHING_SPENT;
   /** Synchronous lock held while a turn is being set up (between the entry call and startTurn). */
   private starting = false;
   private readonly models = new Map<ProviderId, { at: number; list: ModelDescriptor[] }>();
@@ -751,8 +772,22 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     const conv = this.project().conversations.find((c) => c.id === args.conversationId);
     const told = tellsBudgets(conv?.toolsVersion);
     const limits = turnLimits(this.host.getSettings());
-    const assemblyAllowance = told && args.budget === "assembly" ? args.allowance : undefined;
-    const mapAllowance = assemblyAllowance === undefined ? args.allowance : undefined;
+    // generator-8 texts: a continued turn (chat:continue always names its budget) is the same GM message, so it carries
+    // on what the message spent and its limits, and only the budget it extends is raised, to what was spent plus the
+    // allowance (absent: the settings' value). Before them a continued turn starts its one allowance afresh, as it
+    // always did.
+    const continued = told && args.budget !== undefined;
+    const spent = continued ? this.lastSpent : NOTHING_SPENT;
+    const mapLimit = !continued
+      ? (args.allowance ?? limits.mapRevisions)
+      : args.budget === "map"
+        ? spent.mapVersions + (args.allowance ?? limits.mapRevisions)
+        : (spent.mapLimit ?? limits.mapRevisions);
+    const assemblyLimit = !continued
+      ? limits.assemblyRevisions
+      : args.budget === "assembly"
+        ? spent.assemblyVersions + (args.allowance ?? limits.assemblyRevisions)
+        : (spent.assemblyLimit ?? limits.assemblyRevisions);
     const state: TurnState = {
       turnId: args.turnId,
       conversationId: args.conversationId,
@@ -765,14 +800,14 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
       cost: null,
       versions: [],
       told,
-      revisionLimit: mapAllowance ?? limits.mapRevisions,
-      assemblyLimit: assemblyAllowance ?? limits.assemblyRevisions,
+      revisionLimit: mapLimit,
+      assemblyLimit,
       stepLimit: told ? limits.steps : MAX_STEPS_PER_TURN,
-      mapVersions: 0,
-      assemblyVersions: 0,
-      pictures: 0,
-      closeUps: 0,
-      closeUpsOf: new Map(),
+      mapVersions: spent.mapVersions,
+      assemblyVersions: spent.assemblyVersions,
+      pictures: spent.pictures,
+      closeUps: spent.closeUps,
+      closeUpsOf: new Map(spent.closeUpsOf),
       // (chat:continue, which always names its budget, goes on with the same GM message and what it changed)
       changed: args.budget !== undefined ? new Map(this.lastChanged) : new Map<string, number>(),
       looked: told && conv ? lastLooks(conv.items, this.host.getPlan()) : new Map<string, number>(),
@@ -1528,6 +1563,15 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     if (stopReason === "revision_limit" || stopReason === "assembly_limit")
       this.lastLimit = stopReason === "assembly_limit" ? "assembly" : "map";
     this.lastChanged = new Map(t.changed);
+    this.lastSpent = {
+      mapVersions: t.mapVersions,
+      assemblyVersions: t.assemblyVersions,
+      pictures: t.pictures,
+      closeUps: t.closeUps,
+      closeUpsOf: new Map(t.closeUpsOf),
+      mapLimit: t.revisionLimit,
+      assemblyLimit: t.assemblyLimit,
+    };
     const unseen = this.unseenOf(t).map((id) => assemblyName(this.host.getPlan(), id));
     this.emit(
       this.withOutstanding(t, {

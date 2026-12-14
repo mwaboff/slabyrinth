@@ -256,6 +256,66 @@ describe("generator-8 budgets", () => {
     });
   });
 
+  it("Keep going on built pieces keeps what the message spent: map changes still stop at the map limit", async () => {
+    const rename = (base: number, id: string): ScriptedStep => ({
+      kind: "reply",
+      parts: [
+        call(
+          "edit_plan",
+          {
+            baseVersion: base,
+            summary: "Rename",
+            changes: ["Renamed"],
+            ops: [{ op: "update", id: "yard", set: { name: `Yard ${String(base)}` } }],
+          },
+          id,
+        ),
+      ],
+    });
+    const s = setup([create(), write(1), rename(2, "r1"), rename(3, "r2"), done()], {
+      settings: settingsWith({ maxRevisionsPerTurn: 2, maxAssemblyRevisionsPerTurn: 1 }),
+    });
+    await s.engine.send({ text: "a shelter", intent: "plan" });
+    await s.engine.whenIdle();
+    expect(stops(s.host)).toEqual(["assembly_limit"]);
+    await s.engine.continue({ allowance: 1, budget: "assembly" });
+    await s.engine.whenIdle();
+    // the draft was one map change: one rename reaches the limit of 2, and the app asks before the second
+    expect(stops(s.host)).toEqual(["assembly_limit", "revision_limit"]);
+    expect(s.host.project?.history.head).toBe(3);
+    // counted from the GM's message: a map change, a picture (the draft's look) and a design spent before Keep going
+    expect(s.lastLine("r1")).toBe(
+      "Left this message: map changes 0, assembly changes 1, pictures 5, close-ups 12.",
+    );
+  });
+
+  it("the 4 close-ups of one assembly hold across Keep going", async () => {
+    const s = setup(
+      [
+        create(),
+        write(1),
+        look("design:shelter"),
+        look("design:shelter"),
+        look("design:shelter"),
+        write(2, "again"),
+        look("design:shelter", "k1"),
+        look("design:shelter", "k2"),
+        done(),
+      ],
+      // (two designs before the limit: three close-ups, then the second design stops the turn)
+      { settings: settingsWith({ maxAssemblyRevisionsPerTurn: 2 }) },
+    );
+    await s.engine.send({ text: "a shelter", intent: "plan" });
+    await s.engine.whenIdle();
+    expect(stops(s.host)).toEqual(["assembly_limit"]);
+    await s.engine.continue({ allowance: 1, budget: "assembly" });
+    await s.engine.whenIdle();
+    expect(s.lastLine("k1")).toMatch(/\(0 for Brick-backed shelter\)\.$/);
+    expect(s.textOf("k2")).toContain(
+      "no more close-ups of Brick-backed shelter for this message (at most 4 per assembly)",
+    );
+  });
+
   it("a change before Keep going is still the same message's: the continued turn nudges and names it", async () => {
     const s = setup([create(), write(1), done(), done()], {
       settings: settingsWith({ maxAssemblyRevisionsPerTurn: 1 }),
