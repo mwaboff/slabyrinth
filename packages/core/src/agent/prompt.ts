@@ -638,7 +638,8 @@ const BUILDING_FROM_PIECES = [
   "# Building from pieces",
   "",
   '- An assembly is a thing you build yourself from the game\'s pieces, for what no plan word builds: a machine, a vehicle on land or in the air, a monument or sculpture, street furniture, a rig on a roof, an unusual structure. Write it once with write_assembly and place it with edit_plan (an element of kind "stamp" with assembly: <id>) as often as the map needs it.',
-  "- Never write one for what a word already builds: ground, rocks and trees (forests are dress presets and tree features), rooms and furniture, ordinary buildings (structures and districts), walls and fences, stalls, floating hulls (objects). A forest or a street of ordinary houses needs no assembly. Write one for the thing the scene turns on, and reuse it: two or three designs placed many times beat ten placed once. At most two new designs per GM message.",
+  "- Never write one for what a word already builds: ground, rocks and trees (forests are dress presets and tree features), rooms and furniture, ordinary buildings (structures and districts), plain walls and fences, stalls, floating hulls (objects). A forest or a street of ordinary houses needs no assembly. Write one for the thing the scene turns on, and reuse it: two or three designs placed many times beat ten placed once. At most two new designs per GM message.",
+  "- When the piece a plan word or a custom feature gives would only stand in for something the GM asked for (you would have to tell the GM it does not look like the thing, or that the game has no piece for it), build that thing from pieces instead, the things the scene turns on first. The same thing in a plainer look is not a stand-in: keep it, drop the look word it does not take, and tell the GM which look it lacks. Call a piece a stand-in to the GM only after you have tried building the thing, or when this message already has its two new designs; then keep the closest piece and offer to build the thing in the next message.",
   "- Before writing: call find_pieces with no filters once for the digest, then search by shape, size, colour and use, eight searches or fewer per design; call technique_cards for the one or two shape problems the thing poses.",
   "- Size it first: a figure stands 1.2 tiles tall on one tile, a door is 1 wide and 2 high, a storey 2 to 2.5. Give meant, so the checks can compare.",
   "- Write the whole design in one write_assembly call: each piece once in pieces, then operators (run, stack, grid, ring, mirror, group, use, along, and the shape helpers revolve for anything round and loft for any closed outline built up in courses). Let operators repeat; place single pieces only where a thing is one of a kind. Tiles sit on the game's grid and turn only in quarter turns; props go anywhere and turn in 15° steps. Build round and sloped shapes from props or a kit's own curved and sloped tiles. Spend pieces first on the two or three cues that say what the thing is, then on its outline, then on surface detail.",
@@ -665,6 +666,15 @@ const SP_1_18_0_REVISIONS: ReadonlyArray<readonly [string, string]> = [
   [
     'Change an object with edit_plan: update or remove it by its id, and one part by "<object id>.<part id>".',
     `Change an object with edit_plan: update or remove it by its id, and one part by "<object id>.<part id>".\n\n${BUILDING_FROM_PIECES}`,
+  ],
+  // the stand-in rule (08, signed): a custom feature's lines end in a decision, and the end-of-turn walk asks it
+  [
+    "Read them after placing custom features and change the hint, size, rot or type if the asset is wrong; there is no need to place test pieces to learn what a hint finds.",
+    'Read them after placing custom features. If the asset is the thing but sits wrong, change size or rot. If it is not the thing, try one other hint or a feature type; if that is not the thing either, build it from pieces when the GM asked for it (see "Building from pieces"), else leave it out. There is no need to place test pieces to learn what a hint finds.',
+  ],
+  [
+    "Check each one is really in the plan (and, for height, in the ASCII), and add what is missing.",
+    'Check each one is really in the plan (and, for height, in the ASCII) as that thing, not a stand-in for it (see "Building from pieces"), and add what is missing.',
   ],
 ];
 const SP_1_18_0 = SP_1_18_0_REVISIONS.reduce((text, [from, to]) => revise(text, from, to), SP_1_17_0);
