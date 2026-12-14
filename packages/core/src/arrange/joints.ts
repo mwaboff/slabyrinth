@@ -422,14 +422,21 @@ export function surfaceGaps(
       region &&
       o.slit > JOINT.touch &&
       o.slit <= JOINT.slit &&
-      !slitCovered(up, ba.max[1], ba.max[1] + o.slit, region, [
-        ...near(region.x0, region.z0, region.x1, region.z1).flatMap((k) =>
-          k === i || k === o.j ? [] : poses[k] ? [poses[k]] : [],
-        ),
-        ...nearOthers(region.x0, region.z0, region.x1, region.z1).flatMap((k) =>
-          others[k] ? [others[k]] : [],
-        ),
-      ])
+      !slitCovered(
+        up,
+        ba.max[1],
+        ba.max[1] + o.slit,
+        region,
+        [
+          ...near(region.x0, region.z0, region.x1, region.z1).flatMap((k) =>
+            k === i || k === o.j ? [] : poses[k] ? [poses[k]] : [],
+          ),
+          ...nearOthers(region.x0, region.z0, region.x1, region.z1).flatMap((k) =>
+            others[k] ? [others[k]] : [],
+          ),
+        ],
+        a,
+      )
     )
       out.push({ kind: "slit", i, j: o.j, gap: o.slit });
     // (a hole in a run: along a straight piece laid on a quarter turn)
@@ -449,6 +456,9 @@ export function surfaceGaps(
       near(ex - JOINT.reach, ez - JOINT.reach, ex + JOINT.reach, ez + JOINT.reach).forEach((j) => {
         const bb = boxes[j];
         if (j === i || !bb) return;
+        // (a straight piece across this run's line is another run's, across the way: not this run's next piece)
+        const pb = poses[j];
+        if (pb && crossRun(a, pb)) return;
         if (bb.max[1] < ba.min[1] + JOINT.touch || bb.min[1] > ba.max[1] - JOINT.touch) return;
         const onLine =
           ux !== 0
@@ -474,6 +484,21 @@ export function surfaceGaps(
     }
   });
   return out;
+}
+
+/**
+ * Does straight piece `b` run square across straight piece `a`'s run (both on quarter turns, their long ways at right
+ * angles)? Then it is not the next piece of `a`'s run: a gap between them is the way across, not a hole in the run.
+ */
+function crossRun(a: Pose, b: Pose): boolean {
+  const sb = shapeOf(b);
+  if (sb?.outline !== "straight" || ((b.yaw % 90) + 90) % 90 !== 0) return false;
+  const along = (p: Pose): number => {
+    const g = p.geom.size;
+    const own = g.x >= g.z ? 0 : 90;
+    return ((Math.round((p.yaw + own) / 90) % 2) + 2) % 2;
+  };
+  return along(a) !== along(b);
 }
 
 /** The span of a run's hole: from its end (ex, ez) along (ux, uz) by `gap`, as thick and as tall as box `b`. */
@@ -762,13 +787,20 @@ export function partSlits(parts: readonly PartView[], others: readonly Pose[] = 
     const upPose = parts[u.k]?.poses[u.i];
     if (
       !upPose ||
-      slitCovered(upPose, top, foot, o, [
-        ...local.flatMap((f) => {
-          const q = f === u || f === l ? undefined : parts[f.k]?.poses[f.i];
-          return q ? [q] : [];
-        }),
-        ...nearOthers(o.x0, o.z0, o.x1, o.z1).flatMap((k) => (others[k] ? [others[k]] : [])),
-      ])
+      slitCovered(
+        upPose,
+        top,
+        foot,
+        o,
+        [
+          ...local.flatMap((f) => {
+            const q = f === u || f === l ? undefined : parts[f.k]?.poses[f.i];
+            return q ? [q] : [];
+          }),
+          ...nearOthers(o.x0, o.z0, o.x1, o.z1).flatMap((k) => (others[k] ? [others[k]] : [])),
+        ],
+        parts[l.k]?.poses[l.i],
+      )
     )
       continue;
     // an open part's bay between the supports that carry it is its design, not a joint

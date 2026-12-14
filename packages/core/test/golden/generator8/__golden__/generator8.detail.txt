@@ -9707,6 +9707,17 @@ plans/round-ends-mooring-v1@8 diag warning verify_surface_open 2
 plans/round-ends-mooring-v1@8 review blank_lot 1
 plans/round-ends-mooring-v1@8 review dead_space 1
 plans/round-ends-mooring-v1@8 review surface_open 2
+plans/shape-helpers-yard court pieces feature 332
+plans/shape-helpers-yard court pieces floor 78
+plans/shape-helpers-yard court pieces ledge 72
+plans/shape-helpers-yard court layer site 482
+plans/shape-helpers-yard court part floor:floor.grass 78
+plans/shape-helpers-yard review bare_ground 1
+plans/shape-helpers-yard review board_rectangular 1
+plans/shape-helpers-yard review brief_not_met 1
+plans/shape-helpers-yard review dead_space 1
+plans/shape-helpers-yard review flat_map 1
+plans/shape-helpers-yard review no_focal_point 1
 plans/single-room l1 pieces feature 5
 plans/single-room l1 pieces floor 12
 plans/single-room l1 pieces wall 14
