@@ -90,6 +90,19 @@ export class SnapshotPieces {
   }
 }
 
+/**
+ * The signed refusal of a tile turned off a quarter turn (02-contract-text §3.7), its one home: `key` the piece's key,
+ * `uuid` its id; `hint` replaces the signed hint only where that would name what the model already gave.
+ */
+export function turnedTile(
+  key: string,
+  uuid: string,
+  no: (message: string, hint: string) => void,
+  hint = `Use a prop of the same shape (find_pieces like:${uuid.slice(0, 8)} kind:prop) or the kit's own curved piece.`,
+): void {
+  no(`${key} is a tile and turns only in quarter turns.`, hint);
+}
+
 export const isTile = (p: Placed): boolean => p.piece.measures.kind === "tile";
 export const holdsTile = (a: readonly Placed[]): boolean => a.some(isTile);
 
@@ -115,8 +128,8 @@ function drawnCorners(p: Placed, snaps: SnapshotPieces): V3[] {
   return out;
 }
 
-/** How far an arrangement's drawn pieces reach along a direction (a unit vector), from its nearest point to its farthest. */
-export function drawnExtent(a: readonly Placed[], dir: V3, snaps: SnapshotPieces): number {
+/** Where an arrangement's drawn pieces reach along a direction (a unit vector): its nearest and farthest point. */
+export function drawnSpan(a: readonly Placed[], dir: V3, snaps: SnapshotPieces): [lo: number, hi: number] {
   let lo = Infinity;
   let hi = -Infinity;
   for (const p of a)
@@ -125,6 +138,12 @@ export function drawnExtent(a: readonly Placed[], dir: V3, snaps: SnapshotPieces
       lo = Math.min(lo, t);
       hi = Math.max(hi, t);
     }
+  return [lo, hi];
+}
+
+/** How far an arrangement's drawn pieces reach along a direction (a unit vector), from its nearest point to its farthest. */
+export function drawnExtent(a: readonly Placed[], dir: V3, snaps: SnapshotPieces): number {
+  const [lo, hi] = drawnSpan(a, dir, snaps);
   return hi > lo ? hi - lo : 0;
 }
 

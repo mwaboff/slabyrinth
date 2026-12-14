@@ -1363,6 +1363,30 @@ export interface AssemblyAlong extends AssemblyPartCommon {
   op: "along"; piece: string; slope?: string; path: Array<TilesXZ | Tiles3>; y?: number; closed?: boolean;
   face?: "out" | "in" | "along"; sink?: number; vary?: AssemblyVary;
 }
+/**
+ * A round surface from rings of one piece, course on course, seams closed by construction: shape dome, bowl, cone
+ * (radius at the bottom, `topRadius` at the top, default 0) or cylinder, of `radius` and `height`; or a `profile` of
+ * [radius, height] points, bottom first. face out (default) or in. cap: a piece on the top; band: a piece laid round
+ * every course joint.
+ */
+export interface AssemblyRevolve extends AssemblyPartCommon {
+  op: "revolve"; piece: string; centre: TilesXZ; base?: number;
+  shape?: "dome" | "bowl" | "cone" | "cylinder"; radius?: number; height?: number; topRadius?: number;
+  profile?: ReadonlyArray<readonly [radius: number, height: number]>;
+  face?: "out" | "in"; cap?: string; band?: string;
+}
+/**
+ * A closed outline built up in courses, seams closed by construction: the outline is a rounded rectangle (ns, we,
+ * corner radius) centred at `at`, or any polygon `points` (≤ 32, [x, z]) with its corners rounded by `corner`; one
+ * course per entry of `courses` (its inset from the outline, tiles, bottom first; a growing inset leans the face in,
+ * a shrinking one out); the side piece along every course (corner: another piece for the rounded corners), top: a
+ * piece laid over the last course, band: a piece laid round every course joint, corners included.
+ */
+export interface AssemblyLoft extends AssemblyPartCommon {
+  op: "loft"; piece: string; corner?: string; top?: string; band?: string; at?: TilesXZ; base?: number;
+  outline: { ns: number; we: number; corner?: number } | { points: TilesXZ[]; corner?: number };
+  courses: number[];
+}
 
 /**
  * Tiles and props in every part: the game draws a tile with its footprint's min corner on a half-tile grid across
@@ -1373,7 +1397,7 @@ export interface AssemblyAlong extends AssemblyPartCommon {
  */
 export type AssemblyPart =
   | AssemblyPieceAt | AssemblyRun | AssemblyStack | AssemblyGrid | AssemblyRing | AssemblyMirror | AssemblyGroup
-  | AssemblyUse | AssemblyAlong;
+  | AssemblyUse | AssemblyAlong | AssemblyRevolve | AssemblyLoft;
 
 /** Vertical connection between two levels. */
 export interface LevelLink {
