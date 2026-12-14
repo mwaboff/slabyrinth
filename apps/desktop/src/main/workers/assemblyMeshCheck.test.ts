@@ -160,6 +160,20 @@ describe("an assembly's checks on meshes agree with its checks on probes", () =>
       expect(meshes).toEqual(probes);
     });
 
+  it("words a floating part as the probes do (the signed sentence, its part and how high)", async () => {
+    const plan = planOf([
+      { id: "base", piece: "block", at: [0, 0, 0] },
+      { id: "top", piece: "block", at: [0, 1.5, 0] },
+    ]);
+    const r = await assemblyMeshCheck(plan, "shelter", palettes, null, boxMeshes);
+    const floats = (x: AssemblyCheckReport | null): string[] =>
+      (x?.findings ?? []).filter((f) => f.code === "floating").map((f) => f.text);
+    expect(floats(r)).toEqual([
+      '1 piece of shelter hangs with nothing holding it at part "top", 0.50 tiles above what is under it',
+    ]);
+    expect(floats(r)).toEqual(floats(checkAssemblyOnProbes(plan, "shelter")));
+  });
+
   it("says what the probes say on the cases above (not nothing everywhere)", async () => {
     const out = await Promise.all(cases.map(([, parts, meant]) => both(planOf(parts, meant))));
     expect(out.map((o) => o.probes)).toEqual([[], ["floating top 1"], ["flicker base 1"], [], ["scale  "]]);

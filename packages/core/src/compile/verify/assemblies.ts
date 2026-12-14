@@ -827,16 +827,10 @@ export function assemblyFindings(
   const noneHeld = pieces.every((p, i) => p.group?.role === "apart" || floating.has(i));
   for (const f of groups) {
     const n = f.pieces.length;
-    const part = partWords(of.design, f.path);
-    // (how high, only when more than the gap: the verdict is on measured shapes, the height to drawn boxes)
     const d = f.above === null || f.above <= FLOAT.gap ? null : f.above.toFixed(2);
     const lifted = noneHeld && byLift(f);
     const whole = n === pieces.length && lifted;
-    const at = part === "" ? "" : ` at ${part}`;
-    const counted =
-      n === 1
-        ? `1 piece of ${name} hangs with nothing holding it${at}${d === null ? "" : `, ${d} tiles above what is under it`}`
-        : `${String(n)} pieces of ${name} hang with nothing holding them${at}${d === null ? "" : `, ${d} tiles above what is under them`}`;
+    const counted = floatingWords(name, n, of.design, f.path, f.above);
     out.push({
       severity: "warning",
       code: "verify_assembly_floating",
@@ -857,6 +851,26 @@ export function assemblyFindings(
   const flicker = flickerFinding(name, flickerPairs(laid), laid, of.design);
   if (flicker) out.push(flicker);
   return out;
+}
+
+/**
+ * The floating sentence (signed 1 or 2) for `n` pieces of a thing named `name` on the part at `path`, `above` tiles
+ * over what is under them: read on measured shapes here, on meshes by the scene worker (agent/assemblyCheck.ts),
+ * worded alike. How high is said only past the gap (the verdict is on measured shapes, the height to drawn boxes).
+ */
+export function floatingWords(
+  name: string,
+  n: number,
+  design: Assembly | undefined,
+  path: string,
+  above: number | null,
+): string {
+  const part = partWords(design, path);
+  const d = above === null || above <= FLOAT.gap ? null : above.toFixed(2);
+  const at = part === "" ? "" : ` at ${part}`;
+  return n === 1
+    ? `1 piece of ${name} hangs with nothing holding it${at}${d === null ? "" : `, ${d} tiles above what is under it`}`
+    : `${String(n)} pieces of ${name} hang with nothing holding them${at}${d === null ? "" : `, ${d} tiles above what is under them`}`;
 }
 
 /**

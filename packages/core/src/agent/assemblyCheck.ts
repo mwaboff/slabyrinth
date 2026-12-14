@@ -32,6 +32,7 @@ import {
   assemblyFindings,
   builderFaces,
   flickerFinding,
+  floatingWords,
   flushTwins,
   inPathOrder,
   laidDesign,
@@ -298,6 +299,8 @@ export interface MeshMeasures {
     at: readonly [number, number, number];
     text: string;
     count: number;
+    /** What decided it (tiles): `gap` (floating: the air under the group; detached: from the rest), `width` (seams). */
+    measure?: Readonly<Record<string, number>>;
   }>;
   /** The overlap meter's coplanar pairs with at least one of the two seen, each face's normal and a point on it. */
   coplanar: ReadonlyArray<{
@@ -306,6 +309,37 @@ export interface MeshMeasures {
     normal: { readonly x: number; readonly y: number; readonly z: number };
     at: readonly [number, number, number];
   }>;
+}
+
+/**
+ * A finding measured on meshes in the words the checks on probes give it, so the model reads one wording whichever
+ * side measured: floating as the signed sentences 1 and 2 (the design alone has no lift, so never the lift forms), a
+ * part that touches nothing and an open seam as the joint checks word them (compile/verify/joints.ts). What only the
+ * meshes tell, or what the probes word from facts the meshes do not give (a member's break between its numbered
+ * pieces), keeps the scene check's words.
+ */
+function meshWords(
+  f: MeshMeasures["findings"][number],
+  name: string,
+  design: Assembly,
+  path: string,
+): string {
+  const gap = f.measure?.["gap"];
+  const width = f.measure?.["width"];
+  switch (f.code) {
+    case "floating":
+      return floatingWords(name, f.count, design, path, gap ?? null);
+    case "detached":
+      return gap === undefined
+        ? f.text
+        : `${String(f.count)} pieces of ${name} (${path}) touch nothing else, ${gap.toFixed(2)} from the rest`;
+    case "open_seam":
+      return width === undefined
+        ? f.text
+        : `1 open seam(s) on ${name} (${path}), the widest ${width.toFixed(2)} tiles`;
+    default:
+      return f.text;
+  }
 }
 
 /**
@@ -373,11 +407,12 @@ export function checkAssemblyOnMeshes(
     }
     const raw: RawFinding[] = measured.findings.map((f) => {
       const k = f.piece === null ? undefined : at.get(f.piece);
+      const path = (k === undefined ? undefined : read[k]?.group?.path) ?? "";
       return {
         code: f.code,
-        path: (k === undefined ? undefined : read[k]?.group?.path) ?? "",
+        path,
         at: frame(f.at),
-        text: f.text,
+        text: meshWords(f, alone.assembly, design, path),
         count: f.count,
       };
     });

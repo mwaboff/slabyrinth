@@ -88,6 +88,7 @@ export async function assemblyMeshCheck(
       at: centre(f.where.box),
       text: f.message,
       count: Math.max(1, own.length),
+      measure: f.measure,
     });
   }
   // the overlap meter: coplanar pairs of the design's own pieces where one shows, and pieces no view shows
