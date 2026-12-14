@@ -24,7 +24,7 @@ import { generatorProfile } from "../../plan/generator";
 import { planGate } from "../../plan/gate";
 import { cloneJson } from "../../util/canonical";
 import { turnedHalfExtents } from "../../util/turn";
-import { SCALE_SHARE } from "../assemblyCheck";
+import { checkAssemblyOnProbes, SCALE_SHARE, STOPPED_CODE } from "../assemblyCheck";
 import { validateToolInput, type ReportError } from "../inputs";
 import { fromOpError, fromPlanIssue } from "../report";
 import type { PlanChangeReport, ToolOutcome, ToolResultContent } from "../tools";
@@ -391,12 +391,22 @@ async function header(ctx: AgentToolContext, plan: MapPlan, a: Assembly, version
   const tiles = exp.pieces.filter((p) => p.piece.measures.kind === "tile").length;
   const props = exp.pieces.length - tiles;
   const placements = plan.levels.flatMap((l) => (l.stamps ?? []).filter((s) => s.assembly === a.id));
-  const est = placements.length > 0 ? await ctx.estimate(plan) : null;
-  const built = est?.assemblies?.find((x) => x.id === a.id);
-  const size = built?.size ?? sizeOf(exp.pieces);
+  // its checks: on the real meshes in the app's scene worker, else (none there, not every piece read from the game, or
+  // it failed) on measured ends here; a Stop is not a failure: it ends the call
+  const meshes = ctx.checkAssembly
+    ? await ctx.checkAssembly(plan, a.id).catch((err: unknown) => {
+        if ((err as { code?: unknown } | null)?.code === STOPPED_CODE) throw err;
+        return null;
+      })
+    : null;
+  const report = meshes ?? checkAssemblyOnProbes(plan, a.id);
+  // (one measure of one thing: the size the checks and the close-up's panel give)
+  const size = report?.size ?? sizeOf(exp.pieces);
+  const on =
+    report === null ? "." : `; checked on ${report.measuredOn === "meshes" ? "meshes" : "measured ends"}.`;
   const lines: string[] = [];
   lines.push(
-    `ASSEMBLY ${a.id} "${a.name}" v${version}: ${exp.pieces.length} pieces (${tiles} tiles, ${props} props), ${n2(size.we)} × ${n2(size.ns)} × ${n2(size.tall)} tiles (${n2(size.we * FEET)} × ${n2(size.ns * FEET)} × ${n2(size.tall * FEET)} ft)${est ? "; checked on measured ends." : "."}`,
+    `ASSEMBLY ${a.id} "${a.name}" v${version}: ${exp.pieces.length} pieces (${tiles} tiles, ${props} props), ${n2(size.we)} × ${n2(size.ns)} × ${n2(size.tall)} tiles (${n2(size.we * FEET)} × ${n2(size.ns * FEET)} × ${n2(size.tall * FEET)} ft)${on}`,
   );
   if (a.meant) {
     const axes = (["we", "ns", "tall"] as const).filter((k) => a.meant?.[k] !== undefined);
@@ -428,11 +438,10 @@ async function header(ctx: AgentToolContext, plan: MapPlan, a: Assembly, version
     lines.push(
       `Tiles moved to the game's grid: ${moved}${largest ? ` (largest ${n2(largest.d)} at ${largest.part})` : ""}${origins.join("")}.`,
     );
-  const ids = new Set(placements.map((s) => s.id));
-  const findings = (est?.diagnostics ?? []).filter((d) => d.elementId !== undefined && ids.has(d.elementId));
-  for (const d of findings.slice(0, FINDINGS_SHOWN))
+  // (a finding on the whole design, as scale is, is at the design)
+  for (const f of (report?.findings ?? []).slice(0, FINDINGS_SHOWN))
     lines.push(
-      `- ${d.code} at ${d.elementId ?? ""}${d.cell ? ` (${d.cell[0]}, ${d.cell[1]})` : ""}: ${d.message}`,
+      `- ${f.code} at ${f.part === "" ? a.id : f.part} (${n2(f.at[0])}, ${n2(f.at[1])}, ${n2(f.at[2])}): ${f.text}`,
     );
   if (placements.length === 0)
     lines.push(`Not placed yet: add an element of kind "stamp" with assembly: "${a.id}".`);

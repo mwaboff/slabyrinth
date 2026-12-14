@@ -36,7 +36,12 @@ import type {
   SwitchImpact,
   Usage,
 } from "../agent/provider/types";
-import type { PieceIndex, Render3dRequest, Render3dResult } from "@slabyrinth/core/agent";
+import type {
+  AssemblyCheckReport,
+  PieceIndex,
+  Render3dRequest,
+  Render3dResult,
+} from "@slabyrinth/core/agent";
 import type { AppError, ChatEvent, IpcEvents, IpcRequests } from "../../shared/ipc";
 import type { AppSettings, ChatMessageMeta, Conversation, ProjectFile } from "../../shared/project";
 
@@ -101,6 +106,12 @@ export interface EngineHost {
     signal: AbortSignal,
     wait?: { ms: number; onProgress?: (done: number, total: number) => void },
   ): Promise<Render3dResult>;
+  /**
+   * Generator 8: the cheap checks of one assembly of `plan` on its real meshes, no picture (the scene worker; the
+   * tools contract's ToolContext.checkAssembly). Null when the plan has no such design. Absent where there is no scene
+   * worker (headless tests): write_assembly then checks on measured ends in core.
+   */
+  checkAssembly?(plan: MapPlan, assembly: string, signal: AbortSignal): Promise<AssemblyCheckReport | null>;
   /** MAIN ONLY: decrypted API key (null if none). Never log, emit or persist it. */
   getApiKey(providerId: ProviderId): Promise<string | null>;
   getSettings(): AppSettings;

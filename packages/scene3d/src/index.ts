@@ -170,6 +170,8 @@ export {
   thingById,
 } from "./shots/request";
 export type { ChosenShots, FocusNote, NamedShot, ShotContext, ShotName } from "./shots/request";
+export { CLOSE_UP, closeUpOf, sideWords } from "./shots/closeUp";
+export type { CloseUp } from "./shots/closeUp";
 export {
   CHECK_CODES,
   PIECE_INTENTS,

@@ -49,6 +49,7 @@ export function shown(inst: SceneInstance, cut: Cutaway): boolean {
     const n = storeyOf(inst.layer);
     if (n !== null && n > cut.maxStorey) return false;
   }
+  if (cut.maxY !== undefined && inst.aabb.min.y >= cut.maxY) return false;
   const w = cut.within;
   if (
     w &&

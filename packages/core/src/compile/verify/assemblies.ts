@@ -51,7 +51,7 @@ import { measuredInside, measuredPairWithin, measuredSilhouette } from "../../pa
 import { silhouetteBox } from "../../palette/silhouette";
 import { maxOf, minOf } from "../../util/lists";
 import { buildCache } from "../../util/build";
-import { SUPPORT_SLACK } from "../../util/sunk";
+import { COPLANAR_RULE, SUPPORT_SLACK } from "../../util/sharedChecks";
 import { TILE_GRID_ASSUMED } from "../../util/tileGrid";
 import { overlapArea, rotateXZ, turnedHalfExtents, type PlanPoint } from "../../util/turn";
 import type { VerifiedSet, VerifyCtx } from "./context";
@@ -68,14 +68,12 @@ export const FLOAT = {
   gap: SUPPORT_SLACK,
 } as const;
 
-/** The overlap meter's coplanar rule (scene3d checks/overlap/pairs.ts COPLANAR), read on measured shapes. */
+/**
+ * The overlap meter's coplanar rule (util/sharedChecks.ts COPLANAR_RULE: gap, area and share, which scene3d reads on
+ * meshes), read on measured shapes, with what reading on measured shapes adds.
+ */
 export const COPLANAR = {
-  /** Two faces closer than this (tiles) in one plane flicker. */
-  gap: 0.02,
-  /** Over at least this much shared face (tiles²). */
-  area: 0.05,
-  /** At least this share of the points read on the shared face must be exposed. */
-  share: 0.25,
+  ...COPLANAR_RULE,
   /** A point this far off the face, outward, is read for what covers it (tiles). */
   probe: 0.03,
   /**
@@ -323,40 +321,67 @@ export function floatingGroups(
   for (const l of loose) {
     // (a group of parts meant to stand or hang free)
     if (l.every((i) => pieces[i]?.group?.role === "apart")) continue;
-    const bs = l.map((i) => boxes[i]).filter((b): b is Box => b !== undefined);
     const lowest = l.reduce((m, i) => ((boxes[i]?.min[1] ?? 0) < (boxes[m]?.min[1] ?? 0) ? i : m));
-    const bottom = minOf(bs.map((b) => b.min[1]));
-    const x0 = minOf(bs.map((b) => b.min[0]));
-    const x1 = maxOf(bs.map((b) => b.max[0]));
-    const z0 = minOf(bs.map((b) => b.min[2]));
-    const z1 = maxOf(bs.map((b) => b.max[2]));
-    // what is under it: the highest top below its bottom over its plan, of its thing's other pieces or another's
+    const span = groupSpan(boxes, l);
+    // (the boxes that may be under it: its thing's other pieces and another's near its plan)
     const mine = new Set(l);
-    const under = [
-      ...near(x0, z0, x1, z1)
+    const near0 = [
+      ...near(span.x0, span.z0, span.x1, span.z1)
         .filter((k) => !mine.has(k))
         .map((k) => boxes[k]),
-      ...nearOthers(x0, z0, x1, z1).map((k) => others[k]),
-    ]
-      .filter(
-        (b): b is Box =>
-          b !== undefined &&
-          b.max[1] <= bottom + g &&
-          b.min[0] < x1 &&
-          b.max[0] > x0 &&
-          b.min[2] < z1 &&
-          b.max[2] > z0,
-      )
-      .map((b) => b.max[1]);
-    const floor = under.length > 0 ? maxOf(under) : base;
-    out.push({
-      pieces: l,
-      path: pieces[lowest]?.group?.path ?? "",
-      at: [(x0 + x1) / 2, bottom, (z0 + z1) / 2],
-      above: floor === null ? null : Math.max(0, bottom - floor),
-    });
+      ...nearOthers(span.x0, span.z0, span.x1, span.z1).map((k) => others[k]),
+    ];
+    const air = groupAir(boxes, l, base, near0);
+    out.push({ pieces: l, path: pieces[lowest]?.group?.path ?? "", at: air.at, above: air.above });
   }
   return out.sort((a, b) => (a.pieces[0] ?? 0) - (b.pieces[0] ?? 0));
+}
+
+/** The plan rectangle and the bottom of a group of boxes (by index). */
+function groupSpan(
+  boxes: ReadonlyArray<Box | undefined>,
+  group: readonly number[],
+): { x0: number; x1: number; z0: number; z1: number; bottom: number } {
+  const bs = group.map((i) => boxes[i]).filter((b): b is Box => b !== undefined);
+  return {
+    x0: minOf(bs.map((b) => b.min[0])),
+    x1: maxOf(bs.map((b) => b.max[0])),
+    z0: minOf(bs.map((b) => b.min[2])),
+    z1: maxOf(bs.map((b) => b.max[2])),
+    bottom: minOf(bs.map((b) => b.min[1])),
+  };
+}
+
+/**
+ * Where a floating group is said to be and the air under it (the floating sentences' height), one rule on probes and
+ * on meshes (agent/assemblyCheck.ts): its point at the middle of its plan, at its bottom; the air from its bottom to
+ * the highest top below it over its plan among `candidates` (other pieces' drawn boxes), else to `base` (null: no
+ * ground, no height).
+ */
+export function groupAir(
+  boxes: ReadonlyArray<Box | undefined>,
+  group: readonly number[],
+  base: number | null,
+  candidates: ReadonlyArray<Box | undefined>,
+): { at: [number, number, number]; above: number | null } {
+  const { x0, x1, z0, z1, bottom } = groupSpan(boxes, group);
+  const g = FLOAT.gap;
+  const under = candidates
+    .filter(
+      (b): b is Box =>
+        b !== undefined &&
+        b.max[1] <= bottom + g &&
+        b.min[0] < x1 &&
+        b.max[0] > x0 &&
+        b.min[2] < z1 &&
+        b.max[2] > z0,
+    )
+    .map((b) => b.max[1]);
+  const floor = under.length > 0 ? maxOf(under) : base;
+  return {
+    at: [(x0 + x1) / 2, bottom, (z0 + z1) / 2],
+    above: floor === null ? null : Math.max(0, bottom - floor),
+  };
 }
 
 /** A pair of pieces with large faces in one plane: their indices, which faces, a point on the shared face. */
@@ -553,16 +578,60 @@ function onModule(a: PosedPiece, b: PosedPiece): boolean {
   return d.every((v) => v > -1e-6) && d.some((v) => v < 1e-6);
 }
 
+/** The game's unmeasured rules the flicker check reads (util/tileGrid.ts TILE_GRID_ASSUMED, the one place they live). */
+export type FlickerAssumed = Pick<
+  typeof TILE_GRID_ASSUMED,
+  "sameOverlapFlickers" | "sharedPlaneFlickers" | "sectionOverlapFlickers"
+>;
+
+/** A piece's twin across a flush joint (Placed.flush): its side's place in the other copy. */
+export type FlushTwin = (joint: string, pulled: boolean, index: number) => PosedPiece | undefined;
+
+/** The flush twins of some pieces (each side of each flush joint, by its place in its copy). */
+export function flushTwins(pieces: readonly PosedPiece[]): FlushTwin {
+  const sides = new Map<string, PosedPiece>();
+  for (const p of pieces)
+    for (const f of p.flush ?? []) sides.set(`${f.joint} ${String(f.pulled)} ${String(f.index)}`, p);
+  return (joint, pulled, index) => sides.get(`${joint} ${String(pulled)} ${String(index)}`);
+}
+
+/**
+ * What the builder lays by construction between two pieces, as the flicker check spares it, on probes and on meshes
+ * alike (agent/assemblyCheck.ts reads it for the scene worker's coplanar pairs): "pair" when the whole pair is (a
+ * path's consecutive sections, a shell's own joints, a kit's tiles on their module, two tiles of one piece under the
+ * game's assumed rule),
+ * else which of their shared faces are, by the face's normal (the faces two sections of one joined part or the two
+ * sides of a flush joint keep in their plane; two different tiles' tops under the assumed rule).
+ */
+export function builderFaces(
+  pa: PosedPiece,
+  pb: PosedPiece,
+  twinOf: FlushTwin,
+  assumed: FlickerAssumed = TILE_GRID_ASSUMED,
+): "pair" | ((nx: number, ny: number, nz: number) => boolean) {
+  if (!assumed.sectionOverlapFlickers && pathJoint(pa, pb)) return "pair";
+  // (a shell's own joints: what a shape helper overlaps by construction, Placed.shell)
+  if (!assumed.sectionOverlapFlickers && shellJoint(pa.shell, pb.shell)) return "pair";
+  if (onModule(pa, pb)) return "pair";
+  const tiles = pa.tile && pb.tile;
+  const same = pa.pose.asset.toLowerCase() === pb.pose.asset.toLowerCase();
+  // two tiles: the game's assumed rules (two of one piece in one plane; two different tops in one plane)
+  if (tiles && same && !assumed.sameOverlapFlickers) return "pair";
+  const moved = assumed.sectionOverlapFlickers ? null : (sections(pa, pb) ?? flushMove(pa, pb, twinOf));
+  const kept = (nx: number, ny: number, nz: number): boolean =>
+    moved !== null && Math.abs(nx * moved[0] + ny * moved[1] + nz * moved[2]) <= KEPT_PLANE;
+  const tops = tiles && !same && !assumed.sharedPlaneFlickers;
+  return (nx, ny, nz) =>
+    kept(nx, ny, nz) || (tops && Math.abs(nx) <= KEPT_PLANE && Math.abs(nz) <= KEPT_PLANE);
+}
+
 /**
  * The pairs of pieces whose large faces lie in one plane (see the header). `assumed`: the game's unmeasured rules
  * (util/tileGrid.ts TILE_GRID_ASSUMED, the one place they live).
  */
 export function flickerPairs(
   pieces: readonly PosedPiece[],
-  assumed: Pick<
-    typeof TILE_GRID_ASSUMED,
-    "sameOverlapFlickers" | "sharedPlaneFlickers" | "sectionOverlapFlickers"
-  > = TILE_GRID_ASSUMED,
+  assumed: FlickerAssumed = TILE_GRID_ASSUMED,
 ): FlickerPair[] {
   const shapes = pieces.map((p) => shapeOf(p.pose));
   const boxes = pieces.map((p) => drawnBox(p.pose));
@@ -586,12 +655,7 @@ export function flickerPairs(
     }
     return open / pts.length;
   };
-  // each side of each flush joint, by its place in its copy (flushMove)
-  const sides = new Map<string, PosedPiece>();
-  for (const p of pieces)
-    for (const f of p.flush ?? []) sides.set(`${f.joint} ${String(f.pulled)} ${String(f.index)}`, p);
-  const twinOf = (joint: string, pulled: boolean, index: number): PosedPiece | undefined =>
-    sides.get(`${joint} ${String(pulled)} ${String(index)}`);
+  const twinOf = flushTwins(pieces);
   const out: FlickerPair[] = [];
   boxes.forEach((ba, i) => {
     const pa = pieces[i];
@@ -603,32 +667,11 @@ export function flickerPairs(
       const mb = shapes[j];
       const bb = boxes[j];
       if (!pb || !mb || !bb || boxGap(ba, bb) > g) continue;
-      // what the builder lays by construction: a path's consecutive sections, the faces two sections of one joined
-      // part or the two sides of a flush joint keep in their plane, a kit's tiles on their module
-      if (!assumed.sectionOverlapFlickers && pathJoint(pa, pb)) continue;
-      // (a shell's own joints: what a shape helper overlaps by construction, Placed.shell)
-      if (!assumed.sectionOverlapFlickers && shellJoint(pa.shell, pb.shell)) continue;
-      const moved = assumed.sectionOverlapFlickers ? null : (sections(pa, pb) ?? flushMove(pa, pb, twinOf));
-      const kept = (nx: number, ny: number, nz: number): boolean =>
-        moved !== null && Math.abs(nx * moved[0] + ny * moved[1] + nz * moved[2]) <= KEPT_PLANE;
-      if (onModule(pa, pb)) continue;
-      const tiles = pa.tile && pb.tile;
-      const same = pa.pose.asset.toLowerCase() === pb.pose.asset.toLowerCase();
-      // two tiles: the game's assumed rules (two of one piece in one plane; two different tops in one plane)
-      if (tiles && same && !assumed.sameOverlapFlickers) continue;
-      const pair = topPair(
-        i,
-        j,
-        pa.pose,
-        pb.pose,
-        ma,
-        mb,
-        ba,
-        bb,
-        (tiles && !same && !assumed.sharedPlaneFlickers) || kept(0, 1, 0),
-        exposed,
-      );
-      const found = pair ?? sidePair(i, j, pa.pose, pb.pose, ma, mb, exposed, (nx, nz) => kept(nx, 0, nz));
+      // what the builder lays by construction (builderFaces)
+      const spared = builderFaces(pa, pb, twinOf, assumed);
+      if (spared === "pair") continue;
+      const pair = topPair(i, j, pa.pose, pb.pose, ma, mb, ba, bb, spared(0, 1, 0), exposed);
+      const found = pair ?? sidePair(i, j, pa.pose, pb.pose, ma, mb, exposed, (nx, nz) => spared(nx, 0, nz));
       if (found) out.push(found);
     }
   });
@@ -830,16 +873,10 @@ export function assemblyFindings(
   const noneHeld = pieces.every((p, i) => p.group?.role === "apart" || floating.has(i));
   for (const f of groups) {
     const n = f.pieces.length;
-    const part = partWords(of.design, f.path);
-    // (how high, only when more than the gap: the verdict is on measured shapes, the height to drawn boxes)
     const d = f.above === null || f.above <= FLOAT.gap ? null : f.above.toFixed(2);
     const lifted = noneHeld && byLift(f);
     const whole = n === pieces.length && lifted;
-    const at = part === "" ? "" : ` at ${part}`;
-    const counted =
-      n === 1
-        ? `1 piece of ${name} hangs with nothing holding it${at}${d === null ? "" : `, ${d} tiles above what is under it`}`
-        : `${String(n)} pieces of ${name} hang with nothing holding them${at}${d === null ? "" : `, ${d} tiles above what is under them`}`;
+    const counted = floatingWords(name, n, of.design, f.path, f.above);
     out.push({
       severity: "warning",
       code: "verify_assembly_floating",
@@ -857,29 +894,61 @@ export function assemblyFindings(
     });
   }
   const laid = inPathOrder(pieces, of.laid);
-  const pairs = flickerPairs(laid);
-  const first = pairs[0];
-  if (first) {
-    const path = laid[first.a]?.group?.path ?? "";
-    const part = partWords(of.design, path);
-    // (the second piece's part too, when it is another)
-    const other = partWords(of.design, laid[first.b]?.group?.path ?? "");
-    const both = part === "" ? "" : `${part}${other !== "" && other !== part ? ` and ${other}` : ""}`;
-    const n = pairs.length;
-    out.push({
-      severity: "info",
-      code: "verify_assembly_flicker",
-      count: n,
-      message:
-        n === 1
-          ? `1 pair of pieces of ${name} has large faces in one plane closer than ${String(COPLANAR.gap)}, which the game may draw flickering${both === "" ? "" : ` at ${both}`}`
-          : `${String(n)} pairs of pieces of ${name} have large faces in one plane closer than ${String(COPLANAR.gap)}, which the game may draw flickering${both === "" ? "" : `; the first at ${both}`}`,
-      hint: "Move one piece of each pair more than 0.02 off the plane of every face the two share, into the other or away from it (a tile by a grid step); where the two are copies of one part, change that part's step or rise instead.",
-      path,
-      at: first.at,
-    });
-  }
+  const flicker = flickerFinding(name, flickerPairs(laid), laid, of.design);
+  if (flicker) out.push(flicker);
   return out;
+}
+
+/**
+ * The floating sentence (signed 1 or 2) for `n` pieces of a thing named `name` on the part at `path`, `above` tiles
+ * over what is under them: read on measured shapes here, on meshes by the scene worker (agent/assemblyCheck.ts),
+ * worded alike. How high is said only past the gap (the verdict is on measured shapes, the height to drawn boxes).
+ */
+export function floatingWords(
+  name: string,
+  n: number,
+  design: Assembly | undefined,
+  path: string,
+  above: number | null,
+): string {
+  const part = partWords(design, path);
+  const d = above === null || above <= FLOAT.gap ? null : above.toFixed(2);
+  const at = part === "" ? "" : ` at ${part}`;
+  return n === 1
+    ? `1 piece of ${name} hangs with nothing holding it${at}${d === null ? "" : `, ${d} tiles above what is under it`}`
+    : `${String(n)} pieces of ${name} hang with nothing holding them${at}${d === null ? "" : `, ${d} tiles above what is under them`}`;
+}
+
+/**
+ * The one flicker finding of a thing named `name` from its coplanar pairs (`pieces` the pieces they index): read on
+ * measured shapes here, on meshes by the scene worker (agent/assemblyCheck.ts), worded alike. Null when none.
+ */
+export function flickerFinding(
+  name: string,
+  pairs: readonly FlickerPair[],
+  pieces: readonly PosedPiece[],
+  design: Assembly | undefined,
+): PieceFinding | null {
+  const first = pairs[0];
+  if (!first) return null;
+  const path = pieces[first.a]?.group?.path ?? "";
+  const part = partWords(design, path);
+  // (the second piece's part too, when it is another)
+  const other = partWords(design, pieces[first.b]?.group?.path ?? "");
+  const both = part === "" ? "" : `${part}${other !== "" && other !== part ? ` and ${other}` : ""}`;
+  const n = pairs.length;
+  return {
+    severity: "info",
+    code: "verify_assembly_flicker",
+    count: n,
+    message:
+      n === 1
+        ? `1 pair of pieces of ${name} has large faces in one plane closer than ${String(COPLANAR.gap)}, which the game may draw flickering${both === "" ? "" : ` at ${both}`}`
+        : `${String(n)} pairs of pieces of ${name} have large faces in one plane closer than ${String(COPLANAR.gap)}, which the game may draw flickering${both === "" ? "" : `; the first at ${both}`}`,
+    hint: "Move one piece of each pair more than 0.02 off the plane of every face the two share, into the other or away from it (a tile by a grid step); where the two are copies of one part, change that part's step or rise instead.",
+    path,
+    at: first.at,
+  };
 }
 
 /**
