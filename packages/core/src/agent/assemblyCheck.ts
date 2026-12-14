@@ -17,10 +17,28 @@
  */
 import type { CompileDiagnosticCode } from "../contracts/compiler";
 import type { Assembly, ElementId, MapPlan } from "../contracts/plan";
-import { placedBox, type PieceGroup, type Placed } from "../arrange";
+import {
+  expandAssembly,
+  libraryOf,
+  placedBox,
+  placementOrigin,
+  type PieceGroup,
+  type Placed,
+} from "../arrange";
 import { isTile } from "../arrange/assemblyFrame";
 import { poseOf } from "../arrange/jointsShape";
-import { assemblyFindings, partLabel } from "../compile/verify/assemblies";
+import type { RealizedSet } from "../compile/realize/output";
+import {
+  assemblyFindings,
+  builderFaces,
+  flickerFinding,
+  flushTwins,
+  inPathOrder,
+  laidDesign,
+  partLabel,
+  type FlickerPair,
+  type PosedPiece,
+} from "../compile/verify/assemblies";
 import {
   betweenPartFindings,
   partFindings,
@@ -52,7 +70,64 @@ const CODE_OF: ReadonlyArray<readonly [CompileDiagnosticCode | "scale", Finding[
   ["verify_assembly_flicker", "flicker"],
 ];
 
+/** Every report code, worst first (the probes' order, with what only meshes tell in its place). */
+const RANK: readonly Finding["code"][] = [
+  "open_seam",
+  "member_broken",
+  "detached",
+  "floating",
+  "clash",
+  "scale",
+  "headroom",
+  "flicker",
+  "hidden",
+];
+
 const r2 = (v: number): number => Math.round(v * 100) / 100 + 0;
+
+/** One finding before it is ranked: its code, the group path of its part, its point in the design's frame. */
+interface RawFinding {
+  code: Finding["code"];
+  path: string;
+  at: readonly [number, number, number];
+  text: string;
+  count: number;
+}
+
+/** The report of a design's findings, worst first (by RANK, then the larger), with its size and scale. */
+function reportOf(
+  design: Assembly,
+  placed: readonly Placed[],
+  measuredOn: AssemblyCheckReport["measuredOn"],
+  found: readonly RawFinding[],
+): AssemblyCheckReport {
+  const size = sizeOf(placed);
+  const findings = found.map((f) => ({
+    code: f.code,
+    part: partLabel(design, f.path),
+    at: [r2(f.at[0]), r2(f.at[1]), r2(f.at[2])] as const,
+    text: f.text,
+    rank: RANK.indexOf(f.code),
+    count: f.count,
+  }));
+  const off = scaleOff(design, size);
+  if (off !== null)
+    findings.push({
+      code: "scale",
+      part: "",
+      at: [0, r2(size.tall / 2), 0],
+      text: off,
+      rank: RANK.indexOf("scale"),
+      count: 1,
+    });
+  findings.sort((a, b) => a.rank - b.rank || b.count - a.count);
+  return {
+    measuredOn,
+    pieces: placed.length,
+    size,
+    findings: findings.map(({ code, part, at, text }) => ({ code, part, at, text })),
+  };
+}
 
 /** The checks of assembly `id` of `plan` on measured probes; null when the plan has no such design to build. */
 export function checkAssemblyOnProbes(plan: MapPlan, id: ElementId): AssemblyCheckReport | null {
@@ -100,40 +175,208 @@ export function checkAssemblyOnProbes(plan: MapPlan, id: ElementId): AssemblyChe
         { design, laid: placed },
       ),
     ];
-    const size = sizeOf(placed);
-    const findings: Array<Finding & { rank: number; count: number }> = found.flatMap((f) => {
-      const k = CODE_OF.findIndex(([c]) => c === f.code);
-      const code = CODE_OF[k]?.[1];
-      return code === undefined
-        ? []
-        : [
-            {
-              code,
-              part: partLabel(design, f.path),
-              at: [r2(f.at[0]), r2(f.at[1]), r2(f.at[2])] as const,
-              text: f.message,
-              rank: k,
-              count: f.count,
-            },
-          ];
+    const raw = found.flatMap((f): RawFinding[] => {
+      const code = CODE_OF.find(([c]) => c === f.code)?.[1];
+      return code === undefined ? [] : [{ code, path: f.path, at: f.at, text: f.message, count: f.count }];
     });
-    const off = scaleOff(design, size);
-    if (off !== null)
-      findings.push({
-        code: "scale",
-        part: "",
-        at: [0, r2(size.tall / 2), 0],
-        text: off,
-        rank: CODE_OF.findIndex(([c]) => c === "scale"),
-        count: 1,
-      });
-    findings.sort((a, b) => a.rank - b.rank || b.count - a.count);
-    return {
-      measuredOn: "probes",
-      pieces: placed.length,
-      size,
-      findings: findings.map(({ code, part, at, text }) => ({ code, part, at, text })),
-    };
+    return reportOf(design, placed, "probes", raw);
+  });
+}
+
+/**
+ * What a close-up's panel says of assembly `id` of `plan` from its expansion (as write_assembly's header counts it):
+ * its name, its pieces, tiles and props, and the tiles moved to the game's grid. Null when there is no such design.
+ */
+export function assemblyCounts(
+  plan: MapPlan,
+  id: ElementId,
+): { name: string; pieces: number; tiles: number; props: number; moved: number } | null {
+  const design = plan.assemblies?.find((a) => a.id === id);
+  if (!design) return null;
+  const exp = expandAssembly(id, libraryOf(plan));
+  const tiles = exp.pieces.filter((p) => p.piece.measures.kind === "tile").length;
+  return {
+    name: design.name,
+    pieces: exp.pieces.length,
+    tiles,
+    props: exp.pieces.length - tiles,
+    moved: exp.moves.reduce((s, m) => s + m.tiles, 0),
+  };
+}
+
+/** The assembly a placement of `plan` places (its id), or null when `id` is no assembly placement. */
+export function assemblyOfPlacement(plan: MapPlan, id: ElementId): ElementId | null {
+  for (const l of plan.levels) for (const s of l.stamps ?? []) if (s.id === id) return s.assembly ?? null;
+  return null;
+}
+
+/** The id the design-alone plan gives the design's one placement. */
+export const ALONE_PLACEMENT = "alone";
+
+/** A plan of a design alone, the placement's id, and where the design's origin stands in it (tiles: x east, y up, z north). */
+export interface DesignAlone {
+  plan: MapPlan;
+  assembly: ElementId;
+  placement: ElementId;
+  origin: readonly [x: number, y: number, z: number];
+}
+
+/** Open ground round a design alone, tiles each side. */
+const ALONE_MARGIN = 3;
+
+/**
+ * Assembly `id` of `plan` alone (the design: views and the checks on meshes, as the design's frame is checked on
+ * probes): a plan of one level of open ground with nothing but one placement of the design, unturned, on the ground at
+ * the middle, its designs, pieces and kits those of `plan`. Null when the plan has no such design or it cannot be
+ * expanded.
+ */
+export function designAlone(plan: MapPlan, id: ElementId): DesignAlone | null {
+  const design = plan.assemblies?.find((a) => a.id === id);
+  if (!design) return null;
+  const placed = withPlanMeasures(plan, () => designPieces(plan, id));
+  if (!placed) return null;
+  const xs = placed.flatMap((p) => {
+    const b = placedBox(p);
+    return [Math.abs(b.min.x), Math.abs(b.max.x)];
+  });
+  const zs = placed.flatMap((p) => {
+    const b = placedBox(p);
+    return [Math.abs(b.min.z), Math.abs(b.max.z)];
+  });
+  const w = 2 * (Math.ceil(maxOf([0, ...xs])) + ALONE_MARGIN);
+  const h = 2 * (Math.ceil(maxOf([0, ...zs])) + ALONE_MARGIN);
+  const at: readonly [number, number] = [w / 2, h / 2];
+  const level = plan.levels[0];
+  const alone: MapPlan = {
+    schema: plan.schema,
+    generator: plan.generator,
+    id: plan.id,
+    title: design.name,
+    kind: "outdoor",
+    seed: plan.seed,
+    theme: plan.theme,
+    levels: [
+      {
+        id: "ground",
+        name: "Ground",
+        elevation: 0,
+        bounds: { x: 0, y: 0, w, h },
+        base: { type: "ground", material: level?.base.type === "ground" ? level.base.material : "grass" },
+        areas: [],
+        openings: [],
+        walls: [],
+        features: [],
+        terrain: [],
+        labels: [],
+        stamps: [{ id: ALONE_PLACEMENT, assembly: id, at: [at[0], at[1]], rot: 0 }],
+      },
+    ],
+    links: [],
+    ...(plan.assemblies ? { assemblies: plan.assemblies } : {}),
+    ...(plan.pieces ? { pieces: plan.pieces } : {}),
+    ...(plan.kits ? { kits: plan.kits } : {}),
+  };
+  // (where resolve puts the placement's origin: the middle of the cell under it, on the grid when it holds a tile)
+  const origin = placementOrigin([at[0] + 0.5, 0, -(at[1] + 0.5)], placed.some(isTile)).at;
+  return { plan: alone, assembly: id, placement: ALONE_PLACEMENT, origin };
+}
+
+/** What the scene worker measured on the meshes of a design alone, its pieces by index in the alone build's placements. */
+export interface MeshMeasures {
+  /** Findings of the scene checks (their codes mapped to the report's), each on its first piece, its point in the world. */
+  findings: ReadonlyArray<{
+    code: Finding["code"];
+    piece: number | null;
+    at: readonly [number, number, number];
+    text: string;
+    count: number;
+  }>;
+  /** The overlap meter's coplanar pairs with at least one of the two seen, each face's normal and a point on it. */
+  coplanar: ReadonlyArray<{
+    a: number;
+    b: number;
+    normal: { readonly x: number; readonly y: number; readonly z: number };
+    at: readonly [number, number, number];
+  }>;
+}
+
+/**
+ * The checks of a design alone as measured on its meshes (ToolContext.checkAssembly, `measuredOn: "meshes"`): the scene
+ * checks' findings, and the meter's coplanar pairs less what the builder lays by construction (the same rule as on
+ * probes: compile/verify/assemblies.ts builderFaces, from the facts its operators state, Placed.section and
+ * Placed.flush), worded as on probes; parts, points (in the design's frame), ranking and scale as on probes. `set`: the
+ * alone plan's realized build (its placements, in the order the scene's pieces are).
+ */
+export function checkAssemblyOnMeshes(
+  alone: DesignAlone,
+  set: RealizedSet,
+  measured: MeshMeasures,
+): AssemblyCheckReport | null {
+  const design = alone.plan.assemblies?.find((a) => a.id === alone.assembly);
+  if (!design) return null;
+  return withPlanMeasures(alone.plan, () => {
+    const placed = designPieces(alone.plan, alone.assembly);
+    if (!placed) return null;
+    const [ox, oy, oz] = alone.origin;
+    const frame = (p: readonly [number, number, number]): [number, number, number] => [
+      p[0] - ox,
+      p[1] - oy,
+      p[2] - oz,
+    ];
+    // the build's pieces as the checks read them (null: not the design's), with the facts its operators stated
+    const all = set.levels.flatMap((lv) => lv.placements);
+    const posed = all.map((p): PosedPiece | null => {
+      const info = set.placed?.get(p);
+      if (!info || p.source.elementId !== alone.placement) return null;
+      const b = info.box;
+      const g = set.groups?.get(p);
+      const laid = set.laidAt?.get(p);
+      return {
+        pose: {
+          asset: p.asset,
+          geom: info.geom,
+          x: (b.min.x + b.max.x) / 2,
+          y: b.min.y,
+          z: (b.min.z + b.max.z) / 2,
+          yaw: set.turns?.get(p) ?? p.rot,
+        },
+        ...(g ? { group: g } : {}),
+        ...(laid ? { laid } : {}),
+        tile: info.geom.originAt === "minCorner",
+      };
+    });
+    const mine = posed.flatMap((p, i) => (p ? [{ p, i }] : []));
+    const read = inPathOrder(
+      mine.map((m) => m.p),
+      laidDesign(alone.plan, alone.assembly),
+    );
+    const at = new Map(mine.map((m, k) => [m.i, k]));
+    const twinOf = flushTwins(read);
+    const pairs: FlickerPair[] = [];
+    for (const c of measured.coplanar) {
+      const ka = at.get(c.a);
+      const kb = at.get(c.b);
+      const pa = ka === undefined ? undefined : read[ka];
+      const pb = kb === undefined ? undefined : read[kb];
+      if (ka === undefined || kb === undefined || !pa || !pb) continue;
+      const spared = builderFaces(pa, pb, twinOf);
+      if (spared === "pair" || spared(c.normal.x, c.normal.y, c.normal.z)) continue;
+      pairs.push({ a: ka, b: kb, face: c.normal.y > 0.5 ? "top" : "side", at: frame(c.at) });
+    }
+    const raw: RawFinding[] = measured.findings.map((f) => {
+      const k = f.piece === null ? undefined : at.get(f.piece);
+      return {
+        code: f.code,
+        path: (k === undefined ? undefined : read[k]?.group?.path) ?? "",
+        at: frame(f.at),
+        text: f.text,
+        count: f.count,
+      };
+    });
+    const flicker = flickerFinding(alone.assembly, pairs, read, design);
+    if (flicker)
+      raw.push({ code: "flicker", path: flicker.path, at: flicker.at, text: flicker.message, count: flicker.count });
+    return reportOf(design, placed, "meshes", raw);
   });
 }
 

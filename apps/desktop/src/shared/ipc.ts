@@ -282,7 +282,7 @@ export interface IpcRequests {
 }
 
 /** A named view of the 3D scene; the app chooses the camera (the same names as the model's 3D pictures). */
-export type View3dShot = "overview" | "flagged" | "changed" | `level:${LevelId}` | `front:${string}` | `interior:${string}`;
+export type View3dShot = "overview" | "flagged" | "changed" | `level:${LevelId}` | `front:${string}` | `interior:${string}` | `close:${string}` | `design:${string}`;
 
 /** An axis-aligned box in tiles: x east, y up, z north. */
 export interface View3dBox { min: [x: number, y: number, z: number]; max: [x: number, y: number, z: number] }

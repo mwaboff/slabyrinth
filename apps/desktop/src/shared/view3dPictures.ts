@@ -7,8 +7,11 @@
  * and the 3D view's still pictures with it; the fake bridge too.
  */
 import {
+  CLOSE_UP,
   boxesNear,
   chooseShots,
+  closeUpOf,
+  drawText,
   encodePng,
   numberedSheet,
   renderScene,
@@ -16,9 +19,12 @@ import {
   shown,
   shotsByName,
   type CheckCode,
+  type CloseUp,
   type Finding,
   type Picture,
+  type Rgb,
   type Scene,
+  type SceneInstance,
   type ShotContext,
   type ShotName,
   type ShotSpec,
@@ -384,6 +390,124 @@ function bothPictures(
     captions,
     suggestions: measured !== "" ? `${measured}\n${next}` : next,
     views: chosen.shots.length,
+  };
+}
+
+/** A close-up's name (close:<placement id> or design:<assembly id>): drawn on a sheet of its own. */
+export const isCloseUpShot = (s: string): boolean => s.startsWith("close:") || s.startsWith("design:");
+
+/** What a close-up's panel says that the drawn scene does not: from the plan (core's expansion of the design). */
+export interface CloseUpFacts {
+  /** The assembly's name. */
+  name: string;
+  pieces: number;
+  tiles: number;
+  props: number;
+  /** Tiles the expansion moved to the game's grid. */
+  moved: number;
+}
+
+const FEET_PER_TILE = 5;
+const PANEL_TEXT: Rgb = [235, 235, 240];
+const r2 = (v: number): string => String(Math.round(v * 100) / 100 + 0);
+
+/** The measured panel: its lines in the picture (capitals) and the same in words for the caption. */
+function closeUpPanel(
+  c: CloseUp,
+  scene: Scene,
+  facts: CloseUpFacts | null,
+  inView: number,
+): { lines: string[]; words: string } {
+  const b = c.box;
+  const we = b.max.x - b.min.x;
+  const ns = b.max.z - b.min.z;
+  const tall = b.max.y - b.min.y;
+  const boxes = c.instances.filter((i) => scene.instances[i]?.stand === "box").length;
+  const pieces = facts?.pieces ?? c.instances.length;
+  const kinds = facts ? ` (${String(facts.tiles)} tiles, ${String(facts.props)} props)` : "";
+  const size = `${r2(we)} x ${r2(ns)} x ${r2(tall)} tiles`;
+  const feet = `${r2(we * FEET_PER_TILE)} x ${r2(ns * FEET_PER_TILE)} x ${r2(tall * FEET_PER_TILE)} ft`;
+  const lines = [
+    facts?.name ?? "",
+    `${String(pieces)} pieces${kinds}`,
+    `size ${size}`,
+    `(${feet})`,
+    `lowest ${r2(b.min.y)}, highest ${r2(b.max.y)}`,
+    `figure ${String(CLOSE_UP.figure.height)} tall, door 1 x 2`,
+    ...(facts ? [`tiles moved to the grid: ${String(facts.moved)}`] : []),
+    `boxes (not read from the game): ${String(boxes)}`,
+    `findings in view: ${String(inView)}`,
+  ].filter((l) => l !== "");
+  const words = [
+    `${facts ? `${facts.name}: ` : ""}${String(pieces)} pieces${kinds}`,
+    `${size} (${feet})`,
+    `lowest ${r2(b.min.y)}, highest ${r2(b.max.y)}`,
+    `a ${String(CLOSE_UP.figure.height)}-tile figure and a 1 x 2 door beside it`,
+    ...(facts ? [`tiles moved to the game's grid: ${String(facts.moved)}`] : []),
+    `pieces drawn as boxes: ${String(boxes)}`,
+    `findings in view: ${String(inView)}`,
+  ].join("; ");
+  return { lines, words };
+}
+
+/** The panel drawn: dark, its lines in the sheet's small capitals. */
+function panelPicture(lines: readonly string[], width: number, height: number): Picture {
+  const rgba = new Uint8Array(width * height * 4);
+  for (let k = 0; k < width * height; k++) rgba.set([28, 30, 36, 255], k * 4);
+  const img: Picture = { width, height, rgba };
+  const scale = 2;
+  const fits = Math.floor((width - 24) / (6 * scale));
+  lines.forEach((l, i) => {
+    const text = l.length > fits ? `${l.slice(0, Math.max(0, fits - 1))}.` : l;
+    drawText(img, text, 12, 40 + i * 11 * scale, scale, PANEL_TEXT);
+  });
+  return img;
+}
+
+/**
+ * A close-up on a sheet of its own (design §5.1): its three views and the measured panel, two by two, in the game's
+ * colours by default (by kind when asked, or when the scene has none). `belongs` picks the thing's pieces; `others`:
+ * names asked after it (they are offered as other views, not drawn). Null when it picks no piece.
+ */
+export function closeUpPictures(
+  scene: Scene,
+  name: ShotName,
+  belongs: (inst: SceneInstance) => boolean,
+  facts: CloseUpFacts | null,
+  req: { colour?: PictureColour; pending?: ReadonlySet<string> },
+  others: readonly ShotName[] = [],
+  findings?: readonly Finding[] | null,
+  kindOf?: PlannedKind,
+): ScenePictures | null {
+  const cell = { width: Math.floor(SHEET_SIZE.width / 2), height: Math.floor(SHEET_SIZE.height / 2) };
+  const c = closeUpOf(scene, name, belongs, cell);
+  if (!c) return null;
+  const trueColour = scene.colourMode === "true" && (req.colour ?? "true") !== "kind";
+  const drawn = trueColour ? c.scene : kindView(c.scene);
+  const pictures: Picture[] = [];
+  const captions: string[] = [];
+  const seen: Array<Set<number>> = [];
+  c.views.forEach((spec, i) => {
+    const img = renderScene(drawn, spec);
+    pictures.push({ width: img.width, height: img.height, rgba: img.rgba });
+    const words = trueColour ? ` (game colours: ${trueColourWords(scene, spec, req.pending)})` : "";
+    captions.push(`${String(i + 1)}. ${captionOf(c.scene, spec)}${words}`);
+    const ids = new Set<number>();
+    for (const id of img.idAt) if (id >= 0 && id < scene.instances.length) ids.add(id);
+    seen.push(ids);
+  });
+  const measured = findings !== undefined ? findingsText(scene, findings, seen, kindOf) : "";
+  const inView = measured.split("\n").filter((l) => l.startsWith("- view")).length;
+  const panel = closeUpPanel(c, scene, facts, inView);
+  pictures.push(panelPicture(panel.lines, cell.width, cell.height));
+  captions.push(`4. Measured: ${panel.words}`);
+  const next =
+    others.length > 0 ? `Other views: ${others.slice(0, 8).join(", ")}.` : "No other views suggested.";
+  return {
+    png: encodePng(numberedSheet(pictures, SHEET_SIZE.width, SHEET_SIZE.height)),
+    captions,
+    suggestions: measured !== "" ? `${measured}\n${next}` : next,
+    views: pictures.length,
   };
 }
 

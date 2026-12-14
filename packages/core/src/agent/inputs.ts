@@ -192,6 +192,12 @@ const ShotNameSchema = z.union([
   z.string().regex(/^(level|front|interior):\S+$/),
 ]);
 
+/** The same with tools-1.14.0's close-ups: close:<placement id> and design:<assembly id>. */
+const ShotNameWithCloseUpsSchema = z.union([
+  z.enum(["overview", "flagged", "changed"]),
+  z.string().regex(/^(level|front|interior|close|design):\S+$/),
+]);
+
 const VIEW_BUILD_3D_FIELDS = {
   shots: z.array(ShotNameSchema).min(1).max(4).optional(),
   max: z.int().min(1).max(4).optional(),
@@ -200,8 +206,15 @@ const VIEW_BUILD_3D_FIELDS = {
 /** view_build_3d as tools-1.12.0 and older offer it: no colour (a conversation on those is held to it, `offersColour`). */
 const ViewBuild3dBeforeColourSchema = z.strictObject(VIEW_BUILD_3D_FIELDS);
 
+/** view_build_3d as tools-1.13.0 offers it: colour, no close-ups (a conversation on it is held to it, `offersCloseUps`). */
+const ViewBuild3dBeforeCloseUpsSchema = z.strictObject({
+  ...VIEW_BUILD_3D_FIELDS,
+  colour: z.enum(RENDER3D_COLOURS).optional(),
+});
+
 const ViewBuild3dSchema = z.strictObject({
   ...VIEW_BUILD_3D_FIELDS,
+  shots: z.array(ShotNameWithCloseUpsSchema).min(1).max(4).optional(),
   colour: z.enum(RENDER3D_COLOURS).optional(),
 });
 
@@ -312,6 +325,14 @@ export function validateToolInput<K extends ToolName>(name: K, input: unknown): 
  */
 export function validateViewBuild3dBeforeColour(input: unknown): ValidatedInput<"view_build_3d"> {
   return validateWith("view_build_3d", ViewBuild3dBeforeColourSchema, input);
+}
+
+/**
+ * view_build_3d held to the schema a conversation on tools-1.13.0 was shown (colour, no close:/design: views): such a
+ * call naming a close-up is refused exactly as it was before tools-1.14.0 offered them.
+ */
+export function validateViewBuild3dBeforeCloseUps(input: unknown): ValidatedInput<"view_build_3d"> {
+  return validateWith("view_build_3d", ViewBuild3dBeforeCloseUpsSchema, input);
 }
 
 function validateWith<K extends ToolName>(name: K, schema: z.ZodType, input: unknown): ValidatedInput<K> {
