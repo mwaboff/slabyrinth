@@ -283,8 +283,8 @@ export function revolvePieces(part: AssemblyRevolve, p: RevolvePieces, c: ShellC
   const tooNarrow = narrow.find((s) => s.to - s.from > up + 1e-9);
   if (tooNarrow !== undefined) {
     c.refuse(
-      `${key} (${num(m.depth)} deep) is too large for its radius ${num(tooNarrow.r)} between ${num(tooNarrow.from)} and ${num(tooNarrow.to)} high: rings of it there would cross the axis`,
-      `use a smaller piece (one thinner than the radius), or a larger radius`,
+      `${key} (${num(m.depth)} deep) is deeper than the radius between ${num(tooNarrow.from)} and ${num(tooNarrow.to)} high, where the radius falls to ${num(tooNarrow.r)}: rings of it there would cross the axis`,
+      "use a thinner piece, or a larger radius: the radius may be under the piece's depth for one course at most",
     );
     return null;
   }
@@ -350,7 +350,7 @@ export function revolvePieces(part: AssemblyRevolve, p: RevolvePieces, c: ShellC
   );
   if (estimate > PLAN_LIMITS.piecesPerAssembly) {
     c.refuse(
-      `it makes ${String(estimate)} pieces, over ${String(PLAN_LIMITS.piecesPerAssembly)}`,
+      `it would make about ${String(estimate)} pieces, over ${String(PLAN_LIMITS.piecesPerAssembly)}`,
       "use a larger piece, or a smaller shape",
     );
     return null;

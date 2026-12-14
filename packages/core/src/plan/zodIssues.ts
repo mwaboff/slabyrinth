@@ -357,10 +357,11 @@ export function zodIssueToPlanIssue(
       } else if (last === "from" || last === "to") {
         message = `route endpoint at ${pointer} must be an area id or a [x, y] cell, got ${describe(actual)}`;
         hint = 'use an area id like "hall" or a cell like [4, 7]';
-      } else if (actual === undefined && last !== undefined && parent !== undefined) {
-        // (a required field whose type is a union of forms, absent: missing, as any required field)
-        message = `required field "${String(last)}" is missing`;
-        hint = `add "${String(last)}"`;
+      } else if (actual === undefined && last === "outline" && path.includes("parts")) {
+        // (a loft's outline, an assembly part's union of forms, absent: missing, as any required field; only there,
+        // so no other message, and none a released generator gives, changes)
+        message = `required field "${last}" is missing`;
+        hint = `add "${last}"`;
       } else {
         const named = unionByOp(issue, actual, root, rootSchema, path, pointer);
         if (named) return { ...named, ...(ids.elementId !== undefined ? { elementId: ids.elementId } : {}) };

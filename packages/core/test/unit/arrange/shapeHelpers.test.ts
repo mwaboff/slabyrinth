@@ -13,7 +13,13 @@
  * (the switch off) refuses both operators.
  */
 import { describe, expect, it } from "vitest";
-import type { Assembly, AssemblyPart, AssemblyPiece, MapPlan } from "../../../src/contracts/plan";
+import type {
+  Assembly,
+  AssemblyLoft,
+  AssemblyPart,
+  AssemblyPiece,
+  MapPlan,
+} from "../../../src/contracts/plan";
 import {
   expandAssembly,
   libraryOf,
@@ -36,7 +42,8 @@ import { TILE_STEP_ACROSS, TILE_STEP_UP } from "../../../src/util/tileGrid";
 import { turnedHalfExtents } from "../../../src/util/turn";
 import { maxOf } from "../../../src/util/lists";
 import { paletteSnapshot } from "../../../src/agent/toolRun/writeAssembly";
-import { OPEN_SEAM } from "../../../src/arrange/shellSeams";
+import { OPEN_SEAM, type OpenJoint } from "../../../src/arrange/shellSeams";
+import { openJointWords } from "../../../src/arrange/assembly";
 import { SEAMS } from "../../../src/compile/verify/joints";
 import { loadPlan } from "../../fixtures";
 
@@ -501,7 +508,36 @@ describe("refusals name the part", () => {
     );
     expect(e.pieces).toEqual([]);
     expect(e.problems[0]?.message).toBe(
-      'part "body": brick is a tile and lies only along sides running east-west or north-south; a side from [0, 0] runs at 4°.',
+      'part "body": brick is a tile and lies only along sides running east-west or north-south; its side from [0, 0] to [6, 0.4] runs at a slant.',
+    );
+    expect(e.problems[0]?.hint).toBe(
+      "Use a prop of the same shape (find_pieces like:1072c6a5 kind:prop), or move the outline's points so every side runs east-west or north-south.",
+    );
+  });
+
+  it("names the slanted side by the points the model wrote: its order, about at, whatever the course's inset", () => {
+    // (written clockwise and about a centre off the origin; the second course moved in: the laid course runs the
+    // other way round, from other points; the side named is the written one)
+    const e = bundled(
+      {
+        op: "loft",
+        id: "body",
+        piece: "brick",
+        at: [5, -3],
+        outline: {
+          points: [
+            [0, 0],
+            [0, 4],
+            [6, 4],
+            [6, 0.4],
+          ],
+        },
+        courses: [0, 0.5],
+      },
+      ["brick"],
+    );
+    expect(e.problems[0]?.message).toBe(
+      'part "body": brick is a tile and lies only along sides running east-west or north-south; its side from [6, 0.4] to [0, 0] runs at a slant.',
     );
   });
 
@@ -572,7 +608,7 @@ describe("tiles in a loft", () => {
     );
     expect(e.problems).toEqual([]);
     expect(e.notes).toEqual([
-      'part "body": length 5 → 4 to fit the module of brick2 (2), its side from [-2.5, -1.5].',
+      'part "body": length 5 → 4 to fit the module of brick2 (2), its east-west sides.',
     ]);
     expect(e.moves).toEqual([]);
     const xs = e.pieces.map((p) => p.x);
@@ -602,8 +638,39 @@ describe("tiles in a loft", () => {
     expect(whole.moves).toEqual([]);
     const off = bundled(L(6.25), ["brick"]);
     expect(off.pieces).toEqual([]);
-    expect(off.problems[0]?.message).toMatch(
-      /^part "body": its side of brick from \[.*\] runs .*, not a whole number of brick's module \(1\)$/,
+    expect(off.problems[0]?.message).toBe(
+      "part \"body\": course 1's side of brick from [0, 0] to [6.25, 0] runs 5.75, not a whole number of brick's module (1)",
+    );
+    expect(off.problems[0]?.hint).toBe(
+      "use a prop of the same shape (find_pieces like:1072c6a5 kind:prop), or move the outline's points so every run of brick is a whole number of 1: a side's run is its length, less 0.5 at each outside corner where it ends against the side across, plus 0.5 at each inside corner it runs through",
+    );
+  });
+
+  it("names the side whose run is not whole by the points the model wrote, in a later course too", () => {
+    // (clockwise, about a centre off the origin, the second course moved in by a quarter: its runs are not whole)
+    const e = bundled(
+      {
+        op: "loft",
+        id: "body",
+        piece: "brick",
+        at: [2, 1],
+        outline: {
+          points: [
+            [0, 0],
+            [0, 5],
+            [2, 5],
+            [2, 2],
+            [6, 2],
+            [6, 0],
+          ],
+        },
+        courses: [0, 0.25],
+      },
+      ["brick"],
+    );
+    // (the written points about `at`, in the written order; the laid course stands at [2.25, 5.75] and so on)
+    expect(e.problems[0]?.message).toBe(
+      "part \"body\": course 2's side of brick from [0, 5] to [2, 5] runs 0.5, not a whole number of brick's module (1)",
     );
   });
 });
@@ -665,7 +732,10 @@ describe("the cap, a thin revolve and its height", () => {
     );
     expect(thin.pieces).toEqual([]);
     expect(thin.problems[0]?.message).toBe(
-      'part "post": stone (0.43 deep) is too large for its radius 0.3 between 0 and 4 high: rings of it there would cross the axis',
+      'part "post": stone (0.43 deep) is deeper than the radius between 0 and 4 high, where the radius falls to 0.3: rings of it there would cross the axis',
+    );
+    expect(thin.problems[0]?.hint).toBe(
+      "use a thinner piece, or a larger radius: the radius may be under the piece's depth for one course at most",
     );
     const cone = bundled(
       { op: "revolve", id: "cone", piece: "stone", centre: [0, 0], shape: "cone", radius: 4, height: 5 },
@@ -806,10 +876,10 @@ describe("a loft's top over any outline", () => {
   it("a top over a course leaning out past the one under it is refused naming that course", () => {
     const e = topped(ring(6, 3), [0, -0.5]);
     expect(e.problems[0]?.message).toMatch(
-      /^part "body": its top would stand [\d.]+ clear of the pieces under it/,
+      /^part "body": its top would stand [\d.]+ clear of the pieces next to it, between [\d.]+ and [\d.]+ high$/,
     );
     expect(e.problems[0]?.hint).toBe(
-      "course 2 leans out past the one under it, so the top over it stands clear of that one: let the insets grow toward the top, or leave top out",
+      "course 2 leans out past the one under it: let the insets grow toward the top, or leave top out",
     );
   });
 });
@@ -868,7 +938,203 @@ describe("small words", () => {
     const big = expand([
       { op: "revolve", id: "r", piece: "panel", centre: [0, 0], shape: "cylinder", radius: 40, height: 30 },
     ]);
-    expect(big.problems[0]?.message).toMatch(/^part "r": it makes \d+ pieces, over 1024$/);
+    expect(big.problems[0]?.message).toMatch(/^part "r": it would make about \d+ pieces, over 1024$/);
+    expect(big.problems[0]?.hint).toBe("use a larger piece, or a smaller shape");
+  });
+
+  it("a rectangle's north-south sides fitted are said as such", () => {
+    const e = bundled(
+      { op: "loft", id: "body", piece: "brick2", outline: { we: 4, ns: 4.5 }, courses: [0] },
+      ["brick2"],
+    );
+    expect(e.notes).toEqual([
+      'part "body": length 4.5 → 5 to fit the module of brick2 (2), its north-south sides.',
+    ]);
+  });
+
+  it("a corner that cannot be turned: the hint is true for the outline at hand", () => {
+    const rounded = bundled(
+      {
+        op: "loft",
+        id: "body",
+        piece: "brick",
+        corner: "brick2",
+        outline: { we: 6, ns: 4, corner: 1 },
+        courses: [0],
+      },
+      ["brick", "brick2"],
+    );
+    expect(rounded.problems[0]?.hint).toBe(
+      "leave corner out and set the outline's corner to 0 (the tile sides then meet square at each corner), or use a prop as the corner piece",
+    );
+    const slanted = bundled(
+      {
+        op: "loft",
+        id: "body",
+        piece: "brick",
+        corner: "brick2",
+        outline: {
+          points: [
+            [-3, -2],
+            [3, -2],
+            [0, 3],
+          ],
+        },
+        courses: [0],
+      },
+      ["brick", "brick2"],
+    );
+    expect(slanted.problems[0]?.hint).toBe(
+      "use props for the sides and the corner piece; a tile side must run east-west or north-south",
+    );
+  });
+
+  it("a corner tile known only from its snapshot, which does not say how it curves, is refused saying so", () => {
+    // (the bundled curved tile under an id no table holds: what the plan's snapshot says is all there is)
+    const id = "0ff1ce00-0000-4000-8000-000000000001";
+    const snap = paletteSnapshot(PAL, BUNDLED["curve"] as string);
+    const brick = paletteSnapshot(PAL, BUNDLED["brick"] as string);
+    if (!snap || !brick) throw new Error("no snapshot");
+    const a: Assembly = {
+      id: "thing",
+      name: "thing",
+      pieces: { brick: brick.id, curve: id },
+      parts: [
+        {
+          op: "loft",
+          id: "body",
+          piece: "brick",
+          corner: "curve",
+          outline: { we: 12, ns: 10 },
+          courses: [0],
+        },
+      ],
+    };
+    const e = expandAssembly("thing", {
+      assemblies: [a],
+      pieces: { [brick.id]: brick, [id]: { ...snap, id } },
+    });
+    expect(e.problems[0]?.message).toBe(
+      'part "body": curve is a tile whose measured facts do not say whether it curves, or which way',
+    );
+  });
+
+  it("a corner tile's size changes the outline's corner, said as the outline's", () => {
+    const e = bundled(
+      {
+        op: "loft",
+        id: "body",
+        piece: "brick",
+        corner: "curve",
+        outline: { we: 12, ns: 10, corner: 2 },
+        courses: [0],
+      },
+      ["brick", "curve"],
+    );
+    expect(e.notes).toContain('part "body": outline corner 2 → 4, the size of curve');
+  });
+
+  it("a kit's curved tile at a corner that is not square: the signed words, a hint that does not offer it back", () => {
+    const e = bundled(
+      {
+        op: "loft",
+        id: "body",
+        piece: "stone",
+        corner: "curve",
+        outline: {
+          points: [
+            [-3, -2],
+            [3, -2],
+            [0, 3],
+          ],
+        },
+        courses: [0],
+      },
+      ["stone", "curve"],
+    );
+    expect(e.problems[0]?.message).toBe('part "body": curve is a tile and turns only in quarter turns.');
+    expect(e.problems[0]?.hint).toBe(
+      "Use a prop as the corner piece (find_pieces like:fc97447a kind:prop), or move the outline's points so its corners are square.",
+    );
+  });
+
+  it("a top over a course that leaves no open inside is refused saying the course closes it", () => {
+    const e = bundled(
+      { op: "loft", id: "body", piece: "stone", top: "pallet", outline: { we: 0.5, ns: 0.5 }, courses: [0] },
+      ["stone", "pallet"],
+    );
+    expect(e.problems[0]?.message).toBe(
+      'part "body": its last course leaves no open inside for its top pallet to cover',
+    );
+    expect(e.problems[0]?.hint).toBe("leave top out: the course's own pieces close it");
+  });
+
+  it("an open joint is worded by what it lies between, at heights above the part's base", () => {
+    const loft: AssemblyPart = {
+      op: "loft",
+      id: "body",
+      piece: "brick",
+      base: 2,
+      top: "slab",
+      outline: { we: 6, ns: 4 },
+      courses: [0],
+    };
+    const joint = (lower: string, upper: string, kind: "slit" | "hole"): OpenJoint => ({
+      kind,
+      gap: 0.2,
+      from: 3,
+      to: 3.2,
+      lower,
+      upper,
+      pieces: ["aaaaaaaa-1", "bbbbbbbb-2"],
+    });
+    const words = (o: OpenJoint, part: AssemblyPart, tile = false): [string, string] =>
+      openJointWords(
+        o,
+        part as AssemblyLoft,
+        "/parts/0",
+        "brick",
+        (id) => id.slice(0, 1),
+        () => tile,
+      );
+    // a top apart from the course under it
+    expect(words(joint("/parts/0", "/parts/0/top", "slit"), loft)[0]).toBe(
+      "its top would stand 0.2 clear of the pieces next to it, between 1 and 1.2 high",
+    );
+    // two pieces of one top apart: a seam or a hole of it, not the top standing clear
+    expect(words(joint("/parts/0/top", "/parts/0/top", "slit"), loft)).toEqual([
+      "its courses would leave a seam 0.2 wide between 1 and 1.2 high",
+      "there its courses step further than brick closes: step the insets less, or use a smaller piece",
+    ]);
+    expect(words(joint("/parts/0/top", "/parts/0/top", "hole"), loft, true)).toEqual([
+      "its pieces a and b would not meet along a course, leaving a gap 0.2 wide between 1 and 1.2 high",
+      "use pieces whose ends meet there: another corner piece, or a prop of the same shape (find_pieces like:aaaaaaaa kind:prop)",
+    ]);
+    expect(words(joint("/parts/0", "/parts/0", "hole"), loft)[1]).toBe(
+      "use pieces whose ends meet there: another corner piece, or a piece with square, full ends",
+    );
+    const revolve = (profile: boolean): AssemblyPart =>
+      profile
+        ? {
+            op: "revolve",
+            id: "r",
+            piece: "brick",
+            centre: [0, 0],
+            profile: [
+              [2, 0],
+              [3, 2],
+            ],
+          }
+        : { op: "revolve", id: "r", piece: "brick", centre: [0, 0], shape: "dome", radius: 2, height: 2 };
+    expect(words(joint("/parts/0", "/parts/0", "hole"), revolve(true))[1]).toBe(
+      "use a piece whose ends meet round a ring: one with square, full ends",
+    );
+    expect(words(joint("/parts/0", "/parts/0", "slit"), revolve(true))[1]).toBe(
+      "there its profile turns back on itself or steps further than brick closes: make it run only outward or only inward there, step it less, or use a smaller piece",
+    );
+    expect(words(joint("/parts/0", "/parts/0", "slit"), revolve(false))[1]).toBe(
+      "there its shape steps further than brick closes: use a smaller piece, or change its radius or height",
+    );
   });
 
   it("the helpers' seam threshold is the build's", () => {

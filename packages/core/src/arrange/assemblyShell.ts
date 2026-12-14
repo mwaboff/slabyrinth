@@ -108,6 +108,8 @@ export interface Stretch {
   readonly through?: boolean;
   /** One of a rounded corner's facets, not a side. */
   readonly facet?: boolean;
+  /** A side's place in the outline it was laid from (its side from point `side` to the next), to name it as written. */
+  readonly side?: number;
 }
 
 /** Which drawn side of a piece lies on the face line, and which way its front looks (out of the outline or in). */

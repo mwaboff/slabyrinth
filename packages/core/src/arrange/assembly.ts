@@ -43,13 +43,14 @@ import { generatorProfile } from "../plan/generator";
 import { withPlanMeasures } from "../palette/planMeasures";
 import { snapTile, tileGridBelow, TILE_GRID_ASSUMED, TILE_STEP_ACROSS, TILE_STEP_UP } from "../util/tileGrid";
 import { alongPieces } from "./assemblyAlong";
-import { openJoints } from "./shellSeams";
+import { openJoints, type OpenJoint } from "./shellSeams";
 import { loftPieces } from "./assemblyLoft";
 import { revolvePieces, type ShellContext } from "./assemblyRevolve";
 import { gridCopies, ringCopies, runCopies, stackCopies, type CopyContext } from "./assemblyCopies";
 import {
   holdsTile,
   isTile,
+  turnedTile,
   num,
   on15,
   onGrid,
@@ -531,36 +532,72 @@ function closedOrRefused(
   if (part.open === true) return grouped;
   const open = openJoints(grouped)[0];
   if (open === undefined) return grouped;
-  const between = `${num(open.from)} and ${num(open.to)} high`;
-  const of = (path: string): string => path.slice(w.path.length + 1).split("/")[0] ?? "";
-  const extra = [of(open.lower), of(open.upper)].find((s) => s === "top" || s === "band" || s === "cap");
+  const tiles = new Set(grouped.filter(isTile).map((p) => p.piece.variant.uuid.toLowerCase()));
+  const [message, hint] = openJointWords(
+    open,
+    part,
+    w.path,
+    key,
+    (id) => keyIn(w.assembly, id),
+    (id) => tiles.has(id.toLowerCase()),
+  );
+  no(message, hint);
+  return null;
+}
+
+/**
+ * What a helper's refusal says of the open joint its pieces would leave (closedOrRefused): a top, band or cap apart
+ * from what it lies on or against (two groups); else two pieces of one run apart (a hole) or a seam between courses
+ * or within one group (two pieces of one top apart are a seam or hole of it). Heights in the frame the model wrote:
+ * above the part's base, as a profile's and a loft's courses are. `path` the part's group path, `key` its piece's key,
+ * `keyOf` a piece id's key, `tile` whether a piece id is a tile.
+ */
+export function openJointWords(
+  open: OpenJoint,
+  part: AssemblyRevolve | AssemblyLoft,
+  path: string,
+  key: string,
+  keyOf: (id: string) => string,
+  tile: (id: string) => boolean,
+): [message: string, hint: string] {
+  const base = part.base ?? 0;
+  const between = `${num(open.from - base)} and ${num(open.to - base)} high`;
+  const of = (p: string): string => p.slice(path.length + 1).split("/")[0] ?? "";
+  const extra =
+    open.lower === open.upper
+      ? undefined
+      : [of(open.lower), of(open.upper)].find((s) => s === "top" || s === "band" || s === "cap");
   if (extra !== undefined) {
     // (a top stands clear of a course under it only where a course leans out past the one under it: say which)
     const courses = part.op === "loft" ? part.courses : [];
     const out = courses.findIndex((inset, k) => k > 0 && inset < (courses[k - 1] ?? inset));
-    no(
-      `its ${extra} would stand ${num(open.gap)} clear of the pieces under it, between ${between}`,
+    return [
+      `its ${extra} would stand ${num(open.gap)} clear of the pieces next to it, between ${between}`,
       extra === "top" && out > 0
-        ? `course ${String(out + 1)} leans out past the one under it, so the top over it stands clear of that one: let the insets grow toward the top, or leave top out`
+        ? `course ${String(out + 1)} leans out past the one under it: let the insets grow toward the top, or leave top out`
         : `leave ${extra} out`,
-    );
-    return null;
+    ];
   }
   if (open.kind === "hole") {
-    const [a, b] = open.pieces.map((id) => keyIn(w.assembly, id));
-    no(
-      `its pieces ${a} and ${b} would not meet along a course, leaving a gap ${num(open.gap)} wide between ${between}`,
-      `use pieces whose ends meet there: another corner piece, or a prop of the same shape (find_pieces like:${open.pieces[1].slice(0, 8)} kind:prop)`,
-    );
-    return null;
+    const [a, b] = open.pieces.map(keyOf);
+    const t = open.pieces.find(tile);
+    return [
+      `its pieces ${a ?? ""} and ${b ?? ""} would not meet along a course, leaving a gap ${num(open.gap)} wide between ${between}`,
+      part.op === "revolve"
+        ? "use a piece whose ends meet round a ring: one with square, full ends"
+        : t !== undefined
+          ? `use pieces whose ends meet there: another corner piece, or a prop of the same shape (find_pieces like:${t.slice(0, 8)} kind:prop)`
+          : "use pieces whose ends meet there: another corner piece, or a piece with square, full ends",
+    ];
   }
-  no(
+  return [
     `its courses would leave a seam ${num(open.gap)} wide between ${between}`,
-    part.op === "revolve"
-      ? `there its line turns back on itself or steps further than ${key} closes: make the line run only outward or only inward there, step it less, or use a smaller piece`
-      : `there its courses step further than ${key} closes: step the insets less, or use a smaller piece`,
-  );
-  return null;
+    part.op === "loft"
+      ? `there its courses step further than ${key} closes: step the insets less, or use a smaller piece`
+      : part.profile !== undefined
+        ? `there its profile turns back on itself or steps further than ${key} closes: make it run only outward or only inward there, step it less, or use a smaller piece`
+        : `there its shape steps further than ${key} closes: use a smaller piece, or change its radius or height`,
+  ];
 }
 
 /** The key (Assembly.pieces) of a piece of the assembly, by its id; the id when no key names it. */
@@ -631,14 +668,6 @@ function turnsChecked(
   const key = Object.entries(w.assembly.pieces).find(([, id]) => id === uuid)?.[0] ?? uuid;
   turnedTile(key, uuid, no);
   return null;
-}
-
-/** The signed refusal of a tile turned off a quarter turn (02-contract-text §3.7), after the part's path. */
-function turnedTile(key: string, uuid: string, no: (message: string, hint: string) => void): void {
-  no(
-    `${key} is a tile and turns only in quarter turns.`,
-    `Use a prop of the same shape (find_pieces like:${uuid.slice(0, 8)} kind:prop) or the kit's own curved piece.`,
-  );
 }
 
 /** `mirror`: the parts and a copy reflected across the line, each piece turned so its `pieceAxis` points the reflected way. */

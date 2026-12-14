@@ -90,6 +90,19 @@ export class SnapshotPieces {
   }
 }
 
+/**
+ * The signed refusal of a tile turned off a quarter turn (02-contract-text §3.7), its one home: `key` the piece's key,
+ * `uuid` its id; `hint` replaces the signed hint only where that would name what the model already gave.
+ */
+export function turnedTile(
+  key: string,
+  uuid: string,
+  no: (message: string, hint: string) => void,
+  hint = `Use a prop of the same shape (find_pieces like:${uuid.slice(0, 8)} kind:prop) or the kit's own curved piece.`,
+): void {
+  no(`${key} is a tile and turns only in quarter turns.`, hint);
+}
+
 export const isTile = (p: Placed): boolean => p.piece.measures.kind === "tile";
 export const holdsTile = (a: readonly Placed[]): boolean => a.some(isTile);
 

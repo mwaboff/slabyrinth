@@ -40,7 +40,7 @@ import { PLAN_LIMITS } from "../contracts/plan";
 import { maxOf, minOf, pushAll } from "../util/lists";
 import { TILE_STEP_ACROSS, TILE_STEP_UP } from "../util/tileGrid";
 import { rotateXZ } from "../util/turn";
-import { drawnSpan, jointOverlap, modulesIn, num } from "./assemblyFrame";
+import { drawnSpan, jointOverlap, modulesIn, num, turnedTile } from "./assemblyFrame";
 import { inCourse, inGroup, type ShellContext } from "./assemblyRevolve";
 import {
   cornerTurns,
@@ -282,6 +282,7 @@ function stretchesOf(corners: readonly Corner[], m: Measured, mc: Measured): Str
         a,
         b,
         m,
+        side: i,
         // (a side meets a corner tile: tiles touch it, props overlap into it)
         ...(c.kind === "tile" ? { before: m.overlap + m.endShort } : {}),
         ...(next.kind === "tile" ? { after: m.overlap + m.endShort } : {}),
@@ -311,21 +312,39 @@ function turnToward(inside: "SW" | "SE" | "NE" | "NW", inward: XZ): number | nul
 /** The face points of a course's stretches, in order (its outline as laid, facets included). */
 const facePoints = (stretches: readonly Stretch[]): XZ[] => stretches.map((s) => s.a);
 
-/** The signed refusal of a tile turned off a quarter turn (02-contract-text §3.7), for a corner's facet. */
-function turnedTile(c: ShellContext, piece: ArrangePiece): void {
+/** A tile on a side at a slant (neither east-west nor north-south), refused naming the side as written. */
+function slantedTile(c: ShellContext, piece: ArrangePiece, side: string): void {
   c.refuse(
-    `${c.keyOf(piece.variant.uuid)} is a tile and turns only in quarter turns.`,
-    `Use a prop of the same shape (find_pieces like:${piece.variant.uuid.slice(0, 8)} kind:prop) or the kit's own curved piece.`,
+    `${c.keyOf(piece.variant.uuid)} is a tile and lies only along sides running east-west or north-south; its side ${side} runs at a slant.`,
+    `Use a prop of the same shape (find_pieces like:${piece.variant.uuid.slice(0, 8)} kind:prop), or move the outline's points so every side runs east-west or north-south.`,
   );
 }
 
-/** A tile on a side at a slant (neither east-west nor north-south), refused naming the side. */
-function slantedTile(c: ShellContext, piece: ArrangePiece, s: Stretch): void {
-  const deg = Math.round((Math.atan2(s.b[1] - s.a[1], s.b[0] - s.a[0]) * 180) / Math.PI);
-  c.refuse(
-    `${c.keyOf(piece.variant.uuid)} is a tile and lies only along sides running east-west or north-south; a side from [${num(s.a[0])}, ${num(s.a[1])}] runs at ${String(deg)}°.`,
-    `Use a prop of the same shape (find_pieces like:${piece.variant.uuid.slice(0, 8)} kind:prop), or move the outline's points so every side runs east-west or north-south.`,
-  );
+/**
+ * A side of the outline as the model wrote it, "from [x1, z1] to [x2, z2]": the written points (as in `points`, about
+ * `at`, in the model's own order) at the ends of the cleaned outline's side `i` (a laid course's stretch carries it,
+ * whatever its inset, corners and winding); null when the outline was written as a rectangle (no points).
+ */
+function writtenSide(
+  part: AssemblyLoft,
+  written: readonly XZ[],
+  outline: readonly XZ[],
+  i: number,
+): string | null {
+  if (!("points" in part.outline)) return null;
+  const n = outline.length;
+  const p = outline[i];
+  const q = outline[(i + 1) % n];
+  const jp = written.findIndex((w) => w === p);
+  const jq = written.findIndex((w) => w === q);
+  if (p === undefined || q === undefined || jp < 0 || jq < 0) return null;
+  // (the cleaned outline runs anticlockwise: written clockwise, its side runs the other way round)
+  const reversed = signedArea(written) < 0;
+  const [from, to] = reversed ? [written[jq], written[jp]] : [written[jp], written[jq]];
+  if (from === undefined || to === undefined) return null;
+  const [ax, az] = part.at ?? [0, 0];
+  const pt = (v: XZ): string => `[${num(v[0] - ax)}, ${num(v[1] - az)}]`;
+  return `from ${pt(from)} to ${pt(to)}`;
 }
 
 /** One course as laid: its outline (fitted), corners, stretches and inset. */
@@ -376,19 +395,22 @@ export function loftPieces(part: AssemblyLoft, p: LoftPieces, c: ShellContext): 
         shape === undefined
           ? `${key} is a tile whose shape was never measured, so whether it curves, and which way, is not known`
           : shape === planShape(cornerPiece.variant.wanted)
-            ? `${key} is a tile whose snapshot does not say whether it curves, or which way`
+            ? `${key} is a tile whose measured facts do not say whether it curves, or which way`
             : shape.outline === "straight"
               ? `${key} is a straight tile: it cannot turn a corner`
               : `${key} is a tile that does not curve about a corner, so it cannot turn one`;
-      // (what leaving the corner out does here: tile sides on the axes meet square; props overlap at any corner)
+      // (what leaving the corner out does here: tile sides on the axes meet square, once the outline's corners are
+      // sharp; props overlap at any corner; tile sides at a slant are refused whatever the corner)
       const square = outline.every((a, i) => onAxis({ a, b: outline[(i + 1) % outline.length] as XZ }));
       c.refuse(
         why,
         !m.tile
           ? "leave corner out (the sides then overlap at each corner), or use a prop as the corner piece"
-          : square
-            ? "leave corner out (the tile sides then meet square at each corner)"
-            : "use a prop as the corner piece, or leave corner out",
+          : !square
+            ? "use props for the sides and the corner piece; a tile side must run east-west or north-south"
+            : radius > 0
+              ? "leave corner out and set the outline's corner to 0 (the tile sides then meet square at each corner), or use a prop as the corner piece"
+              : "leave corner out (the tile sides then meet square at each corner)",
       );
       return null;
     }
@@ -396,11 +418,20 @@ export function loftPieces(part: AssemblyLoft, p: LoftPieces, c: ShellContext): 
     const size = Math.max(g.x, g.z);
     if (part.outline.corner !== undefined && Math.abs(size - radius) > 1e-9)
       c.log.notes.push(
-        `${c.label}: corner ${num(radius)} → ${num(size)}, the size of ${c.keyOf(cornerPiece.variant.uuid)}`,
+        `${c.label}: outline corner ${num(radius)} → ${num(size)}, the size of ${c.keyOf(cornerPiece.variant.uuid)}`,
       );
     tileCorner = { size, turnFor: (inward: XZ) => turnToward(inside, inward) };
   }
   const facets = facetPlan(outline, radius, mc);
+  // (a laid side named as the model wrote it; else, a rectangle written by its sides, by its laid ends about `at`)
+  const sideName = (s: Stretch): string => {
+    const [ax, az] = part.at ?? [0, 0];
+    const pt = (v: XZ): string => `[${num(v[0] - ax)}, ${num(v[1] - az)}]`;
+    return (
+      (s.side !== undefined ? writtenSide(part, written, outline, s.side) : null) ??
+      `from ${pt(s.a)} to ${pt(s.b)}`
+    );
+  };
   // each course's outline, corners and stretches: tiles only along sides east-west or north-south, every run of them
   // whole modules (see the header)
   const courses: Course[] = [];
@@ -416,15 +447,24 @@ export function loftPieces(part: AssemblyLoft, p: LoftPieces, c: ShellContext): 
     const lay = (pts: XZ[]): { corners: Corner[]; stretches: Stretch[] } | null => {
       const corners = cornersOf(pts, radiiAt(pts, radius), facets, tileCorner);
       if ("refused" in corners) {
-        turnedTile(c, cornerPiece as ArrangePiece);
+        // (the kit's curved tile the model gave, at a corner that is not square: the signed words, a hint that does
+        // not offer it back)
+        const id = (cornerPiece as ArrangePiece).variant.uuid;
+        turnedTile(
+          c.keyOf(id),
+          id,
+          c.refuse,
+          `Use a prop as the corner piece (find_pieces like:${id.slice(0, 8)} kind:prop), or move the outline's points so its corners are square.`,
+        );
         return null;
       }
       const stretches = stretchesOf(corners, m, mc);
       // (a rounded corner's facet of tiles turns off a quarter turn: the curved piece's words; a side at a slant: its own)
       const slant = stretches.find((s) => s.m.tile && !onAxis(s));
       if (slant !== undefined) {
-        if (slant.facet === true) turnedTile(c, slant.m.piece);
-        else slantedTile(c, slant.m.piece, slant);
+        const id = slant.m.piece.variant.uuid;
+        if (slant.facet === true) turnedTile(c.keyOf(id), id, c.refuse);
+        else slantedTile(c, slant.m.piece, sideName(slant));
         return null;
       }
       return { corners, stretches: m.tile ? squareTiles(stretches, m) : stretches };
@@ -432,7 +472,7 @@ export function loftPieces(part: AssemblyLoft, p: LoftPieces, c: ShellContext): 
     let laid = lay(at);
     if (laid === null) return null;
     if (m.tile) {
-      const fitted = fitTiles(at, laid.stretches, m, c, k === 0);
+      const fitted = fitTiles(at, laid.stretches, m, c, k, sideName);
       if (fitted === null) return null;
       if (fitted !== at) {
         at = fitted;
@@ -461,7 +501,7 @@ export function loftPieces(part: AssemblyLoft, p: LoftPieces, c: ShellContext): 
     ) + topCount;
   if (estimate > PLAN_LIMITS.piecesPerAssembly) {
     c.refuse(
-      `it makes ${String(estimate)} pieces, over ${String(PLAN_LIMITS.piecesPerAssembly)}`,
+      `it would make about ${String(estimate)} pieces, over ${String(PLAN_LIMITS.piecesPerAssembly)}`,
       "use a larger piece, or a smaller shape",
     );
     return null;
@@ -613,16 +653,18 @@ function squareTiles(stretches: readonly Stretch[], m: Measured): Stretch[] {
 /**
  * A course of tiles fitted to whole modules (the design's §1.6 rule 1 (b)): unchanged when every run is whole; a
  * rectangle's sides changed to the nearest whole module about its middle (an exact half module shorter), each change
- * said in the signed words with the side named before them; else (a polygon whose runs are not whole) refused, naming the run. `said`: say the change
- * (the first course's; another's follows from its inset).
+ * said in the signed words with the sides it changed; else (a polygon whose runs are not whole) refused, naming the
+ * course and the side as written (`name`). Only the first course's change is said (another's follows from its inset).
  */
 function fitTiles(
   pts: XZ[],
   stretches: readonly Stretch[],
   m: Measured,
   c: ShellContext,
-  said: boolean,
+  course: number,
+  name: (s: Stretch) => string,
 ): XZ[] | null {
+  const said = course === 0;
   const ends = endsOf(stretches, OUT);
   const runs = stretches.map((s, i) => {
     const [before, after] = ends[i] ?? [0, 0];
@@ -637,9 +679,12 @@ function fitTiles(
   const key = c.keyOf(m.piece.variant.uuid);
   if (!rectangle) {
     const r = bad[0] as { s: Stretch; run: number };
+    // (a run as squareTiles reaches it: through an outside corner 0, against one -depth; through an inside one
+    // +depth, against one 0)
+    const d = num(m.moduleDepth);
     c.refuse(
-      `its side of ${key} from [${num(r.s.a[0])}, ${num(r.s.a[1])}] runs ${num(r.run)}, not a whole number of ${key}'s module (${num(m.module)})`,
-      `move the outline's points so every run of ${key} is a whole number of ${num(m.module)} (a side running through its corners as long as its run; one butting between them its run plus ${num(m.moduleDepth)} at each square outside corner)`,
+      `course ${String(course + 1)}'s side of ${key} ${name(r.s)} runs ${num(r.run)}, not a whole number of ${key}'s module (${num(m.module)})`,
+      `use a prop of the same shape (find_pieces like:${m.piece.variant.uuid.slice(0, 8)} kind:prop), or move the outline's points so every run of ${key} is a whole number of ${num(m.module)}: a side's run is its length, less ${d} at each outside corner where it ends against the side across, plus ${d} at each inside corner it runs through`,
     );
     return null;
   }
@@ -670,13 +715,12 @@ function fitTiles(
       ? (fitted[1] as (typeof fitted)[number])
       : (fitted[0] as (typeof fitted)[number]);
   if (said) {
-    // the signed words (02 contract text, revised by 05: a span fitted to its module), each followed by the side it
-    // changed, named as a side is named elsewhere (anticlockwise: the south side runs east from its west end, the
-    // east side north from its south end)
-    const fit = (from: XZ, was: number, now: number): string =>
-      `${c.label}: length ${num(was)} → ${num(now)} to fit the module of ${key} (${num(m.module)}), its side from [${num(from[0])}, ${num(from[1])}].`;
-    if (Math.abs(we - (x1 - x0)) > JOINT.touch) c.log.notes.push(fit([x0, z0], x1 - x0, we));
-    if (Math.abs(ns - (z1 - z0)) > JOINT.touch) c.log.notes.push(fit([x1, z0], z1 - z0, ns));
+    // the signed words (05 §4.7: a span fitted to its module), followed by the sides it changed (both of a
+    // rectangle's sides that way)
+    const fit = (was: number, now: number, sides: string): string =>
+      `${c.label}: length ${num(was)} → ${num(now)} to fit the module of ${key} (${num(m.module)}), its ${sides} sides.`;
+    if (Math.abs(we - (x1 - x0)) > JOINT.touch) c.log.notes.push(fit(x1 - x0, we, "east-west"));
+    if (Math.abs(ns - (z1 - z0)) > JOINT.touch) c.log.notes.push(fit(z1 - z0, ns, "north-south"));
   }
   const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2];
   return [
@@ -800,7 +844,14 @@ function topOver(
     );
     return null;
   };
-  if (open === null) return refuse();
+  if (open === null) {
+    // (the course's pieces meet across its inside: nothing is left open for a top)
+    c.refuse(
+      `its last course leaves no open inside for its top ${key} to cover`,
+      "leave top out: the course's own pieces close it",
+    );
+    return null;
+  }
   const spread = (
     lo: number,
     hi: number,
