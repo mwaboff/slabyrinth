@@ -5,7 +5,7 @@
 import type { LevelId, MapPlan, PlanIssue, ThemeId } from "../contracts/plan";
 import { asOneBuild } from "../util/build";
 import { generatorProfile } from "../plan/generator";
-import { builtLevelIn, inStoreyWords, storeyLevelOf } from "../objects/siteIds";
+import { builtLevelIn, inStoreyWords, storeyLevelOf, storeyNames } from "../objects/siteIds";
 import { LEAST_LEVEL_GAP, LEVEL_GAP_WORDS } from "../plan/levels";
 import { addStoreyLevels } from "./building/storeys";
 import { storeyBuildingAt } from "./levelGrid";
@@ -174,8 +174,8 @@ function resolveAll(plan: MapPlan, palettes: ResolvePalettes, opts: ResolveOptio
   if (profile.waterUnderFloors) capWaterUnderOtherFloors(levels, issues);
 
   // what a building's storey level says is said on its plan level, the storey named (objects/siteIds.ts inStoreyWords)
-  const ids = levels.map((l) => l.id);
-  const said = issues.map((is) => inStoreyWords(is, storeyBuildingAt({ levels }), ids));
+  const names = storeyNames({ levels, links });
+  const said = issues.map((is) => inStoreyWords(is, names, storeyBuildingAt({ levels })));
   // (a level asked for keeps the levels built for it: objects/siteIds.ts builtLevelIn)
   const keep = opts.levels ? new Set(opts.levels) : null;
   const out: ResolvedPlan = {
@@ -198,13 +198,18 @@ function resolveAll(plan: MapPlan, palettes: ResolvePalettes, opts: ResolveOptio
  * path into a storey level (an index past the plan's levels) pointed at the plan level the storey folds into.
  */
 function withStoreyIssues(plan: MapPlan, r: ResolvedPlan, stage: readonly PlanIssue[]): ResolvedPlan {
-  const n = plan.levels.length;
   const issues = [...r.issues, ...stage].map((is): PlanIssue => {
-    const m = is.path === undefined ? null : /^\/levels\/(\d+)/.exec(is.path);
-    if (m === null || Number(m[1]) < n) return is;
+    // a path past the plan's own levels or links (a storey level, a generated ladder): the building's own path in the
+    // plan (the issue is already said on its plan level, about its building), else its plan level's
+    const m = is.path === undefined ? null : /^\/(levels|links)\/(\d+)/.exec(is.path);
+    if (m === null) return is;
+    const k = Number(m[2]);
+    if (k < (m[1] === "levels" ? plan.levels : plan.links).length) return is;
     const pi = plan.levels.findIndex((l) => l.id === is.levelId);
+    const si = plan.levels[pi]?.structures?.findIndex((s) => s.id === is.elementId) ?? -1;
     const out: PlanIssue = { ...is };
-    if (pi >= 0) out.path = `/levels/${String(pi)}`;
+    if (pi >= 0)
+      out.path = si >= 0 ? `/levels/${String(pi)}/structures/${String(si)}` : `/levels/${String(pi)}`;
     else delete out.path;
     return out;
   });

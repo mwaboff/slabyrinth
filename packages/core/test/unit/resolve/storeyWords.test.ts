@@ -1,0 +1,147 @@
+/**
+ * What a build says about a building's storeys is folded by exact lookup in the ids the storey stage generated
+ * (objects/siteIds.ts storeyNames, inStoreyWords), never by an id's pattern: a plan's own volume named "s1a", "s2room"
+ * or "s1ladder" is never read as a storey, at any generator; at generator 8 every storey level, storey room and ladder
+ * id the build says is folded, in messages, hints, elements and element lists, and no path points past the plan.
+ */
+import { describe, expect, it } from "vitest";
+import { compileResolved, estimate, realize, verifyBuild } from "../../../src/compile";
+import type { MapPlan } from "../../../src/contracts/plan";
+import { inStoreyWords, storeyNames } from "../../../src/objects/siteIds";
+import { loadPalettes } from "../../../src/palette";
+import { resolvePlan } from "../../../src/resolve";
+import { diagnosticsInPlanWords } from "../../../src/resolve/objects";
+import { reviewDesign } from "../../../src/review";
+import { outlineView } from "../../../src/text/outline";
+import { townPlan } from "../../fixtures/planBuilder";
+
+const palettes = loadPalettes();
+
+/** A stacked tower whose volumes are named like a storey's generated ids. */
+const oddNames = (generator: 7 | 8): MapPlan =>
+  townPlan({
+    generator,
+    id: "odd-names",
+    seed: 4,
+    theme: "wood_town",
+    w: 20,
+    h: 20,
+    structures: [
+      {
+        id: "odd",
+        style: "keep",
+        seed: 9,
+        volumes: [
+          { id: "s1a", x: 6, y: 6, w: 6, h: 6, storeys: 1 },
+          { id: "s2room", x: 7, y: 7, w: 4, h: 4, on: "s1a", storeys: 1 },
+          { id: "s1ladder", x: 7, y: 7, w: 4, h: 4, on: "s2room", storeys: 1 },
+        ],
+      },
+    ],
+  });
+
+describe("a plan's own ids are never read as storeys", () => {
+  for (const generator of [7, 8] as const)
+    it(`generator ${String(generator)}: volumes named s1a, s2room, s1ladder keep their ids and words`, () => {
+      const r = resolvePlan(oddNames(generator), palettes);
+      const names = storeyNames(r);
+      // the plan's ids are none of the generated ones
+      expect([...names.keys()].filter((id) => /~(s1a|s2room|s1ladder)~/.test(id))).toEqual([]);
+      if (generator === 7) expect(names.size).toBe(0);
+      const said = {
+        levelId: "g",
+        message: 'pieces "Wall" (odd~s2room~roof) rise; odd~s1a~floor1 too',
+        hint: "move odd~s1ladder~wall",
+        elementId: "odd~s1a~floor1",
+        elementIds: ["odd~s2room~roof", "odd~s1ladder~wall"],
+      };
+      expect(inStoreyWords(said, names)).toEqual(said);
+      // the build's own diagnostics pass through unchanged at generator 7 (no storey level: no table)
+      const set = realize(r, palettes, {});
+      const raw = verifyBuild(r, set, palettes).diagnostics;
+      const folded = diagnosticsInPlanWords(oddNames(generator), raw, r);
+      if (generator === 7) expect(folded).toEqual(raw);
+      for (const d of folded) expect(`${d.message} ${d.hint ?? ""}`).not.toMatch(/of building odd~/);
+    });
+});
+
+/** An L-shaped house with a lean-to and three neighbours, two to three storeys: storey levels that the build speaks of. */
+const lHouses = (): MapPlan =>
+  townPlan({
+    generator: 8,
+    id: "l-houses",
+    seed: 12,
+    theme: "wood_town",
+    w: 30,
+    h: 22,
+    structures: [
+      {
+        id: "ell",
+        style: "cottage",
+        use: "house",
+        seed: 41,
+        wings: [
+          { x: 3, y: 3, w: 10, h: 5 },
+          { x: 3, y: 8, w: 5, h: 6 },
+        ],
+        storeys: 2,
+        front: "S",
+      },
+      {
+        id: "barn",
+        style: "cottage",
+        seed: 42,
+        volumes: [{ id: "main", x: 8, y: 9, w: 5, h: 5, storeys: 2 }],
+      },
+      {
+        id: "tall",
+        style: "cottage",
+        seed: 43,
+        volumes: [{ id: "main", x: 15, y: 11, w: 6, h: 6, storeys: 3 }],
+      },
+    ],
+  });
+
+describe("every word about a storey is in the plan's own words", () => {
+  const p = lHouses();
+  const r = resolvePlan(p, palettes);
+  const names = storeyNames(r);
+  const leaks = (text: string): boolean =>
+    [...names.keys()].some((id) => text.includes(id)) || /~s\d/.test(text);
+
+  it("the build does speak of storey levels and their rooms (raw, before the plan's words)", () => {
+    expect(names.size).toBeGreaterThan(0);
+    const raw = verifyBuild(r, realize(r, palettes, {}), palettes).diagnostics;
+    const onStoreys = raw.filter(
+      (d) =>
+        (d.levelId !== undefined && names.has(d.levelId)) ||
+        (d.elementId !== undefined && names.has(d.elementId)) ||
+        (d.elementIds ?? []).some((id) => names.has(id)),
+    );
+    expect(onStoreys.length).toBeGreaterThan(0);
+  });
+
+  it("issues, diagnostics, the estimate, the bundle, the review and the outline carry none of their ids", () => {
+    const said: string[] = [];
+    for (const is of r.issues)
+      said.push(is.levelId ?? "", is.message, is.hint ?? "", is.elementId ?? "", is.path ?? "");
+    const bundle = compileResolved(r, palettes, undefined, { plan: p });
+    for (const d of bundle.diagnostics)
+      said.push(d.levelId ?? "", d.message, d.hint ?? "", d.elementId ?? "", ...(d.elementIds ?? []));
+    for (const c of bundle.chunks) said.push(c.label, c.pasteNote, ...c.levelIds);
+    said.push(bundle.instructions);
+    for (const d of estimate(r, palettes, { plan: p }).diagnostics)
+      said.push(d.levelId ?? "", d.message, d.hint ?? "", d.elementId ?? "", ...(d.elementIds ?? []));
+    for (const n of reviewDesign(p, r, palettes)) said.push(JSON.stringify(n));
+    said.push(outlineView(p, r));
+    expect(said.filter(leaks)).toEqual([]);
+  });
+
+  it("a path never points past the plan's own levels and links", () => {
+    for (const is of r.issues) {
+      const m = /^\/(levels|links)\/(\d+)/.exec(is.path ?? "");
+      if (m === null) continue;
+      expect(Number(m[2]), is.path).toBeLessThan((m[1] === "levels" ? p.levels : p.links).length);
+    }
+  });
+});

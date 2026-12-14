@@ -12,7 +12,7 @@ import { CELL } from "../../contracts/resolved";
 import { classifyRoom, type RoomKind } from "../../gen/roomPurpose";
 import { bandOffsets, routeCenterline } from "../../gen/shapes";
 import { NATURAL_WALL_STYLE, THEME_WALL_STYLE, isNaturalWallStyle } from "../../gen/wallStyles";
-import { storeyBuildingOf, storeyLevelOf } from "../../objects/siteIds";
+import { STOREY_ROOMS } from "../building/storeyRooms";
 import type { GeneratorProfile } from "../../plan/generator";
 import { materialOrdinal } from "../materials";
 import { isRoughDressed } from "../themes";
@@ -70,11 +70,8 @@ export function areaTable(
     // finer kind a room is furnished as (switch roomKinds)
     const room = classifyRoom(area, { kinds: profile.roomKinds, stated: profile.statedCharacter });
     const interior = td.interior;
-    // (generator 8, `storeyLevels`: a room of a storey level is its building's, "<building>~s<n>room<k>"; a plan's own
-    // ids never hold "~", so the id says it)
-    const building =
-      roomBuilding?.get(area.id) ??
-      (storeyLevelOf(level.id) !== null ? (storeyBuildingOf(area.id) ?? undefined) : undefined);
+    // (generator 8, `storeyLevels`: a room the storey stage generated is its building's, as the stage recorded it)
+    const building = roomBuilding?.get(area.id) ?? STOREY_ROOMS.get(ctx.plan)?.get(area.id);
     const zones = roomZones?.get(area.id);
     areas.push({
       ...(building !== undefined ? { building } : {}),

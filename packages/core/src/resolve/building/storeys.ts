@@ -35,6 +35,7 @@ import { cloneJson } from "../../util/canonical";
 import { h32Utf16 } from "../../util/hash";
 import { maxOf, minOf } from "../../util/lists";
 import { ROOF_TYPE_INFO } from "../roofTypes";
+import { STOREY_ROOMS } from "./storeyRooms";
 import { LevelGrid } from "../levelGrid";
 import { buildingStorey, mainVolumeId, volumesOf, volumeTag } from "../structureFaces";
 
@@ -363,6 +364,9 @@ const clusterId = (planLevel: string, n: number, k: number): string =>
 /** The plan copy with the planned storeys' levels, rooms and ladders. */
 function withStoreys(plan: MapPlan, planned: readonly StoreyPlan[]): MapPlan {
   const copy = cloneJson(plan);
+  // each generated room's building, for the level stage (resolve/building/storeyRooms.ts)
+  const rooms = new Map<string, string>();
+  STOREY_ROOMS.set(copy, rooms);
   const taken = (e: number): boolean => copy.levels.some((l) => Math.abs(l.elevation - e) < SAME);
   const byIndex = new Map<string, StoreyPlan[]>();
   for (const p of planned) {
@@ -397,8 +401,10 @@ function withStoreys(plan: MapPlan, planned: readonly StoreyPlan[]): MapPlan {
         .sort((a, b) => a[0] - b[0])
         .forEach(([top, roomCells], k) => {
           const floor = [...p.sc.cells.values()].find((c) => c.floorTop === top)?.floor;
+          const roomId = `${p.building}~s${String(p.n)}room${String(k + 1)}`;
+          rooms.set(roomId, p.building);
           areas.push({
-            id: `${p.building}~s${String(p.n)}room${String(k + 1)}`,
+            id: roomId,
             kind: "room",
             shape: cellsShape(roomCells),
             floorHeight: top - BUILD_CONSTANTS.floorThickness - elevation,

@@ -1,19 +1,29 @@
 /**
  * The ids of a building's storey levels (design 09: `<plan level>~s<n>` holds storey n of every building on that plan
- * level) and how what they say is folded (objects/siteIds.ts): `planLevelOf` folds them into their plan level for
- * chunks, estimates and builds; an issue or diagnostic raised on one is said on its plan level with the storey named
- * before anything else reads it, so the objects' readers of a site's levels never take one for a composed object's level
- * (its diagnostics are never handed to a ship and keep their cell). No storey level is built yet (U2), so the stage is
- * stood in for by a plan level written with a storey level's id.
+ * level): `planLevelOf` folds them into their plan level for chunks, estimates and builds, and what is said about a
+ * storey level, room or ladder is said in the plan's own words by exact lookup in the ids the build generated
+ * (objects/siteIds.ts storeyNames, inStoreyWords), so the objects' readers never take one for an object's level (its
+ * diagnostics are never handed to a ship and keep their cell).
  */
 import { describe, expect, it } from "vitest";
 import type { CompileDiagnostic } from "../../../src/contracts/compiler";
-import type { Level, MapPlan } from "../../../src/contracts/plan";
-import { inStoreyWords, planLevelOf, storeyLevelId, storeyLevelOf } from "../../../src/objects/siteIds";
-import { bundledPalettes } from "../../../src/palette";
-import { resolvePlan } from "../../../src/resolve";
-import { diagnosticsInPlanWords, estimateInPlanWords } from "../../../src/resolve/objects";
+import {
+  inStoreyWords,
+  planLevelOf,
+  storeyLevelId,
+  storeyLevelOf,
+  type StoreyNames,
+} from "../../../src/objects/siteIds";
+import { estimateInPlanWords } from "../../../src/resolve/objects";
 import { loadPlan } from "../../fixtures";
+
+/** What a build with storey levels generated: street~s1 and street~s2, the inn's rooms and ladder. */
+const names: StoreyNames = new Map([
+  ["street~s1", { kind: "level", planLevel: "street", storey: 1 }],
+  ["street~s2", { kind: "level", planLevel: "street", storey: 2 }],
+  ["inn~s1room1", { kind: "room", planLevel: "street", storey: 1, building: "inn" }],
+  ["inn~s1ladder", { kind: "ladder", planLevel: "street", storey: 1, building: "inn" }],
+]);
 
 describe("storey level ids", () => {
   it("fold into their plan level, and read back", () => {
@@ -27,80 +37,42 @@ describe("storey level ids", () => {
 });
 
 describe("what a storey level says is said on its plan level, the storey named", () => {
-  it("names the building from the element, else from the cell", () => {
+  it("names the building from the element, else from the cell; elements and element lists are the building", () => {
     expect(
-      inStoreyWords({ levelId: "street~s1", message: "a door leads nowhere", elementId: "inn~s1inner2" }),
+      inStoreyWords(
+        {
+          levelId: "street~s1",
+          message: "inn~s1room1 cannot be reached from inn~s1ladder",
+          elementId: "inn~s1room1",
+          elementIds: ["inn~s1room1", "inn~s1ladder", "inn~wall"],
+        },
+        names,
+      ),
     ).toEqual({
       levelId: "street",
-      message: "a door leads nowhere (storey 1 of building inn)",
-      // (the storey's own element read as its building's: no internal id reaches the model)
+      message:
+        "storey 1 of building inn cannot be reached from the ladder to storey 1 of building inn (storey 1 of building inn)",
       elementId: "inn",
+      elementIds: ["inn", "inn~wall"],
     });
     expect(
-      inStoreyWords({ levelId: "street~s2", message: "m", cell: [3, 4] }, (l, c) =>
+      inStoreyWords({ levelId: "street~s2", message: "m", cell: [3, 4] }, names, (l, c) =>
         l === "street~s2" && c[0] === 3 ? "mill" : undefined,
       ),
     ).toMatchObject({ levelId: "street", message: "m (storey 2 of building mill)", cell: [3, 4] });
-    expect(inStoreyWords({ levelId: "street~s1", message: "m" }).message).toBe("m (storey 1)");
+    expect(inStoreyWords({ levelId: "street~s1", message: "m" }, names).message).toBe("m (storey 1)");
   });
 
-  it("leaves what plan levels and object sites say as it is", () => {
-    const plain = { levelId: "street", message: "m" };
-    expect(inStoreyWords(plain)).toBe(plain);
-    const site = { levelId: "quay~below", message: "m" };
-    expect(inStoreyWords(site)).toBe(site);
-  });
-
-  it("a build diagnostic on a storey level beside a ship is never handed to the ship and keeps its cell", () => {
-    const plan = loadPlan("reed-ferry-crossing-v1", { generator: 8 });
-    const d: CompileDiagnostic = {
-      severity: "warning",
-      code: "verify_pokes_into_level_above",
-      stage: "verify",
-      levelId: `${plan.levels[0]?.id ?? ""}~s1`,
-      cell: [30, 15],
-      message: "2 pieces rise through the floor",
-    };
-    const [out] = diagnosticsInPlanWords(plan, [d]);
-    expect(out?.elementId).toBeUndefined();
-    expect(out?.levelId).toBe(plan.levels[0]?.id);
-    expect(out?.cell).toEqual([30, 15]);
-    expect(out?.message).toBe("2 pieces rise through the floor (storey 1)");
-  });
-});
-
-describe("resolving a plan with a storey level", () => {
-  const level = (id: string, elevation: number, room: string, w: number): Level => ({
-    id,
-    name: id,
-    elevation,
-    bounds: { x: 0, y: 0, w: 8, h: 8 },
-    base: { type: "void" },
-    areas: [{ id: room, kind: "room", name: room, shape: { type: "rect", x: 1, y: 1, w, h: 4 } }],
-    openings: [],
-    walls: [],
-    features: [],
-    terrain: [],
-    labels: [],
-  });
-  // the storey level's room runs past its bounds: a warning raised on the storey level
-  const plan: MapPlan = {
-    schema: "slabyrinth/plan@1",
-    generator: 8,
-    id: "storey-level",
-    title: "Storey level",
-    kind: "dungeon",
-    seed: 1,
-    theme: "stone_dungeon",
-    entryLevel: "g",
-    levels: [level("g", 0, "taproom", 6), level("g~s1", 3.5, "inn~s1room1", 9)],
-    links: [],
-  };
-
-  it("says its issues on the plan level, the storey and building named", () => {
-    const issue = resolvePlan(plan, bundledPalettes()).issues.find((i) => i.code === "bounds_exceeded");
-    expect(issue?.levelId).toBe("g");
-    expect(issue?.message).toMatch(/\(storey 1 of building inn\)$/);
+  it("leaves what plan levels, object sites and any id it did not generate say as it is", () => {
+    for (const said of [
+      { levelId: "street", message: "m" },
+      { levelId: "quay~below", message: "m" },
+      { levelId: "street", message: "odd~s1room1~roof and inn~s1room12", elementId: "odd~s2room" },
+    ])
+      expect(inStoreyWords(said, names)).toBe(said);
+    // and nothing at all without a table (no storey level in the build: every generator up to 7)
+    const any = { levelId: "street~s1", message: "inn~s1room1", elementId: "inn~s1ladder" };
+    expect(inStoreyWords(any, new Map())).toBe(any);
   });
 
   it("an estimate's diagnostics say it on the plan level, a plan with no objects too", () => {
@@ -112,23 +84,27 @@ describe("resolving a plan with a storey level", () => {
       elementId: "inn~s1room1",
       message: "a lamp rises through the floor",
     };
+    // a resolved plan holding that storey level and its room (the inn's, as the stage writes it)
+    const resolved = {
+      levels: [
+        {
+          id: "g~s1",
+          elevation: 3,
+          bounds: { x: 0, y: 0, w: 1, h: 1 },
+          areas: [{ id: "inn~s1room1", building: "inn" }],
+          cells: { area: [1], height: [0] },
+        },
+      ],
+    } as never;
+    const plan = loadPlan("single-room", { generator: 8 });
     const est = { perLevel: [], totalAssets: 0, estimatedChunks: 1, diagnostics: [d] };
-    expect(estimateInPlanWords(plan, est).diagnostics).toEqual([
+    expect(estimateInPlanWords(plan, est, resolved).diagnostics).toEqual([
       {
         ...d,
         levelId: "g",
         elementId: "inn",
         message: "a lamp rises through the floor (storey 1 of building inn)",
       },
-    ]);
-    const plain = { ...est, diagnostics: [{ ...d, levelId: "g", elementId: "inn" }] };
-    expect(estimateInPlanWords(plan, plain)).toBe(plain);
-  });
-
-  it("is built with its plan level when that level alone is asked for", () => {
-    expect(resolvePlan(plan, bundledPalettes(), { levels: ["g"] }).levels.map((l) => l.id)).toEqual([
-      "g",
-      "g~s1",
     ]);
   });
 });
