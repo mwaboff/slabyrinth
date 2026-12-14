@@ -224,7 +224,7 @@ export interface ResolvedLink {
   kind: LinkKind;
   fromLevel: LevelId;
   toLevel: LevelId;
-  /** Cells occupied on the lower level (run/footprint), in climb order. */
+  /** Cells occupied on the lower level (run/footprint). */
   lowerCells: Vec2[];
   /** Cells cut (STAIRWELL) on the upper level. */
   upperCells: Vec2[];
