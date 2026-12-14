@@ -9703,10 +9703,10 @@ plans/round-ends-mooring-v1@8 diag warning verify_surface_open 2
 plans/round-ends-mooring-v1@8 review blank_lot 1
 plans/round-ends-mooring-v1@8 review dead_space 1
 plans/round-ends-mooring-v1@8 review surface_open 2
-plans/shape-helpers-yard court pieces feature 334
+plans/shape-helpers-yard court pieces feature 332
 plans/shape-helpers-yard court pieces floor 78
 plans/shape-helpers-yard court pieces ledge 72
-plans/shape-helpers-yard court layer site 484
+plans/shape-helpers-yard court layer site 482
 plans/shape-helpers-yard court part floor:floor.grass 78
 plans/shape-helpers-yard review bare_ground 1
 plans/shape-helpers-yard review board_rectangular 1
