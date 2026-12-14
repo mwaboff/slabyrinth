@@ -51,7 +51,7 @@ import type { Wealth } from "../objects/body";
 import { placedBox } from "../arrange/piece";
 import { asOneBuild } from "../util/build";
 import { SIDE_STEP, SIDES } from "../gen/gridGeometry";
-import { forEachMaskCell } from "../gen/mask";
+import { cellsShape, forEachMaskCell } from "../gen/mask";
 import { shell } from "../gen/pieceFacts";
 import { rasterizeShape } from "../gen/shapes";
 import type { RoomKind } from "../gen/roomPurpose";
@@ -170,21 +170,8 @@ export interface ObjectSite {
 
 const key = (c: readonly [number, number]): string => `${c[0]},${c[1]}`;
 
-/** A cell list as a plan shape (an explicit mask). */
-function maskOf(cells: readonly Vec2[]): Area["shape"] {
-  const xs = cells.map((c) => c[0]);
-  const ys = cells.map((c) => c[1]);
-  const x0 = minOf(xs);
-  const y0 = minOf(ys);
-  const set = new Set(cells.map(key));
-  const rows: string[] = [];
-  for (let y = y0; y <= maxOf(ys); y++) {
-    let r = "";
-    for (let x = x0; x <= maxOf(xs); x++) r += set.has(key([x, y])) ? "#" : ".";
-    rows.push(r);
-  }
-  return { type: "cells", x: x0, y: y0, rows };
-}
+/** A cell list as a plan shape (an explicit mask: gen/mask.ts cellsShape). */
+const maskOf = (cells: readonly Vec2[]): Area["shape"] => cellsShape(cells);
 
 /**
  * What a person reads for a level the site stage adds, by the storeys it holds: the decks below (the holds and their

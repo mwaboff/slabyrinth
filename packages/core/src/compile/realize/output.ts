@@ -12,6 +12,7 @@ import type {
   PlacementSet,
 } from "../../contracts/compiler";
 import type { LevelId } from "../../contracts/plan";
+import { storeyLevelId, storeyLevelOf } from "../../objects/siteIds";
 import { waterRangeOf } from "../../resolve/level/waterSurface";
 import type { ResolvedVariant } from "../../palette/resolve";
 import { MARKER_ROLE } from "../../palette/roles";
@@ -112,6 +113,27 @@ export function finishLevel(lv: RealizeLevel, out: RealizeOutput): void {
   });
 }
 
+/**
+ * Generator 8 (`storeyLevels`): every piece a plan level's buildings lay for storey n ≥ 1 (its paste layer
+ * "storey:<n>", counted across the building's volumes: resolve/structureFaces.ts storeyLayer) moves to that plan level's
+ * storey level `<level>~s<n>` when the build has it, after its own pieces, in their order: a storey's walls, seams and
+ * details are its level's, with the floor it lays. Places are absolute, so nothing moves in the world.
+ */
+function rehomeStoreys(levels: PlacementSet["levels"]): void {
+  const byId = new Map(levels.map((l) => [l.levelId, l]));
+  for (const l of levels) {
+    if (storeyLevelOf(l.levelId) !== null) continue;
+    const stay: typeof l.placements = [];
+    for (const p of l.placements) {
+      const n = /^storey:(\d+)$/.exec(p.layer ?? "")?.[1];
+      const to = n !== undefined && n !== "0" ? byId.get(storeyLevelId(l.levelId, Number(n))) : undefined;
+      if (to !== undefined) to.placements.push(p);
+      else stay.push(p);
+    }
+    l.placements.splice(0, l.placements.length, ...stay);
+  }
+}
+
 /** The alignment marker, the statistics and the substitution diagnostics: the finished set. */
 export function finishRealize(ctx: RealizeCtx, out: RealizeOutput): RealizedSet {
   const {
@@ -133,6 +155,8 @@ export function finishRealize(ctx: RealizeCtx, out: RealizeOutput): RealizedSet 
     gridStages,
   } = ctx;
   const { levels: outLevels, levelInfo, allBox } = out;
+  // generator 8 (`storeyLevels`): a building's pieces of storey n are pasted with its storey level's
+  if (ctx.profile.storeyLevels) rehomeStoreys(outLevels);
   // alignment marker asset
   const mres = lookup(resolved.levels[0]?.id ?? "", defaultTheme, [MARKER_ROLE], undefined, true);
   const mv = mres?.variants[0];

@@ -1,0 +1,379 @@
+/**
+ * Generator 8 (`storeyLevels`, design 09 §3): a building's upper storeys as levels of their own, one level per storey
+ * index. `<level>~s<n>` (objects/siteIds.ts storeyLevelId) holds storey n of every building on plan level `<level>`, each
+ * at its own floor height: the level's elevation is its lowest storey floor top less the floor's slab (kept off every
+ * other level's elevation in quarter-tile steps), and each building's room sets its cells' floor height over it.
+ *
+ * The stage reads the plan's buildings from a resolve of the plan without storeys (`first`) and returns a copy of the
+ * plan with the storey levels, their rooms and the ladders up to them added; resolvePlan resolves that copy. A storey
+ * gets one room (unnamed: not furnished) and a ladder from the storey under it when it passes `storeyOpen`; one with
+ * another level's floor inside it stays closed with a warning; one whose floor a room of the plan lies at is the plan's
+ * (it gets nothing). A generated ladder's exact shape (its rise the building's own floor-to-floor height at its cell) is
+ * registered for the build (plan/links.ts registerLinkShape), so every reader of its cells agrees.
+ */
+import type {
+  Area,
+  Level,
+  LevelLink,
+  MapPlan,
+  Material,
+  Opening,
+  OpeningKind,
+  PlanIssue,
+  Side,
+  Vec2,
+} from "../../contracts/plan";
+import { BUILD_CONSTANTS } from "../../contracts/plan";
+import type { ResolvedLevel, ResolvedPlan, ResolvedStructure } from "../../contracts/resolved";
+import { cellsShape } from "../../gen/mask";
+import { SIDE_STEP, SIDES } from "../../gen/gridGeometry";
+import { openingTests } from "../../gen/openingKinds";
+import { planLevelOf, storeyLevelId } from "../../objects/siteIds";
+import { generatorProfile } from "../../plan/generator";
+import { registerLinkShape } from "../../plan/links";
+import { cloneJson } from "../../util/canonical";
+import { h32Utf16 } from "../../util/hash";
+import { LevelGrid } from "../levelGrid";
+import { buildingStorey, mainVolumeId, volumesOf, volumeTag } from "../structureFaces";
+
+/** What a storey needs to get a room (design 09 §1.1). */
+export const STOREY_ROOM = {
+  /** Fewest cells, and fewest across. */
+  minCells: 6,
+  minWidth: 2,
+  /** Clear height a figure stands in (tiles), over at least this share of the cells. */
+  standing: 2,
+  standingShare: 0.5,
+  /** A plan floor within this of a storey's floor top is the storey's own (the plan lays it out). */
+  ownFloor: 0.25,
+  /** Storey indices per plan level (PLAN_LIMITS-sized: a building has at most 12 storeys). */
+  maxStorey: 11,
+} as const;
+
+/** Elevations of two levels closer than this are one. */
+const SAME = 1e-6;
+
+const key = (x: number, y: number): string => `${String(x)},${String(y)}`;
+
+/** One building's storey n as the stage reads it: its cells with the floor top and wall top over each. */
+interface StoreyCells {
+  readonly n: number;
+  readonly cells: Map<string, { x: number; y: number; floorTop: number; wallTop: number; floor: Material }>;
+  /** It is its volume's top storey with nothing over it (no roof, no storey, no volume on it). */
+  readonly open: boolean;
+  readonly walls: boolean;
+}
+
+/** Every upper storey of a building, by its building-wide index (resolve/structureFaces.ts buildingStorey). */
+function upperStoreys(st: ResolvedStructure): StoreyCells[] {
+  const vols = volumesOf(st);
+  const by = new Map<number, { cells: StoreyCells["cells"]; open: boolean; walls: boolean }>();
+  for (const v of vols) {
+    const roofed = v.roof.layers.some((l) => l.type !== "none") || vols.some((o) => o.on === v.id);
+    v.storeys.forEach((sp, s) => {
+      const n = buildingStorey(vols, v.id, s);
+      if (n < 1) return;
+      const e = by.get(n) ?? { cells: new Map(), open: false, walls: true };
+      for (const [x, y] of sp.cells)
+        if (!e.cells.has(key(x, y)))
+          e.cells.set(key(x, y), { x, y, floorTop: sp.floorTop, wallTop: sp.wallTop, floor: sp.floor });
+      if (s === v.storeys.length - 1 && !roofed) e.open = true;
+      if (sp.walls === null) e.walls = false;
+      by.set(n, e);
+    });
+  }
+  return [...by.entries()].sort((a, b) => a[0] - b[0]).map(([n, e]) => ({ n, ...e }));
+}
+
+/** Why a storey gets no room (null: it gets one), before what the other levels and the way up say. */
+function storeyClosed(sc: StoreyCells): string | null {
+  if (sc.open) return "open";
+  if (!sc.walls) return "open";
+  const cells = [...sc.cells.values()];
+  if (cells.length < STOREY_ROOM.minCells) return "small";
+  const xs = cells.map((c) => c.x);
+  const ys = cells.map((c) => c.y);
+  if (
+    Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) + 1 <
+    STOREY_ROOM.minWidth
+  )
+    return "small";
+  const standing = cells.filter((c) => c.wallTop - c.floorTop >= STOREY_ROOM.standing - SAME).length;
+  if (standing < cells.length * STOREY_ROOM.standingShare) return "low";
+  return null;
+}
+
+/** A storey's rooms and the ladder up to it, as the stage writes them. */
+interface StoreyPlan {
+  readonly building: string;
+  readonly planLevel: string;
+  readonly n: number;
+  readonly sc: StoreyCells;
+  readonly ladder: Vec2;
+  /** The floor top under the ladder (the storey below's at its cell). */
+  readonly lowerTop: number;
+  /** The shell's windows in the storey's walls, as the storey level's openings (the shell builds them). */
+  readonly windows: Opening[];
+}
+
+/**
+ * The windows a building's shell sets in the walls of its storey n, as openings of the storey level, with the ids the
+ * shell's pieces of them carry: the level's walls are open there, so a room sees its windows and the build's wall and
+ * opening checks find the shell's pieces, and the storey level's own passes leave every opening to the shell
+ * (resolve/structureFaces.ts structureClaims).
+ */
+function storeyWindows(
+  st: ResolvedStructure,
+  sc: StoreyCells,
+  isWindow: (k: OpeningKind) => boolean,
+): Opening[] {
+  const vols = volumesOf(st);
+  const main = mainVolumeId(vols);
+  const n = sc.n;
+  // (in an outer wall of the storey: its cell inside, the cell across outside)
+  const outer = (x: number, y: number, side: Side): boolean =>
+    sc.cells.has(key(x, y)) && !sc.cells.has(key(x + SIDE_STEP[side][0], y + SIDE_STEP[side][1]));
+  return st.upperOpenings.flatMap((u, i): Opening[] =>
+    isWindow(u.kind) &&
+    buildingStorey(vols, u.volume ?? main, u.storey) === n &&
+    outer(u.at[0], u.at[1], u.side)
+      ? [
+          {
+            // the id the shell's pieces of this window carry (resolve/structureFaces.ts openingsByStorey)
+            id: `${volumeTag(st, main, u.volume ?? main)}~u${String(u.storey)}${u.kind}${String(i)}`,
+            kind: u.kind,
+            at: { x: u.at[0], y: u.at[1], side: u.side },
+            width: Math.max(1, Math.min(3, u.width)) as 1 | 2 | 3,
+          },
+        ]
+      : [],
+  );
+}
+
+/** The cells round a building's doorways on its plan level: no ladder stands in a way in. */
+function doorwayCells(L: ResolvedLevel): Set<string> {
+  const out = new Set<string>();
+  for (const o of L.openings) {
+    const [sx, sy] = o.start;
+    for (let k = 0; k < o.width; k++) {
+      const pair: Vec2[] =
+        o.orientation === "h"
+          ? [
+              [sx + k, sy - 1],
+              [sx + k, sy],
+            ]
+          : [
+              [sx - 1, sy + k],
+              [sx, sy + k],
+            ];
+      for (const [x, y] of pair)
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) out.add(key(x + dx, y + dy));
+    }
+  }
+  return out;
+}
+
+/**
+ * Where a ladder from the storey below climbs to storey `sc`: a cell of both storeys with standing room over it, out of
+ * every way in, chimney and earlier ladder, against an outer wall where one is (design 09 §2.3: a ladder stands against
+ * a wall), drawn by the building's seed. Null when none is.
+ */
+function ladderCell(
+  sc: StoreyCells,
+  below: ReadonlySet<string>,
+  blocked: ReadonlySet<string>,
+  seed: number,
+): Vec2 | null {
+  const cells = [...sc.cells.values()].filter(
+    (c) =>
+      below.has(key(c.x, c.y)) &&
+      !blocked.has(key(c.x, c.y)) &&
+      c.wallTop - c.floorTop >= STOREY_ROOM.standing - SAME,
+  );
+  if (cells.length === 0) return null;
+  const walled = cells.filter((c) =>
+    SIDES.some((s) => {
+      const [dx, dy] = SIDE_STEP[s];
+      return !sc.cells.has(key(c.x + dx, c.y + dy)) && !below.has(key(c.x + dx, c.y + dy));
+    }),
+  );
+  const pool = walled.length > 0 ? walled : cells;
+  const c = pool[seed % pool.length] as (typeof pool)[number];
+  return [c.x, c.y];
+}
+
+export interface StoreyStage {
+  /** The plan copy with the storey levels, rooms and ladders added. */
+  readonly plan: MapPlan;
+  /** What the stage says (a storey another level's floor runs through). */
+  readonly issues: PlanIssue[];
+}
+
+/**
+ * The storey stage: from the plan and its resolve without storeys, the copy to resolve with them, or null when no
+ * building has a storey to add.
+ */
+export function addStoreyLevels(plan: MapPlan, first: ResolvedPlan): StoreyStage | null {
+  const issues: PlanIssue[] = [];
+  const isWindow = openingTests(generatorProfile(plan)).window;
+  const grids = new Map(first.levels.map((l) => [l.id, new LevelGrid(l)]));
+  const planned: StoreyPlan[] = [];
+  for (const P of first.levels) {
+    if (planLevelOf(P.id) !== P.id) continue;
+    const gp = grids.get(P.id) as LevelGrid;
+    const doors = doorwayCells(P);
+    const reserved = new Set(
+      (P.reserved ?? []).map((i) =>
+        key(P.bounds.x + (i % P.bounds.w), P.bounds.y + Math.floor(i / P.bounds.w)),
+      ),
+    );
+    const pi = plan.levels.findIndex((l) => l.id === P.id);
+    for (const st of P.structures ?? []) {
+      if (st.kind !== "building" || st.condition === "ruined" || st.ruin !== undefined) continue;
+      const chimneys = new Set(st.chimneys.map((c) => key(c.at[0], c.at[1])));
+      // the storey below: the ground storey's floored cells out of the ways in
+      let below = new Set(st.cells.filter(([x, y]) => gp.hasFloorAt(x, y)).map(([x, y]) => key(x, y)));
+      let belowTop = (x: number, y: number): number => gp.top(x, y);
+      let lastLadder: string | null = null;
+      for (const sc of upperStoreys(st)) {
+        if (sc.n > STOREY_ROOM.maxStorey || storeyClosed(sc) !== null) break;
+        // another level's floor in the storey's air closes it (warned); a plan room at its floor makes it the plan's
+        let own = false;
+        let inWay: { level: string; top: number } | null = null;
+        for (const c of sc.cells.values())
+          for (const [id, g] of grids) {
+            if (id === P.id || !g.hasFloorAt(c.x, c.y)) continue;
+            const t = g.top(c.x, c.y);
+            if (Math.abs(t - c.floorTop) <= STOREY_ROOM.ownFloor + SAME) own = true;
+            else if (t > c.floorTop && t < c.wallTop + BUILD_CONSTANTS.floorThickness + SAME)
+              inWay ??= { level: id, top: t };
+          }
+        if (own) break;
+        const lowest = Math.min(...[...sc.cells.values()].map((c) => c.floorTop));
+        if (inWay !== null) {
+          issues.push({
+            severity: "warning",
+            code: "structure_invalid",
+            message: `building "${st.id}": its storey ${String(sc.n)} (floor at ${String(lowest)}) has no rooms: the floor of level ${planLevelOf(inWay.level)} runs through it`,
+            hint: `set that level's elevation to ${String(lowest - BUILD_CONSTANTS.floorThickness)} to lay this storey out, or move it out of the building`,
+            levelId: P.id,
+            elementId: st.id,
+            path: `/levels/${String(pi)}`,
+          });
+          break;
+        }
+        const blocked = new Set([
+          ...doors,
+          ...reserved,
+          ...chimneys,
+          ...(lastLadder !== null ? [lastLadder] : []),
+        ]);
+        const at = ladderCell(
+          sc,
+          below,
+          blocked,
+          h32Utf16(`${String(plan.seed)}:${st.id}:ladder:${String(sc.n)}`),
+        );
+        if (at === null) break;
+        planned.push({
+          building: st.id,
+          planLevel: P.id,
+          n: sc.n,
+          sc,
+          ladder: at,
+          lowerTop: belowTop(at[0], at[1]),
+          windows: storeyWindows(st, sc, isWindow),
+        });
+        lastLadder = key(at[0], at[1]);
+        below = new Set(sc.cells.keys());
+        const cellsBelow = sc.cells;
+        belowTop = (x, y) => cellsBelow.get(key(x, y))?.floorTop ?? 0;
+      }
+    }
+  }
+  if (planned.length === 0) return issues.length > 0 ? { plan, issues } : null;
+  return { plan: withStoreys(plan, planned), issues };
+}
+
+/** The plan copy with the planned storeys' levels, rooms and ladders. */
+function withStoreys(plan: MapPlan, planned: readonly StoreyPlan[]): MapPlan {
+  const copy = cloneJson(plan);
+  const taken = (e: number): boolean => copy.levels.some((l) => Math.abs(l.elevation - e) < SAME);
+  const byLevel = new Map<string, StoreyPlan[]>();
+  for (const p of planned) {
+    const id = storeyLevelId(p.planLevel, p.n);
+    byLevel.set(id, [...(byLevel.get(id) ?? []), p]);
+  }
+  const links: Array<{ link: LevelLink; p: StoreyPlan; elevation: number }> = [];
+  for (const [id, storeys] of [...byLevel.entries()].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    const first = storeys[0] as StoreyPlan;
+    const P = copy.levels.find((l) => l.id === first.planLevel) as Level;
+    const cells = storeys.flatMap((p) => [...p.sc.cells.values()]);
+    let elevation = Math.min(...cells.map((c) => c.floorTop)) - BUILD_CONSTANTS.floorThickness;
+    while (taken(elevation)) elevation -= BUILD_CONSTANTS.verticalSnap;
+    const areas: Area[] = [];
+    for (const p of storeys) {
+      // one room per floor height (a building's volumes may stand their storey n at different heights)
+      const byTop = new Map<number, Vec2[]>();
+      for (const c of p.sc.cells.values())
+        byTop.set(c.floorTop, [...(byTop.get(c.floorTop) ?? []), [c.x, c.y]]);
+      [...byTop.entries()]
+        .sort((a, b) => a[0] - b[0])
+        .forEach(([top, roomCells], k) => {
+          const floor = [...p.sc.cells.values()].find((c) => c.floorTop === top)?.floor;
+          areas.push({
+            id: `${p.building}~s${String(p.n)}room${String(k + 1)}`,
+            kind: "room",
+            shape: cellsShape(roomCells),
+            floorHeight: top - BUILD_CONSTANTS.floorThickness - elevation,
+            ...(floor !== undefined ? { floor } : {}),
+          });
+        });
+    }
+    const xs = cells.map((c) => c.x);
+    const ys = cells.map((c) => c.y);
+    const x0 = Math.min(...xs) - 1;
+    const y0 = Math.min(...ys) - 1;
+    copy.levels.push({
+      id,
+      name: `${P.name}, storey ${String(first.n)}`,
+      elevation,
+      bounds: { x: x0, y: y0, w: Math.max(...xs) + 2 - x0, h: Math.max(...ys) + 2 - y0 },
+      base: { type: "void" },
+      ...(P.theme !== undefined ? { theme: P.theme } : {}),
+      areas,
+      openings: storeys.flatMap((p) => p.windows),
+      walls: [],
+      features: [],
+      terrain: [],
+      labels: [],
+    });
+    for (const p of storeys)
+      links.push({
+        p,
+        elevation,
+        link: {
+          id: `${p.building}~s${String(p.n)}ladder`,
+          kind: "ladder",
+          from: { level: p.n === 1 ? p.planLevel : storeyLevelId(p.planLevel, p.n - 1), at: p.ladder },
+          to: { level: id },
+        },
+      });
+  }
+  for (const { link, p } of links) {
+    copy.links.push(link);
+    const top = p.sc.cells.get(key(p.ladder[0], p.ladder[1]))?.floorTop ?? p.lowerTop;
+    const c: Vec2 = [p.ladder[0], p.ladder[1]];
+    // the link's rise is the building's own floor-to-floor height at its cell, not its levels' elevations
+    registerLinkShape(copy.links[copy.links.length - 1] as LevelLink, {
+      rise: top - p.lowerTop,
+      length: 1,
+      lowerCells: [c],
+      upperCells: [[c[0], c[1]]],
+      arrival: [c[0], c[1]],
+      arrivalCells: [[c[0], c[1]]],
+    });
+  }
+  // (appended after the plan's own levels, so a plan level keeps its index and every path into the plan stays true)
+  return copy;
+}

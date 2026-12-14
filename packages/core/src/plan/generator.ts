@@ -822,6 +822,10 @@ const SWITCHES = {
     8,
     'A building\'s paste layers count its storeys across the whole building (resolve/structureFaces.ts buildingStorey): a volume standing on another (a tower\'s next stage, a lantern on its shaft) carries on from the storeys under it, so a stacked tower is "storey:0", "storey:1", "storey:2" from the ground up. Before, each volume counted its own storeys from 0, and every stage of a stacked tower was "storey:0".',
   ),
+  storeyLevels: on(
+    8,
+    "A building's upper storeys are levels of their own, one per storey index (resolve/building/storeys.ts): \"<level>~s<n>\" holds storey n of every building on that plan level, each at its own floor height (a cell's floor height over the level's elevation, the lowest storey floor top less half a tile, kept off every other level's elevation in quarter steps). A storey gets one room (unnamed, so not furnished) and a ladder up from the storey under it, against a wall, when the building is no ruin, the storey has walls, a roof or storey over it, six cells and two across, two tiles of standing room over half its cells, a way up from below, and no other level's floor inside it (else a structure_invalid warning naming that level and the height to set) and no room of the plan at its floor (the plan's own). The plan is resolved once without storeys to read its buildings, then with them; the storey level owns the floor of its rooms (no shell floor or flat roof under them, no fill), its pieces are pasted with their storey and move to its level, and it folds into its plan level for chunks, estimates, builds and every word said about it (objects/siteIds.ts). Before, upper storeys were empty shells with no way up.",
+  ),
   softStoreyHints: on(
     8,
     "The hints that say how far apart levels stand give the true minimum, 2.5 (2-tall walls and a 0.5 floor, plan/levels.ts LEVEL_GAP_WORDS): link_blocked offers to space the levels closer, but not under 2.5 apart, only while they stand further apart than that (resolve/resolvePlan.ts), and verify_pokes_into_level_above says levels stand at least 2.5 apart (compile/verify/levelAbove.ts). Before, they asked for 3.5.",
