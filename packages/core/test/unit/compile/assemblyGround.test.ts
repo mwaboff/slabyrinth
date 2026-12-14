@@ -263,7 +263,7 @@ describe("a base sunk below the floor by its lift", () => {
 
 describe("the ground finding's words, as signed", () => {
   it("under the code the owner approved", () => {
-    expect(GROUND_CODE).toBe("verify_assembly_uneven_ground");
+    expect(GROUND_CODE).toBe("verify_assembly_ground");
   });
 
   it("one of a thing is singular; a clause with nothing in it is left out", () => {

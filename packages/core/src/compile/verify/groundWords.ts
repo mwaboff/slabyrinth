@@ -1,14 +1,14 @@
 /**
  * The words of the ground finding (compile/verify/assemblies.ts groundFinding), in one place so a change of wording
- * is a change of this file only, and its code in one constant (GROUND_CODE: the owner approved
- * `verify_assembly_uneven_ground`; a rename is this line and the contract's). Signed with changes (2026-12-13 and
- * 2026-12-14, the owner's delegated sign-off). Every height goes through tilesWord(round2(v)).
+ * is a change of this file only, and its code in one constant (GROUND_CODE: the owner approved one ground code,
+ * `verify_assembly_ground`, on 2026-12-14). Signed with changes (2026-12-13 and 2026-12-14, the owner's delegated
+ * sign-off). Every height goes through tilesWord(round2(v)).
  */
 import type { CompileDiagnosticCode } from "../../contracts/compiler";
 import { fmt, round2, tilesWord } from "./words";
 
 /** The code of every ground finding (uneven floor, no floor, a base sunk by its lift). */
-export const GROUND_CODE = "verify_assembly_uneven_ground" satisfies CompileDiagnosticCode;
+export const GROUND_CODE = "verify_assembly_ground" satisfies CompileDiagnosticCode;
 
 const tiles = (v: number): string => tilesWord(round2(v));
 

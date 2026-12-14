@@ -598,7 +598,7 @@ export type CompileDiagnosticCode =
   | "verify_assembly_flicker"    // info: two large faces of an assembly closer than 0.02 and parallel
   | "verify_part_detached"       // warning: a group of an element's pieces that touches none of the rest (gap given), not marked apart
   | "verify_member_broken"       // warning: a part whose role is member (along, run with length, or stated) whose pieces do not touch end to end
-  | "verify_assembly_uneven_ground"; // warning (generator 8): a ground placement of an assembly whose base is over floor of more than one height, or over cells with no floor
+  | "verify_assembly_ground";    // warning (generator 8): a ground placement of an assembly that does not stand on its floor: floor of more than one height or no floor under its base, or its base sunk below the floor by its lift
 
 export interface CompileDiagnostic {
   severity: "error" | "warning" | "info";
