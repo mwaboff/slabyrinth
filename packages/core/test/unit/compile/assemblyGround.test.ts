@@ -209,7 +209,13 @@ describe("following the hint clears the finding", () => {
   });
 
   it("split it into placements that each stand on one floor height", () => {
-    const low: AssemblyPart = { ...column(0), parts: [{ piece: "cobble", at: [0, 0, -1] }] };
+    const low: AssemblyPart = {
+      op: "grid",
+      id: "column",
+      step: [1, 1],
+      counts: [1, 2],
+      parts: [{ piece: "cobble", at: [0, 0, -1] }],
+    };
     expect(
       padFindings({ pad: [PAD], low: [low] }, [at, { id: "q", assembly: "low", at: [7, 6] }], EAST_DOWN),
     ).toEqual([]);
