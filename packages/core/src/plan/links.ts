@@ -6,6 +6,7 @@
 import { BUILD_CONSTANTS } from "../contracts/plan";
 import type { LevelLink, LinkKind, MapPlan, Side, Vec2 } from "../contracts/plan";
 import type { ResolvedLink } from "../contracts/resolved";
+import { buildTable } from "../util/build";
 import { pushAll } from "../util/lists";
 
 /**
@@ -99,13 +100,35 @@ export interface LinkGeometry {
 }
 
 /**
- * Computes the footprint of a link given the two level elevations.
+ * The exact shape of a link a stage of the build generated (design 09 §2.1: a building's stair or ladder between its
+ * storeys, its rise the building's own floor-to-floor height, not its levels' elevations), for the links of the plan
+ * copy that build resolves. `linkGeometry` answers with it, so every reader of a link's cells (the resolver's link pass,
+ * the cells kept clear, the furnisher's keep-out, caves) agrees with the stage. Empty until a stage registers one.
+ */
+const LINK_SHAPES = buildTable<LevelLink, LinkGeometry>("a generated link's shape");
+
+/** Registers the shape of a link a stage generated, for the rest of the build (`LINK_SHAPES`). */
+export function registerLinkShape(link: LevelLink, shape: LinkGeometry): void {
+  LINK_SHAPES.set(link, shape);
+}
+
+/**
+ * Computes the footprint of a link given the two level elevations (a link whose shape a stage registered: that shape,
+ * `registerLinkShape`).
  *  - stairs/ramp: lower cells = from.at + k·dir (k = 0..L−1), `width` wide (extends east for N/S runs, south for
  *    E/W runs); arrival = from.at + L·dir.
  *  - spiral_stairs: 2×2 at from.at; arrival is the same footprint.
  *  - ladder, trapdoor, pit_drop: one cell; arrival is the same cell.
  */
 export function linkGeometry(link: LevelLink, fromElevation: number, toElevation: number): LinkGeometry {
+  const shape = LINK_SHAPES.get(link);
+  if (shape !== undefined)
+    return {
+      ...shape,
+      lowerCells: shape.lowerCells.slice(),
+      upperCells: shape.upperCells.slice(),
+      arrivalCells: shape.arrivalCells.slice(),
+    };
   const rise = toElevation - fromElevation;
   const [fx, fy] = link.from.at;
   const width = link.width ?? 1;

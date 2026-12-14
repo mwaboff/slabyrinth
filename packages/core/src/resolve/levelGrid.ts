@@ -23,8 +23,15 @@
  * Every index function returns -1 outside the grid. The lint rule in eslint.config.js rejects the vertical stride
  * `(w + 1)` anywhere else in packages/core/src, so no reader computes an edge index by hand again.
  */
-import type { Side, ThemeId, Material } from "../contracts/plan";
-import { CELL, CELL_FLAG, EDGE, type EdgeGrid, type ResolvedLevel } from "../contracts/resolved";
+import { BUILD_CONSTANTS, type Side, type ThemeId, type Material } from "../contracts/plan";
+import {
+  CELL,
+  CELL_FLAG,
+  EDGE,
+  type EdgeGrid,
+  type ResolvedLevel,
+  type ResolvedPlan,
+} from "../contracts/resolved";
 import { GENERIC_THEME } from "../palette/resolve";
 import { areaObject, isObjectBody, objectOf } from "../objects/siteIds";
 
@@ -37,6 +44,22 @@ export function partOfBuilding(a: {
   readonly building?: string | undefined;
 }): boolean {
   return a.kind === "building" || a.building !== undefined;
+}
+
+/**
+ * The building whose room (or own area) holds plan cell `cell` of level `levelId` of a resolved plan (`partOfBuilding`),
+ * or undefined: what names the building an issue on a storey level is about (objects/siteIds.ts inStoreyWords).
+ */
+export function storeyBuildingAt(
+  resolved: Pick<ResolvedPlan, "levels"> | undefined,
+): (levelId: string, cell: readonly [number, number]) => string | undefined {
+  return (levelId, [x, y]) => {
+    const L = resolved?.levels.find((l) => l.id === levelId);
+    if (L === undefined) return undefined;
+    const i = cellIndex(L.bounds, x - L.bounds.x, y - L.bounds.y);
+    const a = i < 0 ? undefined : L.areas[(L.cells.area[i] ?? 0) - 1];
+    return a === undefined || !partOfBuilding(a) ? undefined : (a.building ?? a.id);
+  };
 }
 
 /** A cell whose unhosted part is narrower than this (either way) has no free centre (`LevelGrid.freeCentre`). */
@@ -367,4 +390,93 @@ export class LevelGrid implements GridSize {
     const i = this.index(x, y);
     return this.level.elevation + (i < 0 ? 0 : (this.level.cells.height[i] ?? 0) / 4) + 0.5;
   }
+
+  // (a FloorStack: the per-cell level above and below, `levelOver` / `levelUnder`)
+  get elevation(): number {
+    return this.level.elevation;
+  }
+
+  floorHeightAt(x: number, y: number): number {
+    const i = this.index(x, y);
+    return i < 0 ? 0 : (this.level.cells.height[i] ?? 0) / 4;
+  }
+
+  hasFloorAt(x: number, y: number): boolean {
+    return this.cell(x, y).floor;
+  }
+}
+
+// ───────────────────────────── the level above and below a cell ─────────────────────────────
+
+/**
+ * A level as "which level is over (or under) this cell" reads it: its elevation, the floor height of a plan cell (tiles
+ * over the elevation, 0 outside the level) and whether it has floor there. The resolver's grid (ResolveGrid) and the
+ * finished level's (`LevelGrid`) are both one.
+ */
+export interface FloorStack {
+  readonly elevation: number;
+  floorHeightAt(x: number, y: number): number;
+  hasFloorAt(x: number, y: number): boolean;
+}
+
+/** Floors closer than this (tiles) count as touching. */
+const FLOOR_EPS = 1e-6;
+
+/** The top of a level's floor at plan cell (x, y), absolute: its elevation, the cell's height and the floor's slab. */
+export const floorTopOf = (l: FloorStack, x: number, y: number): number =>
+  l.elevation + l.floorHeightAt(x, y) + BUILD_CONSTANTS.floorThickness;
+
+/** The underside of a level's floor at plan cell (x, y), absolute: its elevation plus the cell's height. */
+export const floorUndersideOf = (l: FloorStack, x: number, y: number): number =>
+  l.elevation + l.floorHeightAt(x, y);
+
+/**
+ * The level over plan cell (x, y) of `self` (generator 8, `ceilingPerCell`): of `levels` (self among them or not), the
+ * one with floor at that cell whose underside there is the nearest at or above self's floor top there, or null. Each
+ * level's floor is read cell by cell (its elevation plus the cell's height), so a level stacked over part of another,
+ * or one whose floors stand at different heights (a building's upper storeys, each at its own floor), is over only the
+ * cells it covers, at the height it covers them. Ties: the first in `levels`. THE question "what is above this cell":
+ * the ceiling things are lifted under, and what a piece pokes into, ask it.
+ */
+export function levelOver<T extends FloorStack>(
+  self: FloorStack,
+  levels: readonly T[],
+  x: number,
+  y: number,
+): T | null {
+  const top = floorTopOf(self, x, y);
+  let best: T | null = null;
+  let at = Infinity;
+  for (const l of levels) {
+    if ((l as FloorStack) === self || !l.hasFloorAt(x, y)) continue;
+    const under = floorUndersideOf(l, x, y);
+    if (under < top - FLOOR_EPS || under >= at) continue;
+    best = l;
+    at = under;
+  }
+  return best;
+}
+
+/**
+ * The level under plan cell (x, y) of `self` (generator 8, `ceilingPerCell`): of `levels`, the one with floor at that
+ * cell whose floor top there is the nearest at or below self's floor underside there, or null (`levelOver` the other
+ * way: what a floor opening looks into).
+ */
+export function levelUnder<T extends FloorStack>(
+  self: FloorStack,
+  levels: readonly T[],
+  x: number,
+  y: number,
+): T | null {
+  const under = floorUndersideOf(self, x, y);
+  let best: T | null = null;
+  let at = -Infinity;
+  for (const l of levels) {
+    if ((l as FloorStack) === self || !l.hasFloorAt(x, y)) continue;
+    const top = floorTopOf(l, x, y);
+    if (top > under + FLOOR_EPS || top <= at) continue;
+    best = l;
+    at = top;
+  }
+  return best;
 }

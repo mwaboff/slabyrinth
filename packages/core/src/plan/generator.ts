@@ -810,6 +810,18 @@ const SWITCHES = {
     8,
     "A feature the plan writes says, as a no_effect warning, a word the build ignores (resolve/level/features.ts stepExplicitFeatures): a variant its type does not take in the theme of its cell where its role resolves there (palette/featureVariant.ts, the one test realize's featurePool builds by: the stall-kind map and the shared small-thing families included), a hint on a type other than custom, and a variant on a custom feature. Before, each was dropped without a word (realize's variant_unknown is an info note the estimate never carried).",
   ),
+  ceilingPerCell: on(
+    8,
+    "The level above or below a cell is asked cell by cell (resolve/levelGrid.ts levelOver, levelUnder): the level whose floor over that cell has the nearest underside above this level's floor top there (or the nearest top below its underside), each floor read from its level's elevation plus the cell's own height. The ceiling things are lifted under (resolve/level/grid.ts headroomAt: a room raised a quarter tile has its floor's underside a quarter tile higher), what a floor opening looks into (resolve/level/floorOpenings.ts: each cell the level under it, the rubble of a collapse heaped on each) and what a piece pokes into (compile/verify/levelAbove.ts: one warning per level poked into, and a piece wholly above that floor's top is over it, not through it) all ask it. Before, each took the next level up or down by elevation for the whole map, and that level's elevation as its floor everywhere.",
+  ),
+  buildingStoreyTags: on(
+    8,
+    'A building\'s paste layers count its storeys across the whole building (resolve/structureFaces.ts buildingStorey): a volume standing on another (a tower\'s next stage, a lantern on its shaft) carries on from the storeys under it, so a stacked tower is "storey:0", "storey:1", "storey:2" from the ground up. Before, each volume counted its own storeys from 0, and every stage of a stacked tower was "storey:0".',
+  ),
+  softStoreyHints: on(
+    8,
+    "The hints that say how far apart levels stand give the true minimum, 2.5 (2-tall walls and a 0.5 floor; resolve/resolvePlan.ts link_blocked, compile/verify/levelAbove.ts verify_pokes_into_level_above). Before, they asked for 3.5.",
+  ),
 } as const satisfies Record<string, SwitchDeclaration>;
 
 /** The name of a behaviour switch: a key of SWITCHES, so a misspelt `profile.name` is a compile error. */

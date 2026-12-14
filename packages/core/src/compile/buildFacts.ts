@@ -59,7 +59,8 @@ export class BuildFacts {
       const grid = this.grid(L.id);
       if (!grid) throw new Error(`BuildFacts: level ${L.id} is not a level of plan ${this.resolved.planId}`);
       const refHeights = areaReferenceHeights(L);
-      const claims = structureClaims(L);
+      // (a building's storey level: its storeys' outlines, read from its plan level's structures)
+      const claims = structureClaims(L, this.resolved.levels);
       const faces = findWallFaces(grid, {
         claimed: claims.edges,
         refHeights,

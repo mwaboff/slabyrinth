@@ -13,7 +13,7 @@
  *   and opening passes and verify leave them alone).
  * Reads: the level's structures and openings. Writes: nothing.
  */
-import type { OpeningKind, Side } from "../contracts/plan";
+import type { OpeningKind, Side, Vec2 } from "../contracts/plan";
 import type {
   ResolvedLevel,
   ResolvedOpening,
@@ -21,6 +21,7 @@ import type {
   ResolvedVolume,
 } from "../contracts/resolved";
 import { SIDE_STEP, SIDES } from "../gen/gridGeometry";
+import { storeyLevelOf } from "../objects/siteIds";
 import { sideEdgeIndex, sideOrient } from "./levelGrid";
 import type { Rect } from "./roof";
 
@@ -143,6 +144,39 @@ export function volumesOf(st: ResolvedStructure): ResolvedVolume[] {
 /** The id of a building's main volume (the first on the ground). */
 export const mainVolumeId = (vols: readonly ResolvedVolume[]): string =>
   vols.find((v) => v.on === null)?.id ?? "main";
+
+/**
+ * The building-wide storey of storey `s` of volume `volumeId` (0 = the ground storey): a volume standing on another
+ * (`on`: a tower's next stage, a lantern on its shaft) carries on from every storey of the volumes under it, so storey 0 of
+ * the third stage of a stacked tower is the building's storey 2. A volume on the ground counts its own storeys. THE map
+ * from a volume's storey to the building's: its paste layer (`storeyLayer`) and, with upper rooms, the storey level its
+ * pieces belong to ask it.
+ */
+export function buildingStorey(vols: readonly ResolvedVolume[], volumeId: string, s: number): number {
+  let n = s;
+  const seen = new Set<string>();
+  let v = vols.find((q) => q.id === volumeId);
+  while (v !== undefined && v.on !== null && !seen.has(v.id)) {
+    seen.add(v.id);
+    const on = v.on;
+    v = vols.find((q) => q.id === on);
+    n += v?.storeys.length ?? 0;
+  }
+  return n;
+}
+
+/**
+ * The paste layer of storey `s` of volume `volumeId` ("storey:<n>"): its building-wide storey (`buildingStorey`) from
+ * generator 8 (`buildingStoreyTags`, passed as `buildingWide`), the volume's own count before.
+ */
+export function storeyLayer(
+  vols: readonly ResolvedVolume[],
+  volumeId: string,
+  s: number,
+  buildingWide: boolean,
+): string {
+  return `storey:${String(buildingWide ? buildingStorey(vols, volumeId, s) : s)}`;
+}
 
 /** Element id prefix of a volume's pieces: the main volume's is the building's id. */
 export const volumeTag = (st: ResolvedStructure, mainId: string, volume: string): string =>
@@ -316,8 +350,16 @@ export function openingsByStorey(
   return opsBy;
 }
 
-/** Shell edges and structure openings the level's own passes must leave to the structure builders. */
-export function structureClaims(L: ResolvedLevel): {
+/**
+ * Shell edges and structure openings the level's own passes must leave to the structure builders. On a building's
+ * storey level (`<plan level>~s<n>`, objects/siteIds.ts storeyLevelOf; generator 8, design 09) the outline of each
+ * building's storey n is its shell's too, read from the structures of its plan level among `levels` (the plan's
+ * resolved levels): that level holds no structure of its own.
+ */
+export function structureClaims(
+  L: ResolvedLevel,
+  levels: readonly ResolvedLevel[] = [],
+): {
   edges: Set<string>;
   openings: Set<string>;
   /** Shell edges of ruined buildings: their walls may break off a tile above the floor. */
@@ -326,22 +368,34 @@ export function structureClaims(L: ResolvedLevel): {
   const edges = new Set<string>();
   const ruined = new Set<string>();
   const openings = new Set<string>();
-  for (const st of L.structures ?? []) {
-    for (const id of st.openingIds) openings.add(id);
-    if (st.kind !== "building") continue;
-    const cells = new Set(st.cells.map(([x, y]) => key(x, y)));
-    const out = st.condition === "ruined" ? ruined : null;
-    for (const [x, y] of st.cells) {
+  const claim = (cells: readonly Vec2[], out: Set<string> | null): void => {
+    const own = new Set(cells.map(([x, y]) => key(x, y)));
+    for (const [x, y] of cells) {
       const lx = x - L.bounds.x;
       const ly = y - L.bounds.y;
       for (const face of SIDES) {
         const [dx, dy] = SIDE_STEP[face];
-        if (cells.has(key(x + dx, y + dy))) continue;
+        if (own.has(key(x + dx, y + dy))) continue;
         const e = `${sideOrient(face)}${sideEdgeIndex(L.bounds, lx, ly, face)}`;
         edges.add(e);
         out?.add(e);
       }
     }
+  };
+  for (const st of L.structures ?? []) {
+    for (const id of st.openingIds) openings.add(id);
+    if (st.kind !== "building") continue;
+    claim(st.cells, st.condition === "ruined" ? ruined : null);
+  }
+  const at = storeyLevelOf(L.id);
+  const plan = at === null ? undefined : levels.find((P) => P.id === at.planLevel);
+  for (const st of plan?.structures ?? []) {
+    if (st.kind !== "building" || at === null) continue;
+    const vols = volumesOf(st);
+    const cells = vols.flatMap((v) =>
+      v.storeys.flatMap((sp, s) => (buildingStorey(vols, v.id, s) === at.storey ? sp.cells : [])),
+    );
+    claim(cells, st.condition === "ruined" ? ruined : null);
   }
   return { edges, openings, ruined };
 }

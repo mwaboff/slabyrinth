@@ -28,11 +28,71 @@ export const isObjectBody = (a: { readonly recipe: string }): boolean =>
 
 /**
  * The plan level a built level belongs to: a level a composed object's site stage added for its decks or its bed
- * ("quay~below", "quay~bed") belongs to the plan level its objects are written on; a plan level is its own. The ONE
- * reading resolve, realize, the estimate, the chunker and every per-level count use, so a build asked for one plan level
- * is that level with its objects whole.
+ * ("quay~below", "quay~bed") belongs to the plan level its objects are written on, and a level of its buildings' upper
+ * storeys ("street~s1", generator 8: `storeyLevelOf`) to the plan level its buildings stand on; a plan level is its own.
+ * The ONE folding reading resolve, realize, the estimate, the chunker and every per-level count use, so a build asked
+ * for one plan level is that level with its objects and its buildings' storeys whole, and a build record or a paste
+ * guide only ever names plan levels. Which kind of added level it is: `isSiteLevel`, `storeyLevelOf`.
  */
 export const planLevelOf = (levelId: string): string => levelId.split("~")[0] as string;
+
+/** The tags of the levels a composed object's site stage adds (resolve/objectSite.ts): decks below, upper and raised decks, its water's bed. */
+export const SITE_LEVEL_TAGS = ["below", "upper", "above", "bed"] as const;
+export type SiteLevelTag = (typeof SITE_LEVEL_TAGS)[number];
+
+const SITE_LEVEL = new RegExp(`^[^~]+~(?:${SITE_LEVEL_TAGS.join("|")})\\d*$`);
+
+/**
+ * Whether a built level is one a composed object's site stage added ("quay~below", "quay~bed2"): it holds only its
+ * objects' places. Narrower than "not a plan level" (`planLevelOf(id) !== id`): a building's storey level is not one, so
+ * what is said about it is never handed to an object.
+ */
+export const isSiteLevel = (levelId: string): boolean => SITE_LEVEL.test(levelId);
+
+/**
+ * The level that holds storey `storey` (1 = the first upper floor) of every building on plan level `planLevel`, each at
+ * its own floor height (generator 8, design 09: one level per storey index).
+ */
+export const storeyLevelId = (planLevel: string, storey: number): string => `${planLevel}~s${String(storey)}`;
+
+/** A storey level's id (`storeyLevelId`, with a cluster letter or not: "street~s1", "street~s1b"), read back; else null. */
+export function storeyLevelOf(levelId: string): { planLevel: string; storey: number } | null {
+  const m = /^([^~]+)~s(\d+)[a-z]?$/.exec(levelId);
+  return m ? { planLevel: m[1] as string, storey: Number(m[2]) } : null;
+}
+
+/** The building an element of a storey level belongs to (its rooms and doors are "<building>~s<n>..."), or null. */
+export function storeyBuildingOf(elementId: string | undefined): string | null {
+  const m = elementId === undefined ? null : /^([^~]+)~s\d+[a-z]/.exec(elementId);
+  return m?.[1] ?? null;
+}
+
+/**
+ * An issue or diagnostic raised on a building's storey level, said on its plan level with the storey named: "(storey 1
+ * of inn)" after its message, the building from its element, else from `buildingAt` (the building whose room holds its
+ * cell on that level). Anything else is returned as it is. The one fold of what storey levels say: resolve's issues and
+ * the build's diagnostics pass through it, so the app and the model only ever see plan level ids.
+ */
+export function inStoreyWords<
+  T extends {
+    readonly levelId?: string | undefined;
+    readonly message: string;
+    readonly elementId?: string | undefined;
+    readonly cell?: readonly [number, number] | undefined;
+  },
+>(said: T, buildingAt?: (levelId: string, cell: readonly [number, number]) => string | undefined): T {
+  const at = said.levelId === undefined ? null : storeyLevelOf(said.levelId);
+  if (at === null || said.levelId === undefined) return said;
+  const building =
+    storeyBuildingOf(said.elementId) ??
+    (said.cell !== undefined ? buildingAt?.(said.levelId, said.cell) : undefined) ??
+    null;
+  return {
+    ...said,
+    levelId: at.planLevel,
+    message: `${said.message} (storey ${String(at.storey)}${building !== null ? ` of ${building}` : ""})`,
+  };
+}
 
 /** Whether a built level belongs to one of the plan levels asked for (none asked: every level). */
 export const builtLevelIn = (levelId: string, asked: ReadonlySet<string> | null | undefined): boolean =>
