@@ -9,6 +9,7 @@
  * Sunk: a loose piece (not organic dressing, which grows out of the ground) more than `sunkShare` of whose height is
  * below the ground it stands in.
  */
+import { minOf } from "@slabyrinth/core";
 import { objectOf } from "@slabyrinth/core/objects";
 import type { SceneInstance, Vec3 } from "../types/index";
 import { bodyPiece, findingPiece, groundPiece, hangs, organic, structural } from "./pieces";
@@ -148,7 +149,7 @@ export function support(input: CheckInput): Support {
       const mz = (z0 + z1) / 2;
       const own = space.heightsOf(i, mx, mz);
       if (own.length === 0) continue;
-      const underside = Math.min(...own);
+      const underside = minOf(own);
       for (const h of space.column(mx, mz, bottom - T.floatGap, bottom + T.restDepth, (k) => k !== j))
         if (underside - h.at <= T.floatGap && h.at - underside <= T.restDepth) rests.add(h.index);
     }
