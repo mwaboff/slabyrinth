@@ -34,11 +34,24 @@ import {
   conversationHasTool,
   offersTool,
   outstandingIssues,
+  ASSEMBLY_CLOSE_UP_BUDGET_CODE,
+  CLOSE_UP_BUDGET_CODE,
   PICTURE_BUDGET_CODE,
   STOPPED_CODE,
+  assemblyName,
+  assemblyOnlyChange,
+  changedDesigns,
+  closeUpAssembly,
+  isCloseUp,
+  leftLine,
+  lookAt,
   noLookContent,
+  noMoreCloseUps,
+  noMoreCloseUpsOf,
   picturesContent,
   saysWhenNoLook,
+  tellsBudgets,
+  unseenLine,
   type NoLookReason,
   type Render3dShot,
   type ToolResultContent,
@@ -50,7 +63,7 @@ import { resolvePlan } from "@slabyrinth/core/resolve";
 import { outlineView } from "@slabyrinth/core/text";
 import type { AppError, ChatEvent, IpcRequests } from "../../shared/ipc";
 import type { ChatMessageMeta, Conversation, ProjectFile } from "../../shared/project";
-import { agentSettings } from "../../shared/agentSettings";
+import { CLOSE_UPS_PER_ASSEMBLY, agentSettings, turnLimits } from "../../shared/agentSettings";
 import { activeSizeTier, checkSecondsPerStep } from "../../shared/sizeTier";
 import { redactString } from "../logger";
 import { EnginePortError, type ConversationEngine, type EngineHost } from "../ports/engine";
@@ -64,6 +77,7 @@ import {
   failedLook,
   hadFirstDraft,
   hasStalePictures,
+  lastLooks,
   piecesLabel,
   trimStalePictures,
 } from "./pictures";
@@ -169,6 +183,12 @@ function toolCalls(item: AssistantItem): Array<Extract<AssistantPart, { type: "t
   return item.parts.filter((p): p is Extract<AssistantPart, { type: "tool_call" }> => p.type === "tool_call");
 }
 
+/**
+ * A close-up a budget refuses: the message's close-ups (CLOSE_UP_BUDGET_CODE) or one assembly's
+ * (ASSEMBLY_CLOSE_UP_BUDGET_CODE); view_build_3d answers each with its own hint.
+ */
+const closeUpRefusal = (message: string, code: string): Error => Object.assign(new Error(message), { code });
+
 const roundCostLadder = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50];
 const roundSecondsLadder = [5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300, 600];
 function roundUp(v: number, ladder: readonly number[]): number {
@@ -201,12 +221,32 @@ interface TurnState {
   cost: Cost | null;
   versions: number[];
   /**
-   * Plan versions the model may commit in this turn before the app stops between steps and asks the GM
-   * (AppSettings.agent.maxRevisionsPerTurn, or the chat:continue allowance), read once when the turn starts.
+   * The conversation's tools have the generator-8 budgets (tools-1.14.0 on, core `tellsBudgets`): versions that change
+   * only assemblies spend their own budget, close-ups theirs, and each result says what is left.
+   */
+  told: boolean;
+  /**
+   * Plan versions that change the map (all versions, before generator-8 texts) the model may commit in this turn
+   * before the app stops between steps and asks the GM (AppSettings.agent.maxRevisionsPerTurn, or the chat:continue
+   * allowance), read once when the turn starts; the same for versions that change only assemblies; and the steps.
    */
   revisionLimit: number;
-  /** 3D pictures the model took in this turn (AppSettings.agent.maxPicturesPerTurn is the most). */
+  assemblyLimit: number;
+  stepLimit: number;
+  /** What the turn spent: map versions, assembly versions, map pictures, close-ups (and of each assembly). */
+  mapVersions: number;
+  assemblyVersions: number;
   pictures: number;
+  closeUps: number;
+  closeUpsOf: Map<string, number>;
+  /** Assemblies whose design the turn changed, at the version of the latest change. */
+  changed: Map<string, number>;
+  /** The version each assembly was last seen at in a close-up, in this conversation. */
+  looked: Map<string, number>;
+  /** The assembly the last close-up showed (read and cleared after each tool call). */
+  lastCloseUp?: string;
+  /** The app's one nudge about an assembly changed unseen was given. */
+  nudged?: boolean;
   /** The first-draft look was taken in this turn (two create_plan calls in one step get one look). */
   firstLookTaken?: boolean;
   /** Earlier attempts carried over by Retry (UX §5.6). */
@@ -245,6 +285,8 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
   /** Plan validation against the build's palettes (the engine guard's outstanding issues). */
   private readonly validate: (p: unknown) => ValidationResult;
   private running: RunningTurn | null = null;
+  /** The budget the last turn that stopped on a limit stopped on (chat:continue's default budget). */
+  private lastLimit: "map" | "assembly" = "map";
   /** Synchronous lock held while a turn is being set up (between the entry call and startTurn). */
   private starting = false;
   private readonly models = new Map<ProviderId, { at: number; list: ModelDescriptor[] }>();
@@ -482,10 +524,11 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     return this.exclusive(() => this.sendUnlocked(req));
   }
 
-  /** allowance: this turn's revision limit (chat:continue); absent = the settings value. */
+  /** allowance: this turn's limit of `budget`'s versions (chat:continue); absent = the settings value. */
   private async sendUnlocked(
     req: IpcRequests["chat:send"]["req"],
     allowance?: number,
+    budget?: "map" | "assembly",
   ): Promise<{ turnId: string }> {
     const conv = this.conversation();
     if (conv.archived)
@@ -567,6 +610,7 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
       initialItems: items,
       intent,
       ...(allowance !== undefined ? { allowance } : {}),
+      ...(budget !== undefined ? { budget } : {}),
     });
   }
 
@@ -686,8 +730,9 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     descriptor: ModelDescriptor | undefined;
     initialItems: ChatItem[];
     intent: "chat" | "plan";
-    /** The turn's revision limit when it is not the settings value ("Keep going"). */
+    /** The turn's limit of `budget`'s versions when it is not the settings value ("Keep going"). */
     allowance?: number;
+    budget?: "map" | "assembly";
   }): Promise<{ turnId: string }> {
     const abort = new AbortController();
     this.trimPictures(args.conversationId);
@@ -701,6 +746,11 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
         step: "reading_brief",
         label: PROGRESS_LABELS.reading_brief,
       });
+    const conv = this.project().conversations.find((c) => c.id === args.conversationId);
+    const told = tellsBudgets(conv?.toolsVersion);
+    const limits = turnLimits(this.host.getSettings());
+    const assemblyAllowance = told && args.budget === "assembly" ? args.allowance : undefined;
+    const mapAllowance = assemblyAllowance === undefined ? args.allowance : undefined;
     const state: TurnState = {
       turnId: args.turnId,
       conversationId: args.conversationId,
@@ -712,8 +762,17 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
       usage: ZERO_USAGE,
       cost: null,
       versions: [],
-      revisionLimit: args.allowance ?? agentSettings(this.host.getSettings()).maxRevisionsPerTurn,
+      told,
+      revisionLimit: mapAllowance ?? limits.mapRevisions,
+      assemblyLimit: assemblyAllowance ?? limits.assemblyRevisions,
+      stepLimit: told ? limits.steps : MAX_STEPS_PER_TURN,
+      mapVersions: 0,
+      assemblyVersions: 0,
       pictures: 0,
+      closeUps: 0,
+      closeUpsOf: new Map(),
+      changed: new Map(),
+      looked: told && conv ? lastLooks(conv.items, this.host.getPlan()) : new Map<string, number>(),
       lastAssistantId: null,
     };
     if (this.pendingAlternatives?.conversationId === args.conversationId) {
@@ -756,7 +815,7 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
       busyRetries: 0,
     };
     for (;;) {
-      if (loop.steps >= MAX_STEPS_PER_TURN) {
+      if (loop.steps >= t.stepLimit) {
         this.emit({
           type: "notice",
           turnId: t.turnId,
@@ -868,6 +927,7 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
       case "end_turn":
       case "error": {
         if (assistant) this.appendAssistant(t, assistant, "complete");
+        if (result.stopReason === "end_turn" && this.nudgeUnseen(t, loop)) return "continue";
         this.finish(t, "end_turn", false);
         return "stop";
       }
@@ -907,9 +967,14 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
           return "stop";
         }
         // The revision limit: the model has made its allowance of versions and wants another step. Stop between
-        // steps (every version and tool result is already kept) and let the GM say whether to go on.
-        if (t.versions.length >= t.revisionLimit) {
+        // steps (every version and tool result is already kept) and let the GM say whether to go on. Under
+        // generator-8 texts the versions that change only assemblies have their own limit.
+        if (t.mapVersions >= t.revisionLimit) {
           this.finish(t, "revision_limit", false, true);
+          return "stop";
+        }
+        if (t.told && t.assemblyVersions >= t.assemblyLimit) {
+          this.finish(t, "assembly_limit", false, true);
           return "stop";
         }
         return "continue";
@@ -1115,14 +1180,37 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
         : {}),
     };
     return async (req) => {
-      if (t.pictures >= limit)
+      // generator-8 texts: a close-up (core's view_build_3d asks for one alone) spends the close-up budget, at most
+      // CLOSE_UPS_PER_ASSEMBLY of one assembly. (A piece sheet, find_pieces show, will spend it too once the app draws
+      // them: PieceIndex.sheet is not built yet; engine.budgets.test.ts holds a todo for it.)
+      const shot = req.shots?.length === 1 ? req.shots[0] : undefined;
+      const closeUp = t.told && shot !== undefined && isCloseUp(shot);
+      const of = closeUp ? closeUpAssembly(host.getPlan(), shot) : null;
+      if (closeUp) {
+        const allowed = this.closeUpLimit();
+        if (t.closeUps >= allowed) throw closeUpRefusal(noMoreCloseUps(allowed), CLOSE_UP_BUDGET_CODE);
+        if (of !== null && (t.closeUpsOf.get(of) ?? 0) >= CLOSE_UPS_PER_ASSEMBLY)
+          throw closeUpRefusal(
+            noMoreCloseUpsOf(assemblyName(host.getPlan(), of), CLOSE_UPS_PER_ASSEMBLY),
+            ASSEMBLY_CLOSE_UP_BUDGET_CODE,
+          );
+      } else if (t.pictures >= limit)
         throw Object.assign(
           new Error(`no more 3D pictures for this message (the GM allows ${String(limit)} per message)`),
           { code: PICTURE_BUDGET_CODE },
         );
       const r = await (host.render3d?.(req, signal, wait) ??
         Promise.reject(new Error("3D pictures aren't available right now")));
-      t.pictures++;
+      if (!closeUp) {
+        t.pictures++;
+        return r;
+      }
+      t.closeUps++;
+      if (of !== null) {
+        t.closeUpsOf.set(of, (t.closeUpsOf.get(of) ?? 0) + 1);
+        t.looked.set(of, this.project().history.head);
+        t.lastCloseUp = of;
+      }
       return r;
     };
   }
@@ -1301,6 +1389,8 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
         this.emit({ type: "progress", turnId: t.turnId, step: "checking", label: PROGRESS_LABELS.checking });
       }
       let outcome: ToolOutcome;
+      const shownBefore = t.pictures + t.closeUps;
+      delete t.lastCloseUp;
       try {
         const ctx = this.toolContext(t, signal);
         // only a call the conversation's tool list offers: a made-up one never starts reading the catalog
@@ -1325,8 +1415,12 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
       }
       let summary = outcome.ok ? "done" : "rejected";
       let newVersion: number | undefined;
+      // what the call showed or changed of one assembly (the result's last line says its close-ups left)
+      let assembly: string | undefined = t.lastCloseUp;
+      delete t.lastCloseUp;
       if (outcome.ok && outcome.newPlan) {
         const np = outcome.newPlan;
+        const before = this.host.getPlan();
         const commit = this.host.commitVersion({
           plan: np.plan,
           author: "ai",
@@ -1339,6 +1433,13 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
         });
         newVersion = commit.version;
         t.versions.push(commit.version);
+        if (t.told && assemblyOnlyChange(before, np.plan)) t.assemblyVersions++;
+        else t.mapVersions++;
+        if (t.told) for (const id of changedDesigns(before, np.plan)) t.changed.set(id, commit.version);
+        if (t.told && call.name === "write_assembly") {
+          const id = (call.input as { id?: unknown } | null)?.id;
+          if (typeof id === "string") assembly = id;
+        }
         summary = np.summary;
         this.host.updateConversation(t.conversationId, (c) => {
           c.modelSeen.head = commit.version;
@@ -1348,6 +1449,12 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
           if (look.length > 0) outcome = { ...outcome, content: [...outcome.content, ...look] };
         }
       }
+      // generator-8 texts: a result that committed a version or made a picture ends with what is left this message
+      if (t.told && outcome.ok && (newVersion !== undefined || t.pictures + t.closeUps > shownBefore))
+        outcome = {
+          ...outcome,
+          content: [...outcome.content, { type: "text", text: this.leftText(t, assembly) }],
+        };
       if (outcome.ok && outcome.newBrief) {
         const before = this.project().brief;
         const set = ((call.input as Partial<UpdateBriefInput> | null)?.set ?? {}) as Record<string, unknown>;
@@ -1415,6 +1522,9 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     this.host.updateConversation(t.conversationId, (c) => {
       c.totals.turns += 1;
     });
+    if (stopReason === "revision_limit" || stopReason === "assembly_limit")
+      this.lastLimit = stopReason === "assembly_limit" ? "assembly" : "map";
+    const unseen = this.unseenOf(t).map((id) => assemblyName(this.host.getPlan(), id));
     this.emit(
       this.withOutstanding(t, {
         type: "turn_finished",
@@ -1422,8 +1532,90 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
         stopReason,
         canContinue,
         canRetry: true,
+        ...(unseen.length > 0 ? { unseen } : {}),
       }),
     );
+  }
+
+  /** The closing line of a result under generator-8 texts: what is left of this message's budgets (core leftLine). */
+  private leftText(t: TurnState, assembly: string | undefined): string {
+    const pictures = this.picturesLimit();
+    const closeUps = Math.max(0, this.closeUpLimit() - t.closeUps);
+    const plan = this.host.getPlan();
+    return leftLine(
+      {
+        mapChanges: Math.max(0, t.revisionLimit - t.mapVersions),
+        assemblyChanges: Math.max(0, t.assemblyLimit - t.assemblyVersions),
+        pictures: Math.max(0, pictures - t.pictures),
+        closeUps,
+      },
+      assembly === undefined
+        ? undefined
+        : {
+            closeUps: Math.min(
+              closeUps,
+              Math.max(0, CLOSE_UPS_PER_ASSEMBLY - (t.closeUpsOf.get(assembly) ?? 0)),
+            ),
+            name: assemblyName(plan, assembly),
+          },
+    );
+  }
+
+  /** Map pictures one message may take (read when asked, as the picture check reads it). */
+  private picturesLimit(): number {
+    return turnLimits(this.host.getSettings()).pictures;
+  }
+
+  /** Close-ups one message may take under generator-8 texts (none when 3D is off or no pictures are allowed). */
+  private closeUpLimit(): number {
+    return turnLimits(this.host.getSettings()).closeUps;
+  }
+
+  /**
+   * The assemblies the turn changed after the model's last look at them (generator-8 texts), still in the plan. None
+   * when close-ups cannot be had at all (3D off, no pictures or close-ups allowed, a model without images): the model
+   * could not have looked.
+   */
+  private unseenOf(t: TurnState): string[] {
+    if (!t.told || this.closeUpLimit() <= 0) return [];
+    const conv = this.project().conversations.find((c) => c.id === t.conversationId);
+    if (!conv || !this.picturesAllowed(conv, t.descriptor)) return [];
+    const plan = this.host.getPlan();
+    return [...t.changed]
+      .filter(
+        ([id, v]) => (t.looked.get(id) ?? -1) < v && plan?.assemblies?.some((a) => a.id === id) === true,
+      )
+      .map(([id]) => id);
+  }
+
+  /**
+   * The app's one nudge in a turn (generator-8 texts, 02-contract-text §6): the model ends its turn with an assembly it
+   * changed after its last look and has a close-up left for it, inside the step limit. A context line per assembly is
+   * added and the turn goes on one more step. Returns whether it nudged.
+   */
+  private nudgeUnseen(t: TurnState, loop: TurnLoop): boolean {
+    if (!t.told || t.nudged === true || loop.steps >= t.stepLimit) return false;
+    const left = this.closeUpLimit() - t.closeUps;
+    const ids = this.unseenOf(t).filter(
+      (id) => left > 0 && (t.closeUpsOf.get(id) ?? 0) < CLOSE_UPS_PER_ASSEMBLY,
+    );
+    if (ids.length === 0) return false;
+    t.nudged = true;
+    const plan = this.host.getPlan();
+    const now = this.project().history.head;
+    this.append(t.conversationId, t.turnId, [
+      {
+        type: "context",
+        id: this.newId(),
+        // (no reason names a nudge: "phase", the turn's end, until the owner adds one)
+        reason: "phase",
+        text: ids
+          .map((id) => unseenLine(assemblyName(plan, id), t.looked.get(id) ?? null, now, lookAt(plan, id)))
+          .join("\n"),
+        createdAt: this.nowIso(),
+      },
+    ]);
+    return true;
   }
 
   /**
@@ -1679,8 +1871,12 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
   }
 
   /** Continue (a cut-off answer, or "Keep going" after the revision limit, with that allowance of versions). */
-  async continue(req: { allowance?: number } = {}): Promise<{ turnId: string }> {
-    return this.exclusive(() => this.sendUnlocked({ text: CONTINUE_TEXT, intent: "chat" }, req.allowance));
+  async continue(req: { allowance?: number; budget?: "map" | "assembly" } = {}): Promise<{ turnId: string }> {
+    // the budget "Keep going" extends: the one asked for, else the one the last turn stopped on
+    const budget = req.budget ?? this.lastLimit;
+    return this.exclusive(() =>
+      this.sendUnlocked({ text: CONTINUE_TEXT, intent: "chat" }, req.allowance, budget),
+    );
   }
 
   selectAlternative(req: IpcRequests["chat:selectAlternative"]["req"]): Promise<void> {

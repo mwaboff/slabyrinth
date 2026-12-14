@@ -30,6 +30,8 @@ import { runViewMapImage, runViewPlan } from "./toolRun/viewTools";
 export { compilePreviewText, PREVIEW_CAPS } from "./toolRun/compilePreview";
 export { completeAuthoredPlan } from "./toolRun/planTools";
 export {
+  ASSEMBLY_CLOSE_UP_BUDGET_CODE,
+  CLOSE_UP_BUDGET_CODE,
   DROPPED_PICTURE_TEXT,
   NO_LOOK_HEADER,
   PICTURE_BUDGET_CODE,

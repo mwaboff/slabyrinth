@@ -21,6 +21,20 @@ import { base64, fail, noPlan, unavailable, unknownLevel } from "./results";
 
 /** Error code the engine puts on a refusal because this message's pictures are spent (see `pictureRefusal`). */
 export const PICTURE_BUDGET_CODE = "picture_budget";
+/** The same for a close-up (tools-1.14.0 on): the message's close-ups are spent. */
+export const CLOSE_UP_BUDGET_CODE = "close_up_budget";
+/** The same for a close-up of an assembly whose close-ups for the message are spent. */
+export const ASSEMBLY_CLOSE_UP_BUDGET_CODE = "assembly_close_up_budget";
+
+/** The hints after a refusal for a spent budget (each signed with its refusal). */
+const BUDGET_HINTS: Readonly<Record<string, string>> = {
+  [CLOSE_UP_BUDGET_CODE]:
+    "no more close-ups until the GM's next message: go by the checks in write_assembly's results, and tell the GM what is left",
+  [ASSEMBLY_CLOSE_UP_BUDGET_CODE]:
+    "no more close-ups of it until the GM's next message: go by the checks in write_assembly's results, and tell the GM what is left",
+  [PICTURE_BUDGET_CODE]:
+    'no more pictures until the GM\'s next message: use view_plan (format "ascii") or the results you already have',
+};
 
 export const PICTURES_HEADER = "3D PICTURE of plan v";
 const HEADER_RE = /^3D PICTURE of plan v(\d+)\b/;
@@ -235,15 +249,14 @@ export async function runViewBuild3d(ctx: AgentToolContext, input: unknown): Pro
   try {
     result = await render(req);
   } catch (err) {
-    const budget = (err as { code?: unknown } | null)?.code === PICTURE_BUDGET_CODE;
+    const code = (err as { code?: unknown } | null)?.code;
     const msg = err instanceof Error && err.message !== "" ? err.message : "the 3D picture could not be made";
     return unavailable(
       tool,
       ctx.head,
       msg,
-      budget
-        ? 'no more pictures until the GM\'s next message: use view_plan (format "ascii") or the results you already have'
-        : 'try fewer views, or use view_map_image or view_plan with format "ascii" instead',
+      (typeof code === "string" ? BUDGET_HINTS[code] : undefined) ??
+        'try fewer views, or use view_map_image or view_plan with format "ascii" instead',
     );
   }
   const content = picturesContent(ctx.head, result, "asked", req.colour);
