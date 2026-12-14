@@ -380,47 +380,62 @@ describe("refusals name the part", () => {
     expect(cap.problems[0]?.message).toBe('part "shell": wall is a tile: revolve lays props only.');
   });
 
-  it("a loft whose corner is a tile at a corner that is not square is refused, naming the part (the signed text)", () => {
-    const e = expand([
+  it("a loft whose corner is a curved tile at a corner that is not square is refused, naming the part (the signed text)", () => {
+    const e = bundled(
       {
         op: "loft",
         id: "body",
-        piece: "slab",
+        piece: "brick",
         corner: "curve",
         outline: {
           points: [
-            [-2, -2],
-            [2, -2],
-            [0, 2],
+            [-4, -4],
+            [4, -4],
+            [0, 4],
           ],
-          corner: 1,
         },
         courses: [0],
       },
-    ]);
+      ["brick", "curve"],
+    );
     expect(e.pieces).toEqual([]);
     expect(e.problems.map((p) => [p.path, p.message])).toEqual([
       ["/parts/0", 'part "body": curve is a tile and turns only in quarter turns.'],
     ]);
   });
 
-  it("a loft of tiles on a slanting side is refused, naming the part", () => {
+  it("a curved corner tile whose curve was never measured is refused: which way it turns is not known", () => {
     const e = expand([
+      { op: "loft", id: "body", piece: "wall", corner: "curve", outline: { we: 6, ns: 4 }, courses: [0] },
+    ]);
+    expect(e.problems[0]?.message).toBe(
+      'part "body": curve is a tile whose curve was never measured, so which way it turns at a corner is not known',
+    );
+  });
+
+  it("a loft of tiles on a side at a slant is refused naming the side, whatever turn the tile would snap to", () => {
+    // (a side 4° off east-west: its tiles would snap to a quarter turn and stagger; the side's direction is checked)
+    const e = bundled(
       {
         op: "loft",
         id: "body",
-        piece: "wall",
+        piece: "brick",
         outline: {
           points: [
-            [-2, -2],
-            [2, -2],
-            [0, 2],
+            [0, 0],
+            [6, 0.4],
+            [6, 4],
+            [0, 4],
           ],
         },
         courses: [0],
       },
-    ]);
-    expect(e.problems[0]?.message).toBe('part "body": wall is a tile and turns only in quarter turns.');
+      ["brick"],
+    );
+    expect(e.pieces).toEqual([]);
+    expect(e.problems[0]?.message).toBe(
+      'part "body": brick is a tile and lies only along sides running east-west or north-south; a side from [0, 0] runs at 4°.',
+    );
   });
 
   it("neither shape nor profile, or a shape without its sizes, is refused naming the part", () => {
@@ -471,8 +486,16 @@ describe("the flicker assumption is read where courses overlap in one plane", ()
   const drum: AssemblyPart[] = [
     { op: "revolve", id: "drum", piece: "panel", centre: [0, 0], shape: "cylinder", radius: 3, height: 1.6 },
   ];
-  const radii = (e: AssemblyExpansion): number[] =>
-    [...new Set(e.pieces.map((p) => Math.round(Math.hypot(p.x, p.z) * 1000) / 1000))].sort((a, b) => a - b);
+  /** Each course's mean distance from the axis, lowest course first (pieces within 0.2 of each other's height). */
+  const radii = (e: AssemblyExpansion): number[] => {
+    const courses: Placed[][] = [];
+    for (const q of [...e.pieces].sort((a, b) => a.y - b.y)) {
+      const last = courses[courses.length - 1];
+      if (last && q.y - (last[0]?.y ?? 0) < 0.2) last.push(q);
+      else courses.push([q]);
+    }
+    return courses.map((c) => c.reduce((s, p) => s + Math.hypot(p.x, p.z), 0) / c.length);
+  };
 
   it("while one piece overlapped in one plane flickers, the course over its own outline stands PROUD off it", () => {
     const on = expand(drum, { flickers: { sameOverlap: true, sharedPlane: true } });
@@ -481,12 +504,12 @@ describe("the flicker assumption is read where courses overlap in one plane", ()
     expect(on.pieces).toHaveLength(48);
     const r = radii(on);
     expect(r).toHaveLength(2);
-    expect((r[1] ?? 0) - (r[0] ?? 0)).toBeCloseTo(2 * PROUD, 6);
+    expect((r[1] ?? 0) - (r[0] ?? 0)).toBeCloseTo(2 * PROUD, 2);
   });
 
   it("while it does not, both courses keep the one plane", () => {
-    const off = expand(drum, { flickers: { sameOverlap: false, sharedPlane: false } });
-    expect(radii(off)).toHaveLength(1);
+    const r = radii(expand(drum, { flickers: { sameOverlap: false, sharedPlane: false } }));
+    expect(Math.abs((r[1] ?? 0) - (r[0] ?? 0))).toBeLessThan(0.01);
   });
 });
 

@@ -33,14 +33,17 @@ import type {
   AssemblyPart,
   AssemblyPiece,
   AssemblyRevolve,
+  KitSnapshot,
   MapPlan,
   PlanIssue,
   Tiles3,
 } from "../contracts/plan";
 import { PLAN_LIMITS } from "../contracts/plan";
 import { generatorProfile } from "../plan/generator";
+import { withPlanMeasures } from "../palette/planMeasures";
 import { snapTile, tileGridBelow, TILE_GRID_ASSUMED, TILE_STEP_ACROSS, TILE_STEP_UP } from "../util/tileGrid";
 import { alongPieces } from "./assemblyAlong";
+import { openJoints } from "./assemblyCheck";
 import { loftPieces } from "./assemblyLoft";
 import { revolvePieces, type ShellContext } from "./assemblyRevolve";
 import { gridCopies, ringCopies, runCopies, stackCopies, type CopyContext } from "./assemblyCopies";
@@ -68,14 +71,19 @@ export type { AssemblyProblem, ExpandLog, TileMove } from "./assemblyFrame";
 export interface AssemblyLibrary {
   readonly assemblies: readonly Assembly[];
   readonly pieces: Readonly<Record<string, AssemblyPiece>>;
+  /** The plan's kit facts (MapPlan.kits): with `pieces`, what the expander knows of pieces no table holds. */
+  readonly kits?: Readonly<Record<string, KitSnapshot>>;
   readonly shapeHelpers?: boolean;
   readonly flickers?: { readonly sameOverlap: boolean; readonly sharedPlane: boolean };
 }
 
 /** The library of a plan. */
-export const libraryOf = (plan: Pick<MapPlan, "assemblies" | "pieces" | "generator">): AssemblyLibrary => ({
+export const libraryOf = (
+  plan: Pick<MapPlan, "assemblies" | "pieces" | "kits" | "generator">,
+): AssemblyLibrary => ({
   assemblies: plan.assemblies ?? [],
   pieces: plan.pieces ?? {},
+  kits: plan.kits ?? {},
   shapeHelpers: generatorProfile(plan).shapeHelpers,
 });
 
@@ -138,7 +146,9 @@ const CAP = PLAN_LIMITS.piecesPerAssembly;
  * expansion stops there and refuses the part.
  */
 export function expandAssembly(id: string, lib: AssemblyLibrary): AssemblyExpansion {
-  return expanded(id, lib);
+  // (the plan's own measured facts answer for its snapshotted pieces wherever an expansion runs: a build, its
+  // validation, the write tool's result; palette/planMeasures.ts, after the committed tables)
+  return withPlanMeasures({ pieces: lib.pieces, kits: lib.kits ?? {} }, () => expanded(id, lib));
 }
 
 function expanded(id: string, lib: AssemblyLibrary): Expanded {
@@ -471,11 +481,12 @@ function shapePart(
       );
       return null;
     }
-    return revolvePieces(
+    const laid = revolvePieces(
       part,
       { piece, ...(cap !== undefined ? { cap } : {}), ...(band !== undefined ? { band } : {}) },
       c,
     );
+    return laid === null ? null : closedOrRefused(laid, part, w, no, c.keyOf(piece.variant.uuid));
   }
   const corner = optional(part.corner);
   const top = optional(part.top);
@@ -490,8 +501,60 @@ function shapePart(
     },
     c,
   );
-  return laid === null ? null : turnsChecked(laid, no, w);
+  if (laid === null) return null;
+  const turned = turnsChecked(laid, no, w);
+  return turned === null ? null : closedOrRefused(turned, part, w, no, c.keyOf(piece.variant.uuid));
 }
+
+/**
+ * A helper's pieces read with the build's own seam readings (arrange/assemblyCheck.ts) before they are handed back:
+ * any open joint refuses the part, saying where it would be and what the model can change.
+ */
+function closedOrRefused(
+  laid: Placed[],
+  part: AssemblyRevolve | AssemblyLoft,
+  w: Where,
+  no: (message: string, hint: string) => void,
+  key: string,
+): Placed[] | null {
+  // (laid where the slab stores a piece, to the hundredth of a tile, so the build reads exactly what is read here)
+  const q = (v: number): number => Math.round(v * 100) / 100 + 0;
+  const grouped = withGroup(laid, groupOf(part, w)).map((p) => ({ ...p, x: q(p.x), y: q(p.y), z: q(p.z) }));
+  if (part.open === true) return grouped;
+  const open = openJoints(grouped)[0];
+  if (open === undefined) return grouped;
+  const between = `${num(open.from)} and ${num(open.to)} high`;
+  const of = (path: string): string => path.slice(w.path.length + 1).split("/")[0] ?? "";
+  const extra = [of(open.lower), of(open.upper)].find((s) => s === "top" || s === "band" || s === "cap");
+  if (extra !== undefined) {
+    no(
+      `its ${extra} would stand ${num(open.gap)} clear of the pieces under it, between ${between}`,
+      extra === "top"
+        ? "let the insets grow toward the top, so the last course is the innermost, or leave top out"
+        : `leave ${extra} out`,
+    );
+    return null;
+  }
+  if (open.kind === "hole") {
+    const [a, b] = open.pieces.map((id) => keyIn(w.assembly, id));
+    no(
+      `its pieces ${a} and ${b} would not meet along a course, leaving a gap ${num(open.gap)} wide between ${between}`,
+      `use pieces whose ends meet there: another corner piece, or a prop of the same shape (find_pieces like:${(open.pieces[1] ?? "").slice(0, 8)} kind:prop)`,
+    );
+    return null;
+  }
+  no(
+    `its courses would leave a seam ${num(open.gap)} wide between ${between}`,
+    part.op === "revolve"
+      ? `there its line turns back on itself or steps further than ${key} closes: make the line run only outward or only inward there, step it less, or use a smaller piece`
+      : `there its courses step further than ${key} closes: step the insets less, or use a smaller piece`,
+  );
+  return null;
+}
+
+/** The key (Assembly.pieces) of a piece of the assembly, by its id; the id when no key names it. */
+const keyIn = (a: Assembly, uuid: string): string =>
+  Object.entries(a.pieces).find(([, id]) => id === uuid)?.[0] ?? uuid;
 
 /** The arrangement piece of a key of the part's assembly; null (and refused) when the key or its snapshot is missing. */
 function pieceOf(

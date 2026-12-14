@@ -4,43 +4,52 @@
  * `points` (about `at`), either with its corners rounded by `outline.corner`.
  *
  *   courses  one per entry of `courses`, bottom first: the outline moved in by that inset (each side moved square to
- *            itself, its corners mitred; an inset that turns a side round or leaves none is refused), its rounded
- *            corners' radius less the inset (an outside corner's, never under 0) or more (an inside corner's), a radius
- *            no larger than the sides beside it hold; each course a drawn height less the course overlap over the one
- *            under it (props), or its collider height on the quarter grid (tiles, so courses touch), its insets on the
- *            half-tile grid (said where they moved);
+ *            itself, its corners mitred; an inset that turns a side round or leaves none is refused), every course's
+ *            corners rounded by the same radius (no larger than the sides beside them hold) into the same facets, so
+ *            each course's corner stands over the one under it as its sides do; each course a drawn height less the
+ *            course overlap and the dips in its measured top over the one under it (props), or its collider height on
+ *            the quarter grid (tiles, so courses touch), its insets on the half-tile grid (said where they moved);
  *   faces    the side piece along each side, its outer drawn side on the course's outline and its front looking out;
  *            a rounded corner's arc as the fewest facets one corner piece (else the side piece) spans with the overlap
  *            past both ends, or sharp where that piece is so much longer than a facet that it would stand out past the
  *            side beside it by more than its own depth; sides and facets overlap past every corner (assemblyShell.ts
- *            layOutline); a course over
- *            one of the same outline stands PROUD off its plane while TILE_GRID_ASSUMED.sameOverlapFlickers says so;
- *   tiles    a tile only on sides running east-west or north-south (another refuses the part, naming it, as every
- *            operator does); a tile corner piece, a kit's curved tile, is laid one per square outside corner at the
- *            quarter turn that puts its curve outward (its measured inside toward the outline's middle), the corner
- *            then as round as the tile, said; at another corner it would turn off a quarter turn: refused;
+ *            layOutline); a course over one of the same outline stands PROUD off its plane while
+ *            TILE_GRID_ASSUMED.sameOverlapFlickers says so;
+ *   tiles    a tile only on sides running east-west or north-south (a side at a slant, or a rounded corner's facet,
+ *            refuses the part, naming it); at a square corner of tiles the sides running one way run through it and
+ *            the sides running the other way butt against them, whichever changes the outline least; every run is
+ *            whole modules of its tile: a rectangle's sides are fitted to the nearest whole module (an exact half
+ *            module shorter) and the change said (the signed text of the design's §1.6 rule 1), a polygon whose runs
+ *            are not whole is refused, naming the run; a tile corner piece, a kit's curved tile, is laid one per square
+ *            outside corner at the quarter turn that turns its measured inside toward the outline's middle (a piece
+ *            whose inside was never measured is refused: which way it turns is not known); at another corner it would
+ *            turn off a quarter turn: refused;
  *   band     the band piece round each course joint, corners included, its inner side sunk into the outer of the two
  *            courses' faces by its joint overlap, centred on the joint;
- *   top      the top piece laid in rows over the last course's outline (every place whose middle is inside it, or
- *            that reaches over its open inside), props overlapping by their joint overlap on four planes PROUD apart
- *            while TILE_GRID_ASSUMED.sameOverlapFlickers says so (tiles touching at their module), sunk into the course
- *            by its course overlap, raised PROUD where its top would share a plane with the course's while
- *            TILE_GRID_ASSUMED.sharedPlaneFlickers says so.
+ *   top      the top piece laid in rows over the last course's open inside (its outline less its depth, less how far
+ *            the top laps into the course), every piece within the course's outline: rows spread from edge to edge
+ *            of the inside (props overlapping by their joint overlap, on four planes PROUD apart while
+ *            TILE_GRID_ASSUMED.sameOverlapFlickers says so; tiles touching at their module), a piece that would stand
+ *            past the outline moved in until it does not; every point of the inside is then read covered, else the
+ *            top is refused (a smaller piece covers it); sunk into the course by its course overlap, raised PROUD
+ *            where its top would share a plane with the course's while TILE_GRID_ASSUMED.sharedPlaneFlickers says so.
  */
 import type { AssemblyLoft } from "../contracts/plan";
 import { PLAN_LIMITS } from "../contracts/plan";
 import { maxOf, minOf, pushAll } from "../util/lists";
 import { TILE_STEP_ACROSS, TILE_STEP_UP } from "../util/tileGrid";
 import { rotateXZ } from "../util/turn";
-import { drawnSpan, jointOverlap, num } from "./assemblyFrame";
+import { drawnSpan, jointOverlap, modulesIn, num } from "./assemblyFrame";
 import { inGroup, type ShellContext } from "./assemblyRevolve";
 import {
   cornerTurns,
   courseOverlap,
   courseStep,
+  endsOf,
   FLICKER_BAND,
   layOutline,
   measured,
+  onAxis,
   outwardOf,
   PROUD,
   sharesPlane,
@@ -51,6 +60,7 @@ import {
 } from "./assemblyShell";
 import { faceRoughness, measuredShape } from "../palette/pieceShape";
 import { planeOffset } from "./fused";
+import { JOINT } from "./jointsShape";
 import type { ArrangePiece, Placed, XZ } from "./piece";
 
 /** The pieces a loft names. */
@@ -66,8 +76,8 @@ const OUT: FaceSide = { line: "outer", front: "out" };
 /** Most facets a rounded corner takes. */
 const MAX_FACETS = 24;
 
-/** The outline as written, about `at`, its repeated and straight-through points left out; anticlockwise. */
-function outlineOf(part: AssemblyLoft): XZ[] {
+/** The outline's points as written, about `at`, repeats left out (in the order written). */
+function writtenOutline(part: AssemblyLoft): XZ[] {
   const [ax, az] = part.at ?? [0, 0];
   const o = part.outline;
   const raw: XZ[] =
@@ -88,6 +98,11 @@ function outlineOf(part: AssemblyLoft): XZ[] {
   const last = pts[pts.length - 1];
   if (first && last && pts.length > 1 && Math.hypot(first[0] - last[0], first[1] - last[1]) <= 1e-9)
     pts.pop();
+  return pts;
+}
+
+/** An outline with its straight-through points left out, anticlockwise. */
+function cleaned(pts: readonly XZ[]): XZ[] {
   const turns = cornerTurns(pts);
   const kept = pts.filter((_, i) => Math.abs(turns[i] ?? 0) > 1e-9);
   return signedArea(kept) < 0 ? kept.reverse() : kept;
@@ -142,13 +157,34 @@ type Corner = { kind: "points"; points: XZ[] } | { kind: "tile"; from: XZ; to: X
 const u = (a: number): XZ => [Math.cos(a), Math.sin(a)];
 
 /**
- * The corners of one course's outline: each rounded by its radius into the fewest facets the corner piece spans (see
- * the header), a corner tile's square, or sharp.
+ * How each corner of the outline is rounded, the same in every course: its facet count (0: sharp), from its turn and
+ * the radius, the fewest facets one corner piece spans with the overlap past both ends, sharp where that piece would
+ * stand out past the side beside it by more than its own depth (see the header).
  */
+function facetPlan(pts: readonly XZ[], radius: number, mc: Measured): number[] {
+  return cornerTurns(pts).map((turn) => {
+    if (radius <= 1e-9) return 0;
+    const reach = mc.overlap + mc.endShort;
+    // (a count whose facets turn by whole 15° steps from the sides where the turn allows: no facet half way between)
+    const deg = (Math.abs(turn) * 180) / Math.PI;
+    const onSteps = (f: number): boolean => Math.abs(deg / f / 2 / 15 - Math.round(deg / f / 2 / 15)) < 1e-6;
+    const aligned = Array.from({ length: MAX_FACETS }, (_, k) => k + 1).some(onSteps);
+    let f = 1;
+    for (; f < MAX_FACETS; f++)
+      if ((!aligned || onSteps(f)) && 2 * radius * Math.tan(Math.abs(turn) / f / 2) + 2 * reach <= mc.length + 1e-9)
+        break;
+    if (aligned && !onSteps(f)) f = [...Array.from({ length: MAX_FACETS }, (_, k) => k + 1)].reverse().find(onSteps) ?? f;
+    const step = Math.abs(turn) / f;
+    const spare = (mc.length - 2 * radius * Math.tan(step / 2) - 2 * reach) / 2;
+    return spare * Math.sin(step / 2) > mc.depth ? 0 : f;
+  });
+}
+
+/** The corners of one course's outline: rounded by its radii into the planned facets, a corner tile's square, or sharp. */
 function cornersOf(
   pts: readonly XZ[],
   radii: readonly number[],
-  mc: Measured,
+  facets: readonly number[],
   tileCorner: { size: number; turnFor: (inward: XZ) => number | null } | null,
 ): Corner[] | { refused: true } {
   const n = pts.length;
@@ -178,31 +214,17 @@ function cornersOf(
     }
     // (with a corner tile an inside corner stays sharp: the tile's curve rounds an outside corner only)
     const rho = tileCorner !== null ? 0 : (radii[i] ?? 0);
-    if (rho <= 1e-9) {
+    const f = facets[i] ?? 0;
+    if (rho <= 1e-9 || f === 0) {
       out.push({ kind: "points", points: [v] });
       continue;
     }
     const sigma = turn > 0 ? 1 : -1;
-    const t1: XZ = [
-      v[0] - d1[0] * rho * Math.tan(Math.abs(turn) / 2),
-      v[1] - d1[1] * rho * Math.tan(Math.abs(turn) / 2),
-    ];
+    const t = rho * Math.tan(Math.abs(turn) / 2);
+    const t1: XZ = [v[0] - d1[0] * t, v[1] - d1[1] * t];
     const o: XZ = [t1[0] - sigma * rho * n1[0], t1[1] - sigma * rho * n1[1]];
     const a1 = Math.atan2(n1[1], n1[0]);
-    // the fewest facets one corner piece spans with the overlap past both ends
-    let f = 1;
-    for (; f < MAX_FACETS; f++) {
-      const each = Math.abs(turn) / f;
-      const edge = 2 * rho * Math.tan(each / 2);
-      if (edge + 2 * (mc.overlap + mc.endShort) <= mc.length + 1e-9) break;
-    }
     const step = turn / f;
-    // (a piece longer than its facet stands out past the side beside it; more than its own depth, the corner is sharp)
-    const spare = (mc.length - 2 * rho * Math.tan(Math.abs(step) / 2) - 2 * (mc.overlap + mc.endShort)) / 2;
-    if (spare * Math.sin(Math.abs(step) / 2) > mc.depth) {
-      out.push({ kind: "points", points: [v] });
-      continue;
-    }
     const normals = [a1, ...Array.from({ length: f }, (_, k) => a1 + (k + 0.5) * step), a1 + turn];
     const points: XZ[] = [];
     for (let k = 0; k + 1 < normals.length; k++) {
@@ -217,11 +239,11 @@ function cornersOf(
   return out;
 }
 
-/** Each corner's radius at an inset, no larger than the sides beside it hold (see the header). */
-function radiiAt(pts: readonly XZ[], corner: number, inset: number): number[] {
+/** Each corner's radius, no larger than the sides beside it hold. */
+function radiiAt(pts: readonly XZ[], corner: number): number[] {
   const n = pts.length;
   const turns = cornerTurns(pts);
-  const radii = turns.map((t) => (t > 0 ? Math.max(0, corner - inset) : corner + inset));
+  const radii = turns.map(() => corner);
   const tangent = (i: number): number => (radii[i] ?? 0) * Math.tan(Math.abs(turns[i] ?? 0) / 2);
   const scale = radii.map(() => 1);
   for (let i = 0; i < n; i++) {
@@ -259,17 +281,15 @@ function stretchesOf(corners: readonly Corner[], m: Measured, mc: Measured): Str
         ...(next.kind === "tile" ? { after: m.overlap + m.endShort } : {}),
       });
     if (next.kind === "points")
-      for (let k = 0; k + 1 < next.points.length; k++)
-        out.push({ a: next.points[k] as XZ, b: next.points[k + 1] as XZ, m: mc });
+      for (let k = 0; k + 1 < next.points.length; k++) {
+        out.push({ a: next.points[k] as XZ, b: next.points[k + 1] as XZ, m: mc, facet: true });
+      }
   }
   return out;
 }
 
 /** The quarter turn that turns a piece's measured inside corner toward `inward`; null when no quarter turn does. */
-function turnToward(piece: ArrangePiece, inward: XZ): number | null {
-  const shape = measuredShape(piece.variant.wanted, piece.variant.geom);
-  // (a curve or corner piece's inside as measured; one never measured is taken to turn about its south-west corner)
-  const inside = shape?.inside ?? "SW";
+function turnToward(inside: "SW" | "SE" | "NE" | "NW", inward: XZ): number | null {
   const own: XZ = [inside.endsWith("W") ? -1 : 1, inside.startsWith("S") ? -1 : 1];
   for (const q of [0, 90, 180, 270]) {
     const r = rotateXZ(own[0], own[1], q);
@@ -282,15 +302,44 @@ function turnToward(piece: ArrangePiece, inward: XZ): number | null {
   return null;
 }
 
+/** The face points of a course's stretches, in order (its outline as laid, facets included). */
+const facePoints = (stretches: readonly Stretch[]): XZ[] => stretches.map((s) => s.a);
+
+/** The signed refusal of a tile turned off a quarter turn (02-contract-text §3.7), for a corner's facet. */
+function turnedTile(c: ShellContext, piece: ArrangePiece): void {
+  c.refuse(
+    `${c.keyOf(piece.variant.uuid)} is a tile and turns only in quarter turns.`,
+    `Use a prop of the same shape (find_pieces like:${piece.variant.uuid.slice(0, 8)} kind:prop) or the kit's own curved piece.`,
+  );
+}
+
+/** A tile on a side at a slant (neither east-west nor north-south), refused naming the side. */
+function slantedTile(c: ShellContext, piece: ArrangePiece, s: Stretch): void {
+  const deg = Math.round((Math.atan2(s.b[1] - s.a[1], s.b[0] - s.a[0]) * 180) / Math.PI);
+  c.refuse(
+    `${c.keyOf(piece.variant.uuid)} is a tile and lies only along sides running east-west or north-south; a side from [${num(s.a[0])}, ${num(s.a[1])}] runs at ${String(deg)}°.`,
+    `Use a prop of the same shape (find_pieces like:${piece.variant.uuid.slice(0, 8)} kind:prop), or move the outline's points so every side runs east-west or north-south.`,
+  );
+}
+
+/** One course as laid: its outline (fitted), corners, stretches and inset. */
+interface Course {
+  readonly outline: XZ[];
+  readonly corners: Corner[];
+  readonly stretches: Stretch[];
+  readonly inset: number;
+}
+
 /** The pieces of a `loft` part; null when it is refused (c.refuse says why). */
 export function loftPieces(part: AssemblyLoft, p: LoftPieces, c: ShellContext): Placed[] | null {
-  const outline = outlineOf(part);
-  if (outline.length < 3 || Math.abs(signedArea(outline)) < 1e-9) {
-    c.refuse("its outline has no area", "give at least three points round an area");
+  const written = writtenOutline(part);
+  if (written.length >= 4 && selfCrossing(written)) {
+    c.refuse("its outline crosses itself", "list the points in order round the outline");
     return null;
   }
-  if (selfCrossing(outline)) {
-    c.refuse("its outline crosses itself", "list the points in order round the outline");
+  const outline = cleaned(written);
+  if (outline.length < 3 || Math.abs(signedArea(outline)) < 1e-9) {
+    c.refuse("its outline has no area", "give at least three points round an area");
     return null;
   }
   const m = measured(p.piece, c.snaps);
@@ -312,34 +361,61 @@ export function loftPieces(part: AssemblyLoft, p: LoftPieces, c: ShellContext): 
   const cornerPiece = p.corner;
   let tileCorner: { size: number; turnFor: (inward: XZ) => number | null } | null = null;
   if (cornerTile && cornerPiece !== undefined) {
+    // which way a curved tile turns is its measured inside (the tables', else the plan's own facts); never a guess
+    const inside = measuredShape(cornerPiece.variant.wanted, cornerPiece.variant.geom)?.inside;
+    if (inside === undefined) {
+      c.refuse(
+        `${c.keyOf(cornerPiece.variant.uuid)} is a tile whose curve was never measured, so which way it turns at a corner is not known`,
+        "use a prop as the corner piece, or leave corner out (the tile sides then meet square)",
+      );
+      return null;
+    }
     const g = cornerPiece.variant.geom.size;
     const size = Math.max(g.x, g.z);
-    if (Math.abs(size - radius) > 1e-9)
+    if (part.outline.corner !== undefined && Math.abs(size - radius) > 1e-9)
       c.log.notes.push(
         `${c.label}: corner ${num(radius)} → ${num(size)}, the size of ${c.keyOf(cornerPiece.variant.uuid)}`,
       );
-    tileCorner = { size, turnFor: (inward: XZ) => turnToward(cornerPiece, inward) };
+    tileCorner = { size, turnFor: (inward: XZ) => turnToward(inside, inward) };
   }
-  const courses: Array<{ outline: XZ[]; corners: Corner[]; inset: number }> = [];
+  const facets = facetPlan(outline, radius, mc);
+  // each course's outline, corners and stretches: tiles only along sides east-west or north-south, every run of them
+  // whole modules (see the header)
+  const courses: Course[] = [];
   for (const [k, inset] of insets.entries()) {
-    const at = insetOf(outline, inset);
+    let at = insetOf(outline, inset);
     if (at === null) {
-      c.refuse(
-        `course ${k + 1}'s inset ${num(inset)} leaves no outline`,
-        "use smaller insets, or a larger outline",
-      );
+      c.refuse(`course ${k + 1}'s inset ${num(inset)} leaves no outline`, "use smaller insets, or a larger outline");
       return null;
     }
-    const corners = cornersOf(at, radiiAt(at, radius, inset), mc, tileCorner);
-    if ("refused" in corners) {
-      const key = c.keyOf((p.corner as ArrangePiece).variant.uuid);
-      c.refuse(
-        `${key} is a tile and turns only in quarter turns.`,
-        `Use a prop of the same shape (find_pieces like:${(p.corner as ArrangePiece).variant.uuid.slice(0, 8)} kind:prop) or the kit's own curved piece.`,
-      );
-      return null;
+    const lay = (pts: XZ[]): { corners: Corner[]; stretches: Stretch[] } | null => {
+      const corners = cornersOf(pts, radiiAt(pts, radius), facets, tileCorner);
+      if ("refused" in corners) {
+        turnedTile(c, cornerPiece as ArrangePiece);
+        return null;
+      }
+      const stretches = stretchesOf(corners, m, mc);
+      // (a rounded corner's facet of tiles turns off a quarter turn: the curved piece's words; a side at a slant: its own)
+      const slant = stretches.find((s) => s.m.tile && !onAxis(s));
+      if (slant !== undefined) {
+        if (slant.facet === true) turnedTile(c, slant.m.piece);
+        else slantedTile(c, slant.m.piece, slant);
+        return null;
+      }
+      return { corners, stretches: m.tile ? squareTiles(stretches, m) : stretches };
+    };
+    let laid = lay(at);
+    if (laid === null) return null;
+    if (m.tile) {
+      const fitted = fitTiles(at, laid.stretches, m, c, k === 0);
+      if (fitted === null) return null;
+      if (fitted !== at) {
+        at = fitted;
+        laid = lay(at);
+        if (laid === null) return null;
+      }
     }
-    courses.push({ outline: at, corners, inset });
+    courses.push({ outline: at, ...laid, inset });
   }
   // refused before a piece is made when the courses would take more than an assembly may hold
   const perimeter = (pts: readonly XZ[]): number =>
@@ -347,16 +423,20 @@ export function loftPieces(part: AssemblyLoft, p: LoftPieces, c: ShellContext): 
       const b = pts[(i + 1) % pts.length] as XZ;
       return s + Math.hypot(b[0] - a[0], b[1] - a[1]);
     }, 0);
-  const estimate = courses.reduce(
-    (s, g) =>
-      s +
-      Math.ceil(perimeter(g.outline) / Math.max(0.05, Math.min(m.length, mc.length) - m.overlap)) +
-      g.corners.length,
-    0,
-  );
+  const last = courses[courses.length - 1];
+  const topCount =
+    p.top !== undefined && last !== undefined ? estimateTop(p.top, last.outline, m.depth, c) : 0;
+  const estimate =
+    courses.reduce(
+      (s, g) =>
+        s +
+        Math.ceil(perimeter(g.outline) / Math.max(0.05, Math.min(m.length, mc.length) - m.overlap)) +
+        g.corners.length,
+      0,
+    ) + topCount;
   if (estimate > PLAN_LIMITS.piecesPerAssembly) {
     c.refuse(
-      `it makes ${estimate} pieces, over ${PLAN_LIMITS.piecesPerAssembly} pieces`,
+      `it makes ${String(estimate)} pieces, over ${String(PLAN_LIMITS.piecesPerAssembly)}`,
       "use a larger piece, or a smaller shape",
     );
     return null;
@@ -368,7 +448,7 @@ export function loftPieces(part: AssemblyLoft, p: LoftPieces, c: ShellContext): 
     const prev = courses[k - 1];
     row =
       prev !== undefined && c.overlapFlickers && !m.tile && sharesPlane(prev.inset, g.inset) ? 1 - row : 0;
-    pushAll(out, layOutline(stretchesOf(g.corners, m, mc), y, OUT, c.snaps, row, c.overlapFlickers));
+    pushAll(out, layOutline(g.stretches, y, OUT, c.snaps, row, c.overlapFlickers));
     for (const corner of g.corners)
       if (corner.kind === "tile" && p.corner !== undefined)
         out.push({ piece: p.corner, x: corner.at[0], y, z: corner.at[1], yaw: corner.turn });
@@ -376,13 +456,14 @@ export function loftPieces(part: AssemblyLoft, p: LoftPieces, c: ShellContext): 
   if (p.band !== undefined) {
     const b = measured(p.band, c.snaps);
     const sink = courseOverlap(b.depth);
+    const bandFacets = facetPlan(outline, tileCorner ? tileCorner.size : radius, b);
     let bandRow = 0;
     let lastInset: number | null = null;
     for (let k = 0; k + 1 < courses.length; k++) {
       const inset = Math.min(insets[k] ?? 0, insets[k + 1] ?? 0) + sink;
       const at = insetOf(outline, inset);
       if (at === null) continue;
-      const corners = cornersOf(at, radiiAt(at, tileCorner ? tileCorner.size : radius, inset), b, null);
+      const corners = cornersOf(at, radiiAt(at, tileCorner ? tileCorner.size : radius), bandFacets, null);
       if ("refused" in corners) continue;
       const joint = base + k * rise + m.height - (m.height - rise) / 2;
       bandRow =
@@ -402,15 +483,178 @@ export function loftPieces(part: AssemblyLoft, p: LoftPieces, c: ShellContext): 
       lastInset = inset;
     }
   }
-  const last = courses[courses.length - 1];
   if (p.top !== undefined && last !== undefined) {
     const courseTop = base + (courses.length - 1) * rise + m.height;
     // (it laps into the course by the course's joint overlap across, past the roughness of the course's faces)
     const rough = faceRoughness(p.piece.variant.wanted, p.piece.variant.geom);
-    const lap = courseOverlap(m.depth) + rough;
-    pushAll(out, inGroup(topOver(p.top, last.outline, m.depth, lap, courseTop, c), c, "top"));
+    const lap = Math.min(m.depth / 2, courseOverlap(m.depth) + rough);
+    const top = topOver(p.top, facePoints(last.stretches), m.depth, lap, courseTop, c);
+    if (top === null) return null;
+    pushAll(out, inGroup(top, c, "top"));
   }
   return out;
+}
+
+/**
+ * Which tile side runs through each square corner of tiles (the other butts against it), chosen so the runs are as
+ * near whole modules as can be: at each such corner one of its two sides covers the corner's square (reaching to the
+ * corner at an outside corner, a depth past it at an inside one) and the other stops against it (a depth short of the
+ * corner at an outside corner, at it at an inside one). Round the outline the choices are read as a chain, the least
+ * sum of every run's distance from whole modules kept (a tie: the first side found running through). Returns the
+ * stretches with those ends written.
+ */
+function squareTiles(stretches: readonly Stretch[], m: Measured): Stretch[] {
+  const n = stretches.length;
+  const D = m.moduleDepth;
+  const turnAt = (k: number): number => {
+    const a = stretches[(k + n - 1) % n] as Stretch;
+    const b = stretches[k] as Stretch;
+    let d = Math.atan2(b.b[1] - b.a[1], b.b[0] - b.a[0]) - Math.atan2(a.b[1] - a.a[1], a.b[0] - a.a[0]);
+    while (d > Math.PI) d -= 2 * Math.PI;
+    while (d < -Math.PI) d += 2 * Math.PI;
+    return d;
+  };
+  // the corners where a choice is made: both sides tiles meeting there (no corner piece between), a quarter turn
+  const square = stretches.map((s, k) => {
+    const prev = stretches[(k + n - 1) % n] as Stretch;
+    const meet = Math.hypot(prev.b[0] - s.a[0], prev.b[1] - s.a[1]) < 1e-6;
+    return meet && s.m.tile && prev.m.tile && Math.abs(Math.abs(turnAt(k)) - Math.PI / 2) < 1e-6;
+  });
+  const outside = stretches.map((_, k) => turnAt(k) > 0);
+  const ends = endsOf(stretches, OUT);
+  // a side's end at corner k: covering it (through) or against it (butt)
+  const reach = (k: number, through: boolean): number =>
+    through ? (outside[k] ? 0 : D) : outside[k] ? -D : 0;
+  const misfitOf = (k: number, before: number, after: number): number => {
+    const s = stretches[k] as Stretch;
+    if (!s.m.tile) return 0;
+    const run = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) + before + after;
+    return Math.abs(run - m.module * modulesIn(run, m.module));
+  };
+  // choice at corner k: 1 the side going out of it runs through, 0 the side coming in does
+  let best: { cost: number; choice: number[] } = { cost: Infinity, choice: [] };
+  for (const first of [1, 0]) {
+    if (!square[0] && first === 0) continue;
+    // cost[k][x]: least misfit of sides 0..k-1 with corner k's choice x; from[k][x]: corner k-1's choice
+    const cost: number[][] = [[0, 0]];
+    const from: number[][] = [[0, 0]];
+    for (let k = 1; k <= n; k++) {
+      const row = [Infinity, Infinity];
+      const back = [0, 0];
+      for (const x of [0, 1]) {
+        const corner = k % n;
+        if (!square[corner] && x === 0) continue;
+        if (k === n && square[0] && x !== first) continue;
+        for (const p of [0, 1]) {
+          const at = cost[k - 1]?.[p] ?? Infinity;
+          if (at === Infinity || (k - 1 === 0 && square[0] && p !== first)) continue;
+          if (!square[k - 1] && p === 0) continue;
+          const side = k - 1;
+          const [b0, a0] = ends[side] ?? [0, 0];
+          const before = square[side] ? reach(side, p === 1) : b0;
+          const after = square[corner] ? reach(corner, x === 0) : a0;
+          const v = at + misfitOf(side, before, after);
+          if (v < (row[x] ?? Infinity) - 1e-12) {
+            row[x] = v;
+            back[x] = p;
+          }
+        }
+      }
+      cost.push(row);
+      from.push(back);
+    }
+    const end = square[0] ? first : 1;
+    const total = cost[n]?.[end] ?? Infinity;
+    if (total < best.cost - 1e-12) {
+      const choice = new Array<number>(n + 1).fill(1);
+      choice[n] = end;
+      for (let k = n; k > 0; k--) choice[k - 1] = from[k]?.[choice[k] ?? 1] ?? 1;
+      best = { cost: total, choice };
+    }
+  }
+  return stretches.map((s, k) => {
+    if (!s.m.tile) return s;
+    const c0 = best.choice[k] ?? 1;
+    const c1 = best.choice[k + 1] ?? 1;
+    return {
+      ...s,
+      ...(square[k] ? { before: reach(k, c0 === 1) } : {}),
+      ...(square[(k + 1) % n] ? { after: reach((k + 1) % n, c1 === 0) } : {}),
+    };
+  });
+}
+
+/**
+ * A course of tiles fitted to whole modules (the design's §1.6 rule 1 (b)): unchanged when every run is whole; a
+ * rectangle's sides changed to the nearest whole module about its middle (an exact half module shorter), each change
+ * said in the signed words; else (a polygon whose runs are not whole) refused, naming the run. `said`: say the change
+ * (the first course's; another's follows from its inset).
+ */
+function fitTiles(
+  pts: XZ[],
+  stretches: readonly Stretch[],
+  m: Measured,
+  c: ShellContext,
+  said: boolean,
+): XZ[] | null {
+  const ends = endsOf(stretches, OUT);
+  const runs = stretches.map((s, i) => {
+    const [before, after] = ends[i] ?? [0, 0];
+    return { s, run: Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) + before + after };
+  });
+  const whole = (run: number): boolean => Math.abs(run - m.module * modulesIn(run, m.module)) <= JOINT.touch;
+  const bad = runs.filter((r) => r.s.m === m && !whole(r.run));
+  if (bad.length === 0) return pts;
+  const xs = pts.map((q) => q[0]);
+  const zs = pts.map((q) => q[1]);
+  const rectangle = pts.length === 4 && pts.every((a, i) => onAxis({ a, b: pts[(i + 1) % 4] as XZ }));
+  const key = c.keyOf(m.piece.variant.uuid);
+  if (!rectangle) {
+    const r = bad[0] as { s: Stretch; run: number };
+    c.refuse(
+      `its side of ${key} from [${num(r.s.a[0])}, ${num(r.s.a[1])}] runs ${num(r.run)}, not a whole number of ${key}'s module (${num(m.module)})`,
+      `move the outline's points so every run of ${key} is a whole number of ${num(m.module)} (a side running through its corners as long as its run; one butting between them its run plus ${num(m.moduleDepth)} at each square outside corner)`,
+    );
+    return null;
+  }
+  const [x0, x1, z0, z1] = [minOf(xs), maxOf(xs), minOf(zs), maxOf(zs)];
+  // a side's run running through both its square corners, or butting against them at both (a corner tile's or a
+  // rounded corner's end stays as laid)
+  const sideRun = (ew: boolean, through: boolean): number => {
+    const k = stretches.findIndex((s) => s.m === m && (Math.abs(s.b[1] - s.a[1]) < 1e-6) === ew);
+    const s = stretches[k];
+    if (s === undefined) return ew ? x1 - x0 : z1 - z0;
+    const len = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]);
+    const prev = stretches[(k + stretches.length - 1) % stretches.length] as Stretch;
+    const next = stretches[(k + 1) % stretches.length] as Stretch;
+    const [before, after] = ends[k] ?? [0, 0];
+    const end = (other: Stretch, given: number): number =>
+      other.m.tile && !other.facet ? (through ? 0 : -m.moduleDepth) : given;
+    return len + end(prev, before) + end(next, after);
+  };
+  const fitSpan = (len: number, run: number): number => len - run + m.module * modulesIn(run, m.module);
+  // the sides running one way through the corners, whichever changes the outline least (a tie: east-west)
+  const fitted = [true, false].map((ewThrough) => {
+    const we = fitSpan(x1 - x0, sideRun(true, ewThrough));
+    const ns = fitSpan(z1 - z0, sideRun(false, !ewThrough));
+    return { we, ns, change: Math.abs(we - (x1 - x0)) + Math.abs(ns - (z1 - z0)) };
+  });
+  const { we, ns } = (fitted[1] as (typeof fitted)[number]).change < (fitted[0] as (typeof fitted)[number]).change - 1e-9
+    ? (fitted[1] as (typeof fitted)[number])
+    : (fitted[0] as (typeof fitted)[number]);
+  if (said) {
+    if (Math.abs(we - (x1 - x0)) > JOINT.touch)
+      c.log.notes.push(`${c.label}: length ${num(x1 - x0)} → ${num(we)} to fit the module of ${key} (${num(m.module)}).`);
+    if (Math.abs(ns - (z1 - z0)) > JOINT.touch)
+      c.log.notes.push(`${c.label}: length ${num(z1 - z0)} → ${num(ns)} to fit the module of ${key} (${num(m.module)}).`);
+  }
+  const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2];
+  return [
+    [cx - we / 2, cz - ns / 2],
+    [cx + we / 2, cz - ns / 2],
+    [cx + we / 2, cz + ns / 2],
+    [cx - we / 2, cz + ns / 2],
+  ];
 }
 
 /** Is a point inside a closed outline (even-odd)? */
@@ -424,7 +668,70 @@ function inside(pts: readonly XZ[], x: number, z: number): boolean {
   return hit;
 }
 
-/** The top piece edge to edge over the last course's outline (see the header). */
+/** The rectangle's corners, anticlockwise. */
+const rect = (x0: number, z0: number, x1: number, z1: number): XZ[] => [
+  [x0, z0],
+  [x1, z0],
+  [x1, z1],
+  [x0, z1],
+];
+
+/** Does an outline's edge cross a rectangle's? */
+function edgesCross(poly: readonly XZ[], r: readonly XZ[]): boolean {
+  for (let i = 0; i < poly.length; i++)
+    for (let j = 0; j < r.length; j++)
+      if (crosses(poly[i] as XZ, poly[(i + 1) % poly.length] as XZ, r[j] as XZ, r[(j + 1) % r.length] as XZ))
+        return true;
+  return false;
+}
+
+/** Does a rectangle lie within an outline (its corners inside, no corner of the outline inside it, no edges crossing)? */
+function within(poly: readonly XZ[], r: readonly XZ[]): boolean {
+  const [x0, z0] = r[0] as XZ;
+  const [x1, z1] = r[2] as XZ;
+  return (
+    r.every(([x, z]) => inside(poly, x, z)) &&
+    !poly.some(([x, z]) => x > x0 + 1e-9 && x < x1 - 1e-9 && z > z0 + 1e-9 && z < z1 - 1e-9) &&
+    !edgesCross(poly, r)
+  );
+}
+
+/** Do a rectangle and an outline share any ground? */
+function meets(poly: readonly XZ[], r: readonly XZ[]): boolean {
+  const [x0, z0] = r[0] as XZ;
+  const [x1, z1] = r[2] as XZ;
+  return (
+    r.some(([x, z]) => inside(poly, x, z)) ||
+    poly.some(([x, z]) => x > x0 && x < x1 && z > z0 && z < z1) ||
+    edgesCross(poly, r)
+  );
+}
+
+/** The top piece's footprint and step: drawn (a prop) or collider (a tile), and the step its rows take. */
+function topFrame(
+  top: ArrangePiece,
+  c: ShellContext,
+): { x0: number; x1: number; z0: number; z1: number; y0: number; y1: number; px: number; pz: number; tile: boolean } {
+  const one: Placed = { piece: top, x: 0, y: 0, z: 0, yaw: 0 };
+  const tile = top.measures.kind === "tile";
+  const g = top.variant.geom.size;
+  const [x0, x1] = tile ? [-g.x / 2, g.x / 2] : drawnSpan([one], [1, 0, 0], c.snaps);
+  const [z0, z1] = tile ? [-g.z / 2, g.z / 2] : drawnSpan([one], [0, 0, 1], c.snaps);
+  const [y0, y1] = tile ? [0, g.y] : drawnSpan([one], [0, 1, 0], c.snaps);
+  // (props overlap by the joint overlap; tiles touch at their module)
+  const ox = tile ? 0 : jointOverlap([one], [1, 0, 0], c.snaps);
+  const oz = tile ? 0 : jointOverlap([one], [0, 0, 1], c.snaps);
+  return { x0, x1, z0, z1, y0, y1, px: Math.max(0.05, x1 - x0 - ox), pz: Math.max(0.05, z1 - z0 - oz), tile };
+}
+
+/** About how many top pieces cover an outline (for the piece limit, before any is laid). */
+function estimateTop(top: ArrangePiece, outline: readonly XZ[], depth: number, c: ShellContext): number {
+  const f = topFrame(top, c);
+  const open = insetOf(outline, depth / 2) ?? [...outline];
+  return Math.ceil(Math.abs(signedArea(open)) / (f.px * f.pz));
+}
+
+/** The top over the last course (see the header); null when it cannot cover the course's inside (refused). */
 function topOver(
   top: ArrangePiece,
   outline: readonly XZ[],
@@ -432,58 +739,98 @@ function topOver(
   lap: number,
   courseTop: number,
   c: ShellContext,
-): Placed[] {
-  const one: Placed = { piece: top, x: 0, y: 0, z: 0, yaw: 0 };
-  const tile = top.measures.kind === "tile";
-  const [x0, x1] = tile
-    ? [-top.variant.geom.size.x / 2, top.variant.geom.size.x / 2]
-    : drawnSpan([one], [1, 0, 0], c.snaps);
-  const [z0, z1] = tile
-    ? [-top.variant.geom.size.z / 2, top.variant.geom.size.z / 2]
-    : drawnSpan([one], [0, 0, 1], c.snaps);
-  const [y0, y1] = tile ? [0, top.variant.geom.size.y] : drawnSpan([one], [0, 1, 0], c.snaps);
-  // (props overlap by the joint overlap, each on its own plane of four while one piece overlapped in one plane
-  // flickers; tiles touch at their module)
-  const ox = tile ? 0 : jointOverlap([one], [1, 0, 0], c.snaps);
-  const oz = tile ? 0 : jointOverlap([one], [0, 0, 1], c.snaps);
-  const px = Math.max(0.05, x1 - x0 - ox);
-  const pz = Math.max(0.05, z1 - z0 - oz);
-  // the rows over the course's open inside (its outline less its depth, and less the reach into the course the top
-  // laps over it with): props spread from edge to edge of it, the first and the last flush with it (as a run's ends);
-  // tiles at their module, centred on it
-  const open = insetOf(outline, Math.max(0, depth - lap)) ?? [...outline];
-  const spread = (
-    lo: number,
-    hi: number,
-    w: number,
-    step: number,
-  ): { n: number; pitch: number; first: number } => {
-    const span = hi - lo;
-    const n = span <= w + 1e-9 ? 1 : Math.ceil((span - w) / step - 1e-9) + 1;
-    const pitch = tile ? step : n > 1 ? (span - w) / (n - 1) : 0;
-    const first = tile || n === 1 ? lo + (span - (n - 1) * pitch - w) / 2 : lo;
-    return { n, pitch, first };
+): Placed[] | null {
+  const f = topFrame(top, c);
+  const [w, d] = [f.x1 - f.x0, f.z1 - f.z0];
+  // what it must cover: the course's inside, less how far it laps into the course (the course covers the rest)
+  const open = insetOf(outline, Math.max(0, depth - lap));
+  const key = c.keyOf(top.variant.uuid);
+  const refuse = (): null => {
+    c.refuse(
+      `its top ${key} (${num(w)} by ${num(d)}) cannot cover the inside of the last course within its outline`,
+      `use a smaller top piece, or leave top out`,
+    );
+    return null;
   };
-  const gx = spread(minOf(open.map((q) => q[0])), maxOf(open.map((q) => q[0])), x1 - x0, px);
-  const gz = spread(minOf(open.map((q) => q[1])), maxOf(open.map((q) => q[1])), z1 - z0, pz);
-  let bottom = courseTop - courseOverlap(y1 - y0);
-  if (c.planeFlickers && Math.abs(bottom + (y1 - y0) - courseTop) < FLICKER_BAND) bottom += PROUD;
-  const out: Placed[] = [];
+  if (open === null) return refuse();
+  const spread = (lo: number, hi: number, size: number, step: number): { n: number; pitch: number; first: number } => {
+    const span = hi - lo;
+    const n = span <= size + 1e-9 ? 1 : Math.ceil((span - size) / step - 1e-9) + 1;
+    const pitch = f.tile ? step : n > 1 ? (span - size) / (n - 1) : 0;
+    const middle = lo + (span - (n - 1) * pitch - size) / 2;
+    // (tiles' corners on the game's grid: the rows start at the grid step nearest the middle)
+    const first = f.tile ? Math.round(middle / TILE_STEP_ACROSS) * TILE_STEP_ACROSS : n === 1 ? middle : lo;
+    return { n: f.tile ? n + 1 : n, pitch, first: f.tile && first > lo + 1e-9 ? first - TILE_STEP_ACROSS : first };
+  };
+  const gx = spread(minOf(open.map((q) => q[0])), maxOf(open.map((q) => q[0])), w, f.px);
+  const gz = spread(minOf(open.map((q) => q[1])), maxOf(open.map((q) => q[1])), d, f.pz);
+  // a place within the outline (grown by a touch, so a place flush with it is within)
+  const fits = (ax: number, az: number): boolean =>
+    within(outline, rect(ax + JOINT.touch, az + JOINT.touch, ax + w - JOINT.touch, az + d - JOINT.touch));
+  // (moved in by a quarter of the piece at a time, a tile by grid steps, at most its own size, toward the middle)
+  const nudges: XZ[] = [];
+  const unit = f.tile ? TILE_STEP_ACROSS : Math.min(w, d) / 4;
+  for (let r = 1; r * unit <= Math.max(w, d) + 1e-9; r++)
+    for (const [dx, dz] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+      [1, 1],
+      [1, -1],
+      [-1, 1],
+      [-1, -1],
+    ] as const)
+      nudges.push([dx * r * unit, dz * r * unit]);
+  const kept: Array<{ ax: number; az: number; i: number; j: number; moved: boolean }> = [];
   for (let j = 0; j < gz.n; j++)
     for (let i = 0; i < gx.n; i++) {
       const [ax, az] = [gx.first + i * gx.pitch, gz.first + j * gz.pitch];
-      const corners: XZ[] = [
-        [ax, az],
-        [ax + x1 - x0, az],
-        [ax + x1 - x0, az + z1 - z0],
-        [ax, az + z1 - z0],
-      ];
-      // (a place over the open inside: a corner of it in the inside, or a corner of the inside under it)
-      const over =
-        corners.some(([qx, qz]) => inside(open, qx, qz)) ||
-        open.some(([qx, qz]) => qx > ax && qx < ax + x1 - x0 && qz > az && qz < az + z1 - z0);
-      const lift = !tile && c.overlapFlickers ? planeOffset(j, i) : 0;
-      if (over) out.push({ piece: top, x: ax - x0, y: bottom - y0 + lift, z: az - z0, yaw: 0 });
+      if (!meets(open, rect(ax, az, ax + w, az + d))) continue;
+      if (fits(ax, az)) {
+        kept.push({ ax, az, i, j, moved: false });
+        continue;
+      }
+      const moved = nudges
+        .map(([dx, dz]) => [ax + dx, az + dz] as const)
+        .find(([bx, bz]) => fits(bx, bz) && meets(open, rect(bx, bz, bx + w, bz + d)));
+      if (moved) kept.push({ ax: moved[0], az: moved[1], i, j, moved: true });
     }
-  return out;
+  // every point of the inside covered by some piece, else refused
+  const step = Math.min(0.1, Math.max(0.02, Math.min(w, d) / 4));
+  const [ox0, ox1, oz0, oz1] = [
+    minOf(open.map((q) => q[0])),
+    maxOf(open.map((q) => q[0])),
+    minOf(open.map((q) => q[1])),
+    maxOf(open.map((q) => q[1])),
+  ];
+  const held = (x: number, z: number): boolean =>
+    kept.some((k) => x >= k.ax - 1e-9 && x <= k.ax + w + 1e-9 && z >= k.az - 1e-9 && z <= k.az + d + 1e-9);
+  // (a point no row covers takes a piece of its own over it, within the outline: the nearest place that holds it)
+  const grid = (v: number): number => (f.tile ? Math.round(v / TILE_STEP_ACROSS) * TILE_STEP_ACROSS : v);
+  const fifths = [0.5, 0.3, 0.7, 0.1, 0.9, 0, 1];
+  for (let x = ox0 + step / 2; x < ox1; x += step)
+    for (let z = oz0 + step / 2; z < oz1; z += step) {
+      if (!inside(open, x, z) || held(x, z)) continue;
+      let placed = false;
+      for (const fx of fifths) {
+        for (const fz of fifths) {
+          const [ax, az] = [grid(x - w * fx), grid(z - d * fz)];
+          if (x < ax - 1e-9 || x > ax + w + 1e-9 || z < az - 1e-9 || z > az + d + 1e-9 || !fits(ax, az)) continue;
+          kept.push({ ax, az, i: kept.length, j: 0, moved: true });
+          placed = true;
+          break;
+        }
+        if (placed) break;
+      }
+      if (!placed) return refuse();
+    }
+  // (a tile sinks by the smallest grid step up that reaches the overlap)
+  const sink = courseOverlap(f.y1 - f.y0);
+  let bottom = courseTop - (f.tile ? Math.ceil(sink / TILE_STEP_UP - 1e-9) * TILE_STEP_UP : sink);
+  if (c.planeFlickers && Math.abs(bottom + (f.y1 - f.y0) - courseTop) < FLICKER_BAND) bottom += f.tile ? TILE_STEP_UP : PROUD;
+  // (overlapping props on four planes PROUD apart; one moved in from its place in the rows on a fifth, above them)
+  const lift = (k: (typeof kept)[number]): number =>
+    f.tile || !c.overlapFlickers ? 0 : k.moved ? 4 * PROUD : planeOffset(k.j, k.i);
+  return kept.map((k) => ({ piece: top, x: k.ax - f.x0, y: bottom - f.y0 + lift(k), z: k.az - f.z0, yaw: 0 }));
 }

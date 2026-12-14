@@ -21,6 +21,7 @@ import { maxOf, minOf, pushAll } from "../util/lists";
 import { rotateXZ, turnedHalfExtents } from "../util/turn";
 import { colliderExtent, drawnSpan, jointOverlap, type SnapshotPieces } from "./assemblyFrame";
 import { planeOffset, PROUD } from "./fused";
+import { COVER } from "./jointsCover";
 import { JOINT } from "./jointsShape";
 import { headingOf } from "./path";
 import { lengthwise, snapYaw, type ArrangePiece, type Placed, type XZ } from "./piece";
@@ -103,6 +104,10 @@ export interface Stretch {
   /** Where another piece stands at its start or end (a kit's corner tile): its pieces reach that far past it, no more. */
   readonly before?: number;
   readonly after?: number;
+  /** Tiles: whether this stretch runs through its square corners (else it butts against the stretches that do). */
+  readonly through?: boolean;
+  /** One of a rounded corner's facets, not a side. */
+  readonly facet?: boolean;
 }
 
 /** Which drawn side of a piece lies on the face line, and which way its front looks (out of the outline or in). */
@@ -111,8 +116,8 @@ export interface FaceSide {
   readonly front: "out" | "in";
 }
 
-/** Two faces this near and parallel lie in one plane (the scene checks' coplanar band, jointsCover.ts COVER.flicker). */
-export const FLICKER_BAND = 0.02;
+/** Two faces this near and parallel lie in one plane (the scene checks' coplanar band: jointsCover.ts COVER.flicker). */
+export const FLICKER_BAND = COVER.flicker;
 
 /** The signed area of a closed outline (positive when its points run anticlockwise seen from above: x east, z north). */
 export function signedArea(points: readonly XZ[]): number {
@@ -169,6 +174,41 @@ function reachPast(m: Measured, turn: number, side: FaceSide): number {
 const square = (turn: number): boolean => Math.abs(Math.abs(turn) - Math.PI / 2) < 1e-6;
 
 /**
+ * How far each stretch's pieces reach before its start and past its end (negative: they start or stop short of it),
+ * as layOutline lays them: see the header.
+ */
+export function endsOf(stretches: readonly Stretch[], side: FaceSide): Array<[before: number, after: number]> {
+  const n = stretches.length;
+  // (the turn from one stretch's direction to the next's: a corner's, whether or not another piece stands between)
+  const angle = (s: Stretch): number => Math.atan2(s.b[1] - s.a[1], s.b[0] - s.a[0]);
+  const turns = stretches.map((s, i) => {
+    let d = angle(s) - angle(stretches[(i + n - 1) % n] as Stretch);
+    while (d > Math.PI) d -= 2 * Math.PI;
+    while (d < -Math.PI) d += 2 * Math.PI;
+    return d;
+  });
+  return stretches.map((s, i) => {
+    const turnA = turns[i] ?? 0;
+    const turnB = turns[(i + 1) % n] ?? 0;
+    // (a square corner of tiles: one stretch runs through it, covering the corner's square, the other butts against
+    // it; `through` says which, else the stretch coming in runs through)
+    const tileEnd = (turn: number, start: boolean): number => {
+      const runs = s.through ?? !start;
+      const beyond = bodyBeyond(turn, side);
+      return runs ? (beyond ? s.m.moduleDepth : 0) : beyond ? 0 : -s.m.moduleDepth;
+    };
+    const before =
+      s.before ?? (s.m.tile && square(turnA) ? tileEnd(turnA, true) : reachPast(s.m, turnA, side));
+    const after = s.after ?? (s.m.tile && square(turnB) ? tileEnd(turnB, false) : reachPast(s.m, turnB, side));
+    return [before, after];
+  });
+}
+
+/** A stretch runs east-west or north-south (a tile may lie along it). */
+export const onAxis = (s: Pick<Stretch, "a" | "b">): boolean =>
+  Math.abs(s.b[0] - s.a[0]) < 1e-6 || Math.abs(s.b[1] - s.a[1]) < 1e-6;
+
+/**
  * The pieces of one closed face outline (an anticlockwise list of stretches, each ending where the next begins) at
  * drawn bottom `y`: see the header. `row` is the plane parity of the course (planeOffset's row: 1 where the course
  * stands over one of the same outline it would share a plane with), `overlapFlickers` TILE_GRID_ASSUMED's
@@ -183,34 +223,9 @@ export function layOutline(
   overlapFlickers: boolean,
 ): Placed[] {
   const out: Placed[] = [];
-  const n = stretches.length;
-  // (the turn from one stretch's direction to the next's: a corner's, whether or not another piece stands between)
-  const angle = (s: Stretch): number => Math.atan2(s.b[1] - s.a[1], s.b[0] - s.a[0]);
-  const turns = stretches.map((s, i) => {
-    let d = angle(s) - angle(stretches[(i + n - 1) % n] as Stretch);
-    while (d > Math.PI) d -= 2 * Math.PI;
-    while (d < -Math.PI) d += 2 * Math.PI;
-    return d;
-  });
+  const ends = endsOf(stretches, side);
   stretches.forEach((s, i) => {
-    const turnA = turns[i] ?? 0;
-    const turnB = turns[(i + 1) % n] ?? 0;
-    // (a square corner of tiles: where their bodies lie beyond the face the stretch coming in runs on through the
-    // corner and the next starts at it; else the one coming in ends at it and the next starts a depth on, against it)
-    const before =
-      s.before ??
-      (s.m.tile && square(turnA)
-        ? bodyBeyond(turnA, side)
-          ? 0
-          : -s.m.moduleDepth
-        : reachPast(s.m, turnA, side));
-    const after =
-      s.after ??
-      (s.m.tile && square(turnB)
-        ? bodyBeyond(turnB, side)
-          ? s.m.moduleDepth
-          : 0
-        : reachPast(s.m, turnB, side));
+    const [before, after] = ends[i] ?? [0, 0];
     pushAll(out, layStretch(s, y, side, snaps, before, after, row, overlapFlickers));
   });
   // neighbours round the outline overlap at one height, so their tops would share a plane where they overlap: while
@@ -239,7 +254,9 @@ function layStretch(
   const [tx, tz] = unit(s.b[0] - s.a[0], s.b[1] - s.a[1]);
   const [nx, nz] = outwardOf(s.a, s.b);
   const module = lengthwise(s.m.piece)[0] as Placed;
-  let yaw = snapYaw(module.yaw + headingOf(tx, tz));
+  // (the heading read to a millionth of a degree first, so a stretch half way between two turns snaps the same way
+  // in every course however its ends' arithmetic rounds)
+  let yaw = snapYaw(Math.round((module.yaw + headingOf(tx, tz)) * 1e6) / 1e6);
   // its front (its own south) out of the outline or into it
   const front = rotateXZ(0, -1, yaw);
   const looks = front.x * nx + front.z * nz;
@@ -263,17 +280,18 @@ function layStretch(
   let count: number;
   let pitch: number;
   if (s.m.tile) {
+    // (whole modules from the stretch's start; the caller fits its spans to them first, assemblyLoft.ts)
     pitch = s.m.module;
-    count = Math.max(1, Math.ceil(span / pitch - JOINT.touch / pitch - 1e-9));
+    count = Math.max(1, Math.round(span / pitch));
   } else {
     // (a piece no longer than its overlap still steps on by half itself)
     const step = Math.max(along - s.m.overlap - s.m.endShort, along / 2, 1e-3);
     count = span <= along + 1e-9 ? 1 : Math.ceil((span - along) / step - 1e-9) + 1;
     pitch = count > 1 ? (span - along) / (count - 1) : 0;
   }
-  // a tile run is centred on what it must cover; a prop run's first and last pieces are flush with its ends
+  // a tile run starts at its start, module after module; a prop run's first and last pieces are flush with its ends
   const first = s.m.tile
-    ? from + (span - count * pitch) / 2 + pitch / 2
+    ? from + pitch / 2
     : count === 1
       ? from + span / 2
       : from + along / 2;

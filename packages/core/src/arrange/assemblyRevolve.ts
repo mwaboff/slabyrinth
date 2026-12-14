@@ -32,7 +32,7 @@ import type { AssemblyRevolve } from "../contracts/plan";
 import { PLAN_LIMITS } from "../contracts/plan";
 import { maxOf, minOf, pushAll } from "../util/lists";
 import type { CopyContext } from "./assemblyCopies";
-import { drawnSpan } from "./assemblyFrame";
+import { drawnSpan, num } from "./assemblyFrame";
 import {
   courseOverlap,
   courseStep,
@@ -106,6 +106,9 @@ interface Ring {
 
 /** The line a revolve follows: its profile, or its shape's; null when it is refused (c.refuse says why). */
 function lineOf(part: AssemblyRevolve, c: CopyContext): RH[] | null {
+  // (a word written that this shape does not read is said, never dropped)
+  if (part.topRadius !== undefined && part.shape !== "cone")
+    c.log.notes.push(`${c.label}: topRadius ${num(part.topRadius)} is not used: only a cone narrows to it`);
   if (part.profile !== undefined) {
     if (part.shape !== undefined) {
       c.refuse("it has both shape and profile", "give shape (with radius and height) or profile, not both");
@@ -176,7 +179,7 @@ function coursePoints(
   up: number,
   across: number,
   meets: (a: RH, b: RH) => boolean,
-): RH[] {
+): number[] {
   const out: number[] = [0];
   let i = 0;
   while (i < pts.length - 1) {
@@ -198,7 +201,27 @@ function coursePoints(
     if (b - a > 1 && !meets(pts[a] as RH, pts[b] as RH)) out.splice(k + 1, 0, Math.floor((a + b) / 2));
     else k++;
   }
-  return out.map((k) => pts[k] as RH);
+  return out;
+}
+
+/** The stretches of the walked line narrower than `depth` (by index), their heights and their least radius. */
+function narrowStretches(
+  pts: readonly RH[],
+  depth: number,
+): Array<{ i0: number; i1: number; from: number; to: number; r: number }> {
+  const out: Array<{ i0: number; i1: number; from: number; to: number; r: number }> = [];
+  let start = -1;
+  pts.forEach(([r], i) => {
+    const inside = r < depth;
+    if (inside && start < 0) start = i;
+    if ((!inside || i === pts.length - 1) && start >= 0) {
+      const i1 = inside ? i : i - 1;
+      const hs = pts.slice(start, i1 + 1).map((q) => q[1]);
+      out.push({ i0: start, i1, from: minOf(hs), to: maxOf(hs), r: minOf(pts.slice(start, i1 + 1).map((q) => q[0])) });
+      start = -1;
+    }
+  });
+  return out;
 }
 
 /** About half a facet in 15° steps: how far every other ring turns. */
@@ -237,7 +260,26 @@ export function revolvePieces(part: AssemblyRevolve, p: RevolvePieces, c: ShellC
     const innerTo = faceOut ? inner : inner + m.depth;
     return outerFrom <= innerTo - acrossOverlap + 1e-9;
   };
-  const points = coursePoints(pts, up, across, meets);
+  // a ring narrower than the piece is deep would cross the axis: only the line's last ring into the axis (closing it)
+  // may be drawn out to the piece's depth, and only where the line stays that narrow for no more than one course
+  const key = c.keyOf(p.piece.variant.uuid);
+  const narrow = narrowStretches(pts, m.depth);
+  const tooNarrow = narrow.find((s) => s.to - s.from > up + 1e-9);
+  if (tooNarrow !== undefined) {
+    c.refuse(
+      `${key} (${num(m.depth)} deep) is too large for its radius ${num(tooNarrow.r)} between ${num(tooNarrow.from)} and ${num(tooNarrow.to)} high: rings of it there would cross the axis`,
+      `use a smaller piece (one thinner than the radius), or a larger radius`,
+    );
+    return null;
+  }
+  // (of the points in one narrow stretch, one ring: its first where the stretch starts the line, else its last)
+  const chosen = coursePoints(pts, up, across, meets).filter((i, _, all) => {
+    const s = narrow.find((q) => i >= q.i0 && i <= q.i1);
+    if (s === undefined) return true;
+    const inS = all.filter((j) => j >= s.i0 && j <= s.i1);
+    return s.i0 === 0 ? i === inS[0] : i === inS[inS.length - 1];
+  });
+  const points = chosen.map((i) => pts[i] as RH);
   for (const [k, [r0, h]] of points.entries()) {
     // (an outer face never reaches past the axis; an inner one keeps a hole no wider than a touch)
     const r = faceOf(r0);
@@ -261,15 +303,8 @@ export function revolvePieces(part: AssemblyRevolve, p: RevolvePieces, c: ShellC
       Math.abs(prev.r - twoBack.r) > JOINT.touch
     )
       y = Math.min(Math.max(y, twoBack.y - up), twoBack.y + up);
-    // (a ring at the radius of the one before, at the axis, stands in for it: the one placed later, higher on the line)
-    const before = placed[placed.length - 2];
-    if (prev !== undefined && Math.abs(prev.r - r) < 1e-9) {
-      const joins = before === undefined || Math.abs(before.y - y) <= up + 1e-9;
-      if ((Math.abs(r - r0) > 1e-9 && joins) || Math.abs(prev.y - y) < 1e-9) {
-        placed[placed.length - 1] = { r, y };
-        continue;
-      }
-    }
+    // (a ring where the one before already stands adds nothing)
+    if (prev !== undefined && Math.abs(prev.r - r) < 1e-9 && Math.abs(prev.y - y) < 1e-9) continue;
     placed.push({ r, y });
   }
   // their facets, turns and planes
@@ -298,19 +333,28 @@ export function revolvePieces(part: AssemblyRevolve, p: RevolvePieces, c: ShellC
   );
   if (estimate > PLAN_LIMITS.piecesPerAssembly) {
     c.refuse(
-      `it makes ${estimate} pieces, over ${PLAN_LIMITS.piecesPerAssembly} pieces`,
+      `it makes ${String(estimate)} pieces, over ${String(PLAN_LIMITS.piecesPerAssembly)}`,
       "use a larger piece, or a smaller shape",
     );
     return null;
   }
+  const top = rings.reduce((best, g) => (g.y > best.y ? g : best), rings[0] as Ring);
+  // a cap sits on the top ring only where it spans the ring's opening and laps onto it
+  let capped: Placed[] = [];
+  if (p.cap !== undefined) {
+    const cap = capOn(p.cap, top, m, faceOut, centre, base, c);
+    if (cap === null) return null;
+    capped = inGroup(cap, c, "cap");
+  }
+  // the shape's height as built, said where it is not the height written (a shape lower than one course of its piece)
+  const built = maxOf(rings.map((g) => g.laid)) + m.height - minOf(rings.map((g) => g.laid));
+  if (Math.abs(built - (hi - lo)) > JOINT.touch + JOINT.reading)
+    c.log.notes.push(`${c.label}: height ${num(hi - lo)} → ${num(built)}, as rings of ${key} reach`);
   const out: Placed[] = [];
   for (const g of rings) pushAll(out, ring(centre, g, m, side, base, c));
   if (p.band !== undefined)
     pushAll(out, bands(rings, m, measured(p.band, c.snaps), centre, faceOut, base, c));
-  if (p.cap !== undefined) {
-    const top = rings.reduce((best, g) => (g.y > best.y ? g : best), rings[0] as Ring);
-    pushAll(out, inGroup(capOn(p.cap, top.y + m.height, centre, base, c), c, "cap"));
-  }
+  pushAll(out, capped);
   return out;
 }
 
@@ -375,9 +419,31 @@ function bands(
 }
 
 /** The cap on the axis, sunk into the top ring (see the header). */
-function capOn(cap: ArrangePiece, ringTop: number, centre: XZ, base: number, c: ShellContext): Placed[] {
+function capOn(
+  cap: ArrangePiece,
+  top: Ring,
+  m: Measured,
+  faceOut: boolean,
+  centre: XZ,
+  base: number,
+  c: ShellContext,
+): Placed[] | null {
   const one: Placed = { piece: cap, x: 0, y: 0, z: 0, yaw: 0 };
   const [y0, y1] = drawnSpan([one], [0, 1, 0], c.snaps);
+  // the top ring's opening: its inner side's distance from the axis at its corners (the widest), and the cap's reach
+  const opening = Math.max(0, (faceOut ? top.r - m.depth : top.r) / Math.cos(Math.PI / top.n));
+  const [x0, x1] = drawnSpan([one], [1, 0, 0], c.snaps);
+  const [z0, z1] = drawnSpan([one], [0, 0, 1], c.snaps);
+  const reach = Math.min(-x0, x1, -z0, z1);
+  const lap = courseOverlap(m.depth);
+  if (opening > 0 && reach < opening + lap) {
+    c.refuse(
+      `its cap ${c.keyOf(cap.variant.uuid)} (${num(2 * reach)} across) cannot close its top, which is open ${num(2 * opening)} across`,
+      `bring the top in to the axis (a dome, a cone with no topRadius, or a profile ending at radius 0), use a cap piece at least ${num(2 * (opening + lap))} across, or leave cap out`,
+    );
+    return null;
+  }
+  const ringTop = top.y + m.height;
   let bottom = ringTop - courseOverlap(y1 - y0);
   // (its top in one plane with the ring's: different pieces there flicker while the game is taken to draw them so)
   if (c.planeFlickers && Math.abs(bottom + (y1 - y0) - ringTop) < 2 * PROUD) bottom += 3 * PROUD;
