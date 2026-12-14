@@ -2,7 +2,8 @@
  * Generator 8's budgets in the real app (scripted provider in place of Anthropic, no network): Settings › AI shows the
  * three new limits as Automatic with what they derive; the GM sets "Changes to built pieces per message" to 1; Claude
  * writes a design (a version that changes only what it builds from pieces) and the chat asks with the built-pieces
- * card; Keep going continues that budget; Claude ends without looking at the design, and the chat says so.
+ * card; Keep going extends that budget by one, the continued turn's second write is accepted and spends it, its result
+ * ends with what is left of the GM's message, and the chat says Claude did not look at the design.
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -11,7 +12,6 @@ import { cleanRun, invoke, launch, newRun, unwrap, type Run } from "./helpers";
 
 const usage = { inputTokens: 1000, outputTokens: 400, cacheReadTokens: 0, cacheWriteTokens: 0 };
 const call = (callId: string, name: string, input: unknown) => ({ type: "tool_call", callId, name, input });
-const say = (text: string) => ({ type: "text", text });
 
 const FIXTURE = JSON.parse(
   readFileSync(
@@ -65,9 +65,22 @@ const STEPS = [
       }),
     ],
   },
-  // after Keep going: Claude ends without a look (and again after the app's one reminder, when it can look at all)
-  { kind: "reply", usage, parts: [say("The shelter is designed.")] },
-  { kind: "reply", usage, parts: [say("Done without a close-up.")] },
+  // after Keep going (one more change to built pieces): Claude writes the design again, which the extended budget takes
+  {
+    kind: "reply",
+    usage,
+    parts: [
+      call("tw2", "write_assembly", {
+        baseVersion: 2,
+        id: shelter.id,
+        name: shelter.name,
+        meant: shelter.meant,
+        pieces: Object.entries(shelter.pieces).map(([key, id]) => ({ key, id: id.slice(0, 8) })),
+        parts: shelter.parts,
+        notes: "A second pass.",
+      }),
+    ],
+  },
 ];
 
 let run: Run;
@@ -125,18 +138,31 @@ test("built pieces: their own limit and card, Keep going on that budget, and the
       "Settings › AI › Changes to built pieces per message",
     );
 
+    // Keep going: the continued turn's write is accepted (v3), and the extended budget is spent again
     await card.getByRole("button", { name: "Keep going (up to 1 more change)" }).click();
-    await expect(
-      page.getByText(/^(The shelter is designed\.|Done without a close-up\.)$/).last(),
-    ).toBeVisible({
-      timeout: 60_000,
-    });
-    await expect(card).toHaveCount(0);
+    await expect(card).toContainText(
+      "Claude has changed its built pieces twice for this message and wants to keep going.",
+      { timeout: 60_000 },
+    );
+    const snap = unwrap(await invoke(page, "project:snapshot", undefined));
+    expect(snap.head).toBe(3);
+    // the write's result ends with what is left, counted from the GM's message (the draft's look was one picture)
+    const written = snap.conversation.items
+      .flatMap((i) => (i.type === "tool_results" ? i.results : []))
+      .find((r) => r.callId === "tw2");
+    expect(written?.isError).toBe(false);
+    const text = (written?.content ?? []).map((c) => (c.type === "text" ? c.text : "")).join("\n");
+    expect(text.split("\n").at(-1)).toMatch(
+      /^Left this message: map changes 3, assembly changes 0, pictures \d+, close-ups \d+ \(\d+ for Brick-backed shelter\)\.$/,
+    );
+    // the design changed and was never looked at: the turn's end says so
     await expect(
       page.getByText("Claude did not look at the last change to Brick-backed shelter."),
     ).toBeVisible({
       timeout: 30_000,
     });
+    await card.getByRole("button", { name: "That's enough" }).click();
+    await expect(card).toHaveCount(0);
   } finally {
     await app.close();
   }
