@@ -31,7 +31,7 @@ export interface EngineDeps {
   build: BuildService;
   imageBridge: ImageBridge;
   /** The scene worker's 3D pictures for the model (absent: no 3D pictures). */
-  view3d?: Pick<View3dService, "render3d">;
+  view3d?: Pick<View3dService, "render3d" | "checkAssembly">;
   /** The piece index find_pieces reads (absent: the tool says the catalog is not available). */
   pieces?: Pick<PieceIndexStore, "index">;
 }
@@ -85,7 +85,7 @@ function renderWith(v: Pick<View3dService, "render3d">): NonNullable<EngineHost[
 }
 
 function engineHost(d: EngineDeps): EngineHost {
-  const { projects, settings, build, catalog, palettes, buildPalettes, imageBridge, secrets, pieces } = d;
+  const { projects, settings, build, catalog, palettes, buildPalettes, imageBridge, secrets, pieces, view3d } = d;
   return {
     getProject: () => projects.getProject(),
     getPlan: (v) => (projects.isOpen ? projects.getPlan(v) : null),
@@ -111,7 +111,12 @@ function engineHost(d: EngineDeps): EngineHost {
       d.emit("chat:event", e);
     },
     requestImage: (r, signal) => imageBridge.request(r, signal),
-    ...(d.view3d ? { render3d: renderWith(d.view3d) } : {}),
+    ...(view3d
+      ? {
+          render3d: renderWith(view3d),
+          checkAssembly: (plan, assembly, signal) => view3d.checkAssembly(plan, assembly, signal),
+        }
+      : {}),
     // ANTHROPIC_API_KEY from the environment: development builds only, never in smoke/e2e runs (§6.5).
     getApiKey: async (id) =>
       resolveApiKey(await secrets.getApiKey(id), id, {

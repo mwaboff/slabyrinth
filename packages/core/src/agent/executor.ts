@@ -35,6 +35,8 @@ export {
   PICTURE_BUDGET_CODE,
   PICTURES_HEADER,
   noLookContent,
+  isCloseUp,
+  offersCloseUps,
   offersColour,
   pictureVersionOf,
   picturesContent,

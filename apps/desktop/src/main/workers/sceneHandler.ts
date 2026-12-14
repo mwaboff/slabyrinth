@@ -20,9 +20,20 @@ import {
   type MeshSource,
   type Scene,
   type ShotContext,
+  type ShotName,
 } from "@slabyrinth/scene3d";
 import { indexElements } from "@slabyrinth/core/plan";
-import { onePicture, scenePictures, type PlannedKind } from "../../shared/view3dPictures";
+import { assemblyCounts, assemblyOfPlacement, designAlone } from "@slabyrinth/core/agent";
+import { assemblyMeshCheck } from "../../shared/assemblyMeshCheck";
+import {
+  closeUpPictures,
+  isCloseUpShot,
+  onePicture,
+  scenePictures,
+  type PictureColour,
+  type PlannedKind,
+  type ScenePictures,
+} from "../../shared/view3dPictures";
 import { sceneOfPlan } from "../../shared/view3dScene";
 import { packScene, takeWithin, type PackedScene } from "../../shared/view3dWire";
 import { DiskMeshCache } from "../services/meshes/diskCache";
@@ -49,6 +60,17 @@ interface Held {
   ctx: ShotContext | null;
   /** The scene checks' findings, measured when a picture for the model first needs them (null: they failed). */
   findings?: Finding[] | null;
+  /** The job it was laid out by (a design: close-up lays the design alone out with the same pieces). */
+  job: SceneJob;
+  /** Designs laid out alone for design: close-ups, by assembly id (null: the plan has no such design). */
+  designs: Map<string, DesignScene | null>;
+}
+
+/** A design laid out alone (core designAlone), its placement's id, and its scene checks' findings. */
+interface DesignScene {
+  scene: Scene;
+  placement: string;
+  findings: Finding[] | null;
 }
 
 /** What each plan element id of a held scene is (a generated piece's id is not the plan's: null). */
@@ -160,6 +182,79 @@ export function createSceneHandler(o: { fs?: ReadonlyFs } = {}) {
 
   const get = (sceneId: string): Held | undefined => held.get(sceneId);
 
+  /** The design laid out alone for a held scene's design: close-up, once. */
+  const designOf = async (h: Held, id: string): Promise<DesignScene | null> => {
+    const had = h.designs.get(id);
+    if (had !== undefined) return had;
+    const alone = designAlone(h.plan, id);
+    let made: DesignScene | null = null;
+    if (alone) {
+      const { scene, resolved } = await sceneOfPlan(
+        alone.plan,
+        h.palettes,
+        h.job.catalog,
+        sourceFor(h.job).source,
+        h.orientation,
+        undefined,
+        h.job.colour === true,
+      );
+      let findings: Finding[] | null;
+      try {
+        findings = runChecks(scene, planFacts(resolved, scene, { orientation: h.orientation })).findings;
+      } catch {
+        findings = null;
+      }
+      made = { scene, placement: alone.placement, findings };
+    }
+    h.designs.set(id, made);
+    return made;
+  };
+
+  /**
+   * A close-up of a held scene (close:<placement id> on the scene itself, design:<assembly id> on the design laid out
+   * alone), on a sheet of `size`; null when it shows nothing.
+   */
+  const closeUp = async (
+    h: Held,
+    name: ShotName,
+    req: { colour?: PictureColour },
+    others: readonly ShotName[],
+    size?: { width: number; height: number },
+  ): Promise<ScenePictures | null> => {
+    const colon = name.indexOf(":");
+    const id = name.slice(colon + 1);
+    const ask = { ...req, pending: h.pending };
+    if (name.startsWith("close:")) {
+      const assembly = assemblyOfPlacement(h.plan, id);
+      const facts = assembly === null ? null : assemblyCounts(h.plan, assembly);
+      return closeUpPictures(
+        h.scene,
+        name,
+        (i) => i.elementId === id,
+        facts,
+        ask,
+        others,
+        findingsOf(h),
+        kindsOf(h),
+        size,
+      );
+    }
+    const d = await designOf(h, id);
+    if (!d) return null;
+    const placement = d.placement;
+    return closeUpPictures(
+      d.scene,
+      name,
+      (i) => i.elementId === placement,
+      assemblyCounts(h.plan, id),
+      ask,
+      others,
+      d.findings,
+      undefined,
+      size,
+    );
+  };
+
   return async (msg: SceneWorkerRequest, post: (r: SceneWorkerResponse) => void): Promise<void> => {
     const notFound = (): void => {
       post({ type: "error", id: msg.id, message: "That 3D view was closed.", code: "not_found" });
@@ -201,6 +296,8 @@ export function createSceneHandler(o: { fs?: ReadonlyFs } = {}) {
             palettes,
             orientation,
             ctx: null,
+            job,
+            designs: new Map(),
           });
           post({
             type: "built",
@@ -241,6 +338,18 @@ export function createSceneHandler(o: { fs?: ReadonlyFs } = {}) {
             notFound();
             return;
           }
+          // a close-up named: the first one named is the sheet, the other names are offered as other views
+          const close = msg.shots?.find(isCloseUpShot);
+          if (close !== undefined) {
+            const others = (msg.shots ?? []).filter((s) => s !== close);
+            const p = await closeUp(h, close, msg.colour !== undefined ? { colour: msg.colour } : {}, others);
+            if (!p) {
+              post({ type: "error", id: msg.id, message: `Nothing to show for ${close}.`, code: "not_found" });
+              return;
+            }
+            post({ type: "pictures", id: msg.id, ...p });
+            return;
+          }
           const req = {
             ...(msg.shots ? { shots: msg.shots } : {}),
             ...(msg.max !== undefined ? { max: msg.max } : {}),
@@ -258,7 +367,15 @@ export function createSceneHandler(o: { fs?: ReadonlyFs } = {}) {
             notFound();
             return;
           }
-          const p = onePicture(h.scene, msg.shot, msg.width, msg.height, contextOf(h));
+          // the 3D view's close-ups: the same sheet, at the size it asks
+          const sheet = isCloseUpShot(msg.shot)
+            ? await closeUp(h, msg.shot, {}, [], { width: msg.width, height: msg.height })
+            : null;
+          const p = sheet
+            ? { png: sheet.png, caption: sheet.captions.join(" ") }
+            : isCloseUpShot(msg.shot)
+              ? null
+              : onePicture(h.scene, msg.shot, msg.width, msg.height, contextOf(h));
           if (!p) {
             post({
               type: "error",
@@ -269,6 +386,21 @@ export function createSceneHandler(o: { fs?: ReadonlyFs } = {}) {
             return;
           }
           post({ type: "shot", id: msg.id, ...p });
+          return;
+        }
+        case "checkAssembly": {
+          const job = msg.job;
+          const palettes = buildPaletteCatalog(job.userPalettes, job.catalog ? job.catalog.assets : null);
+          const orientation = loadOrientation(job.orientationOverride ?? undefined).orientation;
+          const report = await assemblyMeshCheck(
+            job.plan,
+            msg.assembly,
+            palettes,
+            job.catalog,
+            sourceFor(job).source,
+            orientation,
+          );
+          post({ type: "checked", id: msg.id, report });
           return;
         }
         case "release":

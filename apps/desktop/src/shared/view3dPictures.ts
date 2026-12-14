@@ -478,8 +478,10 @@ export function closeUpPictures(
   others: readonly ShotName[] = [],
   findings?: readonly Finding[] | null,
   kindOf?: PlannedKind,
+  /** The sheet's size (default the model's sheet; the 3D view asks its own). */
+  sheet: { width: number; height: number } = SHEET_SIZE,
 ): ScenePictures | null {
-  const cell = { width: Math.floor(SHEET_SIZE.width / 2), height: Math.floor(SHEET_SIZE.height / 2) };
+  const cell = { width: Math.floor(sheet.width / 2), height: Math.floor(sheet.height / 2) };
   const c = closeUpOf(scene, name, belongs, cell);
   if (!c) return null;
   const trueColour = scene.colourMode === "true" && (req.colour ?? "true") !== "kind";
@@ -504,7 +506,7 @@ export function closeUpPictures(
   const next =
     others.length > 0 ? `Other views: ${others.slice(0, 8).join(", ")}.` : "No other views suggested.";
   return {
-    png: encodePng(numberedSheet(pictures, SHEET_SIZE.width, SHEET_SIZE.height)),
+    png: encodePng(numberedSheet(pictures, sheet.width, sheet.height)),
     captions,
     suggestions: measured !== "" ? `${measured}\n${next}` : next,
     views: pictures.length,

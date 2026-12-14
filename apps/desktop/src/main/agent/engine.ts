@@ -1173,6 +1173,20 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     }
   }
 
+  /**
+   * The checks of one assembly on its meshes (the host's scene worker), or null where the host has none. A plan with
+   * no such design rejects (the tool then checks on probes, which says so).
+   */
+  private checkAssemblyFor(signal: AbortSignal): NonNullable<AgentToolContext["checkAssembly"]> | null {
+    const host = this.host;
+    if (!host.checkAssembly) return null;
+    return async (plan, assembly) => {
+      const r = await host.checkAssembly?.(plan, assembly, signal);
+      if (!r) throw new Error(`no assembly "${assembly}" to check`);
+      return r;
+    };
+  }
+
   /** The host's piece index for find_pieces; null (the tool says the catalog is not available) when it has none. */
   private async pieceIndex(): Promise<PieceIndex | null> {
     if (!this.host.getPieceIndex) return null;
@@ -1209,6 +1223,9 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
           }
         : null,
       render3d: this.render3dFor(t, signal),
+      // generator 8: an assembly's checks on its meshes in the scene worker (write_assembly falls back to probes in
+      // core when this is null or fails)
+      checkAssembly: this.checkAssemblyFor(signal),
       // the turn's signal: Stop ends a running estimate too; a failed or timed-out one is "not available right now"
       estimate: (plan, levels) =>
         this.host.estimateCompile(plan, levels, signal).catch((err: unknown) => {
