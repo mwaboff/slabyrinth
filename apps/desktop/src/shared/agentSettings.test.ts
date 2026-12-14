@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { settingsPatchSchema } from "./schemas/settings";
-import { turnLimits } from "./agentSettings";
+import { AGENT_DEFAULTS, turnLimits } from "./agentSettings";
 
 describe("one message's limits under generator-8 texts", () => {
   it("are derived from the GM's change and picture settings while unset", () => {
@@ -45,7 +45,9 @@ describe("one message's limits under generator-8 texts", () => {
   });
 
   it("settings take each limit only inside its signed range", () => {
-    const ok = (agent: Record<string, number>): boolean => settingsPatchSchema.safeParse({ agent }).success;
+    // (the group is always sent whole)
+    const ok = (agent: Record<string, number>): boolean =>
+      settingsPatchSchema.safeParse({ agent: { ...AGENT_DEFAULTS, ...agent } }).success;
     expect(ok({ maxAssemblyRevisionsPerTurn: 40, maxCloseUpsPerTurn: 24, maxStepsPerTurn: 24 })).toBe(true);
     expect(ok({ maxAssemblyRevisionsPerTurn: 41 })).toBe(false);
     expect(ok({ maxCloseUpsPerTurn: 25 })).toBe(false);

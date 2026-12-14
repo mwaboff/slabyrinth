@@ -45,23 +45,28 @@ export function deepMerge<T>(base: T, patch: unknown): T {
 }
 
 /**
- * The settings after a patch: nested objects merged, `defaultSystem` replaced whole, and an `agent` group that carries
- * all of its required fields replaced whole too: that is how a limit goes back to Automatic (its field left out of the
- * whole group, Settings › AI's generator-8 rows), since a patch cannot carry `undefined`.
+ * The settings after a patch: nested objects merged; `defaultSystem` and `agent` replaced whole. The agent group is
+ * always sent whole (the request schema requires it), so a limit left out of it goes back to Automatic (Settings ›
+ * AI's generator-8 rows), since a patch cannot carry `undefined`.
  */
 export function applySettingsPatch(
   settings: AppSettings,
   patch: z.output<typeof settingsPatchSchema> | SettingsUpdate,
 ): AppSettings {
-  const { defaultSystem, ...rest } = patch;
-  const agent = rest.agent;
-  const whole =
-    agent?.maxRevisionsPerTurn !== undefined &&
-    agent.view3d !== undefined &&
-    agent.maxPicturesPerTurn !== undefined;
-  const base: AppSettings = { ...settings };
-  if (whole) delete base.agent;
-  const next = deepMerge(base, rest);
+  const { defaultSystem, agent, ...rest } = patch;
+  const next = deepMerge(settings, rest);
+  if (agent !== undefined) {
+    const group: NonNullable<AppSettings["agent"]> = {
+      maxRevisionsPerTurn: agent.maxRevisionsPerTurn,
+      view3d: agent.view3d,
+      maxPicturesPerTurn: agent.maxPicturesPerTurn,
+    };
+    if (agent.maxAssemblyRevisionsPerTurn !== undefined)
+      group.maxAssemblyRevisionsPerTurn = agent.maxAssemblyRevisionsPerTurn;
+    if (agent.maxCloseUpsPerTurn !== undefined) group.maxCloseUpsPerTurn = agent.maxCloseUpsPerTurn;
+    if (agent.maxStepsPerTurn !== undefined) group.maxStepsPerTurn = agent.maxStepsPerTurn;
+    next.agent = group;
+  }
   // Replaced whole, never merged (a stale otherName must not survive a switch to another system).
   if (defaultSystem !== undefined)
     next.defaultSystem =

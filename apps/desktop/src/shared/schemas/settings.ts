@@ -169,12 +169,15 @@ export const settingsPatchSchema = z.strictObject({
   /** skippedVersion (updates:skip) and lastCheckedAt are main-owned. */
   updates: z.strictObject({ autoCheck: z.boolean().optional() }).optional(),
   mapSize: mapSizeSchema.optional(),
-  /** Every field is the GM's (none main-owned), so a patch spread from the stored group is accepted too. */
+  /**
+   * The whole group, always (every field is the GM's, none main-owned): it replaces the stored group, so a limit left
+   * out goes back to Automatic (shared/settingsPatch.ts). Send `{ ...agentSettings(s), field: value }`.
+   */
   agent: z
     .strictObject({
-      maxRevisionsPerTurn: revisionLimit.optional(),
-      view3d: z.boolean().optional(),
-      maxPicturesPerTurn: picturesLimit.optional(),
+      maxRevisionsPerTurn: revisionLimit,
+      view3d: z.boolean(),
+      maxPicturesPerTurn: picturesLimit,
       maxAssemblyRevisionsPerTurn: assemblyRevisionsLimit.optional(),
       maxCloseUpsPerTurn: closeUpsLimit.optional(),
       maxStepsPerTurn: stepsLimit.optional(),

@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { SlabyrinthApi } from "../../../shared/ipc";
 import type { AppSettings } from "../../../shared/project";
+import { agentSettings } from "../../../shared/agentSettings";
 import { bridge, setBridge } from "../../bridge/client";
 import { createFakeBridge } from "../../bridge/fake/fakeBridge";
 import { useApp } from "../../stores/app";
@@ -164,8 +165,8 @@ describe("Settings controls save through main's request schema", () => {
     await useSettings.getState().load();
     const s = useSettings.getState().settings;
     if (!s) throw new Error("settings not loaded");
-    await useSettings.getState().update({ agent: { ...s.agent, maxPicturesPerTurn: 2 } });
-    expect((await saved()).agent).toEqual({ ...s.agent, maxPicturesPerTurn: 2 });
+    await useSettings.getState().update({ agent: { ...agentSettings(s), maxPicturesPerTurn: 2 } });
+    expect((await saved()).agent).toEqual({ ...agentSettings(s), maxPicturesPerTurn: 2 });
   });
 
   it("a patch spread from the stored settings does not compile", () => {

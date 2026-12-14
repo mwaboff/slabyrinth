@@ -28,7 +28,7 @@ export function RevisionLimitSetting({ s }: { s: AppSettings }) {
           value={value}
           onChange={(e) => {
             const n = Number(e.target.value);
-            if (n !== value) void update({ agent: { maxRevisionsPerTurn: n } });
+            if (n !== value) void update({ agent: { ...agentSettings(s), maxRevisionsPerTurn: n } });
           }}
         >
           {CHOICES.map((n) => (

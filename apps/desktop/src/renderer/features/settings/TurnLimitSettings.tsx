@@ -94,7 +94,7 @@ export function TurnLimitSetting({ s, row }: { s: AppSettings; row: (typeof TURN
             return;
           }
           const n = Number(v);
-          if (n !== set) void update({ agent: { [row.field]: n } });
+          if (n !== set) void update({ agent: { ...group, [row.field]: n } });
         }}
       >
         <option value={AUTOMATIC}>Automatic ({automatic})</option>
