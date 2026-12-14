@@ -7,6 +7,7 @@ import {
   conversationHasTool,
   serializeTools,
   systemPromptFor,
+  tellsBudgets,
   toolsForConversation,
   validateToolInput,
 } from "../../../src/agent";
@@ -103,6 +104,20 @@ describe("working tool list (tools-1.14.0; published versions are pinned by hash
       expect(text).not.toContain("If the asset is the thing but sits wrong");
       expect(text).not.toContain("plain walls and fences");
     }
+  });
+
+  it("no tools version without the two budgets offers write_assembly (the renderer's limit cards count on it)", () => {
+    // apps/desktop renderer stores/changeCounts.ts reads the budget gate as open for every conversation: only a
+    // conversation with the budgets can make a version that changes only assemblies
+    for (let minor = 8; minor <= 13; minor++) {
+      const v = `tools-1.${String(minor)}.0`;
+      expect(tellsBudgets(v), v).toBe(false);
+      expect(
+        toolsForConversation(true, v).map((t) => t.name),
+        v,
+      ).not.toContain("write_assembly");
+    }
+    expect(tellsBudgets(TOOLS_VERSION)).toBe(true);
   });
 
   it("tools-1.14.0 is tools-1.13.0 with find_pieces and write_assembly at the end and edit_plan, create_plan and view_build_3d changed as signed", () => {

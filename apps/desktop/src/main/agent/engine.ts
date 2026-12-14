@@ -39,7 +39,7 @@ import {
   PICTURE_BUDGET_CODE,
   STOPPED_CODE,
   assemblyName,
-  assemblyOnlyChange,
+  versionBudget,
   changedDesigns,
   closeUpAssembly,
   isCloseUp,
@@ -1471,7 +1471,7 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
         });
         newVersion = commit.version;
         t.versions.push(commit.version);
-        if (t.told && assemblyOnlyChange(before, np.plan)) t.assemblyVersions++;
+        if (versionBudget(t.told, before, np.plan) === "assembly") t.assemblyVersions++;
         else t.mapVersions++;
         if (t.told) for (const id of changedDesigns(before, np.plan)) t.changed.set(id, commit.version);
         if (t.told && call.name === "write_assembly") {

@@ -7,7 +7,7 @@
 import type { MapPlan } from "../contracts/plan";
 import { offersCloseUps } from "./toolRun/view3dTool";
 
-export { assemblyOnlyChange, changedDesigns } from "../plan/assemblyChanges";
+export { assemblyOnlyChange, changedDesigns, versionBudget } from "../plan/assemblyChanges";
 
 /**
  * Whether a conversation on `toolsVersion` has the generator-8 budgets and is told what is left of them: exactly when

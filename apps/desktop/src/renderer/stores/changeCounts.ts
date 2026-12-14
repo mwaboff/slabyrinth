@@ -1,11 +1,11 @@
 /**
  * How many of a turn's plan versions changed the map and how many changed only what Claude builds from pieces (core
- * `assemblyOnlyChange`, the rule main's engine spends its two budgets by), for the limit cards. Each version is read
+ * `versionBudget`, the rule main's engine spends its two budgets by), for the limit cards. Each version is read
  * with its parent (plan:getVersion) once per project; a version that cannot be read counts as a map change, as every
  * version did before the two budgets.
  */
 import { useEffect, useState } from "react";
-import { assemblyOnlyChange } from "@slabyrinth/core/plan";
+import { versionBudget } from "@slabyrinth/core/plan";
 import type { MapPlan } from "@slabyrinth/core/contracts/plan";
 import { tryCall } from "../bridge/client";
 import { useProject } from "./project";
@@ -37,14 +37,20 @@ const planAt = (projectId: string, version: number): Promise<MapPlan | null> => 
   return p;
 };
 
-/** Whether `version` changed only assemblies and their placements against its parent. */
+/**
+ * Whether `version` spent the assembly budget (core `versionBudget`, the engine's gate). The snapshot does not carry
+ * the conversation's tools version, so the gate is read as open; a conversation without the two budgets cannot make an
+ * assembly change (no write_assembly, and a placement needs a design), and a version that changes nothing is a map
+ * change either way.
+ */
 async function assemblyOnly(projectId: string, version: number): Promise<boolean> {
   const row = useProject.getState().snap?.versions.find((v) => v.number === version);
   const [before, after] = await Promise.all([
     planAt(projectId, row?.parentNumber ?? version - 1),
     planAt(projectId, version),
   ]);
-  return after !== null && before !== null && assemblyOnlyChange(before, after);
+  // told = true for every conversation: an older tools version cannot make an assembly-only version (core tools.test)
+  return after !== null && before !== null && versionBudget(true, before, after) === "assembly";
 }
 
 /** The counts of `versions` (all map changes until read). */
