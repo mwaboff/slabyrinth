@@ -13,6 +13,7 @@ import type { Area, Building, MapPlan, Material, Opening, Side, Vec2 } from "../
 import { BUILD_CONSTANTS } from "../../contracts/plan";
 import type { CharacterWealth, ResolvedLevel, ResolvedStructure } from "../../contracts/resolved";
 import type { BuildingKindWords } from "../../gen/buildingProgramme";
+import { OPPOSITE, SIDE_STEP, SIDES } from "../../gen/gridGeometry";
 import { cellsShape } from "../../gen/mask";
 import { upperProgrammes, upperRow } from "../../gen/upperProgramme";
 import { elementSeed, subSeed } from "../../util/hash";
@@ -77,15 +78,22 @@ export function upperStoreyRooms(
   cells: readonly Vec2[],
   hatch: Vec2,
   windows: readonly Opening[],
+  onward: Vec2 | null = null,
 ): UpperStoreyRooms {
   const { row } = upperRow(u.words);
   const prng = createPrng(subSeed(u.seed, "programme"));
   const programmes = upperProgrammes(row, cells.length, u.top, u.wealth, () => prng.next());
+  // the hatch is open (the ladder's stairwell): a figure steps off it onto the cell beside it, away from the wall the
+  // ladder stands against where it can
+  const inPlate = new Set(cells.map(([x, y]) => `${String(x)},${String(y)}`));
+  const has = (s: Side): boolean => inPlate.has(`${String(hatch[0] + SIDE_STEP[s][0])},${String(hatch[1] + SIDE_STEP[s][1])}`);
+  const off = SIDES.find((s) => has(s) && !has(OPPOSITE[s])) ?? SIDES.find(has);
+  const at: Vec2 = off === undefined ? hatch : [hatch[0] + SIDE_STEP[off][0], hatch[1] + SIDE_STEP[off][1]];
   const laid = layStorey<LayoutRoom>(
     {
       cells,
       seed: u.seed,
-      arrival: { kind: "ladder", at: hatch, cells: [hatch] },
+      arrival: { kind: "ladder", at, cells: [hatch, at], ...(onward !== null ? { onward: [onward] } : {}) },
       openings: windows.flatMap((o) =>
         o.at ? [{ kind: o.kind, at: [o.at.x, o.at.y] as Vec2, side: o.at.side, width: o.width ?? 1 }] : [],
       ),
@@ -123,6 +131,7 @@ export function storeyAreas(
   cells: Iterable<StoreyCell>,
   elevation: number,
   ladder: Vec2,
+  onward: Vec2 | null,
   windows: readonly Opening[],
   upper: UpperStorey | null,
 ): { areas: Area[]; doors: Opening[] } {
@@ -153,7 +162,7 @@ export function storeyAreas(
       room(upperRow(upper.words).row.single.name, xy);
       continue;
     }
-    const laid = upperStoreyRooms(upper, xy, ladder, windows);
+    const laid = upperStoreyRooms(upper, xy, ladder, windows, onward);
     for (const r of laid.rooms) room(r.name, r.cells);
     for (const d of laid.doors)
       doors.push({

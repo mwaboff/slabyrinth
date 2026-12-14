@@ -397,7 +397,9 @@ function withStoreys(plan: MapPlan, planned: readonly StoreyPlan[]): MapPlan {
     const doors: Opening[] = [];
     for (const p of storeys) {
       // its rooms (one unnamed room per floor height, or the upper programme's: resolve/building/upperRooms.ts)
-      const got = storeyAreas(p.building, p.n, p.sc.cells.values(), elevation, p.ladder, p.windows, p.upper);
+      // (the ladder up to its next storey stands on it: its foot is kept on the landing)
+      const next = planned.find((q) => q.building === p.building && q.n === p.n + 1)?.ladder ?? null;
+      const got = storeyAreas(p.building, p.n, p.sc.cells.values(), elevation, p.ladder, next, p.windows, p.upper);
       pushAll(areas, got.areas);
       pushAll(doors, got.doors);
     }

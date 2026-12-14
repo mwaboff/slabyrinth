@@ -84,6 +84,11 @@ export interface StoreyArrival {
   readonly cells: readonly Vec2[];
   /** A wall flight: the outer wall it runs along; a free flight: the side of `at` facing the stairwell. */
   readonly side?: Side;
+  /**
+   * The foot of the way further up, standing on this storey (the ladder to the storey above): its cells lie in the
+   * landing, walked to from the arrival, and no doorway stands on them.
+   */
+  readonly onward?: readonly Vec2[];
 }
 
 export interface StoreyPlate {
@@ -171,6 +176,8 @@ const WIDE_CORRIDOR_DEPTH = 9;
 const L_PLATE_CELLS = 120;
 /** The depths tried for the far leg of an L cut from one rectangle: rooms of 3 either side of a corridor. */
 const L_FAR_DEPTHS = [7, 8] as const;
+/** The shortest wall a doorway stands in clear of the walls meeting it at either end: the door and a cell each side. */
+const DOOR_WALL = 3;
 /** The fewest cells any room has (a store 2 x 2): a smaller scrap left beside the landing is part of it. */
 const LEAST_ROOM = 4;
 /** The most regions of a candidate left to the landing (a stair hall) instead of taking a room. */
@@ -354,6 +361,8 @@ class Plate {
   readonly at: string;
   readonly pinned: readonly string[];
   readonly holes: ReadonlySet<string>;
+  /** The foot of the way further up: in the landing, walked to, no doorway on it. */
+  readonly onward: readonly string[];
   readonly door: VirtualDoor;
   /** The cells split into rooms: the plate, or an attic's standing strip. */
   readonly strip: Zone;
@@ -369,6 +378,10 @@ class Plate {
     this.at = key(p.arrival.at[0], p.arrival.at[1]);
     this.pinned = [...new Set([this.at, ...p.arrival.cells.map(([x, y]) => key(x, y))])].sort(byKey);
     this.holes = new Set(this.pinned.filter((k) => k !== this.at));
+    this.onward = (p.arrival.onward ?? [])
+      .map(([x, y]) => key(x, y))
+      .filter((k) => this.set.has(k) && !this.holes.has(k))
+      .sort(byKey);
     this.door = virtualDoor(p);
     this.attic = p.clearAt !== undefined;
     const clear = p.clearAt;
@@ -612,6 +625,13 @@ function buildSpine(pl: Plate, legs: readonly Leg[], family: LayoutFamily): Spin
     if (!path) return null;
     for (const k of [...band, ...path]) landing.add(k);
   }
+  // the foot of the way further up joins the landing by the shortest walk from what the arrival reaches
+  for (const k of pl.onward) {
+    const reached = walk([pl.at], new Set([...landing].filter((c) => !pl.holes.has(c))));
+    const path = pathTo(k, new Set(reached.keys()), (c) => pl.set.has(c) && !pl.holes.has(c));
+    if (!path) return null;
+    for (const c of path) landing.add(c);
+  }
   // the landing is what the arrival reaches round the stairwell; a piece the stairwell cuts off goes to the rooms
   const walkable = new Set([...landing].filter((k) => !pl.holes.has(k)));
   const dist = walk([pl.at], walkable);
@@ -814,7 +834,8 @@ export function layStoreySet<R extends LayoutRoom>(
           attached: att,
           shared: u.shared === true,
           share: s.room + (red.attached[i] === true ? s.attached.reduce((t, x) => t + x, 0) : 0),
-          minWidth: widthOf(u.room) + (att.length > 0 ? maxOf(att.map(widthOf)) : 0),
+          // (a room's way in needs a wall of DOOR_WALL along the leg; an attached room takes its own width beside it)
+          minWidth: Math.max(DOOR_WALL, widthOf(u.room)) + (att.length > 0 ? maxOf(att.map(widthOf)) : 0),
           minCells: u.room.minCells + att.reduce((t, a) => t + a.minCells, 0),
         });
     });
@@ -1041,31 +1062,56 @@ function doorEdges(
   b: ReadonlySet<string>,
 ): Array<{ at: [number, number]; side: Side }> {
   const out: Array<{ at: [number, number]; side: Side }> = [];
+  // (never on the stairwell, nor on the foot of the way further up, nor under the eaves)
+  const off = (k: string): boolean => pl.holes.has(k) || pl.onward.includes(k) || !pl.stands(k);
   for (const k of [...a].sort(byKey)) {
-    if (pl.holes.has(k) || !pl.stands(k)) continue;
+    if (off(k)) continue;
     const [x, y] = cellOf(k);
     for (const s of SIDES) {
       const n = key(x + SIDE_STEP[s][0], y + SIDE_STEP[s][1]);
-      if (b.has(n) && !pl.holes.has(n) && pl.stands(n)) out.push({ at: [x, y], side: s });
+      if (b.has(n) && !off(n)) out.push({ at: [x, y], side: s });
     }
   }
   return out;
 }
 
-/** Where a doorway may stand: off the ends of the longest wall between them (one in from an end first), else anywhere on it. */
+/** Who holds a cell: cells of two different holders have a wall between them; undefined is off the plate. */
+type OwnerOf = (k: string) => number | undefined;
+
+/**
+ * A doorway stands clear of the walls: at each end of its edge, no wall meets it (the cells beyond that end, on both
+ * sides, are their own rooms'), so a door piece's frame never stands into a partition or the outer wall.
+ */
+function endsClear(e: { at: readonly [number, number]; side: Side }, ownerOf: OwnerOf): boolean {
+  const [x, y] = e.at;
+  const [dx, dy] = SIDE_STEP[e.side];
+  const along = dx === 0 ? [SIDE_STEP.E, SIDE_STEP.W] : [SIDE_STEP.N, SIDE_STEP.S];
+  const a = ownerOf(key(x, y));
+  const b = ownerOf(key(x + dx, y + dy));
+  return along.every(
+    ([ax, ay]) => ownerOf(key(x + ax, y + ay)) === a && ownerOf(key(x + dx + ax, y + dy + ay)) === b,
+  );
+}
+
+/**
+ * Where a doorway may stand between two rooms: clear of the walls at its ends, on no cell beside another doorway
+ * (`used`, so two doors never open into one cell), near an end of the longest such stretch of the wall between them.
+ */
 function doorSpots(
   pl: Plate,
   a: ReadonlySet<string>,
   b: ReadonlySet<string>,
+  ownerOf: OwnerOf,
+  used: ReadonlySet<string> = new Set(),
 ): Array<{ at: [number, number]; side: Side }> {
-  const runs = straightRuns(doorEdges(pl, a, b)).sort((p, q) => q.length - p.length);
-  for (const run of runs) {
-    if (run.length < 3) continue;
-    const inner = run.slice(1, -1);
-    const near = inner.filter((e) => e === run[1] || e === run[run.length - 2]);
-    return near.length > 0 ? near : inner;
-  }
-  return runs[0] ?? [];
+  const free = doorEdges(pl, a, b).filter((e) => {
+    const [dx, dy] = SIDE_STEP[e.side];
+    return (
+      endsClear(e, ownerOf) && !used.has(key(e.at[0], e.at[1])) && !used.has(key(e.at[0] + dx, e.at[1] + dy))
+    );
+  });
+  const run = straightRuns(free).sort((p, q) => q.length - p.length)[0] ?? [];
+  return run.length > 2 ? [run[0] as (typeof run)[number], run[run.length - 1] as (typeof run)[number]] : run;
 }
 
 /** The rooms of a unit's slot: its attached rooms cut from corners, the main room the rest; null when none fits. */
@@ -1087,7 +1133,7 @@ function placeAttached<R extends LayoutRoom>(
     const [a, b] = [minOf(us), maxOf(us)];
     const wmax = maxOf(ws);
     // its size along the leg and across it: the least either way round, or the slot's whole depth
-    const long = Math.max(mw, Math.ceil(att.minCells / mw));
+    const long = Math.max(DOOR_WALL, Math.ceil(att.minCells / mw));
     const deep = wmax + 1;
     const dims: Array<[number, number]> = [];
     for (const [p, q] of [
@@ -1109,8 +1155,12 @@ function placeAttached<R extends LayoutRoom>(
       const rest = main.filter((k) => !cells.includes(k));
       if (!shapeHolds(cells, att) || !shapeHolds(rest, slot.item.room)) continue;
       const restSet = new Set(rest);
-      if (doorSpots(pl, landing, restSet).length === 0) continue;
-      if (doorSpots(pl, restSet, new Set(cells)).length === 0) continue;
+      const cellSet = new Set(cells);
+      // (the landing, the main room, this attached room and anything else on the plate, each its own)
+      const ownerOf: OwnerOf = (k) =>
+        landing.has(k) ? 0 : restSet.has(k) ? 1 : cellSet.has(k) ? 2 : pl.set.has(k) ? 3 : undefined;
+      if (doorSpots(pl, landing, restSet, ownerOf).length === 0) continue;
+      if (doorSpots(pl, restSet, cellSet, ownerOf).length === 0) continue;
       if (hadOuter && pl.outerEdges(rest).length === 0) continue;
       if (hadWindow && !pl.hasWindow(rest)) continue;
       const roomOf = new Map<string, number>();
@@ -1227,11 +1277,16 @@ function buildCandidate<R extends LayoutRoom>(
   // doorways: each room from the room it is entered by
   const sets = cellsOf.map((cells) => new Set(cells));
   const doorways: StoreyDoorway[] = [];
+  const used = new Set<string>();
+  const ownerOf: OwnerOf = (k) => roomOf.get(k);
   for (let i = 1; i < rooms.length; i++) {
     const r = rooms[i] as StoreyRoom<R>;
-    const spots = doorSpots(pl, sets[r.via] as Set<string>, sets[i] as Set<string>);
+    const spots = doorSpots(pl, sets[r.via] as Set<string>, sets[i] as Set<string>, ownerOf, used);
     if (spots.length === 0) return null;
     const spot = prng.pick(spots);
+    const [sx, sy] = SIDE_STEP[spot.side];
+    used.add(key(spot.at[0], spot.at[1]));
+    used.add(key(spot.at[0] + sx, spot.at[1] + sy));
     doorways.push({
       kind: r.room.doorway ?? "door",
       at: spot.at,

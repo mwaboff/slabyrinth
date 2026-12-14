@@ -63,6 +63,9 @@ export function storeyBuildingOf(elementId: string | undefined): string | null {
   return m?.[1] ?? null;
 }
 
+/** A doorway between the rooms of a building's storey (generator 8, `upperRooms`): "<building>~s<n>inner<k>". */
+export const isStoreyDoorway = (id: string): boolean => /^[^~]+~s\d+inner\d+$/.test(id);
+
 /**
  * A storey level's generated elements as they are written in text: "<building>~s<n>room<k>", "<building>~s<n>ladder",
  * and (generator 8, `upperRooms`) the doorways between its rooms, "<building>~s<n>inner<k>".
