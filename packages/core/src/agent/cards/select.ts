@@ -4,7 +4,32 @@
  * model call; the same input and the same cards sent before always give the same answer. At most 3 cards per call; a
  * card already sent in the conversation is named, not sent again.
  */
-import type { TechniqueCard } from "./card";
+import { cardIndexLine, type TechniqueCard } from "./card";
+
+/** A tool result as a conversation keeps it (the fields cardsSentIn reads). */
+export interface SentResult {
+  readonly name: string;
+  readonly isError?: boolean;
+  readonly content: ReadonlyArray<{ readonly type: string; readonly text?: string }>;
+}
+
+/**
+ * The ids of the cards a conversation's earlier results really sent: a technique_cards result that is no error, by
+ * each card's first line as sent (`<id> · <title>`). A refused or failed call sent nothing.
+ */
+export function cardsSentIn(cards: readonly TechniqueCard[], results: Iterable<SentResult>): Set<string> {
+  const firstLines = new Map(cards.map((c) => [cardIndexLine(c), c.id]));
+  const out = new Set<string>();
+  for (const r of results) {
+    if (r.name !== "technique_cards" || r.isError === true) continue;
+    for (const c of r.content)
+      for (const line of c.type === "text" ? (c.text ?? "").split("\n") : []) {
+        const id = firstLines.get(line);
+        if (id !== undefined) out.add(id);
+      }
+  }
+  return out;
+}
 
 /** The most cards one call returns (02-contract-text §3.4). */
 export const CARDS_PER_CALL = 3;

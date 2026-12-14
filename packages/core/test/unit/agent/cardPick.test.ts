@@ -24,9 +24,11 @@ describe("pickCards", () => {
   });
 
   it("matches a need by tags, title and When, the best first", () => {
-    expect(ids(pickCards(TECHNIQUE_CARDS, { need: "a curved face that closes" }, none))[0]).toBe(
+    expect(ids(pickCards(TECHNIQUE_CARDS, { need: "a curved face that closes" }, none))).toEqual([
+      "join.close-every-seam",
       "shape.round-shell",
-    );
+      "shape.four-corner-dome",
+    ]);
     expect(ids(pickCards(TECHNIQUE_CARDS, { need: "make it look ruined" }, none))[0]).toBe(
       "scene.ruin-in-events",
     );

@@ -77,7 +77,11 @@ export function isToolName(name: string): name is ToolName {
  * shows them (`toolsVersion`; absent: a version before them), so one on a released list is answered as for any tool it
  * was never given.
  */
-const LATER_TOOLS: ReadonlySet<ToolName> = new Set<ToolName>(["find_pieces", "write_assembly"]);
+const LATER_TOOLS: ReadonlySet<ToolName> = new Set<ToolName>([
+  "find_pieces",
+  "write_assembly",
+  "technique_cards",
+]);
 
 /**
  * Whether the executor runs `name` for a conversation on `toolsVersion` (the engine asks before it prepares a run; a

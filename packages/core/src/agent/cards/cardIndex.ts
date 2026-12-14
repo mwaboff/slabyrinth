@@ -5,7 +5,7 @@
  * The `{CARD_INDEX}` of the technique_cards tool description (02-contract-text §3.4): each family's heading, then one
  * line per card, `<id> · <title>`. It is part of the tools version that serves this card set.
  *
- * Content hash bbeaf9fbd8525d33 (palette/measured.ts checkTableHash: a core test recomputes it).
+ * Content hash dd767532e474ea65 (palette/measured.ts checkTableHash: a core test recomputes it).
  */
 export const CARD_INDEX: string = [
   "Shape",
@@ -31,6 +31,7 @@ export const CARD_INDEX: string = [
   "shape.low-link-masses · Two masses joined by a lower link",
   "Joins and overlap",
   "join.grid-and-free · Tiles on the grid, props between",
+  "join.close-every-seam · Close every seam of a surface",
   "join.packed-members · A closed or see-through face from members side by side",
   "join.coursed-stack · Build a height or a ribbed face in courses",
   "join.seamless-run · Long members end to end with caps",

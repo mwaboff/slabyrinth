@@ -7,7 +7,8 @@
  * generated index (agent/cards/cardIndex.ts) is what scripts/card-index.ts writes from the data, and the hash
  * mechanism works on made-up lists (an in-memory folder: core tests write no files).
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { CARD_FAMILIES, CARD_SECTIONS, cardIndexText, cardText } from "../../../src/agent/cards/card";
@@ -142,6 +143,52 @@ describe("the technique cards keep the format", () => {
       CARD_SECTIONS.map(([, label]) => label),
     );
     expect(cardText(c)).not.toContain(c.tags);
+  });
+});
+
+describe("every card named in model-facing text exists", () => {
+  const SRC = fileURLToPath(new URL("../../../src/", import.meta.url));
+  const ids = new Set(TECHNIQUE_CARDS.map((c) => c.id));
+  const names = TECHNIQUE_CARDS.map((c) => c.id.slice(c.id.indexOf(".") + 1));
+  const prefixes = CARD_FAMILIES.map((f) => f.prefix).join("|");
+  const ID = new RegExp(`\\b(?:${prefixes})\\.[a-z0-9]+(?:-[a-z0-9]+)+\\b`, "g");
+
+  it("a full id anywhere in core's text (review notes, hints, tool texts, the prompt, the cards) is a card", () => {
+    const files = readdirSync(SRC, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts"));
+    const missing = files.flatMap((f) =>
+      [...readFileSync(join(SRC, f), "utf8").matchAll(ID)].flatMap((m) =>
+        ids.has(m[0]) ? [] : [`${f}: ${m[0]}`],
+      ),
+    );
+    expect(missing).toEqual([]);
+    expect([...readFileSync(join(SRC, "review/review.ts"), "utf8").matchAll(ID)].map((m) => m[0])).toContain(
+      "join.close-every-seam",
+    );
+  });
+
+  it("a card's short reference to another (see x, use x or y, the x card) names a card", () => {
+    const bad = TECHNIQUE_CARDS.flatMap((c) => {
+      const text = cardText(c);
+      const named = [
+        ...[...text.matchAll(/\b(?:see|use) ([a-z]+(?:-[a-z]+)+)(?: or ([a-z]+(?:-[a-z]+)+))?/g)].flatMap(
+          (m) => [m[1], m[2]].filter((x): x is string => x !== undefined).map((x) => ({ x, whole: true })),
+        ),
+        ...[...text.matchAll(/\b(?!(?:this|another|one|a|the) card)([a-z]+(?:-[a-z]+)*) card\b/g)].map(
+          (m) => ({
+            x: m[1] as string,
+            whole: false,
+          }),
+        ),
+      ];
+      return named
+        .filter(({ x, whole }) =>
+          whole
+            ? !names.includes(x)
+            : !names.some((n) => `-${n}-`.includes(`-${x}-`) || n.startsWith(`${x}-`)),
+        )
+        .map(({ x }) => `${c.id}: ${x}`);
+    });
+    expect(bad).toEqual([]);
   });
 });
 

@@ -17,6 +17,20 @@ export const JOIN_CARDS: readonly TechniqueCard[] = [
     tags: "tile prop grid quarter turn fraction curve diagonal skin band overlap sink kind",
   },
   {
+    // shortened from card set 1 (244 words) by cutting repetition only (decisions.md, PR 8)
+    id: "join.close-every-seam",
+    title: "Close every seam of a surface",
+    when: "a surface meant to read as one face, from pieces in rows, tiers or rings: a wall, a shell, a skin, a roof face. Not a railing, lattice or ruin (mark those open), nor where one kit piece spans the face.",
+    how: "the operators close their own joints; you decide what is a surface, open or apart. Lay tiles on their kit's module so they touch: they need nothing more. Where two parts or kits meet, choose the joint: the kit's own joint piece, else overlap, else a band of short props along the same outline. Hide a curve-to-straight line under an upright post.",
+    numbers:
+      "a prop over a tile joint is at chance level (T5b); a tile overlaps only by a grid step; between props the overlap is the greater of 0.05 and 15 % of the smaller piece's extent across the joint (the app's); a band of props stands 0.02–0.05 proud, only where tiles meet props or another kit. A slit of 0.05 or more shows dark; faces under 0.02 apart flicker.",
+    overlap: "only at joints seen from outside: one overlap or one band, never a duplicate piece.",
+    pitfalls:
+      "a joint covered on straight parts only stays open round corners and curves; parts of different operators meet with no joint unless you write one.",
+    seenIn: "general rule.",
+    tags: "seam gap slit joint tier course band corner curve close surface kit",
+  },
+  {
     id: "join.packed-members",
     title: "A closed or see-through face from members side by side",
     when: "a face, screen or top that no single piece spans, or a texture the kit lacks (boards, bars, slats, mesh), from thin long members. Not where a kit wall of the right size exists.",

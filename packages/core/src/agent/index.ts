@@ -17,3 +17,5 @@ export * from "./designPrinciples";
 export * from "./pieceIndex";
 export * from "./assemblyCheck";
 export * from "./budgets";
+export { TECHNIQUE_CARDS } from "./cards/cards";
+export { cardsSentIn, type SentResult } from "./cards/select";

@@ -20,6 +20,7 @@ import { runCompilePreview } from "./toolRun/compilePreview";
 import { ToolRunCtx } from "./toolRun/context";
 import { runFindPieces } from "./toolRun/findPieces";
 import { runWriteAssembly } from "./toolRun/writeAssembly";
+import { runTechniqueCards } from "./toolRun/techniqueCards";
 import { runCreatePlan, runEditPlan } from "./toolRun/planTools";
 import type { AgentExecuteTool, AgentToolContext, ExecutorPorts } from "./toolRun/ports";
 import { defaultExecutorPorts } from "./toolRun/ports";
@@ -69,6 +70,7 @@ const TOOL_RUNS: Record<ToolName, ToolRun> = {
   list_catalog: (_r, ctx, input) => runListCatalog(ctx, input),
   find_pieces: runFindPieces,
   write_assembly: runWriteAssembly,
+  technique_cards: (_r, ctx, input) => runTechniqueCards(ctx, input),
 };
 
 /** `onError`: told of failures a tool run falls back from (ToolRunCtx), for the host's log. */

@@ -267,6 +267,17 @@ const WriteAssemblySchema = z.strictObject({
   notes: z.string().max(1000).optional(),
 });
 
+/** technique_cards (tools-1.14.0 on; 02-contract-text §3.4). Core's own: the contract names the tool, not its input. */
+export interface TechniqueCardsInput {
+  need?: string;
+  ids?: string[];
+}
+
+const TechniqueCardsSchema = z.strictObject({
+  need: z.string().max(120).optional(),
+  ids: z.array(z.string()).min(1).max(3).optional(),
+});
+
 export interface CreatePlanEnvelope {
   replace: boolean;
   summary: string;
@@ -293,6 +304,7 @@ export interface ToolInputs {
   list_catalog: ListCatalogInput;
   find_pieces: FindPiecesInput;
   write_assembly: WriteAssemblyInput;
+  technique_cards: TechniqueCardsInput;
 }
 
 /** Each tool's input schema (what the executor holds a call to; test/unit/agent/toolSchemas.test.ts ties it to the
@@ -309,6 +321,7 @@ export const TOOL_INPUT_SCHEMAS: { readonly [K in ToolName]: z.ZodType } = {
   list_catalog: ListCatalogSchema,
   find_pieces: FindPiecesSchema,
   write_assembly: WriteAssemblySchema,
+  technique_cards: TechniqueCardsSchema,
 };
 
 export type ValidatedInput<K extends ToolName> =

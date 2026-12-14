@@ -33,6 +33,8 @@ import {
   checkPlan,
   conversationHasTool,
   offersTool,
+  cardsSentIn,
+  TECHNIQUE_CARDS,
   outstandingIssues,
   ASSEMBLY_CLOSE_UP_BUDGET_CODE,
   CLOSE_UP_BUDGET_CODE,
@@ -1380,6 +1382,13 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     };
   }
 
+  /** The technique cards the turn's conversation was sent: its stored results, then this step's so far. */
+  private cardsSent(t: TurnState, step: ToolResultsItem["results"]): Set<string> {
+    const conv = this.project().conversations.find((c) => c.id === t.conversationId);
+    const stored = (conv?.items ?? []).flatMap((i) => (i.type === "tool_results" ? i.results : []));
+    return cardsSentIn(TECHNIQUE_CARDS, [...stored, ...step]);
+  }
+
   /** Runs every tool call of a step in order; appends the assistant item and ONE tool_results item. */
   private async runTools(
     t: TurnState,
@@ -1434,6 +1443,8 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
         // only a call the conversation's tool list offers: a made-up one never starts reading the catalog
         if (PIECE_TOOLS.has(call.name) && offersTool(call.name, ctx.toolsVersion))
           ctx.pieces = await this.pieceIndex();
+        // technique_cards: the cards this conversation's earlier results really sent, this step's included
+        if (call.name === "technique_cards") ctx.cardsSent = this.cardsSent(t, results);
         outcome = await this.execute(ctx, call.name, call.input);
       } catch (err) {
         this.host.logger.warn("tool failed", {
