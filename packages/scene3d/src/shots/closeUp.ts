@@ -4,8 +4,9 @@
  * (a quarter from its front), and a high back three-quarter. Each is framed on the thing with its surroundings
  * (CLOSE_UP.around tiles each side), what stands wholly above its top cut away. Beside it, on its lowest point, stand
  * a figure bar CLOSE_UP.figure tall and a door outline CLOSE_UP.door wide and tall (markers: never counted by a
- * check), so its scale reads at a glance. Its front is the planner's (the side its doors and windows face, else the
- * side most of it shows from). General over parts: nothing here knows what the thing is.
+ * check), so its scale reads at a glance. Its front is the one the caller gives (an assembly's: its design's south, -z,
+ * turned by its placement), else the planner's (the side its doors and windows face, else the side most of it shows
+ * from). General over parts: nothing here knows what the thing is.
  */
 import { boxOfPieces } from "../geom/box";
 import { cuboid, meshBox } from "../geom/mesh";
@@ -147,13 +148,14 @@ function withScale(scene: Scene, box: Box3, bearing: number, levelId: string, le
 
 /**
  * The close-up of the pieces `belongs` picks (a placement's own, or a design alone's), named `name` in the captions;
- * null when it picks none.
+ * null when it picks none. `frontBearing`: the side its front faces (0 north, 90 east), when the caller knows it.
  */
 export function closeUpOf(
   scene: Scene,
   name: string,
   belongs: (inst: SceneInstance) => boolean,
   size: ShotSize,
+  frontBearing?: number,
 ): CloseUp | null {
   const idx: number[] = [];
   scene.instances.forEach((inst, i) => {
@@ -163,7 +165,7 @@ export function closeUpOf(
   if (!first) return null;
   const box = boxOfPieces(scene, idx);
   const thing: Thing = { id: name, instances: idx, box };
-  const front = frontOf(scene, thing);
+  const front = { bearing: frontBearing ?? frontOf(scene, thing).bearing };
   const drawn = withScale(scene, box, front.bearing, first.levelId, first.levelIndex);
   // the markers stand beside it: frame them too, and draw what stands round them
   const framed = boxOfPieces(drawn, [

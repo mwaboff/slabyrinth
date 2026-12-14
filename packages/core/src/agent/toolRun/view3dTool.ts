@@ -253,7 +253,7 @@ export async function runViewBuild3d(ctx: AgentToolContext, input: unknown): Pro
 
 /** The views a close-up's sheet leaves out, said (new working text). */
 export const notDrawnWords = (names: readonly string[]): string =>
-  `Not drawn: ${names.join(", ")}. A close-up is a picture of its own: ask for them in another call.`;
+  `Not drawn: ${names.join(", ")}. A close-up is a picture of its own, one per call: ask for the others in later calls.`;
 
 /**
  * The first close-up whose id the plan does not have as that kind of thing, with what to ask instead (new working

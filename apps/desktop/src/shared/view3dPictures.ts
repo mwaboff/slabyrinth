@@ -417,11 +417,12 @@ const PANEL_TEXT: Rgb = [235, 235, 240];
 const r2 = (v: number): string => String(Math.round(v * 100) / 100 + 0);
 
 /** The measured panel: its lines in the picture (capitals) and the same in words for the caption. */
-function closeUpPanel(
+export function closeUpPanel(
   c: CloseUp,
   scene: Scene,
   facts: CloseUpFacts | null,
-  inView: number,
+  /** Findings in view; null when the scene checks failed (not measured). */
+  inView: number | null,
   heightsInFrame: boolean,
 ): { lines: string[]; words: string } {
   const b = c.box;
@@ -435,41 +436,48 @@ function closeUpPanel(
   const boxes = c.instances.filter((i) => scene.instances[i]?.stand === "box").length;
   const pieces = facts?.pieces ?? c.instances.length;
   const kinds = facts ? ` (${String(facts.tiles)} tiles, ${String(facts.props)} props)` : "";
-  const size = `${r2(we)} x ${r2(ns)} x ${r2(tall)} tiles`;
-  const feet = `${r2(we * FEET_PER_TILE)} x ${r2(ns * FEET_PER_TILE)} x ${r2(tall * FEET_PER_TILE)} ft`;
+  // (the caption says the real sign; the picture's font has none, so the picture says x)
+  const size = (by: string): string => `${r2(we)} ${by} ${r2(ns)} ${by} ${r2(tall)} tiles`;
+  const feet = (by: string): string =>
+    `${r2(we * FEET_PER_TILE)} ${by} ${r2(ns * FEET_PER_TILE)} ${by} ${r2(tall * FEET_PER_TILE)} ft`;
+  const found = `findings in view: ${inView === null ? "not measured" : String(inView)}`;
+  const heights = `lowest ${r2(low)}, highest ${r2(high)}`;
   const lines = [
     facts?.name ?? "",
     `${String(pieces)} pieces${kinds}`,
-    `size ${size}`,
-    `(${feet})`,
-    `lowest ${r2(low)}, highest ${r2(high)}`,
+    `size ${size("x")}`,
+    `(${feet("x")})`,
+    `${heights} (${heightsInFrame ? "own frame" : "in the map"})`,
     `figure ${String(CLOSE_UP.figure.height)} tall, door 1 x 2`,
-    ...(facts ? [`tiles moved to the grid: ${String(facts.moved)}`] : []),
-    `boxes (not read from the game): ${String(boxes)}`,
-    `findings in view: ${String(inView)}`,
+    ...(facts ? [`tiles moved to the game's grid: ${String(facts.moved)}`] : []),
+    `pieces drawn as boxes: ${String(boxes)}`,
+    found,
   ].filter((l) => l !== "");
   const words = [
     `${facts ? `${facts.name}: ` : ""}${String(pieces)} pieces${kinds}`,
-    `${size} (${feet})`,
-    `lowest ${r2(low)}, highest ${r2(high)}`,
-    `a ${String(CLOSE_UP.figure.height)}-tile figure and a 1 x 2 door beside it`,
+    `${size("×")} (${feet("×")})`,
+    `${heights} tiles ${heightsInFrame ? "in its own frame" : "in the map"}`,
+    `a ${String(CLOSE_UP.figure.height)}-tile figure and a 1 × 2 door beside it`,
     ...(facts ? [`tiles moved to the game's grid: ${String(facts.moved)}`] : []),
     `pieces drawn as boxes: ${String(boxes)}`,
-    `findings in view: ${String(inView)}`,
+    found,
   ].join("; ");
   return { lines, words };
 }
+
+const PANEL_SCALE = 2;
+/** How many characters of a panel line fit a panel `width` pixels wide (a longer line is cut). */
+export const panelFits = (width: number): number => Math.floor((width - 24) / (6 * PANEL_SCALE));
 
 /** The panel drawn: dark, its lines in the sheet's small capitals. */
 function panelPicture(lines: readonly string[], width: number, height: number): Picture {
   const rgba = new Uint8Array(width * height * 4);
   for (let k = 0; k < width * height; k++) rgba.set([28, 30, 36, 255], k * 4);
   const img: Picture = { width, height, rgba };
-  const scale = 2;
-  const fits = Math.floor((width - 24) / (6 * scale));
+  const fits = panelFits(width);
   lines.forEach((l, i) => {
     const text = l.length > fits ? `${l.slice(0, Math.max(0, fits - 1))}.` : l;
-    drawText(img, text, 12, 40 + i * 11 * scale, scale, PANEL_TEXT);
+    drawText(img, text, 12, 40 + i * 11 * PANEL_SCALE, PANEL_SCALE, PANEL_TEXT);
   });
   return img;
 }
@@ -492,9 +500,11 @@ export function closeUpPictures(
   sheet: { width: number; height: number } = SHEET_SIZE,
   /** The panel's heights in the design's own frame (a design alone), else where the thing stands in the map. */
   heightsInFrame = false,
+  /** The side its front faces (0 north, 90 east): an assembly's south turned by its placement; absent, the planner's. */
+  frontBearing?: number,
 ): ScenePictures | null {
   const cell = { width: Math.floor(sheet.width / 2), height: Math.floor(sheet.height / 2) };
-  const c = closeUpOf(scene, name, belongs, cell);
+  const c = closeUpOf(scene, name, belongs, cell, frontBearing);
   if (!c) return null;
   // drawn as asked (core decides the colour for the model; the 3D view asks nothing and gets the scene's own), and a
   // colour asked of a scene laid out without colours is said, as on any sheet
@@ -520,7 +530,8 @@ export function closeUpPictures(
   const more = Number(
     /^- and (\d+) more in view$/.exec(lines.find((l) => l.startsWith("- and ")) ?? "")?.[1] ?? 0,
   );
-  const inView = lines.filter((l) => l.startsWith("- view")).length + more;
+  // (the checks failed: not measured, never none)
+  const inView = findings === null ? null : lines.filter((l) => l.startsWith("- view")).length + more;
   const panel = closeUpPanel(c, scene, facts, inView, heightsInFrame);
   pictures.push(panelPicture(panel.lines, cell.width, cell.height));
   captions.push(`4. Measured: ${panel.words}`);

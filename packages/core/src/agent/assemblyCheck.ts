@@ -342,11 +342,11 @@ export interface MeshMeasures {
   }>;
 }
 
-/** The hidden finding (meshes only: no view shows the pieces). */
+/** The hidden finding, one per part (meshes only: no view shows the pieces). */
 export const hiddenWords = (n: number, name: string): string =>
   n === 1
-    ? `1 piece of ${name} cannot be seen from any side`
-    : `${String(n)} pieces of ${name} cannot be seen from any side`;
+    ? `1 piece of ${name} cannot be seen from any side or from above, so it adds nothing to the look`
+    : `${String(n)} pieces of ${name} cannot be seen from any side or from above, so they add nothing to the look`;
 
 /**
  * A finding measured on meshes in the words the checks on probes give it (one place for each: compile/verify's
@@ -354,7 +354,7 @@ export const hiddenWords = (n: number, name: string): string =>
  * measured; no scene check's own words reach it. Floating as the signed sentences 1 and 2 (the design alone has no
  * lift, so never the lift forms); a member's break between its pieces numbered along it as on probes. Null when it
  * cannot be said as on probes (a clash, which the probes never report and has no signed words yet; a gap not
- * measured): it is left out.
+ * measured): it is left out. (Open seams and hidden pieces are said one line per part: `perPart`.)
  */
 function meshWords(
   f: MeshMeasures["findings"][number],
@@ -364,22 +364,17 @@ function meshWords(
   chainAt: (pieces: readonly number[]) => readonly [number, number] | null,
 ): string | null {
   const gap = f.measure?.["gap"];
-  const width = f.measure?.["width"];
   switch (f.code) {
     case "floating":
       return floatingWords(name, f.pieces.length, design, path, gap ?? null);
     case "detached":
       return gap === undefined ? null : detachedWords(f.pieces.length, name, path, gap);
-    case "open_seam":
-      return width === undefined ? null : seamWords(1, name, path, width);
     case "member_broken": {
       const ij = chainAt(f.pieces);
       return ij === null || gap === undefined
         ? null
         : memberWords(path, name, memberBreakWhat(ij[0], ij[1], gap));
     }
-    case "hidden":
-      return hiddenWords(f.pieces.length, name);
     default:
       return null;
   }
@@ -478,10 +473,14 @@ function meshesReport(
     };
     // a floating group's point and the air under it: the one rule probes read them by (groupAir), on the same boxes
     const boxes = read.map((p) => drawnBox(p.pose));
+    const pathOf = (k: number | undefined): string =>
+      (k === undefined ? undefined : read[k]?.group?.path) ?? "";
+    const keysOf = (f: MeshMeasures["findings"][number]): number[] =>
+      f.pieces.map((i) => at.get(i)).filter((x): x is number => x !== undefined);
     const raw: RawFinding[] = measured.findings.flatMap((f) => {
-      const ks = f.pieces.map((i) => at.get(i)).filter((x): x is number => x !== undefined);
-      const k = ks[0];
-      const path = (k === undefined ? undefined : read[k]?.group?.path) ?? "";
+      if (f.code === "open_seam" || f.code === "hidden") return [];
+      const ks = keysOf(f);
+      const path = pathOf(ks[0]);
       if (f.code === "floating" && ks.length > 0) {
         const mine = new Set(ks);
         const air = groupAir(
@@ -496,6 +495,38 @@ function meshesReport(
       const text = meshWords(f, alone.assembly, design, path, chainAt);
       return text === null ? [] : [{ code: f.code, path, at: frame(f.at), text, count: f.pieces.length }];
     });
+    // open seams and hidden pieces: one line per part, as probes count a part's seams (its group path the key); a
+    // part's seams at its widest, its hidden pieces at the middle of their boxes
+    const seams = perPart(
+      measured.findings.filter((f) => f.code === "open_seam" && f.measure?.["width"] !== undefined),
+      (f) => pathOf(keysOf(f)[0]),
+    );
+    for (const [path, fs] of seams) {
+      const widest = fs.reduce((w, f) => ((f.measure?.["width"] ?? 0) > (w.measure?.["width"] ?? 0) ? f : w));
+      const width = widest.measure?.["width"] ?? 0;
+      raw.push({
+        code: "open_seam",
+        path,
+        at: frame(widest.at),
+        text: seamWords(fs.length, alone.assembly, path, width),
+        count: fs.length,
+      });
+    }
+    const hiddenKeys = [
+      ...new Set(measured.findings.filter((f) => f.code === "hidden").flatMap((f) => keysOf(f))),
+    ];
+    for (const [path, ks] of perPart(hiddenKeys, pathOf)) {
+      const bs = ks.flatMap((k) => (boxes[k] ? [boxes[k]] : []));
+      const mid = (axis: 0 | 1 | 2): number =>
+        (minOf(bs.map((b) => b.min[axis])) + maxOf(bs.map((b) => b.max[axis]))) / 2;
+      raw.push({
+        code: "hidden",
+        path,
+        at: frame([mid(0), mid(1), mid(2)]),
+        text: hiddenWords(ks.length, alone.assembly),
+        count: ks.length,
+      });
+    }
     const flicker = flickerFinding(alone.assembly, pairs, read, design);
     if (flicker)
       raw.push({
@@ -507,6 +538,18 @@ function meshesReport(
       });
     return reportOf(design, placed, "meshes", raw);
   });
+}
+
+/** `items` by the part each is on (its group path), in the order first met. */
+function perPart<T>(items: readonly T[], path: (t: T) => string): Map<string, T[]> {
+  const out = new Map<string, T[]>();
+  for (const t of items) {
+    const p = path(t);
+    const list = out.get(p);
+    if (list) list.push(t);
+    else out.set(p, [t]);
+  }
+  return out;
 }
 
 /** The box round the pieces' colliders in the frame, tiles: west-east, north-south, tall (as the build's estimate). */

@@ -99,7 +99,7 @@ describe("write_assembly", () => {
                 code: "hidden",
                 part: "crate",
                 at: [-1.1, 0.5, 0.5],
-                text: "1 piece of shelter cannot be seen from any side",
+                text: "1 piece of shelter cannot be seen from any side or from above, so it adds nothing to the look",
               },
             ],
           });
@@ -111,7 +111,7 @@ describe("write_assembly", () => {
     expect(asked).toEqual(["shelter"]);
     expect(text(meshes)).toMatch(/; checked on meshes\.$/m);
     expect(text(meshes)).toContain(
-      "- hidden at crate (-1.1, 0.5, 0.5): 1 piece of shelter cannot be seen from any side",
+      "- hidden at crate (-1.1, 0.5, 0.5): 1 piece of shelter cannot be seen from any side or from above, so it adds nothing to the look",
     );
     // the app's checks failing: measured ends, as without them
     const failed = await exec(

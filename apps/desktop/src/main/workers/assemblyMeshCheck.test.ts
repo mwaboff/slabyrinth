@@ -10,13 +10,19 @@
  * developer's run (the PR's notes give the numbers).
  */
 import { describe, expect, it } from "vitest";
-import { checkAssemblyOnProbes, type AssemblyCheckReport } from "@slabyrinth/core/agent";
+import {
+  checkAssemblyOnMeshes,
+  checkAssemblyOnProbes,
+  designAlone,
+  type AssemblyCheckReport,
+} from "@slabyrinth/core/agent";
 import type { Assembly, AssemblyPart, AssemblyPiece, MapPlan } from "@slabyrinth/core/contracts/plan";
 import { buildPaletteCatalog } from "@slabyrinth/core/palette";
 import { envelopesKept } from "../../../../../packages/core/src/palette/silhouette";
 import { boxMesh, boxMeshSource, type MeshSource } from "@slabyrinth/scene3d";
 import { loadPlan } from "../../../../../packages/core/test/fixtures";
 import { assemblyMeshCheck } from "../../shared/assemblyMeshCheck";
+import { sceneOfPlan } from "../../shared/view3dScene";
 
 /** How near (tiles) a finding's point on meshes is to the one on probes (both read in the design's frame). */
 const AT_TOLERANCE = 0.05;
@@ -222,6 +228,58 @@ describe("an assembly's checks on meshes agree with its checks on probes", () =>
   });
 });
 
+describe("open seams and hidden pieces on meshes: one line per part, as probes count a part's seams", () => {
+  it("each part its own count, words and point, wherever the measured findings fall", async () => {
+    // a block (part "lone") and a run of two blocks (part "row"), east of it
+    const plan = planOf([
+      { id: "lone", piece: "block", at: [0, 0, 0] },
+      { op: "run", id: "row", step: [1, 0, 0], count: 2, parts: [{ piece: "block", at: [2, 0, 0] }] },
+    ]);
+    const alone = designAlone(plan, "shelter");
+    if (!alone) throw new Error("no design alone");
+    const { scene, set } = await sceneOfPlan(alone.plan, palettes, null, boxMeshes());
+    const mine = scene.instances.flatMap((inst, i) =>
+      inst.elementId === alone.placement ? [{ i, x: (inst.aabb.min.x + inst.aabb.max.x) / 2 }] : [],
+    );
+    const west = Math.min(...mine.map((m) => m.x));
+    const lone = mine.filter((m) => m.x === west).map((m) => m.i);
+    const row = mine.filter((m) => m.x !== west).map((m) => m.i);
+    expect([lone.length, row.length]).toEqual([1, 2]);
+    const r = checkAssemblyOnMeshes(alone, set, {
+      findings: [
+        // (the meter says every hidden piece in one finding; the joint checks one seam each)
+        { code: "hidden", pieces: [lone[0] ?? -1, ...row], at: [0, 0, 0] },
+        { code: "open_seam", pieces: row, at: [0, 0, 0], measure: { width: 0.1 } },
+        { code: "open_seam", pieces: row, at: [0, 0, 0], measure: { width: 0.3 } },
+      ],
+      coplanar: [],
+    });
+    const lines = (r?.findings ?? []).map((f) => [f.code, f.part, f.text]);
+    expect(lines).toEqual([
+      [
+        "open_seam",
+        "row",
+        expect.stringMatching(/^2 open seam\(s\) on shelter \(.+\), the widest 0\.30 tiles$/),
+      ],
+      [
+        "hidden",
+        "row",
+        "2 pieces of shelter cannot be seen from any side or from above, so they add nothing to the look",
+      ],
+      [
+        "hidden",
+        "lone",
+        "1 piece of shelter cannot be seen from any side or from above, so it adds nothing to the look",
+      ],
+    ]);
+    // each hidden line at its own part's pieces (the design's frame: the lone block at x 0, the row's from x 2 on)
+    const hidden = (r?.findings ?? []).filter((f) => f.code === "hidden");
+    expect(hidden[1]?.at[0]).toBe(0);
+    expect(hidden[0]?.at[0]).toBeGreaterThan(1.5);
+    expect(hidden[0]?.at[0]).toBeLessThan(3.5);
+  });
+});
+
 describe("an assembly is checked on meshes only when every piece of it was read from the game", () => {
   const plan = planOf([
     { id: "base", piece: "block", at: [0, 0, 0] },
@@ -232,11 +290,17 @@ describe("an assembly is checked on meshes only when every piece of it was read 
   });
 
   it("one piece not read yet: no report (never a mixed one)", async () => {
+    // a block read from the game and a beam not read yet: a mixed design
+    const mixed = planOf([
+      { id: "base", piece: "block", at: [0, 0, 0] },
+      { id: "arm", piece: "beam", at: [0, 1, 0] },
+    ]);
     expect(
-      await assemblyMeshCheck(plan, "shelter", palettes, null, boxMeshes(new Set([BLOCK.id]))),
+      await assemblyMeshCheck(mixed, "shelter", palettes, null, boxMeshes(new Set([BEAM.id]))),
     ).toBeNull();
-    // (and every piece read: a report)
-    expect(await assemblyMeshCheck(plan, "shelter", palettes, null, boxMeshes())).not.toBeNull();
+    // (and every piece read: a report on meshes)
+    const read = await assemblyMeshCheck(mixed, "shelter", palettes, null, boxMeshes());
+    expect(read?.measuredOn).toBe("meshes");
   });
 
   it("keeps no build scratch after it (the worker holds nothing between requests)", async () => {

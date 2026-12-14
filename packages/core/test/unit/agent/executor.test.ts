@@ -508,7 +508,7 @@ describe("other tools", () => {
       /^3D PICTURE of plan v3 \(the game's colours where known, else by kind of piece\)\./,
     );
     expect(text(mixed)).toContain(
-      "Not drawn: overview, level:yard. A close-up is a picture of its own: ask for them in another call.",
+      "Not drawn: overview, level:yard. A close-up is a picture of its own, one per call: ask for the others in later calls.",
     );
     // an id that is not a placement (or an assembly) is refused with what to ask instead, and nothing is drawn
     const asAssembly = await exec(on(TOOLS_VERSION), "view_build_3d", { shots: ["close:shelter"] });
@@ -525,6 +525,25 @@ describe("other tools", () => {
       expect(out.ok, shot).toBe(false);
       expect(text(out)).toContain("REJECTED");
     }
+    // a name that is no view: tools-1.14.0 says the name and every kind of view; tools-1.13.0 says what it always said
+    const errorOf = (out: { content: Array<{ type: string; text?: string }> }): unknown =>
+      (JSON.parse(firstLine(out)) as { errors: unknown[] }).errors[0];
+    expect(
+      errorOf(await exec(on(TOOLS_VERSION), "view_build_3d", { shots: ["closeup:shelter_west"] })),
+    ).toEqual({
+      code: "invalid_input",
+      path: "/shots/0",
+      msg: '"closeup:shelter_west" is not a view',
+      hint: "a view is overview, flagged, changed, level:<level id>, front:<element id>, interior:<element id>, close:<placement id> or design:<assembly id>",
+    });
+    expect(
+      errorOf(await exec(on("tools-1.13.0"), "view_build_3d", { shots: ["closeup:shelter_west"] })),
+    ).toEqual({
+      code: "invalid_input",
+      path: "/shots/0",
+      msg: "Invalid string: must match pattern /^(level|front|interior):\\S+$/",
+      hint: "a view is overview, flagged, changed, level:<level id>, front:<element id> or interior:<element id>",
+    });
     expect(asked).toHaveLength(3);
     // offered exactly when the conversation's own tool list shows them
     for (const v of ["tools-1.11.0", "tools-1.12.0", "tools-1.13.0", undefined])

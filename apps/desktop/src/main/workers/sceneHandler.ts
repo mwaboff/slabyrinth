@@ -47,6 +47,17 @@ import type { SceneJob, SceneWorkerRequest, SceneWorkerResponse } from "./sceneP
  */
 export const LIMITED_WORDS = "Detail limited to keep Slabyrinth responsive: some pieces show as boxes.";
 
+/** A close-up that shows no piece (any other view that shows nothing keeps its own words). */
+export const closeUpEmptyWords = (shot: string): string =>
+  `Nothing to show for ${shot}: none of its pieces is in the build.`;
+
+/** An assembly's front faces south (-z) in its design's frame; a placement turns it its rot clockwise seen from above. */
+const SOUTH = 180;
+function placementRot(plan: MapPlan, id: string): number {
+  for (const l of plan.levels) for (const s of l.stamps ?? []) if (s.id === id) return s.rot;
+  return 0;
+}
+
 interface Held {
   scene: Scene;
   /** Asset ids whose shapes or colours were not read yet when it was laid out. */
@@ -235,6 +246,8 @@ export function createSceneHandler(o: { fs?: ReadonlyFs } = {}) {
         findingsOf(h),
         kindsOf(h),
         size,
+        false,
+        SOUTH + placementRot(h.plan, id),
       );
     }
     const d = await designOf(h, id);
@@ -250,8 +263,9 @@ export function createSceneHandler(o: { fs?: ReadonlyFs } = {}) {
       d.findings,
       undefined,
       size,
-      // (a design alone: its heights in its own frame, as write_assembly gives them)
+      // (a design alone: its heights in its own frame, as write_assembly gives them; laid unturned, its front south)
       true,
+      SOUTH,
     );
   };
 
@@ -347,7 +361,7 @@ export function createSceneHandler(o: { fs?: ReadonlyFs } = {}) {
               post({
                 type: "error",
                 id: msg.id,
-                message: `Nothing to show for ${close}.`,
+                message: closeUpEmptyWords(close),
                 code: "not_found",
               });
               return;
@@ -385,7 +399,9 @@ export function createSceneHandler(o: { fs?: ReadonlyFs } = {}) {
             post({
               type: "error",
               id: msg.id,
-              message: `Nothing to show for ${msg.shot}.`,
+              message: isCloseUpShot(msg.shot)
+                ? closeUpEmptyWords(msg.shot)
+                : `Nothing to show for ${msg.shot}.`,
               code: "not_found",
             });
             return;

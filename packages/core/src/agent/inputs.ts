@@ -370,7 +370,13 @@ function validateWith<K extends ToolName>(name: K, schema: z.ZodType, input: unk
     const m = name === "edit_plan" ? /^\/ops\/(\d+)/.exec(pi.path ?? "") : null;
     if (m?.[1] !== undefined) e.op = Number(m[1]);
     if (name === "list_catalog" || name === "view_plan") addEnumHint(e, issue);
-    if (name === "view_build_3d" && (e.path ?? "").startsWith("/shots/"))
+    if (name === "view_build_3d" && schema === ViewBuild3dSchema && /^\/shots\/\d+$/.test(e.path ?? "")) {
+      // tools-1.14.0 on (new working text): the name itself said, and every kind of view, close-ups too
+      const shot = shotAt(input, issue.path[1]);
+      if (shot !== null) e.msg = `"${shot}" is not a view`;
+      e.hint =
+        "a view is overview, flagged, changed, level:<level id>, front:<element id>, interior:<element id>, close:<placement id> or design:<assembly id>";
+    } else if (name === "view_build_3d" && (e.path ?? "").startsWith("/shots/"))
       e.hint =
         "a view is overview, flagged, changed, level:<level id>, front:<element id> or interior:<element id>";
     if (name === "view_build_3d" && e.path === "/colour" && issue.code === "invalid_value")
@@ -378,6 +384,14 @@ function validateWith<K extends ToolName>(name: K, schema: z.ZodType, input: unk
     return e;
   });
   return { ok: false, errors };
+}
+
+/** The view name at `index` of an input's shots, when it is a string. */
+function shotAt(input: unknown, index: PropertyKey | undefined): string | null {
+  const shots = (input as { shots?: unknown } | null)?.shots;
+  if (!Array.isArray(shots) || typeof index !== "number") return null;
+  const s: unknown = shots[index];
+  return typeof s === "string" ? s : null;
 }
 
 function addEnumHint(e: ReportError, issue: z.core.$ZodIssue): void {
