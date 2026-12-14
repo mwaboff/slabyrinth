@@ -55,6 +55,7 @@ const KINDS: Record<string, NonNullable<ReturnType<PlannedKind>>> = {
   d1: "opening",
   st: "link",
   dress1: "terrain",
+  shelter: "stamp",
 };
 const kinds: PlannedKind = (id) => KINDS[id] ?? null;
 
@@ -102,6 +103,10 @@ describe("findings under the model's 3D picture", () => {
     );
     expect(planFix(finding({ code: "way_blocked", where: { elementId: "st" } as never }), kinds)).toMatch(
       /stairs/,
+    );
+    // a placement of a model-written assembly: its pieces are the model's design, the plan's to fix
+    expect(planFix(finding({ code: "floating", pieces: [0], owner: "shelter" }), kinds)).toBe(
+      "move the placement or change its lift, or change its design with write_assembly",
     );
     // what the generator lays: an area's shell, dressing from a dress op, a generated part ("inn~door0"), no owner
     expect(planFix(finding({ pieces: [0], owner: "hall" }), kinds)).toBeNull();

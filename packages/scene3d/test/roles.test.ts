@@ -624,9 +624,11 @@ describe("checks driven by declared roles: prop builds", () => {
   });
 
   it("without roles, the support check still reports the sound builds held by their ends or by supports set in", () => {
-    // its feet are the lowest vertices: a floor or a bar on supports set in from its corners, a line held at its ends
-    // and a backing held at its sides find nothing under them (a fix that probed the underside changed a stored
-    // scene's finding: not made)
+    // its feet are the lowest vertices: a line held at its ends and a backing held at its sides find nothing under
+    // them (a fix that probed the underside changed a stored scene's finding: not made). A floor or a bar on supports
+    // set in from its corners rests on them: a line down through the middle of where their plans meet (support.ts),
+    // which changed no stored scene's finding. Of the member over supports, one section's plan overlaps its support's
+    // by a rounding hair and is held by its top that way; the other's plans only touch, and it still floats.
     expect(cases.map((c) => [c.name, codes(c.sound, false)])).toMatchInlineSnapshot(`
       [
         [
@@ -655,7 +657,6 @@ describe("checks driven by declared roles: prop builds", () => {
           "a member over a support of another group",
           [
             "floating:fault",
-            "floating:fault",
           ],
         ],
         [
@@ -664,9 +665,7 @@ describe("checks driven by declared roles: prop builds", () => {
         ],
         [
           "a floor of slats side by side",
-          [
-            "floating:fault",
-          ],
+          [],
         ],
         [
           "a curved row of blocks two courses high",
@@ -684,9 +683,7 @@ describe("checks driven by declared roles: prop builds", () => {
         ],
         [
           "a part hung from a bar by a thin hanger",
-          [
-            "floating:fault",
-          ],
+          [],
         ],
       ]
     `);

@@ -139,6 +139,8 @@ export type PlannedKind = (id: string) => ElementKind | null;
  * shell, what dress, scatter and room dressing place) is laid by the generator, so an edit does not move the piece.
  */
 const PLAN_PLACED: ReadonlyArray<readonly [ElementKind, string]> = [
+  // (a placement of a model-written assembly: its pieces are the model's design, never "the app placed this")
+  ["stamp", "move the placement or change its lift, or change its design with write_assembly"],
   ["opening", "change the opening (move it along the wall, or another width or kind)"],
   ["link", "move the stairs or ladder, or give them a clear way on and off"],
   ["feature", "move it or give it room"],

@@ -281,6 +281,10 @@ describe("verify: one fixture per code", () => {
     const up = realize(r, cat);
     movePlaced(up, level0(up).find((p) => p.role === "feature") as Placement, 0, 1);
     expect(run(r, up, "verify_prop_floating")[0]?.severity).toBe("warning");
+    // one tile is "1 tile" (words.ts tilesWord)
+    expect(run(r, up, "verify_prop_floating")[0]?.message).toMatch(
+      / floats 1 tile above what is under it\.$/,
+    );
     const down = realize(r, cat);
     movePlaced(down, level0(down).find((p) => p.role === "feature") as Placement, 0, -0.3);
     expect(run(r, down, "verify_prop_sunk")[0]?.severity).toBe("warning");

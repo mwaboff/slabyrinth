@@ -23,6 +23,11 @@ export interface Solid {
    * or touch what it stands against, and is never moved on its own.
    */
   arranged: boolean;
+  /**
+   * Generator 8: a piece of a placement of a model-written assembly: the model's design, judged with its placement
+   * (compile/verify/assemblies.ts), never alone by a check written for what the app lays.
+   */
+  modelWritten: boolean;
 }
 
 /** Spatial index keyed by plan cell "x,y"; boxes are world-space (x east, z north). */
