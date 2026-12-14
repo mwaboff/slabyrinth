@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import { checkAssemblyOnProbes, type AssemblyCheckReport } from "@slabyrinth/core/agent";
 import type { Assembly, AssemblyPart, AssemblyPiece, MapPlan } from "@slabyrinth/core/contracts/plan";
 import { buildPaletteCatalog } from "@slabyrinth/core/palette";
-import { boxMesh, type MeshSource } from "@slabyrinth/scene3d";
+import { cuboid, type MeshSource } from "@slabyrinth/scene3d";
 import { loadPlan } from "../../../../../packages/core/test/fixtures";
 import { assemblyMeshCheck } from "../../shared/assemblyMeshCheck";
 
@@ -47,7 +47,10 @@ const boxMeshes: MeshSource = {
         uuids.map((u) => {
           const s = byId.get(u);
           const geom = s && { size: s.size, originAt: s.originAt, boundsCenter: s.boundsCenter };
-          return [u, geom ? { kind: "mesh" as const, mesh: boxMesh(geom), geom } : { kind: "box" as const, reason: "no-parts" as const }];
+          // (a game mesh's own frame is about its bounds' centre: the scene places it by its collider's)
+          const mesh =
+            s && cuboid({ x: -s.size.x / 2, y: -s.size.y / 2, z: -s.size.z / 2 }, { x: s.size.x / 2, y: s.size.y / 2, z: s.size.z / 2 });
+          return [u, geom && mesh ? { kind: "mesh" as const, mesh, geom } : { kind: "box" as const, reason: "no-parts" as const }];
         }),
       ),
     );

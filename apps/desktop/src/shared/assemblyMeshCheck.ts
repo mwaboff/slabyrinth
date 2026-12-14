@@ -60,14 +60,25 @@ export async function assemblyMeshCheck(
   for (const g of declaredPieceGroups(set))
     for (const i of g.pieces) roles.set(i, { role: g.role, group: g.id });
   const facts = planFacts(resolved, scene, orientation ? { orientation } : {});
-  const checked = runChecks(scene, facts, {
+  // floating and clash by the support rule on the meshes alone (as on probes, a group nothing holds floats whatever its
+  // role); the joint checks with what the build says its pieces are. A part that floats is said once, as floating:
+  // the joint checks' "touches nothing joined on" for the same pieces is that fault again.
+  const support = runChecks(scene, facts, { only: ["floating", "clash"] });
+  const joints = runChecks(scene, facts, {
     joints: true,
-    only: [...CODES.keys()],
+    only: ["open_seam", "member_broken", "detached"],
     intent: (i) => roles.get(i) ?? null,
   });
+  const floats = new Set(
+    support.findings.filter((f) => f.code === "floating").flatMap((f) => f.pieces.map((p) => p.index)),
+  );
+  const checked = [
+    ...support.findings,
+    ...joints.findings.filter((f) => f.code !== "detached" || !f.pieces.every((p) => floats.has(p.index))),
+  ];
   const mine = (i: number): boolean => scene.instances[i]?.elementId === alone.placement;
   const findings: Array<MeshMeasures["findings"][number]> = [];
-  for (const f of checked.findings) {
+  for (const f of checked) {
     const code = CODES.get(f.code);
     const own = f.pieces.filter((p) => mine(p.index));
     if (code === undefined || (own.length === 0 && f.where.elementId !== alone.placement)) continue;

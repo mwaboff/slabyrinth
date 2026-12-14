@@ -83,33 +83,52 @@ function boxOfMesh(m: MeshData): Box3 {
   return b;
 }
 
-/** The scene with the figure bar and the door outline standing beside `box` (east of it, on its lowest point). */
-function withScale(scene: Scene, box: Box3, levelId: string, levelIndex: number): Scene {
-  const x0 = box.max.x + CLOSE_UP.gap;
+/**
+ * The scene with the figure bar and the door outline standing beside `box`, on its lowest point: a quarter turn
+ * anticlockwise from its front (`bearing`, the side its front faces: east of a thing facing south), just behind its
+ * front face, so the front three-quarter and the high back three-quarter views both show them; the doorway faces the
+ * front.
+ */
+function withScale(scene: Scene, box: Box3, bearing: number, levelId: string, levelIndex: number): Scene {
+  const rad = (b: number): { x: number; z: number } => ({
+    x: Math.round(Math.sin((b * Math.PI) / 180)),
+    z: Math.round(Math.cos((b * Math.PI) / 180)),
+  });
+  // the front's direction and the markers' side (the bearings are quarter turns: each along an axis)
+  const f = rad(bearing);
+  const l = rad(bearing - 90);
+  const c = { x: (box.min.x + box.max.x) / 2, z: (box.min.z + box.max.z) / 2 };
+  const half = (u: { x: number; z: number }): number =>
+    Math.abs(u.x) * (box.max.x - box.min.x) * 0.5 + Math.abs(u.z) * (box.max.z - box.min.z) * 0.5;
+  const fig = CLOSE_UP.figure;
+  const door = CLOSE_UP.door;
   const y0 = box.min.y;
-  const cz = (box.min.z + box.max.z) / 2;
-  const f = CLOSE_UP.figure;
-  const d = CLOSE_UP.door;
+  // the door's middle: beside the thing on that side, just behind its front face
+  const along = half(l) + CLOSE_UP.gap + fig.width + 0.3 + door.width / 2;
+  const ahead = Math.max(0, half(f) - 0.4);
+  /** A box at `a` towards the markers' side and `b` towards the front from the thing's middle, `ha` × `hb` half sides. */
+  const block = (a: number, b: number, ha: number, hb: number, y1: number, y2: number): MeshData => {
+    const xs = [l.x * (a - ha) + f.x * (b - hb), l.x * (a + ha) + f.x * (b + hb)].map((v) => v + c.x);
+    const zs = [l.z * (a - ha) + f.z * (b - hb), l.z * (a + ha) + f.z * (b + hb)].map((v) => v + c.z);
+    return cuboid(
+      { x: Math.min(...xs), y: y1, z: Math.min(...zs) },
+      { x: Math.max(...xs), y: y2, z: Math.max(...zs) },
+    );
+  };
+  const bar = door.bar / 2;
   const meshes: Array<[string, MeshData, Rgb]> = [
+    // the figure between the thing and the door
     [
       "marker:figure",
-      cuboid({ x: x0, y: y0, z: cz - d.width / 2 - f.width - 0.2 }, { x: x0 + f.width, y: y0 + f.height, z: cz - d.width / 2 - 0.2 }),
+      block(half(l) + CLOSE_UP.gap + fig.width / 2, ahead, fig.width / 2, fig.width / 2, y0, y0 + fig.height),
       FIGURE_COLOUR,
     ],
-    // the door outline: two posts and a lintel, in the plane facing east-west beside the figure
-    [
-      "marker:door-a",
-      cuboid({ x: x0, y: y0, z: cz - d.width / 2 }, { x: x0 + d.bar, y: y0 + d.height, z: cz - d.width / 2 + d.bar }),
-      DOOR_COLOUR,
-    ],
-    [
-      "marker:door-b",
-      cuboid({ x: x0, y: y0, z: cz + d.width / 2 - d.bar }, { x: x0 + d.bar, y: y0 + d.height, z: cz + d.width / 2 }),
-      DOOR_COLOUR,
-    ],
+    // the door outline: two posts and a lintel, beyond the figure, facing the front
+    ["marker:door-a", block(along - door.width / 2 + bar, ahead, bar, bar, y0, y0 + door.height), DOOR_COLOUR],
+    ["marker:door-b", block(along + door.width / 2 - bar, ahead, bar, bar, y0, y0 + door.height), DOOR_COLOUR],
     [
       "marker:door-top",
-      cuboid({ x: x0, y: y0 + d.height - d.bar, z: cz - d.width / 2 }, { x: x0 + d.bar, y: y0 + d.height, z: cz + d.width / 2 }),
+      block(along, ahead, door.width / 2, bar, y0 + door.height - door.bar, y0 + door.height),
       DOOR_COLOUR,
     ],
   ];
@@ -141,17 +160,10 @@ export function closeUpOf(
   const box = boxOfPieces(scene, idx);
   const thing: Thing = { id: name, instances: idx, box };
   const front = frontOf(scene, thing);
-  const drawn = withScale(scene, box, first.levelId, first.levelIndex);
-  // the markers stand east of it: frame them too
-  const framed: Box3 = {
-    min: box.min,
-    max: {
-      x: box.max.x + CLOSE_UP.gap + CLOSE_UP.figure.width,
-      y: Math.max(box.max.y, box.min.y + CLOSE_UP.door.height),
-      z: box.max.z,
-    },
-  };
-  const cutaway = { within: grown(box, CLOSE_UP.around), maxY: box.max.y + 0.01 };
+  const drawn = withScale(scene, box, front.bearing, first.levelId, first.levelIndex);
+  // the markers stand beside it: frame them too, and draw what stands round them
+  const framed = boxOfPieces(drawn, [...idx, ...drawn.instances.map((_, i) => i).slice(scene.instances.length)]);
+  const cutaway = { within: grown(framed, CLOSE_UP.around), maxY: Math.max(box.max.y, framed.max.y) + 0.01 };
   const view = (k: number, bearing: number, elevation: number, words: string): ShotSpec => ({
     id: `close-${String(k)}`,
     rule: "close",
