@@ -249,6 +249,25 @@ describe("generator-8 budgets", () => {
     });
   });
 
+  it("a change before Keep going is still the same message's: the continued turn nudges and names it", async () => {
+    const s = setup([create(), write(1), done(), done()], {
+      settings: settingsWith({ maxAssemblyRevisionsPerTurn: 1 }),
+    });
+    await s.engine.send({ text: "a shelter", intent: "plan" });
+    await s.engine.whenIdle();
+    expect(s.host.eventsOf("turn_finished")[0]).toMatchObject({
+      stopReason: "assembly_limit",
+      unseen: ["Brick-backed shelter"],
+    });
+    await s.engine.continue({ allowance: 1 });
+    await s.engine.whenIdle();
+    expect(s.nudges()).toHaveLength(1);
+    expect(s.host.eventsOf("turn_finished")[1]).toMatchObject({
+      stopReason: "end_turn",
+      unseen: ["Brick-backed shelter"],
+    });
+  });
+
   it("a look after the change answers it: no nudge, nothing unseen", async () => {
     const s = setup([create(), write(1), place(2), look("close:shelter_west"), done()]);
     await s.engine.send({ text: "a shelter", intent: "plan" });

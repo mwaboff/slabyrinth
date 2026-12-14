@@ -287,6 +287,8 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
   private running: RunningTurn | null = null;
   /** The budget the last turn that stopped on a limit stopped on (chat:continue's default budget). */
   private lastLimit: "map" | "assembly" = "map";
+  /** The assemblies the last turn changed (a continued turn, the same GM message, carries them on). */
+  private lastChanged = new Map<string, number>();
   /** Synchronous lock held while a turn is being set up (between the entry call and startTurn). */
   private starting = false;
   private readonly models = new Map<ProviderId, { at: number; list: ModelDescriptor[] }>();
@@ -771,7 +773,8 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
       pictures: 0,
       closeUps: 0,
       closeUpsOf: new Map(),
-      changed: new Map(),
+      // (chat:continue, which always names its budget, goes on with the same GM message and what it changed)
+      changed: args.budget !== undefined ? new Map(this.lastChanged) : new Map<string, number>(),
       looked: told && conv ? lastLooks(conv.items, this.host.getPlan()) : new Map<string, number>(),
       lastAssistantId: null,
     };
@@ -1524,6 +1527,7 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     });
     if (stopReason === "revision_limit" || stopReason === "assembly_limit")
       this.lastLimit = stopReason === "assembly_limit" ? "assembly" : "map";
+    this.lastChanged = new Map(t.changed);
     const unseen = this.unseenOf(t).map((id) => assemblyName(this.host.getPlan(), id));
     this.emit(
       this.withOutstanding(t, {
