@@ -28,10 +28,11 @@
  *            courses' faces by its joint overlap, centred on the joint;
  *   top      the top piece laid in rows over the last course's open inside (its outline less its depth, less how far
  *            the top laps into the course), every piece within the course's outline: rows spread from edge to edge
- *            of the inside (props overlapping by their joint overlap, on four planes PROUD apart while
- *            TILE_GRID_ASSUMED.sameOverlapFlickers says so; tiles touching at their module), a piece that would stand
- *            past the outline moved in until it does not; every point of the inside is then read covered, else the
- *            top is refused (a smaller piece covers it); sunk into the course by its course overlap, raised PROUD
+ *            of the inside (props overlapping by their joint overlap; tiles touching at their module), a piece that
+ *            would stand past the outline moved in until it does not; every point of the inside is then read covered
+ *            (a point left open takes a piece of its own) or the top is refused (a smaller piece covers it); while
+ *            TILE_GRID_ASSUMED.sameOverlapFlickers says so, each prop stands on the lowest of planes PROUD apart that
+ *            no piece laid before it and overlapping it is on; sunk into the course by its course overlap, raised PROUD
  *            where its top would share a plane with the course's while TILE_GRID_ASSUMED.sharedPlaneFlickers says so.
  */
 import type { AssemblyLoft } from "../contracts/plan";
@@ -59,7 +60,6 @@ import {
   type Stretch,
 } from "./assemblyShell";
 import { faceRoughness, measuredShape } from "../palette/pieceShape";
-import { planeOffset } from "./fused";
 import { JOINT } from "./jointsShape";
 import type { ArrangePiece, Placed, XZ } from "./piece";
 
@@ -863,13 +863,29 @@ function topOver(
   let bottom = courseTop - (f.tile ? Math.ceil(sink / TILE_STEP_UP - 1e-9) * TILE_STEP_UP : sink);
   if (c.planeFlickers && Math.abs(bottom + (f.y1 - f.y0) - courseTop) < FLICKER_BAND)
     bottom += f.tile ? TILE_STEP_UP : PROUD;
-  // (overlapping props on four planes PROUD apart; one moved in from its place in the rows on a fifth, above them)
-  const lift = (k: (typeof kept)[number]): number =>
-    f.tile || !c.overlapFlickers ? 0 : k.moved ? 4 * PROUD : planeOffset(k.j, k.i);
-  return kept.map((k) => ({
+  // (overlapping props on planes PROUD apart: each on the lowest plane no piece before it that it overlaps is on, so
+  // no two overlapping tops share one, the rows' and the pieces moved in or added alike)
+  const planes: number[] = [];
+  kept.forEach((k, n) => {
+    const taken = new Set(
+      kept
+        .slice(0, n)
+        .flatMap((o, m) =>
+          Math.min(o.ax, k.ax) + w - Math.max(o.ax, k.ax) > 1e-6 &&
+          Math.min(o.az, k.az) + d - Math.max(o.az, k.az) > 1e-6
+            ? [planes[m] ?? 0]
+            : [],
+        ),
+    );
+    let plane = 0;
+    while (taken.has(plane)) plane++;
+    planes.push(plane);
+  });
+  const lift = (n: number): number => (f.tile || !c.overlapFlickers ? 0 : (planes[n] ?? 0) * PROUD);
+  return kept.map((k, n) => ({
     piece: top,
     x: k.ax - f.x0,
-    y: bottom - f.y0 + lift(k),
+    y: bottom - f.y0 + lift(n),
     z: k.az - f.z0,
     yaw: 0,
   }));
