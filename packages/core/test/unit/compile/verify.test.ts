@@ -50,7 +50,8 @@ describe("verify: a clean build stays clean", () => {
       );
     const emitted = new Set(
       sources(join(src, "compile")).flatMap((f) =>
-        [...readFileSync(f, "utf8").matchAll(/code: "(verify_[a-z_]+)"/g)].map((m) => m[1]),
+        // (a code written in its finding, or held in one constant its findings use: groundWords.ts GROUND_CODE)
+        [...readFileSync(f, "utf8").matchAll(/(?:code: |_CODE = )"(verify_[a-z_]+)"/g)].map((m) => m[1]),
       ),
     );
     const contract = readFileSync(join(src, "contracts", "compiler.ts"), "utf8");
