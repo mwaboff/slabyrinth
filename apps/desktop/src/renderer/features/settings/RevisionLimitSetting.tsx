@@ -1,8 +1,9 @@
 /**
- * Settings › AI › "Changes per message" (AppSettings.agent.maxRevisionsPerTurn, design 4.3): how many times Claude may
- * change the map for one message before the app stops and asks (the chat's revision-limit card). Every conversation
- * and generator follows it from the next message; nothing the model is told changes. A list, not a number field, so a
- * half-typed value ("3" on the way to "30") is never saved.
+ * Settings › AI › "Map changes per message" (AppSettings.agent.maxRevisionsPerTurn, design 4.3): how many times Claude
+ * may change the map for one message before the app stops and asks (the chat's revision-limit card). Every
+ * conversation and generator follows it from the next message (a generator-8 conversation is told what is left; changes
+ * only to built pieces have their own limit, TurnLimitSettings.tsx). A list, not a number field, so a half-typed value
+ * ("3" on the way to "30") is never saved.
  */
 import { REVISION_LIMIT_RANGE, agentSettings } from "../../../shared/agentSettings";
 import type { AppSettings } from "../../../shared/project";
@@ -22,12 +23,12 @@ export function RevisionLimitSetting({ s }: { s: AppSettings }) {
         <span>Claude may change the map up to</span>
         <select
           className="select"
-          aria-label="Changes per message"
+          aria-label="Map changes per message"
           aria-describedby="revlimit-help"
           value={value}
           onChange={(e) => {
             const n = Number(e.target.value);
-            if (n !== value) void update({ agent: { maxRevisionsPerTurn: n } });
+            if (n !== value) void update({ agent: { ...agentSettings(s), maxRevisionsPerTurn: n } });
           }}
         >
           {CHOICES.map((n) => (

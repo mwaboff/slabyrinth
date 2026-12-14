@@ -5,6 +5,7 @@ import type { ChatEvent } from "../../shared/ipc";
 import type { ChatMessageMeta } from "../../shared/project";
 import type { ChatItem, Cost, EffortLevel, ModelSelection } from "../../main/agent/provider/types";
 import { BridgeError, call, errorMessage, tryCall } from "../bridge/client";
+import { changeCounts } from "./changeCounts";
 import { addCosts, chatReducer, emptyChat, pendingQuestions, type ChatState } from "./chatReducer";
 import { useApp } from "./app";
 import { onProjectSwitch, useProject } from "./project";
@@ -38,10 +39,11 @@ interface ChatStore extends ChatState {
   /** User-facing reason a Retry was refused (e.g. the map changed after that reply). */
   retryError: string | null;
   /**
-   * After "Keep going" at the revision limit: the changes made and the money spent by the earlier turns of the same
-   * GM message, so the next limit card counts from that message. Cleared when the GM sends a new message.
+   * After "Keep going" at a limit: the map changes, the changes to built pieces and the money spent by the earlier
+   * turns of the same GM message, so the next limit card counts from that message. Cleared when the GM sends a new
+   * message.
    */
-  carried: { changes: number; cost: Cost | null } | null;
+  carried: { changes: number; assemblyChanges: number; cost: Cost | null } | null;
   /**
    * Messages the GM sent while a turn was running, in the order they will go (stores/queue.ts). In memory only: a
    * project that closes takes none of them with it, and none is sent after it closed.
@@ -112,8 +114,8 @@ interface ChatStore extends ChatState {
   resumeQueue: () => Promise<void>;
   stop: () => Promise<void>;
   retry: (selection?: ModelSelection) => Promise<void>;
-  /** Continue; allowance = the new turn's revision limit ("Keep going" on the limit card). */
-  continueTurn: (allowance?: number) => Promise<void>;
+  /** Continue; allowance = the new turn's limit of `budget` ("Keep going" on a limit card). */
+  continueTurn: (allowance?: number, budget?: "map" | "assembly") => Promise<void>;
   changeSelection: (s: ModelSelection) => Promise<void>;
   changeEffort: (effort: EffortLevel | null) => Promise<void>;
 }
@@ -476,19 +478,26 @@ export const useChat = create<ChatStore>((set, get) => ({
     // e.g. "You changed the map after this reply" — shown inline under the reply
     set({ retryError: r.error.message });
   },
-  continueTurn: async (allowance) => {
+  continueTurn: async (allowance, budget) => {
     const st = get();
     if (st.live || st.inFlight) return;
     const last = st.last;
+    const atLimit = last?.stopReason === "revision_limit" || last?.stopReason === "assembly_limit";
+    set({ inFlight: true });
+    const counts = atLimit ? await changeCounts(last.newVersions) : null;
     const carried =
-      last?.stopReason === "revision_limit"
+      counts && last
         ? {
-            changes: (st.carried?.changes ?? 0) + last.newVersions.length,
+            changes: (st.carried?.changes ?? 0) + counts.map,
+            assemblyChanges: (st.carried?.assemblyChanges ?? 0) + counts.assembly,
             cost: addCosts(st.carried?.cost, last.turnCost),
           }
         : null;
-    set({ inFlight: true });
-    const r = await tryCall("chat:continue", allowance === undefined ? undefined : { allowance });
+    const req =
+      allowance === undefined && budget === undefined
+        ? undefined
+        : { ...(allowance !== undefined ? { allowance } : {}), ...(budget !== undefined ? { budget } : {}) };
+    const r = await tryCall("chat:continue", req);
     if (r.ok) {
       armInFlightTimeout();
       set({ carried });

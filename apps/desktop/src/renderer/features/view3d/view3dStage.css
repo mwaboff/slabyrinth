@@ -406,6 +406,16 @@
   color: var(--ink-2);
 }
 
+/* a close-up over the canvas: the same still picture, on the stage's own ground */
+.v3closeup {
+  z-index: 3;
+  background: var(--bg);
+}
+
+.v3closeup__close {
+  align-self: flex-start;
+}
+
 .v3still__why {
   display: inline-flex;
   align-items: center;

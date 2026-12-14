@@ -370,14 +370,14 @@ describe("seat shell: the engine's rules", () => {
     expect(a.out).toContain('{"answers":[{"id":"size","answer":"large"}],"note":"Go ahead."}');
   });
 
-  it("stops a turn after 24 steps", async () => {
+  it("stops a turn after 60 steps (generator-8 texts; the settings' maxStepsPerTurn while unset)", async () => {
     const s = await session();
     await s.seat("gm", s.dir, "Look around.");
     const cat = { tool: "list_catalog", input: { what: "themes" } };
-    for (let i = 0; i < 23; i++) expect((await s.call(cat)).out).toContain("tool_result for list_catalog");
+    for (let i = 0; i < 59; i++) expect((await s.call(cat)).out).toContain("tool_result for list_catalog");
     expect((await s.call(cat)).out).toBe(TURN_ENDED);
-    expect((await s.seat("status", s.dir)).out).toMatch(/steps 24\/24 .*turn ended: end_turn/);
-  }, 120_000);
+    expect((await s.seat("status", s.dir)).out).toMatch(/steps 60\/60 .*turn ended: end_turn/);
+  }, 180_000);
 
   it("takes the model's final reply, then waits for the GM", async () => {
     const s = await session();

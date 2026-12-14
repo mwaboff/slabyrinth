@@ -650,14 +650,19 @@ const BUILDING_FROM_PIECES = [
 ].join("\n");
 
 /**
- * sp-1.18.0's revisions of sp-1.17.0 (generator 8; 02-contract-text §5 as signed): R1 (what cannot be built), R3 (what
- * the plan cannot express) and R4 ("Building from pieces"). R2 (looking) and the districts section come with the
- * units that build close-ups and districts.
+ * sp-1.18.0's revisions of sp-1.17.0 (generator 8; 02-contract-text §5 as signed): R1 (what cannot be built), R2
+ * (looking: an assembly is looked at after every change, with the close-up budget the results report), R3 (what the
+ * plan cannot express) and R4 ("Building from pieces"). The districts section comes with the unit that builds districts.
  */
 const SP_1_18_0_REVISIONS: ReadonlyArray<readonly [string, string]> = [
   [
     "For a cart or a wagon use the cart or wagon feature; a siege engine, an airship or a spacecraft cannot be built yet: tell the GM so.",
     'For a cart or a wagon use the cart or wagon feature. Anything else built whole (on land, in the air, on a roof, against a wall) is an assembly: see "Building from pieces".',
+  ],
+  // R2 (looking)
+  [
+    "at most one look per round of edits.",
+    'at most one look per round of edits. An assembly is the exception: look at every new or changed one (see "Building from pieces").',
   ],
   [
     "If something cannot be expressed in the plan (curved walls, specific TaleSpire assets, more than 8 levels), say so and offer the closest option.",

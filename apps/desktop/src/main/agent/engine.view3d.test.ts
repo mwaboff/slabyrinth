@@ -250,6 +250,11 @@ describe("3D pictures in a conversation", () => {
         { type: "text" },
         { type: "image", source: { type: "base64", media_type: "image/png", data: "iVBORw0KGgo=" } },
         { type: "text" },
+        // generator-8 texts: what is left this message, last (the first draft spent a map change and a picture)
+        {
+          type: "text",
+          text: "Left this message: map changes 3, assembly changes 16, pictures 4, close-ups 12.",
+        },
       ],
     });
     // the tool and its guidance are in what the model was given

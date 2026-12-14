@@ -1,7 +1,7 @@
 /**
- * The revision limit in the real app (scripted provider in place of Anthropic, no network): the GM sets "Changes per
- * message" to 1 in Settings, Claude stops after one change and the chat asks; Keep going grants one more, the count runs
- * from the GM's message, and That's enough closes the card with every change kept.
+ * The revision limit in the real app (scripted provider in place of Anthropic, no network): the GM sets "Map changes
+ * per message" to 1 in Settings, Claude stops after one change and the chat asks; Keep going grants one more, the count
+ * runs from the GM's message, and That's enough closes the card with every change kept.
  */
 import { expect, test } from "@playwright/test";
 import { cleanRun, invoke, launch, newRun, unwrap, type Run } from "./helpers";
@@ -45,7 +45,7 @@ test.afterEach(() => {
   cleanRun(run);
 });
 
-test("Changes per message: Claude stops at the limit, Keep going grants more, That's enough closes the card", async () => {
+test("Map changes per message: Claude stops at the limit, Keep going grants more, That's enough closes the card", async () => {
   test.setTimeout(120_000);
   const { app, page } = await launch(run);
   try {
@@ -62,7 +62,7 @@ test("Changes per message: Claude stops at the limit, Keep going grants more, Th
     // Settings > AI: one change per message
     await page.getByRole("button", { name: /^Settings/ }).click();
     const settings = page.getByRole("dialog", { name: "Settings" });
-    const limit = settings.getByRole("combobox", { name: "Changes per message" });
+    const limit = settings.getByRole("combobox", { name: "Map changes per message" });
     await expect(limit).toHaveValue("4");
     await limit.selectOption("1");
     await expect
