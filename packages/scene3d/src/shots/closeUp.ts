@@ -8,7 +8,7 @@
  * side most of it shows from). General over parts: nothing here knows what the thing is.
  */
 import { boxOfPieces } from "../geom/box";
-import { cuboid } from "../geom/mesh";
+import { cuboid, meshBox } from "../geom/mesh";
 import { frameBox } from "../raster/camera";
 import type { Box3, MeshData, Rgb, Scene, SceneInstance, ShotSpec } from "../types/index";
 import { frontOf, grown, padded, type Thing } from "./planner";
@@ -56,7 +56,8 @@ export interface CloseUp {
 }
 
 function marker(id: string, mesh: MeshData, colour: Rgb, levelId: string, levelIndex: number): SceneInstance {
-  const b = boxOfMesh(mesh);
+  // (a marker's mesh is in world terms: its own box is where it stands)
+  const b = meshBox(mesh);
   return {
     uuid: id,
     name: id,
@@ -74,22 +75,6 @@ function marker(id: string, mesh: MeshData, colour: Rgb, levelId: string, levelI
     cell: null,
     stand: "mesh",
   };
-}
-
-function boxOfMesh(m: MeshData): Box3 {
-  const p = m.positions;
-  const b: Box3 = {
-    min: { x: Infinity, y: Infinity, z: Infinity },
-    max: { x: -Infinity, y: -Infinity, z: -Infinity },
-  };
-  for (let i = 0; i + 2 < p.length; i += 3) {
-    const x = p[i] ?? 0;
-    const y = p[i + 1] ?? 0;
-    const z = p[i + 2] ?? 0;
-    b.min = { x: Math.min(b.min.x, x), y: Math.min(b.min.y, y), z: Math.min(b.min.z, z) };
-    b.max = { x: Math.max(b.max.x, x), y: Math.max(b.max.y, y), z: Math.max(b.max.z, z) };
-  }
-  return b;
 }
 
 /**
