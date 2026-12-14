@@ -1,0 +1,6 @@
+{
+  "about": "Salted hashes of the normalised words and names no technique card may contain (the owner's private lists). Written by `npm run cards:word-hashes -- <list files>` (packages/core/scripts/card-word-hashes.ts); do not edit by hand. EMPTY: no list has been hashed yet, so the check passes trivially.",
+  "salt": "none",
+  "maxWords": 0,
+  "hashes": []
+}
