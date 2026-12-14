@@ -1543,8 +1543,12 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
 
   /** The closing line of a result under generator-8 texts: what is left of this message's budgets (core leftLine). */
   private leftText(t: TurnState, assembly: string | undefined): string {
-    const pictures = this.picturesLimit();
-    const closeUps = Math.max(0, this.closeUpLimit() - t.closeUps);
+    // a model that can take no picture at all (no image tool, no image input, the JSON protocol, no scene worker, 3D
+    // off) is told it has none, whatever the settings allow
+    const conv = this.project().conversations.find((c) => c.id === t.conversationId);
+    const can = conv !== undefined && this.picturesAllowed(conv, t.descriptor);
+    const pictures = can ? this.picturesLimit() : 0;
+    const closeUps = can ? Math.max(0, this.closeUpLimit() - t.closeUps) : 0;
     const plan = this.host.getPlan();
     return leftLine(
       {

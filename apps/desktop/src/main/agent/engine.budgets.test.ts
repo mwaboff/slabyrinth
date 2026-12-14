@@ -13,7 +13,7 @@ import type { Assembly, MapPlan } from "@slabyrinth/core/contracts/plan";
 import type { AppSettings } from "../../shared/project";
 import { SlabyrinthConversationEngine } from "./engine";
 import { DefaultProviderRegistry } from "./provider/registry";
-import type { ChatItem, StepRequest } from "./provider/types";
+import type { ChatItem, ModelDescriptor, StepRequest } from "./provider/types";
 import { MemoryHost, defaultSettings, newProject } from "./testing/memoryHost";
 import { ScriptedProvider, call, say, type ScriptedStep } from "./testing/scriptedProvider";
 
@@ -104,16 +104,23 @@ const settingsWith = (agent: Partial<NonNullable<AppSettings["agent"]>>): AppSet
   agent: { maxRevisionsPerTurn: 4, view3d: true, maxPicturesPerTurn: 6, ...agent },
 });
 
+/** The fake model, as one that does not read pictures. */
+class NoImageInput extends ScriptedProvider {
+  override async listModels(): Promise<ModelDescriptor[]> {
+    return (await super.listModels()).map((d) => ({ ...d, imageInput: false }));
+  }
+}
+
 function setup(
   steps: ScriptedStep[] | ((req: StepRequest, i: number) => ScriptedStep),
-  o: { settings?: AppSettings; tools?: string } = {},
+  o: { settings?: AppSettings; tools?: string; imageTool?: boolean; imageInput?: boolean } = {},
 ) {
-  const provider = new ScriptedProvider(steps);
+  const provider = o.imageInput === false ? new NoImageInput(steps) : new ScriptedProvider(steps);
   const host = new PictureHost(
     newProject(undefined, {
       systemPromptVersion: o.tools === "tools-1.13.0" ? "sp-1.17.0" : "sp-1.18.0",
       toolsVersion: o.tools ?? "tools-1.14.0",
-      imageToolEnabled: true,
+      imageToolEnabled: o.imageTool ?? true,
       toolMode: "native",
     }),
     { settings: o.settings ?? settingsWith({}) },
@@ -359,7 +366,7 @@ describe("generator-8 budgets", () => {
   });
 
   it("a GM with 3D pictures off gets no close-ups, no nudge and nothing reported unseen", async () => {
-    const s = setup([create(), write(1), look("design:shelter", "c1"), done()], {
+    const s = setup([create(), write(1, undefined, "w1"), look("design:shelter", "c1"), done()], {
       settings: settingsWith({ view3d: false }),
     });
     await s.engine.send({ text: "a shelter", intent: "plan" });
@@ -368,8 +375,24 @@ describe("generator-8 budgets", () => {
     expect(s.host.asked).toHaveLength(0);
     expect(s.nudges()).toEqual([]);
     expect(s.host.eventsOf("turn_finished")[0]?.unseen).toBeUndefined();
-    expect(s.lastLine("w1")).toBe("");
+    expect(s.lastLine("w1")).toBe(
+      "Left this message: map changes 3, assembly changes 15, pictures 0, close-ups 0 (0 for Brick-backed shelter).",
+    );
   });
+
+  for (const [what, o] of [
+    ["a conversation with no image tool", { imageTool: false }],
+    ["a model that does not read pictures", { imageInput: false }],
+  ] as const)
+    it(`${what} is told it has no pictures and no close-ups, whatever the settings allow`, async () => {
+      const s = setup([create(), write(1, undefined, "w1"), done()], o);
+      await s.engine.send({ text: "a shelter", intent: "plan" });
+      await s.engine.whenIdle();
+      expect(s.lastLine("w1")).toBe(
+        "Left this message: map changes 3, assembly changes 15, pictures 0, close-ups 0 (0 for Brick-backed shelter).",
+      );
+      expect(s.nudges()).toEqual([]);
+    });
 
   // piece sheets (find_pieces show) are close-ups too (AppSettings.agent.maxCloseUpsPerTurn); the app draws none yet
   // (PieceIndex.sheet), so nothing counts them. Count them, and write and sign their refusal, when sheets are built.
