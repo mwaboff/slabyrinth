@@ -186,6 +186,12 @@ describe("the properties, over synthetic plates and sets", () => {
   const all = [...cases(1, 70), ...cases(2, 70), ...cases(3, 70)];
   const results = all.map((c) => ({ c, ...lay(c) }));
 
+  it("lays nothing on a plate in two pieces, attic or not", () => {
+    const apart = results.filter((r) => r.c.apart === true);
+    expect(apart.length).toBeGreaterThan(0);
+    for (const { c, layout } of apart) expect(layout, c.name).toBeNull();
+  });
+
   it("lays every set whole: rooms reached, attached rooms only through their main room, sizes held, no cell twice", () => {
     for (const { c, layout } of results) {
       if (!layout) continue;
@@ -211,7 +217,9 @@ describe("the properties, over synthetic plates and sets", () => {
       const attached = u.detachable ? 0 : (u.attached ?? []).reduce((t, a) => t + a.minCells, 0);
       return (u.repeat?.[0] ?? 1) * (u.room.minCells + attached);
     };
-    const big = results.filter((r) => r.c.plate.cells.length >= Math.max(40, 2 * least(r.c.set)));
+    const big = results.filter(
+      (r) => r.c.apart !== true && r.c.plate.cells.length >= Math.max(40, 2 * least(r.c.set)),
+    );
     const failed = big.filter((r) => !r.layout);
     expect(failed.length / big.length, failed.map((r) => r.c.name).join("\n")).toBeLessThan(0.1);
   });
@@ -219,6 +227,34 @@ describe("the properties, over synthetic plates and sets", () => {
   it("uses every family", () => {
     const families = new Set(results.map((r) => r.layout?.family).filter((f) => f !== undefined));
     expect([...families].sort()).toEqual(["L", "corridor", "hall"]);
+  });
+});
+
+describe("a plate in two pieces", () => {
+  const sets = [INN, HOUSE];
+  /** Lays a set, counting the candidates built: a plate that is not sound is refused before any search. */
+  const tried = (
+    plate: StoreyPlate,
+    set: StoreySet<LayoutRoom>,
+  ): [StoreyLayout<LayoutRoom> | null, number] => {
+    let n = 0;
+    const got = layStoreySet(plate, set, { onTry: () => n++ });
+    return [got, n];
+  };
+  it("an attic plate with a row standing apart gives null before any search, never a throw", () => {
+    const plate = attic(12, 8, 7);
+    const apart: StoreyPlate = { ...plate, cells: [...plate.cells, ...rect(0, 9, 12, 1)] };
+    for (const set of sets) expect(tried(apart, set)).toEqual([null, 0]);
+    // the same attic in one piece lays
+    expect(layStoreySet(plate, HOUSE)).not.toBeNull();
+  });
+  it("a plain plate with a row standing apart gives null before any search", () => {
+    const plate: StoreyPlate = {
+      cells: [...rect(0, 0, 10, 7), ...rect(0, 8, 10, 1)],
+      seed: 3,
+      arrival: { kind: "ladder", at: [0, 3], cells: [[0, 3]] },
+    };
+    for (const set of sets) expect(tried(plate, set)).toEqual([null, 0]);
   });
 });
 

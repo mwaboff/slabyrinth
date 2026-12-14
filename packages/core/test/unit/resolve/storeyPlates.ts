@@ -216,6 +216,8 @@ export interface Case {
   readonly name: string;
   readonly plate: StoreyPlate;
   readonly set: StoreySet<LayoutRoom>;
+  /** A plate in two pieces: nothing may be laid. */
+  readonly apart?: true;
 }
 
 /** Cases drawn from a seed over every outline, arrival and set, with and without windows, then attics. */
@@ -244,8 +246,30 @@ export function cases(seed: number, n: number): Case[] {
     [10, 10],
     [16, 9],
   ] as const)
-    for (const set of [INN, HOUSE, OFFICES])
-      out.push({ name: `attic ${w}x${h} ${set.id}`, plate: attic(w, h, prng.nextU32()), set });
+    for (const set of [INN, HOUSE, OFFICES]) {
+      const plate = attic(w, h, prng.nextU32());
+      out.push({ name: `attic ${w}x${h} ${set.id}`, plate, set });
+      // the review's fuzz shape: the same attic and a row standing apart from it (a plate in two pieces)
+      const row = w >= h ? rect(0, h + 1, w, 1) : rect(w + 1, 0, 1, h);
+      out.push({
+        name: `attic ${w}x${h} + detached row ${set.id}`,
+        plate: { ...plate, cells: [...plate.cells, ...row] },
+        set,
+        apart: true,
+      });
+    }
+  // and a plain plate in two pieces
+  const plain = rect(0, 0, 10, 7);
+  out.push({
+    name: "rect 10x7 + detached row inn",
+    plate: {
+      cells: [...plain, ...rect(0, 8, 10, 1)],
+      seed: prng.nextU32(),
+      arrival: wallFlight(plain, prng, 3) ?? ladder(plain, prng),
+    },
+    set: INN,
+    apart: true,
+  });
   return out;
 }
 

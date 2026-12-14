@@ -384,9 +384,13 @@ class Plate {
     this.hasWindows = this.openings.length > 0;
   }
 
-  /** Can the layout be laid at all: the way up's cells inside the plate, the arrival standing. */
+  /** Can the layout be laid at all: the plate in one piece, the way up's cells inside it, the arrival standing. */
   sound(): boolean {
-    return this.pinned.every((k) => this.set.has(k)) && this.strip.set.has(this.at);
+    return (
+      parts(this.cells).length === 1 &&
+      this.pinned.every((k) => this.set.has(k)) &&
+      this.strip.set.has(this.at)
+    );
   }
 
   stands(k: string): boolean {
@@ -1148,7 +1152,8 @@ function buildCandidate<R extends LayoutRoom>(
     if (!got) return null;
     pushAll(slots, got);
   }
-  // an attic: the low cells join the room beside them, toward the ridge
+  // an attic: the low cells join the room beside them, toward the ridge. Rooms are then sized on all their cells, the
+  // eaves included: before attics are wired in (unit 5), minCells and minWidth should count usable cells (1.25 clear).
   if (pl.attic) {
     const owner = new Map<string, number>();
     for (const k of landingCells) owner.set(k, -1);
@@ -1161,8 +1166,10 @@ function buildCandidate<R extends LayoutRoom>(
     const mid = (minOf(stripVs) + maxOf(stripVs)) / 2;
     ownEaves(pl, owner, axis, (k) => vOf(axis, cellOf(k)) > mid);
     for (const s of slots) s.cells = [];
+    // (on a plate in one piece every low cell has an owner; a cell without one fails the candidate, never throws)
     for (const k of pl.cells) {
-      const o = owner.get(k) as number;
+      const o = owner.get(k);
+      if (o === undefined) return null;
       if (o === -1) landingCells.add(k);
       else (slots[o] as Slot<R>).cells.push(k);
     }
