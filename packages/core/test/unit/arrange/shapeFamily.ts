@@ -38,7 +38,17 @@ export interface FamilyCase {
 function revolveCase(g: Prng, k: number): FamilyCase {
   const R = r2(1.5 + g.next() * 3.5);
   const H = r2(1 + g.next() * 4);
-  const kind = g.pick(["convex", "concave", "s", "steps", "axis-start", "axis-end", "axis-both", "cone", "flare"]);
+  const kind = g.pick([
+    "convex",
+    "concave",
+    "s",
+    "steps",
+    "axis-start",
+    "axis-end",
+    "axis-both",
+    "cone",
+    "flare",
+  ]);
   const n = 6;
   const pts: Array<[number, number]> = [];
   for (let i = 0; i <= n; i++) {
@@ -79,7 +89,7 @@ function revolveCase(g: Prng, k: number): FamilyCase {
       profile: pts,
       face,
       ...(band ? { band: "beam" } : {}),
-    } as AssemblyPart,
+    },
     keys: band ? [piece, "beam"] : [piece],
   };
 }
@@ -117,7 +127,7 @@ function loftCase(g: Prng, k: number): FamilyCase {
       outline: { points: outline(g), ...(corner !== undefined ? { corner } : {}) },
       courses: insets,
       ...(top ? { top: "pallet" } : {}),
-    } as AssemblyPart,
+    },
     keys: top ? [piece, "pallet"] : [piece],
   };
 }
@@ -154,7 +164,7 @@ function tileCase(g: Prng, k: number): FamilyCase {
       outline: { points: g.chance(0.5) ? pts.reverse() : pts },
       courses: Array.from({ length: g.range(1, 3) }, () => 0),
       ...(top ? { top: "gravel" } : {}),
-    } as AssemblyPart,
+    },
     keys: top ? [piece, "gravel"] : [piece],
   };
 }

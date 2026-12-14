@@ -34,6 +34,9 @@ import { compileResolved } from "../../../src/compile";
 import { slabCodec } from "../../../src/slab";
 import { TILE_STEP_ACROSS, TILE_STEP_UP } from "../../../src/util/tileGrid";
 import { turnedHalfExtents } from "../../../src/util/turn";
+import { paletteSnapshot } from "../../../src/agent/toolRun/writeAssembly";
+import { OPEN_SEAM } from "../../../src/arrange/shellSeams";
+import { SEAMS } from "../../../src/compile/verify/joints";
 import { loadPlan } from "../../fixtures";
 
 type V3 = readonly [number, number, number];
@@ -336,6 +339,35 @@ const lib = (parts: AssemblyPart[], more: Partial<AssemblyLibrary> = {}): Assemb
 const expand = (parts: AssemblyPart[], more: Partial<AssemblyLibrary> = {}): AssemblyExpansion =>
   expandAssembly("thing", lib(parts, more));
 
+// ─────────────────────────────── bundled pieces ───────────────────────────────
+
+const PAL = bundledPalettes();
+/** Bundled pieces by key: their snapshots as the write tool stores them. */
+const BUNDLED: Record<string, string> = {
+  brick: "1072c6a5-c5b0-4dab-bab8-b0ba63474b4b", // a wall tile 1 x 2 x 0.5 (a kit)
+  brick2: "bc45f985-92aa-42de-8bea-9f5e9ed26060", // a wall tile 2 x 2 x 0.5
+  curve: "fc97447a-03a8-45fa-9bf4-94d8670830ff", // a curved wall tile 4 x 2 x 4, its inside measured
+  stone: "4e8c2ded-fd67-4c63-890e-8c655d445d1d", // a panel prop 1.98 x 1.0 x 0.43
+  stub: "4bfa31f6-193d-4a17-9989-322b18451faa", // a small upright prop 0.47 across
+  pallet: "a28a145c-9009-4f95-98e7-4dfc79bd52c9", // a flat prop 1 x 0.26 x 1
+  pole: "fbcb8d3a-9cdd-4b73-850e-894cf6d4f9b9", // a tall narrow prop 0.27 x 3.66 x 0.28
+};
+/** One part over bundled pieces, expanded. */
+function bundled(part: AssemblyPart, keys: readonly string[]): AssemblyExpansion {
+  const pieces: Record<string, AssemblyPiece> = {};
+  for (const k of keys) {
+    const s = paletteSnapshot(PAL, BUNDLED[k] as string);
+    if (s) pieces[s.id] = s;
+  }
+  const a: Assembly = {
+    id: "thing",
+    name: "thing",
+    pieces: Object.fromEntries(keys.map((k) => [k, BUNDLED[k] as string])),
+    parts: [part],
+  };
+  return expandAssembly("thing", { assemblies: [a], pieces });
+}
+
 describe("refusals name the part", () => {
   it("a revolve with a tile piece is refused as any tile turned off a quarter turn (the signed text)", () => {
     const e = expand([
@@ -449,36 +481,274 @@ describe("refusals name the part", () => {
 });
 
 describe("tiles in a loft", () => {
-  it("a rectangle of wall tiles: every tile at a quarter turn and on the game's grid, courses touching, a curved tile one per corner", () => {
-    const e = expand([
+  const onGrid = (p: Placed): boolean => {
+    const s = p.piece.variant.geom.size;
+    const h = turnedHalfExtents(s.x, s.z, p.yaw);
+    const on = (v: number, step: number): boolean => Math.abs(v / step - Math.round(v / step)) < 1e-6;
+    return (
+      p.yaw % 90 === 0 &&
+      on(p.x - h.x, TILE_STEP_ACROSS) &&
+      on(p.y, TILE_STEP_UP) &&
+      on(p.z - h.z, TILE_STEP_ACROSS)
+    );
+  };
+
+  it("a rectangle of wall tiles with a kit's curved tile a corner: on the grid, no tile moved, courses touching", () => {
+    const e = bundled(
       {
         op: "loft",
         id: "body",
-        piece: "wall",
+        piece: "brick",
         corner: "curve",
-        outline: { we: 6, ns: 4, corner: 1 },
+        outline: { we: 12, ns: 10 },
         courses: [0, 0],
       },
-    ]);
+      ["brick", "curve"],
+    );
     expect(e.problems).toEqual([]);
-    const corner = (p: Placed): [number, number, number] => {
-      const s = p.piece.variant.geom.size;
-      const h = turnedHalfExtents(s.x, s.z, p.yaw);
-      return [p.x - h.x, p.y, p.z - h.z];
-    };
-    const on = (v: number, step: number): boolean => Math.abs(v / step - Math.round(v / step)) < 1e-6;
-    for (const p of e.pieces) {
-      const [x, y, z] = corner(p);
-      expect(p.yaw % 90).toBe(0);
-      expect(
-        on(x, TILE_STEP_ACROSS) && on(y, TILE_STEP_UP) && on(z, TILE_STEP_ACROSS),
-        JSON.stringify([x, y, z]),
-      ).toBe(true);
-    }
-    const curves = e.pieces.filter((p) => p.piece.variant.uuid === CURVE.id);
+    expect(e.moves).toEqual([]);
+    for (const p of e.pieces) expect(onGrid(p), JSON.stringify([p.x, p.y, p.z, p.yaw])).toBe(true);
+    const curves = e.pieces.filter((p) => p.piece.variant.uuid === BUNDLED["curve"]);
     expect(curves).toHaveLength(8);
     expect(new Set(curves.map((p) => p.yaw)).size).toBe(4);
     expect([...new Set(e.pieces.map((p) => p.y))].sort()).toEqual([0, 2]);
+    // (no corner was written: nothing is said of one)
+    expect(e.notes).toEqual([]);
+  });
+
+  it("a written outline on the module is laid as written: the sides one way run through, the others butt, no move", () => {
+    for (const [we, ns] of [
+      [6, 4],
+      [7, 3],
+    ] as const) {
+      const e = bundled({ op: "loft", id: "body", piece: "brick", outline: { we, ns }, courses: [0, 0, 0] }, [
+        "brick",
+      ]);
+      expect(e.problems).toEqual([]);
+      expect(e.notes).toEqual([]);
+      expect(e.moves).toEqual([]);
+    }
+  });
+
+  it("a rectangle off the module is fitted to the nearest whole module, and said in the signed words", () => {
+    const e = bundled(
+      { op: "loft", id: "body", piece: "brick2", outline: { we: 5, ns: 3 }, courses: [0, 0] },
+      ["brick2"],
+    );
+    expect(e.problems).toEqual([]);
+    expect(e.notes).toEqual(['part "body": length 5 → 4 to fit the module of brick2 (2).']);
+    expect(e.moves).toEqual([]);
+    const xs = e.pieces.map((p) => p.x);
+    // (4 wide: no tile past the fitted outline, so none past the written one)
+    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThanOrEqual(4);
+  });
+
+  it("an L of tiles whose runs come whole is laid with no move; one whose runs cannot is refused naming the side", () => {
+    const L = (w: number): AssemblyPart => ({
+      op: "loft",
+      id: "body",
+      piece: "brick",
+      outline: {
+        points: [
+          [0, 0],
+          [w, 0],
+          [w, 2],
+          [2, 2],
+          [2, 5],
+          [0, 5],
+        ],
+      },
+      courses: [0],
+    });
+    const whole = bundled(L(6), ["brick"]);
+    expect(whole.problems).toEqual([]);
+    expect(whole.moves).toEqual([]);
+    const off = bundled(L(6.25), ["brick"]);
+    expect(off.pieces).toEqual([]);
+    expect(off.problems[0]?.message).toMatch(
+      /^part "body": its side of brick from \[.*\] runs .*, not a whole number of brick's module \(1\)$/,
+    );
+  });
+});
+
+describe("the cap, a thin revolve and its height", () => {
+  it("a cap is refused naming the part where the top is open wider than it spans; on a closed top it sits on the top ring", () => {
+    const open = bundled(
+      {
+        op: "revolve",
+        id: "basin",
+        piece: "stone",
+        cap: "stub",
+        centre: [0, 0],
+        shape: "bowl",
+        radius: 4,
+        height: 2.5,
+      },
+      ["stone", "stub"],
+    );
+    expect(open.pieces).toEqual([]);
+    expect(open.problems[0]?.message).toMatch(
+      /^part "basin": its cap stub \(0\.46 across\) cannot close its top, which is open .* across$/,
+    );
+    const closed = bundled(
+      {
+        op: "revolve",
+        id: "dome",
+        piece: "stone",
+        cap: "stub",
+        centre: [0, 0],
+        shape: "dome",
+        radius: 2.5,
+        height: 3,
+      },
+      ["stone", "stub"],
+    );
+    expect(closed.problems).toEqual([]);
+    const cap = closed.pieces.find((p) => p.group?.path === "/parts/0/cap");
+    const ringTop = Math.max(
+      ...closed.pieces.filter((p) => p.group?.path === "/parts/0").map((p) => p.y + 1),
+    );
+    expect(cap).toBeDefined();
+    // (its drawn foot within the top ring's band: sunk into it, never above it)
+    expect((cap?.y ?? 0) - 0.155).toBeLessThan(ringTop);
+  });
+
+  it("a radius under the piece's depth for more than a course is refused naming the part; at the axis' end it closes", () => {
+    const thin = bundled(
+      {
+        op: "revolve",
+        id: "post",
+        piece: "stone",
+        centre: [0, 0],
+        shape: "cylinder",
+        radius: 0.3,
+        height: 4,
+      },
+      ["stone"],
+    );
+    expect(thin.pieces).toEqual([]);
+    expect(thin.problems[0]?.message).toBe(
+      'part "post": stone (0.43 deep) is too large for its radius 0.3 between 0 and 4 high: rings of it there would cross the axis',
+    );
+    const cone = bundled(
+      { op: "revolve", id: "cone", piece: "stone", centre: [0, 0], shape: "cone", radius: 4, height: 5 },
+      ["stone"],
+    );
+    expect(cone.problems).toEqual([]);
+    // (reaches its written height, to the planes its pieces stand PROUD apart on)
+    const top = Math.max(...cone.pieces.map((p) => p.y + 1));
+    expect(Math.abs(top - 5)).toBeLessThan(0.1);
+  });
+
+  it("a thin column of a thinner piece is built ring over ring to its height, and a height a ring cannot meet is said", () => {
+    const e = bundled(
+      {
+        op: "revolve",
+        id: "column",
+        piece: "pole",
+        centre: [0, 0],
+        shape: "cylinder",
+        radius: 0.4,
+        height: 8,
+      },
+      ["pole"],
+    );
+    expect(e.problems).toEqual([]);
+    const ys = [...new Set(e.pieces.map((p) => Math.round(p.y * 10) / 10))].sort((a, b) => a - b);
+    expect(ys[0]).toBeCloseTo(0, 1);
+    expect(Math.max(...e.pieces.map((p) => p.y)) + 3.66).toBeGreaterThan(7.9);
+    const short = bundled(
+      {
+        op: "revolve",
+        id: "ring",
+        piece: "stone",
+        centre: [0, 0],
+        shape: "cylinder",
+        radius: 3,
+        height: 0.5,
+      },
+      ["stone"],
+    );
+    expect(short.notes).toEqual(['part "ring": height 0.5 → 1, as rings of stone reach']);
+  });
+
+  it("topRadius on a shape that does not read it is said", () => {
+    const e = bundled(
+      {
+        op: "revolve",
+        id: "d",
+        piece: "stone",
+        centre: [0, 0],
+        shape: "dome",
+        radius: 2,
+        height: 2,
+        topRadius: 1,
+      },
+      ["stone"],
+    );
+    expect(e.notes).toContain('part "d": topRadius 1 is not used: only a cone narrows to it');
+  });
+});
+
+describe("a loft's top", () => {
+  it("covers the inside of narrow outlines, every piece within the outline", () => {
+    for (const [we, ns] of [
+      [12, 1.2],
+      [8, 1.6],
+    ] as const) {
+      const e = bundled(
+        { op: "loft", id: "body", piece: "stone", top: "pallet", outline: { we, ns }, courses: [0, 0] },
+        ["stone", "pallet"],
+      );
+      expect(e.problems).toEqual([]);
+      const top = e.pieces.filter((p) => p.group?.path === "/parts/0/top");
+      expect(top.length).toBeGreaterThan(0);
+      for (const p of top) {
+        expect(Math.abs(p.x) + 0.507).toBeLessThanOrEqual(we / 2 + 0.03);
+        expect(Math.abs(p.z) + 0.512).toBeLessThanOrEqual(ns / 2 + 0.03);
+      }
+    }
+  });
+
+  it("is refused naming the part where its piece cannot cover the inside within the outline", () => {
+    const e = bundled(
+      { op: "loft", id: "body", piece: "stone", top: "pallet", outline: { we: 0.8, ns: 0.8 }, courses: [0] },
+      ["stone", "pallet"],
+    );
+    expect(e.pieces).toEqual([]);
+    expect(e.problems[0]?.message).toBe(
+      'part "body": its top pallet (1.01 by 1.02) cannot cover the inside of the last course within its outline',
+    );
+  });
+});
+
+describe("small words", () => {
+  it("an outline that crosses itself says so; the piece limit says pieces once", () => {
+    const bowtie = expand([
+      {
+        op: "loft",
+        id: "l",
+        piece: "slab",
+        outline: {
+          points: [
+            [0, 0],
+            [3, 3],
+            [3, 0],
+            [0, 3],
+          ],
+        },
+        courses: [0],
+      },
+    ]);
+    expect(bowtie.problems[0]?.message).toBe('part "l": its outline crosses itself');
+    const big = expand([
+      { op: "revolve", id: "r", piece: "panel", centre: [0, 0], shape: "cylinder", radius: 40, height: 30 },
+    ]);
+    expect(big.problems[0]?.message).toMatch(/^part "r": it makes \d+ pieces, over 1024$/);
+  });
+
+  it("the helpers' seam threshold is the build's", () => {
+    expect(OPEN_SEAM).toBe(SEAMS.open);
   });
 });
 

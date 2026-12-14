@@ -48,7 +48,7 @@ import {
 } from "./assemblyShell";
 import { planeOffset } from "./fused";
 import { JOINT } from "./jointsShape";
-import type { ArrangePiece, PieceGroup, Placed, XZ } from "./piece";
+import type { ArrangePiece, PieceGroup, Placed, ShellPlace, XZ } from "./piece";
 
 /**
  * What a shape helper reads beyond a copying operator's context: the flicker assumptions (util/tileGrid.ts), and the
@@ -73,7 +73,15 @@ export function inGroup(
 ): Placed[] {
   const path = what === "band" ? `${c.path}/band/${String(k)}` : `${c.path}/${what}`;
   const group: PieceGroup = { path, role: what === "top" ? "surface" : "part" };
-  return a.map((p) => ({ ...p, group }));
+  // (`k`: the band's joint, the course under it; the cap's or the top's course, the one it lies on)
+  const shell: ShellPlace = { shell: c.seed, course: k, kind: what };
+  return a.map((p) => ({ ...p, group, shell }));
+}
+
+/** A course's own pieces, stated as its shell's (Placed.shell): course `k` of the part's shell. */
+export function inCourse(a: readonly Placed[], c: ShellContext, k: number): Placed[] {
+  const shell: ShellPlace = { shell: c.seed, course: k, kind: "course" };
+  return a.map((p) => ({ ...p, shell }));
 }
 
 /** The pieces a revolve names, already checked to be props. */
@@ -217,7 +225,13 @@ function narrowStretches(
     if ((!inside || i === pts.length - 1) && start >= 0) {
       const i1 = inside ? i : i - 1;
       const hs = pts.slice(start, i1 + 1).map((q) => q[1]);
-      out.push({ i0: start, i1, from: minOf(hs), to: maxOf(hs), r: minOf(pts.slice(start, i1 + 1).map((q) => q[0])) });
+      out.push({
+        i0: start,
+        i1,
+        from: minOf(hs),
+        to: maxOf(hs),
+        r: minOf(pts.slice(start, i1 + 1).map((q) => q[0])),
+      });
       start = -1;
     }
   });
@@ -344,14 +358,14 @@ export function revolvePieces(part: AssemblyRevolve, p: RevolvePieces, c: ShellC
   if (p.cap !== undefined) {
     const cap = capOn(p.cap, top, m, faceOut, centre, base, c);
     if (cap === null) return null;
-    capped = inGroup(cap, c, "cap");
+    capped = inGroup(cap, c, "cap", rings.indexOf(top));
   }
   // the shape's height as built, said where it is not the height written (a shape lower than one course of its piece)
   const built = maxOf(rings.map((g) => g.laid)) + m.height - minOf(rings.map((g) => g.laid));
   if (Math.abs(built - (hi - lo)) > JOINT.touch + JOINT.reading)
     c.log.notes.push(`${c.label}: height ${num(hi - lo)} → ${num(built)}, as rings of ${key} reach`);
   const out: Placed[] = [];
-  for (const g of rings) pushAll(out, ring(centre, g, m, side, base, c));
+  rings.forEach((g, k) => pushAll(out, inCourse(ring(centre, g, m, side, base, c), c, k)));
   if (p.band !== undefined)
     pushAll(out, bands(rings, m, measured(p.band, c.snaps), centre, faceOut, base, c));
   pushAll(out, capped);

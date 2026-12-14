@@ -43,7 +43,7 @@ import { generatorProfile } from "../plan/generator";
 import { withPlanMeasures } from "../palette/planMeasures";
 import { snapTile, tileGridBelow, TILE_GRID_ASSUMED, TILE_STEP_ACROSS, TILE_STEP_UP } from "../util/tileGrid";
 import { alongPieces } from "./assemblyAlong";
-import { openJoints } from "./assemblyCheck";
+import { openJoints } from "./shellSeams";
 import { loftPieces } from "./assemblyLoft";
 import { revolvePieces, type ShellContext } from "./assemblyRevolve";
 import { gridCopies, ringCopies, runCopies, stackCopies, type CopyContext } from "./assemblyCopies";
@@ -325,13 +325,14 @@ function copier(): (child: readonly Placed[], k: number) => Placed[] {
     }
     return to;
   };
-  // (and every path and flush joint a part below laid becomes this copy's own: Placed.section, Placed.flush)
+  // (and every path, flush joint and shell a part below laid becomes this copy's own: Placed.section, flush, shell)
   return (child, k) =>
     child.map((p) => ({
       ...p,
       ...(p.group ? { group: own(p.group, k) } : {}),
       ...(p.section ? { section: { ...p.section, path: `${p.section.path}#${String(k)}` } } : {}),
       ...(p.flush ? { flush: p.flush.map((f) => ({ ...f, joint: `${f.joint}#${String(k)}` })) } : {}),
+      ...(p.shell ? { shell: { ...p.shell, shell: `${p.shell.shell}#${String(k)}` } } : {}),
     }));
 }
 
@@ -514,7 +515,7 @@ function shapePart(
 }
 
 /**
- * A helper's pieces read with the build's own seam readings (arrange/assemblyCheck.ts) before they are handed back:
+ * A helper's pieces read with the build's own seam readings (arrange/shellSeams.ts) before they are handed back:
  * any open joint refuses the part, saying where it would be and what the model can change.
  */
 function closedOrRefused(
@@ -546,7 +547,7 @@ function closedOrRefused(
     const [a, b] = open.pieces.map((id) => keyIn(w.assembly, id));
     no(
       `its pieces ${a} and ${b} would not meet along a course, leaving a gap ${num(open.gap)} wide between ${between}`,
-      `use pieces whose ends meet there: another corner piece, or a prop of the same shape (find_pieces like:${(open.pieces[1] ?? "").slice(0, 8)} kind:prop)`,
+      `use pieces whose ends meet there: another corner piece, or a prop of the same shape (find_pieces like:${open.pieces[1].slice(0, 8)} kind:prop)`,
     );
     return null;
   }
@@ -718,6 +719,7 @@ function usePart(
     // (a path the used design laid is this use's own: another use of it lays another)
     ...(p.section ? { section: { ...p.section, path: `${w.path}/${inner.id}:${p.section.path}` } } : {}),
     ...(p.flush ? { flush: p.flush.map((f) => ({ ...f, joint: `${w.path}/${inner.id}:${f.joint}` })) } : {}),
+    ...(p.shell ? { shell: { ...p.shell, shell: `${w.path}/${inner.id}:${p.shell.shell}` } } : {}),
     ...(w.detail ? { tier: 3 } : {}),
   }));
   const [dx, dy, dz] = part.at ?? [0, 0, 0];

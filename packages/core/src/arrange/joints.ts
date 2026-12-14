@@ -422,14 +422,21 @@ export function surfaceGaps(
       region &&
       o.slit > JOINT.touch &&
       o.slit <= JOINT.slit &&
-      !slitCovered(up, ba.max[1], ba.max[1] + o.slit, region, [
-        ...near(region.x0, region.z0, region.x1, region.z1).flatMap((k) =>
-          k === i || k === o.j ? [] : poses[k] ? [poses[k]] : [],
-        ),
-        ...nearOthers(region.x0, region.z0, region.x1, region.z1).flatMap((k) =>
-          others[k] ? [others[k]] : [],
-        ),
-      ], a)
+      !slitCovered(
+        up,
+        ba.max[1],
+        ba.max[1] + o.slit,
+        region,
+        [
+          ...near(region.x0, region.z0, region.x1, region.z1).flatMap((k) =>
+            k === i || k === o.j ? [] : poses[k] ? [poses[k]] : [],
+          ),
+          ...nearOthers(region.x0, region.z0, region.x1, region.z1).flatMap((k) =>
+            others[k] ? [others[k]] : [],
+          ),
+        ],
+        a,
+      )
     )
       out.push({ kind: "slit", i, j: o.j, gap: o.slit });
     // (a hole in a run: along a straight piece laid on a quarter turn)
@@ -489,7 +496,7 @@ function crossRun(a: Pose, b: Pose): boolean {
   const along = (p: Pose): number => {
     const g = p.geom.size;
     const own = g.x >= g.z ? 0 : 90;
-    return (((Math.round((p.yaw + own) / 90) % 2) + 2) % 2) as 0 | 1;
+    return ((Math.round((p.yaw + own) / 90) % 2) + 2) % 2;
   };
   return along(a) !== along(b);
 }
@@ -780,13 +787,20 @@ export function partSlits(parts: readonly PartView[], others: readonly Pose[] = 
     const upPose = parts[u.k]?.poses[u.i];
     if (
       !upPose ||
-      slitCovered(upPose, top, foot, o, [
-        ...local.flatMap((f) => {
-          const q = f === u || f === l ? undefined : parts[f.k]?.poses[f.i];
-          return q ? [q] : [];
-        }),
-        ...nearOthers(o.x0, o.z0, o.x1, o.z1).flatMap((k) => (others[k] ? [others[k]] : [])),
-      ], parts[l.k]?.poses[l.i])
+      slitCovered(
+        upPose,
+        top,
+        foot,
+        o,
+        [
+          ...local.flatMap((f) => {
+            const q = f === u || f === l ? undefined : parts[f.k]?.poses[f.i];
+            return q ? [q] : [];
+          }),
+          ...nearOthers(o.x0, o.z0, o.x1, o.z1).flatMap((k) => (others[k] ? [others[k]] : [])),
+        ],
+        parts[l.k]?.poses[l.i],
+      )
     )
       continue;
     // an open part's bay between the supports that carry it is its design, not a joint

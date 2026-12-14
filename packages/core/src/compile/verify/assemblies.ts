@@ -18,7 +18,9 @@
  *                             construction, so following the hint clears every pair that is, under util/tileGrid.ts
  *                             TILE_GRID_ASSUMED `sectionOverlapFlickers`: of two sections of one joined part, the faces
  *                             whose plane the move between them keeps; two consecutive sections of one path-following
- *                             part (its joint, at any turn); and two tiles of one piece whose colliders abut on its
+ *                             part (its joint, at any turn); two pieces at one of a shell's own joints (Placed.shell,
+ *                             arrange/piece.ts shellJoint: what a shape helper overlaps by construction, its courses,
+ *                             bands, cap and top among themselves); and two tiles of one piece whose colliders abut on its
  *                             module (they meet only by their drawn overhang: how a kit is laid). Two tiles otherwise follow
  *                             the game's assumed rules (`sameOverlapFlickers` for two of one piece,
  *                             `sharedPlaneFlickers` for the tops of two different ones). One per placement, its count.
@@ -33,7 +35,14 @@
 import type { CompileDiagnosticCode, Placement } from "../../contracts/compiler";
 import type { Assembly, AssemblyPart, MapPlan } from "../../contracts/plan";
 import { drawnBox, planIndex, shapeOf, type Box, type Pose } from "../../arrange/jointsShape";
-import type { FlushJoint, PathSection, PieceGroup, Placed } from "../../arrange/piece";
+import {
+  shellJoint,
+  type FlushJoint,
+  type PathSection,
+  type PieceGroup,
+  type Placed,
+  type ShellPlace,
+} from "../../arrange/piece";
 import { withPlanMeasures } from "../../palette/planMeasures";
 import { designPieces } from "../../resolve/level/assemblies";
 import type { MeasuredShape } from "../../palette/measured";
@@ -87,6 +96,8 @@ export interface PosedPiece {
   readonly section?: PathSection;
   /** The flush joints it is a side of (Placed.flush; inPathOrder reads them from the laid design). */
   readonly flush?: readonly FlushJoint[];
+  /** Its place in a shell a shape helper laid (Placed.shell; inPathOrder reads it from the laid design). */
+  readonly shell?: ShellPlace;
 }
 
 /** A group of pieces with nothing under it: its pieces (indices), the part it is read at, where, and how high. */
@@ -595,6 +606,8 @@ export function flickerPairs(
       // what the builder lays by construction: a path's consecutive sections, the faces two sections of one joined
       // part or the two sides of a flush joint keep in their plane, a kit's tiles on their module
       if (!assumed.sectionOverlapFlickers && pathJoint(pa, pb)) continue;
+      // (a shell's own joints: what a shape helper overlaps by construction, Placed.shell)
+      if (!assumed.sectionOverlapFlickers && shellJoint(pa.shell, pb.shell)) continue;
       const moved = assumed.sectionOverlapFlickers ? null : (sections(pa, pb) ?? flushMove(pa, pb, twinOf));
       const kept = (nx: number, ny: number, nz: number): boolean =>
         moved !== null && Math.abs(nx * moved[0] + ny * moved[1] + nz * moved[2]) <= KEPT_PLANE;
@@ -720,7 +733,7 @@ export function inPathOrder(
   if (!laid) return [...pieces];
   const byGroup = new Map<string, Placed[]>();
   for (const q of laid) {
-    if (!q.section && !q.flush) continue;
+    if (!q.section && !q.flush && !q.shell) continue;
     const k = q.group?.path ?? "";
     const l = byGroup.get(k);
     if (l) l.push(q);
@@ -739,7 +752,12 @@ export function inPathOrder(
         Math.abs(s.z - at.z) <= SAME_PLACE,
     );
     if (!q) return p;
-    return { ...p, ...(q.section ? { section: q.section } : {}), ...(q.flush ? { flush: q.flush } : {}) };
+    return {
+      ...p,
+      ...(q.section ? { section: q.section } : {}),
+      ...(q.flush ? { flush: q.flush } : {}),
+      ...(q.shell ? { shell: q.shell } : {}),
+    };
   });
 }
 

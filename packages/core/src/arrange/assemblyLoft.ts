@@ -40,7 +40,7 @@ import { maxOf, minOf, pushAll } from "../util/lists";
 import { TILE_STEP_ACROSS, TILE_STEP_UP } from "../util/tileGrid";
 import { rotateXZ } from "../util/turn";
 import { drawnSpan, jointOverlap, modulesIn, num } from "./assemblyFrame";
-import { inGroup, type ShellContext } from "./assemblyRevolve";
+import { inCourse, inGroup, type ShellContext } from "./assemblyRevolve";
 import {
   cornerTurns,
   courseOverlap,
@@ -171,9 +171,13 @@ function facetPlan(pts: readonly XZ[], radius: number, mc: Measured): number[] {
     const aligned = Array.from({ length: MAX_FACETS }, (_, k) => k + 1).some(onSteps);
     let f = 1;
     for (; f < MAX_FACETS; f++)
-      if ((!aligned || onSteps(f)) && 2 * radius * Math.tan(Math.abs(turn) / f / 2) + 2 * reach <= mc.length + 1e-9)
+      if (
+        (!aligned || onSteps(f)) &&
+        2 * radius * Math.tan(Math.abs(turn) / f / 2) + 2 * reach <= mc.length + 1e-9
+      )
         break;
-    if (aligned && !onSteps(f)) f = [...Array.from({ length: MAX_FACETS }, (_, k) => k + 1)].reverse().find(onSteps) ?? f;
+    if (aligned && !onSteps(f))
+      f = [...Array.from({ length: MAX_FACETS }, (_, k) => k + 1)].reverse().find(onSteps) ?? f;
     const step = Math.abs(turn) / f;
     const spare = (mc.length - 2 * radius * Math.tan(step / 2) - 2 * reach) / 2;
     return spare * Math.sin(step / 2) > mc.depth ? 0 : f;
@@ -385,7 +389,10 @@ export function loftPieces(part: AssemblyLoft, p: LoftPieces, c: ShellContext): 
   for (const [k, inset] of insets.entries()) {
     let at = insetOf(outline, inset);
     if (at === null) {
-      c.refuse(`course ${k + 1}'s inset ${num(inset)} leaves no outline`, "use smaller insets, or a larger outline");
+      c.refuse(
+        `course ${k + 1}'s inset ${num(inset)} leaves no outline`,
+        "use smaller insets, or a larger outline",
+      );
       return null;
     }
     const lay = (pts: XZ[]): { corners: Corner[]; stretches: Stretch[] } | null => {
@@ -448,10 +455,11 @@ export function loftPieces(part: AssemblyLoft, p: LoftPieces, c: ShellContext): 
     const prev = courses[k - 1];
     row =
       prev !== undefined && c.overlapFlickers && !m.tile && sharesPlane(prev.inset, g.inset) ? 1 - row : 0;
-    pushAll(out, layOutline(g.stretches, y, OUT, c.snaps, row, c.overlapFlickers));
+    const course = layOutline(g.stretches, y, OUT, c.snaps, row, c.overlapFlickers);
     for (const corner of g.corners)
       if (corner.kind === "tile" && p.corner !== undefined)
-        out.push({ piece: p.corner, x: corner.at[0], y, z: corner.at[1], yaw: corner.turn });
+        course.push({ piece: p.corner, x: corner.at[0], y, z: corner.at[1], yaw: corner.turn });
+    pushAll(out, inCourse(course, c, k));
   });
   if (p.band !== undefined) {
     const b = measured(p.band, c.snaps);
@@ -490,7 +498,7 @@ export function loftPieces(part: AssemblyLoft, p: LoftPieces, c: ShellContext): 
     const lap = Math.min(m.depth / 2, courseOverlap(m.depth) + rough);
     const top = topOver(p.top, facePoints(last.stretches), m.depth, lap, courseTop, c);
     if (top === null) return null;
-    pushAll(out, inGroup(top, c, "top"));
+    pushAll(out, inGroup(top, c, "top", courses.length - 1));
   }
   return out;
 }
@@ -621,7 +629,7 @@ function fitTiles(
   // a side's run running through both its square corners, or butting against them at both (a corner tile's or a
   // rounded corner's end stays as laid)
   const sideRun = (ew: boolean, through: boolean): number => {
-    const k = stretches.findIndex((s) => s.m === m && (Math.abs(s.b[1] - s.a[1]) < 1e-6) === ew);
+    const k = stretches.findIndex((s) => s.m === m && Math.abs(s.b[1] - s.a[1]) < 1e-6 === ew);
     const s = stretches[k];
     if (s === undefined) return ew ? x1 - x0 : z1 - z0;
     const len = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]);
@@ -639,14 +647,19 @@ function fitTiles(
     const ns = fitSpan(z1 - z0, sideRun(false, !ewThrough));
     return { we, ns, change: Math.abs(we - (x1 - x0)) + Math.abs(ns - (z1 - z0)) };
   });
-  const { we, ns } = (fitted[1] as (typeof fitted)[number]).change < (fitted[0] as (typeof fitted)[number]).change - 1e-9
-    ? (fitted[1] as (typeof fitted)[number])
-    : (fitted[0] as (typeof fitted)[number]);
+  const { we, ns } =
+    (fitted[1] as (typeof fitted)[number]).change < (fitted[0] as (typeof fitted)[number]).change - 1e-9
+      ? (fitted[1] as (typeof fitted)[number])
+      : (fitted[0] as (typeof fitted)[number]);
   if (said) {
     if (Math.abs(we - (x1 - x0)) > JOINT.touch)
-      c.log.notes.push(`${c.label}: length ${num(x1 - x0)} → ${num(we)} to fit the module of ${key} (${num(m.module)}).`);
+      c.log.notes.push(
+        `${c.label}: length ${num(x1 - x0)} → ${num(we)} to fit the module of ${key} (${num(m.module)}).`,
+      );
     if (Math.abs(ns - (z1 - z0)) > JOINT.touch)
-      c.log.notes.push(`${c.label}: length ${num(z1 - z0)} → ${num(ns)} to fit the module of ${key} (${num(m.module)}).`);
+      c.log.notes.push(
+        `${c.label}: length ${num(z1 - z0)} → ${num(ns)} to fit the module of ${key} (${num(m.module)}).`,
+      );
   }
   const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2];
   return [
@@ -711,7 +724,17 @@ function meets(poly: readonly XZ[], r: readonly XZ[]): boolean {
 function topFrame(
   top: ArrangePiece,
   c: ShellContext,
-): { x0: number; x1: number; z0: number; z1: number; y0: number; y1: number; px: number; pz: number; tile: boolean } {
+): {
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+  y0: number;
+  y1: number;
+  px: number;
+  pz: number;
+  tile: boolean;
+} {
   const one: Placed = { piece: top, x: 0, y: 0, z: 0, yaw: 0 };
   const tile = top.measures.kind === "tile";
   const g = top.variant.geom.size;
@@ -753,14 +776,23 @@ function topOver(
     return null;
   };
   if (open === null) return refuse();
-  const spread = (lo: number, hi: number, size: number, step: number): { n: number; pitch: number; first: number } => {
+  const spread = (
+    lo: number,
+    hi: number,
+    size: number,
+    step: number,
+  ): { n: number; pitch: number; first: number } => {
     const span = hi - lo;
     const n = span <= size + 1e-9 ? 1 : Math.ceil((span - size) / step - 1e-9) + 1;
     const pitch = f.tile ? step : n > 1 ? (span - size) / (n - 1) : 0;
     const middle = lo + (span - (n - 1) * pitch - size) / 2;
     // (tiles' corners on the game's grid: the rows start at the grid step nearest the middle)
     const first = f.tile ? Math.round(middle / TILE_STEP_ACROSS) * TILE_STEP_ACROSS : n === 1 ? middle : lo;
-    return { n: f.tile ? n + 1 : n, pitch, first: f.tile && first > lo + 1e-9 ? first - TILE_STEP_ACROSS : first };
+    return {
+      n: f.tile ? n + 1 : n,
+      pitch,
+      first: f.tile && first > lo + 1e-9 ? first - TILE_STEP_ACROSS : first,
+    };
   };
   const gx = spread(minOf(open.map((q) => q[0])), maxOf(open.map((q) => q[0])), w, f.px);
   const gz = spread(minOf(open.map((q) => q[1])), maxOf(open.map((q) => q[1])), d, f.pz);
@@ -816,7 +848,8 @@ function topOver(
       for (const fx of fifths) {
         for (const fz of fifths) {
           const [ax, az] = [grid(x - w * fx), grid(z - d * fz)];
-          if (x < ax - 1e-9 || x > ax + w + 1e-9 || z < az - 1e-9 || z > az + d + 1e-9 || !fits(ax, az)) continue;
+          if (x < ax - 1e-9 || x > ax + w + 1e-9 || z < az - 1e-9 || z > az + d + 1e-9 || !fits(ax, az))
+            continue;
           kept.push({ ax, az, i: kept.length, j: 0, moved: true });
           placed = true;
           break;
@@ -828,9 +861,16 @@ function topOver(
   // (a tile sinks by the smallest grid step up that reaches the overlap)
   const sink = courseOverlap(f.y1 - f.y0);
   let bottom = courseTop - (f.tile ? Math.ceil(sink / TILE_STEP_UP - 1e-9) * TILE_STEP_UP : sink);
-  if (c.planeFlickers && Math.abs(bottom + (f.y1 - f.y0) - courseTop) < FLICKER_BAND) bottom += f.tile ? TILE_STEP_UP : PROUD;
+  if (c.planeFlickers && Math.abs(bottom + (f.y1 - f.y0) - courseTop) < FLICKER_BAND)
+    bottom += f.tile ? TILE_STEP_UP : PROUD;
   // (overlapping props on four planes PROUD apart; one moved in from its place in the rows on a fifth, above them)
   const lift = (k: (typeof kept)[number]): number =>
     f.tile || !c.overlapFlickers ? 0 : k.moved ? 4 * PROUD : planeOffset(k.j, k.i);
-  return kept.map((k) => ({ piece: top, x: k.ax - f.x0, y: bottom - f.y0 + lift(k), z: k.az - f.z0, yaw: 0 }));
+  return kept.map((k) => ({
+    piece: top,
+    x: k.ax - f.x0,
+    y: bottom - f.y0 + lift(k),
+    z: k.az - f.z0,
+    yaw: 0,
+  }));
 }

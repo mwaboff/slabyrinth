@@ -177,7 +177,10 @@ const square = (turn: number): boolean => Math.abs(Math.abs(turn) - Math.PI / 2)
  * How far each stretch's pieces reach before its start and past its end (negative: they start or stop short of it),
  * as layOutline lays them: see the header.
  */
-export function endsOf(stretches: readonly Stretch[], side: FaceSide): Array<[before: number, after: number]> {
+export function endsOf(
+  stretches: readonly Stretch[],
+  side: FaceSide,
+): Array<[before: number, after: number]> {
   const n = stretches.length;
   // (the turn from one stretch's direction to the next's: a corner's, whether or not another piece stands between)
   const angle = (s: Stretch): number => Math.atan2(s.b[1] - s.a[1], s.b[0] - s.a[0]);
@@ -199,7 +202,8 @@ export function endsOf(stretches: readonly Stretch[], side: FaceSide): Array<[be
     };
     const before =
       s.before ?? (s.m.tile && square(turnA) ? tileEnd(turnA, true) : reachPast(s.m, turnA, side));
-    const after = s.after ?? (s.m.tile && square(turnB) ? tileEnd(turnB, false) : reachPast(s.m, turnB, side));
+    const after =
+      s.after ?? (s.m.tile && square(turnB) ? tileEnd(turnB, false) : reachPast(s.m, turnB, side));
     return [before, after];
   });
 }
@@ -290,11 +294,7 @@ function layStretch(
     pitch = count > 1 ? (span - along) / (count - 1) : 0;
   }
   // a tile run starts at its start, module after module; a prop run's first and last pieces are flush with its ends
-  const first = s.m.tile
-    ? from + pitch / 2
-    : count === 1
-      ? from + span / 2
-      : from + along / 2;
+  const first = s.m.tile ? from + pitch / 2 : count === 1 ? from + span / 2 : from + along / 2;
   const shared = !s.m.tile && count > 1 && along - pitch > FLICKER_BAND && overlapFlickers;
   const out: Placed[] = [];
   for (let k = 0; k < count; k++) {
