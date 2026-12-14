@@ -250,8 +250,33 @@ function walk(from: readonly string[], within: ReadonlySet<string>): Map<string,
   return dist;
 }
 
-/** The shortest 4-connected walk from a cell to any of `to` over cells `may` allows (both ends included); null if none. */
+/**
+ * The shortest 4-connected walk from a cell to any of `to` over cells `may` allows (both ends included); null if none.
+ * Of the shortest walks to the nearest such cell, one with a single turn (along x then y, else y then x) where one is
+ * free, so a head off the landing runs straight like a passage and never in steps.
+ */
 function pathTo(from: string, to: ReadonlySet<string>, may: (k: string) => boolean): string[] | null {
+  const any = shortestPath(from, to, may);
+  const target = any?.[0];
+  if (any === null || target === undefined) return null;
+  const [fx, fy] = cellOf(from);
+  const [tx, ty] = cellOf(target);
+  for (const xFirst of [true, false]) {
+    const out = [from];
+    let [x, y] = [fx, fy];
+    for (const leg of xFirst ? ["x", "y"] : ["y", "x"])
+      while (leg === "x" ? x !== tx : y !== ty) {
+        if (leg === "x") x += Math.sign(tx - x);
+        else y += Math.sign(ty - y);
+        out.push(key(x, y));
+      }
+    if (out.slice(1).every(may)) return out.reverse();
+  }
+  return any;
+}
+
+/** The shortest walk from a cell to the nearest of `to` (the target first, `from` last), by breadth-first search. */
+function shortestPath(from: string, to: ReadonlySet<string>, may: (k: string) => boolean): string[] | null {
   const back = new Map<string, string>([[from, from]]);
   let front = [from];
   while (front.length > 0) {
