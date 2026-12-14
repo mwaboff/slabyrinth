@@ -29,8 +29,9 @@
  * alone is judged by the same (agent/assemblyCheck.ts). Their cost is bounded by design: floating settles every piece
  * its drawn boxes can settle and reads silhouettes only along the edges that decide a piece's verdict (not where the
  * drawn boxes, turned as they stand, are apart, and no farther than the gap), each reading kept by the two pieces and
- * their relative pose (palette/pieceShape.ts measuredPairGap; `PAIR_READINGS` counts the
- * readings made), so repeated placements and regular operators read each pose once.
+ * their relative pose (palette/pieceShape.ts measuredPairWithin: first on a lattice of poses, so pairs at nearly one
+ * pose, as a ring's neighbours stand, share a reading; `PAIR_READINGS` counts the readings made), so repeated
+ * placements and regular operators read each pose about once.
  */
 import type { CompileDiagnosticCode, Placement } from "../../contracts/compiler";
 import type { Assembly, AssemblyPart, MapPlan } from "../../contracts/plan";
@@ -46,7 +47,7 @@ import {
 import { withPlanMeasures } from "../../palette/planMeasures";
 import { designPieces } from "../../resolve/level/assemblies";
 import type { MeasuredShape } from "../../palette/measured";
-import { measuredInside, measuredPairGap, measuredSilhouette } from "../../palette/pieceShape";
+import { measuredInside, measuredPairWithin, measuredSilhouette } from "../../palette/pieceShape";
 import { silhouetteBox } from "../../palette/silhouette";
 import { maxOf, minOf } from "../../util/lists";
 import { buildCache } from "../../util/build";
@@ -135,9 +136,8 @@ function touches(a: Pose, b: Pose, ba: Box, bb: Box): boolean {
   if (boxGap(ba, bb) > FLOAT.gap) return false;
   // (their shapes' bounding boxes as turned, apart by more than the gap: no reading needed)
   if (BOX_FILTER.on && turnedGap(a, b) > FLOAT.gap + BOX_MARGIN) return false;
-  // (read no farther than the gap: whether the two come within it is all that is asked)
-  const g = measuredPairGap(placedOf(a), placedOf(b), FLOAT.gap, FLOAT.gap);
-  return !g.measured || g.gap <= FLOAT.gap;
+  // (whether the two come within the gap is all that is asked: a pair at nearly one relative pose is one reading)
+  return measuredPairWithin(placedOf(a), placedOf(b), FLOAT.gap);
 }
 
 /** Floating arithmetic only: the bound below holds every point exactly, turned (tiles). */
