@@ -60,6 +60,7 @@ import { classifyRoom } from "../gen/roomPurpose";
 import { roomLightLevel } from "../gen/rooms4/regimes";
 import type { LightLevel } from "../gen/roomTraits";
 import { rasterizeShape } from "../gen/shapes";
+import { storeyBuildingOf, storeyLevelOf } from "../objects/siteIds";
 import { generatorProfile } from "../plan/generator";
 import { elementSeed, hashUnitMixed, subSeed } from "../util/hash";
 import { structureStyle } from "./structureStyles";
@@ -365,7 +366,15 @@ export function resolveCharacters(plan: MapPlan, li: number): CharacterMap | nul
       area: a,
     }));
 
+  // generator 8 (`upperRooms`): a room of a building's storey level ("<building>~s<n>room<k>") draws round its building,
+  // whose character its plan level resolves (the storey level holds no building of its own)
+  const storey = profile.upperRooms ? storeyLevelOf(L.id) : null;
+  const planLi = storey === null ? -1 : plan.levels.findIndex((l) => l.id === storey.planLevel);
+  const outer: ReadonlyMap<string, ResolvedCharacter> =
+    planLi >= 0 && planLi !== li ? (resolveCharacters(plan, planLi) ?? new Map()) : new Map();
   const parentOf = (s: SubjectIn, containers: readonly SubjectIn[]): string => {
+    const building = storey !== null && s.scope === "area" ? storeyBuildingOf(s.id) : null;
+    if (building !== null && outer.has(building)) return building;
     let best: SubjectIn | null = null;
     if (s.cells.size > 0)
       for (const c of containers) {
@@ -379,7 +388,7 @@ export function resolveCharacters(plan: MapPlan, li: number): CharacterMap | nul
 
   const placed: Array<{ s: SubjectIn; c: ResolvedCharacter }> = [];
   const resolveOne = (s: SubjectIn, parentId: string): ResolvedCharacter => {
-    const parent = out.get(parentId) ?? scene;
+    const parent = out.get(parentId) ?? outer.get(parentId) ?? scene;
     const stated = statedOf(s, profile.statedCharacter);
     const mood = moodOf(s.texts);
     const named = {

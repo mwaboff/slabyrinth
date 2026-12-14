@@ -63,8 +63,11 @@ export function storeyBuildingOf(elementId: string | undefined): string | null {
   return m?.[1] ?? null;
 }
 
-/** A storey level's generated elements as they are written in text: "<building>~s<n>room<k>", "<building>~s<n>ladder". */
-const STOREY_ELEMENT = /\b([A-Za-z0-9_-]+)~s(\d+)(room|ladder)\d*/g;
+/**
+ * A storey level's generated elements as they are written in text: "<building>~s<n>room<k>", "<building>~s<n>ladder",
+ * and (generator 8, `upperRooms`) the doorways between its rooms, "<building>~s<n>inner<k>".
+ */
+const STOREY_ELEMENT = /\b([A-Za-z0-9_-]+)~s(\d+)(room|ladder|inner)\d*/g;
 
 /**
  * Text that names a building's storey level or one of its generated elements, in the plan's own words: a storey level

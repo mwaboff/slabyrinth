@@ -25,7 +25,6 @@ import type {
 } from "../../contracts/plan";
 import { BUILD_CONSTANTS } from "../../contracts/plan";
 import type { ResolvedLevel, ResolvedPlan, ResolvedStructure } from "../../contracts/resolved";
-import { cellsShape } from "../../gen/mask";
 import { SIDE_STEP, SIDES } from "../../gen/gridGeometry";
 import { openingTests } from "../../gen/openingKinds";
 import { planLevelOf, storeyLevelId, storeyLevelOf } from "../../objects/siteIds";
@@ -33,10 +32,11 @@ import { generatorProfile } from "../../plan/generator";
 import { registerLinkShape } from "../../plan/links";
 import { cloneJson } from "../../util/canonical";
 import { h32Utf16 } from "../../util/hash";
-import { maxOf, minOf } from "../../util/lists";
+import { maxOf, minOf, pushAll } from "../../util/lists";
 import { ROOF_TYPE_INFO } from "../roofTypes";
 import { LevelGrid } from "../levelGrid";
 import { buildingStorey, mainVolumeId, volumesOf, volumeTag } from "../structureFaces";
+import { storeyAreas, type UpperStorey, upperStoreyOf } from "./upperRooms";
 
 /** What a storey needs to get a room (design 09 §1.1). */
 export const STOREY_ROOM = {
@@ -112,6 +112,8 @@ interface StoreyPlan {
   readonly lowerTop: number;
   /** The shell's windows in the storey's walls, as the storey level's openings (the shell builds them). */
   readonly windows: Opening[];
+  /** Generator 8 (`upperRooms`): what the upper programme reads of the building (null: one unnamed room). */
+  readonly upper: UpperStorey | null;
 }
 
 /**
@@ -213,6 +215,7 @@ export interface StoreyStage {
 export function addStoreyLevels(plan: MapPlan, first: ResolvedPlan): StoreyStage | null {
   const issues: PlanIssue[] = [];
   const isWindow = openingTests(generatorProfile(plan)).window;
+  const upperRooms = generatorProfile(plan).upperRooms;
   const grids = new Map(first.levels.map((l) => [l.id, new LevelGrid(l)]));
   const planned: StoreyPlan[] = [];
   for (const P of first.levels) {
@@ -240,7 +243,8 @@ export function addStoreyLevels(plan: MapPlan, first: ResolvedPlan): StoreyStage
       let below = new Set(st.cells.filter(([x, y]) => gp.hasFloorAt(x, y)).map(([x, y]) => key(x, y)));
       let belowTop = (x: number, y: number): number => gp.top(x, y);
       let lastLadder: string | null = null;
-      for (const sc of upperStoreys(st)) {
+      const ups = upperStoreys(st);
+      for (const sc of ups) {
         if (sc.n > STOREY_ROOM.maxStorey || storeyClosed(sc) !== null) break;
         // another level's floor in the storey's air closes it (warned); a plan room at its floor makes it the plan's
         let own = false;
@@ -289,6 +293,8 @@ export function addStoreyLevels(plan: MapPlan, first: ResolvedPlan): StoreyStage
           ladder: at,
           lowerTop: belowTop(at[0], at[1]),
           windows: storeyWindows(st, sc, isWindow),
+          // (the top storey of a building of three storeys or more takes its row's top programmes)
+          upper: upperRooms ? upperStoreyOf(plan, P, st, sc.n, ups.length >= 2 && sc === ups[ups.length - 1]) : null,
         });
         lastLadder = key(at[0], at[1]);
         below = new Set(sc.cells.keys());
@@ -388,23 +394,12 @@ function withStoreys(plan: MapPlan, planned: readonly StoreyPlan[]): MapPlan {
     let elevation = minOf(cells.map((c) => c.floorTop)) - BUILD_CONSTANTS.floorThickness;
     while (taken(elevation)) elevation -= BUILD_CONSTANTS.verticalSnap;
     const areas: Area[] = [];
+    const doors: Opening[] = [];
     for (const p of storeys) {
-      // one room per floor height (a building's volumes may stand their storey n at different heights)
-      const byTop = new Map<number, Vec2[]>();
-      for (const c of p.sc.cells.values())
-        byTop.set(c.floorTop, [...(byTop.get(c.floorTop) ?? []), [c.x, c.y]]);
-      [...byTop.entries()]
-        .sort((a, b) => a[0] - b[0])
-        .forEach(([top, roomCells], k) => {
-          const floor = [...p.sc.cells.values()].find((c) => c.floorTop === top)?.floor;
-          areas.push({
-            id: `${p.building}~s${String(p.n)}room${String(k + 1)}`,
-            kind: "room",
-            shape: cellsShape(roomCells),
-            floorHeight: top - BUILD_CONSTANTS.floorThickness - elevation,
-            ...(floor !== undefined ? { floor } : {}),
-          });
-        });
+      // its rooms (one unnamed room per floor height, or the upper programme's: resolve/building/upperRooms.ts)
+      const got = storeyAreas(p.building, p.n, p.sc.cells.values(), elevation, p.ladder, p.windows, p.upper);
+      pushAll(areas, got.areas);
+      pushAll(doors, got.doors);
     }
     const xs = cells.map((c) => c.x);
     const ys = cells.map((c) => c.y);
@@ -417,10 +412,10 @@ function withStoreys(plan: MapPlan, planned: readonly StoreyPlan[]): MapPlan {
       bounds: { x: x0, y: y0, w: maxOf(xs) + 2 - x0, h: maxOf(ys) + 2 - y0 },
       base: { type: "void" },
       ...(P.theme !== undefined ? { theme: P.theme } : {}),
-      // (its rooms are unnamed and stay empty: no default dressing, no torches; the upper programme furnishes them later)
-      roomDress: false,
+      // (unnamed rooms stay empty: no default dressing, no torches; generator 8's `upperRooms` names and furnishes them)
+      ...(storeys.some((p) => p.upper !== null) ? {} : { roomDress: false as const }),
       areas,
-      openings: storeys.flatMap((p) => p.windows),
+      openings: [...storeys.flatMap((p) => p.windows), ...doors],
       walls: [],
       features: [],
       terrain: [],

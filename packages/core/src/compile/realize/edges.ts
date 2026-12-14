@@ -7,7 +7,9 @@ import type { Placement, PlacementRole, RoleName } from "../../contracts/compile
 import type { Side, ThemeId } from "../../contracts/plan";
 import type { ResolvedVariant } from "../../palette/resolve";
 import { OPPOSITE, SIDE_STEP } from "../../gen/gridGeometry";
+import { storeyLevelOf } from "../../objects/siteIds";
 import { partOfBuilding, sideOrient } from "../../resolve/levelGrid";
+import { volumesOf } from "../../resolve/structureFaces";
 import type { WallFace } from "../../resolve/wallFaces";
 import { rotateXZ } from "../geometry";
 import { EPS, type RealizeLevel } from "./level";
@@ -90,6 +92,19 @@ export function storeyCeiling(lv: RealizeLevel, c: EdgeCtx): number | null {
   };
   const id = buildingAt(c.hostX, c.hostY);
   if (id === undefined || buildingAt(c.otherX, c.otherY) !== id) return null;
+  // generator 8 (`upperRooms`): on a building's storey level, the wall top of its own storey at the edge's cell (the
+  // building stands on its plan level: looked up plan-wide), so a partition stands to the storey's ceiling or eaves
+  if (lv.ctx.profile.upperRooms && storeyLevelOf(L.id) !== null) {
+    const st = lv.ctx.resolved.levels.flatMap((l) => l.structures ?? []).find((s) => s.id === id);
+    const floorTop = V.top(c.hostX, c.hostY);
+    const own = (st ? volumesOf(st) : [])
+      .flatMap((v) => v.storeys)
+      .find(
+        (s) =>
+          Math.abs(s.floorTop - floorTop) < EPS && s.cells.some(([x, y]) => x === c.hostX && y === c.hostY),
+      );
+    return own?.wallTop ?? null;
+  }
   const storeys = L.structures?.find((s) => s.id === id)?.storeys ?? [];
   const s0 = storeys[0];
   return s0 === undefined || storeys.length < 2 ? null : s0.floorTop + s0.wallHeight;
