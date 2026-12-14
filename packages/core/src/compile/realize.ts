@@ -27,6 +27,7 @@
  */
 import type { PaletteCatalog } from "../contracts/compiler";
 import type { ResolvedPlan } from "../contracts/resolved";
+import { asOneBuild } from "../util/build";
 import { emptyBox } from "./geometry";
 import { layArrangements } from "./realize/arrangements";
 import { keptAssemblyPieces } from "./realize/assemblies";
@@ -55,12 +56,19 @@ import { layStructures } from "./realize/structures";
 import { snapTilesToGrid } from "./realize/tileGrid";
 import { layCornerPosts, layWalls } from "./realize/walls";
 
-/** The plan's placements, with what realize knows about each of them on the set (`placed`: name, geometry, box). */
+/**
+ * The plan's placements, with what realize knows about each of them on the set (`placed`: name, geometry, box). One
+ * build (util/build.ts asOneBuild).
+ */
 export function realize(
   resolved: ResolvedPlan,
   palettes: PaletteCatalog,
   opts: RealizeOptions = {},
 ): RealizedSet {
+  return asOneBuild(() => realizeAll(resolved, palettes, opts));
+}
+
+function realizeAll(resolved: ResolvedPlan, palettes: PaletteCatalog, opts: RealizeOptions): RealizedSet {
   const ctx = createRealizeCtx(resolved, palettes, opts);
   const levelsWanted = opts.levels ? new Set(opts.levels) : null;
   const out: RealizeOutput = { levels: [], levelInfo: [], allBox: emptyBox() };

@@ -33,6 +33,7 @@ import {
 } from "../../arrange";
 import { SnapshotPieces } from "../../arrange/assemblyFrame";
 import { floorLayers } from "../../arrange/jointsShape";
+import { buildCache } from "../../util/build";
 import { TILE_GRID_ASSUMED } from "../../util/tileGrid";
 import { withPlanMeasures } from "../../palette/planMeasures";
 import { generatorProfile } from "../../plan/generator";
@@ -41,16 +42,12 @@ import type { FeatureWork } from "./features";
 import type { ReadOnly, ResolveGrid } from "./grid";
 import type { PathRecords } from "./paths";
 
-/** One library (and so one expansion of each design) per plan object. */
-const LIBRARIES = new WeakMap<MapPlan, AssemblyLibrary>();
-const libFor = (plan: MapPlan): AssemblyLibrary => {
-  let lib = LIBRARIES.get(plan);
-  if (lib === undefined) {
-    lib = libraryOf(plan);
-    LIBRARIES.set(plan, lib);
-  }
-  return lib;
-};
+/**
+ * One library (and so one expansion of each design) per plan object within one build (util/build.ts buildCache): a
+ * plan changed in place between builds is expanded as it is now.
+ */
+const LIBRARIES = buildCache<AssemblyLibrary>();
+const libFor = (plan: MapPlan): AssemblyLibrary => LIBRARIES(plan, () => libraryOf(plan));
 
 /** A covered cell counts when at least this share of it is under the placement's pieces (contracts AssemblyClaim). */
 const COVER_SHARE = 0.25;

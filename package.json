@@ -28,7 +28,7 @@
     "dev": "npm run dev -w @slabyrinth/desktop",
     "build": "tsc -b && npm run build -w @slabyrinth/desktop",
     "typecheck": "tsc -b && tsc -p apps/desktop/tsconfig.conformance.json",
-    "lint": "node --max-old-space-size=8192 node_modules/eslint/bin/eslint.js .",
+    "lint": "node scripts/lint.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",

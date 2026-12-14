@@ -31,6 +31,7 @@ import {
 import { withPlanMeasures } from "../palette/planMeasures";
 import { generatorProfile } from "../plan/generator";
 import { designPieces } from "../resolve/level/assemblies";
+import { asOneBuild } from "../util/build";
 import { maxOf, minOf } from "../util/lists";
 import { turnedHalfExtents } from "../util/turn";
 import type { AssemblyCheckReport } from "./toolContract";
@@ -54,8 +55,15 @@ const CODE_OF: ReadonlyArray<readonly [CompileDiagnosticCode | "scale", Finding[
 
 const r2 = (v: number): number => Math.round(v * 100) / 100 + 0;
 
-/** The checks of assembly `id` of `plan` on measured probes; null when the plan has no such design to build. */
+/**
+ * The checks of assembly `id` of `plan` on measured probes; null when the plan has no such design to build. One build
+ * (util/build.ts asOneBuild): what it keeps as scratch is released when it ends.
+ */
 export function checkAssemblyOnProbes(plan: MapPlan, id: ElementId): AssemblyCheckReport | null {
+  return asOneBuild(() => probesReport(plan, id));
+}
+
+function probesReport(plan: MapPlan, id: ElementId): AssemblyCheckReport | null {
   const design = plan.assemblies?.find((a) => a.id === id);
   if (!design) return null;
   return withPlanMeasures(plan, () => {

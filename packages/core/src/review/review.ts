@@ -5,6 +5,7 @@
  * The principles it measures are the product text in agent/designPrinciples.ts.
  */
 import type { DesignBrief, FeatureType, MapPlan, Material, Vec2 } from "../contracts/plan";
+import { asOneBuild } from "../util/build";
 import {
   CELL,
   CELL_FLAG,
@@ -290,13 +291,22 @@ function hazardOrdinals(L: ResolvedLevel): ReadonlySet<number> {
 
 /**
  * Review every level of a resolved plan, against the palettes it is built with (tones, piece kinds and sizes, what a
- * theme can build). Notes are ranked across levels and capped.
+ * theme can build). Notes are ranked across levels and capped. One build (util/build.ts asOneBuild).
  */
 export function reviewDesign(
   plan: MapPlan,
   resolved: ResolvedPlan,
   palettes: PaletteCatalog,
   opts: ReviewOptions = {},
+): DesignNote[] {
+  return asOneBuild(() => reviewAll(plan, resolved, palettes, opts));
+}
+
+function reviewAll(
+  plan: MapPlan,
+  resolved: ResolvedPlan,
+  palettes: PaletteCatalog,
+  opts: ReviewOptions,
 ): DesignNote[] {
   const notes: DesignNote[] = [];
   const gen = generatorProfile(plan);
