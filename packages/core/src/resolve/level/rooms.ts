@@ -33,6 +33,7 @@ import { linkCellsOnLevel } from "../../plan/links";
 import { elementSeed, h32, hashUnit, subSeed } from "../../util/hash";
 import { maxOf, minOf } from "../../util/lists";
 import { characterAt, lightIndex } from "../character";
+import { storeyLevelOf } from "../../objects/siteIds";
 import { FAMILY_ROTATION, purposeFloor } from "../interiorFloors";
 import { isBuiltFloor } from "../materials";
 import type { FeatureWork } from "./features";
@@ -623,6 +624,26 @@ export function stepRoomRecipes(
           .filter((f) => f.area === area.id && f.generatedBy === undefined)
           .map((f) => f.type),
       });
+    }
+    // generator 8 (`upperRooms`): a building's storey room with no recipe (its landing) is lit as a passage at its own
+    // light, from its building's (design 09 §1.5: a wall light at the stair head), and not at all when that is dark
+    const storeyCh =
+      work.profile.upperRooms && info.building !== undefined && storeyLevelOf(work.level.id) !== null
+        ? characterAt(work, area.id)
+        : null;
+    if (res === null && storeyCh !== null && !ruin && !dressed.has(area.id)) {
+      const level = lightIndex(storeyCh);
+      if (level > 0)
+        res = lightArea(grid, {
+          areaIndex: info.index + 1,
+          areaCells: cells,
+          seed,
+          remaining: cap - features.generated,
+          every: RECIPES.corridorLightEvery,
+          abandoned,
+          occupancy: { length: lengthOf(cells), passageLevel: level },
+        });
+      if (res === null) continue;
     }
     // no recipe (no purpose, the plan's own furnishing, or no pieces to dress with): torches only, never in a ruin or
     // a room a dress op already composed

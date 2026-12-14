@@ -16,6 +16,7 @@
 import { placedName, realize } from "../../src/compile";
 import { placementBox, WorldFrame } from "../../src/compile/geometry";
 import type { GeneratorVersion, MapPlan } from "../../src/contracts/plan";
+import { isStoreyDoorway, storeyLevelOf } from "../../src/objects/siteIds";
 import { bundledPalettes } from "../../src/palette";
 import { loadOrientation } from "../../src/palette/load";
 import { LevelAnchors } from "../../src/resolve/anchors";
@@ -79,8 +80,18 @@ export function walkClearTaken(plan: MapPlan, generator: GeneratorVersion): Map<
   return out;
 }
 
-/** The walk-clear cells `plan` at generator 8 takes that it leaves clear at generator 7 (both as the game draws them). */
+/**
+ * The walk-clear cells `plan` at generator 8 takes that it leaves clear at generator 7 (both as the game draws them).
+ * A building's storey level (generator 8, `upperRooms`) has nothing at 7 to compare with: there its rooms' own walls and
+ * doorways (a partition's runs and corner posts, `<building>~s<n>inner<k>`) stand where a ground storey's rooms stand
+ * theirs at every generator since 5, so they are compared as those are (taken at both); every other tile there counts.
+ */
 export function newlyTaken(plan: MapPlan): Map<string, string> {
   const before = walkClearTaken(plan, 7);
-  return new Map([...walkClearTaken(plan, 8)].filter(([k]) => !before.has(k)));
+  const roomWalls = (k: string, piece: string): boolean => {
+    if (storeyLevelOf(k.split(" ")[0] ?? "") === null) return false;
+    const element = /@(\S*)/.exec(piece)?.[1] ?? "";
+    return element.startsWith("post:") || element === "wall.wall" || isStoreyDoorway(element);
+  };
+  return new Map([...walkClearTaken(plan, 8)].filter(([k, piece]) => !before.has(k) && !roomWalls(k, piece)));
 }
