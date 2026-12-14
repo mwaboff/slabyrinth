@@ -580,7 +580,8 @@ export function builderFaces(
   const kept = (nx: number, ny: number, nz: number): boolean =>
     moved !== null && Math.abs(nx * moved[0] + ny * moved[1] + nz * moved[2]) <= KEPT_PLANE;
   const tops = tiles && !same && !assumed.sharedPlaneFlickers;
-  return (nx, ny, nz) => kept(nx, ny, nz) || (tops && Math.abs(nx) <= KEPT_PLANE && Math.abs(nz) <= KEPT_PLANE);
+  return (nx, ny, nz) =>
+    kept(nx, ny, nz) || (tops && Math.abs(nx) <= KEPT_PLANE && Math.abs(nz) <= KEPT_PLANE);
 }
 
 /**

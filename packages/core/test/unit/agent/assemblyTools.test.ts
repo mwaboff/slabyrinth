@@ -76,9 +76,13 @@ describe("write_assembly", () => {
     });
     // no checks on meshes here (a CLI, the headless tests): measured ends in core, the findings in the signed form
     const probes = await exec(ctx(bare(), 3), "write_assembly", lifted);
-    expect(text(probes)).toMatch(/^ASSEMBLY shelter "Brick-backed shelter" v4: .* tiles \(.* ft\); checked on measured ends\.$/m);
+    expect(text(probes)).toMatch(
+      /^ASSEMBLY shelter "Brick-backed shelter" v4: .* tiles \(.* ft\); checked on measured ends\.$/m,
+    );
     expect(text(probes)).toMatch(/^- member_broken at lintel \(-?[\d.]+, [\d.]+, -?[\d.]+\): /m);
-    expect(text(probes)).toMatch(/^- floating at lintel \(-?[\d.]+, [\d.]+, -?[\d.]+\): 2 pieces of shelter hang with nothing holding them at part "lintel"/m);
+    expect(text(probes)).toMatch(
+      /^- floating at lintel \(-?[\d.]+, [\d.]+, -?[\d.]+\): 2 pieces of shelter hang with nothing holding them at part "lintel"/m,
+    );
     // the app's checks on meshes, read as given
     const asked: string[] = [];
     const meshes = await exec(
@@ -90,7 +94,14 @@ describe("write_assembly", () => {
             measuredOn: "meshes",
             pieces: 28,
             size: { we: 4, ns: 3.57, tall: 4 },
-            findings: [{ code: "hidden", part: "crate", at: [-1.1, 0.5, 0.5], text: "1 piece of shelter cannot be seen from any side" }],
+            findings: [
+              {
+                code: "hidden",
+                part: "crate",
+                at: [-1.1, 0.5, 0.5],
+                text: "1 piece of shelter cannot be seen from any side",
+              },
+            ],
           });
         },
       },
@@ -99,7 +110,9 @@ describe("write_assembly", () => {
     );
     expect(asked).toEqual(["shelter"]);
     expect(text(meshes)).toMatch(/; checked on meshes\.$/m);
-    expect(text(meshes)).toContain("- hidden at crate (-1.1, 0.5, 0.5): 1 piece of shelter cannot be seen from any side");
+    expect(text(meshes)).toContain(
+      "- hidden at crate (-1.1, 0.5, 0.5): 1 piece of shelter cannot be seen from any side",
+    );
     // the app's checks failing: measured ends, as without them
     const failed = await exec(
       { ...ctx(bare(), 3), checkAssembly: () => Promise.reject(new Error("the scene worker stopped")) },

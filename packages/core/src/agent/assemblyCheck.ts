@@ -334,10 +334,10 @@ export function checkAssemblyOnMeshes(
     // the build's pieces as the checks read them (null: not the design's), with the facts its operators stated
     const all = set.levels.flatMap((lv) => lv.placements);
     const posed = all.map((p): PosedPiece | null => {
-      const info = set.placed?.get(p);
+      const info = set.placed.get(p);
       if (!info || p.source.elementId !== alone.placement) return null;
       const b = info.box;
-      const g = set.groups?.get(p);
+      const g = set.groups.get(p);
       const laid = set.laidAt?.get(p);
       return {
         pose: {
@@ -346,7 +346,7 @@ export function checkAssemblyOnMeshes(
           x: (b.min.x + b.max.x) / 2,
           y: b.min.y,
           z: (b.min.z + b.max.z) / 2,
-          yaw: set.turns?.get(p) ?? p.rot,
+          yaw: set.turns.get(p) ?? p.rot,
         },
         ...(g ? { group: g } : {}),
         ...(laid ? { laid } : {}),
@@ -383,7 +383,13 @@ export function checkAssemblyOnMeshes(
     });
     const flicker = flickerFinding(alone.assembly, pairs, read, design);
     if (flicker)
-      raw.push({ code: "flicker", path: flicker.path, at: flicker.at, text: flicker.message, count: flicker.count });
+      raw.push({
+        code: "flicker",
+        path: flicker.path,
+        at: flicker.at,
+        text: flicker.message,
+        count: flicker.count,
+      });
     return reportOf(design, placed, "meshes", raw);
   });
 }

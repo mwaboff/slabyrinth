@@ -85,7 +85,18 @@ function renderWith(v: Pick<View3dService, "render3d">): NonNullable<EngineHost[
 }
 
 function engineHost(d: EngineDeps): EngineHost {
-  const { projects, settings, build, catalog, palettes, buildPalettes, imageBridge, secrets, pieces, view3d } = d;
+  const {
+    projects,
+    settings,
+    build,
+    catalog,
+    palettes,
+    buildPalettes,
+    imageBridge,
+    secrets,
+    pieces,
+    view3d,
+  } = d;
   return {
     getProject: () => projects.getProject(),
     getPlan: (v) => (projects.isOpen ? projects.getPlan(v) : null),

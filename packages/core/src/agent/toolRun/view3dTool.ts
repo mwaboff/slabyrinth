@@ -163,8 +163,9 @@ export function offersColour(toolsVersion: string | undefined): boolean {
 export function offersCloseUps(toolsVersion: string | undefined): boolean {
   if (toolsVersion === undefined) return false;
   const view = toolsForConversation(true, toolsVersion).find((t) => t.name === "view_build_3d");
-  const props = (view?.inputSchema as { properties?: Record<string, { items?: { pattern?: string } }> } | undefined)
-    ?.properties;
+  const props = (
+    view?.inputSchema as { properties?: Record<string, { items?: { pattern?: string } }> } | undefined
+  )?.properties;
   return props?.["shots"]?.items?.pattern?.includes("close") === true;
 }
 
@@ -224,7 +225,9 @@ export async function runViewBuild3d(ctx: AgentToolContext, input: unknown): Pro
   if (missing !== null) return unknownLevel(tool, ctx.head, plan, "/shots", `no level "${missing}"`);
   // a close-up asked first is drawn in the game's colours unless a colour is asked (the signed text)
   const req =
-    v.value.colour === undefined && isCloseUp(shots[0] ?? "") ? { ...v.value, colour: "true" as const } : v.value;
+    v.value.colour === undefined && isCloseUp(shots[0] ?? "")
+      ? { ...v.value, colour: "true" as const }
+      : v.value;
   let result: Render3dResult;
   try {
     result = await render(req);

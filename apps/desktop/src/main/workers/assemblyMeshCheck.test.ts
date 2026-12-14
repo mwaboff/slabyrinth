@@ -49,8 +49,17 @@ const boxMeshes: MeshSource = {
           const geom = s && { size: s.size, originAt: s.originAt, boundsCenter: s.boundsCenter };
           // (a game mesh's own frame is about its bounds' centre: the scene places it by its collider's)
           const mesh =
-            s && cuboid({ x: -s.size.x / 2, y: -s.size.y / 2, z: -s.size.z / 2 }, { x: s.size.x / 2, y: s.size.y / 2, z: s.size.z / 2 });
-          return [u, geom && mesh ? { kind: "mesh" as const, mesh, geom } : { kind: "box" as const, reason: "no-parts" as const }];
+            s &&
+            cuboid(
+              { x: -s.size.x / 2, y: -s.size.y / 2, z: -s.size.z / 2 },
+              { x: s.size.x / 2, y: s.size.y / 2, z: s.size.z / 2 },
+            );
+          return [
+            u,
+            geom && mesh
+              ? { kind: "mesh" as const, mesh, geom }
+              : { kind: "box" as const, reason: "no-parts" as const },
+          ];
         }),
       ),
     );
@@ -79,7 +88,9 @@ const said = (r: AssemblyCheckReport | null): string[] =>
     .map((f) => `${f.code} ${f.part} ${/^\d+/.exec(f.text)?.[0] ?? ""}`)
     .sort();
 
-async function both(plan: MapPlan): Promise<{ meshes: string[]; probes: string[]; report: AssemblyCheckReport | null }> {
+async function both(
+  plan: MapPlan,
+): Promise<{ meshes: string[]; probes: string[]; report: AssemblyCheckReport | null }> {
   const id = plan.assemblies?.[0]?.id ?? "";
   const report = await assemblyMeshCheck(plan, id, palettes, null, boxMeshes);
   return { meshes: said(report), probes: said(checkAssemblyOnProbes(plan, id)), report };
@@ -96,28 +107,51 @@ describe("an assembly's checks on meshes agree with its checks on probes", () =>
   });
 
   const cases: Array<[string, AssemblyPart[], Assembly["meant"]?]> = [
-    ["a sound stack: nothing", [
-      { id: "base", piece: "block", at: [0, 0, 0] },
-      { id: "top", piece: "block", at: [0, 1, 0] },
-    ]],
-    ["a part lifted off what holds it: floating at that part", [
-      { id: "base", piece: "block", at: [0, 0, 0] },
-      { id: "top", piece: "block", at: [0, 1.5, 0] },
-    ]],
-    ["two blocks the author overlapped: flicker at their parts", [
-      { id: "base", piece: "block", at: [0, 0, 0] },
-      { id: "cap", piece: "block", at: [0.5, 0, 0] },
-    ]],
-    ["an along's joints and a run's flush copy: spared on both", [
-      {
-        op: "run",
-        id: "rail",
-        role: "member",
-        step: [4.2, 0, 0],
-        length: 9,
-        parts: [{ op: "along", id: "beam", piece: "beam", y: 0, path: [[-2, 0], [2, 0]] }],
-      },
-    ]],
+    [
+      "a sound stack: nothing",
+      [
+        { id: "base", piece: "block", at: [0, 0, 0] },
+        { id: "top", piece: "block", at: [0, 1, 0] },
+      ],
+    ],
+    [
+      "a part lifted off what holds it: floating at that part",
+      [
+        { id: "base", piece: "block", at: [0, 0, 0] },
+        { id: "top", piece: "block", at: [0, 1.5, 0] },
+      ],
+    ],
+    [
+      "two blocks the author overlapped: flicker at their parts",
+      [
+        { id: "base", piece: "block", at: [0, 0, 0] },
+        { id: "cap", piece: "block", at: [0.5, 0, 0] },
+      ],
+    ],
+    [
+      "an along's joints and a run's flush copy: spared on both",
+      [
+        {
+          op: "run",
+          id: "rail",
+          role: "member",
+          step: [4.2, 0, 0],
+          length: 9,
+          parts: [
+            {
+              op: "along",
+              id: "beam",
+              piece: "beam",
+              y: 0,
+              path: [
+                [-2, 0],
+                [2, 0],
+              ],
+            },
+          ],
+        },
+      ],
+    ],
     ["off its meant size: scale", [{ id: "base", piece: "block", at: [0, 0, 0] }], { we: 3, tall: 1 }],
   ];
   for (const [name, parts, meant] of cases)
@@ -128,12 +162,6 @@ describe("an assembly's checks on meshes agree with its checks on probes", () =>
 
   it("says what the probes say on the cases above (not nothing everywhere)", async () => {
     const out = await Promise.all(cases.map(([, parts, meant]) => both(planOf(parts, meant))));
-    expect(out.map((o) => o.probes)).toEqual([
-      [],
-      ["floating top 1"],
-      ["flicker base 1"],
-      [],
-      ["scale  "],
-    ]);
+    expect(out.map((o) => o.probes)).toEqual([[], ["floating top 1"], ["flicker base 1"], [], ["scale  "]]);
   });
 });

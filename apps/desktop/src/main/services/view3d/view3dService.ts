@@ -439,7 +439,11 @@ export class View3dService implements View3dApi {
    * the design laid out alone in the model's worker from the piece cache (pieces not read yet are boxes, which the
    * joint checks do not measure), checked, and nothing kept. Null when the plan has no such design to build.
    */
-  async checkAssembly(plan: MapPlan, assembly: string, signal?: AbortSignal): Promise<AssemblyCheckReport | null> {
+  async checkAssembly(
+    plan: MapPlan,
+    assembly: string,
+    signal?: AbortSignal,
+  ): Promise<AssemblyCheckReport | null> {
     const inputs = this.deps.inputs();
     const job: SceneJob = {
       sceneId: `c${String(++this.sceneSeq)}`,
@@ -451,7 +455,11 @@ export class View3dService implements View3dApi {
       meshes: await this.deps.meshes.sceneMeshes(),
       meshBudgetBytes: this.deps.meshBudgetBytes ?? MESH_BUDGET_BYTES,
     };
-    const r = await this.lanes.model.request({ type: "checkAssembly", job, assembly }, this.deadlines.buildMs, signal);
+    const r = await this.lanes.model.request(
+      { type: "checkAssembly", job, assembly },
+      this.deadlines.buildMs,
+      signal,
+    );
     if (r.type !== "checked") throw new AppFailure("internal", "Unexpected 3D reply.");
     return r.report;
   }

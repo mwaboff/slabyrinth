@@ -344,7 +344,12 @@ export function createSceneHandler(o: { fs?: ReadonlyFs } = {}) {
             const others = (msg.shots ?? []).filter((s) => s !== close);
             const p = await closeUp(h, close, msg.colour !== undefined ? { colour: msg.colour } : {}, others);
             if (!p) {
-              post({ type: "error", id: msg.id, message: `Nothing to show for ${close}.`, code: "not_found" });
+              post({
+                type: "error",
+                id: msg.id,
+                message: `Nothing to show for ${close}.`,
+                code: "not_found",
+              });
               return;
             }
             post({ type: "pictures", id: msg.id, ...p });

@@ -391,7 +391,8 @@ async function header(ctx: AgentToolContext, plan: MapPlan, a: Assembly, version
   // its checks: on the real meshes in the app's scene worker, else (none there, or it failed) on measured ends here
   const meshes = ctx.checkAssembly ? await ctx.checkAssembly(plan, a.id).catch(() => null) : null;
   const report = meshes ?? checkAssemblyOnProbes(plan, a.id);
-  const on = report === null ? "." : `; checked on ${report.measuredOn === "meshes" ? "meshes" : "measured ends"}.`;
+  const on =
+    report === null ? "." : `; checked on ${report.measuredOn === "meshes" ? "meshes" : "measured ends"}.`;
   const lines: string[] = [];
   lines.push(
     `ASSEMBLY ${a.id} "${a.name}" v${version}: ${exp.pieces.length} pieces (${tiles} tiles, ${props} props), ${n2(size.we)} × ${n2(size.ns)} × ${n2(size.tall)} tiles (${n2(size.we * FEET)} × ${n2(size.ns * FEET)} × ${n2(size.tall * FEET)} ft)${on}`,

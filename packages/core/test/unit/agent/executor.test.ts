@@ -472,15 +472,24 @@ describe("other tools", () => {
     const asked: unknown[] = [];
     const render3d = (req: unknown) => {
       asked.push(req);
-      return Promise.resolve({ png: new Uint8Array([137, 80, 78, 71]), captions: ["1. close"], suggestions: "" });
+      return Promise.resolve({
+        png: new Uint8Array([137, 80, 78, 71]),
+        captions: ["1. close"],
+        suggestions: "",
+      });
     };
     const on = (toolsVersion: string) => ctx(plan, 3, { render3d, toolsVersion });
     // the working version: a close-up first is drawn in the game's colours unless a colour is asked, and said so
     const close = await exec(on(TOOLS_VERSION), "view_build_3d", { shots: ["close:shelter_west"] });
     expect(close.ok).toBe(true);
     expect(asked[0]).toEqual({ shots: ["close:shelter_west"], colour: "true" });
-    expect(text(close)).toMatch(/^3D PICTURE of plan v3 \(the game's colours where known, else by kind of piece\)\./);
-    const design = await exec(on(TOOLS_VERSION), "view_build_3d", { shots: ["design:shelter"], colour: "kind" });
+    expect(text(close)).toMatch(
+      /^3D PICTURE of plan v3 \(the game's colours where known, else by kind of piece\)\./,
+    );
+    const design = await exec(on(TOOLS_VERSION), "view_build_3d", {
+      shots: ["design:shelter"],
+      colour: "kind",
+    });
     expect(design.ok).toBe(true);
     expect(asked[1]).toEqual({ shots: ["design:shelter"], colour: "kind" });
     // a map view first keeps the by-kind default

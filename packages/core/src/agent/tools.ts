@@ -1872,7 +1872,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
       "floating, buried or running into each other, things facing a wall, ways too narrow to walk), each with its level, element and " +
       "square and whether a plan change can fix it. By default pieces are flat colours by kind (wall, floor, roof, door or window, " +
       "stairs, prop), not the game's look; close and design views default to the game's colours. Ask for colour: \"true\" (the game's " +
-      "colours where known, by kind elsewhere) when the question is whether materials and colours go together; \"kind\" to check what " +
+      'colours where known, by kind elsewhere) when the question is whether materials and colours go together; "kind" to check what ' +
       "each piece is, gaps and missing pieces. Pieces are drawn where the game draws them (a tile on its grid, at a quarter turn). A " +
       "piece the app could not read from the game is a box of its real size (a caption counts them as boxes), not a fault in the map. " +
       "Map views and close-ups have separate budgets per GM message; each result says what is left. Views: overview (the whole map), " +
