@@ -50,7 +50,8 @@ describe("verify: a clean build stays clean", () => {
       );
     const emitted = new Set(
       sources(join(src, "compile")).flatMap((f) =>
-        [...readFileSync(f, "utf8").matchAll(/code: "(verify_[a-z_]+)"/g)].map((m) => m[1]),
+        // (a code written in its finding, or held in one constant its findings use: groundWords.ts GROUND_CODE)
+        [...readFileSync(f, "utf8").matchAll(/(?:code: |_CODE = )"(verify_[a-z_]+)"/g)].map((m) => m[1]),
       ),
     );
     const contract = readFileSync(join(src, "contracts", "compiler.ts"), "utf8");
@@ -281,6 +282,10 @@ describe("verify: one fixture per code", () => {
     const up = realize(r, cat);
     movePlaced(up, level0(up).find((p) => p.role === "feature") as Placement, 0, 1);
     expect(run(r, up, "verify_prop_floating")[0]?.severity).toBe("warning");
+    // one tile is "1 tile" (words.ts tilesWord)
+    expect(run(r, up, "verify_prop_floating")[0]?.message).toMatch(
+      / floats 1 tile above what is under it\.$/,
+    );
     const down = realize(r, cat);
     movePlaced(down, level0(down).find((p) => p.role === "feature") as Placement, 0, -0.3);
     expect(run(r, down, "verify_prop_sunk")[0]?.severity).toBe("warning");

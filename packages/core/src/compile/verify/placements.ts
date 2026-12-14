@@ -70,12 +70,21 @@ export function dropBadPlacements(ctx: VerifyCtx): void {
   }
 }
 
+/** The plan's y axis runs south, the world's z north: with flipZ, world z = this height less plan y. */
+const planHeightOf = (ctx: VerifyCtx): number =>
+  ctx.resolved.levels.reduce((m, l) => Math.max(m, l.bounds.y + l.bounds.h), 0);
+
+/** A world point's plan point (x east, y south), as the solid index files its pieces. */
+export function planPointOf(ctx: VerifyCtx): (x: number, z: number) => readonly [number, number] {
+  const hg = planHeightOf(ctx);
+  const flip = ctx.opts.flipZ ?? true;
+  return (x, z) => [x, flip ? hg - z : z];
+}
+
 /** Every placement of the set as a solid (its box and what verify needs to know about it), indexed by plan cell. */
 export function indexSolids(ctx: VerifyCtx): SolidIndex {
-  const { set, resolved } = ctx;
-  // the plan's y axis runs south, the world's z north: with flipZ, world z = planHeight - plan y
-  const planHeight = resolved.levels.reduce((m, l) => Math.max(m, l.bounds.y + l.bounds.h), 0);
-  const index = new SolidIndex(planHeight, ctx.opts.flipZ ?? true);
+  const { set } = ctx;
+  const index = new SolidIndex(planHeightOf(ctx), ctx.opts.flipZ ?? true);
   for (const lv of set.levels) {
     for (const p of lv.placements) {
       const f = p.role === "feature" ? ctx.featureOf(lv.levelId, p.source.elementId) : undefined;
@@ -94,6 +103,7 @@ export function indexSolids(ctx: VerifyCtx): SolidIndex {
         wallMounted: f?.wall !== undefined,
         isTileFeature: p.role === "feature" && meta?.geom.originAt === "minCorner",
         arranged: inst !== undefined,
+        modelWritten: inst?.assembly !== undefined,
       };
       index.add(s);
     }

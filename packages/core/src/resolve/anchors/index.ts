@@ -40,6 +40,11 @@ export interface AnchorOptions {
   readonly defaultTheme?: ThemeId;
   /** A passage reaching the board edge is an exit (resolve/wallFaces.ts). */
   readonly boardEdgeIsExit?: boolean;
+  /**
+   * A building's storeys are counted across its stacked volumes in their paste layers (generator 8,
+   * `buildingStoreyTags`: resolve/structureFaces.ts storeyLayer); else each volume counts its own.
+   */
+  readonly buildingStoreys?: boolean;
 }
 
 export class LevelAnchors {
@@ -71,7 +76,13 @@ export class LevelAnchors {
         claimed: structureClaims(L).edges,
         boardEdgeIsExit: this.opts.boardEdgeIsExit ?? false,
       });
-      this.walls = wallAnchors(L, this.grid, faces, this.opts.mountOf ?? (() => "half-cell"));
+      this.walls = wallAnchors(
+        L,
+        this.grid,
+        faces,
+        this.opts.mountOf ?? (() => "half-cell"),
+        this.opts.buildingStoreys ?? false,
+      );
     }
     return this.walls;
   }

@@ -131,6 +131,7 @@ export function runRecipes(
     },
     defaultTheme: palette.defaultTheme,
     boardEdgeIsExit: profile.boardEdgeExits,
+    buildingStoreys: profile.buildingStoreyTags,
   });
   const outlineOf = profile.featureOutlinesClear
     ? (f: ResolvedFeature): { w: number; d: number } | null => {

@@ -2946,13 +2946,13 @@ plans/example-a review floor_patchwork 1
 plans/example-a review furniture_adrift 1
 plans/example-a review room_unlit 1
 plans/example-a review single_route 1
-plans/example-a@8 l2 pieces feature 41
+plans/example-a@8 l2 pieces feature 45
 plans/example-a@8 l2 pieces fill 29
 plans/example-a@8 l2 pieces floor 129
 plans/example-a@8 l2 pieces link 9
 plans/example-a@8 l2 pieces wall 221
 plans/example-a@8 l2 pieces wall_post 6
-plans/example-a@8 l2 layer site 435
+plans/example-a@8 l2 layer site 439
 plans/example-a@8 l2 part c3~room#0 1
 plans/example-a@8 l2 part chapel~room#0 1
 plans/example-a@8 l2 part chapel~room#1 1
@@ -2975,7 +2975,11 @@ plans/example-a@8 l2 part chapel~room#24 1
 plans/example-a@8 l2 part chapel~room#25 1
 plans/example-a@8 l2 part chapel~room#26 1
 plans/example-a@8 l2 part chapel~room#27 1
+plans/example-a@8 l2 part chapel~room#28 1
+plans/example-a@8 l2 part chapel~room#29 1
 plans/example-a@8 l2 part chapel~room#3 1
+plans/example-a@8 l2 part chapel~room#30 1
+plans/example-a@8 l2 part chapel~room#31 1
 plans/example-a@8 l2 part chapel~room#4 1
 plans/example-a@8 l2 part chapel~room#5 1
 plans/example-a@8 l2 part chapel~room#6 1
@@ -3049,7 +3053,7 @@ plans/example-a@8 l2 feature altar 1
 plans/example-a@8 l2 feature bench 8
 plans/example-a@8 l2 feature candelabra 1
 plans/example-a@8 l2 feature chest 4
-plans/example-a@8 l2 feature clutter 6
+plans/example-a@8 l2 feature clutter 10
 plans/example-a@8 l2 feature rug 1
 plans/example-a@8 l2 feature shelf_line 6
 plans/example-a@8 l2 feature statue 1

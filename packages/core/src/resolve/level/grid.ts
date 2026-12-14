@@ -45,7 +45,11 @@ import {
   edgeFirstCell,
   edgeRow,
   edgeSecondCell,
+  floorFoot,
+  floorTopOf,
+  floorUndersideOf,
   hEdgeIndex,
+  levelOver,
   partOfBuilding,
   sideEdgeIndex,
   sideOrient,
@@ -207,6 +211,11 @@ export class ResolveGrid {
    * has floor, its elevation is this level's ceiling (`ceilingAt`). Null for the top level.
    */
   above: ResolveGrid | null = null;
+  /**
+   * Every level of the plan, this one among them, linked with `above` (generator 8, `ceilingPerCell`): the ceiling
+   * over a cell is the level over that cell (resolve/levelGrid.ts levelOver), not the next level up map-wide.
+   */
+  levels: readonly ResolveGrid[] = [];
 
   constructor(ctx: LevelContext) {
     this.ctx = ctx;
@@ -535,6 +544,65 @@ export class ResolveGrid {
     return this.isFloor(this.idx(gx, gy));
   }
 
+  // (a FloorStack, resolve/levelGrid.ts: the per-cell level above and below)
+  get elevation(): number {
+    return this.level.elevation;
+  }
+
+  /** The floor height of global cell (gx, gy) over the level's elevation, in tiles (0 outside the level). */
+  floorHeightAt(gx: number, gy: number): number {
+    const i = this.idx(gx, gy);
+    return i < 0 ? 0 : (this.height[i] as number) / QUARTERS_PER_TILE;
+  }
+
+  /**
+   * How far down the solid under the floor of global cell (gx, gy) reaches, tiles over the elevation (resolve/levelGrid.ts
+   * floorFoot, the rule realize lays fill by): the floor's own height, or the ground beside a raised floor's edge.
+   * An outcrop's rock column stands from the ground round it; a deck and an object's floor have none under them. (Read
+   * as the finished level reads it, `LevelGrid.floorFootAt`, except that the ground under a neighbouring deck is taken
+   * at the deck.)
+   */
+  floorFootAt(gx: number, gy: number): number {
+    const i = this.idx(gx, gy);
+    const h = this.floorHeightAt(gx, gy);
+    if (!this.isFloor(i) || ((this.flags[i] as number) & CELL_FLAG.BRIDGE) !== 0 || this.objectAt(i) !== null)
+      return h;
+    const ground = (x: number, y: number): number => {
+      const j = this.idx(x, y);
+      if (j < 0) return this.groundOutside();
+      return this.state[j] === CELL.OPEN ? (this.height[j] as number) / QUARTERS_PER_TILE : 0;
+    };
+    const lowest = Math.min(ground(gx, gy - 1), ground(gx + 1, gy), ground(gx, gy + 1), ground(gx - 1, gy));
+    const mat = this.mat[i] as number;
+    return floorFoot(
+      {
+        height: h,
+        lowestBeside: lowest,
+        material: mat > 0 ? (MATERIALS[mat - 1] as Material) : null,
+        outcrop: this.outcrop.has(i),
+      },
+      this.profile.flushRaisedFloors,
+    );
+  }
+
+  /** The cells of the level's outcrops (resolve/level/relief.ts applyOutcrop records them as it raises them). */
+  readonly outcrop = new Set<number>();
+
+  /** The ground outside the level's bounds (resolve/levelGrid.ts groundOutside), worked out once it is asked. */
+  private outside: number | undefined;
+  private groundOutside(): number {
+    if (this.outside === undefined) {
+      let lowest = 0;
+      for (let i = 0; i < this.n; i++)
+        if (this.state[i] === CELL.OPEN)
+          lowest = Math.min(lowest, (this.height[i] as number) / QUARTERS_PER_TILE);
+      // (the depth the output records, resolve/level/output.ts)
+      const depth = this.level.foundation ?? (this.level.base.type === "ground" ? 2 : 0);
+      this.outside = this.profile.foundation ? Math.min(lowest, -depth) : 0;
+    }
+    return this.outside;
+  }
+
   /**
    * Clear height in tiles above the floor top of global cell (gx, gy): up to the underside of the level above where
    * that level has floor over the cell (verify measures `verify_pokes_into_level_above` there), else Infinity.
@@ -543,6 +611,13 @@ export class ResolveGrid {
     // generator 6 (`storeyHeadroom`): inside a building, its ground storey is closed at its wall top, where the floor
     // of the storey above (or the attic deck, or the roof) begins
     const storey = this.profile.storeyHeadroom ? this.storeyHeadroomAt(gx, gy) : Infinity;
+    // generator 8 (`ceilingPerCell`): the level over this cell, at the height its floor stands there
+    if (this.profile.ceilingPerCell) {
+      const over = levelOver(this, this.levels, gx, gy);
+      return over === null
+        ? storey
+        : Math.min(storey, floorUndersideOf(over, gx, gy) - floorTopOf(this, gx, gy));
+    }
     const up = this.above;
     if (up === null || !up.hasFloorAt(gx, gy)) return storey;
     const i = this.idx(gx, gy);

@@ -126,7 +126,7 @@ describe("verify_assembly_floating", () => {
     expect(found).toHaveLength(1);
     expect(found[0]).toMatchObject({ severity: "warning", elementId: "shelter_west", count: 2 });
     expect(found[0]?.message).toMatch(
-      /^2 pieces of shelter_west hang with nothing holding them at part "lintel", 0\.4\d tiles above what is under them$/,
+      /^2 pieces of shelter_west hang with nothing holding them at part "lintel", 0\.4\d? tiles above what is under them$/,
     );
   });
 
@@ -136,7 +136,7 @@ describe("verify_assembly_floating", () => {
     }).filter((d) => d.code === "verify_assembly_floating");
     expect(found.map((d) => d.message)).toEqual([
       expect.stringMatching(
-        /^1 piece of shelter_west hangs with nothing holding it at part "crate", 0\.\d\d tiles above what is under it$/,
+        /^1 piece of shelter_west hangs with nothing holding it at part "crate", 0\.\d\d? tiles above what is under it$/,
       ),
     ]);
   });
@@ -283,7 +283,8 @@ describe("verify_assembly_floating", () => {
       );
       expect(found.map((f) => [f.message, f.hint])).toEqual([
         [
-          "1 piece of stall_a hangs with nothing holding it at part /parts/1, 1.00 tiles above what is under it",
+          // (one tile is "1 tile": every height through words.ts tilesWord)
+          "1 piece of stall_a hangs with nothing holding it at part /parts/1, 1 tile above what is under it",
           PLAIN_HINT,
         ],
       ]);
