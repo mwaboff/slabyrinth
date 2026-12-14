@@ -145,7 +145,7 @@ describe("the way up: a ladder from the storey below", () => {
       expect(at(lower) & CELL_FLAG.LINK, lk.id).toBeTruthy();
       expect(at(upper) & CELL_FLAG.STAIRWELL, lk.id).toBeTruthy();
       expect(
-        lower.features.filter((f) => f.at[0] === x && f.at[1] === y && f.blocking === true),
+        lower.features.filter((f) => f.at[0] === x && f.at[1] === y && f.blocking),
         lk.id,
       ).toEqual([]);
     }
@@ -262,7 +262,7 @@ describe("a sparse storey level over a large town (design 09 §3.2: the measurem
           structures: [corner("a", 4, 4), corner("b", 306, 4), corner("c", 4, 307), corner("d", 306, 307)],
         },
       ],
-    } as MapPlan;
+    };
   };
 
   it("is split into one bounded storey level per cluster of buildings, each named as storey 1 of the town", () => {

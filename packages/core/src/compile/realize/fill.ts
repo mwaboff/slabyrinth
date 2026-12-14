@@ -21,7 +21,6 @@ import {
   fillRole,
   floorRole,
 } from "../../palette/roles";
-import { areaObject } from "../../objects/siteIds";
 import { BARE_ROCK, isCliffGround, isWater } from "../../resolve/materials";
 import { carriedFloor, floorFoot } from "../../resolve/levelGrid";
 import { BAND, type RockBand } from "./cliffBand";

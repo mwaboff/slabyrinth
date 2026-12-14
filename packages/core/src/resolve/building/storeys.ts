@@ -33,6 +33,8 @@ import { generatorProfile } from "../../plan/generator";
 import { registerLinkShape } from "../../plan/links";
 import { cloneJson } from "../../util/canonical";
 import { h32Utf16 } from "../../util/hash";
+import { maxOf, minOf } from "../../util/lists";
+import { ROOF_TYPE_INFO } from "../roofTypes";
 import { LevelGrid } from "../levelGrid";
 import { buildingStorey, mainVolumeId, volumesOf, volumeTag } from "../structureFaces";
 
@@ -69,7 +71,7 @@ function upperStoreys(st: ResolvedStructure): StoreyCells[] {
   const vols = volumesOf(st);
   const by = new Map<number, { cells: StoreyCells["cells"]; open: boolean; walls: boolean }>();
   for (const v of vols) {
-    const roofed = v.roof.layers.some((l) => l.type !== "none") || vols.some((o) => o.on === v.id);
+    const roofed = v.roof.layers.some((l) => !ROOF_TYPE_INFO[l.type].bare) || vols.some((o) => o.on === v.id);
     v.storeys.forEach((sp, s) => {
       const n = buildingStorey(vols, v.id, s);
       if (n < 1) return;
@@ -93,11 +95,7 @@ function storeyClosed(sc: StoreyCells): string | null {
   if (cells.length < STOREY_ROOM.minCells) return "small";
   const xs = cells.map((c) => c.x);
   const ys = cells.map((c) => c.y);
-  if (
-    Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) + 1 <
-    STOREY_ROOM.minWidth
-  )
-    return "small";
+  if (Math.min(maxOf(xs) - minOf(xs), maxOf(ys) - minOf(ys)) + 1 < STOREY_ROOM.minWidth) return "small";
   const standing = cells.filter((c) => c.wallTop - c.floorTop >= STOREY_ROOM.standing - SAME).length;
   if (standing < cells.length * STOREY_ROOM.standingShare) return "low";
   return null;
@@ -256,7 +254,7 @@ export function addStoreyLevels(plan: MapPlan, first: ResolvedPlan): StoreyStage
               inWay ??= { level: id, top: t };
           }
         if (own) break;
-        const lowest = Math.min(...[...sc.cells.values()].map((c) => c.floorTop));
+        const lowest = minOf([...sc.cells.values()].map((c) => c.floorTop));
         if (inWay !== null) {
           issues.push({
             severity: "warning",
@@ -313,10 +311,10 @@ interface Box {
 const boxOf = (p: StoreyPlan): Box => {
   const cs = [...p.sc.cells.values()];
   return {
-    x0: Math.min(...cs.map((c) => c.x)),
-    y0: Math.min(...cs.map((c) => c.y)),
-    x1: Math.max(...cs.map((c) => c.x)),
-    y1: Math.max(...cs.map((c) => c.y)),
+    x0: minOf(cs.map((c) => c.x)),
+    y0: minOf(cs.map((c) => c.y)),
+    x1: maxOf(cs.map((c) => c.x)),
+    y1: maxOf(cs.map((c) => c.y)),
   };
 };
 const area = (b: Box): number => (b.x1 - b.x0 + 3) * (b.y1 - b.y0 + 3);
@@ -387,7 +385,7 @@ function withStoreys(plan: MapPlan, planned: readonly StoreyPlan[]): MapPlan {
     const first = storeys[0] as StoreyPlan;
     const P = copy.levels.find((l) => l.id === first.planLevel) as Level;
     const cells = storeys.flatMap((p) => [...p.sc.cells.values()]);
-    let elevation = Math.min(...cells.map((c) => c.floorTop)) - BUILD_CONSTANTS.floorThickness;
+    let elevation = minOf(cells.map((c) => c.floorTop)) - BUILD_CONSTANTS.floorThickness;
     while (taken(elevation)) elevation -= BUILD_CONSTANTS.verticalSnap;
     const areas: Area[] = [];
     for (const p of storeys) {
@@ -410,13 +408,13 @@ function withStoreys(plan: MapPlan, planned: readonly StoreyPlan[]): MapPlan {
     }
     const xs = cells.map((c) => c.x);
     const ys = cells.map((c) => c.y);
-    const x0 = Math.min(...xs) - 1;
-    const y0 = Math.min(...ys) - 1;
+    const x0 = minOf(xs) - 1;
+    const y0 = minOf(ys) - 1;
     copy.levels.push({
       id,
       name: `${P.name}, storey ${String(first.n)}`,
       elevation,
-      bounds: { x: x0, y: y0, w: Math.max(...xs) + 2 - x0, h: Math.max(...ys) + 2 - y0 },
+      bounds: { x: x0, y: y0, w: maxOf(xs) + 2 - x0, h: maxOf(ys) + 2 - y0 },
       base: { type: "void" },
       ...(P.theme !== undefined ? { theme: P.theme } : {}),
       // (its rooms are unnamed and stay empty: no default dressing, no torches; the upper programme furnishes them later)
