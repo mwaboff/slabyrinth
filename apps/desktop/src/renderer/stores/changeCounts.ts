@@ -5,27 +5,35 @@
  * version did before the two budgets.
  */
 import { useEffect, useState } from "react";
-import { assemblyOnlyChange } from "@slabyrinth/core/agent";
+import { assemblyOnlyChange } from "@slabyrinth/core/plan";
 import type { MapPlan } from "@slabyrinth/core/contracts/plan";
-import { tryCall } from "../../bridge/client";
-import { useProject } from "../../stores/project";
+import { tryCall } from "../bridge/client";
+import { useProject } from "./project";
 
 export interface ChangeCounts {
   map: number;
   assembly: number;
 }
 
+/** The plans read, by project and version (a version's plan never changes; one that could not be read is not kept). */
 const plans = new Map<string, Promise<MapPlan | null>>();
 const planAt = (projectId: string, version: number): Promise<MapPlan | null> => {
   if (version <= 0) return Promise.resolve(null);
   const key = `${projectId}:${String(version)}`;
-  let p = plans.get(key);
-  if (!p) {
-    p = tryCall("plan:getVersion", { version })
-      .then((r) => (r.ok && typeof r.value === "object" && r.value !== null ? r.value : null))
-      .catch(() => null);
-    plans.set(key, p);
-  }
+  const kept = plans.get(key);
+  if (kept) return kept;
+  // (a bridge that answers with no plan, or none at all, counts the version as a map change)
+  const p = Promise.resolve()
+    .then(() => tryCall("plan:getVersion", { version }))
+    .then((r) => (r.ok ? ((r.value as MapPlan | undefined) ?? null) : null))
+    .catch((err: unknown) => {
+      console.warn(`reading v${String(version)} for the limit card failed: ${String(err)}`);
+      return null;
+    });
+  plans.set(key, p);
+  void p.then((plan) => {
+    if (plan === null) plans.delete(key);
+  });
   return p;
 };
 

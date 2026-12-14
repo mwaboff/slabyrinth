@@ -134,6 +134,25 @@ function OutstandingSummary({ o }: { o: OutstandingIssues }) {
   );
 }
 
+/** "a", "a and b", "a, b and c". */
+export function namesWord(names: readonly string[]): string {
+  return names.length <= 1
+    ? (names[0] ?? "")
+    : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1] ?? ""}`;
+}
+
+/**
+ * The end of a turn that changed things Claude builds from pieces after its last look at them (ChatEvent
+ * turn_finished.unseen; signed, 02-contract-text §6).
+ */
+function UnseenNote({ names }: { names: readonly string[] }) {
+  return (
+    <div className="sys" role="status">
+      Claude did not look at the last change to {namesWord(names)}.
+    </div>
+  );
+}
+
 function PlanUpdateCard({ v, meta }: { v: VersionRow; meta: ChatMessageMeta | undefined }) {
   const snap = useProject((s) => s.snap);
   const diff = useDiff(v.parentNumber, v.number, snap?.projectId ?? "");
@@ -957,7 +976,10 @@ export function Thread() {
       {live && <LiveTurn turn={live} />}
       {last?.outstanding && <OutstandingSummary o={last.outstanding} />}
       {last?.status === "failed" && <ErrorCard turn={last} />}
-      {last?.stopReason === "revision_limit" && <RevisionLimitCard key={last.turnId} turn={last} />}
+      {last?.unseen && <UnseenNote names={last.unseen} />}
+      {(last?.stopReason === "revision_limit" || last?.stopReason === "assembly_limit") && (
+        <RevisionLimitCard key={last.turnId} turn={last} />
+      )}
       {retryError !== null && live === null && (
         <p className="notice retrynote" role="status">
           {retryError}

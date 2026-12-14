@@ -14,3 +14,4 @@ export * from "./sizeTiers";
 export * from "./gameSystems";
 export * from "./migrate";
 export * from "./generator";
+export * from "./assemblyChanges";

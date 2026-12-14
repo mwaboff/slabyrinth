@@ -10,6 +10,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { MapPlan } from "@slabyrinth/core";
 import type { ColourClass } from "@slabyrinth/scene3d";
+import type { View3dShot } from "../../../shared/ipc";
 import { VIEW3D_LIMITS } from "../../../shared/schemas/ipc";
 import { call, errorMessage, tryCall } from "../../bridge/client";
 import { useApp } from "../../stores/app";
@@ -176,21 +177,24 @@ function ColoursSwitch({ disabled }: { disabled: boolean }) {
   );
 }
 
-/** Without a graphics card that can draw 3D: a still picture of the same version from main (view3d:shot). */
-function StillPicture({
-  target,
-  levelId,
-  version,
-}: {
-  target: SceneTarget;
-  levelId: string | null;
-  version: number;
-}) {
-  const box = useRef<HTMLDivElement>(null);
-  const [img, setImg] = useState<{ url: string; caption: string } | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
+/**
+ * A still picture of one view of a version, from main (view3d:shot): the picture, or why it failed, or null while it
+ * is drawn. `box` sizes it.
+ */
+function useShot(
+  target: SceneTarget,
+  shot: View3dShot,
+  box: React.RefObject<HTMLDivElement | null>,
+): { img: { url: string; caption: string } | null; failed: string | null } {
+  // what came back, for the picture asked (another version, colour or view is drawn afresh)
   const v = target.version;
   const colour = target.colour === true;
+  const key = `${String(v)}:${String(colour)}:${shot}`;
+  const [got, setGot] = useState<{
+    key: string;
+    img: { url: string; caption: string } | null;
+    failed: string | null;
+  } | null>(null);
   useEffect(() => {
     const live = { now: true };
     let url: string | null = null;
@@ -206,30 +210,89 @@ function StillPicture({
           ...(colour ? { colour: true } : {}),
         });
         try {
-          const shot = await call("view3d:shot", {
-            sceneId: h.sceneId,
-            shot: levelId !== null ? `level:${levelId}` : "overview",
-            width,
-            height,
-          });
+          const s = await call("view3d:shot", { sceneId: h.sceneId, shot, width, height });
           if (!live.now) return;
-          url = URL.createObjectURL(new Blob([shot.png.slice()], { type: "image/png" }));
-          setImg({ url, caption: shot.caption });
-          setFailed(null);
+          url = URL.createObjectURL(new Blob([s.png.slice()], { type: "image/png" }));
+          setGot({ key, img: { url, caption: s.caption }, failed: null });
         } finally {
           // the picture is made: release the scene (a failure here only leaves it until the next open)
           const closed = await tryCall("view3d:close", { sceneId: h.sceneId });
           if (!closed.ok) console.warn(`view3d:close failed: ${closed.error.message}`);
         }
       } catch (e) {
-        if (live.now) setFailed(errorMessage(e));
+        if (live.now) setGot({ key, img: null, failed: errorMessage(e) });
       }
     })();
     return () => {
       live.now = false;
       if (url !== null) URL.revokeObjectURL(url);
     };
-  }, [v, levelId, colour]);
+  }, [v, colour, shot, box, key]);
+  return got?.key === key ? { img: got.img, failed: got.failed } : { img: null, failed: null };
+}
+
+/**
+ * The things Claude built from pieces that a close-up can show (View3dShot close:/design:, the same sheet Claude gets):
+ * each placement, and each design not placed yet.
+ */
+export function closeUpChoices(plan: MapPlan): Array<{ shot: View3dShot; label: string }> {
+  const designs = plan.assemblies ?? [];
+  const nameOf = (id: string): string => designs.find((a) => a.id === id)?.name ?? id;
+  const placed = plan.levels.flatMap((l) => (l.stamps ?? []).filter((s) => s.assembly !== undefined));
+  return [
+    ...placed.map((s) => ({
+      shot: `close:${s.id}` as View3dShot,
+      label: `${nameOf(s.assembly ?? "")} (${s.id})`,
+    })),
+    ...designs
+      .filter((a) => !placed.some((s) => s.assembly === a.id))
+      .map((a) => ({ shot: `design:${a.id}` as View3dShot, label: `${a.name} (not placed)` })),
+  ];
+}
+
+/** A close-up over the canvas: the sheet main draws for it, with a way back to the 3D view. */
+function CloseUpPicture({
+  target,
+  shot,
+  onClose,
+}: {
+  target: SceneTarget;
+  shot: View3dShot;
+  onClose: () => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const { img, failed } = useShot(target, shot, box);
+  return (
+    <div ref={box} className="v3still v3closeup" role="region" aria-label="Close-up">
+      <button className="btn btn--sm v3closeup__close" onClick={onClose}>
+        Back to the 3D view
+      </button>
+      {img ? (
+        <img className="v3still__img" src={img.url} alt={img.caption} />
+      ) : failed !== null ? (
+        <p role="alert">The close-up couldn&apos;t be made: {failed}</p>
+      ) : (
+        <p role="status" className="v3still__wait">
+          <span className="spinner" aria-hidden="true" />
+          Drawing the close-up…
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Without a graphics card that can draw 3D: a still picture of the same version from main (view3d:shot). */
+function StillPicture({
+  target,
+  levelId,
+  version,
+}: {
+  target: SceneTarget;
+  levelId: string | null;
+  version: number;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const { img, failed } = useShot(target, levelId !== null ? `level:${levelId}` : "overview", box);
   return (
     <div ref={box} className="v3still">
       <p className="v3still__why">
@@ -300,6 +363,10 @@ export function View3dStage({
   const [seen, setSeen] = useState(0);
   const [pick, setPick] = useState<PickInfo | null>(null);
   const [noGl, setNoGl] = useState(false);
+  // a close-up of something Claude built from pieces, over the canvas (only while the plan still has it)
+  const closeUps = useMemo(() => closeUpChoices(plan), [plan]);
+  const [closeUpAsked, setCloseUp] = useState<View3dShot | null>(null);
+  const closeUp = closeUps.some((c) => c.shot === closeUpAsked) ? closeUpAsked : null;
 
   // the scene's levels (lowest first); before a scene, or without one, the plan's in the same order
   const levelOptions =
@@ -451,6 +518,28 @@ export function View3dStage({
         </div>
         <span className="tsep" aria-hidden="true" />
         <ColoursSwitch disabled={state.kind === "error" && !noGl} />
+        {closeUps.length > 0 && (
+          <>
+            <span className="tsep" aria-hidden="true" />
+            <select
+              className="select"
+              aria-label="Close-up"
+              title="A close-up of something Claude built from pieces, as Claude sees it"
+              value={closeUp ?? ""}
+              onChange={(e) => {
+                const v = e.target.value;
+                setCloseUp(v === "" ? null : (v as View3dShot));
+              }}
+            >
+              <option value="">No close-up</option>
+              {closeUps.map((c) => (
+                <option key={c.shot} value={c.shot}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
         <span className="toolbar__sp" />
         <span className="toolbar__txt v3tools__what">
           <b>v{version}</b>
@@ -572,6 +661,15 @@ export function View3dStage({
             </CentreCard>
           )}
 
+          {closeUp !== null && (
+            <CloseUpPicture
+              target={target}
+              shot={closeUp}
+              onClose={() => {
+                setCloseUp(null);
+              }}
+            />
+          )}
           {ready && !hintDismissed && (
             <HintCard version={version} hasKey={showKey && !keyCollapsed} realColours={drawnReal} />
           )}

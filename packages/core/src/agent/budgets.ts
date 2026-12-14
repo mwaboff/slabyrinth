@@ -5,8 +5,9 @@
  * §3.7 and §6, signed).
  */
 import type { MapPlan } from "../contracts/plan";
-import { canonicalJson } from "../util/canonical";
 import { offersCloseUps } from "./toolRun/view3dTool";
+
+export { assemblyOnlyChange, changedDesigns } from "../plan/assemblyChanges";
 
 /**
  * Whether a conversation on `toolsVersion` has the generator-8 budgets and is told what is left of them: exactly when
@@ -14,32 +15,6 @@ import { offersCloseUps } from "./toolRun/view3dTool";
  * old step limit, and are told nothing.
  */
 export const tellsBudgets = (toolsVersion: string | undefined): boolean => offersCloseUps(toolsVersion);
-
-/**
- * The plan without its assemblies, their placements and what the app writes for them (the piece and kit snapshots):
- * what a map change changes.
- */
-function mapPart(plan: MapPlan): string {
-  const rest: Partial<MapPlan> = { ...plan, levels: plan.levels.map((l) => ({ ...l, stamps: [] })) };
-  delete rest.assemblies;
-  delete rest.pieces;
-  delete rest.kits;
-  return canonicalJson(rest);
-}
-
-/**
- * Whether the version `after` changes only assemblies and their placements against `before` (it spends the assembly
- * budget, not the map's). A first plan (no `before`) is a map change.
- */
-export function assemblyOnlyChange(before: MapPlan | null, after: MapPlan): boolean {
-  return before !== null && mapPart(before) === mapPart(after);
-}
-
-/** The assemblies `after` adds or changes against `before` (their designs; a placement moved is not a change of it). */
-export function changedDesigns(before: MapPlan | null, after: MapPlan): string[] {
-  const was = new Map((before?.assemblies ?? []).map((a) => [a.id, canonicalJson(a)]));
-  return (after.assemblies ?? []).filter((a) => was.get(a.id) !== canonicalJson(a)).map((a) => a.id);
-}
 
 /** The assembly a close-up shows (close:<placement id> or design:<assembly id>), or null for any other view. */
 export function closeUpAssembly(plan: MapPlan | null, shot: string): string | null {

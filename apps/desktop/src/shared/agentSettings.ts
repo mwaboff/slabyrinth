@@ -14,7 +14,7 @@ export const AGENT_DEFAULTS: Readonly<AgentSettings> = Object.freeze({
   maxPicturesPerTurn: 6,
 });
 
-/** Plan versions the model may commit for one message before the app asks (Settings › AI › Changes per message). */
+/** Plan versions the model may commit for one message before the app asks (Settings › AI › Map changes per message). */
 export const REVISION_LIMIT_RANGE = { min: 1, max: 20 } as const;
 /** 3D pictures the model may take for one message. */
 export const PICTURES_RANGE = { min: 0, max: 12 } as const;

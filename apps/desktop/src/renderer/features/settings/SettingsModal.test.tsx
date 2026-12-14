@@ -55,14 +55,14 @@ describe("Settings controls save through main's request schema", () => {
     expect(after.projects).toEqual({ ...before.projects, folder: "D:\\Maps" });
   });
 
-  it("AI ▸ Changes per message sticks, and the rest of the group stays", async () => {
+  it("AI ▸ Map changes per message sticks, and the rest of the group stays", async () => {
     setBridge(createFakeBridge({ speed: 0 }));
     await useSettings.getState().load();
     const before = await saved();
     expect(before.agent?.maxRevisionsPerTurn).toBe(4);
     useApp.setState({ settingsOpen: "ai" });
     render(<SettingsModal />);
-    const field = screen.getByRole("combobox", { name: "Changes per message" });
+    const field = screen.getByRole("combobox", { name: "Map changes per message" });
     expect(field).toHaveValue("4");
     expect(screen.getByText(/for each message you send, then asks you before going on/)).toBeInTheDocument();
     // the help says what the sentence does not
@@ -113,6 +113,50 @@ describe("Settings controls save through main's request schema", () => {
     });
     expect(await saved()).toMatchObject({ agent: { ...before.agent, maxPicturesPerTurn: 2, view3d: false } });
     expect(screen.getByRole("combobox", { name: "3D pictures per message" })).toBeDisabled();
+  });
+
+  it("AI ▸ the generator-8 limits: Automatic shows what it derives; a value sticks; Automatic again unsets it", async () => {
+    setBridge(createFakeBridge({ speed: 0 }));
+    await useSettings.getState().load();
+    useApp.setState({ settingsOpen: "ai" });
+    render(<SettingsModal />);
+    const built = screen.getByRole("combobox", { name: "Changes to built pieces per message" });
+    const closeUps = screen.getByRole("combobox", { name: "Close-ups per message" });
+    const steps = screen.getByRole("combobox", { name: "Steps per message" });
+    const first = (field: HTMLElement): string | null =>
+      within(field).getAllByRole("option")[0]?.textContent ?? null;
+    expect([first(built), first(closeUps), first(steps)]).toEqual([
+      "Automatic (16)",
+      "Automatic (12)",
+      "Automatic (60)",
+    ]);
+    // the ranges are the schema's
+    expect(within(built).getAllByRole("option").at(-1)?.textContent).toBe("40");
+    expect(within(steps).getAllByRole("option")[1]?.textContent).toBe("24");
+    expect(screen.getByText(/Automatic is 4 for each map change, at most 16\./)).toBeInTheDocument();
+    await userEvent.selectOptions(steps, "30");
+    await waitFor(async () => {
+      expect((await saved()).agent?.maxStepsPerTurn).toBe(30);
+    });
+    // the derived value follows the GM's other settings while unset
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Map changes per message" }), "2");
+    await waitFor(() => {
+      expect(first(built)).toBe("Automatic (8)");
+    });
+    await userEvent.selectOptions(steps, "automatic");
+    await waitFor(async () => {
+      expect((await saved()).agent?.maxStepsPerTurn).toBeUndefined();
+    });
+    expect((await saved()).agent).toMatchObject({
+      maxRevisionsPerTurn: 2,
+      view3d: true,
+      maxPicturesPerTurn: 6,
+    });
+    // close-ups are off while Claude may take no 3D pictures
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "3D pictures per message" }), "0");
+    await waitFor(() => {
+      expect(closeUps).toBeDisabled();
+    });
   });
 
   it("the agent group has no main-owned field: a patch spread from the stored group is saved", async () => {
