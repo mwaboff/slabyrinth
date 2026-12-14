@@ -5,6 +5,7 @@ import {
   PICTURE_BUDGET_CODE,
   createToolExecutor,
   noLookContent,
+  offersCloseUps,
   offersColour,
   pictureVersionOf,
   serializeTools,
@@ -465,6 +466,89 @@ describe("other tools", () => {
     const unset = await exec(on("tools-unset"), "view_build_3d", { colour: "true" });
     expect(unset.ok).toBe(true);
     expect(asked.at(-1)).toEqual({ colour: "true" });
+  });
+
+  it("view_build_3d close-ups (tools-1.14.0 on): close: and design: reach the renderer in the game's colours; tools-1.13.0 still refuses them", async () => {
+    const asked: unknown[] = [];
+    const render3d = (req: unknown) => {
+      asked.push(req);
+      return Promise.resolve({
+        png: new Uint8Array([137, 80, 78, 71]),
+        captions: ["1. close"],
+        suggestions: "",
+      });
+    };
+    const yard = loadPlan("assembly-ground");
+    const on = (toolsVersion: string) => ctx(yard, 3, { render3d, toolsVersion });
+    // the working version: a close-up is drawn in the game's colours unless "kind" is asked, and the header says which
+    const close = await exec(on(TOOLS_VERSION), "view_build_3d", { shots: ["close:shelter_west"] });
+    expect(close.ok).toBe(true);
+    expect(asked[0]).toEqual({ shots: ["close:shelter_west"], colour: "true" });
+    expect(text(close)).toMatch(
+      /^3D PICTURE of plan v3 \(the game's colours where known, else by kind of piece\)\./,
+    );
+    const design = await exec(on(TOOLS_VERSION), "view_build_3d", {
+      shots: ["design:shelter"],
+      colour: "kind",
+    });
+    expect(design.ok).toBe(true);
+    expect(asked[1]).toEqual({ shots: ["design:shelter"], colour: "kind" });
+    expect(text(design)).toMatch(
+      /^3D PICTURE of plan v3 \(flat colours by kind of piece, not the game's look\)\./,
+    );
+    // a close-up among other views, wherever it stands: the close-up is the picture, in the game's colours ("both" too),
+    // and the views not drawn are named, never silently dropped
+    const mixed = await exec(on(TOOLS_VERSION), "view_build_3d", {
+      shots: ["overview", "close:shelter_west", "level:yard"],
+      colour: "both",
+    });
+    expect(mixed.ok).toBe(true);
+    expect(asked[2]).toEqual({ shots: ["close:shelter_west"], colour: "true" });
+    expect(text(mixed)).toMatch(
+      /^3D PICTURE of plan v3 \(the game's colours where known, else by kind of piece\)\./,
+    );
+    expect(text(mixed)).toContain(
+      "Not drawn: overview, level:yard. A close-up is a picture of its own, one per call: ask for the others in later calls.",
+    );
+    // an id that is not a placement (or an assembly) is refused with what to ask instead, and nothing is drawn
+    const asAssembly = await exec(on(TOOLS_VERSION), "view_build_3d", { shots: ["close:shelter"] });
+    expect(asAssembly.ok).toBe(false);
+    expect(text(asAssembly)).toContain('\\"shelter\\" is an assembly, not a placement');
+    expect(text(asAssembly)).toContain(
+      "its placements: close:shelter_west, close:shelter_east; or design:shelter to see it alone",
+    );
+    const nowhere = await exec(on(TOOLS_VERSION), "view_build_3d", { shots: ["design:nowhere"] });
+    expect(text(nowhere)).toContain("assemblies: design:shelter");
+    // a conversation on tools-1.13.0 was shown no close-ups: refused as an invalid view name, nothing rendered
+    for (const shot of ["close:shelter_west", "design:shelter"]) {
+      const out = await exec(on("tools-1.13.0"), "view_build_3d", { shots: [shot] });
+      expect(out.ok, shot).toBe(false);
+      expect(text(out)).toContain("REJECTED");
+    }
+    // a name that is no view: tools-1.14.0 says the name and every kind of view; tools-1.13.0 says what it always said
+    const errorOf = (out: { content: Array<{ type: string; text?: string }> }): unknown =>
+      (JSON.parse(firstLine(out)) as { errors: unknown[] }).errors[0];
+    expect(
+      errorOf(await exec(on(TOOLS_VERSION), "view_build_3d", { shots: ["closeup:shelter_west"] })),
+    ).toEqual({
+      code: "invalid_input",
+      path: "/shots/0",
+      msg: '"closeup:shelter_west" is not a view',
+      hint: "a view is overview, flagged, changed, level:<level id>, front:<element id>, interior:<element id>, close:<placement id> or design:<assembly id>",
+    });
+    expect(
+      errorOf(await exec(on("tools-1.13.0"), "view_build_3d", { shots: ["closeup:shelter_west"] })),
+    ).toEqual({
+      code: "invalid_input",
+      path: "/shots/0",
+      msg: "Invalid string: must match pattern /^(level|front|interior):\\S+$/",
+      hint: "a view is overview, flagged, changed, level:<level id>, front:<element id> or interior:<element id>",
+    });
+    expect(asked).toHaveLength(3);
+    // offered exactly when the conversation's own tool list shows them
+    for (const v of ["tools-1.11.0", "tools-1.12.0", "tools-1.13.0", undefined])
+      expect(offersCloseUps(v), String(v)).toBe(false);
+    expect(offersCloseUps(TOOLS_VERSION)).toBe(true);
   });
 
   it("the no-look line: never taken for a picture, told from tools-1.12.0 on only", () => {

@@ -218,7 +218,8 @@ export interface PlanChangeReport {
 /**
  * A named 3D view of the current build; the app chooses the camera. level:<id> = that level cut away from above,
  * front:<id> = a building's street front, interior:<id> = inside a room, flagged = where the last review pointed,
- * changed = what the last edit changed.
+ * changed = what the last edit changed. Generator 8: close:<placement id> = a placed assembly in its surroundings,
+ * three views and a measured panel; design:<assembly id> = an assembly alone at its origin, the same views.
  */
 export type Render3dShot =
   | "overview"
@@ -226,7 +227,9 @@ export type Render3dShot =
   | "changed"
   | `level:${LevelId}`
   | `front:${ElementId}`
-  | `interior:${ElementId}`;
+  | `interior:${ElementId}`
+  | `close:${ElementId}`
+  | `design:${ElementId}`;
 
 export interface Render3dRequest {
   /** Omitted = the app's own choice of views for the current version. */
@@ -271,6 +274,12 @@ export interface ToolContext {
    * catalog (find_pieces then says so and write_assembly takes only pieces the bundled palettes name).
    */
   pieces?: PieceIndex | null;
+  /**
+   * Generator 8: the cheap checks of one assembly over real meshes, no picture (scene3d's checks: support, clash,
+   * the overlap meter's coplanar pairs and visibility, and the new open-seam and connection checks); absent or null:
+   * checked in core on measured ends and committed sample sets (never collider boxes).
+   */
+  checkAssembly?: ((plan: MapPlan, assembly: ElementId) => Promise<AssemblyCheckReport>) | null;
   /** Cheap compile estimate; null when the compiler is unavailable (the tool then says so). May be async (worker). */
   estimate: (plan: MapPlan, levels?: LevelId[]) => CompileEstimate | null | Promise<CompileEstimate | null>;
   catalog: {

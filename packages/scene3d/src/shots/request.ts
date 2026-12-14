@@ -31,9 +31,19 @@ import {
 } from "./planner";
 import { levelShots, overviewShot, type ShotSize } from "./presets";
 
-/** A shot's name as the model and the 3D view ask for it. */
+/**
+ * A shot's name as the model and the 3D view ask for it. Close-ups (close:<placement id>, design:<assembly id>) are
+ * drawn whole on a sheet of their own (shots/closeUp.ts), never chosen here: shotsByName gives none for them.
+ */
 export type ShotName =
-  "overview" | "flagged" | "changed" | `level:${string}` | `front:${string}` | `interior:${string}`;
+  | "overview"
+  | "flagged"
+  | "changed"
+  | `level:${string}`
+  | `front:${string}`
+  | `interior:${string}`
+  | `close:${string}`
+  | `design:${string}`;
 
 /** A place the design review pointed at (core DesignNote, as plain data). */
 export interface FocusNote {

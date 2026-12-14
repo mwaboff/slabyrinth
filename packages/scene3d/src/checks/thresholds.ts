@@ -1,11 +1,17 @@
 /**
  * Every number the scene checks decide by, in one table, each with its reason. Units are tiles (1 tile = 5 ft in game)
- * unless the name says otherwise. Change a number here, never in a check.
+ * unless the name says otherwise. Change a number here, never in a check (those core's checks share live in core's
+ * util/sharedChecks.ts, read here).
  */
+import { SUPPORT_SLACK } from "@slabyrinth/core";
+
 export const CHECK_THRESHOLDS = {
   // ── support (floating, sunk) ──
-  /** A piece resting this far above the surface under it still rests on it (the game's 0.25 snap leaves no less). */
-  floatGap: 0.06,
+  /**
+   * A piece resting this far above the surface under it still rests on it (the game's 0.25 snap leaves no less): core's
+   * support slack, from its one home (util/sharedChecks.ts), which core's checks on measured shapes read too.
+   */
+  floatGap: SUPPORT_SLACK,
   /** A piece may sit this deep into what it stands on and still count as standing on it (feet sunk in a rug). */
   restDepth: 0.35,
   /** Pieces whose boxes come this close touch (structural pieces carry each other through such a touch). */

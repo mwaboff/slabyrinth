@@ -4,7 +4,7 @@
  * assemblies and a replace keeps the plan's. Each refusal names what to write instead.
  */
 import { describe, expect, it } from "vitest";
-import { createToolExecutor, type AgentToolContext } from "../../../src/agent";
+import { createToolExecutor, STOPPED_CODE, type AgentToolContext } from "../../../src/agent";
 import type { Assembly, MapPlan } from "../../../src/contracts/plan";
 import { bundledPalettes } from "../../../src/palette";
 import { loadPlan } from "../../fixtures";
@@ -68,6 +68,68 @@ describe("write_assembly", () => {
     const plan = out.newPlan?.plan;
     expect(plan?.assemblies?.[0]?.parts).toEqual(shelter().parts);
     for (const id of Object.values(shelter().pieces)) expect(plan?.pieces?.[id], id).toBeDefined();
+  });
+
+  it("its checks: on the app's meshes when it gives them, else (none, or it fails) on measured ends; up to 8 findings", async () => {
+    const lifted = writeInput({
+      parts: shelter().parts.map((p) => ("id" in p && p.id === "lintel" ? { ...p, y: 2.75 } : p)),
+    });
+    // no checks on meshes here (a CLI, the headless tests): measured ends in core, the findings in the signed form
+    const probes = await exec(ctx(bare(), 3), "write_assembly", lifted);
+    expect(text(probes)).toMatch(
+      /^ASSEMBLY shelter "Brick-backed shelter" v4: .* tiles \(.* ft\); checked on measured ends\.$/m,
+    );
+    expect(text(probes)).toMatch(/^- member_broken at lintel \(-?[\d.]+, [\d.]+, -?[\d.]+\): /m);
+    expect(text(probes)).toMatch(
+      /^- floating at lintel \(-?[\d.]+, [\d.]+, -?[\d.]+\): 2 pieces of shelter hang with nothing holding them at part "lintel"/m,
+    );
+    // the app's checks on meshes, read as given
+    const asked: string[] = [];
+    const meshes = await exec(
+      {
+        ...ctx(bare(), 3),
+        checkAssembly: (_plan, id) => {
+          asked.push(id);
+          return Promise.resolve({
+            measuredOn: "meshes",
+            pieces: 28,
+            size: { we: 4, ns: 3.57, tall: 4 },
+            findings: [
+              {
+                code: "hidden",
+                part: "crate",
+                at: [-1.1, 0.5, 0.5],
+                text: "1 piece of shelter cannot be seen from any side or from above, so it adds nothing to the look",
+              },
+            ],
+          });
+        },
+      },
+      "write_assembly",
+      lifted,
+    );
+    expect(asked).toEqual(["shelter"]);
+    expect(text(meshes)).toMatch(/; checked on meshes\.$/m);
+    expect(text(meshes)).toContain(
+      "- hidden at crate (-1.1, 0.5, 0.5): 1 piece of shelter cannot be seen from any side or from above, so it adds nothing to the look",
+    );
+    // the app's checks failing: measured ends, as without them
+    const failed = await exec(
+      { ...ctx(bare(), 3), checkAssembly: () => Promise.reject(new Error("the scene worker stopped")) },
+      "write_assembly",
+      lifted,
+    );
+    expect(text(failed)).toBe(text(probes));
+    // a Stop while they run ends the call: no fallback to probes, nothing written
+    const stopped = exec(
+      {
+        ...ctx(bare(), 3),
+        checkAssembly: () => Promise.reject(Object.assign(new Error("stopped"), { code: STOPPED_CODE })),
+      },
+      "write_assembly",
+      lifted,
+    );
+    await expect(stopped).rejects.toMatchObject({ code: STOPPED_CODE });
   });
 
   it("changes a placed one by part id and says where the meant size stands", async () => {

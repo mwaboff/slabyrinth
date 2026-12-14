@@ -2,15 +2,20 @@
  * The measured findings under the model's 3D picture: only those whose pieces a view draws (or, for a fault with no
  * piece of its own, whose box a drawn piece touches), in plain words with level, element and square, faults first;
  * the rest counted as elsewhere. Each is marked as a change the plan can make or as the app's own placement, from
- * what the plan positions; and the pieceless test stays local on a very large scene.
+ * what the plan positions; and the pieceless test stays local on a very large scene. A close-up's measured panel: its
+ * caption and its lines in the picture, which fit the panel.
  */
-import type { Finding, Scene } from "@slabyrinth/scene3d";
+import type { CloseUp, Finding, Scene } from "@slabyrinth/scene3d";
 import { describe, expect, it } from "vitest";
 import {
   APP_PLACED_WORDS,
   MAX_FINDING_LINES,
+  SHEET_SIZE,
+  closeUpPanel,
   findingsText,
+  panelFits,
   planFix,
+  type CloseUpFacts,
   type PlannedKind,
 } from "./view3dPictures";
 
@@ -142,5 +147,54 @@ describe("findings under the model's 3D picture", () => {
     expect(text).toMatch(/^Measured on the pieces in view/);
     // each hole looks at its own few squares (the first touching piece ends it), never at the 200,000
     expect(stats.boxTests).toBeLessThan(400 * 50);
+  });
+});
+
+describe("a close-up's measured panel", () => {
+  const thing = {
+    instances: [0, 1],
+    box: { min: { x: 0, y: 12.25, z: 0 }, max: { x: 12.25, y: 16.75, z: 10.5 } },
+    views: [],
+    scene,
+  } as unknown as CloseUp;
+  const drawn = { instances: [{ stand: "box" }, { stand: "mesh" }] } as unknown as Scene;
+  const facts: CloseUpFacts = {
+    name: "Brick-backed shelter",
+    pieces: 128,
+    tiles: 100,
+    props: 28,
+    moved: 123,
+    size: { we: 12.25, ns: 10.5, tall: 4.5 },
+    low: 0,
+    high: 4.5,
+  };
+
+  it("a placement: its heights in the map, the real × sign in the caption, x in the picture", () => {
+    const p = closeUpPanel(thing, drawn, facts, 3, false);
+    expect(`4. Measured: ${p.words}`).toBe(
+      "4. Measured: Brick-backed shelter: 128 pieces (100 tiles, 28 props); 12.25 × 10.5 × 4.5 tiles (61.25 × 52.5 × 22.5 ft); lowest 12.25, highest 16.75 tiles in the map; a 1.2-tile figure and a 1 × 2 door beside it; tiles moved to the game's grid: 123; pieces drawn as boxes: 1; findings in view: 3",
+    );
+    expect(p.lines).toEqual([
+      "Brick-backed shelter",
+      "128 pieces (100 tiles, 28 props)",
+      "size 12.25 x 10.5 x 4.5 tiles",
+      "(61.25 x 52.5 x 22.5 ft)",
+      "lowest 12.25, highest 16.75 (in the map)",
+      "figure 1.2 tall, door 1 x 2",
+      "tiles moved to the game's grid: 123",
+      "pieces drawn as boxes: 1",
+      "findings in view: 3",
+    ]);
+    // every line whole on the model's sheet (a panel is a quarter of it)
+    const fits = panelFits(Math.floor(SHEET_SIZE.width / 2));
+    for (const l of p.lines) expect(l.length, l).toBeLessThanOrEqual(fits);
+  });
+
+  it("a design alone: its heights in its own frame; checks that failed are not measured, never none", () => {
+    const p = closeUpPanel(thing, drawn, facts, null, true);
+    expect(p.words).toContain("; lowest 0, highest 4.5 tiles in its own frame; ");
+    expect(p.words).toMatch(/; findings in view: not measured$/);
+    expect(p.lines).toContain("lowest 0, highest 4.5 (own frame)");
+    expect(p.lines.at(-1)).toBe("findings in view: not measured");
   });
 });
