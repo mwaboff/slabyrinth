@@ -53,6 +53,11 @@ export interface ResolveOptions {
    * resolves, resolve/building/storeys.ts).
    */
   storeys?: boolean;
+  /**
+   * The storey stage's first pass: the levels as phase 1 leaves them (areas, terrain, structures, openings; no links,
+   * features or detail), unsorted and unhashed. Internal.
+   */
+  phase1Only?: boolean;
 }
 
 /**
@@ -81,7 +86,7 @@ function resolveAll(plan: MapPlan, palettes: ResolvePalettes, opts: ResolveOptio
   // step 0b, generator 8 (`storeyLevels`): the buildings' upper storeys as levels of their own (resolve/building/
   // storeys.ts), read from a resolve of the plan without them; the copy with them is what is resolved
   if (profile.storeyLevels && opts.storeys !== false) {
-    const plain: ResolveOptions = { ...opts, storeys: false };
+    const plain: ResolveOptions = { ...opts, storeys: false, phase1Only: true };
     delete plain.levels;
     const staged = addStoreyLevels(plan, resolveAll(plan, palettes, plain));
     if (staged !== null)
@@ -121,6 +126,17 @@ function resolveAll(plan: MapPlan, palettes: ResolvePalettes, opts: ResolveOptio
   for (const { grid } of works) if (!byId.has(grid.level.id)) byId.set(grid.level.id, grid);
 
   for (const w of works) runPhase1(w);
+  // (the storey stage reads the buildings as phase 1 lays them: their pads, ground rooms, openings and storeys)
+  if (opts.phase1Only === true)
+    return {
+      planId: plan.id,
+      planVersion: 0,
+      generator: plan.generator,
+      levels: works.map(toResolved),
+      links: [],
+      issues,
+      hash: "",
+    };
   // each level's ceiling: the next level up, whose floor cells are laid now (dressing asks it in phase 2); generator 8
   // (`ceilingPerCell`): the level over each cell, of every level (ResolveGrid.headroomAt)
   const byElev = [...works].sort((a, b) => a.grid.level.elevation - b.grid.level.elevation);

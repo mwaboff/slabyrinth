@@ -28,7 +28,7 @@ import type { ResolvedLevel, ResolvedPlan, ResolvedStructure } from "../../contr
 import { cellsShape } from "../../gen/mask";
 import { SIDE_STEP, SIDES } from "../../gen/gridGeometry";
 import { openingTests } from "../../gen/openingKinds";
-import { planLevelOf, storeyLevelId } from "../../objects/siteIds";
+import { planLevelOf, storeyLevelId, storeyLevelOf } from "../../objects/siteIds";
 import { generatorProfile } from "../../plan/generator";
 import { registerLinkShape } from "../../plan/links";
 import { cloneJson } from "../../util/canonical";
@@ -303,17 +303,87 @@ export function addStoreyLevels(plan: MapPlan, first: ResolvedPlan): StoreyStage
   return { plan: withStoreys(plan, planned), issues };
 }
 
+/** A storey's box (its cells' bounds), and how many cells a box holds. */
+interface Box {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+const boxOf = (p: StoreyPlan): Box => {
+  const cs = [...p.sc.cells.values()];
+  return {
+    x0: Math.min(...cs.map((c) => c.x)),
+    y0: Math.min(...cs.map((c) => c.y)),
+    x1: Math.max(...cs.map((c) => c.x)),
+    y1: Math.max(...cs.map((c) => c.y)),
+  };
+};
+const area = (b: Box): number => (b.x1 - b.x0 + 3) * (b.y1 - b.y0 + 3);
+const join = (a: Box, b: Box): Box => ({
+  x0: Math.min(a.x0, b.x0),
+  y0: Math.min(a.y0, b.y0),
+  x1: Math.max(a.x1, b.x1),
+  y1: Math.max(a.y1, b.y1),
+});
+
+/**
+ * The storeys of one plan level and storey index, in clusters, each one storey level (design 09 §3.2: a level's cost
+ * follows its box, so a storey level that would be mostly empty is split): two clusters join while the box they would
+ * share holds no more than `CLUSTER_SPREAD` times the cells of their own boxes. In a fixed order (by their boxes'
+ * corners), the first named `<level>~s<n>`, the next `<level>~s<n>b`, `c` ...
+ */
+const CLUSTER_SPREAD = 2;
+function clusters(storeys: readonly StoreyPlan[]): StoreyPlan[][] {
+  let groups = storeys.map((p) => ({ box: boxOf(p), members: [p] }));
+  for (let merged = true; merged;) {
+    merged = false;
+    groups.sort((a, b) => a.box.y0 - b.box.y0 || a.box.x0 - b.box.x0);
+    outer: for (let i = 0; i < groups.length; i++)
+      for (let j = i + 1; j < groups.length; j++) {
+        const a = groups[i] as (typeof groups)[number];
+        const b = groups[j] as (typeof groups)[number];
+        const both = join(a.box, b.box);
+        if (area(both) > CLUSTER_SPREAD * (area(a.box) + area(b.box))) continue;
+        groups = [
+          ...groups.filter((g) => g !== a && g !== b),
+          { box: both, members: [...a.members, ...b.members] },
+        ];
+        merged = true;
+        break outer;
+      }
+  }
+  return groups
+    .sort((a, b) => a.box.y0 - b.box.y0 || a.box.x0 - b.box.x0)
+    .map((g) => [...g.members].sort((p, q) => (p.building < q.building ? -1 : 1)));
+}
+
+/** The cluster letter of the k-th storey level of one index: none, then b, c, ... (objects/siteIds.ts storeyLevelOf). */
+const clusterId = (planLevel: string, n: number, k: number): string =>
+  `${storeyLevelId(planLevel, n)}${k === 0 ? "" : String.fromCharCode(97 + Math.min(k, 25))}`;
+
 /** The plan copy with the planned storeys' levels, rooms and ladders. */
 function withStoreys(plan: MapPlan, planned: readonly StoreyPlan[]): MapPlan {
   const copy = cloneJson(plan);
   const taken = (e: number): boolean => copy.levels.some((l) => Math.abs(l.elevation - e) < SAME);
-  const byLevel = new Map<string, StoreyPlan[]>();
+  const byIndex = new Map<string, StoreyPlan[]>();
   for (const p of planned) {
     const id = storeyLevelId(p.planLevel, p.n);
-    byLevel.set(id, [...(byLevel.get(id) ?? []), p]);
+    byIndex.set(id, [...(byIndex.get(id) ?? []), p]);
+  }
+  const byLevel = new Map<string, StoreyPlan[]>();
+  // the level holding each building's storey n (a ladder climbs from the one holding its storey n - 1)
+  const holding = new Map<string, string>();
+  for (const [id, storeys] of [...byIndex.entries()].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    const at = storeyLevelOf(id) as { planLevel: string; storey: number };
+    clusters(storeys).forEach((members, k) => {
+      const lid = clusterId(at.planLevel, at.storey, k);
+      byLevel.set(lid, members);
+      for (const p of members) holding.set(`${p.building}|${String(p.n)}`, lid);
+    });
   }
   const links: Array<{ link: LevelLink; p: StoreyPlan; elevation: number }> = [];
-  for (const [id, storeys] of [...byLevel.entries()].sort(([a], [b]) => (a < b ? -1 : 1))) {
+  for (const [id, storeys] of byLevel) {
     const first = storeys[0] as StoreyPlan;
     const P = copy.levels.find((l) => l.id === first.planLevel) as Level;
     const cells = storeys.flatMap((p) => [...p.sc.cells.values()]);
@@ -365,7 +435,10 @@ function withStoreys(plan: MapPlan, planned: readonly StoreyPlan[]): MapPlan {
         link: {
           id: `${p.building}~s${String(p.n)}ladder`,
           kind: "ladder",
-          from: { level: p.n === 1 ? p.planLevel : storeyLevelId(p.planLevel, p.n - 1), at: p.ladder },
+          from: {
+            level: p.n === 1 ? p.planLevel : (holding.get(`${p.building}|${String(p.n - 1)}`) ?? p.planLevel),
+            at: p.ladder,
+          },
           to: { level: id },
         },
       });

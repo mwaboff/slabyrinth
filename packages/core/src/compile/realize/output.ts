@@ -13,7 +13,7 @@ import type {
 } from "../../contracts/compiler";
 import type { LevelId } from "../../contracts/plan";
 import type { ResolvedPlan } from "../../contracts/resolved";
-import { storeyLevelId, storeyLevelOf } from "../../objects/siteIds";
+import { storeyLevelOf } from "../../objects/siteIds";
 import { waterRangeOf } from "../../resolve/level/waterSurface";
 import type { ResolvedVariant } from "../../palette/resolve";
 import { MARKER_ROLE } from "../../palette/roles";
@@ -123,12 +123,14 @@ export function finishLevel(lv: RealizeLevel, out: RealizeOutput): void {
  */
 function rehomeStoreys(levels: PlacementSet["levels"], resolved: ResolvedPlan): void {
   const byId = new Map(levels.map((l) => [l.levelId, l]));
-  // the buildings each storey level holds
-  const holds = new Map(
-    resolved.levels
-      .filter((L) => storeyLevelOf(L.id) !== null)
-      .map((L) => [L.id, new Set(L.areas.flatMap((a) => (a.building !== undefined ? [a.building] : [])))]),
-  );
+  // the storey level holding each building's storey n of each plan level ("<level>|<n>|<building>")
+  const holding = new Map<string, string>();
+  for (const L of resolved.levels) {
+    const at = storeyLevelOf(L.id);
+    if (at === null) continue;
+    for (const a of L.areas)
+      if (a.building !== undefined) holding.set(`${at.planLevel}|${String(at.storey)}|${a.building}`, L.id);
+  }
   for (const l of levels) {
     if (storeyLevelOf(l.levelId) !== null) continue;
     const L = resolved.levels.find((q) => q.id === l.levelId);
@@ -136,11 +138,10 @@ function rehomeStoreys(levels: PlacementSet["levels"], resolved: ResolvedPlan): 
     const stay: typeof l.placements = [];
     for (const p of l.placements) {
       const n = /^storey:(\d+)$/.exec(p.layer ?? "")?.[1];
-      const id = n !== undefined && n !== "0" ? storeyLevelId(l.levelId, Number(n)) : undefined;
       const el = p.source.elementId ?? "";
-      const building = hostOf.get(el) ?? el.split("~")[0];
-      const to =
-        id !== undefined && building !== undefined && holds.get(id)?.has(building) ? byId.get(id) : undefined;
+      const building = hostOf.get(el) ?? el.split("~")[0] ?? "";
+      const id = n !== undefined && n !== "0" ? holding.get(`${l.levelId}|${n}|${building}`) : undefined;
+      const to = id !== undefined ? byId.get(id) : undefined;
       if (to !== undefined) to.placements.push(p);
       else stay.push(p);
     }
