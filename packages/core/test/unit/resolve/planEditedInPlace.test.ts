@@ -13,6 +13,9 @@ import { bundledPalettes } from "../../../src/palette";
 import { resolvePlan } from "../../../src/resolve";
 import { reviewDesign } from "../../../src/review";
 import { slabCodec } from "../../../src/slab";
+import { checkAssemblyOnProbes } from "../../../src/agent/assemblyCheck";
+import { laidDesign } from "../../../src/compile/verify/assemblies";
+import { asOneBuild } from "../../../src/util/build";
 import { cloneJson } from "../../../src/util/canonical";
 import { loadPlan } from "../../fixtures";
 
@@ -49,6 +52,22 @@ describe("a build reads its plan as it is now", () => {
     const after = built(plan);
     expect(after).not.toBe(before);
     expect(after).toBe(built(cloneJson(plan)));
+  });
+
+  it("a design changed in place is laid and checked alone as a fresh copy of it is (laidDesign, checkAssemblyOnProbes)", () => {
+    const plan = loadPlan("assembly-ground");
+    const laid = (p: MapPlan): string => JSON.stringify(asOneBuild(() => laidDesign(p, "shelter")));
+    const before = laid(plan);
+    const checked = JSON.stringify(checkAssemblyOnProbes(plan, "shelter"));
+    // the lintel lifted off its posts, in the same plan object
+    const lintel = plan.assemblies?.[0]?.parts.find((p) => "id" in p && p.id === "lintel");
+    if (!lintel || !("op" in lintel) || lintel.op !== "along") throw new Error("the fixture has no lintel");
+    lintel.y = 2.75;
+    expect(laid(plan)).not.toBe(before);
+    expect(laid(plan)).toBe(laid(cloneJson(plan)));
+    const now = JSON.stringify(checkAssemblyOnProbes(plan, "shelter"));
+    expect(now).not.toBe(checked);
+    expect(now).toBe(JSON.stringify(checkAssemblyOnProbes(cloneJson(plan), "shelter")));
   });
 
   it("no build or review writes to the plan it is given", () => {

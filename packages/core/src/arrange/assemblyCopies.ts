@@ -194,6 +194,30 @@ const copiesAlong = (
 ): Placed[] =>
   offsets.flatMap((t, k) => transform(c.copy(child, k), { dx: dir[0] * t, dy: dir[1] * t, dz: dir[2] * t }));
 
+/**
+ * Copies laid by copiesAlong with the flush joint stated (Placed.flush) when the last copy was pulled back (its offset
+ * nearer the one before it than `pitch`): its pieces are the joint's pulled side, the copy before it the side it was
+ * pulled onto, each piece with its place in its copy.
+ */
+function withFlush(
+  laid: Placed[],
+  size: number,
+  offsets: readonly number[],
+  pitch: number,
+  c: CopyContext,
+): Placed[] {
+  const n = offsets.length;
+  const last = offsets[n - 1];
+  const before = offsets[n - 2];
+  if (last === undefined || before === undefined || last - before >= pitch - 1e-9 || size === 0) return laid;
+  return laid.map((p, i) => {
+    const k = Math.floor(i / size);
+    if (k < n - 2) return p;
+    const side = { joint: c.seed, pulled: k === n - 1, index: i % size };
+    return { ...p, flush: [...(p.flush ?? []), side] };
+  });
+}
+
 /** The key (Assembly.pieces) of the first tile of `child`, as the notes name a module. */
 const moduleKey = (child: readonly Placed[], c: CopyContext): string => {
   const tile = child.find(isTile);
@@ -310,7 +334,11 @@ export function runCopies(part: AssemblyRun, child: readonly Placed[], c: CopyCo
   const size = tiles ? colliderExtent(child, dir) : drawnExtent(child, dir, c.snaps);
   const offsets = fillOffsets(length, size, pitch);
   if (overBudget(offsets.length, child, c)) return null;
-  return varied(copiesAlong(child, dir, offsets, c), part.vary, c.seed);
+  return varied(
+    withFlush(copiesAlong(child, dir, offsets, c), child.length, offsets, pitch, c),
+    part.vary,
+    c.seed,
+  );
 }
 
 /** `stack`: copies straight up by `rise`, by `count`, or filling `height` (the last course flush with the top). */
@@ -345,7 +373,7 @@ export function stackCopies(part: AssemblyStack, child: readonly Placed[], c: Co
       rise,
     );
   if (overBudget(offsets.length, child, c)) return null;
-  return copiesAlong(child, up, offsets, c);
+  return withFlush(copiesAlong(child, up, offsets, c), child.length, offsets, rise, c);
 }
 
 /** `grid`: counts[0] copies along x by step[0] times counts[1] along z by step[1]. */

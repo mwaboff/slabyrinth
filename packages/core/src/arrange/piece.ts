@@ -55,6 +55,42 @@ export interface Placed {
    * kept only as part of a whole course, judged along its arc (arrange/jointsCurve.ts).
    */
   readonly curved?: true;
+  /**
+   * Generator 8: the piece is a section of a path a path-following operator laid (an `along`): which laid path it is
+   * on and its place along it. Stated by the operator; every copier (run, stack, grid, ring, mirror) and `use` makes
+   * each copy's path its own, so a path is one path wherever and however often it is copied.
+   */
+  readonly section?: PathSection;
+  /**
+   * Generator 8: the piece is in the copy a `run` or `stack` pulled back flush with the end of the length or height it
+   * fills, or in the copy that one was pulled onto: the joint the operator lays overlapped by its end rule. Stated by
+   * the operator; every copier and `use` makes each copy's joint its own, as a path's.
+   */
+  readonly flush?: readonly FlushJoint[];
+}
+
+/**
+ * One side of a flush joint (Placed.flush): the joint (unique to each laid copy of its operator in the design), whether
+ * the piece is in the pulled copy or the one it was pulled onto, and its place in its copy (the same place in the
+ * other copy is its twin: the two copies differ by the pull alone).
+ */
+export interface FlushJoint {
+  readonly joint: string;
+  readonly pulled: boolean;
+  readonly index: number;
+}
+
+/**
+ * One section of a laid path (Placed.section): the path, unique to each laid copy of it in the design (`path`), the
+ * section's place along it (`index`, from 0, in the order the path runs), how many sections it has (`of`), and whether
+ * it closes on itself (its last section then meets its first). Two sections of one path whose places are next to each
+ * other meet at a joint the operator closes.
+ */
+export interface PathSection {
+  readonly path: string;
+  readonly index: number;
+  readonly of: number;
+  readonly closed: boolean;
 }
 
 /** What a part's pieces must do (arrange/joints.ts; the seam and connection checks read the same). */

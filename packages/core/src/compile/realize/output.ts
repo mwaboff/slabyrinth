@@ -17,7 +17,7 @@ import type { ResolvedVariant } from "../../palette/resolve";
 import { MARKER_ROLE } from "../../palette/roles";
 import type { BuildFacts } from "../buildFacts";
 import { finiteBox, growBox } from "../geometry";
-import type { BundleSubstitution, PieceGroup, RealizeCtx, Whole } from "./context";
+import type { BundleSubstitution, LaidAt, PieceGroup, RealizeCtx, Whole } from "./context";
 import type { RealizeLevel } from "./level";
 import type { GridMoves } from "./tileGrid";
 
@@ -48,6 +48,8 @@ export interface RealizedSet extends PlacementSet {
   groups: ReadonlyMap<Placement, PieceGroup>;
   /** Generator 8: the thing each grouped piece belongs to as a whole, by placement (RealizeCtx.wholes). */
   wholes?: ReadonlyMap<Placement, Whole>;
+  /** Generator 8: where each assembly piece stands in its placement's own frame, as resolve laid it (RealizeCtx.laidAt). */
+  laidAt?: ReadonlyMap<Placement, LaidAt>;
   /** Generator 8: what the grid net moved (realize/tileGrid.ts); all zero before. */
   gridMoves: Readonly<GridMoves>;
   /** Generator 8: the tiles the grid net moved, by the realize stage that emitted them (RealizeCtx.gridStages). */
@@ -126,6 +128,7 @@ export function finishRealize(ctx: RealizeCtx, out: RealizeOutput): RealizedSet 
     customPieces,
     groups,
     wholes,
+    laidAt,
     gridMoves,
     gridStages,
   } = ctx;
@@ -170,6 +173,7 @@ export function finishRealize(ctx: RealizeCtx, out: RealizeOutput): RealizedSet 
     customPieces,
     groups,
     wholes,
+    laidAt,
     gridMoves,
     gridStages,
     facts,

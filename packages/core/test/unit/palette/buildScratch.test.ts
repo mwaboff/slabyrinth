@@ -6,6 +6,7 @@
  * pairReadings.test.ts); the pair store answers what a later build repeats, so a second build reads nothing again.
  */
 import { describe, expect, it } from "vitest";
+import { checkAssemblyOnProbes } from "../../../src/agent/assemblyCheck";
 import { compileResolved, createCompilePlan, estimate, realize, verifyBuild } from "../../../src/compile";
 import { bundledPalettes } from "../../../src/palette";
 import { forgetPairReadings, measuredPairGap, PAIR_READINGS } from "../../../src/palette/pieceShape";
@@ -41,6 +42,13 @@ describe("a build keeps no envelope once it ends", () => {
     createCompilePlan({ resolvePlan })(plan, palettes, slabCodec);
     expect(envelopesKept()).toEqual({ held: 0, count: 0 });
     reviewDesign(plan, resolved, palettes);
+    expect(envelopesKept()).toEqual({ held: 0, count: 0 });
+    // an assembly checked alone (write_assembly's checks on probes): it reads pairs, and keeps none of their envelopes
+    forgetPairReadings();
+    const alone = ENVELOPE_BUILDS.made;
+    expect(checkAssemblyOnProbes(loadPlan("assembly-ground"), "shelter")).not.toBeNull();
+    expect(PAIR_READINGS.made).toBeGreaterThan(0);
+    expect(ENVELOPE_BUILDS.made).toBeGreaterThan(alone);
     expect(envelopesKept()).toEqual({ held: 0, count: 0 });
   });
 

@@ -113,7 +113,12 @@ export function alongPieces(
     pushAll(out, laid);
   }
   if (!flush()) return null;
-  return varied(facing(out, pts, part.face ?? "along"), part.vary, c.seed);
+  // each section's place along the path, before any is skipped (a skipped one leaves its neighbours apart)
+  const sections = out.map((p, index) => ({
+    ...p,
+    section: { path: c.seed, index, of: out.length, closed: part.closed === true },
+  }));
+  return varied(facing(sections, pts, part.face ?? "along"), part.vary, c.seed);
 }
 
 /** The open path's two ends pushed out by `sink` along their stretches (props: default the joint overlap). */
