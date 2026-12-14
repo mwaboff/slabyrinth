@@ -1,0 +1,48 @@
+/**
+ * One build of core (a resolve, a realize, a verify, a compile, an estimate, a review: core's entry points run as one)
+ * and what lives only as long as it. A build reads its inputs (a plan, palettes) and never changes them; between builds
+ * a caller may (an edit applied to a draft plan, a test editing a plan before building it again), so nothing keyed by
+ * an input object outlives the build that made it: what a build keeps is its scratch, released when the outermost
+ * build ends (nested builds release with the outer one; a build that throws releases too). A host that lives long
+ * (the app's main process, the seat harness, the render CLI, the sweep, a reused worker) gets this without knowing it.
+ */
+
+/** How many builds are running (nested: a compile resolves, verifies and reviews inside it). */
+let running = 0;
+const releases: Array<() => void> = [];
+
+/** Runs `run` as one build: when the outermost build ends, everything kept for it is released. */
+export function asOneBuild<T>(run: () => T): T {
+  running++;
+  try {
+    return run();
+  } finally {
+    running--;
+    if (running === 0) for (const release of releases) release();
+  }
+}
+
+/** Calls `release` each time the outermost build ends (a store of build scratch registers it once, at load). */
+export function onBuildEnd(release: () => void): void {
+  releases.push(release);
+}
+
+/**
+ * What a build works out from one of its input objects (a plan's design library, say), kept while the build runs and
+ * worked out again in the next: so an input object changed in place between two builds is read as it is now. Outside
+ * every build nothing is kept (each call works it out).
+ */
+export function buildCache<V>(): (key: object, make: () => V) => V {
+  let kept = new WeakMap<object, { v: V }>();
+  onBuildEnd(() => {
+    kept = new WeakMap<object, { v: V }>();
+  });
+  return (key, make) => {
+    if (running === 0) return make();
+    const had = kept.get(key);
+    if (had) return had.v;
+    const v = make();
+    kept.set(key, { v });
+    return v;
+  };
+}

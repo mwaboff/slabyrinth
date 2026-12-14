@@ -6,6 +6,7 @@
  * a switch says so).
  */
 import { maxOf, minOf } from "../util/lists";
+import { turnIn360 as turnKey } from "../util/turn";
 import { fitsMeasured, measuredEntry, type MeasuredCollider, type MeasuredShape } from "./measured";
 import { planShape } from "./planMeasures";
 import { MEASURED_SHAPES } from "./pieceShapes";
@@ -134,8 +135,11 @@ export const PAIR_OFFSET_STEP = 1e-4;
  * The pair readings kept (palette/pieceShape.ts is their one store: the joint closer, member seating and the build's
  * checks all read pairs here), by the two pieces (asset, collider, solid or not, turn), the second's offset from the
  * first to PAIR_OFFSET_STEP, and what was asked (reach, stop). Each is made in a canonical frame, the first piece at
- * the origin and the second at the key's own offset, so a kept value is a pure function of its key: a build reads the
- * same whatever was read before it, and clearing the store changes nothing but the time. Cleared when full.
+ * the origin and the second at the key's own offset, so a kept value is a pure function of its key, and the key a
+ * pure function of the build's inputs: a build reads the same whatever was read before it, and clearing the store
+ * changes nothing but the time. (Not "the same pair reads the same wherever it stands": two placements of one pair
+ * whose offsets fall either side of a step's rounding boundary are two keys, whose readings may differ a little.)
+ * Cleared when full.
  */
 const KEPT = new Map<string, PairGap>();
 const KEPT_MAX = 50_000;
@@ -147,11 +151,12 @@ export function forgetPairReadings(): void {
 }
 
 const stepped = (v: number): number => Math.round(v / PAIR_OFFSET_STEP) * PAIR_OFFSET_STEP + 0;
-const turnKey = (deg: number): number => Math.round((((deg % 360) + 360) % 360) * 1e6) / 1e6 + 0;
 
 /**
  * The gap between two placed palette pieces from their committed silhouettes, or "not measured" (why). `stopAt`: the
- * caller needs only whether the gap is within it (silhouetteGap). Read in the canonical frame and kept (see KEPT).
+ * caller needs only whether the gap is within it (silhouetteGap), so the reading may stop at the first gap at most
+ * the stop: a gap so read is only known to be at most the stop, not the least. Read in the canonical frame and kept
+ * (see KEPT).
  */
 export function measuredPairGap(a: PlacedPiece, b: PlacedPiece, reach?: number, stopAt?: number): PairGap {
   const placed = (p: PlacedPiece) => {

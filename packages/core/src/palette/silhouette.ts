@@ -11,7 +11,8 @@
  * Text form: "<axis> <from> <to> <step>|<top> <bottom> <from> <to>|..." in hundredths of a tile, "-" for a station
  * that meets nothing.
  */
-import { turnBasis } from "../util/turn";
+import { onBuildEnd } from "../util/build";
+import { turnBasis, turnIn360 } from "../util/turn";
 
 export interface Silhouette {
   readonly axis: "x" | "z";
@@ -117,8 +118,8 @@ let silhouetteCount = 0;
 /** Envelopes built (not answered from the kept ones): what a cost guard counts. */
 export const ENVELOPE_BUILDS = { made: 0 };
 
-/** A turn as a key and as read: degrees in [0, 360), to a millionth. */
-const turnRead = (deg: number): number => Math.round((((deg % 360) + 360) % 360) * 1e6) / 1e6 + 0;
+/** A turn as a key and as read (util/turn.ts). */
+const turnRead = turnIn360;
 
 /** Counts what a kept envelope grew by, and drops the least recently used past the budget (never `e` itself). */
 function keep(e: Envelope, grown: number): void {
@@ -165,6 +166,21 @@ function envelopeAt(s: Silhouette, turn: number): Envelope {
 export const envelopesKept = (): { held: number; count: number } => ({
   held: envelopesHeld,
   count: ENVELOPES.size,
+});
+
+/**
+ * Envelopes are a build's scratch (util/build.ts): every kept envelope is dropped when the outermost build ends. Kept,
+ * they come to tens of megabytes (one generator-8 fixture's outline resolve held 50 MB of them), and no later build
+ * needs them, since each reading a later build repeats is answered from the pair store (palette/pieceShape.ts), whose
+ * values are small (measured: resolving it again, or with a part of it made longer, took no longer with them
+ * released). Readings made outside every build (a test, a host calling a lower function) keep theirs within the
+ * budget, the bound for every host, until the next build ends. No reading changes: each envelope is rebuilt from its
+ * silhouette and turn when next needed.
+ */
+onBuildEnd(() => {
+  for (const e of ENVELOPES.values()) e.kept = false;
+  ENVELOPES.clear();
+  envelopesHeld = 0;
 });
 
 /** The lattice an envelope's points are filed in for the nearest-point search (tiles a cell). */
