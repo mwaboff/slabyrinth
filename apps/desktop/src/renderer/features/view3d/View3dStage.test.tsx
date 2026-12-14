@@ -511,6 +511,10 @@ describe("close-ups in the 3D tab", () => {
     await waitFor(() => {
       expect(asked).toContain("close:cart_1");
     });
+    // (the fake main has no such placement in its build: the failure names the thing as the GM picked it)
+    const alert = await within(region).findByRole("alert");
+    expect(alert).toHaveTextContent("Cart (cart_1)");
+    expect(alert.textContent).not.toContain("close:cart_1");
     await userEvent.click(within(region).getByRole("button", { name: "Back to the 3D view" }));
     expect(screen.queryByRole("region", { name: "Close-up" })).toBeNull();
     expect(pick).toHaveValue("");

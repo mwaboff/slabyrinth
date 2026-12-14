@@ -254,14 +254,20 @@ export function closeUpChoices(plan: MapPlan): Array<{ shot: View3dShot; label: 
 function CloseUpPicture({
   target,
   shot,
+  label,
   onClose,
 }: {
   target: SceneTarget;
   shot: View3dShot;
+  /** What the GM picked it as (the list's words), said in place of the view's name in a failure. */
+  label: string;
   onClose: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  const { img, failed } = useShot(target, shot, box);
+  const got = useShot(target, shot, box);
+  const img = got.img;
+  // main words a failure for the model, with the view's name ("close:cart_1"): the GM reads the thing's own name
+  const failed = got.failed === null ? null : got.failed.split(shot).join(label);
   return (
     <div ref={box} className="v3still v3closeup" role="region" aria-label="Close-up">
       <button className="btn btn--sm v3closeup__close" onClick={onClose}>
@@ -665,6 +671,7 @@ export function View3dStage({
             <CloseUpPicture
               target={target}
               shot={closeUp}
+              label={closeUps.find((c) => c.shot === closeUp)?.label ?? closeUp}
               onClose={() => {
                 setCloseUp(null);
               }}
