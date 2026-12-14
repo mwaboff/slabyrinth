@@ -41,14 +41,14 @@ function look(shot: string, version: number, how: "picture" | "refused" | "dropp
       stopReason: "tool_use",
       servedBy: { providerId: "anthropic", modelId: "m" },
       createdAt: at,
-    } as ChatItem,
+    },
     {
       type: "tool_results",
       id: `r${String(n)}`,
       turnId: "t",
       results: [{ callId, name: "view_build_3d", isError: how === "refused", content }],
       createdAt: at,
-    } as ChatItem,
+    },
   ];
 }
 
