@@ -181,6 +181,45 @@ describe("flicker and floating agree between the build and the design alone", ()
     // (the seeded designs do hang and overlap: the comparison is not of empty lists only)
     expect(compared).toBeGreaterThan(3);
   });
+
+  it("placed across a step in the ground or over a hole, at every turn: the floor is the ground finding's alone", () => {
+    // (the design alone has no floor to answer for: its floating and flicker findings stay the build's)
+    for (const terrain of [
+      [
+        {
+          id: "step",
+          op: "height",
+          shape: { type: "rect", x: 2, y: 3, w: 3, h: 6 },
+          delta: -1,
+          edge: "clean",
+        },
+      ],
+      [
+        {
+          id: "rift",
+          op: "chasm",
+          points: [
+            [5, 2],
+            [5, 10],
+          ],
+          width: 1,
+          meander: 0,
+          floor: "none",
+        },
+      ],
+    ] as MapPlan["levels"][number]["terrain"][])
+      for (const rot of [0, 90, 180, 270] as const) {
+        const plan = loadPlan("assembly-ground");
+        const lv = plan.levels[0];
+        const west = lv?.stamps?.find((s) => s.id === "shelter_west");
+        if (!lv || !west) throw new Error("the fixture has no shelter_west");
+        lv.stamps = [{ ...west, rot }];
+        lv.terrain = terrain;
+        expect(built(plan).get("shelter_west"), `${String(terrain[0]?.op)} ${String(rot)}`).toEqual(
+          alone(plan),
+        );
+      }
+  });
 });
 
 describe("a path is one path wherever it sits in the design and however often it is copied", () => {

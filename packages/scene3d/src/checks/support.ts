@@ -9,6 +9,7 @@
  * Sunk: a loose piece (not organic dressing, which grows out of the ground) more than `sunkShare` of whose height is
  * below the ground it stands in.
  */
+import { minOf } from "@slabyrinth/core";
 import { objectOf } from "@slabyrinth/core/objects";
 import type { SceneInstance, Vec3 } from "../types/index";
 import { bodyPiece, findingPiece, groundPiece, hangs, organic, structural } from "./pieces";
@@ -128,6 +129,30 @@ export function support(input: CheckInput): Support {
     const cz = (inst.aabb.min.z + inst.aabb.max.z) / 2;
     for (const h of space.column(cx, cz, bottom - T.floatGap, inst.aabb.max.y, (j) => j === i))
       rests.add(h.index);
+    // what stands under part of it, set in from its feet (a beam on posts narrower than it, under its ends' middles):
+    // where their plans meet by more than a touch, a line down through the middle of that overlap, read on both
+    // meshes: the piece's own underside there must sit on the other's surface (within the float gap above it or the
+    // rest depth into it), so a table over a crate it does not reach, or an arch over a block in its opening, still
+    // floats, and a plan overlap of a rounding hair carries nothing
+    for (const j of space.overlapping({
+      min: { x: inst.aabb.min.x, y: bottom - T.floatGap, z: inst.aabb.min.z },
+      max: { x: inst.aabb.max.x, y: bottom + T.restDepth, z: inst.aabb.max.z },
+    })) {
+      const o = scene.instances[j];
+      if (j === i || !o || o.role === "marker" || rests.has(j)) continue;
+      const x0 = Math.max(inst.aabb.min.x, o.aabb.min.x);
+      const x1 = Math.min(inst.aabb.max.x, o.aabb.max.x);
+      const z0 = Math.max(inst.aabb.min.z, o.aabb.min.z);
+      const z1 = Math.min(inst.aabb.max.z, o.aabb.max.z);
+      if (x1 - x0 < T.touch || z1 - z0 < T.touch) continue;
+      const mx = (x0 + x1) / 2;
+      const mz = (z0 + z1) / 2;
+      const own = space.heightsOf(i, mx, mz);
+      if (own.length === 0) continue;
+      const underside = minOf(own);
+      for (const h of space.column(mx, mz, bottom - T.floatGap, bottom + T.restDepth, (k) => k !== j))
+        if (underside - h.at <= T.floatGap && h.at - underside <= T.restDepth) rests.add(h.index);
+    }
     // and structure its top meets right above it holds it up (a lantern under a canopy, a lamp from a beam)
     const top = inst.aabb.max.y;
     for (const h of space.column(cx, cz, top - T.touch, top + T.mountReach, (j) => {

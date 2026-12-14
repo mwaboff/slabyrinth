@@ -52,15 +52,31 @@ import { silhouetteBox } from "../../palette/silhouette";
 import { maxOf, minOf } from "../../util/lists";
 import { buildCache } from "../../util/build";
 import { COPLANAR_RULE, SUPPORT_SLACK } from "../../util/sharedChecks";
+import { restsOn } from "../../util/sunk";
 import { TILE_GRID_ASSUMED } from "../../util/tileGrid";
 import { overlapArea, rotateXZ, turnedHalfExtents, type PlanPoint } from "../../util/turn";
 import type { VerifiedSet, VerifyCtx } from "./context";
+import { planPointOf } from "./placements";
+import {
+  BOTH_HINT,
+  bothWords,
+  GROUND_CODE,
+  noFloorHint,
+  noFloorWords,
+  SUNK_HINT,
+  sunkWords,
+  UNEVEN_HINT,
+  unevenWords,
+  type GroundMeasure,
+} from "./groundWords";
 import type { PieceFinding } from "./joints";
+import { round2, tilesWord } from "./words";
 
 /** The codes this file emits (VERIFY_CODES lists them). */
 export const ASSEMBLY_CHECK_CODES = [
   "verify_assembly_floating",
   "verify_assembly_flicker",
+  GROUND_CODE,
 ] as const satisfies readonly CompileDiagnosticCode[];
 
 export const FLOAT = {
@@ -844,6 +860,152 @@ export function partWords(design: Assembly | undefined, path: string): string {
   return p.pointer === "" ? "" : `part ${p.pointer}`;
 }
 
+/**
+ * The ground finding of a ground placement (one per placement, never one per piece; its words groundWords.ts's). The
+ * pieces read are those that stand on its base or reach below it (`ground`: the floor top at its cell, `lift` above
+ * it; parts meant apart aside); under each, the plan cells its drawn box covers (`cellOf`, a little in from its edges),
+ * read from the level as resolve laid it (`floorTop`, null with no floor).
+ *
+ * - Sunk by its lift: a lift below 0 puts the base of every piece that stands on it more than the shared sunk rule
+ *   allows (util/sunk.ts restsOn) under the floor under it: said once, with the smallest such depth (raising the lift
+ *   by it is the change that first puts the design on the floor), and whether the design's top is under it too.
+ * - Otherwise only uneven floor is judged (a lift alone over level floor is the floating check's "hangs whole"): a
+ *   cell with no floor is a hole; a piece over floor lower than the floor at the cell, with air under its own bottom
+ *   down to what carries it (the floor under it, or a piece of the design under it), is over lower floor, the most
+ *   air said; a piece whose own bottom sits in floor higher than the floor at the cell beyond the sunk rule is sunk
+ *   into higher floor, the deepest said. So a base part that reaches down, a tile laid on the low floor, and a pad
+ *   carried by its own post clear it, and a foundation on level floor is no fault. Each piece is counted once.
+ *
+ * Null when it stands on its floor.
+ */
+export function groundFinding(
+  name: string,
+  pieces: readonly PosedPiece[],
+  where: {
+    /** The floor top at its cell. */
+    ground: number;
+    /** Its base as built (its floor plus its lift, its tiles on the game's grid). */
+    base: number;
+    lift: number;
+    floorTop: (x: number, y: number) => number | null;
+    cellOf: (x: number, z: number) => readonly [number, number];
+  },
+): PieceFinding | null {
+  const g = FLOAT.gap;
+  const { ground, base, lift, floorTop, cellOf } = where;
+  const kept = pieces.filter((p) => p.group?.role !== "apart");
+  const boxes = kept.map((p) => drawnBox(p.pose));
+  const near = planIndex(boxes);
+  /** The floor tops under a box (null: a cell with no floor), with the cells. */
+  const under = (b: Box): Array<{ cell: readonly [number, number]; top: number | null }> => {
+    const [ax, ay] = cellOf(b.min[0] + g, b.min[2] + g);
+    const [bx, by] = cellOf(b.max[0] - g, b.max[2] - g);
+    const out: Array<{ cell: readonly [number, number]; top: number | null }> = [];
+    for (let y = Math.floor(Math.min(ay, by)); y <= Math.floor(Math.max(ay, by)); y++)
+      for (let x = Math.floor(Math.min(ax, bx)); x <= Math.floor(Math.max(ax, bx)); x++)
+        out.push({ cell: [x, y], top: floorTop(x, y) });
+    return out;
+  };
+  const pointOf = (b: Box): [number, number, number] => [
+    (b.min[0] + b.max[0]) / 2,
+    b.min[1],
+    (b.min[2] + b.max[2]) / 2,
+  ];
+
+  // sunk by its lift: every piece standing on the base is under the floor under it
+  const standing = boxes.filter((b) => Math.abs(b.min[1] - base) <= g);
+  if (lift < 0 && standing.length > 0) {
+    const depths = standing.map((b) => {
+      const tops = under(b).flatMap((c) => (c.top === null ? [] : [c.top]));
+      return tops.length === 0 || restsOn(base, maxOf(tops)) ? null : maxOf(tops) - base;
+    });
+    if (depths.every((d): d is number => d !== null)) {
+      const depth = minOf(depths);
+      const top = maxOf(boxes.map((b) => b.max[1]));
+      const first = standing[0];
+      return {
+        severity: "warning",
+        code: GROUND_CODE,
+        count: standing.length,
+        // (its top at the floor, within the slack, is under it too: nothing shows)
+        message: sunkWords(name, depth, top <= base + depth + g, lift),
+        hint: SUNK_HINT,
+        path: "",
+        at: first ? pointOf(first) : [0, base, 0],
+      };
+    }
+  }
+
+  const holes: Array<readonly [number, number]> = [];
+  const seen = new Set<string>();
+  const counted = new Set<number>();
+  const m: GroundMeasure = { lower: 0, air: 0, higher: 0, sunk: 0 };
+  let first: [number, number, number] | null = null;
+  for (const [i, b] of boxes.entries()) {
+    if (b.min[1] > base + g) continue;
+    const cells = under(b);
+    for (const c of cells) {
+      if (c.top !== null) continue;
+      const key = `${String(c.cell[0])},${String(c.cell[1])}`;
+      if (!seen.has(key)) holes.push(c.cell);
+      seen.add(key);
+      counted.add(i);
+      first ??= pointOf(b);
+    }
+    const tops = cells.flatMap((c) => (c.top === null ? [] : [c.top]));
+    if (tops.length === 0) continue;
+    // over lower floor, with air under its own bottom down to what carries it
+    if (minOf(tops) < ground - g) {
+      // (a piece of the design that starts below it and reaches up to it, or into it, carries it)
+      const carried = near(b.min[0] + g, b.min[2] + g, b.max[0] - g, b.max[2] - g)
+        .filter((k) => k !== i)
+        .map((k) => boxes[k])
+        .filter(
+          (o): o is Box =>
+            o !== undefined &&
+            o.min[1] < b.min[1] - g &&
+            o.min[0] < b.max[0] - g &&
+            o.max[0] > b.min[0] + g &&
+            o.min[2] < b.max[2] - g &&
+            o.max[2] > b.min[2] + g,
+        )
+        .map((o) => Math.min(o.max[1], b.min[1]));
+      const air = b.min[1] - maxOf([...tops, ...carried]);
+      if (air > g) {
+        m.lower++;
+        m.air = Math.max(m.air, air);
+        counted.add(i);
+        first ??= pointOf(b);
+      }
+    }
+    // its own bottom sunk into floor higher than the floor at the cell
+    const high = tops.filter((t) => t > ground + g);
+    if (high.length > 0 && !restsOn(b.min[1], maxOf(high))) {
+      m.higher++;
+      m.sunk = Math.max(m.sunk, maxOf(high) - b.min[1]);
+      counted.add(i);
+      first ??= pointOf(b);
+    }
+  }
+  const uneven = m.lower + m.higher > 0;
+  const hole = holes[0];
+  if (hole === undefined && !uneven) return null;
+  return {
+    severity: "warning",
+    code: GROUND_CODE,
+    count: counted.size,
+    message:
+      hole === undefined
+        ? unevenWords(name, m)
+        : uneven
+          ? bothWords(name, holes.length, hole, m)
+          : noFloorWords(name, holes.length, hole),
+    hint: hole === undefined ? UNEVEN_HINT : uneven ? BOTH_HINT : noFloorHint(holes.length),
+    path: "",
+    at: first ?? [0, base, 0],
+  };
+}
+
 /** What the findings read beside the pieces: the design (its parts' ids) and the placement's lift. */
 export interface FindingsOf {
   readonly design?: Assembly;
@@ -873,7 +1035,7 @@ export function assemblyFindings(
   const noneHeld = pieces.every((p, i) => p.group?.role === "apart" || floating.has(i));
   for (const f of groups) {
     const n = f.pieces.length;
-    const d = f.above === null || f.above <= FLOAT.gap ? null : f.above.toFixed(2);
+    const d = f.above === null || f.above <= FLOAT.gap ? null : tilesWord(round2(f.above));
     const lifted = noneHeld && byLift(f);
     const whole = n === pieces.length && lifted;
     const counted = floatingWords(name, n, of.design, f.path, f.above);
@@ -882,7 +1044,7 @@ export function assemblyFindings(
       code: "verify_assembly_floating",
       count: n,
       message: whole
-        ? `${name} hangs whole with nothing holding it${d === null ? "" : `, ${d} tiles above what is under it`}: its lift is ${String(lift)}`
+        ? `${name} hangs whole with nothing holding it${d === null ? "" : `, ${d} above what is under it`}: its lift is ${String(lift)}`
         : lifted
           ? `${counted}: its lift is ${String(lift)}`
           : counted,
@@ -912,11 +1074,11 @@ export function floatingWords(
   above: number | null,
 ): string {
   const part = partWords(design, path);
-  const d = above === null || above <= FLOAT.gap ? null : above.toFixed(2);
+  const d = above === null || above <= FLOAT.gap ? null : tilesWord(round2(above));
   const at = part === "" ? "" : ` at ${part}`;
   return n === 1
-    ? `1 piece of ${name} hangs with nothing holding it${at}${d === null ? "" : `, ${d} tiles above what is under it`}`
-    : `${String(n)} pieces of ${name} hang with nothing holding them${at}${d === null ? "" : `, ${d} tiles above what is under them`}`;
+    ? `1 piece of ${name} hangs with nothing holding it${at}${d === null ? "" : `, ${d} above what is under it`}`
+    : `${String(n)} pieces of ${name} hang with nothing holding them${at}${d === null ? "" : `, ${d} above what is under them`}`;
 }
 
 /**
@@ -983,11 +1145,18 @@ export function checkAssemblies(
   if (!profile.assemblies) return;
   const placed = set.placed;
   const designs = new Map((ctx.opts.plan?.assemblies ?? []).map((a) => [a.id, a]));
+  const cellOf = planPointOf(ctx);
   for (const lv of set.levels) {
     const mine = new Map<string, PosedPiece[]>();
     // every piece's reach (its drawn box with its collider's: either may hold a group of another thing) and its owner
     const reach: Box[] = [];
     const owner: Array<string | undefined> = [];
+    // a cell's floor top as resolve laid it (the shared LevelGrid.top), null with no floor
+    const grid = ctx.grids.get(lv.levelId);
+    const floorTop = (x: number, y: number): number | null =>
+      grid?.cell(x, y).floor === true ? grid.top(x, y) : null;
+    const floorAt = (at: readonly [number, number] | undefined): number | null =>
+      at === undefined ? null : floorTop(at[0], at[1]);
     for (const p of lv.placements) {
       const info = placed?.get(p);
       if (!info) continue;
@@ -1021,9 +1190,9 @@ export function checkAssemblies(
     }
     if (mine.size === 0) continue;
     const nearAny = planIndex(reach);
-    const lifts = new Map(
-      (ctx.opts.plan?.levels.find((l) => l.id === lv.levelId)?.stamps ?? []).map((s) => [s.id, s.lift ?? 0]),
-    );
+    const stamps = ctx.opts.plan?.levels.find((l) => l.id === lv.levelId)?.stamps ?? [];
+    const lifts = new Map(stamps.map((s) => [s.id, s.lift ?? 0]));
+    const cells = new Map(stamps.map((s) => [s.id, s.at]));
     for (const [id, pieces] of mine) {
       const inst = ctx.arrangementOf(lv.levelId, id);
       const lift = lifts.get(id) ?? 0;
@@ -1043,6 +1212,29 @@ export function checkAssemblies(
         .filter((b): b is Box => b !== undefined);
       const design = inst?.assembly !== undefined ? designs.get(inst.assembly) : undefined;
       const laid = design && ctx.opts.plan ? laidDesign(ctx.opts.plan, design.id) : undefined;
+      // a ground placement (what the build carries: no wall or air mount; a roof mount is refused before it is built,
+      // plan/assemblies.ts BUILT_MOUNTS): does it stand on its floor?
+      const ground =
+        inst?.mount === undefined && base !== null
+          ? groundFinding(id, pieces, {
+              // the floor at its cell (else where its base stands less its lift) and its base as built (on the grid)
+              ground: floorAt(cells.get(id)) ?? base,
+              base: inst?.base ?? base + lift,
+              lift,
+              floorTop,
+              cellOf,
+            })
+          : null;
+      if (ground)
+        report.add({
+          severity: ground.severity,
+          code: ground.code,
+          levelId: lv.levelId,
+          elementId: id,
+          count: ground.count,
+          message: ground.message,
+          hint: ground.hint,
+        });
       for (const f of assemblyFindings(id, pieces, base, others, {
         ...(design ? { design } : {}),
         ...(laid ? { laid } : {}),
