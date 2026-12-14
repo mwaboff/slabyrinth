@@ -169,5 +169,6 @@ function scaleOff(design: Assembly, size: AssemblyCheckReport["size"]): string |
   // (both labelled alike: every axis the size has, the axes meant says)
   const measured = (["we", "ns", "tall"] as const).map((k) => `${k} ${String(size[k])}`).join(", ");
   const said = axes.map((k) => `${k} ${String(r2(meant[k] ?? 0))}`).join(", ");
-  return `${design.name} measures ${measured}, meant ${said}`;
+  // (named by its id, as every finding of the report is: the name the model wrote and acts on)
+  return `${design.id} measures ${measured}, meant ${said}`;
 }

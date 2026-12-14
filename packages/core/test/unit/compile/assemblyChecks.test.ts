@@ -90,6 +90,12 @@ const posed = (
 
 const measured = <T>(run: () => T): T => withPlanMeasures({ pieces: PIECES }, run);
 
+/** The floating hints, as signed. */
+const PLAIN_HINT =
+  "Rest the part on what is below or sink it into it; mark it apart if it hangs free on purpose.";
+const LIFT_HINT =
+  "Lower the placement's lift until it stands on what is under it; mark its parts apart if it flies or hangs free on purpose.";
+
 /** The fixture, built: what verify says, after `seed` changes the realized set. */
 function build(
   seed?: (set: ReturnType<typeof realize>) => void,
@@ -120,7 +126,7 @@ describe("verify_assembly_floating", () => {
     expect(found).toHaveLength(1);
     expect(found[0]).toMatchObject({ severity: "warning", elementId: "shelter_west", count: 2 });
     expect(found[0]?.message).toMatch(
-      /^2 pieces of shelter_west hang with nothing under them at lintel, 0\.4\d tiles above what is under them$/,
+      /^2 pieces of shelter_west hang with nothing holding them at part "lintel", 0\.4\d tiles above what is under them$/,
     );
   });
 
@@ -130,7 +136,7 @@ describe("verify_assembly_floating", () => {
     }).filter((d) => d.code === "verify_assembly_floating");
     expect(found.map((d) => d.message)).toEqual([
       expect.stringMatching(
-        /^1 piece of shelter_west hangs with nothing under it at crate, 0\.\d\d tiles above what is under it$/,
+        /^1 piece of shelter_west hangs with nothing holding it at part "crate", 0\.\d\d tiles above what is under it$/,
       ),
     ]);
   });
@@ -144,9 +150,9 @@ describe("verify_assembly_floating", () => {
     expect(found.map((d) => d.elementId)).toEqual(["shelter_west"]);
     // (a tile lift, less how far the lowest brick's drawn shape reaches below its collider)
     expect(found[0]?.message).toBe(
-      "shelter_west hangs whole with nothing under it, 0.97 tiles above what is under it: its lift is 1",
+      "shelter_west hangs whole with nothing holding it, 0.97 tiles above what is under it: its lift is 1",
     );
-    expect(found[0]?.hint).toBe("Lower the placement's lift until it stands on what is under it.");
+    expect(found[0]?.hint).toBe(LIFT_HINT);
   });
 
   it("every group that would stand on the ground but for the lift names the lift; one that would float anyway does not", () => {
@@ -165,10 +171,10 @@ describe("verify_assembly_floating", () => {
     const found = build(undefined, plan).filter(
       (d) => d.code === "verify_assembly_floating" && d.elementId === "shelter_west",
     );
-    const lifted = "Lower the placement's lift until it stands on what is under it.";
-    const plain =
-      "Rest the part on what is below or sink it into it; mark it apart if it hangs free on purpose.";
-    expect(found.map((d) => [/ at (\S+?),/.exec(d.message)?.[1], d.hint]).sort()).toEqual([
+    const lifted = LIFT_HINT;
+    const plain = PLAIN_HINT;
+    // (nothing of the placement is held: every group the lift alone lifts names it)
+    expect(found.map((d) => [/ at part "(\S+?)",/.exec(d.message)?.[1], d.hint]).sort()).toEqual([
       ["high_crate", plain],
       ["post_a", lifted],
       ["post_b", lifted],
@@ -189,16 +195,104 @@ describe("verify_assembly_floating", () => {
     const found = build(undefined, plan).filter(
       (d) => d.code === "verify_assembly_floating" && d.elementId === "shelter_west",
     );
+    // (nothing of the placement is held: the main group names the lift)
     expect(found.map((d) => [d.count, d.hint])).toEqual([
-      [28, "Lower the placement's lift until it stands on what is under it."],
-      [1, "Rest the part on what is below or sink it into it; mark it apart if it hangs free on purpose."],
+      [28, LIFT_HINT],
+      [1, PLAIN_HINT],
     ]);
     expect(found[0]?.message).toMatch(
-      /^28 pieces of shelter_west hang with nothing under them at \S+, 0\.97 tiles above what is under them: its lift is 1$/,
+      /^28 pieces of shelter_west hang with nothing holding them at part \S+, 0\.97 tiles above what is under them: its lift is 1$/,
     );
     expect(found[1]?.message).toMatch(
-      /^1 piece of shelter_west hangs with nothing under it at loose_crate, /,
+      /^1 piece of shelter_west hangs with nothing holding it at part "loose_crate", /,
     );
+  });
+
+  /** The fixture with its crate part changed by `edit`, built: the west placement's floating findings. */
+  const withCrate = (
+    edit: (crate: Record<string, unknown>) => void,
+  ): Array<{ message: string; hint: string }> => {
+    const plan = loadPlan("assembly-ground");
+    const crate = plan.assemblies?.[0]?.parts.find((p) => "id" in p && p.id === "crate");
+    if (!crate) throw new Error("the fixture has no crate");
+    edit(crate as unknown as Record<string, unknown>);
+    return build(undefined, plan)
+      .filter((d) => d.code === "verify_assembly_floating" && d.elementId === "shelter_west")
+      .map((d) => ({ message: d.message, hint: d.hint ?? "" }));
+  };
+
+  it("following the floating hint clears it: rest the part on what is below, sink it into it, or mark it apart", () => {
+    // the crate set half a tile above the paving it rests on
+    const up = withCrate((c) => {
+      c["at"] = [-1.1, 0.75, 0.5];
+    });
+    expect(up.map((f) => f.hint)).toEqual([PLAIN_HINT]);
+    expect(up[0]?.message).toMatch(
+      /^1 piece of shelter_west hangs with nothing holding it at part "crate", /,
+    );
+    // rest it on what is below (where the fixture has it), sink it into it, or mark it apart where it is
+    expect(withCrate(() => undefined)).toEqual([]);
+    expect(
+      withCrate((c) => {
+        c["at"] = [-1.1, 0.15, 0.5];
+      }),
+    ).toEqual([]);
+    expect(
+      withCrate((c) => {
+        c["at"] = [-1.1, 0.75, 0.5];
+        c["role"] = "apart";
+      }),
+    ).toEqual([]);
+  });
+
+  it("following the lift hint clears it: lower the lift, or mark the placement's parts apart", () => {
+    const lifted = (lift: number, apart: boolean): Array<{ message: string; hint: string }> => {
+      const plan = loadPlan("assembly-ground");
+      const west = plan.levels[0]?.stamps?.find((s) => s.id === "shelter_west");
+      const design = plan.assemblies?.[0];
+      if (!west || !design) throw new Error("the fixture has no shelter_west");
+      west.lift = lift;
+      // (every part the author wrote at the top marked apart: the parts under them with no role of their own follow)
+      if (apart) design.parts = design.parts.map((p) => ({ ...p, role: "apart" as const }));
+      return build(undefined, plan)
+        .filter((d) => d.code === "verify_assembly_floating" && d.elementId === "shelter_west")
+        .map((d) => ({ message: d.message, hint: d.hint ?? "" }));
+    };
+    expect(lifted(1, false).map((f) => f.hint)).toEqual([LIFT_HINT]);
+    expect(lifted(0, false)).toEqual([]);
+    expect(lifted(1, true)).toEqual([]);
+  });
+
+  it("a lifted placement whose body something else holds: a part over the edge is its own fault, not the lift's", () => {
+    measured(() => {
+      const part = (k: number): Partial<PosedPiece> => ({
+        group: { path: `/parts/${String(k)}`, role: "part" },
+      });
+      // the body lifted a tile onto another thing's deck (its box under it), one part set out past the deck's edge
+      const body = [posed(BLOCK, 0, 1, 0, part(0)), posed(BLOCK, 1, 1, 0, part(0))];
+      const over = posed(BLOCK, 4, 1, 0, part(1));
+      const deck = { min: [-1, 0, -1] as const, max: [1.5, 1, 1] as const };
+      const found = assemblyFindings(
+        "stall_a",
+        [...body, over],
+        0,
+        [{ min: [...deck.min], max: [...deck.max] }],
+        {
+          lift: 1,
+        },
+      );
+      expect(found.map((f) => [f.message, f.hint])).toEqual([
+        [
+          "1 piece of stall_a hangs with nothing holding it at part /parts/1, 1.00 tiles above what is under it",
+          PLAIN_HINT,
+        ],
+      ]);
+      // with nothing under the body either, the lift is what lifts it all
+      expect(assemblyFindings("stall_a", [...body, over], 0, [], { lift: 1 }).map((f) => f.hint)).toEqual([
+        LIFT_HINT,
+        LIFT_HINT,
+      ]);
+    });
   });
 
   it("reads measured pieces no table holds, and spares a group meant to hang free (apart)", () => {
@@ -508,8 +602,8 @@ describe("verify_assembly_flicker", () => {
       expect(found.map((f) => [f.code, f.message, f.hint])).toEqual([
         [
           "verify_assembly_flicker",
-          "1 pair of pieces of plinth_a has large faces in one plane closer than 0.02, which the game may draw flickering at base",
-          "Move one piece of each pair more than 0.02 off the plane of every face the two share, into the other or away from it (a tile by a grid step).",
+          '1 pair of pieces of plinth_a has large faces in one plane closer than 0.02, which the game may draw flickering at part "base" and part "cap"',
+          "Move one piece of each pair more than 0.02 off the plane of every face the two share, into the other or away from it (a tile by a grid step); where the two are copies of one part, change that part's step or rise instead.",
         ],
       ]);
     });

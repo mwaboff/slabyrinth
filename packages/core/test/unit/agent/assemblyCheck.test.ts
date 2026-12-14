@@ -80,7 +80,8 @@ describe("checkAssemblyOnProbes", () => {
       code: "scale",
       part: "",
       at: [0, 2, 0],
-      text: "Brick-backed shelter measures we 4, ns 3.57, tall 4, meant we 4.2, tall 2",
+      // (named by its id, as the report's floating and flicker findings are)
+      text: "shelter measures we 4, ns 3.57, tall 4, meant we 4.2, tall 2",
     });
     shelter(p).meant = { we: 4.2, tall: 4.3 };
     expect(checkAssemblyOnProbes(p, "shelter")?.findings.some((f) => f.code === "scale")).toBe(false);

@@ -748,8 +748,14 @@ export function inPathOrder(
  * Copies (`#k`) are the part's own. Without the design, the path's pointer.
  */
 export function partLabel(design: Assembly | undefined, path: string): string {
+  const p = partOf(design, path);
+  return p.id ?? p.pointer;
+}
+
+/** The part a group path is on: its id when it has one (partLabel's rule), and its pointer ("" for none). */
+function partOf(design: Assembly | undefined, path: string): { id?: string; pointer: string } {
   const toks = path.replace(/#\d+/g, "").split("/").filter(Boolean);
-  if (!design) return toks.length > 0 ? `/${toks.join("/")}` : "";
+  if (!design) return { pointer: toks.length > 0 ? `/${toks.join("/")}` : "" };
   let parts: readonly AssemblyPart[] | undefined = design.parts;
   let label = "";
   let pointer = "";
@@ -763,7 +769,17 @@ export function partLabel(design: Assembly | undefined, path: string): string {
     if ("op" in part && part.op === "use") break;
     parts = "parts" in part ? part.parts : undefined;
   }
-  return label !== "" ? label : pointer;
+  return label !== "" ? { id: label, pointer } : { pointer };
+}
+
+/**
+ * The part a group path is on, in the findings' words: `part "<id>"`, or `part <pointer>` when it has no id; "" for
+ * none. Never a bare id after "at" (it would read as a place).
+ */
+export function partWords(design: Assembly | undefined, path: string): string {
+  const p = partOf(design, path);
+  if (p.id !== undefined) return `part "${p.id}"`;
+  return p.pointer === "" ? "" : `part ${p.pointer}`;
 }
 
 /** What the findings read beside the pieces: the design (its parts' ids) and the placement's lift. */
@@ -789,28 +805,33 @@ export function assemblyFindings(
   // within the gap of the ground plus the lift) floats because of the lift, not because of a part of the design
   const byLift = (f: FloatingGroup): boolean =>
     lift > 0 && base !== null && f.at[1] <= base + lift + FLOAT.gap;
+  // the lift is the cause only when nothing of the placement is held: every piece not meant apart is in a floating
+  // group (a placement whose body is held and one part overhangs is told about the part, not its lift)
+  const floating = new Set(groups.flatMap((f) => f.pieces));
+  const noneHeld = pieces.every((p, i) => p.group?.role === "apart" || floating.has(i));
   for (const f of groups) {
     const n = f.pieces.length;
-    const part = partLabel(of.design, f.path);
-    const d = f.above === null ? null : f.above.toFixed(2);
-    const lifted = byLift(f);
+    const part = partWords(of.design, f.path);
+    // (how high, only when more than the gap: the verdict is on measured shapes, the height to drawn boxes)
+    const d = f.above === null || f.above <= FLOAT.gap ? null : f.above.toFixed(2);
+    const lifted = noneHeld && byLift(f);
     const whole = n === pieces.length && lifted;
     const at = part === "" ? "" : ` at ${part}`;
     const counted =
       n === 1
-        ? `1 piece of ${name} hangs with nothing under it${at}${d === null ? "" : `, ${d} tiles above what is under it`}`
-        : `${String(n)} pieces of ${name} hang with nothing under them${at}${d === null ? "" : `, ${d} tiles above what is under them`}`;
+        ? `1 piece of ${name} hangs with nothing holding it${at}${d === null ? "" : `, ${d} tiles above what is under it`}`
+        : `${String(n)} pieces of ${name} hang with nothing holding them${at}${d === null ? "" : `, ${d} tiles above what is under them`}`;
     out.push({
       severity: "warning",
       code: "verify_assembly_floating",
       count: n,
       message: whole
-        ? `${name} hangs whole with nothing under it${d === null ? "" : `, ${d} tiles above what is under it`}: its lift is ${String(lift)}`
+        ? `${name} hangs whole with nothing holding it${d === null ? "" : `, ${d} tiles above what is under it`}: its lift is ${String(lift)}`
         : lifted
           ? `${counted}: its lift is ${String(lift)}`
           : counted,
       hint: lifted
-        ? "Lower the placement's lift until it stands on what is under it."
+        ? "Lower the placement's lift until it stands on what is under it; mark its parts apart if it flies or hangs free on purpose."
         : "Rest the part on what is below or sink it into it; mark it apart if it hangs free on purpose.",
       path: f.path,
       at: f.at,
@@ -821,8 +842,10 @@ export function assemblyFindings(
   const first = pairs[0];
   if (first) {
     const path = laid[first.a]?.group?.path ?? "";
-    const part = partLabel(of.design, path);
-    const at = part === "" ? "" : ` at ${part}`;
+    const part = partWords(of.design, path);
+    // (the second piece's part too, when it is another)
+    const other = partWords(of.design, laid[first.b]?.group?.path ?? "");
+    const both = part === "" ? "" : `${part}${other !== "" && other !== part ? ` and ${other}` : ""}`;
     const n = pairs.length;
     out.push({
       severity: "info",
@@ -830,9 +853,9 @@ export function assemblyFindings(
       count: n,
       message:
         n === 1
-          ? `1 pair of pieces of ${name} has large faces in one plane closer than ${String(COPLANAR.gap)}, which the game may draw flickering${at}`
-          : `${String(n)} pairs of pieces of ${name} have large faces in one plane closer than ${String(COPLANAR.gap)}, which the game may draw flickering${at === "" ? "" : `; the first${at}`}`,
-      hint: "Move one piece of each pair more than 0.02 off the plane of every face the two share, into the other or away from it (a tile by a grid step).",
+          ? `1 pair of pieces of ${name} has large faces in one plane closer than ${String(COPLANAR.gap)}, which the game may draw flickering${both === "" ? "" : ` at ${both}`}`
+          : `${String(n)} pairs of pieces of ${name} have large faces in one plane closer than ${String(COPLANAR.gap)}, which the game may draw flickering${both === "" ? "" : `; the first at ${both}`}`,
+      hint: "Move one piece of each pair more than 0.02 off the plane of every face the two share, into the other or away from it (a tile by a grid step); where the two are copies of one part, change that part's step or rise instead.",
       path,
       at: first.at,
     });
