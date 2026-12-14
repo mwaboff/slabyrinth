@@ -10,7 +10,7 @@
  * (parallel turns only), lie within COPLANAR.gap of each other over at least COPLANAR.area, confirmed on the meshes: a
  * ray toward the plane meets both pieces within the gap with nothing else in front, at COPLANAR.share of the samples.
  */
-import { overlapArea, turnBasis, turnedFootprint, type PlanPoint } from "@slabyrinth/core";
+import { COPLANAR_RULE, overlapArea, turnBasis, turnedFootprint, type PlanPoint } from "@slabyrinth/core";
 import { objectOf } from "@slabyrinth/core/objects";
 import { PlanHash } from "../../geom/planHash";
 import { meshBox } from "../../geom/mesh";
@@ -30,14 +30,10 @@ export const OVERLAP = {
   meshMin: 0.02,
 } as const;
 
-export const COPLANAR = {
-  /** Two faces closer than this (tiles) in one plane flicker (the meter's 0.02). */
-  gap: 0.02,
-  /** Over at least this much shared face (tiles²; the meter's 0.05). */
-  area: 0.05,
-  /** At least this share of the sample points must show both pieces' surfaces in the plane, exposed. */
-  share: 0.25,
-} as const;
+const UP = { x: 0, y: 1, z: 0 } as const;
+
+/** The coplanar rule, from its one home in core (util/sharedChecks.ts), which core's checks on measured shapes read too. */
+export const COPLANAR = COPLANAR_RULE;
 
 /** How the two pieces of a pair are related in the plan. */
 export type PairRelation = "same-element" | "same-object" | "cross-element" | "unplanned";
@@ -121,6 +117,8 @@ export interface OverlapPair {
   relation: PairRelation;
   /** Where the two share a face in one plane (flicker risk), or null. */
   coplanar: "top" | "side" | null;
+  /** The shared face's outward normal (up for tops), when coplanar: which faces a builder's move keeps in plane. */
+  normal?: { readonly x: number; readonly y: number; readonly z: number };
   /** The meshes' overlap (tiles, see the header); absent when not measured. */
   meshDepth?: number;
   /**
@@ -286,12 +284,18 @@ function coplanarTops(
  * Do the two pieces have sides facing the same way in one exposed plane over at least COPLANAR.area? Candidates are the
  * boxes' sides (parallel turns only); the meshes confirm them (sharedFace) at 3 × 3 points over the shared face.
  */
-function coplanarSides(space: SceneSpace, i: number, j: number, a: PieceBox, b: PieceBox): boolean {
+function coplanarSides(
+  space: SceneSpace,
+  i: number,
+  j: number,
+  a: PieceBox,
+  b: PieceBox,
+): { x: number; y: number; z: number } | null {
   const rel = (((a.rotDeg - b.rotDeg) % 90) + 90) % 90;
-  if (rel > 1e-6 && rel < 90 - 1e-6) return false;
+  if (rel > 1e-6 && rel < 90 - 1e-6) return null;
   const y0 = Math.max(a.y0, b.y0);
   const y1 = Math.min(a.y1, b.y1);
-  if (y1 <= y0) return false;
+  if (y1 <= y0) return null;
   for (const [ux, uz] of axesOf(a)) {
     // the faces of a and b along this normal (both ways): offsets of their planes and their extents along the tangent
     const ra = reach(a, ux, uz);
@@ -314,10 +318,11 @@ function coplanarSides(space: SceneSpace, i: number, j: number, a: PieceBox, b: 
           const t = lo + (hi - lo) * ft;
           pts.push({ x: ux * pa + tx * t, y: y0 + (y1 - y0) * fy, z: uz * pa + tz * t });
         }
-      if (sharedFace(space, i, j, pts, { x: ux * sgn, y: 0, z: uz * sgn })) return true;
+      const normal = { x: ux * sgn, y: 0, z: uz * sgn };
+      if (sharedFace(space, i, j, pts, normal)) return normal;
     }
   }
-  return false;
+  return null;
 }
 
 export interface OverlapOptions {
@@ -371,11 +376,9 @@ export function findOverlaps(scene: Scene, space: SceneSpace, o: OverlapOptions 
       const depth = penetration(a, b);
       if (depth < -g) continue;
       const pts = samples(a, b, ab, bb);
-      const coplanar = coplanarTops(space, i, j, a, b, pts)
-        ? "top"
-        : coplanarSides(space, i, j, a, b)
-          ? "side"
-          : null;
+      const top = coplanarTops(space, i, j, a, b, pts);
+      const normal = top ? UP : coplanarSides(space, i, j, a, b);
+      const coplanar = top ? "top" : normal !== null ? "side" : null;
       if (depth < OVERLAP.minDepth && coplanar === null) continue;
       const area = depth > 0 ? overlapArea(a.foot, b.foot) : 0;
       const volume = Math.max(0, area * (Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0)));
@@ -389,6 +392,7 @@ export function findOverlaps(scene: Scene, space: SceneSpace, o: OverlapOptions 
         share: smaller > 0 ? Math.min(1, volume / smaller) : 0,
         relation: relationOf(ia.elementId, ib.elementId),
         coplanar,
+        ...(normal !== null ? { normal } : {}),
         support:
           setInto(scene, plan, i, j, a, b) !== null
             ? j

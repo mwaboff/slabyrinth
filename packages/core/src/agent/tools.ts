@@ -1866,17 +1866,21 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
     name: "view_build_3d",
     streamInput: false,
     description:
+      // (02-contract-text §3.1, as signed: the whole description replaced for tools-1.14.0)
       "Look at what the build of the current version puts in TaleSpire, in 3D: one picture of up to 4 numbered views, a caption per " +
-      "view, and the faults measured on the real pieces in view (gaps in walls, floors and roofs, pieces floating, buried or running " +
-      "into each other, things facing a wall, ways too narrow to walk), each with its level, element and square and whether a plan " +
-      "change can fix it. By default pieces are flat " +
-      "colours by kind (wall, floor, roof, door or window, stairs, prop), not the game's look. Ask for colour: \"true\" (the game's " +
-      "colours where known, by kind elsewhere) when the question is whether materials and colours go together (roofs against walls, which floor each room got, a hull against its deck); stay " +
-      "with the default to check what each piece is, gaps and missing pieces. A piece the app could not read from the " +
-      "game is a box of its real size (a caption counts them as boxes), not a fault in the map. Only a few pictures are allowed per GM message, so ask for the views you need. Views: " +
-      "overview (the whole map), level:<level id> (that level from above, everything over it hidden), front:<id> (a building, " +
-      "structure or object from the side its doors face), interior:<id> (inside it, roofs and upper storeys hidden), flagged (where " +
-      "the last design review pointed), changed (what the last version changed). Leave shots out to let the app choose.",
+      "view, and the faults measured on the real pieces in view (gaps in walls, floors and roofs, open seams in any surface, pieces " +
+      "floating, buried or running into each other, things facing a wall, ways too narrow to walk), each with its level, element and " +
+      "square and whether a plan change can fix it. By default pieces are flat colours by kind (wall, floor, roof, door or window, " +
+      "stairs, prop), not the game's look; close and design views default to the game's colours. Ask for colour: \"true\" (the game's " +
+      'colours where known, by kind elsewhere) when the question is whether materials and colours go together; "kind" to check what ' +
+      "each piece is, gaps and missing pieces. Pieces are drawn where the game draws them (a tile on its grid, at a quarter turn). A " +
+      "piece the app could not read from the game is a box of its real size (a caption counts them as boxes), not a fault in the map. " +
+      "Map views and close-ups have separate budgets per GM message; each result says what is left. Views: overview (the whole map), " +
+      "level:<level id> (that level from above, everything over it hidden), front:<id> (a building, structure or object from the side " +
+      "its doors face), interior:<id> (inside it, roofs and upper storeys hidden), flagged (where the last design review pointed), " +
+      "changed (what the last version changed). Close-ups: close:<placement id> (a placed assembly in its surroundings: front " +
+      "three-quarter, side, high back three-quarter, and a panel with its pieces, size in tiles and feet, a 1.2-tile figure and a 1 × 2 " +
+      "door beside it), design:<assembly id> (the assembly alone, the same views). Leave shots out to let the app choose.",
     inputSchema: {
       type: "object",
       required: [],
@@ -1886,9 +1890,9 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
           type: "array",
           items: {
             type: "string",
-            pattern: "^(overview|flagged|changed|(level|front|interior):\\S+)$",
+            pattern: "^(overview|flagged|changed|(level|front|interior|close|design):\\S+)$",
             description:
-              "overview, flagged, changed, level:<level id>, front:<element id> or interior:<element id>.",
+              "overview, flagged, changed, level:<level id>, front:<element id>, interior:<element id>, close:<placement id> or design:<assembly id>.",
           },
           minItems: 1,
           maxItems: 4,

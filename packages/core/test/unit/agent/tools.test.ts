@@ -27,6 +27,10 @@ import { NO_LOOK_HEADER } from "../../../src/agent/toolRun/view3dTool";
 import { SWITCH_DECLARATIONS } from "../../../src/plan/generator";
 import { WAYS_UP } from "../../../src/resolve/level/waysUp";
 
+/** view_build_3d's description in tools-1.14.0, as signed (02-contract-text §3.1, amended 2026-12-10), byte for byte. */
+const SIGNED_VIEW_BUILD_3D =
+  'Look at what the build of the current version puts in TaleSpire, in 3D: one picture of up to 4 numbered views, a caption per view, and the faults measured on the real pieces in view (gaps in walls, floors and roofs, open seams in any surface, pieces floating, buried or running into each other, things facing a wall, ways too narrow to walk), each with its level, element and square and whether a plan change can fix it. By default pieces are flat colours by kind (wall, floor, roof, door or window, stairs, prop), not the game\'s look; close and design views default to the game\'s colours. Ask for colour: "true" (the game\'s colours where known, by kind elsewhere) when the question is whether materials and colours go together; "kind" to check what each piece is, gaps and missing pieces. Pieces are drawn where the game draws them (a tile on its grid, at a quarter turn). A piece the app could not read from the game is a box of its real size (a caption counts them as boxes), not a fault in the map. Map views and close-ups have separate budgets per GM message; each result says what is left. Views: overview (the whole map), level:<level id> (that level from above, everything over it hidden), front:<id> (a building, structure or object from the side its doors face), interior:<id> (inside it, roofs and upper storeys hidden), flagged (where the last design review pointed), changed (what the last version changed). Close-ups: close:<placement id> (a placed assembly in its surroundings: front three-quarter, side, high back three-quarter, and a panel with its pieces, size in tiles and feet, a 1.2-tile figure and a 1 × 2 door beside it), design:<assembly id> (the assembly alone, the same views). Leave shots out to let the app choose.';
+
 /** Hash of the published sp-1.1.0 text (frozen). */
 const SP_1_1_0_HASH = "2176e2d9b0362e06";
 
@@ -96,8 +100,8 @@ describe("working tool list (tools-1.14.0; published versions are pinned by hash
     }
   });
 
-  it("tools-1.14.0 is tools-1.13.0 with find_pieces and write_assembly at the end and edit_plan and create_plan changed as signed", () => {
-    const changed = new Set(["edit_plan", "create_plan"]);
+  it("tools-1.14.0 is tools-1.13.0 with find_pieces and write_assembly at the end and edit_plan, create_plan and view_build_3d changed as signed", () => {
+    const changed = new Set(["edit_plan", "create_plan", "view_build_3d"]);
     for (const images of [true, false]) {
       const working = toolsForConversation(images);
       const released = toolsForConversation(images, "tools-1.13.0");
@@ -124,6 +128,23 @@ describe("working tool list (tools-1.14.0; published versions are pinned by hash
         'whole parts list. An assembly is placed by an element of kind "stamp" ({id, assembly, at, rot, shift?, lift?, on?, claim?}) and written with write_assembly; remove an assembly by its id once nothing places it. ',
       ),
     );
+    // view_build_3d: the description replaced whole and the views' description and pattern (02-contract-text §3.1)
+    const view = now("view_build_3d");
+    expect(view?.description).toBe(SIGNED_VIEW_BUILD_3D);
+    const shots = (view?.inputSchema as { properties: { shots: { items: unknown } } }).properties.shots;
+    expect(shots.items).toEqual({
+      type: "string",
+      pattern: "^(overview|flagged|changed|(level|front|interior|close|design):\\S+)$",
+      description:
+        "overview, flagged, changed, level:<level id>, front:<element id>, interior:<element id>, close:<placement id> or design:<assembly id>.",
+    });
+    // (everything else of it as tools-1.13.0 had it)
+    const rest = (d: typeof view) => {
+      const s = structuredClone(d?.inputSchema) as { properties: { shots: { items?: unknown } } };
+      delete s.properties.shots.items;
+      return s;
+    };
+    expect(rest(view)).toEqual(rest(then("view_build_3d")));
   });
 
   it("sp-1.17.0 and tools-1.13.0 add the 3D pictures' colour option and nothing else; 0.6.0's texts do not have it", () => {

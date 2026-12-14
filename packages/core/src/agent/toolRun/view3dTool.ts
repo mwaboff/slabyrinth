@@ -9,7 +9,11 @@
  * DROPPED_PICTURE_TEXT (`withoutPicture`): the captions and findings stay, the pixels go.
  */
 import type { MapPlan } from "../../contracts/plan";
-import { validateToolInput, validateViewBuild3dBeforeColour } from "../inputs";
+import {
+  validateToolInput,
+  validateViewBuild3dBeforeCloseUps,
+  validateViewBuild3dBeforeColour,
+} from "../inputs";
 import { toolsForConversation } from "../serialize";
 import type { Render3dRequest, Render3dResult, ToolOutcome, ToolResultContent } from "../tools";
 import type { AgentToolContext } from "./ports";
@@ -152,6 +156,23 @@ export function offersColour(toolsVersion: string | undefined): boolean {
 }
 
 /**
+ * Whether a conversation on `toolsVersion` may ask view_build_3d for close-ups (close:<placement id>, design:<assembly
+ * id>): exactly when the tool list it is served shows them in the views' pattern (tools-1.14.0 on). A conversation on
+ * tools-1.13.0 or older is held to the views it was shown: a close-up is refused as an invalid view name, as before.
+ */
+export function offersCloseUps(toolsVersion: string | undefined): boolean {
+  if (toolsVersion === undefined) return false;
+  const view = toolsForConversation(true, toolsVersion).find((t) => t.name === "view_build_3d");
+  const props = (
+    view?.inputSchema as { properties?: Record<string, { items?: { pattern?: string } }> } | undefined
+  )?.properties;
+  return props?.["shots"]?.items?.pattern?.includes("close") === true;
+}
+
+/** A close-up's name (close:<placement id> or design:<assembly id>). */
+export const isCloseUp = (shot: string): boolean => shot.startsWith("close:") || shot.startsWith("design:");
+
+/**
  * The plan version the 3D picture in a tool result shows (the text block that starts with PICTURES_HEADER: the whole
  * result of view_build_3d, or the look appended to a first draft's create_plan result), or null when it has none.
  */
@@ -181,10 +202,13 @@ function missingLevel(plan: MapPlan, shots: readonly string[]): string | null {
 
 export async function runViewBuild3d(ctx: AgentToolContext, input: unknown): Promise<ToolOutcome> {
   const tool = "view_build_3d";
-  // a conversation is held to the schema its tools version showed it (the colour option is tools-1.13.0 on)
-  const v = offersColour(ctx.toolsVersion)
+  // a conversation is held to the schema its tools version showed it (the colour option is tools-1.13.0 on, the
+  // close-ups tools-1.14.0 on)
+  const v = offersCloseUps(ctx.toolsVersion)
     ? validateToolInput(tool, input)
-    : validateViewBuild3dBeforeColour(input);
+    : offersColour(ctx.toolsVersion)
+      ? validateViewBuild3dBeforeCloseUps(input)
+      : validateViewBuild3dBeforeColour(input);
   if (!v.ok) return fail(tool, ctx.head, v.errors);
   const plan = ctx.plan;
   if (plan === null) return noPlan(tool, "there is nothing built to look at yet: call create_plan first");
@@ -199,9 +223,17 @@ export async function runViewBuild3d(ctx: AgentToolContext, input: unknown): Pro
   const shots = v.value.shots ?? [];
   const missing = missingLevel(plan, shots);
   if (missing !== null) return unknownLevel(tool, ctx.head, plan, "/shots", `no level "${missing}"`);
+  const unknown = unknownCloseUp(plan, shots);
+  if (unknown !== null) return fail(tool, ctx.head, [{ code: "invalid_input", path: "/shots", ...unknown }]);
+  // a close-up is a sheet of its own: the first one named is the picture, the other names are not drawn (and the
+  // result says so); it is in the game's colours unless "kind" is asked (the signed text), so the header is true
+  const close = shots.find(isCloseUp);
+  const notDrawn = close === undefined ? [] : shots.filter((s) => s !== close);
+  const req: typeof v.value =
+    close === undefined ? v.value : { shots: [close], colour: v.value.colour === "kind" ? "kind" : "true" };
   let result: Render3dResult;
   try {
-    result = await render(v.value);
+    result = await render(req);
   } catch (err) {
     const budget = (err as { code?: unknown } | null)?.code === PICTURE_BUDGET_CODE;
     const msg = err instanceof Error && err.message !== "" ? err.message : "the 3D picture could not be made";
@@ -214,5 +246,46 @@ export async function runViewBuild3d(ctx: AgentToolContext, input: unknown): Pro
         : 'try fewer views, or use view_map_image or view_plan with format "ascii" instead',
     );
   }
-  return { ok: true, content: picturesContent(ctx.head, result, "asked", v.value.colour) };
+  const content = picturesContent(ctx.head, result, "asked", req.colour);
+  if (notDrawn.length > 0) content.push({ type: "text", text: notDrawnWords(notDrawn) });
+  return { ok: true, content };
+}
+
+/** The views a close-up's sheet leaves out, said (new working text). */
+export const notDrawnWords = (names: readonly string[]): string =>
+  `Not drawn: ${names.join(", ")}. A close-up is a picture of its own, one per call: ask for the others in later calls.`;
+
+/**
+ * The first close-up whose id the plan does not have as that kind of thing, with what to ask instead (new working
+ * text); null when every close-up names a placement of an assembly (close:) or an assembly (design:).
+ */
+function unknownCloseUp(plan: MapPlan, shots: readonly string[]): { msg: string; hint: string } | null {
+  const placements = plan.levels.flatMap((l) => (l.stamps ?? []).filter((s) => s.assembly !== undefined));
+  const designs = plan.assemblies ?? [];
+  const list = (ids: readonly string[]): string => (ids.length > 0 ? ids.join(", ") : "none yet");
+  for (const s of shots) {
+    if (s.startsWith("close:")) {
+      const id = s.slice("close:".length);
+      if (placements.some((p) => p.id === id)) continue;
+      const design = designs.find((a) => a.id === id);
+      if (design)
+        return {
+          msg: `"${id}" is an assembly, not a placement`,
+          hint: `its placements: ${list(placements.filter((p) => p.assembly === id).map((p) => `close:${p.id}`))}; or design:${id} to see it alone`,
+        };
+      return {
+        msg: `no placement "${id}"`,
+        hint: `placements of assemblies: ${list(placements.map((p) => `close:${p.id}`))}`,
+      };
+    }
+    if (s.startsWith("design:")) {
+      const id = s.slice("design:".length);
+      if (designs.some((a) => a.id === id)) continue;
+      return {
+        msg: `no assembly "${id}"`,
+        hint: `assemblies: ${list(designs.map((a) => `design:${a.id}`))}`,
+      };
+    }
+  }
+  return null;
 }

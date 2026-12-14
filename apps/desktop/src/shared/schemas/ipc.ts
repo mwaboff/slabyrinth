@@ -79,11 +79,11 @@ export const VIEW3D_LIMITS = {
   shotMaxPx: 2048,
 } as const;
 
-/** "overview", "flagged", "changed", or "level:" / "front:" / "interior:" and an id. */
+/** "overview", "flagged", "changed", or "level:" / "front:" / "interior:" / "close:" / "design:" and an id. */
 const view3dShotSchema = z
   .string()
   .max(90)
-  .regex(/^(?:overview|flagged|changed|(?:level|front|interior):[^\s\0]{1,80})$/)
+  .regex(/^(?:overview|flagged|changed|(?:level|front|interior|close|design):[^\s\0]{1,80})$/)
   .transform((s) => s as View3dShot);
 
 /** ProjectFile["ui"] (resume state), all fields optional (shallow merge). */

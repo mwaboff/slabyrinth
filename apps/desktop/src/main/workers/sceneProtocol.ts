@@ -1,4 +1,5 @@
 import type { AssetCatalog, MapPlan } from "@slabyrinth/core";
+import type { AssemblyCheckReport } from "@slabyrinth/core/agent";
 import type { ShotName } from "@slabyrinth/scene3d";
 import type { View3dChunk, View3dMesh } from "../../shared/ipc";
 import type { PictureColour } from "../../shared/view3dPictures";
@@ -37,6 +38,8 @@ export type SceneWorkerRequest =
       colour?: PictureColour;
     }
   | { type: "shot"; id: number; sceneId: string; shot: ShotName; width: number; height: number }
+  /** Generator 8: the cheap checks of one assembly of `job.plan` on its meshes, no picture (nothing is held after). */
+  | { type: "checkAssembly"; id: number; job: SceneJob; assembly: string }
   | { type: "release"; id: number; sceneId: string };
 
 /**
@@ -68,5 +71,7 @@ export type SceneWorkerResponse =
   | { type: "meshes"; id: number; meshes: View3dMesh[]; more: string[] }
   | { type: "pictures"; id: number; png: Uint8Array; captions: string[]; suggestions: string; views: number }
   | { type: "shot"; id: number; png: Uint8Array; caption: string }
+  /** The report (null: the plan has no such design to build). */
+  | { type: "checked"; id: number; report: AssemblyCheckReport | null }
   | { type: "released"; id: number }
   | { type: "error"; id: number; message: string; code?: "not_found" };

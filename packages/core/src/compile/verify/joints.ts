@@ -277,7 +277,7 @@ export function partFindings(el: CheckedThing, o: PartReadings): PieceFinding[] 
           severity: "warning",
           code: "verify_surface_open",
           count: open.length,
-          message: `${String(open.length)} open seam(s) on ${element} (${path}), the widest ${widestGap.toFixed(2)} tiles`,
+          message: seamWords(open.length, element, path, widestGap),
           hint: "Close it: the kit's joint piece, an overlap, or a band of props over the joint, round corners and curves too.",
           path,
           at,
@@ -306,7 +306,7 @@ export function partFindings(el: CheckedThing, o: PartReadings): PieceFinding[] 
         const what = !worst
           ? `stands off what holds it at its foot`
           : worst.fault === "apart"
-            ? `breaks between pieces ${String(worst.i + 1)} and ${String(worst.j + 1)}, ${worst.gap.toFixed(2)} apart`
+            ? memberBreakWhat(worst.i, worst.j, worst.gap)
             : worst.fault === "off axis"
               ? `is not one straight line: piece ${String(worst.j + 1)} leaves the line of piece ${String(worst.i + 1)} by ${worst.gap.toFixed(2)}`
               : `steps from thinner to thicker between pieces ${String(worst.i + 1)} and ${String(worst.j + 1)}, by ${worst.gap.toFixed(2)}`;
@@ -322,7 +322,7 @@ export function partFindings(el: CheckedThing, o: PartReadings): PieceFinding[] 
           severity: "warning",
           code: "verify_member_broken",
           count: breaks.length + (held ? 0 : 1),
-          message: `${path} of ${element} ${what}`,
+          message: memberWords(path, element, what),
           hint: "Set each piece on the line and the real end of the one before, overlapping; fewer, longer pieces where they will not line up.",
           path,
           at,
@@ -337,7 +337,7 @@ export function partFindings(el: CheckedThing, o: PartReadings): PieceFinding[] 
         severity: "warning",
         code: "verify_part_detached",
         count: items.length,
-        message: `${String(items.length)} pieces of ${element} (${path}) touch nothing else, ${gap.toFixed(2)} from the rest`,
+        message: detachedWords(items.length, element, path, gap),
         hint: "Move them into what they belong to, sink the joint, or mark the part apart.",
         path,
         at: [
@@ -405,8 +405,22 @@ function boxDistance(a: FrameBox, b: FrameBox): number {
   );
 }
 
+/**
+ * The joint checks' sentences, in one place: the build's checks here and the checks of a design on meshes
+ * (agent/assemblyCheck.ts) word a finding alike from what was measured.
+ */
+export const seamWords = (n: number, element: string, path: string, widest: number): string =>
+  `${String(n)} open seam(s) on ${element} (${path}), the widest ${widest.toFixed(2)} tiles`;
+/** A member's break between its pieces `i` and `j` (0-based, along the member), `gap` apart. */
+export const memberBreakWhat = (i: number, j: number, gap: number): string =>
+  `breaks between pieces ${String(i + 1)} and ${String(j + 1)}, ${gap.toFixed(2)} apart`;
+export const memberWords = (path: string, element: string, what: string): string =>
+  `${path} of ${element} ${what}`;
+export const detachedWords = (n: number, element: string, path: string, gap: number): string =>
+  `${String(n)} pieces of ${element} (${path}) touch nothing else, ${gap.toFixed(2)} from the rest`;
+
 /** A member's pieces in chain order: along the axis its pieces spread most on, then up. */
-function chainOrder<P extends CheckedPiece>(items: readonly P[]): P[] {
+export function chainOrder<P extends CheckedPiece>(items: readonly P[]): P[] {
   const xs = items.map((it) => it.pose.x);
   const zs = items.map((it) => it.pose.z);
   const span = (v: number[]): number => maxOf(v) - minOf(v);
