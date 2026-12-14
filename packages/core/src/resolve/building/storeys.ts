@@ -350,6 +350,8 @@ function withStoreys(plan: MapPlan, planned: readonly StoreyPlan[]): MapPlan {
       bounds: { x: x0, y: y0, w: Math.max(...xs) + 2 - x0, h: Math.max(...ys) + 2 - y0 },
       base: { type: "void" },
       ...(P.theme !== undefined ? { theme: P.theme } : {}),
+      // (its rooms are unnamed and stay empty: no default dressing, no torches; the upper programme furnishes them later)
+      roomDress: false,
       areas,
       openings: storeys.flatMap((p) => p.windows),
       walls: [],
