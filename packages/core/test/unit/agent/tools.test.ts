@@ -44,8 +44,12 @@ describe("working tool list (tools-1.14.0; published versions are pinned by hash
     expect(TOOLS_VERSION).toBe("tools-1.14.0");
   });
 
-  it("sp-1.18.0 is sp-1.17.0 with the signed revisions R1, R3, R4 (02-contract-text §5) and the stand-in rule (08) and nothing else", () => {
+  it("sp-1.18.0 is sp-1.17.0 with the signed revisions R1 to R4 (02-contract-text §5) and the stand-in rule (08) and nothing else", () => {
     const sp117 = systemPromptFor("sp-1.17.0") ?? "";
+    const r2 = [
+      "at most one look per round of edits.",
+      'at most one look per round of edits. An assembly is the exception: look at every new or changed one (see "Building from pieces").',
+    ] as const;
     const r1 = [
       "For a cart or a wagon use the cart or wagon feature; a siege engine, an airship or a spacecraft cannot be built yet: tell the GM so.",
       'For a cart or a wagon use the cart or wagon feature. Anything else built whole (on land, in the air, on a roof, against a wall) is an assembly: see "Building from pieces".',
@@ -65,8 +69,8 @@ describe("working tool list (tools-1.14.0; published versions are pinned by hash
     ] as const;
     const anchor =
       'Change an object with edit_plan: update or remove it by its id, and one part by "<object id>.<part id>".';
-    for (const [from] of [r1, r3, s2, s5, [anchor]]) expect(sp117.split(from)).toHaveLength(2);
-    for (const [, to] of [s2, s5]) expect(SYSTEM_PROMPT.split(to)).toHaveLength(2);
+    for (const [from] of [r1, r2, r3, s2, s5, [anchor]]) expect(sp117.split(from)).toHaveLength(2);
+    for (const [, to] of [r2, s2, s5]) expect(SYSTEM_PROMPT.split(to)).toHaveLength(2);
     const at = SYSTEM_PROMPT.indexOf(
       `${anchor}\n\n# Building from pieces\n\n- An assembly is a thing you build yourself`,
     );
@@ -83,6 +87,7 @@ describe("working tool list (tools-1.14.0; published versions are pinned by hash
     expect(SYSTEM_PROMPT).not.toContain("# Towns and city blocks: districts");
     const undone = (SYSTEM_PROMPT.slice(0, at + anchor.length) + rest.slice(section.length))
       .replace(r1[1], r1[0])
+      .replace(r2[1], r2[0])
       .replace(r3[1], r3[0])
       .replace(s2[1], s2[0])
       .replace(s5[1], s5[0]);

@@ -1,6 +1,13 @@
 import { z } from "zod";
 import { GAME_SYSTEM_IDS, SIZE_TIER_ORDER, type GameSystemId, type SizeTierId } from "@slabyrinth/core/plan";
-import { AGENT_DEFAULTS, PICTURES_RANGE, REVISION_LIMIT_RANGE } from "../agentSettings";
+import {
+  AGENT_DEFAULTS,
+  ASSEMBLY_REVISIONS_RANGE,
+  CLOSE_UPS_RANGE,
+  PICTURES_RANGE,
+  REVISION_LIMIT_RANGE,
+  STEPS_RANGE,
+} from "../agentSettings";
 import type { AppSettings } from "../project";
 import { costSchema, modelSelectionSchema, pathSchema, providerIdSchema, usageSchema } from "./common";
 
@@ -56,11 +63,24 @@ export const SETTINGS_SIZES_ARE_CORES: [SettingsMapSize] extends [SizeTierId]
 
 const revisionLimit = z.number().int().min(REVISION_LIMIT_RANGE.min).max(REVISION_LIMIT_RANGE.max);
 const picturesLimit = z.number().int().min(PICTURES_RANGE.min).max(PICTURES_RANGE.max);
-/** The stored agent group: a field missing from the file (an older or partial group) reads as its default. */
+const assemblyRevisionsLimit = z
+  .number()
+  .int()
+  .min(ASSEMBLY_REVISIONS_RANGE.min)
+  .max(ASSEMBLY_REVISIONS_RANGE.max);
+const closeUpsLimit = z.number().int().min(CLOSE_UPS_RANGE.min).max(CLOSE_UPS_RANGE.max);
+const stepsLimit = z.number().int().min(STEPS_RANGE.min).max(STEPS_RANGE.max);
+/**
+ * The stored agent group: a field missing from the file (an older or partial group) reads as its default; the
+ * generator-8 limits stay absent until the GM sets them (derived from the others, shared/agentSettings.ts turnLimits).
+ */
 const agentSchema = z.object({
   maxRevisionsPerTurn: revisionLimit.default(AGENT_DEFAULTS.maxRevisionsPerTurn),
   view3d: z.boolean().default(AGENT_DEFAULTS.view3d),
   maxPicturesPerTurn: picturesLimit.default(AGENT_DEFAULTS.maxPicturesPerTurn),
+  maxAssemblyRevisionsPerTurn: assemblyRevisionsLimit.optional(),
+  maxCloseUpsPerTurn: closeUpsLimit.optional(),
+  maxStepsPerTurn: stepsLimit.optional(),
 });
 
 export const settingsSchema = z.object({
@@ -155,6 +175,9 @@ export const settingsPatchSchema = z.strictObject({
       maxRevisionsPerTurn: revisionLimit.optional(),
       view3d: z.boolean().optional(),
       maxPicturesPerTurn: picturesLimit.optional(),
+      maxAssemblyRevisionsPerTurn: assemblyRevisionsLimit.optional(),
+      maxCloseUpsPerTurn: closeUpsLimit.optional(),
+      maxStepsPerTurn: stepsLimit.optional(),
     })
     .optional(),
 });
