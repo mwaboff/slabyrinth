@@ -15,6 +15,12 @@ export function turnBasis(cwDeg: number): { s: number; c: number } {
 const sinCos = turnBasis;
 
 /**
+ * A turn as one value however it was written: degrees in [0, 360), to a millionth of a degree (370 and 10, -90 and 270
+ * read alike). What keys or reads a piece by its turn reads it so.
+ */
+export const turnIn360 = (deg: number): number => Math.round((((deg % 360) + 360) % 360) * 1e6) / 1e6 + 0;
+
+/**
  * The quarter turn nearest `deg` (0, 90, 180 or 270). The game draws a tile (a corner-origin piece) at quarter turns
  * only: a turn in between is drawn as the quarter turn below it, with the turned footprint's min corner at the stored
  * point (the owner's paste test, 2026-11-26). So whatever turns a tile gives it this turn, and it stands as planned.

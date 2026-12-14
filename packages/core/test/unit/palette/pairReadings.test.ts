@@ -1,9 +1,11 @@
 /**
- * A pair reading is a pure function of its key (palette/pieceShape.ts measuredPairGap, the one store of pair gaps):
- * read in a canonical frame, so the same two pieces at the same turns and relative offset read exactly the same
- * wherever they stand and whatever was read before; and so a build is the same whatever was built before it in the
- * process. The envelopes the readings use are kept within a bound (palette/silhouette.ts ENVELOPE_BUDGET), and
- * dropping them changes no reading.
+ * A pair reading is a pure function of its key (palette/pieceShape.ts measuredPairGap, the one store of pair gaps),
+ * and the key a pure function of the build's inputs: read in a canonical frame, so a key reads exactly the same at any
+ * position whose offset rounds to it, whatever was read before (two placements of a pair whose offsets round to
+ * neighbouring keys may read a little differently; a reading with a stop is only known to be at most the stop). The
+ * envelopes the readings use are kept within a bound (palette/silhouette.ts ENVELOPE_BUDGET), and dropping them
+ * changes no reading. That a whole build does not depend on what the process built before it is held in a fresh core
+ * per build (buildHistory.test.ts).
  */
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
@@ -13,6 +15,7 @@ import { bundledPalettes } from "../../../src/palette";
 import { forgetPairReadings, measuredPairGap, PAIR_READINGS } from "../../../src/palette/pieceShape";
 import { MEASURED_SILHOUETTES } from "../../../src/palette/pieceSilhouettes";
 import { ENVELOPE_BUDGET, envelopesKept } from "../../../src/palette/silhouette";
+import { asOneBuild } from "../../../src/util/build";
 import { resolvePlan } from "../../../src/resolve";
 import { slabCodec } from "../../../src/slab";
 import { createPrng } from "../../../src/util/prng";
@@ -68,9 +71,11 @@ const read = (p: Pair, at: readonly [number, number, number], stop = true) =>
   );
 
 describe("a pair reading is a pure function of its key", () => {
-  it("the same relative pair reads exactly the same at other positions, and after other readings in any order", () => {
+  it("a key reads exactly the same at other positions whose offsets round to it, after other readings in any order", () => {
     expect(PIECES.length).toBeGreaterThan(10);
-    const list = pairs(80, 7);
+    // (each fresh reading costs a few milliseconds and up, so the test makes three of each pair and no more: one alone
+    // and two after a different history each, the history being the readings made before it in the store)
+    const list = pairs(60, 7);
     const here = list.map((p) => {
       forgetPairReadings();
       return read(p, [3.7, 1.25, -5.1]);
@@ -82,13 +87,23 @@ describe("a pair reading is a pure function of its key", () => {
       .map((p) => read(p, [103.95, -7.75, 40.35]))
       .reverse();
     expect(there).toEqual(here);
-    // elsewhere again, each read after a different history
-    const shuffled = list.map((p, i) => {
-      forgetPairReadings();
-      for (const q of list.slice(i + 1, i + 4)) read(q, [-61.3, 0.5, 12.85]);
-      return read(p, [17.3, 4, 999.15]);
-    });
+    // elsewhere again, fresh, in a shuffled order: each read after a different history
+    forgetPairReadings();
+    const prng = createPrng(5);
+    const order = list.map((_, i) => ({ i, r: prng.next() })).sort((a, b) => a.r - b.r);
+    const shuffled = new Array<ReturnType<typeof read>>(list.length);
+    for (const { i } of order) {
+      const p = list[i];
+      if (p) shuffled[i] = read(p, [17.3, 4, 999.15]);
+    }
     expect(shuffled).toEqual(here);
+    // (the positions were chosen so each pair's offset rounds to one key at all three: a second reading is kept)
+    expect(PAIR_READINGS.made).toBe(list.length);
+    for (const p of list) {
+      read(p, [3.7, 1.25, -5.1]);
+      read(p, [103.95, -7.75, 40.35]);
+    }
+    expect(PAIR_READINGS.made).toBe(list.length);
   });
 
   it("a value kept under one stop never answers another question", () => {
@@ -111,13 +126,17 @@ describe("a pair reading is a pure function of its key", () => {
     try {
       ENVELOPE_BUDGET.numbers = 200_000;
       forgetPairReadings();
-      const after = list.map((p) => {
-        const g = read(p, [5, 0, 5]);
-        // (past the budget only while the reading in hand holds its two)
-        const kept = envelopesKept();
-        expect(kept.held <= ENVELOPE_BUDGET.numbers || kept.count <= 2).toBe(true);
-        return g;
-      });
+      // (as one build, so the envelopes are kept between readings and the bound is what drops them)
+      const after = asOneBuild(() =>
+        list.map((p) => {
+          const g = read(p, [5, 0, 5]);
+          // (past the budget only while the reading in hand holds its two)
+          const kept = envelopesKept();
+          expect(kept.count).toBeGreaterThan(0);
+          expect(kept.held <= ENVELOPE_BUDGET.numbers || kept.count <= 2).toBe(true);
+          return g;
+        }),
+      );
       expect(after).toEqual(before);
     } finally {
       ENVELOPE_BUDGET.numbers = was;
