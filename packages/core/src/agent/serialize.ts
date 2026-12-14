@@ -71,3 +71,20 @@ export function serializeTools(tools: readonly ToolDefinition[]): string {
 export function isToolName(name: string): name is ToolName {
   return TOOL_DEFINITIONS.some((t) => t.name === name);
 }
+
+/**
+ * Tools added after the released tool lists (tools-1.14.0 on): run only for a conversation whose own frozen tool list
+ * shows them (`toolsVersion`; absent: a version before them), so one on a released list is answered as for any tool it
+ * was never given.
+ */
+const LATER_TOOLS: ReadonlySet<ToolName> = new Set<ToolName>(["find_pieces", "write_assembly"]);
+
+/**
+ * Whether the executor runs `name` for a conversation on `toolsVersion` (the engine asks before it prepares a run; a
+ * tool result asks before it names a tool).
+ */
+export function offersTool(name: string, toolsVersion: string | undefined): boolean {
+  if (!isToolName(name)) return false;
+  if (!LATER_TOOLS.has(name)) return true;
+  return toolsVersion !== undefined && conversationHasTool(name, true, toolsVersion);
+}

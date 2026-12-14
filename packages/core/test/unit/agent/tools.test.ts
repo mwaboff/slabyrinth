@@ -44,7 +44,7 @@ describe("working tool list (tools-1.14.0; published versions are pinned by hash
     expect(TOOLS_VERSION).toBe("tools-1.14.0");
   });
 
-  it("sp-1.18.0 is sp-1.17.0 with the signed revisions R1, R3 and R4 (02-contract-text §5) and nothing else", () => {
+  it("sp-1.18.0 is sp-1.17.0 with the signed revisions R1, R3, R4 (02-contract-text §5) and the stand-in rule (08) and nothing else", () => {
     const sp117 = systemPromptFor("sp-1.17.0") ?? "";
     const r1 = [
       "For a cart or a wagon use the cart or wagon feature; a siege engine, an airship or a spacecraft cannot be built yet: tell the GM so.",
@@ -54,9 +54,19 @@ describe("working tool list (tools-1.14.0; published versions are pinned by hash
       "If something cannot be expressed in the plan (curved walls, specific TaleSpire assets, more than 8 levels), say so and offer the closest option.",
       "If something cannot be expressed in the plan (more than 8 levels, a piece that tilts or scales), say so and offer the closest option; a curved wall or a specific piece is built as an assembly.",
     ] as const;
+    // the stand-in rule (08, signed): change 2 (a custom feature's lines end in a decision) and change 5 (the walk)
+    const s2 = [
+      "Read them after placing custom features and change the hint, size, rot or type if the asset is wrong; there is no need to place test pieces to learn what a hint finds.",
+      'Read them after placing custom features. If the asset is the thing but sits wrong, change size or rot. If it is not the thing, try one other hint or a feature type; if that is not the thing either, build it from pieces when the GM asked for it (see "Building from pieces"), else leave it out. There is no need to place test pieces to learn what a hint finds.',
+    ] as const;
+    const s5 = [
+      "Check each one is really in the plan (and, for height, in the ASCII), and add what is missing.",
+      'Check each one is really in the plan (and, for height, in the ASCII) as that thing, not a stand-in for it (see "Building from pieces"), and add what is missing.',
+    ] as const;
     const anchor =
       'Change an object with edit_plan: update or remove it by its id, and one part by "<object id>.<part id>".';
-    for (const [from] of [r1, r3, [anchor]]) expect(sp117.split(from)).toHaveLength(2);
+    for (const [from] of [r1, r3, s2, s5, [anchor]]) expect(sp117.split(from)).toHaveLength(2);
+    for (const [, to] of [s2, s5]) expect(SYSTEM_PROMPT.split(to)).toHaveLength(2);
     const at = SYSTEM_PROMPT.indexOf(
       `${anchor}\n\n# Building from pieces\n\n- An assembly is a thing you build yourself`,
     );
@@ -66,11 +76,28 @@ describe("working tool list (tools-1.14.0; published versions are pinned by hash
     const next = rest.indexOf("\n\n#", 2);
     const section = next < 0 ? rest : rest.slice(0, next);
     expect(section).toContain("- Each result says what is left this message.");
+    // the stand-in rule's changes 1 and 4, inside the section: the new bullet after the exclusion list, and "plain"
+    expect(section).toContain(
+      "ordinary buildings (structures and districts), plain walls and fences, stalls, floating hulls (objects). A forest or a street of ordinary houses needs no assembly. Write one for the thing the scene turns on, and reuse it: two or three designs placed many times beat ten placed once. At most two new designs per GM message.\n- When the piece a plan word or a custom feature gives would only stand in for something the GM asked for (you would have to tell the GM it does not look like the thing, or that the game has no piece for it), build that thing from pieces instead, the things the scene turns on first. The same thing in a plainer look is not a stand-in: keep it, drop the look word it does not take, and tell the GM which look it lacks. Call a piece a stand-in to the GM only after you have tried building the thing, or when this message already has its two new designs; then keep the closest piece and offer to build the thing in the next message.\n- Before writing:",
+    );
     expect(SYSTEM_PROMPT).not.toContain("# Towns and city blocks: districts");
     const undone = (SYSTEM_PROMPT.slice(0, at + anchor.length) + rest.slice(section.length))
       .replace(r1[1], r1[0])
-      .replace(r3[1], r3[0]);
+      .replace(r3[1], r3[0])
+      .replace(s2[1], s2[0])
+      .replace(s5[1], s5[0]);
     expect(undone).toBe(sp117);
+  });
+
+  it("no released system prompt has the stand-in rule", () => {
+    for (let minor = 0; minor <= 17; minor++) {
+      const text = systemPromptFor(`sp-1.${String(minor)}.0`) ?? "";
+      expect(text.length, `sp-1.${String(minor)}.0`).toBeGreaterThan(0);
+      expect(text).not.toContain("would only stand in for something the GM asked for");
+      expect(text).not.toContain("not a stand-in for it");
+      expect(text).not.toContain("If the asset is the thing but sits wrong");
+      expect(text).not.toContain("plain walls and fences");
+    }
   });
 
   it("tools-1.14.0 is tools-1.13.0 with find_pieces and write_assembly at the end and edit_plan, create_plan and view_build_3d changed as signed", () => {
