@@ -61,8 +61,8 @@ export async function changeCounts(versions: readonly number[]): Promise<ChangeC
   return { map: versions.length - assembly, assembly };
 }
 
-/** The counts of a turn's versions: every version a map change until they are read. */
-export function useChangeCounts(versions: readonly number[]): ChangeCounts {
+/** The counts of a turn's versions, null until they are read. */
+export function useChangeCounts(versions: readonly number[]): ChangeCounts | null {
   const key = versions.join(",");
   const [counts, setCounts] = useState<{ key: string; c: ChangeCounts } | null>(null);
   useEffect(() => {
@@ -74,5 +74,5 @@ export function useChangeCounts(versions: readonly number[]): ChangeCounts {
       alive = false;
     };
   }, [key]);
-  return counts?.key === key ? counts.c : { map: versions.length, assembly: 0 };
+  return counts?.key === key ? counts.c : null;
 }

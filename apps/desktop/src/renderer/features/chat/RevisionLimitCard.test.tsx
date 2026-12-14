@@ -75,12 +75,12 @@ afterEach(() => {
 });
 
 describe("RevisionLimitCard", () => {
-  it("says what happened in plain words, with what this message has cost (every step added up)", () => {
+  it("says what happened in plain words, with what this message has cost (every step added up)", async () => {
     withLimit(4);
     const turn = limitTurn("t1", [2, 3, 4, 5], [0.1, 0.12, 0.2]);
     render(<RevisionLimitCard turn={turn} />);
     expect(
-      screen.getByText("Claude has changed the map 4 times for this message and wants to keep going."),
+      await screen.findByText("Claude has changed the map 4 times for this message and wants to keep going."),
     ).toBeInTheDocument();
     expect(screen.getByText(/This message has cost about \$0\.42 so far\./)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Keep going (up to 4 more changes)" })).toBeInTheDocument();
@@ -101,7 +101,7 @@ describe("RevisionLimitCard", () => {
     const turn = limitTurn("t1", [1, 2, 3], [0.2]);
     useChat.setState({ last: turn });
     render(<RevisionLimitCard turn={turn} />);
-    const keep = screen.getByRole("button", { name: "Keep going (up to 3 more changes)" });
+    const keep = await screen.findByRole("button", { name: "Keep going (up to 3 more changes)" });
     await userEvent.tab();
     expect(keep).toHaveFocus();
     await userEvent.keyboard("{Enter}");
@@ -119,7 +119,7 @@ describe("RevisionLimitCard", () => {
     const turn = limitTurn("t2", [3, 4], [0.1, 0.05]);
     render(<RevisionLimitCard turn={turn} />);
     expect(
-      screen.getByText("Claude has changed the map 4 times for this message and wants to keep going."),
+      await screen.findByText("Claude has changed the map 4 times for this message and wants to keep going."),
     ).toBeInTheDocument();
     expect(screen.getByText(/cost about \$0\.45 so far/)).toBeInTheDocument();
     useChat.setState({ draft: "Something else" });
@@ -129,10 +129,33 @@ describe("RevisionLimitCard", () => {
     expect(useChat.getState().carried).toBeNull();
   });
 
+  it("says no count until its versions are read", async () => {
+    withLimit(2);
+    setBridge({
+      // plan:getVersion never answers
+      invoke: (channel: string) =>
+        channel === "plan:getVersion"
+          ? new Promise<never>(() => undefined)
+          : Promise.resolve({ ok: true, value: undefined }),
+      on: () => () => undefined,
+      send: () => undefined,
+    } as unknown as SlabyrinthApi);
+    const turn = { ...limitTurn("t9", [7, 8], []), stopReason: "assembly_limit" as const };
+    const { container } = render(<RevisionLimitCard turn={turn} />);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(container).toBeEmptyDOMElement();
+    expect(screen.queryByText(/0 times/)).toBeNull();
+    // (an answering bridge again for the tests after this one)
+    bridgeRecording([]);
+  });
+
   it("That's enough closes the card and hands over the composer", async () => {
     withLimit(4);
     const turn = limitTurn("t1", [1, 2, 3, 4], []);
     render(<RevisionLimitCard turn={turn} />);
+    await screen.findByText(/wants to keep going/);
     // no price known (a local model): the cost sentence is left out
     expect(screen.queryByText(/has cost/)).toBeNull();
     const tick = useChat.getState().focusTick;

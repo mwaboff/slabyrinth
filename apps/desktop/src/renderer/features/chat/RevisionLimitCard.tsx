@@ -46,6 +46,8 @@ export function RevisionLimitCard({ turn }: { turn: TurnState }) {
   );
   const counts = useChangeCounts(turn.newVersions);
   if (closed || (turn.stopReason !== "revision_limit" && turn.stopReason !== "assembly_limit")) return null;
+  // (the card waits for its versions to be read: it never says a count it does not know)
+  if (counts === null) return null;
   const changes =
     budget === "assembly"
       ? (carried?.assemblyChanges ?? 0) + counts.assembly
