@@ -18,6 +18,12 @@ const KNOWN: Partial<Record<StoredPlan, readonly string[]>> = {
   // `tilesOnGrid`) at the grid point below where generator 7's fraction lay: the game's snap of 7 takes the lane cell
   // on the other side (a trade of one lane cell for another, not the closer's); its own unit
   "example-a": ["l2 20,19 lane"],
+  // generator 8 `storeyLevels`: a ladder up to a storey level stands in a ground room, so the room's lanes and the
+  // ladder's way are drawn round it, through a cell a piece already stood in at generator 8 before (a door's jamb post
+  // filler; a partition's top course); nothing new is laid there and the build reports no cell cut off. The way up's
+  // own search is unit 4's (design 09 §2.3)
+  "gable-ends-street-v1": ["g 41,7 lane"],
+  "ragged-tiers-town-v1": ["g 16,23 way"],
 };
 
 describe("walk-clear cells at generator 8 (against 7 as the game draws it)", () => {

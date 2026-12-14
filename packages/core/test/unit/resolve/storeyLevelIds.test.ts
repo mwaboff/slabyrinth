@@ -33,7 +33,8 @@ describe("what a storey level says is said on its plan level, the storey named",
     ).toEqual({
       levelId: "street",
       message: "a door leads nowhere (storey 1 of building inn)",
-      elementId: "inn~s1inner2",
+      // (the storey's own element read as its building's: no internal id reaches the model)
+      elementId: "inn",
     });
     expect(
       inStoreyWords({ levelId: "street~s2", message: "m", cell: [3, 4] }, (l, c) =>
@@ -113,9 +114,14 @@ describe("resolving a plan with a storey level", () => {
     };
     const est = { perLevel: [], totalAssets: 0, estimatedChunks: 1, diagnostics: [d] };
     expect(estimateInPlanWords(plan, est).diagnostics).toEqual([
-      { ...d, levelId: "g", message: "a lamp rises through the floor (storey 1 of building inn)" },
+      {
+        ...d,
+        levelId: "g",
+        elementId: "inn",
+        message: "a lamp rises through the floor (storey 1 of building inn)",
+      },
     ]);
-    const plain = { ...est, diagnostics: [{ ...d, levelId: "g" }] };
+    const plain = { ...est, diagnostics: [{ ...d, levelId: "g", elementId: "inn" }] };
     expect(estimateInPlanWords(plan, plain)).toBe(plain);
   });
 
