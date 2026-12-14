@@ -23,10 +23,19 @@
  * Every index function returns -1 outside the grid. The lint rule in eslint.config.js rejects the vertical stride
  * `(w + 1)` anywhere else in packages/core/src, so no reader computes an edge index by hand again.
  */
-import type { Side, ThemeId, Material } from "../contracts/plan";
-import { CELL, CELL_FLAG, EDGE, type EdgeGrid, type ResolvedLevel } from "../contracts/resolved";
+import { BUILD_CONSTANTS, type Side, type ThemeId, type Material } from "../contracts/plan";
+import {
+  CELL,
+  CELL_FLAG,
+  EDGE,
+  type EdgeGrid,
+  type ResolvedLevel,
+  type ResolvedPlan,
+} from "../contracts/resolved";
 import { GENERIC_THEME } from "../palette/resolve";
 import { areaObject, isObjectBody, objectOf } from "../objects/siteIds";
+import type { GeneratorProfile } from "../plan/generator";
+import { isCliffGround, isWater } from "./materials";
 
 /**
  * Is an area (a resolved one, or the resolver's AreaInfo) part of a building's ground storey: the building's own area,
@@ -37,6 +46,22 @@ export function partOfBuilding(a: {
   readonly building?: string | undefined;
 }): boolean {
   return a.kind === "building" || a.building !== undefined;
+}
+
+/**
+ * The building whose room (or own area) holds plan cell `cell` of level `levelId` of a resolved plan (`partOfBuilding`),
+ * or undefined: what names the building an issue on a storey level is about (objects/siteIds.ts inStoreyWords).
+ */
+export function storeyBuildingAt(
+  resolved: Pick<ResolvedPlan, "levels"> | undefined,
+): (levelId: string, cell: readonly [number, number]) => string | undefined {
+  return (levelId, [x, y]) => {
+    const L = resolved?.levels.find((l) => l.id === levelId);
+    if (L === undefined) return undefined;
+    const i = cellIndex(L.bounds, x - L.bounds.x, y - L.bounds.y);
+    const a = i < 0 ? undefined : L.areas[(L.cells.area[i] ?? 0) - 1];
+    return a === undefined || !partOfBuilding(a) ? undefined : (a.building ?? a.id);
+  };
 }
 
 /** A cell whose unhosted part is narrower than this (either way) has no free centre (`LevelGrid.freeCentre`). */
@@ -190,11 +215,13 @@ export class LevelGrid implements GridSize {
 
   /**
    * `defaultTheme` is the theme of a cell outside the level or without one (the realizer's palette fallback; readers
-   * that never ask a cell's theme keep "generic").
+   * that never ask a cell's theme keep "generic"). `profile` is the plan's generator's: what is built under a floor
+   * (`floorFootAt`) depends on it, and a grid made without it refuses that question.
    */
   constructor(
     readonly level: ResolvedLevel,
     readonly defaultTheme: ThemeId = GENERIC_THEME,
+    readonly profile?: GeneratorProfile,
   ) {
     this.x0 = level.bounds.x;
     this.y0 = level.bounds.y;
@@ -367,4 +394,189 @@ export class LevelGrid implements GridSize {
     const i = this.index(x, y);
     return this.level.elevation + (i < 0 ? 0 : (this.level.cells.height[i] ?? 0) / 4) + 0.5;
   }
+
+  // (a FloorStack: the per-cell level above and below, `levelOver` / `levelUnder`)
+  get elevation(): number {
+    return this.level.elevation;
+  }
+
+  floorHeightAt(x: number, y: number): number {
+    const i = this.index(x, y);
+    return i < 0 ? 0 : (this.level.cells.height[i] ?? 0) / 4;
+  }
+
+  hasFloorAt(x: number, y: number): boolean {
+    return this.cell(x, y).floor;
+  }
+
+  /** The ground beside a cell as the fill under a raised floor reads it, for `floorFootAt`. */
+  private besideGround: ((x: number, y: number) => number) | undefined;
+
+  floorFootAt(x: number, y: number): number {
+    const profile = this.profile;
+    if (profile === undefined)
+      throw new Error(
+        "LevelGrid.floorFootAt needs the plan's generator profile (new LevelGrid(level, theme, profile))",
+      );
+    const c = this.cell(x, y);
+    // a deck has air under it; an object's deck or room stands on its hull (compile/realize/fill.ts)
+    if (!c.floor || (c.flags & CELL_FLAG.BRIDGE) !== 0 || areaObject(this.level.areaIds[c.area - 1]) !== null)
+      return c.height;
+    if (this.besideGround === undefined) {
+      const L = this.level;
+      const outside = groundOutside(L, profile.foundation);
+      const under = new Map<number, number>();
+      for (const b of L.bridges ?? [])
+        b.cells.forEach(([bx, by], j) => under.set(this.index(bx, by), (b.under[j] ?? b.deck) / 4));
+      this.besideGround = (bx, by) => {
+        const i = this.index(bx, by);
+        if (i < 0) return outside;
+        const g = under.get(i);
+        if (g !== undefined) return g;
+        const n = this.cell(bx, by);
+        return n.open ? n.height : 0;
+      };
+    }
+    const ground = this.besideGround;
+    const lowest = Math.min(ground(x, y - 1), ground(x + 1, y), ground(x, y + 1), ground(x - 1, y));
+    return floorFoot(
+      {
+        height: c.height,
+        lowestBeside: lowest,
+        material: c.material,
+        outcrop: this.outcropCells().has(this.index(x, y)),
+      },
+      profile.flushRaisedFloors,
+    );
+  }
+}
+
+/** The lowest ground of a level (relative tiles, at most 0): its open cells and the ground under its bridges. */
+export function lowestGround(L: ResolvedLevel): number {
+  let lowest = 0;
+  for (let i = 0; i < L.bounds.w * L.bounds.h; i++)
+    if (L.cells.state[i] === CELL.OPEN) lowest = Math.min(lowest, (L.cells.height[i] ?? 0) / 4);
+  for (const b of L.bridges ?? []) for (const q of b.under) lowest = Math.min(lowest, q / 4);
+  return lowest;
+}
+
+/**
+ * The ground outside a level's bounds as realize builds its edge (tiles over its elevation): with a foundation
+ * (generator 2, `foundation`) its lowest ground or the foundation's depth, whichever is lower; else 0.
+ */
+export function groundOutside(L: ResolvedLevel, foundation: boolean): number {
+  return foundation ? Math.min(lowestGround(L), -(L.foundation ?? 0)) : 0;
+}
+
+/**
+ * How far down the solid under a floor cell reaches (tiles over its level's elevation), given the lowest ground beside
+ * it: an outcrop's rock column stands from that ground or the level's base, whichever is lower; any other floor stands
+ * on nothing below its own height where it is no higher than the ground beside it, or (generator 4
+ * `flushRaisedFloors`) raised no more than its own slab over built ground, else on the fill or cliff blocks realize
+ * stacks down to the ground beside it. THE rule: compile/realize/fill.ts lays by it, and the level above a cell reads
+ * its underside by it (`floorUndersideOf`), at resolve (ResolveGrid.floorFootAt) and after (`LevelGrid.floorFootAt`).
+ */
+export function floorFoot(
+  cell: {
+    readonly height: number;
+    readonly lowestBeside: number;
+    readonly material: Material | null;
+    readonly outcrop: boolean;
+  },
+  flushRaisedFloors: boolean,
+): number {
+  const { height, lowestBeside, material } = cell;
+  if (cell.outcrop) return Math.min(lowestBeside, 0);
+  if (height <= lowestBeside + FLOOR_EPS) return height;
+  if (
+    flushRaisedFloors &&
+    height - lowestBeside <= BUILD_CONSTANTS.floorThickness + FLOOR_EPS &&
+    material !== null &&
+    !isCliffGround(material) &&
+    !isWater(material)
+  )
+    return height;
+  return lowestBeside;
+}
+
+// ───────────────────────────── the level above and below a cell ─────────────────────────────
+
+/**
+ * A level as "which level is over (or under) this cell" reads it: its elevation, the floor height of a plan cell (tiles
+ * over the elevation, 0 outside the level), whether it has floor there, and how far down the solid under that floor
+ * reaches (`floorFoot`: the floor's own height, or lower where fill stands under it). The resolver's grid
+ * (ResolveGrid) and the finished level's (`LevelGrid`) are both one.
+ */
+export interface FloorStack {
+  readonly elevation: number;
+  floorHeightAt(x: number, y: number): number;
+  hasFloorAt(x: number, y: number): boolean;
+  floorFootAt(x: number, y: number): number;
+}
+
+/** Floors closer than this (tiles) count as touching. */
+const FLOOR_EPS = 1e-6;
+
+/** The top of a level's floor at plan cell (x, y), absolute: its elevation, the cell's height and the floor's slab. */
+export const floorTopOf = (l: FloorStack, x: number, y: number): number =>
+  l.elevation + l.floorHeightAt(x, y) + BUILD_CONSTANTS.floorThickness;
+
+/**
+ * The underside of what a level builds under its floor at plan cell (x, y), absolute: its elevation plus how far down
+ * the solid reaches there (the floor's own height, or the fill under a raised floor's edge: `floorFoot`).
+ */
+export const floorUndersideOf = (l: FloorStack, x: number, y: number): number =>
+  l.elevation + l.floorFootAt(x, y);
+
+/**
+ * The level over plan cell (x, y) of `self` (generator 8, `ceilingPerCell`): of `levels` (self among them or not), the
+ * one with floor at that cell whose floor top there is the nearest above self's floor top there, or null. Each level's
+ * floor is read cell by cell (its elevation plus the cell's height), so a level stacked over part of another, or one
+ * whose floors stand at different heights (a building's upper storeys, each at its own floor), is over only the cells
+ * it covers, at the height it covers them. A level is over the cell however low what it builds under that floor
+ * reaches (`floorUndersideOf`): its fill, or this cell's own raised floor, may stand into it, and the clear height
+ * between is then nothing or less. Ties: the first in `levels`. THE question "what is above this cell": the ceiling
+ * things are lifted under asks it.
+ */
+export function levelOver<T extends FloorStack>(
+  self: FloorStack,
+  levels: readonly T[],
+  x: number,
+  y: number,
+): T | null {
+  const top = floorTopOf(self, x, y);
+  let best: T | null = null;
+  let at = Infinity;
+  for (const l of levels) {
+    if ((l as FloorStack) === self || !l.hasFloorAt(x, y)) continue;
+    const lt = floorTopOf(l, x, y);
+    if (lt <= top + FLOOR_EPS || lt >= at) continue;
+    best = l;
+    at = lt;
+  }
+  return best;
+}
+
+/**
+ * The level under plan cell (x, y) of `self` (generator 8, `ceilingPerCell`): of `levels`, the one with floor at that
+ * cell whose floor top there is the nearest below self's floor top there, or null (`levelOver` the other way: what a
+ * floor opening looks into).
+ */
+export function levelUnder<T extends FloorStack>(
+  self: FloorStack,
+  levels: readonly T[],
+  x: number,
+  y: number,
+): T | null {
+  const top = floorTopOf(self, x, y);
+  let best: T | null = null;
+  let at = -Infinity;
+  for (const l of levels) {
+    if ((l as FloorStack) === self || !l.hasFloorAt(x, y)) continue;
+    const lt = floorTopOf(l, x, y);
+    if (lt >= top - FLOOR_EPS || lt <= at) continue;
+    best = l;
+    at = lt;
+  }
+  return best;
 }

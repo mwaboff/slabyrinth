@@ -10,8 +10,9 @@
  * Geometry (verified in game, forest shack test 2026-11-20): walls in the outer half of the ring cells; storey =
  * footing course + wall course; attic deck on the wall top, the 45° roof on the deck; courses one cell in and one tile
  * up; gable ends filled up to the underside of each course; chimney breast in the wall line rising past the ridge.
- * Placements carry a paste layer: "storey:<n>" for storey n, "roof" for the deck, roof, gable fill and attachment
- * roofs (absent = site).
+ * Placements carry a paste layer: "storey:<n>" for storey n (generator 8: n counted across the building's stacked
+ * volumes, resolve/structureFaces.ts storeyLayer), "roof" for the deck, roof, gable fill and attachment roofs (absent =
+ * site).
  *
  * Hand-offs (returned by their step, passed to the readers below): the storey faces each opening takes (openings.ts),
  * the windows the courses built (read by the window lights), the volumes' flat tops (read by the roof furniture).
@@ -24,6 +25,7 @@ import {
   foreignCells,
   mainVolumeId,
   storeyFill,
+  storeyLayer,
   storeyWallFaces,
   structureNeighbours,
   volumeTag,
@@ -130,7 +132,8 @@ function layStoreys(
       const ground = s === 0 && v.on === null;
       const own = setOf(sp.cells);
       const ops = opsBy.get(ground ? GROUND_FACES : storeyFaces(v.id, s)) ?? new Map<string, StoreyOpening>();
-      const layer = `storey:${s}`;
+      // generator 8 (`buildingStoreyTags`): the building's storey, counted across its stacked volumes
+      const layer = storeyLayer(vols, v.id, s, lv.ctx.profile.buildingStoreyTags);
       const fallen = holesOf.get(storeyFaces(v.id, s));
       if (!ground)
         layTiles(

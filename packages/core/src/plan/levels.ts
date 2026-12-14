@@ -32,6 +32,27 @@ export function highestFloorTop(levels: readonly { elevation: number }[], elevat
   return levelCeiling(levels, elevation) - HEADROOM;
 }
 
+/**
+ * The least height from one floor top to the next over it (tiles): the default 2-tall walls and the 0.5 floor slab over
+ * them, so a wall ends at the next floor's underside. A soft minimum (the owner, 2026-12-14): taller walls or taller
+ * things need more, and a building keeps its own storey heights.
+ */
+export const LEAST_LEVEL_GAP = BUILD_CONSTANTS.wallHeight + BUILD_CONSTANTS.floorThickness;
+
+/**
+ * Generator 8 (`softStoreyHints`): the words a hint uses to say how far apart levels stand, each written once here
+ * (resolve/resolvePlan.ts link_blocked; compile/verify/levelAbove.ts verify_pokes_into_level_above).
+ */
+export const LEVEL_GAP_WORDS = {
+  /**
+   * A flight too long for the floor under it: the levels may come closer, down to the minimum (offered only while they
+   * stand further apart than it: resolve/resolvePlan.ts).
+   */
+  closer: `space the levels closer (but not under ${String(LEAST_LEVEL_GAP)} apart)`,
+  /** A piece through the floor above: what the gap between levels is made of. */
+  apart: `levels stand at least ${String(LEAST_LEVEL_GAP)} apart: ${String(BUILD_CONSTANTS.wallHeight)}-tall walls and a ${String(BUILD_CONSTANTS.floorThickness)} floor; more for taller walls or anything taller than them`,
+} as const;
+
 /** The floor top of a cell `height` tiles above a level at `elevation` (the top of its floor tile). */
 export function floorTopAt(elevation: number, height: number): number {
   return elevation + height + BUILD_CONSTANTS.floorThickness;

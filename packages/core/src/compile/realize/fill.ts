@@ -23,6 +23,7 @@ import {
 } from "../../palette/roles";
 import { areaObject } from "../../objects/siteIds";
 import { BARE_ROCK, isCliffGround, isWater } from "../../resolve/materials";
+import { floorFoot } from "../../resolve/levelGrid";
 import { BAND, type RockBand } from "./cliffBand";
 import type { GroundUnderDecks } from "./floors";
 import { EPS, type RealizeLevel } from "./level";
@@ -52,25 +53,25 @@ export function layRaisedFill(lv: RealizeLevel, band: RockBand, groundUnder: Gro
       // a composed object's deck or room aboard stands on its hull, never on fill (its hold is under it)
       if (c.area > 0 && areaObject(L.areaIds[c.area - 1]) !== null) continue;
       const minN = Math.min(groundOf(x, y - 1), groundOf(x + 1, y), groundOf(x, y + 1), groundOf(x - 1, y));
-      if (outcropCells.has(i)) {
+      // where the solid under this floor starts: one rule with the level above's reading of its underside
+      // (resolve/levelGrid.ts floorFoot)
+      const outcrop = outcropCells.has(i);
+      const foot = floorFoot(
+        { height: c.height, lowestBeside: minN, material: c.material, outcrop },
+        profile.flushRaisedFloors,
+      );
+      if (outcrop) {
         // a rock column from the ground around it up to its top (no floor tile): reads as rock, not a tiled box
-        const from = elev + Math.min(minN, 0);
+        const from = elev + foot;
         if (!cliffFace(lv, noted, c.theme, c.material, x, y, from, elev + c.height + 0.5, true))
           stackFill(lv, c.theme, c.material, x, y, from, elev + c.height + 0.5);
         continue;
       }
-      if (c.height <= minN + EPS) continue;
-      // generator 4: a floor raised no more than its own slab (half a tile) over every neighbour abuts the neighbour's
-      // slab, so nothing shows under it and no fill course is needed (a room raised a quarter tile over its corridor
-      // costs no extra pieces); the board edge and open air beside it keep their fill
-      if (
-        profile.flushRaisedFloors &&
-        c.height - minN <= 0.5 + EPS &&
-        c.material !== null &&
-        !isCliffGround(c.material) &&
-        !isWater(c.material)
-      )
-        continue;
+      // nothing under a floor no higher than the ground beside it; generator 4: a floor raised no more than its own slab
+      // (half a tile) over every neighbour abuts the neighbour's slab, so nothing shows under it and no fill course is
+      // needed (a room raised a quarter tile over its corridor costs no extra pieces); the board edge and open air beside
+      // it keep their fill
+      if (foot >= c.height - EPS) continue;
       // behind a rock band: no face blocks and no hidden fill (the band covers the drop); the board's own edge keeps
       // its solid side
       if (band.bare.has(i)) {

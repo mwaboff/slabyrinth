@@ -20,6 +20,7 @@ import {
 import { PART_FALLBACK_KITS, partWalls } from "../../../resolve/building/parts";
 import { ringLayer } from "../../../resolve/roof";
 import { usesRoofKit } from "../../../resolve/roofTypes";
+import { storeyLayer } from "../../../resolve/structureFaces";
 import type { StructureCtx } from "./context";
 import { cellOfKey, edgePiece, faceCells, key, layTiles, setOf, stackEdge } from "./pieces";
 import { layRoofPiece } from "./roofPiece";
@@ -94,7 +95,8 @@ export function layLips(b: StructureCtx, vols: readonly ResolvedVolume[]): void 
         f,
         sp.floorTop - 1.5,
         sp.floorTop - 0.5,
-        { id: tag, layer: "storey:0" },
+        // generator 8 (`buildingStoreyTags`): the storey it hangs under, counted across the building's volumes
+        { id: tag, layer: storeyLayer(vols, v.id, 0, b.lv.ctx.profile.buildingStoreyTags) },
         { allowBelow: true },
       );
     }

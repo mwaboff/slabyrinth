@@ -8,14 +8,14 @@
  * passes that read it (the ownership table is at the top of compile/realize.ts).
  */
 import type { Box3, Placement, PlacementRole } from "../../contracts/compiler";
-import { CELL, type ResolvedLevel } from "../../contracts/resolved";
+import type { ResolvedLevel } from "../../contracts/resolved";
 import type { ResolvedVariant } from "../../palette/resolve";
 import { ROTATION_STEP } from "../../slab/codec";
 import type { LevelFacts } from "../buildFacts";
 import { emptyBox, growBox, placementBox, worldTurn } from "../geometry";
 import { h32Utf16 } from "../../util/hash";
 import type { RealizeCtx } from "./context";
-import type { LevelCell, LevelGrid } from "../../resolve/levelGrid";
+import { groundOutside, type LevelCell, type LevelGrid } from "../../resolve/levelGrid";
 import type { WallFaces } from "../../resolve/wallFaces";
 
 export const EPS = 1e-6;
@@ -94,7 +94,7 @@ export class RealizeLevel {
     // buildings build their own shell (realize/structures/)
     this.claimed = claims;
     this.faces = faces;
-    this.outsideGround = profile.foundation ? Math.min(lowestGround(L), -(L.foundation ?? 0)) : 0;
+    this.outsideGround = groundOutside(L, profile.foundation);
 
     this.emit = (
       v: ResolvedVariant,
@@ -133,13 +133,4 @@ export class RealizeLevel {
       growBox(levelBox, box);
     };
   }
-}
-
-/** The lowest ground of a level (relative tiles, at most 0): its open cells and the ground under its bridges. */
-function lowestGround(L: ResolvedLevel): number {
-  let lowest = 0;
-  for (let i = 0; i < L.bounds.w * L.bounds.h; i++)
-    if (L.cells.state[i] === CELL.OPEN) lowest = Math.min(lowest, (L.cells.height[i] ?? 0) / 4);
-  for (const b of L.bridges ?? []) for (const q of b.under) lowest = Math.min(lowest, q / 4);
-  return lowest;
 }
