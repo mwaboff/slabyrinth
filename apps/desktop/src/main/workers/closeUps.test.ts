@@ -2,8 +2,9 @@
  * Generator 8: the scene worker's close-ups (design §5.1) and its checks on meshes (§5.2), through its own handler as
  * main posts to it: close:<placement id> on the held scene and design:<assembly id> on the design laid out alone, each
  * on a sheet of its own (three views and the measured panel, the figure and the door beside the thing), the other
- * names asked offered as other views; the 3D view's still picture of a close-up; and checkAssembly, measured on
- * meshes, holding nothing after. Boxes stand for the game's pieces here (no install in tests).
+ * names asked offered as other views; the colours it is told; the 3D view's still picture of a close-up; and
+ * checkAssembly, which answers no report when nothing was read from the game and holds nothing after. Boxes stand for
+ * the game's pieces here (no install in tests).
  */
 import { describe, expect, it } from "vitest";
 import type { MapPlan } from "@slabyrinth/core";
@@ -87,6 +88,38 @@ describe("the scene worker's close-ups", () => {
     }
   });
 
+  it("draws the colours it is told on a scene laid out with colours, and says when a scene has none", async () => {
+    const ask = worker();
+    await ask({ type: "build", id: 1, job: { ...job(loadPlan("assembly-ground")), colour: true } });
+    const pick = async (colour?: "kind" | "true"): Promise<string> => {
+      const r = await ask({
+        type: "pictures",
+        id: 2,
+        sceneId: "s1",
+        shots: ["close:shelter_west"],
+        ...(colour ? { colour } : {}),
+      });
+      if (r.type !== "pictures") throw new Error(JSON.stringify(r));
+      return r.captions[0] ?? "";
+    };
+    expect(await pick("kind")).not.toContain("colours");
+    expect(await pick("true")).toContain("(game colours:");
+    // (the 3D view asks nothing: the scene's own)
+    expect(await pick()).toContain("(game colours:");
+    // a scene laid out without colours, asked in colour: by kind, and said
+    const plain = worker();
+    await plain({ type: "build", id: 1, job: job(loadPlan("assembly-ground")) });
+    const r = await plain({
+      type: "pictures",
+      id: 2,
+      sceneId: "s1",
+      shots: ["close:shelter_west"],
+      colour: "true",
+    });
+    if (r.type !== "pictures") throw new Error(JSON.stringify(r));
+    expect(r.captions[0]).toContain("(by kind of piece: no game colours here)");
+  });
+
   it("the 3D view's still picture of a close-up is the same sheet at the size it asks", async () => {
     const ask = worker();
     await ask({ type: "build", id: 1, job: job(loadPlan("assembly-ground")) });
@@ -105,12 +138,15 @@ describe("the scene worker's close-ups", () => {
 });
 
 describe("the scene worker's checks of an assembly on meshes", () => {
-  it("lays the design out alone, measures on meshes and holds no scene after", async () => {
+  it("with nothing read from the game (boxes) answers no report, and holds no scene after", async () => {
     const ask = worker();
     const plan = loadPlan("assembly-ground");
-    const r = await ask({ type: "checkAssembly", id: 1, job: job(plan, "c1"), assembly: "shelter" });
-    if (r.type !== "checked") throw new Error(`not checked: ${JSON.stringify(r)}`);
-    expect(r.report).toMatchObject({ measuredOn: "meshes", pieces: 28, size: { we: 4, ns: 3.57, tall: 4 } });
+    // (every piece a box: never a report on collider boxes; core then checks on measured ends)
+    expect(await ask({ type: "checkAssembly", id: 1, job: job(plan, "c1"), assembly: "shelter" })).toEqual({
+      type: "checked",
+      id: 1,
+      report: null,
+    });
     expect(await ask({ type: "checkAssembly", id: 2, job: job(plan, "c2"), assembly: "nowhere" })).toEqual({
       type: "checked",
       id: 2,

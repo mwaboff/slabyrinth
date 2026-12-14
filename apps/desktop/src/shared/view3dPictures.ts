@@ -405,6 +405,11 @@ export interface CloseUpFacts {
   props: number;
   /** Tiles the expansion moved to the game's grid. */
   moved: number;
+  /** Its size, as write_assembly's header and the checks give it (the design's frame: west-east, north-south, tall). */
+  size: { we: number; ns: number; tall: number };
+  /** Its lowest and highest point in its own frame. */
+  low: number;
+  high: number;
 }
 
 const FEET_PER_TILE = 5;
@@ -417,11 +422,16 @@ function closeUpPanel(
   scene: Scene,
   facts: CloseUpFacts | null,
   inView: number,
+  heightsInFrame: boolean,
 ): { lines: string[]; words: string } {
   const b = c.box;
-  const we = b.max.x - b.min.x;
-  const ns = b.max.z - b.min.z;
-  const tall = b.max.y - b.min.y;
+  // one measure of one thing: the size the checks and write_assembly give (drawn, when the plan has no such design)
+  const we = facts?.size.we ?? b.max.x - b.min.x;
+  const ns = facts?.size.ns ?? b.max.z - b.min.z;
+  const tall = facts?.size.tall ?? b.max.y - b.min.y;
+  // its heights: in the design's frame for a design alone, else where it stands in the map
+  const low = heightsInFrame && facts ? facts.low : b.min.y;
+  const high = heightsInFrame && facts ? facts.high : b.max.y;
   const boxes = c.instances.filter((i) => scene.instances[i]?.stand === "box").length;
   const pieces = facts?.pieces ?? c.instances.length;
   const kinds = facts ? ` (${String(facts.tiles)} tiles, ${String(facts.props)} props)` : "";
@@ -432,7 +442,7 @@ function closeUpPanel(
     `${String(pieces)} pieces${kinds}`,
     `size ${size}`,
     `(${feet})`,
-    `lowest ${r2(b.min.y)}, highest ${r2(b.max.y)}`,
+    `lowest ${r2(low)}, highest ${r2(high)}`,
     `figure ${String(CLOSE_UP.figure.height)} tall, door 1 x 2`,
     ...(facts ? [`tiles moved to the grid: ${String(facts.moved)}`] : []),
     `boxes (not read from the game): ${String(boxes)}`,
@@ -441,7 +451,7 @@ function closeUpPanel(
   const words = [
     `${facts ? `${facts.name}: ` : ""}${String(pieces)} pieces${kinds}`,
     `${size} (${feet})`,
-    `lowest ${r2(b.min.y)}, highest ${r2(b.max.y)}`,
+    `lowest ${r2(low)}, highest ${r2(high)}`,
     `a ${String(CLOSE_UP.figure.height)}-tile figure and a 1 x 2 door beside it`,
     ...(facts ? [`tiles moved to the game's grid: ${String(facts.moved)}`] : []),
     `pieces drawn as boxes: ${String(boxes)}`,
@@ -480,11 +490,17 @@ export function closeUpPictures(
   kindOf?: PlannedKind,
   /** The sheet's size (default the model's sheet; the 3D view asks its own). */
   sheet: { width: number; height: number } = SHEET_SIZE,
+  /** The panel's heights in the design's own frame (a design alone), else where the thing stands in the map. */
+  heightsInFrame = false,
 ): ScenePictures | null {
   const cell = { width: Math.floor(sheet.width / 2), height: Math.floor(sheet.height / 2) };
   const c = closeUpOf(scene, name, belongs, cell);
   if (!c) return null;
-  const trueColour = scene.colourMode === "true" && (req.colour ?? "true") !== "kind";
+  // drawn as asked (core decides the colour for the model; the 3D view asks nothing and gets the scene's own), and a
+  // colour asked of a scene laid out without colours is said, as on any sheet
+  const asked = req.colour === undefined ? scene.colourMode === "true" : req.colour !== "kind";
+  const trueColour = asked && scene.colourMode === "true";
+  const noColours = asked && !trueColour ? " (by kind of piece: no game colours here)" : "";
   const drawn = trueColour ? c.scene : kindView(c.scene);
   const pictures: Picture[] = [];
   const captions: string[] = [];
@@ -492,15 +508,20 @@ export function closeUpPictures(
   c.views.forEach((spec, i) => {
     const img = renderScene(drawn, spec);
     pictures.push({ width: img.width, height: img.height, rgba: img.rgba });
-    const words = trueColour ? ` (game colours: ${trueColourWords(scene, spec, req.pending)})` : "";
+    const words = trueColour ? ` (game colours: ${trueColourWords(scene, spec, req.pending)})` : noColours;
     captions.push(`${String(i + 1)}. ${captionOf(c.scene, spec)}${words}`);
     const ids = new Set<number>();
     for (const id of img.idAt) if (id >= 0 && id < scene.instances.length) ids.add(id);
     seen.push(ids);
   });
   const measured = findings !== undefined ? findingsText(scene, findings, seen, kindOf) : "";
-  const inView = measured.split("\n").filter((l) => l.startsWith("- view")).length;
-  const panel = closeUpPanel(c, scene, facts, inView);
+  // every finding in view, those listed and those counted after them
+  const lines = measured.split("\n");
+  const more = Number(
+    /^- and (\d+) more in view$/.exec(lines.find((l) => l.startsWith("- and ")) ?? "")?.[1] ?? 0,
+  );
+  const inView = lines.filter((l) => l.startsWith("- view")).length + more;
+  const panel = closeUpPanel(c, scene, facts, inView, heightsInFrame);
   pictures.push(panelPicture(panel.lines, cell.width, cell.height));
   captions.push(`4. Measured: ${panel.words}`);
   const next =

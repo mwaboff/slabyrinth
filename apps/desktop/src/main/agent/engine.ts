@@ -35,6 +35,7 @@ import {
   offersTool,
   outstandingIssues,
   PICTURE_BUDGET_CODE,
+  STOPPED_CODE,
   noLookContent,
   picturesContent,
   saysWhenNoLook,
@@ -1174,15 +1175,23 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
   }
 
   /**
-   * The checks of one assembly on its meshes (the host's scene worker), or null where the host has none. A plan with
-   * no such design rejects (the tool then checks on probes, which says so).
+   * The checks of one assembly on its meshes (the host's scene worker), or null where the host has none. No report (not
+   * every piece read from the game, no such design) or a failure rejects: the tool then checks on probes. A Stop
+   * rejects with STOPPED_CODE: the tool ends the call.
    */
   private checkAssemblyFor(signal: AbortSignal): NonNullable<AgentToolContext["checkAssembly"]> | null {
     const host = this.host;
     if (!host.checkAssembly) return null;
     return async (plan, assembly) => {
-      const r = await host.checkAssembly?.(plan, assembly, signal);
-      if (!r) throw new Error(`no assembly "${assembly}" to check`);
+      let r: Awaited<ReturnType<NonNullable<EngineHost["checkAssembly"]>>>;
+      try {
+        r = (await host.checkAssembly?.(plan, assembly, signal)) ?? null;
+      } catch (err) {
+        if (signal.aborted) throw Object.assign(new Error("stopped"), { code: STOPPED_CODE });
+        throw err;
+      }
+      if (signal.aborted) throw Object.assign(new Error("stopped"), { code: STOPPED_CODE });
+      if (!r) throw new Error(`no checks on meshes for "${assembly}"`);
       return r;
     };
   }

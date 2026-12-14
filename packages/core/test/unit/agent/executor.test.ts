@@ -478,8 +478,9 @@ describe("other tools", () => {
         suggestions: "",
       });
     };
-    const on = (toolsVersion: string) => ctx(plan, 3, { render3d, toolsVersion });
-    // the working version: a close-up first is drawn in the game's colours unless a colour is asked, and said so
+    const yard = loadPlan("assembly-ground");
+    const on = (toolsVersion: string) => ctx(yard, 3, { render3d, toolsVersion });
+    // the working version: a close-up is drawn in the game's colours unless "kind" is asked, and the header says which
     const close = await exec(on(TOOLS_VERSION), "view_build_3d", { shots: ["close:shelter_west"] });
     expect(close.ok).toBe(true);
     expect(asked[0]).toEqual({ shots: ["close:shelter_west"], colour: "true" });
@@ -492,9 +493,32 @@ describe("other tools", () => {
     });
     expect(design.ok).toBe(true);
     expect(asked[1]).toEqual({ shots: ["design:shelter"], colour: "kind" });
-    // a map view first keeps the by-kind default
-    await exec(on(TOOLS_VERSION), "view_build_3d", { shots: ["overview", "close:shelter_west"] });
-    expect(asked[2]).toEqual({ shots: ["overview", "close:shelter_west"] });
+    expect(text(design)).toMatch(
+      /^3D PICTURE of plan v3 \(flat colours by kind of piece, not the game's look\)\./,
+    );
+    // a close-up among other views, wherever it stands: the close-up is the picture, in the game's colours ("both" too),
+    // and the views not drawn are named, never silently dropped
+    const mixed = await exec(on(TOOLS_VERSION), "view_build_3d", {
+      shots: ["overview", "close:shelter_west", "level:yard"],
+      colour: "both",
+    });
+    expect(mixed.ok).toBe(true);
+    expect(asked[2]).toEqual({ shots: ["close:shelter_west"], colour: "true" });
+    expect(text(mixed)).toMatch(
+      /^3D PICTURE of plan v3 \(the game's colours where known, else by kind of piece\)\./,
+    );
+    expect(text(mixed)).toContain(
+      "Not drawn: overview, level:yard. A close-up is a picture of its own: ask for them in another call.",
+    );
+    // an id that is not a placement (or an assembly) is refused with what to ask instead, and nothing is drawn
+    const asAssembly = await exec(on(TOOLS_VERSION), "view_build_3d", { shots: ["close:shelter"] });
+    expect(asAssembly.ok).toBe(false);
+    expect(text(asAssembly)).toContain('\\"shelter\\" is an assembly, not a placement');
+    expect(text(asAssembly)).toContain(
+      "its placements: close:shelter_west, close:shelter_east; or design:shelter to see it alone",
+    );
+    const nowhere = await exec(on(TOOLS_VERSION), "view_build_3d", { shots: ["design:nowhere"] });
+    expect(text(nowhere)).toContain("assemblies: design:shelter");
     // a conversation on tools-1.13.0 was shown no close-ups: refused as an invalid view name, nothing rendered
     for (const shot of ["close:shelter_west", "design:shelter"]) {
       const out = await exec(on("tools-1.13.0"), "view_build_3d", { shots: [shot] });

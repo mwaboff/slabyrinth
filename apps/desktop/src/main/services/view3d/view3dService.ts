@@ -445,6 +445,10 @@ export class View3dService implements View3dApi {
     signal?: AbortSignal,
   ): Promise<AssemblyCheckReport | null> {
     const inputs = this.deps.inputs();
+    const meshes = await this.deps.meshes.sceneMeshes();
+    // nothing to read from the game (no install, 3D off): no checks on meshes; core checks on measured ends. A piece
+    // not read yet is not waited for: the worker answers null for the design and core checks on measured ends too.
+    if (meshes.mode === "boxes") return null;
     const job: SceneJob = {
       sceneId: `c${String(++this.sceneSeq)}`,
       plan,
@@ -452,7 +456,7 @@ export class View3dService implements View3dApi {
       userPalettes: inputs.userPalettes,
       orientationOverride: inputs.orientationOverride,
       catalog: inputs.catalog,
-      meshes: await this.deps.meshes.sceneMeshes(),
+      meshes,
       meshBudgetBytes: this.deps.meshBudgetBytes ?? MESH_BUDGET_BYTES,
     };
     const r = await this.lanes.model.request(

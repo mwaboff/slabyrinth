@@ -17,16 +17,9 @@
  */
 import type { CompileDiagnosticCode } from "../contracts/compiler";
 import type { Assembly, ElementId, MapPlan } from "../contracts/plan";
-import {
-  expandAssembly,
-  libraryOf,
-  placedBox,
-  placementOrigin,
-  type PieceGroup,
-  type Placed,
-} from "../arrange";
+import { expandAssembly, libraryOf, placedBox, type PieceGroup, type Placed } from "../arrange";
 import { isTile } from "../arrange/assemblyFrame";
-import { poseOf } from "../arrange/jointsShape";
+import { drawnBox, poseOf } from "../arrange/jointsShape";
 import type { RealizedSet } from "../compile/realize/output";
 import {
   assemblyFindings,
@@ -34,6 +27,7 @@ import {
   flickerFinding,
   floatingWords,
   flushTwins,
+  groupAir,
   inPathOrder,
   laidDesign,
   partLabel,
@@ -42,7 +36,12 @@ import {
 } from "../compile/verify/assemblies";
 import {
   betweenPartFindings,
+  chainOrder,
+  detachedWords,
+  memberBreakWhat,
+  memberWords,
   partFindings,
+  seamWords,
   type CheckedPiece,
   type CheckedThing,
   type PieceFinding,
@@ -56,6 +55,12 @@ import { turnedHalfExtents } from "../util/turn";
 import type { AssemblyCheckReport } from "./toolContract";
 
 export { partLabel };
+
+/**
+ * The error code a host puts on ToolContext.checkAssembly's rejection when the turn was stopped (Stop in chat): the
+ * tool then ends the call instead of checking on probes and carrying on.
+ */
+export const STOPPED_CODE = "stopped";
 
 /** A design measuring more than this share off its `meant` on an axis is off scale (the design's 25 %). */
 export const SCALE_SHARE = 0.25;
@@ -96,7 +101,10 @@ interface RawFinding {
   count: number;
 }
 
-/** The report of a design's findings, worst first (by RANK, then the larger), with its size and scale. */
+/**
+ * The report of a design's findings, worst first (by RANK, then the larger), with its size and scale. A part that
+ * floats is said once, as floating: floating subsumes "touches nothing else" (detached) for the same part.
+ */
 function reportOf(
   design: Assembly,
   placed: readonly Placed[],
@@ -104,14 +112,17 @@ function reportOf(
   found: readonly RawFinding[],
 ): AssemblyCheckReport {
   const size = sizeOf(placed);
-  const findings = found.map((f) => ({
-    code: f.code,
-    part: partLabel(design, f.path),
-    at: [r2(f.at[0]), r2(f.at[1]), r2(f.at[2])] as const,
-    text: f.text,
-    rank: RANK.indexOf(f.code),
-    count: f.count,
-  }));
+  const floats = new Set(found.filter((f) => f.code === "floating").map((f) => f.path));
+  const findings = found
+    .filter((f) => !(f.code === "detached" && floats.has(f.path)))
+    .map((f) => ({
+      code: f.code,
+      part: partLabel(design, f.path),
+      at: [r2(f.at[0]), r2(f.at[1]), r2(f.at[2])] as const,
+      text: f.text,
+      rank: RANK.indexOf(f.code),
+      count: f.count,
+    }));
   const off = scaleOff(design, size);
   if (off !== null)
     findings.push({
@@ -199,18 +210,36 @@ function probesReport(plan: MapPlan, id: ElementId): AssemblyCheckReport | null 
 export function assemblyCounts(
   plan: MapPlan,
   id: ElementId,
-): { name: string; pieces: number; tiles: number; props: number; moved: number } | null {
-  const design = plan.assemblies?.find((a) => a.id === id);
-  if (!design) return null;
-  const exp = expandAssembly(id, libraryOf(plan));
-  const tiles = exp.pieces.filter((p) => p.piece.measures.kind === "tile").length;
-  return {
-    name: design.name,
-    pieces: exp.pieces.length,
-    tiles,
-    props: exp.pieces.length - tiles,
-    moved: exp.moves.reduce((s, m) => s + m.tiles, 0),
-  };
+): {
+  name: string;
+  pieces: number;
+  tiles: number;
+  props: number;
+  moved: number;
+  /** Its size as write_assembly's header and the checks give it (the colliders of the design as laid). */
+  size: AssemblyCheckReport["size"];
+  /** Its lowest and highest point in its own frame (tiles above its base). */
+  low: number;
+  high: number;
+} | null {
+  return asOneBuild(() => {
+    const design = plan.assemblies?.find((a) => a.id === id);
+    if (!design) return null;
+    const exp = expandAssembly(id, libraryOf(plan));
+    const tiles = exp.pieces.filter((p) => p.piece.measures.kind === "tile").length;
+    const laid = withPlanMeasures(plan, () => designPieces(plan, id)) ?? exp.pieces;
+    const ys = laid.flatMap((p) => [p.y, p.y + p.piece.variant.geom.size.y]);
+    return {
+      name: design.name,
+      pieces: exp.pieces.length,
+      tiles,
+      props: exp.pieces.length - tiles,
+      moved: exp.moves.reduce((s, m) => s + m.tiles, 0),
+      size: sizeOf(laid),
+      low: r2(minOf(ys.length > 0 ? ys : [0])),
+      high: r2(maxOf(ys.length > 0 ? ys : [0])),
+    };
+  });
 }
 
 /** The assembly a placement of `plan` places (its id), or null when `id` is no assembly placement. */
@@ -222,12 +251,11 @@ export function assemblyOfPlacement(plan: MapPlan, id: ElementId): ElementId | n
 /** The id the design-alone plan gives the design's one placement. */
 export const ALONE_PLACEMENT = "alone";
 
-/** A plan of a design alone, the placement's id, and where the design's origin stands in it (tiles: x east, y up, z north). */
+/** A plan of a design alone, and the id of the design's one placement in it. */
 export interface DesignAlone {
   plan: MapPlan;
   assembly: ElementId;
   placement: ElementId;
-  origin: readonly [x: number, y: number, z: number];
 }
 
 /** Open ground round a design alone, tiles each side. */
@@ -240,6 +268,10 @@ const ALONE_MARGIN = 3;
  * expanded.
  */
 export function designAlone(plan: MapPlan, id: ElementId): DesignAlone | null {
+  return asOneBuild(() => aloneOf(plan, id));
+}
+
+function aloneOf(plan: MapPlan, id: ElementId): DesignAlone | null {
   const design = plan.assemblies?.find((a) => a.id === id);
   if (!design) return null;
   const placed = withPlanMeasures(plan, () => designPieces(plan, id));
@@ -285,21 +317,20 @@ export function designAlone(plan: MapPlan, id: ElementId): DesignAlone | null {
     ...(plan.pieces ? { pieces: plan.pieces } : {}),
     ...(plan.kits ? { kits: plan.kits } : {}),
   };
-  // (where resolve puts the placement's origin: the middle of the cell under it, on the grid when it holds a tile)
-  const origin = placementOrigin([at[0] + 0.5, 0, -(at[1] + 0.5)], placed.some(isTile)).at;
-  return { plan: alone, assembly: id, placement: ALONE_PLACEMENT, origin };
+  return { plan: alone, assembly: id, placement: ALONE_PLACEMENT };
 }
 
 /** What the scene worker measured on the meshes of a design alone, its pieces by index in the alone build's placements. */
 export interface MeshMeasures {
-  /** Findings of the scene checks (their codes mapped to the report's), each on its first piece, its point in the world. */
+  /**
+   * Findings of the scene checks (their codes mapped to the report's): the design's own pieces in each, and its point
+   * in the world (a floating group's at its bottom, as on probes; another's at the middle of its box).
+   */
   findings: ReadonlyArray<{
     code: Finding["code"];
-    piece: number | null;
+    pieces: readonly number[];
     at: readonly [number, number, number];
-    text: string;
-    count: number;
-    /** What decided it (tiles): `gap` (floating: the air under the group; detached: from the rest), `width` (seams). */
+    /** What decided it (tiles): `gap` (floating: the air under the group; detached, member: the gap), `width` (seams). */
     measure?: Readonly<Record<string, number>>;
   }>;
   /** The overlap meter's coplanar pairs with at least one of the two seen, each face's normal and a point on it. */
@@ -311,34 +342,46 @@ export interface MeshMeasures {
   }>;
 }
 
+/** The hidden finding (meshes only: no view shows the pieces). */
+export const hiddenWords = (n: number, name: string): string =>
+  n === 1
+    ? `1 piece of ${name} cannot be seen from any side`
+    : `${String(n)} pieces of ${name} cannot be seen from any side`;
+
 /**
- * A finding measured on meshes in the words the checks on probes give it, so the model reads one wording whichever
- * side measured: floating as the signed sentences 1 and 2 (the design alone has no lift, so never the lift forms), a
- * part that touches nothing and an open seam as the joint checks word them (compile/verify/joints.ts). What only the
- * meshes tell, or what the probes word from facts the meshes do not give (a member's break between its numbered
- * pieces), keeps the scene check's words.
+ * A finding measured on meshes in the words the checks on probes give it (one place for each: compile/verify's
+ * floatingWords, and joints.ts seamWords, memberWords, detachedWords), so the model reads one wording whichever side
+ * measured; no scene check's own words reach it. Floating as the signed sentences 1 and 2 (the design alone has no
+ * lift, so never the lift forms); a member's break between its pieces numbered along it as on probes. Null when it
+ * cannot be said as on probes (a clash, which the probes never report and has no signed words yet; a gap not
+ * measured): it is left out.
  */
 function meshWords(
   f: MeshMeasures["findings"][number],
   name: string,
   design: Assembly,
   path: string,
-): string {
+  chainAt: (pieces: readonly number[]) => readonly [number, number] | null,
+): string | null {
   const gap = f.measure?.["gap"];
   const width = f.measure?.["width"];
   switch (f.code) {
     case "floating":
-      return floatingWords(name, f.count, design, path, gap ?? null);
+      return floatingWords(name, f.pieces.length, design, path, gap ?? null);
     case "detached":
-      return gap === undefined
-        ? f.text
-        : `${String(f.count)} pieces of ${name} (${path}) touch nothing else, ${gap.toFixed(2)} from the rest`;
+      return gap === undefined ? null : detachedWords(f.pieces.length, name, path, gap);
     case "open_seam":
-      return width === undefined
-        ? f.text
-        : `1 open seam(s) on ${name} (${path}), the widest ${width.toFixed(2)} tiles`;
+      return width === undefined ? null : seamWords(1, name, path, width);
+    case "member_broken": {
+      const ij = chainAt(f.pieces);
+      return ij === null || gap === undefined
+        ? null
+        : memberWords(path, name, memberBreakWhat(ij[0], ij[1], gap));
+    }
+    case "hidden":
+      return hiddenWords(f.pieces.length, name);
     default:
-      return f.text;
+      return null;
   }
 }
 
@@ -354,17 +397,19 @@ export function checkAssemblyOnMeshes(
   set: RealizedSet,
   measured: MeshMeasures,
 ): AssemblyCheckReport | null {
+  return asOneBuild(() => meshesReport(alone, set, measured));
+}
+
+function meshesReport(
+  alone: DesignAlone,
+  set: RealizedSet,
+  measured: MeshMeasures,
+): AssemblyCheckReport | null {
   const design = alone.plan.assemblies?.find((a) => a.id === alone.assembly);
   if (!design) return null;
   return withPlanMeasures(alone.plan, () => {
     const placed = designPieces(alone.plan, alone.assembly);
     if (!placed) return null;
-    const [ox, oy, oz] = alone.origin;
-    const frame = (p: readonly [number, number, number]): [number, number, number] => [
-      p[0] - ox,
-      p[1] - oy,
-      p[2] - oz,
-    ];
     // the build's pieces as the checks read them (null: not the design's), with the facts its operators stated
     const all = set.levels.flatMap((lv) => lv.placements);
     const posed = all.map((p): PosedPiece | null => {
@@ -388,6 +433,17 @@ export function checkAssemblyOnMeshes(
       };
     });
     const mine = posed.flatMap((p, i) => (p ? [{ p, i }] : []));
+    // the design's frame in the build: the unturned placement moves every piece by one offset, read from a piece as the
+    // checks pose it (its footprint's middle, its bottom) and where the design laid it (RealizedSet.laidAt: the same
+    // point in the design's frame), so a point measured in the world is said where probes say it
+    const ref = mine.find((m) => m.p.laid !== undefined)?.p;
+    if (!ref?.laid) return null;
+    const [ox, oy, oz] = [ref.pose.x - ref.laid.x, ref.pose.y - ref.laid.y, ref.pose.z - ref.laid.z];
+    const frame = (p: readonly [number, number, number]): [number, number, number] => [
+      p[0] - ox,
+      p[1] - oy,
+      p[2] - oz,
+    ];
     const read = inPathOrder(
       mine.map((m) => m.p),
       laidDesign(alone.plan, alone.assembly),
@@ -405,16 +461,40 @@ export function checkAssemblyOnMeshes(
       if (spared === "pair" || spared(c.normal.x, c.normal.y, c.normal.z)) continue;
       pairs.push({ a: ka, b: kb, face: c.normal.y > 0.5 ? "top" : "side", at: frame(c.at) });
     }
-    const raw: RawFinding[] = measured.findings.map((f) => {
-      const k = f.piece === null ? undefined : at.get(f.piece);
+    // a member's break: its two pieces' places along the member, numbered as on probes (joints.ts chainOrder)
+    const chainAt = (pieces: readonly number[]): readonly [number, number] | null => {
+      const ks = pieces.map((i) => at.get(i)).filter((k): k is number => k !== undefined);
+      const first = ks[0] === undefined ? undefined : read[ks[0]];
+      const path = first?.group?.path;
+      if (ks.length < 2 || path === undefined) return null;
+      const members = read
+        .map((p, k) => ({ p, k }))
+        .filter(({ p }) => p.group?.path === path)
+        // (the order reads the poses only)
+        .map(({ p, k }) => ({ pose: p.pose, box: { min: p.pose, max: p.pose }, levelId: "", k }));
+      const order = chainOrder(members).map((m) => m.k);
+      const [i, j] = [order.indexOf(ks[0] ?? -1), order.indexOf(ks[1] ?? -1)].sort((a, b) => a - b);
+      return i === undefined || j === undefined || i < 0 ? null : [i, j];
+    };
+    // a floating group's point and the air under it: the one rule probes read them by (groupAir), on the same boxes
+    const boxes = read.map((p) => drawnBox(p.pose));
+    const raw: RawFinding[] = measured.findings.flatMap((f) => {
+      const ks = f.pieces.map((i) => at.get(i)).filter((x): x is number => x !== undefined);
+      const k = ks[0];
       const path = (k === undefined ? undefined : read[k]?.group?.path) ?? "";
-      return {
-        code: f.code,
-        path,
-        at: frame(f.at),
-        text: meshWords(f, alone.assembly, design, path),
-        count: f.count,
-      };
+      if (f.code === "floating" && ks.length > 0) {
+        const mine = new Set(ks);
+        const air = groupAir(
+          boxes,
+          ks,
+          oy,
+          boxes.filter((_, j) => !mine.has(j)),
+        );
+        const text = floatingWords(alone.assembly, ks.length, design, path, air.above);
+        return [{ code: f.code, path, at: frame(air.at), text, count: ks.length }];
+      }
+      const text = meshWords(f, alone.assembly, design, path, chainAt);
+      return text === null ? [] : [{ code: f.code, path, at: frame(f.at), text, count: f.pieces.length }];
     });
     const flicker = flickerFinding(alone.assembly, pairs, read, design);
     if (flicker)

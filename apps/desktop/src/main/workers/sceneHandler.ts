@@ -62,8 +62,8 @@ interface Held {
   findings?: Finding[] | null;
   /** The job it was laid out by (a design: close-up lays the design alone out with the same pieces). */
   job: SceneJob;
-  /** Designs laid out alone for design: close-ups, by assembly id (null: the plan has no such design). */
-  designs: Map<string, DesignScene | null>;
+  /** Designs laid out alone for design: close-ups, by assembly id (a miss is not kept). */
+  designs: Map<string, DesignScene>;
 }
 
 /** A design laid out alone (core designAlone), its placement's id, and its scene checks' findings. */
@@ -187,25 +187,23 @@ export function createSceneHandler(o: { fs?: ReadonlyFs } = {}) {
     const had = h.designs.get(id);
     if (had !== undefined) return had;
     const alone = designAlone(h.plan, id);
-    let made: DesignScene | null = null;
-    if (alone) {
-      const { scene, resolved } = await sceneOfPlan(
-        alone.plan,
-        h.palettes,
-        h.job.catalog,
-        sourceFor(h.job).source,
-        h.orientation,
-        undefined,
-        h.job.colour === true,
-      );
-      let findings: Finding[] | null;
-      try {
-        findings = runChecks(scene, planFacts(resolved, scene, { orientation: h.orientation })).findings;
-      } catch {
-        findings = null;
-      }
-      made = { scene, placement: alone.placement, findings };
+    if (!alone) return null;
+    const { scene, resolved } = await sceneOfPlan(
+      alone.plan,
+      h.palettes,
+      h.job.catalog,
+      sourceFor(h.job).source,
+      h.orientation,
+      undefined,
+      h.job.colour === true,
+    );
+    let findings: Finding[] | null;
+    try {
+      findings = runChecks(scene, planFacts(resolved, scene, { orientation: h.orientation })).findings;
+    } catch {
+      findings = null;
     }
+    const made: DesignScene = { scene, placement: alone.placement, findings };
     h.designs.set(id, made);
     return made;
   };
@@ -252,6 +250,8 @@ export function createSceneHandler(o: { fs?: ReadonlyFs } = {}) {
       d.findings,
       undefined,
       size,
+      // (a design alone: its heights in its own frame, as write_assembly gives them)
+      true,
     );
   };
 

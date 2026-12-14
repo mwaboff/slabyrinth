@@ -223,11 +223,14 @@ export async function runViewBuild3d(ctx: AgentToolContext, input: unknown): Pro
   const shots = v.value.shots ?? [];
   const missing = missingLevel(plan, shots);
   if (missing !== null) return unknownLevel(tool, ctx.head, plan, "/shots", `no level "${missing}"`);
-  // a close-up asked first is drawn in the game's colours unless a colour is asked (the signed text)
-  const req =
-    v.value.colour === undefined && isCloseUp(shots[0] ?? "")
-      ? { ...v.value, colour: "true" as const }
-      : v.value;
+  const unknown = unknownCloseUp(plan, shots);
+  if (unknown !== null) return fail(tool, ctx.head, [{ code: "invalid_input", path: "/shots", ...unknown }]);
+  // a close-up is a sheet of its own: the first one named is the picture, the other names are not drawn (and the
+  // result says so); it is in the game's colours unless "kind" is asked (the signed text), so the header is true
+  const close = shots.find(isCloseUp);
+  const notDrawn = close === undefined ? [] : shots.filter((s) => s !== close);
+  const req: typeof v.value =
+    close === undefined ? v.value : { shots: [close], colour: v.value.colour === "kind" ? "kind" : "true" };
   let result: Render3dResult;
   try {
     result = await render(req);
@@ -243,5 +246,46 @@ export async function runViewBuild3d(ctx: AgentToolContext, input: unknown): Pro
         : 'try fewer views, or use view_map_image or view_plan with format "ascii" instead',
     );
   }
-  return { ok: true, content: picturesContent(ctx.head, result, "asked", req.colour) };
+  const content = picturesContent(ctx.head, result, "asked", req.colour);
+  if (notDrawn.length > 0) content.push({ type: "text", text: notDrawnWords(notDrawn) });
+  return { ok: true, content };
+}
+
+/** The views a close-up's sheet leaves out, said (new working text). */
+export const notDrawnWords = (names: readonly string[]): string =>
+  `Not drawn: ${names.join(", ")}. A close-up is a picture of its own: ask for them in another call.`;
+
+/**
+ * The first close-up whose id the plan does not have as that kind of thing, with what to ask instead (new working
+ * text); null when every close-up names a placement of an assembly (close:) or an assembly (design:).
+ */
+function unknownCloseUp(plan: MapPlan, shots: readonly string[]): { msg: string; hint: string } | null {
+  const placements = plan.levels.flatMap((l) => (l.stamps ?? []).filter((s) => s.assembly !== undefined));
+  const designs = plan.assemblies ?? [];
+  const list = (ids: readonly string[]): string => (ids.length > 0 ? ids.join(", ") : "none yet");
+  for (const s of shots) {
+    if (s.startsWith("close:")) {
+      const id = s.slice("close:".length);
+      if (placements.some((p) => p.id === id)) continue;
+      const design = designs.find((a) => a.id === id);
+      if (design)
+        return {
+          msg: `"${id}" is an assembly, not a placement`,
+          hint: `its placements: ${list(placements.filter((p) => p.assembly === id).map((p) => `close:${p.id}`))}; or design:${id} to see it alone`,
+        };
+      return {
+        msg: `no placement "${id}"`,
+        hint: `placements of assemblies: ${list(placements.map((p) => `close:${p.id}`))}`,
+      };
+    }
+    if (s.startsWith("design:")) {
+      const id = s.slice("design:".length);
+      if (designs.some((a) => a.id === id)) continue;
+      return {
+        msg: `no assembly "${id}"`,
+        hint: `assemblies: ${list(designs.map((a) => `design:${a.id}`))}`,
+      };
+    }
+  }
+  return null;
 }

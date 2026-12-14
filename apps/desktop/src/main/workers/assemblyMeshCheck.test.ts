@@ -1,19 +1,25 @@
 /**
  * Generator 8: an assembly's checks on meshes (assemblyMeshCheck, the scene worker's ToolContext.checkAssembly) agree
- * with its checks on probes in core (checkAssemblyOnProbes) where both can answer: floating, flicker and scale, on
- * pieces whose drawn shape is their box (a mesh of the box on one side, a measured shape of the box on the other), so
- * the two read the same surfaces. What the builder lays by construction (an along's joints, a run's flush copy, a
- * kit's module) is spared on both by the same rule (compile/verify/assemblies.ts builderFaces), from the facts the
- * operators state. What only one side can tell is not compared: pieces no view shows (meshes) and the joint checks,
- * which each side measures on its own surfaces (scene3d's on the meshes' triangles, core's on measured ends).
+ * with its checks on probes in core (checkAssemblyOnProbes) where both can answer, in one wording and one frame:
+ * floating, flicker and scale, on pieces whose drawn shape is their box (a mesh of the box where the game's mesh would
+ * stand on one side, a measured shape of the box on the other), so the two read the same surfaces. Same finding,
+ * same part, same count, the same words for floating, and the same point within AT_TOLERANCE in the design's frame.
+ * What the builder lays by construction (an along's joints, a run's flush copy) is spared on both by the same rule.
+ * Not compared: what only the meshes tell (pieces no view shows) and the joint checks, which each side measures on its
+ * own surfaces. No test here reads the game's meshes (tests never touch the install): the real-mesh comparison is a
+ * developer's run (the PR's notes give the numbers).
  */
 import { describe, expect, it } from "vitest";
 import { checkAssemblyOnProbes, type AssemblyCheckReport } from "@slabyrinth/core/agent";
 import type { Assembly, AssemblyPart, AssemblyPiece, MapPlan } from "@slabyrinth/core/contracts/plan";
 import { buildPaletteCatalog } from "@slabyrinth/core/palette";
-import { cuboid, type MeshSource } from "@slabyrinth/scene3d";
+import { envelopesKept } from "../../../../../packages/core/src/palette/silhouette";
+import { boxMesh, boxMeshSource, type MeshSource } from "@slabyrinth/scene3d";
 import { loadPlan } from "../../../../../packages/core/test/fixtures";
 import { assemblyMeshCheck } from "../../shared/assemblyMeshCheck";
+
+/** How near (tiles) a finding's point on meshes is to the one on probes (both read in the design's frame). */
+const AT_TOLERANCE = 0.05;
 
 /** A measured prop or tile whose drawn shape is its box (x × y × z). */
 function snapshot(id: string, kind: "prop" | "tile", x: number, y: number, z: number): AssemblyPiece {
@@ -37,8 +43,11 @@ const BEAM = snapshot("abcdef01-0000-4000-8000-00000000d0b4", "prop", 2, 0.5, 0.
 const SLAB = snapshot("abcdef01-0000-4000-8000-00000000d0c1", "tile", 1, 0.5, 1);
 const SNAPS = [BLOCK, BEAM, SLAB];
 
-/** Meshes that are the pieces' boxes, read as meshes (not stand-ins): what a box-shaped game piece would be. */
-const boxMeshes: MeshSource = {
+/**
+ * Meshes that are the pieces' boxes, read as meshes (not stand-ins): the box in the piece's own frame, as the game's
+ * mesh is (scene/place.ts boxMesh: the scene moves a game mesh by its stored place only), less `cold` (not read yet).
+ */
+const boxMeshes = (cold: ReadonlySet<string> = new Set()): MeshSource => ({
   label: "box-shaped meshes",
   load(uuids) {
     const byId = new Map(SNAPS.map((s) => [s.id, s]));
@@ -47,24 +56,20 @@ const boxMeshes: MeshSource = {
         uuids.map((u) => {
           const s = byId.get(u);
           const geom = s && { size: s.size, originAt: s.originAt, boundsCenter: s.boundsCenter };
-          // (a game mesh's own frame is about its bounds' centre: the scene places it by its collider's)
-          const mesh =
-            s &&
-            cuboid(
-              { x: -s.size.x / 2, y: -s.size.y / 2, z: -s.size.z / 2 },
-              { x: s.size.x / 2, y: s.size.y / 2, z: s.size.z / 2 },
-            );
           return [
             u,
-            geom && mesh
-              ? { kind: "mesh" as const, mesh, geom }
-              : { kind: "box" as const, reason: "no-parts" as const },
+            geom && !cold.has(u)
+              ? { kind: "mesh" as const, mesh: boxMesh(geom), geom }
+              : {
+                  kind: "box" as const,
+                  reason: cold.has(u) ? ("not-read-yet" as const) : ("no-parts" as const),
+                },
           ];
         }),
       ),
     );
   },
-};
+});
 
 /** The assembly fixture with its one design replaced by `parts` (of the box pieces), and its `meant`. */
 function planOf(parts: AssemblyPart[], meant?: Assembly["meant"]): MapPlan {
@@ -80,102 +85,162 @@ function planOf(parts: AssemblyPart[], meant?: Assembly["meant"]): MapPlan {
 }
 
 const palettes = buildPaletteCatalog([], null);
+const COMPARED: ReadonlySet<string> = new Set(["floating", "flicker", "scale"]);
+type Report = AssemblyCheckReport | null;
+const compared = (r: Report): AssemblyCheckReport["findings"] =>
+  (r?.findings ?? []).filter((f) => COMPARED.has(f.code));
 
-/** What the two must share: each finding's code, part and leading count, sorted. */
-const said = (r: AssemblyCheckReport | null): string[] =>
-  (r?.findings ?? [])
-    .filter((f) => f.code === "floating" || f.code === "flicker" || f.code === "scale")
-    .map((f) => `${f.code} ${f.part} ${/^\d+/.exec(f.text)?.[0] ?? ""}`)
-    .sort();
-
-async function both(
-  plan: MapPlan,
-): Promise<{ meshes: string[]; probes: string[]; report: AssemblyCheckReport | null }> {
+async function both(plan: MapPlan): Promise<{ meshes: Report; probes: Report }> {
   const id = plan.assemblies?.[0]?.id ?? "";
-  const report = await assemblyMeshCheck(plan, id, palettes, null, boxMeshes);
-  return { meshes: said(report), probes: said(checkAssemblyOnProbes(plan, id)), report };
+  return {
+    meshes: await assemblyMeshCheck(plan, id, palettes, null, boxMeshes()),
+    probes: checkAssemblyOnProbes(plan, id),
+  };
 }
+
+const cases: Array<[string, AssemblyPart[], Assembly["meant"]?]> = [
+  [
+    "a sound stack",
+    [
+      { id: "base", piece: "block", at: [0, 0, 0] },
+      { id: "top", piece: "block", at: [0, 1, 0] },
+    ],
+  ],
+  [
+    "a part lifted off what holds it",
+    [
+      { id: "base", piece: "block", at: [0, 0, 0] },
+      { id: "top", piece: "block", at: [0, 1.5, 0] },
+    ],
+  ],
+  [
+    "a part lifted 0.1",
+    [
+      { id: "base", piece: "block", at: [0, 0, 0] },
+      { id: "top", piece: "block", at: [0, 1.1, 0] },
+    ],
+  ],
+  [
+    "a beam half on a block (not a cube)",
+    [
+      { id: "post", piece: "block", at: [0, 0, 0] },
+      { id: "arm", piece: "beam", at: [0.5, 1, 0] },
+    ],
+  ],
+  [
+    "a beam turned a quarter, lifted",
+    [
+      { id: "post", piece: "block", at: [0, 0, 0] },
+      { id: "arm", piece: "beam", at: [0, 1.4, 0], turn: 90 },
+    ],
+  ],
+  [
+    "a tile under a block, the block 0.1 off it",
+    [
+      { id: "floor", piece: "slab", at: [-0.5, 0, -0.5] },
+      { id: "box", piece: "block", at: [0, 0.6, 0] },
+    ],
+  ],
+  [
+    "two blocks the author overlapped",
+    [
+      { id: "base", piece: "block", at: [0, 0, 0] },
+      { id: "cap", piece: "block", at: [0.5, 0, 0] },
+    ],
+  ],
+  [
+    "an along's joints and a run's flush copy",
+    [
+      {
+        op: "run",
+        id: "rail",
+        role: "member",
+        step: [4.2, 0, 0],
+        length: 9,
+        parts: [
+          {
+            op: "along",
+            id: "beam",
+            piece: "beam",
+            y: 0,
+            path: [
+              [-2, 0],
+              [2, 0],
+            ],
+          },
+        ],
+      },
+    ],
+  ],
+  ["off its meant size", [{ id: "base", piece: "block", at: [0, 0, 0] }], { we: 3, tall: 1 }],
+];
 
 describe("an assembly's checks on meshes agree with its checks on probes", () => {
   it("is measured on meshes, with the same pieces and size as on probes", async () => {
-    const plan = planOf([{ id: "base", piece: "block", at: [0, 0, 0] }]);
-    const r = await assemblyMeshCheck(plan, "shelter", palettes, null, boxMeshes);
-    const p = checkAssemblyOnProbes(plan, "shelter");
-    expect(r?.measuredOn).toBe("meshes");
-    expect(r?.pieces).toBe(p?.pieces);
-    expect(r?.size).toEqual(p?.size);
+    const { meshes, probes } = await both(planOf([{ id: "base", piece: "block", at: [0, 0, 0] }]));
+    expect(meshes?.measuredOn).toBe("meshes");
+    expect(meshes?.pieces).toBe(probes?.pieces);
+    expect(meshes?.size).toEqual(probes?.size);
   });
 
-  const cases: Array<[string, AssemblyPart[], Assembly["meant"]?]> = [
-    [
-      "a sound stack: nothing",
-      [
-        { id: "base", piece: "block", at: [0, 0, 0] },
-        { id: "top", piece: "block", at: [0, 1, 0] },
-      ],
-    ],
-    [
-      "a part lifted off what holds it: floating at that part",
-      [
-        { id: "base", piece: "block", at: [0, 0, 0] },
-        { id: "top", piece: "block", at: [0, 1.5, 0] },
-      ],
-    ],
-    [
-      "two blocks the author overlapped: flicker at their parts",
-      [
-        { id: "base", piece: "block", at: [0, 0, 0] },
-        { id: "cap", piece: "block", at: [0.5, 0, 0] },
-      ],
-    ],
-    [
-      "an along's joints and a run's flush copy: spared on both",
-      [
-        {
-          op: "run",
-          id: "rail",
-          role: "member",
-          step: [4.2, 0, 0],
-          length: 9,
-          parts: [
-            {
-              op: "along",
-              id: "beam",
-              piece: "beam",
-              y: 0,
-              path: [
-                [-2, 0],
-                [2, 0],
-              ],
-            },
-          ],
-        },
-      ],
-    ],
-    ["off its meant size: scale", [{ id: "base", piece: "block", at: [0, 0, 0] }], { we: 3, tall: 1 }],
-  ];
   for (const [name, parts, meant] of cases)
-    it(name, async () => {
+    it(`${name}: the same findings, parts, counts, words and points`, async () => {
       const { meshes, probes } = await both(planOf(parts, meant));
-      expect(meshes).toEqual(probes);
+      const m = compared(meshes);
+      const p = compared(probes);
+      expect(m.map((f) => [f.code, f.part, f.text])).toEqual(p.map((f) => [f.code, f.part, f.text]));
+      m.forEach((f, k) => {
+        const q = p[k]?.at ?? [NaN, NaN, NaN];
+        f.at.forEach((v, axis) => {
+          expect(Math.abs(v - (q[axis] ?? NaN)), `${f.code} at, axis ${String(axis)}`).toBeLessThanOrEqual(
+            AT_TOLERANCE,
+          );
+        });
+      });
     });
 
-  it("words a floating part as the probes do (the signed sentence, its part and how high)", async () => {
-    const plan = planOf([
-      { id: "base", piece: "block", at: [0, 0, 0] },
-      { id: "top", piece: "block", at: [0, 1.5, 0] },
+  it("finds what the probes find on those cases (not nothing everywhere)", async () => {
+    const out = await Promise.all(cases.map(([, parts, meant]) => both(planOf(parts, meant))));
+    expect(out.map(({ probes }) => compared(probes).map((f) => `${f.code} ${f.part}`))).toEqual([
+      [],
+      ["floating top"],
+      ["floating top"],
+      [],
+      ["floating arm"],
+      ["floating box"],
+      ["flicker base"],
+      [],
+      ["scale "],
     ]);
-    const r = await assemblyMeshCheck(plan, "shelter", palettes, null, boxMeshes);
-    const floats = (x: AssemblyCheckReport | null): string[] =>
-      (x?.findings ?? []).filter((f) => f.code === "floating").map((f) => f.text);
-    expect(floats(r)).toEqual([
-      '1 piece of shelter hangs with nothing holding it at part "top", 0.50 tiles above what is under it',
-    ]);
-    expect(floats(r)).toEqual(floats(checkAssemblyOnProbes(plan, "shelter")));
   });
 
-  it("says what the probes say on the cases above (not nothing everywhere)", async () => {
-    const out = await Promise.all(cases.map(([, parts, meant]) => both(planOf(parts, meant))));
-    expect(out.map((o) => o.probes)).toEqual([[], ["floating top 1"], ["flicker base 1"], [], ["scale  "]]);
+  it("says a part that floats once, as floating, never also as touching nothing", async () => {
+    for (const [, parts] of cases.slice(1, 3)) {
+      const { meshes, probes } = await both(planOf(parts));
+      for (const r of [meshes, probes]) expect(r?.findings.map((f) => f.code)).not.toContain("detached");
+    }
+  });
+});
+
+describe("an assembly is checked on meshes only when every piece of it was read from the game", () => {
+  const plan = planOf([
+    { id: "base", piece: "block", at: [0, 0, 0] },
+    { id: "top", piece: "block", at: [0, 1.5, 0] },
+  ]);
+  it("no install (every piece a box): no report on meshes, so core checks on measured ends", async () => {
+    expect(await assemblyMeshCheck(plan, "shelter", palettes, null, boxMeshSource("no-install"))).toBeNull();
+  });
+
+  it("one piece not read yet: no report (never a mixed one)", async () => {
+    expect(
+      await assemblyMeshCheck(plan, "shelter", palettes, null, boxMeshes(new Set([BLOCK.id]))),
+    ).toBeNull();
+    // (and every piece read: a report)
+    expect(await assemblyMeshCheck(plan, "shelter", palettes, null, boxMeshes())).not.toBeNull();
+  });
+
+  it("keeps no build scratch after it (the worker holds nothing between requests)", async () => {
+    await assemblyMeshCheck(plan, "shelter", palettes, null, boxMeshes());
+    expect(envelopesKept()).toEqual({ held: 0, count: 0 });
   });
 });

@@ -55,24 +55,28 @@ describe("merge conflict markers", () => {
     expect(conflictMarkers(["x", `${OURS}HEAD`, "y", MIDDLE, `${THEIRS}b`].join("\r\n"))).toEqual([2, 4, 5]);
   });
 
-  it("no tracked text file holds one", () => {
-    const files = execFileSync("git", ["ls-files", "-z"], {
-      cwd: ROOT,
-      encoding: "utf8",
-      maxBuffer: 64 * 1024 * 1024,
-    })
-      .split("\0")
-      .filter((f) => f !== "" && TEXT.test(f));
-    expect(files.length).toBeGreaterThan(100);
-    const found: string[] = [];
-    for (const f of files) {
-      const path = join(ROOT, f);
-      if (!existsSync(path)) continue;
-      const text = readFileSync(path, "utf8");
-      // (most files hold no marker character run at all)
-      if (!text.includes(OURS) && !text.includes(THEIRS)) continue;
-      for (const line of conflictMarkers(text)) found.push(`${f}:${String(line)}`);
-    }
-    expect(found, "resolve the merge: a conflict marker was committed").toEqual([]);
-  });
+  // (outside a git checkout, a source archive, there are no tracked files to read: skipped, said by its name)
+  it.skipIf(!existsSync(join(ROOT, ".git")))(
+    "no tracked text file holds one (skipped outside a git checkout)",
+    () => {
+      const files = execFileSync("git", ["ls-files", "-z"], {
+        cwd: ROOT,
+        encoding: "utf8",
+        maxBuffer: 64 * 1024 * 1024,
+      })
+        .split("\0")
+        .filter((f) => f !== "" && TEXT.test(f));
+      expect(files.length).toBeGreaterThan(100);
+      const found: string[] = [];
+      for (const f of files) {
+        const path = join(ROOT, f);
+        if (!existsSync(path)) continue;
+        const text = readFileSync(path, "utf8");
+        // (most files hold no marker character run at all)
+        if (!text.includes(OURS) && !text.includes(THEIRS)) continue;
+        for (const line of conflictMarkers(text)) found.push(`${f}:${String(line)}`);
+      }
+      expect(found, "resolve the merge: a conflict marker was committed").toEqual([]);
+    },
+  );
 });

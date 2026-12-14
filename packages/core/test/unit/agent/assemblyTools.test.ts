@@ -4,7 +4,7 @@
  * assemblies and a replace keeps the plan's. Each refusal names what to write instead.
  */
 import { describe, expect, it } from "vitest";
-import { createToolExecutor, type AgentToolContext } from "../../../src/agent";
+import { createToolExecutor, STOPPED_CODE, type AgentToolContext } from "../../../src/agent";
 import type { Assembly, MapPlan } from "../../../src/contracts/plan";
 import { bundledPalettes } from "../../../src/palette";
 import { loadPlan } from "../../fixtures";
@@ -120,6 +120,16 @@ describe("write_assembly", () => {
       lifted,
     );
     expect(text(failed)).toBe(text(probes));
+    // a Stop while they run ends the call: no fallback to probes, nothing written
+    const stopped = exec(
+      {
+        ...ctx(bare(), 3),
+        checkAssembly: () => Promise.reject(Object.assign(new Error("stopped"), { code: STOPPED_CODE })),
+      },
+      "write_assembly",
+      lifted,
+    );
+    await expect(stopped).rejects.toMatchObject({ code: STOPPED_CODE });
   });
 
   it("changes a placed one by part id and says where the meant size stands", async () => {

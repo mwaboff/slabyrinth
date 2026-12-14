@@ -310,40 +310,67 @@ export function floatingGroups(
   for (const l of loose) {
     // (a group of parts meant to stand or hang free)
     if (l.every((i) => pieces[i]?.group?.role === "apart")) continue;
-    const bs = l.map((i) => boxes[i]).filter((b): b is Box => b !== undefined);
     const lowest = l.reduce((m, i) => ((boxes[i]?.min[1] ?? 0) < (boxes[m]?.min[1] ?? 0) ? i : m));
-    const bottom = minOf(bs.map((b) => b.min[1]));
-    const x0 = minOf(bs.map((b) => b.min[0]));
-    const x1 = maxOf(bs.map((b) => b.max[0]));
-    const z0 = minOf(bs.map((b) => b.min[2]));
-    const z1 = maxOf(bs.map((b) => b.max[2]));
-    // what is under it: the highest top below its bottom over its plan, of its thing's other pieces or another's
+    const span = groupSpan(boxes, l);
+    // (the boxes that may be under it: its thing's other pieces and another's near its plan)
     const mine = new Set(l);
-    const under = [
-      ...near(x0, z0, x1, z1)
+    const near0 = [
+      ...near(span.x0, span.z0, span.x1, span.z1)
         .filter((k) => !mine.has(k))
         .map((k) => boxes[k]),
-      ...nearOthers(x0, z0, x1, z1).map((k) => others[k]),
-    ]
-      .filter(
-        (b): b is Box =>
-          b !== undefined &&
-          b.max[1] <= bottom + g &&
-          b.min[0] < x1 &&
-          b.max[0] > x0 &&
-          b.min[2] < z1 &&
-          b.max[2] > z0,
-      )
-      .map((b) => b.max[1]);
-    const floor = under.length > 0 ? maxOf(under) : base;
-    out.push({
-      pieces: l,
-      path: pieces[lowest]?.group?.path ?? "",
-      at: [(x0 + x1) / 2, bottom, (z0 + z1) / 2],
-      above: floor === null ? null : Math.max(0, bottom - floor),
-    });
+      ...nearOthers(span.x0, span.z0, span.x1, span.z1).map((k) => others[k]),
+    ];
+    const air = groupAir(boxes, l, base, near0);
+    out.push({ pieces: l, path: pieces[lowest]?.group?.path ?? "", at: air.at, above: air.above });
   }
   return out.sort((a, b) => (a.pieces[0] ?? 0) - (b.pieces[0] ?? 0));
+}
+
+/** The plan rectangle and the bottom of a group of boxes (by index). */
+function groupSpan(
+  boxes: ReadonlyArray<Box | undefined>,
+  group: readonly number[],
+): { x0: number; x1: number; z0: number; z1: number; bottom: number } {
+  const bs = group.map((i) => boxes[i]).filter((b): b is Box => b !== undefined);
+  return {
+    x0: minOf(bs.map((b) => b.min[0])),
+    x1: maxOf(bs.map((b) => b.max[0])),
+    z0: minOf(bs.map((b) => b.min[2])),
+    z1: maxOf(bs.map((b) => b.max[2])),
+    bottom: minOf(bs.map((b) => b.min[1])),
+  };
+}
+
+/**
+ * Where a floating group is said to be and the air under it (the floating sentences' height), one rule on probes and
+ * on meshes (agent/assemblyCheck.ts): its point at the middle of its plan, at its bottom; the air from its bottom to
+ * the highest top below it over its plan among `candidates` (other pieces' drawn boxes), else to `base` (null: no
+ * ground, no height).
+ */
+export function groupAir(
+  boxes: ReadonlyArray<Box | undefined>,
+  group: readonly number[],
+  base: number | null,
+  candidates: ReadonlyArray<Box | undefined>,
+): { at: [number, number, number]; above: number | null } {
+  const { x0, x1, z0, z1, bottom } = groupSpan(boxes, group);
+  const g = FLOAT.gap;
+  const under = candidates
+    .filter(
+      (b): b is Box =>
+        b !== undefined &&
+        b.max[1] <= bottom + g &&
+        b.min[0] < x1 &&
+        b.max[0] > x0 &&
+        b.min[2] < z1 &&
+        b.max[2] > z0,
+    )
+    .map((b) => b.max[1]);
+  const floor = under.length > 0 ? maxOf(under) : base;
+  return {
+    at: [(x0 + x1) / 2, bottom, (z0 + z1) / 2],
+    above: floor === null ? null : Math.max(0, bottom - floor),
+  };
 }
 
 /** A pair of pieces with large faces in one plane: their indices, which faces, a point on the shared face. */

@@ -24,7 +24,7 @@ import { generatorProfile } from "../../plan/generator";
 import { planGate } from "../../plan/gate";
 import { cloneJson } from "../../util/canonical";
 import { turnedHalfExtents } from "../../util/turn";
-import { checkAssemblyOnProbes, SCALE_SHARE } from "../assemblyCheck";
+import { checkAssemblyOnProbes, SCALE_SHARE, STOPPED_CODE } from "../assemblyCheck";
 import { validateToolInput, type ReportError } from "../inputs";
 import { fromOpError, fromPlanIssue } from "../report";
 import type { PlanChangeReport, ToolOutcome, ToolResultContent } from "../tools";
@@ -385,12 +385,17 @@ async function header(ctx: AgentToolContext, plan: MapPlan, a: Assembly, version
   const tiles = exp.pieces.filter((p) => p.piece.measures.kind === "tile").length;
   const props = exp.pieces.length - tiles;
   const placements = plan.levels.flatMap((l) => (l.stamps ?? []).filter((s) => s.assembly === a.id));
-  const est = placements.length > 0 ? await ctx.estimate(plan) : null;
-  const built = est?.assemblies?.find((x) => x.id === a.id);
-  const size = built?.size ?? sizeOf(exp.pieces);
-  // its checks: on the real meshes in the app's scene worker, else (none there, or it failed) on measured ends here
-  const meshes = ctx.checkAssembly ? await ctx.checkAssembly(plan, a.id).catch(() => null) : null;
+  // its checks: on the real meshes in the app's scene worker, else (none there, not every piece read from the game, or
+  // it failed) on measured ends here; a Stop is not a failure: it ends the call
+  const meshes = ctx.checkAssembly
+    ? await ctx.checkAssembly(plan, a.id).catch((err: unknown) => {
+        if ((err as { code?: unknown } | null)?.code === STOPPED_CODE) throw err;
+        return null;
+      })
+    : null;
   const report = meshes ?? checkAssemblyOnProbes(plan, a.id);
+  // (one measure of one thing: the size the checks and the close-up's panel give)
+  const size = report?.size ?? sizeOf(exp.pieces);
   const on =
     report === null ? "." : `; checked on ${report.measuredOn === "meshes" ? "meshes" : "measured ends"}.`;
   const lines: string[] = [];
