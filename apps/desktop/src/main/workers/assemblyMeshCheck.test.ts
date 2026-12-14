@@ -12,8 +12,8 @@ import { checkAssemblyOnProbes, type AssemblyCheckReport } from "@slabyrinth/cor
 import type { Assembly, AssemblyPart, AssemblyPiece, MapPlan } from "@slabyrinth/core/contracts/plan";
 import { buildPaletteCatalog } from "@slabyrinth/core/palette";
 import { boxMesh, type MeshSource } from "@slabyrinth/scene3d";
-import { loadPlan } from "../../../../packages/core/test/fixtures";
-import { assemblyMeshCheck } from "./assemblyMeshCheck";
+import { loadPlan } from "../../../../../packages/core/test/fixtures";
+import { assemblyMeshCheck } from "../../shared/assemblyMeshCheck";
 
 /** A measured prop or tile whose drawn shape is its box (x × y × z). */
 function snapshot(id: string, kind: "prop" | "tile", x: number, y: number, z: number): AssemblyPiece {

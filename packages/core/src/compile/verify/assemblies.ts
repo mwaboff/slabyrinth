@@ -40,6 +40,7 @@ import type { MeasuredShape } from "../../palette/measured";
 import { measuredInside, measuredPairGap, measuredSilhouette } from "../../palette/pieceShape";
 import { silhouetteBox } from "../../palette/silhouette";
 import { maxOf, minOf } from "../../util/lists";
+import { buildCache } from "../../util/build";
 import { COPLANAR_RULE, SUPPORT_SLACK } from "../../util/sharedChecks";
 import { TILE_GRID_ASSUMED } from "../../util/tileGrid";
 import { overlapArea, rotateXZ, turnedHalfExtents, type PlanPoint } from "../../util/turn";
@@ -889,8 +890,11 @@ export function flickerFinding(
   };
 }
 
-/** Each plan object's designs as laid, by id (laid once per plan object). */
-const LAID = new WeakMap<object, Map<string, readonly Placed[] | null>>();
+/**
+ * Each plan object's designs as laid, by id: laid once per plan object within one build (util/build.ts buildCache), so
+ * a plan changed in place between builds is laid as it is now.
+ */
+const LAID = buildCache<Map<string, readonly Placed[] | null>>();
 
 /**
  * A design's pieces as resolve lays every placement of it before its turn and place (resolve/level/assemblies.ts
@@ -898,8 +902,7 @@ const LAID = new WeakMap<object, Map<string, readonly Placed[] | null>>();
  * it cannot be built.
  */
 export function laidDesign(plan: MapPlan, id: string): readonly Placed[] | undefined {
-  let byId = LAID.get(plan);
-  if (!byId) LAID.set(plan, (byId = new Map<string, readonly Placed[] | null>()));
+  const byId = LAID(plan, () => new Map<string, readonly Placed[] | null>());
   let laid = byId.get(id);
   if (laid === undefined) byId.set(id, (laid = withPlanMeasures(plan, () => designPieces(plan, id))));
   return laid ?? undefined;
