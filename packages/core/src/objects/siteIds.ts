@@ -32,22 +32,10 @@ export const isObjectBody = (a: { readonly recipe: string }): boolean =>
  * storeys ("street~s1", generator 8: `storeyLevelOf`) to the plan level its buildings stand on; a plan level is its own.
  * The ONE folding reading resolve, realize, the estimate, the chunker and every per-level count use, so a build asked
  * for one plan level is that level with its objects and its buildings' storeys whole, and a build record or a paste
- * guide only ever names plan levels. Which kind of added level it is: `isSiteLevel`, `storeyLevelOf`.
+ * guide only ever names plan levels. What a storey level says is folded onto its plan level before anything else
+ * reads it (`inStoreyWords`), so the objects' readers of site levels never see one.
  */
 export const planLevelOf = (levelId: string): string => levelId.split("~")[0] as string;
-
-/** The tags of the levels a composed object's site stage adds (resolve/objectSite.ts): decks below, upper and raised decks, its water's bed. */
-export const SITE_LEVEL_TAGS = ["below", "upper", "above", "bed"] as const;
-export type SiteLevelTag = (typeof SITE_LEVEL_TAGS)[number];
-
-const SITE_LEVEL = new RegExp(`^[^~]+~(?:${SITE_LEVEL_TAGS.join("|")})\\d*$`);
-
-/**
- * Whether a built level is one a composed object's site stage added ("quay~below", "quay~bed2"): it holds only its
- * objects' places. Narrower than "not a plan level" (`planLevelOf(id) !== id`): a building's storey level is not one, so
- * what is said about it is never handed to an object.
- */
-export const isSiteLevel = (levelId: string): boolean => SITE_LEVEL.test(levelId);
 
 /**
  * The level that holds storey `storey` (1 = the first upper floor) of every building on plan level `planLevel`, each at

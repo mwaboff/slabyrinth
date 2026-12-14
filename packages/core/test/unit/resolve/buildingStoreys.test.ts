@@ -152,3 +152,57 @@ describe("a stacked tower's paste layers", () => {
       expect([...(layers.get(v.id) ?? [])], v.id).toEqual(["storey:0"]);
   });
 });
+
+describe("a keep's stacked volumes: every piece is pasted with the storey it stands in", () => {
+  // a two-storey hall with a tower on it flush with its corner, a shed and a lantern, and a three-storey wing beside it
+  const plan = (generator: 7 | 8): MapPlan =>
+    townPlan({
+      generator,
+      id: "keep-tags",
+      w: 26,
+      h: 18,
+      theme: "wood_town",
+      structures: [
+        {
+          id: "keep",
+          style: "keep",
+          seed: 5,
+          volumes: [
+            { id: "hall", x: 4, y: 4, w: 12, h: 8, storeys: 2 },
+            { id: "tower", x: 4, y: 4, w: 4, h: 4, on: "hall", storeys: 2 },
+            { id: "shed", x: 12, y: 8, w: 3, h: 3, on: "hall", storeys: 1 },
+            { id: "lantern", x: 5, y: 5, w: 2, h: 2, on: "tower", storeys: 1 },
+            { id: "wing", x: 16, y: 4, w: 4, h: 8, storeys: 3, storeyHeight: 2 },
+          ],
+        },
+      ],
+    });
+
+  it("generator 8: no piece tagged storey n stands wholly below that storey's floor", () => {
+    const palettes = loadPalettes();
+    const r = resolvePlan(plan(8), palettes);
+    const st = r.levels[0]?.structures?.[0];
+    if (!st) throw new Error("no keep");
+    const vols = volumesOf(st);
+    // the lowest floor top of each building storey
+    const floorOf = new Map<number, number>();
+    for (const v of vols)
+      v.storeys.forEach((sp, s) => {
+        const n = buildingStorey(vols, v.id, s);
+        floorOf.set(n, Math.min(floorOf.get(n) ?? Infinity, sp.floorTop));
+      });
+    const set = realize(r, palettes, {});
+    const low: string[] = [];
+    for (const p of set.levels[0]?.placements ?? []) {
+      const n = Number(/^storey:(\d+)$/.exec(p.layer ?? "")?.[1] ?? NaN);
+      const box = set.placed.get(p)?.box;
+      const floor = floorOf.get(n);
+      // (a band course hangs just under its storey's floor line: a tile of slack)
+      if (n > 0 && box && floor !== undefined && box.max.y < floor - 1)
+        low.push(
+          `${p.source.elementId ?? ""} ${p.layer ?? ""} ${box.min.y.toFixed(2)}..${box.max.y.toFixed(2)}`,
+        );
+    }
+    expect(low).toEqual([]);
+  });
+});

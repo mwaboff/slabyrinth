@@ -24,18 +24,22 @@ import {
 import { themeDefaults } from "../../../src/resolve/themes";
 import { loadPlan } from "../../fixtures";
 
-/** A synthetic level: floor where `floor` says, at the height it says (tiles over the elevation). */
+/**
+ * A synthetic level: floor where `floor` says, at the height it says (tiles over the elevation), the solid under it
+ * reaching down to `foot` (its own height unless said).
+ */
 function stack(
   name: string,
   elevation: number,
   floor: (x: number) => number | null,
+  foot?: (x: number) => number,
 ): FloorStack & { name: string } {
   return {
     name,
     elevation,
     floorHeightAt: (x) => floor(x) ?? 0,
     hasFloorAt: (x) => floor(x) !== null,
-    floorFootAt: (x) => floor(x) ?? 0,
+    floorFootAt: (x) => foot?.(x) ?? floor(x) ?? 0,
   };
 }
 
@@ -64,8 +68,20 @@ describe("levelOver and levelUnder, cell by cell", () => {
     expect(levelUnder(street, all, 6, 0)).toBeNull();
   });
 
-  it("a floor standing over the cell's own floor top is not over it", () => {
-    // the street raised 4 tiles at x 20 reaches past the storey level's floor there (were it to have one)
+  it("a level is over a cell by its floor top, however low what it builds under that floor reaches", () => {
+    // the upper level's floor at 3.5, the fill under its edge at x 20 reaching down to 0: below the street's floor top
+    const mid = stack(
+      "mid",
+      3,
+      () => 0,
+      (x) => (x === 20 ? -3 : 0),
+    );
+    expect(name(levelOver(street, [street, mid, top], 20, 0))).toBe("mid");
+    expect(name(levelOver(street, [street, mid, top], 19, 0))).toBe("mid");
+  });
+
+  it("a level whose floor top is below the cell's own floor top is not over it", () => {
+    // the street raised 4 tiles at x 20: its top 4.5 stands over the gallery's floor at 3.5 (the poke check's to report)
     const high = stack("high", 0, (x) => (x === 20 ? 4 : 0));
     const mid = stack("mid", 3, () => 0);
     expect(name(levelOver(high, [high, mid, top], 20, 0))).toBe("top");
@@ -190,7 +206,7 @@ describe("the ceiling over a cell (ResolveGrid.headroomAt)", () => {
     const gallery = r.levels.find((l) => l.id === "gallery");
     const built = set.levels.find((l) => l.levelId === "gallery");
     if (!gallery || !built) throw new Error("no gallery");
-    const g = new LevelGrid(gallery);
+    const g = new LevelGrid(gallery, undefined, generatorProfile(8));
     // (world z runs north: a plan cell's centre is at z = h - y - 0.5)
     const h = gallery.bounds.h;
     for (const x of [7, 11, 15, 16, 17]) {
@@ -205,6 +221,64 @@ describe("the ceiling over a cell (ResolveGrid.headroomAt)", () => {
         .map((b) => b.min.y);
       expect(Math.min(...bottoms), `x ${String(x)}`).toBeCloseTo(floorUndersideOf(g, x, y), 2);
     }
+  });
+
+  it("generator 8: an upper level whose fill reaches below the floor under it leaves no headroom there", () => {
+    // the upper level at 3 has a dais raised a tile over x 10..13 beside a dip to -3 over x 14..16: the fill under the
+    // dais's edge (x 13) reaches down to 0, under the lower hall's floor top (0.5)
+    const plan: MapPlan = {
+      ...stacked(8),
+      levels: [
+        level("low", 0, [room("hall", 0, 20)]),
+        level(
+          "up",
+          3,
+          [room("floor", 0, 20), room("dais", 10, 4, { floorHeight: 1 })],
+          [{ id: "dip", op: "height", set: -3, shape: { type: "rect", x: 14, y: 0, w: 3, h: 10 } }],
+        ),
+      ],
+    };
+    const low = states(plan)[0];
+    if (!low) throw new Error("no level");
+    expect(low.grid.headroomAt(13, 4)).toBeLessThanOrEqual(0);
+    expect(low.grid.headroomAt(11, 4)).toBe(3.5); // the dais's middle: air under its floor at 4
+  });
+
+  it("generator 8: an outcrop's rock column stands from the ground round it, at resolve as in the build", () => {
+    // a hill at 3 raised a tile, an outcrop on it; a cave level under it
+    const plan: MapPlan = {
+      ...stacked(8),
+      kind: "outdoor",
+      theme: "outdoor",
+      entryLevel: "cave",
+      levels: [
+        level("cave", 0, [room("hollow", 0, 20)]),
+        {
+          ...level(
+            "hill",
+            3,
+            [],
+            [
+              { id: "rise", op: "height", set: 1, shape: { type: "rect", x: 3, y: 2, w: 10, h: 6 } },
+              { id: "rock", op: "outcrop", shape: { type: "rect", x: 7, y: 4, w: 2, h: 2 }, height: 2 },
+            ],
+          ),
+          base: { type: "ground", material: "grass" },
+        },
+      ],
+    };
+    const [cave, hill] = states(plan);
+    if (!cave || !hill) throw new Error("no levels");
+    const finished = resolvePlan(plan, bundledPalettes()).levels.find((l) => l.id === "hill");
+    if (!finished) throw new Error("no hill");
+    const g = new LevelGrid(finished, undefined, generatorProfile(8));
+    const rock = [...g.outcropCells()].map((i) => [(i % g.w) + g.x0, Math.floor(i / g.w) + g.y0] as const);
+    expect(rock.length).toBeGreaterThan(0);
+    for (const [x, y] of [...rock, [5, 5] as const, [12, 5] as const])
+      expect(hill.grid.floorFootAt(x, y), `${String(x)},${String(y)}`).toBe(g.floorFootAt(x, y));
+    const [x, y] = rock[0] as readonly [number, number];
+    // the column stands from the hill's base (0 under its raised ground), so the cave's ceiling is the hill's base
+    expect(cave.grid.headroomAt(x, y)).toBe(2.5);
   });
 
   it("generator 7: the next level up map-wide, at its elevation", () => {
@@ -259,6 +333,64 @@ describe("what a piece pokes into (verify_pokes_into_level_above)", () => {
 
   it("generator 7 asked only the gallery, which has no floor there", () => {
     expect(poking(7).filter((m) => m.includes("floor of level top"))).toEqual([]);
+  });
+
+  /** Every poke warning of a plan's build: "<level> into <level> | <hint>". */
+  const pokesOf = (plan: MapPlan): string[] => {
+    const palettes = loadPalettes();
+    const r = resolvePlan(plan, palettes);
+    return verifyBuild(r, realize(r, palettes, {}), palettes)
+      .diagnostics.filter((d) => d.code === "verify_pokes_into_level_above")
+      .map((d) => `${d.message} | ${d.hint ?? ""}`);
+  };
+
+  it("a piece is checked against every floor it crosses, not only the nearest over its cell", () => {
+    // a three-storey cottage on the street under a gallery at 3 and a deck level at 5.5 over the whole board: its
+    // upper storeys rise through both floors, not only the gallery's
+    const plan: MapPlan = {
+      ...stacked(8),
+      theme: "wood_town",
+      levels: [
+        {
+          ...level("street", 0, []),
+          base: { type: "ground", material: "grass" },
+          structures: [
+            { id: "inn", style: "cottage", seed: 3, wings: [{ x: 4, y: 3, w: 6, h: 6 }], storeys: 3 },
+          ],
+        },
+        level("gallery", 3, [room("walk", 3, 8)]),
+        level("roofs", 5.5, [room("deck", 0, 20)]),
+      ],
+    };
+    const pokes = pokesOf(plan);
+    expect(pokes.some((p) => /on level street rise through the floor of level gallery/.test(p))).toBe(true);
+    const roofs = pokes.find((p) => /on level street rise through the floor of level roofs/.test(p));
+    expect(roofs).toBeDefined();
+    // the hint measures the tallest piece through that floor, not only the gallery's
+    expect(Number(/raise roofs by at least ([\d.]+)/.exec(roofs ?? "")?.[1])).toBeGreaterThan(1);
+  });
+
+  it("a raised platform rising through the floor over it is reported, as tall as it is built", () => {
+    // the street's dais raised 4 (top 4.5) under the gallery at 3 (top 3.5); a deck level at 6 over everything
+    const plan: MapPlan = {
+      ...stacked(8),
+      levels: [
+        level("street", 0, [
+          room("lane", 0, 20),
+          room("dais", 5, 2, { floorHeight: 4, shape: { type: "rect", x: 5, y: 4, w: 2, h: 2 } }),
+        ]),
+        level("gallery", 3, [room("walk", 3, 8)]),
+        level("roofs", 6, [room("deck", 0, 20)]),
+      ],
+    };
+    const pokes = pokesOf(plan);
+    const gallery = pokes.find((p) => /on level street rise through the floor of level gallery/.test(p));
+    // the dais's floor and fill cross the gallery's floor, up to its top at 4.5; its walls, standing on it over the
+    // gallery's floor, reach 6.5, through the deck at 6
+    expect(gallery).toMatch(/The tallest piece reaches 4\.5 above level street's base/);
+    expect(gallery).toMatch(/"Dungeon Floor/);
+    const roofs = pokes.find((p) => /on level street rise through the floor of level roofs/.test(p));
+    expect(roofs).toMatch(/The tallest piece reaches 6\.5 above level street's base/);
   });
 
   it("a piece wholly above the floor over its cell stands over it, not through it", () => {

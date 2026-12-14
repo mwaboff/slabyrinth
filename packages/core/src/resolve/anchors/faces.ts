@@ -98,7 +98,7 @@ export function wallAnchors(
   const storeyLines: LineDraft[] = [];
   levelFaces(L, g, walls, mountOf, faces, openings);
   for (const st of L.structures ?? []) buildingFaces(L, st, faces, openings, storeyLines, buildingWide);
-  const corners = cornersOf(faces);
+  const corners = cornersOf(faces, buildingWide);
   meetings(storeyLines, () => undefined);
   return { faces, openings, corners, storeyLines };
 }
@@ -540,10 +540,13 @@ function meetings<R extends Run>(
 }
 
 /** The corners where faces meet (both faces' `ends` set). */
-function cornersOf(faces: FaceDraft[]): CornerAnchor[] {
+function cornersOf(faces: FaceDraft[], buildingWide: boolean): CornerAnchor[] {
   const out: CornerAnchor[] = [];
   meetings(faces, (a, b, p, convex) => {
     const base = Math.min(a.frame.base, b.frame.base);
+    // generator 8 (`buildingStoreyTags`): the post stands from the lower face's base, so it is pasted with that face's
+    // storey (a stacked volume's face meeting the one under it at a corner is the storey above)
+    const lower = buildingWide && b.frame.base < a.frame.base ? b : a;
     out.push({
       kind: "corner",
       key: `corner:${a.key}|${b.key}`,
@@ -555,7 +558,7 @@ function cornersOf(faces: FaceDraft[]): CornerAnchor[] {
       room: a.room,
       outside: a.outside,
       seen: a.seen && b.seen,
-      ...(a.layer !== undefined ? { layer: a.layer } : {}),
+      ...(lower.layer !== undefined ? { layer: lower.layer } : {}),
       convex,
       height: Math.min(a.height + a.frame.base, b.height + b.frame.base) - base,
       faces: [

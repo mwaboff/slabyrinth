@@ -558,8 +558,9 @@ export class ResolveGrid {
   /**
    * How far down the solid under the floor of global cell (gx, gy) reaches, tiles over the elevation (resolve/levelGrid.ts
    * floorFoot, the rule realize lays fill by): the floor's own height, or the ground beside a raised floor's edge.
-   * A deck and an object's floor have none under them. (Read as the finished level reads it, `LevelGrid.floorFootAt`,
-   * except that the ground under a neighbouring deck is taken at the deck and an outcrop by the same rule as any floor.)
+   * An outcrop's rock column stands from the ground round it; a deck and an object's floor have none under them. (Read
+   * as the finished level reads it, `LevelGrid.floorFootAt`, except that the ground under a neighbouring deck is taken
+   * at the deck.)
    */
   floorFootAt(gx: number, gy: number): number {
     const i = this.idx(gx, gy);
@@ -574,12 +575,18 @@ export class ResolveGrid {
     const lowest = Math.min(ground(gx, gy - 1), ground(gx + 1, gy), ground(gx, gy + 1), ground(gx - 1, gy));
     const mat = this.mat[i] as number;
     return floorFoot(
-      h,
-      lowest,
-      mat > 0 ? (MATERIALS[mat - 1] as Material) : null,
+      {
+        height: h,
+        lowestBeside: lowest,
+        material: mat > 0 ? (MATERIALS[mat - 1] as Material) : null,
+        outcrop: this.outcrop.has(i),
+      },
       this.profile.flushRaisedFloors,
     );
   }
+
+  /** The cells of the level's outcrops (resolve/level/relief.ts applyOutcrop records them as it raises them). */
+  readonly outcrop = new Set<number>();
 
   /** The ground outside the level's bounds (resolve/levelGrid.ts groundOutside), worked out once it is asked. */
   private outside: number | undefined;

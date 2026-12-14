@@ -16,14 +16,7 @@ import { planPointOf } from "../arrange";
 import { placedBox } from "../arrange/piece";
 import { forEachMaskCell } from "../gen/mask";
 import { rasterizeShape } from "../gen/shapes";
-import {
-  areaObject,
-  builtLevelIn,
-  inStoreyWords,
-  isSiteGround,
-  isSiteLevel,
-  planLevelOf,
-} from "../objects/siteIds";
+import { areaObject, builtLevelIn, inStoreyWords, isSiteGround, planLevelOf } from "../objects/siteIds";
 import { LevelGrid, storeyBuildingAt } from "./levelGrid";
 import type { ResolvePalettes } from "../palette/resolve";
 import { maxOf } from "../util/lists";
@@ -450,9 +443,7 @@ export function objectIssues(
   const out: PlanIssue[] = [];
   for (const is of issues) {
     const owner = objects.has(is.elementId ?? "") ? (is.elementId as string) : ownerOf(is.elementId, objects);
-    // (a level an object's site added; a building's storey level is not one: resolvePlan says its issues on its plan
-    // level, objects/siteIds.ts inStoreyWords)
-    const siteLevel = is.levelId !== undefined && !planLevels.has(is.levelId) && isSiteLevel(is.levelId);
+    const siteLevel = is.levelId !== undefined && !planLevels.has(is.levelId);
     if (owner === null && !siteLevel) {
       out.push(is);
       continue;
@@ -565,9 +556,9 @@ export function diagnosticsInPlanWords(
       const o = g.objectAt(d.cell[0], d.cell[1]);
       if (o !== null) return o;
     }
-    // (a level the site added holds only its objects' places: the object on its plan level; a building's storey level
-    // is not one, so what is said there is never handed to a ship)
-    if (!isSiteLevel(d.levelId)) return undefined;
+    // (a building's storey level's diagnostics come here folded onto their plan level, `folded`: never a ship's)
+    if (planLevelOf(d.levelId) === d.levelId) return undefined;
+    // (a level the site added holds only its objects' places: the object on its plan level)
     return [...objects.values()].find((o) => o.level === planLevelOf(d.levelId ?? ""))?.id;
   };
   return folded.map((d): CompileDiagnostic => {
@@ -589,7 +580,7 @@ export function diagnosticsInPlanWords(
           : {}),
       ...(d.elementIds !== undefined ? { elementIds: [...new Set(d.elementIds.map(owner))] } : {}),
     };
-    if (d.levelId !== undefined && isSiteLevel(d.levelId)) delete out.cell;
+    if (d.levelId !== undefined && planLevelOf(d.levelId) !== d.levelId) delete out.cell;
     return out;
   });
 }

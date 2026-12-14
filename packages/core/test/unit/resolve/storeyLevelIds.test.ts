@@ -1,21 +1,15 @@
 /**
  * The ids of a building's storey levels (design 09: `<plan level>~s<n>` holds storey n of every building on that plan
  * level) and how what they say is folded (objects/siteIds.ts): `planLevelOf` folds them into their plan level for
- * chunks, estimates and builds; `isSiteLevel` is narrower, so a storey level is never taken for a composed object's
- * level (its diagnostics are never handed to a ship and keep their cell); an issue or diagnostic raised on one is said on
- * its plan level with the storey named. No storey level is built yet (U2), so the stage is stood in for by a plan level
- * written with a storey level's id.
+ * chunks, estimates and builds; an issue or diagnostic raised on one is said on its plan level with the storey named
+ * before anything else reads it, so the objects' readers of a site's levels never take one for a composed object's level
+ * (its diagnostics are never handed to a ship and keep their cell). No storey level is built yet (U2), so the stage is
+ * stood in for by a plan level written with a storey level's id.
  */
 import { describe, expect, it } from "vitest";
 import type { CompileDiagnostic } from "../../../src/contracts/compiler";
 import type { Level, MapPlan } from "../../../src/contracts/plan";
-import {
-  inStoreyWords,
-  isSiteLevel,
-  planLevelOf,
-  storeyLevelId,
-  storeyLevelOf,
-} from "../../../src/objects/siteIds";
+import { inStoreyWords, planLevelOf, storeyLevelId, storeyLevelOf } from "../../../src/objects/siteIds";
 import { bundledPalettes } from "../../../src/palette";
 import { resolvePlan } from "../../../src/resolve";
 import { diagnosticsInPlanWords, estimateInPlanWords } from "../../../src/resolve/objects";
@@ -29,12 +23,6 @@ describe("storey level ids", () => {
     expect(storeyLevelOf("street~s1b")).toEqual({ planLevel: "street", storey: 1 });
     expect(storeyLevelOf("street")).toBeNull();
     expect(storeyLevelOf("quay~below")).toBeNull();
-  });
-
-  it("are no object site's level", () => {
-    for (const id of ["quay~below", "quay~upper", "quay~above2", "quay~bed", "quay~bed12"])
-      expect(isSiteLevel(id), id).toBe(true);
-    for (const id of ["street", "street~s1", "street~s3b"]) expect(isSiteLevel(id), id).toBe(false);
   });
 });
 

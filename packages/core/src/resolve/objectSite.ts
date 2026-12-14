@@ -78,8 +78,6 @@ import {
   siteAreaId,
   siteGroundId,
   areaObject,
-  SITE_LEVEL_TAGS,
-  type SiteLevelTag,
   type BuiltObject,
   type GroundAt,
   type PlacedObject,
@@ -193,6 +191,7 @@ function maskOf(cells: readonly Vec2[]): Area["shape"] {
  * rooms), the upper decks of a hull of wall storeys (its upper storeys and main deck over the deck level), or the
  * raised decks over its main deck.
  */
+type SiteLevelTag = "below" | "upper" | "above" | "bed";
 const ADDED_LEVEL_NAME: Readonly<Record<SiteLevelTag, string>> = {
   below: "below decks",
   upper: "upper decks",
@@ -209,7 +208,7 @@ const ABOARD_FLOOR: Material = "wood_plank";
 export function siteLevelNames(plan: Pick<MapPlan, "levels">): Map<string, string> {
   const out = new Map<string, string>();
   for (const lv of plan.levels)
-    for (const tag of SITE_LEVEL_TAGS) {
+    for (const tag of ["below", "upper", "above", "bed"] as const) {
       out.set(`${lv.id}~${tag}`, `${lv.name}, ${ADDED_LEVEL_NAME[tag]}`);
       for (let k = 2; k <= MAX_BEDS; k++)
         out.set(`${lv.id}~${tag}${k}`, `${lv.name}, ${ADDED_LEVEL_NAME[tag]}`);

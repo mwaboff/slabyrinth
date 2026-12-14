@@ -1,9 +1,8 @@
 /**
  * Anything rising through the floor of the level above: a piece (not a link) of a level whose top passes the elevation
- * of the next level up, under a floor cell of that level. Generator 8 (`ceilingPerCell`): the level over the piece's
- * cell (resolve/levelGrid.ts levelOver) and the underside of its floor there, so a level stacked over part of another,
- * or one whose floors stand at different heights, is measured where it is; a piece wholly above that floor's top is
- * over it, not through it.
+ * of the next level up, under a floor cell of that level. Generator 8 (`ceilingPerCell`): every level stacked higher
+ * whose floor over the piece's cell it crosses there, read cell by cell (`checkPerCell`), so a level stacked over part
+ * of another, or one whose floors stand at different heights, is measured where it is.
  *
  * Emits `verify_pokes_into_level_above` (warning), one per level, lowest level first (generator 8: one per level and
  * level poked into).
@@ -15,7 +14,7 @@ import { shell } from "../../gen/pieceFacts";
 import type { GeneratorProfile } from "../../plan/generator";
 import { areaObject, isObjectBody, objectOf } from "../../objects/siteIds";
 import { LEVEL_GAP_WORDS } from "../../plan/levels";
-import { floorTopOf, floorUndersideOf, levelOver, type LevelGrid } from "../../resolve/levelGrid";
+import { floorTopOf, floorUndersideOf, type LevelGrid } from "../../resolve/levelGrid";
 import type { VerifyCtx } from "./context";
 import type { Solid, SolidIndex } from "./grid";
 import { POKE_TOLERANCE } from "./limits";
@@ -58,7 +57,14 @@ export function checkLevelAbove(ctx: VerifyCtx, solids: SolidIndex): void {
   });
 }
 
-/** Generator 8 (`ceilingPerCell`): each piece against the level over its own cell, at that floor's underside there. */
+/**
+ * Generator 8 (`ceilingPerCell`): each piece against every level stacked higher with floor over its own cell whose
+ * floor it crosses there, from the underside of what that level builds under its floor (resolve/levelGrid.ts
+ * floorUndersideOf: the fill under a raised floor's edge too) to its floor top. A piece wholly above a floor's top
+ * stands over it (a vessel's rail over the water beside it), not through it, and a piece is checked against every
+ * level, not only the nearest: a storey level's floor never hides the walls and roof rising through the plan level
+ * above it.
+ */
 function checkPerCell(ctx: VerifyCtx, solids: SolidIndex): void {
   const byElev = [...ctx.levels].sort((a, b) => a.elevation - b.elevation);
   const grids = byElev.flatMap((l) => {
@@ -66,24 +72,24 @@ function checkPerCell(ctx: VerifyCtx, solids: SolidIndex): void {
     return g ? [g] : [];
   });
   byElev.forEach((L) => {
-    const gl = ctx.grids.get(L.id);
-    if (!gl) return;
+    const higher = grids.filter((g) => g.level.elevation > L.elevation);
+    if (higher.length === 0) return;
     const into = new Map<LevelGrid, Poke[]>();
     for (const s of solids.all) {
       if (s.levelId !== L.id || s.role === "link") continue;
       const pc = solids.toPlan((s.box.min.x + s.box.max.x) / 2, (s.box.min.z + s.box.max.z) / 2);
       const x = Math.floor(pc.px);
       const y = Math.floor(pc.py);
-      const gu = levelOver(gl, grids, x, y);
-      if (gu === null) continue;
-      const under = floorUndersideOf(gu, x, y);
-      // a piece wholly above that floor's top stands over it, not through it (a vessel's rail over the water beside it)
-      if (s.box.max.y <= under + POKE_TOLERANCE || s.box.min.y >= floorTopOf(gu, x, y) - POKE_TOLERANCE)
-        continue;
-      if (ownStorey(ctx, L, gu.level, s, gu.cell(x, y).area)) continue;
-      const hits = into.get(gu) ?? [];
-      hits.push({ s, under });
-      into.set(gu, hits);
+      for (const gu of higher) {
+        if (!gu.hasFloorAt(x, y)) continue;
+        const under = floorUndersideOf(gu, x, y);
+        if (s.box.max.y <= under + POKE_TOLERANCE || s.box.min.y >= floorTopOf(gu, x, y) - POKE_TOLERANCE)
+          continue;
+        if (ownStorey(ctx, L, gu.level, s, gu.cell(x, y).area)) continue;
+        const hits = into.get(gu) ?? [];
+        hits.push({ s, under });
+        into.set(gu, hits);
+      }
     }
     // lowest level poked into first
     for (const gu of grids) {
