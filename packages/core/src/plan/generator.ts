@@ -806,6 +806,10 @@ const SWITCHES = {
     8,
     "A plinth no higher than a walkable step (half a tile) with steps as its approach leaves its rim open before each door, as a taller one does where its flight comes down (resolve/structure.ts plinthElements). Before, it got no flight and so no gap: its rim closed every door (a keep's half-tile base sealed the gatehouse).",
   ),
+  saysIgnoredWords: on(
+    8,
+    "A feature the plan writes says, as a no_effect warning, a word the build ignores (resolve/level/features.ts stepExplicitFeatures): a variant its type does not take in the theme of its cell where its role resolves there (palette/featureVariant.ts, the one test realize's featurePool builds by: the stall-kind map and the shared small-thing families included), a hint on a type other than custom, and a variant on a custom feature. Before, each was dropped without a word (realize's variant_unknown is an info note the estimate never carried).",
+  ),
 } as const satisfies Record<string, SwitchDeclaration>;
 
 /** The name of a behaviour switch: a key of SWITCHES, so a misspelt `profile.name` is a compile error. */

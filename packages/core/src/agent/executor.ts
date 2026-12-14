@@ -12,7 +12,7 @@
  */
 import { planWords } from "../resolve";
 import { invalidJsonRaw } from "./inputs";
-import { conversationHasTool, isToolName } from "./serialize";
+import { isToolName, offersTool } from "./serialize";
 import type { ToolName, ToolOutcome } from "./tools";
 import { runAskQuestions, runUpdateBrief } from "./toolRun/briefTools";
 import { runListCatalog } from "./toolRun/catalogTool";
@@ -66,20 +66,6 @@ const TOOL_RUNS: Record<ToolName, ToolRun> = {
   find_pieces: runFindPieces,
   write_assembly: runWriteAssembly,
 };
-
-/**
- * Tools added after the released tool lists (tools-1.14.0 on): run only for a conversation whose own frozen tool list
- * shows them (`toolsVersion`; absent: a version before them), so one on a released list is answered as for any tool it
- * was never given.
- */
-const LATER_TOOLS: ReadonlySet<ToolName> = new Set<ToolName>(["find_pieces", "write_assembly"]);
-
-/** Whether the executor runs `name` for a conversation on `toolsVersion` (the engine asks before it prepares a run). */
-export function offersTool(name: string, toolsVersion: string | undefined): boolean {
-  if (!isToolName(name)) return false;
-  if (!LATER_TOOLS.has(name)) return true;
-  return toolsVersion !== undefined && conversationHasTool(name, true, toolsVersion);
-}
 
 /** `onError`: told of failures a tool run falls back from (ToolRunCtx), for the host's log. */
 export function createToolExecutor(

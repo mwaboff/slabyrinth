@@ -4,6 +4,7 @@ import { generatorProfile } from "../../plan/generator";
 import { estimateInPlanWords } from "../../resolve";
 import { designReviewText, substitutionNotes } from "../../review";
 import { validateToolInput } from "../inputs";
+import { offersTool } from "../serialize";
 import type { ToolOutcome } from "../tools";
 import type { AgentToolContext } from "./ports";
 import { fail, noPlan, textResult, unavailable, unknownLevel } from "./results";
@@ -34,8 +35,14 @@ export async function runCompilePreview(ctx: AgentToolContext, input: unknown): 
     );
   // the build's substituted and unresolved pieces as one design note (review/), with the elements named
   const sub = generatorProfile(plan).designReview ? designReviewText(substitutionNotes(est.diagnostics)) : "";
-  return textResult(compilePreviewText(ctx.head, est) + (sub ? `\n${sub}` : ""));
+  // the other route beside the custom lines: only where assemblies are built and this conversation can write one
+  const piecesRoute = generatorProfile(plan).assemblies && offersTool("write_assembly", ctx.toolsVersion);
+  return textResult(compilePreviewText(ctx.head, est, { piecesRoute }) + (sub ? `\n${sub}` : ""));
 }
+
+/** compile_preview's line after the custom-piece lines when the conversation can build from pieces (`piecesRoute`). */
+export const CUSTOM_PIECES_NOTE =
+  "A custom feature is one stock asset found by its name. When a line above did not give the thing the GM asked for, and one other hint did not either, build it from pieces (find_pieces, then write_assembly) instead of keeping a stand-in.";
 
 /** Caps for compile_preview problems: every error up to 40, warnings up to 25; info is summarised. */
 export const PREVIEW_CAPS = { error: 40, warning: 25, repaired: 10 } as const;
@@ -45,7 +52,11 @@ export const PREVIEW_CAPS = { error: 40, warning: 25, repaired: 10 } as const;
  * fields the model needs to act (hint, cell, side, elementIds, assets). Info notes and automatic repairs are
  * summarised. A "checks" line says whether the build is clean.
  */
-export function compilePreviewText(version: number, est: CompileEstimate): string {
+export function compilePreviewText(
+  version: number,
+  est: CompileEstimate,
+  opts: { piecesRoute?: boolean } = {},
+): string {
   const rank = { error: 0, warning: 1, info: 2 } as const;
   const diags = [...est.diagnostics].sort((a, b) => rank[a.severity] - rank[b.severity]);
   const toProblem = (d: CompileDiagnostic): Record<string, unknown> => {
@@ -94,6 +105,7 @@ export function compilePreviewText(version: number, est: CompileEstimate): strin
   if (custom.lines.length > 0) {
     out["customPieces"] = custom.lines;
     if (custom.cut > 0) out["moreCustomPieces"] = custom.cut;
+    if (opts.piecesRoute === true) out["customPiecesNote"] = CUSTOM_PIECES_NOTE;
   }
   if (noteCounts.size > 0) out["notes"] = Object.fromEntries([...noteCounts.entries()].sort());
   return JSON.stringify(out);
