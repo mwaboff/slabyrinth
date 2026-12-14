@@ -335,6 +335,41 @@ describe("generator-8 budgets", () => {
     });
   });
 
+  it("two designs written and one looked at: the nudge and the turn's end name only the other", async () => {
+    const hut: ScriptedStep = {
+      kind: "reply",
+      parts: [
+        call("write_assembly", {
+          baseVersion: 2,
+          id: "hut",
+          name: "Hut",
+          pieces: Object.entries(shelter.pieces).map(([key, pid]) => ({ key, id: pid.slice(0, 8) })),
+          parts: shelter.parts,
+        }),
+      ],
+    };
+    const s = setup([create(), write(1), hut, look("design:shelter"), done(), done()]);
+    await s.engine.send({ text: "a shelter and a hut", intent: "plan" });
+    await s.engine.whenIdle();
+    expect(s.nudges()).toEqual([
+      "You wrote Hut (now v3) and have not looked at it yet. Look at it with view_build_3d design:hut and fix what you see, or tell the GM why not.",
+    ]);
+    expect(s.host.eventsOf("turn_finished")[0]?.unseen).toEqual(["Hut"]);
+  });
+
+  it("Stop during the nudge's step ends the turn as stopped, with no second nudge", async () => {
+    const s = setup([create(), write(1), done(), { kind: "hang" }]);
+    const { turnId } = await s.engine.send({ text: "a shelter", intent: "plan" });
+    for (let i = 0; i < 200 && s.provider.requests.length < 4; i++)
+      await new Promise((r) => setTimeout(r, 5));
+    expect(s.nudges()).toHaveLength(1);
+    await s.engine.cancel(turnId);
+    await s.engine.whenIdle();
+    expect(s.host.eventsOf("turn_finished").map((e) => e.stopReason)).toEqual(["cancelled"]);
+    expect(s.nudges()).toHaveLength(1);
+    expect(s.host.project?.history.head).toBe(2);
+  });
+
   it("a look after the change answers it: no nudge, nothing unseen", async () => {
     const s = setup([create(), write(1), place(2), look("close:shelter_west"), done()]);
     await s.engine.send({ text: "a shelter", intent: "plan" });
