@@ -47,6 +47,8 @@ export interface TurnState {
   turnCost: Cost | null;
   /** End-of-turn summary: playability issues left after a turn that changed the plan. */
   outstanding?: OutstandingIssues;
+  /** Generator 8: what Claude built from pieces and changed after its last look at it (turn_finished.unseen). */
+  unseen?: string[];
 }
 
 export interface ChatState {
@@ -161,6 +163,7 @@ export function chatReducer(state: ChatState, e: ChatEvent, now: number = Date.n
         progress: null,
       };
       if (e.outstandingIssues) done.outstanding = e.outstandingIssues;
+      if (e.unseen && e.unseen.length > 0) done.unseen = e.unseen;
       return { ...state, live: null, last: done };
     }
     case "turn_failed": {

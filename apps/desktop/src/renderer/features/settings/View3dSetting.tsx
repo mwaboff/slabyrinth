@@ -4,8 +4,8 @@
  * map in 3D while revising (how many pictures per message is the line under it). Off: nothing is read from TaleSpire's
  * pieces, every piece is a box and Claude gets no 3D pictures (its view_build_3d says they are off, and there is no
  * look after the first draft). The help line quotes no price (a picture is about SHEET_TOKENS, main/agent/pictures.ts).
- * Saved as single fields through settings:update, like
- * "Changes per message". A list, not a number field, so a half-typed value is never saved.
+ * Saved through settings:update as the whole agent group with the one field changed, like "Map changes per message". A
+ * list, not a number field, so a half-typed value is never saved.
  */
 import { PICTURES_RANGE, agentSettings } from "../../../shared/agentSettings";
 import type { AppSettings } from "../../../shared/project";
@@ -25,7 +25,7 @@ export function View3dSetting({ s }: { s: AppSettings }) {
       <Check
         on={view3d}
         onChange={(v) => {
-          void update({ agent: { view3d: v } });
+          void update({ agent: { ...agentSettings(s), view3d: v } });
         }}
         label="Use TaleSpire's 3D pieces"
         help="The 3D tab shows each piece's real shape, and Claude can look at the map in 3D while revising. The shapes are read from your own TaleSpire install and kept on this PC. Off: every piece is a plain box and Claude gets no 3D pictures."
@@ -40,7 +40,8 @@ export function View3dSetting({ s }: { s: AppSettings }) {
           disabled={!view3d}
           onChange={(e) => {
             const n = Number(e.target.value);
-            if (n !== maxPicturesPerTurn) void update({ agent: { maxPicturesPerTurn: n } });
+            if (n !== maxPicturesPerTurn)
+              void update({ agent: { ...agentSettings(s), maxPicturesPerTurn: n } });
           }}
         >
           {CHOICES.map((n) => (

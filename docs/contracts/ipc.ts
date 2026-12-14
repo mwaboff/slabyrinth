@@ -159,7 +159,7 @@ export interface IpcRequests {
    * Continue after stopReason max_tokens on a text answer, or "Keep going" after "revision_limit". allowance: how many
    * plan versions the model may commit in the new turn before the app asks again (1..20; absent = the settings value).
    */
-  "chat:continue": { req: { allowance?: number } | void; res: { turnId: string } };
+  "chat:continue": { req: { allowance?: number; budget?: "map" | "assembly" } | void; res: { turnId: string } };
   /** Advisory impact of switching; UI confirms, then calls chat:setSelection. */
   "chat:previewSwitch": { req: { selection: ModelSelection }; res: SwitchImpact };
   "chat:setSelection": { req: { selection: ModelSelection }; res: { selection: ModelSelection } };
@@ -498,7 +498,9 @@ export type ChatEvent =
    * chat:continue allowance) and wanted another step; the app stopped between steps (every version and tool result
    * kept) and asks the GM whether to go on (canContinue true → chat:continue).
    */
-  | { type: "turn_finished"; turnId: string; stopReason: StopReason | "revision_limit"; canContinue: boolean; canRetry: boolean; outstandingIssues?: OutstandingIssues }
+  | { type: "turn_finished"; turnId: string; stopReason: StopReason | "revision_limit" | "assembly_limit"; canContinue: boolean; canRetry: boolean; outstandingIssues?: OutstandingIssues;
+      /** Generator 8: names of assemblies changed after the model's last look at them, when the turn ended so. */
+      unseen?: string[] }
   | { type: "turn_failed"; turnId: string; error: AppError; canRetry: boolean; outstandingIssues?: OutstandingIssues };
 
 export interface IpcEvents {

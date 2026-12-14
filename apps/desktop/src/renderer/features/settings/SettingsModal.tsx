@@ -31,6 +31,7 @@ import { UpdateCheckRow } from "../updates/UpdateChip";
 import { AddonSettings } from "../talespire/AddonSettings";
 import { MapSizeSetting } from "./MapSizeSetting";
 import { RevisionLimitSetting } from "./RevisionLimitSetting";
+import { TURN_LIMIT_ROWS, TurnLimitSetting } from "./TurnLimitSettings";
 import { View3dSetting } from "./View3dSetting";
 import { useTaleSpireLink } from "../../stores/talespireLink";
 
@@ -287,12 +288,22 @@ function AiSection({ s }: { s: AppSettings }) {
           </div>
         </Row>
       )}
-      <Row label="Changes per message">
+      <Row label="Map changes per message">
         <RevisionLimitSetting s={s} />
       </Row>
+      {TURN_LIMIT_ROWS.filter((r) => r.field === "maxAssemblyRevisionsPerTurn").map((r) => (
+        <Row key={r.field} label={r.label}>
+          <TurnLimitSetting s={s} row={r} />
+        </Row>
+      ))}
       <Row label="3D view">
         <View3dSetting s={s} />
       </Row>
+      {TURN_LIMIT_ROWS.filter((r) => r.field !== "maxAssemblyRevisionsPerTurn").map((r) => (
+        <Row key={r.field} label={r.label}>
+          <TurnLimitSetting s={s} row={r} />
+        </Row>
+      ))}
     </>
   );
 }
