@@ -342,6 +342,26 @@ function envelopePoints(p: PlacedSilhouette): number[] {
   return out;
 }
 
+/**
+ * Does any cell of a lattice (`grid`, cells of `cell`) meet the box of one cell at (x0, y0, z0) grown by `by`? Every
+ * point within `by` of a point in that cell lies in such a cell.
+ */
+function occupiedNear(
+  grid: ReadonlyMap<number, readonly number[]>,
+  cell: number,
+  x0: number,
+  y0: number,
+  z0: number,
+  by: number,
+): boolean {
+  const lo = (v: number): number => Math.floor((v - by) / cell);
+  const hi = (v: number): number => Math.floor((v + cell + by) / cell);
+  for (let u = lo(x0); u <= hi(x0); u++)
+    for (let v = lo(y0); v <= hi(y0); v++)
+      for (let w = lo(z0); w <= hi(z0); w++) if (grid.has(cellKey(u, v, w))) return true;
+  return false;
+}
+
 /** The nearest of the listed points (indices into `pts`) to (x, y, z), if nearer than `best`; else `best`. */
 function nearestIn(
   list: readonly number[],
@@ -413,6 +433,11 @@ export function silhouetteGap(
   reach = 0.5,
   /** Stop reading once the gap is at most this (the caller needs only "within it"): the gap then read is returned. */
   stopAt = -1,
+  /**
+   * The caller takes "touching, cannot be told" as within `stopAt` too, so the reading may stop at `stopAt` even past
+   * the touch (else it reads on to the touch, to tell a touch from a gap).
+   */
+  untoldIsWithin = false,
 ): PairGap {
   const ox = a.pose.at.x - b.pose.at.x;
   const oy = a.pose.at.y - b.pose.at.y;
@@ -432,8 +457,9 @@ export function silhouetteGap(
     ...b,
     pose: { turn: turnRead(b.pose.turn), at: { x: 0, y: 0, z: 0 } },
   };
-  // (a stop above the touch could turn "touching, cannot be told" into a measured gap)
-  const stop = Math.min(stopAt, SILHOUETTE_GAP.touch);
+  // (a stop above the touch could turn "touching, cannot be told" into a measured gap: only for a caller to whom the
+  // two answers are one)
+  const stop = untoldIsWithin ? stopAt : Math.min(stopAt, SILHOUETTE_GAP.touch);
   const near = (m: number[], x: number, y: number, z: number): boolean =>
     x >= (m[0] ?? 0) - reach &&
     x <= (m[3] ?? 0) + reach &&
@@ -519,6 +545,20 @@ export function silhouetteGap(
   }
   reachA.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
   const gridA = ea.grid ?? new Map<number, number[]>();
+  /** How far a coordinate lies outside a cell that starts at `lo` (0 inside it). */
+  const outOfCell = (lo: number, at: number): number => Math.max(lo - at, 0, at - lo - cell);
+  // (one cell of b read for a point of a: made once, not per point)
+  const read = (u: number, v: number, w: number, x: number, y: number, z: number): void => {
+    // (a cell whose box is farther than the best gap or the reach holds no nearer point: not looked up; a hair over,
+    // as a point is filed by its division, which may round it a hair past its cell's edge)
+    const du = outOfCell(u * cell, x);
+    const dv = outOfCell(v * cell, y);
+    const dw = outOfCell(w * cell, z);
+    const lim = Math.min(best, reach) + 1e-9;
+    if (du * du + dv * dv + dw * dw > lim * lim) return;
+    const l = grid.get(cellKey(u, v, w));
+    if (l) best = nearestIn(l, pb, x, y, z, best);
+  };
   for (const [lower, k] of reachA) {
     if (best <= stop || lower > best) break;
     const u0 = cellsA[k] ?? 0;
@@ -526,6 +566,10 @@ export function silhouetteGap(
     const w0 = cellsA[k + 2] ?? 0;
     const centre = outLocal((u0 + 0.5) * cell + ox, (v0 + 0.5) * cell + oy, (w0 + 0.5) * cell + oz);
     if (centre - halfDiagonal > Math.min(best, reach)) continue;
+    // (a cell with none of b's cells within the best gap or the reach of it holds no point nearer b than that: its
+    // points are passed over without reading b round each)
+    if (!occupiedNear(grid, cell, u0 * cell + ox, v0 * cell + oy, w0 * cell + oz, Math.min(best, reach)))
+      continue;
     const list = gridA.get(cellKey(u0, v0, w0)) ?? [];
     for (const i of list) {
       if (best <= stop) break;
@@ -538,20 +582,16 @@ export function silhouetteGap(
       const gx = Math.floor(x / cell);
       const gy = Math.floor(y / cell);
       const gz = Math.floor(z / cell);
-      const read = (u: number, v: number, w: number): void => {
-        const l = grid.get(cellKey(u, v, w));
-        if (l) best = nearestIn(l, pb, x, y, z, best);
-      };
       // shells of cells outward: one r cells out holds nothing nearer than (r - 1) cells
       for (let r = 0; r <= rMax && (r - 1) * cell <= best; r++)
         for (let u = gx - r; u <= gx + r; u++)
           for (let v = gy - r; v <= gy + r; v++) {
             // (on the shell's u or v face every w is on the shell; inside them only its two w faces are)
             if (r === 0 || Math.abs(u - gx) === r || Math.abs(v - gy) === r)
-              for (let w = gz - r; w <= gz + r; w++) read(u, v, w);
+              for (let w = gz - r; w <= gz + r; w++) read(u, v, w, x, y, z);
             else {
-              read(u, v, gz - r);
-              read(u, v, gz + r);
+              read(u, v, gz - r, x, y, z);
+              read(u, v, gz + r, x, y, z);
             }
           }
     }

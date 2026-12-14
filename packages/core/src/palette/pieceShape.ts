@@ -6,7 +6,7 @@
  * a switch says so).
  */
 import { maxOf, minOf } from "../util/lists";
-import { turnIn360 as turnKey } from "../util/turn";
+import { rotateXZ, turnIn360 as turnKey } from "../util/turn";
 import { fitsMeasured, measuredEntry, type MeasuredCollider, type MeasuredShape } from "./measured";
 import { planShape } from "./planMeasures";
 import { MEASURED_SHAPES } from "./pieceShapes";
@@ -133,12 +133,14 @@ export const PAIR_OFFSET_STEP = 1e-4;
 
 /**
  * The pair readings kept (palette/pieceShape.ts is their one store: the joint closer, member seating and the build's
- * checks all read pairs here), by the two pieces (asset, collider, solid or not, turn), the second's offset from the
- * first to PAIR_OFFSET_STEP, and what was asked (reach, stop). Each is made in a canonical frame, the first piece at
- * the origin and the second at the key's own offset, so a kept value is a pure function of its key, and the key a
- * pure function of the build's inputs: a build reads the same whatever was read before it, and clearing the store
- * changes nothing but the time. (Not "the same pair reads the same wherever it stands": two placements of one pair
- * whose offsets fall either side of a step's rounding boundary are two keys, whose readings may differ a little.)
+ * checks all read pairs here), by the two pieces (asset, collider, solid or not), the second's turn and offset in the
+ * first's own frame (the first unturned: their relative pose, the offset to PAIR_OFFSET_STEP), and what was asked
+ * (reach, stop). Each is made in that canonical frame, the first piece unturned at the origin and the second at the
+ * key's own turn and offset, so a kept value is a pure function of its key, and the key a pure function of the
+ * build's inputs: a build reads the same whatever was read before it, and clearing the store changes nothing but the
+ * time; a pair at one relative pose (a ring's neighbours, however the ring is turned) is one reading. (Not "the same
+ * pair reads the same wherever it stands": two placements of one pair whose offsets fall either side of a step's
+ * rounding boundary are two keys, whose readings may differ a little.)
  * Cleared when full.
  */
 const KEPT = new Map<string, PairGap>();
@@ -159,32 +161,117 @@ const stepped = (v: number): number => Math.round(v / PAIR_OFFSET_STEP) * PAIR_O
  * (see KEPT).
  */
 export function measuredPairGap(a: PlacedPiece, b: PlacedPiece, reach?: number, stopAt?: number): PairGap {
+  const pair = relativePair(a, b);
+  if (pair === null) return UNMEASURED_PAIR;
+  return readPair(pair, stepped(pair.x), stepped(pair.y), stepped(pair.z), reach, stopAt, false);
+}
+
+const UNMEASURED_PAIR: PairGap = {
+  measured: false,
+  reason: "a piece's silhouette was not measured on its collider",
+};
+
+/** Two measured pieces at their relative pose: the first unturned at the origin, the second's turn and offset. */
+interface RelativePair {
+  readonly a: { readonly silhouette: Silhouette; readonly solid: boolean; readonly id: string };
+  readonly b: { readonly silhouette: Silhouette; readonly solid: boolean; readonly id: string };
+  readonly turn: number;
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+
+/**
+ * The pair in the first piece's own frame: it unturned at the origin, the second turned by the difference and its
+ * offset turned back with it, so a pair at one relative pose reads the same wherever and however the two stand
+ * together (a ring's neighbours, a course's, a copy's); null when either was never measured on its collider.
+ */
+function relativePair(a: PlacedPiece, b: PlacedPiece): RelativePair | null {
   const placed = (p: PlacedPiece) => {
     const silhouette = measuredSilhouette(p.asset, p.geom);
     const shape = measuredShape(p.asset, p.geom);
-    return silhouette && shape ? { silhouette, solid: solidAcross(shape) } : null;
+    if (!silhouette || !shape) return null;
+    const solid = solidAcross(shape);
+    const g = p.geom.size;
+    return {
+      silhouette,
+      solid,
+      id: `${p.asset.toLowerCase()} ${String(g.x)} ${String(g.y)} ${String(g.z)} ${String(solid)}`,
+    };
   };
   const pa = placed(a);
   const pb = placed(b);
-  if (!pa || !pb) return { measured: false, reason: "a piece's silhouette was not measured on its collider" };
-  const ta = turnKey(a.pose.turn);
-  const tb = turnKey(b.pose.turn);
-  const dx = stepped(b.pose.at.x - a.pose.at.x);
-  const dy = stepped(b.pose.at.y - a.pose.at.y);
-  const dz = stepped(b.pose.at.z - a.pose.at.z);
-  const one = (p: PlacedPiece, solid: boolean, turn: number): string =>
-    `${p.asset.toLowerCase()} ${String(p.geom.size.x)} ${String(p.geom.size.y)} ${String(p.geom.size.z)} ${String(solid)} ${String(turn)}`;
-  const key = [one(a, pa.solid, ta), one(b, pb.solid, tb), dx, dy, dz, reach, stopAt].map(String).join("|");
+  if (!pa || !pb) return null;
+  const local = rotateXZ(b.pose.at.x - a.pose.at.x, b.pose.at.z - a.pose.at.z, -turnKey(a.pose.turn));
+  return {
+    a: pa,
+    b: pb,
+    turn: turnKey(turnKey(b.pose.turn) - turnKey(a.pose.turn)),
+    x: local.x,
+    y: b.pose.at.y - a.pose.at.y,
+    z: local.z,
+  };
+}
+
+/** One reading of a pair at the given offset (already on its step), kept by its key (see KEPT). */
+function readPair(
+  p: RelativePair,
+  dx: number,
+  dy: number,
+  dz: number,
+  reach: number | undefined,
+  stopAt: number | undefined,
+  untoldIsWithin: boolean,
+): PairGap {
+  const key = [p.a.id, 0, p.b.id, p.turn, dx, dy, dz, reach, stopAt, untoldIsWithin].map(String).join("|");
   const kept = KEPT.get(key);
   if (kept !== undefined) return kept;
   PAIR_READINGS.made++;
   const g = silhouetteGap(
-    { silhouette: pa.silhouette, solid: pa.solid, pose: { turn: ta, at: { x: 0, y: 0, z: 0 } } },
-    { silhouette: pb.silhouette, solid: pb.solid, pose: { turn: tb, at: { x: dx, y: dy, z: dz } } },
+    { silhouette: p.a.silhouette, solid: p.a.solid, pose: { turn: 0, at: { x: 0, y: 0, z: 0 } } },
+    { silhouette: p.b.silhouette, solid: p.b.solid, pose: { turn: p.turn, at: { x: dx, y: dy, z: dz } } },
     reach,
     stopAt,
+    untoldIsWithin,
   );
   if (KEPT.size >= KEPT_MAX) KEPT.clear();
   KEPT.set(key, g);
   return g;
+}
+
+/**
+ * The lattice (tiles) `measuredPairWithin` first reads a pair's offset on, and the farthest a pose is from the
+ * lattice point it reads at (half the lattice's diagonal).
+ */
+export const PAIR_NEAR = { step: 0.02, far: (0.02 * Math.sqrt(3)) / 2 } as const;
+
+/**
+ * Do two measured pieces come within `gap` of each other (or touch so that it cannot be told, or either was never
+ * measured)? The question a check of what holds what asks, answered so that pairs at nearly one relative pose (a
+ * ring's neighbours, their places kept to the slab's hundredths, turned) share one reading: the pair is first read at
+ * the nearest point of the PAIR_NEAR lattice, looking a lattice point's distance past the gap; moving a piece by a
+ * distance moves every point of it by that distance, so a reading there decides the pose itself unless its gap lies
+ * within that distance of `gap` either way, when the pose itself is read. The answer is the reading at the pose's
+ * own whenever that one would decide otherwise, and a pure function of the pair's relative pose.
+ */
+export function measuredPairWithin(a: PlacedPiece, b: PlacedPiece, gap: number): boolean {
+  const pair = relativePair(a, b);
+  if (pair === null) return true;
+  const on = (v: number): number => Math.round(v / PAIR_NEAR.step) * PAIR_NEAR.step + 0;
+  const [cx, cy, cz] = [on(pair.x), on(pair.y), on(pair.z)];
+  const off = Math.hypot(pair.x - cx, pair.y - cy, pair.z - cz);
+  const near = readPair(
+    pair,
+    stepped(cx),
+    stepped(cy),
+    stepped(cz),
+    gap + PAIR_NEAR.far,
+    Math.max(0, gap - PAIR_NEAR.far),
+    true,
+  );
+  // (touching there, or overlapping, or within the gap less the move: within it here; past the gap and the move: not)
+  if (!near.measured || near.gap + off <= gap) return true;
+  if (near.gap - off > gap) return false;
+  const here = readPair(pair, stepped(pair.x), stepped(pair.y), stepped(pair.z), gap, gap, true);
+  return !here.measured || here.gap <= gap;
 }

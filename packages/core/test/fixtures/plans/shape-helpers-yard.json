@@ -1,0 +1,117 @@
+{
+  "schema": "slabyrinth/plan@1",
+  "generator": 8,
+  "id": "5d7c2e90-31a4-4b8f-8e62-9f0b1a3c7d24",
+  "title": "Round and Leaning Stones",
+  "summary": "Three shapes built from the game's pieces: a domed shell, a flared shell and a leaning polygon of courses.",
+  "kind": "outdoor",
+  "seed": 9177,
+  "theme": "wood_town",
+  "levels": [
+    {
+      "id": "court",
+      "name": "Court",
+      "elevation": 0,
+      "bounds": { "x": 0, "y": 0, "w": 26, "h": 12 },
+      "base": { "type": "ground", "material": "grass" },
+      "areas": [],
+      "openings": [],
+      "walls": [],
+      "features": [],
+      "terrain": [],
+      "labels": [],
+      "stamps": [
+        { "id": "dome_west", "assembly": "domed_shell", "at": [4, 6], "rot": 0 },
+        { "id": "flare_mid", "assembly": "flared_shell", "at": [12, 6], "rot": 0 },
+        { "id": "courses_east", "assembly": "leaning_courses", "at": [20, 6], "rot": 90 }
+      ]
+    }
+  ],
+  "links": [],
+  "assemblies": [
+    {
+      "id": "domed_shell",
+      "name": "Domed shell",
+      "meant": { "we": 5, "ns": 5, "tall": 4 },
+      "pieces": {
+        "stone": "4e8c2ded-fd67-4c63-890e-8c655d445d1d",
+        "stub": "4bfa31f6-193d-4a17-9989-322b18451faa"
+      },
+      "parts": [
+        {
+          "op": "revolve",
+          "id": "shell",
+          "piece": "stone",
+          "centre": [0, 0],
+          "shape": "dome",
+          "radius": 2.5,
+          "height": 3,
+          "cap": "stub"
+        }
+      ],
+      "notes": "Fixture: a convex round surface (a dome profile) from bundled pieces only."
+    },
+    {
+      "id": "flared_shell",
+      "name": "Flared shell",
+      "meant": { "we": 5, "ns": 5, "tall": 2.5 },
+      "pieces": {
+        "stone": "4e8c2ded-fd67-4c63-890e-8c655d445d1d",
+        "beam": "09cbc9b9-6947-449f-b971-e0d4fb2fc645"
+      },
+      "parts": [
+        {
+          "op": "revolve",
+          "id": "shell",
+          "piece": "stone",
+          "centre": [0, 0],
+          "profile": [
+            [1.2, 0],
+            [1.3, 0.8],
+            [1.7, 1.7],
+            [2.5, 2.5]
+          ],
+          "band": "beam"
+        }
+      ],
+      "notes": "Fixture: a concave round surface (a profile flaring out as it rises), a band over its course joints."
+    },
+    {
+      "id": "leaning_courses",
+      "name": "Leaning courses",
+      "meant": { "we": 6.5, "ns": 5.2, "tall": 4 },
+      "pieces": {
+        "stone": "4e8c2ded-fd67-4c63-890e-8c655d445d1d",
+        "beam": "09cbc9b9-6947-449f-b971-e0d4fb2fc645",
+        "pallet": "a28a145c-9009-4f95-98e7-4dfc79bd52c9"
+      },
+      "parts": [
+        {
+          "op": "loft",
+          "id": "body",
+          "piece": "stone",
+          "band": "beam",
+          "top": "pallet",
+          "outline": {
+            "points": [
+              [-3.25, -2.6],
+              [1.75, -2.6],
+              [3.25, 0],
+              [1.75, 2.6],
+              [-3.25, 2.6]
+            ],
+            "corner": 0.8
+          },
+          "courses": [0, 0.25, 0.5, 0.75]
+        }
+      ],
+      "notes": "Fixture: a polygon outline in four courses, each set in a little more, its corners rounded, banded and topped."
+    }
+  ],
+  "pieces": {
+    "4e8c2ded-fd67-4c63-890e-8c655d445d1d": {"id":"4e8c2ded-fd67-4c63-890e-8c655d445d1d","name":"Stone Wall 01","kind":"prop","size":{"x":1.981,"y":1.002,"z":0.431},"originAt":"center","boundsCenter":{"x":0,"y":0.5007,"z":0},"visible":{"min":{"x":-0.991,"y":-0.003,"z":-0.215},"max":{"x":0.991,"y":1.002,"z":0.215}},"ends":{"N":{"lo":0.013,"hi":0.877,"across":[-0.979,0.936]},"E":{"lo":0.002,"hi":0.848,"across":[-0.17,0.132]},"S":{"lo":0.002,"hi":0.915,"across":[-0.967,0.965]},"W":{"lo":-0.003,"hi":0.848,"across":[-0.166,0.181]}},"like":["panel","grey"]},
+    "09cbc9b9-6947-449f-b971-e0d4fb2fc645": {"id":"09cbc9b9-6947-449f-b971-e0d4fb2fc645","name":"Harbor Beam 03","kind":"prop","size":{"x":2.0005,"y":0.1569,"z":0.1295},"originAt":"center","boundsCenter":{"x":0.008,"y":0.0769,"z":0.0052},"visible":{"min":{"x":-1.009,"y":0,"z":-0.082},"max":{"x":0.995,"y":0.157,"z":0.075}},"ends":{"N":{"lo":0.015,"hi":0.153,"across":[-1.009,0.995]},"E":{"lo":0,"hi":0.157,"across":[-0.082,0.075]},"S":{"lo":0.022,"hi":0.124,"across":[-1.009,0.995]},"W":{"lo":0,"hi":0.157,"across":[-0.082,0.075]}},"like":["long","brown"]},
+    "a28a145c-9009-4f95-98e7-4dfc79bd52c9": {"id":"a28a145c-9009-4f95-98e7-4dfc79bd52c9","name":"wood_pallet_01","kind":"prop","size":{"x":1.0148,"y":0.26,"z":1.0229},"originAt":"center","boundsCenter":{"x":0.0001,"y":0.1371,"z":0.0001},"visible":{"min":{"x":-0.507,"y":0,"z":-0.512},"max":{"x":0.507,"y":0.26,"z":0.511}},"ends":{"N":{"lo":0,"hi":0.259,"across":[-0.507,0.506]},"E":{"lo":0,"hi":0.26,"across":[-0.511,0.511]},"S":{"lo":0,"hi":0.259,"across":[-0.507,0.507]},"W":{"lo":0,"hi":0.26,"across":[-0.511,0.511]}},"like":["block","brown"]},
+    "4bfa31f6-193d-4a17-9989-322b18451faa": {"id":"4bfa31f6-193d-4a17-9989-322b18451faa","name":"Stalagmite column stub 02","kind":"prop","size":{"x":0.466,"y":0.992,"z":0.479},"originAt":"center","boundsCenter":{"x":0.0074,"y":0.5037,"z":-0.0079},"visible":{"min":{"x":-0.241,"y":-0.155,"z":-0.232},"max":{"x":0.247,"y":1.017,"z":0.263}},"ends":{"N":{"lo":0.29,"hi":0.343,"across":[-0.117,0.061]},"E":{"lo":-0.014,"hi":0.361,"across":[-0.129,0.102]},"S":{"lo":0.246,"hi":0.344,"across":[-0.121,0.098]},"W":{"lo":-0.088,"hi":0.303,"across":[0.015,0.046]}},"like":["post","brown"]}
+  }
+}

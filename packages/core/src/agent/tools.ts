@@ -2088,7 +2088,8 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
               items: { type: "number" },
               minItems: 2,
               maxItems: 3,
-              description: "A piece's, a group's or a use's position [x, y, z]; a loft's centre [x, z].",
+              description:
+                "A piece's, a group's or a use's position [x, y, z]; a loft's centre [x, z], from which its outline's points are measured.",
             },
             line: {
               type: "number",
@@ -2145,7 +2146,11 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
               maximum: 40,
               description: "revolve cone: the radius at the top.",
             },
-            top: { $ref: "#/$defs/key", description: "loft: the piece laid over the last course." },
+            top: {
+              $ref: "#/$defs/key",
+              description:
+                "loft: the piece laid in rows over the last course, closing its inside like a lid.",
+            },
             profile: {
               type: "array",
               items: { $ref: "#/$defs/xz" },
