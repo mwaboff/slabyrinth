@@ -69,7 +69,8 @@ export function storeyBuildingOf(elementId: string | undefined): string | null {
 
 /**
  * An issue or diagnostic raised on a building's storey level, said on its plan level with the storey named: "(storey 1
- * of inn)" after its message, the building from its element, else from `buildingAt` (the building whose room holds its
+ * of building inn)" after its message ("(storey 1)" when no building is known), the building from its element, else
+ * from `buildingAt` (the building whose room holds its
  * cell on that level). Anything else is returned as it is. The one fold of what storey levels say: resolve's issues and
  * the build's diagnostics pass through it, so the app and the model only ever see plan level ids.
  */
@@ -90,7 +91,7 @@ export function inStoreyWords<
   return {
     ...said,
     levelId: at.planLevel,
-    message: `${said.message} (storey ${String(at.storey)}${building !== null ? ` of ${building}` : ""})`,
+    message: `${said.message} (storey ${String(at.storey)}${building !== null ? ` of building ${building}` : ""})`,
   };
 }
 

@@ -6,7 +6,7 @@ import type { LevelId, MapPlan, PlanIssue, ThemeId } from "../contracts/plan";
 import { asOneBuild } from "../util/build";
 import { generatorProfile } from "../plan/generator";
 import { builtLevelIn, inStoreyWords } from "../objects/siteIds";
-import { LEVEL_GAP_WORDS } from "../plan/levels";
+import { LEAST_LEVEL_GAP, LEVEL_GAP_WORDS } from "../plan/levels";
 import { storeyBuildingAt } from "./levelGrid";
 import { linkGeometry, linkKindInfo } from "../plan/links";
 import type { ResolvedLevel, ResolvedLink, ResolvedPlan } from "../contracts/resolved";
@@ -235,11 +235,14 @@ function resolveLinks(plan: MapPlan, byId: Map<string, ResolveGrid>, issues: Pla
             ? `the run covers ${geo.lowerCells.map((p) => `${p[0]},${p[1]}`).join(" ")}; move from.at or change dir`
             : kind.footprint === "run"
               ? `a rise of ${rise} needs a straight run of ${geo.length} cells (1 per tile of rise) from from.at ${link.from.at[0]},${link.from.at[1]} in direction ${dir}: ${geo.lowerCells.map((p) => `${p[0]},${p[1]}`).join(" ")}; it does not fit, so move from.at to where ${geo.length} free floor cells lie in a line, change dir, or ${
-                  // generator 8 (`softStoreyHints`): the true minimum between levels (plan/levels.ts)
-                  generatorProfile(plan).softStoreyHints
-                    ? LEVEL_GAP_WORDS.closer
-                    : "space the levels closer (not under 3.5)"
-                } or use a ladder for a short link`
+                  // generator 8 (`softStoreyHints`): the true minimum between levels (plan/levels.ts), offered only
+                  // while the levels stand further apart than it
+                  !generatorProfile(plan).softStoreyHints
+                    ? "space the levels closer (not under 3.5) or "
+                    : rise > LEAST_LEVEL_GAP + 1e-9
+                      ? `${LEVEL_GAP_WORDS.closer} or `
+                      : ""
+                }use a ladder for a short link`
               : `the cells it needs: ${geo.lowerCells.map((p) => `${p[0]},${p[1]}`).join(" ")}; move from.at`,
         });
         break;

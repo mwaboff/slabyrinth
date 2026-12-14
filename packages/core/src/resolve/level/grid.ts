@@ -45,6 +45,7 @@ import {
   edgeFirstCell,
   edgeRow,
   edgeSecondCell,
+  floorFoot,
   floorTopOf,
   floorUndersideOf,
   hEdgeIndex,
@@ -552,6 +553,47 @@ export class ResolveGrid {
   floorHeightAt(gx: number, gy: number): number {
     const i = this.idx(gx, gy);
     return i < 0 ? 0 : (this.height[i] as number) / QUARTERS_PER_TILE;
+  }
+
+  /**
+   * How far down the solid under the floor of global cell (gx, gy) reaches, tiles over the elevation (resolve/levelGrid.ts
+   * floorFoot, the rule realize lays fill by): the floor's own height, or the ground beside a raised floor's edge.
+   * A deck and an object's floor have none under them. (Read as the finished level reads it, `LevelGrid.floorFootAt`,
+   * except that the ground under a neighbouring deck is taken at the deck and an outcrop by the same rule as any floor.)
+   */
+  floorFootAt(gx: number, gy: number): number {
+    const i = this.idx(gx, gy);
+    const h = this.floorHeightAt(gx, gy);
+    if (!this.isFloor(i) || ((this.flags[i] as number) & CELL_FLAG.BRIDGE) !== 0 || this.objectAt(i) !== null)
+      return h;
+    const ground = (x: number, y: number): number => {
+      const j = this.idx(x, y);
+      if (j < 0) return this.groundOutside();
+      return this.state[j] === CELL.OPEN ? (this.height[j] as number) / QUARTERS_PER_TILE : 0;
+    };
+    const lowest = Math.min(ground(gx, gy - 1), ground(gx + 1, gy), ground(gx, gy + 1), ground(gx - 1, gy));
+    const mat = this.mat[i] as number;
+    return floorFoot(
+      h,
+      lowest,
+      mat > 0 ? (MATERIALS[mat - 1] as Material) : null,
+      this.profile.flushRaisedFloors,
+    );
+  }
+
+  /** The ground outside the level's bounds (resolve/levelGrid.ts groundOutside), worked out once it is asked. */
+  private outside: number | undefined;
+  private groundOutside(): number {
+    if (this.outside === undefined) {
+      let lowest = 0;
+      for (let i = 0; i < this.n; i++)
+        if (this.state[i] === CELL.OPEN)
+          lowest = Math.min(lowest, (this.height[i] as number) / QUARTERS_PER_TILE);
+      // (the depth the output records, resolve/level/output.ts)
+      const depth = this.level.foundation ?? (this.level.base.type === "ground" ? 2 : 0);
+      this.outside = this.profile.foundation ? Math.min(lowest, -depth) : 0;
+    }
+    return this.outside;
   }
 
   /**

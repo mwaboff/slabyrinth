@@ -44,10 +44,13 @@ export const LEAST_LEVEL_GAP = BUILD_CONSTANTS.wallHeight + BUILD_CONSTANTS.floo
  * (resolve/resolvePlan.ts link_blocked; compile/verify/levelAbove.ts verify_pokes_into_level_above).
  */
 export const LEVEL_GAP_WORDS = {
-  /** A flight too long for the floor under it: the levels may come closer, down to the minimum. */
-  closer: `space the levels closer (at least ${LEAST_LEVEL_GAP} apart)`,
+  /**
+   * A flight too long for the floor under it: the levels may come closer, down to the minimum (offered only while they
+   * stand further apart than it: resolve/resolvePlan.ts).
+   */
+  closer: `space the levels closer (but not under ${String(LEAST_LEVEL_GAP)} apart)`,
   /** A piece through the floor above: what the gap between levels is made of. */
-  apart: `levels stand at least ${LEAST_LEVEL_GAP} apart: 2-tall walls and a 0.5 floor; more for taller walls or anything taller than them`,
+  apart: `levels stand at least ${String(LEAST_LEVEL_GAP)} apart: ${String(BUILD_CONSTANTS.wallHeight)}-tall walls and a ${String(BUILD_CONSTANTS.floorThickness)} floor; more for taller walls or anything taller than them`,
 } as const;
 
 /** The floor top of a cell `height` tiles above a level at `elevation` (the top of its floor tile). */

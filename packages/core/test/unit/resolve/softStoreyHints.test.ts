@@ -1,7 +1,8 @@
 /**
  * The hints that say how far apart levels stand give the true minimum, 2.5 (generator 8, `softStoreyHints`: 2-tall
- * walls and a 0.5 floor, plan/levels.ts LEVEL_GAP_WORDS): link_blocked's "space the levels closer" and the poke check's
- * "levels stand at least 2.5 apart". Released generators keep their words ("not under 3.5", "needs 3.5 or more").
+ * walls and a 0.5 floor, plan/levels.ts LEVEL_GAP_WORDS): link_blocked's "space the levels closer (but not under 2.5
+ * apart)", offered only while the levels stand further apart, and the poke check's "levels stand at least 2.5 apart".
+ * Released generators keep their words ("not under 3.5", "needs 3.5 or more").
  */
 import { describe, expect, it } from "vitest";
 import { realize, verifyBuild } from "../../../src/compile";
@@ -31,10 +32,10 @@ const level = (id: string, elevation: number, areas: Area[]): Level => ({
 });
 
 /**
- * Two rooms stacked 2.5 apart, the lower one's floor raised half a tile (its walls reach into the floor above), and a
- * flight running out of the room.
+ * Two rooms stacked `gap` apart (2.5 unless said), the lower one's floor raised half a tile (its walls reach into the
+ * floor above at 2.5), and a flight running out of the room.
  */
-const plan = (generator: 7 | 8): MapPlan => ({
+const plan = (generator: 7 | 8, gap = 2.5): MapPlan => ({
   schema: "slabyrinth/plan@1",
   generator,
   id: "soft-storeys",
@@ -43,15 +44,15 @@ const plan = (generator: 7 | 8): MapPlan => ({
   seed: 3,
   theme: "stone_dungeon",
   entryLevel: "low",
-  levels: [level("low", 0, [room("cellar", { floorHeight: 0.5 })]), level("high", 2.5, [room("hall")])],
+  levels: [level("low", 0, [room("cellar", { floorHeight: 0.5 })]), level("high", gap, [room("hall")])],
   links: [
     { id: "flight", kind: "stairs", from: { level: "low", at: [4, 1] }, to: { level: "high" }, dir: "E" },
   ],
 });
 
-const hintOf = (generator: 7 | 8, code: string): string => {
+const hintOf = (generator: 7 | 8, code: string, gap?: number): string => {
   const palettes = loadPalettes();
-  const r = resolvePlan(plan(generator), bundledPalettes());
+  const r = resolvePlan(plan(generator, gap), bundledPalettes());
   const issue = r.issues.find((i) => i.code === code);
   if (issue) return issue.hint ?? "";
   const d = verifyBuild(r, realize(r, palettes, {}), palettes).diagnostics.find((x) => x.code === code);
@@ -59,16 +60,22 @@ const hintOf = (generator: 7 | 8, code: string): string => {
 };
 
 describe("link_blocked: how close levels may be spaced", () => {
-  it("generator 8 says at least 2.5 apart", () => {
-    const hint = hintOf(8, "link_blocked");
-    expect(hint).toContain(
-      "or space the levels closer (at least 2.5 apart) or use a ladder for a short link",
+  it("generator 8, levels 3.5 apart: closer, but not under 2.5 apart", () => {
+    expect(hintOf(8, "link_blocked", 3.5)).toContain(
+      "change dir, or space the levels closer (but not under 2.5 apart) or use a ladder for a short link",
     );
-    expect(hint).not.toContain("3.5");
+  });
+
+  it("generator 8, levels already 2.5 apart: closer is not offered", () => {
+    const hint = hintOf(8, "link_blocked");
+    expect(hint).toContain("change dir, or use a ladder for a short link");
+    expect(hint).not.toContain("closer");
   });
 
   it("generator 7 keeps not under 3.5", () => {
-    expect(hintOf(7, "link_blocked")).toContain("or space the levels closer (not under 3.5) or use a ladder");
+    expect(hintOf(7, "link_blocked")).toContain(
+      "change dir, or space the levels closer (not under 3.5) or use a ladder for a short link",
+    );
   });
 });
 

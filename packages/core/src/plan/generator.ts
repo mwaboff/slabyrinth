@@ -812,7 +812,7 @@ const SWITCHES = {
   ),
   ceilingPerCell: on(
     8,
-    "The level above or below a cell is asked cell by cell (resolve/levelGrid.ts levelOver, levelUnder): the level whose floor over that cell has the nearest underside above this level's floor top there (or the nearest top below its underside), each floor read from its level's elevation plus the cell's own height. The ceiling things are lifted under (resolve/level/grid.ts headroomAt: a room raised a quarter tile has its floor's underside a quarter tile higher), what a floor opening looks into (resolve/level/floorOpenings.ts: each cell the level under it, the rubble of a collapse heaped on each) and what a piece pokes into (compile/verify/levelAbove.ts: one warning per level poked into, and a piece wholly above that floor's top is over it, not through it) all ask it. Before, each took the next level up or down by elevation for the whole map, and that level's elevation as its floor everywhere.",
+    "The level above or below a cell is asked cell by cell (resolve/levelGrid.ts levelOver, levelUnder): the level whose floor over that cell has the nearest underside above this level's floor top there (or the nearest top below its underside), each floor read from its level's elevation plus the cell's own height, and its underside where the build's fill under a raised floor's edge ends (resolve/levelGrid.ts floorFoot, the rule compile/realize/fill.ts lays by). The ceiling things are lifted under (resolve/level/grid.ts headroomAt: a room raised a quarter tile has its floor's underside a quarter tile higher), what a floor opening looks into (resolve/level/floorOpenings.ts: each cell the level under it, the rubble of a collapse heaped on each) and what a piece pokes into (compile/verify/levelAbove.ts: one warning per level poked into, and a piece wholly above that floor's top is over it, not through it) all ask it. Before, each took the next level up or down by elevation for the whole map, and that level's elevation as its floor everywhere.",
   ),
   buildingStoreyTags: on(
     8,
@@ -820,7 +820,7 @@ const SWITCHES = {
   ),
   softStoreyHints: on(
     8,
-    "The hints that say how far apart levels stand give the true minimum, 2.5 (2-tall walls and a 0.5 floor; resolve/resolvePlan.ts link_blocked, compile/verify/levelAbove.ts verify_pokes_into_level_above). Before, they asked for 3.5.",
+    "The hints that say how far apart levels stand give the true minimum, 2.5 (2-tall walls and a 0.5 floor, plan/levels.ts LEVEL_GAP_WORDS): link_blocked offers to space the levels closer, but not under 2.5 apart, only while they stand further apart than that (resolve/resolvePlan.ts), and verify_pokes_into_level_above says levels stand at least 2.5 apart (compile/verify/levelAbove.ts). Before, they asked for 3.5.",
   ),
 } as const satisfies Record<string, SwitchDeclaration>;
 

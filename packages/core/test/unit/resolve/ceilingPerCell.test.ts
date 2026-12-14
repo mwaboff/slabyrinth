@@ -14,7 +14,13 @@ import { generatorProfile } from "../../../src/plan/generator";
 import { resolvePlan } from "../../../src/resolve";
 import { runPhase1 } from "../../../src/resolve/level";
 import { ResolveLevelState } from "../../../src/resolve/level/state";
-import { type FloorStack, levelOver, levelUnder } from "../../../src/resolve/levelGrid";
+import {
+  type FloorStack,
+  floorUndersideOf,
+  LevelGrid,
+  levelOver,
+  levelUnder,
+} from "../../../src/resolve/levelGrid";
 import { themeDefaults } from "../../../src/resolve/themes";
 import { loadPlan } from "../../fixtures";
 
@@ -29,6 +35,7 @@ function stack(
     elevation,
     floorHeightAt: (x) => floor(x) ?? 0,
     hasFloorAt: (x) => floor(x) !== null,
+    floorFootAt: (x) => floor(x) ?? 0,
   };
 }
 
@@ -92,8 +99,10 @@ const room = (id: string, x: number, w: number, extra: Partial<Area> = {}): Area
 });
 
 /**
- * A street at 0 (raised a tile from x 14 on), a gallery at 3 stacked over x 6..13 only (its floor half a tile higher over
- * x 10..13), and a top level at 6 over the whole street, with a shaft cut through it over x 2..11.
+ * A street at 0 (raised a tile from x 14 on), a gallery at 3 stacked over x 6..13 (its floor half a tile higher over x
+ * 10..13, flush: nothing under it) and a loft over x 15..17 a tile and a half up (fill under its edges, down to the
+ * ground beside them, and air under its middle), and a top level at 6 over the whole street, with a shaft cut through
+ * it over x 2..11.
  */
 function stacked(generator: 7 | 8): MapPlan {
   return {
@@ -107,7 +116,11 @@ function stacked(generator: 7 | 8): MapPlan {
     entryLevel: "street",
     levels: [
       level("street", 0, [room("lane", 0, 14), room("dais", 14, 6, { floorHeight: 1 })]),
-      level("gallery", 3, [room("walk", 6, 4), room("walk_high", 10, 4, { floorHeight: 0.5 })]),
+      level("gallery", 3, [
+        room("walk", 6, 4),
+        room("walk_high", 10, 4, { floorHeight: 0.5 }),
+        room("loft", 15, 3, { floorHeight: 1.5 }),
+      ]),
       level(
         "top",
         6,
@@ -160,7 +173,38 @@ describe("the ceiling over a cell (ResolveGrid.headroomAt)", () => {
     expect(headroom(8, 7)).toBe(2.5); // gallery underside 3, street floor top 0.5
     expect(headroom(8, 11)).toBe(3); // the gallery's floor raised half a tile there: underside 3.5
     expect(headroom(8, 2)).toBe(5.5); // no gallery over it: the top level at 6
-    expect(headroom(8, 16)).toBe(4.5); // the dais's floor top 1.5, the top level at 6
+    expect(headroom(8, 14)).toBe(4.5); // the dais's floor top 1.5, no gallery floor over it: the top level at 6
+  });
+
+  it("generator 8: under a raised floor's edge the fill under it is the ceiling, under its middle its own floor", () => {
+    expect(headroom(8, 16)).toBe(3); // the loft's middle: its floor 1.5 up, air under it (underside 4.5)
+    expect(headroom(8, 15)).toBe(1.5); // its edge beside the gallery's void: fill down to the gallery's base (3)
+  });
+
+  it("the undersides read are where the build lays the loft's floor and fill", () => {
+    // the lowest floor, fill or ledge piece of the gallery over each cell, against the finished level's reading
+    const plan = stacked(8);
+    const palettes = loadPalettes();
+    const r = resolvePlan(plan, palettes);
+    const set = realize(r, palettes, {});
+    const gallery = r.levels.find((l) => l.id === "gallery");
+    const built = set.levels.find((l) => l.levelId === "gallery");
+    if (!gallery || !built) throw new Error("no gallery");
+    const g = new LevelGrid(gallery);
+    // (world z runs north: a plan cell's centre is at z = h - y - 0.5)
+    const h = gallery.bounds.h;
+    for (const x of [7, 11, 15, 16, 17]) {
+      const y = 2;
+      const bottoms = built.placements
+        .filter((p) => p.role === "floor" || p.role === "fill" || p.role === "ledge")
+        .map((p) => set.placed.get(p)?.box)
+        .filter((b) => b !== undefined)
+        .filter(
+          (b) => b.min.x < x + 0.5 && b.max.x > x + 0.5 && b.min.z < h - y - 0.5 && b.max.z > h - y - 0.5,
+        )
+        .map((b) => b.min.y);
+      expect(Math.min(...bottoms), `x ${String(x)}`).toBeCloseTo(floorUndersideOf(g, x, y), 2);
+    }
   });
 
   it("generator 7: the next level up map-wide, at its elevation", () => {

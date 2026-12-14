@@ -44,14 +44,14 @@ describe("what a storey level says is said on its plan level, the storey named",
       inStoreyWords({ levelId: "street~s1", message: "a door leads nowhere", elementId: "inn~s1inner2" }),
     ).toEqual({
       levelId: "street",
-      message: "a door leads nowhere (storey 1 of inn)",
+      message: "a door leads nowhere (storey 1 of building inn)",
       elementId: "inn~s1inner2",
     });
     expect(
       inStoreyWords({ levelId: "street~s2", message: "m", cell: [3, 4] }, (l, c) =>
         l === "street~s2" && c[0] === 3 ? "mill" : undefined,
       ),
-    ).toMatchObject({ levelId: "street", message: "m (storey 2 of mill)", cell: [3, 4] });
+    ).toMatchObject({ levelId: "street", message: "m (storey 2 of building mill)", cell: [3, 4] });
     expect(inStoreyWords({ levelId: "street~s1", message: "m" }).message).toBe("m (storey 1)");
   });
 
@@ -111,7 +111,7 @@ describe("resolving a plan with a storey level", () => {
   it("says its issues on the plan level, the storey and building named", () => {
     const issue = resolvePlan(plan, bundledPalettes()).issues.find((i) => i.code === "bounds_exceeded");
     expect(issue?.levelId).toBe("g");
-    expect(issue?.message).toMatch(/\(storey 1 of inn\)$/);
+    expect(issue?.message).toMatch(/\(storey 1 of building inn\)$/);
   });
 
   it("an estimate's diagnostics say it on the plan level, a plan with no objects too", () => {
@@ -125,7 +125,7 @@ describe("resolving a plan with a storey level", () => {
     };
     const est = { perLevel: [], totalAssets: 0, estimatedChunks: 1, diagnostics: [d] };
     expect(estimateInPlanWords(plan, est).diagnostics).toEqual([
-      { ...d, levelId: "g", message: "a lamp rises through the floor (storey 1 of inn)" },
+      { ...d, levelId: "g", message: "a lamp rises through the floor (storey 1 of building inn)" },
     ]);
     const plain = { ...est, diagnostics: [{ ...d, levelId: "g" }] };
     expect(estimateInPlanWords(plan, plain)).toBe(plain);
