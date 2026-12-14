@@ -74,6 +74,7 @@ function checkPerCell(ctx: VerifyCtx, solids: SolidIndex): void {
   byElev.forEach((L) => {
     const higher = grids.filter((g) => g.level.elevation > L.elevation);
     if (higher.length === 0) return;
+    const gl = ctx.grids.get(L.id);
     const into = new Map<LevelGrid, Poke[]>();
     for (const s of solids.all) {
       if (s.levelId !== L.id || s.role === "link") continue;
@@ -85,7 +86,7 @@ function checkPerCell(ctx: VerifyCtx, solids: SolidIndex): void {
         const under = floorUndersideOf(gu, x, y);
         if (s.box.max.y <= under + POKE_TOLERANCE || s.box.min.y >= floorTopOf(gu, x, y) - POKE_TOLERANCE)
           continue;
-        if (ownStorey(ctx, L, gu.level, s, gu.cell(x, y).area)) continue;
+        if (ownStorey(ctx, L, gu.level, s, gu.cell(x, y).area, gl?.cell(x, y).area ?? 0)) continue;
         const hits = into.get(gu) ?? [];
         hits.push({ s, under });
         into.set(gu, hits);
@@ -105,16 +106,24 @@ function checkPerCell(ctx: VerifyCtx, solids: SolidIndex): void {
  * piece of a composed object's body (generator 7: its deck stores, its masts) stands in its own object's storeys the
  * same way (the site stage puts each piece with the level whose floor carries it).
  */
-function ownStorey(ctx: VerifyCtx, L: ResolvedLevel, U: ResolvedLevel, s: Solid, area: number): boolean {
+function ownStorey(
+  ctx: VerifyCtx,
+  L: ResolvedLevel,
+  U: ResolvedLevel,
+  s: Solid,
+  area: number,
+  lowerArea = 0,
+): boolean {
   // generator 8 (`storeyLevels`): a building's storey level is the building's own floor; its shell's pieces stand round
-  // and through it as the shell lays them (their ids start with the building's: "<building>~...")
+  // and through it as the shell lays them (their ids start with the building's: "<building>~..."), and so do the walls
+  // between its ground rooms (a wall piece of the plan level in one of the building's rooms)
   const building = U.areas[area - 1]?.building;
-  if (
-    building !== undefined &&
-    storeyLevelOf(U.id) !== null &&
-    s.p.source.elementId?.split("~")[0] === building
-  )
-    return true;
+  if (building !== undefined && storeyLevelOf(U.id) !== null) {
+    if (s.p.source.elementId?.split("~")[0] === building) return true;
+    const below = L.areas[lowerArea - 1];
+    const ofBuilding = below !== undefined && (below.building === building || below.id === building);
+    if (ofBuilding && (s.role === "wall" || s.role === "wall_post")) return true;
+  }
   const inst = ctx.arrangementOf(L.id, s.p.source.elementId);
   const body = inst !== undefined && isObjectBody(inst);
   const owner = shell(s.name) || body ? objectOf(s.p.source.elementId) : null;

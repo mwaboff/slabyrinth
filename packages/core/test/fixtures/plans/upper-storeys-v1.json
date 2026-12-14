@@ -1,0 +1,90 @@
+{
+  "schema": "slabyrinth/plan@1",
+  "generator": 8,
+  "id": "6c1f9a2e-4b7d-4e3a-9f05-2d8e7a6b1c40",
+  "title": "upper-storeys-v1",
+  "kind": "outdoor",
+  "seed": 9091,
+  "theme": "wood_town",
+  "summary": "A lane of buildings of one to four storeys for the storey levels: a three-storey inn, a two-storey merchant's house with a stated tall upper storey, a four-storey keep (a tower on a podium), a three by three watch house, a ruined two-storey cottage and a one-storey workshop.",
+  "levels": [
+    {
+      "id": "g",
+      "name": "Lane",
+      "elevation": 0,
+      "bounds": { "x": 0, "y": 0, "w": 56, "h": 30 },
+      "base": { "type": "ground", "material": "grass" },
+      "areas": [
+        { "id": "green", "kind": "zone", "name": "Green", "shape": { "type": "rect", "x": 0, "y": 0, "w": 56, "h": 30 } }
+      ],
+      "openings": [],
+      "walls": [],
+      "features": [],
+      "labels": [],
+      "terrain": [
+        { "id": "lane", "op": "path", "points": [[0, 15], [55, 15]], "width": 3, "material": "gravel" }
+      ],
+      "structures": [
+        {
+          "id": "inn",
+          "name": "The Lantern Inn",
+          "style": "cottage",
+          "use": "inn",
+          "seed": 21,
+          "volumes": [{ "id": "main", "x": 2, "y": 3, "w": 10, "h": 8, "storeys": 3 }],
+          "front": "S"
+        },
+        {
+          "id": "merchant",
+          "name": "Merchant's house",
+          "style": "cottage",
+          "use": "house",
+          "seed": 22,
+          "wings": [{ "x": 15, "y": 4, "w": 8, "h": 7 }],
+          "storeys": [{}, { "height": 3.5 }],
+          "front": "S"
+        },
+        {
+          "id": "keep",
+          "name": "Old keep",
+          "style": "keep",
+          "seed": 23,
+          "wings": [{ "x": 26, "y": 3, "w": 8, "h": 8 }],
+          "storeys": 4,
+          "front": "S"
+        },
+        {
+          "id": "watch",
+          "name": "Watch house",
+          "style": "cottage",
+          "use": "guardhouse",
+          "seed": 24,
+          "wings": [{ "x": 37, "y": 6, "w": 3, "h": 3 }],
+          "storeys": 2,
+          "front": "S"
+        },
+        {
+          "id": "shell",
+          "name": "Burnt shop",
+          "style": "cottage",
+          "condition": "ruined",
+          "seed": 25,
+          "wings": [{ "x": 43, "y": 4, "w": 7, "h": 6 }],
+          "storeys": 2,
+          "front": "S"
+        },
+        {
+          "id": "workshop",
+          "name": "Workshop",
+          "style": "cottage",
+          "use": "workshop",
+          "seed": 26,
+          "wings": [{ "x": 15, "y": 19, "w": 7, "h": 6 }],
+          "storeys": 1,
+          "front": "N"
+        }
+      ]
+    }
+  ],
+  "links": []
+}

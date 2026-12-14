@@ -150,7 +150,7 @@ function storeyWindows(
   );
 }
 
-/** The cells round a building's doorways on its plan level: no ladder stands in a way in. */
+/** The cells either side of every opening of a plan level: no ladder stands in a way in or before a window. */
 function doorwayCells(L: ResolvedLevel): Set<string> {
   const out = new Set<string>();
   for (const o of L.openings) {
@@ -166,8 +166,7 @@ function doorwayCells(L: ResolvedLevel): Set<string> {
               [sx - 1, sy + k],
               [sx, sy + k],
             ];
-      for (const [x, y] of pair)
-        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) out.add(key(x + dx, y + dy));
+      for (const [x, y] of pair) out.add(key(x, y));
     }
   }
   return out;

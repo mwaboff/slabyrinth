@@ -63,6 +63,7 @@ export const STORED_PLANS = [
   "round-ends-mooring-v1",
   "assembly-ground",
   "shape-helpers-yard",
+  "upper-storeys-v1",
 ] as const;
 
 /** Every plan in test/unit/gen/fixtures/. */
