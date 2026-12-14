@@ -38,6 +38,13 @@ export interface Whole {
   readonly id: string;
 }
 
+/** Where an assembly piece stands in its placement's own frame (RealizeCtx.laidAt): tiles, x east, y up, z north. */
+export interface LaidAt {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+
 export interface RealizeOptions {
   levels?: LevelId[];
   seed?: number;
@@ -112,6 +119,12 @@ export interface RealizeCtx {
    * within a whole, so a joint between two parts of an object split over levels is read as one.
    */
   readonly wholes: Map<Placement, Whole>;
+  /**
+   * Generator 8: where each assembly piece stands in its placement's own frame, as resolve laid it (the resolved
+   * piece's x, y, z: before the placement's turn and place, the grid net and any slab rounding), by placement
+   * (realize/arrangements.ts writes). The checks match a built piece to the design's expansion by it.
+   */
+  readonly laidAt: Map<Placement, LaidAt>;
   /** What the grid net moved (realize/tileGrid.ts, generator 8 `tilesOnGrid`); the set carries it. */
   readonly gridMoves: GridMoves;
   /**
@@ -319,6 +332,7 @@ export function createRealizeCtx(
     customPieces: [],
     groups: new Map(),
     wholes: new Map(),
+    laidAt: new Map(),
     gridMoves: noGridMoves(),
     stageOf: new Map(),
     gridStages: new Map(),

@@ -94,6 +94,8 @@ export type VerifiedSet = PlacementSet & {
   readonly groups?: ReadonlyMap<Placement, PieceGroup>;
   /** Generator 8: the thing each grouped piece belongs to as a whole (RealizedSet.wholes; the joint checks read it). */
   readonly wholes?: ReadonlyMap<Placement, { readonly id: string }>;
+  /** Generator 8: where each assembly piece stands in its placement's own frame (RealizedSet.laidAt). */
+  readonly laidAt?: ReadonlyMap<Placement, { readonly x: number; readonly y: number; readonly z: number }>;
 };
 
 /**

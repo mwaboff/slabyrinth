@@ -36,6 +36,7 @@ import { floorLayers } from "../../arrange/jointsShape";
 import { buildCache } from "../../util/build";
 import { TILE_GRID_ASSUMED } from "../../util/tileGrid";
 import { withPlanMeasures } from "../../palette/planMeasures";
+import { generatorProfile } from "../../plan/generator";
 import type { ArrangementRecords } from "./arrangements";
 import type { FeatureWork } from "./features";
 import type { ReadOnly, ResolveGrid } from "./grid";
@@ -123,6 +124,20 @@ export function stepAssemblies(
     }
     features.reserve(cells);
   }
+}
+
+/**
+ * A design alone, as a placement would lay it at the frame's origin before its turn (on the ground at y 0, which is on
+ * the game's grid): its expansion through the shared joint closer, in its own frame (x east, y up, z north). Null when
+ * the plan has no such design or it cannot be expanded (validation refuses it).
+ */
+export function designPieces(plan: MapPlan, id: string): Placed[] | null {
+  const lib = libFor(plan);
+  const design = lib.assemblies.find((a) => a.id === id);
+  const exp = expandAssembly(id, lib);
+  if (design === undefined || exp.problems.length > 0) return null;
+  const snaps = new SnapshotPieces(lib.pieces);
+  return closed(exp.pieces, plan, snaps, generatorProfile(plan).jointsClosed, design.decks ?? []);
 }
 
 /**

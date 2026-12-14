@@ -62,6 +62,9 @@ export function layArrangements(lv: RealizeLevel, assemblies: AssemblyKept = new
       );
       // generator 8: the group it was laid in (the grid net and the joint checks read it)
       const placed = lv.placements[lv.placements.length - 1];
+      // (an assembly's piece: where it stands in the placement's own frame, as the design laid it)
+      if (inst.assembly !== undefined && placed)
+        lv.ctx.laidAt.set(placed, { x: piece.x, y: piece.y, z: piece.z });
       if (piece.group && placed) {
         lv.ctx.groups.set(placed, piece.group);
         lv.ctx.wholes.set(placed, { id: isObjectBody(inst) ? (objectOf(inst.id) ?? inst.id) : inst.id });

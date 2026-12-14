@@ -162,6 +162,9 @@ function envelopeAt(s: Silhouette, turn: number): Envelope {
   return e;
 }
 
+/** A silhouette's envelope at the origin at one turn, its points (x, y, z flat), as a reading reads it: for tests. */
+export const envelopePointsAt = (s: Silhouette, turn: number): readonly number[] => envelopeAt(s, turn).pts;
+
 /** What the kept envelopes hold now (numbers), and how many there are: for a test of the bound. */
 export const envelopesKept = (): { held: number; count: number } => ({
   held: envelopesHeld,
@@ -185,6 +188,39 @@ onBuildEnd(() => {
 
 /** The lattice an envelope's points are filed in for the nearest-point search (tiles a cell). */
 const GRID_CELL = 0.05;
+/**
+ * Whether a reading passes over the points and cells the second piece's own unturned box rules out (always; a test
+ * turns it off for a while to show the reading is the same without it).
+ */
+export const LOCAL_PRUNE = { on: true };
+type Box6 = readonly [number, number, number, number, number, number];
+const LOCAL_BOXES = new WeakMap<Silhouette, Box6>();
+
+/**
+ * A silhouette's own box, unturned, about its piece's footprint centre and bottom (min x, y, z, max x, y, z): the box
+ * of its stations. Every envelope point is a blend of two stations' corners (envelopePoints), so it lies in it.
+ */
+export const silhouetteBox = (s: Silhouette): Box6 => localBox(s);
+
+function localBox(s: Silhouette): Box6 {
+  const had = LOCAL_BOXES.get(s);
+  if (had) return had;
+  let y0 = Infinity;
+  let y1 = -Infinity;
+  let c0 = Infinity;
+  let c1 = -Infinity;
+  for (const st of s.stations) {
+    if (!st) continue;
+    y0 = Math.min(y0, st[1]);
+    y1 = Math.max(y1, st[0]);
+    c0 = Math.min(c0, st[2]);
+    c1 = Math.max(c1, st[3]);
+  }
+  const box: Box6 = s.axis === "x" ? [s.from, y0, c0, s.to, y1, c1] : [c0, y0, s.from, c1, y1, s.to];
+  LOCAL_BOXES.set(s, box);
+  return box;
+}
+
 /** A lattice cell's key (cells within ±2^14 of the origin: 800 tiles either way at 0.05). */
 function cellKey(u: number, v: number, w: number): number {
   const o = 1 << 14;
@@ -315,11 +351,20 @@ function nearestIn(
   z: number,
   best: number,
 ) {
+  // (squared distances compared, one root taken: the same nearest, without a root per point)
+  let best2 = best * best;
+  let found = -1;
   for (const j of list) {
-    const d = Math.hypot(x - (pts[j] ?? 0), y - (pts[j + 1] ?? 0), z - (pts[j + 2] ?? 0));
-    if (d < best) best = d;
+    const dx = x - (pts[j] ?? 0);
+    const dy = y - (pts[j + 1] ?? 0);
+    const dz = z - (pts[j + 2] ?? 0);
+    const d2 = dx * dx + dy * dy + dz * dz;
+    if (d2 < best2) {
+      best2 = d2;
+      found = j;
+    }
   }
-  return best;
+  return found < 0 ? best : Math.sqrt(best2);
 }
 
 /**
@@ -443,6 +488,21 @@ export function silhouetteGap(
   // the gap: a's lattice cells within reach of b's box, the nearest first (a cell's box, moved into b's frame, is
   // never nearer b than its points), each point read against b's lattice in shells outward; a cell farther from b's
   // box than the best gap holds nothing better, nor does any after it
+  // (b's own box, unturned, bounds its points closer than its box in the frame does when it stands turned: a point or
+  // a cell farther from it than the best gap cannot better it, and is passed over)
+  const lb = localBox(b.silhouette);
+  const tb = turnBasis(turnRead(b.pose.turn));
+  const outLocal = (x: number, y: number, z: number): number => {
+    const lx = tb.c * x - tb.s * z;
+    const lz = tb.s * x + tb.c * z;
+    if (!LOCAL_PRUNE.on) return 0;
+    const dx = Math.max(lb[0] - lx, 0, lx - lb[3]);
+    const dy = Math.max(lb[1] - y, 0, y - lb[4]);
+    const dz = Math.max(lb[2] - lz, 0, lz - lb[5]);
+    // (less a hair: turning a point back rounds, and a bound must never pass the true distance)
+    return Math.max(0, Math.sqrt(dx * dx + dy * dy + dz * dz) - 1e-9);
+  };
+  const halfDiagonal = (cell * Math.sqrt(3)) / 2;
   gridOf(ea);
   const cellsA = ea.cells ?? [];
   const reachA: Array<[lower: number, k: number]> = [];
@@ -461,13 +521,18 @@ export function silhouetteGap(
   const gridA = ea.grid ?? new Map<number, number[]>();
   for (const [lower, k] of reachA) {
     if (best <= stop || lower > best) break;
-    const list = gridA.get(cellKey(cellsA[k] ?? 0, cellsA[k + 1] ?? 0, cellsA[k + 2] ?? 0)) ?? [];
+    const u0 = cellsA[k] ?? 0;
+    const v0 = cellsA[k + 1] ?? 0;
+    const w0 = cellsA[k + 2] ?? 0;
+    const centre = outLocal((u0 + 0.5) * cell + ox, (v0 + 0.5) * cell + oy, (w0 + 0.5) * cell + oz);
+    if (centre - halfDiagonal > Math.min(best, reach)) continue;
+    const list = gridA.get(cellKey(u0, v0, w0)) ?? [];
     for (const i of list) {
       if (best <= stop) break;
       const x = (pa[i] ?? 0) + ox;
       const y = (pa[i + 1] ?? 0) + oy;
       const z = (pa[i + 2] ?? 0) + oz;
-      const out = outOf(x, y, z);
+      const out = Math.max(outOf(x, y, z), outLocal(x, y, z));
       // (out of reach, or no nearer than the best gap: it cannot better it)
       if (out > reach || out > best) continue;
       const gx = Math.floor(x / cell);
