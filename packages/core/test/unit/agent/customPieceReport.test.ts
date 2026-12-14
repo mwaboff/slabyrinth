@@ -10,6 +10,7 @@ import type { AssetAvailability, CatalogAsset, CustomPieceReport } from "../../.
 import type { MapPlan } from "../../../src/contracts/plan";
 import { createToolExecutor, type AgentToolContext } from "../../../src/agent";
 import { CUSTOM_PIECE_CAPS, customPieceLines } from "../../../src/agent/toolRun/compilePreview";
+import { TOOLS_VERSION } from "../../../src/agent/prompt";
 import { createAvailability } from "../../../src/catalog";
 import { estimate } from "../../../src/compile";
 import { bundledPalettes } from "../../../src/palette";
@@ -150,6 +151,67 @@ describe("compile_preview reports what each custom feature became", () => {
     const report = est?.customPieces?.[0];
     expect(report?.asset?.faces).toBe("W");
     expect(report?.asset?.frontMeasured).toBe(false);
+  });
+
+  describe("the other route beside the lines (customPiecesNote, the stand-in rule)", () => {
+    const run = async (
+      generator: MapPlan["generator"],
+      toolsVersion: string | undefined,
+      plan = frigatePlan(),
+    ) => {
+      const c = { ...ctx({ ...plan, generator }), ...(toolsVersion !== undefined ? { toolsVersion } : {}) };
+      const out = await createToolExecutor()(c, "compile_preview", {});
+      const text = out.content.map((x) => (x.type === "text" ? x.text : "")).join("\n");
+      return JSON.parse(text.split("\n")[0] ?? "") as Record<string, unknown>;
+    };
+
+    it("follows the custom lines only where assemblies are built and the conversation can write one", async () => {
+      const r = await run(8, TOOLS_VERSION);
+      expect(r["customPiecesNote"]).toBe(
+        "A custom feature is one stock asset found by its name. When a line above did not give the thing the GM asked for, and one other hint did not either, build it from pieces (find_pieces, then write_assembly) instead of keeping a stand-in.",
+      );
+      const keys = Object.keys(r);
+      expect(keys.indexOf("customPiecesNote")).toBe(keys.indexOf("customPieces") + 1);
+    });
+
+    it("is absent on a released tool list, without a tools version, below generator 8, and with no custom lines", async () => {
+      expect(await run(8, "tools-1.13.0")).not.toHaveProperty("customPiecesNote");
+      expect(await run(8, undefined)).not.toHaveProperty("customPiecesNote");
+      expect(await run(7, TOOLS_VERSION)).not.toHaveProperty("customPiecesNote");
+      const plain = loadPlan("two-rooms-door");
+      const r = await run(8, TOOLS_VERSION, plain);
+      expect(r).not.toHaveProperty("customPieces");
+      expect(r).not.toHaveProperty("customPiecesNote");
+    });
+
+    it("a released tool list's result is the generator-7 result, key for key", async () => {
+      const a = await run(8, "tools-1.13.0");
+      const b = await run(8, TOOLS_VERSION);
+      delete b["customPiecesNote"];
+      expect(a).toEqual(b);
+    });
+
+    it("a tools-1.13.0 conversation on a generator-8 plan gets the ignored-word warning, in the same words", async () => {
+      const plan = frigatePlan();
+      const l1 = plan.levels[0];
+      if (!l1) throw new Error("no level");
+      const hinted: MapPlan = {
+        ...plan,
+        levels: [{ ...l1, features: [{ id: "saint", type: "statue", at: [2, 2], hint: "cannon" }] }],
+      };
+      const warningsOf = async (tools: string) =>
+        ((await run(8, tools, hinted))["warnings"] as Array<{ msg: string; hint?: string }>).filter((w) =>
+          w.msg.startsWith("no_effect: feature"),
+        );
+      const released = await warningsOf("tools-1.13.0");
+      expect(released).toEqual([
+        expect.objectContaining({
+          msg: 'no_effect: feature "saint" (statue) sets hint "cannon", which does nothing for it: a hint is read only on type custom, and statue\'s own piece is built',
+          hint: "Remove the hint if statue's own piece is the thing; else make the feature type custom with that hint, or build the thing from pieces if your tools can (write_assembly).",
+        }),
+      ]);
+      expect(await warningsOf(TOOLS_VERSION)).toEqual(released);
+    });
   });
 
   it("is bounded: identical pieces share a line, and past the cap the count of the rest is given", () => {
