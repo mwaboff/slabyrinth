@@ -14,6 +14,7 @@ import {
   bothWords,
   noFloorHint,
   noFloorWords,
+  sunkWords,
   unevenWords,
 } from "../../../src/compile/verify/groundWords";
 import { bundledPalettes } from "../../../src/palette";
@@ -222,6 +223,38 @@ describe("following the hint clears the finding", () => {
   });
 });
 
+describe("a base sunk below the floor by its lift", () => {
+  const at = { id: "p", assembly: "pad", at: [5, 6] as [number, number] };
+
+  it("said once, with the smallest depth, and whether all of it is under the floor", () => {
+    expect(padFindings({ pad: [PAD] }, [{ ...at, lift: -0.5 }], []).map((x) => [x.message, x.hint])).toEqual([
+      [
+        "p stands with its base 0.5 tiles below the floor under it, all of it under the floor: its lift is -0.5",
+        "Raise the placement's lift until it stands on the floor; keep a lift below 0 only for a design meant to be part buried.",
+      ],
+    ]);
+    const tall: AssemblyPart = { op: "stack", id: "wall", rise: 0.25, height: 2, parts: [PAD] };
+    expect(padFindings({ pad: [tall] }, [{ ...at, lift: -1 }], []).map((x) => x.message)).toEqual([
+      "p stands with its base 1 tile below the floor under it: its lift is -1",
+    ]);
+  });
+
+  it("within the support slack: no fault (props keep their fractions)", () => {
+    const crate: AssemblyPart = { id: "crate", piece: "crate", at: [0, 0, 0] };
+    expect(padFindings({ pad: [crate] }, [{ ...at, lift: -0.05 }], [])).toEqual([]);
+  });
+
+  it("tiles go to the game's grid: a lift of -0.05 seats a pad a quarter tile down, and that is said", () => {
+    expect(padFindings({ pad: [PAD] }, [{ ...at, lift: -0.05 }], []).map((x) => x.message)).toEqual([
+      "p stands with its base 0.25 tiles below the floor under it, all of it under the floor: its lift is -0.05",
+    ]);
+  });
+
+  it("raising the lift to the floor clears it", () => {
+    expect(padFindings({ pad: [PAD] }, [{ ...at, lift: 0 }], [])).toEqual([]);
+  });
+});
+
 describe("the ground finding's words, as signed", () => {
   it("under the code the owner approved", () => {
     expect(GROUND_CODE).toBe("verify_assembly_uneven_ground");
@@ -238,6 +271,9 @@ describe("the ground finding's words, as signed", () => {
     expect(noFloorHint(1)).toBe("Move it onto floor, or give that cell floor at the height of its base.");
     expect(bothWords("p", 2, [3, 4], { lower: 2, air: 1, higher: 0, sunk: 0 })).toBe(
       "p reaches over 2 cells with no floor under them, the first at (3,4); elsewhere 2 pieces over lower floor with up to 1 tile of air under them",
+    );
+    expect(sunkWords("p", 0.25, false, -0.25)).toBe(
+      "p stands with its base 0.25 tiles below the floor under it: its lift is -0.25",
     );
   });
 });

@@ -53,6 +53,8 @@ import {
   GROUND_CODE,
   noFloorHint,
   noFloorWords,
+  SUNK_HINT,
+  sunkWords,
   UNEVEN_HINT,
   unevenWords,
   type GroundMeasure,
@@ -871,7 +873,7 @@ export function groundFinding(
   },
 ): PieceFinding | null {
   const g = FLOAT.gap;
-  const { ground, base, floorTop, cellOf } = where;
+  const { ground, base, lift, floorTop, cellOf } = where;
   const kept = pieces.filter((p) => p.group?.role !== "apart");
   const boxes = kept.map((p) => drawnBox(p.pose));
   const near = planIndex(boxes);
@@ -890,6 +892,30 @@ export function groundFinding(
     b.min[1],
     (b.min[2] + b.max[2]) / 2,
   ];
+
+  // sunk by its lift: every piece standing on the base is under the floor under it
+  const standing = boxes.filter((b) => Math.abs(b.min[1] - base) <= g);
+  if (lift < 0 && standing.length > 0) {
+    const depths = standing.map((b) => {
+      const tops = under(b).flatMap((c) => (c.top === null ? [] : [c.top]));
+      return tops.length === 0 || restsOn(base, maxOf(tops)) ? null : maxOf(tops) - base;
+    });
+    if (depths.every((d): d is number => d !== null)) {
+      const depth = minOf(depths);
+      const top = maxOf(boxes.map((b) => b.max[1]));
+      const first = standing[0];
+      return {
+        severity: "warning",
+        code: GROUND_CODE,
+        count: standing.length,
+        // (its top at the floor, within the slack, is under it too: nothing shows)
+        message: sunkWords(name, depth, top <= base + depth + g, lift),
+        hint: SUNK_HINT,
+        path: "",
+        at: first ? pointOf(first) : [0, base, 0],
+      };
+    }
+  }
 
   const holes: Array<readonly [number, number]> = [];
   const seen = new Set<string>();

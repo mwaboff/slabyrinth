@@ -61,3 +61,13 @@ export const bothWords = (
 ): string => `${noFloorWords(placement, cells, first)}; elsewhere ${clauses(m)}`;
 
 export const BOTH_HINT = "Move it onto level floor, or give those cells floor and level the floor under it.";
+
+/**
+ * C: a placement whose base its lift sinks below the floor under every piece that stands on it (`depth`: the smallest
+ * depth among them; `whole`: the top of the design is at or below the floor too).
+ */
+export const sunkWords = (placement: string, depth: number, whole: boolean, lift: number): string =>
+  `${placement} stands with its base ${tiles(depth)} below the floor under it${whole ? ", all of it under the floor" : ""}: its lift is ${String(lift)}`;
+
+export const SUNK_HINT =
+  "Raise the placement's lift until it stands on the floor; keep a lift below 0 only for a design meant to be part buried.";
