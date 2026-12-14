@@ -67,6 +67,40 @@ export interface Placed {
    * the operator; every copier and `use` makes each copy's joint its own, as a path's.
    */
   readonly flush?: readonly FlushJoint[];
+  /**
+   * Generator 8: the piece is one of a shell a shape helper laid (arrange/assemblyRevolve.ts, assemblyLoft.ts): which
+   * laid shell, which course of it and what it is there. Stated by the helper; every copier and `use` makes each copy's
+   * shell its own, as a path's. The shell's own joints (shellJoint) are the overlaps the helper lays by construction.
+   */
+  readonly shell?: ShellPlace;
+}
+
+/**
+ * One piece's place in a laid shell (Placed.shell): the shell, unique to each laid copy of it in the design (`shell`),
+ * the course it is in (0 the lowest; a band's is the course under the joint it covers; a cap's or a top's the last
+ * course) and what it is: a course's own piece, a band round a course joint, the cap or a piece of the top.
+ */
+export interface ShellPlace {
+  readonly shell: string;
+  readonly course: number;
+  readonly kind: "course" | "band" | "cap" | "top";
+}
+
+/**
+ * Do two pieces meet at one of their shell's own joints, the overlaps a shape helper lays by construction: two pieces
+ * of its courses (neighbouring facets or pieces in line on a side of one course; a course and the one under it; and
+ * two courses its line or outline brings back to one place, as a profile that turns back to a radius it had lays
+ * rings of one piece at one turn over each other), a band and the two courses whose joint it covers, the cap or a top
+ * piece and the last course, two pieces of the top, two of one band? A piece the author wrote that overlaps a shell
+ * is in no shell: never one of its joints.
+ */
+export function shellJoint(a: ShellPlace | undefined, b: ShellPlace | undefined): boolean {
+  if (!a || !b || a.shell !== b.shell) return false;
+  const [p, q] = a.kind === "course" ? [a, b] : [b, a];
+  if (p.kind === "course" && q.kind === "course") return true;
+  if (p.kind === "course" && q.kind === "band") return p.course === q.course || p.course === q.course + 1;
+  if (p.kind === "course") return p.course === q.course;
+  return p.kind === q.kind && p.course === q.course;
 }
 
 /**

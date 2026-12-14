@@ -489,6 +489,14 @@ export const ASSEMBLY_BOUNDS = {
   copies: 1024,
   /** Points of an along path. */
   pathPoints: 64,
+  /** A revolve's radius and top radius (the signed tool schema's 40); its profile's points (its 24). */
+  revolveRadius: 40,
+  profilePoints: 24,
+  /** A loft's outline sides and corner radius, and its insets (the signed tool schema's 60); its polygon's points (the
+   * contract's 32); its courses (the tool schema's 12). */
+  loftSide: 60,
+  outlinePoints: 32,
+  courses: 12,
   /** Words of a piece's fallback descriptor. */
   likeWords: 8,
   /** Kits a plan holds; fits and surface pieces of one joint shape. */
@@ -671,6 +679,48 @@ export const AssemblyAlongSchema = z.strictObject({
   sink: z.number().min(0).max(2).exactOptional(),
   vary: AssemblyVarySchema.exactOptional(),
 });
+/** A revolve's radius (tiles, above 0; the signed tool schema's 40). */
+const revolveRadius = z.number().min(0).max(ASSEMBLY_BOUNDS.revolveRadius);
+export const AssemblyRevolveSchema = z.strictObject({
+  ...partCommon,
+  op: z.literal("revolve"),
+  piece: pieceKey,
+  centre: tilesXZ,
+  base: frame.exactOptional(),
+  shape: z.enum(["dome", "bowl", "cone", "cylinder"]).exactOptional(),
+  radius: revolveRadius.gt(0).exactOptional(),
+  height: span.exactOptional(),
+  topRadius: revolveRadius.exactOptional(),
+  profile: z
+    .array(z.tuple([revolveRadius, frame]).readonly())
+    .min(2)
+    .max(ASSEMBLY_BOUNDS.profilePoints)
+    .readonly()
+    .exactOptional(),
+  face: z.enum(["out", "in"]).exactOptional(),
+  cap: pieceKey.exactOptional(),
+  band: pieceKey.exactOptional(),
+});
+const loftSide = z.number().gt(0).max(ASSEMBLY_BOUNDS.loftSide);
+const loftCorner = z.number().min(0).max(ASSEMBLY_BOUNDS.loftSide);
+export const AssemblyLoftSchema = z.strictObject({
+  ...partCommon,
+  op: z.literal("loft"),
+  piece: pieceKey,
+  corner: pieceKey.exactOptional(),
+  top: pieceKey.exactOptional(),
+  band: pieceKey.exactOptional(),
+  at: tilesXZ.exactOptional(),
+  base: frame.exactOptional(),
+  outline: z.union([
+    z.strictObject({ ns: loftSide, we: loftSide, corner: loftCorner.exactOptional() }),
+    z.strictObject({
+      points: z.array(tilesXZ).min(3).max(ASSEMBLY_BOUNDS.outlinePoints),
+      corner: loftCorner.exactOptional(),
+    }),
+  ]),
+  courses: z.array(z.number().min(0).max(ASSEMBLY_BOUNDS.loftSide)).min(1).max(ASSEMBLY_BOUNDS.courses),
+});
 export const AssemblyPartSchema = z.union([
   AssemblyPieceAtSchema,
   AssemblyRunSchema,
@@ -681,6 +731,8 @@ export const AssemblyPartSchema = z.union([
   AssemblyGroupSchema,
   AssemblyUseSchema,
   AssemblyAlongSchema,
+  AssemblyRevolveSchema,
+  AssemblyLoftSchema,
 ]);
 
 export const AssemblySchema = z.strictObject({

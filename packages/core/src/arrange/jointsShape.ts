@@ -274,6 +274,7 @@ export function slitCovered(
   foot: number,
   region: { readonly x0: number; readonly x1: number; readonly z0: number; readonly z1: number },
   cover: readonly Pose[],
+  lower?: Pose,
 ): boolean {
   const meet = JOINT.touch + JOINT.reading;
   const spanning = cover.filter((p) => {
@@ -295,9 +296,15 @@ export function slitCovered(
   // piece's, whose own slit that is)
   const pitch = Math.max(g.x, g.z) / 2;
   const stations = new Map<number, boolean>();
+  let apart = false;
   for (const x of steps(region.x0, region.x1))
     for (const z of steps(region.z0, region.z1)) {
       if (!planHolds(upper, x, z, 0)) continue;
+      // (nor is it a slit where the lower piece is not, by its own measured plan: only their boxes meet there)
+      if (lower !== undefined && !planHolds(lower, x, z, 0)) {
+        apart = true;
+        continue;
+      }
       // (a station: how far along the run, by its long way or round its arc)
       const at = arc
         ? Math.atan2(z - arc.cz, x - arc.cx) * arc.r
@@ -310,7 +317,8 @@ export function slitCovered(
         spanning.some((p) => planHolds(p, x, z, meet)),
       );
     }
-  if (stations.size === 0) return false;
+  // (the two pieces' own plans never meet over the region: there is no slit between them to close)
+  if (stations.size === 0) return apart;
   for (const hit of stations.values()) if (!hit) return false;
   return true;
 }
