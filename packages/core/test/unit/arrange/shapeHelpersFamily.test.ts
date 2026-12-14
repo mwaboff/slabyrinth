@@ -4,7 +4,7 @@
  * not, either winding, leaning in or out, 1 to 12 courses, with and without a top; lofts of tiles on rectangles and
  * Ls; over bundled props and tiles of different proportions): for any design the schema accepts, a helper either
  * builds a shell the build's own checks find closed and held (no seam, surface, floating, detached or flicker finding
- * on it), or refuses the part, naming it. More seeds by hand: `familyCases(seed, n)`.
+ * on it, and no piece laid twice at one pose), or refuses the part, naming it. More seeds by hand: `familyCases(seed, n)`.
  */
 import { describe, expect, it } from "vitest";
 import { compileResolved } from "../../../src/compile";
@@ -23,6 +23,8 @@ const OPEN = new Set([
   "verify_prop_floating",
   "verify_assembly_floating",
   "verify_assembly_flicker",
+  // (two pieces at one pose: the expansion laid a piece twice)
+  "verify_duplicate_removed",
 ]);
 
 describe("each design of the family is built closed and held, or refused naming its part", () => {

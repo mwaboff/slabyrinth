@@ -59,8 +59,10 @@ import {
   type Measured,
   type Stretch,
 } from "./assemblyShell";
+import { planShape } from "../palette/planMeasures";
 import { faceRoughness, measuredShape } from "../palette/pieceShape";
 import { JOINT } from "./jointsShape";
+import { headingOf } from "./path";
 import type { ArrangePiece, Placed, XZ } from "./piece";
 
 /** The pieces a loft names. */
@@ -366,11 +368,27 @@ export function loftPieces(part: AssemblyLoft, p: LoftPieces, c: ShellContext): 
   let tileCorner: { size: number; turnFor: (inward: XZ) => number | null } | null = null;
   if (cornerTile && cornerPiece !== undefined) {
     // which way a curved tile turns is its measured inside (the tables', else the plan's own facts); never a guess
-    const inside = measuredShape(cornerPiece.variant.wanted, cornerPiece.variant.geom)?.inside;
+    const shape = measuredShape(cornerPiece.variant.wanted, cornerPiece.variant.geom);
+    const inside = shape?.inside;
     if (inside === undefined) {
+      const key = c.keyOf(cornerPiece.variant.uuid);
+      const why =
+        shape === undefined
+          ? `${key} is a tile whose shape was never measured, so whether it curves, and which way, is not known`
+          : shape === planShape(cornerPiece.variant.wanted)
+            ? `${key} is a tile whose snapshot does not say whether it curves, or which way`
+            : shape.outline === "straight"
+              ? `${key} is a straight tile: it cannot turn a corner`
+              : `${key} is a tile that does not curve about a corner, so it cannot turn one`;
+      // (what leaving the corner out does here: tile sides on the axes meet square; props overlap at any corner)
+      const square = outline.every((a, i) => onAxis({ a, b: outline[(i + 1) % outline.length] as XZ }));
       c.refuse(
-        `${c.keyOf(cornerPiece.variant.uuid)} is a tile whose curve was never measured, so which way it turns at a corner is not known`,
-        "use a prop as the corner piece, or leave corner out (the tile sides then meet square)",
+        why,
+        !m.tile
+          ? "leave corner out (the sides then overlap at each corner), or use a prop as the corner piece"
+          : square
+            ? "leave corner out (the tile sides then meet square at each corner)"
+            : "use a prop as the corner piece, or leave corner out",
       );
       return null;
     }
@@ -496,7 +514,7 @@ export function loftPieces(part: AssemblyLoft, p: LoftPieces, c: ShellContext): 
     // (it laps into the course by the course's joint overlap across, past the roughness of the course's faces)
     const rough = faceRoughness(p.piece.variant.wanted, p.piece.variant.geom);
     const lap = Math.min(m.depth / 2, courseOverlap(m.depth) + rough);
-    const top = topOver(p.top, facePoints(last.stretches), m.depth, lap, courseTop, c);
+    const top = topOver(p.top, facePoints(last.stretches), m.depth, lap, rough, courseTop, c);
     if (top === null) return null;
     pushAll(out, inGroup(top, c, "top", courses.length - 1));
   }
@@ -595,7 +613,7 @@ function squareTiles(stretches: readonly Stretch[], m: Measured): Stretch[] {
 /**
  * A course of tiles fitted to whole modules (the design's §1.6 rule 1 (b)): unchanged when every run is whole; a
  * rectangle's sides changed to the nearest whole module about its middle (an exact half module shorter), each change
- * said in the signed words; else (a polygon whose runs are not whole) refused, naming the run. `said`: say the change
+ * said in the signed words with the side named before them; else (a polygon whose runs are not whole) refused, naming the run. `said`: say the change
  * (the first course's; another's follows from its inset).
  */
 function fitTiles(
@@ -652,14 +670,13 @@ function fitTiles(
       ? (fitted[1] as (typeof fitted)[number])
       : (fitted[0] as (typeof fitted)[number]);
   if (said) {
-    if (Math.abs(we - (x1 - x0)) > JOINT.touch)
-      c.log.notes.push(
-        `${c.label}: length ${num(x1 - x0)} → ${num(we)} to fit the module of ${key} (${num(m.module)}).`,
-      );
-    if (Math.abs(ns - (z1 - z0)) > JOINT.touch)
-      c.log.notes.push(
-        `${c.label}: length ${num(z1 - z0)} → ${num(ns)} to fit the module of ${key} (${num(m.module)}).`,
-      );
+    // the signed words (02 contract text, revised by 05: a span fitted to its module), each followed by the side it
+    // changed, named as a side is named elsewhere (anticlockwise: the south side runs east from its west end, the
+    // east side north from its south end)
+    const fit = (from: XZ, was: number, now: number): string =>
+      `${c.label}: length ${num(was)} → ${num(now)} to fit the module of ${key} (${num(m.module)}), its side from [${num(from[0])}, ${num(from[1])}].`;
+    if (Math.abs(we - (x1 - x0)) > JOINT.touch) c.log.notes.push(fit([x0, z0], x1 - x0, we));
+    if (Math.abs(ns - (z1 - z0)) > JOINT.touch) c.log.notes.push(fit([x1, z0], z1 - z0, ns));
   }
   const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2];
   return [
@@ -757,13 +774,21 @@ function estimateTop(top: ArrangePiece, outline: readonly XZ[], depth: number, c
 /** The top over the last course (see the header); null when it cannot cover the course's inside (refused). */
 function topOver(
   top: ArrangePiece,
-  outline: readonly XZ[],
+  world: readonly XZ[],
   depth: number,
   lap: number,
+  rough: number,
   courseTop: number,
   c: ShellContext,
 ): Placed[] | null {
   const f = topFrame(top, c);
+  // the rows run along the outline's longest side (a prop's turn to 15°; a tile's stays on the grid), so an outline
+  // turned is topped as it is unturned: laid in that side's frame, then turned back
+  const turn = f.tile ? 0 : rowTurn(world);
+  const outline = world.map(([x, z]): XZ => {
+    const q = rotateXZ(x, z, -turn);
+    return [q.x, q.z];
+  });
   const [w, d] = [f.x1 - f.x0, f.z1 - f.z0];
   // what it must cover: the course's inside, less how far it laps into the course (the course covers the rest)
   const open = insetOf(outline, Math.max(0, depth - lap));
@@ -828,14 +853,21 @@ function topOver(
         .find(([bx, bz]) => fits(bx, bz) && meets(open, rect(bx, bz, bx + w, bz + d)));
       if (moved) kept.push({ ax: moved[0], az: moved[1], i, j, moved: true });
     }
-  // every point of the inside covered by some piece, else refused
+  // every point of the course's hole covered by some piece, else refused: the hole is what the course's inner faces
+  // leave open (in from the outline by the course's depth, less how rough those faces are and a touch); the rows lap
+  // further into the course where they can, but a corner the piece cannot reach into within the outline is the
+  // course's own there
+  const hole = insetOf(outline, Math.max(0, depth - rough - JOINT.touch)) ?? [];
   const step = Math.min(0.1, Math.max(0.02, Math.min(w, d) / 4));
-  const [ox0, ox1, oz0, oz1] = [
-    minOf(open.map((q) => q[0])),
-    maxOf(open.map((q) => q[0])),
-    minOf(open.map((q) => q[1])),
-    maxOf(open.map((q) => q[1])),
-  ];
+  const [ox0, ox1, oz0, oz1] =
+    hole.length === 0
+      ? [0, 0, 0, 0]
+      : [
+          minOf(hole.map((q) => q[0])),
+          maxOf(hole.map((q) => q[0])),
+          minOf(hole.map((q) => q[1])),
+          maxOf(hole.map((q) => q[1])),
+        ];
   const held = (x: number, z: number): boolean =>
     kept.some((k) => x >= k.ax - 1e-9 && x <= k.ax + w + 1e-9 && z >= k.az - 1e-9 && z <= k.az + d + 1e-9);
   // (a point no row covers takes a piece of its own over it, within the outline: the nearest place that holds it)
@@ -843,7 +875,7 @@ function topOver(
   const fifths = [0.5, 0.3, 0.7, 0.1, 0.9, 0, 1];
   for (let x = ox0 + step / 2; x < ox1; x += step)
     for (let z = oz0 + step / 2; z < oz1; z += step) {
-      if (!inside(open, x, z) || held(x, z)) continue;
+      if (!inside(hole, x, z) || held(x, z)) continue;
       let placed = false;
       for (const fx of fifths) {
         for (const fz of fifths) {
@@ -858,11 +890,8 @@ function topOver(
       }
       if (!placed) return refuse();
     }
-  // (a tile sinks by the smallest grid step up that reaches the overlap)
-  const sink = courseOverlap(f.y1 - f.y0);
-  let bottom = courseTop - (f.tile ? Math.ceil(sink / TILE_STEP_UP - 1e-9) * TILE_STEP_UP : sink);
-  if (c.planeFlickers && Math.abs(bottom + (f.y1 - f.y0) - courseTop) < FLICKER_BAND)
-    bottom += f.tile ? TILE_STEP_UP : PROUD;
+  // (nothing laid at all, as where no piece fits within the outline: refused, never dropped)
+  if (kept.length === 0) return refuse();
   // (overlapping props on planes PROUD apart: each on the lowest plane no piece before it that it overlaps is on, so
   // no two overlapping tops share one, the rows' and the pieces moved in or added alike)
   const planes: number[] = [];
@@ -882,11 +911,35 @@ function topOver(
     planes.push(plane);
   });
   const lift = (n: number): number => (f.tile || !c.overlapFlickers ? 0 : (planes[n] ?? 0) * PROUD);
-  return kept.map((k, n) => ({
-    piece: top,
-    x: k.ax - f.x0,
-    y: bottom - f.y0 + lift(n),
-    z: k.az - f.z0,
-    yaw: 0,
-  }));
+  // sunk into the course: the highest plane by the overlap (a tile by the smallest grid step up that reaches it), the
+  // ones under it deeper, so no plane stands clear of the course; none whose top shares the course top's plane
+  const sink = courseOverlap(f.y1 - f.y0);
+  const highest = maxOf(kept.map((_, n) => lift(n)));
+  const nominal =
+    courseTop - (f.tile ? Math.ceil(sink / TILE_STEP_UP - 1e-9) * TILE_STEP_UP : sink) - highest;
+  const shares = (b: number): boolean =>
+    c.planeFlickers && kept.some((_, n) => Math.abs(b + lift(n) + (f.y1 - f.y0) - courseTop) < FLICKER_BAND);
+  // (else a step up, as little as keeps the highest plane in the course, or down, deeper into it)
+  const rise = f.tile ? TILE_STEP_UP : PROUD;
+  const bottom = [0, 1, -1, -2, -3, -4].map((k) => nominal + k * rise).find((b) => !shares(b)) ?? nominal;
+  return kept.map((k, n) => {
+    const at = rotateXZ(k.ax - f.x0, k.az - f.z0, turn);
+    return { piece: top, x: at.x, y: bottom - f.y0 + lift(n), z: at.z, yaw: turn };
+  });
+}
+
+/** The turn a top's rows take: along the outline's longest side, to the nearest 15° within a quarter turn. */
+function rowTurn(outline: readonly XZ[]): number {
+  let best = 0;
+  let longest = 0;
+  outline.forEach((a, i) => {
+    const b = outline[(i + 1) % outline.length] as XZ;
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (len > longest + 1e-6) {
+      longest = len;
+      best = headingOf(b[0] - a[0], b[1] - a[1]);
+    }
+  });
+  const quarter = (((Math.round(best / 15) * 15) % 90) + 90) % 90;
+  return quarter;
 }

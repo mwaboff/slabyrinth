@@ -34,6 +34,7 @@ import { compileResolved } from "../../../src/compile";
 import { slabCodec } from "../../../src/slab";
 import { TILE_STEP_ACROSS, TILE_STEP_UP } from "../../../src/util/tileGrid";
 import { turnedHalfExtents } from "../../../src/util/turn";
+import { maxOf } from "../../../src/util/lists";
 import { paletteSnapshot } from "../../../src/agent/toolRun/writeAssembly";
 import { OPEN_SEAM } from "../../../src/arrange/shellSeams";
 import { SEAMS } from "../../../src/compile/verify/joints";
@@ -347,6 +348,7 @@ const BUNDLED: Record<string, string> = {
   brick: "1072c6a5-c5b0-4dab-bab8-b0ba63474b4b", // a wall tile 1 x 2 x 0.5 (a kit)
   brick2: "bc45f985-92aa-42de-8bea-9f5e9ed26060", // a wall tile 2 x 2 x 0.5
   curve: "fc97447a-03a8-45fa-9bf4-94d8670830ff", // a curved wall tile 4 x 2 x 4, its inside measured
+  banner: "4e6ea0bb-509c-4cfd-b8d1-0bcfd952b857", // a tall panel prop 1.22 x 3.31 x 0.37
   stone: "4e8c2ded-fd67-4c63-890e-8c655d445d1d", // a panel prop 1.98 x 1.0 x 0.43
   stub: "4bfa31f6-193d-4a17-9989-322b18451faa", // a small upright prop 0.47 across
   pallet: "a28a145c-9009-4f95-98e7-4dfc79bd52c9", // a flat prop 1 x 0.26 x 1
@@ -436,12 +438,45 @@ describe("refusals name the part", () => {
     ]);
   });
 
-  it("a curved corner tile whose curve was never measured is refused: which way it turns is not known", () => {
+  it("a corner tile never measured is refused: whether it curves, and which way, is not known", () => {
     const e = expand([
       { op: "loft", id: "body", piece: "wall", corner: "curve", outline: { we: 6, ns: 4 }, courses: [0] },
     ]);
     expect(e.problems[0]?.message).toBe(
-      'part "body": curve is a tile whose curve was never measured, so which way it turns at a corner is not known',
+      'part "body": curve is a tile whose shape was never measured, so whether it curves, and which way, is not known',
+    );
+  });
+
+  it("a measured straight tile as the corner is refused as straight, with a hint true for the outline at hand", () => {
+    const tiles = bundled(
+      { op: "loft", id: "body", piece: "brick", corner: "brick2", outline: { we: 6, ns: 4 }, courses: [0] },
+      ["brick", "brick2"],
+    );
+    expect(tiles.problems[0]?.message).toBe(
+      'part "body": brick2 is a straight tile: it cannot turn a corner',
+    );
+    expect(tiles.problems[0]?.hint).toBe("leave corner out (the tile sides then meet square at each corner)");
+    // (prop sides on a triangle: they overlap at each corner, square or not)
+    const props = bundled(
+      {
+        op: "loft",
+        id: "body",
+        piece: "stone",
+        corner: "brick",
+        outline: {
+          points: [
+            [-3, -2],
+            [3, -2],
+            [0, 3],
+          ],
+        },
+        courses: [0],
+      },
+      ["stone", "brick"],
+    );
+    expect(props.problems[0]?.message).toBe('part "body": brick is a straight tile: it cannot turn a corner');
+    expect(props.problems[0]?.hint).toBe(
+      "leave corner out (the sides then overlap at each corner), or use a prop as the corner piece",
     );
   });
 
@@ -530,13 +565,15 @@ describe("tiles in a loft", () => {
     }
   });
 
-  it("a rectangle off the module is fitted to the nearest whole module, and said in the signed words", () => {
+  it("a rectangle off the module is fitted to the nearest whole module, said in the signed words and its side", () => {
     const e = bundled(
       { op: "loft", id: "body", piece: "brick2", outline: { we: 5, ns: 3 }, courses: [0, 0] },
       ["brick2"],
     );
     expect(e.problems).toEqual([]);
-    expect(e.notes).toEqual(['part "body": length 5 → 4 to fit the module of brick2 (2).']);
+    expect(e.notes).toEqual([
+      'part "body": length 5 → 4 to fit the module of brick2 (2), its side from [-2.5, -1.5].',
+    ]);
     expect(e.moves).toEqual([]);
     const xs = e.pieces.map((p) => p.x);
     // (4 wide: no tile past the fitted outline, so none past the written one)
@@ -687,6 +724,93 @@ describe("the cap, a thin revolve and its height", () => {
       ["stone"],
     );
     expect(e.notes).toContain('part "d": topRadius 1 is not used: only a cone narrows to it');
+  });
+});
+
+describe("a line that turns back", () => {
+  it("lays no ring twice: an S profile of a piece taller than its turns comes back to rings it laid", () => {
+    const e = bundled(
+      {
+        op: "revolve",
+        id: "s",
+        piece: "banner",
+        centre: [0, 0],
+        profile: [
+          [2.2, 0],
+          [2.83, 0.38],
+          [2.83, 0.75],
+          [2.2, 1.13],
+          [1.56, 1.51],
+          [1.56, 1.88],
+          [2.2, 2.26],
+        ],
+        face: "out",
+      },
+      ["banner"],
+    );
+    expect(e.problems).toEqual([]);
+    const pose = (p: Placed): string =>
+      [p.piece.variant.uuid, p.x.toFixed(2), p.y.toFixed(2), p.z.toFixed(2), Math.round(p.yaw)].join(" ");
+    expect(new Set(e.pieces.map(pose)).size).toBe(e.pieces.length);
+  });
+});
+
+describe("a loft's top over any outline", () => {
+  const ring = (n: number, r: number, turn = 0): Array<[number, number]> =>
+    Array.from({ length: n }, (_, i) => {
+      const a = turn + (2 * Math.PI * i) / n;
+      return [Math.round(r * Math.cos(a) * 1000) / 1000, Math.round(r * Math.sin(a) * 1000) / 1000];
+    });
+  const topped = (points: Array<[number, number]>, courses: number[]): AssemblyExpansion =>
+    bundled({ op: "loft", id: "body", piece: "stone", top: "pallet", outline: { points }, courses }, [
+      "stone",
+      "pallet",
+    ]);
+  const top = (e: AssemblyExpansion): Placed[] => e.pieces.filter((p) => p.group?.path === "/parts/0/top");
+
+  it("a hexagon, a 32-gon and a triangle build with their tops, every top piece sunk into the last course", () => {
+    for (const [points, courses] of [
+      [ring(6, 3), [0]],
+      [ring(6, 3), [0, 0.5]],
+      [ring(6, 3), [0, 0, 0]],
+      [ring(32, 3), [0, 0.2, 0.4]],
+      [
+        [
+          [-3, -2],
+          [3, -2],
+          [0, 3],
+        ],
+        [0, 0.3],
+      ],
+    ] as Array<[Array<[number, number]>, number[]]>) {
+      const e = topped(points, courses);
+      expect(e.problems, JSON.stringify([points.length, courses])).toEqual([]);
+      const courseTop = maxOf(e.pieces.filter((p) => p.shell?.kind === "course").map((p) => p.y + 1));
+      for (const p of top(e)) expect(p.y).toBeLessThan(courseTop);
+    }
+  });
+
+  it("a square turned 45° is topped as the square: the same pieces, turned", () => {
+    const square = top(topped(ring(4, 3, Math.PI / 4), [0]));
+    const turned = top(topped(ring(4, 3), [0]));
+    expect(turned).toHaveLength(square.length);
+    // (the same distances from the middle and the same planes; the outlines' points are written to a thousandth)
+    const across = (l: Placed[]): number[] => l.map((p) => Math.hypot(p.x, p.z)).sort((a, b) => a - b);
+    const planes = (l: Placed[]): string[] => l.map((p) => p.y.toFixed(2)).sort();
+    const a = across(square);
+    for (const [i, r] of across(turned).entries()) expect(Math.abs(r - (a[i] ?? 0))).toBeLessThan(0.02);
+    expect(planes(turned)).toEqual(planes(square));
+    expect(new Set(turned.map((p) => p.yaw))).toEqual(new Set([45]));
+  });
+
+  it("a top over a course leaning out past the one under it is refused naming that course", () => {
+    const e = topped(ring(6, 3), [0, -0.5]);
+    expect(e.problems[0]?.message).toMatch(
+      /^part "body": its top would stand [\d.]+ clear of the pieces under it/,
+    );
+    expect(e.problems[0]?.hint).toBe(
+      "course 2 leans out past the one under it, so the top over it stands clear of that one: let the insets grow toward the top, or leave top out",
+    );
   });
 });
 

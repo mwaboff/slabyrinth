@@ -535,10 +535,13 @@ function closedOrRefused(
   const of = (path: string): string => path.slice(w.path.length + 1).split("/")[0] ?? "";
   const extra = [of(open.lower), of(open.upper)].find((s) => s === "top" || s === "band" || s === "cap");
   if (extra !== undefined) {
+    // (a top stands clear of a course under it only where a course leans out past the one under it: say which)
+    const courses = part.op === "loft" ? part.courses : [];
+    const out = courses.findIndex((inset, k) => k > 0 && inset < (courses[k - 1] ?? inset));
     no(
       `its ${extra} would stand ${num(open.gap)} clear of the pieces under it, between ${between}`,
-      extra === "top"
-        ? "let the insets grow toward the top, so the last course is the innermost, or leave top out"
+      extra === "top" && out > 0
+        ? `course ${String(out + 1)} leans out past the one under it, so the top over it stands clear of that one: let the insets grow toward the top, or leave top out`
         : `leave ${extra} out`,
     );
     return null;

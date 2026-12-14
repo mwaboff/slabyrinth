@@ -95,6 +95,8 @@ export interface RevolvePieces {
 const CURVE_STEPS = 24;
 /** Points per tile along the line when it is walked for courses. */
 const WALK_STEP = 0.01;
+/** Two rings this near in radius and height (tiles; the slab's hundredth) are one ring. */
+const SAME_RING = 0.01;
 
 type RH = readonly [r: number, h: number];
 
@@ -317,8 +319,9 @@ export function revolvePieces(part: AssemblyRevolve, p: RevolvePieces, c: ShellC
       Math.abs(prev.r - twoBack.r) > JOINT.touch
     )
       y = Math.min(Math.max(y, twoBack.y - up), twoBack.y + up);
-    // (a ring where the one before already stands adds nothing)
-    if (prev !== undefined && Math.abs(prev.r - r) < 1e-9 && Math.abs(prev.y - y) < 1e-9) continue;
+    // (a ring where one already stands adds nothing: a line that turns back to a radius it had, on a piece taller than
+    // the turn, comes back to a ring it laid, its height held to the same bounds; to the hundredth a slab keeps)
+    if (placed.some((g) => Math.abs(g.r - r) < SAME_RING && Math.abs(g.y - y) < SAME_RING)) continue;
     placed.push({ r, y });
   }
   // their facets, turns and planes
