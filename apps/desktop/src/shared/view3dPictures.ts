@@ -30,6 +30,9 @@ import {
   type ShotSpec,
 } from "@slabyrinth/scene3d";
 import type { ElementKind } from "@slabyrinth/core/plan";
+import type { ResolvedPlan } from "@slabyrinth/core/contracts/resolved";
+import { storeyNames, storeyWords } from "@slabyrinth/core/objects";
+import { LevelGrid } from "@slabyrinth/core/resolve";
 
 /** The sheet the model gets (design §5.2: about 1,050 input tokens). */
 export const SHEET_SIZE = { width: 1024, height: 768 } as const;
@@ -136,8 +139,36 @@ function inView(f: Finding, view: DrawnView): boolean {
   return view.touches(f.where.box);
 }
 
-/** What kind of plan element an id is; null when the plan has no such element (a piece the generator made). */
-export type PlannedKind = (id: string) => ElementKind | null;
+/**
+ * Where a place on a level the plan does not have (a building's storey level) is, in the plan's own words: "level
+ * Millford Cross (street), storey 1 of building bank". Null: a plan level, said as it is.
+ */
+export type StoreyPlace = (levelId: string, cell: readonly [number, number] | undefined) => string | null;
+
+/**
+ * What kind of plan element an id is; null when the plan has no such element (a piece the generator made). It may
+ * also say where a storey level's places are (`storeyPlace`), so no generated id reaches the words.
+ */
+export type PlannedKind = ((id: string) => ElementKind | null) & { readonly storeyPlace?: StoreyPlace };
+
+/**
+ * Where places on a build's storey levels are, in core's storey words (objects/siteIds.ts storeyWords): the plan level,
+ * and the storey of the building whose generated room holds the cell, read from the resolved data, never an id's shape.
+ */
+export function storeyPlaceOf(resolved: ResolvedPlan): StoreyPlace {
+  const names = storeyNames(resolved);
+  return (levelId, cell) => {
+    const at = names.get(levelId);
+    if (at?.kind !== "level") return null;
+    const L = resolved.levels.find((l) => l.id === levelId);
+    const area = L !== undefined && cell !== undefined ? new LevelGrid(L).cell(cell[0], cell[1]).area : 0;
+    const room = area > 0 ? L?.areaIds[area - 1] : undefined;
+    const words =
+      room !== undefined && names.has(room) ? storeyWords(room, names) : `storey ${String(at.storey)}`;
+    const name = resolved.levels.find((l) => l.id === at.planLevel)?.name;
+    return `level ${name !== undefined && name !== at.planLevel ? `${name} (${at.planLevel})` : at.planLevel}, ${words}`;
+  };
+}
 
 /**
  * The plan elements the plan itself positions, best first, and the change that moves them: a fault on one of their
@@ -173,14 +204,17 @@ export function planFix(f: Finding, kindOf: PlannedKind): string | null {
 }
 
 /** "level Cellar (l1), hall, square 12,4 (+3 more)": where a finding is, in the plan's own words. */
-function whereOf(scene: Scene, f: Finding): string {
+function whereOf(scene: Scene, f: Finding, kindOf?: PlannedKind): string {
   const level = scene.levels.find((l) => l.id === f.where.levelId);
+  const [first, ...rest] = f.where.cells;
+  // (a storey level's place in the plan's words: its plan level, the storey and the building; no generated id)
+  const storey = kindOf?.storeyPlace?.(f.where.levelId, first) ?? null;
   const parts = [
-    level && level.name !== level.id ? `level ${level.name} (${level.id})` : `level ${f.where.levelId}`,
+    storey ??
+      (level && level.name !== level.id ? `level ${level.name} (${level.id})` : `level ${f.where.levelId}`),
   ];
   const element = f.where.elementId ?? f.pieces.find((p) => p.elementId !== null)?.elementId ?? null;
-  if (element !== null) parts.push(element);
-  const [first, ...rest] = f.where.cells;
+  if (element !== null && (storey === null || kindOf?.(element) != null)) parts.push(element);
   if (first)
     parts.push(
       `square ${String(first[0])},${String(first[1])}${rest.length > 0 ? ` (+${String(rest.length)} more)` : ""}`,
@@ -217,7 +251,7 @@ export function findingsText(
     const worth = f.severity === "warn" ? " (worth a look; often fine)" : "";
     const fix = kindOf ? planFix(f, kindOf) : undefined;
     const mark = fix === undefined ? "" : fix === null ? ` ${APP_PLACED_WORDS}` : ` Plan fix: ${fix}.`;
-    lines.push(`- view ${shown.join(", ")}, ${whereOf(scene, f)}: ${f.message}${worth}.${mark}`);
+    lines.push(`- view ${shown.join(", ")}, ${whereOf(scene, f, kindOf)}: ${f.message}${worth}.${mark}`);
   }
   const out: string[] = [];
   if (lines.length === 0)

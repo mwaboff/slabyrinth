@@ -466,6 +466,47 @@ describe("the clicked piece", () => {
     expect(useChat.getState().refs).toEqual([]);
     expect(useChat.getState().draft).toMatch(/^the floor at L\d square H12: $/);
   });
+
+  it("a piece on a building's storey is mentioned on its plan level as that storey of the building", async () => {
+    await openAbbey();
+    useChat.getState().setDraft("");
+    useChat.getState().clearRefs();
+    const [first, ...rest] = plan.levels;
+    if (!first) throw new Error("the fixture has levels");
+    // a building whose footprint holds the picked cell, and a piece on its storey 1 (a level the plan does not have)
+    const inn = { id: "inn", kind: "building", style: "cottage" } as const;
+    const withInn = {
+      ...plan,
+      levels: [
+        {
+          ...first,
+          structures: [
+            { ...inn, wings: [{ x: first.bounds.x + 5, y: first.bounds.y + 9, w: 5, h: 5 }] },
+          ] as never,
+        },
+        ...rest,
+      ],
+    } as MapPlan;
+    render(
+      <Readout
+        plan={withInn}
+        pick={pickIn(withInn, {
+          levelId: `${first.id}~s1`,
+          levelName: `${first.name}, storey 1`,
+          elementId: "inn~s1room1",
+          role: "floor",
+          colourClass: "floor",
+          classLabel: "Floor",
+        })}
+        allBoxes={false}
+        onClear={() => undefined}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Mention in chat" }));
+    expect(useChat.getState().refs).toEqual([]);
+    expect(useChat.getState().draft).toMatch(/^the floor at L\d \(storey 1 of building inn\) square H12: $/);
+    expect(useChat.getState().draft).not.toContain("~");
+  });
 });
 
 function Keys() {
