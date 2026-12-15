@@ -120,6 +120,16 @@ export const MODEL_CACHE_MS = 24 * 60 * 60 * 1000;
 /** The tools that read the user's piece index (ToolContext.pieces); only their calls ask the host for it. */
 const PIECE_TOOLS: ReadonlySet<string> = new Set(["find_pieces", "write_assembly"]);
 
+/** Whether an assistant item carries a server compaction (what came before it is now a summary). */
+const compacted = (item: ChatItem): boolean =>
+  item.type === "assistant" && item.parts.some((p) => p.type === "notice" && p.kind === "compaction");
+
+/** The items the model is still shown: those after the last compaction (all of them when there was none). */
+function stillShown(items: readonly ChatItem[]): readonly ChatItem[] {
+  for (let i = items.length - 1; i >= 0; i--) if (compacted(items[i] as ChatItem)) return items.slice(i + 1);
+  return items;
+}
+
 export interface EngineOptions {
   registry?: ProviderRegistry;
   executor?: AgentExecuteTool;
@@ -1383,10 +1393,12 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
   }
 
   /** The technique cards the turn's conversation was sent: its stored results, then this step's so far. */
-  private cardsSent(t: TurnState, step: ToolResultsItem["results"]): Set<string> {
+  private cardsSent(t: TurnState, assistant: AssistantItem, step: ToolResultsItem["results"]): Set<string> {
     const conv = this.project().conversations.find((c) => c.id === t.conversationId);
-    const stored = (conv?.items ?? []).flatMap((i) => (i.type === "tool_results" ? i.results : []));
-    return cardsSentIn(TECHNIQUE_CARDS, [...stored, ...step]);
+    // only what the model is still shown: a server compaction replaces everything before it with a summary
+    const stored = compacted(assistant) ? [] : stillShown(conv?.items ?? []);
+    const results = stored.flatMap((i) => (i.type === "tool_results" ? i.results : []));
+    return cardsSentIn(TECHNIQUE_CARDS, [...results, ...step]);
   }
 
   /** Runs every tool call of a step in order; appends the assistant item and ONE tool_results item. */
@@ -1444,7 +1456,7 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
         if (PIECE_TOOLS.has(call.name) && offersTool(call.name, ctx.toolsVersion))
           ctx.pieces = await this.pieceIndex();
         // technique_cards: the cards this conversation's earlier results really sent, this step's included
-        if (call.name === "technique_cards") ctx.cardsSent = this.cardsSent(t, results);
+        if (call.name === "technique_cards") ctx.cardsSent = this.cardsSent(t, assistant, results);
         outcome = await this.execute(ctx, call.name, call.input);
       } catch (err) {
         this.host.logger.warn("tool failed", {

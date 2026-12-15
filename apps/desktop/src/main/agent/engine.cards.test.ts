@@ -54,6 +54,27 @@ describe("technique_cards in the engine", () => {
     expect(third).toBe("Given above, not sent again: shape.round-shell.");
   });
 
+  it("sends a card again after a server compaction, and once only after that", async () => {
+    const s = setup("tools-1.14.0", [
+      { kind: "reply", parts: [call("technique_cards", ROUND, "c1")] },
+      {
+        kind: "reply",
+        parts: [
+          { type: "notice", kind: "compaction", text: "summarized" },
+          call("technique_cards", ROUND, "c2"),
+        ],
+      },
+      { kind: "reply", parts: [call("technique_cards", ROUND, "c3")] },
+      { kind: "reply", parts: [say("Done.")] },
+    ]);
+    await s.engine.send({ text: "a dome" });
+    await s.engine.whenIdle();
+    const [before, after, again] = s.results();
+    expect(before).toMatch(/^shape\.round-shell · /);
+    expect(after).toBe(before);
+    expect(again).toBe("Given above, not sent again: shape.round-shell.");
+  });
+
   it("counts nothing from a refused call: the card is sent by the next good one", async () => {
     const s = setup("tools-1.14.0", [
       { kind: "reply", parts: [call("technique_cards", { ids: ["shape.round-shell", "shape.nope"] }, "c1")] },

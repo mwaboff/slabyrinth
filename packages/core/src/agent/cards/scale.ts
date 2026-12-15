@@ -22,7 +22,7 @@ export const SCALE_CARDS: readonly TechniqueCard[] = [
     how: "pick one storey pitch for the structure and keep it, at least 2.5 between floors that are walked on (below it minis jump between levels). Ordinary 2.5 (wall 2.0 plus a floor band 0.5); the lowest storey up to 1.75 times the one above; grand rooms 4.0–4.5. To make one room tall, void the floor above rather than raise the storey.",
     numbers:
       "measured ordinary 2.25–2.5 (2 sets), tight 2.0–2.5 (4 sets), loft 1.75–2.0 (2 sets): use 2.5 or more for all three; lowest storey up to 1.75 times the next (2 sets); grand 4.0–4.5 (2 sets).",
-    overlap: "walls of 2.0 overlap the floor band 0.25–0.5; otherwise none.",
+    overlap: "walls of 2.0 overlap the floor band 0.5; otherwise none.",
     pitfalls:
       "under about 1.5 clear a figure of 1.2 cannot stand; do not copy a small pitch to a hall; a space left to walk under needs 2 clear.",
     seenIn: "6 sets. Examples: a building, a vehicle interior, a cellar.",
