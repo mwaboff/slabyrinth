@@ -834,6 +834,10 @@ const SWITCHES = {
     8,
     "A building's upper storey gets rooms of its kind (resolve/building/upperRooms.ts): a programme of room units drawn for its kind, wealth and size (gen/upperProgramme.ts: an inn's guest rooms, some with their own washroom, a shared washroom and a linen store off the landing; a house's owner's bedroom; offices, flats, a laboratory, a guardhouse's bunkroom and armoury, a temple's study, a barn's hay store; a kind with no row repeats its own ground storey's private rooms), laid on the storey's plate with the ladder's hatch in the landing (resolve/building/storeyLayout.ts), else one room of the kind. The rooms are named rooms of the storey level, furnished and lit by their kind, their character drawn from their building's (so a dark building's upstairs is dark); the doorways between them are the level's openings; partitions stand to the storey's own wall top; a floor whose rooms are lit gets no lit-window lights. Before, each storey was one unnamed, empty room.",
   ),
+  roomDetailShare: on(
+    8,
+    "The rooms the resolver makes of buildings (their ground and upper storeys) share the map's interior budget (tuning interiorBudget, resolve/roomDetail.ts): each room's full cost is the pieces the room stage lays in it at full detail, its essentials its kind's minimum set and one light (gen/roomTraits.ts). Over the budget the plan is resolved again with each room's share: a keyed building's rooms keep full detail, every other room its essentials and one share of the rest for the whole map, its anchor group with the companions of the minimum set laid first and its light kept for last (gen/rooms4/furnish.ts); on each level the essentials of the rooms still to come are kept back from the per-level feature cap, so it can stop detail but not a later room's essentials. Each thinned room's share is data (roomDetailOf). Before, every room was furnished in full until a level's feature cap stopped the rest.",
+  ),
 } as const satisfies Record<string, SwitchDeclaration>;
 
 /** The name of a behaviour switch: a key of SWITCHES, so a misspelt `profile.name` is a compile error. */
@@ -878,6 +882,13 @@ const TUNINGS = {
       since: 1,
       value: { interior: 3, builtExterior: 2, natural: 1.5, perMap: 24000 } satisfies DetailBudgetTuning,
     },
+  ],
+  // the pieces the rooms the resolver makes of buildings may take on one map (switch roomDetailShare, which alone reads
+  // it; none before 8): the largest total any stored generator-8 plan lays in them, plus 10 %, so no stored plan thins
+  interiorBudget: [
+    { since: 1, value: null },
+    // 452 (plans/upper-rooms-city-v1, measured 2026-12-15) + 10 %
+    { since: 8, value: 498 },
   ],
 } as const satisfies Record<string, readonly [TuningStep<unknown>, ...TuningStep<unknown>[]]>;
 

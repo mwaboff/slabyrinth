@@ -29,6 +29,7 @@ import { type PathRecords, parkVehicle } from "./paths";
 import type { ReliefRecords } from "./relief";
 import { waterSurface } from "./waterSurface";
 import { generatedLinkCells } from "../building/storeyRooms";
+import type { RoomLaid } from "../roomDetail";
 
 const LAVA_ORDINAL = MATERIALS.indexOf("lava") + 1;
 
@@ -75,6 +76,11 @@ export class FeatureWork {
   private readonly keptClearCells = new Set<number>();
   /** Generator 5 (lightRegimes): the light level drawn for each furnished room (ResolvedArea.lightLevel). */
   readonly lightLevels = new Map<string, number>();
+  /**
+   * Generator 8 (roomDetailShare): what the room stage laid in each room the resolver made of a building that it
+   * furnished by kind, by id (resolve/roomDetail.ts reads it: the room's full cost, or what its share laid).
+   */
+  readonly roomPieces = new Map<string, RoomLaid>();
 
   constructor(
     private readonly work: ResolveGrid,

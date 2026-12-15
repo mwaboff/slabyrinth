@@ -138,7 +138,10 @@ function firstGroup(
   return null;
 }
 
-/** A zone's row: its groups with the companions of its minimum set only (a sleeping corner's bed and its stand). */
+/**
+ * A zone's row, and a thinned room's (generator 8, roomDetailShare): its groups with the companions of its minimum set
+ * only (a sleeping corner's bed and its stand).
+ */
 function zoneTraits(t: RoomTraits): RoomTraits {
   const minimum = new Set(t.minimum);
   return {
@@ -190,7 +193,11 @@ function anchorGroups(
 
 export function furnishRoom(grid: PlacementGrid, p: RoomDressParams, kind: RoomKind): ScatterResult | null {
   const profile = gridProfile(grid);
-  const base = standingLightsOnly(ROOM_TRAITS[kind]);
+  // generator 8 (roomDetailShare): a room thinned to its share keeps its kind's minimum set in its groups (the anchor
+  // and the companions the set names) and lays the rest of its detail up to its pieces
+  const thinned = p.pieces !== undefined;
+  const row = standingLightsOnly(ROOM_TRAITS[kind]);
+  const base = thinned ? zoneTraits(row) : row;
   const roomWith = (compactDoorsBelow: number): Room =>
     new Room(grid, p.areaIndex, p.areaCells, p.seed, p.remaining, {
       ...(grid.windowOn ? { windowOn: (x: number, y: number, s) => grid.windowOn?.(x, y, s) === true } : {}),
@@ -278,6 +285,10 @@ export function furnishRoom(grid: PlacementGrid, p: RoomDressParams, kind: RoomK
   }
   if (anchored === null) return null;
   const { group, landings } = anchored;
+  // generator 8 (roomDetailShare): with the essentials laid, a thinned room's other detail goes up to its pieces less
+  // the light kept for last (none in a dark room)
+  const keptLight = p.unlit === true || p.lighting?.plan.level === 0 ? 0 : 1;
+  if (p.pieces !== undefined) room.limit = Math.max(room.out.length, p.pieces - keptLight);
   // 2b. generator 5 (floorGroups): what stands away from the walls (tables in the middle, rows, aisles), placed before
   // the lane to the anchor is drawn so the lane bends round them (the way stays open: keepsWay); the first unit differs
   // between rooms of the kind
@@ -327,6 +338,7 @@ export function furnishRoom(grid: PlacementGrid, p: RoomDressParams, kind: RoomK
       addToppers(room, q, q.family, rule, spec?.stack === true && room.rng.chance(0.7));
   }
   if (t.shelf) addShelf(room);
+  if (p.pieces !== undefined) room.limit = Math.max(room.out.length + keptLight, p.pieces);
 
   // 6. lights: generator 5 (lightRegimes) by the room's level and regime; a room a dress op furnishes (no level drawn
   // for it: gen/place.ts dressArea) by occupancy, the group's own first; an abandoned place keeps its dark

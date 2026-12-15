@@ -276,6 +276,11 @@ export class Room {
   reach = new Set<number>();
   capped = false;
   blockCells = 0;
+  /**
+   * Generator 8 (roomDetailShare): the most pieces the room takes now, while it is thinned to its share of detail
+   * (gen/rooms4/furnish.ts); a piece past it is refused without capping the level.
+   */
+  limit = Infinity;
 
   constructor(
     readonly grid: PlacementGrid,
@@ -502,6 +507,7 @@ export class Room {
       this.capped = true;
       return false;
     }
+    if (this.out.length >= this.limit) return false;
     this.out.push(p);
     return true;
   }

@@ -57,6 +57,12 @@ export interface RoomDressParams {
    * furnished without lights of its own.
    */
   unlit?: boolean;
+  /**
+   * Generator 8 (roomDetailShare): the room is thinned to this many pieces (resolve/roomDetail.ts): its anchor group
+   * with the companions of its kind's minimum set first, whatever they take, then the rest of its detail up to it, its
+   * light kept for last (gen/rooms4/furnish.ts). Absent: full detail.
+   */
+  pieces?: number;
 }
 
 /**

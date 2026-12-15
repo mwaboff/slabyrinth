@@ -22,6 +22,7 @@ import { toResolved } from "./level/output";
 import { capWaterUnderOtherFloors } from "./level/waterSurface";
 import { planObjectSpecs, resolvePlanObjects } from "./objects";
 import { ResolveLevelState } from "./level/state";
+import { type RoomShare, laidDetail, recordRoomDetail, roomCosts, roomShares } from "./roomDetail";
 import { type ThemeDefaults, themeDefaults as themeDefaultsOf } from "./themes";
 import type { ResolvePalettes } from "../palette/resolve";
 import { resolveView } from "../palette/view";
@@ -58,6 +59,11 @@ export interface ResolveOptions {
    * features or detail), unsorted and unhashed. Internal.
    */
   phase1Only?: boolean;
+  /**
+   * Generator 8 (`roomDetailShare`): the plan is over its interior budget, and this is each generated room's share, from
+   * the resolve that measured them (resolve/roomDetail.ts). Internal.
+   */
+  roomDetail?: ReadonlyMap<string, RoomShare>;
 }
 
 /**
@@ -120,6 +126,7 @@ function resolveAll(plan: MapPlan, palettes: ResolvePalettes, opts: ResolveOptio
       palette,
       complex,
       ...(objectGround !== undefined ? { objectGround } : {}),
+      ...(opts.roomDetail !== undefined ? { roomDetail: opts.roomDetail } : {}),
     });
   });
   const byId = new Map<string, ResolveGrid>();
@@ -149,8 +156,17 @@ function resolveAll(plan: MapPlan, palettes: ResolvePalettes, opts: ResolveOptio
   // floor openings look into the next level down (rubble heaps and checks happen on both sides)
   linkFloorOpenings(works);
   for (const w of works) runPhase2(w);
+  // generator 8 (`roomDetailShare`): the rooms the resolver made of buildings, as furnished in full, against the map's
+  // interior budget; over it the plan is resolved again with each room's share (resolve/roomDetail.ts)
+  if (profile.roomDetailShare && opts.roomDetail === undefined) {
+    const shares = roomShares(roomCosts(plan, works), profile.interiorBudget ?? Infinity);
+    if (shares !== null) return resolveAll(plan, palettes, { ...opts, roomDetail: shares });
+  }
 
   const finished = works.map((w, i) => ({ r: toResolved(w), i }));
+  if (profile.roomDetailShare)
+    for (const { r, i } of finished)
+      recordRoomDetail(r, laidDetail(works[i]?.features.roomPieces ?? new Map(), opts.roomDetail));
   const plane = opts.waterPlane;
   if (plane !== undefined)
     for (const { r } of finished)

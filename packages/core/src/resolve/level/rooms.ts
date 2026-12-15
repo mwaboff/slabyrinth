@@ -39,6 +39,7 @@ import { isBuiltFloor } from "../materials";
 import type { FeatureWork } from "./features";
 import type { FloorOpeningRecords } from "./floorOpenings";
 import type { AreaInfo, ReadOnly, ResolveGrid } from "./grid";
+import { type RoomLaid, type RoomShare, essentialsOf } from "../roomDetail";
 
 /** Room floors and the step above the corridor (stepRoomFloors). */
 const ROOM_FLOORS = {
@@ -560,6 +561,10 @@ export function stepRoomRecipes(
   const scene: SceneLight | undefined =
     sceneCh !== null ? { level: lightIndex(sceneCh), colour: sceneCh.tone === "coloured" } : undefined;
   const lit: LitNeighbour[] = [];
+  // generator 8 (roomDetailShare): over the map's interior budget, each room the resolver made of a building has its
+  // share (resolve/roomDetail.ts); the essentials of those still to come on the level are kept back from the cap
+  const shares = work.profile.roomDetailShare ? work.ctx.roomDetail : undefined;
+  const ahead = shares !== undefined ? essentialsAhead(work, shares) : null;
   for (const info of work.areas) {
     if (info.kind !== "room" && info.kind !== "corridor") continue;
     const area = info.area;
@@ -585,6 +590,8 @@ export function stepRoomRecipes(
     const { purpose, abandoned, kind } = info.room;
     const ruin = purpose === "ruin";
     let res: ScatterResult | null = null;
+    // generator 8 (roomDetailShare): a room the resolver made of a building, furnished by its kind: what it laid
+    let laid: Omit<RoomLaid, "laid"> | null = null;
     if (info.kind === "room" && furnishedPurpose(purpose) && lightly && !dressed.has(area.id)) {
       // the room's light level and regime, its near rooms' regimes weighing less
       let lighting: { plan: RoomLightPlan; scene: SceneLight } | undefined;
@@ -606,6 +613,11 @@ export function stepRoomRecipes(
         lighting = { plan, scene };
         features.lightLevels.set(area.id, plan.level);
       }
+      // its pieces when thinned: its share, and never so many that the cap leaves the rooms after it no essentials
+      const share = info.building !== undefined ? shares?.get(area.id) : undefined;
+      const room = cap - features.generated - (ahead?.get(info.index) ?? 0);
+      const pieces = share === undefined ? undefined : Math.min(share.pieces, Math.max(0, room));
+      const given = share !== undefined && pieces !== undefined && pieces < share.full ? pieces : undefined;
       res = dressRoom(grid, {
         purpose,
         ...(kind !== undefined ? { kind } : {}),
@@ -623,7 +635,13 @@ export function stepRoomRecipes(
         have: features.all
           .filter((f) => f.area === area.id && f.generatedBy === undefined)
           .map((f) => f.type),
+        ...(given !== undefined ? { pieces: given } : {}),
       });
+      if (res !== null && work.profile.roomDetailShare && info.building !== undefined)
+        laid = {
+          essentials: essentialsOf(kind ?? purpose, lighting?.plan.level === 0),
+          ...(given !== undefined ? { given } : {}),
+        };
     }
     // generator 8 (`upperRooms`): a building's storey room with no recipe (its landing) is lit as a passage at its own
     // light, from its building's (design 09 §1.5: a wall light at the stair head), and not at all when that is dark
@@ -671,8 +689,26 @@ export function stepRoomRecipes(
       });
     }
     if (res === null) continue;
+    const before = features.generated;
     features.commitGenerated(`${area.id}~room`, res.placements);
+    if (laid !== null) features.roomPieces.set(area.id, { ...laid, laid: features.generated - before });
     if (res.keptClear) features.keepClearOf(res.keptClear);
     if (res.capped) break;
   }
+}
+
+/**
+ * Generator 8 (roomDetailShare): for each room of the level by area index, the essentials of the rooms with a share
+ * that the room stage reaches after it (its order: the level's areas), kept back from the level's feature cap.
+ */
+function essentialsAhead(work: ResolveGrid, shares: ReadonlyMap<string, RoomShare>): Map<number, number> {
+  const order = work.areas.filter((a) => a.building !== undefined && shares.has(a.area.id));
+  const out = new Map<number, number>();
+  let after = 0;
+  for (let k = order.length - 1; k >= 0; k--) {
+    const a = order[k] as AreaInfo;
+    out.set(a.index, after);
+    after += shares.get(a.area.id)?.essentials ?? 0;
+  }
+  return out;
 }

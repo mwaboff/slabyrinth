@@ -64,6 +64,7 @@ import { type CharacterMap, resolveCharacters } from "../character";
 import { areaTable } from "./areas";
 import { MAX_LEVEL_SIDE } from "../../plan/sizeTiers";
 import { areaObject } from "../../objects/siteIds";
+import type { RoomShare } from "../roomDetail";
 
 export interface LevelContext {
   plan: MapPlan;
@@ -86,6 +87,11 @@ export interface LevelContext {
    * `objectGround`). With the cells of the object's own areas they are what `ResolveGrid.objectAt` answers.
    */
   objectGround?: ReadonlyMap<string, string>;
+  /**
+   * Generator 8 (`roomDetailShare`): the plan is over its interior budget, and these are the rooms the resolver makes of
+   * buildings, by id, each with its cost and the pieces it is given (resolve/roomDetail.ts; the room stage reads it).
+   */
+  roomDetail?: ReadonlyMap<string, RoomShare>;
 }
 
 /**
