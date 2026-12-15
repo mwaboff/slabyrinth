@@ -13,14 +13,13 @@ import { GENERATOR_VERSIONS, type GeneratorVersion } from "../contracts/plan";
  *   - VOCABULARY: plan words a generator understands beyond the base set.
  *
  * A switch is on in its first generator and in every later one, by construction, so the SWITCHES table read top to
- * bottom is the changelog of the generators. Generators 1 to 7 are released: what they turn on is frozen, and so is
- * their output (test/golden/generator2 to generator7). New behaviour is a new switch that starts in the open
- * generator, 8 (test/golden/generator8 follows it; opened 2026-12-08 with no switch yet, so it builds like 7;
- * 0.6.1's model texts, sp-1.17.0 and tools-1.13.0, were opened and released without a generator: they change no
- * build). A later generator never switches an old behaviour off: it adds a new switch for the new behaviour, and the
- * code reads the new one first. Opening generator 9 (after 8 is released) means adding a version to
- * GENERATOR_VERSIONS (contracts/plan.ts); the compiler then asks for its VOCABULARY entry, and new switches start
- * in 9.
+ * bottom is the changelog of the generators. Generators 1 to 8 are released: what they turn on is frozen, and so is
+ * their output (test/golden/generator2 to generator8). New behaviour is a new switch that starts in the open
+ * generator; none is open after 0.7.0, so the next behaviour change first opens generator 9 (0.6.1's model texts,
+ * sp-1.17.0 and tools-1.13.0, were opened and released without a generator: they change no build). A later generator
+ * never switches an old behaviour off: it adds a new switch for the new behaviour, and the code reads the new one
+ * first. Opening generator 9 means adding a version to GENERATOR_VERSIONS (contracts/plan.ts); the compiler then asks
+ * for its VOCABULARY entry, and new switches start in 9.
  *
  * Palette roles carry their own first generator (`minGenerator` in the palette data, palette/resolve.ts): palettes
  * are data, generated and user-written, so they name a version rather than a switch. A test keeps the roles of the
@@ -777,7 +776,7 @@ const SWITCHES = {
     "A sail along the body is rows of sail-cloth pieces laid into one another to its shape (objects/makers/sail.ts, arrange/fused.ts): a gaff sail a trapezoid over the mast's lower stage, its leech the slanted sail piece's cut; a panel sail beside its mast, battened, its leech curved; sized from the stage, the room aft and the beam; the sail as laid keeps its rig's proportion and a gaff shorter than its boom, else it is furled and said. A square-rigged ship's fore-and-aft mast carries square sails over its lower stage. Every sail, set or furled, and the spar that carries it hang off the mast as built at the heights they span (makers/solids.ts standingIn: a cluster of poles, a stage set forward, the kit's wide base): a square yard against the mast's forward face, its cloth just forward of it. Before, both were a wall of small sail pieces in two layers the full height of the mast, and a sail beside its mast was placed by one pole's width, through the outer poles of a cluster.",
   ),
 
-  // ── generator 8 (open) ──
+  // ── generator 8 (released in 0.7.0) ──
   tilesOnGrid: on(
     8,
     "Every tile realize stores has its min corner on the half-tile grid across and the quarter-tile grid up, at a quarter turn (util/tileGrid.ts). The cave rock mass and its foot stones are planned on the grid (gen/cavewall.ts: each piece laid where the game draws it as it is chosen, so cover, fit and closure are judged there, and no two like pieces turned alike stand side by side near the floor), and the solid shell's cap and strips are laid on the grid step at or below flush; the mass counts cover on its pieces' measured outlines, and a see-through slit left in the rock as drawn gets a column (compile/realize/rockSight.ts); a wall's plinth, a fraction of a tile proud, is laid where generator 7 lays one, of a prop of the same material, else of its tile course on its module standing out by its measured depth where the keep-clear rule allows (resolve/recipes/walls.ts). The net behind every stage (compile/realize/tileGrid.ts) moves any tile still off the grid: the tiles of one part (a declared group in its whole, else the touching pieces of an element), and tiles of other parts touching them at the same remainder, by one vector toward closure, never into space the plan keeps clear or into a half of an open cell neither its own place nor the game's snap took, and never joined worse than the game's own snap would leave them; the part's props with them; a prop resting on or hung on a moved tile (within a reach that grows with the tile's measured roughness) re-seated, a tile there only counted (left), a prop standing against a face that moved away counted (stranded); every move counted on the realized set, by the stage that laid it. Before, a stage could store a tile off the grid, which the game draws up to a quarter tile across or an eighth up from where it was stored.",
@@ -824,7 +823,7 @@ const SWITCHES = {
   ),
   storeyLevels: on(
     8,
-    "A building's upper storeys are levels of their own, one per storey index (resolve/building/storeys.ts): \"<level>~s<n>\" holds storey n of every building on that plan level, each at its own floor height (a cell's floor height over the level's elevation, the lowest storey floor top less half a tile, kept off every other level's elevation in quarter steps). A storey gets one room (unnamed, so not furnished) and a ladder up from the storey under it, against a wall, when the building is no ruin, the storey has walls, a roof or storey over it, six cells and two across, two tiles of standing room over half its cells, a way up from below, and no other level's floor inside it (else a structure_invalid warning naming that level and the height to set) and no room of the plan at its floor (the plan's own). The plan is resolved once without storeys to read its buildings, then with them; the storey level owns the floor of its rooms (no shell floor or flat roof under them, no fill), its pieces are pasted with their storey and move to its level, and it folds into its plan level for chunks, estimates, builds and every word said about it (objects/siteIds.ts). Before, upper storeys were empty shells with no way up.",
+    "A building's upper storeys are levels of their own, one per storey index (resolve/building/storeys.ts): \"<level>~s<n>\" holds storey n of every building on that plan level, each at its own floor height (a cell's floor height over the level's elevation, the lowest storey floor top less half a tile, kept off every other level's elevation in quarter steps). A storey gets its rooms (upperRooms) and a ladder up from the storey under it, against a wall, when the building is no ruin, the storey has walls, a roof or storey over it, six cells and two across, two tiles of standing room over half its cells, a way up from below, and no other level's floor inside it (else a structure_invalid warning naming that level and the height to set) and no room of the plan at its floor (the plan's own: the shell lays no floor of its own under that plan level's rooms and stairwells, and keeps it where the level has no room; resolve/structureFaces.ts storeyFloorsLaid). The plan is resolved once without storeys to read its buildings, then with them; the storey level owns the floor of its rooms (no shell floor or flat roof under them, no fill), its pieces are pasted with their storey and move to its level, and it folds into its plan level for chunks, estimates, builds and every word said about it (objects/siteIds.ts). Before, upper storeys were empty shells with no way up.",
   ),
   softStoreyHints: on(
     8,

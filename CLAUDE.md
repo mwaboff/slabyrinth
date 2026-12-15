@@ -30,12 +30,12 @@ in the same PR and say why.
 
 ## Frozen output
 
-- Generators 1–7 and the released prompt, principles and tool texts (`agent/*.frozen*.ts`, the versions marked
-  released in `agent/prompt.ts`, through sp-1.17.0, dp-1.6.0 and tools-1.13.0) are byte-frozen; their goldens are
-  read-only and never regenerated. Generator 8 is open (the owner opened it on 2026-12-08) with the working texts
-  sp-1.18.0 and tools-1.14.0 (dp-1.7.0 if the principles change): new behaviour is a switch that starts in 8, and
-  model-text changes go in the working versions only. (When generator 8 is released, this line moves on to
-  generator 9, which the owner approves.)
+- Generators 1–8 and the released prompt, principles and tool texts (`agent/*.frozen*.ts`, the versions marked
+  released in `agent/prompt.ts`, through sp-1.18.0, dp-1.6.0 and tools-1.14.0) are byte-frozen; their builds are
+  never regenerated (the generator-8 golden may still move its review fields). No generator is open; the working texts
+  still equal the released ones. The next text or behaviour change first opens generator 9 with sp-1.19.0 /
+  tools-1.15.0 (dp-1.7.0 if the principles change); the owner approves that contract change. (When generator 9 is
+  released, this line moves on to generator 10.)
 - A behaviour difference between generators is a new switch in `plan/generator.ts` `SWITCHES`, read where it differs.
 - While a generator is open, a change to its golden is deliberate: commit it with one line of reason per changed plan.
 
