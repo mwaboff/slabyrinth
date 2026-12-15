@@ -79,12 +79,18 @@ export function linkCells(
       ? storeyNames({ levels: resolved.levels, links: resolved.links })
       : new Map<string, StoreyName>();
   for (const link of resolved?.links ?? []) {
-    const label = (id: string): string => opts.levelLabels?.[id] ?? id;
+    const label = (id: string): string => storeyWords(opts.levelLabels?.[id] ?? id, names);
+    // a ladder the storey stage generated (by the table, never its id's shape) has no id the model could edit: no id
+    // slot, its building and storey in the bracket inStoreyWords uses
+    const made = names.get(link.id);
+    const slot = made?.kind === "ladder" ? "" : `${link.id}: `;
+    const whose =
+      made?.kind === "ladder" ? ` (storey ${String(made.storey)} of building ${made.building ?? ""})` : "";
     if (link.fromLevel === lvl.id) {
       for (const p of link.lowerCells) up.add(c.cellI(p[0], p[1]));
       notes.push(
         storeyWords(
-          `${link.id}: ${link.kind} up to ${label(link.toLevel)} from ${fmtCells(link.lowerCells)}`,
+          `${slot}${link.kind} up to ${label(link.toLevel)} from ${fmtCells(link.lowerCells)}${whose}`,
           names,
         ),
       );
@@ -93,7 +99,7 @@ export function linkCells(
       for (const p of link.upperCells) down.add(c.cellI(p[0], p[1]));
       notes.push(
         storeyWords(
-          `${link.id}: ${link.kind} down to ${label(link.fromLevel)}, arrive ${link.arrival[0]},${link.arrival[1]}`,
+          `${slot}${link.kind} down to ${label(link.fromLevel)}, arrive ${link.arrival[0]},${link.arrival[1]}${whose}`,
           names,
         ),
       );

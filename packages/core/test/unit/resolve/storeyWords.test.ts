@@ -197,3 +197,41 @@ describe.each([
     }
   });
 });
+
+describe("the map's line for a generated ladder (signed wording)", () => {
+  const r = resolvePlan(loadPlan("upper-storeys-v1"), palettes);
+  const lines = (text: string): string[] => text.split("\n").map((l) => l.trim());
+
+  it("has no id slot and names its building in the bracket: up on the plan level, down on the storey level", () => {
+    expect(lines(asciiView(r, "g"))).toContain(
+      "link ladder up to g (storey 1) from 6,10 (storey 1 of building inn)",
+    );
+    const storey = changedRegionViews(null, r).views.flatMap((v) => lines(v.text));
+    expect(storey).toContain("link ladder down to g, arrive 6,10 (storey 1 of building inn)");
+    expect(storey).toContain("LEVEL g (storey 1) region 1,2 40x10");
+  });
+
+  it("a plan's own link keeps its id slot", () => {
+    const own = townPlan({
+      generator: 8,
+      id: "own-link",
+      seed: 3,
+      theme: "wood_town",
+      w: 12,
+      h: 12,
+      level: { areas: [{ id: "yard", kind: "zone", shape: { type: "rect", x: 0, y: 0, w: 12, h: 12 } }] },
+    });
+    const two: MapPlan = {
+      ...own,
+      levels: [
+        ...own.levels,
+        { ...(own.levels[0] as MapPlan["levels"][number]), id: "loft", name: "Loft", elevation: 4 },
+      ],
+      links: [{ id: "steps", kind: "ladder", from: { level: "g", at: [3, 3] }, to: { level: "loft" } }],
+    };
+    const rr = resolvePlan(two, palettes);
+    expect(lines(asciiView(rr, "g")).some((l) => l.startsWith("link steps: ladder up to loft from"))).toBe(
+      true,
+    );
+  });
+});
