@@ -297,6 +297,35 @@ describe("what the rooms upstairs share with the ground storey's", () => {
       ).toEqual([]);
     }
   }, 120_000);
+
+  it("a party wall upstairs is hosted where the shell that builds it stands it, so nothing is furnished into it", () => {
+    // (seeds the sweep found: the office's shell hangs the shared wall in the clerk's house's cells, and the storey
+    // level hosted it on the office's side, so a washroom's barrels stood half a tile into it)
+    let party = 0;
+    for (const seed of [387276917, 3816266512]) {
+      const plan = { ...loadPlan("upper-storeys-styles-v1"), seed };
+      const r = resolvePlan(plan, palettes);
+      for (const L of r.levels.filter((l) => storeyLevelOf(l.id) !== null)) {
+        const byCell = (x: number, y: number) =>
+          L.areas[(L.cells.area[(y - L.bounds.y) * L.bounds.w + (x - L.bounds.x)] ?? 0) - 1]?.building;
+        for (let y = L.bounds.y; y < L.bounds.y + L.bounds.h; y++)
+          for (let x = L.bounds.x; x + 1 < L.bounds.x + L.bounds.w; x++) {
+            const [p, q] = [byCell(x, y), byCell(x + 1, y)];
+            if (p !== undefined && q !== undefined && p !== q) party++;
+          }
+      }
+      const inWall = verifyBuild(r, realize(r, palettes), palettes).diagnostics.filter(
+        (d) =>
+          d.code === "verify_prop_in_wall" && d.levelId !== undefined && storeyLevelOf(d.levelId) !== null,
+      );
+      expect(
+        inWall.map((d) => d.message),
+        String(seed),
+      ).toEqual([]);
+    }
+    // (the measure is real: the storeys of two buildings meet across a wall)
+    expect(party).toBeGreaterThan(0);
+  }, 120_000);
 });
 
 describe("generator 7", () => {

@@ -14,6 +14,12 @@ export interface StoreyStageIds {
   readonly rooms: ReadonlyMap<string, string>;
   /** The ids of the generated ladders. */
   readonly ladders: ReadonlySet<string>;
+  /**
+   * Generator 8 (`upperRooms`): the faces "x,y,side" of a storey's cells against another building's whose wall (the
+   * party wall one of their shells builds, outside itself) stands in cell x,y. The storey level hosts that edge there,
+   * so its rooms are furnished and kept clear beside the wall where it stands (resolve/level/edges.ts).
+   */
+  readonly partyWalls?: ReadonlySet<string>;
 }
 
 export const STOREY_STAGE = buildTable<MapPlan, StoreyStageIds>("what the storey stage generated");

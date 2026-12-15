@@ -10,11 +10,13 @@ import type { Side, Vec2 } from "../../contracts/plan";
 import { CELL, CELL_FLAG, EDGE } from "../../contracts/resolved";
 import { THEME_WALL_STYLE, isNaturalWallStyle } from "../../gen/wallStyles";
 import { storeyLevelOf } from "../../objects/siteIds";
+import { STOREY_STAGE } from "../building/storeyRooms";
 import type { BridgeRecords } from "./bridges";
 import type { AreaInfo, EdgeArrays, ReadOnly, ResolveGrid } from "./grid";
 
 export function stepEdges(work: ResolveGrid, bridges: ReadOnly<BridgeRecords>): void {
   const storeyRooms = work.profile.upperRooms && storeyLevelOf(work.level.id) !== null;
+  const party = storeyRooms ? STOREY_STAGE.get(work.plan)?.partyWalls : undefined;
   const one = (orient: "h" | "v", e: EdgeArrays, i: number): void => {
     const [a, b] = work.edgeCells(orient, i);
     const ra = work.region(a);
@@ -55,6 +57,13 @@ export function stepEdges(work: ResolveGrid, bridges: ReadOnly<BridgeRecords>): 
         // generator 8 (`upperRooms`): on a building's storey level, a wall only one side builds stands on that side (a
         // landing builds none: its rooms' walls and doors stand in the rooms, and a corridor 1 wide keeps its width)
         if (demand !== 2 && ra >= 0 && rb >= 0 && storeyRooms) e.hostSet[i] = side;
+        // and a party wall between two buildings' storeys stands where the shell that builds it hangs it
+        if (party !== undefined && ra >= 0 && rb >= 0) {
+          const [ax, ay] = work.cellXY(a);
+          const [bx, by] = work.cellXY(b);
+          if (party.has(`${String(ax)},${String(ay)},${orient === "h" ? "S" : "E"}`)) e.hostSet[i] = 0;
+          else if (party.has(`${String(bx)},${String(by)},${orient === "h" ? "N" : "W"}`)) e.hostSet[i] = 1;
+        }
         return;
       }
     }

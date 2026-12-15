@@ -30,7 +30,7 @@ import {
   type ResolvedPlan,
   type ResolvedStructure,
 } from "../../contracts/resolved";
-import { SIDE_STEP, SIDES } from "../../gen/gridGeometry";
+import { OPPOSITE, SIDE_STEP, SIDES } from "../../gen/gridGeometry";
 import { isPassage, openingTests } from "../../gen/openingKinds";
 import { planLevelOf, storeyLevelId, storeyLevelOf } from "../../objects/siteIds";
 import { generatorProfile } from "../../plan/generator";
@@ -41,7 +41,7 @@ import { maxOf, minOf, pushAll } from "../../util/lists";
 import { ROOF_TYPE_INFO } from "../roofTypes";
 import { STOREY_STAGE } from "./storeyRooms";
 import { LevelGrid, sideEdgeIndex, sideOrient } from "../levelGrid";
-import { buildingStorey, mainVolumeId, volumesOf, volumeTag } from "../structureFaces";
+import { buildingStorey, mainVolumeId, structureNeighbours, volumesOf, volumeTag } from "../structureFaces";
 import { storeyAreas, type UpperStorey, upperStoreyOf } from "./upperRooms";
 
 /** What a storey needs to get a room (design 09 §1.1). */
@@ -120,6 +120,37 @@ interface StoreyPlan {
   readonly windows: Opening[];
   /** Generator 8 (`upperRooms`): what the upper programme reads of the building (null: one unnamed room). */
   readonly upper: UpperStorey | null;
+  /** Generator 8 (`upperRooms`): where its party walls stand (`partyWalls`; empty without `upperRooms`). */
+  readonly party: ReadonlySet<string>;
+}
+
+/**
+ * The faces of a building's storey against another building of its plan level, each as "x,y,side" of the cell its
+ * wall stands in: a shell hangs its wall outside itself, and the shared wall is the earlier neighbour's where its
+ * courses span this storey (resolve/structureFaces.ts structureNeighbours `party`: it stands in this storey's cell),
+ * else this building's own (in the neighbour's cell).
+ */
+function partyWalls(P: ResolvedLevel, st: ResolvedStructure, sc: StoreyCells): Set<string> {
+  const others = new Set<string>();
+  for (const o of P.structures ?? [])
+    if (o !== st && o.kind === "building") for (const [x, y] of o.cells) others.add(key(x, y));
+  const vols = volumesOf(st);
+  const nb = structureNeighbours(P, st, vols);
+  const out = new Set<string>();
+  for (const c of sc.cells.values())
+    for (const side of SIDES) {
+      const [dx, dy] = SIDE_STEP[side];
+      const [nx, ny] = [c.x + dx, c.y + dy];
+      if (!others.has(key(nx, ny)) || sc.cells.has(key(nx, ny))) continue;
+      const sp = vols
+        .flatMap((v) => v.storeys)
+        .find(
+          (s) => Math.abs(s.floorTop - c.floorTop) < SAME && s.cells.some(([x, y]) => x === c.x && y === c.y),
+        );
+      if (sp === undefined) continue;
+      out.add(nb.party(sp, nx, ny) ? `${key(c.x, c.y)},${side}` : `${key(nx, ny)},${OPPOSITE[side]}`);
+    }
+  return out;
 }
 
 /**
@@ -345,6 +376,7 @@ export function addStoreyLevels(plan: MapPlan, first: ResolvedPlan): StoreyStage
           upper: upperRooms
             ? upperStoreyOf(plan, P, st, sc.n, ups.length >= 2 && sc === ups[ups.length - 1])
             : null,
+          party: upperRooms ? partyWalls(P, st, sc) : new Set(),
         });
         lastLadder = key(at[0], at[1]);
         below = new Set(sc.cells.keys());
@@ -423,7 +455,8 @@ function withStoreys(plan: MapPlan, planned: readonly StoreyPlan[]): MapPlan {
   // what this stage generates, by exact id, for the level stage (resolve/building/storeyRooms.ts)
   const rooms = new Map<string, string>();
   const ladders = new Set<string>();
-  STOREY_STAGE.set(copy, { rooms, ladders });
+  const party = new Set(planned.flatMap((p) => [...p.party]));
+  STOREY_STAGE.set(copy, { rooms, ladders, ...(party.size > 0 ? { partyWalls: party } : {}) });
   const taken = (e: number): boolean => copy.levels.some((l) => Math.abs(l.elevation - e) < SAME);
   const byIndex = new Map<string, StoreyPlan[]>();
   for (const p of planned) {
