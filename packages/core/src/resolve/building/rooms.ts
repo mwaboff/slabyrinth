@@ -588,13 +588,15 @@ export function partitionMeetsOpening(
   openingAt: ReadonlyMap<string, number>,
   roomOf: ReadonlyMap<string, number>,
   between?: (a: number | undefined, b: number) => boolean,
+  /** The cells to look from (default every cell): a partition is looked for between a cell and its E and S neighbours. */
+  from: Iterable<string> = cellSet,
 ): boolean {
   const outer = (x: number, y: number, s: Side): number | null => {
     const [dx, dy] = SIDE_STEP[s];
     if (cellSet.has(key(x + dx, y + dy))) return null;
     return openingAt.get(`${x},${y},${s}`) ?? -1;
   };
-  for (const k of cellSet) {
+  for (const k of from) {
     const [x, y] = k.split(",").map(Number) as [number, number];
     const a = roomOf.get(k);
     for (const s of ["E", "S"] as const) {

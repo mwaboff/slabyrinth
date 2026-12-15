@@ -15,11 +15,11 @@ import type { CharacterWealth, ResolvedLevel, ResolvedStructure } from "../../co
 import type { BuildingKindWords } from "../../gen/buildingProgramme";
 import { OPPOSITE, SIDE_STEP, SIDES } from "../../gen/gridGeometry";
 import { cellsShape } from "../../gen/mask";
-import { upperProgrammes, upperRow } from "../../gen/upperProgramme";
+import { filledFor, upperProgrammes, upperRow } from "../../gen/upperProgramme";
 import { elementSeed, subSeed } from "../../util/hash";
 import { createPrng } from "../../util/prng";
 import { elementCharacter } from "../character";
-import { type DroppedRoom, type LayoutFamily, type LayoutRoom, layStorey } from "./storeyLayout";
+import { type DroppedRoom, type LayoutFamily, type LayoutRoom, layGrid, layStorey } from "./storeyLayout";
 
 /** What the upper programme reads of a building's storey. */
 export interface UpperStorey {
@@ -78,7 +78,7 @@ export function upperStoreyRooms(
   cells: readonly Vec2[],
   hatch: Vec2,
   windows: readonly Opening[],
-  onward: Vec2 | null = null,
+  onward: readonly Vec2[] = [],
 ): UpperStoreyRooms {
   const { row } = upperRow(u.words);
   const prng = createPrng(subSeed(u.seed, "programme"));
@@ -90,17 +90,24 @@ export function upperStoreyRooms(
     inPlate.has(`${String(hatch[0] + SIDE_STEP[s][0])},${String(hatch[1] + SIDE_STEP[s][1])}`);
   const off = SIDES.find((s) => has(s) && !has(OPPOSITE[s])) ?? SIDES.find(has);
   const at: Vec2 = off === undefined ? hatch : [hatch[0] + SIDE_STEP[off][0], hatch[1] + SIDE_STEP[off][1]];
-  const laid = layStorey<LayoutRoom>(
-    {
-      cells,
-      seed: u.seed,
-      arrival: { kind: "ladder", at, cells: [hatch, at], ...(onward !== null ? { onward: [onward] } : {}) },
-      openings: windows.flatMap((o) =>
-        o.at ? [{ kind: o.kind, at: [o.at.x, o.at.y] as Vec2, side: o.at.side, width: o.width ?? 1 }] : [],
-      ),
-    },
-    programmes.map((p) => ({ id: p.id, landing: p.landing, units: p.units })),
-  );
+  const plate = {
+    cells,
+    seed: u.seed,
+    arrival: { kind: "ladder" as const, at, cells: [hatch, at], ...(onward.length > 0 ? { onward } : {}) },
+    openings: windows.flatMap((o) =>
+      o.at ? [{ kind: o.kind, at: [o.at.x, o.at.y] as Vec2, side: o.at.side, width: o.width ?? 1 }] : [],
+    ),
+  };
+  // (each programme's repeatable unit repeats up to what the storey holds: gen/upperProgramme.ts filledFor)
+  const laid =
+    layStorey<LayoutRoom>(
+      plate,
+      programmes
+        .map((p) => filledFor(p, cells.length))
+        .map((p) => ({ id: p.id, landing: p.landing, units: p.units })),
+    ) ??
+    // a plate no set lays: rooms of the row's single kind, each its ordinary size, off the landing
+    layGrid<LayoutRoom>(plate, row.programmes[0].landing, row.single);
   if (laid)
     return {
       programme: laid.set,
@@ -138,8 +145,8 @@ export function storeyAreas(
   n: number,
   cells: Iterable<StoreyCell>,
   elevation: number,
-  ladder: Vec2,
-  onward: Vec2 | null,
+  ladders: readonly Vec2[],
+  onward: readonly Vec2[],
   windows: readonly Opening[],
   upper: UpperStorey | null,
 ): { areas: Area[]; doors: Opening[] } {
@@ -165,12 +172,14 @@ export function storeyAreas(
       room(undefined, xy);
       continue;
     }
-    const hasLadder = plate.some((c) => c.x === ladder[0] && c.y === ladder[1]);
-    if (!hasLadder) {
+    // (each plate is laid from the ladder coming up in it: storeys.ts gives every floor height one where it can)
+    const inPlate = (l: Vec2): boolean => plate.some((c) => c.x === l[0] && c.y === l[1]);
+    const ladder = ladders.find(inPlate);
+    if (ladder === undefined) {
       room(upperRow(upper.words).row.single.name, xy);
       continue;
     }
-    const laid = upperStoreyRooms(upper, xy, ladder, windows, onward);
+    const laid = upperStoreyRooms(upper, xy, ladder, windows, onward.filter(inPlate));
     // the landing builds no wall toward its rooms ("perimeter": only its outer walls, the shell's, with their windows):
     // the rooms off it build theirs, standing in the rooms, so a corridor 1 wide keeps its width in a theme of thick
     // walls (between two areas the larger hosts the wall: resolve/level/edges.ts)

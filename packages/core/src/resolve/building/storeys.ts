@@ -39,7 +39,7 @@ import { registerLinkShape } from "../../plan/links";
 import { cloneJson } from "../../util/canonical";
 import { h32Utf16 } from "../../util/hash";
 import { maxOf, minOf, pushAll } from "../../util/lists";
-import { ROOF_TYPE_INFO } from "../roofTypes";
+import { ROOF_TYPE_INFO, usesRoofKit } from "../roofTypes";
 import { STOREY_STAGE } from "./storeyRooms";
 import { LevelGrid, sideEdgeIndex, sideOrient } from "../levelGrid";
 import { buildingStorey, mainVolumeId, structureNeighbours, volumesOf, volumeTag } from "../structureFaces";
@@ -114,7 +114,8 @@ function upperStoreys(st: ResolvedStructure): StoreyCells[] {
   // shaft, a stair turret's roof against it. That storey is no room (`roofIn`).
   for (const v of vols) {
     const top = v.storeys[v.storeys.length - 1];
-    if (top === undefined || !v.roof.layers.some((l) => !ROOF_TYPE_INFO[l.type].bare)) continue;
+    // (a roof of the roof kit's pieces, which rises from its base: a flat roof is a level top on its own cells)
+    if (top === undefined || !v.roof.layers.some((l) => usesRoofKit(l.type))) continue;
     if (vols.some((o) => o.on === v.id)) continue;
     const own = new Set(top.cells.map(([x, y]) => key(x, y)));
     const near = new Set(top.cells.flatMap(([x, y]) => AROUND.map(([dx, dy]) => key(x + dx, y + dy))));
@@ -155,6 +156,11 @@ interface StoreyPlan {
   readonly ladder: Vec2;
   /** The floor top under the ladder (the storey below's at its cell). */
   readonly lowerTop: number;
+  /**
+   * Generator 8 (`upperRooms`): the ladders up to the storey's other floor heights (a volume standing its storey n higher
+   * or lower), one each by the same rule, so no plate of the storey is sealed; with the floor top under each.
+   */
+  readonly plateLadders: ReadonlyArray<{ readonly at: Vec2; readonly lowerTop: number }>;
   /** The shell's windows in the storey's walls, as the storey level's openings (the shell builds them). */
   readonly windows: Opening[];
   /** Generator 8 (`upperRooms`): what the upper programme reads of the building (null: one unnamed room). */
@@ -358,7 +364,7 @@ export function addStoreyLevels(plan: MapPlan, first: ResolvedPlan): StoreyStage
       // the storey below: the ground storey's floored cells out of the ways in
       let below = new Set(st.cells.filter(([x, y]) => gp.hasFloorAt(x, y)).map(([x, y]) => key(x, y)));
       let belowTop = (x: number, y: number): number => gp.top(x, y);
-      let lastLadder: string | null = null;
+      let lastLadders: string[] = [];
       const ups = upperStoreys(st);
       for (const sc of ups) {
         if (sc.n > STOREY_ROOM.maxStorey || storeyClosed(sc) !== null) break;
@@ -391,22 +397,35 @@ export function addStoreyLevels(plan: MapPlan, first: ResolvedPlan): StoreyStage
           });
           break;
         }
-        const blocked = new Set([
-          ...doors,
-          ...reserved,
-          ...chimneys,
-          ...windows,
-          ...(lastLadder !== null ? [lastLadder] : []),
-        ]);
+        const blocked = new Set([...doors, ...reserved, ...chimneys, ...windows, ...lastLadders]);
+        // (from the ground: the room below's middle kept whole; upstairs the rooms are not furnished yet)
+        const rank = sc.n === 1 ? groundRank(P, st.id) : undefined;
         const at = ladderCell(
           sc,
           below,
           blocked,
           h32Utf16(`${String(plan.seed)}:${st.id}:ladder:${String(sc.n)}`),
-          // (from the ground: the room below's middle kept whole; upstairs the rooms are not furnished yet)
-          sc.n === 1 ? groundRank(P, st.id) : undefined,
+          rank,
         );
         if (at === null) break;
+        // generator 8 (`upperRooms`): each other floor height of the storey gets a ladder of its own, by the same rule
+        const plateLadders: Array<{ at: Vec2; lowerTop: number }> = [];
+        if (upperRooms) {
+          const plates = new Map<number, StoreyCells["cells"]>();
+          for (const [k, c] of sc.cells) {
+            const plate = plates.get(c.floorTop) ?? new Map<string, typeof c>();
+            plates.set(c.floorTop, plate.set(k, c));
+          }
+          const taken = new Set([...blocked, key(at[0], at[1])]);
+          for (const [top, cells] of [...plates].sort((a, b) => a[0] - b[0])) {
+            if (cells.has(key(at[0], at[1]))) continue;
+            const seed = h32Utf16(`${String(plan.seed)}:${st.id}:ladder:${String(sc.n)}:${String(top)}`);
+            const pa = ladderCell({ ...sc, cells }, below, taken, seed, rank);
+            if (pa === null) continue;
+            taken.add(key(pa[0], pa[1]));
+            plateLadders.push({ at: pa, lowerTop: belowTop(pa[0], pa[1]) });
+          }
+        }
         planned.push({
           building: st.id,
           planLevel: P.id,
@@ -414,6 +433,7 @@ export function addStoreyLevels(plan: MapPlan, first: ResolvedPlan): StoreyStage
           sc,
           ladder: at,
           lowerTop: belowTop(at[0], at[1]),
+          plateLadders,
           windows: storeyWindows(st, sc, isWindow),
           // (the top storey of a building of three storeys or more takes its row's top programmes)
           upper: upperRooms
@@ -421,7 +441,7 @@ export function addStoreyLevels(plan: MapPlan, first: ResolvedPlan): StoreyStage
             : null,
           party: upperRooms ? partyWalls(P, st, sc) : new Set(),
         });
-        lastLadder = key(at[0], at[1]);
+        lastLadders = [at, ...plateLadders.map((l) => l.at)].map(([x, y]) => key(x, y));
         below = new Set(sc.cells.keys());
         const cellsBelow = sc.cells;
         belowTop = (x, y) => cellsBelow.get(key(x, y))?.floorTop ?? 0;
@@ -517,7 +537,7 @@ function withStoreys(plan: MapPlan, planned: readonly StoreyPlan[]): MapPlan {
       for (const p of members) holding.set(`${p.building}|${String(p.n)}`, lid);
     });
   }
-  const links: Array<{ link: LevelLink; p: StoreyPlan; elevation: number }> = [];
+  const links: Array<{ link: LevelLink; p: StoreyPlan; c: Vec2; lowerTop: number }> = [];
   for (const [id, storeys] of byLevel) {
     const first = storeys[0] as StoreyPlan;
     const P = copy.levels.find((l) => l.id === first.planLevel) as Level;
@@ -528,14 +548,15 @@ function withStoreys(plan: MapPlan, planned: readonly StoreyPlan[]): MapPlan {
     const doors: Opening[] = [];
     for (const p of storeys) {
       // its rooms (one unnamed room per floor height, or the upper programme's: resolve/building/upperRooms.ts)
-      // (the ladder up to its next storey stands on it: its foot is kept on the landing)
-      const next = planned.find((q) => q.building === p.building && q.n === p.n + 1)?.ladder ?? null;
+      // (the ladders up to its next storey stand on it: their feet are kept on the landings)
+      const up = planned.find((q) => q.building === p.building && q.n === p.n + 1);
+      const next = up ? [up.ladder, ...up.plateLadders.map((l) => l.at)] : [];
       const got = storeyAreas(
         p.building,
         p.n,
         p.sc.cells.values(),
         elevation,
-        p.ladder,
+        [p.ladder, ...p.plateLadders.map((l) => l.at)],
         next,
         p.windows,
         p.upper,
@@ -566,28 +587,32 @@ function withStoreys(plan: MapPlan, planned: readonly StoreyPlan[]): MapPlan {
       labels: [],
     });
     for (const p of storeys)
-      links.push({
-        p,
-        elevation,
-        link: {
-          id: `${p.building}~s${String(p.n)}ladder`,
-          kind: "ladder",
-          from: {
-            level: p.n === 1 ? p.planLevel : (holding.get(`${p.building}|${String(p.n - 1)}`) ?? p.planLevel),
-            at: p.ladder,
+      [{ at: p.ladder, lowerTop: p.lowerTop }, ...p.plateLadders].forEach((l, k) =>
+        links.push({
+          p,
+          c: l.at,
+          lowerTop: l.lowerTop,
+          link: {
+            // (the storey's own ladder, then one per other floor height)
+            id: `${p.building}~s${String(p.n)}ladder${k === 0 ? "" : String(k + 1)}`,
+            kind: "ladder",
+            from: {
+              level:
+                p.n === 1 ? p.planLevel : (holding.get(`${p.building}|${String(p.n - 1)}`) ?? p.planLevel),
+              at: l.at,
+            },
+            to: { level: id },
           },
-          to: { level: id },
-        },
-      });
+        }),
+      );
   }
-  for (const { link, p } of links) {
+  for (const { link, p, c, lowerTop } of links) {
     copy.links.push(link);
     ladders.add(link.id);
-    const top = p.sc.cells.get(key(p.ladder[0], p.ladder[1]))?.floorTop ?? p.lowerTop;
-    const c: Vec2 = [p.ladder[0], p.ladder[1]];
+    const top = p.sc.cells.get(key(c[0], c[1]))?.floorTop ?? lowerTop;
     // the link's rise is the building's own floor-to-floor height at its cell, not its levels' elevations
     registerLinkShape(copy.links[copy.links.length - 1] as LevelLink, {
-      rise: top - p.lowerTop,
+      rise: top - lowerTop,
       length: 1,
       lowerCells: [c],
       upperCells: [[c[0], c[1]]],

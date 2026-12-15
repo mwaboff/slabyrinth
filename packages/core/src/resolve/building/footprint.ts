@@ -9,7 +9,12 @@ import type { Prng } from "../../util/prng";
 export const key = (x: number, y: number): string => `${x},${y}`;
 
 /** The cell of an "x,y" key. */
-export const cellOf = (k: string): [number, number] => k.split(",").map(Number) as [number, number];
+export const cellOf = (k: string): [number, number] => {
+  // (read without splitting: the upper-storey layout reads millions of keys on a big storey)
+  const i = k.indexOf(",");
+  const j = k.indexOf(",", i + 1);
+  return [Number(k.slice(0, i)), Number(j < 0 ? k.slice(i + 1) : k.slice(i + 1, j))];
+};
 
 /** A face cell's key with its side: "x,y,side". */
 export const faceKey = (x: number, y: number, side: Side): string => `${x},${y},${side}`;

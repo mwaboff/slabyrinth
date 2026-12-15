@@ -118,6 +118,7 @@ describe.each([
   { name: "l-houses", plan: lHouses },
   { name: "upper-rooms-city-v1", plan: () => loadPlan("upper-rooms-city-v1") },
   { name: "upper-rooms-forest-v1", plan: () => loadPlan("upper-rooms-forest-v1") },
+  { name: "upper-storeys-towers-v1", plan: () => loadPlan("upper-storeys-towers-v1") },
 ])("every word about a storey is in the plan's own words: $name", ({ plan }) => {
   const p = plan();
   const r = resolvePlan(p, palettes);
