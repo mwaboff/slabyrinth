@@ -7,18 +7,23 @@
  */
 import { describe, expect, it } from "vitest";
 import { realize, verifyBuild } from "../../../src/compile";
-import type { Building, Level, MapPlan } from "../../../src/contracts/plan";
+import type { Building, Level, MapPlan, Vec2 } from "../../../src/contracts/plan";
 import type { ResolvedLevel, ResolvedPlan } from "../../../src/contracts/resolved";
-import { BUILDING_KINDS, BUILDING_KIND_NAMES } from "../../../src/gen/buildingProgramme";
+import { BUILDING_KINDS, BUILDING_KIND_NAMES, ordinaryCells } from "../../../src/gen/buildingProgramme";
 import { featureInfo } from "../../../src/gen/catalog";
 import { classifyRoom } from "../../../src/gen/roomPurpose";
-import { derivedUpperRow, UPPER_PROGRAMMES, upperRow } from "../../../src/gen/upperProgramme";
+import { SIDE_STEP } from "../../../src/gen/gridGeometry";
+import { derivedUpperRow, filledFor, UPPER_PROGRAMMES, upperRow } from "../../../src/gen/upperProgramme";
 import { storeyLevelOf, storeyNames } from "../../../src/objects/siteIds";
 import { loadPalettes } from "../../../src/palette";
 import { generatorProfile } from "../../../src/plan/generator";
-import { resolvePlan } from "../../../src/resolve";
+import { validatePlan } from "../../../src/plan/validate";
+import { planRules, resolvePlan } from "../../../src/resolve";
+import { layStorey, SEARCH_CAP, searchCap } from "../../../src/resolve/building/storeyLayout";
+import { upperStoreyRooms } from "../../../src/resolve/building/upperRooms";
 import { elementCharacter } from "../../../src/resolve/character";
 import { loadPlan, STORED_PLANS, type StoredPlan } from "../../fixtures";
+import { townPlan } from "../../fixtures/planBuilder";
 
 const palettes = loadPalettes();
 const classify = (name: string) => classifyRoom({ name }, { kinds: true, stated: true });
@@ -351,5 +356,172 @@ describe("generator 7", () => {
   it("has no upper rooms: the switch starts at 8", () => {
     expect(generatorProfile(7).upperRooms).toBe(false);
     expect(generatorProfile(8).upperRooms).toBe(true);
+  });
+});
+
+/** Every room a row names, by name: its ordinary largest size. */
+const ORDINARY = new Map(
+  Object.values(UPPER_PROGRAMMES).flatMap((row) =>
+    [...row.programmes, ...(row.top ?? [])]
+      .flatMap((p) => p.units.flatMap((u) => [u.room, ...(u.attached ?? [])]))
+      .concat([row.single])
+      .map((r) => [r.name, ordinaryCells(r)] as const),
+  ),
+);
+
+/** The rooms of a storey plate not reached from its landing through its doorways (names), and its rooms. */
+function unreached(laid: ReturnType<typeof upperStoreyRooms>): string[] {
+  const roomAt = new Map<string, number>();
+  laid.rooms.forEach((r, i) => {
+    for (const [x, y] of r.cells) roomAt.set(`${String(x)},${String(y)}`, i);
+  });
+  const reached = new Set([0]);
+  for (let grown = true; grown;) {
+    grown = false;
+    for (const d of laid.doors) {
+      const a = roomAt.get(`${String(d.at[0])},${String(d.at[1])}`);
+      const [dx, dy] = SIDE_STEP[d.side];
+      const b = roomAt.get(`${String(d.at[0] + dx)},${String(d.at[1] + dy)}`);
+      if (a === undefined || b === undefined) continue;
+      for (const [p, q] of [
+        [a, b],
+        [b, a],
+      ] as const)
+        if (reached.has(p) && !reached.has(q)) {
+          reached.add(q);
+          grown = true;
+        }
+    }
+  }
+  return laid.rooms.filter((_, i) => !reached.has(i)).map((r) => r.name);
+}
+
+describe("big and thin storeys (PR 61): ordinary rooms, a landing that is a way through, every room reached", () => {
+  // generated plates, not fitted: square, broad, deep and thin, up to 40 x 40, of six kinds of building
+  const KINDS = ["inn", "guardhouse", "house", "office", "tenement", "temple"];
+  const SIZES: Array<[number, number]> = [
+    [40, 40],
+    [33, 21],
+    [18, 18],
+    [26, 4],
+    [22, 3],
+    [12, 9],
+  ];
+  const cases = KINDS.flatMap((use) =>
+    SIZES.map(([w, h]) => {
+      const cells: Vec2[] = [];
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) cells.push([x, y]);
+      const laid = upperStoreyRooms(
+        { words: { use }, wealth: undefined, top: false, seed: 1000 + w * 41 + h },
+        cells,
+        [0, Math.min(1, h - 1)],
+        [],
+      );
+      return { name: `${use} ${String(w)}x${String(h)}`, cells: cells.length, laid };
+    }),
+  );
+
+  it("no room is more than twice its ordinary size, and a storey of 60 cells or more is never one room", () => {
+    for (const c of cases) {
+      for (const r of c.laid.rooms.filter((x) => x.name !== "Landing"))
+        expect(r.cells.length, `${c.name} ${r.name}`).toBeLessThanOrEqual(2 * (ORDINARY.get(r.name) ?? 0));
+      if (c.cells >= 60) expect(c.laid.rooms.length, c.name).toBeGreaterThan(2);
+    }
+  });
+
+  it("the landing takes under 0.4 of a storey of 60 cells or more", () => {
+    for (const c of cases.filter((x) => x.cells >= 60)) {
+      const landing = c.laid.rooms
+        .filter((r) => r.name === "Landing")
+        .reduce((t, r) => t + r.cells.length, 0);
+      expect(landing / c.cells, c.name).toBeLessThan(0.4);
+    }
+  });
+
+  it("every room is reached from the landing through doorways", () => {
+    for (const c of cases) {
+      expect(c.laid.rooms[0]?.name, c.name).toBe("Landing");
+      expect(unreached(c.laid), c.name).toEqual([]);
+    }
+  });
+
+  it("the search is bounded: a plate of 1600 cells builds at most searchCap(1600) candidates per set", () => {
+    const cells: Vec2[] = [];
+    for (let y = 0; y < 40; y++) for (let x = 0; x < 40; x++) cells.push([x, y]);
+    const row = UPPER_PROGRAMMES.inn;
+    const tries = new Map<string, number>();
+    layStorey(
+      {
+        cells,
+        seed: 5,
+        arrival: {
+          kind: "ladder",
+          at: [1, 1],
+          cells: [
+            [0, 1],
+            [1, 1],
+          ],
+        },
+      },
+      row.programmes.map((p) => filledFor(p, cells.length)),
+      { onTry: (s) => tries.set(s, (tries.get(s) ?? 0) + 1) },
+    );
+    expect(tries.size).toBeGreaterThan(0);
+    for (const n of tries.values()) expect(n).toBeLessThanOrEqual(searchCap(1600));
+    expect(searchCap(1600)).toBeLessThan(SEARCH_CAP);
+    expect(searchCap(150)).toBe(SEARCH_CAP);
+  });
+});
+
+describe("a storey at two floor heights (PR 61): every plate has a way in", () => {
+  // a granary whose drying loft stands its first storey higher than the store's: two plates on one storey
+  const plan = (): MapPlan =>
+    townPlan({
+      generator: 8,
+      id: "two-heights",
+      seed: 31,
+      theme: "wood_town",
+      w: 30,
+      h: 22,
+      structures: [
+        {
+          id: "granary",
+          name: "Granary",
+          style: "keep",
+          use: "store",
+          seed: 17,
+          front: "S",
+          volumes: [
+            { id: "store", x: 3, y: 4, w: 10, h: 10, storeys: 2, storeyHeight: 3 },
+            { id: "loft", x: 13, y: 5, w: 9, h: 8, storeys: 2, storeyHeight: 4 },
+          ],
+        },
+      ],
+    });
+  const p = plan();
+  const r = resolvePlan(p, palettes);
+
+  it("each floor height of the storey is reached by a ladder of its own", () => {
+    const L = r.levels.find((l) => storeyNames(r).get(l.id)?.kind === "level" && l.areas.length > 0);
+    expect(L, "a storey level").toBeDefined();
+    if (!L) return;
+    const heightOf = (x: number, y: number): number =>
+      L.cells.height[(y - L.bounds.y) * L.bounds.w + (x - L.bounds.x)] ?? -1;
+    const heights = new Set<number>();
+    for (const a of L.areas) heights.add(heightOf(a.anchor[0], a.anchor[1]));
+    // (the measure is real: the storey stands at two heights)
+    expect(heights.size).toBeGreaterThan(1);
+    const reached = new Set(
+      r.links.filter((l) => l.toLevel === L.id).map((l) => heightOf(l.arrival[0], l.arrival[1])),
+    );
+    expect([...heights].filter((h) => !reached.has(h))).toEqual([]);
+  });
+
+  it("no room upstairs is sealed, and what validate says names no generated id", () => {
+    const issues = validatePlan(p, planRules(palettes, {})).issues;
+    expect(issues.filter((i) => i.code === "area_sealed").map((i) => i.message)).toEqual([]);
+    const names = storeyNames(r);
+    const said = issues.flatMap((i) => [i.message, i.hint ?? "", i.elementId ?? "", i.levelId ?? ""]);
+    expect(said.filter((t) => [...names.keys()].some((id) => t.includes(id)) || /~s\d/.test(t))).toEqual([]);
   });
 });
