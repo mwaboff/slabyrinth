@@ -7,7 +7,37 @@ export interface Exit {
   /** Room key on the other side, or null (outside / unnumbered space). */
   toKey: string | null;
   toName: string | null;
+  /** The plan level a link leads to (the one holding the level it reaches: a building's storey is its ground's). */
   levelJump?: string;
+  /** The name of the level the link reaches ("Street, storey 1"). */
+  levelName?: string;
+}
+
+/** What the map knows of the plan's own levels and every level built, to name and follow a link. */
+export interface ExitLevels {
+  readonly planLevels: ReadonlySet<string>;
+  readonly levels: readonly { readonly id: string; readonly name: string }[];
+}
+
+/**
+ * The plan level a built level belongs to: itself when the plan has it, else the level a link climbs to it from,
+ * followed down until one the plan has (the resolver's ladders climb a building's storey levels from its ground).
+ * Null when none leads there.
+ */
+export function planLevelFor(
+  levelId: string,
+  links: readonly ResolvedLink[],
+  planLevels: ReadonlySet<string>,
+): string | null {
+  const seen = new Set<string>();
+  let at: string | undefined = levelId;
+  while (at !== undefined && !planLevels.has(at)) {
+    if (seen.has(at)) return null;
+    seen.add(at);
+    const here: string = at;
+    at = links.find((l) => l.toLevel === here)?.fromLevel;
+  }
+  return at ?? null;
 }
 
 /** How the room key names each opening kind (typed over every kind: a new kind needs its word here). */
@@ -30,7 +60,12 @@ function sideOf(o: ResolvedOpening, areaId: string): "N" | "E" | "S" | "W" | nul
   return a === areaId ? "E" : b === areaId ? "W" : null;
 }
 
-export function roomExits(level: ResolvedLevel, links: readonly ResolvedLink[], areaId: string): Exit[] {
+export function roomExits(
+  level: ResolvedLevel,
+  links: readonly ResolvedLink[],
+  areaId: string,
+  known?: ExitLevels,
+): Exit[] {
   const areaById = new Map(level.areas.map((a) => [a.id, a]));
   const out: Exit[] = [];
   const keyed = (id: string | null, via: Set<string>): Array<{ key: string | null; name: string | null }> => {
@@ -74,7 +109,8 @@ export function roomExits(level: ResolvedLevel, links: readonly ResolvedLink[], 
       kind: `${l.kind.replace("_", " ")} ${up ? "up" : "down"}`,
       toKey: null,
       toName: null,
-      levelJump: other,
+      levelJump: known ? (planLevelFor(other, links, known.planLevels) ?? other) : other,
+      ...(known ? { levelName: known.levels.find((v) => v.id === other)?.name ?? other } : {}),
     });
   }
   // de-duplicate identical lines

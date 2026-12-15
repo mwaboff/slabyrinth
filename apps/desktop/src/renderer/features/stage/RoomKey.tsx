@@ -173,6 +173,7 @@ function Legend({ list }: { list: DisplayList }) {
 export function RoomKey({
   level,
   links,
+  levels,
   list,
   plan,
   readOnly,
@@ -180,6 +181,8 @@ export function RoomKey({
 }: {
   level: ResolvedLevel;
   links: readonly ResolvedLink[];
+  /** Every level built (a ladder up a building's storeys reaches one the plan does not have: named by its own name). */
+  levels: readonly ResolvedLevel[];
   list: DisplayList;
   plan: MapPlan;
   readOnly: boolean;
@@ -198,6 +201,10 @@ export function RoomKey({
   const search = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const planLevel = plan.levels.find((l) => l.id === level.id);
+  const known = useMemo(
+    () => ({ planLevels: new Set(plan.levels.map((l) => l.id)), levels }),
+    [plan, levels],
+  );
   const areas = (planLevel?.areas ?? [])
     .filter(isRoomArea)
     .sort((a, b) => (Number(a.key) || 0) - (Number(b.key) || 0) || (a.key ?? "").localeCompare(b.key ?? ""));
@@ -264,7 +271,7 @@ export function RoomKey({
           const ra = level.areas.find((x) => x.id === a.id);
           const on = sel.areaIds.includes(a.id);
           const size = ra ? ftSize(ra.bbox.w, ra.bbox.h) : "";
-          const exits = on ? roomExits(level, links, a.id) : [];
+          const exits = on ? roomExits(level, links, a.id, known) : [];
           return (
             <div key={a.id} data-room={a.id} role="listitem" className={`room${on ? " room--on" : ""}`}>
               <button
@@ -349,7 +356,9 @@ export function RoomKey({
                                   if (x.levelJump !== undefined) useMap.getState().setLevel(x.levelJump);
                                 }}
                               >
-                                {plan.levels.find((l) => l.id === x.levelJump)?.name ?? x.levelJump}
+                                {x.levelName ??
+                                  plan.levels.find((l) => l.id === x.levelJump)?.name ??
+                                  x.levelJump}
                               </button>
                             ) : (
                               (x.toName ?? "corridor")

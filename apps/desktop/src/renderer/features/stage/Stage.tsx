@@ -745,6 +745,7 @@ export function MapContent({ plan, version }: { plan: MapPlan; version: number }
   const opts = useMemo(() => displayOptions(layers), [layers]);
   const { data, error } = useResolved(shownPlan, shownVersion, opts);
   const shortOf = useCallback((id: string) => levelShort(shownPlan, id), [shownPlan]);
+  const planLevelIds = useMemo(() => new Set(shownPlan.levels.map((l) => l.id)), [shownPlan]);
   const setIssues = useMap((s) => s.setIssues);
   // The Issues chip, map markers and approve step describe the head version, never an old preview.
   useEffect(() => {
@@ -803,6 +804,7 @@ export function MapContent({ plan, version }: { plan: MapPlan; version: number }
             readOnly={preview !== null}
             compare={preview === null ? compare : null}
             levelShort={shortOf}
+            planLevels={planLevelIds}
           />
         ) : (
           <div className="canvas canvas--loading" role="status">
@@ -836,6 +838,7 @@ export function MapContent({ plan, version }: { plan: MapPlan; version: number }
           <RoomKey
             level={resolvedLevel}
             links={data.resolved.links}
+            levels={data.resolved.levels}
             list={list}
             plan={shownPlan}
             readOnly={preview !== null}
