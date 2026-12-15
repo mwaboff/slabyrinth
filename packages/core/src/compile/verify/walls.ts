@@ -145,17 +145,36 @@ function checkWallCoverage(
             : mount === "full-cell"
               ? [base + WALL_SAMPLE_INSET, Math.min(top, base + ROCK_WALL_CLOSED) - WALL_SAMPLE_INSET]
               : [base + WALL_SAMPLE_INSET];
-        // (a storey level's shell edge is also closed by its building's pieces that stay with the plan level: a chimney
-        // breast rising from the ground)
-        const shellLevel = face.claimed && storeyLevelOf(L.id) !== null ? planLevelOf(L.id) : L.id;
-        const covered = heights.every((yy) =>
-          solids
-            .at(pt.x, pt.z, yy - 0.01, yy + 0.01, 0.005)
-            .some(
-              (s) => (s.levelId === L.id || s.levelId === shellLevel) && (wallish(s) || s.role === "fill"),
-            ),
-        );
-        if (covered) continue;
+        // generator 8 (`storeyLevels`): a building's shell edge is closed by its pieces on any level of the same plan level
+        // (a chimney breast rising from the ground on a storey's edge; a taller neighbour's storey-1 wall, laid on its
+        // storey level, on the plan level's edge between two houses)
+        const plan = planLevelOf(L.id);
+        const ours = (levelId: string): boolean =>
+          levelId === L.id ||
+          (face.claimed &&
+            ctx.profile.storeyLevels &&
+            planLevelOf(levelId) === plan &&
+            (levelId === plan || storeyLevelOf(levelId) !== null));
+        const coveredAt = (p: { x: number; z: number }): boolean =>
+          heights.every((yy) =>
+            solids
+              .at(p.x, p.z, yy - 0.01, yy + 0.01, 0.005)
+              .some((s) => ours(s.levelId) && (wallish(s) || s.role === "fill")),
+          );
+        // (and an upper storey's edge between two buildings is closed by either one's wall: the storey level's claims
+        // host it on one side, the building that laid it may stand it on the other)
+        const either =
+          face.claimed &&
+          ctx.profile.storeyLevels &&
+          storeyLevelOf(L.id) !== null &&
+          mount === "half-cell" &&
+          other.open &&
+          here.open;
+        if (
+          coveredAt(pt) ||
+          (either && coveredAt(solids.toWorld(...wallSamplePoint(x, y, side, mount, !intoHere))))
+        )
+          continue;
         gaps++;
         firstGap ??= {
           cell: [x, y],
