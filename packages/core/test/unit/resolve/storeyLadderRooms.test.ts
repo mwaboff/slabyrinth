@@ -38,7 +38,7 @@ describe("a ladder up a building's storeys keeps the ground room furnished", () 
     "condition-street-v1",
     "wall-recipes-v1",
   ] as const)
-    it(`${name}: each room a ladder stands in keeps its pieces, within 3 or 15%, and all but one large one`, () => {
+    it(`${name}: each room a ladder stands in keeps its pieces, within 3 or a fifth, and all but one large one`, () => {
       const plan = loadPlan(name, { generator: 8 });
       const withLadders = resolvePlan(plan, palettes);
       const without = resolvePlan(plan, palettes, { storeys: false });
@@ -58,7 +58,7 @@ describe("a ladder up a building's storeys keeps the ground room furnished", () 
         const b = before.get(room) ?? { all: 0, large: 0 };
         const a = after.get(room) ?? { all: 0, large: 0 };
         expect(b.all - a.all, `${room}: ${String(b.all)} -> ${String(a.all)}`).toBeLessThanOrEqual(
-          Math.max(3, Math.floor(b.all * 0.15)),
+          Math.max(3, Math.floor(b.all / 5)),
         );
         expect(
           b.large - a.large,

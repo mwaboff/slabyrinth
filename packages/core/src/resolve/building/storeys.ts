@@ -24,7 +24,12 @@ import type {
   Vec2,
 } from "../../contracts/plan";
 import { BUILD_CONSTANTS } from "../../contracts/plan";
-import type { ResolvedLevel, ResolvedPlan, ResolvedStructure } from "../../contracts/resolved";
+import {
+  EDGE,
+  type ResolvedLevel,
+  type ResolvedPlan,
+  type ResolvedStructure,
+} from "../../contracts/resolved";
 import { cellsShape } from "../../gen/mask";
 import { SIDE_STEP, SIDES } from "../../gen/gridGeometry";
 import { isPassage, openingTests } from "../../gen/openingKinds";
@@ -36,7 +41,7 @@ import { h32Utf16 } from "../../util/hash";
 import { maxOf, minOf } from "../../util/lists";
 import { ROOF_TYPE_INFO } from "../roofTypes";
 import { STOREY_STAGE } from "./storeyRooms";
-import { LevelGrid } from "../levelGrid";
+import { LevelGrid, sideEdgeIndex, sideOrient } from "../levelGrid";
 import { buildingStorey, mainVolumeId, volumesOf, volumeTag } from "../structureFaces";
 
 /** What a storey needs to get a room (design 09 §1.1). */
@@ -208,9 +213,25 @@ function ladderCell(
  * How well a ground cell suits a ladder's foot for the room it stands in (lower is better): beside a doorway, on the
  * wall band where the way in is kept clear already, so the way to the ladder never cuts through the room's furnished
  * middle (design 09 §2.3). (Preferring a side room over the building's largest was measured and left out: a small store
- * then lost its whole stock to the ladder, 38 pieces lost over the stored plans against 30 without it.)
+ * then lost its whole stock to the ladder, 38 pieces lost over the stored plans against 30 without it.) Never, where
+ * another cell will do, a cell a wall between two of the building's rooms stands on (that partition's half-cell strip
+ * lies in the cell the ladder stands in the middle of).
  */
-function groundRank(L: ResolvedLevel): (x: number, y: number) => number {
+function groundRank(L: ResolvedLevel, building: string): (x: number, y: number) => number {
+  const g = { w: L.bounds.w, h: L.bounds.h };
+  const mine = (x: number, y: number): boolean => {
+    const lx = x - L.bounds.x;
+    const ly = y - L.bounds.y;
+    if (lx < 0 || ly < 0 || lx >= g.w || ly >= g.h) return false;
+    const a = L.areas[(L.cells.area[ly * g.w + lx] ?? 0) - 1];
+    return a !== undefined && (a.building === building || a.id === building);
+  };
+  const partition = (x: number, y: number): boolean =>
+    SIDES.some((s) => {
+      const i = sideEdgeIndex(g, x - L.bounds.x, y - L.bounds.y, s);
+      const kind = (sideOrient(s) === "h" ? L.hEdges : L.vEdges).kind[i];
+      return kind === EDGE.WALL && mine(x + SIDE_STEP[s][0], y + SIDE_STEP[s][1]);
+    });
   const passages = new Set<string>();
   for (const o of L.openings) {
     if (!isPassage(o.kind)) continue;
@@ -221,7 +242,7 @@ function groundRank(L: ResolvedLevel): (x: number, y: number) => number {
   }
   const near = (x: number, y: number, d: number): boolean =>
     SIDES.some((s) => passages.has(key(x + SIDE_STEP[s][0] * d, y + SIDE_STEP[s][1] * d)));
-  return (x, y) => (near(x, y, 1) ? 0 : 1);
+  return (x, y) => (partition(x, y) ? 2 : near(x, y, 1) ? 0 : 1);
 }
 
 export interface StoreyStage {
@@ -305,7 +326,7 @@ export function addStoreyLevels(plan: MapPlan, first: ResolvedPlan): StoreyStage
           blocked,
           h32Utf16(`${String(plan.seed)}:${st.id}:ladder:${String(sc.n)}`),
           // (from the ground: the room below's middle kept whole; upstairs the rooms are not furnished yet)
-          sc.n === 1 ? groundRank(P) : undefined,
+          sc.n === 1 ? groundRank(P, st.id) : undefined,
         );
         if (at === null) break;
         planned.push({
