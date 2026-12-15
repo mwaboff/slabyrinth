@@ -8,6 +8,7 @@
  */
 import type { ResolvedLevel } from "../../contracts/resolved";
 import type { BuildingWords } from "../../gen/buildingCondition";
+import { generatedLinkCells } from "../building/storeyRooms";
 import { runRecipes } from "../recipes/engine";
 import type { ArrangementRecords } from "./arrangements";
 import type { ResolveGrid } from "./grid";
@@ -23,12 +24,21 @@ export function stepDetailRecipes(
   for (const st of work.plan.levels[work.ctx.levelIndex]?.structures ?? [])
     if (st.kind !== "enclosure")
       words.set(st.id, { name: st.name, tags: st.tags, notes: st.notes, use: st.use });
+  // generator 8: the resolver's own ladders, reached along the wall band (resolve/building/storeyRooms.ts)
+  const laid = new Set(
+    work.profile.storeyLevels
+      ? generatedLinkCells(work.plan, level.id).map(([x, y]) => `${String(x)},${String(y)}`)
+      : [],
+  );
   runRecipes(level, records, {
     planSeed: work.plan.seed,
     profile: work.profile,
     palette: work.ctx.palette,
     budget,
     words,
+    ...(laid.size > 0
+      ? { generatedLink: (x: number, y: number) => laid.has(`${String(x)},${String(y)}`) }
+      : {}),
     ...(work.holdsObjects ? { objectAt: (x: number, y: number) => work.objectAt(work.idx(x, y)) } : {}),
   });
   if (records.all.length > 0) level.arrangements = records.all;

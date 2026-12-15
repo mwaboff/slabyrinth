@@ -44,6 +44,7 @@ export function turnEnd(e: TurnEndEvent, openQuestion: boolean): TurnEnd {
     case "cancelled":
       return "stopped";
     case "revision_limit":
+    case "assembly_limit":
       return "limit";
     case "refusal":
       return "declined";

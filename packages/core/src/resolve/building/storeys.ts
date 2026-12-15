@@ -24,9 +24,14 @@ import type {
   Vec2,
 } from "../../contracts/plan";
 import { BUILD_CONSTANTS } from "../../contracts/plan";
-import type { ResolvedLevel, ResolvedPlan, ResolvedStructure } from "../../contracts/resolved";
+import {
+  EDGE,
+  type ResolvedLevel,
+  type ResolvedPlan,
+  type ResolvedStructure,
+} from "../../contracts/resolved";
 import { SIDE_STEP, SIDES } from "../../gen/gridGeometry";
-import { openingTests } from "../../gen/openingKinds";
+import { isPassage, openingTests } from "../../gen/openingKinds";
 import { planLevelOf, storeyLevelId, storeyLevelOf } from "../../objects/siteIds";
 import { generatorProfile } from "../../plan/generator";
 import { registerLinkShape } from "../../plan/links";
@@ -34,7 +39,8 @@ import { cloneJson } from "../../util/canonical";
 import { h32Utf16 } from "../../util/hash";
 import { maxOf, minOf, pushAll } from "../../util/lists";
 import { ROOF_TYPE_INFO } from "../roofTypes";
-import { LevelGrid } from "../levelGrid";
+import { STOREY_STAGE } from "./storeyRooms";
+import { LevelGrid, sideEdgeIndex, sideOrient } from "../levelGrid";
 import { buildingStorey, mainVolumeId, volumesOf, volumeTag } from "../structureFaces";
 import { storeyAreas, type UpperStorey, upperStoreyOf } from "./upperRooms";
 
@@ -182,6 +188,7 @@ function ladderCell(
   below: ReadonlySet<string>,
   blocked: ReadonlySet<string>,
   seed: number,
+  rank: (x: number, y: number) => number = () => 0,
 ): Vec2 | null {
   const cells = [...sc.cells.values()].filter(
     (c) =>
@@ -196,9 +203,48 @@ function ladderCell(
       return !sc.cells.has(key(c.x + dx, c.y + dy)) && !below.has(key(c.x + dx, c.y + dy));
     }),
   );
-  const pool = walled.length > 0 ? walled : cells;
+  const any = walled.length > 0 ? walled : cells;
+  // the best ranked of them (the room below's furnished middle kept whole: `groundRank`)
+  const best = minOf(any.map((c) => rank(c.x, c.y)));
+  const pool = any.filter((c) => rank(c.x, c.y) === best);
   const c = pool[seed % pool.length] as (typeof pool)[number];
   return [c.x, c.y];
+}
+
+/**
+ * How well a ground cell suits a ladder's foot for the room it stands in (lower is better): beside a doorway, on the
+ * wall band where the way in is kept clear already, so the way to the ladder never cuts through the room's furnished
+ * middle (design 09 §2.3). (Preferring a side room over the building's largest was measured and left out: a small store
+ * then lost its whole stock to the ladder, 38 pieces lost over the stored plans against 30 without it.) Never, where
+ * another cell will do, a cell a wall between two of the building's rooms stands on (that partition's half-cell strip
+ * lies in the cell the ladder stands in the middle of).
+ */
+function groundRank(L: ResolvedLevel, building: string): (x: number, y: number) => number {
+  const g = { w: L.bounds.w, h: L.bounds.h };
+  const mine = (x: number, y: number): boolean => {
+    const lx = x - L.bounds.x;
+    const ly = y - L.bounds.y;
+    if (lx < 0 || ly < 0 || lx >= g.w || ly >= g.h) return false;
+    const a = L.areas[(L.cells.area[ly * g.w + lx] ?? 0) - 1];
+    return a !== undefined && (a.building === building || a.id === building);
+  };
+  const partition = (x: number, y: number): boolean =>
+    SIDES.some((s) => {
+      const i = sideEdgeIndex(g, x - L.bounds.x, y - L.bounds.y, s);
+      const kind = (sideOrient(s) === "h" ? L.hEdges : L.vEdges).kind[i];
+      return kind === EDGE.WALL && mine(x + SIDE_STEP[s][0], y + SIDE_STEP[s][1]);
+    });
+  const passages = new Set<string>();
+  for (const o of L.openings) {
+    if (!isPassage(o.kind)) continue;
+    const [sx, sy] = o.start;
+    for (let k = 0; k < o.width; k++)
+      if (o.orientation === "h") passages.add(key(sx + k, sy - 1)).add(key(sx + k, sy));
+      else passages.add(key(sx - 1, sy + k)).add(key(sx, sy + k));
+  }
+  const near = (x: number, y: number, d: number): boolean =>
+    SIDES.some((s) => passages.has(key(x + SIDE_STEP[s][0] * d, y + SIDE_STEP[s][1] * d)));
+  return (x, y) => (partition(x, y) ? 2 : near(x, y, 1) ? 0 : 1);
 }
 
 export interface StoreyStage {
@@ -263,8 +309,8 @@ export function addStoreyLevels(plan: MapPlan, first: ResolvedPlan): StoreyStage
           issues.push({
             severity: "warning",
             code: "structure_invalid",
-            message: `building "${st.id}": its storey ${String(sc.n)} (floor at ${String(lowest)}) has no rooms: the floor of level ${planLevelOf(inWay.level)} runs through it`,
-            hint: `set that level's elevation to ${String(lowest - BUILD_CONSTANTS.floorThickness)} to lay this storey out, or move it out of the building`,
+            message: `building "${st.id}": its storey ${String(sc.n)} (floor at ${String(lowest)}) and any storey over it get no rooms: the floor of level ${planLevelOf(inWay.level)} runs through it`,
+            hint: `to make that level's floor this storey's floor, put it at ${String(lowest)} there (elevation ${String(lowest - BUILD_CONSTANTS.floorThickness)} where it has no floorHeight; the whole level moves), or keep that level's floor out of the building's cells`,
             levelId: P.id,
             elementId: st.id,
             path: `/levels/${String(pi)}`,
@@ -283,6 +329,8 @@ export function addStoreyLevels(plan: MapPlan, first: ResolvedPlan): StoreyStage
           below,
           blocked,
           h32Utf16(`${String(plan.seed)}:${st.id}:ladder:${String(sc.n)}`),
+          // (from the ground: the room below's middle kept whole; upstairs the rooms are not furnished yet)
+          sc.n === 1 ? groundRank(P, st.id) : undefined,
         );
         if (at === null) break;
         planned.push({
@@ -336,12 +384,13 @@ const join = (a: Box, b: Box): Box => ({
 /**
  * The storeys of one plan level and storey index, in clusters, each one storey level (design 09 §3.2: a level's cost
  * follows its box, so a storey level that would be mostly empty is split): two clusters join while the box they would
- * share holds no more than `CLUSTER_SPREAD` times the cells of their own boxes. In a fixed order (by their boxes'
+ * share holds no more than `CLUSTER_SPREAD` times the cells of their members' own boxes (a diagonal chain never joins into one box over its gaps). In a fixed order (by their boxes'
  * corners), the first named `<level>~s<n>`, the next `<level>~s<n>b`, `c` ...
  */
 const CLUSTER_SPREAD = 2;
 function clusters(storeys: readonly StoreyPlan[]): StoreyPlan[][] {
-  let groups = storeys.map((p) => ({ box: boxOf(p), members: [p] }));
+  // (`own`: the sum of the members' own boxes, so a chain of storeys never grows into one box over their gaps)
+  let groups = storeys.map((p) => ({ box: boxOf(p), own: area(boxOf(p)), members: [p] }));
   for (let merged = true; merged;) {
     merged = false;
     groups.sort((a, b) => a.box.y0 - b.box.y0 || a.box.x0 - b.box.x0);
@@ -350,10 +399,10 @@ function clusters(storeys: readonly StoreyPlan[]): StoreyPlan[][] {
         const a = groups[i] as (typeof groups)[number];
         const b = groups[j] as (typeof groups)[number];
         const both = join(a.box, b.box);
-        if (area(both) > CLUSTER_SPREAD * (area(a.box) + area(b.box))) continue;
+        if (area(both) > CLUSTER_SPREAD * (a.own + b.own)) continue;
         groups = [
           ...groups.filter((g) => g !== a && g !== b),
-          { box: both, members: [...a.members, ...b.members] },
+          { box: both, own: a.own + b.own, members: [...a.members, ...b.members] },
         ];
         merged = true;
         break outer;
@@ -371,6 +420,10 @@ const clusterId = (planLevel: string, n: number, k: number): string =>
 /** The plan copy with the planned storeys' levels, rooms and ladders. */
 function withStoreys(plan: MapPlan, planned: readonly StoreyPlan[]): MapPlan {
   const copy = cloneJson(plan);
+  // what this stage generates, by exact id, for the level stage (resolve/building/storeyRooms.ts)
+  const rooms = new Map<string, string>();
+  const ladders = new Set<string>();
+  STOREY_STAGE.set(copy, { rooms, ladders });
   const taken = (e: number): boolean => copy.levels.some((l) => Math.abs(l.elevation - e) < SAME);
   const byIndex = new Map<string, StoreyPlan[]>();
   for (const p of planned) {
@@ -411,6 +464,8 @@ function withStoreys(plan: MapPlan, planned: readonly StoreyPlan[]): MapPlan {
         p.windows,
         p.upper,
       );
+      // (every room it generated is the building's, by exact lookup: STOREY_STAGE)
+      for (const a of got.areas) rooms.set(a.id, p.building);
       pushAll(areas, got.areas);
       pushAll(doors, got.doors);
     }
@@ -451,6 +506,7 @@ function withStoreys(plan: MapPlan, planned: readonly StoreyPlan[]): MapPlan {
   }
   for (const { link, p } of links) {
     copy.links.push(link);
+    ladders.add(link.id);
     const top = p.sc.cells.get(key(p.ladder[0], p.ladder[1]))?.floorTop ?? p.lowerTop;
     const c: Vec2 = [p.ladder[0], p.ladder[1]];
     // the link's rise is the building's own floor-to-floor height at its cell, not its levels' elevations

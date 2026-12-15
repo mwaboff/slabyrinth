@@ -52,7 +52,8 @@ export interface PlanBox {
 }
 
 /** Why a box was refused (for tests and the proof). */
-export type ClearReason = "way" | "lane" | "open" | "feature" | "fixture" | "object" | "assembly";
+export type ClearReason =
+  "way" | "lane" | "open" | "feature" | "fixture" | "object" | "assembly" | "building";
 
 const overlap = (a0: number, a1: number, b0: number, b1: number): number =>
   Math.min(a1, b1) - Math.max(a0, b0);

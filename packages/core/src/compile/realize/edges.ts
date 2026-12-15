@@ -8,7 +8,8 @@ import type { Side, ThemeId } from "../../contracts/plan";
 import type { ResolvedVariant } from "../../palette/resolve";
 import { OPPOSITE, SIDE_STEP } from "../../gen/gridGeometry";
 import { storeyLevelOf } from "../../objects/siteIds";
-import { partOfBuilding, sideOrient } from "../../resolve/levelGrid";
+import { ROOF_TYPE_INFO } from "../../resolve/roofTypes";
+import { floorUndersideOf, levelOver, partOfBuilding, sideOrient } from "../../resolve/levelGrid";
 import { volumesOf } from "../../resolve/structureFaces";
 import type { WallFace } from "../../resolve/wallFaces";
 import { rotateXZ } from "../geometry";
@@ -82,7 +83,10 @@ export class CornerStrips {
  * Generator 5 (`wallsUnderCeiling`): the wall top of the building storey a level edge stands in, under a floor: both its
  * cells part of one building's ground storey (the building's own area or a room it is split into: partOfBuilding) and
  * a storey above it. The ground storey's floor top plus its wall height, the underside of the floor above. Null for any
- * other edge (a one-storey building's walls stand into its roof space, which nothing walks).
+ * other edge (a one-storey building's walls stand into its roof space, which nothing walks). Generator 8
+ * (`storeyLevels`): never above the underside of a storey level's floor over either of its cells (resolve/levelGrid.ts
+ * levelOver, floorUndersideOf), so a ground room's partition and the lintel over its door stop under the storey floor
+ * the building lays there, whatever its storeys say.
  */
 export function storeyCeiling(lv: RealizeLevel, c: EdgeCtx): number | null {
   const { L, V } = lv;
@@ -92,22 +96,55 @@ export function storeyCeiling(lv: RealizeLevel, c: EdgeCtx): number | null {
   };
   const id = buildingAt(c.hostX, c.hostY);
   if (id === undefined || buildingAt(c.otherX, c.otherY) !== id) return null;
+  const st = L.structures?.find((s) => s.id === id);
+  const storeys = st?.storeys ?? [];
+  const s0 = storeys[0];
+  let own = s0 === undefined || storeys.length < 2 ? null : s0.floorTop + s0.wallHeight;
   // generator 8 (`upperRooms`): on a building's storey level, the wall top of its own storey at the edge's cell (the
   // building stands on its plan level: looked up plan-wide), so a partition stands to the storey's ceiling or eaves
   if (lv.ctx.profile.upperRooms && storeyLevelOf(L.id) !== null) {
-    const st = lv.ctx.resolved.levels.flatMap((l) => l.structures ?? []).find((s) => s.id === id);
+    const shell = lv.ctx.resolved.levels.flatMap((l) => l.structures ?? []).find((s) => s.id === id);
     const floorTop = V.top(c.hostX, c.hostY);
-    const own = (st ? volumesOf(st) : [])
-      .flatMap((v) => v.storeys)
-      .find(
-        (s) =>
-          Math.abs(s.floorTop - floorTop) < EPS && s.cells.some(([x, y]) => x === c.hostX && y === c.hostY),
-      );
-    return own?.wallTop ?? null;
+    own =
+      (shell ? volumesOf(shell) : [])
+        .flatMap((v) => v.storeys)
+        .find(
+          (s) =>
+            Math.abs(s.floorTop - floorTop) < EPS && s.cells.some(([x, y]) => x === c.hostX && y === c.hostY),
+        )?.wallTop ?? null;
   }
-  const storeys = L.structures?.find((s) => s.id === id)?.storeys ?? [];
-  const s0 = storeys[0];
-  return s0 === undefined || storeys.length < 2 ? null : s0.floorTop + s0.wallHeight;
+  if (!lv.ctx.profile.storeyLevels) return own;
+  // the building's own floor or walkable roof over the edge's cells: a volume storey's wall top where another storey
+  // stands over the cell (its own next storey, a volume stacked on it) or its roof is a deck (a flat roof, a terrace)
+  const vols = st?.volumes ?? [];
+  const covers = (x: number, y: number): number => {
+    let at = Infinity;
+    for (const v of vols)
+      for (const vs of v.storeys) {
+        if (vs.floorTop > c.base + EPS || vs.wallTop <= c.base + EPS) continue;
+        if (!vs.cells.some(([cx, cy]) => cx === x && cy === y)) continue;
+        const over =
+          v.roof.layers.some((l) => ROOF_TYPE_INFO[l.type].deck) ||
+          vols.some((o) =>
+            o.storeys.some(
+              (u) => u.floorTop >= vs.wallTop - EPS && u.cells.some(([cx, cy]) => cx === x && cy === y),
+            ),
+          );
+        if (over) at = Math.min(at, vs.wallTop);
+      }
+    return at;
+  };
+  const grids = lv.ctx.resolved.levels.map((l) => lv.ctx.facts.of(l).grid);
+  let under = Math.min(own ?? Infinity, covers(c.hostX, c.hostY), covers(c.otherX, c.otherY));
+  for (const [x, y] of [
+    [c.hostX, c.hostY],
+    [c.otherX, c.otherY],
+  ] as const) {
+    const over = levelOver(V, grids, x, y);
+    if (over !== null && storeyLevelOf(over.level.id) !== null)
+      under = Math.min(under, floorUndersideOf(over, x, y));
+  }
+  return under === Infinity ? null : under;
 }
 
 /**

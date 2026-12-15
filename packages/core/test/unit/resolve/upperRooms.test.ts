@@ -13,7 +13,7 @@ import { BUILDING_KINDS, BUILDING_KIND_NAMES } from "../../../src/gen/buildingPr
 import { featureInfo } from "../../../src/gen/catalog";
 import { classifyRoom } from "../../../src/gen/roomPurpose";
 import { derivedUpperRow, UPPER_PROGRAMMES, upperRow } from "../../../src/gen/upperProgramme";
-import { isStoreyDoorway, storeyLevelOf, storeyWords } from "../../../src/objects/siteIds";
+import { storeyLevelOf } from "../../../src/objects/siteIds";
 import { loadPalettes } from "../../../src/palette";
 import { generatorProfile } from "../../../src/plan/generator";
 import { resolvePlan } from "../../../src/resolve";
@@ -219,6 +219,7 @@ describe("on a street", () => {
 
   it("every storey's ladder foot and hatch stand on its landing, and every doorway joins two of its rooms", () => {
     const storeyLevels = r.levels.filter((l) => storeyLevelOf(l.id) !== null);
+    let doorways = 0;
     for (const L of storeyLevels) {
       const at = (x: number, y: number) =>
         L.areas[(L.cells.area[(y - L.bounds.y) * L.bounds.w + (x - L.bounds.x)] ?? 0) - 1];
@@ -233,8 +234,15 @@ describe("on a street", () => {
         }
       // (the measure is real: every storey level holds ladder cells)
       expect(seen, L.id).toBeGreaterThan(0);
-      for (const o of L.openings.filter((x) => isStoreyDoorway(x.id))) expect(o.kind).toMatch(/door|open/);
+      const buildingOf = new Map(L.areas.map((a) => [a.id, a.building]));
+      for (const o of L.openings.filter((x) => x.sides[0] !== null && x.sides[1] !== null)) {
+        doorways++;
+        expect(o.kind).toMatch(/door|open/);
+        expect(buildingOf.get(o.sides[0] ?? ""), o.id).toBeDefined();
+        expect(buildingOf.get(o.sides[0] ?? ""), o.id).toBe(buildingOf.get(o.sides[1] ?? ""));
+      }
     }
+    expect(doorways).toBeGreaterThan(0);
   });
 });
 
@@ -295,11 +303,5 @@ describe("generator 7", () => {
   it("has no upper rooms: the switch starts at 8", () => {
     expect(generatorProfile(7).upperRooms).toBe(false);
     expect(generatorProfile(8).upperRooms).toBe(true);
-  });
-
-  it("a storey's doorways are said in the plan's own words", () => {
-    expect(storeyWords("Opening inn~s1inner3 (door) has no door")).toBe(
-      "Opening storey 1 of building inn (door) has no door",
-    );
   });
 });

@@ -19,6 +19,7 @@ import { buildingStorey, volumesOf } from "../../../src/resolve/structureFaces";
 import { reviewDesign } from "../../../src/review";
 import { outlineView } from "../../../src/text/outline";
 import { loadPlan } from "../../fixtures";
+import { townPlan } from "../../fixtures/planBuilder";
 
 const palettes = loadPalettes();
 const plan = (generator: 7 | 8 = 8): MapPlan => ({ ...loadPlan("upper-storeys-v1"), generator });
@@ -322,9 +323,39 @@ describe("what the storey stage does not take for its own", () => {
     );
     const warning = r.issues.find((i) => i.code === "structure_invalid" && i.elementId === "merchant");
     expect(warning?.severity).toBe("warning");
-    expect(warning?.message).toMatch(
-      /storey 1 \(floor at 4\) has no rooms: the floor of level deck runs through it/,
+    expect(warning?.message).toBe(
+      'building "merchant": its storey 1 (floor at 4) and any storey over it get no rooms: the floor of level deck runs through it',
     );
-    expect(warning?.hint).toMatch(/set that level's elevation to 3\.5 to lay this storey out/);
+    expect(warning?.hint).toBe(
+      "to make that level's floor this storey's floor, put it at 4 there (elevation 3.5 where it has no floorHeight; the whole level moves), or keep that level's floor out of the building's cells",
+    );
+  });
+});
+
+describe("a diagonal chain of houses (design 09 §3.2)", () => {
+  it("is not joined into one storey level over the gaps between them", () => {
+    const n = 10;
+    const chain: MapPlan = townPlan({
+      generator: 8,
+      id: "diagonal-chain",
+      seed: 3,
+      theme: "wood_town",
+      w: n * 7 + 4,
+      h: n * 7 + 4,
+      structures: Array.from({ length: n }, (_, k) => ({
+        id: `h${String(k)}`,
+        style: "cottage",
+        seed: 100 + k,
+        volumes: [{ id: "main", x: 2 + k * 7, y: 2 + k * 7, w: 5, h: 5, storeys: 2 }],
+      })),
+    });
+    const r = resolvePlan(chain, palettes);
+    const storey1 = r.levels.filter((l) => storeyLevelOf(l.id)?.storey === 1);
+    expect(storey1.length).toBeGreaterThan(1);
+    // each holds its houses' storeys in a box at most twice theirs (each house's box is its 5 × 5 and a cell round it)
+    for (const l of storey1) {
+      const houses = l.areas.filter((a) => a.building !== undefined).length;
+      expect(l.bounds.w * l.bounds.h, l.id).toBeLessThanOrEqual(2 * houses * 7 * 7);
+    }
   });
 });

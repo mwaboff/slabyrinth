@@ -21,7 +21,7 @@ import type {
   ResolvedVolume,
 } from "../contracts/resolved";
 import { SIDE_STEP, SIDES } from "../gen/gridGeometry";
-import { isStoreyDoorway, storeyLevelOf } from "../objects/siteIds";
+import { storeyLevelOf } from "../objects/siteIds";
 import { sideEdgeIndex, sideOrient } from "./levelGrid";
 import type { Rect } from "./roof";
 
@@ -422,9 +422,10 @@ export function structureClaims(
     claim(st.cells, st.condition === "ruined" ? ruined : null);
   }
   const at = storeyLevelOf(L.id);
-  // (a storey level's openings are its buildings' windows, built by their shells: resolve/building/storeys.ts; the
-  // doorways between a storey's rooms, generator 8's `upperRooms`, are the level's own to build)
-  if (at !== null) for (const o of L.openings) if (!isStoreyDoorway(o.id)) openings.add(o.id);
+  // (a storey level's openings out of its rooms are its buildings' windows, built by their shells:
+  // resolve/building/storeys.ts; a doorway between two of its rooms, generator 8's `upperRooms`, is the level's own)
+  if (at !== null)
+    for (const o of L.openings) if (o.sides[0] === null || o.sides[1] === null) openings.add(o.id);
   const plan = at === null ? undefined : levels.find((P) => P.id === at.planLevel);
   for (const st of plan?.structures ?? []) {
     if (st.kind !== "building" || at === null) continue;

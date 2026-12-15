@@ -28,6 +28,7 @@ import type { ReadOnly, ResolveGrid } from "./grid";
 import { type PathRecords, parkVehicle } from "./paths";
 import type { ReliefRecords } from "./relief";
 import { waterSurface } from "./waterSurface";
+import { generatedLinkCells } from "../building/storeyRooms";
 
 const LAVA_ORDINAL = MATERIALS.indexOf("lava") + 1;
 
@@ -67,6 +68,7 @@ export class FeatureWork {
   private rampSet: Set<number> | null = null;
   private passageFrontSet: Set<number> | null = null;
   private landingSet: Set<number> | null = null;
+  private laidLinkSet: Set<number> | null = null;
   private windowEdgeSet: Set<number> | null = null;
   /** Generator 4: the lane before each market stall's front row (filled as the stalls are placed). */
   private readonly stallFronts = new Set<number>();
@@ -448,6 +450,18 @@ export class FeatureWork {
     return out;
   }
 
+  /** Generator 8 (`storeyLevels`): the cells of the links the resolver itself laid on this level. */
+  private laidLinks(): ReadonlySet<number> {
+    if (this.laidLinkSet) return this.laidLinkSet;
+    const out = new Set<number>();
+    for (const [x, y] of generatedLinkCells(this.work.plan, this.work.level.id)) {
+      const i = this.work.idx(x, y);
+      if (i >= 0) out.add(i);
+    }
+    this.laidLinkSet = out;
+    return out;
+  }
+
   /**
    * Generator 5: the window edges of the level, as cell index × 4 + side index (N, E, S, W) for both cells of each
    * (built on first ask, like the passage fronts).
@@ -508,6 +522,10 @@ export class FeatureWork {
       // generator 5: where people step on and off a link (a room counts it as a way in)
       ...(work.profile.landingsKeepClear
         ? { landing: (x: number, y: number) => this.landings().has(work.idx(x, y)) }
+        : {}),
+      // generator 8: the cells the resolver's own ladders stand on (a room keeps only their foot clear)
+      ...(work.profile.storeyLevels
+        ? { generatedLink: (x: number, y: number) => this.laidLinks().has(work.idx(x, y)) }
         : {}),
       // generator 2: rock ramp cells (no path flag) stay clear of the band and other dressing
       ramp: (x, y) => work.profile.ramps && this.rampCells().has(work.idx(x, y)),

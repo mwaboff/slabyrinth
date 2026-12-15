@@ -544,6 +544,14 @@ describe("other tools", () => {
       msg: "Invalid string: must match pattern /^(level|front|interior):\\S+$/",
       hint: "a view is overview, flagged, changed, level:<level id>, front:<element id> or interior:<element id>",
     });
+    // an error on the list itself (too many views): tools-1.14.0 gives the same eight-view list
+    const many = { shots: ["overview", "flagged", "changed", "overview", "overview"] };
+    expect(errorOf(await exec(on(TOOLS_VERSION), "view_build_3d", many))).toEqual({
+      code: "limit_exceeded",
+      path: "/shots",
+      msg: "/shots has 5 items; at most 4 allowed",
+      hint: "a view is overview, flagged, changed, level:<level id>, front:<element id>, interior:<element id>, close:<placement id> or design:<assembly id>",
+    });
     expect(asked).toHaveLength(3);
     // offered exactly when the conversation's own tool list shows them
     for (const v of ["tools-1.11.0", "tools-1.12.0", "tools-1.13.0", undefined])

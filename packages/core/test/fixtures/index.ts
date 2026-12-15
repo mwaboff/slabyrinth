@@ -64,6 +64,7 @@ export const STORED_PLANS = [
   "assembly-ground",
   "shape-helpers-yard",
   "upper-storeys-v1",
+  "upper-storeys-styles-v1",
   "upper-rooms-city-v1",
   "upper-rooms-forest-v1",
 ] as const;

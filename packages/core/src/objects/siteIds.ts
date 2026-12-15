@@ -57,48 +57,130 @@ export function storeyLevelOf(levelId: string): { planLevel: string; storey: num
   return m ? { planLevel: m[1] as string, storey: Number(m[2]) } : null;
 }
 
-/** The building an element of a storey level belongs to (its rooms and ladders are "<building>~s<n>..."), or null. */
-export function storeyBuildingOf(elementId: string | undefined): string | null {
-  const m = elementId === undefined ? null : /^([^~]+)~s\d+[a-z]/.exec(elementId);
-  return m?.[1] ?? null;
+/** One id the storey stage generated, and what it is. */
+export interface StoreyName {
+  readonly kind: "level" | "room" | "ladder";
+  readonly planLevel: string;
+  readonly storey: number;
+  /** The building it belongs to (none for a storey level, which holds several). */
+  readonly building?: string;
 }
 
-/** A doorway between the rooms of a building's storey (generator 8, `upperRooms`): "<building>~s<n>inner<k>". */
-export const isStoreyDoorway = (id: string): boolean => /^[^~]+~s\d+inner\d+$/.test(id);
+/** The ids the storey stage generated in a build, exactly (`storeyNames`). Empty: nothing to fold. */
+export type StoreyNames = ReadonlyMap<string, StoreyName>;
 
 /**
- * A storey level's generated elements as they are written in text: "<building>~s<n>room<k>", "<building>~s<n>ladder",
- * and (generator 8, `upperRooms`) the doorways between its rooms, "<building>~s<n>inner<k>".
+ * Every id a build's storey stage generated, read from the resolved plan as data, never from an id's pattern: a storey
+ * level is a level the plan does not have (its id holds "~") whose areas are a building's (`building`); each of its areas
+ * is that building's room, and (generator 8, `upperRooms`) so is a doorway between two of them and a thing furnishing
+ * them; a link up into it is that building's ladder (the building whose room holds its arrival). A
+ * building's storeys are numbered by their floor tops, lowest first. Empty for a plan with no storey level (every
+ * generator up to 7), so nothing is ever rewritten there.
  */
-const STOREY_ELEMENT = /\b([A-Za-z0-9_-]+)~s(\d+)(room|ladder|inner)\d*/g;
-
-/**
- * Text that names a building's storey level or one of its generated elements, in the plan's own words: a storey level
- * ("street~s1", one of `storeyIds`) reads "street (storey 1)", a storey's room "storey 1 of building inn", its ladder
- * "the ladder to storey 1 of building inn". No storey level's internal id reaches the GM or the model as something to
- * edit. The one writer of those words (`inStoreyWords` passes every issue and diagnostic through it).
- */
-export function storeyWords(text: string, storeyIds: readonly string[] = []): string {
-  let out = text.replace(STOREY_ELEMENT, (_whole, b: string, n: string, kind: string) =>
-    kind === "ladder" ? `the ladder to storey ${n} of building ${b}` : `storey ${n} of building ${b}`,
+export function storeyNames(resolved: {
+  readonly levels: readonly {
+    readonly id: string;
+    readonly elevation: number;
+    readonly bounds: { readonly x: number; readonly y: number; readonly w: number; readonly h: number };
+    readonly areas: readonly { readonly id: string; readonly building?: string }[];
+    readonly cells: { readonly area: readonly number[]; readonly height: readonly number[] };
+    readonly openings?: readonly { readonly id: string; readonly sides: readonly (string | null)[] }[];
+    readonly features?: readonly { readonly id: string; readonly at: readonly [number, number] }[];
+  }[];
+  readonly links?: readonly {
+    readonly id: string;
+    readonly toLevel: string;
+    readonly arrival: readonly [number, number];
+  }[];
+}): StoreyNames {
+  const out = new Map<string, StoreyName>();
+  // each building's floor on each level the plan does not have: the lowest top of its rooms there (one per level,
+  // however many rooms it has there)
+  const floors = new Map<string, Map<string, number>>();
+  const storeyLevels = resolved.levels.filter(
+    (L) => planLevelOf(L.id) !== L.id && L.areas.some((a) => a.building !== undefined),
   );
-  for (const id of storeyIds) {
-    const at = storeyLevelOf(id);
-    if (at === null || !out.includes(id)) continue;
-    // (the whole id only: not inside "bigstreet~s1" or "street~s12")
-    const whole = new RegExp(`(?<![A-Za-z0-9_-])${id.replace(/[-]/g, "\\-")}(?![0-9a-z])`, "g");
-    out = out.replace(whole, `${at.planLevel} (storey ${String(at.storey)})`);
+  for (const L of storeyLevels)
+    L.areas.forEach((a, k) => {
+      if (a.building === undefined) return;
+      const own = floors.get(a.building) ?? new Map<string, number>();
+      let top = own.get(L.id) ?? Infinity;
+      for (let i = 0; i < L.cells.area.length; i++)
+        if (L.cells.area[i] === k + 1) top = Math.min(top, L.elevation + (L.cells.height[i] ?? 0) / 4);
+      floors.set(a.building, own.set(L.id, top));
+    });
+  const storeyOf = new Map<string, number>();
+  for (const own of floors.values())
+    [...own].sort((p, q) => p[1] - q[1]).forEach(([level], n) => storeyOf.set(level, n + 1));
+  for (const L of storeyLevels) {
+    const storey = storeyOf.get(L.id) ?? 1;
+    const planLevel = planLevelOf(L.id);
+    out.set(L.id, { kind: "level", planLevel, storey });
+    for (const a of L.areas)
+      if (a.building !== undefined) out.set(a.id, { kind: "room", planLevel, storey, building: a.building });
+    // (generator 8, `upperRooms`) a doorway between two rooms of one building is that building's storey, said as its
+    // rooms are
+    const buildingOf = new Map(L.areas.map((a) => [a.id, a.building]));
+    for (const o of L.openings ?? []) {
+      const [p, q] = o.sides.map((s) => (s === null ? undefined : buildingOf.get(s)));
+      if (p !== undefined && p === q) out.set(o.id, { kind: "room", planLevel, storey, building: p });
+    }
+    // and a thing its rooms are furnished with, the building's whose room holds its cell
+    for (const f of L.features ?? []) {
+      const [x, y] = f.at;
+      const building =
+        L.areas[(L.cells.area[(y - L.bounds.y) * L.bounds.w + (x - L.bounds.x)] ?? 0) - 1]?.building;
+      if (building !== undefined) out.set(f.id, { kind: "room", planLevel, storey, building });
+    }
+  }
+  for (const lk of resolved.links ?? []) {
+    const L = storeyLevels.find((q) => q.id === lk.toLevel);
+    if (L === undefined) continue;
+    const [x, y] = lk.arrival;
+    const i = (y - L.bounds.y) * L.bounds.w + (x - L.bounds.x);
+    const building = L.areas[(L.cells.area[i] ?? 0) - 1]?.building;
+    const level = out.get(L.id);
+    if (building !== undefined && level !== undefined)
+      out.set(lk.id, { kind: "ladder", planLevel: level.planLevel, storey: level.storey, building });
+  }
+  return out;
+}
+
+/** What a generated id reads as in the plan's own words. */
+function storeyPhrase(n: StoreyName): string {
+  const s = String(n.storey);
+  if (n.kind === "level") return `${n.planLevel} (storey ${s})`;
+  if (n.kind === "ladder") return `the ladder to storey ${s} of building ${n.building ?? ""}`;
+  return `storey ${s} of building ${n.building ?? ""}`;
+}
+
+/**
+ * Text that names a storey level or one of its generated rooms or ladders, in the plan's own words: "street (storey
+ * 1)", "storey 1 of building inn", "the ladder to storey 1 of building inn". Only the exact ids in `names` are read
+ * (whole, the longest first); no other text is touched. The one writer of those words.
+ */
+export function storeyWords(text: string, names: StoreyNames): string {
+  let out = text;
+  for (const id of [...names.keys()].sort((a, b) => b.length - a.length)) {
+    if (!out.includes(id)) continue;
+    const escaped = id.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&");
+    out = out.replace(
+      // (the whole id: an id going on with "~" is another element's, a building's own volume named like a storey's)
+      new RegExp(`(?<![A-Za-z0-9_~-])${escaped}(?![A-Za-z0-9_~-])`, "g"),
+      storeyPhrase(names.get(id) as StoreyName),
+    );
   }
   return out;
 }
 
 /**
- * An issue or diagnostic in the plan's own words about a building's storeys: one raised on a storey level is said on its
- * plan level with the storey named, "(storey 1 of building inn)" after its message ("(storey 1)" when no building is
- * known; the building from its element, else from `buildingAt`, the building whose room holds its cell on that level);
- * its message and hint name storey levels and their elements as `storeyWords` does, and its element is the building.
- * Anything else is returned as it is. The one fold of what storey levels say: resolve's issues and the build's
- * diagnostics pass through it, so the app and the model only ever see plan level ids.
+ * An issue or diagnostic in the plan's own words about a building's storeys, by exact lookup in `names`: one raised on a
+ * storey level is said on its plan level with the storey named, "(storey 1 of building inn)" after its message ("(storey
+ * 1)" when no building is known; the building from its element, else from `buildingAt`, the building whose room holds
+ * its cell there); its message and hint name storey levels and their rooms and ladders as `storeyWords` does; its
+ * element and elements are the building (once each). Anything else, and everything when `names` is empty, is returned as
+ * it is. The one fold of what storey levels say: resolve's issues and the build's diagnostics pass through it, so the
+ * app and the model only ever see plan level ids.
  */
 export function inStoreyWords<
   T extends {
@@ -106,35 +188,44 @@ export function inStoreyWords<
     readonly message: string;
     readonly hint?: string | undefined;
     readonly elementId?: string | undefined;
+    readonly elementIds?: readonly string[] | undefined;
     readonly cell?: readonly [number, number] | undefined;
   },
 >(
   said: T,
+  names: StoreyNames,
   buildingAt?: (levelId: string, cell: readonly [number, number]) => string | undefined,
-  storeyIds: readonly string[] = [],
 ): T {
-  const at = said.levelId === undefined ? null : storeyLevelOf(said.levelId);
-  const building = storeyBuildingOf(said.elementId);
-  const words = (t: string): string => storeyWords(t, storeyIds);
-  const message = words(said.message);
-  const hint = said.hint === undefined ? undefined : words(said.hint);
-  if (at === null || said.levelId === undefined) {
-    if (message === said.message && hint === said.hint && building === null) return said;
+  if (names.size === 0) return said;
+  const level = said.levelId === undefined ? undefined : names.get(said.levelId);
+  const own = (id: string): string => names.get(id)?.building ?? id;
+  const building = said.elementId === undefined ? undefined : names.get(said.elementId)?.building;
+  const ids = said.elementIds === undefined ? undefined : [...new Set(said.elementIds.map(own))];
+  const message = storeyWords(said.message, names);
+  const hint = said.hint === undefined ? undefined : storeyWords(said.hint, names);
+  const idsMoved = ids !== undefined && ids.join("\n") !== (said.elementIds ?? []).join("\n");
+  if (level?.kind !== "level") {
+    if (message === said.message && hint === said.hint && building === undefined && !idsMoved) return said;
     return {
       ...said,
       message,
       ...(hint !== undefined ? { hint } : {}),
-      ...(building !== null ? { elementId: building } : {}),
+      ...(building !== undefined ? { elementId: building } : {}),
+      ...(ids !== undefined ? { elementIds: ids } : {}),
     };
   }
   const named =
-    building ?? (said.cell !== undefined ? buildingAt?.(said.levelId, said.cell) : undefined) ?? null;
+    building ??
+    (said.cell !== undefined && said.levelId !== undefined
+      ? buildingAt?.(said.levelId, said.cell)
+      : undefined);
   return {
     ...said,
-    levelId: at.planLevel,
-    message: `${message} (storey ${String(at.storey)}${named !== null ? ` of building ${named}` : ""})`,
+    levelId: level.planLevel,
+    message: `${message} (storey ${String(level.storey)}${named !== undefined ? ` of building ${named}` : ""})`,
     ...(hint !== undefined ? { hint } : {}),
-    ...(building !== null ? { elementId: building } : {}),
+    ...(building !== undefined ? { elementId: building } : {}),
+    ...(ids !== undefined ? { elementIds: ids } : {}),
   };
 }
 

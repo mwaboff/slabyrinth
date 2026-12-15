@@ -41,7 +41,11 @@ const FOCAL_REACH = 5;
 /** A room this much longer than wide has ends. */
 const LONG_ROOM = 1.6;
 
-export function zoneAnchors(L: ResolvedLevel, g: LevelGrid): ZoneAnchor[] {
+export function zoneAnchors(
+  L: ResolvedLevel,
+  g: LevelGrid,
+  generatedLink?: (x: number, y: number) => boolean,
+): ZoneAnchor[] {
   const n = g.w * g.h;
   const bits = new Uint8Array(n);
   const score = new Float32Array(n);
@@ -59,7 +63,7 @@ export function zoneAnchors(L: ResolvedLevel, g: LevelGrid): ZoneAnchor[] {
   for (const [a, cells] of [...cellsBy].sort((p, q) => p[0] - q[0])) {
     const area = L.areas[a - 1];
     if (!area) continue;
-    const z = roomZones(L, g, area, a, cells, bits, score, edge);
+    const z = roomZones(L, g, area, a, cells, bits, score, edge, generatedLink);
     if (!z) continue;
     out.push({
       kind: "zone",
@@ -128,6 +132,7 @@ function roomZones(
   bits: Uint8Array,
   score: Float32Array,
   edge: Float32Array,
+  generatedLink?: (x: number, y: number) => boolean,
 ): RoomZones | null {
   const w = g.w;
   const mine = (i: number): boolean =>
@@ -274,8 +279,23 @@ function roomZones(
     }
   };
   // stairs and links into the room are ways in too: door → focal point → stair
-  const ways = cells.filter((i) => ((L.cells.flags[i] ?? 0) & (CELL_FLAG.LINK | CELL_FLAG.STEPS)) !== 0);
+  const allWays = cells.filter((i) => ((L.cells.flags[i] ?? 0) & (CELL_FLAG.LINK | CELL_FLAG.STEPS)) !== 0);
+  const laid = generatedLink === undefined ? [] : allWays.filter((i) => generatedLink(...xy(i)));
+  const ways = allWays.filter((i) => !laid.includes(i));
   if (focalIdx.length > 0) traceTo(focalIdx, [...doorIdx, ...ways]);
+  // generator 8: a link the resolver laid (a ladder up a building's storeys) is reached from the nearest door along the
+  // wall band, never through the room's middle; from the focal point only where the band does not reach it
+  for (const t of laid) {
+    const along = (i: number): boolean => passable(i) && (band.get(i) ?? Infinity) <= 1;
+    const parent = walkPassable(g, doorIdx, (i) => along(i) || doorIdx.includes(i) || i === t);
+    if (parent.has(t)) {
+      for (let cur: number | undefined = t; cur !== undefined && cur >= 0;) {
+        lane.add(cur);
+        const p = parent.get(cur);
+        cur = p === -1 ? undefined : p;
+      }
+    } else if (focalIdx.length > 0) traceTo(focalIdx, [t]);
+  }
   const firstDoors = doors.slice(0, LANE_DOORS);
   for (let i = 0; i < firstDoors.length; i++)
     for (let j = i + 1; j < firstDoors.length; j++) {
