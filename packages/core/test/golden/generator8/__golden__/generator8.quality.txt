@@ -1478,11 +1478,11 @@ plans/upper-storeys-styles-v1 corridor_share –
 plans/upper-storeys-styles-v1 room_size_ratio –
 plans/upper-storeys-styles-v1 dead_ends_empty –
 plans/upper-storeys-styles-v1 no_way_back 0
-plans/upper-storeys-towers-v1 pieces 4204
+plans/upper-storeys-towers-v1 pieces 4200
 plans/upper-storeys-towers-v1 prop_share 0.104
 plans/upper-storeys-towers-v1 overlap_share 0.322
-plans/upper-storeys-towers-v1 pieces_per_tile 2.416
-plans/upper-storeys-towers-v1 pieces_per_column 3.706
+plans/upper-storeys-towers-v1 pieces_per_tile 2.414
+plans/upper-storeys-towers-v1 pieces_per_column 3.704
 plans/upper-storeys-towers-v1 prop_off_axis 0.044
 plans/upper-storeys-towers-v1 structure_off_axis 0
 plans/upper-storeys-towers-v1 prop_off_height_grid 0.433

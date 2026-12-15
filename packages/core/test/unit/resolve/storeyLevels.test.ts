@@ -477,4 +477,14 @@ describe("a roof of one part of a building standing in another part's storey", (
     const at7 = codes(7);
     expect([...codes(8)].filter((c) => !at7.has(c))).toEqual([]);
   });
+
+  it("no bartizan's corbel hangs into the room of the storey under it (a seed whose room reached that wall)", () => {
+    // the corbel under a hung volume is laid on its outer faces only, not on the face against the tower's storey
+    const plan = { ...towers(8), seed: 4055616904 };
+    const r = resolvePlan(plan, palettes);
+    const said = verifyBuild(r, realize(r, palettes, {}), palettes).diagnostics.filter(
+      (d) => d.severity !== "info" && d.message.includes("~lip"),
+    );
+    expect(said.map((d) => d.message)).toEqual([]);
+  });
 });

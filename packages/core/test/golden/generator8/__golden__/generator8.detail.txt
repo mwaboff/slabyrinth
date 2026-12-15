@@ -15573,10 +15573,10 @@ plans/upper-storeys-towers-v1 g~s3 part warden~s4ladder 2
 plans/upper-storeys-towers-v1 g~s4 pieces feature 33
 plans/upper-storeys-towers-v1 g~s4 pieces floor 26
 plans/upper-storeys-towers-v1 g~s4 pieces opening 2
-plans/upper-storeys-towers-v1 g~s4 pieces wall 92
+plans/upper-storeys-towers-v1 g~s4 pieces wall 88
 plans/upper-storeys-towers-v1 g~s4 pieces wall_post 34
-plans/upper-storeys-towers-v1 g~s4 layer storey:4 187
-plans/upper-storeys-towers-v1 g~s4 part alembic~bartizan0~lip 8
+plans/upper-storeys-towers-v1 g~s4 layer storey:4 183
+plans/upper-storeys-towers-v1 g~s4 part alembic~bartizan0~lip 6
 plans/upper-storeys-towers-v1 g~s4 part alembic~bartizan0~post 4
 plans/upper-storeys-towers-v1 g~s4 part alembic~bartizan0~wall 6
 plans/upper-storeys-towers-v1 g~s4 part alembic~s4inner1 1
@@ -15599,7 +15599,7 @@ plans/upper-storeys-towers-v1 g~s4 part alembic~s4room2~room#9 1
 plans/upper-storeys-towers-v1 g~s4 part alembic~s4~post 8
 plans/upper-storeys-towers-v1 g~s4 part alembic~s4~wall 22
 plans/upper-storeys-towers-v1 g~s4 part floor:floor.flagstone 26
-plans/upper-storeys-towers-v1 g~s4 part warden~bartizan0~lip 8
+plans/upper-storeys-towers-v1 g~s4 part warden~bartizan0~lip 6
 plans/upper-storeys-towers-v1 g~s4 part warden~bartizan0~post 4
 plans/upper-storeys-towers-v1 g~s4 part warden~bartizan0~wall 9
 plans/upper-storeys-towers-v1 g~s4 part warden~s4inner1 1
