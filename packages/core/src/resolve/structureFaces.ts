@@ -422,8 +422,10 @@ export function structureClaims(
     claim(st.cells, st.condition === "ruined" ? ruined : null);
   }
   const at = storeyLevelOf(L.id);
-  // (a storey level's openings are its buildings' windows, built by their shells: resolve/building/storeys.ts)
-  if (at !== null) for (const o of L.openings) openings.add(o.id);
+  // (a storey level's openings out of its rooms are its buildings' windows, built by their shells:
+  // resolve/building/storeys.ts; a doorway between two of its rooms, generator 8's `upperRooms`, is the level's own)
+  if (at !== null)
+    for (const o of L.openings) if (o.sides[0] === null || o.sides[1] === null) openings.add(o.id);
   const plan = at === null ? undefined : levels.find((P) => P.id === at.planLevel);
   for (const st of plan?.structures ?? []) {
     if (st.kind !== "building" || at === null) continue;

@@ -28,7 +28,7 @@
  * the same layout, whatever was laid before.
  */
 import type { OpeningKind, Side, Vec2 } from "../../contracts/plan";
-import { ROOM_MIN_WIDTH } from "../../gen/buildingProgramme";
+import { ordinaryCells, ROOM_MIN_WIDTH } from "../../gen/buildingProgramme";
 import { OPPOSITE, SIDE_STEP, SIDES } from "../../gen/gridGeometry";
 import { subSeed } from "../../util/hash";
 import { maxOf, minOf, pushAll } from "../../util/lists";
@@ -46,6 +46,8 @@ export interface LayoutRoom {
   readonly minCells: number;
   /** The narrowest the room may be either way (default ROOM_MIN_WIDTH). */
   readonly minWidth?: number;
+  /** Its ordinary largest size (default gen/buildingProgramme.ts `ordinaryCells`: a factor of minCells). */
+  readonly maxCells?: number;
   /** The doorway into it (default a door). */
   readonly doorway?: "door" | "open";
 }
@@ -84,6 +86,11 @@ export interface StoreyArrival {
   readonly cells: readonly Vec2[];
   /** A wall flight: the outer wall it runs along; a free flight: the side of `at` facing the stairwell. */
   readonly side?: Side;
+  /**
+   * The foot of the way further up, standing on this storey (the ladder to the storey above): its cells lie in the
+   * landing, walked to from the arrival, and no doorway stands on them.
+   */
+  readonly onward?: readonly Vec2[];
 }
 
 export interface StoreyPlate {
@@ -105,7 +112,8 @@ export interface StoreyPlate {
 
 // ───────────────────────────── what it returns ─────────────────────────────
 
-export type LayoutFamily = "hall" | "corridor" | "L";
+/** `comb`: a trunk with branches, for a plate too deep for one corridor; `grid`: the fallback (`layGrid`). */
+export type LayoutFamily = "hall" | "corridor" | "L" | "comb" | "grid";
 
 /** What a laid room is in its set. */
 export type LaidPart = "landing" | "unit" | "attached" | "shared";
@@ -147,7 +155,7 @@ export interface StoreyLayout<R extends LayoutRoom> {
   readonly doorways: readonly StoreyDoorway[];
   readonly door: VirtualDoor;
   readonly dropped: readonly DroppedRoom[];
-  /** Candidate layouts built for this set, all its reductions together (at most SEARCH_CAP). */
+  /** Candidate layouts built for this set, all its reductions together (at most `searchCap` of the plate). */
   readonly tried: number;
 }
 
@@ -161,6 +169,15 @@ export interface VirtualDoor {
 
 /** The most candidate layouts built per set. */
 export const SEARCH_CAP = 64;
+/** A plate up to this many cells may build SEARCH_CAP candidates per set; a larger one fewer, in proportion. */
+const SEARCH_CELLS = 200;
+/** The fewest candidates built per set on the largest plate. */
+const LEAST_SEARCH = 8;
+/** The candidates built per set on a plate of `cells` (a candidate costs about its cells to build). */
+export const searchCap = (cells: number): number =>
+  cells <= SEARCH_CELLS
+    ? SEARCH_CAP
+    : Math.max(LEAST_SEARCH, Math.floor((SEARCH_CAP * SEARCH_CELLS) / cells));
 /** The least share of the plate the landing keeps (a corridor 1 wide down a plate 8 deep). */
 export const MIN_LANDING_SHARE = 0.12;
 /** Clear height a figure stands in (attics: the standing strip; doorways and the landing need it). */
@@ -171,6 +188,8 @@ const WIDE_CORRIDOR_DEPTH = 9;
 const L_PLATE_CELLS = 120;
 /** The depths tried for the far leg of an L cut from one rectangle: rooms of 3 either side of a corridor. */
 const L_FAR_DEPTHS = [7, 8] as const;
+/** The shortest wall a doorway stands in clear of the walls meeting it at either end: the door and a cell each side. */
+const DOOR_WALL = 3;
 /** The fewest cells any room has (a store 2 x 2): a smaller scrap left beside the landing is part of it. */
 const LEAST_ROOM = 4;
 /** The most regions of a candidate left to the landing (a stair hall) instead of taking a room. */
@@ -179,6 +198,17 @@ const MAX_IDLE = 2;
 const SPLITS_PER_SPINE = 256;
 /** The most offsets tried for one leg. */
 const LEG_OFFSETS = 3;
+/** No room of a layout is more than this many times its ordinary largest size (`ordinaryCells`). */
+export const OVERSIZE_LIMIT = 2;
+/** On a storey of BIG_STOREY cells or more, the landing takes less than this share of it. */
+export const LANDING_MOST = 0.4;
+export const BIG_STOREY = 60;
+/** A plate with a rectangle this deep both ways is laid as a comb: one corridor would leave its rooms too deep. */
+const COMB_DEPTH = 15;
+/** A comb's branch strip, along its trunk: a branch corridor 1 wide with rooms either side of it. */
+const BRANCH_SPAN = 9;
+/** A side of a comb's trunk narrower than this takes no branches: its rooms open off the trunk itself. */
+const BRANCH_SIDE = 4;
 
 /** How the way in's side is found for each arrival: the side stated (the flight's wall, the stairwell) or the nearest outer wall. */
 const DOOR_SIDE: Readonly<Record<ArrivalKind, "stated" | "nearestWall">> = {
@@ -199,12 +229,11 @@ const PENALTY = {
   uneven: 2,
   /** A region left to the landing. */
   idleRegion: 1,
-  /** A room more than OVERSIZED times the most of its share of the storey. */
-  oversized: 1,
+  /** A room past its ordinary largest size (`ordinaryCells`): one room where two belong. */
+  oversized: 3,
 } as const;
 const BIG_LANDING_SHARE = 0.3;
 const LONG_ROOM = 3;
-const OVERSIZED = 2.5;
 
 // ───────────────────────────── geometry ─────────────────────────────
 
@@ -243,8 +272,33 @@ function walk(from: readonly string[], within: ReadonlySet<string>): Map<string,
   return dist;
 }
 
-/** The shortest 4-connected walk from a cell to any of `to` over cells `may` allows (both ends included); null if none. */
+/**
+ * The shortest 4-connected walk from a cell to any of `to` over cells `may` allows (both ends included); null if none.
+ * Of the shortest walks to the nearest such cell, one with a single turn (along x then y, else y then x) where one is
+ * free, so a head off the landing runs straight like a passage and never in steps.
+ */
 function pathTo(from: string, to: ReadonlySet<string>, may: (k: string) => boolean): string[] | null {
+  const any = shortestPath(from, to, may);
+  const target = any?.[0];
+  if (any === null || target === undefined) return null;
+  const [fx, fy] = cellOf(from);
+  const [tx, ty] = cellOf(target);
+  for (const xFirst of [true, false]) {
+    const out = [from];
+    let [x, y] = [fx, fy];
+    for (const leg of xFirst ? ["x", "y"] : ["y", "x"])
+      while (leg === "x" ? x !== tx : y !== ty) {
+        if (leg === "x") x += Math.sign(tx - x);
+        else y += Math.sign(ty - y);
+        out.push(key(x, y));
+      }
+    if (out.slice(1).every(may)) return out.reverse();
+  }
+  return any;
+}
+
+/** The shortest walk from a cell to the nearest of `to` (the target first, `from` last), by breadth-first search. */
+function shortestPath(from: string, to: ReadonlySet<string>, may: (k: string) => boolean): string[] | null {
   const back = new Map<string, string>([[from, from]]);
   let front = [from];
   while (front.length > 0) {
@@ -354,6 +408,8 @@ class Plate {
   readonly at: string;
   readonly pinned: readonly string[];
   readonly holes: ReadonlySet<string>;
+  /** The foot of the way further up: in the landing, walked to, no doorway on it. */
+  readonly onward: readonly string[];
   readonly door: VirtualDoor;
   /** The cells split into rooms: the plate, or an attic's standing strip. */
   readonly strip: Zone;
@@ -369,6 +425,10 @@ class Plate {
     this.at = key(p.arrival.at[0], p.arrival.at[1]);
     this.pinned = [...new Set([this.at, ...p.arrival.cells.map(([x, y]) => key(x, y))])].sort(byKey);
     this.holes = new Set(this.pinned.filter((k) => k !== this.at));
+    this.onward = (p.arrival.onward ?? [])
+      .map(([x, y]) => key(x, y))
+      .filter((k) => this.set.has(k) && !this.holes.has(k))
+      .sort(byKey);
     this.door = virtualDoor(p);
     this.attic = p.clearAt !== undefined;
     const clear = p.clearAt;
@@ -417,7 +477,11 @@ class Plate {
     roomOf: ReadonlyMap<string, number>,
     between?: (a: number | undefined, b: number) => boolean,
   ): boolean {
-    return this.hasWindows && partitionMeetsOpening(this.set, this.openings, this.openingAt, roomOf, between);
+    // (a partition between two of these rooms starts at one of their cells: only theirs are looked from)
+    return (
+      this.hasWindows &&
+      partitionMeetsOpening(this.set, this.openings, this.openingAt, roomOf, between, roomOf.keys())
+    );
   }
 }
 
@@ -512,6 +576,12 @@ function spinesOf(pl: Plate): Spine[] {
       add([leg], "corridor");
     return out;
   }
+  // a plate too deep for one corridor: a comb (its rooms off branches either side of a trunk through the way in)
+  const rects = decompose(pl.cells.map(cellOf));
+  if (rects?.some((r) => Math.min(r.w, r.h) >= COMB_DEPTH)) {
+    for (const axis of ["x", "y"] as const) for (const legs of combLegs(pl, axis)) add(legs, "comb");
+    if (out.length > 0) return out;
+  }
   const whole = strip;
   for (const axis of ["x", "y"] as const) {
     const vs = whole.cells.map((k) => vOf(axis, cellOf(k)));
@@ -533,6 +603,46 @@ function spinesOf(pl: Plate): Spine[] {
     for (const axis of ["x", "y"] as const)
       for (const l1 of legsOf(z1, axis, 2, pl.at, () => true))
         for (const l2 of legsOf(z2, OTHER[axis], 2, null, () => true)) add([l1, l2], "L");
+  }
+  return out;
+}
+
+/**
+ * A comb's legs with its trunk along `axis`: the trunk a band 2 wide through the way in, across the whole plate; each
+ * side of it at least BRANCH_SIDE deep cut along the trunk into strips about BRANCH_SPAN long, each strip a branch (a
+ * band 1 wide down its middle, at right angles to the trunk, entered from it); a narrower side lies beside the trunk.
+ * One set of legs per band offset holding the way in.
+ */
+function combLegs(pl: Plate, axis: Axis): Leg[][] {
+  const across = OTHER[axis];
+  const atV = vOf(axis, cellOf(pl.at));
+  const out: Leg[][] = [];
+  for (const c of [atV - 1, atV]) {
+    const vOfK = (k: string): number => vOf(axis, cellOf(k));
+    const low = pl.cells.filter((k) => vOfK(k) < c);
+    const high = pl.cells.filter((k) => vOfK(k) >= c + 2);
+    const depth = (cells: readonly string[]): number =>
+      cells.length === 0 ? 0 : maxOf(cells.map(vOfK)) - minOf(cells.map(vOfK)) + 1;
+    const sides = [low, high].filter((s) => depth(s) >= BRANCH_SIDE);
+    const branched = new Set(sides.flat());
+    const trunk: Leg = { zone: zoneOf(pl.cells.filter((k) => !branched.has(k))), axis, c, cw: 2 };
+    const legs: Leg[] = [trunk];
+    for (const side of sides) {
+      const us = side.map((k) => uOf(axis, cellOf(k)));
+      const [u0, u1] = [minOf(us), maxOf(us)];
+      const n = Math.max(1, Math.round((u1 - u0 + 1) / BRANCH_SPAN));
+      for (let s = 0; s < n; s++) {
+        const a = u0 + Math.floor(((u1 - u0 + 1) * s) / n);
+        const b = u0 + Math.floor(((u1 - u0 + 1) * (s + 1)) / n) - 1;
+        const cells = side.filter((k) => {
+          const u = uOf(axis, cellOf(k));
+          return u >= a && u <= b;
+        });
+        if (cells.length > 0)
+          legs.push({ zone: zoneOf(cells), axis: across, c: Math.floor((a + b) / 2), cw: 1 });
+      }
+    }
+    out.push(legs);
   }
   return out;
 }
@@ -612,6 +722,13 @@ function buildSpine(pl: Plate, legs: readonly Leg[], family: LayoutFamily): Spin
     if (!path) return null;
     for (const k of [...band, ...path]) landing.add(k);
   }
+  // the foot of the way further up joins the landing by the shortest walk from what the arrival reaches
+  for (const k of pl.onward) {
+    const reached = walk([pl.at], new Set([...landing].filter((c) => !pl.holes.has(c))));
+    const path = pathTo(k, new Set(reached.keys()), (c) => pl.set.has(c) && !pl.holes.has(c));
+    if (!path) return null;
+    for (const c of path) landing.add(c);
+  }
   // the landing is what the arrival reaches round the stairwell; a piece the stairwell cuts off goes to the rooms
   const walkable = new Set([...landing].filter((k) => !pl.holes.has(k)));
   const dist = walk([pl.at], walkable);
@@ -678,8 +795,10 @@ interface Item<R extends LayoutRoom> {
   readonly attached: readonly R[];
   readonly shared: boolean;
   readonly share: number;
-  /** Least width along its leg: the main room's, plus the widest attached room beside it. */
+  /** Least width along its leg beside other items: the main room's, plus the widest attached room beside it. */
   readonly minWidth: number;
+  /** Least width along its leg alone in a region: the main room's (its attached rooms may stand behind it). */
+  readonly leastWidth: number;
   readonly minCells: number;
 }
 
@@ -759,12 +878,61 @@ interface Candidate<R extends LayoutRoom> {
   readonly spread: number;
 }
 
+/** How many ways `compositions` lists (stopping counting past `limit`). */
+function compositionCount(n: number, k: number, idle: number, limit: number): number {
+  const choose = (a: number, b: number): number => {
+    if (b < 0 || b > a) return 0;
+    let c = 1;
+    for (let i = 1; i <= Math.min(b, a - b); i++) {
+      c = (c * (a - Math.min(b, a - b) + i)) / i;
+      if (c > limit) return limit + 1;
+    }
+    return Math.round(c);
+  };
+  let total = 0;
+  for (let z = 0; z <= Math.min(idle, k - 1); z++) {
+    total += choose(k, z) * choose(n - 1, k - z - 1);
+    if (total > limit) return limit + 1;
+  }
+  return total;
+}
+
+/**
+ * The items shared among the regions in proportion to their cells (each next item to the region whose rooms would
+ * stay largest, within what its length along the leg holds): the one split of a spine with too many to list. Null when
+ * the regions cannot hold them all.
+ */
+function spread<R extends LayoutRoom>(seq: readonly Item<R>[], regions: readonly Region[]): number[] | null {
+  const widest = maxOf(seq.map((it) => it.minWidth));
+  const least = minOf(seq.map((it) => it.leastWidth));
+  const narrowest = minOf(seq.map((it) => widthOf(it.room)));
+  // (a region shallower than the narrowest room takes none: it stays the landing's)
+  const cap = regions.map((r) => {
+    const len = r.u1 - r.u0 + 1;
+    if (maxOf(r.cells.map(r.w)) + 1 < narrowest) return 0;
+    return len >= widest ? Math.floor(len / widest) : len >= least ? 1 : 0;
+  });
+  if (cap.reduce((t, c) => t + c, 0) < seq.length) return null;
+  const counts = regions.map(() => 0);
+  for (let n = 0; n < seq.length; n++) {
+    let best = -1;
+    for (let i = 0; i < regions.length; i++) {
+      if ((counts[i] as number) >= (cap[i] as number)) continue;
+      const per = (r: number): number => (regions[r] as Region).cells.length / ((counts[r] as number) + 1);
+      if (best < 0 || per(i) > per(best)) best = i;
+    }
+    counts[best] = (counts[best] as number) + 1;
+  }
+  return counts;
+}
+
 /** Ways to cut n items into k runs of at least one, in order. */
 function compositions(n: number, k: number, idle: number, limit: number): number[][] {
   const out: number[][] = [];
   // exactly `idleLeft` of the regions take nothing
   const go = (left: number, regions: number, idleLeft: number, acc: number[]): void => {
-    if (out.length >= limit) return;
+    // (a branch whose regions to come cannot each take one of what is left is cut: the list is the same)
+    if (out.length >= limit || left < regions - idleLeft) return;
     if (regions === 0) {
       if (left === 0 && idleLeft === 0) out.push(acc);
       return;
@@ -794,15 +962,26 @@ export function layStoreySet<R extends LayoutRoom>(
 ): StoreyLayout<R> | null {
   const pl = new Plate(plate);
   if (!pl.sound()) return null;
+  return laySet(pl, spinesOf(pl), set, options);
+}
+
+/** `layStoreySet` over a plate read once and its spines (a storey tries several sets on one plate). */
+function laySet<R extends LayoutRoom>(
+  pl: Plate,
+  spines: readonly Spine[],
+  set: StoreySet<R>,
+  options: LayoutOptions,
+): StoreyLayout<R> | null {
+  const plate = pl.p;
   const prng = createPrng(subSeed(plate.seed, `storey:${set.id}`));
   // one share drawn per unit (all its copies alike) and per attached room
   const shareOf = (r: LayoutRoom): number => r.share[0] + (r.share[1] - r.share[0]) * prng.next();
   const shares = set.units.map((u) => ({ room: shareOf(u.room), attached: (u.attached ?? []).map(shareOf) }));
-  const spines = spinesOf(pl);
   const minLanding = set.minLandingShare ?? MIN_LANDING_SHARE;
+  const cap = searchCap(pl.cells.length);
   let tried = 0;
   for (const red of reductions(set)) {
-    if (tried >= SEARCH_CAP) break;
+    if (tried >= cap) break;
     const items: Item<R>[] = [];
     set.units.forEach((u, i) => {
       const att = red.attached[i] === true ? (u.attached ?? []) : [];
@@ -814,7 +993,9 @@ export function layStoreySet<R extends LayoutRoom>(
           attached: att,
           shared: u.shared === true,
           share: s.room + (red.attached[i] === true ? s.attached.reduce((t, x) => t + x, 0) : 0),
-          minWidth: widthOf(u.room) + (att.length > 0 ? maxOf(att.map(widthOf)) : 0),
+          // (a room's way in needs a wall of DOOR_WALL along the leg; an attached room takes its own width beside it)
+          minWidth: Math.max(DOOR_WALL, widthOf(u.room)) + (att.length > 0 ? maxOf(att.map(widthOf)) : 0),
+          leastWidth: Math.max(DOOR_WALL, widthOf(u.room)),
           minCells: u.room.minCells + att.reduce((t, a) => t + a.minCells, 0),
         });
     });
@@ -823,11 +1004,11 @@ export function layStoreySet<R extends LayoutRoom>(
     const candidates = candidatesOf(pl, spines, items);
     // over the cap: drawn by seed, those leaving fewer regions to the landing and with slots of more like size first
     const pool =
-      candidates.length > SEARCH_CAP - tried
+      candidates.length > cap - tried
         ? prng
             .shuffle(candidates)
             .sort((a, b) => a.idle - b.idle || a.spread - b.spread)
-            .slice(0, SEARCH_CAP - tried)
+            .slice(0, cap - tried)
         : candidates;
     const passed: Built<R>[] = [];
     for (const c of pool) {
@@ -853,17 +1034,141 @@ export function layStoreySet<R extends LayoutRoom>(
   return null;
 }
 
-/** Lays the first of the sets (in the caller's draw order) that fits; null when none does. */
+/**
+ * Lays the first of the sets (in the caller's draw order) that fits with no room past its ordinary size (one room where
+ * two belong); else the first that fits (on a plate past SEARCH_CELLS, the first that fits); null when none does.
+ */
 export function layStorey<R extends LayoutRoom>(
   plate: StoreyPlate,
   sets: readonly StoreySet<R>[],
   options: LayoutOptions = {},
 ): StoreyLayout<R> | null {
+  const pl = new Plate(plate);
+  if (!pl.sound()) return null;
+  const spines = spinesOf(pl);
+  let first: StoreyLayout<R> | null = null;
   for (const set of sets) {
-    const got = layStoreySet(plate, set, options);
-    if (got) return got;
+    const got = laySet(pl, spines, set, options);
+    if (!got) continue;
+    // (a plate past SEARCH_CELLS keeps the first set that lays: every room is within OVERSIZE_LIMIT already)
+    if (pl.cells.length > SEARCH_CELLS) return got;
+    if (!got.rooms.some((r) => r.part !== "landing" && r.cells.length > ordinaryCells(r.room))) return got;
+    first ??= got;
   }
-  return null;
+  return first;
+}
+
+/**
+ * The fallback for a plate no set lays: blocks about the size of `room` at its ordinary largest, cut on a grid over the
+ * plate. The block the way up arrives in, with a walk from it to the foot of the way further up, is the landing; what
+ * is left of every other block is a room of `room`'s kind entered from a neighbour nearer the landing (a block no doorway
+ * reaches joins a neighbour; a scrap smaller than the room's fewest cells joins the smallest neighbour). Null when the
+ * plate is no more than its landing.
+ */
+export function layGrid<R extends LayoutRoom>(
+  plate: StoreyPlate,
+  landing: R,
+  room: R,
+): StoreyLayout<R> | null {
+  const pl = new Plate(plate);
+  if (!pl.sound()) return null;
+  const side = Math.max(DOOR_WALL, Math.round(Math.sqrt(ordinaryCells(room))));
+  const b = boundsOf(pl.cells.map(cellOf));
+  const byBlock = new Map<string, string[]>();
+  for (const k of pl.cells) {
+    const [x, y] = cellOf(k);
+    const blk = `${String(Math.floor((x - b.x) / side))},${String(Math.floor((y - b.y) / side))}`;
+    byBlock.set(blk, [...(byBlock.get(blk) ?? []), k]);
+  }
+  const blocks = [...byBlock.values()].flatMap(parts);
+  // the landing: the block the way up arrives in, the way up's cells, and a walk from it to each foot further up
+  const arrival = new Set(blocks.find((u) => u.includes(pl.at)) ?? []);
+  const landingSet = new Set([...arrival, ...pl.pinned, ...pl.onward]);
+  for (const k of pl.onward)
+    for (const c of shortestPath(k, arrival, (n) => pl.set.has(n) && !pl.holes.has(n)) ?? [])
+      landingSet.add(c);
+  const units = [[...landingSet], ...blocks.flatMap((u) => parts(u.filter((k) => !landingSet.has(k))))];
+  const unitIndex = (): Map<string, number> => {
+    const m = new Map<string, number>();
+    units.forEach((u, i) => {
+      for (const k of u) m.set(k, i);
+    });
+    return m;
+  };
+  let unitOf = unitIndex();
+  // a scrap too small for a room of its kind joins its smallest neighbour
+  const neighboursOf = (i: number, of: Map<string, number>): number[] =>
+    [...new Set((units[i] as string[]).flatMap((k) => neighbours(k).map((n) => of.get(n))))]
+      .filter((j): j is number => j !== undefined && j !== i)
+      .sort((p, q) => (units[p] as string[]).length - (units[q] as string[]).length || p - q);
+  for (let i = units.length - 1; i >= 1; i--) {
+    if ((units[i] as string[]).length >= Math.max(LEAST_ROOM, room.minCells)) continue;
+    const to = neighboursOf(i, unitIndex())[0];
+    if (to === undefined) continue;
+    units[to] = [...(units[to] as string[]), ...(units[i] as string[])];
+    units.splice(i, 1);
+  }
+  if (units.length < 2) return null;
+  // each room entered from a neighbour already reached, breadth first from the landing; one no doorway reaches joins it
+  const prng = createPrng(subSeed(plate.seed, "storey:grid"));
+  const order = [0];
+  const via = new Map<number, number>();
+  const doors = new Map<number, { at: [number, number]; side: Side }>();
+  const used = new Set<string>();
+  for (let grown = true; grown;) {
+    grown = false;
+    unitOf = unitIndex();
+    const sets = units.map((u) => new Set(u));
+    const ownerOf: OwnerOf = (k) => unitOf.get(k);
+    for (let i = 1; i < units.length; i++) {
+      if (order.includes(i)) continue;
+      const from = neighboursOf(i, unitOf).filter((j) => order.includes(j));
+      for (const j of from) {
+        const spots = doorSpots(pl, sets[j] as Set<string>, sets[i] as Set<string>, ownerOf, used);
+        if (spots.length === 0) continue;
+        const spot = prng.pick(spots);
+        const [sx, sy] = SIDE_STEP[spot.side];
+        used.add(key(spot.at[0], spot.at[1]));
+        used.add(key(spot.at[0] + sx, spot.at[1] + sy));
+        order.push(i);
+        via.set(i, j);
+        doors.set(i, spot);
+        grown = true;
+        break;
+      }
+    }
+    if (grown || order.length === units.length) continue;
+    // (no doorway reaches what is left: its first piece beside a reached room joins that room)
+    const i = units.findIndex(
+      (_, k) => !order.includes(k) && neighboursOf(k, unitOf).some((j) => order.includes(j)),
+    );
+    if (i < 0) return null;
+    const to = neighboursOf(i, unitOf).find((j) => order.includes(j)) as number;
+    units[to] = [...(units[to] as string[]), ...(units[i] as string[])];
+    units[i] = [];
+    order.push(i);
+    grown = true;
+  }
+  const kept = order.filter((i) => (units[i] as string[]).length > 0);
+  const index = new Map(kept.map((u, r) => [u, r]));
+  const rooms: StoreyRoom<R>[] = kept.map((u, r) => ({
+    room: r === 0 ? landing : room,
+    part: r === 0 ? "landing" : "unit",
+    cells: [...(units[u] as string[])].sort(byKey).map(cellOf),
+    via: r === 0 ? -1 : (index.get(via.get(u) as number) as number),
+    unit: r === 0 ? -1 : 0,
+  }));
+  const doorways: StoreyDoorway[] = kept.slice(1).map((u) => {
+    const spot = doors.get(u) as { at: [number, number]; side: Side };
+    return {
+      kind: room.doorway ?? "door",
+      at: spot.at,
+      side: spot.side,
+      width: 1,
+      rooms: [index.get(via.get(u) as number) as number, index.get(u) as number],
+    };
+  });
+  return { set: "grid", family: "grid", rooms, doorways, door: pl.door, dropped: [], tried: 0 };
 }
 
 /** Every candidate of the items over the spines whose regions can hold them (widths and cells add up). */
@@ -885,7 +1190,13 @@ function candidatesOf<R extends LayoutRoom>(
   const out: Candidate<R>[] = [];
   for (const spine of spines)
     orders.forEach((seq, oi) => {
-      for (const counts of compositions(seq.length, spine.regions.length, MAX_IDLE, SPLITS_PER_SPINE)) {
+      // (the first SPLITS_PER_SPINE splits in order; where there are more and none of those fits, or the plate is past
+      // SEARCH_CELLS, the one in proportion to the regions' cells too; none where the items are too few for the regions)
+      const count = compositionCount(seq.length, spine.regions.length, MAX_IDLE, SPLITS_PER_SPINE);
+      const listed =
+        count === 0 ? [] : compositions(seq.length, spine.regions.length, MAX_IDLE, SPLITS_PER_SPINE);
+      const before = out.length;
+      const consider = (counts: readonly number[]): void => {
         let at = 0;
         const fits = counts.every((n, ri) => {
           const reg = spine.regions[ri] as Region;
@@ -894,14 +1205,17 @@ function candidatesOf<R extends LayoutRoom>(
           const len = reg.u1 - reg.u0 + 1;
           const holds = (w: number, cells: number): boolean =>
             w <= len && (pl.attic || cells <= reg.cells.length);
-          // a region left to the landing is one too small for any unit
-          if (n === 0) return !units.some((it) => holds(it.minWidth, it.minCells));
+          // a region left to the landing is one too small for any unit alone (the landing is a way through, not a hall)
+          if (n === 0) return !units.some((it) => holds(it.leastWidth, it.minCells));
+          // one item alone may stand its attached rooms behind it; several stand side by side
+          const only = chunk[0];
+          if (n === 1 && only !== undefined) return holds(only.leastWidth, only.minCells);
           return holds(
             chunk.reduce((t, it) => t + it.minWidth, 0),
             chunk.reduce((t, it) => t + it.minCells, 0),
           );
         });
-        if (!fits) continue;
+        if (!fits) return;
         // how unlike the slots are: the largest region's cells per item over the smallest's, in halves
         const per = counts.flatMap((n, ri) =>
           n > 0 ? [(spine.regions[ri] as Region).cells.length / n] : [],
@@ -909,11 +1223,17 @@ function candidatesOf<R extends LayoutRoom>(
         out.push({
           spine,
           items: seq,
-          counts,
+          counts: [...counts],
           key: `${spine.key}|${oi}|${counts.join(",")}`,
           idle: counts.filter((n) => n === 0).length,
           spread: Math.round((2 * maxOf(per)) / minOf(per)),
         });
+      };
+      for (const counts of listed) consider(counts);
+      // (always on a plate past SEARCH_CELLS: there the listed splits, lopsided, rarely build)
+      if (count > SPLITS_PER_SPINE && (out.length === before || pl.cells.length > SEARCH_CELLS)) {
+        const even = spread(seq, spine.regions);
+        if (even) consider(even);
       }
     });
   return out;
@@ -942,7 +1262,9 @@ function cutRegion<R extends LayoutRoom>(
   chunk: readonly Item<R>[],
 ): Slot<R>[] | null {
   const len = reg.u1 - reg.u0 + 1;
-  const mins = chunk.map((it) => it.minWidth);
+  // (one item alone takes the region's whole length: its attached rooms may stand behind it)
+  const mins =
+    chunk.length === 1 ? chunk.map((it) => Math.min(it.minWidth, len)) : chunk.map((it) => it.minWidth);
   const widths = fit(
     len,
     chunk.map((it) => it.share),
@@ -1041,31 +1363,56 @@ function doorEdges(
   b: ReadonlySet<string>,
 ): Array<{ at: [number, number]; side: Side }> {
   const out: Array<{ at: [number, number]; side: Side }> = [];
+  // (never on the stairwell, nor on the foot of the way further up, nor under the eaves)
+  const off = (k: string): boolean => pl.holes.has(k) || pl.onward.includes(k) || !pl.stands(k);
   for (const k of [...a].sort(byKey)) {
-    if (pl.holes.has(k) || !pl.stands(k)) continue;
+    if (off(k)) continue;
     const [x, y] = cellOf(k);
     for (const s of SIDES) {
       const n = key(x + SIDE_STEP[s][0], y + SIDE_STEP[s][1]);
-      if (b.has(n) && !pl.holes.has(n) && pl.stands(n)) out.push({ at: [x, y], side: s });
+      if (b.has(n) && !off(n)) out.push({ at: [x, y], side: s });
     }
   }
   return out;
 }
 
-/** Where a doorway may stand: off the ends of the longest wall between them (one in from an end first), else anywhere on it. */
+/** Who holds a cell: cells of two different holders have a wall between them; undefined is off the plate. */
+type OwnerOf = (k: string) => number | undefined;
+
+/**
+ * A doorway stands clear of the walls: at each end of its edge, no wall meets it (the cells beyond that end, on both
+ * sides, are their own rooms'), so a door piece's frame never stands into a partition or the outer wall.
+ */
+function endsClear(e: { at: readonly [number, number]; side: Side }, ownerOf: OwnerOf): boolean {
+  const [x, y] = e.at;
+  const [dx, dy] = SIDE_STEP[e.side];
+  const along = dx === 0 ? [SIDE_STEP.E, SIDE_STEP.W] : [SIDE_STEP.N, SIDE_STEP.S];
+  const a = ownerOf(key(x, y));
+  const b = ownerOf(key(x + dx, y + dy));
+  return along.every(
+    ([ax, ay]) => ownerOf(key(x + ax, y + ay)) === a && ownerOf(key(x + dx + ax, y + dy + ay)) === b,
+  );
+}
+
+/**
+ * Where a doorway may stand between two rooms: clear of the walls at its ends, on no cell beside another doorway
+ * (`used`, so two doors never open into one cell), near an end of the longest such stretch of the wall between them.
+ */
 function doorSpots(
   pl: Plate,
   a: ReadonlySet<string>,
   b: ReadonlySet<string>,
+  ownerOf: OwnerOf,
+  used: ReadonlySet<string> = new Set(),
 ): Array<{ at: [number, number]; side: Side }> {
-  const runs = straightRuns(doorEdges(pl, a, b)).sort((p, q) => q.length - p.length);
-  for (const run of runs) {
-    if (run.length < 3) continue;
-    const inner = run.slice(1, -1);
-    const near = inner.filter((e) => e === run[1] || e === run[run.length - 2]);
-    return near.length > 0 ? near : inner;
-  }
-  return runs[0] ?? [];
+  const free = doorEdges(pl, a, b).filter((e) => {
+    const [dx, dy] = SIDE_STEP[e.side];
+    return (
+      endsClear(e, ownerOf) && !used.has(key(e.at[0], e.at[1])) && !used.has(key(e.at[0] + dx, e.at[1] + dy))
+    );
+  });
+  const run = straightRuns(free).sort((p, q) => q.length - p.length)[0] ?? [];
+  return run.length > 2 ? [run[0] as (typeof run)[number], run[run.length - 1] as (typeof run)[number]] : run;
 }
 
 /** The rooms of a unit's slot: its attached rooms cut from corners, the main room the rest; null when none fits. */
@@ -1086,14 +1433,17 @@ function placeAttached<R extends LayoutRoom>(
     const ws = main.map(reg.w);
     const [a, b] = [minOf(us), maxOf(us)];
     const wmax = maxOf(ws);
-    // its size along the leg and across it: the least either way round, or the slot's whole depth
-    const long = Math.max(mw, Math.ceil(att.minCells / mw));
+    // its size along the leg and across it: the least either way round, the slot's whole depth, or (behind the main
+    // room, where the slot is too narrow for the two side by side) the slot's whole width
+    const long = Math.max(DOOR_WALL, Math.ceil(att.minCells / mw));
     const deep = wmax + 1;
+    const wide = b - a + 1;
     const dims: Array<[number, number]> = [];
     for (const [p, q] of [
       [mw, long],
       [long, mw],
       [Math.max(mw, Math.ceil(att.minCells / deep)), deep],
+      [wide, Math.max(mw, Math.ceil(att.minCells / wide))],
     ] as const)
       if (!dims.some(([x, y]) => x === p && y === q)) dims.push([p, q]);
     const options: string[][] = [];
@@ -1109,8 +1459,12 @@ function placeAttached<R extends LayoutRoom>(
       const rest = main.filter((k) => !cells.includes(k));
       if (!shapeHolds(cells, att) || !shapeHolds(rest, slot.item.room)) continue;
       const restSet = new Set(rest);
-      if (doorSpots(pl, landing, restSet).length === 0) continue;
-      if (doorSpots(pl, restSet, new Set(cells)).length === 0) continue;
+      const cellSet = new Set(cells);
+      // (the landing, the main room, this attached room and anything else on the plate, each its own)
+      const ownerOf: OwnerOf = (k) =>
+        landing.has(k) ? 0 : restSet.has(k) ? 1 : cellSet.has(k) ? 2 : pl.set.has(k) ? 3 : undefined;
+      if (doorSpots(pl, landing, restSet, ownerOf).length === 0) continue;
+      if (doorSpots(pl, restSet, cellSet, ownerOf).length === 0) continue;
       if (hadOuter && pl.outerEdges(rest).length === 0) continue;
       if (hadWindow && !pl.hasWindow(rest)) continue;
       const roomOf = new Map<string, number>();
@@ -1216,8 +1570,18 @@ function buildCandidate<R extends LayoutRoom>(
     });
   }
   // the checks over the whole storey
-  // (an attic's landing is measured against its standing strip)
+  // (no room past twice its ordinary size: a vast room where several belong is no layout; an attic's rooms take the
+  // low cells under its eaves, so it is sized on its standing strip when attics are wired in, unit 5)
+  const sized = !pl.attic;
+  if (
+    sized &&
+    rooms.some((r, i) => i > 0 && (cellsOf[i] as string[]).length > OVERSIZE_LIMIT * ordinaryCells(r.room))
+  )
+    return null;
+  // (an attic's landing is measured against its standing strip; on a big storey it is a way through, never a hall)
   if (landingCells.size < minLanding * pl.strip.cells.length) return null;
+  if (sized && pl.cells.length >= BIG_STOREY && landingCells.size >= LANDING_MOST * pl.cells.length)
+    return null;
   const roomOf = new Map<string, number>();
   cellsOf.forEach((cells, i) => {
     for (const k of cells) roomOf.set(k, i);
@@ -1227,11 +1591,16 @@ function buildCandidate<R extends LayoutRoom>(
   // doorways: each room from the room it is entered by
   const sets = cellsOf.map((cells) => new Set(cells));
   const doorways: StoreyDoorway[] = [];
+  const used = new Set<string>();
+  const ownerOf: OwnerOf = (k) => roomOf.get(k);
   for (let i = 1; i < rooms.length; i++) {
     const r = rooms[i] as StoreyRoom<R>;
-    const spots = doorSpots(pl, sets[r.via] as Set<string>, sets[i] as Set<string>);
+    const spots = doorSpots(pl, sets[r.via] as Set<string>, sets[i] as Set<string>, ownerOf, used);
     if (spots.length === 0) return null;
     const spot = prng.pick(spots);
+    const [sx, sy] = SIDE_STEP[spot.side];
+    used.add(key(spot.at[0], spot.at[1]));
+    used.add(key(spot.at[0] + sx, spot.at[1] + sy));
     doorways.push({
       kind: r.room.doorway ?? "door",
       at: spot.at,
@@ -1249,7 +1618,7 @@ function buildCandidate<R extends LayoutRoom>(
     if (r.part !== "attached" && pl.hasWindows && !pl.hasWindow(cells)) penalty += PENALTY.windowless;
     const b = boundsOf(r.cells);
     if (Math.max(b.w, b.h) > LONG_ROOM * Math.min(b.w, b.h)) penalty += PENALTY.long;
-    if (cells.length > OVERSIZED * r.room.share[1] * pl.cells.length) penalty += PENALTY.oversized;
+    if (cells.length > ordinaryCells(r.room)) penalty += PENALTY.oversized;
   }
   const sizes = new Map<R, number[]>();
   for (const r of rooms.slice(1)) sizes.set(r.room, [...(sizes.get(r.room) ?? []), r.cells.length]);

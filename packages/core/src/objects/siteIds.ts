@@ -72,7 +72,8 @@ export type StoreyNames = ReadonlyMap<string, StoreyName>;
 /**
  * Every id a build's storey stage generated, read from the resolved plan as data, never from an id's pattern: a storey
  * level is a level the plan does not have (its id holds "~") whose areas are a building's (`building`); each of its areas
- * is that building's room; a link up into it is that building's ladder (the building whose room holds its arrival). A
+ * is that building's room, and so is an opening of its rooms (a window; generator 8's doorway between two of them) and
+ * a thing furnishing them; a link up into it is that building's ladder (the building whose room holds its arrival). A
  * building's storeys are numbered by their floor tops, lowest first. Empty for a plan with no storey level (every
  * generator up to 7), so nothing is ever rewritten there.
  */
@@ -83,6 +84,8 @@ export function storeyNames(resolved: {
     readonly bounds: { readonly x: number; readonly y: number; readonly w: number; readonly h: number };
     readonly areas: readonly { readonly id: string; readonly building?: string }[];
     readonly cells: { readonly area: readonly number[]; readonly height: readonly number[] };
+    readonly openings?: readonly { readonly id: string; readonly sides: readonly (string | null)[] }[];
+    readonly features?: readonly { readonly id: string; readonly at: readonly [number, number] }[];
   }[];
   readonly links?: readonly {
     readonly id: string;
@@ -91,28 +94,46 @@ export function storeyNames(resolved: {
   }[];
 }): StoreyNames {
   const out = new Map<string, StoreyName>();
-  // each building's rooms on levels the plan does not have, with their floors' lowest top
-  const floors = new Map<string, Array<{ level: string; top: number }>>();
+  // each building's floor on each level the plan does not have: the lowest top of its rooms there (one per level,
+  // however many rooms it has there)
+  const floors = new Map<string, Map<string, number>>();
   const storeyLevels = resolved.levels.filter(
     (L) => planLevelOf(L.id) !== L.id && L.areas.some((a) => a.building !== undefined),
   );
   for (const L of storeyLevels)
     L.areas.forEach((a, k) => {
       if (a.building === undefined) return;
-      let top = Infinity;
+      const own = floors.get(a.building) ?? new Map<string, number>();
+      let top = own.get(L.id) ?? Infinity;
       for (let i = 0; i < L.cells.area.length; i++)
         if (L.cells.area[i] === k + 1) top = Math.min(top, L.elevation + (L.cells.height[i] ?? 0) / 4);
-      floors.set(a.building, [...(floors.get(a.building) ?? []), { level: L.id, top }]);
+      floors.set(a.building, own.set(L.id, top));
     });
   const storeyOf = new Map<string, number>();
-  for (const list of floors.values())
-    [...list].sort((p, q) => p.top - q.top).forEach((f, n) => storeyOf.set(f.level, n + 1));
+  for (const own of floors.values())
+    [...own].sort((p, q) => p[1] - q[1]).forEach(([level], n) => storeyOf.set(level, n + 1));
   for (const L of storeyLevels) {
     const storey = storeyOf.get(L.id) ?? 1;
     const planLevel = planLevelOf(L.id);
     out.set(L.id, { kind: "level", planLevel, storey });
     for (const a of L.areas)
       if (a.building !== undefined) out.set(a.id, { kind: "room", planLevel, storey, building: a.building });
+    // an opening of its rooms (the shell's window out of one, generator 8's doorway between two of one building) is
+    // that building's storey, said as its rooms are
+    const buildingOf = new Map(L.areas.map((a) => [a.id, a.building]));
+    for (const o of L.openings ?? []) {
+      const [p, q] = o.sides.map((s) => (s === null ? undefined : buildingOf.get(s)));
+      const building = p ?? q;
+      if (building !== undefined && (p === undefined || q === undefined || p === q))
+        out.set(o.id, { kind: "room", planLevel, storey, building });
+    }
+    // and a thing its rooms are furnished with, the building's whose room holds its cell
+    for (const f of L.features ?? []) {
+      const [x, y] = f.at;
+      const building =
+        L.areas[(L.cells.area[(y - L.bounds.y) * L.bounds.w + (x - L.bounds.x)] ?? 0) - 1]?.building;
+      if (building !== undefined) out.set(f.id, { kind: "room", planLevel, storey, building });
+    }
   }
   for (const lk of resolved.links ?? []) {
     const L = storeyLevels.find((q) => q.id === lk.toLevel);

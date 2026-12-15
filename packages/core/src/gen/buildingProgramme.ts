@@ -42,6 +42,8 @@ export interface ProgrammeRoom {
   readonly minCells: number;
   /** The narrowest the room may be either way (default ROOM_MIN_WIDTH: a bed or a table and its seats fit). */
   readonly minWidth?: number;
+  /** Generator 8 (`upperRooms`): its ordinary largest size (default `ordinaryCells`: ROOM_ORDINARY_FACTOR × minCells). */
+  readonly maxCells?: number;
   /** A hearth room: a chimney breast may stand in its wall. */
   readonly hearth?: boolean;
   /** Kinds of room it never opens into directly (a kitchen into a bedroom). */
@@ -83,6 +85,14 @@ export interface BuildingKindRow {
 
 /** The narrowest a room may be either way, unless its row says otherwise (a store or a pantry may be 2). */
 export const ROOM_MIN_WIDTH = 3;
+
+/**
+ * Generator 8 (`upperRooms`): a room's ordinary largest size, its stated `maxCells` else this many times its fewest
+ * cells (a bedroom of 9 cells at the least is ordinarily 27 at the most): past it a room is not one room but two.
+ */
+export const ROOM_ORDINARY_FACTOR = 3;
+export const ordinaryCells = (r: { readonly minCells: number; readonly maxCells?: number }): number =>
+  r.maxCells ?? ROOM_ORDINARY_FACTOR * r.minCells;
 
 /** Footprint sizes (floor cells) at which a building is one room, or one room with zones, rather than partitioned. */
 export const PROGRAMME_SIZES = {

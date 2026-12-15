@@ -830,6 +830,10 @@ const SWITCHES = {
     8,
     "The hints that say how far apart levels stand give the true minimum, 2.5 (2-tall walls and a 0.5 floor, plan/levels.ts LEVEL_GAP_WORDS): link_blocked offers to space the levels closer, but not under 2.5 apart, only while they stand further apart than that (resolve/resolvePlan.ts), and verify_pokes_into_level_above says levels stand at least 2.5 apart (compile/verify/levelAbove.ts). Before, they asked for 3.5.",
   ),
+  upperRooms: on(
+    8,
+    "A building's upper storey gets rooms of its kind (resolve/building/upperRooms.ts): a programme of room units drawn for its kind, wealth and size (gen/upperProgramme.ts: an inn's guest rooms, some with their own washroom, a shared washroom and a linen store off the landing; a house's owner's bedroom; offices, flats, a laboratory, a guardhouse's bunkroom and armoury, a temple's study, a barn's hay store; a kind with no row repeats its own ground storey's private rooms), laid on the storey's plate with the ladder's hatch in the landing (resolve/building/storeyLayout.ts), else one room of the kind. The rooms are named rooms of the storey level, furnished and lit by their kind, their character drawn from their building's (so a dark building's upstairs is dark); the doorways between them are the level's openings; partitions stand to the storey's own wall top; a floor whose rooms are lit gets no lit-window lights. Before, each storey was one unnamed, empty room.",
+  ),
 } as const satisfies Record<string, SwitchDeclaration>;
 
 /** The name of a behaviour switch: a key of SWITCHES, so a misspelt `profile.name` is a compile error. */

@@ -10,6 +10,7 @@ import { OPPOSITE, SIDE_STEP } from "../../gen/gridGeometry";
 import { storeyLevelOf } from "../../objects/siteIds";
 import { ROOF_TYPE_INFO } from "../../resolve/roofTypes";
 import { floorUndersideOf, levelOver, partOfBuilding, sideOrient } from "../../resolve/levelGrid";
+import { volumesOf } from "../../resolve/structureFaces";
 import type { WallFace } from "../../resolve/wallFaces";
 import { rotateXZ } from "../geometry";
 import { EPS, type RealizeLevel } from "./level";
@@ -98,7 +99,20 @@ export function storeyCeiling(lv: RealizeLevel, c: EdgeCtx): number | null {
   const st = L.structures?.find((s) => s.id === id);
   const storeys = st?.storeys ?? [];
   const s0 = storeys[0];
-  const own = s0 === undefined || storeys.length < 2 ? null : s0.floorTop + s0.wallHeight;
+  let own = s0 === undefined || storeys.length < 2 ? null : s0.floorTop + s0.wallHeight;
+  // generator 8 (`upperRooms`): on a building's storey level, the wall top of its own storey at the edge's cell (the
+  // building stands on its plan level: looked up plan-wide), so a partition stands to the storey's ceiling or eaves
+  if (lv.ctx.profile.upperRooms && storeyLevelOf(L.id) !== null) {
+    const shell = lv.ctx.resolved.levels.flatMap((l) => l.structures ?? []).find((s) => s.id === id);
+    const floorTop = V.top(c.hostX, c.hostY);
+    own =
+      (shell ? volumesOf(shell) : [])
+        .flatMap((v) => v.storeys)
+        .find(
+          (s) =>
+            Math.abs(s.floorTop - floorTop) < EPS && s.cells.some(([x, y]) => x === c.hostX && y === c.hostY),
+        )?.wallTop ?? null;
+  }
   if (!lv.ctx.profile.storeyLevels) return own;
   // the building's own floor or walkable roof over the edge's cells: a volume storey's wall top where another storey
   // stands over the cell (its own next storey, a volume stacked on it) or its roof is a deck (a flat roof, a terrace)

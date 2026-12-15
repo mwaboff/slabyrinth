@@ -1,0 +1,61 @@
+{
+  "schema": "slabyrinth/plan@1",
+  "generator": 8,
+  "id": "9d24c7e1-5f3a-4b86-8e0c-71a6d3f2b5e8",
+  "title": "upper-rooms-forest-v1",
+  "kind": "outdoor",
+  "seed": 5203,
+  "theme": "forest",
+  "summary": "A forest clearing for the rooms upstairs: a woodcutter's cottage of two floors under an attic, a hunters' hall (a guardhouse) of three floors under an attic and an alchemist's house of two storeys whose wings make a T.",
+  "levels": [
+    {
+      "id": "g",
+      "name": "Clearing",
+      "elevation": 0,
+      "bounds": { "x": 0, "y": 0, "w": 48, "h": 26 },
+      "base": { "type": "ground", "material": "grass" },
+      "areas": [],
+      "openings": [],
+      "walls": [],
+      "features": [],
+      "labels": [],
+      "terrain": [
+        { "id": "track", "op": "path", "points": [[0, 21], [47, 21]], "width": 3, "material": "dirt" }
+      ],
+      "structures": [
+        {
+          "id": "woodcutter",
+          "name": "Woodcutter's cottage",
+          "style": "cottage",
+          "use": "house",
+          "seed": 41,
+          "volumes": [{ "id": "main", "x": 2, "y": 8, "w": 9, "h": 7, "storeys": 3 }],
+          "front": "S"
+        },
+        {
+          "id": "hall",
+          "name": "Hunters' hall",
+          "style": "cottage",
+          "use": "guardhouse",
+          "seed": 42,
+          "volumes": [{ "id": "main", "x": 14, "y": 5, "w": 12, "h": 9, "storeys": 4 }],
+          "front": "S"
+        },
+        {
+          "id": "alchemist",
+          "name": "Alchemist's house",
+          "style": "cottage",
+          "use": "alchemist",
+          "seed": 43,
+          "wings": [
+            { "x": 30, "y": 4, "w": 14, "h": 6 },
+            { "x": 34, "y": 10, "w": 6, "h": 7 }
+          ],
+          "storeys": 2,
+          "front": "S"
+        }
+      ]
+    }
+  ],
+  "links": []
+}

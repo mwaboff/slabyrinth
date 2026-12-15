@@ -25,10 +25,10 @@ import { CELL, CELL_FLAG, EDGE } from "../contracts/resolved";
 import { featureInfo } from "../gen/catalog";
 import { isPassage, isSecret } from "../gen/openingKinds";
 import { OPPOSITE, SIDES, SIDE_STEP as DIRS } from "../gen/gridGeometry";
-import { sideEdgeIndex } from "./levelGrid";
+import { sideEdgeIndex, storeyBuildingAt } from "./levelGrid";
 import { entryLevelId, linkKindInfo } from "../plan/links";
 import { generatorProfile } from "../plan/generator";
-import { isSiteGround } from "../objects/siteIds";
+import { inStoreyWords, isSiteGround, storeyNames } from "../objects/siteIds";
 import { materialHas } from "./materials";
 import { minOf } from "../util/lists";
 import { exhaustive } from "../util/never";
@@ -607,14 +607,23 @@ export function checkPlayability(
   if (want("passages")) checkCorridorPlugs(ctx, blamed);
   if (want("features")) checkFurnitureSense(ctx);
   if (want("routes")) checkRouteEnds(ctx);
-  return ctx.out;
+  // what a building's storey level says is said on its plan level, the storey named, as resolve's issues are
+  // (objects/siteIds.ts inStoreyWords)
+  const names = storeyNames(resolved);
+  return ctx.out.map((is) => inStoreyWords(is, names, storeyBuildingAt(resolved)));
 }
 
 /** What every playability check reads: the walk graph, the plan, the issue list and its writer, naming helpers. */
 function playCtx(plan: MapPlan, resolved: ResolvedPlan, options: PlayabilityOptions) {
   const g = new WalkGraph(resolved, options);
   const out: PlanIssue[] = [];
-  const levelPath = (id: string): number => plan.levels.findIndex((l) => l.id === id);
+  // (a building's storey level is pointed at the plan level it folds into: objects/siteIds.ts storeyNames)
+  const names = storeyNames(resolved);
+  const levelPath = (id: string): number => {
+    const n = names.get(id);
+    const own = n?.kind === "level" ? n.planLevel : id;
+    return plan.levels.findIndex((l) => l.id === own);
+  };
   const issue = (
     d: LevelData,
     severity: Severity,
@@ -660,7 +669,13 @@ function playCtx(plan: MapPlan, resolved: ResolvedPlan, options: PlayabilityOpti
     if (d.lava > 0 && l.cells.material[i] === d.lava) return { what: "lava" };
     return null;
   };
-  return { g, plan, out, issue, levelPath, xy, at, areaName, blockerAt };
+  // an area's path: the plan's own, or a storey room's plan level (it has no place in the plan's areas)
+  const areaPath = (d: LevelData, id: string): string => {
+    const li = levelPath(d.l.id);
+    if (names.get(id)?.kind === "room") return `/levels/${li}`;
+    return `/levels/${li}/areas/${plan.levels[li]?.areas.findIndex((p) => p.id === id) ?? -1}`;
+  };
+  return { g, plan, out, issue, levelPath, areaPath, xy, at, areaName, blockerAt };
 }
 
 type PlayCtx = ReturnType<typeof playCtx>;
@@ -723,7 +738,7 @@ function checkAreaReach(
   { starts, reached, reachedNoSecret, reachedLoose, reachedTrapUp }: StructuralWalks,
   waysIn: ReadonlyMap<string, number>,
 ): ReadonlySet<string> {
-  const { g, plan, issue, levelPath, at, areaName } = ctx;
+  const { g, plan, issue, areaPath, at, areaName } = ctx;
   const blamed = new Set<string>();
   for (const d of g.levels) {
     const r = reached[d.li] as Uint8Array;
@@ -756,13 +771,13 @@ function checkAreaReach(
             `fine for a harbour, a lake or a moat; if people walk in it, give it a floor they walk on (water_shallow is waded), or take its key off`,
             a.id,
             a.anchor,
-            `/levels/${levelPath(d.l.id)}/areas/${plan.levels[levelPath(d.l.id)]?.areas.findIndex((p) => p.id === a.id) ?? -1}`,
+            areaPath(d, a.id),
           );
         return;
       }
       const name = areaName(d, a.id);
       const intended = a.key !== undefined;
-      const path = `/levels/${levelPath(d.l.id)}/areas/${plan.levels[levelPath(d.l.id)]?.areas.findIndex((p) => p.id === a.id) ?? -1}`;
+      const path = areaPath(d, a.id);
       // sealed: no passable edge out (secret doors count, furniture ignored) and no level link touching it
       const inArea = new Set(cells);
       let sealed = (waysIn.get(`${d.l.id}|${a.id}`) ?? 0) === 0;

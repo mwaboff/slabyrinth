@@ -8,10 +8,14 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { SIDE_STEP, SIDES } from "../../../src/gen/gridGeometry";
+import { ordinaryCells } from "../../../src/gen/buildingProgramme";
 import { key } from "../../../src/resolve/building/footprint";
 import {
+  LANDING_MOST,
   type LayoutRoom,
+  layGrid,
   layStoreySet,
+  OVERSIZE_LIMIT,
   SEARCH_CAP,
   STANDING,
   type StoreyLayout,
@@ -209,7 +213,7 @@ describe("the properties, over synthetic plates and sets", () => {
     expect(Math.max(...results.map((r) => r.tries.get(r.c.set.id) ?? 0))).toBe(64);
   });
 
-  it("lays most plates of 40 cells or more with room for the set's least unit twice over (general, not fitted)", () => {
+  it("lays most plates of 40 cells or more with room for the set's least unit twice over: a set, else the grid", () => {
     // the least a set comes down to: its first unit that is not optional (units go from the last), at its least count
     const least = (s: StoreySet<LayoutRoom>): number => {
       const u: StoreyUnit<LayoutRoom> | undefined = s.units.find((x) => !x.optional) ?? s.units[0];
@@ -217,11 +221,56 @@ describe("the properties, over synthetic plates and sets", () => {
       const attached = u.detachable ? 0 : (u.attached ?? []).reduce((t, a) => t + a.minCells, 0);
       return (u.repeat?.[0] ?? 1) * (u.room.minCells + attached);
     };
+    // (and whose rooms at twice their ordinary size fill it but for a landing's share: no layout has a room past that,
+    // so a set too few for its plate is filled by its caller first, gen/upperProgramme.ts filledFor)
+    const most = (s: StoreySet<LayoutRoom>): number =>
+      s.units.reduce(
+        (t, u) =>
+          t +
+          (u.repeat?.[1] ?? 1) *
+            OVERSIZE_LIMIT *
+            (ordinaryCells(u.room) + (u.attached ?? []).reduce((a, r) => a + ordinaryCells(r), 0)),
+        0,
+      );
     const big = results.filter(
-      (r) => r.c.apart !== true && r.c.plate.cells.length >= Math.max(40, 2 * least(r.c.set)),
+      (r) =>
+        r.c.apart !== true &&
+        r.c.plate.cells.length >= Math.max(40, 2 * least(r.c.set)) &&
+        (r.c.plate.clearAt !== undefined || most(r.c.set) >= (1 - LANDING_MOST) * r.c.plate.cells.length),
     );
-    const failed = big.filter((r) => !r.layout);
+    // (no room past OVERSIZE_LIMIT, so some plates no set lays within it: the build then lays the grid, as here)
+    const failed = big.filter(
+      (r) =>
+        !r.layout && !layGrid(r.c.plate, r.c.set.landing, (r.c.set.units[0] as StoreyUnit<LayoutRoom>).room),
+    );
     expect(failed.length / big.length, failed.map((r) => r.c.name).join("\n")).toBeLessThan(0.1);
+    // (the set alone still lays most of them)
+    expect(big.filter((r) => !r.layout).length / big.length).toBeLessThan(0.2);
+  });
+
+  it("the grid keeps every room within twice its ordinary size and reached from the landing", () => {
+    let laidGrids = 0;
+    for (const r of results) {
+      if (r.c.apart === true || r.c.plate.clearAt !== undefined) continue;
+      const room = (r.c.set.units[0] as StoreyUnit<LayoutRoom>).room;
+      const g = layGrid(r.c.plate, r.c.set.landing, room);
+      if (!g) continue;
+      laidGrids++;
+      expect(g.family).toBe("grid");
+      // every room but the landing is entered from a room laid before it, so all are reached from the landing
+      g.rooms.forEach((x, i) => {
+        if (i === 0) return;
+        expect(x.via, r.c.name).toBeGreaterThanOrEqual(0);
+        expect(x.via, r.c.name).toBeLessThan(i);
+        expect(
+          g.doorways.some((d) => d.rooms[0] === x.via && d.rooms[1] === i),
+          r.c.name,
+        ).toBe(true);
+      });
+      const owned = g.rooms.reduce((t, x) => t + x.cells.length, 0);
+      expect(owned, r.c.name).toBe(r.c.plate.cells.length);
+    }
+    expect(laidGrids).toBeGreaterThan(50);
   });
 
   it("uses every family", () => {

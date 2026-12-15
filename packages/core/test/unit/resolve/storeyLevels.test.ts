@@ -70,20 +70,24 @@ function roomTops(L: ResolvedLevel, areaId: string): Map<string, number> {
   return out;
 }
 
+/** The cells of all of building `b`'s rooms on a storey level, with their floor tops. */
+function storeyRoomTops(L: ResolvedLevel, b: string): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const a of L.areas) if (a.building === b) for (const [k, t] of roomTops(L, a.id)) out.set(k, t);
+  return new Map([...out].sort(([p], [q]) => (p < q ? -1 : 1)));
+}
+
 describe("one level per storey index, each building at its own floor", () => {
   it("generator 8: g~s1 holds the first upper storey of every building that gets one, at that building's floor", () => {
     expect(storeyLevels.map((l) => l.id)).toEqual(["g~s1", "g~s2", "g~s3", "g~s4"]);
     const s1 = storeyLevels[0] as ResolvedLevel;
-    expect(s1.areas.map((a) => [a.id, a.building])).toEqual([
-      ["inn~s1room1", "inn"],
-      ["keep~s1room1", "keep"],
-      ["merchant~s1room1", "merchant"],
-      ["watch~s1room1", "watch"],
-    ]);
+    // (generator 8's `upperRooms` splits a storey into rooms "<building>~s<n>room<k>": together they are the storey)
+    expect([...new Set(s1.areas.map((a) => a.building))]).toEqual(["inn", "keep", "merchant", "watch"]);
+    for (const a of s1.areas) expect(a.id.startsWith(`${String(a.building)}~s1room`), a.id).toBe(true);
     for (const b of ["inn", "merchant", "keep", "watch"])
-      expect(roomTops(s1, `${b}~s1room1`), b).toEqual(storeyTops(b, 1));
+      expect(storeyRoomTops(s1, b), b).toEqual(storeyTops(b, 1));
     // the keep's tower on its podium: storey 4 is the tower's fourth stage
-    expect(roomTops(storeyLevels[3] as ResolvedLevel, "keep~s4room1")).toEqual(storeyTops("keep", 4));
+    expect(storeyRoomTops(storeyLevels[3] as ResolvedLevel, "keep")).toEqual(storeyTops("keep", 4));
   });
 
   it("a ruin, a one-storey workshop and a storey with no standing room get none", () => {
@@ -279,7 +283,8 @@ describe("a sparse storey level over a large town (design 09 §3.2: the measurem
     // (each at its own elevation, a quarter tile apart: the levels sort by it)
     expect(s1.map((l) => l.id).sort()).toEqual(["g~s1", "g~s1b", "g~s1c", "g~s1d"]);
     for (const L of s1) {
-      expect(L.areas.length, L.id).toBe(1);
+      // (one cottage's storey a cluster: its rooms, generator 8's `upperRooms`)
+      expect(new Set(L.areas.map((a) => a.building)).size, L.id).toBe(1);
       expect(L.bounds.w * L.bounds.h, L.id).toBeLessThan(200);
       expect(L.name).toBe("g, storey 1");
     }

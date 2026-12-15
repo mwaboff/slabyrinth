@@ -5,6 +5,7 @@
  */
 import type { LevelId } from "../contracts/plan";
 import type { ResolvedLevel, ResolvedPlan } from "../contracts/resolved";
+import { storeyNames, storeyWords } from "../objects/siteIds";
 import { edgeCol, edgeRow } from "../resolve/levelGrid";
 import { asciiLevel } from "./ascii";
 
@@ -116,6 +117,7 @@ export function changedRegionViews(
   const views: ChangedView[] = [];
   let total = 0;
   let fits = true;
+  const names = storeyNames(after);
   for (const lvl of after.levels) {
     const prev = before?.levels.find((l) => l.id === lvl.id);
     const bb = changedBBox(prev, lvl);
@@ -126,7 +128,8 @@ export function changedRegionViews(
     const x1 = Math.min(B.x + B.w, bb.x + bb.w + margin);
     const y1 = Math.min(B.y + B.h, bb.y + bb.h + margin);
     const region = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
-    const text = `LEVEL ${lvl.id} region ${region.x},${region.y} ${region.w}x${region.h}\n${asciiLevel(lvl, after, { region, ...(opts.levelLabels ? { levelLabels: opts.levelLabels } : {}) })}`;
+    // (a building's storey level is named in the plan's own words: objects/siteIds.ts storeyWords)
+    const text = `LEVEL ${storeyWords(lvl.id, names)} region ${region.x},${region.y} ${region.w}x${region.h}\n${asciiLevel(lvl, after, { region, ...(opts.levelLabels ? { levelLabels: opts.levelLabels } : {}) })}`;
     if (total + text.length > max) {
       fits = false;
       continue;
