@@ -317,9 +317,11 @@ describe("what the storey stage does not take for its own", () => {
     );
     const warning = r.issues.find((i) => i.code === "structure_invalid" && i.elementId === "merchant");
     expect(warning?.severity).toBe("warning");
-    expect(warning?.message).toMatch(
-      /storey 1 \(floor at 4\) has no rooms: the floor of level deck runs through it/,
+    expect(warning?.message).toBe(
+      'building "merchant": its storey 1 (floor at 4) and any storey over it get no rooms: the floor of level deck runs through it',
     );
-    expect(warning?.hint).toMatch(/set that level's elevation to 3\.5 to lay this storey out/);
+    expect(warning?.hint).toBe(
+      "to make that level's floor this storey's floor, put it at 4 there (elevation 3.5 where it has no floorHeight; the whole level moves), or keep that level's floor out of the building's cells",
+    );
   });
 });

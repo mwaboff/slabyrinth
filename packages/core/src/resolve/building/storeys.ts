@@ -198,7 +198,7 @@ function ladderCell(
   );
   const any = walled.length > 0 ? walled : cells;
   // the best ranked of them (the room below's furnished middle kept whole: `groundRank`)
-  const best = Math.min(...any.map((c) => rank(c.x, c.y)));
+  const best = minOf(any.map((c) => rank(c.x, c.y)));
   const pool = any.filter((c) => rank(c.x, c.y) === best);
   const c = pool[seed % pool.length] as (typeof pool)[number];
   return [c.x, c.y];
@@ -219,7 +219,9 @@ function groundRank(L: ResolvedLevel): (x: number, y: number) => number {
       if (o.orientation === "h") passages.add(key(sx + k, sy - 1)).add(key(sx + k, sy));
       else passages.add(key(sx - 1, sy + k)).add(key(sx, sy + k));
   }
-  return (x, y) => (SIDES.some((s) => passages.has(key(x + SIDE_STEP[s][0], y + SIDE_STEP[s][1]))) ? 0 : 1);
+  const near = (x: number, y: number, d: number): boolean =>
+    SIDES.some((s) => passages.has(key(x + SIDE_STEP[s][0] * d, y + SIDE_STEP[s][1] * d)));
+  return (x, y) => (near(x, y, 1) ? 0 : 1);
 }
 
 export interface StoreyStage {
