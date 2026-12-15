@@ -368,8 +368,10 @@ export function addStoreyLevels(plan: MapPlan, first: ResolvedPlan): StoreyStage
         const plateLadders: Array<{ at: Vec2; lowerTop: number }> = [];
         if (upperRooms) {
           const plates = new Map<number, StoreyCells["cells"]>();
-          for (const [k, c] of sc.cells)
-            plates.set(c.floorTop, (plates.get(c.floorTop) ?? new Map()).set(k, c));
+          for (const [k, c] of sc.cells) {
+            const plate = plates.get(c.floorTop) ?? new Map<string, typeof c>();
+            plates.set(c.floorTop, plate.set(k, c));
+          }
           const taken = new Set([...blocked, key(at[0], at[1])]);
           for (const [top, cells] of [...plates].sort((a, b) => a[0] - b[0])) {
             if (cells.has(key(at[0], at[1]))) continue;

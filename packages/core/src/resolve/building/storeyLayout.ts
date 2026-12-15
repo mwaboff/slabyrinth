@@ -1087,7 +1087,7 @@ export function layGrid<R extends LayoutRoom>(
   for (const k of pl.onward)
     for (const c of shortestPath(k, arrival, (n) => pl.set.has(n) && !pl.holes.has(n)) ?? [])
       landingSet.add(c);
-  let units = [[...landingSet], ...blocks.flatMap((u) => parts(u.filter((k) => !landingSet.has(k))))];
+  const units = [[...landingSet], ...blocks.flatMap((u) => parts(u.filter((k) => !landingSet.has(k))))];
   const unitIndex = (): Map<string, number> => {
     const m = new Map<string, number>();
     units.forEach((u, i) => {

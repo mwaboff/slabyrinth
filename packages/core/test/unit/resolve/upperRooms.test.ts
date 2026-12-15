@@ -19,7 +19,13 @@ import { loadPalettes } from "../../../src/palette";
 import { generatorProfile } from "../../../src/plan/generator";
 import { validatePlan } from "../../../src/plan/validate";
 import { planRules, resolvePlan } from "../../../src/resolve";
-import { layStorey, SEARCH_CAP, searchCap } from "../../../src/resolve/building/storeyLayout";
+import {
+  type LayoutRoom,
+  layStorey,
+  SEARCH_CAP,
+  searchCap,
+  type StoreySet,
+} from "../../../src/resolve/building/storeyLayout";
 import { upperStoreyRooms } from "../../../src/resolve/building/upperRooms";
 import { elementCharacter } from "../../../src/resolve/character";
 import { loadPlan, STORED_PLANS, type StoredPlan } from "../../fixtures";
@@ -463,7 +469,9 @@ describe("big and thin storeys (PR 61): ordinary rooms, a landing that is a way 
           ],
         },
       },
-      row.programmes.map((p) => filledFor(p, cells.length)),
+      row.programmes
+        .map((p) => filledFor(p, cells.length))
+        .map((p): StoreySet<LayoutRoom> => ({ id: p.id, landing: p.landing, units: p.units })),
       { onTry: (s) => tries.set(s, (tries.get(s) ?? 0) + 1) },
     );
     expect(tries.size).toBeGreaterThan(0);
