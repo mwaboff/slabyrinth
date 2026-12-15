@@ -49,7 +49,8 @@ export type ToolName =
   | "compile_preview"
   | "list_catalog"
   | "find_pieces"
-  | "write_assembly";
+  | "write_assembly"
+  | "technique_cards";
 
 // ───────────────────────────── inputs ─────────────────────────────
 
