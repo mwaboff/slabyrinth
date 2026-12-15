@@ -238,6 +238,42 @@ describe("on a street", () => {
   });
 });
 
+describe("no big bare floor", () => {
+  const fixtures = ["upper-storeys-v1", "upper-rooms-city-v1", "upper-rooms-forest-v1"] as const;
+  const built = fixtures.map((name) => ({ name, r: resolvePlan(loadPlan(name), palettes) }));
+  /** Every building storey: its rooms' names and sizes, and how its cells divide. */
+  const storeys = built.flatMap(({ name, r }) =>
+    r.levels.flatMap((L) => {
+      const at = storeyLevelOf(L.id);
+      if (at === null) return [];
+      const by = new Map<string, Array<{ name: string; cells: number }>>();
+      for (const a of L.areas)
+        if (a.building !== undefined)
+          by.set(a.building, [...(by.get(a.building) ?? []), { name: a.name ?? "", cells: a.cellCount }]);
+      return [...by].map(([b, rooms]) => ({ where: `${name} ${b} storey ${String(at.storey)}`, b, rooms }));
+    }),
+  );
+  const share = (rooms: Array<{ name: string; cells: number }>): number =>
+    rooms.filter((x) => x.name === "Landing").reduce((t, x) => t + x.cells, 0) /
+    rooms.reduce((t, x) => t + x.cells, 0);
+
+  it("a landing is a way through, not a hall: under 0.4 of a storey of 60 cells or more", () => {
+    // (measured: 0.36 at the most; a tower of 25-36 cells, its two ladders and a step-off, may take half)
+    const big = storeys.filter((s) => s.rooms.reduce((t, x) => t + x.cells, 0) >= 60);
+    expect(big.length).toBeGreaterThan(5);
+    for (const s of big) expect(share(s.rooms), s.where).toBeLessThan(0.4);
+  });
+
+  it("a big storey is several rooms: the guardhouse's floors keep every room within its ordinary size", () => {
+    // (before: a bunkroom of 60 cells and one of 47 where the guard row had no repeatable unit)
+    const hall = storeys.filter((s) => s.b === "hall");
+    expect(hall.length).toBe(3);
+    for (const s of hall)
+      for (const x of s.rooms.filter((y) => y.name !== "Landing"))
+        expect(x.cells, `${s.where} ${x.name}`).toBeLessThanOrEqual(36);
+  });
+});
+
 describe("what the rooms upstairs share with the ground storey's", () => {
   it("a ward's bays never end a partition inside a window (cell rows, here on an infirmary's upper storey)", () => {
     // (seeds the sweep found: a ward's bay partition met its long wall in the middle of a window two wide)

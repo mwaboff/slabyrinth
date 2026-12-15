@@ -18,6 +18,7 @@ import {
   type BuildingKind,
   type BuildingKindRow,
   type BuildingKindWords,
+  ordinaryCells,
   type ProgrammeRoom,
   type RoomRole,
 } from "./buildingProgramme";
@@ -95,13 +96,15 @@ const STUDY = R("Study", "study", "private", [0.2, 0.3], 6);
 const OFFICE = R("Office", "study", "private", [0.2, 0.3], 9);
 const RECORDS = R("Records archive", "library", "service", [0.2, 0.3], 6, 2);
 const KITCHEN = R("Kitchen", "kitchen", "service", [0.22, 0.3], 6);
-const LABORATORY = R("Laboratory", "laboratory", "private", [0.4, 0.55], 9);
+// (kinds that are large by nature state their ordinary largest size; the rest are gen/buildingProgramme.ts
+// `ordinaryCells`, three times their fewest cells)
+const LABORATORY = { ...R("Laboratory", "laboratory", "private", [0.4, 0.55], 9), maxCells: 36 };
 const BUNKROOM = R("Bunkroom", "barracks", "private", [0.4, 0.6], 12);
 const ARMOURY = R("Armoury", "armoury", "service", [0.2, 0.3], 6, 2);
-const COMMAND = R("Command room", "command", "private", [0.5, 0.7], 9);
-const LIBRARY = R("Library", "library", "private", [0.35, 0.5], 9);
-const WARD = R("Ward", "ward", "private", [0.45, 0.6], 12);
-const HAY = R("Hay store", "storeroom", "private", [0.6, 0.8], 6, 2);
+const COMMAND = { ...R("Command room", "command", "private", [0.5, 0.7], 9), maxCells: 36 };
+const LIBRARY = { ...R("Library", "library", "private", [0.35, 0.5], 9), maxCells: 36 };
+const WARD = { ...R("Ward", "ward", "private", [0.45, 0.6], 12), maxCells: 48 };
+const HAY = { ...R("Hay store", "storeroom", "private", [0.6, 0.8], 6, 2), maxCells: 30 };
 
 const P = (
   id: string,
@@ -146,18 +149,27 @@ export const UPPER_PROGRAMMES: Readonly<Record<UpperKind, UpperRow>> = {
         { room: LINEN, shared: true, optional: true },
       ]),
       P("inn-keeper", 1, 30, [
-        { room: GUEST, repeat: [1, 3] },
+        { room: GUEST, repeat: [1, 6] },
         { room: KEEPER, attached: [WASH], detachable: true },
       ]),
       P("inn-small", 1, 20, [
         { room: GUEST, repeat: [1, 2] },
         { room: WASH, shared: true },
       ]),
-      P("inn-bunkroom", 1, 20, [{ room: BUNKROOM }, { room: WASH, shared: true }], {
-        poor: 3,
-        wealthy: 0.3,
-        lavish: 0,
-      }),
+      P(
+        "inn-bunkroom",
+        1,
+        20,
+        [
+          { room: BUNKROOM, repeat: [1, 3] },
+          { room: WASH, shared: true },
+        ],
+        {
+          poor: 3,
+          wealthy: 0.3,
+          lavish: 0,
+        },
+      ),
     ],
     single: GUEST,
   },
@@ -165,17 +177,29 @@ export const UPPER_PROGRAMMES: Readonly<Record<UpperKind, UpperRow>> = {
     programmes: [
       P("shop-owner", 2, 24, [
         { room: OWNER, attached: [WASH], detachable: true },
-        { room: SMALL, optional: true },
+        { room: SMALL, optional: true, repeat: [1, 3] },
         { room: STORE, shared: true },
       ]),
-      P("shop-parlour", 1, 28, [{ room: BEDROOM }, { room: PARLOUR }, { room: WASH, shared: true }]),
+      P("shop-parlour", 1, 28, [
+        { room: BEDROOM, repeat: [1, 3] },
+        { room: PARLOUR },
+        { room: WASH, shared: true },
+      ]),
     ],
     single: BEDROOM,
   },
   dwelling: {
     programmes: [
-      P("house-family", 2, 24, [{ room: OWNER }, { room: SMALL }, { room: WASH, shared: true }]),
-      P("house-study", 1, 24, [{ room: BEDROOM }, { room: STUDY }, { room: LINEN, shared: true }]),
+      P("house-family", 2, 24, [
+        { room: OWNER },
+        { room: SMALL, repeat: [1, 3] },
+        { room: WASH, shared: true },
+      ]),
+      P("house-study", 1, 24, [
+        { room: BEDROOM, repeat: [1, 3] },
+        { room: STUDY },
+        { room: LINEN, shared: true },
+      ]),
     ],
     single: BEDROOM,
   },
@@ -185,9 +209,9 @@ export const UPPER_PROGRAMMES: Readonly<Record<UpperKind, UpperRow>> = {
         { room: OFFICE, repeat: [2, 6] },
         { room: WASH, shared: true },
       ]),
-      P("office-records", 1, 18, [{ room: OFFICE }, { room: RECORDS }]),
+      P("office-records", 1, 18, [{ room: OFFICE, repeat: [1, 4] }, { room: RECORDS }]),
     ],
-    top: [P("office-records-top", 1, 18, [{ room: OFFICE }, { room: RECORDS }])],
+    top: [P("office-records-top", 1, 18, [{ room: OFFICE, repeat: [1, 4] }, { room: RECORDS }])],
     single: OFFICE,
   },
   apartments: {
@@ -203,45 +227,63 @@ export const UPPER_PROGRAMMES: Readonly<Record<UpperKind, UpperRow>> = {
   },
   laboratory: {
     programmes: [
-      P("laboratory-store", 2, 20, [{ room: LABORATORY }, { room: STORE, shared: true }]),
-      P("laboratory-study", 1, 30, [{ room: LABORATORY }, { room: STUDY }, { room: WASH, shared: true }]),
+      P("laboratory-store", 2, 20, [
+        { room: LABORATORY },
+        { room: STUDY, optional: true, repeat: [1, 2] },
+        { room: STORE, shared: true },
+      ]),
+      P("laboratory-study", 1, 30, [
+        { room: LABORATORY },
+        { room: STUDY, repeat: [1, 2] },
+        { room: WASH, shared: true },
+      ]),
     ],
     single: LABORATORY,
   },
   guard: {
     programmes: [
-      P("bunkroom-armoury", 2, 24, [{ room: BUNKROOM }, { room: ARMOURY }]),
+      P("bunkroom-armoury", 2, 24, [{ room: BUNKROOM, repeat: [1, 4] }, { room: ARMOURY }]),
       P("bunkroom-store", 1, 30, [
-        { room: BUNKROOM },
+        { room: BUNKROOM, repeat: [1, 4] },
         { room: STORE, shared: true },
         { room: WASH, shared: true },
       ]),
     ],
     top: [
-      P("command", 1, 12, [{ room: COMMAND }]),
-      P("command-armoury", 1, 24, [{ room: COMMAND }, { room: ARMOURY }]),
+      P("command", 1, 12, [{ room: COMMAND }, { room: ARMOURY, optional: true, repeat: [1, 3] }]),
+      P("command-armoury", 1, 24, [{ room: COMMAND }, { room: ARMOURY, repeat: [1, 3] }]),
     ],
     single: BUNKROOM,
   },
   sacred: {
     programmes: [
-      P("study-bedroom", 2, 24, [{ room: STUDY }, { room: BEDROOM }]),
-      P("library-bedroom", 1, 30, [{ room: LIBRARY }, { room: BEDROOM, attached: [WASH], detachable: true }]),
+      P("study-bedroom", 2, 24, [{ room: STUDY }, { room: BEDROOM, repeat: [1, 4] }]),
+      P("library-bedroom", 1, 30, [
+        { room: LIBRARY },
+        { room: BEDROOM, attached: [WASH], detachable: true, repeat: [1, 3] },
+      ]),
     ],
-    top: [P("library-top", 1, 12, [{ room: LIBRARY }]), P("study-top", 1, 9, [{ room: STUDY }])],
+    top: [
+      P("library-top", 1, 12, [{ room: LIBRARY }, { room: STUDY, optional: true, repeat: [1, 3] }]),
+      P("study-top", 1, 9, [{ room: STUDY, repeat: [1, 3] }]),
+    ],
     single: STUDY,
   },
   barn: {
     programmes: [
-      P("hay-store", 2, 9, [{ room: HAY }]),
-      P("hay-store-bedroom", 1, 24, [{ room: HAY }, { room: SMALL }]),
+      P("hay-store", 2, 9, [{ room: HAY, repeat: [1, 4] }]),
+      P("hay-store-bedroom", 1, 24, [{ room: HAY, repeat: [1, 3] }, { room: SMALL }]),
     ],
     single: HAY,
   },
   infirmary: {
     programmes: [
-      P("ward-study", 2, 30, [{ room: WARD }, { room: STUDY }]),
-      P("ward-store", 1, 30, [{ room: WARD }, { room: STORE, shared: true }, { room: WASH, shared: true }]),
+      P("ward-study", 2, 30, [{ room: WARD, repeat: [1, 3] }, { room: STUDY }]),
+      P("ward-store", 1, 30, [
+        { room: WARD, repeat: [1, 3] },
+        { room: STORE, shared: true },
+        { room: WASH, shared: true },
+      ]),
     ],
     single: WARD,
   },
@@ -315,7 +357,10 @@ export function derivedUpperRow(row: BuildingKindRow): UpperRow {
         `${p.id}-upstairs-${String(i)}`,
         p.weight,
         minCells,
-        rooms.map((r) => ({ room: r, ...(r.role === "service" ? { shared: true } : {}) })),
+        // (a private room may repeat, so a large storey is several rooms, not one)
+        rooms.map((r) =>
+          r.role === "service" ? { room: r, shared: true } : { room: r, repeat: [1, 3] as const },
+        ),
       ),
     ];
   });
@@ -335,10 +380,38 @@ export function upperProgrammes(
   wealth: CharacterWealth | undefined,
   u: () => number,
 ): UpperProgramme[] {
-  const list = (top && row.top ? row.top : row.programmes)
+  const held = (top && row.top ? row.top : row.programmes)
     .map((p) => ({ p, w: p.weight * (wealth !== undefined ? (p.wealth?.[wealth] ?? 1) : 1) }))
     .filter((x) => x.w > 0 && cells >= x.p.minCells);
+  // those whose rooms at their ordinary largest fill the storey (but for a landing's share) first: a programme too few
+  // rooms for the storey would lay rooms past their size (the layout weighs that down; this keeps it from being drawn)
+  const fills = (p: UpperProgramme): boolean => capacity(p) >= (1 - LANDING_ALLOWANCE) * cells;
   const out: UpperProgramme[] = [];
+  for (const group of [held.filter((x) => fills(x.p)), held.filter((x) => !fills(x.p))])
+    drawInto(out, group, u);
+  return out;
+}
+
+/** The share of a storey a landing may take before the programme counts as too small for the storey. */
+const LANDING_ALLOWANCE = 0.3;
+
+/** The most floor a programme's rooms take at their ordinary largest, every repeated unit at its most. */
+export function capacity(p: UpperProgramme): number {
+  return p.units.reduce(
+    (t, u) =>
+      t +
+      (u.repeat?.[1] ?? 1) *
+        (ordinaryCells(u.room) + (u.attached ?? []).reduce((s, a) => s + ordinaryCells(a), 0)),
+    0,
+  );
+}
+
+/** Appends `list` to `out` in a weighted draw order. */
+function drawInto(
+  out: UpperProgramme[],
+  list: Array<{ p: UpperProgramme; w: number }>,
+  u: () => number,
+): void {
   while (list.length > 0) {
     const total = list.reduce((s, x) => s + x.w, 0);
     let r = u() * total;
@@ -349,5 +422,4 @@ export function upperProgrammes(
     }
     out.push((list.splice(k, 1)[0] as (typeof list)[number]).p);
   }
-  return out;
 }

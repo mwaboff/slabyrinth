@@ -28,7 +28,7 @@
  * the same layout, whatever was laid before.
  */
 import type { OpeningKind, Side, Vec2 } from "../../contracts/plan";
-import { ROOM_MIN_WIDTH } from "../../gen/buildingProgramme";
+import { ordinaryCells, ROOM_MIN_WIDTH } from "../../gen/buildingProgramme";
 import { OPPOSITE, SIDE_STEP, SIDES } from "../../gen/gridGeometry";
 import { subSeed } from "../../util/hash";
 import { maxOf, minOf, pushAll } from "../../util/lists";
@@ -46,6 +46,8 @@ export interface LayoutRoom {
   readonly minCells: number;
   /** The narrowest the room may be either way (default ROOM_MIN_WIDTH). */
   readonly minWidth?: number;
+  /** Its ordinary largest size (default gen/buildingProgramme.ts `ordinaryCells`: a factor of minCells). */
+  readonly maxCells?: number;
   /** The doorway into it (default a door). */
   readonly doorway?: "door" | "open";
 }
@@ -206,12 +208,11 @@ const PENALTY = {
   uneven: 2,
   /** A region left to the landing. */
   idleRegion: 1,
-  /** A room more than OVERSIZED times the most of its share of the storey. */
-  oversized: 1,
+  /** A room past its ordinary largest size (`ordinaryCells`): one room where two belong. */
+  oversized: 3,
 } as const;
 const BIG_LANDING_SHARE = 0.3;
 const LONG_ROOM = 3;
-const OVERSIZED = 2.5;
 
 // ───────────────────────────── geometry ─────────────────────────────
 
@@ -723,8 +724,10 @@ interface Item<R extends LayoutRoom> {
   readonly attached: readonly R[];
   readonly shared: boolean;
   readonly share: number;
-  /** Least width along its leg: the main room's, plus the widest attached room beside it. */
+  /** Least width along its leg beside other items: the main room's, plus the widest attached room beside it. */
   readonly minWidth: number;
+  /** Least width along its leg alone in a region: the main room's (its attached rooms may stand behind it). */
+  readonly leastWidth: number;
   readonly minCells: number;
 }
 
@@ -861,6 +864,7 @@ export function layStoreySet<R extends LayoutRoom>(
           share: s.room + (red.attached[i] === true ? s.attached.reduce((t, x) => t + x, 0) : 0),
           // (a room's way in needs a wall of DOOR_WALL along the leg; an attached room takes its own width beside it)
           minWidth: Math.max(DOOR_WALL, widthOf(u.room)) + (att.length > 0 ? maxOf(att.map(widthOf)) : 0),
+          leastWidth: Math.max(DOOR_WALL, widthOf(u.room)),
           minCells: u.room.minCells + att.reduce((t, a) => t + a.minCells, 0),
         });
     });
@@ -899,17 +903,23 @@ export function layStoreySet<R extends LayoutRoom>(
   return null;
 }
 
-/** Lays the first of the sets (in the caller's draw order) that fits; null when none does. */
+/**
+ * Lays the first of the sets (in the caller's draw order) that fits with no room past its ordinary size (one room where
+ * two belong); else the first that fits; null when none does.
+ */
 export function layStorey<R extends LayoutRoom>(
   plate: StoreyPlate,
   sets: readonly StoreySet<R>[],
   options: LayoutOptions = {},
 ): StoreyLayout<R> | null {
+  let first: StoreyLayout<R> | null = null;
   for (const set of sets) {
     const got = layStoreySet(plate, set, options);
-    if (got) return got;
+    if (!got) continue;
+    if (!got.rooms.some((r) => r.part !== "landing" && r.cells.length > ordinaryCells(r.room))) return got;
+    first ??= got;
   }
-  return null;
+  return first;
 }
 
 /** Every candidate of the items over the spines whose regions can hold them (widths and cells add up). */
@@ -940,8 +950,11 @@ function candidatesOf<R extends LayoutRoom>(
           const len = reg.u1 - reg.u0 + 1;
           const holds = (w: number, cells: number): boolean =>
             w <= len && (pl.attic || cells <= reg.cells.length);
-          // a region left to the landing is one too small for any unit
-          if (n === 0) return !units.some((it) => holds(it.minWidth, it.minCells));
+          // a region left to the landing is one too small for any unit alone (the landing is a way through, not a hall)
+          if (n === 0) return !units.some((it) => holds(it.leastWidth, it.minCells));
+          // one item alone may stand its attached rooms behind it; several stand side by side
+          const only = chunk[0];
+          if (n === 1 && only !== undefined) return holds(only.leastWidth, only.minCells);
           return holds(
             chunk.reduce((t, it) => t + it.minWidth, 0),
             chunk.reduce((t, it) => t + it.minCells, 0),
@@ -988,7 +1001,9 @@ function cutRegion<R extends LayoutRoom>(
   chunk: readonly Item<R>[],
 ): Slot<R>[] | null {
   const len = reg.u1 - reg.u0 + 1;
-  const mins = chunk.map((it) => it.minWidth);
+  // (one item alone takes the region's whole length: its attached rooms may stand behind it)
+  const mins =
+    chunk.length === 1 ? chunk.map((it) => Math.min(it.minWidth, len)) : chunk.map((it) => it.minWidth);
   const widths = fit(
     len,
     chunk.map((it) => it.share),
@@ -1157,14 +1172,17 @@ function placeAttached<R extends LayoutRoom>(
     const ws = main.map(reg.w);
     const [a, b] = [minOf(us), maxOf(us)];
     const wmax = maxOf(ws);
-    // its size along the leg and across it: the least either way round, or the slot's whole depth
+    // its size along the leg and across it: the least either way round, the slot's whole depth, or (behind the main
+    // room, where the slot is too narrow for the two side by side) the slot's whole width
     const long = Math.max(DOOR_WALL, Math.ceil(att.minCells / mw));
     const deep = wmax + 1;
+    const wide = b - a + 1;
     const dims: Array<[number, number]> = [];
     for (const [p, q] of [
       [mw, long],
       [long, mw],
       [Math.max(mw, Math.ceil(att.minCells / deep)), deep],
+      [wide, Math.max(mw, Math.ceil(att.minCells / wide))],
     ] as const)
       if (!dims.some(([x, y]) => x === p && y === q)) dims.push([p, q]);
     const options: string[][] = [];
@@ -1329,7 +1347,7 @@ function buildCandidate<R extends LayoutRoom>(
     if (r.part !== "attached" && pl.hasWindows && !pl.hasWindow(cells)) penalty += PENALTY.windowless;
     const b = boundsOf(r.cells);
     if (Math.max(b.w, b.h) > LONG_ROOM * Math.min(b.w, b.h)) penalty += PENALTY.long;
-    if (cells.length > OVERSIZED * r.room.share[1] * pl.cells.length) penalty += PENALTY.oversized;
+    if (cells.length > ordinaryCells(r.room)) penalty += PENALTY.oversized;
   }
   const sizes = new Map<R, number[]>();
   for (const r of rooms.slice(1)) sizes.set(r.room, [...(sizes.get(r.room) ?? []), r.cells.length]);
