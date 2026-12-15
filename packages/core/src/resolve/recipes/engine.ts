@@ -400,14 +400,14 @@ function othersBuilding(
     return (area.building ?? area.id) !== own;
   };
   return (b) => {
-    for (let y = Math.floor(b.y0 + EDGE_TOUCH); y < b.y1 - EDGE_TOUCH; y++)
-      for (let x = Math.floor(b.x0 + EDGE_TOUCH); x < b.x1 - EDGE_TOUCH; x++) if (other(x, y)) return true;
+    for (let y = Math.floor(b.y0 + BOX_TOUCH); y < b.y1 - BOX_TOUCH; y++)
+      for (let x = Math.floor(b.x0 + BOX_TOUCH); x < b.x1 - BOX_TOUCH; x++) if (other(x, y)) return true;
     return false;
   };
 }
 
 /** Overlaps thinner than this are touching (keepClear.ts TOUCH). */
-const EDGE_TOUCH = 0.02;
+const BOX_TOUCH = 0.02;
 
 /**
  * A recipe instance (block `block`) at an anchor before the budget: the arrangement less the pieces the keep-clear rule
