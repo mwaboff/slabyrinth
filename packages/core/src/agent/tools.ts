@@ -1394,7 +1394,7 @@ const stampSchema: JsonSchema = {
   type: "object",
   additionalProperties: false,
   description:
-    "A placement of an assembly. at: the cell under its origin. rot: quarter turn. on: how it sits (ground by default; roof of a building; face: hung on the wall on side `side` of the cell at, height above its floor; air: height above the floor). claim: solid (default), walk (its decks are floor), over (people walk under it; 2 tiles headroom), none (small decoration).",
+    "A placement of an assembly. at: the cell under its origin. rot: quarter turn. on: leave it out (the ground; the only mount built yet). claim: leave it out (solid; the only claim built yet).",
   properties: {
     id: { type: "string", pattern: "^[a-z][a-z0-9_]{0,31}$" },
     assembly: { type: "string" },
@@ -1408,42 +1408,14 @@ const stampSchema: JsonSchema = {
       description: "Tiles east, north.",
     },
     lift: { type: "number", description: "Tiles, a multiple of 0.25." },
+    // (tools-1.14.0: only what is built; the contract keeps roof, face and air mounts and the other claims for later)
     on: {
-      oneOf: [
-        {
-          type: "object",
-          additionalProperties: false,
-          properties: { to: { const: "ground" } },
-          required: ["to"],
-        },
-        {
-          type: "object",
-          additionalProperties: false,
-          properties: { to: { const: "roof" }, building: { type: "string" } },
-          required: ["to", "building"],
-        },
-        {
-          type: "object",
-          additionalProperties: false,
-          properties: {
-            to: { const: "face" },
-            side: { type: "string", enum: ["N", "E", "S", "W"] },
-            height: { type: "number", minimum: 0, description: "Tiles, a multiple of 0.25." },
-          },
-          required: ["to", "side"],
-        },
-        {
-          type: "object",
-          additionalProperties: false,
-          properties: {
-            to: { const: "air" },
-            height: { type: "number", minimum: 0, description: "Tiles, a multiple of 0.25." },
-          },
-          required: ["to", "height"],
-        },
-      ],
+      type: "object",
+      additionalProperties: false,
+      properties: { to: { const: "ground" } },
+      required: ["to"],
     },
-    claim: { type: "string", enum: ["solid", "walk", "over", "none"] },
+    claim: { type: "string", enum: ["solid"] },
     name: { type: "string", maxLength: 60 },
     notes: { type: "string", maxLength: 2000 },
   },
