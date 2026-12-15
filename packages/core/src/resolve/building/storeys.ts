@@ -71,18 +71,36 @@ interface StoreyCells {
   /** It is its volume's top storey with nothing over it (no roof, no storey, no volume on it). */
   readonly open: boolean;
   readonly walls: boolean;
+  /** Another volume's roof stands in its air (`upperStoreys`). */
+  readonly roofIn: boolean;
 }
+
+/** A cell and the eight round it. */
+const AROUND: ReadonlyArray<readonly [number, number]> = [
+  [-1, -1],
+  [0, -1],
+  [1, -1],
+  [-1, 0],
+  [0, 0],
+  [1, 0],
+  [-1, 1],
+  [0, 1],
+  [1, 1],
+];
 
 /** Every upper storey of a building, by its building-wide index (resolve/structureFaces.ts buildingStorey). */
 function upperStoreys(st: ResolvedStructure): StoreyCells[] {
   const vols = volumesOf(st);
-  const by = new Map<number, { cells: StoreyCells["cells"]; open: boolean; walls: boolean }>();
+  const by = new Map<
+    number,
+    { cells: StoreyCells["cells"]; open: boolean; walls: boolean; roofIn: boolean }
+  >();
   for (const v of vols) {
     const roofed = v.roof.layers.some((l) => !ROOF_TYPE_INFO[l.type].bare) || vols.some((o) => o.on === v.id);
     v.storeys.forEach((sp, s) => {
       const n = buildingStorey(vols, v.id, s);
       if (n < 1) return;
-      const e = by.get(n) ?? { cells: new Map(), open: false, walls: true };
+      const e = by.get(n) ?? { cells: new Map(), open: false, walls: true, roofIn: false };
       for (const [x, y] of sp.cells)
         if (!e.cells.has(key(x, y)))
           e.cells.set(key(x, y), { x, y, floorTop: sp.floorTop, wallTop: sp.wallTop, floor: sp.floor });
@@ -91,6 +109,25 @@ function upperStoreys(st: ResolvedStructure): StoreyCells[] {
       by.set(n, e);
     });
   }
+  // another volume's roof standing in a storey's air (its base from the storey's floor top up to its wall top and
+  // the floor slab over it), over its cells or one cell round them (the eaves): a bartizan's spire beside a tower's
+  // shaft, a stair turret's roof against it. That storey is no room (`roofIn`).
+  for (const v of vols) {
+    const top = v.storeys[v.storeys.length - 1];
+    if (top === undefined || !v.roof.layers.some((l) => !ROOF_TYPE_INFO[l.type].bare)) continue;
+    if (vols.some((o) => o.on === v.id)) continue;
+    const own = new Set(top.cells.map(([x, y]) => key(x, y)));
+    const near = new Set(top.cells.flatMap(([x, y]) => AROUND.map(([dx, dy]) => key(x + dx, y + dy))));
+    for (const e of by.values())
+      for (const c of e.cells.values())
+        if (
+          near.has(key(c.x, c.y)) &&
+          !(own.has(key(c.x, c.y)) && Math.abs(c.floorTop - top.floorTop) < SAME) &&
+          top.wallTop > c.floorTop - SAME &&
+          top.wallTop < c.wallTop + BUILD_CONSTANTS.floorThickness - SAME
+        )
+          e.roofIn = true;
+  }
   return [...by.entries()].sort((a, b) => a[0] - b[0]).map(([n, e]) => ({ n, ...e }));
 }
 
@@ -98,6 +135,7 @@ function upperStoreys(st: ResolvedStructure): StoreyCells[] {
 function storeyClosed(sc: StoreyCells): string | null {
   if (sc.open) return "open";
   if (!sc.walls) return "open";
+  if (sc.roofIn) return "roof";
   const cells = [...sc.cells.values()];
   if (cells.length < STOREY_ROOM.minCells) return "small";
   const xs = cells.map((c) => c.x);

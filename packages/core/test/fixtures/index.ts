@@ -62,6 +62,7 @@ export const STORED_PLANS = [
   "reed-ferry-crossing-v1",
   "round-ends-mooring-v1",
   "assembly-ground",
+  "upper-storeys-towers-v1",
   "shape-helpers-yard",
   "upper-storeys-v1",
   "upper-storeys-styles-v1",

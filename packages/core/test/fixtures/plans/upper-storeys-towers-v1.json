@@ -1,0 +1,132 @@
+{
+  "schema": "slabyrinth/plan@1",
+  "generator": 8,
+  "id": "4f1c9a27-8e63-4d0b-b5a2-3c7e19d860f4",
+  "title": "upper-storeys-towers-v1",
+  "kind": "outdoor",
+  "seed": 7311,
+  "theme": "forest",
+  "summary": "A hilltop of mages for the rooms upstairs: three wizards' towers (bartizans, a stair turret, a balcony) and a priory whose low chapel roof leans against its bell tower.",
+  "levels": [
+    {
+      "id": "g",
+      "name": "Mages' hill",
+      "elevation": 0,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "w": 58,
+        "h": 30
+      },
+      "base": {
+        "type": "ground",
+        "material": "grass"
+      },
+      "areas": [],
+      "openings": [],
+      "walls": [],
+      "features": [],
+      "labels": [],
+      "terrain": [
+        {
+          "id": "lane",
+          "op": "path",
+          "points": [
+            [
+              0,
+              25
+            ],
+            [
+              57,
+              25
+            ]
+          ],
+          "width": 3,
+          "material": "dirt"
+        }
+      ],
+      "structures": [
+        {
+          "id": "seer",
+          "name": "The Seer's tower",
+          "style": "wizard_tower",
+          "seed": 61,
+          "wings": [
+            {
+              "x": 2,
+              "y": 5,
+              "w": 11,
+              "h": 8
+            }
+          ],
+          "storeys": 4,
+          "front": "S",
+          "notes": "A seer's tower: a library, a scrying room and an observatory at the top."
+        },
+        {
+          "id": "alembic",
+          "name": "Alembic tower",
+          "style": "wizard_tower",
+          "seed": 62,
+          "wings": [
+            {
+              "x": 16,
+              "y": 4,
+              "w": 9,
+              "h": 9
+            }
+          ],
+          "storeys": 5,
+          "front": "S",
+          "notes": "An alchemist's tower with a laboratory on every floor."
+        },
+        {
+          "id": "warden",
+          "name": "Warden's spire",
+          "style": "wizard_tower",
+          "seed": 76,
+          "wings": [
+            {
+              "x": 30,
+              "y": 5,
+              "w": 7,
+              "h": 7
+            }
+          ],
+          "storeys": 4,
+          "front": "S"
+        },
+        {
+          "id": "priory",
+          "name": "Hill priory",
+          "style": "cottage",
+          "use": "chapel",
+          "seed": 64,
+          "volumes": [
+            {
+              "id": "nave",
+              "x": 41,
+              "y": 8,
+              "w": 10,
+              "h": 6,
+              "storeys": 1,
+              "roof": {
+                "type": "gable"
+              }
+            },
+            {
+              "id": "belfry",
+              "x": 51,
+              "y": 7,
+              "w": 5,
+              "h": 8,
+              "storeys": 3
+            }
+          ],
+          "front": "S"
+        }
+      ]
+    }
+  ],
+  "links": []
+}

@@ -420,3 +420,61 @@ describe("a diagonal chain of houses (design 09 §3.2)", () => {
     }
   });
 });
+
+describe("a roof of one part of a building standing in another part's storey", () => {
+  // three wizards' towers (bartizans hung on the shaft, a stair turret, a balcony ring) and a priory whose one-storey
+  // nave roof leans against its three-storey belfry
+  const towers = (generator: 7 | 8): MapPlan => ({ ...loadPlan("upper-storeys-towers-v1"), generator });
+  const r8 = resolvePlan(towers(8), palettes);
+  const ground = r8.levels.find((l) => l.id === "g") as ResolvedLevel;
+  /** The storeys of a building that get rooms. */
+  const roomed = (b: string): number[] =>
+    r8.levels
+      .filter((l) => storeyLevelOf(l.id) !== null && l.areas.some((a) => a.building === b))
+      .map((l) => storeyLevelOf(l.id)?.storey ?? 0)
+      .sort((p, q) => p - q);
+  /** The lowest storey of building `b` whose air (floor top to wall top and the slab over it) holds another volume's roof base. */
+  const firstRoofIn = (b: string): number => {
+    const st = ground.structures?.find((s) => s.id === b);
+    if (!st) throw new Error(`no building ${b}`);
+    const vols = volumesOf(st);
+    let lowest = Infinity;
+    for (const v of vols) {
+      const top = v.storeys[v.storeys.length - 1];
+      if (!top || v.roof.layers.length === 0 || vols.some((o) => o.on === v.id)) continue;
+      const near = (x: number, y: number): boolean =>
+        top.cells.some(([a, c]) => Math.abs(a - x) <= 1 && Math.abs(c - y) <= 1);
+      for (const o of vols)
+        o.storeys.forEach((sp, s) => {
+          const n = buildingStorey(vols, o.id, s);
+          if (o === v || n < 1 || !sp.cells.some(([x, y]) => near(x, y))) return;
+          if (top.wallTop >= sp.floorTop && top.wallTop < sp.wallTop + 0.5) lowest = Math.min(lowest, n);
+        });
+    }
+    return lowest;
+  };
+
+  it("that storey and every storey over it get no rooms; the storeys under it keep theirs", () => {
+    for (const b of ["seer", "alembic", "warden"]) {
+      const n = firstRoofIn(b);
+      expect(n, b).toBeLessThan(Infinity);
+      expect(roomed(b), b).toEqual(Array.from({ length: n - 1 }, (_, k) => k + 1));
+    }
+    // a lower wing's roof against a taller part stands under the taller part's storeys: they keep their rooms
+    expect(firstRoofIn("priory")).toBe(Infinity);
+    expect(roomed("priory")).toEqual([1, 2]);
+  });
+
+  it("the build says nothing generator 7 does not: no roof in a room, no closed stairwell", () => {
+    const codes = (g: 7 | 8): Set<string> => {
+      const r = g === 8 ? r8 : resolvePlan(towers(g), palettes);
+      return new Set(
+        verifyBuild(r, realize(r, palettes, {}), palettes)
+          .diagnostics.filter((d) => d.severity !== "info")
+          .map((d) => d.code),
+      );
+    };
+    const at7 = codes(7);
+    expect([...codes(8)].filter((c) => !at7.has(c))).toEqual([]);
+  });
+});
