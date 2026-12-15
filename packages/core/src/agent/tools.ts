@@ -2207,7 +2207,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
           type: "array",
           maxItems: 8,
           description:
-            "Its deck surfaces in its frame (joints are closed against them; walking on them is not built yet): x0 < x1, z0 < z1, y the deck's top.",
+            "Its floors in its frame, the tops other pieces stand on (a platform, a cart bed, a vehicle's deck): x0 < x1, z0 < z1, y the floor's top. Pieces standing at that height stay where they are, and a joint piece may sink into the floor's own pieces; walking on them is not built yet.",
           items: {
             type: "object",
             additionalProperties: false,
