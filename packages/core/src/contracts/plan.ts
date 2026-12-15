@@ -42,9 +42,10 @@ export const PLAN_SCHEMA = "slabyrinth/plan@1" as const;
  *  7: a way up wherever a path or stairs meets a rise, a walk check over open ground, roof ends closed in every wall
  *     style, things built whole from a body and its parts (ships, barges, boats, rafts). Released in 0.6.0 and frozen
  *     since (test/golden/generator7 pins it).
- *  8: things the model builds from the game's pieces (assemblies, placed through Level.stamps), districts of
- *     generated streets and buildings, pieces placed on their measured shapes with every joint closed and every part
- *     connected, every tile stored on the game's grid, review notes scoped by map kind. Open.
+ *  8: things the model builds from the game's pieces (assemblies, placed through Level.stamps on the ground),
+ *     pieces placed on their measured shapes with every joint closed and every part connected, every tile stored
+ *     on the game's grid, furnished rooms on the upper storeys of buildings, reached by ladders. Released in
+ *     0.7.0 and frozen since (test/golden/generator8 pins it).
  *  What each version does is its profile in plan/generator.ts (`generatorProfile(plan)`): new behaviour is a named
  *  switch, off in the released profiles and on from the open generator; code reads the switch, never the number.
  */
@@ -634,7 +635,7 @@ export interface OverheadLine {
  * room, with ladders between them. Never plan levels or rooms of your own for its decks.
  *
  * The body's frame: `along` runs from the back (0) to the front (1) as a share of the length. Only what the build
- * honours is accepted; the lists grow as the makers do (in an open generator; generator 7 is frozen).
+ * honours is accepted; the lists grow as the makers do (in an open generator; generators 1 to 8 are frozen).
  */
 export interface ComposedObject {
   id: ElementId;
