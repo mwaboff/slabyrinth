@@ -20,14 +20,7 @@ import { elementCharacter } from "../../../src/resolve/character";
 import { loadPlan, type StoredPlan } from "../../fixtures";
 
 const palettes = loadPalettes();
-const classify = (name: string) =>
-  classifyRoom(
-    { id: "a", kind: "room", name, shape: { type: "rect", x: 0, y: 0, w: 4, h: 4 } },
-    {
-      kinds: true,
-      stated: true,
-    },
-  );
+const classify = (name: string) => classifyRoom({ name }, { kinds: true, stated: true });
 
 /** A building's rooms on its storey levels, by storey: name, cells. */
 function storeyRooms(
@@ -228,12 +221,17 @@ describe("on a street", () => {
     for (const L of storeyLevels) {
       const at = (x: number, y: number) =>
         L.areas[(L.cells.area[(y - L.bounds.y) * L.bounds.w + (x - L.bounds.x)] ?? 0) - 1];
+      let seen = 0;
       for (const link of r.links)
         for (const c of [
-          ...(link.lowerLevel === L.id ? link.lowerCells : []),
-          ...(link.upperLevel === L.id ? link.upperCells : []),
-        ])
+          ...(link.fromLevel === L.id ? link.lowerCells : []),
+          ...(link.toLevel === L.id ? link.upperCells : []),
+        ]) {
+          seen++;
           expect(at(c[0], c[1])?.name, `${link.id} at ${String(c)} on ${L.id}`).toBe("Landing");
+        }
+      // (the measure is real: every storey level holds ladder cells)
+      expect(seen, L.id).toBeGreaterThan(0);
       for (const o of L.openings.filter((x) => isStoreyDoorway(x.id))) expect(o.kind).toMatch(/door|open/);
     }
   });
