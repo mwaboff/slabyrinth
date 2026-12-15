@@ -7,6 +7,39 @@ Release notes, which the app shows under "What's new" when it offers that update
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-15
+
+### Added
+
+- **Claude builds its own pieces.** When you ask for something TaleSpire has no single piece for (a crane, a siege engine, a statue group, a well with its winch, an odd tower), Claude now builds it from the game's stock pieces instead of settling for a piece that only stands in for it. It searches the game's pieces by shape, size, colour and use, builds the thing once and places it on the ground as often as the map needs it, turned as it needs. Rounded shapes (domes, bowls, cones) and shapes built up in courses are built in rings and layers that close. Tiles are laid on TaleSpire's grid, so a built piece pastes as it was drawn. Claude starts with the things your scene turns on, at most two new designs per message, and tells you what is left when it stops with one unfinished.
+- **Claude looks at what it builds, close up, and fixes it.** After each new or changed design Claude takes a close-up: three views from its front, with a figure and a door beside it for scale and its measured size. Each design is also checked on the game's real shapes for gaps between pieces, parts that hang with nothing holding them, pieces no one can see, faces that would flicker, and whether it stands on level ground. Claude fixes the worst fault and looks again. You can see the same close-up in the 3D tab: pick it from the **Close-up** list beside the view's tools. If a turn ends with a change Claude did not look at, the chat says so.
+- **Furnished rooms upstairs.** Every upper storey of a building that a figure can stand in now gets rooms of the building's kind (bedrooms over an inn, a hall in a keep, flats in a tenement), with partitions, doors, a landing that reaches every room, furniture and light, and a ladder up from the storey below. Floors stay at least 2.5 tiles apart, so minis land on the right floor. A ruin, a storey open to the sky, a very small storey and a storey that another part's roof reaches into stay empty, as does every storey over them. Claude can look inside each storey of a building in 3D, one storey at a time.
+- **Technique cards.** About a hundred short cards of general building techniques (shapes, joints, surfaces, colour, scale, detail, dressing a scene) that Claude can ask for while it builds a piece or dresses a scene.
+- **New limits per message**, in Settings › AI, each Automatic until you choose: Changes to built pieces per message, Close-ups per message and Steps per message. When Claude reaches the built-pieces limit, the chat asks you, as it does for map changes.
+- **A quiet line while TaleSpire's pieces are measured.** So Claude can search the game's pieces, Slabyrinth measures them in the background once after each game update (kept on this PC, never sent anywhere). The chat shows one line while it runs; turning 3D off in Settings stops it.
+
+### Changed
+
+- A building now gets the number of storeys you ask for. Before, some building styles drew their own count (a three-storey inn could come out with two, a four-storey tower with more).
+- The 3D tab and Claude's pictures draw each tile where TaleSpire puts it, on the game's grid and turns, so what you see matches the game.
+- Claude is told when a word it wrote for a piece does nothing (a look the theme has no piece for, a hint on a feature that does not read one), and builds the thing or tells you which look it lacks.
+
+### Fixed
+
+- Ships and other things built whole: thin gaps between the stacked courses of a hull are closed with the kit's own pieces, and long spars built of several sections line up end to end.
+- When the map check said a door could not be reached and suggested stairs, adding those stairs now clears it: a wall added later no longer closes over the stairs, and a low raised base leaves a gap in its rim at each door.
+- Maps you made with earlier versions rebuild unchanged. The changes above are for new maps.
+
+### Known limits
+
+- Upper floors are reached by ladders only; stairs inside buildings come in a later version.
+- The space inside a pitched roof (an attic) stays closed and empty.
+- The Plan tab does not show upper storeys yet; look at them in the 3D tab.
+- A piece Claude builds itself stands on the ground only, not on a roof, a deck or another piece.
+- A map that contains pieces Claude built itself does not open in versions before 0.7.0.
+- Pieces Claude builds itself are new. They have been checked in 3D renders and tests, not yet through long use in TaleSpire; if one looks wrong in the game, tell Claude what you see.
+- Stairs from a cellar or crypt up into a building that stands on a raised base stop short of its floor, as they did in earlier versions. The map check tells Claude, but Claude cannot fix it yet.
+
 ## [0.6.1] - 2026-12-03
 
 ### Added
@@ -250,7 +283,8 @@ The first release.
   version exists, and links to its release page. You can turn the check off in Settings ▸ About.
 - Windows installer and portable build, Linux AppImage. The builds are not code-signed yet.
 
-[Unreleased]: https://github.com/mwaboff/slabyrinth/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/mwaboff/slabyrinth/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/mwaboff/slabyrinth/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/mwaboff/slabyrinth/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/mwaboff/slabyrinth/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/mwaboff/slabyrinth/compare/v0.4.0...v0.5.0
