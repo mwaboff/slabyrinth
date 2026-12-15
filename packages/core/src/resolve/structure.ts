@@ -1016,7 +1016,7 @@ function tallestStorey(b: Building): number {
     if (v === undefined || seen.has(id)) return 0;
     return count(v.storeys) + (v.on !== undefined ? height(v.on, new Set([...seen, id])) : 0);
   };
-  return Math.max(...vols.map((v) => height(v.id, new Set())));
+  return maxOf(vols.map((v) => height(v.id, new Set())));
 }
 
 /** (sacredReads) A sacred building's raised base: a tile high, a cell out toward its street face, steps to the door. */
