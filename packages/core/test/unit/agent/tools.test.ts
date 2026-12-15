@@ -28,9 +28,12 @@ import { NO_LOOK_HEADER } from "../../../src/agent/toolRun/view3dTool";
 import { SWITCH_DECLARATIONS } from "../../../src/plan/generator";
 import { WAYS_UP } from "../../../src/resolve/level/waysUp";
 
-/** view_build_3d's description in tools-1.14.0, as signed (02-contract-text §3.1, amended 2026-12-10), byte for byte. */
+/**
+ * view_build_3d's description in tools-1.14.0, as signed (02-contract-text §3.1, amended 2026-12-10; its interior view
+ * re-signed in the readiness round), byte for byte.
+ */
 const SIGNED_VIEW_BUILD_3D =
-  'Look at what the build of the current version puts in TaleSpire, in 3D: one picture of up to 4 numbered views, a caption per view, and the faults measured on the real pieces in view (gaps in walls, floors and roofs, open seams in any surface, pieces floating, buried or running into each other, things facing a wall, ways too narrow to walk), each with its level, element and square and whether a plan change can fix it. By default pieces are flat colours by kind (wall, floor, roof, door or window, stairs, prop), not the game\'s look; close and design views default to the game\'s colours. Ask for colour: "true" (the game\'s colours where known, by kind elsewhere) when the question is whether materials and colours go together; "kind" to check what each piece is, gaps and missing pieces. Pieces are drawn where the game draws them (a tile on its grid, at a quarter turn). A piece the app could not read from the game is a box of its real size (a caption counts them as boxes), not a fault in the map. Map views and close-ups have separate budgets per GM message; each result says what is left. Views: overview (the whole map), level:<level id> (that level from above, everything over it hidden), front:<id> (a building, structure or object from the side its doors face), interior:<id> (inside it, roofs and upper storeys hidden), flagged (where the last design review pointed), changed (what the last version changed). Close-ups: close:<placement id> (a placed assembly in its surroundings: front three-quarter, side, high back three-quarter, and a panel with its pieces, size in tiles and feet, a 1.2-tile figure and a 1 × 2 door beside it), design:<assembly id> (the assembly alone, the same views). Leave shots out to let the app choose.';
+  "Look at what the build of the current version puts in TaleSpire, in 3D: one picture of up to 4 numbered views, a caption per view, and the faults measured on the real pieces in view (gaps in walls, floors and roofs, open seams in any surface, pieces floating, buried or running into each other, things facing a wall, ways too narrow to walk), each with its level, element and square and whether a plan change can fix it. By default pieces are flat colours by kind (wall, floor, roof, door or window, stairs, prop), not the game's look; close and design views default to the game's colours. Ask for colour: \"true\" (the game's colours where known, by kind elsewhere) when the question is whether materials and colours go together; \"kind\" to check what each piece is, gaps and missing pieces. Pieces are drawn where the game draws them (a tile on its grid, at a quarter turn). A piece the app could not read from the game is a box of its real size (a caption counts them as boxes), not a fault in the map. Map views and close-ups have separate budgets per GM message; each result says what is left. Views: overview (the whole map), level:<level id> (that level from above, everything over it hidden), front:<id> (a building, structure or object from the side its doors face), interior:<id> (each storey inside it, with its roof and what is over that storey hidden; a level of your own over the building is never hidden: look at it in its own storey's view, as it also covers the storeys under it), flagged (where the last design review pointed), changed (what the last version changed). Close-ups: close:<placement id> (a placed assembly in its surroundings: front three-quarter, side, high back three-quarter, and a panel with its pieces, size in tiles and feet, a 1.2-tile figure and a 1 × 2 door beside it), design:<assembly id> (the assembly alone, the same views). Leave shots out to let the app choose.";
 
 /** Hash of the published sp-1.1.0 text (frozen). */
 const SP_1_1_0_HASH = "2176e2d9b0362e06";
@@ -45,7 +48,7 @@ describe("working tool list (tools-1.14.0; published versions are pinned by hash
     expect(TOOLS_VERSION).toBe("tools-1.14.0");
   });
 
-  it("sp-1.18.0 is sp-1.17.0 with the signed revisions R1 to R4 (02-contract-text §5) and the stand-in rule (08) and nothing else", () => {
+  it("sp-1.18.0 is sp-1.17.0 with the signed revisions R1 to R4 (02-contract-text §5), the stand-in rule (08) and the upper storeys line, and nothing else", () => {
     const sp117 = systemPromptFor("sp-1.17.0") ?? "";
     const r2 = [
       "at most one look per round of edits.",
@@ -53,11 +56,16 @@ describe("working tool list (tools-1.14.0; published versions are pinned by hash
     ] as const;
     const r1 = [
       "For a cart or a wagon use the cart or wagon feature; a siege engine, an airship or a spacecraft cannot be built yet: tell the GM so.",
-      'For a cart or a wagon use the cart or wagon feature. Anything else built whole (on land, in the air, on a roof, against a wall) is an assembly: see "Building from pieces".',
+      'For a cart or a wagon use the cart or wagon feature. Anything else built whole (on land or in the air) is an assembly: see "Building from pieces".',
     ] as const;
     const r3 = [
       "If something cannot be expressed in the plan (curved walls, specific TaleSpire assets, more than 8 levels), say so and offer the closest option.",
       "If something cannot be expressed in the plan (more than 8 levels, a piece that tilts or scales), say so and offer the closest option; a curved wall or a specific piece is built as an assembly.",
+    ] as const;
+    // upper storeys (readiness): the shells sentence made true
+    const u1 = [
+      "Storeys above the ground are built as shells (walls, windows, floor) with no interior plan yet.",
+      "Each upper storey a figure can stand in gets furnished rooms of the building's kind and a ladder up from the storey below. A ruin, a storey open to the sky or one another part's roof reaches into, a very small storey and the space inside a pitched roof stay empty, as does every storey over them. The outline does not list these rooms, and you cannot edit them or name their levels in a tool; see them with view_build_3d interior:<building id>. Guest rooms or bedrooms upstairs need nothing from you. To lay out a storey yourself, add a level over the building with its floor at that storey's height (a warning names the height when it is off); that storey and every storey over it are then yours.",
     ] as const;
     // the stand-in rule (08, signed): change 2 (a custom feature's lines end in a decision) and change 5 (the walk)
     const s2 = [
@@ -70,8 +78,8 @@ describe("working tool list (tools-1.14.0; published versions are pinned by hash
     ] as const;
     const anchor =
       'Change an object with edit_plan: update or remove it by its id, and one part by "<object id>.<part id>".';
-    for (const [from] of [r1, r2, r3, s2, s5, [anchor]]) expect(sp117.split(from)).toHaveLength(2);
-    for (const [, to] of [r2, s2, s5]) expect(SYSTEM_PROMPT.split(to)).toHaveLength(2);
+    for (const [from] of [r1, r2, r3, u1, s2, s5, [anchor]]) expect(sp117.split(from)).toHaveLength(2);
+    for (const [, to] of [r2, u1, s2, s5]) expect(SYSTEM_PROMPT.split(to)).toHaveLength(2);
     const at = SYSTEM_PROMPT.indexOf(
       `${anchor}\n\n# Building from pieces\n\n- An assembly is a thing you build yourself`,
     );
@@ -83,13 +91,14 @@ describe("working tool list (tools-1.14.0; published versions are pinned by hash
     expect(section).toContain("- Each result says what is left this message.");
     // the stand-in rule's changes 1 and 4, inside the section: the new bullet after the exclusion list, and "plain"
     expect(section).toContain(
-      "ordinary buildings (structures and districts), plain walls and fences, stalls, floating hulls (objects). A forest or a street of ordinary houses needs no assembly. Write one for the thing the scene turns on, and reuse it: two or three designs placed many times beat ten placed once. At most two new designs per GM message.\n- When the piece a plan word or a custom feature gives would only stand in for something the GM asked for (you would have to tell the GM it does not look like the thing, or that the game has no piece for it), build that thing from pieces instead, the things the scene turns on first. The same thing in a plainer look is not a stand-in: keep it, drop the look word it does not take, and tell the GM which look it lacks. Call a piece a stand-in to the GM only after you have tried building the thing, or when this message already has its two new designs; then keep the closest piece and offer to build the thing in the next message.\n- Before writing:",
+      "ordinary buildings (structures), plain walls and fences, stalls, floating hulls (objects). A forest or a street of ordinary houses needs no assembly. Write one for the thing the scene turns on, and reuse it: two or three designs placed many times beat ten placed once. At most two new designs per GM message.\n- When the piece a plan word or a custom feature gives would only stand in for something the GM asked for (you would have to tell the GM it does not look like the thing, or that the game has no piece for it), build that thing from pieces instead, the things the scene turns on first. The same thing in a plainer look is not a stand-in: keep it, drop the look word it does not take, and tell the GM which look it lacks. Call a piece a stand-in to the GM only after you have tried building the thing, or when this message already has its two new designs; then keep the closest piece and offer to build the thing in the next message.\n- Before writing:",
     );
     expect(SYSTEM_PROMPT).not.toContain("# Towns and city blocks: districts");
     const undone = (SYSTEM_PROMPT.slice(0, at + anchor.length) + rest.slice(section.length))
       .replace(r1[1], r1[0])
       .replace(r2[1], r2[0])
       .replace(r3[1], r3[0])
+      .replace(u1[1], u1[0])
       .replace(s2[1], s2[0])
       .replace(s5[1], s5[0]);
     expect(undone).toBe(sp117);

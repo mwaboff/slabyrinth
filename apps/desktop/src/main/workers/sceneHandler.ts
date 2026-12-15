@@ -30,6 +30,7 @@ import {
   isCloseUpShot,
   onePicture,
   scenePictures,
+  storeyPlaceOf,
   type PictureColour,
   type PlannedKind,
   type ScenePictures,
@@ -84,10 +85,15 @@ interface DesignScene {
   findings: Finding[] | null;
 }
 
-/** What each plan element id of a held scene is (a generated piece's id is not the plan's: null). */
+/**
+ * What each plan element id of a held scene is (a generated piece's id is not the plan's: null), and where a place on
+ * a building's storey level is in the plan's words (core's storey words: the plan level, "storey 1 of building bank").
+ */
 function kindsOf(h: Held): PlannedKind {
   const index = indexElements(h.plan);
-  return (id) => index.get(id)?.kind ?? null;
+  return Object.assign((id: string) => index.get(id)?.kind ?? null, {
+    storeyPlace: storeyPlaceOf(h.resolved),
+  });
 }
 
 /** The scene checks over a held scene, once (a check that throws costs the picture its findings, never the picture). */

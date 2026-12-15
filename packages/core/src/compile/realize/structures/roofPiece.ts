@@ -7,33 +7,16 @@
  * Reads: the piece (resolve/roof.ts), the building's condition and broken share. Writes: roof placements (layer
  * "roof"); role_missing info for a piece with no fallback left.
  */
-import type { RoleName } from "../../../contracts/compiler";
 import type { Side } from "../../../contracts/plan";
 import { BROKEN, INTACT } from "../../../palette/filters";
-import { DEFAULT_PART, roofRole } from "../../../palette/roles";
+import { ROOF_CORNER, roofPieceRoles, roofRole } from "../../../palette/roles";
 import type { RoofPiece } from "../../../resolve/roof";
 import { ROOF_KITS, nearKits, roofKitInfo } from "../../../resolve/roofKits";
 import { hashUnitUtf16 } from "../../../util/hash";
 import { info, type StructureCtx } from "./context";
 
 /** The corner piece of a kit: it is turned onto its corner, not by its eave. */
-const CORNER = "corner";
-
-/** The roles a roof piece of a kind is asked from. */
-function roofPieceRoles(kit: string, kind: RoofPiece["kind"]): RoleName[] {
-  switch (kind) {
-    case "cap":
-      // a kit with no cap or flat piece (village) falls to the palette's default cap (an alias of the slate cap,
-      // generator 4 only: the role is hidden from earlier generators), so the ridge row is never bare
-      return [roofRole(kit, "cap"), roofRole(kit, "flat"), roofRole(DEFAULT_PART, "cap")];
-    case "corner":
-      return [roofRole(kit, CORNER), roofRole(kit, "slope")];
-    case "step":
-      return [roofRole(kit, "step"), roofRole(DEFAULT_PART, "step"), roofRole(kit, "slope")];
-    default:
-      return [roofRole(kit, kind)];
-  }
-}
+const CORNER = ROOF_CORNER;
 
 /**
  * Generator 5 (`roofPatches`): what a roof piece with a cell in the building's patch is re-laid in, by the roof-kit

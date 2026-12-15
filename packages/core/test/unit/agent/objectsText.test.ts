@@ -54,7 +54,7 @@ describe("the objects text says what the code does", () => {
     expect(OBJECTS_GUIDANCE).toContain(r1);
     for (const piece of OBJECTS_GUIDANCE.split(r1)) expect(SYSTEM_PROMPT).toContain(piece);
     expect(SYSTEM_PROMPT).toContain(
-      'For a cart or a wagon use the cart or wagon feature. Anything else built whole (on land, in the air, on a roof, against a wall) is an assembly: see "Building from pieces".',
+      'For a cart or a wagon use the cart or wagon feature. Anything else built whole (on land or in the air) is an assembly: see "Building from pieces".',
     );
     for (const w of [
       ...words(OBJECT_MAKES),

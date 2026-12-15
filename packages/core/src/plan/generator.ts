@@ -834,6 +834,14 @@ const SWITCHES = {
     8,
     "A building's upper storey gets rooms of its kind (resolve/building/upperRooms.ts): a programme of room units drawn for its kind, wealth and size (gen/upperProgramme.ts: an inn's guest rooms, some with their own washroom, a shared washroom and a linen store off the landing; a house's owner's bedroom; offices, flats, a laboratory, a guardhouse's bunkroom and armoury, a temple's study, a barn's hay store; a kind with no row repeats its own ground storey's private rooms), laid on the storey's plate with the ladder's hatch in the landing (resolve/building/storeyLayout.ts), else one room of the kind. The rooms are named rooms of the storey level, furnished and lit by their kind, their character drawn from their building's (so a dark building's upstairs is dark); the doorways between them are the level's openings; partitions stand to the storey's own wall top; a floor whose rooms are lit gets no lit-window lights. Before, each storey was one unnamed, empty room.",
   ),
+  growthOffJambs: on(
+    8,
+    "A building's wall-foot growth (its style's vines detail: compile/realize/structures/details.ts) keeps off the cells in front of and beside every opening of its ground storey, windows as well as doorways: a window's jambs take the detail recipes' posts (resolve/recipes/walls.ts jambPosts), and a bush set before a window stood in its post. Before, growth kept off doorways only.",
+  ),
+  statedStoreys: on(
+    8,
+    "A building whose plan states its storeys (a count, or a list) has that many storeys when its style draws a design for it (a lone wing with no roof or volumes of its own): the design is drawn with the stated count, and a design that still comes out with another (its massing adds or drops a storey) is not taken, so the building is built from the style's own profile, as one with a roof or volumes is (resolve/structure.ts drawDesigns). Before, a drawn design chose its own count and the plan's was ignored (a three-storey inn could come out with two, a four-storey wizard's tower with eight).",
+  ),
 } as const satisfies Record<string, SwitchDeclaration>;
 
 /** The name of a behaviour switch: a key of SWITCHES, so a misspelt `profile.name` is a compile error. */

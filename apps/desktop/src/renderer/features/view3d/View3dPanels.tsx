@@ -5,6 +5,7 @@
  */
 import { useRef, type ReactNode, type RefObject } from "react";
 import type { MapPlan } from "@slabyrinth/core";
+import { storeyLevelOf } from "@slabyrinth/core/objects";
 import type { ColourClass } from "@slabyrinth/scene3d";
 import { cellName } from "../../lib/format";
 import { useApp } from "../../stores/app";
@@ -59,7 +60,18 @@ export function elementOf(plan: MapPlan, id: string): { label: string; ref: Comp
 }
 
 /** "square H12" in the level's own ruler letters, when the piece came from a plan cell on a known level. */
-function squareOf(plan: MapPlan, p: PickInfo): string | null {
+/** The plan building on a level whose footprint (its wings or volumes) holds a cell. */
+function buildingAt(plan: MapPlan, levelId: string, [x, y]: readonly [number, number]): string | null {
+  const level = plan.levels.find((l) => l.id === levelId);
+  for (const s of level?.structures ?? []) {
+    if (s.kind === "enclosure") continue;
+    const rects = [...(s.wings ?? []), ...(s.volumes ?? [])];
+    if (rects.some((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)) return s.id;
+  }
+  return null;
+}
+
+function squareOf(plan: MapPlan, p: Pick<PickInfo, "levelId" | "cell">): string | null {
   const l = plan.levels.find((x) => x.id === p.levelId);
   if (!p.cell || !l) return null;
   return `square ${cellName(p.cell[0] - l.bounds.x, p.cell[1] - l.bounds.y)}`;
@@ -97,15 +109,23 @@ export function Readout({
   const what = pick.classLabel;
   const name = pieceName(pick.name);
   const el = pick.elementId !== null ? elementOf(plan, pick.elementId) : null;
-  const square = squareOf(plan, pick);
-  const short = levelShort(plan, pick.levelId);
+  // a building's storey level is said on its plan level, as the storey of the building there: never its own id
+  const storey = storeyLevelOf(pick.levelId);
+  const levelId = storey?.planLevel ?? pick.levelId;
+  const square = squareOf(plan, { ...pick, levelId });
+  const short = levelShort(plan, levelId);
+  const building = storey !== null && pick.cell !== null ? buildingAt(plan, levelId, pick.cell) : null;
+  const storeyWords =
+    storey === null
+      ? ""
+      : ` (storey ${String(storey.storey)}${building !== null ? ` of building ${building}` : ""})`;
   const where = [`${short} ${pick.levelName}`, el?.label, square].filter(Boolean).join(" · ");
   const onMap = plan.levels.some((l) => l.id === pick.levelId);
   const mention = (): void => {
     const chat = useChat.getState();
     if (el?.ref) chat.addRef(el.ref);
     else {
-      const text = `the ${what.toLowerCase()} at ${short}${square !== null ? ` ${square}` : ""}`;
+      const text = `the ${what.toLowerCase()} at ${short}${storeyWords}${square !== null ? ` ${square}` : ""}`;
       chat.setDraft(chat.draft.trim() === "" ? `${text}: ` : `${chat.draft.trimEnd()} ${text} `);
     }
     useApp.getState().toggleChat(true);

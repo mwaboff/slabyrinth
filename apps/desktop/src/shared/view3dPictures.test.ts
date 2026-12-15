@@ -7,6 +7,9 @@
  */
 import type { CloseUp, Finding, Scene } from "@slabyrinth/scene3d";
 import { describe, expect, it } from "vitest";
+import { bundledPalettes } from "@slabyrinth/core/palette";
+import { resolvePlan } from "@slabyrinth/core/resolve";
+import type { MapPlan } from "@slabyrinth/core/contracts/plan";
 import {
   APP_PLACED_WORDS,
   MAX_FINDING_LINES,
@@ -15,6 +18,7 @@ import {
   findingsText,
   panelFits,
   planFix,
+  storeyPlaceOf,
   type CloseUpFacts,
   type PlannedKind,
 } from "./view3dPictures";
@@ -126,6 +130,73 @@ describe("findings under the model's 3D picture", () => {
     );
     expect(text).toContain("Plan fix: move it or give it room.");
     expect(text).toContain(APP_PLACED_WORDS);
+  });
+
+  it("a finding on a building's storey level is said on its plan level as the storey of the building: no generated id", () => {
+    // an inn of three storeys on a street
+    const plan = {
+      schema: "slabyrinth/plan@1",
+      generator: 8,
+      id: "storey-words",
+      title: "storey words",
+      kind: "outdoor",
+      seed: 3,
+      theme: "wood_town",
+      levels: [
+        {
+          id: "g",
+          name: "Street",
+          elevation: 0,
+          bounds: { x: 0, y: 0, w: 16, h: 14 },
+          base: { type: "ground", material: "grass" },
+          ...{ areas: [], openings: [], walls: [], features: [], labels: [], terrain: [] },
+          structures: [
+            {
+              id: "inn",
+              style: "cottage",
+              use: "inn",
+              seed: 21,
+              volumes: [{ id: "main", x: 2, y: 3, w: 10, h: 8, storeys: 3 }],
+              front: "S",
+            },
+          ],
+        },
+      ],
+      links: [],
+    } as unknown as MapPlan;
+    const r = resolvePlan(plan, bundledPalettes());
+    const L = r.levels.find((l) => l.id === "g~s1");
+    if (L === undefined) throw new Error("no storey level");
+    // a cell of one of the inn's storey-1 rooms, and the id a recipe's piece there carries
+    const k = L.areas.findIndex((a) => a.building === "inn") + 1;
+    const i = L.cells.area.findIndex((a) => a === k);
+    const cell: [number, number] = [L.bounds.x + (i % L.bounds.w), L.bounds.y + Math.floor(i / L.bounds.w)];
+    const room = L.areaIds[k - 1] ?? "";
+    const storeyScene = {
+      levels: [{ id: "g~s1", name: "Street, storey 1", index: 1, bounds: box(0, 0, 0) }],
+      instances: [{ aabb: box(0, 0, 0) }],
+    } as unknown as Scene;
+    const f = finding({
+      pieces: [0],
+      owner: `${room}~room#9`,
+      at: cell,
+      message: "a candle sunk in the floor",
+    });
+    const placed: PlannedKind = Object.assign((id: string) => KINDS[id] ?? null, {
+      storeyPlace: storeyPlaceOf(r),
+    });
+    const text = findingsText(
+      storeyScene,
+      [{ ...f, where: { ...f.where, levelId: "g~s1" } }],
+      [new Set([0])],
+      placed,
+    );
+    const name = r.levels.find((l) => l.id === "g")?.name ?? "";
+    expect(text.split("\n")[1]).toBe(
+      `- view 1, level ${name} (g), storey 1 of building inn, square ${String(cell[0])},${String(cell[1])}: a candle sunk in the floor. ${APP_PLACED_WORDS}`,
+    );
+    // a plan level is said as before
+    expect(storeyPlaceOf(r)("g", cell)).toBeNull();
   });
 
   it("a pieceless fault is tested only against the drawn pieces around it, on a very large scene", () => {

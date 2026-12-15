@@ -1394,7 +1394,7 @@ const stampSchema: JsonSchema = {
   type: "object",
   additionalProperties: false,
   description:
-    "A placement of an assembly. at: the cell under its origin. rot: quarter turn. on: how it sits (ground by default; roof of a building; face: hung on the wall on side `side` of the cell at, height above its floor; air: height above the floor). claim: solid (default), walk (its decks are floor), over (people walk under it; 2 tiles headroom), none (small decoration).",
+    "A placement of an assembly. at: the cell under its origin. rot: quarter turn. on: leave it out (the ground; the only mount built yet). claim: leave it out (solid; the only claim built yet).",
   properties: {
     id: { type: "string", pattern: "^[a-z][a-z0-9_]{0,31}$" },
     assembly: { type: "string" },
@@ -1408,42 +1408,14 @@ const stampSchema: JsonSchema = {
       description: "Tiles east, north.",
     },
     lift: { type: "number", description: "Tiles, a multiple of 0.25." },
+    // (tools-1.14.0: only what is built; the contract keeps roof, face and air mounts and the other claims for later)
     on: {
-      oneOf: [
-        {
-          type: "object",
-          additionalProperties: false,
-          properties: { to: { const: "ground" } },
-          required: ["to"],
-        },
-        {
-          type: "object",
-          additionalProperties: false,
-          properties: { to: { const: "roof" }, building: { type: "string" } },
-          required: ["to", "building"],
-        },
-        {
-          type: "object",
-          additionalProperties: false,
-          properties: {
-            to: { const: "face" },
-            side: { type: "string", enum: ["N", "E", "S", "W"] },
-            height: { type: "number", minimum: 0, description: "Tiles, a multiple of 0.25." },
-          },
-          required: ["to", "side"],
-        },
-        {
-          type: "object",
-          additionalProperties: false,
-          properties: {
-            to: { const: "air" },
-            height: { type: "number", minimum: 0, description: "Tiles, a multiple of 0.25." },
-          },
-          required: ["to", "height"],
-        },
-      ],
+      type: "object",
+      additionalProperties: false,
+      properties: { to: { const: "ground" } },
+      required: ["to"],
     },
-    claim: { type: "string", enum: ["solid", "walk", "over", "none"] },
+    claim: { type: "string", enum: ["solid"] },
     name: { type: "string", maxLength: 60 },
     notes: { type: "string", maxLength: 2000 },
   },
@@ -1878,7 +1850,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
       "piece the app could not read from the game is a box of its real size (a caption counts them as boxes), not a fault in the map. " +
       "Map views and close-ups have separate budgets per GM message; each result says what is left. Views: overview (the whole map), " +
       "level:<level id> (that level from above, everything over it hidden), front:<id> (a building, structure or object from the side " +
-      "its doors face), interior:<id> (inside it, roofs and upper storeys hidden), flagged (where the last design review pointed), " +
+      "its doors face), interior:<id> (each storey inside it, with its roof and what is over that storey hidden; a level of your own over the building is never hidden: look at it in its own storey's view, as it also covers the storeys under it), flagged (where the last design review pointed), " +
       "changed (what the last version changed). Close-ups: close:<placement id> (a placed assembly in its surroundings: front " +
       "three-quarter, side, high back three-quarter, and a panel with its pieces, size in tiles and feet, a 1.2-tile figure and a 1 × 2 " +
       "door beside it), design:<assembly id> (the assembly alone, the same views). Leave shots out to let the app choose.",
@@ -2235,7 +2207,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
           type: "array",
           maxItems: 8,
           description:
-            "Walkable surfaces in its frame, for a placement that claims walk: x0 < x1, z0 < z1, y the height people stand at.",
+            "Its floors in its frame, the tops other pieces stand on (a platform, a cart bed, a vehicle's deck): x0 < x1, z0 < z1, y the floor's top. Pieces standing at that height stay where they are, and a joint piece may sink into the floor's own pieces; walking on them is not built yet.",
           items: {
             type: "object",
             additionalProperties: false,

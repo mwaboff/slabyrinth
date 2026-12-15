@@ -7,7 +7,8 @@
  * The stage reads the plan's buildings from a resolve of the plan without storeys (`first`) and returns a copy of the
  * plan with the storey levels, their rooms and the ladders up to them added; resolvePlan resolves that copy. A storey
  * gets one room (unnamed: not furnished) and a ladder from the storey under it when it passes `storeyOpen`; one with
- * another level's floor inside it stays closed with a warning; one whose floor a room of the plan lies at is the plan's
+ * another level's floor inside it, or in the air under it over the storey below, stays closed with a warning (with
+ * every storey over it); one whose floor a room of the plan lies at is the plan's
  * (it gets nothing). A generated ladder's exact shape (its rise the building's own floor-to-floor height at its cell) is
  * registered for the build (plan/links.ts registerLinkShape), so every reader of its cells agrees.
  */
@@ -29,6 +30,7 @@ import {
   type ResolvedLevel,
   type ResolvedPlan,
   type ResolvedStructure,
+  type ResolvedVolume,
 } from "../../contracts/resolved";
 import { OPPOSITE, SIDE_STEP, SIDES } from "../../gen/gridGeometry";
 import { isPassage, openingTests } from "../../gen/openingKinds";
@@ -38,7 +40,14 @@ import { registerLinkShape } from "../../plan/links";
 import { cloneJson } from "../../util/canonical";
 import { h32Utf16 } from "../../util/hash";
 import { maxOf, minOf, pushAll } from "../../util/lists";
-import { ROOF_TYPE_INFO } from "../roofTypes";
+import { exhaustive } from "../../util/never";
+import { gableRoof, hipRoof, mergeRoofs, ringLayer, roofOwners, shedRoof, type RoofPiece } from "../roof";
+import { roofKitInfo } from "../roofKits";
+import type { RoleName } from "../../contracts/compiler";
+import type { ResolvePalettes } from "../../palette/resolve";
+import { roofPieceRoles, roofRole } from "../../palette/roles";
+import { resolveView } from "../../palette/view";
+import { isPitchedRoof, ROOF_TYPE_INFO } from "../roofTypes";
 import { STOREY_STAGE } from "./storeyRooms";
 import { LevelGrid, sideEdgeIndex, sideOrient } from "../levelGrid";
 import { buildingStorey, mainVolumeId, structureNeighbours, volumesOf, volumeTag } from "../structureFaces";
@@ -70,18 +79,145 @@ interface StoreyCells {
   /** It is its volume's top storey with nothing over it (no roof, no storey, no volume on it). */
   readonly open: boolean;
   readonly walls: boolean;
+  /** Another volume's roof stands in its air (`upperStoreys`). */
+  readonly roofIn: boolean;
+}
+
+/** A roof piece's plan rectangle (cells) and the heights it fills. */
+interface RoofBox {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+  readonly bottom: number;
+  readonly top: number;
+}
+
+/**
+ * Every roof piece of a building's pitched, ring and spire roofs where compile/realize/structures/roofs.ts lays it,
+ * from the same geometry (resolve/roof.ts): the first layer's pitched roofs merged into valleys (`roofOwners`,
+ * `mergeRoofs`: a lower wing's eave under a taller roof is not laid), over the wall ring of each rectangle (the eaves),
+ * from the top storey's wall top (and the attic deck); later layers stacked as layRoof stacks them; a spire as two
+ * courses of a hip's rings per cell inward; a corner piece of a kit with a spiked tip a tile taller. A flat roof is a
+ * level top over its own cells and lays nothing here. A volume another stands on is skipped (its top is that one's
+ * floor).
+ */
+function roofPieceBoxes(
+  st: ResolvedStructure,
+  vols: readonly ResolvedVolume[],
+  /** Whether the building's theme has a piece of one of `roles` (the lookup realize lays a roof piece by). */
+  has: (roles: readonly RoleName[]) => boolean,
+): RoofBox[] {
+  const holes = new Set(st.chimneys.map((c) => key(c.at[0], c.at[1])));
+  const merged = st.valleys ? mergeRoofs(roofOwners(vols, holes, st.roofFill === true)) : undefined;
+  const out: RoofBox[] = [];
+  // (a piece realize finds no role for is not laid; a run-2 piece falls back to two one-cell slopes)
+  const laid = (kit: string, kind: RoofPiece["kind"]): boolean =>
+    has([
+      ...roofPieceRoles(kit, kind),
+      ...(kind === "slope2x2" ? [roofRole(kit, "slope2")] : []),
+      ...(kind === "slope2" || kind === "slope2x2" ? [roofRole(kit, "slope")] : []),
+    ]);
+  const add = (p: RoofPiece, at: number, tall: number, kit: string): void => {
+    if (!laid(kit, p.kind)) return;
+    const tip = roofKitInfo(kit)?.cornerTip === true;
+    const rise = p.kind === "slope2" || p.kind === "slope2x2" ? 2 : 1;
+    const bottom = p.kind === "cap" ? at + p.course - 1 : at + p.course;
+    out.push({
+      x: p.x,
+      y: p.y,
+      w: p.w,
+      h: p.h,
+      bottom,
+      top: bottom + rise * tall + (tip && p.kind === "corner" ? 1 : 0),
+    });
+  };
+  for (const v of vols) {
+    const top = v.storeys[v.storeys.length - 1];
+    if (top === undefined || v.roof.gableOnly || vols.some((o) => o.on === v.id)) continue;
+    let base = top.wallTop;
+    let rect = { ...top.rect };
+    v.roof.layers.forEach((layer, li) => {
+      const first = li === 0;
+      const kit = layer.style;
+      if (first && v.roof.deck && isPitchedRoof(layer.type)) base = top.wallTop + 0.5;
+      switch (layer.type) {
+        case "gable": {
+          let ridgeTop = 0;
+          (first ? v.rects : [{ ...rect, ridge: layer.ridge }]).forEach((w, wi) => {
+            const g = gableRoof(w, holes);
+            ridgeTop = Math.max(ridgeTop, g.ridgeTop);
+            for (const p of (first ? merged?.get(`${v.id}#${String(wi)}`) : undefined) ?? g.pieces)
+              add(p, base, 1, kit);
+          });
+          base += ridgeTop;
+          return;
+        }
+        case "hip":
+        case "shed": {
+          const PITCHED = {
+            hip: () => hipRoof(rect, holes),
+            shed: () => shedRoof(rect, layer.low, holes, st.roofFill === true),
+          };
+          const g = PITCHED[layer.type]();
+          for (const p of (first ? merged?.get(`${v.id}#0`) : undefined) ?? g.pieces) add(p, base, 1, kit);
+          base += g.top;
+          return;
+        }
+        case "skirt":
+        case "stepped": {
+          const RING = { skirt: "slope", stepped: "step" } as const;
+          const g = ringLayer(rect, layer.courses, RING[layer.type], first, holes);
+          for (const p of g.pieces) add(p, base, 1, kit);
+          base += layer.courses;
+          if (g.inner) rect = g.inner;
+          return;
+        }
+        case "spire": {
+          if (has([roofRole(kit, "shell")])) {
+            // a shell spire (compile/realize/structures/spire.ts layShellSpire): its eave band, a ring of one-tile
+            // slopes a cell outside the walls; the shell itself stands over its own cells
+            const band = ringLayer(
+              { x: rect.x - 1, y: rect.y - 1, w: rect.w + 2, h: rect.h + 2 },
+              1,
+              "slope",
+              false,
+            );
+            for (const p of band.pieces) add(p, base, 1, kit);
+            return;
+          }
+          // (each ring of a hip laid twice, a tile over the other: two tiles a course)
+          const g = hipRoof(rect);
+          for (const p of g.pieces) add({ ...p, course: 2 * p.course }, base, 2, kit);
+          base += 2 * g.top;
+          return;
+        }
+        case "flat":
+          base += 0.5;
+          return;
+        case "none":
+          return;
+        default:
+          exhaustive(layer.type, "roof type");
+      }
+    });
+  }
+  return out;
 }
 
 /** Every upper storey of a building, by its building-wide index (resolve/structureFaces.ts buildingStorey). */
-function upperStoreys(st: ResolvedStructure): StoreyCells[] {
+function upperStoreys(st: ResolvedStructure, has: (roles: readonly RoleName[]) => boolean): StoreyCells[] {
   const vols = volumesOf(st);
-  const by = new Map<number, { cells: StoreyCells["cells"]; open: boolean; walls: boolean }>();
+  const by = new Map<
+    number,
+    { cells: StoreyCells["cells"]; open: boolean; walls: boolean; roofIn: boolean }
+  >();
   for (const v of vols) {
     const roofed = v.roof.layers.some((l) => !ROOF_TYPE_INFO[l.type].bare) || vols.some((o) => o.on === v.id);
     v.storeys.forEach((sp, s) => {
       const n = buildingStorey(vols, v.id, s);
       if (n < 1) return;
-      const e = by.get(n) ?? { cells: new Map(), open: false, walls: true };
+      const e = by.get(n) ?? { cells: new Map(), open: false, walls: true, roofIn: false };
       for (const [x, y] of sp.cells)
         if (!e.cells.has(key(x, y)))
           e.cells.set(key(x, y), { x, y, floorTop: sp.floorTop, wallTop: sp.wallTop, floor: sp.floor });
@@ -90,6 +226,23 @@ function upperStoreys(st: ResolvedStructure): StoreyCells[] {
       by.set(n, e);
     });
   }
+  // a roof's pieces, as realize lays them, inside a storey's own cells and air (its floor slab up to its wall top): a
+  // bartizan's spire whose eave ring reaches over the tower's shaft beside it. That storey is no room (`roofIn`).
+  const pieces = roofPieceBoxes(st, vols, has);
+  for (const e of by.values())
+    for (const c of e.cells.values())
+      if (
+        pieces.some(
+          (p) =>
+            c.x >= p.x &&
+            c.x < p.x + p.w &&
+            c.y >= p.y &&
+            c.y < p.y + p.h &&
+            p.bottom < c.wallTop - SAME &&
+            p.top > c.floorTop - BUILD_CONSTANTS.floorThickness + SAME,
+        )
+      )
+        e.roofIn = true;
   return [...by.entries()].sort((a, b) => a[0] - b[0]).map(([n, e]) => ({ n, ...e }));
 }
 
@@ -97,6 +250,7 @@ function upperStoreys(st: ResolvedStructure): StoreyCells[] {
 function storeyClosed(sc: StoreyCells): string | null {
   if (sc.open) return "open";
   if (!sc.walls) return "open";
+  if (sc.roofIn) return "roof";
   const cells = [...sc.cells.values()];
   if (cells.length < STOREY_ROOM.minCells) return "small";
   const xs = cells.map((c) => c.x);
@@ -294,8 +448,14 @@ export interface StoreyStage {
  * The storey stage: from the plan and its resolve without storeys, the copy to resolve with them, or null when no
  * building has a storey to add.
  */
-export function addStoreyLevels(plan: MapPlan, first: ResolvedPlan): StoreyStage | null {
+export function addStoreyLevels(
+  plan: MapPlan,
+  first: ResolvedPlan,
+  palettes: ResolvePalettes,
+): StoreyStage | null {
   const issues: PlanIssue[] = [];
+  // (the role lookup realize lays a building's pieces by, in its theme)
+  const view = resolveView(plan, palettes);
   const isWindow = openingTests(generatorProfile(plan)).window;
   const upperRooms = generatorProfile(plan).upperRooms;
   const grids = new Map(first.levels.map((l) => [l.id, new LevelGrid(l)]));
@@ -325,28 +485,35 @@ export function addStoreyLevels(plan: MapPlan, first: ResolvedPlan): StoreyStage
       let below = new Set(st.cells.filter(([x, y]) => gp.hasFloorAt(x, y)).map(([x, y]) => key(x, y)));
       let belowTop = (x: number, y: number): number => gp.top(x, y);
       let lastLadders: string[] = [];
-      const ups = upperStoreys(st);
+      const probe = view.probe(st.theme);
+      const ups = upperStoreys(st, (roles) => probe(roles) !== null);
       for (const sc of ups) {
         if (sc.n > STOREY_ROOM.maxStorey || storeyClosed(sc) !== null) break;
-        // another level's floor in the storey's air closes it (warned); a plan room at its floor makes it the plan's
+        // another level's floor in the storey's air, or in the air under it over the storey below, closes it (warned);
+        // a plan room at its floor makes it the plan's
         let own = false;
-        let inWay: { level: string; top: number } | null = null;
-        for (const c of sc.cells.values())
+        let inWay: { level: string; under: boolean } | null = null;
+        for (const c of sc.cells.values()) {
+          // (the air under the storey's floor, down to the floor of the storey below, where that storey is under it)
+          const from = below.has(key(c.x, c.y)) ? belowTop(c.x, c.y) + STOREY_ROOM.ownFloor : c.floorTop;
           for (const [id, g] of grids) {
             if (id === P.id || !g.hasFloorAt(c.x, c.y)) continue;
             const t = g.top(c.x, c.y);
             if (Math.abs(t - c.floorTop) <= STOREY_ROOM.ownFloor + SAME) own = true;
-            else if (t > c.floorTop && t < c.wallTop + BUILD_CONSTANTS.floorThickness + SAME)
-              inWay ??= { level: id, top: t };
+            else if (t > from && t < c.wallTop + BUILD_CONSTANTS.floorThickness + SAME)
+              inWay ??= { level: id, under: t < c.floorTop };
           }
+        }
         if (own) break;
         const lowest = minOf([...sc.cells.values()].map((c) => c.floorTop));
         if (inWay !== null) {
           issues.push({
             severity: "warning",
             code: "structure_invalid",
-            message: `building "${st.id}": its storey ${String(sc.n)} (floor at ${String(lowest)}) and any storey over it get no rooms: the floor of level ${planLevelOf(inWay.level)} runs through it`,
-            hint: `to make that level's floor this storey's floor, put it at ${String(lowest)} there (elevation ${String(lowest - BUILD_CONSTANTS.floorThickness)} where it has no floorHeight; the whole level moves), or keep that level's floor out of the building's cells`,
+            message: `building "${st.id}": its storey ${String(sc.n)} (floor at ${String(lowest)}) and any storey over it get no rooms: the floor of level ${planLevelOf(inWay.level)} runs through ${inWay.under ? "the storey under it" : "it"}`,
+            hint: inWay.under
+              ? `to make that level's floor this storey's floor, put it at ${String(lowest)} there (elevation ${String(lowest - BUILD_CONSTANTS.floorThickness)} where it has no floorHeight; the whole level moves); keep that level's floor out of the building's cells; or, if it is meant to be inside the storey under it (a gallery), leave it: this storey and every storey over it stay empty`
+              : `to make that level's floor this storey's floor, put it at ${String(lowest)} there (elevation ${String(lowest - BUILD_CONSTANTS.floorThickness)} where it has no floorHeight; the whole level moves), or keep that level's floor out of the building's cells`,
             levelId: P.id,
             elementId: st.id,
             path: `/levels/${String(pi)}`,

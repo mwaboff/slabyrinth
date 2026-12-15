@@ -19,7 +19,13 @@ import { bundledPalettes } from "../../../src/palette";
 import { createPlanRoles } from "../../../src/palette/planRoles";
 import { resolvePlan } from "../../../src/resolve";
 import { snapTilePoint, TILE_STEP_ACROSS, TILE_STEP_UP } from "../../../src/util/tileGrid";
-import { GENERATOR_TEST_PLANS, STORED_PLANS, loadPlan, type StoredPlan } from "../../fixtures";
+import {
+  GENERATOR_TEST_PLANS,
+  STORED_PLANS,
+  loadPlan,
+  withoutStatedStoreys,
+  type StoredPlan,
+} from "../../fixtures";
 
 const pal = bundledPalettes();
 
@@ -31,9 +37,12 @@ interface FlatTile {
   readonly top: number;
 }
 
-/** The flat tiles of a build (a tile no taller than half a tile, thinner than wide), where the game draws them. */
+/**
+ * The flat tiles of a build (a tile no taller than half a tile, thinner than wide), where the game draws them (the same
+ * buildings at both generators: `withoutStatedStoreys`).
+ */
 function flatTiles(name: StoredPlan, generator: 7 | 8): FlatTile[] {
-  const set = realize(resolvePlan(loadPlan(name, { generator }), pal), pal);
+  const set = realize(resolvePlan(withoutStatedStoreys(loadPlan(name, { generator })), pal), pal);
   const out: FlatTile[] = [];
   for (const l of set.levels)
     for (const p of l.placements) {

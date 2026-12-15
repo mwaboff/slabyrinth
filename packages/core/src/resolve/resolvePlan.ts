@@ -88,7 +88,7 @@ function resolveAll(plan: MapPlan, palettes: ResolvePalettes, opts: ResolveOptio
   if (profile.storeyLevels && opts.storeys !== false) {
     const plain: ResolveOptions = { ...opts, storeys: false, phase1Only: true };
     delete plain.levels;
-    const staged = addStoreyLevels(plan, resolveAll(plan, palettes, plain));
+    const staged = addStoreyLevels(plan, resolveAll(plan, palettes, plain), palettes);
     if (staged !== null)
       return withStoreyIssues(
         plan,

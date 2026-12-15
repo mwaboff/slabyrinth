@@ -175,6 +175,26 @@ export const partRole = (part: BuildingPart, style: string): RoleName => `${part
 export const defaultPartRole = (part: BuildingPart): RoleName => partRole(part, DEFAULT_PART);
 /** A piece of a roof kit: `roof.<kit>.<piece>` (slope, slope2, slope2x2, cap, corner, step, flat, deck, shell, tip ...). */
 export const roofRole = (kit: string, piece: string): RoleName => `roof.${kit}.${piece}`;
+/** The corner piece of a roof kit: it is turned onto its corner, not by its eave. */
+export const ROOF_CORNER = "corner";
+/**
+ * The roles a roof piece of a kind (resolve/roof.ts RoofPiece["kind"]) is asked from, the first that resolves
+ * (compile/realize/structures/roofPiece.ts lays it; resolve/building/storeys.ts asks where a roof stands).
+ */
+export function roofPieceRoles(kit: string, kind: string): RoleName[] {
+  switch (kind) {
+    case "cap":
+      // a kit with no cap or flat piece (village) falls to the palette's default cap (an alias of the slate cap,
+      // generator 4 only: the role is hidden from earlier generators), so the ridge row is never bare
+      return [roofRole(kit, "cap"), roofRole(kit, "flat"), roofRole(DEFAULT_PART, "cap")];
+    case ROOF_CORNER:
+      return [roofRole(kit, ROOF_CORNER), roofRole(kit, "slope")];
+    case "step":
+      return [roofRole(kit, "step"), roofRole(DEFAULT_PART, "step"), roofRole(kit, "slope")];
+    default:
+      return [roofRole(kit, kind)];
+  }
+}
 /** An opening kind's piece of one style or door family: `opening.<kind>.<family>` (opening.door.shop). */
 export const styledOpeningRole = (kind: string, family: string): RoleName => `${openingRole(kind)}.${family}`;
 /** A light anchor of a building: `light.<kind>` (window, glow, strip), or of a wall style or colour. */

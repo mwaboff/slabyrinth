@@ -216,6 +216,17 @@ export function layDetails(
       } else {
         // a ring of floor a cell wide outside the walls, a railing on its outer edge
         const ring = new Set<string>();
+        // generator 8 (`storeyLevels`): not over another volume of the building at the ring's height (a bartizan's
+        // storey, the shaft beside a bartizan): its cells are a storey's room, which the ring's floor and rail would fill
+        const inside = new Set(
+          profile.storeyLevels
+            ? vols
+                .filter((v) => v !== shaft)
+                .flatMap((v) => v.storeys)
+                .filter((s) => s.floorTop <= sp.floorTop + 1e-6 && s.wallTop >= sp.floorTop + 1 - 1e-6)
+                .flatMap((s) => s.cells.map(([x, y]) => key(x, y)))
+            : [],
+        );
         for (const k of own) {
           const [x, y] = cellOfKey(k);
           for (const [dx, dy] of [
@@ -228,7 +239,11 @@ export function layDetails(
             [-1, 1],
             [-1, -1],
           ] as const)
-            if (!own.has(key(x + dx, y + dy)) && !foreign.has(key(x + dx, y + dy)))
+            if (
+              !own.has(key(x + dx, y + dy)) &&
+              !foreign.has(key(x + dx, y + dy)) &&
+              !inside.has(key(x + dx, y + dy))
+            )
               ring.add(key(x + dx, y + dy));
         }
         const part = { id: tag("balcony"), layer };
@@ -240,7 +255,7 @@ export function layDetails(
           "floor",
           part,
         );
-        for (const ff of faceCells(new Set([...own, ...ring])))
+        for (const ff of faceCells(new Set([...own, ...ring, ...inside])))
           if (ring.has(key(ff.x, ff.y)))
             stackEdge(b, BALCONY_RING_RAIL_ROLES, "wall", ff, sp.floorTop, sp.floorTop + 1, part);
       }
@@ -248,11 +263,12 @@ export function layDetails(
       // growth climbing the base on two faces
       const r = b.lookup([defaultPartRole("ruin_growth")], undefined, true);
       if (!r) continue;
-      // never in front of a doorway: its cell and the cells beside it stay clear
+      // never in front of a doorway: its cell and the cells beside it stay clear; generator 8 (`growthOffJambs`): nor in
+      // front of a window, whose jambs take posts (the detail recipes' jambPosts), so no growth stands in a post
       const doorCells = new Set<string>();
       const doorway = openingTests(profile).doorway;
       for (const op of L.openings) {
-        if (!st.openingIds.includes(op.id) || !doorway(op.kind)) continue;
+        if (!st.openingIds.includes(op.id) || !(doorway(op.kind) || profile.growthOffJambs)) continue;
         const { c, face } = openingFace(st, op);
         const along = face === "N" || face === "S" ? [1, 0] : [0, 1];
         for (let k = -1; k <= op.width; k++)
