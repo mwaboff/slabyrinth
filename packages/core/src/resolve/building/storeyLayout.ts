@@ -1190,8 +1190,8 @@ function candidatesOf<R extends LayoutRoom>(
   const out: Candidate<R>[] = [];
   for (const spine of spines)
     orders.forEach((seq, oi) => {
-      // (the first SPLITS_PER_SPINE splits in order; where there are more and none of those fits, the one in proportion
-      // to the regions' cells; none where the items are too few for the regions)
+      // (the first SPLITS_PER_SPINE splits in order; where there are more and none of those fits, or the plate is past
+      // SEARCH_CELLS, the one in proportion to the regions' cells too; none where the items are too few for the regions)
       const count = compositionCount(seq.length, spine.regions.length, MAX_IDLE, SPLITS_PER_SPINE);
       const listed =
         count === 0 ? [] : compositions(seq.length, spine.regions.length, MAX_IDLE, SPLITS_PER_SPINE);
@@ -1230,7 +1230,8 @@ function candidatesOf<R extends LayoutRoom>(
         });
       };
       for (const counts of listed) consider(counts);
-      if (out.length === before && count > SPLITS_PER_SPINE) {
+      // (always on a plate past SEARCH_CELLS: there the listed splits, lopsided, rarely build)
+      if (count > SPLITS_PER_SPINE && (out.length === before || pl.cells.length > SEARCH_CELLS)) {
         const even = spread(seq, spine.regions);
         if (even) consider(even);
       }
