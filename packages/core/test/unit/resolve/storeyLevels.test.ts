@@ -79,15 +79,16 @@ function storeyRoomTops(L: ResolvedLevel, b: string): Map<string, number> {
 
 describe("one level per storey index, each building at its own floor", () => {
   it("generator 8: g~s1 holds the first upper storey of every building that gets one, at that building's floor", () => {
-    expect(storeyLevels.map((l) => l.id)).toEqual(["g~s1", "g~s2", "g~s3", "g~s4"]);
+    // (the keep states 4 storeys: generator 8 builds 4, `statedStoreys`)
+    expect(storeyLevels.map((l) => l.id)).toEqual(["g~s1", "g~s2", "g~s3"]);
     const s1 = storeyLevels[0] as ResolvedLevel;
     // (generator 8's `upperRooms` splits a storey into rooms "<building>~s<n>room<k>": together they are the storey)
     expect([...new Set(s1.areas.map((a) => a.building))]).toEqual(["inn", "keep", "merchant", "watch"]);
     for (const a of s1.areas) expect(a.id.startsWith(`${String(a.building)}~s1room`), a.id).toBe(true);
     for (const b of ["inn", "merchant", "keep", "watch"])
       expect(storeyRoomTops(s1, b), b).toEqual(storeyTops(b, 1));
-    // the keep's tower on its podium: storey 4 is the tower's fourth stage
-    expect(storeyRoomTops(storeyLevels[3] as ResolvedLevel, "keep")).toEqual(storeyTops("keep", 4));
+    // the keep's top storey (its fourth) at its own floor
+    expect(storeyRoomTops(storeyLevels[2] as ResolvedLevel, "keep")).toEqual(storeyTops("keep", 3));
   });
 
   it("a ruin, a one-storey workshop and a storey with no standing room get none", () => {
@@ -486,5 +487,30 @@ describe("a roof of one part of a building standing in another part's storey", (
       (d) => d.severity !== "info" && d.message.includes("~lip"),
     );
     expect(said.map((d) => d.message)).toEqual([]);
+  });
+
+  it("a tower's balcony ring is laid round its shaft, never over another part of the tower at its height", () => {
+    const warden = ground.structures?.find((s) => s.id === "warden");
+    if (!warden) throw new Error("no warden");
+    const vols = volumesOf(warden);
+    const set = realize(r8, palettes, {});
+    const ring = set.levels
+      .flatMap((l) => l.placements)
+      .filter((p) => p.source.elementId === "warden~balcony" && p.role === "floor");
+    expect(ring.length).toBeGreaterThan(0);
+    for (const p of ring) {
+      const [x, y] = p.source.cell ?? [NaN, NaN];
+      const top = p.y + 0.5;
+      // (a cell of a volume whose storey stands at the ring's floor: inside the tower, a room)
+      const inside = vols.some((v) =>
+        v.storeys.some(
+          (s) =>
+            s.floorTop <= top + 1e-6 &&
+            s.wallTop >= top + 1 - 1e-6 &&
+            s.cells.some(([a, b]) => a === x && b === y),
+        ),
+      );
+      expect(inside, `ring floor at ${String(x)},${String(y)}`).toBe(false);
+    }
   });
 });

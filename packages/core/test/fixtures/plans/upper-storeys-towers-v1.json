@@ -59,7 +59,6 @@
               "h": 8
             }
           ],
-          "storeys": 4,
           "front": "S",
           "notes": "A seer's tower: a library, a scrying room and an observatory at the top."
         },
@@ -76,7 +75,6 @@
               "h": 9
             }
           ],
-          "storeys": 5,
           "front": "S",
           "notes": "An alchemist's tower with a laboratory on every floor."
         },
@@ -93,7 +91,6 @@
               "h": 7
             }
           ],
-          "storeys": 4,
           "front": "S"
         },
         {

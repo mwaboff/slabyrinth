@@ -11,6 +11,8 @@
  */
 import { readFileSync, readdirSync } from "node:fs";
 import type { GeneratorVersion, MapPlan, PlanIssueCode, Severity } from "../../src/contracts/plan";
+import { structureStyle } from "../../src/resolve/structureStyles";
+import { designable } from "../../src/resolve/structureVariety";
 
 const PLANS = new URL("./plans/", import.meta.url);
 const GEN_PLANS = new URL("../unit/gen/fixtures/", import.meta.url);
@@ -104,6 +106,26 @@ export function loadPlan(name: StoredPlan, opts: { generator?: GeneratorVersion 
   const plan = JSON.parse(readFileSync(storedPlanUrl(name), "utf8")) as MapPlan;
   if (opts.generator !== undefined) plan.generator = opts.generator;
   return plan;
+}
+
+/**
+ * The plan with every building's stated storey count left out, for the guards that compare a stage at generator 8 with
+ * generator 7 on the same buildings: generator 8 builds a stated count (`statedStoreys`) where 7 lets a drawn design
+ * choose its own, and a building of another height is another building. Without the count both draw the same design.
+ * Only a building that takes a drawn design loses it (its style has one; resolve/structureVariety.ts designable).
+ */
+export function withoutStatedStoreys(plan: MapPlan): MapPlan {
+  const copy = JSON.parse(JSON.stringify(plan)) as MapPlan;
+  for (const L of copy.levels)
+    for (const s of L.structures ?? [])
+      if (
+        s.kind !== "enclosure" &&
+        typeof s.storeys === "number" &&
+        structureStyle(s.style)?.design !== undefined &&
+        designable(s) !== null
+      )
+        delete (s as { storeys?: unknown }).storeys;
+  return copy;
 }
 
 export interface InvalidFixture {

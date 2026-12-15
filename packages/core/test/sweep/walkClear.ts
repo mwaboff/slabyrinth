@@ -23,6 +23,7 @@ import { LevelAnchors } from "../../src/resolve/anchors";
 import { resolvePlan } from "../../src/resolve/index";
 import { KeepClear } from "../../src/resolve/recipes/keepClear";
 import { snapTilePoint, tileTurn } from "../../src/util/tileGrid";
+import { withoutStatedStoreys } from "../fixtures";
 
 /** Overlaps thinner than this are touching (keepClear.ts TOUCH). */
 const TOUCH = 0.02;
@@ -102,7 +103,9 @@ export function walkClearTaken(
  * their own walls, posts and doors stand where a ground storey's rooms stand theirs at every generator since 5, so they
  * are compared as those are (taken at both); every other tile there counts.
  */
-export function newlyTaken(plan: MapPlan): Map<string, string> {
+export function newlyTaken(stated: MapPlan): Map<string, string> {
+  // (the same buildings at both generators: generator 8 builds a stated storey count that 7 leaves to a drawn design)
+  const plan = withoutStatedStoreys(stated);
   const at7 = { all: new Set<string>(), at: new Map<string, string[]>() };
   const before = walkClearTaken(plan, 7, at7);
   const at8 = { all: new Set<string>(), at: new Map<string, string[]>(), roomWalls: new Set<string>() };

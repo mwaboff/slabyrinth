@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import type { StoredPlan } from "../../fixtures";
 import { bundledPalettes } from "../../../src/palette";
 import { resolvePlan } from "../../../src/resolve";
-import { loadPlan } from "../../fixtures";
+import { loadPlan, withoutStatedStoreys } from "../../fixtures";
 
 const pal = bundledPalettes();
 /** Every palette asset's name and whether it is a tile (a min-corner piece). */
@@ -29,9 +29,9 @@ const material = (asset: string): string => {
   return "other";
 };
 
-/** The plinths of `name` at `generator`: per instance (anchor), its pieces' assets. */
+/** The plinths of `name` at `generator` (the same buildings at both: `withoutStatedStoreys`): per instance, its assets. */
 function plinths(name: StoredPlan, generator: 7 | 8): Map<string, string[]> {
-  const resolved = resolvePlan(loadPlan(name, { generator }), pal);
+  const resolved = resolvePlan(withoutStatedStoreys(loadPlan(name, { generator })), pal);
   return new Map(
     resolved.levels.flatMap((L) =>
       (L.arrangements ?? [])

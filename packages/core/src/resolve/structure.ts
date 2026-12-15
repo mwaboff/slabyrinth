@@ -834,6 +834,9 @@ function drawDesigns({ plan, level, list, work, levelTheme, palette }: Expansion
     const seed = elementSeed(plan.seed, st.id, st.seed);
     const back = OPPOSITE[front];
     const profile = generatorProfile(plan);
+    // generator 8 (`statedStoreys`): a count the plan states is the count the design is drawn with, every storey of it
+    // one a figure stands in (none lowered into the roof)
+    const stated = profile.statedStoreys && typeof st.storeys === "number" ? st.storeys : null;
     const expand = (dd: BuildingDesign): Building =>
       expandDesign(
         st,
@@ -847,7 +850,13 @@ function drawDesigns({ plan, level, list, work, levelTheme, palette }: Expansion
           ...(space.atticHeight !== undefined ? { atticHeight: space.atticHeight } : {}),
           ...(space.maxFootprint !== undefined ? { maxFootprint: space.maxFootprint } : {}),
           ...(space.roofShare && style0
-            ? { roofBalance: { footing: style0.footing ? style0.footingHeight : 0, deck: style0.roof.deck } }
+            ? {
+                roofBalance: {
+                  footing: style0.footing ? style0.footingHeight : 0,
+                  deck: style0.roof.deck,
+                  ...(stated !== null ? { keepStoreys: true } : {}),
+                },
+              }
             : {}),
           rearOpen: openDepth(level, r, back, st.id, work.neighbours, 3) >= 2.5,
         },
@@ -891,8 +900,20 @@ function drawDesigns({ plan, level, list, work, levelTheme, palette }: Expansion
         (dd.roof === "skirt" && roofKitInfo(kitOf(dd))?.cornerTip === true))
         ? { ...dd, roof: "gable" }
         : dd;
-    const drawDesign = (...args: Parameters<typeof drawDesignOf>): BuildingDesign =>
-      fit(drawDesignOf(...args));
+    const drawDesign = (...args: Parameters<typeof drawDesignOf>): BuildingDesign => {
+      const dd = drawDesignOf(...args);
+      // (an attic top makes the top storey a knee wall in the roof: stated storeys are full ones under it)
+      return fit(
+        stated !== null ? { ...dd, storeys: stated, top: dd.top === "attic" ? "same" : dd.top } : dd,
+      );
+    };
+    // (statedStoreys) the design as drawn when its massing stands the stated count, else the same design as one mass
+    // (archetype box: every storey over the whole plot), else none: the building is built from the style's profile
+    const standing = (dd: BuildingDesign): BuildingDesign | null => {
+      if (stated === null || tallestStorey(expand(dd)) === stated) return dd;
+      const box: BuildingDesign = { ...dd, archetype: "box" };
+      return tallestStorey(expand(box)) === stated ? box : null;
+    };
     let d = drawDesign(drawSpace, subSeed(seed, "design0"), st.use, r.w, r.h, st.character);
     if (profile.readableNeighbours) {
       // generator 5 (`readableNeighbours`): two axes read from the street apart from every neighbour and every
@@ -929,6 +950,9 @@ function drawDesigns({ plan, level, list, work, levelTheme, palette }: Expansion
         }
       }
       d = lowAgainst(best) ? { ...best, archetype: "box" } : best;
+      const kept = standing(d);
+      if (kept === null) continue;
+      d = kept;
       // (wealthLooks: the first well-off building of a quarter sets the kit its others lean to)
       if (wealth !== null && keepsRoofsAlike(wealth) && !quarterKits.has(quarter) && space.roofKits)
         quarterKits.set(quarter, kitOf(d));
@@ -971,9 +995,28 @@ function drawDesigns({ plan, level, list, work, levelTheme, palette }: Expansion
     }
     // every draw put a low mass against a neighbour: the last one keeps one mass (a plain box)
     if (lowAgainst(d)) d = { ...d, archetype: "box" };
+    const kept = standing(d);
+    if (kept === null) continue;
+    d = kept;
     placed.push({ r, d, space, look: look(d) });
     work.designs.set(st.id, { design: d, building: expand(d) });
   }
+}
+
+/**
+ * (statedStoreys) How many storeys a building's spec stands: its tallest stack of volumes, a volume on another
+ * counting on from the storeys under it; a building with no volumes, its own storeys.
+ */
+function tallestStorey(b: Building): number {
+  const count = (s: Building["storeys"]): number => (typeof s === "number" ? s : (s?.length ?? 1));
+  const vols = b.volumes ?? [];
+  if (vols.length === 0) return count(b.storeys);
+  const height = (id: string, seen: ReadonlySet<string>): number => {
+    const v = vols.find((x) => x.id === id);
+    if (v === undefined || seen.has(id)) return 0;
+    return count(v.storeys) + (v.on !== undefined ? height(v.on, new Set([...seen, id])) : 0);
+  };
+  return Math.max(...vols.map((v) => height(v.id, new Set())));
 }
 
 /** (sacredReads) A sacred building's raised base: a tile high, a cell out toward its street face, steps to the door. */
