@@ -354,10 +354,13 @@ function layFlatTop(
         return SIDES.every((sd) => topCells.has(key(x + SIDE_STEP[sd][0], y + SIDE_STEP[sd][1])));
       }),
   );
+  // generator 8 (`storeyLevels`): where a storey level lays the floor of the storey standing on this roof (and leaves
+  // its ladder's hatch open), that floor is the storey's, as in closeFlat
+  const owned = storeyRoomFloors(b.lv.ctx.resolved.levels, L.id, st.id);
   layTiles(
     b,
     [roofRole(kit, "flat"), floorRole(floor)],
-    fallen.size ? new Set([...topCells].filter((k) => !fallen.has(k))) : topCells,
+    new Set([...topCells].filter((k) => !fallen.has(k) && !ownedByStorey(owned, k, base + 0.5))),
     base,
     "floor",
     { id: `${tag}~roof`, layer: "roof" },
