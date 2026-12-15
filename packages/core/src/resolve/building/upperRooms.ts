@@ -86,7 +86,8 @@ export function upperStoreyRooms(
   // the hatch is open (the ladder's stairwell): a figure steps off it onto the cell beside it, away from the wall the
   // ladder stands against where it can
   const inPlate = new Set(cells.map(([x, y]) => `${String(x)},${String(y)}`));
-  const has = (s: Side): boolean => inPlate.has(`${String(hatch[0] + SIDE_STEP[s][0])},${String(hatch[1] + SIDE_STEP[s][1])}`);
+  const has = (s: Side): boolean =>
+    inPlate.has(`${String(hatch[0] + SIDE_STEP[s][0])},${String(hatch[1] + SIDE_STEP[s][1])}`);
   const off = SIDES.find((s) => has(s) && !has(OPPOSITE[s])) ?? SIDES.find(has);
   const at: Vec2 = off === undefined ? hatch : [hatch[0] + SIDE_STEP[off][0], hatch[1] + SIDE_STEP[off][1]];
   const laid = layStorey<LayoutRoom>(
@@ -172,7 +173,9 @@ export function storeyAreas(
     const laid = upperStoreyRooms(upper, xy, ladder, windows, onward);
     // the landing builds no wall of its own: the rooms off it build theirs, standing in the rooms, so a corridor 1 wide
     // keeps its width in a theme of thick walls (between two areas the larger hosts the wall: resolve/level/edges.ts)
-    laid.rooms.forEach((r, i) => room(r.name, r.cells, i === 0));
+    laid.rooms.forEach((r, i) => {
+      room(r.name, r.cells, i === 0);
+    });
     for (const d of laid.doors)
       doors.push({
         id: storeyElementId(building, n, "inner", doors.length + 1),

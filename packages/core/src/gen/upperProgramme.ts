@@ -75,7 +75,13 @@ const R = (
   minWidth = 3,
 ): ProgrammeRoom => ({ name, kind, role, share, minCells, minWidth, doorway: "door" });
 
-const LANDING: UpperLanding = { name: "Landing", share: [0.12, 0.2], minCells: 1, minWidth: 1, doorway: "open" };
+const LANDING: UpperLanding = {
+  name: "Landing",
+  share: [0.12, 0.2],
+  minCells: 1,
+  minWidth: 1,
+  doorway: "open",
+};
 const GUEST = R("Guest room", "bedroom", "private", [0.15, 0.22], 9);
 const KEEPER = R("Keeper's bedroom", "bedroom", "private", [0.18, 0.26], 9);
 const OWNER = R("Owner's bedroom", "bedroom", "private", [0.28, 0.38], 9);
@@ -143,7 +149,10 @@ export const UPPER_PROGRAMMES: Readonly<Record<UpperKind, UpperRow>> = {
         { room: GUEST, repeat: [1, 3] },
         { room: KEEPER, attached: [WASH], detachable: true },
       ]),
-      P("inn-small", 1, 20, [{ room: GUEST, repeat: [1, 2] }, { room: WASH, shared: true }]),
+      P("inn-small", 1, 20, [
+        { room: GUEST, repeat: [1, 2] },
+        { room: WASH, shared: true },
+      ]),
       P("inn-bunkroom", 1, 20, [{ room: BUNKROOM }, { room: WASH, shared: true }], {
         poor: 3,
         wealthy: 0.3,
@@ -172,7 +181,10 @@ export const UPPER_PROGRAMMES: Readonly<Record<UpperKind, UpperRow>> = {
   },
   office: {
     programmes: [
-      P("offices", 2, 24, [{ room: OFFICE, repeat: [2, 6] }, { room: WASH, shared: true }]),
+      P("offices", 2, 24, [
+        { room: OFFICE, repeat: [2, 6] },
+        { room: WASH, shared: true },
+      ]),
       P("office-records", 1, 18, [{ room: OFFICE }, { room: RECORDS }]),
     ],
     top: [P("office-records-top", 1, 18, [{ room: OFFICE }, { room: RECORDS }])],
@@ -199,7 +211,11 @@ export const UPPER_PROGRAMMES: Readonly<Record<UpperKind, UpperRow>> = {
   guard: {
     programmes: [
       P("bunkroom-armoury", 2, 24, [{ room: BUNKROOM }, { room: ARMOURY }]),
-      P("bunkroom-store", 1, 30, [{ room: BUNKROOM }, { room: STORE, shared: true }, { room: WASH, shared: true }]),
+      P("bunkroom-store", 1, 30, [
+        { room: BUNKROOM },
+        { room: STORE, shared: true },
+        { room: WASH, shared: true },
+      ]),
     ],
     top: [
       P("command", 1, 12, [{ room: COMMAND }]),

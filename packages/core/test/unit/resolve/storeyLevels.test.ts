@@ -83,7 +83,8 @@ describe("one level per storey index, each building at its own floor", () => {
     // (generator 8's `upperRooms` splits a storey into rooms "<building>~s<n>room<k>": together they are the storey)
     expect([...new Set(s1.areas.map((a) => a.building))]).toEqual(["inn", "keep", "merchant", "watch"]);
     for (const a of s1.areas) expect(a.id.startsWith(`${String(a.building)}~s1room`), a.id).toBe(true);
-    for (const b of ["inn", "merchant", "keep", "watch"]) expect(storeyRoomTops(s1, b), b).toEqual(storeyTops(b, 1));
+    for (const b of ["inn", "merchant", "keep", "watch"])
+      expect(storeyRoomTops(s1, b), b).toEqual(storeyTops(b, 1));
     // the keep's tower on its podium: storey 4 is the tower's fourth stage
     expect(storeyRoomTops(storeyLevels[3] as ResolvedLevel, "keep")).toEqual(storeyTops("keep", 4));
   });

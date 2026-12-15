@@ -294,7 +294,9 @@ export function addStoreyLevels(plan: MapPlan, first: ResolvedPlan): StoreyStage
           lowerTop: belowTop(at[0], at[1]),
           windows: storeyWindows(st, sc, isWindow),
           // (the top storey of a building of three storeys or more takes its row's top programmes)
-          upper: upperRooms ? upperStoreyOf(plan, P, st, sc.n, ups.length >= 2 && sc === ups[ups.length - 1]) : null,
+          upper: upperRooms
+            ? upperStoreyOf(plan, P, st, sc.n, ups.length >= 2 && sc === ups[ups.length - 1])
+            : null,
         });
         lastLadder = key(at[0], at[1]);
         below = new Set(sc.cells.keys());
@@ -399,7 +401,16 @@ function withStoreys(plan: MapPlan, planned: readonly StoreyPlan[]): MapPlan {
       // its rooms (one unnamed room per floor height, or the upper programme's: resolve/building/upperRooms.ts)
       // (the ladder up to its next storey stands on it: its foot is kept on the landing)
       const next = planned.find((q) => q.building === p.building && q.n === p.n + 1)?.ladder ?? null;
-      const got = storeyAreas(p.building, p.n, p.sc.cells.values(), elevation, p.ladder, next, p.windows, p.upper);
+      const got = storeyAreas(
+        p.building,
+        p.n,
+        p.sc.cells.values(),
+        elevation,
+        p.ladder,
+        next,
+        p.windows,
+        p.upper,
+      );
       pushAll(areas, got.areas);
       pushAll(doors, got.doors);
     }

@@ -21,20 +21,29 @@ import { loadPlan, type StoredPlan } from "../../fixtures";
 
 const palettes = loadPalettes();
 const classify = (name: string) =>
-  classifyRoom({ id: "a", kind: "room", name, shape: { type: "rect", x: 0, y: 0, w: 4, h: 4 } }, {
-    kinds: true,
-    stated: true,
-  });
+  classifyRoom(
+    { id: "a", kind: "room", name, shape: { type: "rect", x: 0, y: 0, w: 4, h: 4 } },
+    {
+      kinds: true,
+      stated: true,
+    },
+  );
 
 /** A building's rooms on its storey levels, by storey: name, cells. */
-function storeyRooms(r: ResolvedPlan, building: string): Map<number, Array<{ name: string; cells: number; id: string }>> {
+function storeyRooms(
+  r: ResolvedPlan,
+  building: string,
+): Map<number, Array<{ name: string; cells: number; id: string }>> {
   const out = new Map<number, Array<{ name: string; cells: number; id: string }>>();
   for (const L of r.levels) {
     const at = storeyLevelOf(L.id);
     if (at === null) continue;
     for (const a of L.areas)
       if (a.building === building)
-        out.set(at.storey, [...(out.get(at.storey) ?? []), { name: a.name ?? "", cells: a.cellCount, id: a.id }]);
+        out.set(at.storey, [
+          ...(out.get(at.storey) ?? []),
+          { name: a.name ?? "", cells: a.cellCount, id: a.id },
+        ]);
   }
   return out;
 }
@@ -59,7 +68,14 @@ function street(buildings: Array<Partial<Building> & { id: string; x: number }>)
       ...b,
     })),
   };
-  return { ...loadPlan("upper-storeys-v1"), id: "two-inns", seed: 77, generator: 8, levels: [level], links: [] };
+  return {
+    ...loadPlan("upper-storeys-v1"),
+    id: "two-inns",
+    seed: 77,
+    generator: 8,
+    levels: [level],
+    links: [],
+  };
 }
 
 describe("the upper programme table", () => {
@@ -90,13 +106,16 @@ describe("the upper programme table", () => {
     expect(upperRow({}).kind).toBe("dwelling");
     // the use is read first: an inn named for an alchemist is an inn
     expect(upperRow({ use: "inn", name: "The Alchemist's Rest" }).kind).toBe("inn");
-    for (const k of BUILDING_KIND_NAMES) expect(upperRow({ use: k }).row.programmes.length, k).toBeGreaterThan(0);
+    for (const k of BUILDING_KIND_NAMES)
+      expect(upperRow({ use: k }).row.programmes.length, k).toBeGreaterThan(0);
   });
 
   it("a kind with no row repeats its own ground storey's private and service rooms upstairs", () => {
     for (const k of BUILDING_KIND_NAMES) {
       const ground = BUILDING_KINDS[k].programmes.flatMap((p) => p.rooms);
-      const allowed = new Set(ground.filter((r) => r.role !== "public" && r.hearth !== true).map((r) => r.name));
+      const allowed = new Set(
+        ground.filter((r) => r.role !== "public" && r.hearth !== true).map((r) => r.name),
+      );
       const row = derivedUpperRow(BUILDING_KINDS[k]);
       if (row === UPPER_PROGRAMMES.dwelling) {
         // (no private or service room without a hearth downstairs: a dwelling's rows)
@@ -133,7 +152,10 @@ describe("the stored inns' upper storeys", () => {
             const cells = rooms.reduce((t, x) => t + x.cells, 0);
             if (cells < 40) continue;
             seen.push(`${name} ${b.id} s${String(n)}`);
-            expect(rooms.map((x) => x.name), `${name} ${b.id} storey ${String(n)}`).toContain("Landing");
+            expect(
+              rooms.map((x) => x.name),
+              `${name} ${b.id} storey ${String(n)}`,
+            ).toContain("Landing");
             expect(rooms.length, `${name} ${b.id} storey ${String(n)}`).toBeGreaterThanOrEqual(3);
           }
         }
@@ -157,7 +179,9 @@ describe("on a street", () => {
       L.cells.area.forEach((a, i) => {
         const area = L.areas[a - 1];
         if (area?.building !== b) return;
-        out.push(`${String(L.bounds.x + (i % L.bounds.w) - x0)},${String(L.bounds.y + Math.floor(i / L.bounds.w))}:${area.name ?? ""}`);
+        out.push(
+          `${String(L.bounds.x + (i % L.bounds.w) - x0)},${String(L.bounds.y + Math.floor(i / L.bounds.w))}:${area.name ?? ""}`,
+        );
       });
     return out.sort();
   };
@@ -169,7 +193,9 @@ describe("on a street", () => {
 
   it("a dark building's upstairs is dark as its ground storey is: no room brighter than dim, the landing unlit", () => {
     const storeyLevels = r.levels.filter((l) => storeyLevelOf(l.id) !== null);
-    const rooms = storeyLevels.flatMap((L) => L.areas.filter((a) => a.building === "dark").map((a) => ({ L, a })));
+    const rooms = storeyLevels.flatMap((L) =>
+      L.areas.filter((a) => a.building === "dark").map((a) => ({ L, a })),
+    );
     expect(rooms.length).toBeGreaterThan(1);
     // (a room's light is its kind's, shifted by its building's distance from moderate: the ground storey's rule)
     const ground = r.levels[0] as ResolvedLevel;
@@ -185,7 +211,8 @@ describe("on a street", () => {
           .filter((a) => a.building === b && (name === undefined || a.name === name))
           .map(
             (a) =>
-              L.features.filter((f) => f.id.startsWith(`${a.id}~`) && featureInfo(f.type).light === true).length,
+              L.features.filter((f) => f.id.startsWith(`${a.id}~`) && featureInfo(f.type).light === true)
+                .length,
           ),
       );
     // the landing gets no light at all; a dark or dim room the one small light its kind's regime gives it at most,
@@ -199,9 +226,13 @@ describe("on a street", () => {
   it("every storey's ladder foot and hatch stand on its landing, and every doorway joins two of its rooms", () => {
     const storeyLevels = r.levels.filter((l) => storeyLevelOf(l.id) !== null);
     for (const L of storeyLevels) {
-      const at = (x: number, y: number) => L.areas[(L.cells.area[(y - L.bounds.y) * L.bounds.w + (x - L.bounds.x)] ?? 0) - 1];
+      const at = (x: number, y: number) =>
+        L.areas[(L.cells.area[(y - L.bounds.y) * L.bounds.w + (x - L.bounds.x)] ?? 0) - 1];
       for (const link of r.links)
-        for (const c of [...(link.lowerLevel === L.id ? link.lowerCells : []), ...(link.upperLevel === L.id ? link.upperCells : [])])
+        for (const c of [
+          ...(link.lowerLevel === L.id ? link.lowerCells : []),
+          ...(link.upperLevel === L.id ? link.upperCells : []),
+        ])
           expect(at(c[0], c[1])?.name, `${link.id} at ${String(c)} on ${L.id}`).toBe("Landing");
       for (const o of L.openings.filter((x) => isStoreyDoorway(x.id))) expect(o.kind).toMatch(/door|open/);
     }
@@ -215,6 +246,8 @@ describe("generator 7", () => {
   });
 
   it("a storey's doorways are said in the plan's own words", () => {
-    expect(storeyWords("Opening inn~s1inner3 (door) has no door")).toBe("Opening storey 1 of building inn (door) has no door");
+    expect(storeyWords("Opening inn~s1inner3 (door) has no door")).toBe(
+      "Opening storey 1 of building inn (door) has no door",
+    );
   });
 });
