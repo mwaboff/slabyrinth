@@ -6,6 +6,7 @@
  * upstairs is dark; a room's way in and the ladders keep the rules; generator 7 builds none of it.
  */
 import { describe, expect, it } from "vitest";
+import { realize, verifyBuild } from "../../../src/compile";
 import type { Building, Level, MapPlan } from "../../../src/contracts/plan";
 import type { ResolvedLevel, ResolvedPlan } from "../../../src/contracts/resolved";
 import { BUILDING_KINDS, BUILDING_KIND_NAMES } from "../../../src/gen/buildingProgramme";
@@ -235,6 +236,23 @@ describe("on a street", () => {
       for (const o of L.openings.filter((x) => isStoreyDoorway(x.id))) expect(o.kind).toMatch(/door|open/);
     }
   });
+});
+
+describe("what the rooms upstairs share with the ground storey's", () => {
+  it("a ward's bays never end a partition inside a window (cell rows, here on an infirmary's upper storey)", () => {
+    // (seeds the sweep found: a ward's bay partition met its long wall in the middle of a window two wide)
+    for (const seed of [774553834, 1936384585]) {
+      const plan = { ...loadPlan("cell-rows-town-v1", { generator: 8 }), seed };
+      const r = resolvePlan(plan, palettes);
+      const buried = verifyBuild(r, realize(r, palettes), palettes).diagnostics.filter(
+        (d) => d.code === "verify_door_buried",
+      );
+      expect(
+        buried.map((d) => d.message),
+        String(seed),
+      ).toEqual([]);
+    }
+  }, 120_000);
 });
 
 describe("generator 7", () => {
