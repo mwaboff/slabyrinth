@@ -214,6 +214,20 @@ describe("floating and sunk", () => {
     expect(f[0]?.pieces.map((p) => p.name)).toEqual(["crate"]);
   });
 
+  it("a beam on posts narrower than it, set in from its ends, rests on them; with a gap above them it floats", () => {
+    // two posts 0.3 across under a beam 0.6 wide and 4 long, each 0.5 in from an end: neither its feet (its corners)
+    // nor its centre line meets them
+    const posts = (top: number): Spec[] => [
+      { name: "post", min: [0.65, 0.5, 0.35], max: [0.95, top, 0.65] },
+      { name: "post", min: [3.05, 0.5, 0.35], max: [3.35, top, 0.65] },
+    ];
+    const beam: Spec = { name: "beam", min: [0, 2.5, 0.2], max: [4, 2.8, 0.8] };
+    expect(codes(sceneOf([...floor(0, 4, 0, 1), ...posts(2.5), beam]), null, "floating")).toEqual([]);
+    // the same posts 0.2 short of it: the beam has air under it and floats, as before
+    const f = codes(sceneOf([...floor(0, 4, 0, 1), ...posts(2.3), beam]), null, "floating");
+    expect(f.map((x) => x.pieces.map((p) => p.name))).toEqual([["beam"]]);
+  });
+
   it("names the box top a prop stands on when it is above the piece's real surface", () => {
     // a bench whose box reaches 1.5 (a back board) with its work surface at 1.0, and a jug at the box top
     const bad = sceneOf([
@@ -226,6 +240,23 @@ describe("floating and sunk", () => {
     expect(f).toHaveLength(1);
     expect(f[0]?.measure["gap"]).toBeCloseTo(0.5, 2);
     expect(f[0]?.message).toContain("bench top");
+  });
+
+  it("passes a lamp hung by its top from a beam it touches; a lamp a little short of the beam floats", () => {
+    const post: Spec = {
+      name: "post",
+      min: [0, 0.5, 0],
+      max: [0.2, 2.5, 0.2],
+      role: "wall_post",
+      cls: "wall",
+    };
+    // a loose beam (no structure) lying on the post's top, out over the floor
+    const beam: Spec = { name: "beam", min: [0, 2.5, 0], max: [2, 2.66, 0.2] };
+    // (hung by a hook at its side: the beam is over its edge, not over its middle)
+    const hung: Spec = { name: "lamp", min: [0.9, 2.0, 0.15], max: [1.1, 2.5, 0.45] };
+    expect(codes(sceneOf([...floor(0, 2, 0, 2), post, beam, hung]), null, "floating")).toEqual([]);
+    const short: Spec = { name: "lamp", min: [0.9, 1.8, 0.15], max: [1.1, 2.3, 0.45] };
+    expect(codes(sceneOf([...floor(0, 2, 0, 2), post, beam, short]), null, "floating")).toHaveLength(1);
   });
 
   it("passes a lantern hung under a canopy; measures the air under a stack, not inside it", () => {

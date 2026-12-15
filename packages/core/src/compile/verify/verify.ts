@@ -24,12 +24,17 @@
 import type { CompileDiagnostic, CompileDiagnosticCode, PaletteCatalog } from "../../contracts/compiler";
 import type { ResolvedPlan } from "../../contracts/resolved";
 import { checkPlayability } from "../../resolve";
+import { asOneBuild } from "../../util/build";
 import { CHUNK_VERIFY_CODES } from "../chunk";
+import { ASSEMBLY_CODES } from "../realize/assemblies";
+import { withPlanMeasures } from "../../palette/planMeasures";
 import { ARRANGEMENT_CODES, checkArrangementCap } from "./arrangements";
+import { ASSEMBLY_CHECK_CODES, checkAssemblies } from "./assemblies";
 import type { RealizedSet } from "../realize/output";
 import { checkCliffBand, CLIFF_CODES } from "./cliffs";
 import { createVerifyCtx, type VerifiedSet, type VerifyCtx } from "./context";
 import { checkMaterialFidelity, FIDELITY_CODES } from "./fidelity";
+import { checkJoints, JOINT_CODES } from "./joints";
 import { checkLevelAbove, LEVEL_ABOVE_CODES } from "./levelAbove";
 import { LINE_CODES } from "./lines";
 import { checkLinks, LINK_CODES } from "./links";
@@ -50,6 +55,23 @@ export function verifyBuild(
   set: VerifiedSet,
   palettes: PaletteCatalog,
   opts: VerifyOptions = {},
+): VerifyResult {
+  // generator 8: an assembly's pieces no committed table measured are judged on the plan's own facts
+  // (palette/planMeasures.ts), as the closer laid them; without the plan they read as unmeasured
+  // (one build: util/build.ts asOneBuild)
+  const plan = opts.plan;
+  return asOneBuild(() =>
+    plan
+      ? withPlanMeasures(plan, () => verifyWith(resolved, set, palettes, opts))
+      : verifyWith(resolved, set, palettes, opts),
+  );
+}
+
+function verifyWith(
+  resolved: ResolvedPlan,
+  set: VerifiedSet,
+  palettes: PaletteCatalog,
+  opts: VerifyOptions,
 ): VerifyResult {
   const t0 = Date.now();
   const ctx = createVerifyCtx(resolved, set, palettes, opts);
@@ -75,6 +97,10 @@ export function verifyBuild(
   checkLevelAbove(ctx, solids);
   checkReachability(ctx, { runs, obstructed, doors, links });
   checkArrangementCap(ctx);
+  // generator 8: the declared parts' seams and connections, on measured shapes
+  checkJoints(ctx, set.groups, set.wholes, solids);
+  // generator 8: each assembly placement held up and free of flicker, on measured shapes
+  checkAssemblies(ctx, set.groups, set.laidAt);
 
   dropCoveredByPlan(ctx);
   recountStats(set);
@@ -132,6 +158,9 @@ export const VERIFY_CODES: readonly CompileDiagnosticCode[] = [
   ...LEVEL_ABOVE_CODES,
   ...REACH_CODES,
   ...ARRANGEMENT_CODES,
+  ...JOINT_CODES,
+  ...ASSEMBLY_CHECK_CODES,
+  ...ASSEMBLY_CODES,
   ...CHUNK_VERIFY_CODES,
 ];
 

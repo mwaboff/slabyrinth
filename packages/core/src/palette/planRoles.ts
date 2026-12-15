@@ -12,7 +12,7 @@
  * Answers are memoized for the life of the object (one build, or one palette view).
  */
 import type { RoleName } from "../contracts/compiler";
-import type { ThemeId } from "../contracts/plan";
+import type { Material, ThemeId } from "../contracts/plan";
 import { minOf } from "../util/lists";
 import { own } from "../util/own";
 import {
@@ -20,9 +20,12 @@ import {
   resolveRole,
   type ResolveOutcome,
   type ResolvePalettes,
+  type ResolvedVariant,
   type VariantFilter,
 } from "./resolve";
-import { floorRole } from "./roles";
+import { measuredShape } from "./pieceShape";
+import { floorRole, wallRole } from "./roles";
+import { wallTopMaterial } from "./wallTop";
 import { traitPool, traitQueryKey, type TraitPool, type TraitQuery } from "./traitPools";
 
 export interface PlanRoles {
@@ -40,6 +43,11 @@ export interface PlanRoles {
   pool(theme: ThemeId, query: TraitQuery): TraitPool;
   /** Every role the theme's palette and the default theme's list (the roles a piece may be looked up in by name). */
   roleNames(theme: ThemeId): readonly RoleName[];
+  /**
+   * What a wall of `style` in the theme is made of as the palette builds it (palette/wallTop.ts wallTopMaterial: the
+   * wall's own role resolved, then its style's surface or its palette's floor), or undefined when nothing names it.
+   */
+  wallMaterial(theme: ThemeId, style: string): Material | undefined;
 }
 
 /** The theme a catalog asks for a theme it has no palette for: `generic` when it has one, else its first palette. */
@@ -58,7 +66,7 @@ export function createPlanRoles(catalog: ResolvePalettes, generator: number): Pl
   const paletteTheme = (theme: ThemeId): ThemeId => (hasPalette(theme) ? theme : defaultTheme);
   const answers = new Map<string, ResolveOutcome>();
   const pools = new Map<string, TraitPool>();
-  return {
+  const roles: PlanRoles = {
     generator,
     defaultTheme,
     hasPalette,
@@ -77,6 +85,9 @@ export function createPlanRoles(catalog: ResolvePalettes, generator: number): Pl
       const of = (t: ThemeId): string[] => Object.keys(own(catalog.palettes, t)?.roles ?? {});
       return [...new Set([...of(paletteTheme(theme)), ...of(defaultTheme)])].sort();
     },
+    wallMaterial(theme, style) {
+      return wallTopMaterial(catalog.palettes, style, roles.resolve(theme, wallRole(style)).resolution);
+    },
     pool(theme, query) {
       const t = paletteTheme(theme);
       const k = `${t}\u0000${traitQueryKey(query)}`;
@@ -88,6 +99,7 @@ export function createPlanRoles(catalog: ResolvePalettes, generator: number): Pl
       return p;
     },
   };
+  return roles;
 }
 
 /**
@@ -96,6 +108,25 @@ export function createPlanRoles(catalog: ResolvePalettes, generator: number): Pl
  * piece sunk into the floor may sink into (util/sunk.ts).
  */
 export function thinnestFloor(roles: PlanRoles, theme: ThemeId, material: string): number | undefined {
-  const vs = roles.resolve(theme, floorRole(material)).resolution?.variants ?? [];
+  const vs = floorPieces(roles, theme, material);
   return vs.length === 0 ? undefined : minOf(vs.map((v) => v.geom.size.y));
+}
+
+/** The pieces the floor of `material` in `theme` is laid with (its floor role's, as realize resolves it). */
+function floorPieces(roles: PlanRoles, theme: ThemeId, material: string): readonly ResolvedVariant[] {
+  return roles.resolve(theme, floorRole(material)).resolution?.variants ?? [];
+}
+
+/**
+ * How thick the floor of `material` in `theme` is at least, drawn: the thinnest measured piece of its floor role (any of
+ * them may be the one realize lays), undefined when the role has none or any of them is not measured (no constant
+ * stands in for a piece's size).
+ */
+export function thinnestDrawnFloor(roles: PlanRoles, theme: ThemeId, material: string): number | undefined {
+  const vs = floorPieces(roles, theme, material);
+  const hs = vs.map((v) => {
+    const s = measuredShape(v.wanted, v.geom);
+    return s ? s.visible[4] - s.visible[1] : undefined;
+  });
+  return hs.length === 0 || hs.some((h) => h === undefined) ? undefined : minOf(hs.map((h) => h ?? 0));
 }

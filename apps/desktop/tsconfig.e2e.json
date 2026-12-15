@@ -15,6 +15,7 @@
     "src/shared/**/*.ts",
     "src/main/agent/provider/types.ts",
     "src/main/logger.ts",
+    "src/main/services/meshes/meshWords.ts",
     "src/main/services/talespire/link/linkServer.ts",
     "src/main/services/talespire/link/hotkeys.ts",
     "src/main/services/talespire/link/protocol.ts",

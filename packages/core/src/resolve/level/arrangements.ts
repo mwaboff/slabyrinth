@@ -33,6 +33,15 @@ export class ArrangementRecords {
     return kept;
   }
 
+  /**
+   * Generator 8: an assembly placement's instance (resolve/level/assemblies.ts). Assemblies keep their own budget
+   * (PLAN_LIMITS.assemblyPiecesPerMap, held where the map's total is known: compile/realize/assemblies.ts), so they
+   * neither count against the recipes' per-level cap nor are thinned by it.
+   */
+  attachAssembly(inst: ResolvedArrangement): void {
+    if (inst.pieces.length > 0) this.all.push(inst);
+  }
+
   /** Pieces attached so far. */
   get pieceCount(): number {
     return this.pieces;

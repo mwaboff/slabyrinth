@@ -18,8 +18,8 @@ Pipeline: plan → `resolve` (plan + palettes → resolved grid) → `compile` (
 ## Checks
 
 - Every change: `npm run format:check && npm run lint && npm run typecheck && npm test` (~20 s of tests).
-- Generation or build change: `npm run test:golden:gen7:update` prints what moved per plan (hash fields, then the
-  `generator7.detail.txt` lines); `npm run test:sweep -- 30` builds every stored plan under many seeds (CI runs 120).
+- Generation or build change: `npm run test:golden:gen8:update` prints what moved per plan (hash fields, then the
+  `generator8.detail.txt` lines); `npm run test:sweep -- 30` builds every stored plan under many seeds (CI runs 120).
 - Look at a build in 3D: `npm run render -- 3d --fixture <name>` (or `--plan`, `--slab`); PNGs + `index.json` under
   `docs/internal/renders/` (CONTRIBUTING.md "Rendering a map in 3D"). Measure a visual report first with `--check`.
 - App, IPC or CI change: `npm run test:e2e`. Before a PR also `npm run build`.
@@ -30,12 +30,12 @@ in the same PR and say why.
 
 ## Frozen output
 
-- Generators 1–7 and the released prompt, principles and tool texts (`agent/*.frozen*.ts`, the versions marked
-  released in `agent/prompt.ts`, through sp-1.17.0, dp-1.6.0 and tools-1.13.0) are byte-frozen; their builds are
-  never regenerated (the generator-7 golden may still move its review fields). No generator is open; the working texts
-  still equal the released ones. The next text or behaviour change first opens generator 8 with sp-1.18.0 /
-  tools-1.14.0 (dp-1.7.0 if the principles change); the owner approves that contract change. (When generator 8 is
-  released, this line moves on to generator 9.)
+- Generators 1–8 and the released prompt, principles and tool texts (`agent/*.frozen*.ts`, the versions marked
+  released in `agent/prompt.ts`, through sp-1.18.0, dp-1.6.0 and tools-1.14.0) are byte-frozen; their builds are
+  never regenerated (the generator-8 golden may still move its review fields). No generator is open; the working texts
+  still equal the released ones. The next text or behaviour change first opens generator 9 with sp-1.19.0 /
+  tools-1.15.0 (dp-1.7.0 if the principles change); the owner approves that contract change. (When generator 9 is
+  released, this line moves on to generator 10.)
 - A behaviour difference between generators is a new switch in `plan/generator.ts` `SWITCHES`, read where it differs.
 - While a generator is open, a change to its golden is deliberate: commit it with one line of reason per changed plan.
 

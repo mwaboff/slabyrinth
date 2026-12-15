@@ -36,7 +36,12 @@ import type {
   SwitchImpact,
   Usage,
 } from "../agent/provider/types";
-import type { Render3dRequest, Render3dResult } from "@slabyrinth/core/agent";
+import type {
+  AssemblyCheckReport,
+  PieceIndex,
+  Render3dRequest,
+  Render3dResult,
+} from "@slabyrinth/core/agent";
 import type { AppError, ChatEvent, IpcEvents, IpcRequests } from "../../shared/ipc";
 import type { AppSettings, ChatMessageMeta, Conversation, ProjectFile } from "../../shared/project";
 
@@ -101,6 +106,12 @@ export interface EngineHost {
     signal: AbortSignal,
     wait?: { ms: number; onProgress?: (done: number, total: number) => void },
   ): Promise<Render3dResult>;
+  /**
+   * Generator 8: the cheap checks of one assembly of `plan` on its real meshes, no picture (the scene worker; the
+   * tools contract's ToolContext.checkAssembly). Null when the plan has no such design. Absent where there is no scene
+   * worker (headless tests): write_assembly then checks on measured ends in core.
+   */
+  checkAssembly?(plan: MapPlan, assembly: string, signal: AbortSignal): Promise<AssemblyCheckReport | null>;
   /** MAIN ONLY: decrypted API key (null if none). Never log, emit or persist it. */
   getApiKey(providerId: ProviderId): Promise<string | null>;
   getSettings(): AppSettings;
@@ -115,6 +126,12 @@ export interface EngineHost {
   ): Promise<CompileEstimate>;
   /** Cached asset catalog from the user's install (null = built-in asset set only). */
   getAssetCatalog(): AssetCatalog | null;
+  /**
+   * Generator 8: the user's piece index (the catalog with the pieces' measured facts, read-only) for find_pieces; null
+   * without a catalog. Absent where nothing keeps piece facts (headless tests): the tool then says the catalog is not
+   * available. Asked only for the tools that read it, so a slow first read never holds another tool.
+   */
+  getPieceIndex?(): Promise<PieceIndex | null>;
   /** Palettes visible to the app (bundled + user). */
   getPalettes(): Palette[];
   /**
@@ -140,8 +157,11 @@ export interface ConversationEngine {
   estimate(req: IpcRequests["chat:estimate"]["req"]): Promise<IpcRequests["chat:estimate"]["res"]>;
   cancel(turnId: string): Promise<void>;
   retry(req: IpcRequests["chat:retry"]["req"]): Promise<{ turnId: string }>;
-  /** allowance: the new turn's revision limit ("Keep going" after "revision_limit"); absent = the settings value. */
-  continue(req?: { allowance?: number }): Promise<{ turnId: string }>;
+  /**
+   * allowance: the new turn's limit of `budget`'s versions ("Keep going" after "revision_limit" or "assembly_limit");
+   * absent = the settings value. budget: absent = the one the last turn stopped on.
+   */
+  continue(req?: { allowance?: number; budget?: "map" | "assembly" }): Promise<{ turnId: string }>;
   selectAlternative(req: IpcRequests["chat:selectAlternative"]["req"]): Promise<void>;
   previewSwitch(selection: ModelSelection): Promise<SwitchImpact>;
   setSelection(selection: ModelSelection): Promise<{ selection: ModelSelection }>;

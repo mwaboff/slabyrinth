@@ -10,7 +10,7 @@
  * match the release in its build (resolved hash, asset count, diagnostic counts, slabs, or the error: FROZEN_FIELDS)
  * and in what it built (the detail lines: pieces, layers, parts, features and diagnostic codes). The design review is
  * advice, not the build, so the review fields and review detail lines are not compared (review policy,
- * src/plan/generator.ts). The runs at generators 1 to 5 in the file are pinned by the open golden (generator7/) and
+ * src/plan/generator.ts). The runs at generators 1 to 5 in the file are pinned by the open golden (generator8/) and
  * the generator-2 to generator-5 goldens.
  *
  * The palettes generator 6 sees are pinned by test/fixtures/released-palettes-0.5.0.json

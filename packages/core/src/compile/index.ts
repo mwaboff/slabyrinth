@@ -5,6 +5,9 @@
 export { realize } from "./realize";
 export { placedBox, placedName } from "./placed";
 export { ROLE_ORDER } from "./realize/output";
+export { declaredPieceGroups } from "./pieceRoles";
+export type { DeclaredPieceGroup } from "./pieceRoles";
+export type { GridMoves } from "./realize/tileGrid";
 export type { RealizedSet } from "./realize/output";
 export type { BundleSubstitution, RealizeOptions } from "./realize/context";
 export {

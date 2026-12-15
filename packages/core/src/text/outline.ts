@@ -417,8 +417,13 @@ function levelLines(
   for (const t of level.terrain) out.push(terrainLine(t, lvl));
   for (const l of level.labels)
     out.push(`  LABEL ${l.id} ${q(l.text)} ${xy(l.at)}${l.size ? ` ${l.size}` : ""}`);
+  // generator 8: placements of the plan's assemblies (an imported slab's stays unsupported)
   if (level.stamps && level.stamps.length > 0)
-    out.push(`  STAMPS ${level.stamps.map((s) => s.id).join(", ")} (unsupported in v1)`);
+    out.push(
+      profile.assemblies
+        ? `  STAMPS ${level.stamps.map((s) => (s.assembly !== undefined ? `${s.id}=${s.assembly} at ${xy(s.at)} rot=${s.rot}` : `${s.id} (imported slab, unsupported)`)).join(", ")}`
+        : `  STAMPS ${level.stamps.map((s) => s.id).join(", ")} (unsupported in v1)`,
+    );
   return out;
 }
 

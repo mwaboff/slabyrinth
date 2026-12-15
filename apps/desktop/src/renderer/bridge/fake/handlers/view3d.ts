@@ -11,7 +11,7 @@ import { VIEW3D_LIMITS } from "../../../../shared/schemas/ipc";
 import { onePicture } from "../../../../shared/view3dPictures";
 import { sceneOfPlan } from "../../../../shared/view3dScene";
 import { packScene, takeWithin, type PackedScene } from "../../../../shared/view3dWire";
-import { fail, type FakeState, type HandlerGroup } from "../state";
+import { fail, type FakeMeasuring, type FakeState, type HandlerGroup } from "../state";
 
 type View3dChannels =
   | "view3d:open"
@@ -40,6 +40,11 @@ const MESSAGES: Readonly<Record<MeshCacheInfo["state"], string>> = {
   ready: "TaleSpire's pieces are read.",
 };
 
+/** Main's sentence for its measuring pass (main/services/meshes/meshWords.ts), word for word. */
+export function measuringMessage(p: FakeMeasuring): string {
+  return `Measuring TaleSpire's pieces for Claude's piece search (once after each game update): ${p.units === 0 ? "starting" : `${p.phase}, part ${String(p.unit)} of ${String(p.units)}`}. Turning 3D off in Settings stops it.`;
+}
+
 /** Why a piece is a box in each state (the "reading" scenario: before and after its version's shapes are read). */
 function boxReason(state: MeshCacheInfo["state"], read: boolean): FallbackReason {
   if (state === "off") return "boxes-requested";
@@ -57,15 +62,29 @@ export function view3dHandlers(s: FakeState): HandlerGroup<View3dChannels> {
   const state = s.scenario.meshes ?? "no_install";
   /** Versions whose shapes the "reading" scenario has read. */
   const read = new Set<number>();
-  const info = (): MeshCacheInfo => ({
-    state: state === "reading" && read.size > 0 ? "ready" : state,
-    read: 0,
-    boxes: 0,
-    extracting: state === "reading" && read.size === 0,
-    bytes: 0,
-    limitBytes: 512 * 1024 * 1024,
-    message: MESSAGES[state === "reading" && read.size > 0 ? "ready" : state],
-  });
+  const info = (): MeshCacheInfo => {
+    const m = s.measuring;
+    // the measuring pass (the scenario's or a test's): main reads and measures whatever its scenes' state
+    if (m !== null)
+      return {
+        state: "reading",
+        read: 0,
+        boxes: 0,
+        extracting: true,
+        bytes: 0,
+        limitBytes: 512 * 1024 * 1024,
+        message: measuringMessage(m),
+      };
+    return {
+      state: state === "reading" && read.size > 0 ? "ready" : state,
+      read: 0,
+      boxes: 0,
+      extracting: state === "reading" && read.size === 0,
+      bytes: 0,
+      limitBytes: 512 * 1024 * 1024,
+      message: MESSAGES[state === "reading" && read.size > 0 ? "ready" : state],
+    };
+  };
   const sceneOf = (sceneId: string): FakeScene =>
     scenes.get(sceneId) ?? fail("not_found", "That 3D view was closed.");
   return {

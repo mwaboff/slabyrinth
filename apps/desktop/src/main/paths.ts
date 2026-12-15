@@ -20,6 +20,11 @@ export interface AppPaths {
   defaultProjectsFolder: string;
   /** The 3D piece cache: shapes read from the user's own TaleSpire install, kept here only (services/meshes). */
   meshesDir: string;
+  /**
+   * The piece facts measured from those shapes (facts.json, shapes.bin: services/meshes/factsStore.ts), kept here
+   * only, never sent anywhere and never bundled.
+   */
+  piecesDir: string;
 }
 
 export interface PathInputs {
@@ -47,5 +52,6 @@ export function makeAppPaths(inputs: PathInputs): AppPaths {
     addonPackage: path.join(u, "talespire-addon"),
     defaultProjectsFolder: inputs.projectsFolderOverride ?? path.join(inputs.documents, "Slabyrinth"),
     meshesDir: path.join(u, "meshes"),
+    piecesDir: path.join(u, "pieces"),
   };
 }

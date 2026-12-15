@@ -180,6 +180,18 @@ function layRoom(
     ed.e.height[ed.i] = isLowWallStyle(st) ? Math.min(height, RAILING_HEIGHT) : height;
     ed.e.run[ed.i] = 1;
   };
+  // whether a partition between along a - 1 and a meets the long wall at across wallC inside one opening (its outer
+  // edges on both sides of the partition are one opening's)
+  const inWindow = (a: number, wallC: number): boolean => {
+    if (a <= 0 || a >= along) return false;
+    const out: Side = alongX ? (wallC === 0 ? "N" : "S") : wallC === 0 ? "W" : "E";
+    const ref = (c: XY): number | null => {
+      const ed = work.sideEdge(c[0], c[1], out);
+      return ed !== null && ed.e.kind[ed.i] === EDGE.OPENING ? (ed.e.ref[ed.i] as number) : null;
+    };
+    const p = ref(at(a - 1, wallC));
+    return p !== null && p === ref(at(a, wallC));
+  };
   const f = CELL_FRONTS[front];
   // every cell's doorway at one place along its front, the row's pitch: a door with a leaf in the middle, clear of the
   // partitions at both ends (a door beside a wall's end is walled up by its piece); a gap anywhere
@@ -203,6 +215,9 @@ function layRoom(
         for (let k = 0; k < depth; k++) slot.push(at(a, wallC + inward * k));
       // a slot before a doorway of the room is skipped, and its doorway's cell on the aisle must be free to stand on
       if (slot.some((c) => landing.has(key(c))) || landing.has(key(at(a0 + col, frontC + inward)))) continue;
+      // generator 8 (`upperRooms`): nor a slot whose end partition would meet its long wall inside a window (a window's
+      // piece spans the cells either side of it: the partition's piece would wall it up)
+      if (work.profile.upperRooms && (inWindow(a0, wallC) || inWindow(a0 + width, wallC))) continue;
       for (let k = 0; k < depth; k++) {
         const [ex0, ey0] = at(a0, wallC + inward * k);
         const [ex1, ey1] = at(a0 + width - 1, wallC + inward * k);

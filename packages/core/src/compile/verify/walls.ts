@@ -11,6 +11,7 @@ import type { Side } from "../../contracts/plan";
 import { BUILD_CONSTANTS } from "../../contracts/plan";
 import { EDGE } from "../../contracts/resolved";
 import { SIDE_STEP } from "../../gen/gridGeometry";
+import { planLevelOf, storeyLevelOf } from "../../objects/siteIds";
 import { wallRole } from "../../palette/roles";
 import { sideOrient, type LevelGrid } from "../../resolve/levelGrid";
 import { edgeWallHeight } from "../../resolve/wallspan";
@@ -120,9 +121,11 @@ function checkWallCoverage(
         const res = ctx.resolveRole(face.theme, wallRole(style)).resolution;
         if (!res) continue; // role_missing already reported by realize
         const mount = res.def.mount ?? "half-cell";
-        const base = face.base;
         const inside = hostedHere ? other : here; // shells host outside the footprint
         const floorTop = L.elevation + inside.height + BUILD_CONSTANTS.floorThickness;
+        // a building's storey level (generator 8): its shell's walls stand on the storey's own floor, its ladder's hatch
+        // beside them included (the span's base reads only floored cells)
+        const base = face.claimed && storeyLevelOf(L.id) !== null ? floorTop : face.base;
         // a building's shell edge (compile/realize/structures/) stands on the building's own floor: its storey height is
         // measured from there, not from higher ground outside; a ruin's walls only need to stand a tile above it
         const top = face.claimed
@@ -142,12 +145,36 @@ function checkWallCoverage(
             : mount === "full-cell"
               ? [base + WALL_SAMPLE_INSET, Math.min(top, base + ROCK_WALL_CLOSED) - WALL_SAMPLE_INSET]
               : [base + WALL_SAMPLE_INSET];
-        const covered = heights.every((yy) =>
-          solids
-            .at(pt.x, pt.z, yy - 0.01, yy + 0.01, 0.005)
-            .some((s) => s.levelId === L.id && (wallish(s) || s.role === "fill")),
-        );
-        if (covered) continue;
+        // generator 8 (`storeyLevels`): a building's shell edge is closed by its pieces on any level of the same plan level
+        // (a chimney breast rising from the ground on a storey's edge; a taller neighbour's storey-1 wall, laid on its
+        // storey level, on the plan level's edge between two houses)
+        const plan = planLevelOf(L.id);
+        const ours = (levelId: string): boolean =>
+          levelId === L.id ||
+          (face.claimed &&
+            ctx.profile.storeyLevels &&
+            planLevelOf(levelId) === plan &&
+            (levelId === plan || storeyLevelOf(levelId) !== null));
+        const coveredAt = (p: { x: number; z: number }): boolean =>
+          heights.every((yy) =>
+            solids
+              .at(p.x, p.z, yy - 0.01, yy + 0.01, 0.005)
+              .some((s) => ours(s.levelId) && (wallish(s) || s.role === "fill")),
+          );
+        // (and an upper storey's edge between two buildings is closed by either one's wall: the storey level's claims
+        // host it on one side, the building that laid it may stand it on the other)
+        const either =
+          face.claimed &&
+          ctx.profile.storeyLevels &&
+          storeyLevelOf(L.id) !== null &&
+          mount === "half-cell" &&
+          other.open &&
+          here.open;
+        if (
+          coveredAt(pt) ||
+          (either && coveredAt(solids.toWorld(...wallSamplePoint(x, y, side, mount, !intoHere))))
+        )
+          continue;
         gaps++;
         firstGap ??= {
           cell: [x, y],

@@ -36,7 +36,7 @@ export function asciiView(resolved: ResolvedPlan, levelId: LevelId, opts: AsciiO
 
 export function asciiLevel(
   lvl: ResolvedLevel,
-  resolved: Pick<ResolvedPlan, "links"> | null,
+  resolved: (Pick<ResolvedPlan, "links"> & Partial<Pick<ResolvedPlan, "levels">>) | null,
   opts: AsciiOptions = {},
 ): string {
   const c = createAsciiCtx(lvl, opts);

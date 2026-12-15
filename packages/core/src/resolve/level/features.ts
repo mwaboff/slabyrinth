@@ -16,6 +16,7 @@ import { LIGHT_FEATURES, featureInfo, isLandmark, rotatedSize } from "../../gen/
 import { SIDES, SIDE_STEP } from "../../gen/gridGeometry";
 import { isPassage, isWindow } from "../../gen/openingKinds";
 import { featureRoles } from "../../gen/surfaces";
+import { ignoredVariant, type FeatureRoleAsk } from "../../palette/featureVariant";
 import { maxOf } from "../../util/lists";
 import type { GeneratedPlacement, PlacementGrid } from "../../gen/placementGrid";
 import { THEME_WALL_STYLE } from "../../gen/wallStyles";
@@ -27,6 +28,7 @@ import type { ReadOnly, ResolveGrid } from "./grid";
 import { type PathRecords, parkVehicle } from "./paths";
 import type { ReliefRecords } from "./relief";
 import { waterSurface } from "./waterSurface";
+import { generatedLinkCells } from "../building/storeyRooms";
 
 const LAVA_ORDINAL = MATERIALS.indexOf("lava") + 1;
 
@@ -66,6 +68,7 @@ export class FeatureWork {
   private rampSet: Set<number> | null = null;
   private passageFrontSet: Set<number> | null = null;
   private landingSet: Set<number> | null = null;
+  private laidLinkSet: Set<number> | null = null;
   private windowEdgeSet: Set<number> | null = null;
   /** Generator 4: the lane before each market stall's front row (filled as the stalls are placed). */
   private readonly stallFronts = new Set<number>();
@@ -106,6 +109,18 @@ export class FeatureWork {
     }
     if (f.stall) this.addStallFront(f.at, f.size, f.stall.front);
     this.list.push(f);
+  }
+
+  /**
+   * Generator 8: cells a solid assembly placement covers (resolve/level/assemblies.ts): taken as a blocking feature's
+   * are, so the dressing that follows keeps off them and the cells read as blocked.
+   */
+  reserve(cells: readonly number[]): void {
+    for (const i of cells) {
+      if (i < 0) continue;
+      this.occ[i] = (this.occ[i] as number) + 1;
+      this.work.flags[i] = (this.work.flags[i] as number) | CELL_FLAG.FEATURE;
+    }
   }
 
   /** Generator 5: cells a room's furnisher kept clear (standing room, the way in, landings): ResolvedLevel.keptClear. */
@@ -435,6 +450,18 @@ export class FeatureWork {
     return out;
   }
 
+  /** Generator 8 (`storeyLevels`): the cells of the links the resolver itself laid on this level. */
+  private laidLinks(): ReadonlySet<number> {
+    if (this.laidLinkSet) return this.laidLinkSet;
+    const out = new Set<number>();
+    for (const [x, y] of generatedLinkCells(this.work.plan, this.work.level.id)) {
+      const i = this.work.idx(x, y);
+      if (i >= 0) out.add(i);
+    }
+    this.laidLinkSet = out;
+    return out;
+  }
+
   /**
    * Generator 5: the window edges of the level, as cell index × 4 + side index (N, E, S, W) for both cells of each
    * (built on first ask, like the passage fronts).
@@ -495,6 +522,10 @@ export class FeatureWork {
       // generator 5: where people step on and off a link (a room counts it as a way in)
       ...(work.profile.landingsKeepClear
         ? { landing: (x: number, y: number) => this.landings().has(work.idx(x, y)) }
+        : {}),
+      // generator 8: the cells the resolver's own ladders stand on (a room keeps only their foot clear)
+      ...(work.profile.storeyLevels
+        ? { generatedLink: (x: number, y: number) => this.laidLinks().has(work.idx(x, y)) }
         : {}),
       // generator 2: rock ramp cells (no path flag) stay clear of the band and other dressing
       ramp: (x, y) => work.profile.ramps && this.rampCells().has(work.idx(x, y)),
@@ -790,6 +821,53 @@ export function stepExplicitFeatures(
     const shown = work.areaAt(anchor);
     if (shown) rf.area = shown.area.id;
     if (f.gmOnly ?? info.gmOnly) rf.gmOnly = true;
+    if (work.profile.saysIgnoredWords) sayIgnoredWords(work, rf, `/levels/${work.li}/features/${k}`);
     features.add(rf);
   });
+}
+
+/** How many of a type's variants an ignored-variant warning names. */
+const VARIANTS_NAMED = 6;
+
+/**
+ * Generator 8 (`saysIgnoredWords`): a word the plan wrote on its own feature that the build ignores, as a no_effect
+ * warning with what to do: a variant its type does not take in the theme of its cell (the one test realize builds by,
+ * palette/featureVariant.ts; only where the type's role resolves there, else nothing is built), a hint on a type other
+ * than custom (realize reads a hint only on the custom path), and a variant on a custom feature (found by hint and size).
+ */
+function sayIgnoredWords(work: ResolveGrid, f: ResolvedFeature, path: string): void {
+  const say = (message: string, hint: string): void => {
+    work.issue("warning", "no_effect", message, { path, elementId: f.id, hint });
+  };
+  if (f.type === "custom") {
+    if (f.variant !== undefined)
+      say(
+        `feature "${f.id}" (custom) sets variant "${f.variant}", which does nothing for it: a custom feature is found by its hint and size`,
+        "Remove the variant; change the hint or size to find another asset.",
+      );
+    return;
+  }
+  // the theme the build asks of: the feature's own, the theme of its cell (realize's themeAt)
+  const theme = f.theme;
+  const ask: FeatureRoleAsk = (roles, filter) => {
+    for (const role of roles) {
+      const res = work.ctx.palette.roles.resolve(theme, role, filter).resolution;
+      if (res) return res;
+    }
+    return null;
+  };
+  const ignored = ignoredVariant(ask, work.profile, f.type, f.variant);
+  if (ignored !== null) {
+    // (listed as areas.ts lists the fields an area sets for nothing: bare, comma-separated)
+    const named = ignored.offered.slice(0, VARIANTS_NAMED);
+    say(
+      `feature "${f.id}" (${f.type}) sets variant "${f.variant ?? ""}", which does nothing for it in theme ${theme} (${named.length > 0 ? `its variants: ${named.join(", ")}` : "it has none"}): its plain piece is built`,
+      "If the plain piece is the thing in a plainer look, remove the variant and tell the GM which look it lacks; if it is not the thing the GM asked for, build that thing from pieces if your tools can (write_assembly), else tell the GM the game has no piece for it.",
+    );
+  }
+  if (f.hint !== undefined)
+    say(
+      `feature "${f.id}" (${f.type}) sets hint "${f.hint}", which does nothing for it: a hint is read only on type custom, and ${f.type}'s own piece is built`,
+      `Remove the hint if ${f.type}'s own piece is the thing; else make the feature type custom with that hint, or build the thing from pieces if your tools can (write_assembly).`,
+    );
 }

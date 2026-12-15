@@ -13,7 +13,7 @@ import type { ResolvedFeature, ResolvedLevel } from "../../contracts/resolved";
 import { EDGE } from "../../contracts/resolved";
 import { featureInfo, isBandRock } from "../../gen/catalog";
 import { SIDE_STEP } from "../../gen/gridGeometry";
-import { isObjectBody } from "../../objects/siteIds";
+import { isObjectBody, planLevelOf, storeyLevelOf } from "../../objects/siteIds";
 import type { LevelGrid } from "../../resolve/levelGrid";
 import type { VerifyCtx } from "./context";
 import { overlap1, type Solid, type SolidIndex } from "./grid";
@@ -34,7 +34,7 @@ import {
 } from "./limits";
 import { OverheadLines } from "./lines";
 import { wallish } from "./walls";
-import { elementRef, fmt, round2, round4, solidLabel } from "./words";
+import { elementRef, fmt, round2, round4, solidLabel, tilesWord } from "./words";
 import { maxOf } from "../../util/lists";
 import { baseInFloor, restsOn } from "../../util/sunk";
 import { surfaceTopAt, type Outline } from "../restOn";
@@ -74,7 +74,8 @@ export function checkProps(ctx: VerifyCtx, solids: SolidIndex): void {
     const g = ctx.grids.get(L.id);
     if (!g) continue;
     const lv: PropLevel = { ctx, solids, L, g, assemblyBase, lines };
-    const props = solids.all.filter((s) => s.levelId === L.id && s.role === "feature");
+    // (a model-written assembly's pieces are judged with their placement, not one by one: Solid.modelWritten)
+    const props = solids.all.filter((s) => s.levelId === L.id && s.role === "feature" && !s.modelWritten);
     checkPropOverlaps(lv, props);
     for (const s of props) checkProp(lv, s);
   }
@@ -209,6 +210,8 @@ function checkWallMount(
   pc: { px: number; py: number },
 ): void {
   const kind = g.edgeKind(f.at[0], f.at[1], wall);
+  // (on a building's storey level, its shell's pieces that stay with the plan level back it too: a chimney breast)
+  const shellLevel = planLevelOf(L.id);
   const backing = solids
     .near(pc.px, pc.py)
     .concat(
@@ -217,7 +220,7 @@ function checkWallMount(
     )
     .some(
       (q) =>
-        q.levelId === L.id &&
+        (q.levelId === L.id || (storeyLevelOf(L.id) !== null && q.levelId === shellLevel)) &&
         wallish(q) &&
         boxDist(q, s.p.x, s.p.z) < MOUNT_BACKING_REACH &&
         overlap1(q.box.min.y, q.box.max.y, s.box.min.y, s.box.max.y) > 0,
@@ -398,7 +401,8 @@ function checkSupport(
       levelId: L.id,
       ...elementRef(s.p.source.elementId),
       assets: [s.name],
-      message: `${solidLabel(s)} floats ${round2(s.p.y - support)} tiles above what is under it.`,
+      // (as the number is printed: a height that prints "1" reads "1 tile")
+      message: `${solidLabel(s)} floats ${tilesWord(round2(s.p.y - support))} above what is under it.`,
       hint: `Reduce the lift of feature ${s.p.source.elementId ?? ""}, or place it on a supporting feature (e.g. a table).`,
     });
 }

@@ -59,23 +59,44 @@ export {
 export type { RestGrid, RestSpot } from "./restGrid";
 export { COVER_ROLE_PREFIXES, FLOOR_HOLE, coverPieces, floorHoleOf, leavesFloorHole } from "./topCover";
 export { LINE_ROLE_PREFIXES, axisPitch, linePieces, pieceAxis } from "./lineAxis";
+export { measuredPairGap, measuredShape, measuredSilhouette, solidAcross } from "./pieceShape";
+export type { PlacedPiece } from "./pieceShape";
+export { capJoint, courseFits, jointBetween, kitName, kitOf, measuredKit } from "./kits";
+export type { CourseShape, RunEnd } from "./kits";
 export type { PieceAxis } from "./lineAxis";
 export {
+  CURVE_COURSE_PROUD,
+  JOINT_FIT_PROUD,
+  JOINT_SHAPES,
+  fitAllowed,
+  MEASURED_FRONT_SURE,
   MEASURED_SIZE_TOLERANCE,
   TABLE_HASH_PREFIX,
   checkTableHash,
   fitsMeasured,
   measuredEntry,
+  palettePieces,
   staleMeasured,
   tableBodyHash,
 } from "./measured";
 export type {
+  JointShapeName,
   Measured,
   MeasuredAxis,
   MeasuredCollider,
+  MeasuredEnd,
   MeasuredGrid,
   MeasuredHole,
+  MeasuredJointFit,
+  MeasuredKit,
+  MeasuredOutline,
   MeasuredRest,
+  MeasuredShape,
+  MeasuredSide,
+  MeasuredSilhouette,
+  PalettePiece,
 } from "./measured";
+export { SILHOUETTE_GAP, parseSilhouette, silhouetteGap, silhouetteText } from "./silhouette";
+export type { PairGap, PlacedSilhouette, Silhouette, SilhouettePose } from "./silhouette";
 export { coveredStallForms, stallParts } from "./stallParts";
 export type { RoleProbe, StallParts } from "./stallParts";

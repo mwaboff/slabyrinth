@@ -166,20 +166,32 @@ describe("SettingsStore", () => {
       expect(repaired.ui).toEqual(base.ui);
     });
 
-    it("saves a patch of one field, keeps the others, and refuses out-of-range values", async () => {
+    it("saves the whole group with one field changed, refuses a partial group and out-of-range values", async () => {
       const store = make();
       await store.load();
-      await store.update(settingsPatchSchema.parse({ agent: { maxRevisionsPerTurn: 9 } }));
+      const group = { ...AGENT_DEFAULTS };
+      await store.update(settingsPatchSchema.parse({ agent: { ...group, maxRevisionsPerTurn: 9 } }));
       expect(store.get().agent).toEqual({ ...AGENT_DEFAULTS, maxRevisionsPerTurn: 9 });
       expect((await make().load()).agent?.maxRevisionsPerTurn).toBe(9);
       for (const bad of [0, 21, 2.5, "4"])
-        expect(settingsPatchSchema.safeParse({ agent: { maxRevisionsPerTurn: bad } }).success).toBe(false);
-      expect(settingsPatchSchema.safeParse({ agent: { maxPicturesPerTurn: 13 } }).success).toBe(false);
-      expect(settingsPatchSchema.safeParse({ agent: { other: 1 } }).success).toBe(false);
+        expect(settingsPatchSchema.safeParse({ agent: { ...group, maxRevisionsPerTurn: bad } }).success).toBe(
+          false,
+        );
+      expect(settingsPatchSchema.safeParse({ agent: { ...group, maxPicturesPerTurn: 13 } }).success).toBe(
+        false,
+      );
+      expect(settingsPatchSchema.safeParse({ agent: { ...group, other: 1 } }).success).toBe(false);
+      // the group is always whole: a patch of one field alone is refused
+      expect(settingsPatchSchema.safeParse({ agent: { maxRevisionsPerTurn: 9 } }).success).toBe(false);
       // every field is the GM's: the whole stored group spread into a patch is accepted (the 0.3.0 failure cannot happen)
       expect(settingsPatchSchema.safeParse({ agent: { ...store.get().agent, view3d: false } }).success).toBe(
         true,
       );
+      // a limit left out of the group goes back to Automatic
+      await store.update(settingsPatchSchema.parse({ agent: { ...group, maxStepsPerTurn: 30 } }));
+      expect(store.get().agent?.maxStepsPerTurn).toBe(30);
+      await store.update(settingsPatchSchema.parse({ agent: { ...group } }));
+      expect(store.get().agent?.maxStepsPerTurn).toBeUndefined();
     });
   });
 

@@ -279,7 +279,16 @@ function tileWallRun(
         } else placeEdgePiece(lv, v, "wall", c, n, { yBase, count, source });
         for (let k = 0; k < n; k++) {
           const ck = edges[i + k];
-          if (ck) strips.register(orient, ck.x, ck.y, stripOf(ck, style));
+          if (!ck) continue;
+          // generator 8 (`storeyLevels`): the post at its ends stops where the wall does, under the storey floor
+          const under = profile.storeyLevels ? storeyCeiling(lv, ck) : null;
+          const strip = stripOf(ck, style);
+          strips.register(
+            orient,
+            ck.x,
+            ck.y,
+            under === null ? strip : { ...strip, top: Math.min(strip.top, under) },
+          );
         }
       }
       i += n;

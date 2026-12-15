@@ -15,11 +15,15 @@
  */
 import {
   ARRANGE_LIMITS,
+  JOINT,
+  closeJoints,
+  noJointReport,
   placedBox,
   planPointOf,
   toInstance,
   mirror,
   type Arrangement,
+  type GroupRole,
   type InstanceSpec,
 } from "../../arrange";
 import type { ResolvedArrangement, ResolvedFeature, ResolvedLevel } from "../../contracts/resolved";
@@ -40,9 +44,10 @@ import {
   type WallMount,
   type ZoneAnchor,
 } from "../anchors";
-import { LevelGrid } from "../levelGrid";
+import { LevelGrid, partOfBuilding } from "../levelGrid";
 import type { ArrangementRecords } from "../level/arrangements";
 import { spend, type Proposal } from "./budget";
+import { groundAt } from "./footing";
 import { KeepClear, type ClearReason, type PlanBox } from "./keepClear";
 import { fillSlot } from "./slots";
 import { RECIPES } from "./table";
@@ -63,6 +68,8 @@ export interface RecipeRunCtx {
   readonly words?: ReadonlyMap<string, BuildingWords>;
   /** Generator 7: the composed object whose ground a plan cell is (ResolveGrid.objectAt); absent, none. */
   readonly objectAt?: (x: number, y: number) => string | null;
+  /** Generator 8: the cells of the links the resolver itself laid on the level (anchors/index.ts AnchorOptions). */
+  readonly generatedLink?: (x: number, y: number) => boolean;
 }
 
 /** What a run did, for tests and proofs. */
@@ -126,6 +133,8 @@ export function runRecipes(
     },
     defaultTheme: palette.defaultTheme,
     boardEdgeIsExit: profile.boardEdgeExits,
+    buildingStoreys: profile.buildingStoreyTags,
+    ...(run.generatedLink !== undefined ? { generatedLink: run.generatedLink } : {}),
   });
   const outlineOf = profile.featureOutlinesClear
     ? (f: ResolvedFeature): { w: number; d: number } | null => {
@@ -189,7 +198,24 @@ export function runRecipes(
   for (const p of s.kept) {
     const own = tops.get(p.inst.spec.recipe) ?? [];
     tops.set(p.inst.spec.recipe, own);
-    const kept = records.attach(profile, toInstance(separate(p.inst, own), p.inst.spec));
+    const laid = separate(p.inst, own);
+    // generator 8 (`jointsClosed`): the instance's pieces are one declared part (arrange/joints.ts), held by the wall
+    // when it is fastened to one, else resting; the closer passes such parts as they are
+    const { at, base, turn = 0 } = p.inst.spec.anchor;
+    const declared = profile.jointsClosed
+      ? closeJoints(
+          [laid.map((q) => ({ ...q, group: { path: p.inst.spec.recipe, role: recipeRole(p.inst.spec) } }))],
+          () => null,
+          noJointReport(),
+          // (what stands on the level's floor under it, in the instance's frame, is carried by it)
+          (x, z, y) => {
+            const [px, py] = planPointOf(at, turn, x, z);
+            const top = groundAt(rctx, px, py, 0);
+            return top !== null && Math.abs(y - (top - base)) <= JOINT.touch + JOINT.reading;
+          },
+        ).flat()
+      : laid;
+    const kept = records.attach(profile, toInstance(declared, p.inst.spec));
     if (kept) attached.push(kept);
   }
   return {
@@ -352,6 +378,38 @@ const STEP = 0.04;
 const STEPS = 10;
 
 /**
+ * Generator 8 (`storeyLevels`): for a trim on a building's outside face, whether a piece's box reaches into another
+ * building's cells: where a neighbour stands against the wall there is no outside, and its rooms (and the storey
+ * floors over them) are no place for this building's band or pilaster. Undefined for any other recipe.
+ */
+function othersBuilding(
+  r: { readonly mount?: string },
+  a: { readonly structure?: string | null; readonly outside?: boolean },
+  c: ProposeCtx,
+): ((b: { x0: number; x1: number; y0: number; y1: number }) => boolean) | undefined {
+  if (!c.rctx.profile.storeyLevels || r.mount !== "wall" || a.outside !== true || !a.structure)
+    return undefined;
+  const L = c.level;
+  const own = a.structure;
+  const other = (x: number, y: number): boolean => {
+    const lx = x - L.bounds.x;
+    const ly = y - L.bounds.y;
+    if (lx < 0 || ly < 0 || lx >= L.bounds.w || ly >= L.bounds.h) return false;
+    const area = L.areas[(L.cells.area[ly * L.bounds.w + lx] ?? 0) - 1];
+    if (area === undefined || !partOfBuilding(area)) return false;
+    return (area.building ?? area.id) !== own;
+  };
+  return (b) => {
+    for (let y = Math.floor(b.y0 + BOX_TOUCH); y < b.y1 - BOX_TOUCH; y++)
+      for (let x = Math.floor(b.x0 + BOX_TOUCH); x < b.x1 - BOX_TOUCH; x++) if (other(x, y)) return true;
+    return false;
+  };
+}
+
+/** Overlaps thinner than this are touching (keepClear.ts TOUCH). */
+const BOX_TOUCH = 0.02;
+
+/**
  * A recipe instance (block `block`) at an anchor before the budget: the arrangement less the pieces the keep-clear rule
  * refuses (null when none is left), and the element it becomes.
  */
@@ -366,8 +424,10 @@ function instanceOf<K extends AnchorKind>(
 ): Composed | null {
   const f = a.frame;
   const refused = new Map<ClearReason, number>();
+  const neighbour = othersBuilding(r, a, c);
   const kept = local.filter((p) => {
-    const why = c.clear.refuse(planBox(f.at, f.turn, f.base, p), r.underfoot === true);
+    const box = planBox(f.at, f.turn, f.base, p);
+    const why = c.clear.refuse(box, r.underfoot === true) ?? (neighbour?.(box) === true ? "building" : null);
     if (why) refused.set(why, (refused.get(why) ?? 0) + 1);
     return why === null;
   });
@@ -399,6 +459,9 @@ function instanceOf<K extends AnchorKind>(
  * (wall-mounted: a band stays under its floor line) or up (loose: a cover piece lies on the one under it) until clear.
  * Run on what the budget kept, in order, so a thinned or dropped instance never leaves a stale top behind.
  */
+/** A recipe instance's role as one part: fastened to a wall (posts, bands, trims), a part held by it; else it rests. */
+const recipeRole = (spec: InstanceSpec): GroupRole => (spec.mount === "wall" ? "part" : "rests");
+
 function separate(p: Composed, tops: PlanBox[]): Arrangement {
   const f = p.frame;
   return p.arr.map((piece) => {

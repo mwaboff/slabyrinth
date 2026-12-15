@@ -9,13 +9,11 @@ import type { Placement, RoleName } from "../../contracts/compiler";
 import type { Side, ThemeId } from "../../contracts/plan";
 import { EDGE, type ResolvedFeature } from "../../contracts/resolved";
 import { featureInfo, isBandRock, isLandmark } from "../../gen/catalog";
-import { stallPieceOf } from "../../gen/market";
 import { frontSide, glows } from "../../gen/pieceFacts";
 import { roomTakesGlow } from "../../gen/roomTraits";
-import { featureRoles } from "../../gen/surfaces";
+import { featureResolution, variantPicks } from "../../palette/featureVariant";
 import { footprintFromGeom, type ResolvedVariant, type RoleResolution } from "../../palette/resolve";
 import { featureRole } from "../../palette/roles";
-import { variantNamed } from "../../palette/filters";
 import { quarterTurn, rotateDir, rotateXZ } from "../geometry";
 import { h32Utf16 } from "../../util/hash";
 import { realizeStall } from "../stalls";
@@ -170,15 +168,15 @@ function paletteAsset(pass: FeaturePass, f: ResolvedFeature, theme: ThemeId): Fe
   const { lv } = pass;
   const { L } = lv;
   const { profile, lookup, pick } = lv.ctx;
-  const roleName = featureRole(f.type);
   // generator 4: small things on a surface (clutter, goods) are one family table over two roles (gen/surfaces.ts): the
-  // first role that has the asked family wins, else the first role there is (the variant note below applies)
-  const roles = profile.sharedSmallThings ? featureRoles(f.type) : [roleName];
-  const wantFamily = f.variant;
-  const res =
-    (roles.length > 1 && wantFamily !== undefined
-      ? lookup(L.id, theme, [...roles], variantNamed(wantFamily), true)
-      : null) ?? lookup(L.id, theme, [...roles]);
+  // first role that has the asked family wins, else the first role there is (the variant note below applies); the one
+  // answer the resolver's ignored-variant warning reads too (palette/featureVariant.ts)
+  const res = featureResolution(
+    (roles, filter) => lookup(L.id, theme, roles, filter, filter !== undefined),
+    profile,
+    f.type,
+    f.variant,
+  );
   if (!res) return null;
   // (generator 3 turns the band's rocks as the generator set them)
   const rule = profile.restingCliffBand && isBandRock(f.type) ? "inherit" : (res.def.rotation ?? "facing");
@@ -250,13 +248,10 @@ function featurePool(
     const notTiles = pool.filter((u) => u.geom.originAt !== "minCorner");
     if (notTiles.length > 0) pool = notTiles;
   }
-  // generator 3: a stall's kind is the goods it sells; kinds that stand on the bare table share its variant
-  const wantVariant =
-    profile.stallsAndLines && f.type === "stall" && f.variant !== undefined
-      ? stallPieceOf(f.variant)
-      : f.variant;
-  if (wantVariant !== undefined) {
-    const m = res.variants.filter((u) => u.variant === wantVariant);
+  // generator 3: a stall's kind is the goods it sells; kinds that stand on the bare table share its variant (the one
+  // test the resolver's ignored-variant warning reads: palette/featureVariant.ts)
+  const m = variantPicks(res, profile, f.type, f.variant);
+  if (m !== undefined) {
     if (m.length) pool = m;
     else
       addDiag({

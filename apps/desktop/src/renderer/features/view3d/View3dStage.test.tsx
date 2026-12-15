@@ -466,12 +466,107 @@ describe("the clicked piece", () => {
     expect(useChat.getState().refs).toEqual([]);
     expect(useChat.getState().draft).toMatch(/^the floor at L\d square H12: $/);
   });
+
+  it("a piece on a building's storey is mentioned on its plan level as that storey of the building", async () => {
+    await openAbbey();
+    useChat.getState().setDraft("");
+    useChat.getState().clearRefs();
+    const [first, ...rest] = plan.levels;
+    if (!first) throw new Error("the fixture has levels");
+    // a building whose footprint holds the picked cell, and a piece on its storey 1 (a level the plan does not have)
+    const inn = { id: "inn", kind: "building", style: "cottage" } as const;
+    const withInn = {
+      ...plan,
+      levels: [
+        {
+          ...first,
+          structures: [
+            { ...inn, wings: [{ x: first.bounds.x + 5, y: first.bounds.y + 9, w: 5, h: 5 }] },
+          ] as never,
+        },
+        ...rest,
+      ],
+    } as MapPlan;
+    render(
+      <Readout
+        plan={withInn}
+        pick={pickIn(withInn, {
+          levelId: `${first.id}~s1`,
+          levelName: `${first.name}, storey 1`,
+          elementId: "inn~s1room1",
+          role: "floor",
+          colourClass: "floor",
+          classLabel: "Floor",
+        })}
+        allBoxes={false}
+        onClear={() => undefined}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Mention in chat" }));
+    expect(useChat.getState().refs).toEqual([]);
+    expect(useChat.getState().draft).toMatch(/^the floor at L\d \(storey 1 of building inn\) square H12: $/);
+    expect(useChat.getState().draft).not.toContain("~");
+  });
 });
 
 function Keys() {
   useShortcuts();
   return null;
 }
+
+describe("close-ups in the 3D tab", () => {
+  /** The fixture with a cart placed once and a statue not placed yet. */
+  const withBuilt = (p: MapPlan): MapPlan => {
+    const [first, ...rest] = p.levels;
+    if (!first) throw new Error("the fixture has levels");
+    return {
+      ...p,
+      assemblies: [
+        { id: "cart", name: "Cart", pieces: {}, parts: [] },
+        { id: "statue", name: "Statue", pieces: {}, parts: [] },
+      ],
+      levels: [{ ...first, stamps: [{ id: "cart_1", assembly: "cart", at: [2, 2], rot: 0 }] }, ...rest],
+    };
+  };
+
+  it("offers each placement and each design not placed, and asks main for the one picked over the canvas", async () => {
+    await openAbbey();
+    const asked: string[] = [];
+    const real = (await import("../../bridge/client")).bridge();
+    setBridge({
+      ...real,
+      invoke: (channel: string, req: unknown) => {
+        if (channel === "view3d:shot") asked.push((req as { shot: string }).shot);
+        return real.invoke(channel as never, req as never);
+      },
+    } as typeof real);
+    render(<View3dStage plan={withBuilt(plan)} version={4} />);
+    const pick = screen.getByRole("combobox", { name: "Close-up" });
+    expect(
+      within(pick)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["No close-up", "Cart (cart_1)", "Statue (not placed)"]);
+    await userEvent.selectOptions(pick, "Cart (cart_1)");
+    const region = await screen.findByRole("region", { name: "Close-up" });
+    await waitFor(() => {
+      expect(asked).toContain("close:cart_1");
+    });
+    // (the fake main has no such placement in its build: the failure names the thing as the GM picked it)
+    const alert = await within(region).findByRole("alert");
+    expect(alert).toHaveTextContent("Cart (cart_1)");
+    expect(alert.textContent).not.toContain("close:cart_1");
+    await userEvent.click(within(region).getByRole("button", { name: "Back to the 3D view" }));
+    expect(screen.queryByRole("region", { name: "Close-up" })).toBeNull();
+    expect(pick).toHaveValue("");
+  });
+
+  it("a map with nothing built from pieces has no close-up control", async () => {
+    await openAbbey();
+    render(<View3dStage plan={plan} version={4} />);
+    expect(screen.queryByRole("combobox", { name: "Close-up" })).toBeNull();
+  });
+});
 
 describe("the stage's 3D tab", () => {
   it("sits between Map and Build, opens with Ctrl+3, and leaves Build as it was", async () => {

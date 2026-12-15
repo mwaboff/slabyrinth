@@ -6,11 +6,13 @@
  * { description, base, context?, expect: [{code, severity?, path, hintIncludes}], plan }.
  *
  * Adding a plan: put the file in one of the two directories and its name in the list below (a test keeps the lists
- * and the directories equal). The generator-7 golden runs every stored plan, so also run
- * `npm run test:golden:gen7:update` (test/golden/generator7).
+ * and the directories equal). The generator-8 golden runs every stored plan, so also run
+ * `npm run test:golden:gen8:update` (test/golden/generator8).
  */
 import { readFileSync, readdirSync } from "node:fs";
 import type { GeneratorVersion, MapPlan, PlanIssueCode, Severity } from "../../src/contracts/plan";
+import { structureStyle } from "../../src/resolve/structureStyles";
+import { designable } from "../../src/resolve/structureVariety";
 
 const PLANS = new URL("./plans/", import.meta.url);
 const GEN_PLANS = new URL("../unit/gen/fixtures/", import.meta.url);
@@ -60,6 +62,14 @@ export const STORED_PLANS = [
   "tern-cove-landing-v1",
   "gull-wharf-natural-v1",
   "reed-ferry-crossing-v1",
+  "round-ends-mooring-v1",
+  "assembly-ground",
+  "upper-storeys-towers-v1",
+  "shape-helpers-yard",
+  "upper-storeys-v1",
+  "upper-storeys-styles-v1",
+  "upper-rooms-city-v1",
+  "upper-rooms-forest-v1",
 ] as const;
 
 /** Every plan in test/unit/gen/fixtures/. */
@@ -96,6 +106,26 @@ export function loadPlan(name: StoredPlan, opts: { generator?: GeneratorVersion 
   const plan = JSON.parse(readFileSync(storedPlanUrl(name), "utf8")) as MapPlan;
   if (opts.generator !== undefined) plan.generator = opts.generator;
   return plan;
+}
+
+/**
+ * The plan with every building's stated storey count left out, for the guards that compare a stage at generator 8 with
+ * generator 7 on the same buildings: generator 8 builds a stated count (`statedStoreys`) where 7 lets a drawn design
+ * choose its own, and a building of another height is another building. Without the count both draw the same design.
+ * Only a building that takes a drawn design loses it (its style has one; resolve/structureVariety.ts designable).
+ */
+export function withoutStatedStoreys(plan: MapPlan): MapPlan {
+  const copy = JSON.parse(JSON.stringify(plan)) as MapPlan;
+  for (const L of copy.levels)
+    for (const s of L.structures ?? [])
+      if (
+        s.kind !== "enclosure" &&
+        typeof s.storeys === "number" &&
+        structureStyle(s.style)?.design !== undefined &&
+        designable(s) !== null
+      )
+        delete (s as { storeys?: unknown }).storeys;
+  return copy;
 }
 
 export interface InvalidFixture {

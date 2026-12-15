@@ -15,3 +15,6 @@ export * from "./modifiers";
 export * from "./budget";
 export * from "./operators";
 export * from "./instance";
+export * from "./joints";
+export * from "./member";
+export * from "./assembly";

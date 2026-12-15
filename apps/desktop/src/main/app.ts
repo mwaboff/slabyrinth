@@ -134,6 +134,7 @@ export async function createAppServices(ctx: AppContext): Promise<AppServices> {
     ...assets,
     ...work,
     view3d: view3d.view3d,
+    pieces: view3d.pieces,
   });
   link.onPlanChanged(thumbnailRefresher(projects, work.imageBridge));
   const talespireLink = startTaleSpireLink(ctx, emit, settings, projects, work.build, outside);

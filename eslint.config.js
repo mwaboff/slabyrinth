@@ -719,7 +719,7 @@ const slabyrinthPlugin = {
 };
 
 /**
- * Core tests do not write files: the goldens are written only by their update scripts (test/golden/generator7/update.ts),
+ * Core tests do not write files: the goldens are written only by their update scripts (test/golden/generator8/update.ts),
  * so a test that "fixes" its golden on failure cannot exist. The CLI test, which runs the CLI on files, writes to a
  * temporary directory.
  */
@@ -744,7 +744,7 @@ const coreTestWrites = {
       "unlink",
     ],
     message:
-      "Core tests only read: a golden is rewritten by its update script (npm run test:golden:gen7:update), never by a test.",
+      "Core tests only read: a golden is rewritten by its update script (npm run test:golden:gen8:update), never by a test.",
   })),
 };
 
@@ -792,6 +792,18 @@ export default tseslint.config(
     // Electron host the add-on's page test runs in (Electron runs it as it is).
     files: ["symbiotes/**/*.{js,mjs}", "apps/desktop/e2e/**/*.mjs"],
     languageOptions: { parserOptions: { projectService: false, project: false } },
+  },
+  {
+    // The conformance tests' project is checked on its own (`tsc -p`, not composite), so no tsconfig.json references
+    // it for the project service to find: name it.
+    files: ["apps/desktop/src/conformance/**/*.ts"],
+    languageOptions: {
+      parserOptions: {
+        projectService: false,
+        project: "./apps/desktop/tsconfig.conformance.json",
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
   },
   {
     // Symbiote pages are classic browser scripts: the game calls their handlers by global name.

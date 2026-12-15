@@ -47,12 +47,13 @@ import {
   TerrainOpSchema,
   WallRunSchema,
 } from "../plan/schema";
-import { KEYED_AREA_KINDS, validatePlan } from "../plan/validate";
+import { KEYED_AREA_KINDS, nextFreeKey, validatePlan } from "../plan/validate";
 import type { ValidateContext } from "../plan/validate";
 import { zodIssueToPlanIssue } from "../plan/zodIssues";
 import { across, shapeHasCell, tr, translateShape, translateStructure, translateTerrain } from "./geometry";
 import type { SizeLimits } from "../plan/sizeTiers";
 import { maxOf } from "../util/lists";
+import { editAssembly, isAssembly, removeAssembly, setAssembly, type AssemblyOpSink } from "./assemblies";
 
 // ───────────────────────────── rules (the resolver supplies them) ─────────────────────────────
 
@@ -143,7 +144,11 @@ class Draft {
   }
 
   ids(): Set<ElementId> {
-    return new Set(listElements(this.plan).map((e) => e.id));
+    // (generator 8: an assembly's id is plan-wide unique, like every element's)
+    return new Set([
+      ...listElements(this.plan).map((e) => e.id),
+      ...(this.plan.assemblies ?? []).map((a) => a.id),
+    ]);
   }
 
   level(id: LevelId): Level | undefined {
@@ -206,13 +211,11 @@ function unknownIdHint(plan: MapPlan, id: string): string {
 }
 
 /** Next free numeric key in the draft (max numeric key + 1). */
-function nextKey(plan: MapPlan): string {
-  let max = 0;
-  for (const l of plan.levels)
-    for (const a of l.areas)
-      if (a.key !== undefined && /^\d+$/.test(a.key)) max = Math.max(max, Number(a.key));
-  return String(max + 1);
-}
+/**
+ * The next free room key: the one the plan check names (plan/validate.ts nextFreeKey), past every numeric key of an area
+ * or a structure, so a room numbered here never takes a building's key (keys are unique across the plan).
+ */
+const nextKey = (plan: MapPlan): string => nextFreeKey(plan);
 
 function withAutoKey(plan: MapPlan, area: Area): Area {
   if (area.key !== undefined || !KEYED_AREA_KINDS.has(area.kind)) return area;
@@ -315,9 +318,13 @@ function applyOne(d: Draft, op: PlanOp): void {
     case "remove": {
       const parts = op.ids.filter((id) => objectPart(d, id));
       for (const id of parts) opRemovePart(d, id);
-      const rest = op.ids.filter((id) => !parts.includes(id));
+      // generator 8: an assembly is removed by its id once nothing places it (ops/assemblies.ts), so the op's other
+      // ids (its placements among them) go first, as the refusal's hint says ("in this op or an earlier one")
+      const designs = op.ids.filter((id) => !parts.includes(id) && isAssembly(d.plan, id));
+      const rest = op.ids.filter((id) => !parts.includes(id) && !designs.includes(id));
       if (rest.length > 0 || op.where !== undefined)
         opRemove(d, removalIds(d, rest, op.where), op.keepDependents ?? false);
+      for (const id of designs) removeAssembly(d.plan, id, edits(d, `/ids/${op.ids.indexOf(id)}`));
       return;
     }
     case "move":
@@ -341,7 +348,33 @@ function applyOne(d: Draft, op: PlanOp): void {
     case "renumber":
       opRenumber(d);
       return;
+    case "set_assembly":
+      if (d.find(op.value.id) !== undefined) {
+        checkNewId(d, op.value.id, "/value/id", d.ids());
+        return;
+      }
+      setAssembly(d.plan, op.value, edits(d, "/value"));
+      return;
+    case "edit_assembly":
+      editAssembly(d.plan, op.id, op.edits, edits(d, ""));
+      return;
   }
+}
+
+/** What ops/assemblies.ts reports into the draft, and marks there. */
+function edits(d: Draft, path: string): AssemblyOpSink {
+  return {
+    err: (code, at, message, hint) => {
+      d.err(code, `${path}${at}`, message, hint);
+    },
+    changed: (id, how) => {
+      if (how === "added") d.markAdded(id);
+      else if (how === "removed") d.markRemoved(id);
+      else d.markUpdated(id);
+      // every level that places assemblies builds again
+      for (const l of d.plan.levels) if ((l.stamps ?? []).length > 0) d.dirty.add(l.id);
+    },
+  };
 }
 
 // ───────────────────────────── add ─────────────────────────────
@@ -437,6 +470,9 @@ function opAdd(d: Draft, el: NewElement): void {
       break;
     case "object":
       (level.objects ??= []).push(el.value);
+      break;
+    case "stamp":
+      (level.stamps ??= []).push(el.value);
       break;
   }
   d.markAdded(el.value.id);

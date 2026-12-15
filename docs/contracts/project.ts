@@ -224,12 +224,21 @@ export interface AppSettings {
    */
   mapSize?: "standard" | "large-512" | "large-768" | "large-1024";
   /**
-   * How far the model may go on its own in one turn. Absent = the defaults (4, true, 6). Nothing here changes what the
-   * model is told: the app holds the limits.
-   * maxRevisionsPerTurn (1..20): plan versions the model may commit for one GM message before the app stops between
+   * How far the model may go on its own in one turn. Absent = the defaults (4, true, 6).
+   * maxRevisionsPerTurn (1..20): plan versions that change the map, for one GM message, before the app stops between
    * steps and asks whether to go on (ChatEvent turn_finished stopReason "revision_limit").
    * view3d: the model may look at the build in 3D while revising (when it takes images).
-   * maxPicturesPerTurn (0..12): 3D pictures the model may take for one GM message.
+   * maxPicturesPerTurn (0..12): 3D pictures of the map for one GM message.
+   * Generator-8 texts (tools-1.14.0 on) only:
+   * maxAssemblyRevisionsPerTurn (1..40): versions that change only assemblies and their placements, for one GM
+   *   message (stopReason "assembly_limit"). Absent: 4 × maxRevisionsPerTurn, at most 16.
+   * maxCloseUpsPerTurn (0..24): close-ups (close:, design:, piece sheets), at most 4 per assembly. Absent: 2 ×
+   *   maxPicturesPerTurn, at most 12. Always 0 when view3d is off or maxPicturesPerTurn is 0.
+   * maxStepsPerTurn (24..80): model steps in one turn, the app's own nudge steps included. Absent: 60.
+   * The model is told what is left of each.
    */
-  agent?: { maxRevisionsPerTurn: number; view3d: boolean; maxPicturesPerTurn: number };
+  agent?: {
+    maxRevisionsPerTurn: number; view3d: boolean; maxPicturesPerTurn: number;
+    maxAssemblyRevisionsPerTurn?: number; maxCloseUpsPerTurn?: number; maxStepsPerTurn?: number;
+  };
 }

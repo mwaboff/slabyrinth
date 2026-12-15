@@ -545,6 +545,7 @@ export function applyOutcrop(
     peak = Math.max(peak, q);
     n++;
   }
+  for (const i of kept) work.outcrop.add(i);
   if (kept.length > 0)
     out.outcrops.push({
       id: op.id,

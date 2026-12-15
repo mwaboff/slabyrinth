@@ -10,6 +10,8 @@
  * - Inputs are validated by the core Zod schemas in inputs.ts, which mirror these JSON Schemas.
  */
 import type { JsonSchema, Render3dRequest, ToolDefinition } from "./toolContract";
+import { PIECE_COLOURS, PIECE_SHAPES } from "./toolContract";
+import { CARD_INDEX } from "./cards/cardIndex";
 import {
   MATERIALS,
   WALL_STYLES,
@@ -1334,6 +1336,7 @@ const levelSchema: JsonSchema = {
         "Generator 7. Things built whole as a body and its parts (today: a ship, a barge, a boat), each moored on this level's water beside its dry ground. Never build such a thing from rooms and custom features. See the object definition.",
       items: { $ref: "#/$defs/object" },
     },
+    stamps: { type: "array", maxItems: 400, items: { $ref: "#/$defs/stamp" } },
     stalls: {
       type: "array",
       maxItems: 8,
@@ -1386,6 +1389,39 @@ const levelSchema: JsonSchema = {
   },
 };
 
+/** Generator 8: a placement of an assembly (02-contract-text §3.5, as signed). */
+const stampSchema: JsonSchema = {
+  type: "object",
+  additionalProperties: false,
+  description:
+    "A placement of an assembly. at: the cell under its origin. rot: quarter turn. on: leave it out (the ground; the only mount built yet). claim: leave it out (solid; the only claim built yet).",
+  properties: {
+    id: { type: "string", pattern: "^[a-z][a-z0-9_]{0,31}$" },
+    assembly: { type: "string" },
+    at: { type: "array", items: { type: "integer" }, minItems: 2, maxItems: 2 },
+    rot: { type: "integer", enum: [0, 90, 180, 270] },
+    shift: {
+      type: "array",
+      items: { type: "number", minimum: -0.99, maximum: 0.99 },
+      minItems: 2,
+      maxItems: 2,
+      description: "Tiles east, north.",
+    },
+    lift: { type: "number", description: "Tiles, a multiple of 0.25." },
+    // (tools-1.14.0: only what is built; the contract keeps roof, face and air mounts and the other claims for later)
+    on: {
+      type: "object",
+      additionalProperties: false,
+      properties: { to: { const: "ground" } },
+      required: ["to"],
+    },
+    claim: { type: "string", enum: ["solid"] },
+    name: { type: "string", maxLength: 60 },
+    notes: { type: "string", maxLength: 2000 },
+  },
+  required: ["id", "assembly", "at", "rot"],
+};
+
 const defs = {
   shape: shapeSchema,
   area: areaSchema,
@@ -1398,6 +1434,7 @@ const defs = {
   level: levelSchema,
   structure: structureSchema,
   object: objectSchema,
+  stamp: stampSchema,
 };
 
 const planOpSchema: JsonSchema = {
@@ -1479,6 +1516,16 @@ const planOpSchema: JsonSchema = {
               required: ["kind", "value"],
               additionalProperties: false,
               properties: { kind: { const: "level" }, value: { $ref: "#/$defs/level" } },
+            },
+            {
+              additionalProperties: false,
+              properties: {
+                kind: { const: "stamp" },
+                level: { type: "string" },
+                value: { $ref: "#/$defs/stamp" },
+              },
+              required: ["kind", "level", "value"],
+              type: "object",
             },
           ],
         },
@@ -1692,7 +1739,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
     name: "create_plan",
     streamInput: true,
     description:
-      "Create the map plan from scratch (or replace it wholesale with replace=true). Call this once the GM has agreed on the brief, " +
+      "Create the map plan from scratch (or replace it wholesale with replace=true). Assemblies are written with write_assembly after the plan exists; create_plan with replace keeps them. Call this once the GM has agreed on the brief, " +
       "to produce the FIRST complete draft. For any later change use edit_plan instead — never re-send the whole plan to change a part of it. " +
       "The app validates the plan; if it is rejected nothing changes and the result lists every problem with hints.",
     inputSchema: {
@@ -1734,6 +1781,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
       "nothing is applied and you get every problem with hints — fix them and call edit_plan again. Use for every change after the first draft: " +
       "add/update/remove/move/duplicate elements by id, reshape areas, materialize generated features. Group related changes into one call. " +
       'A composed object is an element too (add with kind "object"); update or remove one of its parts by "<object id>.<part id>", and add a part by updating the object\'s whole parts list. ' +
+      'An assembly is placed by an element of kind "stamp" ({id, assembly, at, rot, shift?, lift?, on?, claim?}) and written with write_assembly; remove an assembly by its id once nothing places it. ' +
       "baseVersion must be the current plan version.",
     inputSchema: {
       type: "object",
@@ -1791,17 +1839,21 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
     name: "view_build_3d",
     streamInput: false,
     description:
+      // (02-contract-text §3.1, as signed: the whole description replaced for tools-1.14.0)
       "Look at what the build of the current version puts in TaleSpire, in 3D: one picture of up to 4 numbered views, a caption per " +
-      "view, and the faults measured on the real pieces in view (gaps in walls, floors and roofs, pieces floating, buried or running " +
-      "into each other, things facing a wall, ways too narrow to walk), each with its level, element and square and whether a plan " +
-      "change can fix it. By default pieces are flat " +
-      "colours by kind (wall, floor, roof, door or window, stairs, prop), not the game's look. Ask for colour: \"true\" (the game's " +
-      "colours where known, by kind elsewhere) when the question is whether materials and colours go together (roofs against walls, which floor each room got, a hull against its deck); stay " +
-      "with the default to check what each piece is, gaps and missing pieces. A piece the app could not read from the " +
-      "game is a box of its real size (a caption counts them as boxes), not a fault in the map. Only a few pictures are allowed per GM message, so ask for the views you need. Views: " +
-      "overview (the whole map), level:<level id> (that level from above, everything over it hidden), front:<id> (a building, " +
-      "structure or object from the side its doors face), interior:<id> (inside it, roofs and upper storeys hidden), flagged (where " +
-      "the last design review pointed), changed (what the last version changed). Leave shots out to let the app choose.",
+      "view, and the faults measured on the real pieces in view (gaps in walls, floors and roofs, open seams in any surface, pieces " +
+      "floating, buried or running into each other, things facing a wall, ways too narrow to walk), each with its level, element and " +
+      "square and whether a plan change can fix it. By default pieces are flat colours by kind (wall, floor, roof, door or window, " +
+      "stairs, prop), not the game's look; close and design views default to the game's colours. Ask for colour: \"true\" (the game's " +
+      'colours where known, by kind elsewhere) when the question is whether materials and colours go together; "kind" to check what ' +
+      "each piece is, gaps and missing pieces. Pieces are drawn where the game draws them (a tile on its grid, at a quarter turn). A " +
+      "piece the app could not read from the game is a box of its real size (a caption counts them as boxes), not a fault in the map. " +
+      "Map views and close-ups have separate budgets per GM message; each result says what is left. Views: overview (the whole map), " +
+      "level:<level id> (that level from above, everything over it hidden), front:<id> (a building, structure or object from the side " +
+      "its doors face), interior:<id> (each storey inside it, with its roof and what is over that storey hidden; a level of your own over the building is never hidden: look at it in its own storey's view, as it also covers the storeys under it), flagged (where the last design review pointed), " +
+      "changed (what the last version changed). Close-ups: close:<placement id> (a placed assembly in its surroundings: front " +
+      "three-quarter, side, high back three-quarter, and a panel with its pieces, size in tiles and feet, a 1.2-tile figure and a 1 × 2 " +
+      "door beside it), design:<assembly id> (the assembly alone, the same views). Leave shots out to let the app choose.",
     inputSchema: {
       type: "object",
       required: [],
@@ -1811,9 +1863,9 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
           type: "array",
           items: {
             type: "string",
-            pattern: "^(overview|flagged|changed|(level|front|interior):\\S+)$",
+            pattern: "^(overview|flagged|changed|(level|front|interior|close|design):\\S+)$",
             description:
-              "overview, flagged, changed, level:<level id>, front:<element id> or interior:<element id>.",
+              "overview, flagged, changed, level:<level id>, front:<element id>, interior:<element id>, close:<placement id> or design:<assembly id>.",
           },
           minItems: 1,
           maxItems: 4,
@@ -1857,6 +1909,344 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
         what: { type: "string", enum: ["themes", "features", "materials", "wall_styles", "presets"] },
         theme: str,
       },
+    },
+  },
+  {
+    name: "find_pieces",
+    streamInput: false,
+    description:
+      "Search the game's stock pieces to build an assembly with. Call it once with no filters first: it returns a digest of what " +
+      "exists (shape classes, colour families, kits by setting). Then search narrowly: shape and colour are measured from each " +
+      "piece's mesh and textures; size about x,y,z finds pieces within 30 % (or give min and max); use is what a piece is good " +
+      "for; words match names, kits and tags with stems and synonyms; like finds pieces similar to one you have; theme lists " +
+      "pieces a theme already uses. Each hit is one line: id | name | tile or prop | size x × y × z tiles (x east-west, y up, z " +
+      "north-south) | shape, colour, front side. Write the id (its 8 or more hex digits) in write_assembly's pieces. A tile sits " +
+      "on the game's grid (half a tile across, a quarter up) and turns only in quarter turns; a prop goes exactly where you " +
+      "put it and turns in 15° steps. Nothing tilts or scales, so a slope or a curve must be in a piece's own shape: a kit's " +
+      "curved or sloped tiles, or props (like:<id> with kind prop finds a prop shaped like a tile). show draws up to 4 pieces alone with their footprint, anchor and front marked (one picture, counted as a " +
+      "close-up). When nothing matches you are told so, with the nearest pieces by your other filters. Aim for 8 searches or " +
+      "fewer per assembly.",
+    inputSchema: {
+      additionalProperties: false,
+      properties: {
+        words: {
+          type: "string",
+          maxLength: 80,
+          description: "Words naming the piece, its kit or what it shows.",
+        },
+        shape: {
+          type: "string",
+          enum: [...PIECE_SHAPES],
+          description:
+            "Measured shape class. upright_round: round in a standing plane (a disc on edge). glow: gives or shows light.",
+        },
+        size: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            about: {
+              type: "array",
+              items: { type: "number", minimum: 0 },
+              minItems: 3,
+              maxItems: 3,
+              description: "x, y, z tiles, matched within 30 % each.",
+            },
+            min: { type: "array", items: { type: "number", minimum: 0 }, minItems: 3, maxItems: 3 },
+            max: { type: "array", items: { type: "number", minimum: 0 }, minItems: 3, maxItems: 3 },
+          },
+        },
+        kind: { type: "string", enum: ["tile", "prop"] },
+        colour: { type: "string", enum: [...PIECE_COLOURS] },
+        use: {
+          type: "string",
+          maxLength: 80,
+          description:
+            "What the piece should be good for (a rim, a joint cover, a cap, a support, a window).",
+        },
+        like: {
+          type: "string",
+          description: "An id: pieces of similar shape, size (within 40 %) and colour.",
+        },
+        theme: { type: "string", description: "A theme id: pieces that theme's palette already uses." },
+        page: {
+          type: "integer",
+          minimum: 1,
+          maximum: 20,
+          description: "12 hits per page; page 2 and on show the next 12.",
+        },
+        show: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 4 },
+      },
+      required: [],
+      type: "object",
+    },
+  },
+  {
+    // 02-contract-text §3.3 as signed (with amendment 05)
+    name: "write_assembly",
+    streamInput: true,
+    description:
+      'Write or change an assembly: a thing you build yourself from the game\'s pieces, for what no plan word builds. It is defined once in the plan and placed with edit_plan (add an element of kind "stamp" with assembly: <id>) as often as you like; every placement builds the same pieces. ' +
+      "The frame is the assembly's own, in tiles: x east, z north, y up, the origin on the ground at the middle of its footprint, its front facing south (-z) before a placement turns it. " +
+      "A piece stands with the centre of its footprint at its at and its bottom at at's y, turned clockwise seen from above. " +
+      "A prop goes exactly where you put it and turns in 15° steps. " +
+      "A tile sits on the game's grid (its corner on half tiles across, quarter tiles up) and turns only in quarter turns: it is moved to the grid point that closes its joint (the result lists the moves), and a tile given another turn is refused; tiles in a run or stack step by their own size so they touch, and a length or height that does not fit is changed by less than one piece (the result says so). " +
+      "Nothing tilts or scales: round and sloped shapes come from props or from a kit's own curved and sloped tiles. " +
+      "Pieces may overlap and sink into each other: most pieces of a good build touch or pass into another; overlaps, sinks and skins finer than the grid are done with props. " +
+      "A surface must close and a member must hold together: operators place each piece on the real end of the one before (measured from its shape, not its box) with an overlap, and every length, height or closed ring ends flush or overlapping, never with a hole; mark a part open only for a railing, a screen of bars or a ruin, and apart only for what stands free on purpose. " +
+      "Write the whole design in one call (parts), then change it with edits (by part id). " +
+      "Each call commits a plan version and returns the piece count, the measured size in tiles and feet, and the checks: open seams, parts that do not touch the rest, members broken between pieces, floating pieces, pieces nobody can see, faces close enough to flicker, size against meant and against a door and a figure. " +
+      "Look at every new or changed assembly with view_build_3d close:<placement id> or design:<id> before you tell the GM it is done.",
+    inputSchema: {
+      $defs: {
+        xyz: {
+          type: "array",
+          items: { type: "number" },
+          minItems: 3,
+          maxItems: 3,
+          description: "x east, y up, z north, tiles.",
+        },
+        xz: {
+          type: "array",
+          items: { type: "number" },
+          minItems: 2,
+          maxItems: 2,
+          description: "x east, z north, tiles.",
+        },
+        turn: {
+          type: "integer",
+          minimum: -345,
+          maximum: 345,
+          description: "Degrees clockwise seen from above, a multiple of 15 (of 90 for a tile).",
+        },
+        key: { type: "string", pattern: "^[a-z][a-z0-9_]{0,23}$", description: "A key of pieces." },
+        vary: {
+          type: "object",
+          additionalProperties: false,
+          description: "Small seeded imperfection between copies (shifts and turns move props only).",
+          properties: {
+            shift: { type: "number", minimum: 0, maximum: 0.25 },
+            turn: { type: "integer", minimum: 0, maximum: 45, description: "0, 15, 30 or 45." },
+            skip: { type: "number", minimum: 0, maximum: 0.3 },
+          },
+        },
+        parts: { type: "array", items: { $ref: "#/$defs/part" }, minItems: 1, maxItems: 160 },
+        part: {
+          type: "object",
+          description:
+            "One piece {piece, at, turn} or one operator {op, ...} over inner parts. Any part may have id (to edit it later), detail (thinned first), role, open (a surface meant to have gaps) and note.",
+          properties: {
+            id: { type: "string", pattern: "^[a-z][a-z0-9_]{0,31}$" },
+            detail: { type: "boolean" },
+            role: {
+              type: "string",
+              enum: ["surface", "member", "part", "rests", "apart"],
+              description:
+                "What its pieces must do: surface (one closed face), member (one body end to end), part (touch the rest), rests (dressing resting on something), apart (stands free on purpose). Default from the operator: revolve, loft, a closed ring and stack with height are surfaces; along and run with length are members; grid rests; the rest are parts.",
+            },
+            open: { type: "boolean" },
+            note: { type: "string", maxLength: 200 },
+            piece: { $ref: "#/$defs/key" },
+            slope: {
+              $ref: "#/$defs/key",
+              description: "along: the piece used where the path rises or falls.",
+            },
+            sink: {
+              type: "number",
+              minimum: 0,
+              maximum: 1,
+              description: "along: how far each end goes into what it meets (a tile's in grid steps).",
+            },
+            at: {
+              type: "array",
+              items: { type: "number" },
+              minItems: 2,
+              maxItems: 3,
+              description:
+                "A piece's, a group's or a use's position [x, y, z]; a loft's centre [x, z], from which its outline's points are measured.",
+            },
+            line: {
+              type: "number",
+              description: "mirror: the line reflected across, x = line (axis x) or z = line (axis z).",
+            },
+            turn: { $ref: "#/$defs/turn" },
+            op: {
+              type: "string",
+              enum: ["run", "stack", "grid", "ring", "mirror", "group", "use", "along", "revolve", "loft"],
+              description:
+                "run: copies moved by step [dx, dy, dz] each, count of them or filling length (the last flush). stack: copies up by rise (tiles), count or filling height. grid: counts [nx, nz] by step [dx, dz]. ring: copies about centre [x, z], every (degrees, a multiple of 15) or count, face out, in, along or keep; closed raises the count until neighbours overlap. mirror: the parts and a copy across x = line (axis x) or z = line (axis z), turned to point the reflected way (pieceAxis x for a piece that points east-west at turn 0). group: parts in their own frame, turned by turn and moved to at. use: another assembly, turned and moved. along: piece end to end along path ([x, z] at height y, or [x, y, z] where it rises), each set on the previous one's real end with an overlap, end flush; where it rises it uses slope (a piece whose own shape slopes) or steps level pieces so they still overlap; sink pushes each end into what it meets; closed joins the last point to the first. revolve: a round surface of one prop, course on course: shape dome, bowl, cone or cylinder of radius and height (cone: topRadius), or profile [[radius, height], ...]; face out or in; cap a piece on top; band a piece over every course joint. loft: a closed outline built up in courses: outline {ns, we, corner} (a rounded rectangle) or {points, corner} (any polygon, corners rounded), courses (an inset per course, bottom first: growing leans the face in, shrinking leans it out), piece along every course (a tile only on sides running east-west or north-south), corner a prop, or a kit's curved tile one per corner, for the rounded corners, top a piece laid over the last course, band a piece over every course joint, corners included.",
+            },
+            parts: { $ref: "#/$defs/parts" },
+            step: {
+              type: "array",
+              items: { type: "number" },
+              minItems: 2,
+              maxItems: 3,
+              description: "run: [dx, dy, dz]; grid: [dx, dz].",
+            },
+            rise: { type: "number", description: "stack: the height of one course, above 0." },
+            count: { type: "integer", minimum: 1, maximum: 200, description: "run, stack, ring." },
+            counts: {
+              type: "array",
+              items: { type: "integer", minimum: 1, maximum: 200 },
+              minItems: 2,
+              maxItems: 2,
+              description: "grid: [nx, nz].",
+            },
+            length: { type: "number", minimum: 0, description: "Above 0." },
+            height: { type: "number", minimum: 0, description: "Above 0." },
+            vary: { $ref: "#/$defs/vary" },
+            centre: { $ref: "#/$defs/xz" },
+            every: { type: "integer", minimum: 15, maximum: 180, description: "Degrees, a multiple of 15." },
+            face: { type: "string", enum: ["out", "in", "along", "keep"] },
+            closed: { type: "boolean" },
+            axis: { type: "string", enum: ["x", "z"] },
+            pieceAxis: { type: "string", enum: ["x", "z"] },
+            assembly: { type: "string" },
+            path: {
+              type: "array",
+              items: { type: "array", items: { type: "number" }, minItems: 2, maxItems: 3 },
+              minItems: 2,
+              maxItems: 64,
+              description: "[x, z] at height y, or [x, y, z] where it rises or falls.",
+            },
+            y: { type: "number" },
+            base: { type: "number", description: "revolve, loft: the bottom's height (default 0)." },
+            shape: { type: "string", enum: ["dome", "bowl", "cone", "cylinder"] },
+            radius: { type: "number", minimum: 0, maximum: 40, description: "Above 0." },
+            topRadius: {
+              type: "number",
+              minimum: 0,
+              maximum: 40,
+              description: "revolve cone: the radius at the top.",
+            },
+            top: {
+              $ref: "#/$defs/key",
+              description:
+                "loft: the piece laid in rows over the last course, closing its inside like a lid.",
+            },
+            profile: {
+              type: "array",
+              items: { $ref: "#/$defs/xz" },
+              minItems: 2,
+              maxItems: 24,
+              description: "[radius, height] points, bottom first.",
+            },
+            cap: { $ref: "#/$defs/key" },
+            band: { $ref: "#/$defs/key" },
+            corner: { $ref: "#/$defs/key" },
+            outline: {
+              type: "object",
+              additionalProperties: false,
+              description:
+                "loft: a rounded rectangle {ns, we, corner} or a polygon {points: [[x, z], ...], corner}.",
+              properties: {
+                ns: { type: "number", minimum: 0, maximum: 60 },
+                we: { type: "number", minimum: 0, maximum: 60 },
+                points: { type: "array", items: { $ref: "#/$defs/xz" }, minItems: 3, maxItems: 32 },
+                corner: { type: "number", minimum: 0 },
+              },
+            },
+            courses: { type: "array", items: { type: "number", minimum: 0 }, minItems: 1, maxItems: 12 },
+          },
+          additionalProperties: false,
+        },
+      },
+      additionalProperties: false,
+      properties: {
+        baseVersion: { type: "integer", description: "The current plan version." },
+        id: {
+          type: "string",
+          pattern: "^[a-z][a-z0-9_]{0,31}$",
+          description:
+            "The assembly's id (plan-wide unique). A new id writes a new assembly; an existing one is changed.",
+        },
+        name: { type: "string", maxLength: 60 },
+        meant: {
+          type: "object",
+          additionalProperties: false,
+          description:
+            "What it should measure, tiles (1 tile = 5 ft): we (west-east), ns (north-south), tall.",
+          properties: { we: { type: "number" }, ns: { type: "number" }, tall: { type: "number" } },
+        },
+        pieces: {
+          type: "array",
+          maxItems: 64,
+          description:
+            'The pieces the parts name: each a key and a piece id from find_pieces (8 or more hex digits). An id of "" removes a key nothing uses.',
+          items: {
+            type: "object",
+            additionalProperties: false,
+            properties: { key: { $ref: "#/$defs/key" }, id: { type: "string" } },
+            required: ["key", "id"],
+          },
+        },
+        parts: {
+          $ref: "#/$defs/parts",
+          description: "The whole design (replaces the parts of an existing assembly).",
+        },
+        edits: {
+          type: "array",
+          minItems: 1,
+          maxItems: 40,
+          description:
+            "Changes to an existing assembly, in order: {part, set} sets fields of a part (nested objects replaced whole, null deletes); {part, remove: true}; {add, after?, into?} adds a part after the part with id after (absent: first), or at the end of the inner parts of the part with id into.",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            properties: {
+              part: { type: "string" },
+              set: { type: "object" },
+              remove: { const: true },
+              add: { $ref: "#/$defs/part" },
+              after: { type: "string", description: "A part id; absent: first." },
+              into: { type: "string" },
+            },
+          },
+        },
+        decks: {
+          type: "array",
+          maxItems: 8,
+          description:
+            "Its floors in its frame, the tops other pieces stand on (a platform, a cart bed, a vehicle's deck): x0 < x1, z0 < z1, y the floor's top. Pieces standing at that height stay where they are, and a joint piece may sink into the floor's own pieces; walking on them is not built yet.",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            properties: {
+              x0: { type: "number" },
+              z0: { type: "number" },
+              x1: { type: "number" },
+              z1: { type: "number" },
+              y: { type: "number" },
+            },
+            required: ["x0", "z0", "x1", "z1", "y"],
+          },
+        },
+        notes: { type: "string", maxLength: 1000 },
+      },
+      required: ["baseVersion", "id"],
+      type: "object",
+    },
+  },
+  {
+    // 02-contract-text §3.4 as signed; {CARD_INDEX} is the generated agent/cards/cardIndex.ts
+    name: "technique_cards",
+    streamInput: false,
+    description:
+      "Short cards of general techniques from well-made builds, for writing assemblies and dressing scenes: when to use one, how (operators and pieces by their properties), typical numbers, when to overlap and when not, and pitfalls. Ask by need (a few words) or by ids from the index below; at most 3 cards per call; a card already sent in this conversation is not sent again. Cards are options, not rules: use what fits the thing and the GM's ask.\nIndex:\n" +
+      CARD_INDEX,
+    inputSchema: {
+      additionalProperties: false,
+      properties: {
+        need: {
+          type: "string",
+          maxLength: 120,
+          description:
+            'What you are trying to do ("a curved face that closes", "break up a long blank face").',
+        },
+        ids: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 3 },
+      },
+      required: [],
+      type: "object",
     },
   },
 ];

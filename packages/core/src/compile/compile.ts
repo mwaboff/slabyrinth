@@ -11,6 +11,7 @@ import type {
 } from "../contracts/compiler";
 import type { LevelId, MapPlan, ValidationResult } from "../contracts/plan";
 import type { ResolvedPlan } from "../contracts/resolved";
+import { asOneBuild } from "../util/build";
 import { generatorProfile } from "../plan/generator";
 import { slabCodec } from "../slab/codec";
 import {
@@ -23,6 +24,7 @@ import {
 import { realize } from "./realize";
 import type { RealizedSet } from "./realize/output";
 import { verifyBuild, type VerifyOptions } from "./verify/verify";
+import { assemblyEstimate } from "./realize/assemblies";
 import { pushAll } from "../util/lists";
 import { diagnosticsInPlanWords, estimateInPlanWords, objectLevels, planWords } from "../resolve/objects";
 
@@ -40,21 +42,36 @@ export interface CompileOptions extends ChunkEncodeOptions {
   plan?: MapPlan;
   /** Paste layers to leave out of the build (Placement.layer), e.g. ["roof"] for a see-inside build. */
   omitLayers?: string[];
+  /** Hears the realized set once it is verified (a caller that measures the build reads it here, not by a second build). */
+  onRealized?: (set: RealizedSet) => void;
 }
 
-/** realize → verify, shared by compile and estimate. Verify diagnostics are appended to the set's diagnostics. */
+interface RealizeVerifyOptions {
+  levels?: LevelId[];
+  seed?: number;
+  orientation?: OrientationCalibration;
+  entryLevelId?: LevelId;
+  skipVerify?: boolean;
+  plan?: MapPlan;
+  omitLayers?: string[];
+}
+
+/**
+ * realize → verify, shared by compile and estimate, as one build (util/build.ts asOneBuild). Verify
+ * diagnostics are appended to the set's diagnostics.
+ */
 function realizeAndVerify(
   resolved: ResolvedPlan,
   palettes: PaletteCatalog,
-  opts: {
-    levels?: LevelId[];
-    seed?: number;
-    orientation?: OrientationCalibration;
-    entryLevelId?: LevelId;
-    skipVerify?: boolean;
-    plan?: MapPlan;
-    omitLayers?: string[];
-  },
+  opts: RealizeVerifyOptions,
+): RealizedSet {
+  return asOneBuild(() => realizeThenVerify(resolved, palettes, opts));
+}
+
+function realizeThenVerify(
+  resolved: ResolvedPlan,
+  palettes: PaletteCatalog,
+  opts: RealizeVerifyOptions,
 ): RealizedSet {
   const ropts: {
     levels?: LevelId[];
@@ -85,6 +102,7 @@ export function compileResolved(
   opts: CompileOptions = {},
 ): ExportBundle {
   const set = realizeAndVerify(resolved, palettes, opts);
+  opts.onRealized?.(set);
   // (an object's pieces travel with the plan level it is written on: resolve/objects.ts objectLevels)
   const bundle = chunkAndEncode(
     set,
@@ -100,11 +118,13 @@ export function compileResolved(
  * read as the object and named places: resolve/objects.ts planWords).
  */
 function bundleInPlanWords(plan: MapPlan, bundle: ExportBundle, resolved: ResolvedPlan): ExportBundle {
+  // (what a building's storey level says is said on its plan level, objects or not: objects/siteIds.ts inStoreyWords)
+  const diagnostics = diagnosticsInPlanWords(plan, bundle.diagnostics, resolved);
   const words = planWords(plan, resolved);
-  if (words === null) return bundle;
+  if (words === null) return { ...bundle, diagnostics };
   return {
     ...bundle,
-    diagnostics: diagnosticsInPlanWords(plan, bundle.diagnostics, resolved),
+    diagnostics,
     instructions: words(bundle.instructions),
     chunks: bundle.chunks.map((c) => ({ ...c, pasteNote: words(c.pasteNote), label: words(c.label) })),
   };
@@ -123,54 +143,64 @@ export interface CompileDeps {
  * which are injected so this module does not depend on their implementation status.
  */
 export function createCompilePlan(deps: CompileDeps): CompilePlan {
-  return (plan: MapPlan, palettes: PaletteCatalog, codec: SlabCodec, opts?: ChunkOptions): ExportBundle => {
-    if (deps.validatePlan) {
-      const v = deps.validatePlan(plan, palettes);
-      const errors = v.issues.filter((i) => i.severity === "error");
-      if (!v.ok || errors.length) {
-        const diagnostics: CompileDiagnostic[] = errors.map((i) => {
-          const d: CompileDiagnostic = {
-            severity: "error",
-            code: "plan_invalid",
-            stage: "validate",
-            message: `${i.code}: ${i.message}${i.hint ? ` (${i.hint})` : ""}`,
-          };
-          if (i.levelId) d.levelId = i.levelId;
-          if (i.elementId) d.elementId = i.elementId;
-          return d;
-        });
-        return {
-          planId: plan.id,
-          planVersion: 0,
-          resolvedHash: "",
-          createdAt: new Date().toISOString(),
-          chunks: [],
-          diagnostics,
-          stats: { totalAssets: 0, totalChunks: 0, perLevel: [], droppedPlacements: 0 },
-          instructions: "Build refused: the plan has validation errors.",
-          assetSource:
-            palettes.availability.status("00000000-0000-0000-0000-000000000000") === null
-              ? "builtin"
-              : "install",
-          substitutions: [],
-          levelPlacement: [],
+  // (resolve and the rest of the build as one build: util/build.ts asOneBuild)
+  return (plan: MapPlan, palettes: PaletteCatalog, codec: SlabCodec, opts?: ChunkOptions): ExportBundle =>
+    asOneBuild(() => compilePlanWith(deps, plan, palettes, codec, opts));
+}
+
+function compilePlanWith(
+  deps: CompileDeps,
+  plan: MapPlan,
+  palettes: PaletteCatalog,
+  codec: SlabCodec,
+  opts?: ChunkOptions,
+): ExportBundle {
+  if (deps.validatePlan) {
+    const v = deps.validatePlan(plan, palettes);
+    const errors = v.issues.filter((i) => i.severity === "error");
+    if (!v.ok || errors.length) {
+      const diagnostics: CompileDiagnostic[] = errors.map((i) => {
+        const d: CompileDiagnostic = {
+          severity: "error",
+          code: "plan_invalid",
+          stage: "validate",
+          message: `${i.code}: ${i.message}${i.hint ? ` (${i.hint})` : ""}`,
         };
-      }
+        if (i.levelId) d.levelId = i.levelId;
+        if (i.elementId) d.elementId = i.elementId;
+        return d;
+      });
+      return {
+        planId: plan.id,
+        planVersion: 0,
+        resolvedHash: "",
+        createdAt: new Date().toISOString(),
+        chunks: [],
+        diagnostics,
+        stats: { totalAssets: 0, totalChunks: 0, perLevel: [], droppedPlacements: 0 },
+        instructions: "Build refused: the plan has validation errors.",
+        assetSource:
+          palettes.availability.status("00000000-0000-0000-0000-000000000000") === null
+            ? "builtin"
+            : "install",
+        substitutions: [],
+        levelPlacement: [],
+      };
     }
-    const resolved = deps.resolvePlan(plan, palettes, opts?.levels ? { levels: opts.levels } : {});
-    const copts: CompileOptions = { ...(opts ?? {}) };
-    if (deps.orientation) copts.orientation = deps.orientation;
-    if (plan.entryLevel) copts.entryLevelId = plan.entryLevel;
-    copts.plan = plan;
-    const bundle = compileResolved(resolved, palettes, codec, copts);
-    // (the build's own diagnostics are in the plan's words already: compileResolved was given the plan)
-    return {
-      ...bundle,
-      diagnostics: [
-        ...diagnosticsInPlanWords(plan, resolveDiagnostics(resolved), resolved),
-        ...bundle.diagnostics,
-      ],
-    };
+  }
+  const resolved = deps.resolvePlan(plan, palettes, opts?.levels ? { levels: opts.levels } : {});
+  const copts: CompileOptions = { ...(opts ?? {}) };
+  if (deps.orientation) copts.orientation = deps.orientation;
+  if (plan.entryLevel) copts.entryLevelId = plan.entryLevel;
+  copts.plan = plan;
+  const bundle = compileResolved(resolved, palettes, codec, copts);
+  // (the build's own diagnostics are in the plan's words already: compileResolved was given the plan)
+  return {
+    ...bundle,
+    diagnostics: [
+      ...diagnosticsInPlanWords(plan, resolveDiagnostics(resolved), resolved),
+      ...bundle.diagnostics,
+    ],
   };
 }
 
@@ -253,6 +283,16 @@ export function estimate(
     // what each custom hint became: its own field, so the model sees it without every info note joining the list
     ...(set.customPieces.length > 0 ? { customPieces: [...set.customPieces] } : {}),
   };
+  // generator 8: each assembly as built (the pieces the build placed, by placement)
+  const placedBy = new Map<string, number>();
+  for (const l of set.levels)
+    for (const p of l.placements) {
+      const el = p.source.elementId;
+      if (el !== undefined) placedBy.set(el, (placedBy.get(el) ?? 0) + 1);
+    }
+  const names = new Map((opts.plan?.assemblies ?? []).map((a) => [a.id, a.name] as const));
+  const assemblies = assemblyEstimate(resolved, placedBy, palettes, names);
+  if (assemblies) est.assemblies = assemblies;
   // (in the plan's own words for every caller that knows the plan: the tools and the app's badge alike)
   return opts.plan ? estimateInPlanWords(opts.plan, est, resolved) : est;
 }

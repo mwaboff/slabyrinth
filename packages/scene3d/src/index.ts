@@ -25,6 +25,64 @@ export {
 export type { RestGrid, RestReading, TopCover } from "./geom/restSurface";
 export { readLineAxis } from "./geom/lineAxis";
 export type { LineAxis } from "./geom/lineAxis";
+export {
+  IDENTITY_POSE,
+  SAMPLE_SPACING,
+  TriangleGrid,
+  placeMesh,
+  placeSamples,
+  pointTriangle,
+  posePoint,
+  surfaceDistance,
+  surfaceSamples,
+} from "./geom/samples";
+export type { Pose, SurfaceSamples } from "./geom/samples";
+export { GAME_GRID, tileAsDrawn } from "./geom/gameGrid";
+export {
+  COLOUR_FAMILIES,
+  END_BAND,
+  FRONT,
+  OUTLINE_CLASSES,
+  PROBE_CELLS,
+  PROBE_VIEWS,
+  SHAPE_CLASSES,
+  SHAPE_SIDES,
+  OUTLINE,
+  SILHOUETTE,
+  SLOPE,
+  colourFamily,
+  readPieceFacts,
+  readPieceShape,
+} from "./geom/pieceShape";
+export type {
+  BoxCorner,
+  ColourFamily,
+  OutlineClass,
+  PieceShape,
+  ShapeClass,
+  ShapeEnd,
+  ShapeProbe,
+  ShapeSilhouette,
+  ShapeSide,
+} from "./geom/pieceShape";
+export {
+  KIT_FACTS_SCHEMA,
+  PIECE_FACTS_SCHEMA,
+  PIECE_FACTS_RECIPE,
+  PIECE_FACTS_VERSION,
+  factsKey,
+  decodeFactsFile,
+  decodeKitsFile,
+  decodeProbes,
+  encodeFactsFile,
+  encodeKitsFile,
+  encodeProbes,
+  measurePiece,
+  membersKey,
+} from "./source/factsFile";
+export type { KitFactsEntry, MeasuredPiece, PieceFactsEntry, PieceFactsFile } from "./source/factsFile";
+export { JOINT_SHAPES, KIT, common, endAfterTurn, kitFacts } from "./geom/kitJoints";
+export type { JointFit, JointShape, KitFacts, KitPiece } from "./geom/kitJoints";
 export { COLOUR_CLASSES, colourClass, pieceColour, trueColourReport } from "./scene/colour";
 export type { TrueColourReport } from "./scene/colour";
 export { pieceClass, roleClass } from "./scene/classify";
@@ -112,15 +170,21 @@ export {
   thingById,
 } from "./shots/request";
 export type { ChosenShots, FocusNote, NamedShot, ShotContext, ShotName } from "./shots/request";
+export { CLOSE_UP, closeUpOf, sideWords } from "./shots/closeUp";
+export type { CloseUp } from "./shots/closeUp";
 export {
   CHECK_CODES,
+  PIECE_INTENTS,
   CHECK_THRESHOLDS,
+  JOINT_CHECKS,
+  JointSpace,
   SCENE_CHECKS,
   SceneSpace,
   clusterFindings,
   clusterShot,
   compareFindings,
   findingKey,
+  jointSpaceOf,
   markedPicture,
   planFacts,
   runChecks,
@@ -180,6 +244,9 @@ export type {
   PlanFacts,
   PlanObject,
   PlanPassage,
+  PieceIntent,
+  PieceRole,
+  DeclarationReport,
   SceneCheck,
   Severity,
 } from "./checks/index";

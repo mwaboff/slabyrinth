@@ -13,6 +13,36 @@ export interface CellMask {
   bits: Uint8Array;
 }
 
+/**
+ * A list of global cells as a plan shape: an explicit "cells" mask over their bounding box (an object's deck, a
+ * building storey's room). The one writer of that shape from cells.
+ */
+export function cellsShape(cells: readonly (readonly [number, number])[]): {
+  type: "cells";
+  x: number;
+  y: number;
+  rows: string[];
+} {
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (const [x, y] of cells) {
+    x0 = Math.min(x0, x);
+    y0 = Math.min(y0, y);
+    x1 = Math.max(x1, x);
+    y1 = Math.max(y1, y);
+  }
+  const set = new Set(cells.map(([x, y]) => `${String(x)},${String(y)}`));
+  const rows: string[] = [];
+  for (let y = y0; y <= y1; y++) {
+    let r = "";
+    for (let x = x0; x <= x1; x++) r += set.has(`${String(x)},${String(y)}`) ? "#" : ".";
+    rows.push(r);
+  }
+  return { type: "cells", x: x0, y: y0, rows };
+}
+
 export function emptyMask(x: number, y: number, w: number, h: number): CellMask {
   const ww = Math.max(0, Math.floor(w));
   const hh = Math.max(0, Math.floor(h));

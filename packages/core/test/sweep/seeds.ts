@@ -3,7 +3,8 @@
  * the proof plans and the generator test plans) and the plan the desktop e2e test builds, built under the newest
  * generator with fixed lists of other seeds, has no verify error, and no warning but those KNOWN_WARNINGS still lists;
  * the warnings include the playability issues (resolve/playability.ts) the build causes, and the plan's own playability
- * issues are allowed per plan by KNOWN_PLAN_ISSUES (`playability` says whose an issue is).
+ * issues are allowed per plan by KNOWN_PLAN_ISSUES (`playability` says whose an issue is); and every unreachable
+ * warning's hinted stairs op, added as the hint says, gives its rise a way up (hintsClear.ts, HINT_LEFT_STANDING).
  * The goldens pin one seed per plan; a fault that shows for a few seeds in a hundred only shows across many (a stored
  * seed is the one the plan was revised at until it built cleanly, so it says little about the others).
  *
@@ -26,7 +27,10 @@ import {
 import type { ResolvedPlan } from "../../src/contracts/resolved";
 import { bundledPalettes } from "../../src/palette";
 import { checkPlayability, resolvePlan } from "../../src/resolve/index";
+import { generatorProfile } from "../../src/plan/generator";
 import { slabCodec } from "../../src/slab";
+import { GATE_CODES, gameDiagnostics, gateCounts, gateFamilies } from "./gameSeams";
+import { hintsLeftStanding } from "./hintsClear";
 import { GENERATOR_TEST_PLANS, loadPlan, STORED_PLANS, type StoredPlan } from "../fixtures";
 
 /** Every stored plan the sweep builds. */
@@ -106,10 +110,13 @@ export const ENVIRONMENT_WARNINGS: ReadonlySet<string> = new Set(["custom_unreso
 export const WARNING_BASIS = 150;
 
 /**
- * Warnings stored plans still raise for some seeds (not at their stored seed: the goldens and proofs show 0), per plan:
- * code -> how many of the WARNING_BASIS sweep seeds (and the once-failed ones) raise it. Every other warning fails the
- * sweep, and so does a count that grows. The list only shrinks: a sweep of at least WARNING_BASIS seeds fails on a
- * count that is now lower (lower it) or an entry no seed raises (remove it). The causes, for the next round:
+ * Warnings stored plans still raise for some seeds (not at their stored seed: the goldens and proofs show 0), per
+ * generator the builds were made at, then per plan: code -> how many of the WARNING_BASIS sweep seeds (and the
+ * once-failed ones) raise it. Scoped by generator: an allowance measured at one generator covers builds at that
+ * generator only (`unexpectedWarnings`), so an allowance generator 7 earned cannot hide a regression at generator 8; the
+ * sweep builds at the newest generator and reads its table. Every other warning fails the sweep, and so does a count
+ * that grows. The list only shrinks: a sweep of at least WARNING_BASIS seeds fails on a count that is now lower (lower
+ * it) or an entry no seed raises (remove it). The causes (some of them generator 7's, kept as history):
  * - market-street-v3: line_unanchored and prop_floating (the wall at a line's end stops below the rope and the
  *   building's roof deck above it is a floor piece, which verify does not take as holding it: the line and its pieces
  *   hang free); prop_in_wall (a line's lantern 0.33 into a shop roof: the room pieces in a wing's post went with
@@ -142,42 +149,35 @@ export const WARNING_BASIS = 150;
  *   now because the fix is not the band's (backlog: the terrain should give a walkway's landing a way up, or the
  *   band should keep the walk from a deck's end to the nearest open ground, which needs a walk inside the band).
  */
-export const KNOWN_WARNINGS: Readonly<Record<string, Readonly<Record<string, number>>>> = {
-  "heartroot-rift-v7": {
-    verify_prop_no_floor: 4,
-    // 2 before `channelFloorWhole` moved the rift's shelves and the lair dressing round them; 4 before a tile was
-    // turned in quarter turns only (`tilesStoredByFootprint`), 3 before such rock overlapped more
-    verify_mount_no_wall: 2,
+export const KNOWN_WARNINGS: Readonly<
+  Partial<Record<GeneratorVersion, Readonly<Record<string, Readonly<Record<string, number>>>>>>
+> = {
+  // generator 8: measured at 8 (the first WARNING_BASIS sweep seeds and the once-failed ones, 2026-12-10, after the cave
+  // rock and the shell cap were laid on the grid by construction). Its seam warnings and what they do to the pieces by
+  // them (gameSeams.ts GATE_CODES: wall and cliff gaps, mount_no_wall, prop_in_wall, cell_obstructed) are the signed
+  // gate's to judge (`gated`), not this table's: generator 7's allowances for them (heartroot-rift-v7 and dressed-cave
+  // mount_no_wall, three-step-glen-v1 and terraced-hill cliff_gap, market-street-v3 prop_in_wall) raise nothing at 8.
+  // (Generator 7's own table went once the sweep stopped building at 7: no build read it; git keeps it.)
+  8: {
+    "heartroot-rift-v7": { verify_prop_no_floor: 4 },
+    "market-street-v3": { verify_line_unanchored: 4, verify_prop_floating: 4 },
+    "smugglers-grotto-v3": { verify_prop_no_floor: 1 },
+    // `surfaceSeams`, the joints between parts: the closer fills the deck-thick slits under a body's raised course and
+    // under its railing with its kit's joint piece only where the strip stays within the two parts' shape (its depth
+    // under a floor); round the curved end and under its unmeasured pieces it lays nothing and the joint is said.
+    // `partsConnected`, the one-axis member check: the spar's stock sections are cut to slopes of their own, so seated
+    // on one another's centreline each join meets but the next section still leaves the line (0.43 on the bowsprit); a
+    // maker's member is reported as any other. Every seed (both are the plan's own).
+    "tern-cove-landing-v1": { verify_surface_open: 150, verify_member_broken: 150 },
+    "gull-wharf-natural-v1": { verify_surface_open: 150, verify_member_broken: 150 },
+    // the joints round a body's rounded ends between its wall storeys: the straight runs are closed by the maker's own
+    // wale over them, the curves by nothing the committed palettes measure (the kit's 4 x 4 rounded floor pieces read as
+    // an area, or carry no kit), so the eight curved slits are said every seed
+    "round-ends-mooring-v1": { verify_surface_open: 150 },
+    "dressed-cave": { verify_prop_no_floor: 11 },
+    "dressed-cave-v2": { verify_prop_no_floor: 17 },
+    "hillside-v5": { verify_prop_no_floor: 10, play_unreachable: 60 },
   },
-  "market-street-v3": {
-    // 12; 6 once the street draw (`readableNeighbours`, `themeOwnRange`) stood other buildings at the line ends; 5
-    // with `linesClearCanopies`; 7 with `roofFormsFit` alone (28c65b2); 5 with `wealthLooks` too (measured at 150
-    // seeds, switches off one at a time: the street's redrawn walls and roofs move which line ends stand on a
-    // building; the same few seeds' kind of fault, a different set; the playability switches change none of it);
-    // 4 at the latest 150-seed measure (cause not read)
-    verify_line_unanchored: 4,
-    verify_prop_floating: 4,
-    // 7 (lines into banners and porch roofs), 13 with the building rooms, 7 (the room pieces in a wing's post), 2 with
-    // `postsAtBuildingCorners`, 1 with `wallsUnderCeiling` (a partition no longer pokes through the floor above): a
-    // line's lantern in a roof; 2 with `roofFormsFit` alone, 1 with `wealthLooks` too (seed 2950288811, the same
-    // measure)
-    verify_prop_in_wall: 1,
-  },
-  "smugglers-grotto-v3": { verify_prop_no_floor: 1 },
-  // 1 before generator 7's `pathWaysUp`: the trail's graded slope up a 2-tile bank is a ramp, and the rock band leaves
-  // the face beside a ramp bare as it does beside a rock ramp (seed 3428989595; backlog: face a cut slope's sides)
-  "three-step-glen-v1": { verify_cliff_gap: 2 },
-  "dressed-cave": {
-    verify_prop_no_floor: 11,
-    // 7 before a tile was turned in quarter turns only (`tilesStoredByFootprint`: the rock stands where the plan has
-    // it), 4 before such rock overlapped more
-    verify_mount_no_wall: 3,
-  },
-  "dressed-cave-v2": { verify_prop_no_floor: 17 },
-  // play_unreachable 59 before generator 7's ways up reshaped the trail's crossings (one more seed's rock band closes
-  // the walkway's foot)
-  "hillside-v5": { verify_prop_no_floor: 10, play_unreachable: 60 },
-  "terraced-hill": { verify_cliff_gap: 1 },
 };
 
 /**
@@ -267,8 +267,70 @@ export function buildErrors(plan: MapPlan): SweepFailure | null {
 function build(plan: MapPlan): { resolved: ResolvedPlan; diagnostics: CompileDiagnostic[] } {
   const pal = bundledPalettes();
   const resolved = resolvePlan(plan, pal);
-  const { diagnostics } = compileResolved(resolved, pal, slabCodec, { createdAt: "sweep", plan });
-  return { resolved, diagnostics };
+  let moved: ReadonlyMap<string, number> = new Map();
+  const { diagnostics } = compileResolved(resolved, pal, slabCodec, {
+    createdAt: "sweep",
+    plan,
+    onRealized: (set) => {
+      moved = set.gridStages;
+    },
+  });
+  return { resolved, diagnostics: [...diagnostics, ...offGrid(moved)] };
+}
+
+/**
+ * The realize stages (compile/realize.ts names them) whose tiles the grid net may still move (generator 8
+ * `tilesOnGrid`), each with why: what in the stage's own arithmetic still puts a tile off the grid. Every other stage
+ * lays its tiles on the game's grid itself: the sweep fails any build, at any seed, where the net moved one of its tiles
+ * (`offGrid`), and tilesByConstruction.test.ts holds the golden's builds to it.
+ */
+export const NET_STAGES: Readonly<Record<string, string>> = {
+  arrangements:
+    "detail recipes compose trims in the anchor's frame from the wall's surface (a band's proud and depth, a post's thickness), and makers lay hulls and decks by their own module; neither yet lays an instance's tiles on the game's grid",
+  features:
+    "a placed feature's piece is centred on its cells by its collider, so a tile of an odd half width (a 0.5-wide beam, a filler) stands a quarter off the grid",
+  structures:
+    "a building's attachment (a chimney or a stall part) is laid by its collider's centre, as features are",
+};
+
+/** An error for each stage not in NET_STAGES whose tiles the net moved in a build (RealizedSet.gridStages). */
+export function offGrid(moved: ReadonlyMap<string, number>): CompileDiagnostic[] {
+  return [...moved]
+    .filter(([stage, n]) => n > 0 && !Object.hasOwn(NET_STAGES, stage))
+    .map(([stage, n]) => ({
+      severity: "error",
+      code: "net_moved_stage" as CompileDiagnostic["code"],
+      message: `the grid net moved ${String(n)} tile(s) of stage "${stage}", which lays its tiles on the grid itself`,
+      stage: "realize",
+    }));
+}
+
+/**
+ * Generator 8 (`tilesOnGrid`) stores every tile where the game draws it, so verify sees the seams the game shows, which
+ * it never saw at generator 7 (it measured where 7 stored a tile, not where the game draws it). Such a build's seam
+ * warnings (gameSeams.ts GATE_CODES) are judged by the signed gate instead: allowed while the build has, family by
+ * family, no more than the same plan at generator 7 as the game draws it, else one error `gate_more_than_7`. An error
+ * is never excused: it stays in the build's failures whatever the counts.
+ */
+export function gated(plan: MapPlan, diagnostics: CompileDiagnostic[]): CompileDiagnostic[] {
+  const now = gateFamilies(gateCounts(diagnostics));
+  if (now.size === 0 || !generatorProfile(plan).tilesOnGrid) return diagnostics;
+  const before = gateFamilies(gateCounts(gameDiagnostics(plan, 7)));
+  const worse = [...now].filter(([code, n]) => n > (before.get(code) ?? 0));
+  // (the gate compares counts; it never excuses an error: a build error stays one, whatever generator 7 drew)
+  const rest = diagnostics.filter((d) => !GATE_CODES.has(d.code) || d.severity === "error");
+  if (worse.length === 0) return rest;
+  return [
+    ...rest,
+    {
+      severity: "error",
+      code: "gate_more_than_7" as CompileDiagnostic["code"],
+      message: `more at generator 8 than at generator 7 as the game draws it: ${worse
+        .map(([code, n]) => `${code} ${String(n)} against ${String(before.get(code) ?? 0)}`)
+        .join(", ")}`,
+      stage: "verify",
+    },
+  ];
 }
 
 /** The prefix of a playability code the build causes, among a build's warning codes ("play_unreachable"). */
@@ -301,6 +363,9 @@ export function playability(plan: MapPlan, resolved: ResolvedPlan): { own: PlanI
   };
 }
 
+/** A sweep failure's code: an unreachable warning's hinted stairs op, added as hinted, left it standing (hintsClear.ts). */
+export const HINT_LEFT_STANDING = "hint_left_standing";
+
 /** What a sweep collects beside the failures: builds with warnings, and the plan's own playability issues. */
 export interface SweepCollect {
   /** "<plan>@<seed>" -> the build's warning codes (ENVIRONMENT_WARNINGS left out; `play_<code>` for playability). */
@@ -326,11 +391,20 @@ export function sweepFailures(
   const out: Record<string, SweepFailure> = {};
   for (const seed of seeds) {
     const plan = planOf(seed);
-    const { resolved, diagnostics } = build(plan);
+    const built = build(plan);
+    const { resolved } = built;
+    const diagnostics = gated(plan, built.diagnostics);
     const f = problems(diagnostics, "error");
     if (f) out[`${label}@${String(seed)}`] = f;
     if (!collect) continue;
     const play = playability(plan, resolved);
+    // a hint that names a stairs op, followed exactly, gives its rise a way up (hintsClear.ts)
+    const standing = hintsLeftStanding(plan, [...play.own, ...play.built]);
+    if (standing.length > 0) {
+      const key = `${label}@${String(seed)}`;
+      const codes = [...(out[key]?.codes ?? []), HINT_LEFT_STANDING].sort();
+      out[key] = { codes, first: out[key]?.first ?? standing[0] ?? "" };
+    }
     for (const i of play.own) {
       const at = collect.planOwn.get(playKey(i)) ?? { seeds: [], first: i.message };
       at.seeds.push(seed);
@@ -392,8 +466,10 @@ export function unexpectedWarnings(
   label: string,
   warned: Readonly<Record<string, SweepFailure>>,
   basisSeeds?: number,
+  generator: GeneratorVersion = GENERATOR_VERSION,
 ): { failed: string[]; stale: string[] } {
-  const known = KNOWN_WARNINGS[label] ?? {};
+  // (only the allowances measured at the generator the builds were made at: one of another generator never covers them)
+  const known = KNOWN_WARNINGS[generator]?.[label] ?? {};
   const seeds = new Map<string, string[]>();
   for (const [k, w] of Object.entries(warned))
     for (const code of w.codes) seeds.set(code, [...(seeds.get(code) ?? []), k]);

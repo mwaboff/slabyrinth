@@ -7,6 +7,7 @@ import {
   conversationHasTool,
   serializeTools,
   systemPromptFor,
+  tellsBudgets,
   toolsForConversation,
   validateToolInput,
 } from "../../../src/agent";
@@ -23,26 +24,165 @@ import {
 import { DESIGN_PRINCIPLES_VERSION } from "../../../src/agent/designPrinciples";
 import { TOOLS_VERSION } from "../../../src/agent/prompt";
 import { TOOLS_1_13_0 } from "../../../src/agent/tools.frozen.v1_13_0";
+import { TOOLS_1_14_0 } from "../../../src/agent/tools.frozen.v1_14_0";
 import { NO_LOOK_HEADER } from "../../../src/agent/toolRun/view3dTool";
 import { SWITCH_DECLARATIONS } from "../../../src/plan/generator";
 import { WAYS_UP } from "../../../src/resolve/level/waysUp";
 
+/**
+ * view_build_3d's description in tools-1.14.0, as signed (02-contract-text §3.1, amended 2026-12-10; its interior view
+ * re-signed in the readiness round), byte for byte.
+ */
+const SIGNED_VIEW_BUILD_3D =
+  "Look at what the build of the current version puts in TaleSpire, in 3D: one picture of up to 4 numbered views, a caption per view, and the faults measured on the real pieces in view (gaps in walls, floors and roofs, open seams in any surface, pieces floating, buried or running into each other, things facing a wall, ways too narrow to walk), each with its level, element and square and whether a plan change can fix it. By default pieces are flat colours by kind (wall, floor, roof, door or window, stairs, prop), not the game's look; close and design views default to the game's colours. Ask for colour: \"true\" (the game's colours where known, by kind elsewhere) when the question is whether materials and colours go together; \"kind\" to check what each piece is, gaps and missing pieces. Pieces are drawn where the game draws them (a tile on its grid, at a quarter turn). A piece the app could not read from the game is a box of its real size (a caption counts them as boxes), not a fault in the map. Map views and close-ups have separate budgets per GM message; each result says what is left. Views: overview (the whole map), level:<level id> (that level from above, everything over it hidden), front:<id> (a building, structure or object from the side its doors face), interior:<id> (each storey inside it, with its roof and what is over that storey hidden; a level of your own over the building is never hidden: look at it in its own storey's view, as it also covers the storeys under it), flagged (where the last design review pointed), changed (what the last version changed). Close-ups: close:<placement id> (a placed assembly in its surroundings: front three-quarter, side, high back three-quarter, and a panel with its pieces, size in tiles and feet, a 1.2-tile figure and a 1 × 2 door beside it), design:<assembly id> (the assembly alone, the same views). Leave shots out to let the app choose.";
+
 /** Hash of the published sp-1.1.0 text (frozen). */
 const SP_1_1_0_HASH = "2176e2d9b0362e06";
 
-describe("working tool list (tools-1.13.0; published versions are pinned by hash below)", () => {
+describe("working tool list (tools-1.14.0; published versions are pinned by hash below)", () => {
   it("working versions are the ones last opened", () => {
     // generator 7's sp-1.16.0, dp-1.6.0, tools-1.12.0 were released in 0.6.0; sp-1.17.0 and tools-1.13.0, opened
     // without a generator (owner 2026-12-02: the 3D pictures' colour option only), were released in 0.6.1, dp
-    // unchanged. The working texts still equal them; the next edit opens sp-1.18.0 / tools-1.14.0 with generator 8.
-    expect(SYSTEM_PROMPT_VERSION).toBe("sp-1.17.0");
+    // unchanged. Generator 8 (owner 2026-12-08) opened sp-1.18.0 and tools-1.14.0, dp unchanged; released in 0.7.0.
+    // The working texts still equal them; the next edit opens sp-1.19.0 / tools-1.15.0 with generator 9.
+    expect(SYSTEM_PROMPT_VERSION).toBe("sp-1.18.0");
     expect(DESIGN_PRINCIPLES_VERSION).toBe("dp-1.6.0");
-    expect(TOOLS_VERSION).toBe("tools-1.13.0");
+    expect(TOOLS_VERSION).toBe("tools-1.14.0");
+  });
+
+  it("sp-1.18.0 is sp-1.17.0 with the signed revisions R1 to R4 (02-contract-text §5), the stand-in rule (08) and the upper storeys line, and nothing else", () => {
+    const sp117 = systemPromptFor("sp-1.17.0") ?? "";
+    const r2 = [
+      "at most one look per round of edits.",
+      'at most one look per round of edits. An assembly is the exception: look at every new or changed one (see "Building from pieces").',
+    ] as const;
+    const r1 = [
+      "For a cart or a wagon use the cart or wagon feature; a siege engine, an airship or a spacecraft cannot be built yet: tell the GM so.",
+      'For a cart or a wagon use the cart or wagon feature. Anything else built whole (on land or in the air) is an assembly: see "Building from pieces".',
+    ] as const;
+    const r3 = [
+      "If something cannot be expressed in the plan (curved walls, specific TaleSpire assets, more than 8 levels), say so and offer the closest option.",
+      "If something cannot be expressed in the plan (more than 8 levels, a piece that tilts or scales), say so and offer the closest option; a curved wall or a specific piece is built as an assembly.",
+    ] as const;
+    // upper storeys (readiness): the shells sentence made true
+    const u1 = [
+      "Storeys above the ground are built as shells (walls, windows, floor) with no interior plan yet.",
+      "Each upper storey a figure can stand in gets furnished rooms of the building's kind and a ladder up from the storey below. A ruin, a storey open to the sky or one another part's roof reaches into, a very small storey and the space inside a pitched roof stay empty, as does every storey over them. The outline does not list these rooms, and you cannot edit them or name their levels in a tool; see them with view_build_3d interior:<building id>. Guest rooms or bedrooms upstairs need nothing from you. To lay out a storey yourself, add a level over the building with its floor at that storey's height (a warning names the height when it is off); that storey and every storey over it are then yours.",
+    ] as const;
+    // the stand-in rule (08, signed): change 2 (a custom feature's lines end in a decision) and change 5 (the walk)
+    const s2 = [
+      "Read them after placing custom features and change the hint, size, rot or type if the asset is wrong; there is no need to place test pieces to learn what a hint finds.",
+      'Read them after placing custom features. If the asset is the thing but sits wrong, change size or rot. If it is not the thing, try one other hint or a feature type; if that is not the thing either, build it from pieces when the GM asked for it (see "Building from pieces"), else leave it out. There is no need to place test pieces to learn what a hint finds.',
+    ] as const;
+    const s5 = [
+      "Check each one is really in the plan (and, for height, in the ASCII), and add what is missing.",
+      'Check each one is really in the plan (and, for height, in the ASCII) as that thing, not a stand-in for it (see "Building from pieces"), and add what is missing.',
+    ] as const;
+    const anchor =
+      'Change an object with edit_plan: update or remove it by its id, and one part by "<object id>.<part id>".';
+    for (const [from] of [r1, r2, r3, u1, s2, s5, [anchor]]) expect(sp117.split(from)).toHaveLength(2);
+    for (const [, to] of [r2, u1, s2, s5]) expect(SYSTEM_PROMPT.split(to)).toHaveLength(2);
+    const at = SYSTEM_PROMPT.indexOf(
+      `${anchor}\n\n# Building from pieces\n\n- An assembly is a thing you build yourself`,
+    );
+    expect(at).toBeGreaterThan(0);
+    // the section runs to the next heading; taking it out, and undoing R1 and R3, gives sp-1.17.0 back
+    const rest = SYSTEM_PROMPT.slice(at + anchor.length);
+    const next = rest.indexOf("\n\n#", 2);
+    const section = next < 0 ? rest : rest.slice(0, next);
+    expect(section).toContain("- Each result says what is left this message.");
+    // the stand-in rule's changes 1 and 4, inside the section: the new bullet after the exclusion list, and "plain"
+    expect(section).toContain(
+      "ordinary buildings (structures), plain walls and fences, stalls, floating hulls (objects). A forest or a street of ordinary houses needs no assembly. Write one for the thing the scene turns on, and reuse it: two or three designs placed many times beat ten placed once. At most two new designs per GM message.\n- When the piece a plan word or a custom feature gives would only stand in for something the GM asked for (you would have to tell the GM it does not look like the thing, or that the game has no piece for it), build that thing from pieces instead, the things the scene turns on first. The same thing in a plainer look is not a stand-in: keep it, drop the look word it does not take, and tell the GM which look it lacks. Call a piece a stand-in to the GM only after you have tried building the thing, or when this message already has its two new designs; then keep the closest piece and offer to build the thing in the next message.\n- Before writing:",
+    );
+    expect(SYSTEM_PROMPT).not.toContain("# Towns and city blocks: districts");
+    const undone = (SYSTEM_PROMPT.slice(0, at + anchor.length) + rest.slice(section.length))
+      .replace(r1[1], r1[0])
+      .replace(r2[1], r2[0])
+      .replace(r3[1], r3[0])
+      .replace(u1[1], u1[0])
+      .replace(s2[1], s2[0])
+      .replace(s5[1], s5[0]);
+    expect(undone).toBe(sp117);
+  });
+
+  it("no released system prompt has the stand-in rule", () => {
+    for (let minor = 0; minor <= 17; minor++) {
+      const text = systemPromptFor(`sp-1.${String(minor)}.0`) ?? "";
+      expect(text.length, `sp-1.${String(minor)}.0`).toBeGreaterThan(0);
+      expect(text).not.toContain("would only stand in for something the GM asked for");
+      expect(text).not.toContain("not a stand-in for it");
+      expect(text).not.toContain("If the asset is the thing but sits wrong");
+      expect(text).not.toContain("plain walls and fences");
+    }
+  });
+
+  it("no tools version without the two budgets offers write_assembly (the renderer's limit cards count on it)", () => {
+    // apps/desktop renderer stores/changeCounts.ts reads the budget gate as open for every conversation: only a
+    // conversation with the budgets can make a version that changes only assemblies
+    for (let minor = 8; minor <= 13; minor++) {
+      const v = `tools-1.${String(minor)}.0`;
+      expect(tellsBudgets(v), v).toBe(false);
+      expect(
+        toolsForConversation(true, v).map((t) => t.name),
+        v,
+      ).not.toContain("write_assembly");
+    }
+    expect(tellsBudgets(TOOLS_VERSION)).toBe(true);
+  });
+
+  it("tools-1.14.0 is tools-1.13.0 with find_pieces, write_assembly and technique_cards at the end and edit_plan, create_plan and view_build_3d changed as signed", () => {
+    const changed = new Set(["edit_plan", "create_plan", "view_build_3d"]);
+    for (const images of [true, false]) {
+      const working = toolsForConversation(images);
+      const released = toolsForConversation(images, "tools-1.13.0");
+      expect(working.map((t) => t.name)).toEqual([
+        ...released.map((t) => t.name),
+        "find_pieces",
+        "write_assembly",
+        "technique_cards",
+      ]);
+      for (const t of working.slice(0, -3).filter((d) => !changed.has(d.name)))
+        expect(t, t.name).toEqual(released.find((r) => r.name === t.name));
+    }
+    expect(serializeTools(toolsForConversation(true, "tools-1.13.0"))).toBe(serializeTools(TOOLS_1_13_0));
+    const now = (n: string) => toolsForConversation(true).find((t) => t.name === n);
+    const then = (n: string) => toolsForConversation(true, "tools-1.13.0").find((t) => t.name === n);
+    expect(now("create_plan")?.description).toBe(
+      (then("create_plan")?.description ?? "").replace(
+        "(or replace it wholesale with replace=true). ",
+        "(or replace it wholesale with replace=true). Assemblies are written with write_assembly after the plan exists; create_plan with replace keeps them. ",
+      ),
+    );
+    expect(now("edit_plan")?.description).toBe(
+      (then("edit_plan")?.description ?? "").replace(
+        "whole parts list. ",
+        'whole parts list. An assembly is placed by an element of kind "stamp" ({id, assembly, at, rot, shift?, lift?, on?, claim?}) and written with write_assembly; remove an assembly by its id once nothing places it. ',
+      ),
+    );
+    // view_build_3d: the description replaced whole and the views' description and pattern (02-contract-text §3.1)
+    const view = now("view_build_3d");
+    expect(view?.description).toBe(SIGNED_VIEW_BUILD_3D);
+    const shots = (view?.inputSchema as { properties: { shots: { items: unknown } } }).properties.shots;
+    expect(shots.items).toEqual({
+      type: "string",
+      pattern: "^(overview|flagged|changed|(level|front|interior|close|design):\\S+)$",
+      description:
+        "overview, flagged, changed, level:<level id>, front:<element id>, interior:<element id>, close:<placement id> or design:<assembly id>.",
+    });
+    // (everything else of it as tools-1.13.0 had it)
+    const rest = (d: typeof view) => {
+      const s = structuredClone(d?.inputSchema) as { properties: { shots: { items?: unknown } } };
+      delete s.properties.shots.items;
+      return s;
+    };
+    expect(rest(view)).toEqual(rest(then("view_build_3d")));
   });
 
   it("sp-1.17.0 and tools-1.13.0 add the 3D pictures' colour option and nothing else; 0.6.0's texts do not have it", () => {
-    const tools = toolsForConversation(true);
+    const tools = toolsForConversation(true, "tools-1.13.0");
     const released = toolsForConversation(true, "tools-1.12.0");
+    const sp117 = systemPromptFor("sp-1.17.0") ?? "";
     const view = (defs: typeof tools) => {
       const def = defs.find((t) => t.name === "view_build_3d");
       return def && { ...def, inputSchema: def.inputSchema as { properties?: Record<string, unknown> } };
@@ -63,13 +203,13 @@ describe("working tool list (tools-1.13.0; published versions are pinned by hash
       expect(t, t.name).toEqual(released.find((r) => r.name === t.name));
     // the prompt: one line revised, true for both kinds of picture
     const sp116 = systemPromptFor("sp-1.16.0") ?? "";
-    expect(SYSTEM_PROMPT).toContain('Ask for colour "true"');
-    expect(SYSTEM_PROMPT).toContain('"both" to see the two side by side');
-    expect(SYSTEM_PROMPT).toContain("By default colours are flat by kind of piece");
-    expect(SYSTEM_PROMPT).not.toContain("judge shapes and joins, not looks");
+    expect(sp117).toContain('Ask for colour "true"');
+    expect(sp117).toContain('"both" to see the two side by side');
+    expect(sp117).toContain("By default colours are flat by kind of piece");
+    expect(sp117).not.toContain("judge shapes and joins, not looks");
     expect(sp116).toContain("judge shapes and joins, not looks");
     expect(sp116).not.toContain("Ask for colour");
-    expect(SYSTEM_PROMPT.length - sp116.length).toBeLessThan(400);
+    expect(sp117.length - sp116.length).toBeLessThan(400);
   });
   it("serializes deterministically (the bytes are the cache key)", () => {
     const a = serializeTools(toolsForConversation(true));
@@ -277,9 +417,26 @@ describe("released in 0.6.1: sp-1.17.0, tools-1.13.0 (dp-1.6.0; no generator)", 
   });
 });
 
+describe("released in 0.7.0: sp-1.18.0, tools-1.14.0 (dp-1.6.0; frozen with generator 8)", () => {
+  it("sp-1.18.0 is byte-identical to the release", () => {
+    expect(h64hex(systemPromptFor("sp-1.18.0") ?? "")).toBe("31a39e29c482ba7a");
+    expect(systemPromptFor("sp-1.18.0")).toContain(DP_1_6_0);
+  });
+  it("tools-1.14.0 is byte-identical to the release and served from its frozen copy", () => {
+    const frozen = serializeTools(toolsForConversation(true, "tools-1.14.0"));
+    expect(h64hex(frozen)).toBe("68fa789c6b160c1c");
+    expect(h64hex(serializeTools(toolsForConversation(false, "tools-1.14.0")))).toBe("94d957e4d7955969");
+    const names = toolsForConversation(false, "tools-1.14.0").map((t) => t.name);
+    expect(names).not.toContain("view_map_image");
+    expect(names).not.toContain("view_build_3d");
+    // what a tools-1.14.0 conversation gets is the frozen copy, byte for byte
+    expect(serializeTools(TOOLS_1_14_0)).toBe(frozen);
+  });
+});
+
 describe("system prompt", () => {
   it("is frozen per version", () => {
-    expect(SYSTEM_PROMPT_VERSION).toBe("sp-1.17.0");
+    expect(SYSTEM_PROMPT_VERSION).toBe("sp-1.18.0");
     // sp-1.10.0 shipped in the owner's second snapshot with dp-1.0.0: frozen byte for byte
     expect(h64hex(systemPromptFor("sp-1.10.0") ?? "")).toBe("74e5072df0fd89e2");
     expect(systemPromptFor(SYSTEM_PROMPT_VERSION)).toBe(SYSTEM_PROMPT);

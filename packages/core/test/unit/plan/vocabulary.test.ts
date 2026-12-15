@@ -10,16 +10,23 @@ import { loadPlan } from "../../fixtures";
 
 type Level = MapPlan["levels"][number];
 
-/** single-room at `generator`, with `use` applied to its one level. */
-function planWith(generator: number, use: (level: Level) => void): MapPlan {
+/** single-room at `generator`, with `use` applied to its one level (and the plan). */
+function planWith(generator: number, use: (level: Level, plan: MapPlan) => void): MapPlan {
   const plan = structuredClone<MapPlan>(loadPlan("single-room"));
   plan.generator = generator as MapPlan["generator"];
-  use(plan.levels[0] as Level);
+  use(plan.levels[0] as Level, plan);
   return plan;
 }
 
 /** Every vocabulary kind, with one way a plan uses a word of it and the path validation names. */
-const USES: Record<string, { word: string; use: (level: Level) => void; path: string }> = {
+const USES: Record<string, { word: string; use: (level: Level, plan: MapPlan) => void; path: string }> = {
+  "plan field": {
+    word: "assemblies",
+    use: (_, p) => {
+      p.assemblies = [];
+    },
+    path: "/assemblies",
+  },
   "feature type (a feature)": {
     word: "clutter",
     use: (l) => l.features.push({ id: "extra", type: "clutter", at: [4, 6] }),
@@ -52,9 +59,6 @@ const refusals = (plan: MapPlan): Array<{ severity: string; code: string; path: 
     .map((i) => ({ severity: i.severity, code: i.code, path: i.path }));
 
 describe("vocabulary of a later generator", () => {
-  const fourOn = GENERATOR_VERSIONS.filter((v) => v >= 4);
-  const released = GENERATOR_VERSIONS.filter((v) => v < 4);
-
   it("the cases cover every vocabulary kind", () => {
     const words = Object.values(USES).map((u) => u.word);
     for (const kind of Object.keys(VOCABULARY_SINCE) as Array<keyof typeof VOCABULARY_SINCE>)
@@ -65,20 +69,27 @@ describe("vocabulary of a later generator", () => {
   });
 
   for (const [name, { word, use, path }] of Object.entries(USES)) {
+    const kinds = Object.values(VOCABULARY_SINCE) as Array<Readonly<Record<string, number>>>;
+    const since = kinds.map((k) => k[word]).find((v) => v !== undefined) ?? 4;
     it(`${name}: refused below its generator, code schema`, () => {
-      for (const g of released) {
+      for (const g of GENERATOR_VERSIONS.filter((v) => v < since)) {
         const plan = planWith(g, use);
         const at = path.replace("FEATURE", String((plan.levels[0] as Level).features.length - 1));
         expect(validatePlan(plan, STRUCTURE_ONLY).ok, `generator ${g}`).toBe(false);
         expect(refusals(plan), `generator ${g}`).toEqual([{ severity: "error", code: "schema", path: at }]);
         const issue = validatePlan(plan, STRUCTURE_ONLY).issues.find((i) => i.path === at);
-        expect(issue?.message).toMatch(new RegExp(`${word} needs generator 4; this plan is generator ${g}$`));
-        expect(issue?.hint).toMatch(/^set the plan generator to 4 \(new plans have it\), or /);
+        expect(issue?.message).toMatch(
+          new RegExp(`${word} needs generator ${since}; this plan is generator ${g}$`),
+        );
+        expect(issue?.hint).toMatch(
+          new RegExp(`^set the plan generator to ${since} \\(new plans have it\\), or `),
+        );
       }
     });
 
     it(`${name}: accepted from its generator on`, () => {
-      for (const g of fourOn) expect(refusals(planWith(g, use)), `generator ${g}`).toEqual([]);
+      for (const g of GENERATOR_VERSIONS.filter((v) => v >= since))
+        expect(refusals(planWith(g, use)), `generator ${g}`).toEqual([]);
     });
   }
 

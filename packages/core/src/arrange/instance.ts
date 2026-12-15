@@ -60,6 +60,10 @@ export function toInstance(a: Arrangement, spec: InstanceSpec): ResolvedArrangem
     z: p.z,
     yaw: snapYaw(p.yaw),
     ...(p.tier !== undefined && p.tier > 0 ? { tier: p.tier } : {}),
+    // (only a generator-8 stage declares groups: arrange/joints.ts withGroups)
+    ...(p.group
+      ? { group: { path: p.group.path, role: p.group.role, ...(p.group.open ? { open: true } : {}) } }
+      : {}),
   }));
   return {
     id: spec.id,

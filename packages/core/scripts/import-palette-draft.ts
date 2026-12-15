@@ -361,6 +361,9 @@ function roleSettings(role: string): Partial<PaletteRole> {
     case "ship":
       // the ship kit is placed by object recipes (objects/vessel.ts), which turn every piece themselves
       return { rotation: "inherit" };
+    case "joint":
+      // a kit's joint pieces are set by the kit table (palette/kitJoints.ts: each fit's turn and offset)
+      return { rotation: "inherit" };
     case "feature":
       // goods and the pieces of an overhead line turn as the generator set them (a line runs along x or y)
       if (name === "overhead" || name === "goods" || name === "clutter") return { rotation: "inherit" };
@@ -608,6 +611,10 @@ async function main(): Promise<void> {
     // the ship kit (generator 5): hull, deck, mast, sail, line and fitting pieces for the vessel recipe (objects/)
     ...(JSON.parse(readFileSync(join(here, "palette-ship-assets.json"), "utf8")) as { entries: ExtraEntry[] })
       .entries,
+    // kit joint pieces (generator 8): the pieces the measured fit test found closing a palette surface's joints
+    ...(
+      JSON.parse(readFileSync(join(here, "palette-joint-assets.json"), "utf8")) as { entries: ExtraEntry[] }
+    ).entries,
   ];
   for (const x of extras) {
     const v: PaletteVariant = {
@@ -684,8 +691,10 @@ async function main(): Promise<void> {
       Object.entries(r)
         .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
         .map(([k, d]): [string, PaletteRole] => {
-          // every role of the ship kit (palette-ship-assets.json) is generator 5's
-          const minGenerator = ROLE_MIN_GENERATOR[k] ?? (k.startsWith("ship.") ? 5 : undefined);
+          // every role of the ship kit (palette-ship-assets.json) is generator 5's; every kit joint role
+          // (palette-joint-assets.json) generator 8's
+          const minGenerator =
+            ROLE_MIN_GENERATOR[k] ?? (k.startsWith("ship.") ? 5 : k.startsWith("joint.") ? 8 : undefined);
           return [k, minGenerator === undefined ? d : { minGenerator, ...d }];
         }),
     );

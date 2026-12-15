@@ -12,12 +12,15 @@
  */
 import { planWords } from "../resolve";
 import { invalidJsonRaw } from "./inputs";
-import { isToolName } from "./serialize";
+import { isToolName, offersTool } from "./serialize";
 import type { ToolName, ToolOutcome } from "./tools";
 import { runAskQuestions, runUpdateBrief } from "./toolRun/briefTools";
 import { runListCatalog } from "./toolRun/catalogTool";
 import { runCompilePreview } from "./toolRun/compilePreview";
 import { ToolRunCtx } from "./toolRun/context";
+import { runFindPieces } from "./toolRun/findPieces";
+import { runWriteAssembly } from "./toolRun/writeAssembly";
+import { runTechniqueCards } from "./toolRun/techniqueCards";
 import { runCreatePlan, runEditPlan } from "./toolRun/planTools";
 import type { AgentExecuteTool, AgentToolContext, ExecutorPorts } from "./toolRun/ports";
 import { defaultExecutorPorts } from "./toolRun/ports";
@@ -28,11 +31,15 @@ import { runViewMapImage, runViewPlan } from "./toolRun/viewTools";
 export { compilePreviewText, PREVIEW_CAPS } from "./toolRun/compilePreview";
 export { completeAuthoredPlan } from "./toolRun/planTools";
 export {
+  ASSEMBLY_CLOSE_UP_BUDGET_CODE,
+  CLOSE_UP_BUDGET_CODE,
   DROPPED_PICTURE_TEXT,
   NO_LOOK_HEADER,
   PICTURE_BUDGET_CODE,
   PICTURES_HEADER,
   noLookContent,
+  isCloseUp,
+  offersCloseUps,
   offersColour,
   pictureVersionOf,
   picturesContent,
@@ -61,6 +68,9 @@ const TOOL_RUNS: Record<ToolName, ToolRun> = {
   view_build_3d: (_r, ctx, input) => runViewBuild3d(ctx, input),
   compile_preview: (_r, ctx, input) => runCompilePreview(ctx, input),
   list_catalog: (_r, ctx, input) => runListCatalog(ctx, input),
+  find_pieces: runFindPieces,
+  write_assembly: runWriteAssembly,
+  technique_cards: (_r, ctx, input) => runTechniqueCards(ctx, input),
 };
 
 /** `onError`: told of failures a tool run falls back from (ToolRunCtx), for the host's log. */
@@ -70,7 +80,7 @@ export function createToolExecutor(
 ): AgentExecuteTool {
   const r = new ToolRunCtx(ports, onError);
   return async (ctx, name, input) => {
-    if (!isToolName(name)) return unknownTool(ctx, name);
+    if (!isToolName(name) || !offersTool(name, ctx.toolsVersion)) return unknownTool(ctx, name);
     const raw = invalidJsonRaw(input);
     if (raw !== null) return invalidJson(raw);
     return inPlanWords(ctx, await TOOL_RUNS[name](r, ctx, input));

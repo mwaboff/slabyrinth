@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { BriefPatchSchema } from "@slabyrinth/core/agent";
 import { PlanOpSchema } from "@slabyrinth/core/plan";
-import { REVISION_LIMIT_RANGE } from "../agentSettings";
+import { CONTINUE_ALLOWANCE_RANGE } from "../agentSettings";
 import type { IpcRequests, IpcSends, View3dShot } from "../ipc";
 import {
   effortSchema,
@@ -79,11 +79,11 @@ export const VIEW3D_LIMITS = {
   shotMaxPx: 2048,
 } as const;
 
-/** "overview", "flagged", "changed", or "level:" / "front:" / "interior:" and an id. */
+/** "overview", "flagged", "changed", or "level:" / "front:" / "interior:" / "close:" / "design:" and an id. */
 const view3dShotSchema = z
   .string()
   .max(90)
-  .regex(/^(?:overview|flagged|changed|(?:level|front|interior):[^\s\0]{1,80})$/)
+  .regex(/^(?:overview|flagged|changed|(?:level|front|interior|close|design):[^\s\0]{1,80})$/)
   .transform((s) => s as View3dShot);
 
 /** ProjectFile["ui"] (resume state), all fields optional (shallow merge). */
@@ -252,7 +252,13 @@ export const requestSchemas: RequestSchemas = {
   "chat:continue": z.union([
     voidReq,
     z.strictObject({
-      allowance: z.number().int().min(REVISION_LIMIT_RANGE.min).max(REVISION_LIMIT_RANGE.max).optional(),
+      allowance: z
+        .number()
+        .int()
+        .min(CONTINUE_ALLOWANCE_RANGE.min)
+        .max(CONTINUE_ALLOWANCE_RANGE.max)
+        .optional(),
+      budget: z.enum(["map", "assembly"]).optional(),
     }),
   ]),
   "chat:previewSwitch": z.strictObject({ selection: modelSelectionSchema }),

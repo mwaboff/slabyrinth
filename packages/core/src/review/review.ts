@@ -5,6 +5,7 @@
  * The principles it measures are the product text in agent/designPrinciples.ts.
  */
 import type { DesignBrief, FeatureType, MapPlan, Material, Vec2 } from "../contracts/plan";
+import { asOneBuild } from "../util/build";
 import {
   CELL,
   CELL_FLAG,
@@ -31,6 +32,7 @@ import { roofUnsupportedEdges, structureRuinMeasures, weatherMeasures, weatherSi
 import { GROWTH_LEVELS, growthMeasures } from "../resolve/growth";
 import { roofProportion } from "../resolve/roof";
 import {
+  carriedFloor,
   cellIndex,
   cellTheme,
   elementThemeAt,
@@ -90,7 +92,7 @@ import {
   over,
 } from "./thresholds";
 import { maxOf, minOf, pushAll } from "../util/lists";
-import { areaObject, planLevelOf } from "../objects/siteIds";
+import { planLevelOf } from "../objects/siteIds";
 
 export type DesignNoteCode =
   | "opening_over_nothing"
@@ -174,7 +176,10 @@ export type DesignNoteCode =
   | "corridor_heavy"
   | "entrances_few"
   | "drop_trap_dead"
-  | "hall_unbroken";
+  | "hall_unbroken"
+  | "surface_open"
+  | "member_broken"
+  | "part_detached";
 
 /** Bare face by class (gen/cover.ts: what really hides the face), for the cliff checks and for proofs and tests. */
 export interface CliffCoverage {
@@ -287,13 +292,22 @@ function hazardOrdinals(L: ResolvedLevel): ReadonlySet<number> {
 
 /**
  * Review every level of a resolved plan, against the palettes it is built with (tones, piece kinds and sizes, what a
- * theme can build). Notes are ranked across levels and capped.
+ * theme can build). Notes are ranked across levels and capped. One build (util/build.ts asOneBuild).
  */
 export function reviewDesign(
   plan: MapPlan,
   resolved: ResolvedPlan,
   palettes: PaletteCatalog,
   opts: ReviewOptions = {},
+): DesignNote[] {
+  return asOneBuild(() => reviewAll(plan, resolved, palettes, opts));
+}
+
+function reviewAll(
+  plan: MapPlan,
+  resolved: ResolvedPlan,
+  palettes: PaletteCatalog,
+  opts: ReviewOptions,
 ): DesignNote[] {
   const notes: DesignNote[] = [];
   const gen = generatorProfile(plan);
@@ -389,7 +403,8 @@ export function reviewDesign(
     // a composed object's own surface (its decks, rooms aboard, gangway) and the ground it stands in (the water cut
     // under its hull, the bed under its keel) are the object's, built by its makers: the review does not judge them as
     // the level's ground (a deck is no blank lot, its planks no patchwork); rooms aboard are judged as rooms
-    const own = new Set(L.areas.flatMap((a, k) => (areaObject(a.id) !== null ? [k + 1] : [])));
+    // (generator 8: a building's storey rooms likewise, the building's: resolve/levelGrid.ts carriedFloor)
+    const own = new Set(L.areas.flatMap((a, k) => (carriedFloor(L.id, a.id, a.building) ? [k + 1] : [])));
     const objectCell = new Uint8Array(W * H);
     for (let i = 0; i < W * H; i++) if (own.has(L.cells.area[i] as number)) objectCell[i] = 1;
     for (let i = 0; i < W * H; i++) {
@@ -496,6 +511,8 @@ export function reviewDesign(
   // generator 5: how a complex of rooms is laid out (dead ends, size mix, corridors, ways in, ways back)
   pushAll(notes, layoutNotes(plan, resolved));
   pushAll(notes, substitutionNotes(opts.diagnostics ?? [], planLevelOf(resolved.levels[0]?.id ?? "")));
+  // generator 8: seams and connections of the declared parts, as the build found them
+  pushAll(notes, jointNotes(opts.diagnostics ?? [], planLevelOf(resolved.levels[0]?.id ?? "")));
   pushAll(notes, briefNotes(opts.brief, plan, resolved, REVIEW.brief.weight));
   const ranked = notes.sort(
     (a, b) => b.score - a.score || a.levelId.localeCompare(b.levelId) || a.code.localeCompare(b.code),
@@ -1842,6 +1859,51 @@ export function substitutionNotes(diags: readonly CompileDiagnostic[], levelId =
         "a wrong object is worse than none: change those hints or styles to pieces the theme has, or remove them",
     },
   ];
+}
+
+/**
+ * Generator 8: the build's seam and connection findings (verify_surface_open, verify_member_broken,
+ * verify_part_detached; compile/verify/joints.ts) as notes, one per finding, written over pieces and their parts' roles,
+ * never over a kind of thing. Empty when the build found none (and on every older generator, whose builds have none).
+ */
+export function jointNotes(diags: readonly CompileDiagnostic[], levelId = ""): DesignNote[] {
+  const T = REVIEW.joints;
+  const out: DesignNote[] = [];
+  for (const d of diags) {
+    const ids = d.elementId !== undefined ? { elementIds: [d.elementId] } : {};
+    const at = d.levelId ?? levelId;
+    const n = d.count ?? 1;
+    if (d.code === "verify_surface_open")
+      out.push({
+        code: "surface_open",
+        levelId: at,
+        score: T.surfaceOpen.weight * capped(0.8 + n * 0.1),
+        ...ids,
+        message: d.message,
+        action:
+          "close it: the kit's joint piece, an overlap, or a band of props over the joint, round corners and curves too (technique card join.close-every-seam)",
+      });
+    else if (d.code === "verify_member_broken")
+      out.push({
+        code: "member_broken",
+        levelId: at,
+        score: T.memberBroken.weight * capped(0.8 + n * 0.1),
+        ...ids,
+        message: d.message,
+        action:
+          "set each piece on the real end of the one before, overlapping (along with slope, or a shorter step)",
+      });
+    else if (d.code === "verify_part_detached")
+      out.push({
+        code: "part_detached",
+        levelId: at,
+        score: T.partDetached.weight * capped(0.8 + n * 0.1),
+        ...ids,
+        message: d.message,
+        action: "move them into what they belong to, sink the joint, or mark the part apart",
+      });
+  }
+  return out;
 }
 
 // ───────────────────────── repetition and symmetry ─────────────────────────

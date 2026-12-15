@@ -5,8 +5,14 @@
  * out until its outermost corner touches the outline, every 0.4 along it. Margin tiles sit 0.04 to 0.12 below the top in
  * a cycle of three, so no two flat tops lie within 0.02 of each other (flicker) and the step hardly reads. The top of
  * every tile is at `y` (the surface a mini stands on).
+ *
+ * Generator 8 (`tilesOnGrid`): the margin tiles' tops are at `y` too. The game draws a tile on the quarter-tile grid up
+ * (util/tileGrid.ts), so a drop under an eighth was never drawn (generator 7's margins stand level with the deck in the
+ * game); stored off the grid, the realize net could close one a whole step down onto what lies under the deck's edge,
+ * a quarter tile below the floor it belongs to. Level by construction, a floor's tiles share its one height.
  */
 import type { ArrangePiece, Placed, XZ } from "../arrange/piece";
+import { generatorProfile } from "../plan/generator";
 import { maxOf, minOf } from "../util/lists";
 import { signedArea } from "../util/turn";
 import { insideOrNear } from "./outline";
@@ -118,7 +124,9 @@ export function floorOver(
         out.push(tile(one, x + 0.5, z + 0.5, y));
       }
     }
-  // margins: along every side, 1 x 1 tiles pushed out to touch the outline with a corner
+  // margins: along every side, 1 x 1 tiles pushed out to touch the outline with a corner (generator 8: level with the
+  // floor, its own height on the game's grid; see the header)
+  const level = generatorProfile(kit.generator).tilesOnGrid;
   const covered = (x: number, z: number): boolean => used.has(key(Math.floor(x), Math.floor(z)));
   let k = 0;
   for (let i = 0; i < poly.length; i++) {
@@ -156,7 +164,7 @@ export function floorOver(
           [-0.05, 0.05].some((ez) => s.has(key(Math.floor(cx + ex), Math.floor(cz + ez)))),
         );
       if ((o.wholeCells === false && near(whole)) || (o.taken !== undefined && near(o.taken))) continue;
-      const drop = MARGIN_DROP[k % MARGIN_DROP.length] ?? 0.03;
+      const drop = level ? 0 : (MARGIN_DROP[k % MARGIN_DROP.length] ?? 0.03);
       k++;
       out.push(tile(one, cx, cz, y - drop));
     }

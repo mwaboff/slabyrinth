@@ -834,6 +834,9 @@ function drawDesigns({ plan, level, list, work, levelTheme, palette }: Expansion
     const seed = elementSeed(plan.seed, st.id, st.seed);
     const back = OPPOSITE[front];
     const profile = generatorProfile(plan);
+    // generator 8 (`statedStoreys`): a count the plan states is the count the design is drawn with, every storey of it
+    // one a figure stands in (none lowered into the roof)
+    const stated = profile.statedStoreys && typeof st.storeys === "number" ? st.storeys : null;
     const expand = (dd: BuildingDesign): Building =>
       expandDesign(
         st,
@@ -847,7 +850,13 @@ function drawDesigns({ plan, level, list, work, levelTheme, palette }: Expansion
           ...(space.atticHeight !== undefined ? { atticHeight: space.atticHeight } : {}),
           ...(space.maxFootprint !== undefined ? { maxFootprint: space.maxFootprint } : {}),
           ...(space.roofShare && style0
-            ? { roofBalance: { footing: style0.footing ? style0.footingHeight : 0, deck: style0.roof.deck } }
+            ? {
+                roofBalance: {
+                  footing: style0.footing ? style0.footingHeight : 0,
+                  deck: style0.roof.deck,
+                  ...(stated !== null ? { keepStoreys: true } : {}),
+                },
+              }
             : {}),
           rearOpen: openDepth(level, r, back, st.id, work.neighbours, 3) >= 2.5,
         },
@@ -891,8 +900,20 @@ function drawDesigns({ plan, level, list, work, levelTheme, palette }: Expansion
         (dd.roof === "skirt" && roofKitInfo(kitOf(dd))?.cornerTip === true))
         ? { ...dd, roof: "gable" }
         : dd;
-    const drawDesign = (...args: Parameters<typeof drawDesignOf>): BuildingDesign =>
-      fit(drawDesignOf(...args));
+    const drawDesign = (...args: Parameters<typeof drawDesignOf>): BuildingDesign => {
+      const dd = drawDesignOf(...args);
+      // (an attic top makes the top storey a knee wall in the roof: stated storeys are full ones under it)
+      return fit(
+        stated !== null ? { ...dd, storeys: stated, top: dd.top === "attic" ? "same" : dd.top } : dd,
+      );
+    };
+    // (statedStoreys) the design as drawn when its massing stands the stated count, else the same design as one mass
+    // (archetype box: every storey over the whole plot), else none: the building is built from the style's profile
+    const standing = (dd: BuildingDesign): BuildingDesign | null => {
+      if (stated === null || tallestStorey(expand(dd)) === stated) return dd;
+      const box: BuildingDesign = { ...dd, archetype: "box" };
+      return tallestStorey(expand(box)) === stated ? box : null;
+    };
     let d = drawDesign(drawSpace, subSeed(seed, "design0"), st.use, r.w, r.h, st.character);
     if (profile.readableNeighbours) {
       // generator 5 (`readableNeighbours`): two axes read from the street apart from every neighbour and every
@@ -929,6 +950,9 @@ function drawDesigns({ plan, level, list, work, levelTheme, palette }: Expansion
         }
       }
       d = lowAgainst(best) ? { ...best, archetype: "box" } : best;
+      const kept = standing(d);
+      if (kept === null) continue;
+      d = kept;
       // (wealthLooks: the first well-off building of a quarter sets the kit its others lean to)
       if (wealth !== null && keepsRoofsAlike(wealth) && !quarterKits.has(quarter) && space.roofKits)
         quarterKits.set(quarter, kitOf(d));
@@ -971,9 +995,28 @@ function drawDesigns({ plan, level, list, work, levelTheme, palette }: Expansion
     }
     // every draw put a low mass against a neighbour: the last one keeps one mass (a plain box)
     if (lowAgainst(d)) d = { ...d, archetype: "box" };
+    const kept = standing(d);
+    if (kept === null) continue;
+    d = kept;
     placed.push({ r, d, space, look: look(d) });
     work.designs.set(st.id, { design: d, building: expand(d) });
   }
+}
+
+/**
+ * (statedStoreys) How many storeys a building's spec stands: its tallest stack of volumes, a volume on another
+ * counting on from the storeys under it; a building with no volumes, its own storeys.
+ */
+function tallestStorey(b: Building): number {
+  const count = (s: Building["storeys"]): number => (typeof s === "number" ? s : (s?.length ?? 1));
+  const vols = b.volumes ?? [];
+  if (vols.length === 0) return count(b.storeys);
+  const height = (id: string, seen: ReadonlySet<string>): number => {
+    const v = vols.find((x) => x.id === id);
+    if (v === undefined || seen.has(id)) return 0;
+    return count(v.storeys) + (v.on !== undefined ? height(v.on, new Set([...seen, id])) : 0);
+  };
+  return maxOf(vols.map((v) => height(v.id, new Set())));
 }
 
 /** (sacredReads) A sacred building's raised base: a tile high, a cell out toward its street face, steps to the door. */
@@ -1188,7 +1231,7 @@ function addBuildings(x: Expansion): void {
     for (const p of b.porches) {
       areas.push({ id: p.id, kind: "courtyard", walls: "none", floor: p.floor, shape: maskShape(p.cells) });
     }
-    if (b.plinth) plinthElements(b, terrain, walls, work, inBounds);
+    if (b.plinth) plinthElements(b, terrain, walls, work, inBounds, generatorProfile(plan).lowRimGaps);
     if (generatorProfile(plan).buildingRooms) addGroundRooms(x, b, area);
   });
 }
@@ -1428,6 +1471,7 @@ function plinthElements(
   walls: WallRun[],
   work: StructureWork,
   inBounds: (x: number, y: number) => boolean,
+  lowRimGaps: boolean,
 ): void {
   const p = b.plinth;
   if (!p) return;
@@ -1438,7 +1482,9 @@ function plinthElements(
   if (top.length > 0)
     terrain.push({ id: `${id}~plinth`, op: "paint", layer: "over", shape: maskShape(top), material: p.face });
   const gaps = new Set<string>(); // "x,y,side" of rim edges left open for a flight
-  if (p.approach === "steps" && p.height > BUILD_CONSTANTS.floorThickness) {
+  const flights = p.height > BUILD_CONSTANTS.floorThickness;
+  // generator 8 (`lowRimGaps`): a base no higher than a step needs no flight, but its rim still opens before each door
+  if (p.approach === "steps" && (flights || lowRimGaps)) {
     const n = Math.ceil(p.height);
     b.ground.forEach((g, gi) => {
       if (!isPassage(g.kind) || isSecret(g.kind)) return;
@@ -1447,6 +1493,15 @@ function plinthElements(
       let m = 1;
       while (pset.has(key(g.at[0] + dx * (m + 1), g.at[1] + dy * (m + 1)))) m++;
       const to: Vec2 = [g.at[0] + dx * m, g.at[1] + dy * m];
+      if (!flights) {
+        for (let k = 0; k < g.width; k++)
+          gaps.add(
+            g.side === "N" || g.side === "S"
+              ? `${to[0] + k},${to[1]},${g.side}`
+              : `${to[0]},${to[1] + k},${g.side}`,
+          );
+        return;
+      }
       const from: Vec2 = [g.at[0] + dx * (m + n), g.at[1] + dy * (m + n)];
       const width = g.side === "N" || g.side === "S" ? g.width : g.width;
       const ok = inBounds(from[0], from[1]) && !pset.has(key(from[0], from[1]));

@@ -13,7 +13,7 @@
  *   and opening passes and verify leave them alone).
  * Reads: the level's structures and openings. Writes: nothing.
  */
-import type { OpeningKind, Side } from "../contracts/plan";
+import { BUILD_CONSTANTS, type OpeningKind, type Side, type Vec2 } from "../contracts/plan";
 import type {
   ResolvedLevel,
   ResolvedOpening,
@@ -21,7 +21,8 @@ import type {
   ResolvedVolume,
 } from "../contracts/resolved";
 import { SIDE_STEP, SIDES } from "../gen/gridGeometry";
-import { sideEdgeIndex, sideOrient } from "./levelGrid";
+import { planLevelOf, storeyLevelOf } from "../objects/siteIds";
+import { floorTopOf, LevelGrid, sideEdgeIndex, sideOrient } from "./levelGrid";
 import type { Rect } from "./roof";
 
 /** One face of a footprint cell: the wall on it stands outside the cell, in the neighbour's half next to the edge. */
@@ -143,6 +144,95 @@ export function volumesOf(st: ResolvedStructure): ResolvedVolume[] {
 /** The id of a building's main volume (the first on the ground). */
 export const mainVolumeId = (vols: readonly ResolvedVolume[]): string =>
   vols.find((v) => v.on === null)?.id ?? "main";
+
+/**
+ * The building-wide storey of storey `s` of volume `volumeId` (0 = the ground storey): a volume standing on another
+ * (`on`: a tower's next stage, a lantern on its shaft) carries on from every storey of the volumes under it, so storey 0 of
+ * the third stage of a stacked tower is the building's storey 2. A volume on the ground counts its own storeys. THE map
+ * from a volume's storey to the building's: its paste layer (`storeyLayer`) and, with upper rooms, the storey level its
+ * pieces belong to ask it.
+ */
+export function buildingStorey(vols: readonly ResolvedVolume[], volumeId: string, s: number): number {
+  let n = s;
+  const seen = new Set<string>();
+  let v = vols.find((q) => q.id === volumeId);
+  while (v !== undefined && v.on !== null && !seen.has(v.id)) {
+    seen.add(v.id);
+    const on = v.on;
+    v = vols.find((q) => q.id === on);
+    n += v?.storeys.length ?? 0;
+  }
+  return n;
+}
+
+/**
+ * The paste layer of storey `s` of volume `volumeId` ("storey:<n>"): its building-wide storey (`buildingStorey`) from
+ * generator 8 (`buildingStoreyTags`, passed as `buildingWide`), the volume's own count before.
+ */
+export function storeyLayer(
+  vols: readonly ResolvedVolume[],
+  volumeId: string,
+  s: number,
+  buildingWide: boolean,
+): string {
+  return `storey:${String(buildingWide ? buildingStorey(vols, volumeId, s) : s)}`;
+}
+
+/**
+ * The floors a building's storey levels lay for it (generator 8, `storeyLevels`: resolve/building/storeys.ts), by cell
+ * ("x,y") and floor top: the building's shell lays no floor or flat roof of its own there (compile/realize/structures/).
+ * Empty for a building with no storey level.
+ */
+export function storeyRoomFloors(
+  levels: readonly ResolvedLevel[],
+  planLevel: string,
+  building: string,
+): ReadonlyMap<string, readonly number[]> {
+  const out = new Map<string, number[]>();
+  for (const L of levels) {
+    if (storeyLevelOf(L.id)?.planLevel !== planLevel) continue;
+    const mine = new Set(L.areas.flatMap((a, k) => (a.building === building ? [k + 1] : [])));
+    if (mine.size === 0) continue;
+    for (let i = 0; i < L.cells.area.length; i++) {
+      if (!mine.has(L.cells.area[i] ?? 0)) continue;
+      const x = L.bounds.x + (i % L.bounds.w);
+      const y = L.bounds.y + Math.floor(i / L.bounds.w);
+      const tops = out.get(key(x, y)) ?? [];
+      tops.push(L.elevation + (L.cells.height[i] ?? 0) / 4 + BUILD_CONSTANTS.floorThickness);
+      out.set(key(x, y), tops);
+    }
+  }
+  return out;
+}
+
+/**
+ * Generator 8 (`storeyLevels`): the floors a building's storeys get from the levels the plan lays over it, by cell
+ * ("x,y") and floor top (`ownedByStorey`): its storey levels' (`storeyRoomFloors`), and every other plan level's open
+ * cells over its own, at that level's floor top there. Where a plan level's floor is a storey's floor, the plan lays
+ * that storey out (resolve/building/storeys.ts): the shell lays no floor of its own under the plan's floor, nor in its
+ * stairwells and holes, and keeps its floor where the plan level has no room.
+ */
+export function storeyFloorsLaid(
+  levels: readonly ResolvedLevel[],
+  planLevel: string,
+  st: ResolvedStructure,
+): ReadonlyMap<string, readonly number[]> {
+  const out = new Map([...storeyRoomFloors(levels, planLevel, st.id)].map(([k, tops]) => [k, [...tops]]));
+  for (const L of levels) {
+    if (L.id === planLevel || planLevelOf(L.id) !== L.id) continue;
+    const g = new LevelGrid(L);
+    for (const [x, y] of st.cells)
+      if (g.cell(x, y).open) out.set(key(x, y), [...(out.get(key(x, y)) ?? []), floorTopOf(g, x, y)]);
+  }
+  return out;
+}
+
+/** Whether a floor at `top` over cell "x,y" is one a storey level lays (`storeyRoomFloors`). */
+export const ownedByStorey = (
+  floors: ReadonlyMap<string, readonly number[]>,
+  k: string,
+  top: number,
+): boolean => floors.get(k)?.some((t) => Math.abs(t - top) < 0.26) === true;
 
 /** Element id prefix of a volume's pieces: the main volume's is the building's id. */
 export const volumeTag = (st: ResolvedStructure, mainId: string, volume: string): string =>
@@ -316,8 +406,16 @@ export function openingsByStorey(
   return opsBy;
 }
 
-/** Shell edges and structure openings the level's own passes must leave to the structure builders. */
-export function structureClaims(L: ResolvedLevel): {
+/**
+ * Shell edges and structure openings the level's own passes must leave to the structure builders. On a building's
+ * storey level (`<plan level>~s<n>`, objects/siteIds.ts storeyLevelOf; generator 8, design 09) the outline of each
+ * building's storey n is its shell's too, read from the structures of its plan level among `levels` (the plan's
+ * resolved levels): that level holds no structure of its own.
+ */
+export function structureClaims(
+  L: ResolvedLevel,
+  levels: readonly ResolvedLevel[] = [],
+): {
   edges: Set<string>;
   openings: Set<string>;
   /** Shell edges of ruined buildings: their walls may break off a tile above the floor. */
@@ -326,22 +424,38 @@ export function structureClaims(L: ResolvedLevel): {
   const edges = new Set<string>();
   const ruined = new Set<string>();
   const openings = new Set<string>();
-  for (const st of L.structures ?? []) {
-    for (const id of st.openingIds) openings.add(id);
-    if (st.kind !== "building") continue;
-    const cells = new Set(st.cells.map(([x, y]) => key(x, y)));
-    const out = st.condition === "ruined" ? ruined : null;
-    for (const [x, y] of st.cells) {
+  const claim = (cells: readonly Vec2[], out: Set<string> | null): void => {
+    const own = new Set(cells.map(([x, y]) => key(x, y)));
+    for (const [x, y] of cells) {
       const lx = x - L.bounds.x;
       const ly = y - L.bounds.y;
       for (const face of SIDES) {
         const [dx, dy] = SIDE_STEP[face];
-        if (cells.has(key(x + dx, y + dy))) continue;
+        if (own.has(key(x + dx, y + dy))) continue;
         const e = `${sideOrient(face)}${sideEdgeIndex(L.bounds, lx, ly, face)}`;
         edges.add(e);
         out?.add(e);
       }
     }
+  };
+  for (const st of L.structures ?? []) {
+    for (const id of st.openingIds) openings.add(id);
+    if (st.kind !== "building") continue;
+    claim(st.cells, st.condition === "ruined" ? ruined : null);
+  }
+  const at = storeyLevelOf(L.id);
+  // (a storey level's openings out of its rooms are its buildings' windows, built by their shells:
+  // resolve/building/storeys.ts; a doorway between two of its rooms, generator 8's `upperRooms`, is the level's own)
+  if (at !== null)
+    for (const o of L.openings) if (o.sides[0] === null || o.sides[1] === null) openings.add(o.id);
+  const plan = at === null ? undefined : levels.find((P) => P.id === at.planLevel);
+  for (const st of plan?.structures ?? []) {
+    if (st.kind !== "building" || at === null) continue;
+    const vols = volumesOf(st);
+    const cells = vols.flatMap((v) =>
+      v.storeys.flatMap((sp, s) => (buildingStorey(vols, v.id, s) === at.storey ? sp.cells : [])),
+    );
+    claim(cells, st.condition === "ruined" ? ruined : null);
   }
   return { edges, openings, ruined };
 }

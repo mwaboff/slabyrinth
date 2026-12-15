@@ -10,6 +10,7 @@ import { CELL, CELL_FLAG } from "../../contracts/resolved";
 import { forEachMaskCell } from "../../gen/mask";
 import { rasterPolyline, rasterizeShape } from "../../gen/shapes";
 import { isNaturalWallStyle } from "../../gen/wallStyles";
+import { mapWideLevels } from "../../objects/siteIds";
 import { floorTopAt, highestFloorTop, QUARTERS_PER_TILE } from "../../plan/levels";
 import { linkCellsOnLevel } from "../../plan/links";
 import { elementSeed } from "../../util/hash";
@@ -180,7 +181,7 @@ export function stepCaveRelief(work: ResolveGrid): void {
   }
   // a shelf leaves a creature's headroom under the level stacked above (whose floor the rock walls stop at)
   const room =
-    highestFloorTop(work.plan.levels, work.level.elevation) -
+    highestFloorTop(mapWideLevels(work.plan.levels), work.level.elevation) -
     floorTopAt(work.level.elevation, flat / QUARTERS_PER_TILE);
   const ceilingShelf = Math.floor((room + 1e-9) / CAVE_RELIEF.shelfTiles);
   const shelves = caveShelves(

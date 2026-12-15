@@ -23,6 +23,8 @@ export interface VaryParams {
   readonly empty?: number;
   /** ... never more than this many in a row (default 1). */
   readonly maxEmptyRun?: number;
+  /** Pieces that keep their place and turn (a tile on the game's grid); they may still be left out. Default: none. */
+  readonly keep?: (p: Placed) => boolean;
 }
 
 /**
@@ -44,6 +46,10 @@ export function vary(a: Arrangement, p: VaryParams): Arrangement {
       return;
     }
     emptyRun = 0;
+    if (p.keep?.(q) === true) {
+      out.push(q);
+      return;
+    }
     const shift = rotateXZ(signed("along", i, p.along ?? 0), signed("across", i, p.across ?? 0), q.yaw);
     const steps = Math.round((p.yaw ?? 0) / 15);
     const turn = (Math.floor(draw("yaw", i) * (2 * steps + 1)) - steps) * 15;

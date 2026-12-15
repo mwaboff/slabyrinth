@@ -7,6 +7,7 @@ import type { Logger } from "../logger";
 import type { ConversationEngine, EngineHost } from "../ports/engine";
 import type { BuildPalettes } from "../services/buildPalettes";
 import type { BuildService } from "../services/buildService";
+import type { PieceIndexStore } from "../services/meshes/pieceIndexStore";
 import type { EmitEvent } from "../services/events";
 import type { ImageBridge } from "../services/imageBridge";
 import type { PaletteService } from "../services/paletteService";
@@ -30,7 +31,9 @@ export interface EngineDeps {
   build: BuildService;
   imageBridge: ImageBridge;
   /** The scene worker's 3D pictures for the model (absent: no 3D pictures). */
-  view3d?: Pick<View3dService, "render3d">;
+  view3d?: Pick<View3dService, "render3d" | "checkAssembly">;
+  /** The piece index find_pieces reads (absent: the tool says the catalog is not available). */
+  pieces?: Pick<PieceIndexStore, "index">;
 }
 
 export interface StartedEngine {
@@ -82,7 +85,18 @@ function renderWith(v: Pick<View3dService, "render3d">): NonNullable<EngineHost[
 }
 
 function engineHost(d: EngineDeps): EngineHost {
-  const { projects, settings, build, catalog, palettes, buildPalettes, imageBridge, secrets } = d;
+  const {
+    projects,
+    settings,
+    build,
+    catalog,
+    palettes,
+    buildPalettes,
+    imageBridge,
+    secrets,
+    pieces,
+    view3d,
+  } = d;
   return {
     getProject: () => projects.getProject(),
     getPlan: (v) => (projects.isOpen ? projects.getPlan(v) : null),
@@ -108,7 +122,12 @@ function engineHost(d: EngineDeps): EngineHost {
       d.emit("chat:event", e);
     },
     requestImage: (r, signal) => imageBridge.request(r, signal),
-    ...(d.view3d ? { render3d: renderWith(d.view3d) } : {}),
+    ...(view3d
+      ? {
+          render3d: renderWith(view3d),
+          checkAssembly: (plan, assembly, signal) => view3d.checkAssembly(plan, assembly, signal),
+        }
+      : {}),
     // ANTHROPIC_API_KEY from the environment: development builds only, never in smoke/e2e runs (§6.5).
     getApiKey: async (id) =>
       resolveApiKey(await secrets.getApiKey(id), id, {
@@ -119,6 +138,7 @@ function engineHost(d: EngineDeps): EngineHost {
     getSettings: () => settings.get(),
     estimateCompile: (plan, levels, signal) => build.estimate(plan, levels, signal),
     getAssetCatalog: () => catalog.current(),
+    ...(pieces ? { getPieceIndex: () => pieces.index() } : {}),
     getPalettes: () => palettes.palettes(),
     getBuildPalettes: () => buildPalettes.current(),
     flush: () => projects.flush(),

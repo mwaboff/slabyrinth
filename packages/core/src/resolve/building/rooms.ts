@@ -237,7 +237,7 @@ class Frame {
 }
 
 /** Integer sizes summing to `total`, each at least its `mins`, as near the weights as rounding allows (null if none fit). */
-function fit(total: number, weights: readonly number[], mins: readonly number[]): number[] | null {
+export function fit(total: number, weights: readonly number[], mins: readonly number[]): number[] | null {
   if (mins.reduce((s, m) => s + m, 0) > total) return null;
   const sum = weights.reduce((s, w) => s + w, 0);
   const out = weights.map((w, i) => Math.max(mins[i] as number, Math.round((w / sum) * total)));
@@ -281,7 +281,7 @@ function backOrders(rooms: readonly ProgrammeRoom[]): ProgrammeRoom[][] {
 class SplitContext {
   private readonly cellSet: Set<string>;
   /** Outer edge "x,y,side" → the index of the ground opening in it. */
-  private readonly openingAt = new Map<string, number>();
+  private readonly openingAt: ReadonlyMap<string, number>;
   private readonly doorCells: Array<[number, number]>;
 
   constructor(
@@ -290,12 +290,7 @@ class SplitContext {
     private readonly rects: Rect[],
   ) {
     this.cellSet = new Set(g.cells.map(([x, y]) => key(x, y)));
-    g.openings.forEach((o, i) => {
-      for (let k = 0; k < o.width; k++) {
-        const [x, y] = alongFace(o.at, o.side, k);
-        this.openingAt.set(`${x},${y},${o.side}`, i);
-      }
-    });
+    this.openingAt = openingEdges(g.openings);
     this.doorCells = [];
     for (let k = 0; k < door.width; k++) this.doorCells.push(alongFace(door.at, door.side, k));
   }
@@ -462,39 +457,9 @@ class SplitContext {
     return m;
   }
 
-  /**
-   * Does a partition meet the outer wall inside an opening (the two outer edges either side of where it ends belong to
-   * one window or door), or at a door's jamb?
-   */
+  /** Does a partition meet the outer wall inside an opening, or at a door's jamb (partitionMeetsOpening)? */
   private partitionThroughOpening(roomOf: ReadonlyMap<string, number>): boolean {
-    const outer = (x: number, y: number, s: Side): number | null => {
-      const [dx, dy] = SIDE_STEP[s];
-      if (this.cellSet.has(key(x + dx, y + dy))) return null;
-      return this.openingAt.get(`${x},${y},${s}`) ?? -1;
-    };
-    for (const k of this.cellSet) {
-      const [x, y] = k.split(",").map(Number) as [number, number];
-      const a = roomOf.get(k);
-      for (const s of ["E", "S"] as const) {
-        const [dx, dy] = SIDE_STEP[s];
-        const b = roomOf.get(key(x + dx, y + dy));
-        if (b === undefined || b === a) continue;
-        // the partition between (x,y) and its neighbour ends at the faces perpendicular to it
-        for (const perp of s === "E" ? (["N", "S"] as const) : (["W", "E"] as const)) {
-          const oa = outer(x, y, perp);
-          const ob = outer(x + dx, y + dy, perp);
-          if (oa !== null && ob !== null && oa >= 0 && oa === ob) return true;
-          for (const o of [oa, ob])
-            if (
-              o !== null &&
-              o >= 0 &&
-              isPassage((this.g.openings[o] as GroundStorey["openings"][number]).kind)
-            )
-              return true;
-        }
-      }
-    }
-    return false;
+    return partitionMeetsOpening(this.cellSet, this.g.openings, this.openingAt, roomOf);
   }
 
   /** How much the draw weighs a layout down (see PENALTY). */
@@ -594,6 +559,64 @@ class SplitContext {
   }
 }
 
+/** Outer edge "x,y,side" → the index of the opening in it (each of an opening's `width` edges along its face). */
+export function openingEdges(
+  openings: ReadonlyArray<{
+    readonly at: readonly [number, number];
+    readonly side: Side;
+    readonly width: number;
+  }>,
+): Map<string, number> {
+  const out = new Map<string, number>();
+  openings.forEach((o, i) => {
+    for (let k = 0; k < o.width; k++) {
+      const [x, y] = alongFace(o.at, o.side, k);
+      out.set(`${x},${y},${o.side}`, i);
+    }
+  });
+  return out;
+}
+
+/**
+ * Does a partition meet the outer wall inside an opening (the two outer edges either side of where it ends belong to
+ * one window or door), or at a door's jamb? `roomOf`: cell "x,y" → room; `between` (optional) limits the question to
+ * the partitions between some rooms (the upper-storey layout asks it of one cut at a time).
+ */
+export function partitionMeetsOpening(
+  cellSet: ReadonlySet<string>,
+  openings: ReadonlyArray<{ readonly kind: OpeningKind }>,
+  openingAt: ReadonlyMap<string, number>,
+  roomOf: ReadonlyMap<string, number>,
+  between?: (a: number | undefined, b: number) => boolean,
+  /** The cells to look from (default every cell): a partition is looked for between a cell and its E and S neighbours. */
+  from: Iterable<string> = cellSet,
+): boolean {
+  const outer = (x: number, y: number, s: Side): number | null => {
+    const [dx, dy] = SIDE_STEP[s];
+    if (cellSet.has(key(x + dx, y + dy))) return null;
+    return openingAt.get(`${x},${y},${s}`) ?? -1;
+  };
+  for (const k of from) {
+    const [x, y] = k.split(",").map(Number) as [number, number];
+    const a = roomOf.get(k);
+    for (const s of ["E", "S"] as const) {
+      const [dx, dy] = SIDE_STEP[s];
+      const b = roomOf.get(key(x + dx, y + dy));
+      if (b === undefined || b === a || (between !== undefined && !between(a, b))) continue;
+      // the partition between (x,y) and its neighbour ends at the faces perpendicular to it
+      for (const perp of s === "E" ? (["N", "S"] as const) : (["W", "E"] as const)) {
+        const oa = outer(x, y, perp);
+        const ob = outer(x + dx, y + dy, perp);
+        if (oa !== null && ob !== null && oa >= 0 && oa === ob) return true;
+        for (const o of [oa, ob])
+          if (o !== null && o >= 0 && isPassage((openings[o] as { readonly kind: OpeningKind }).kind))
+            return true;
+      }
+    }
+  }
+  return false;
+}
+
 /** The cells of a rectangle, row by row. */
 function rectCellsOf(r: Rect): Array<[number, number]> {
   const out: Array<[number, number]> = [];
@@ -602,7 +625,7 @@ function rectCellsOf(r: Rect): Array<[number, number]> {
 }
 
 /** Boundary edges grouped into straight runs (one line, consecutive cells), each run in increasing order. */
-function straightRuns(
+export function straightRuns(
   edges: ReadonlyArray<{ at: [number, number]; side: Side }>,
 ): Array<Array<{ at: [number, number]; side: Side }>> {
   const sorted = [...edges].sort(

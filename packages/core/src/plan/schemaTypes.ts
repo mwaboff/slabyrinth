@@ -6,7 +6,11 @@
 import type { z } from "zod";
 import type {
   Area,
+  Assembly,
+  AssemblyPart,
+  AssemblyPiece,
   Feature,
+  KitSnapshot,
   Label,
   Level,
   LevelBase,
@@ -22,7 +26,11 @@ import type {
 import type { NewElement, PlanOp } from "../contracts/ops";
 import type {
   AreaSchema,
+  AssemblyPartSchema,
+  AssemblyPieceSchema,
+  AssemblySchema,
   FeatureSchema,
+  KitSnapshotSchema,
   LabelSchema,
   LevelBaseSchema,
   LevelLinkSchema,
@@ -56,6 +64,11 @@ export const SCHEMA_TYPE_CHECKS: {
   base: MutuallyAssignable<Out<typeof LevelBaseSchema>, LevelBase>;
   label: MutuallyAssignable<Out<typeof LabelSchema>, Label>;
   stamp: MutuallyAssignable<Out<typeof StampRefSchema>, StampRef>;
+  assemblyPart: MutuallyAssignable<Out<typeof AssemblyPartSchema>, AssemblyPart>;
+  assemblyPartIn: MutuallyAssignable<In<typeof AssemblyPartSchema>, AssemblyPart>;
+  assembly: MutuallyAssignable<Out<typeof AssemblySchema>, Assembly>;
+  assemblyPiece: MutuallyAssignable<Out<typeof AssemblyPieceSchema>, AssemblyPiece>;
+  kit: MutuallyAssignable<Out<typeof KitSnapshotSchema>, KitSnapshot>;
   level: MutuallyAssignable<Out<typeof LevelSchema>, Level>;
   link: MutuallyAssignable<Out<typeof LevelLinkSchema>, LevelLink>;
   plan: MutuallyAssignable<Out<typeof MapPlanSchema>, MapPlan>;
@@ -74,6 +87,11 @@ export const SCHEMA_TYPE_CHECKS: {
   base: true,
   label: true,
   stamp: true,
+  assemblyPart: true,
+  assemblyPartIn: true,
+  assembly: true,
+  assemblyPiece: true,
+  kit: true,
   level: true,
   link: true,
   plan: true,

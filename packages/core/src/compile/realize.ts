@@ -27,8 +27,10 @@
  */
 import type { PaletteCatalog } from "../contracts/compiler";
 import type { ResolvedPlan } from "../contracts/resolved";
+import { asOneBuild } from "../util/build";
 import { emptyBox } from "./geometry";
 import { layArrangements } from "./realize/arrangements";
+import { keptAssemblyPieces } from "./realize/assemblies";
 import { CliffTones, planRockBand } from "./realize/cliffBand";
 import { createRealizeCtx, type RealizeOptions } from "./realize/context";
 import { CornerStrips } from "./realize/edges";
@@ -46,59 +48,84 @@ import { RealizeLevel } from "./realize/level";
 import { layLinks, layStairEdges } from "./realize/links";
 import { layOpenings } from "./realize/openings";
 import { finishLevel, finishRealize, type RealizedSet, type RealizeOutput } from "./realize/output";
-import { layRockWalls } from "./realize/rockWalls";
+import { closeOpenedFaces, layRockWalls } from "./realize/rockWalls";
 import { settleOnSupports } from "./realize/settle";
 import { builtLevelIn } from "../objects/siteIds";
 import { layShellCap, planSolidShell } from "./realize/solidShell";
 import { layStructures } from "./realize/structures";
+import { snapTilesToGrid } from "./realize/tileGrid";
 import { layCornerPosts, layWalls } from "./realize/walls";
 
-/** The plan's placements, with what realize knows about each of them on the set (`placed`: name, geometry, box). */
+/**
+ * The plan's placements, with what realize knows about each of them on the set (`placed`: name, geometry, box). One
+ * build (util/build.ts asOneBuild).
+ */
 export function realize(
   resolved: ResolvedPlan,
   palettes: PaletteCatalog,
   opts: RealizeOptions = {},
 ): RealizedSet {
+  return asOneBuild(() => realizeAll(resolved, palettes, opts));
+}
+
+function realizeAll(resolved: ResolvedPlan, palettes: PaletteCatalog, opts: RealizeOptions): RealizedSet {
   const ctx = createRealizeCtx(resolved, palettes, opts);
   const levelsWanted = opts.levels ? new Set(opts.levels) : null;
   const out: RealizeOutput = { levels: [], levelInfo: [], allBox: emptyBox() };
+  // generator 8: the map's assembly pieces, decided once for the whole map (its budget, the user's catalog)
+  const assemblies = ctx.profile.assemblies
+    ? keptAssemblyPieces(resolved, palettes, ctx.addDiag)
+    : new Map<string, ReadonlySet<number>>();
 
   for (const L of resolved.levels) {
     // (a level a composed object's site built belongs to its plan level: objects/siteIds.ts builtLevelIn)
     if (!builtLevelIn(L.id, levelsWanted)) continue;
     const lv = new RealizeLevel(ctx, L);
     const tones = new CliffTones(lv);
+    // (each pass runs as a named stage: what it emits is counted under that name by the grid net)
+    const at = <A extends unknown[], T>(stage: string, pass: (...args: A) => T, ...args: A): T => {
+      lv.stage = stage;
+      return pass(...args);
+    };
 
     // ground: what the rock band changes, then floors, beds and what stands under raised floors
-    const band = planRockBand(lv, tones);
-    const waterCells = layFloors(lv, band);
-    layRoadMarkings(lv);
-    layWaterBeds(lv, waterCells);
-    const groundUnder = layGroundUnderDecks(lv);
-    layRaisedFill(lv, band, groundUnder);
-    layPiers(lv);
-    layLiquidGlow(lv);
+    const band = at("rock band", planRockBand, lv, tones);
+    const waterCells = at("floors", layFloors, lv, band);
+    at("road markings", layRoadMarkings, lv);
+    at("water beds", layWaterBeds, lv, waterCells);
+    const groundUnder = at("ground under decks", layGroundUnderDecks, lv);
+    at("raised fill", layRaisedFill, lv, band, groundUnder);
+    at("piers", layPiers, lv);
+    at("liquid glow", layLiquidGlow, lv);
 
     // walls: the shell plan joins its skirt to the wall runs; columns and rock mass after the runs gathered them
-    const shell = planSolidShell(lv);
+    const shell = at("solid shell", planSolidShell, lv);
     const strips = new CornerStrips();
-    const fullCells = layWalls(lv, shell, strips);
-    layShellCap(lv, shell);
-    layRockWalls(lv, fullCells, shell);
-    layKerbs(lv);
-    layStairEdges(lv);
-    layOpenings(lv, strips);
+    const fullCells = at("walls", layWalls, lv, shell, strips);
+    at("shell cap", layShellCap, lv, shell);
+    const leftColumns = at("rock walls", layRockWalls, lv, fullCells, shell);
+    at("kerbs", layKerbs, lv);
+    at("stair edges", layStairEdges, lv);
+    at("openings", layOpenings, lv, strips);
     // after the walls and openings, whose strips meet at the posts
-    layCornerPosts(lv, strips);
+    at("corner posts", layCornerPosts, lv, strips);
 
     // links between levels, features, outcrop dressing, buildings, arrangement instances
-    layLinks(lv);
-    layFeatures(lv, tones);
-    dressOutcrops(lv);
-    layStructures(lv);
-    layArrangements(lv);
+    at("links", layLinks, lv);
+    at("features", layFeatures, lv, tones);
+    at("outcrop dressing", dressOutcrops, lv);
+    at("structures", layStructures, lv);
+    at("arrangements", layArrangements, lv, assemblies);
     // things set on furniture, once every support stands with its final variant and turn
-    settleOnSupports(lv);
+    at("settle", settleOnSupports, lv);
+    // the safety net behind every stage: every tile on the game's grid, a part's tiles by one vector
+    snapTilesToGrid(lv);
+    // the rock faces the net opened get the column the mass had made unneeded (then on the grid like the rest)
+    const opened = at("rock walls", closeOpenedFaces, lv, leftColumns);
+    if (opened > 0) {
+      lv.ctx.gridMoves.columns += opened;
+      snapTilesToGrid(lv);
+    }
 
     finishLevel(lv, out);
   }

@@ -10,6 +10,7 @@ import { degreesToRot, encode, toScaled } from "@slabyrinth/core";
 import { afterAll, describe, expect, it } from "vitest";
 import { USAGE, runRender } from "../src/index";
 import { FIXTURE_DIRS } from "../src/inputs";
+import { parseIntent } from "../src/intent";
 import {
   runJobsInWorkers,
   splitJobs,
@@ -187,6 +188,95 @@ describe("render 3d", () => {
     // an unknown piece still stands as a small box, reported
     expect(render?.fallbacks).toEqual([expect.objectContaining({ reason: "no-geometry", count: 3 })]);
     expect(render?.shots.map((s) => s.id)).toEqual(["overview", "camera-1", "camera-2", "eye"]);
+  });
+
+  it("reads what the pieces are from --intent for the joint checks, one input at a time", async () => {
+    const piece = "4c4e9e0b-8b6c-4e1f-9b7b-6a5b9e3e2f11";
+    const slab = encode([0, 1, 2].map((i) => ({ uuid: piece, sx: toScaled(i), sy: 0, sz: 0, rot: 0 }))).slab;
+    writeFileSync(join(tmp, "roles-slab.txt"), slab + "\n");
+    const roles = (pieces: number[]): string =>
+      JSON.stringify({
+        format: "slabyrinth-piece-roles",
+        version: 1,
+        groups: [{ id: "row", role: "surface", pieces }],
+      });
+    writeFileSync(join(tmp, "roles.json"), roles([0, 1, 2]));
+    writeFileSync(join(tmp, "roles-far.json"), roles([0, 7]));
+    writeFileSync(
+      join(tmp, "roles-bad.json"),
+      JSON.stringify({
+        format: "slabyrinth-piece-roles",
+        version: 1,
+        groups: [{ id: "x", role: "wall", pieces: [0] }],
+      }),
+    );
+    const base = ["3d", "--slab", "roles-slab.txt", "--boxes", "--shots", "top", "--size", "48x36"];
+    // usage: with --check only, one input, a well-formed file
+    expect((await run([...base, "--intent", "roles.json"])).code).toBe(2);
+    expect((await run([...base, "--check", "--intent", "roles-bad.json"])).err).toContain(
+      "role: one of surface",
+    );
+    expect(
+      (await run(["3d", "--fixture", "single-room,harbour", "--boxes", "--check", "--intent", "roles.json"]))
+        .code,
+    ).toBe(2);
+    const out = join(tmp, "roles");
+    const r = await run([...base, "--check", "--intent", "roles.json", "--out", out]);
+    expect(r.code).toBe(0);
+    const index = JSON.parse(readFileSync(join(out, "index.json"), "utf8")) as {
+      renders: Array<{ checks: { unmeasured?: number } }>;
+    };
+    // drawn as boxes, the pieces are counted as not measured (a box is not the piece's surface)
+    expect(index.renders[0]?.checks.unmeasured).toBe(3);
+    // a piece the scene does not have is refused
+    const far = await run([
+      ...base,
+      "--check",
+      "--intent",
+      "roles-far.json",
+      "--out",
+      join(tmp, "roles-far"),
+    ]);
+    expect(far.code).toBe(2);
+    expect(far.err).toContain("names piece 7");
+    // before anything is read or built
+    expect(far.err).toContain("the slab has 3 pieces");
+  });
+
+  it("reads a surface's declared openings and a part's group in an intent file", () => {
+    const r = parseIntent(
+      {
+        format: "slabyrinth-piece-roles",
+        version: 1,
+        groups: [
+          { id: "w", role: "surface", pieces: [0, 1, 2], openings: [[1, 2]] },
+          { id: "p", role: "part", pieces: [3], on: "w" },
+        ],
+      },
+      "t",
+    );
+    expect(r.byIndex.get(1)).toEqual({ role: "surface", group: "w", opensTo: [2] });
+    expect(r.byIndex.get(3)).toEqual({ role: "part", group: "p", on: "w" });
+    expect(() =>
+      parseIntent(
+        {
+          format: "slabyrinth-piece-roles",
+          version: 1,
+          groups: [{ id: "w", role: "member", pieces: [0], on: "x" }],
+        },
+        "t",
+      ),
+    ).toThrow("parts only");
+    expect(() =>
+      parseIntent(
+        {
+          format: "slabyrinth-piece-roles",
+          version: 1,
+          groups: [{ id: "w", role: "surface", pieces: [0], openings: [[0, 5]] }],
+        },
+        "t",
+      ),
+    ).toThrow("openings");
   });
 
   it("batches fixtures with the shot rules under a budget, with contact sheets", async () => {

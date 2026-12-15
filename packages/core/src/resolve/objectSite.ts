@@ -28,6 +28,7 @@ import type {
   LevelId,
   LevelLink,
   MapPlan,
+  Material,
   ObjectStoreyUse,
   Opening,
   PlanIssue,
@@ -48,8 +49,9 @@ import { planPointOf, type Placed } from "../arrange";
 import { elementCharacter, wealthIndex } from "./character";
 import type { Wealth } from "../objects/body";
 import { placedBox } from "../arrange/piece";
+import { asOneBuild } from "../util/build";
 import { SIDE_STEP, SIDES } from "../gen/gridGeometry";
-import { forEachMaskCell } from "../gen/mask";
+import { cellsShape, forEachMaskCell } from "../gen/mask";
 import { shell } from "../gen/pieceFacts";
 import { rasterizeShape } from "../gen/shapes";
 import type { RoomKind } from "../gen/roomPurpose";
@@ -76,6 +78,7 @@ import {
   siteAreaId,
   siteGroundId,
   areaObject,
+  mapWideLevels,
   type BuiltObject,
   type GroundAt,
   type PlacedObject,
@@ -168,21 +171,8 @@ export interface ObjectSite {
 
 const key = (c: readonly [number, number]): string => `${c[0]},${c[1]}`;
 
-/** A cell list as a plan shape (an explicit mask). */
-function maskOf(cells: readonly Vec2[]): Area["shape"] {
-  const xs = cells.map((c) => c[0]);
-  const ys = cells.map((c) => c[1]);
-  const x0 = minOf(xs);
-  const y0 = minOf(ys);
-  const set = new Set(cells.map(key));
-  const rows: string[] = [];
-  for (let y = y0; y <= maxOf(ys); y++) {
-    let r = "";
-    for (let x = x0; x <= maxOf(xs); x++) r += set.has(key([x, y])) ? "#" : ".";
-    rows.push(r);
-  }
-  return { type: "cells", x: x0, y: y0, rows };
-}
+/** A cell list as a plan shape (an explicit mask: gen/mask.ts cellsShape). */
+const maskOf = (cells: readonly Vec2[]): Area["shape"] => cellsShape(cells);
 
 /**
  * What a person reads for a level the site stage adds, by the storeys it holds: the decks below (the holds and their
@@ -199,6 +189,8 @@ const ADDED_LEVEL_NAME: Readonly<Record<SiteLevelTag, string>> = {
 };
 /** The most levels of one kind one plan level may get (one per hull depth or deck height of its objects). */
 const MAX_BEDS = 12;
+/** The floor a body's decks and rooms aboard are paved with (the object's closer is told it: `paving`). */
+const ABOARD_FLOOR: Material = "wood_plank";
 
 /** The names of the levels the site stage may add for the objects on each of the plan's levels, by their ids. */
 export function siteLevelNames(plan: Pick<MapPlan, "levels">): Map<string, string> {
@@ -214,7 +206,8 @@ export function siteLevelNames(plan: Pick<MapPlan, "levels">): Map<string, strin
 
 /** The level at `elevation`: the plan's own, else a new empty one (void base, the deck level's bounds and theme). */
 function levelAt(plan: MapPlan, deck: Level, elevation: number, tag: SiteLevelTag): Level {
-  const found = plan.levels.find((l) => l.elevation === elevation);
+  // (never a building's storey level: it holds only its buildings' storeys)
+  const found = mapWideLevels(plan.levels).find((l) => l.elevation === elevation);
   if (found) return found;
   let id = `${deck.id}~${tag}`;
   for (let k = 2; plan.levels.some((l) => l.id === id); k++) id = `${deck.id}~${tag}${k}`;
@@ -833,6 +826,12 @@ function expandVessel(
   const params0: ComposedParams = {
     ...composedParamsOf(spec, spec.seed ?? `${String(plan.seed)}:${spec.id}`),
     ...placeLook(ground.get(deckLevel.id), spec),
+    // what its decks (courtyards in the level's theme) and its rooms (in their walls' theme) are paved with below: the
+    // joint closer reads those floors' layers from the same pieces (objects/recipe.ts closeParts)
+    paving: {
+      surface: { material: ABOARD_FLOOR },
+      space: { material: ABOARD_FLOOR, ...(roomWall.theme !== undefined ? { theme: roomWall.theme } : {}) },
+    },
   };
   const unsunk = composedLayout(params0, kit);
   // an open body and a raft have no rooms aboard: placed whole on the water (a raft's platform is its deck)
@@ -897,7 +896,7 @@ function expandVessel(
       kind: "room",
       name,
       shape: maskOf(cells),
-      floor: "wood_plank",
+      floor: ABOARD_FLOOR,
       // (at its level's floor whatever it is painted over, the plan's water half a tile down; less a sunk body's sink)
       floorHeight: aboardHeight(lv),
       walls: "auto",
@@ -914,7 +913,7 @@ function expandVessel(
       kind: "courtyard",
       name,
       shape: maskOf(cells),
-      floor: "wood_plank",
+      floor: ABOARD_FLOOR,
       floorHeight: aboardHeight(lv),
       walls: "none",
     });
@@ -1654,12 +1653,21 @@ export function objectGround(
   return out;
 }
 
-/** The plan resolved with its objects placed as sites (see the file header). */
+/** The plan resolved with its objects placed as sites (see the file header). One build (util/build.ts asOneBuild). */
 export function resolveWithObjects(
   plan: MapPlan,
   specs: readonly ObjectSpec[],
   palettes: ResolvePalettes,
   opts: ResolveOptions = {},
+): { resolved: ResolvedPlan; plan: MapPlan; sites: ObjectSite[] } {
+  return asOneBuild(() => resolveObjectsAndPlan(plan, specs, palettes, opts));
+}
+
+function resolveObjectsAndPlan(
+  plan: MapPlan,
+  specs: readonly ObjectSpec[],
+  palettes: ResolvePalettes,
+  opts: ResolveOptions,
 ): { resolved: ResolvedPlan; plan: MapPlan; sites: ObjectSite[] } {
   const ex = expandObjectSites(plan, specs, palettes);
   // afloat: the board's one water plane at the lowest waterline (none sits above the water), unless the caller says

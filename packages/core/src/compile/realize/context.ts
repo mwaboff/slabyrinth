@@ -16,7 +16,7 @@ import type {
   RoleName,
 } from "../../contracts/compiler";
 import type { LevelId, ThemeId } from "../../contracts/plan";
-import type { ResolvedPlan } from "../../contracts/resolved";
+import type { ResolvedArrangementPiece, ResolvedPlan } from "../../contracts/resolved";
 import { ValueNoise } from "../../gen/noise";
 import { frontSide } from "../../gen/pieceFacts";
 import { loadOrientation } from "../../palette/load";
@@ -28,6 +28,22 @@ import { familiesOfVariants, type FloorFamily } from "../../resolve/floorFamilie
 import { BuildFacts } from "../buildFacts";
 import { WorldFrame } from "../geometry";
 import { h32Utf16, hashUnitUtf16 } from "../../util/hash";
+import { noGridMoves, type GridMoves } from "./tileGrid";
+
+/** The group an arrangement piece was laid in (generator 8). */
+export type PieceGroup = NonNullable<ResolvedArrangementPiece["group"]>;
+
+/** The thing a grouped piece belongs to as a whole (RealizeCtx.wholes). */
+export interface Whole {
+  readonly id: string;
+}
+
+/** Where an assembly piece stands in its placement's own frame (RealizeCtx.laidAt): tiles, x east, y up, z north. */
+export interface LaidAt {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
 
 export interface RealizeOptions {
   levels?: LevelId[];
@@ -90,6 +106,35 @@ export interface RealizeCtx {
   readonly turns: Map<Placement, number>;
   /** What each custom feature's hint became, in the order realize met them (realize/features.ts writes). */
   readonly customPieces: CustomPieceReport[];
+  /**
+   * Generator 8: the group each arrangement piece was laid in (ResolvedArrangementPiece.group), by placement
+   * (realize/arrangements.ts writes): the grid net moves a group's tiles together, and the set carries it so the 3D
+   * joint checks read declared roles (`RealizedSet.groups`).
+   */
+  readonly groups: Map<Placement, PieceGroup>;
+  /**
+   * Generator 8: the thing each grouped piece belongs to as a whole (realize/arrangements.ts writes): an object's body
+   * is one thing however it was split into instances (`<id>#<n>`) and levels (`<id>@<level>`), objects/siteIds.ts
+   * objectOf; any other instance is itself (two instances of one recipe are two things). The joint checks read parts
+   * within a whole, so a joint between two parts of an object split over levels is read as one.
+   */
+  readonly wholes: Map<Placement, Whole>;
+  /**
+   * Generator 8: where each assembly piece stands in its placement's own frame, as resolve laid it (the resolved
+   * piece's x, y, z: before the placement's turn and place, the grid net and any slab rounding), by placement
+   * (realize/arrangements.ts writes). The checks match a built piece to the design's expansion by it.
+   */
+  readonly laidAt: Map<Placement, LaidAt>;
+  /** What the grid net moved (realize/tileGrid.ts, generator 8 `tilesOnGrid`); the set carries it. */
+  readonly gridMoves: GridMoves;
+  /**
+   * The realize stage that emitted each placement (`RealizeLevel.stage` when it was emitted; compile/realize.ts names
+   * them): the grid net counts its moves by stage (`gridStages`), so a stage that lays its tiles off the game's grid is
+   * named, not hidden behind the net.
+   */
+  readonly stageOf: Map<Placement, string>;
+  /** The tiles the grid net moved, by the stage that emitted them (generator 8 `tilesOnGrid`); the set carries it. */
+  readonly gridStages: Map<string, number>;
   /**
    * The role answers and the per-level facts (grid, faces, claims) of this build, shared with verify through the set
    * (compile/buildFacts.ts); links read the level above's grid from it.
@@ -285,6 +330,12 @@ export function createRealizeCtx(
     placed: new Map(),
     turns: new Map(),
     customPieces: [],
+    groups: new Map(),
+    wholes: new Map(),
+    laidAt: new Map(),
+    gridMoves: noGridMoves(),
+    stageOf: new Map(),
+    gridStages: new Map(),
     facts,
     lookup,
     pick,

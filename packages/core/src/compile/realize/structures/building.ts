@@ -10,8 +10,9 @@
  * Geometry (verified in game, forest shack test 2026-11-20): walls in the outer half of the ring cells; storey =
  * footing course + wall course; attic deck on the wall top, the 45° roof on the deck; courses one cell in and one tile
  * up; gable ends filled up to the underside of each course; chimney breast in the wall line rising past the ridge.
- * Placements carry a paste layer: "storey:<n>" for storey n, "roof" for the deck, roof, gable fill and attachment
- * roofs (absent = site).
+ * Placements carry a paste layer: "storey:<n>" for storey n (generator 8: n counted across the building's stacked
+ * volumes, resolve/structureFaces.ts storeyLayer), "roof" for the deck, roof, gable fill and attachment roofs (absent =
+ * site).
  *
  * Hand-offs (returned by their step, passed to the readers below): the storey faces each opening takes (openings.ts),
  * the windows the courses built (read by the window lights), the volumes' flat tops (read by the roof furniture).
@@ -23,7 +24,11 @@ import {
   chimneyWalls,
   foreignCells,
   mainVolumeId,
+  ownedByStorey,
   storeyFill,
+  storeyFloorsLaid,
+  storeyRoomFloors,
+  storeyLayer,
   storeyWallFaces,
   structureNeighbours,
   volumeTag,
@@ -59,6 +64,8 @@ interface BuildingShape {
   /** Cells of every other building of the level: no parapet, detail or balcony stands against them. */
   foreign: ReadonlySet<string>;
   ruined: boolean;
+  /** The floors its storey levels and the plan's levels over it lay (generator 8: resolve/structureFaces.ts). */
+  owned: ReadonlyMap<string, readonly number[]>;
 }
 
 /** The building's steps, in the order their placements are emitted. */
@@ -93,6 +100,9 @@ function shapeOf(b: StructureCtx): BuildingShape {
     chimneyWall: chimneyWalls(st),
     foreign: foreignCells(lv.L, st),
     ruined: st.condition === "ruined",
+    owned: lv.ctx.profile.storeyLevels
+      ? storeyFloorsLaid(lv.ctx.resolved.levels, lv.L.id, st)
+      : storeyRoomFloors(lv.ctx.resolved.levels, lv.L.id, st.id),
   };
 }
 
@@ -120,6 +130,8 @@ function layStoreys(
     : undefined;
   const doorUse = designDoorFamily(st);
   const windows: LitWindow[] = [];
+  // ("x,y,floorTop" of upper-storey cells whose floor is not laid)
+  const bare = new Set<string>();
   const solid = new Map<string, Map<string, WallSpan>>();
   for (const v of vols) {
     const tag = tagOf(v.id);
@@ -130,17 +142,22 @@ function layStoreys(
       const ground = s === 0 && v.on === null;
       const own = setOf(sp.cells);
       const ops = opsBy.get(ground ? GROUND_FACES : storeyFaces(v.id, s)) ?? new Map<string, StoreyOpening>();
-      const layer = `storey:${s}`;
+      // generator 8 (`buildingStoreyTags`): the building's storey, counted across its stacked volumes
+      const layer = storeyLayer(vols, v.id, s, lv.ctx.profile.buildingStoreyTags);
       const fallen = holesOf.get(storeyFaces(v.id, s));
+      // generator 8 (`storeyLevels`): a storey level lays the floor of the storeys it gives rooms, and a plan level at a
+      // storey's floor the floor of its own rooms there
+      const laid = new Set(
+        [...own].filter((k) => !fallen?.has(k) && !ownedByStorey(shape.owned, k, sp.floorTop)),
+      );
       if (!ground)
-        layTiles(
-          b,
-          [floorRole(sp.floor)],
-          fallen ? new Set([...own].filter((k) => !fallen.has(k))) : own,
-          sp.floorTop - 0.5,
-          "floor",
-          { id: `${tag}~floor${s}`, layer },
-        );
+        layTiles(b, [floorRole(sp.floor)], laid, sp.floorTop - 0.5, "floor", {
+          id: `${tag}~floor${s}`,
+          layer,
+        });
+      // generator 8 (`upperRooms`): a storey whose floor the theme has no piece of has no floor: nothing stands on it
+      if (!ground && lv.ctx.profile.upperRooms && b.lookup([floorRole(sp.floor)], undefined, true) === null)
+        for (const k of laid) bare.add(`${k},${String(sp.floorTop)}`);
       const prev = v.storeys[s - 1];
       if (prev && sp.seam && !ruined) laySeam(b, prev, sp, `${tag}~seam${s}`);
       if (sp.walls === null) return;
@@ -169,7 +186,11 @@ function layStoreys(
       });
     });
   }
-  return { windows, solid };
+  // (a lit window's light stands on its storey's floor: none where that floor is not laid)
+  return {
+    windows: windows.filter((w) => !bare.has(`${String(w.x)},${String(w.y)},${String(w.floorTop)}`)),
+    solid,
+  };
 }
 
 /** Each volume's roof, the valleys merged first (generator 3); the main volume's top and the flat tops. */

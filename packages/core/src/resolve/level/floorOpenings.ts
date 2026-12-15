@@ -17,6 +17,7 @@ import { SIDES } from "../../gen/gridGeometry";
 import { ValueNoise } from "../../gen/noise";
 import { isLowWallStyle } from "../../gen/wallStyles";
 import { elementSeed, h32, hashUnit, subSeed } from "../../util/hash";
+import { levelUnder } from "../levelGrid";
 import { roughenLumps } from "../organic";
 import type { FeatureWork } from "./features";
 import { type ReadOnly, type ResolveGrid, RAILING_HEIGHT } from "./grid";
@@ -245,8 +246,13 @@ export function stepOpeningRims(work: ResolveGrid, out: FloorOpeningRecords): vo
 export function linkFloorOpenings(levels: readonly ResolveLevelState[]): void {
   if (levels[0]?.grid.profile.floorOpenings !== true) return;
   const byElev = [...levels].sort((a, b) => a.grid.level.elevation - b.grid.level.elevation);
-  for (const s of levels)
-    linkOpenings(s, byElev.filter((o) => o.grid.level.elevation < s.grid.level.elevation).pop());
+  // generator 8 (`ceilingPerCell`): each cell of an opening looks into the level under that cell
+  const perCell = levels[0].grid.profile.ceilingPerCell;
+  for (const s of levels) {
+    const lower = byElev.filter((o) => o.grid.level.elevation < s.grid.level.elevation).pop();
+    if (perCell) linkOpeningsPerCell(s, levels, lower);
+    else linkOpenings(s, lower);
+  }
 }
 
 /**
@@ -260,37 +266,120 @@ function linkOpenings(level: ResolveLevelState, lower: ResolveLevelState | undef
     const xy = fo.cells.map((i) => work.cellXY(i) as Vec2);
     const path = `/levels/${work.li}/terrain`;
     if (!lower || !below) {
-      work.issue(
-        "warning",
-        "opening_no_floor_below",
-        `floor opening "${fo.id}" has no level below it to look into`,
-        {
-          path,
-          elementId: fo.id,
-          hint: "add a level one storey (2.5) lower with a room under the opening, or use an area with floor none for an open pit",
-        },
-      );
+      noLevelBelow(work, fo.id, path);
       continue;
     }
     fo.below = below.level.id;
     fo.floorBelow = xy.filter(([x, y]) => below.hasFloorAt(x, y)).length;
     if (fo.floorBelow < Math.ceil(xy.length * FLOOR_BELOW_SHARE)) {
       const first = xy.find(([x, y]) => !below.hasFloorAt(x, y)) ?? xy[0];
-      work.issue(
-        "warning",
-        "opening_no_floor_below",
-        `floor opening "${fo.id}" on ${work.level.id}: only ${fo.floorBelow} of its ${xy.length} cells have open floor on ${below.level.id} under them (e.g. ${first?.[0]},${first?.[1]} is solid rock, void or another hole); you would look into rock`,
-        {
-          path,
-          elementId: fo.id,
-          ...(first ? { cell: first } : {}),
-          hint: `put a room of ${below.level.id} under the opening (same x,y cells), or move the opening over the room below`,
-        },
-      );
+      littleFloorBelow(work, fo, xy, below.level.id, first, path);
     }
     if (fo.rubble) lower.floorOpenings.rubbleUnder.push({ id: fo.id, cells: xy, seed: fo.seed });
     if (fo.rubble && work.profile.rubbleMounds) moundUnder(below, xy, fo.seed);
   }
+}
+
+/**
+ * Generator 8 (`ceilingPerCell`): what lies under each cell of each floor opening of a level, the level under that
+ * cell (resolve/levelGrid.ts levelUnder), so an opening over two levels (a gallery over a street and a building's
+ * storey) looks into each where it lies over it. The opening records the level under most of its cells (else the next
+ * level down by elevation); each level under it heaps the rubble of a collapse under its own cells.
+ */
+function linkOpeningsPerCell(
+  level: ResolveLevelState,
+  levels: readonly ResolveLevelState[],
+  lower: ResolveLevelState | undefined,
+): void {
+  const work = level.grid;
+  const grids = levels.map((l) => l.grid);
+  for (const fo of level.floorOpenings.holes) {
+    const xy = fo.cells.map((i) => work.cellXY(i) as Vec2);
+    const path = `/levels/${work.li}/terrain`;
+    // the level under each cell, in the opening's cell order
+    const under = new Map<ResolveLevelState, Vec2[]>();
+    let first: Vec2 | undefined;
+    for (const c of xy) {
+      const g = levelUnder(work, grids, c[0], c[1]);
+      const s = g === null ? undefined : levels[grids.indexOf(g)];
+      if (s === undefined) {
+        first ??= c;
+        continue;
+      }
+      const cells = under.get(s) ?? [];
+      cells.push(c);
+      under.set(s, cells);
+    }
+    if (under.size === 0 && lower === undefined) {
+      noLevelBelow(work, fo.id, path);
+      continue;
+    }
+    let most: ResolveLevelState | undefined = lower;
+    let mostCells = 0;
+    for (const [s, cells] of under)
+      if (cells.length > mostCells) {
+        most = s;
+        mostCells = cells.length;
+      }
+    const belowId = (most ?? lower)?.grid.level.id;
+    if (belowId !== undefined) fo.below = belowId;
+    fo.floorBelow = [...under.values()].reduce((n, cells) => n + cells.length, 0);
+    if (fo.floorBelow < Math.ceil(xy.length * FLOOR_BELOW_SHARE))
+      littleFloorBelow(
+        work,
+        fo,
+        xy,
+        belowId ?? "",
+        first ?? xy[0],
+        path,
+        under.size > 0 ? [...under.keys()].map((s) => s.grid.level.id) : [belowId ?? ""],
+      );
+    if (!fo.rubble) continue;
+    for (const [s, cells] of under) {
+      s.floorOpenings.rubbleUnder.push({ id: fo.id, cells, seed: fo.seed });
+      if (work.profile.rubbleMounds) moundUnder(s.grid, cells, fo.seed);
+    }
+  }
+}
+
+/** A floor opening with no level below it at all. */
+function noLevelBelow(work: ResolveGrid, id: string, path: string): void {
+  work.issue(
+    "warning",
+    "opening_no_floor_below",
+    `floor opening "${id}" has no level below it to look into`,
+    {
+      path,
+      elementId: id,
+      hint: "add a level one storey (2.5) lower with a room under the opening, or use an area with floor none for an open pit",
+    },
+  );
+}
+
+/**
+ * A floor opening with open floor under too few of its cells (`first`: one without), on level `belowId` (generator 8,
+ * `ceilingPerCell`: the floor counted on every level under it, `belowIds`, and all of them named).
+ */
+function littleFloorBelow(
+  work: ResolveGrid,
+  fo: { id: string; floorBelow: number },
+  xy: readonly Vec2[],
+  belowId: string,
+  first: Vec2 | undefined,
+  path: string,
+  belowIds: readonly string[] = [belowId],
+): void {
+  work.issue(
+    "warning",
+    "opening_no_floor_below",
+    `floor opening "${fo.id}" on ${work.level.id}: only ${fo.floorBelow} of its ${xy.length} cells have open floor on ${belowIds.join(" and ")} under them (e.g. ${first?.[0]},${first?.[1]} is solid rock, void or another hole); you would look into rock`,
+    {
+      path,
+      elementId: fo.id,
+      ...(first ? { cell: first } : {}),
+      hint: `put a room of ${belowId} under the opening (same x,y cells), or move the opening over the room below`,
+    },
+  );
 }
 
 /**

@@ -202,7 +202,7 @@ function kitHullParts(d: BodyFrame, kit: ObjectKit, h: KitHull): Part[] {
     // a forecastle: its sides of the kit's walls to the bow block, the quarter-round walls round the bow, the rails
     // and the curved bulwark on its deck, a rail across its break
     const walls = [...raisedSides(d.fore.x, bowStart), ...endWalls(d, kit, h, d.deck, false, false)];
-    if (walls.length > 0) parts.push(part("raised sides", "mass", walls));
+    if (walls.length > 0) parts.push(part("raised sides", "mass", walls, { role: "surface" }));
     sides(d.fore.x, bowStart, d.fore.y);
     endRail(false, d.fore.y);
     if (generatorProfile(kit.generator).railedDeckEdges)
@@ -219,7 +219,7 @@ function kitHullParts(d: BodyFrame, kit: ObjectKit, h: KitHull): Part[] {
       ...raisedSides(sideFrom, aftX),
     ];
     if (gallery) pushAll(walls, gallery.place(-half, d.deck, hb));
-    if (walls.length > 0) parts.push(part("raised sides", "mass", walls));
+    if (walls.length > 0) parts.push(part("raised sides", "mass", walls, { role: "surface" }));
     sides(sternStart, aftX, top);
     sternRail(top);
     // generator 6 (`railedDeckEdges`): every edge of a raised walking surface with a drop below it is railed, so the
@@ -236,8 +236,15 @@ function kitHullParts(d: BodyFrame, kit: ObjectKit, h: KitHull): Part[] {
     wear.rail,
     "rail",
   );
+  // (a surface its wear broke out is meant to have gaps)
   const worn = parts.map((p) =>
-    p.slot === "mass" ? { ...p, pieces: broken(p.pieces, wear.wall, p.name) } : p,
+    p.slot === "mass"
+      ? {
+          ...p,
+          pieces: broken(p.pieces, wear.wall, p.name),
+          ...(wear.wall > 0 ? { open: true as const } : {}),
+        }
+      : p,
   );
   const weed = waterlineGrowth(d, kit, wear.weed);
   // generator 7 (`hullEndsTuck`): an end block slid into the last side section is one fused group with the sides
@@ -245,16 +252,18 @@ function kitHullParts(d: BodyFrame, kit: ObjectKit, h: KitHull): Part[] {
   const slid = (q: Placed): boolean =>
     (q.x < 0 ? kitEndShift(d, true) : kitEndShift(d, false)) > 0 && Math.abs(q.x) > half - h.end - 1e-6;
   const fusedEnds = ends.filter(slid);
-  const hullPart = part("hull", "mass", [...hull, ...fusedEnds]);
+  const hullPart = part("hull", "mass", [...hull, ...fusedEnds], { role: "surface" });
   return [
     fusedEnds.length > 0 ? { ...hullPart, fused: true as const } : hullPart,
     part(
       "stem and stern",
       "supports",
       ends.filter((q) => !slid(q)),
+      { role: "surface" },
     ),
     ...worn,
-    part("bulwark rail", "face", kept),
+    // (a railing, opened where a way crosses it: a surface meant to have gaps)
+    part("bulwark rail", "face", kept, { role: "surface", open: true }),
     ...(weed.length > 0 ? [part("weed", "trim", weed, { rung: 100, kind: "detail" })] : []),
   ];
 }
@@ -463,6 +472,7 @@ function wallStoreys(d: BodyFrame, kit: ObjectKit, h: KitHull): Part[] {
       "hull storeys",
       "mass",
       walls.filter((q) => !inGangway(d, q)),
+      { role: "surface" },
     ),
     part("storey bands", "trim", bands),
     part("guns below", "stowage", guns, { rung: 100, kind: "detail" }),

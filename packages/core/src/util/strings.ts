@@ -20,13 +20,15 @@ export function editDistance(a: string, b: string): number {
 /**
  * Closest candidate to `input` (case-insensitive edit distance; substring matches count as distance 1),
  * or undefined when nothing is reasonably close (distance > max(2, 40% of the input length)).
- * Ties keep the earlier candidate, so results are deterministic.
+ * Ties keep the earlier candidate, so results are deterministic. Never `input` itself: every caller builds a "did you
+ * mean" hint, and one that repeats what was written tells the model nothing (a field refused on the wrong form).
  */
 export function nearest(input: string, candidates: readonly string[]): string | undefined {
   const needle = input.toLowerCase();
   let best: string | undefined;
   let bestScore = Infinity;
   for (const c of candidates) {
+    if (c === input) continue;
     const hay = c.toLowerCase();
     let score = editDistance(needle, hay);
     if (needle.length >= 3 && hay.length >= 3 && (hay.includes(needle) || needle.includes(hay))) {

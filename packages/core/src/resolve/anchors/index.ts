@@ -40,6 +40,16 @@ export interface AnchorOptions {
   readonly defaultTheme?: ThemeId;
   /** A passage reaching the board edge is an exit (resolve/wallFaces.ts). */
   readonly boardEdgeIsExit?: boolean;
+  /**
+   * A building's storeys are counted across its stacked volumes in their paste layers (generator 8,
+   * `buildingStoreyTags`: resolve/structureFaces.ts storeyLayer); else each volume counts its own.
+   */
+  readonly buildingStoreys?: boolean;
+  /**
+   * Generator 8 (`storeyLevels`): true on a cell a link the resolver itself laid stands on; a room reaches it from its
+   * nearest door along the wall band, not through its middle (zones.ts).
+   */
+  readonly generatedLink?: (x: number, y: number) => boolean;
 }
 
 export class LevelAnchors {
@@ -71,7 +81,13 @@ export class LevelAnchors {
         claimed: structureClaims(L).edges,
         boardEdgeIsExit: this.opts.boardEdgeIsExit ?? false,
       });
-      this.walls = wallAnchors(L, this.grid, faces, this.opts.mountOf ?? (() => "half-cell"));
+      this.walls = wallAnchors(
+        L,
+        this.grid,
+        faces,
+        this.opts.mountOf ?? (() => "half-cell"),
+        this.opts.buildingStoreys ?? false,
+      );
     }
     return this.walls;
   }
@@ -89,7 +105,7 @@ export class LevelAnchors {
       case "storeyLine":
         return this.wallsOf().storeyLines;
       case "zone":
-        return zoneAnchors(L, g);
+        return zoneAnchors(L, g, this.opts.generatedLink);
       case "surface":
         return surfaceAnchors(L, g, this.opts.topOf ?? (() => null));
       case "point":

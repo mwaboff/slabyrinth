@@ -198,6 +198,8 @@ export interface Cutaway {
   maxStorey?: number;
   /** Draw only pieces whose box meets this plan rectangle: a thing and its surroundings. */
   within?: PlanRect;
+  /** Draw only pieces whose box starts below this height (tiles): what stands above a thing's top is cut away. */
+  maxY?: number;
 }
 
 /** A rectangle in plan (x east, z north), tiles. */

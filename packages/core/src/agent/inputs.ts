@@ -8,19 +8,29 @@ import { z } from "zod";
 import { FEATURE_TYPES, type DesignBrief } from "../contracts/plan";
 import type { PlanOp } from "../contracts/ops";
 import { GAME_SYSTEM_IDS } from "../plan/gameSystems";
-import { PlanOpSchema } from "../plan/schema";
+import {
+  AssemblyEditSchema,
+  AssemblyPartSchema,
+  AssemblySchema,
+  IdSchema,
+  PIECE_KEY,
+  PlanOpSchema,
+} from "../plan/schema";
 import { zodIssueToPlanIssue } from "../plan/zodIssues";
+import { JSON_DEPTH_MAX, nestsDeeperThan } from "../util/depth";
 import type {
   AskQuestionsInput,
   CompilePreviewInput,
+  FindPiecesInput,
   ListCatalogInput,
   Render3dRequest,
   ToolName,
   UpdateBriefInput,
   ViewMapImageInput,
   ViewPlanInput,
+  WriteAssemblyInput,
 } from "./tools";
-import { RENDER3D_COLOURS } from "./tools";
+import { PIECE_COLOURS, PIECE_SHAPES, RENDER3D_COLOURS } from "./tools";
 
 /** One error line of a rejected tool call (§3.4). */
 export interface ReportError {
@@ -182,6 +192,12 @@ const ShotNameSchema = z.union([
   z.string().regex(/^(level|front|interior):\S+$/),
 ]);
 
+/** The same with tools-1.14.0's close-ups: close:<placement id> and design:<assembly id>. */
+const ShotNameWithCloseUpsSchema = z.union([
+  z.enum(["overview", "flagged", "changed"]),
+  z.string().regex(/^(level|front|interior|close|design):\S+$/),
+]);
+
 const VIEW_BUILD_3D_FIELDS = {
   shots: z.array(ShotNameSchema).min(1).max(4).optional(),
   max: z.int().min(1).max(4).optional(),
@@ -190,8 +206,15 @@ const VIEW_BUILD_3D_FIELDS = {
 /** view_build_3d as tools-1.12.0 and older offer it: no colour (a conversation on those is held to it, `offersColour`). */
 const ViewBuild3dBeforeColourSchema = z.strictObject(VIEW_BUILD_3D_FIELDS);
 
+/** view_build_3d as tools-1.13.0 offers it: colour, no close-ups (a conversation on it is held to it, `offersCloseUps`). */
+const ViewBuild3dBeforeCloseUpsSchema = z.strictObject({
+  ...VIEW_BUILD_3D_FIELDS,
+  colour: z.enum(RENDER3D_COLOURS).optional(),
+});
+
 const ViewBuild3dSchema = z.strictObject({
   ...VIEW_BUILD_3D_FIELDS,
+  shots: z.array(ShotNameWithCloseUpsSchema).min(1).max(4).optional(),
   colour: z.enum(RENDER3D_COLOURS).optional(),
 });
 
@@ -200,6 +223,59 @@ const CompilePreviewSchema = z.strictObject({ levels: z.array(z.string()).max(8)
 const ListCatalogSchema = z.strictObject({
   what: z.enum(["themes", "features", "materials", "wall_styles", "presets"]),
   theme: z.string().optional(),
+});
+
+/** Three sides in tiles (x, y, z), none below 0. */
+const pieceSides = z.array(z.number().min(0)).min(3).max(3);
+
+const FindPiecesSchema = z.strictObject({
+  words: z.string().max(80).optional(),
+  shape: z.enum(PIECE_SHAPES).optional(),
+  size: z
+    .strictObject({ about: pieceSides.optional(), min: pieceSides.optional(), max: pieceSides.optional() })
+    .optional(),
+  kind: z.enum(["tile", "prop"]).optional(),
+  colour: z.enum(PIECE_COLOURS).optional(),
+  use: z.string().max(80).optional(),
+  like: z.string().optional(),
+  theme: z.string().optional(),
+  page: z.int().min(1).max(20).optional(),
+  show: z.array(z.string()).min(1).max(4).optional(),
+});
+
+/**
+ * write_assembly (tools-1.14.0 on): the tool's loose JSON part is checked here by the plan's own part schema
+ * (each operator's fields and limits), naming the part's path; edits by the ops' edit schema, without the piece-table
+ * form (pieces are written as `pieces`).
+ */
+const WriteAssemblySchema = z.strictObject({
+  baseVersion: z.int().min(0),
+  id: IdSchema,
+  name: z.string().min(1).max(60).optional(),
+  meant: AssemblySchema.shape.meant.unwrap().optional(),
+  pieces: z
+    .array(z.strictObject({ key: z.string().regex(PIECE_KEY), id: z.string().max(64) }))
+    .max(64)
+    .optional(),
+  parts: z.array(AssemblyPartSchema).min(1).max(160).optional(),
+  edits: z
+    .array(AssemblyEditSchema.options[0].or(AssemblyEditSchema.options[1]).or(AssemblyEditSchema.options[2]))
+    .min(1)
+    .max(40)
+    .optional(),
+  decks: AssemblySchema.shape.decks.unwrap().optional(),
+  notes: z.string().max(1000).optional(),
+});
+
+/** technique_cards (tools-1.14.0 on; 02-contract-text §3.4). Core's own: the contract names the tool, not its input. */
+export interface TechniqueCardsInput {
+  need?: string;
+  ids?: string[];
+}
+
+const TechniqueCardsSchema = z.strictObject({
+  need: z.string().max(120).optional(),
+  ids: z.array(z.string()).min(1).max(3).optional(),
 });
 
 export interface CreatePlanEnvelope {
@@ -226,6 +302,9 @@ export interface ToolInputs {
   view_build_3d: Render3dRequest;
   compile_preview: CompilePreviewInput;
   list_catalog: ListCatalogInput;
+  find_pieces: FindPiecesInput;
+  write_assembly: WriteAssemblyInput;
+  technique_cards: TechniqueCardsInput;
 }
 
 /** Each tool's input schema (what the executor holds a call to; test/unit/agent/toolSchemas.test.ts ties it to the
@@ -240,6 +319,9 @@ export const TOOL_INPUT_SCHEMAS: { readonly [K in ToolName]: z.ZodType } = {
   view_build_3d: ViewBuild3dSchema,
   compile_preview: CompilePreviewSchema,
   list_catalog: ListCatalogSchema,
+  find_pieces: FindPiecesSchema,
+  write_assembly: WriteAssemblySchema,
+  technique_cards: TechniqueCardsSchema,
 };
 
 export type ValidatedInput<K extends ToolName> =
@@ -258,6 +340,14 @@ export function validateViewBuild3dBeforeColour(input: unknown): ValidatedInput<
   return validateWith("view_build_3d", ViewBuild3dBeforeColourSchema, input);
 }
 
+/**
+ * view_build_3d held to the schema a conversation on tools-1.13.0 was shown (colour, no close:/design: views): such a
+ * call naming a close-up is refused exactly as it was before tools-1.14.0 offered them.
+ */
+export function validateViewBuild3dBeforeCloseUps(input: unknown): ValidatedInput<"view_build_3d"> {
+  return validateWith("view_build_3d", ViewBuild3dBeforeCloseUpsSchema, input);
+}
+
 function validateWith<K extends ToolName>(name: K, schema: z.ZodType, input: unknown): ValidatedInput<K> {
   const raw = invalidJsonRaw(input);
   if (raw !== null) {
@@ -272,6 +362,17 @@ function validateWith<K extends ToolName>(name: K, schema: z.ZodType, input: unk
       ],
     };
   }
+  if (nestsDeeperThan(input))
+    return {
+      ok: false,
+      errors: [
+        {
+          code: "invalid_input",
+          msg: `the tool input nests more than ${JSON_DEPTH_MAX} levels deep`,
+          hint: "nest parts fewer levels deep: put repeated parts side by side in one operator",
+        },
+      ],
+    };
   const parsed = schema.safeParse(input);
   if (parsed.success) return { ok: true, value: parsed.data as ToolInputs[K] };
   const errors: ReportError[] = parsed.error.issues.map((issue) => {
@@ -282,7 +383,14 @@ function validateWith<K extends ToolName>(name: K, schema: z.ZodType, input: unk
     const m = name === "edit_plan" ? /^\/ops\/(\d+)/.exec(pi.path ?? "") : null;
     if (m?.[1] !== undefined) e.op = Number(m[1]);
     if (name === "list_catalog" || name === "view_plan") addEnumHint(e, issue);
-    if (name === "view_build_3d" && (e.path ?? "").startsWith("/shots/"))
+    if (name === "view_build_3d" && schema === ViewBuild3dSchema && /^\/shots(\/\d+)?$/.test(e.path ?? "")) {
+      // tools-1.14.0 on (new working text): the name itself said, and every kind of view, close-ups too; an error on
+      // the list itself (too many views, none, not a list) gets the same list of views
+      const shot = e.path === "/shots" ? null : shotAt(input, issue.path[1]);
+      if (shot !== null) e.msg = `"${shot}" is not a view`;
+      e.hint =
+        "a view is overview, flagged, changed, level:<level id>, front:<element id>, interior:<element id>, close:<placement id> or design:<assembly id>";
+    } else if (name === "view_build_3d" && (e.path ?? "").startsWith("/shots/"))
       e.hint =
         "a view is overview, flagged, changed, level:<level id>, front:<element id> or interior:<element id>";
     if (name === "view_build_3d" && e.path === "/colour" && issue.code === "invalid_value")
@@ -290,6 +398,14 @@ function validateWith<K extends ToolName>(name: K, schema: z.ZodType, input: unk
     return e;
   });
   return { ok: false, errors };
+}
+
+/** The view name at `index` of an input's shots, when it is a string. */
+function shotAt(input: unknown, index: PropertyKey | undefined): string | null {
+  const shots = (input as { shots?: unknown } | null)?.shots;
+  if (!Array.isArray(shots) || typeof index !== "number") return null;
+  const s: unknown = shots[index];
+  return typeof s === "string" ? s : null;
 }
 
 function addEnumHint(e: ReportError, issue: z.core.$ZodIssue): void {

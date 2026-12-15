@@ -13,13 +13,13 @@ import { GENERATOR_VERSIONS, type GeneratorVersion } from "../contracts/plan";
  *   - VOCABULARY: plan words a generator understands beyond the base set.
  *
  * A switch is on in its first generator and in every later one, by construction, so the SWITCHES table read top to
- * bottom is the changelog of the generators. Generators 1 to 7 are released: what they turn on is frozen, and so is
- * their output (test/golden/generator2 to generator7). New behaviour is a new switch that starts in the open
- * generator; none is open after 0.6.0, so the next behaviour change first opens generator 8 (0.6.1's model texts,
- * sp-1.17.0 and tools-1.13.0, were opened and released without one: they change no build). A later generator never
- * switches an old behaviour off: it adds a new switch for the new behaviour, and the code reads the new one first.
- * Opening generator 8 means adding a version to GENERATOR_VERSIONS (contracts/plan.ts); the compiler then asks for
- * its VOCABULARY entry, and new switches start in 8.
+ * bottom is the changelog of the generators. Generators 1 to 8 are released: what they turn on is frozen, and so is
+ * their output (test/golden/generator2 to generator8). New behaviour is a new switch that starts in the open
+ * generator; none is open after 0.7.0, so the next behaviour change first opens generator 9 (0.6.1's model texts,
+ * sp-1.17.0 and tools-1.13.0, were opened and released without a generator: they change no build). A later generator
+ * never switches an old behaviour off: it adds a new switch for the new behaviour, and the code reads the new one
+ * first. Opening generator 9 means adding a version to GENERATOR_VERSIONS (contracts/plan.ts); the compiler then asks
+ * for its VOCABULARY entry, and new switches start in 9.
  *
  * Palette roles carry their own first generator (`minGenerator` in the palette data, palette/resolve.ts): palettes
  * are data, generated and user-written, so they name a version rather than a switch. A test keeps the roles of the
@@ -775,6 +775,72 @@ const SWITCHES = {
     7,
     "A sail along the body is rows of sail-cloth pieces laid into one another to its shape (objects/makers/sail.ts, arrange/fused.ts): a gaff sail a trapezoid over the mast's lower stage, its leech the slanted sail piece's cut; a panel sail beside its mast, battened, its leech curved; sized from the stage, the room aft and the beam; the sail as laid keeps its rig's proportion and a gaff shorter than its boom, else it is furled and said. A square-rigged ship's fore-and-aft mast carries square sails over its lower stage. Every sail, set or furled, and the spar that carries it hang off the mast as built at the heights they span (makers/solids.ts standingIn: a cluster of poles, a stage set forward, the kit's wide base): a square yard against the mast's forward face, its cloth just forward of it. Before, both were a wall of small sail pieces in two layers the full height of the mast, and a sail beside its mast was placed by one pole's width, through the outer poles of a cluster.",
   ),
+
+  // ── generator 8 (released in 0.7.0) ──
+  tilesOnGrid: on(
+    8,
+    "Every tile realize stores has its min corner on the half-tile grid across and the quarter-tile grid up, at a quarter turn (util/tileGrid.ts). The cave rock mass and its foot stones are planned on the grid (gen/cavewall.ts: each piece laid where the game draws it as it is chosen, so cover, fit and closure are judged there, and no two like pieces turned alike stand side by side near the floor), and the solid shell's cap and strips are laid on the grid step at or below flush; the mass counts cover on its pieces' measured outlines, and a see-through slit left in the rock as drawn gets a column (compile/realize/rockSight.ts); a wall's plinth, a fraction of a tile proud, is laid where generator 7 lays one, of a prop of the same material, else of its tile course on its module standing out by its measured depth where the keep-clear rule allows (resolve/recipes/walls.ts). The net behind every stage (compile/realize/tileGrid.ts) moves any tile still off the grid: the tiles of one part (a declared group in its whole, else the touching pieces of an element), and tiles of other parts touching them at the same remainder, by one vector toward closure, never into space the plan keeps clear or into a half of an open cell neither its own place nor the game's snap took, and never joined worse than the game's own snap would leave them; the part's props with them; a prop resting on or hung on a moved tile (within a reach that grows with the tile's measured roughness) re-seated, a tile there only counted (left), a prop standing against a face that moved away counted (stranded); every move counted on the realized set, by the stage that laid it. Before, a stage could store a tile off the grid, which the game draws up to a quarter tile across or an eighth up from where it was stored.",
+  ),
+  jointsClosed: on(
+    8,
+    "Composed objects' makers and the detail recipes declare their parts (ResolvedArrangementPiece.group: the part's path and role, surface, member, part, rests or apart; buildings, wall runs and terrain do not yet) and pass them through the shared joint closer (arrange/joints.ts), which reads joints inside one part only: a member's sections are seated on one axis (arrange/member.ts: each on the previous section's measured centreline, its foot kept where the maker fastened it, slid into the last until its near end is buried; a section whose own line still leaves it is reported); a hole in a surface's run is filled with the kit's own shorter pieces; a slit between a surface's courses is closed with the kit's joint piece the kit table lists for that joint's shape (palette/kits.ts) where it reaches across the slit as laid. Makers declare shells, sides and storeys as surfaces, a railing as an open surface and spars as members (objects/recipe.ts closeParts); a detail recipe's instance is one part (nothing in it is closed yet). Before, pieces were placed by their boxes and a joint was left as the box arithmetic left it.",
+  ),
+  partsConnected: on(
+    8,
+    "The build checks that a declared member's consecutive pieces meet on their measured ends (verify_member_broken) and that a declared part touches the rest of its element on the pieces' measured envelopes (verify_part_detached), never on collider boxes (compile/verify/joints.ts; review notes member_broken and part_detached). Before, support and clash read boxes only, which touched where the real pieces were apart.",
+  ),
+  surfaceSeams: on(
+    8,
+    "The build checks every declared surface (not marked open) for a slit between its courses or a hole in its runs of 0.1 tile or more on the pieces' measured shapes (verify_surface_open, compile/verify/joints.ts; review note surface_open). Before, gaps were probed only at fixed heights along planned wall runs.",
+  ),
+  assemblies: on(
+    8,
+    "Assemblies and their placements on the ground are resolved and built (resolve/level/assemblies.ts: before the level's features, a solid placement's cells reserved, its parts through the shared joint closer; compile/realize/arrangements.ts places each piece from its snapshot, no palette, within PLAN_LIMITS.assemblyPiecesPerMap): MapPlan.assemblies are expanded into pieces by their parts' operators (arrange/assembly.ts: run, stack, grid, ring, mirror, group, use, along; a run's length and a stack's height filled with the last copy flush, a tile's run and course fitted to its module, a closed ring's count raised until neighbours overlap, every tile at a quarter turn and on the game's grid, the moves said) and placed through Level.stamps (a placement naming `assembly` is valid; one naming `stampId` stays stamp_unsupported; mounts other than the ground are refused, not yet built). The build checks each placement on its pieces' measured shapes (compile/verify/assemblies.ts): a group of touching pieces that neither its ground nor another thing holds (verify_assembly_floating) and pairs of pieces with large faces in one plane, not those the operators overlap by construction (verify_assembly_flicker); a ground placement whose base is over floor of more than one height or over cells with no floor gets one finding for the placement (verify_assembly_ground, which also says a base its lift sinks below the floor), and its pieces are never judged one by one as props (Solid.modelWritten). Before, every non-empty Level.stamps was stamp_unsupported.",
+  ),
+  shapeHelpers: on(
+    8,
+    "An assembly's revolve and loft parts are built (arrange/assemblyRevolve.ts, assemblyLoft.ts, laid through arrange/assemblyShell.ts): revolve, a round surface of one prop in rings course on course along its shape's or profile's line, each ring of a facet count that divides 24 (15° turns) with its facets overlapping past every corner, courses overlapping up and across so no slit shows from the side or above, alternate courses turned between joints, the last course flush with the top, cap on the top and band round each course joint sunk into the shell; loft, any outline (a rounded rectangle or a polygon) inset course by course, its sides and its corner arcs (faceted so one piece spans a facet) overlapping past every corner, a tile only on sides east-west or north-south and as a kit's curved corner at a quarter turn, top laid over the last course and band round each joint. Corners reach past by the overlap plus how much narrower the piece's measured ends are than its depth, courses over by the overlap plus the dips in its measured top; each band, a cap and a top are parts of their own under the part's group (`<path>/band/<k>`, `/cap`, `/top`). Overlaps never leave two faces of one piece in one plane while util/tileGrid.ts TILE_GRID_ASSUMED says they flicker (the overlapping piece stands arrange/fused.ts PROUD off it). Each helper's pieces are read by the build's own seam readings before they are handed back (arrange/shellSeams.ts): a shell is built closed and held, or the part is refused naming what does not close (a fold, a step the piece cannot close, a cap wider open than it spans, a radius under the piece's depth, a top that cannot cover, a tile side off the axes or off its module), or a note says what was changed (a height the rings reach, a rectangle fitted to the tile's module). Each piece states its place in its shell (arrange/piece.ts Placed.shell) and the assembly flicker check spares the shell's own joints. Before, both were refused as not built yet.",
+  ),
+  flightsStayOpen: on(
+    8,
+    "A wall run never closes a flight of steps: an edge a stairs op, a platform's or a path's way up made a stair edge keeps it, and an added wall run (the plan's own, a plinth's rim, a yard's wall) leaves a gap there (resolve/level/edges.ts stepWallRuns), still the run's for anything that asks: a door or gate placed on that edge stands in the run, with its style and height (ResolveGrid.runOverFlight). Before, a run laid after the stairs walled the flight over and kept its steps at the wall's foot: a keep's plinth rim closed the stairs op the unreachable warning's hint asked for, so the same warning came back.",
+  ),
+  lowRimGaps: on(
+    8,
+    "A plinth no higher than a walkable step (half a tile) with steps as its approach leaves its rim open before each door, as a taller one does where its flight comes down (resolve/structure.ts plinthElements). Before, it got no flight and so no gap: its rim closed every door (a keep's half-tile base sealed the gatehouse).",
+  ),
+  saysIgnoredWords: on(
+    8,
+    "A feature the plan writes says, as a no_effect warning, a word the build ignores (resolve/level/features.ts stepExplicitFeatures): a variant its type does not take in the theme of its cell where its role resolves there (palette/featureVariant.ts, the one test realize's featurePool builds by: the stall-kind map and the shared small-thing families included), a hint on a type other than custom, and a variant on a custom feature. Before, each was dropped without a word (realize's variant_unknown is an info note the estimate never carried).",
+  ),
+  ceilingPerCell: on(
+    8,
+    "The level above or below a cell is asked cell by cell (resolve/levelGrid.ts levelOver, levelUnder): the level whose floor over that cell has the nearest underside above this level's floor top there (or the nearest top below its underside), each floor read from its level's elevation plus the cell's own height, and its underside where the build's fill under a raised floor's edge ends (resolve/levelGrid.ts floorFoot, the rule compile/realize/fill.ts lays by). The ceiling things are lifted under (resolve/level/grid.ts headroomAt: a room raised a quarter tile has its floor's underside a quarter tile higher), what a floor opening looks into (resolve/level/floorOpenings.ts: each cell the level under it, the rubble of a collapse heaped on each) and what a piece pokes into (compile/verify/levelAbove.ts: one warning per level poked into, and a piece wholly above that floor's top is over it, not through it) all ask it. Before, each took the next level up or down by elevation for the whole map, and that level's elevation as its floor everywhere.",
+  ),
+  buildingStoreyTags: on(
+    8,
+    'A building\'s paste layers count its storeys across the whole building (resolve/structureFaces.ts buildingStorey): a volume standing on another (a tower\'s next stage, a lantern on its shaft) carries on from the storeys under it, so a stacked tower is "storey:0", "storey:1", "storey:2" from the ground up. Before, each volume counted its own storeys from 0, and every stage of a stacked tower was "storey:0".',
+  ),
+  storeyLevels: on(
+    8,
+    "A building's upper storeys are levels of their own, one per storey index (resolve/building/storeys.ts): \"<level>~s<n>\" holds storey n of every building on that plan level, each at its own floor height (a cell's floor height over the level's elevation, the lowest storey floor top less half a tile, kept off every other level's elevation in quarter steps). A storey gets its rooms (upperRooms) and a ladder up from the storey under it, against a wall, when the building is no ruin, the storey has walls, a roof or storey over it, six cells and two across, two tiles of standing room over half its cells, a way up from below, and no other level's floor inside it (else a structure_invalid warning naming that level and the height to set) and no room of the plan at its floor (the plan's own: the shell lays no floor of its own under that plan level's rooms and stairwells, and keeps it where the level has no room; resolve/structureFaces.ts storeyFloorsLaid). The plan is resolved once without storeys to read its buildings, then with them; the storey level owns the floor of its rooms (no shell floor or flat roof under them, no fill), its pieces are pasted with their storey and move to its level, and it folds into its plan level for chunks, estimates, builds and every word said about it (objects/siteIds.ts). Before, upper storeys were empty shells with no way up.",
+  ),
+  softStoreyHints: on(
+    8,
+    "The hints that say how far apart levels stand give the true minimum, 2.5 (2-tall walls and a 0.5 floor, plan/levels.ts LEVEL_GAP_WORDS): link_blocked offers to space the levels closer, but not under 2.5 apart, only while they stand further apart than that (resolve/resolvePlan.ts), and verify_pokes_into_level_above says levels stand at least 2.5 apart (compile/verify/levelAbove.ts). Before, they asked for 3.5.",
+  ),
+  upperRooms: on(
+    8,
+    "A building's upper storey gets rooms of its kind (resolve/building/upperRooms.ts): a programme of room units drawn for its kind, wealth and size (gen/upperProgramme.ts: an inn's guest rooms, some with their own washroom, a shared washroom and a linen store off the landing; a house's owner's bedroom; offices, flats, a laboratory, a guardhouse's bunkroom and armoury, a temple's study, a barn's hay store; a kind with no row repeats its own ground storey's private rooms), laid on the storey's plate with the ladder's hatch in the landing (resolve/building/storeyLayout.ts), else one room of the kind. The rooms are named rooms of the storey level, furnished and lit by their kind, their character drawn from their building's (so a dark building's upstairs is dark); the doorways between them are the level's openings; partitions stand to the storey's own wall top; a floor whose rooms are lit gets no lit-window lights. Before, each storey was one unnamed, empty room.",
+  ),
+  growthOffJambs: on(
+    8,
+    "A building's wall-foot growth (its style's vines detail: compile/realize/structures/details.ts) keeps off the cells in front of and beside every opening of its ground storey, windows as well as doorways: a window's jambs take the detail recipes' posts (resolve/recipes/walls.ts jambPosts), and a bush set before a window stood in its post. Before, growth kept off doorways only.",
+  ),
+  statedStoreys: on(
+    8,
+    "A building whose plan states its storeys (a count, or a list) has that many storeys when its style draws a design for it (a lone wing with no roof or volumes of its own): the design is drawn with the stated count, and a design that still comes out with another (its massing adds or drops a storey) is not taken, so the building is built from the style's own profile, as one with a roof or volumes is (resolve/structure.ts drawDesigns). Before, a drawn design chose its own count and the plan's was ignored (a three-storey inn could come out with two, a four-storey wizard's tower with eight).",
+  ),
 } as const satisfies Record<string, SwitchDeclaration>;
 
 /** The name of a behaviour switch: a key of SWITCHES, so a misspelt `profile.name` is a compile error. */
@@ -836,6 +902,11 @@ interface VocabularyDeclaration {
   readonly featureTypes: readonly string[];
   readonly levelFields: readonly string[];
   readonly areaFields: readonly string[];
+  /**
+   * Fields of the plan itself (MapPlan) that exist only from a generator on. Optional: absent on rows 1–7, so the
+   * released profiles keep their exact shape; read as empty when absent.
+   */
+  readonly planFields?: readonly string[];
 }
 
 const VOCABULARY: Readonly<Record<GeneratorVersion, VocabularyDeclaration>> = {
@@ -846,6 +917,7 @@ const VOCABULARY: Readonly<Record<GeneratorVersion, VocabularyDeclaration>> = {
   5: { featureTypes: [], levelFields: [], areaFields: [] },
   6: { featureTypes: [], levelFields: [], areaFields: [] },
   7: { featureTypes: [], levelFields: ["objects"], areaFields: [] },
+  8: { featureTypes: [], levelFields: [], areaFields: [], planFields: ["assemblies", "pieces", "kits"] },
 };
 
 /** The plan vocabulary one generator understands (what it added and what the generators before it did). */
@@ -853,6 +925,7 @@ export interface GeneratorVocabulary {
   readonly featureTypes: ReadonlySet<string>;
   readonly levelFields: ReadonlySet<string>;
   readonly areaFields: ReadonlySet<string>;
+  readonly planFields?: ReadonlySet<string>;
 }
 
 export type GeneratorProfile = {
@@ -878,7 +951,7 @@ function profileFor(version: GeneratorVersion): GeneratorProfile {
     ]),
   );
   const words = (key: keyof VocabularyDeclaration): ReadonlySet<string> =>
-    new Set(upTo.flatMap((v) => VOCABULARY[v][key]));
+    new Set(upTo.flatMap((v) => VOCABULARY[v][key] ?? []));
   return {
     version,
     ...switches,
@@ -887,6 +960,9 @@ function profileFor(version: GeneratorVersion): GeneratorProfile {
       featureTypes: words("featureTypes"),
       levelFields: words("levelFields"),
       areaFields: words("areaFields"),
+      ...(upTo.some((v) => VOCABULARY[v].planFields !== undefined)
+        ? { planFields: words("planFields") }
+        : {}),
     },
   } as GeneratorProfile;
 }
@@ -913,13 +989,13 @@ export function generatorProfile(subject: { readonly generator: number } | numbe
  * Validation refuses a word below its generator (see VocabularyDeclaration).
  */
 export const VOCABULARY_SINCE: {
-  readonly [K in keyof GeneratorVocabulary]: Readonly<Record<string, GeneratorVersion>>;
+  readonly [K in keyof GeneratorVocabulary]-?: Readonly<Record<string, GeneratorVersion>>;
 } = (() => {
-  const since = { featureTypes: {}, levelFields: {}, areaFields: {} } as {
-    [K in keyof GeneratorVocabulary]: Record<string, GeneratorVersion>;
+  const since = { featureTypes: {}, levelFields: {}, areaFields: {}, planFields: {} } as {
+    [K in keyof GeneratorVocabulary]-?: Record<string, GeneratorVersion>;
   };
   for (const v of [...GENERATOR_VERSIONS].reverse())
     for (const kind of Object.keys(since) as Array<keyof GeneratorVocabulary>)
-      for (const word of GENERATOR_PROFILES[v].vocabulary[kind]) since[kind][word] = v;
+      for (const word of GENERATOR_PROFILES[v].vocabulary[kind] ?? []) since[kind][word] = v;
   return since;
 })();

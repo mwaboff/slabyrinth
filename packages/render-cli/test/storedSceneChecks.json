@@ -1,0 +1,63 @@
+{
+  "note": "the scene checks (joints on, no intent file) on six stored scenes at generator 7, tiles drawn where the game draws them (the default; not --as-stored), recorded from a run with the game meshes: storedScenes.test.ts says how to compare or re-record",
+  "scenes": [
+    {
+      "input": "old-stones-glade-v6",
+      "generator": 7,
+      "seed": 20261122,
+      "findings": {
+        "floating fault": 1
+      }
+    },
+    {
+      "input": "heartroot-rift-v7",
+      "generator": 7,
+      "seed": 20261119,
+      "findings": {
+        "floating fault": 3,
+        "open_seam warn": 21
+      }
+    },
+    {
+      "input": "two-quarters-v1",
+      "generator": 7,
+      "seed": 5203,
+      "findings": {
+        "open_seam fault": 6,
+        "open_seam warn": 16
+      }
+    },
+    {
+      "input": "tern-cove-landing-v1",
+      "generator": 7,
+      "seed": 4417,
+      "findings": {
+        "detached fault": 1,
+        "member_broken fault": 1,
+        "open_seam fault": 4,
+        "open_seam warn": 44
+      }
+    },
+    {
+      "input": "keep-dungeon-v8",
+      "generator": 7,
+      "seed": 4417,
+      "findings": {
+        "clash fault": 1,
+        "detached fault": 1,
+        "floating fault": 1,
+        "open_seam fault": 18,
+        "open_seam warn": 11
+      }
+    },
+    {
+      "input": "ragged-tiers-town-v1",
+      "generator": 7,
+      "seed": 6021,
+      "findings": {
+        "member_broken fault": 18,
+        "open_seam warn": 32
+      }
+    }
+  ]
+}

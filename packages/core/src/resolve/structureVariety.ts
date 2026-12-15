@@ -410,7 +410,12 @@ export function expandDesign(
     maxFootprint?: number;
     turret?: boolean;
     /** Generator 3: heights the roof-share balance needs from the style (footing course, attic deck). */
-    roofBalance?: { footing: number; deck: boolean };
+    roofBalance?: {
+      footing: number;
+      deck: boolean;
+      /** Generator 8 (`statedStoreys`): the plan states the storeys: none is lowered into the roof (step 1). */
+      keepStoreys?: boolean;
+    };
   } = {},
 ): Building {
   const pat = windowPattern(d.windows);
@@ -726,7 +731,11 @@ export function lowerMassReachesMain(b: Building, opts: { footing: number; deck:
   return ridges.some((m) => m.v !== main && m.ridge > wall + 1e-9);
 }
 
-function balanceRoofs(volumes: Volume[], d: BuildingDesign, opts: { footing: number; deck: boolean }): void {
+function balanceRoofs(
+  volumes: Volume[],
+  d: BuildingDesign,
+  opts: { footing: number; deck: boolean; keepStoreys?: boolean },
+): void {
   const list = (v: Volume): Storey[] => (Array.isArray(v.storeys) ? v.storeys : []);
   const pitched = (): Array<{ v: Volume; wall: number; ridge: number }> => pitchedRidges(volumes, opts);
   // a storey a half tile lower (a tile at the least under a roof; a ground storey of one keeps `min`)
@@ -743,8 +752,9 @@ function balanceRoofs(volumes: Volume[], d: BuildingDesign, opts: { footing: num
     else if (ss.length > 1 && top.height < 2) top.windows = "sparse";
     return true;
   };
-  // 1. the share: the highest roof's rise over its visible height
-  for (let guard = 0; guard < 12; guard++) {
+  // 1. the share: the highest roof's rise over its visible height (not where the plan states its storeys: every one it
+  // states stays a storey a figure stands in, under the roof)
+  for (let guard = 0; guard < (opts.keepStoreys === true ? 0 : 12); guard++) {
     const m = pitched()[0];
     if (!m) return;
     const rise = m.ridge - m.wall;

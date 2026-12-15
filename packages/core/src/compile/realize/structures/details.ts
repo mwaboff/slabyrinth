@@ -23,6 +23,7 @@ import {
 } from "../../../palette/roles";
 import { BORROWED_FLAT, frontCanopies } from "../../../resolve/building/canopy";
 import { PART_FALLBACK_FLOORS, partWalls } from "../../../resolve/building/parts";
+import { storeyLayer } from "../../../resolve/structureFaces";
 import { h32Utf16 } from "../../../util/hash";
 import { EPS } from "../level";
 import { groundTop, type StructureCtx } from "./context";
@@ -121,7 +122,10 @@ export function layDetails(
         const v = vols.find((vv) => vv.id === u.volume) ?? vols[0];
         const sp = v?.storeys[u.storey];
         if (!sp) continue;
-        const part = { id: tag("balcony"), layer: `storey:${u.storey}` };
+        const part = {
+          id: tag("balcony"),
+          layer: storeyLayer(vols, v.id, u.storey, profile.buildingStoreyTags),
+        };
         for (let k = 0; k < u.width; k++) {
           const fx = front === "N" || front === "S" ? u.at[0] + k : u.at[0];
           const fy = front === "N" || front === "S" ? u.at[1] : u.at[1] + k;
@@ -174,7 +178,8 @@ export function layDetails(
       const deg = m.face === "N" ? 0 : m.face === "S" ? 180 : m.face === "E" ? 90 : 270;
       const main =
         vols.find((vv) => vv.storeys[0]?.cells.some((c) => c[0] === m.x && c[1] === m.y)) ?? vols[0];
-      for (const [s, sp] of (main?.storeys ?? []).entries()) {
+      if (!main) continue;
+      for (const [s, sp] of main.storeys.entries()) {
         if (s === 0 || !sp.cells.some((c) => c[0] === m.x && c[1] === m.y)) continue;
         placeProp(
           b,
@@ -183,7 +188,7 @@ export function layDetails(
           m.y + 0.5 + dy * 2.1,
           sp.floorTop - 0.5,
           deg,
-          { id: tag("fire_escape"), layer: `storey:${s}` },
+          { id: tag("fire_escape"), layer: storeyLayer(vols, main.id, s, profile.buildingStoreyTags) },
           "wall",
         );
       }
@@ -194,6 +199,8 @@ export function layDetails(
       const sp = shaft?.storeys[0];
       if (!shaft || !sp) continue;
       const own = setOf(sp.cells);
+      // (the stage's storey of the tower: generator 8 counts it across the stages under it)
+      const layer = storeyLayer(vols, shaft.id, 0, profile.buildingStoreyTags);
       if (detail === "banners") {
         const r = b.lookup([featureRole("banner_wall")], undefined, true);
         const run = faceRunsOf(faceCells(own).filter((ff) => ff.face === front))[0];
@@ -203,12 +210,23 @@ export function layDetails(
           if (v)
             wallProp(b, v, r.role, { x: ff.x, y: ff.y, face: front }, 1.05, sp.floorTop + 0.5, {
               id: tag("banner"),
-              layer: "storey:0",
+              layer,
             });
         }
       } else {
         // a ring of floor a cell wide outside the walls, a railing on its outer edge
         const ring = new Set<string>();
+        // generator 8 (`storeyLevels`): not over another volume of the building at the ring's height (a bartizan's
+        // storey, the shaft beside a bartizan): its cells are a storey's room, which the ring's floor and rail would fill
+        const inside = new Set(
+          profile.storeyLevels
+            ? vols
+                .filter((v) => v !== shaft)
+                .flatMap((v) => v.storeys)
+                .filter((s) => s.floorTop <= sp.floorTop + 1e-6 && s.wallTop >= sp.floorTop + 1 - 1e-6)
+                .flatMap((s) => s.cells.map(([x, y]) => key(x, y)))
+            : [],
+        );
         for (const k of own) {
           const [x, y] = cellOfKey(k);
           for (const [dx, dy] of [
@@ -221,10 +239,14 @@ export function layDetails(
             [-1, 1],
             [-1, -1],
           ] as const)
-            if (!own.has(key(x + dx, y + dy)) && !foreign.has(key(x + dx, y + dy)))
+            if (
+              !own.has(key(x + dx, y + dy)) &&
+              !foreign.has(key(x + dx, y + dy)) &&
+              !inside.has(key(x + dx, y + dy))
+            )
               ring.add(key(x + dx, y + dy));
         }
-        const part = { id: tag("balcony"), layer: "storey:0" };
+        const part = { id: tag("balcony"), layer };
         layTiles(
           b,
           [floorRole(sp.floor), floorRole(PART_FALLBACK_FLOORS.stone)],
@@ -233,7 +255,7 @@ export function layDetails(
           "floor",
           part,
         );
-        for (const ff of faceCells(new Set([...own, ...ring])))
+        for (const ff of faceCells(new Set([...own, ...ring, ...inside])))
           if (ring.has(key(ff.x, ff.y)))
             stackEdge(b, BALCONY_RING_RAIL_ROLES, "wall", ff, sp.floorTop, sp.floorTop + 1, part);
       }
@@ -241,11 +263,12 @@ export function layDetails(
       // growth climbing the base on two faces
       const r = b.lookup([defaultPartRole("ruin_growth")], undefined, true);
       if (!r) continue;
-      // never in front of a doorway: its cell and the cells beside it stay clear
+      // never in front of a doorway: its cell and the cells beside it stay clear; generator 8 (`growthOffJambs`): nor in
+      // front of a window, whose jambs take posts (the detail recipes' jambPosts), so no growth stands in a post
       const doorCells = new Set<string>();
       const doorway = openingTests(profile).doorway;
       for (const op of L.openings) {
-        if (!st.openingIds.includes(op.id) || !doorway(op.kind)) continue;
+        if (!st.openingIds.includes(op.id) || !(doorway(op.kind) || profile.growthOffJambs)) continue;
         const { c, face } = openingFace(st, op);
         const along = face === "N" || face === "S" ? [1, 0] : [0, 1];
         for (let k = -1; k <= op.width; k++)

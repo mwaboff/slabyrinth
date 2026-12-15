@@ -10,6 +10,7 @@ import { join, resolve } from "node:path";
 import { contactSheet, encodePng } from "@slabyrinth/scene3d";
 import { UsageError, flag, has, seedList, type Args } from "./args";
 import { findingsTable, summaryTable } from "./checks";
+import { readIntentFile } from "./intent";
 import { runJobsInWorkers, type SpawnWorker } from "./batch";
 import { overlapOptions, overlapTable } from "./overlaps";
 import { REPO_ROOT, fixtureNames, loadFixture, loadPlanFile, loadSlabFile, type Input } from "./inputs";
@@ -49,6 +50,9 @@ options:
   --check                            run the scene checks: findings in index.json, a table per render, a summary
                                      for a batch, and finding-<n>.png (each cluster of findings marked);
                                      --check-pictures <n> draws at most n per render (default 12)
+  --intent <file>                    with --check, one input: what the pieces are (groups of surface, member,
+                                     part, rests or apart pieces by scene index; CONTRIBUTING.md); the joint checks
+                                     are then driven by those roles
   --overlaps                         the overlap report: pieces no view shows (a fixed view set, also with the
                                      upper floors cut away one height at a time), pieces that interpenetrate (one
                                      element, one object, or a collision), coplanar faces (flicker), and ranked
@@ -57,12 +61,14 @@ options:
                                      unseen pieces alone (implies --overlaps); --overlap-density 2 doubles the
                                      views, --overlap-ppt <n> sets their pixels per tile (default 8)
   --compare <what>                  also build each input as generator:<n>, seed:<n> or <plan file.json> and write
-                                     compare-<shot>.png (before | after, the same cameras) and, with the checks,
+                                     compare-<shot>.png (asked | compared, captioned) and, with the checks,
                                      the findings that are new, fixed and unchanged
   --jobs <n>                         renders in n worker threads (default 1)
   --colour kind|true                 kind (default): one plain colour per class of piece; true: each piece's own
                                      colours from the game's textures (read once, cached beside its mesh), lit the
                                      same way; dark colours are lifted to stay legible, unread pieces are grey
+  --as-stored                        draw tiles where the build or slab stores them (fractions, in-between turns),
+                                     not where the game draws them (default: on the game's grid, as in the app)
   --boxes                            draw every piece as a box (no install needed)
   --install <folder>                 the TaleSpire folder (default: found as the catalog finds it)
   --out <folder>                     default docs/internal/renders/<input>-<time> (git-ignored)
@@ -127,6 +133,21 @@ export async function render3d(a: Args, io: Io, env: RenderEnv): Promise<number>
   for (const input of inputs)
     for (const seed of input.kind === "plan" ? seeds : [undefined])
       jobs.push({ n: jobs.length, input, seed });
+  const intentFlag = flag(a, "intent");
+  if (intentFlag !== undefined) {
+    // the roles name one scene's pieces by index: one input at one seed, checked
+    if (!has(a, "check")) throw new UsageError("--intent goes with --check");
+    if (jobs.length !== 1)
+      throw new UsageError("--intent: one input at one seed (its pieces are named by index)");
+    if (compare) throw new UsageError("--intent: not with --compare (the two builds' pieces differ)");
+    const roles = readIntentFile(intentFlag, cwd);
+    // a slab's pieces are known before anything is built (a plan's once it is: checked then)
+    const only = jobs[0]?.input;
+    if (only?.kind === "slab" && roles.maxIndex >= only.assets.length)
+      throw new UsageError(
+        `--intent names piece ${String(roles.maxIndex)}, but the slab has ${String(only.assets.length)} pieces (0 to ${String(only.assets.length - 1)})`,
+      );
+  }
 
   let outputs: JobOutput[];
   let meta: { meshSource: string; note: string; install: string | null; meshStats: unknown };
@@ -163,6 +184,7 @@ export async function render3d(a: Args, io: Io, env: RenderEnv): Promise<number>
   const index = {
     tool: "render 3d",
     ...meta,
+    tiles: has(a, "as-stored") ? "as stored" : "as the game draws",
     ...(compare ? { compare: compare.label } : {}),
     totalMs: Math.round(performance.now() - t0),
     renders: records,
@@ -170,8 +192,23 @@ export async function render3d(a: Args, io: Io, env: RenderEnv): Promise<number>
   writeFileSync(join(out, "index.json"), JSON.stringify(index, null, 2) + "\n");
   if (has(a, "check")) {
     for (const r of records)
-      if (r.checks)
+      if (r.checks) {
         io.err(findingsTable(`${r.input}${r.plan ? ` s${String(r.plan.seed)}` : ""}`, r.checks.findings));
+        const d = r.checks.declarations;
+        if (d)
+          io.err(
+            [
+              `declared: ${Object.entries(d.roles)
+                .map(([role, n]) => `${role} ${String(n)}`)
+                .join(", ")}`,
+              ...d.openings.map(
+                (o) =>
+                  `  opening in "${o.group}" between pieces ${String(o.pieces[0])} and ${String(o.pieces[1])}: ${o.width === null ? "wide" : `${o.width.toFixed(2)} wide`}${o.wayThrough ? "" : " (narrower than a way through: read as a gap)"}`,
+              ),
+              ...d.notes.map((n) => `  ${n.role} "${n.group}": ${n.note}`),
+            ].join("\n"),
+          );
+      }
     if (records.length > 1)
       io.err(
         "\n" +

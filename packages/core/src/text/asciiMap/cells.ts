@@ -6,7 +6,7 @@ import type { ResolvedPlan } from "../../contracts/resolved";
 import { CELL, CELL_FLAG } from "../../contracts/resolved";
 import type { Vec2 } from "../../contracts/plan";
 import { featureInfo } from "../../gen/catalog";
-import { areaObject, isObjectBody } from "../../objects/siteIds";
+import { areaObject, isObjectBody, type StoreyName, storeyNames, storeyWords } from "../../objects/siteIds";
 import { materialHas } from "../../resolve/materials";
 import type { AsciiCtx, AsciiSeen } from "./context";
 
@@ -65,21 +65,43 @@ export interface LinkCells {
 }
 
 /** Cells of the links touching the level, and a note for each. */
-export function linkCells(c: AsciiCtx, resolved: Pick<ResolvedPlan, "links"> | null): LinkCells {
+export function linkCells(
+  c: AsciiCtx,
+  resolved: (Pick<ResolvedPlan, "links"> & Partial<Pick<ResolvedPlan, "levels">>) | null,
+): LinkCells {
   const { lvl, opts } = c;
   const up = new Set<number>();
   const down = new Set<number>();
   const notes: string[] = [];
+  // (a building's storey levels and ladders are named in the plan's own words: objects/siteIds.ts storeyWords)
+  const names =
+    resolved?.levels !== undefined
+      ? storeyNames({ levels: resolved.levels, links: resolved.links })
+      : new Map<string, StoreyName>();
   for (const link of resolved?.links ?? []) {
-    const label = (id: string): string => opts.levelLabels?.[id] ?? id;
+    const label = (id: string): string => storeyWords(opts.levelLabels?.[id] ?? id, names);
+    // a ladder the storey stage generated (by the table, never its id's shape) has no id the model could edit: no id
+    // slot, its building and storey in the bracket inStoreyWords uses
+    const made = names.get(link.id);
+    const slot = made?.kind === "ladder" ? "" : `${link.id}: `;
+    const whose =
+      made?.kind === "ladder" ? ` (storey ${String(made.storey)} of building ${made.building ?? ""})` : "";
     if (link.fromLevel === lvl.id) {
       for (const p of link.lowerCells) up.add(c.cellI(p[0], p[1]));
-      notes.push(`${link.id}: ${link.kind} up to ${label(link.toLevel)} from ${fmtCells(link.lowerCells)}`);
+      notes.push(
+        storeyWords(
+          `${slot}${link.kind} up to ${label(link.toLevel)} from ${fmtCells(link.lowerCells)}${whose}`,
+          names,
+        ),
+      );
     }
     if (link.toLevel === lvl.id) {
       for (const p of link.upperCells) down.add(c.cellI(p[0], p[1]));
       notes.push(
-        `${link.id}: ${link.kind} down to ${label(link.fromLevel)}, arrive ${link.arrival[0]},${link.arrival[1]}`,
+        storeyWords(
+          `${slot}${link.kind} down to ${label(link.fromLevel)}, arrive ${link.arrival[0]},${link.arrival[1]}${whose}`,
+          names,
+        ),
       );
     }
   }

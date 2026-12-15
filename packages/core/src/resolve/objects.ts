@@ -16,8 +16,16 @@ import { planPointOf } from "../arrange";
 import { placedBox } from "../arrange/piece";
 import { forEachMaskCell } from "../gen/mask";
 import { rasterizeShape } from "../gen/shapes";
-import { areaObject, builtLevelIn, isSiteGround, planLevelOf } from "../objects/siteIds";
-import { LevelGrid } from "./levelGrid";
+import {
+  areaObject,
+  builtLevelIn,
+  inStoreyWords,
+  isSiteGround,
+  planLevelOf,
+  storeyNames,
+  type StoreyName,
+} from "../objects/siteIds";
+import { LevelGrid, storeyBuildingAt } from "./levelGrid";
 import type { ResolvePalettes } from "../palette/resolve";
 import { maxOf } from "../util/lists";
 import { worseSeverity } from "../util/severity";
@@ -215,7 +223,10 @@ function placementIssues(plan: MapPlan, resolved: ResolvedPlan, sites: readonly 
 }
 
 /** A warning for every part its maker built nothing for, naming the part and why. */
-function unbuiltIssues(plan: MapPlan, sites: readonly ObjectSite[]): PlanIssue[] {
+export function unbuiltIssues(
+  plan: MapPlan,
+  sites: ReadonlyArray<Pick<ObjectSite, "spec"> & { built: Pick<ObjectSite["built"], "unbuilt"> }>,
+): PlanIssue[] {
   const where = objectsAt(plan);
   return sites.flatMap((s) => {
     const at = where.get(s.spec.id);
@@ -228,10 +239,11 @@ function unbuiltIssues(plan: MapPlan, sites: readonly ObjectSite[]): PlanIssue[]
           u.built !== undefined
             ? `object "${s.spec.id}" part "${u.part}" was built ${u.built}, not as asked: ${u.why}`
             : `object "${s.spec.id}" part "${u.part}" was built from nothing: ${u.why}`,
-        hint: `remove the part, or change what it needs`,
+        hint: u.hint ?? `remove the part, or change what it needs`,
         elementId: s.spec.id,
         levelId: s.spec.level,
-        ...(at ? { path: `${at.path}/parts/${pi}` } : {}),
+        // (a part the maker named itself, no part of the plan: no path)
+        ...(at && pi >= 0 ? { path: `${at.path}/parts/${pi}` } : {}),
       };
     });
   });
@@ -532,11 +544,14 @@ function boardingIssues(plan: MapPlan, sites: readonly ObjectSite[]): PlanIssue[
 export function diagnosticsInPlanWords(
   plan: MapPlan,
   diags: readonly CompileDiagnostic[],
-  resolved?: Pick<ResolvedPlan, "levels">,
+  resolved?: Pick<ResolvedPlan, "levels"> & Partial<Pick<ResolvedPlan, "links">>,
 ): CompileDiagnostic[] {
+  // what a building's storey level says is said on its plan level, the storey named (objects/siteIds.ts inStoreyWords)
+  const names = resolved !== undefined ? storeyNames(resolved) : new Map<string, StoreyName>();
+  const folded = diags.map((d) => inStoreyWords(d, names, storeyBuildingAt(resolved)));
   const objects = objectsAt(plan);
   const words = planWords(plan, resolved);
-  if (objects.size === 0 || words === null) return [...diags];
+  if (objects.size === 0 || words === null) return folded;
   const vocabulary = planVocabulary(plan);
   const owner = (id: string): string => ownerOf(id, objects) ?? id;
   // WHERE a diagnostic is: a cell of an object's ground (levelGrid.ts LevelGrid.objectAt), or a level its site added
@@ -550,11 +565,12 @@ export function diagnosticsInPlanWords(
       const o = g.objectAt(d.cell[0], d.cell[1]);
       if (o !== null) return o;
     }
+    // (a building's storey level's diagnostics come here folded onto their plan level, `folded`: never a ship's)
     if (planLevelOf(d.levelId) === d.levelId) return undefined;
     // (a level the site added holds only its objects' places: the object on its plan level)
     return [...objects.values()].find((o) => o.level === planLevelOf(d.levelId ?? ""))?.id;
   };
-  return diags.map((d): CompileDiagnostic => {
+  return folded.map((d): CompileDiagnostic => {
     const object =
       [d.elementId, ...(d.elementIds ?? [])]
         .map((id) => (id === undefined ? null : objects.has(id) ? id : ownerOf(id, objects)))
@@ -587,10 +603,12 @@ export function estimateInPlanWords(
   est: CompileEstimate,
   resolved?: Pick<ResolvedPlan, "levels">,
 ): CompileEstimate {
-  const objects = objectsAt(plan);
-  if (objects.size === 0) return est;
-  const planLevel = planLevelOf;
+  // (what a building's storey level says is said on its plan level, objects or not: objects/siteIds.ts inStoreyWords)
   const diagnostics = diagnosticsInPlanWords(plan, est.diagnostics, resolved);
+  const objects = objectsAt(plan);
+  if (objects.size === 0)
+    return diagnostics.every((d, i) => d === est.diagnostics[i]) ? est : { ...est, diagnostics };
+  const planLevel = planLevelOf;
   const perLevel = new Map<string, CompileEstimate["perLevel"][number]>();
   for (const l of est.perLevel) {
     const id = planLevel(l.levelId);

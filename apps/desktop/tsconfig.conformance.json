@@ -1,9 +1,9 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
+    "composite": false,
+    "noEmit": true,
     "rootDir": ".",
-    "outDir": ".tsbuild/conformance",
-    "emitDeclarationOnly": true,
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "types": ["node", "vite/client"]
   },

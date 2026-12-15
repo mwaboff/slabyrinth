@@ -20,6 +20,7 @@ import {
 import { PART_FALLBACK_KITS, partWalls } from "../../../resolve/building/parts";
 import { ringLayer } from "../../../resolve/roof";
 import { usesRoofKit } from "../../../resolve/roofTypes";
+import { storeyLayer } from "../../../resolve/structureFaces";
 import type { StructureCtx } from "./context";
 import { cellOfKey, edgePiece, faceCells, key, layTiles, setOf, stackEdge } from "./pieces";
 import { layRoofPiece } from "./roofPiece";
@@ -84,8 +85,23 @@ export function layLips(b: StructureCtx, vols: readonly ResolvedVolume[]): void 
     // the corbel course is trim: the design's base (trim) material when it has one (stone under a brick shaft)
     const walls = st.design?.treatment ? st.design.baseMaterial : partWalls(sp.walls, "lip");
     const tag = `${st.id}~${v.id}~lip`;
+    // generator 8 (`storeyLevels`): no corbel on a face against another volume's storey at the lip's height (a
+    // bartizan's side on the tower's shaft): it would hang inside that storey, a room upstairs
+    const inside = (x: number, y: number): boolean =>
+      b.lv.ctx.profile.storeyLevels &&
+      vols.some(
+        (o) =>
+          o !== v &&
+          o.storeys.some(
+            (s) =>
+              s.floorTop < sp.floorTop - 0.5 &&
+              s.wallTop > sp.floorTop - 1.5 &&
+              s.cells.some(([cx, cy]) => cx === x && cy === y),
+          ),
+      );
     for (const f of faceCells(own)) {
       if (hostCells.has(key(f.x, f.y))) continue;
+      if (inside(f.x + SIDE_STEP[f.face][0], f.y + SIDE_STEP[f.face][1])) continue;
       stackEdge(
         b,
         // generator 7 (`closedRoofEnds`): a corbel style the theme has no piece of falls back to the theme's wall
@@ -94,7 +110,8 @@ export function layLips(b: StructureCtx, vols: readonly ResolvedVolume[]): void 
         f,
         sp.floorTop - 1.5,
         sp.floorTop - 0.5,
-        { id: tag, layer: "storey:0" },
+        // generator 8 (`buildingStoreyTags`): the storey it hangs under, counted across the building's volumes
+        { id: tag, layer: storeyLayer(vols, v.id, 0, b.lv.ctx.profile.buildingStoreyTags) },
         { allowBelow: true },
       );
     }

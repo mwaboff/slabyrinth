@@ -172,6 +172,12 @@ export interface InstallMeshSource extends MeshSource {
   readonly stats: InstallStats;
   /** The install's pack indexes (read once). */
   index(): Promise<PackIndex>;
+  /**
+   * Each listed piece's source key (the key its mesh is cached under: the extractor version, its part list and each of
+   * its bundles' size and modified time), from the pack indexes and the bundles' sizes only: a changed key means the
+   * game changed a bundle the piece is in. Pieces the index lacks, or whose bundle is missing, are left out.
+   */
+  sourceKeys(uuids: readonly string[]): Promise<Map<string, string>>;
 }
 
 export function installMeshSource(o: InstallSourceOptions): InstallMeshSource {
@@ -181,13 +187,8 @@ export function installMeshSource(o: InstallSourceOptions): InstallMeshSource {
   const index = (): Promise<PackIndex> => (indexP ??= readPackIndex(o.fs, o.installPath));
   const bundlePath = (a: PackAsset, bundleId: string): string => joinPath(a.packPath, "Assets", bundleId);
 
-  async function load(uuids: readonly string[]): Promise<ReadonlyMap<string, MeshLookup>> {
-    const idx = await index();
-    const out = new Map<string, MeshLookup>();
-    const box = (uuid: string, reason: FallbackReason, detail?: string): void => {
-      stats.failed++;
-      out.set(uuid, detail === undefined ? { kind: "box", reason } : { kind: "box", reason, detail });
-    };
+  /** A piece's source key from its bundles' stats, or the first bundle it lacks. One stat per bundle per `stat`. */
+  const keyer = (): ((asset: PackAsset) => Promise<{ key: string } | { missing: string }>) => {
     const statCache = new Map<string, { size: number; mtimeMs: number } | null>();
     const bundleStat = async (path: string): Promise<{ size: number; mtimeMs: number } | null> => {
       if (!statCache.has(path)) {
@@ -196,6 +197,42 @@ export function installMeshSource(o: InstallSourceOptions): InstallMeshSource {
       }
       return statCache.get(path) ?? null;
     };
+    return async (asset) => {
+      const files: Array<[string, number, number]> = [];
+      for (const id of [...new Set(asset.parts.map((p) => p.bundleId))].sort()) {
+        const s = await bundleStat(bundlePath(asset, id));
+        if (!s) return { missing: id };
+        files.push([id, s.size, s.mtimeMs]);
+      }
+      return {
+        key: h64hex(
+          JSON.stringify({ x: EXTRACTOR_VERSION, f: MESH_FILE_VERSION, parts: asset.parts, files }),
+        ),
+      };
+    };
+  };
+
+  async function sourceKeys(uuids: readonly string[]): Promise<Map<string, string>> {
+    const idx = await index();
+    const keyOf = keyer();
+    const out = new Map<string, string>();
+    for (const uuid of uuids) {
+      const asset = idx.assets.get(uuid.toLowerCase());
+      if (!asset || asset.parts.length === 0) continue;
+      const k = await keyOf(asset);
+      if ("key" in k) out.set(uuid, k.key);
+    }
+    return out;
+  }
+
+  async function load(uuids: readonly string[]): Promise<ReadonlyMap<string, MeshLookup>> {
+    const idx = await index();
+    const out = new Map<string, MeshLookup>();
+    const box = (uuid: string, reason: FallbackReason, detail?: string): void => {
+      stats.failed++;
+      out.set(uuid, detail === undefined ? { kind: "box", reason } : { kind: "box", reason, detail });
+    };
+    const keyOf = keyer();
     // 1. index, bundles present, source key, cache
     /** A piece to read; `cached` when only its colours are missing (its cached mesh answers if the read fails). */
     const todo: Array<{ uuid: string; asset: PackAsset; key: string; path: string; cached?: MeshData }> = [];
@@ -209,20 +246,12 @@ export function installMeshSource(o: InstallSourceOptions): InstallMeshSource {
         box(uuid, "no-parts");
         continue;
       }
-      const files: Array<[string, number, number]> = [];
-      let missing: string | null = null;
-      for (const id of [...new Set(asset.parts.map((p) => p.bundleId))].sort()) {
-        const s = await bundleStat(bundlePath(asset, id));
-        if (!s) missing = id;
-        else files.push([id, s.size, s.mtimeMs]);
-      }
-      if (missing !== null) {
-        box(uuid, "bundle-missing", missing);
+      const k = await keyOf(asset);
+      if ("missing" in k) {
+        box(uuid, "bundle-missing", k.missing);
         continue;
       }
-      const key = h64hex(
-        JSON.stringify({ x: EXTRACTOR_VERSION, f: MESH_FILE_VERSION, parts: asset.parts, files }),
-      );
+      const key = k.key;
       const path = `v${EXTRACTOR_VERSION}/${asset.packId}/${uuid.toLowerCase()}.mesh`;
       const cached = o.cache ? await o.cache.read(path) : null;
       const entry = cached ? decodeCacheFile(cached, key) : null;
@@ -373,5 +402,5 @@ export function installMeshSource(o: InstallSourceOptions): InstallMeshSource {
     return out;
   }
 
-  return { label: `TaleSpire at ${o.installPath}`, stats, index, load };
+  return { label: `TaleSpire at ${o.installPath}`, stats, index, load, sourceKeys };
 }

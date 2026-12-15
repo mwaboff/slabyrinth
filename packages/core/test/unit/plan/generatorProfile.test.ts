@@ -22,7 +22,7 @@ const switchesOn = (p: GeneratorProfile): string[] =>
     .sort();
 
 /** What each released generator turned on, by name (in addition to the one before it). Never edit these lists. */
-const RELEASED: Record<1 | 2 | 3 | 4 | 5 | 6 | 7, readonly string[]> = {
+const RELEASED: Record<1 | 2 | 3 | 4 | 5 | 6 | 7 | 8, readonly string[]> = {
   1: [],
   2: [
     "buildings",
@@ -242,6 +242,24 @@ const RELEASED: Record<1 | 2 | 3 | 4 | 5 | 6 | 7, readonly string[]> = {
     "stairsFindRise",
     "waterIsNoPlace",
   ],
+  8: [
+    "assemblies",
+    "buildingStoreyTags",
+    "ceilingPerCell",
+    "flightsStayOpen",
+    "growthOffJambs",
+    "jointsClosed",
+    "lowRimGaps",
+    "partsConnected",
+    "saysIgnoredWords",
+    "shapeHelpers",
+    "softStoreyHints",
+    "statedStoreys",
+    "storeyLevels",
+    "surfaceSeams",
+    "tilesOnGrid",
+    "upperRooms",
+  ],
 };
 
 /**
@@ -327,7 +345,7 @@ describe("generator profiles", () => {
 
   it("the released generators turn on exactly what they shipped with", () => {
     let on: string[] = [];
-    for (const v of [1, 2, 3, 4, 5, 6, 7] as const) {
+    for (const v of [1, 2, 3, 4, 5, 6, 7, 8] as const) {
       on = [...on, ...RELEASED[v]].sort();
       expect(switchesOn(GENERATOR_PROFILES[v]), `generator ${v}`).toEqual(on);
     }
@@ -365,6 +383,14 @@ describe("generator profiles", () => {
       levelFields: new Set(["roomDress", "objects"]),
       areaFields: new Set(["purpose"]),
     });
+    expect(GENERATOR_PROFILES[8].openingOutline).toEqual(GENERATOR_PROFILES[6].openingOutline);
+    expect(GENERATOR_PROFILES[8].detailBudget).toEqual(GENERATOR_PROFILES[5].detailBudget);
+    expect(GENERATOR_PROFILES[8].vocabulary).toEqual({
+      featureTypes: new Set(["clutter", "shelf_line"]),
+      levelFields: new Set(["roomDress", "objects"]),
+      areaFields: new Set(["purpose"]),
+      planFields: new Set(["assemblies", "pieces", "kits"]),
+    });
     expect(GENERATOR_PROFILES[5].detailBudget).toEqual({
       interior: 3,
       builtExterior: 2,
@@ -374,17 +400,21 @@ describe("generator profiles", () => {
   });
 
   it("VOCABULARY_SINCE names the first generator whose profile understands the word", () => {
-    for (const kind of ["featureTypes", "levelFields", "areaFields"] as const)
+    for (const kind of ["featureTypes", "levelFields", "areaFields", "planFields"] as const)
       for (const [word, since] of Object.entries(VOCABULARY_SINCE[kind]))
         for (const v of GENERATOR_VERSIONS)
-          expect(GENERATOR_PROFILES[v].vocabulary[kind].has(word), `${kind} ${word} at ${v}`).toBe(
+          expect(GENERATOR_PROFILES[v].vocabulary[kind]?.has(word) ?? false, `${kind} ${word} at ${v}`).toBe(
             v >= since,
           );
     expect(VOCABULARY_SINCE).toEqual({
       featureTypes: { clutter: 4, shelf_line: 4 },
       levelFields: { roomDress: 4, objects: 7 },
       areaFields: { purpose: 4 },
+      planFields: { assemblies: 8, pieces: 8, kits: 8 },
     });
+    // the plan-field kind is absent from the released profiles (their shape is pinned above), present from 8
+    for (const v of [1, 2, 3, 4, 5, 6, 7] as const)
+      expect("planFields" in GENERATOR_PROFILES[v].vocabulary, `generator ${v}`).toBe(false);
   });
 
   it("a feature type's palette role appears in the same generator as the word (minGenerator matches the profile)", () => {

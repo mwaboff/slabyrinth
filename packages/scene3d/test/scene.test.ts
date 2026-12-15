@@ -174,7 +174,7 @@ describe("box scenes of fixtures", () => {
     }
     expect(hashes).toMatchInlineSnapshot(`
       {
-        "market-street-v3": "08ea9d31bd04a531",
+        "market-street-v3": "347ff16e50754ed1",
         "multi-level-stairs": "3db33418ed922cd9",
         "two-rooms-door": "184771ae3d54c522",
       }

@@ -40,6 +40,101 @@ export interface Placed {
    * finest detail (dropped first). Absent: 0.
    */
   readonly tier?: number;
+  /**
+   * Generator 8: the part that laid it and what it must do (ResolvedArrangementPiece.group): a surface, a member, a
+   * part, a piece that rests, or one meant apart. Set by the stage that declares its parts (arrange/joints.ts reads it).
+   */
+  readonly group?: PieceGroup;
+  /**
+   * Generator 8: laid by the joint closer stepped back over a neighbour of its own run to close the run's remainder
+   * (arrange/joints.ts): it keeps the run's plane (one band), never lifted out of it.
+   */
+  readonly stepped?: true;
+  /**
+   * Generator 8: laid by the joint closer as one piece of a course round a curved run (a true-arc piece on its curve):
+   * kept only as part of a whole course, judged along its arc (arrange/jointsCurve.ts).
+   */
+  readonly curved?: true;
+  /**
+   * Generator 8: the piece is a section of a path a path-following operator laid (an `along`): which laid path it is
+   * on and its place along it. Stated by the operator; every copier (run, stack, grid, ring, mirror) and `use` makes
+   * each copy's path its own, so a path is one path wherever and however often it is copied.
+   */
+  readonly section?: PathSection;
+  /**
+   * Generator 8: the piece is in the copy a `run` or `stack` pulled back flush with the end of the length or height it
+   * fills, or in the copy that one was pulled onto: the joint the operator lays overlapped by its end rule. Stated by
+   * the operator; every copier and `use` makes each copy's joint its own, as a path's.
+   */
+  readonly flush?: readonly FlushJoint[];
+  /**
+   * Generator 8: the piece is one of a shell a shape helper laid (arrange/assemblyRevolve.ts, assemblyLoft.ts): which
+   * laid shell, which course of it and what it is there. Stated by the helper; every copier and `use` makes each copy's
+   * shell its own, as a path's. The shell's own joints (shellJoint) are the overlaps the helper lays by construction.
+   */
+  readonly shell?: ShellPlace;
+}
+
+/**
+ * One piece's place in a laid shell (Placed.shell): the shell, unique to each laid copy of it in the design (`shell`),
+ * the course it is in (0 the lowest; a band's is the course under the joint it covers; a cap's or a top's the last
+ * course) and what it is: a course's own piece, a band round a course joint, the cap or a piece of the top.
+ */
+export interface ShellPlace {
+  readonly shell: string;
+  readonly course: number;
+  readonly kind: "course" | "band" | "cap" | "top";
+}
+
+/**
+ * Do two pieces meet at one of their shell's own joints, the overlaps a shape helper lays by construction: two pieces
+ * of its courses (neighbouring facets or pieces in line on a side of one course; a course and the one under it; and
+ * two courses its line or outline brings back to one place, as a profile that turns back to a radius it had lays
+ * rings of one piece at one turn over each other), a band and the two courses whose joint it covers, the cap or a top
+ * piece and the last course, two pieces of the top, two of one band? A piece the author wrote that overlaps a shell
+ * is in no shell: never one of its joints.
+ */
+export function shellJoint(a: ShellPlace | undefined, b: ShellPlace | undefined): boolean {
+  if (!a || !b || a.shell !== b.shell) return false;
+  const [p, q] = a.kind === "course" ? [a, b] : [b, a];
+  if (p.kind === "course" && q.kind === "course") return true;
+  if (p.kind === "course" && q.kind === "band") return p.course === q.course || p.course === q.course + 1;
+  if (p.kind === "course") return p.course === q.course;
+  return p.kind === q.kind && p.course === q.course;
+}
+
+/**
+ * One side of a flush joint (Placed.flush): the joint (unique to each laid copy of its operator in the design), whether
+ * the piece is in the pulled copy or the one it was pulled onto, and its place in its copy (the same place in the
+ * other copy is its twin: the two copies differ by the pull alone).
+ */
+export interface FlushJoint {
+  readonly joint: string;
+  readonly pulled: boolean;
+  readonly index: number;
+}
+
+/**
+ * One section of a laid path (Placed.section): the path, unique to each laid copy of it in the design (`path`), the
+ * section's place along it (`index`, from 0, in the order the path runs), how many sections it has (`of`), and whether
+ * it closes on itself (its last section then meets its first). Two sections of one path whose places are next to each
+ * other meet at a joint the operator closes.
+ */
+export interface PathSection {
+  readonly path: string;
+  readonly index: number;
+  readonly of: number;
+  readonly closed: boolean;
+}
+
+/** What a part's pieces must do (arrange/joints.ts; the seam and connection checks read the same). */
+export type GroupRole = "surface" | "member" | "part" | "rests" | "apart";
+
+/** The group a piece was laid in: the part's path, its role, and whether it is meant to have gaps (`open`). */
+export interface PieceGroup {
+  readonly path: string;
+  readonly role: GroupRole;
+  readonly open?: boolean;
 }
 
 export type Arrangement = readonly Placed[];

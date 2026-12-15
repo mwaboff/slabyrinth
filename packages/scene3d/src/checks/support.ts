@@ -9,6 +9,7 @@
  * Sunk: a loose piece (not organic dressing, which grows out of the ground) more than `sunkShare` of whose height is
  * below the ground it stands in.
  */
+import { minOf } from "@slabyrinth/core";
 import { objectOf } from "@slabyrinth/core/objects";
 import type { SceneInstance, Vec3 } from "../types/index";
 import { bodyPiece, findingPiece, groundPiece, hangs, organic, structural } from "./pieces";
@@ -16,7 +17,8 @@ import type { SceneSpace } from "./space";
 import { CHECK_THRESHOLDS as T } from "./thresholds";
 import type { CheckInput, Finding, SceneCheck } from "./types";
 import { boxOfPieces, boxesNear as near } from "../geom/box";
-import { groups, r2, tiles } from "./util";
+import { jointSpaceOf } from "./jointsMeasure";
+import { groups, r2, roleOf, tiles } from "./util";
 
 const MAX_SAMPLES = T.footSamples;
 
@@ -64,14 +66,31 @@ function carries(a: SceneInstance, b: SceneInstance): boolean {
   return true;
 }
 
-interface Support {
+export interface Support {
   /** Each piece's carriers. */
   carriers: number[][];
+  /**
+   * Of each piece's carriers, those it rests on by its own lowest points meeting their mesh (a reading of both
+   * meshes); the others carry it by a box reach or a line through its middle or over its top, which says nothing of
+   * whether the two meshes meet (the connection check measures those: connection.ts).
+   */
+  restsOn: Array<ReadonlySet<number>>;
+  /** The pieces the ground carries by itself (its level's base with nothing under it, or the scene's bottom). */
+  roots: boolean[];
   supported: boolean[];
   /** The highest surface under each piece's bottom points (−Infinity: nothing at all). */
   below: number[];
   /** The piece that surface belongs to (−1: none). */
   under: number[];
+}
+
+const SUPPORTS = new WeakMap<SceneSpace, Support>();
+
+/** The support of a run's scene, worked out once for the checks that read it (one space per run, one plan). */
+export function supportOf(input: CheckInput): Support {
+  let s = SUPPORTS.get(input.space);
+  if (!s) SUPPORTS.set(input.space, (s = support(input)));
+  return s;
 }
 
 /** Who carries whom, and what the ground reaches. */
@@ -82,6 +101,7 @@ export function support(input: CheckInput): Support {
   const roots: boolean[] = new Array<boolean>(n).fill(false);
   const below: number[] = new Array<number>(n).fill(-Infinity);
   const under: number[] = new Array<number>(n).fill(-1);
+  const restsOn: Array<Set<number>> = Array.from({ length: n }, () => new Set<number>());
   const sceneBase = scene.bounds.min.y;
   // the board's one water plane (TaleSpire has one: the highest any level asks for)
   const boardPlane = (plan?.waterPlane ?? []).reduce((m, w) => Math.max(m, w), -Infinity);
@@ -98,7 +118,10 @@ export function support(input: CheckInput): Support {
           below[i] = h.at;
           under[i] = h.index;
         }
-        if (h.at >= bottom - T.floatGap) rests.add(h.index);
+        if (h.at >= bottom - T.floatGap) {
+          rests.add(h.index);
+          restsOn[i]?.add(h.index);
+        }
       }
     // what runs up through its middle carries it too (a crown on its trunk, a shade on its post): a piece whose
     // lowest points are its rim sits on what its centre line meets within its height
@@ -106,6 +129,30 @@ export function support(input: CheckInput): Support {
     const cz = (inst.aabb.min.z + inst.aabb.max.z) / 2;
     for (const h of space.column(cx, cz, bottom - T.floatGap, inst.aabb.max.y, (j) => j === i))
       rests.add(h.index);
+    // what stands under part of it, set in from its feet (a beam on posts narrower than it, under its ends' middles):
+    // where their plans meet by more than a touch, a line down through the middle of that overlap, read on both
+    // meshes: the piece's own underside there must sit on the other's surface (within the float gap above it or the
+    // rest depth into it), so a table over a crate it does not reach, or an arch over a block in its opening, still
+    // floats, and a plan overlap of a rounding hair carries nothing
+    for (const j of space.overlapping({
+      min: { x: inst.aabb.min.x, y: bottom - T.floatGap, z: inst.aabb.min.z },
+      max: { x: inst.aabb.max.x, y: bottom + T.restDepth, z: inst.aabb.max.z },
+    })) {
+      const o = scene.instances[j];
+      if (j === i || !o || o.role === "marker" || rests.has(j)) continue;
+      const x0 = Math.max(inst.aabb.min.x, o.aabb.min.x);
+      const x1 = Math.min(inst.aabb.max.x, o.aabb.max.x);
+      const z0 = Math.max(inst.aabb.min.z, o.aabb.min.z);
+      const z1 = Math.min(inst.aabb.max.z, o.aabb.max.z);
+      if (x1 - x0 < T.touch || z1 - z0 < T.touch) continue;
+      const mx = (x0 + x1) / 2;
+      const mz = (z0 + z1) / 2;
+      const own = space.heightsOf(i, mx, mz);
+      if (own.length === 0) continue;
+      const underside = minOf(own);
+      for (const h of space.column(mx, mz, bottom - T.floatGap, bottom + T.restDepth, (k) => k !== j))
+        if (underside - h.at <= T.floatGap && h.at - underside <= T.restDepth) rests.add(h.index);
+    }
     // and structure its top meets right above it holds it up (a lantern under a canopy, a lamp from a beam)
     const top = inst.aabb.max.y;
     for (const h of space.column(cx, cz, top - T.touch, top + T.mountReach, (j) => {
@@ -113,6 +160,18 @@ export function support(input: CheckInput): Support {
       return j === i || !o || !structural(o, plan);
     }))
       rests.add(h.index);
+    // any piece it hangs from by its top: what stands just over its top whose real surface it touches (a lamp hung by
+    // its hook from a beam, a sign from a bar), the same reading as the joint checks' touch
+    for (const j of space.overlapping({
+      min: { x: inst.aabb.min.x, y: top - T.touch, z: inst.aabb.min.z },
+      max: { x: inst.aabb.max.x, y: top + T.touch, z: inst.aabb.max.z },
+    })) {
+      const o = scene.instances[j];
+      if (j === i || !o || o.role === "marker" || rests.has(j) || o.aabb.min.y < top - T.mountReach) continue;
+      const js = jointSpaceOf(space);
+      if (js.measured(i) && js.measured(j) && js.distance(i, j, T.joinGap, T.joinGap) <= T.joinGap)
+        rests.add(j);
+    }
     const base = plan?.levelBase[inst.levelIndex] ?? sceneBase;
     // (an object's body reaching into the board's water floats: the water carries it, whatever lies under it)
     roots[i] =
@@ -161,7 +220,30 @@ export function support(input: CheckInput): Support {
   scene.instances.forEach((inst, i) => {
     if (inst.role === "marker") supported[i] = true;
   });
-  return { carriers, supported, below, under };
+  return { carriers, restsOn, roots, supported, below, under };
+}
+
+/**
+ * What the support check reads of the build's declarations (none without them): a declared surface, member or part
+ * piece is left to its group's reading (jointsDeclared.ts: joined on as a whole by real contact with what is outside
+ * it, never by a box reach; a lifted group is detached there); a `rests` piece is carried only when it stands on the
+ * ground or really touches (or rests on) what carries it.
+ */
+export function declaredSupport(input: CheckInput): { readAsGroup: Set<number>; restsLoose: Set<number> } {
+  const readAsGroup = new Set<number>();
+  const restsLoose = new Set<number>();
+  if (!input.intent) return { readAsGroup, restsLoose };
+  const js = jointSpaceOf(input.space);
+  const s = supportOf(input);
+  const touches = (i: number, j: number): boolean =>
+    !js.measured(i) || !js.measured(j) || js.distance(i, j, T.joinGap, T.joinGap) <= T.joinGap;
+  input.scene.instances.forEach((_, i) => {
+    const r = roleOf(input, i)?.role;
+    if (r === "surface" || r === "member" || r === "part") readAsGroup.add(i);
+    if (r === "rests" && s.supported[i] && !s.roots[i] && (s.restsOn[i]?.size ?? 0) === 0)
+      if (!(s.carriers[i] ?? []).some((j) => touches(i, j))) restsLoose.add(i);
+  });
+  return { readAsGroup, restsLoose };
 }
 
 export const floatingCheck: SceneCheck = {
@@ -169,8 +251,11 @@ export const floatingCheck: SceneCheck = {
   needsPlan: false,
   run(input) {
     const { scene } = input;
-    const s = support(input);
-    const loose = scene.instances.map((_, i) => i).filter((i) => !s.supported[i]);
+    const s = supportOf(input);
+    const declared = declaredSupport(input);
+    const loose = scene.instances
+      .map((_, i) => i)
+      .filter((i) => (!s.supported[i] || declared.restsLoose.has(i)) && !declared.readAsGroup.has(i));
     const out: Finding[] = [];
     const clusters = groupTouching(input.space, loose);
     for (const idx of clusters) {

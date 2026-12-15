@@ -25,6 +25,9 @@ import {
   roofRole,
 } from "../../../palette/roles";
 import { partWalls } from "../../../resolve/building/parts";
+import { LevelGrid } from "../../../resolve/levelGrid";
+import { storeyLevelOf } from "../../../objects/siteIds";
+import type { ResolvedLevel, ResolvedPlan } from "../../../contracts/resolved";
 import { rotateXZ } from "../../geometry";
 import { h32Utf16 } from "../../../util/hash";
 import { EPS } from "../level";
@@ -249,6 +252,40 @@ export function layDoorLights(b: StructureCtx): void {
   }
 }
 
+/** A cell and the floor top over it, to a hundredth. */
+const floorKey = (x: number, y: number, top: number): string => `${String(x)},${String(y)},${top.toFixed(2)}`;
+
+/** Each storey level's building rooms: building id → the cells and floor tops its rooms cover (one reading per level). */
+const storeyRooms = new WeakMap<ResolvedLevel, Map<string, Set<string>>>();
+
+/**
+ * Generator 8 (`upperRooms`): the cells and floor tops ("x,y,top") of building `id`'s rooms on the storey levels of plan
+ * level `planLevel`: the floors its upper rooms light themselves.
+ */
+function storeyRoomFloors(resolved: ResolvedPlan, planLevel: string, id: string): Set<string> {
+  const out = new Set<string>();
+  for (const l of resolved.levels) {
+    if (storeyLevelOf(l.id)?.planLevel !== planLevel) continue;
+    let by = storeyRooms.get(l);
+    if (!by) {
+      by = new Map();
+      const g = new LevelGrid(l);
+      l.cells.area.forEach((a, i) => {
+        const b = a > 0 ? l.areas[a - 1]?.building : undefined;
+        if (b === undefined) return;
+        const x = l.bounds.x + (i % l.bounds.w);
+        const y = l.bounds.y + Math.floor(i / l.bounds.w);
+        const set = by?.get(b) ?? new Set<string>();
+        set.add(floorKey(x, y, g.top(x, y)));
+        by?.set(b, set);
+      });
+      storeyRooms.set(l, by);
+    }
+    for (const k of by.get(id) ?? []) out.add(k);
+  }
+  return out;
+}
+
 /** Lit windows: a warm room light or a coloured glow on the floor just inside a seeded share of the windows. */
 export function layWindowLights(b: StructureCtx, windows: readonly LitWindow[]): void {
   const { st, lv } = b;
@@ -257,8 +294,11 @@ export function layWindowLights(b: StructureCtx, windows: readonly LitWindow[]):
   // generator 5 (buildingRooms): a ground storey split into rooms is lit by its rooms (gen/rooms4), not from its windows
   const groundTop = st.storeys[0]?.floorTop;
   const roomsLit = lv.L.areas.some((a) => a.building === st.id);
+  // generator 8 (`upperRooms`): so is an upper storey whose rooms stand on a storey level
+  const upperLit = lv.ctx.profile.upperRooms ? storeyRoomFloors(lv.ctx.resolved, lv.L.id, st.id) : null;
   for (const w of windows) {
     if (roomsLit && w.floorTop === groundTop) continue;
+    if (upperLit?.has(floorKey(w.x, w.y, w.floorTop)) === true) continue;
     const roles =
       lit.windows === "glow"
         ? [lightRole("glow", lit.colour), lightRole("glow"), featureRole("crystal")]

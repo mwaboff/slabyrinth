@@ -6,10 +6,11 @@
  * This is the WORKING text. It still equals dp-1.6.0, released in 0.6.0 inside sp-1.16.0 (generator 7) and frozen
  * as DP_1_6_0 in designPrinciples.frozen.ts with dp-1.0.0 to dp-1.5.0; sp-1.16.0 is built from that frozen copy, so
  * an edit here reaches no released prompt. sp-1.17.0 (released in 0.6.1 without a generator, for the 3D pictures'
- * colour option, and still the working prompt) is built from SP_1_16_0, which embeds the frozen DP_1_6_0, so an edit
- * here reaches no prompt by itself. The next edit opens dp-1.7.0: bump DESIGN_PRINCIPLES_VERSION, and wire it into a working prompt
- * explicitly (a revision [DP_1_6_0, DESIGN_PRINCIPLES] in that prompt's revision list, as earlier versions did); freeze
- * a copy when it ships. A principle that teaches new map-building behaviour waits for generator 8 (owner's approval).
+ * colour option) and sp-1.18.0 (released in 0.7.0 with generator 8, and still the working prompt) are built from
+ * SP_1_16_0, which embeds the frozen DP_1_6_0, so an edit here reaches no prompt by itself. The next edit opens
+ * dp-1.7.0 (with generator 9 and sp-1.19.0, owner's approval): bump DESIGN_PRINCIPLES_VERSION, and wire it into that
+ * prompt explicitly (a revision [DP_1_6_0, DESIGN_PRINCIPLES] in its revision list, as earlier versions did); freeze
+ * a copy when it ships.
  */
 export const DESIGN_PRINCIPLES_VERSION = "dp-1.6.0";
 

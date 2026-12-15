@@ -17,6 +17,8 @@ import { pieceLookup, sceneFromBuild, type MeshSource, type Scene } from "@slaby
 export interface PlanScene {
   scene: Scene;
   resolved: ResolvedPlan;
+  /** The realized build the scene was laid out from (its placements in the scene's order). */
+  set: ReturnType<typeof realize>;
 }
 
 export async function sceneOfPlan(
@@ -43,5 +45,5 @@ export async function sceneOfPlan(
     colour === true ? { colour: "true" } : {},
   );
   step?.(3, 3);
-  return { scene, resolved };
+  return { scene, resolved, set };
 }

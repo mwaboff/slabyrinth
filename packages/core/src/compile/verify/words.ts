@@ -4,6 +4,8 @@ import type { Solid } from "./grid";
 export const fmt = (c: readonly [number, number]): string => `(${c[0]},${c[1]})`;
 export const round2 = (v: number): number => Math.round(v * 100) / 100;
 export const round4 = (v: number): number => Math.round(v * 10000) / 10000;
+/** A number of tiles as printed, with its noun: "1 tile", "0.5 tiles". */
+export const tilesWord = (v: number): string => `${String(v)} ${v === 1 ? "tile" : "tiles"}`;
 
 export function uniq<T>(a: T[]): T[] {
   return [...new Set(a)];

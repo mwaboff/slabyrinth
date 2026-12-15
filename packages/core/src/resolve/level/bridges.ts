@@ -396,6 +396,8 @@ function layBridge(work: ResolveGrid, r: ReadOnly<BridgeRequest>, out: BridgeRec
   if (piers.length > 0) rec.piers = piers;
   if (r.label !== undefined) rec.label = r.label;
   out.decks.push(rec);
+  // the ground under each deck cell, for what the level builds under its floors beside it (ResolveGrid.floorFootAt)
+  sorted.forEach(({ i, j }) => work.underDeck.set(i, (under[j] as number) / 4));
   // ends: a real bridge touches walkable floor on two sides that are not next to each other
   const groups = groupCount(work, anchorCells);
   const anchors = anchorCells.length;

@@ -16,6 +16,9 @@
  */
 import type { ResolvedArrangement, ResolvedArrangementPiece } from "../../contracts/resolved";
 import { planPointOf, snapYaw } from "../../arrange";
+import { snapshotPiece } from "../../arrange/assemblyFrame";
+import type { AssemblyKept } from "./assemblies";
+import { isObjectBody, objectOf } from "../../objects/siteIds";
 import type { ResolvedVariant } from "../../palette/resolve";
 import { toScaled } from "../../slab/codec";
 import { quarterTurn } from "../../util/turn";
@@ -27,15 +30,18 @@ const NO_OFFSET = { x: 0, y: 0, z: 0 } as const;
 /** A coordinate as the slab stores it (hundredths of a tile). */
 const quantise = (v: number): number => toScaled(v) / 100;
 
-export function layArrangements(lv: RealizeLevel): void {
+export function layArrangements(lv: RealizeLevel, assemblies: AssemblyKept = new Map()): void {
   if (!lv.ctx.profile.arrangements) return;
   const { L, emit } = lv;
   const { frame, orientation } = lv.ctx;
   for (const inst of L.arrangements ?? []) {
     // a wall-mounted instance (a post, a band) is wall structure, held by the wall; any other stands as a prop
     const role = inst.mount === "wall" ? "wall_post" : "feature";
-    for (const piece of inst.pieces) {
-      const v = pieceVariant(lv, inst, piece);
+    // generator 8: an assembly's pieces the map's budget and the user's catalog leave (compile/realize/assemblies.ts)
+    const kept = assemblies.get(inst.id);
+    for (const [k, piece] of inst.pieces.entries()) {
+      if (kept !== undefined && !kept.has(k)) continue;
+      const v = piece.snapshot ? snapshotVariant(piece.asset, piece.snapshot) : pieceVariant(lv, inst, piece);
       if (!v) continue;
       const [px, py] = planPointOf(inst.at, inst.turn, piece.x, piece.z);
       const c = frame.point(px, py);
@@ -54,8 +60,28 @@ export function layArrangements(lv: RealizeLevel): void {
         { cell: [Math.floor(px), Math.floor(py)], elementId: inst.id },
         inst.layer,
       );
+      // generator 8: the group it was laid in (the grid net and the joint checks read it)
+      const placed = lv.placements[lv.placements.length - 1];
+      // (an assembly's piece: where it stands in the placement's own frame, as the design laid it)
+      if (inst.assembly !== undefined && placed)
+        lv.ctx.laidAt.set(placed, { x: piece.x, y: piece.y, z: piece.z });
+      if (piece.group && placed) {
+        lv.ctx.groups.set(placed, piece.group);
+        lv.ctx.wholes.set(placed, { id: isObjectBody(inst) ? (objectOf(inst.id) ?? inst.id) : inst.id });
+      }
     }
   }
+}
+
+/**
+ * Generator 8: the variant of an assembly's piece, from the geometry the plan stores (ResolvedArrangementPiece.snapshot):
+ * no palette and no catalog is read, so the same plan builds the same pieces on every machine.
+ */
+function snapshotVariant(
+  asset: string,
+  s: NonNullable<ResolvedArrangementPiece["snapshot"]>,
+): ResolvedVariant {
+  return snapshotPiece({ id: asset.toLowerCase(), ...s }).variant;
 }
 
 /** The variant a piece names (by the asset its palette lists, or the one used in its place), or undefined. */

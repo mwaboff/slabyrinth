@@ -1,12 +1,12 @@
 /**
- * The record a golden run is reduced to, shared by the open generator's golden (generator7/: runs.ts, the test and
- * the update script) and the frozen generator-4 to generator-6 goldens (generator4/generator4.test.ts to
- * generator6/generator6.test.ts, which only read). A run is a stored plan at one generator; its record is one hash
- * line and the readable detail lines. See the header of generator7/generator7.test.ts.
+ * The record a golden run is reduced to, shared by the open generator's golden (generator8/: runs.ts, the test and
+ * the update script) and the frozen generator-4 to generator-7 goldens (generator4/generator4.test.ts to
+ * generator7/generator7.test.ts, which only read). A run is a stored plan at one generator; its record is one hash
+ * line and the readable detail lines. See the header of generator8/generator8.test.ts.
  */
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { compileResolved, realize } from "../../src/compile";
+import { compileResolved, realize, type RealizedSet } from "../../src/compile";
 import type { CompileDiagnostic, PlacementSet } from "../../src/contracts/compiler";
 import type { GeneratorVersion, MapPlan } from "../../src/contracts/plan";
 import type { ResolvedPlan } from "../../src/contracts/resolved";
@@ -154,6 +154,18 @@ export function runDetail(
   for (const L of resolved.levels)
     for (const [k, n] of counted(L.features.map((f) => f.type)))
       out.push(`${name} ${L.id} feature ${k} ${String(n)}`);
+  // generator 8 (`tilesOnGrid`): what the grid net behind every stage moved (none at older generators: no line)
+  const moves = (placements as Partial<Pick<RealizedSet, "gridMoves">>).gridMoves;
+  if (moves && Object.values(moves).some((n) => n > 0))
+    out.push(
+      `${name} grid net ${Object.entries(moves)
+        .map(([k, n]) => `${k} ${String(n)}`)
+        .join(", ")}`,
+    );
+  // and the tiles it moved, by the stage that laid them (test/unit/compile/tilesByConstruction.test.ts reads these)
+  const stages = (placements as Partial<Pick<RealizedSet, "gridStages">>).gridStages;
+  for (const [stage, n] of [...(stages ?? [])].sort((a, b) => a[0].localeCompare(b[0])))
+    out.push(`${name} grid net stage ${stage}: ${String(n)}`);
   for (const [k, n] of counted(diagnostics.map((d) => `${d.severity} ${d.code}`)))
     out.push(`${name} diag ${k} ${String(n)}`);
   for (const [k, n] of counted(notes.map((d) => d.code))) out.push(`${name} review ${k} ${String(n)}`);

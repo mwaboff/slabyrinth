@@ -205,7 +205,10 @@ describe("IPC conformance: main and the fake bridge answer alike", () => {
       return {
         refused:
           refused.ok && !refused.value.ok
-            ? refused.value.issues.map((i) => i.code).concat(refused.value.opErrors.map((e) => e.code))
+            ? // plan issue codes and op error codes are two lists of words; the case compares them as one
+              refused.value.issues
+                .map((i): string => i.code)
+                .concat(refused.value.opErrors.map((e) => e.code))
             : refused,
         accepted:
           accepted.ok && accepted.value.ok

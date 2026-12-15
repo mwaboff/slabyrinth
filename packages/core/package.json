@@ -15,8 +15,10 @@
     "build": "tsc -b",
     "typecheck": "tsc -b . tsconfig.cli.json tsconfig.test.json",
     "test": "vitest run --root ../.. --project core",
-    "test:golden:gen7:update": "tsx test/golden/generator7/update.ts",
+    "test:golden:gen8:update": "tsx test/golden/generator8/update.ts",
     "test:sweep": "tsx test/sweep/run.ts",
+    "cards:index": "tsx scripts/card-index.ts",
+    "cards:word-hashes": "tsx scripts/card-word-hashes.ts",
     "cli": "tsx src/cli/index.ts"
   },
   "dependencies": {
