@@ -395,6 +395,28 @@ export function upperProgrammes(
 /** The share of a storey a landing may take before the programme counts as too small for the storey. */
 const LANDING_ALLOWANCE = 0.3;
 
+/**
+ * The programme as a storey of `cells` lays it: where its rooms at their ordinary largest do not fill the storey (but
+ * for a landing's share), its repeatable unit (the one repeated most; else its first unit) repeats up to what the
+ * storey holds, so a big storey is more rooms of an ordinary size, never a few vast ones.
+ */
+export function filledFor(p: UpperProgramme, cells: number): UpperProgramme {
+  const short = (1 - LANDING_ALLOWANCE) * cells - capacity(p);
+  if (short <= 0) return p;
+  const own = p.units.map((u, i) => ({ u, i })).filter((x) => x.u.shared !== true);
+  const pick = own.reduce<(typeof own)[number] | undefined>(
+    (best, x) => (best === undefined || (x.u.repeat?.[1] ?? 1) > (best.u.repeat?.[1] ?? 1) ? x : best),
+    undefined,
+  );
+  if (pick === undefined) return p;
+  const per = ordinaryCells(pick.u.room) + (pick.u.attached ?? []).reduce((s, a) => s + ordinaryCells(a), 0);
+  const most = (pick.u.repeat?.[1] ?? 1) + Math.ceil(short / per);
+  return {
+    ...p,
+    units: p.units.map((u, i) => (i === pick.i ? { ...u, repeat: [u.repeat?.[0] ?? 1, most] as const } : u)),
+  };
+}
+
 /** The most floor a programme's rooms take at their ordinary largest, every repeated unit at its most. */
 export function capacity(p: UpperProgramme): number {
   return p.units.reduce(
