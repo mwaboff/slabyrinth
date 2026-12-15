@@ -7,6 +7,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { compileResolved, estimate, realize, verifyBuild } from "../../../src/compile";
+import { WorldFrame } from "../../../src/compile/geometry";
+import { loadOrientation } from "../../../src/palette/load";
 import { CELL_FLAG, type ResolvedLevel, type ResolvedPlan } from "../../../src/contracts/resolved";
 import type { Level, MapPlan } from "../../../src/contracts/plan";
 import { storeyLevelOf } from "../../../src/objects/siteIds";
@@ -434,24 +436,40 @@ describe("a roof of one part of a building standing in another part's storey", (
       .filter((l) => storeyLevelOf(l.id) !== null && l.areas.some((a) => a.building === b))
       .map((l) => storeyLevelOf(l.id)?.storey ?? 0)
       .sort((p, q) => p - q);
-  /** The lowest storey of building `b` whose air (floor top to wall top and the slab over it) holds another volume's roof base. */
+  const built = realize(r8, palettes, {});
+  /**
+   * The lowest storey of building `b` that a roof piece of the build really stands in, measured on the realized
+   * pieces: a piece of the roof layer whose box reaches more than a third of a tile into one of the storey's cells,
+   * within its floor slab and air.
+   */
   const firstRoofIn = (b: string): number => {
     const st = ground.structures?.find((s) => s.id === b);
     if (!st) throw new Error(`no building ${b}`);
     const vols = volumesOf(st);
+    const hg = r8.levels.reduce((m, l) => Math.max(m, l.bounds.y + l.bounds.h), 0);
+    const frame = new WorldFrame(loadOrientation().orientation, hg);
+    const roofs = built.levels
+      .flatMap((l) => l.placements)
+      .filter((p) => p.layer === "roof" && (p.source.elementId ?? "").endsWith("~roof"))
+      .filter((p) => (p.source.elementId ?? "").startsWith(`${b}~`))
+      .map((p) => built.placed.get(p)?.box)
+      .filter((x) => x !== undefined);
     let lowest = Infinity;
-    for (const v of vols) {
-      const top = v.storeys[v.storeys.length - 1];
-      if (!top || v.roof.layers.length === 0 || vols.some((o) => o.on === v.id)) continue;
-      const near = (x: number, y: number): boolean =>
-        top.cells.some(([a, c]) => Math.abs(a - x) <= 1 && Math.abs(c - y) <= 1);
-      for (const o of vols)
-        o.storeys.forEach((sp, s) => {
-          const n = buildingStorey(vols, o.id, s);
-          if (o === v || n < 1 || !sp.cells.some(([x, y]) => near(x, y))) return;
-          if (top.wallTop >= sp.floorTop && top.wallTop < sp.wallTop + 0.5) lowest = Math.min(lowest, n);
-        });
-    }
+    for (const v of vols)
+      v.storeys.forEach((sp, s) => {
+        const n = buildingStorey(vols, v.id, s);
+        if (n < 1) return;
+        for (const [x, y] of sp.cells) {
+          const z = frame.cellZ(y);
+          const inside = roofs.some(
+            (box) =>
+              Math.min(box.max.x, x + 1) - Math.max(box.min.x, x) > 1 / 3 &&
+              Math.min(box.max.z, z + 1) - Math.max(box.min.z, z) > 1 / 3 &&
+              Math.min(box.max.y, sp.wallTop) - Math.max(box.min.y, sp.floorTop - 0.5) > 0.05,
+          );
+          if (inside) lowest = Math.min(lowest, n);
+        }
+      });
     return lowest;
   };
 
@@ -464,6 +482,63 @@ describe("a roof of one part of a building standing in another part's storey", (
     // a lower wing's roof against a taller part stands under the taller part's storeys: they keep their rooms
     expect(firstRoofIn("priory")).toBe(Infinity);
     expect(roomed("priory")).toEqual([1, 2]);
+  });
+
+  it("a lower gabled wing beside a taller part closes nothing: its roof stands over its own cells", () => {
+    // an inn stating three storeys whose drawn massing is a three-storey front and a two-storey gabled wing behind it
+    // (seed 2), and a house whose volumes are a three-storey main block and a two-storey gabled wing
+    const inn = townPlan({
+      generator: 8,
+      id: "inn-and-wing",
+      seed: 7002,
+      theme: "wood_town",
+      w: 34,
+      h: 17,
+      structures: [
+        {
+          id: "inn",
+          style: "cottage",
+          use: "inn",
+          seed: 2,
+          front: "S",
+          wings: [{ x: 4, y: 4, w: 12, h: 9 }],
+          storeys: 3,
+        },
+        {
+          id: "house",
+          style: "cottage",
+          seed: 9,
+          front: "S",
+          volumes: [
+            { id: "main", x: 19, y: 4, w: 7, h: 8, storeys: 3, roof: { type: "gable" } },
+            { id: "wing", x: 26, y: 5, w: 5, h: 6, storeys: 2, roof: { type: "gable" } },
+          ],
+        },
+      ],
+    });
+    const r = resolvePlan(inn, palettes);
+    const g = r.levels.find((l) => l.id === "g") as ResolvedLevel;
+    for (const b of ["inn", "house"]) {
+      const st = g.structures?.find((s) => s.id === b);
+      const vols = st ? volumesOf(st) : [];
+      // (each has a lower gabled part beside its three-storey one)
+      expect(
+        vols.some((v) => v.storeys.length === 2 && v.roof.layers[0]?.type === "gable"),
+        b,
+      ).toBe(true);
+      expect(
+        r.levels
+          .filter((l) => storeyLevelOf(l.id) !== null && l.areas.some((a) => a.building === b))
+          .map((l) => storeyLevelOf(l.id)?.storey)
+          .sort(),
+        b,
+      ).toEqual([1, 2]);
+    }
+    // and no roof stands in any of their rooms upstairs
+    const said = verifyBuild(r, realize(r, palettes, {}), palettes).diagnostics.filter(
+      (d) => d.severity !== "info" && d.message.includes("~roof"),
+    );
+    expect(said.map((d) => d.message)).toEqual([]);
   });
 
   it("the build says nothing generator 7 does not: no roof in a room, no closed stairwell", () => {
@@ -511,6 +586,52 @@ describe("a roof of one part of a building standing in another part's storey", (
         ),
       );
       expect(inside, `ring floor at ${String(x)},${String(y)}`).toBe(false);
+    }
+  });
+});
+
+describe("a storey with no floor of its own stands nothing on it", () => {
+  // a modern block of three storeys in a theme with no piece of its upper floors' material, a walkway's floor running
+  // under its storey 1 (left as a gallery: the storey is closed, so the shell builds it, without a floor)
+  const shop = (elevation: number): MapPlan => {
+    const p = townPlan({
+      generator: 8,
+      id: "shop-walkway",
+      seed: 41,
+      theme: "wood_town",
+      w: 22,
+      h: 18,
+      structures: [
+        {
+          id: "shop",
+          style: "modern_block",
+          use: "shop",
+          seed: 1104,
+          front: "S",
+          wings: [{ x: 2, y: 4, w: 12, h: 10 }],
+          storeys: 3,
+        },
+      ],
+    });
+    return { ...p, levels: [...p.levels, level("walkway", elevation, [room("deck", 4, 6, 6, 4)], 22)] };
+  };
+  const room = (id: string, x: number, y: number, w: number, h: number) => ({
+    id,
+    kind: "room" as const,
+    name: id,
+    shape: { type: "rect" as const, x, y, w, h },
+  });
+
+  it("no lit-window light floats where the closed storey has no floor: under it, through it or at its height", () => {
+    for (const elevation of [4, 4.5, 5]) {
+      const r = resolvePlan(shop(elevation), palettes);
+      const floating = verifyBuild(r, realize(r, palettes, {}), palettes).diagnostics.filter(
+        (d) => d.code === "verify_prop_floating",
+      );
+      expect(
+        floating.map((d) => d.message),
+        `walkway at ${String(elevation)}`,
+      ).toEqual([]);
     }
   });
 });

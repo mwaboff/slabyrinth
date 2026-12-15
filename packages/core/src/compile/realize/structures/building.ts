@@ -127,6 +127,8 @@ function layStoreys(
     : undefined;
   const doorUse = designDoorFamily(st);
   const windows: LitWindow[] = [];
+  // ("x,y,floorTop" of upper-storey cells whose floor is not laid)
+  const bare = new Set<string>();
   const solid = new Map<string, Map<string, WallSpan>>();
   for (const v of vols) {
     const tag = tagOf(v.id);
@@ -149,6 +151,9 @@ function layStoreys(
           id: `${tag}~floor${s}`,
           layer,
         });
+      // generator 8 (`upperRooms`): a storey whose floor the theme has no piece of has no floor: nothing stands on it
+      if (!ground && lv.ctx.profile.upperRooms && b.lookup([floorRole(sp.floor)], undefined, true) === null)
+        for (const k of laid) bare.add(`${k},${String(sp.floorTop)}`);
       const prev = v.storeys[s - 1];
       if (prev && sp.seam && !ruined) laySeam(b, prev, sp, `${tag}~seam${s}`);
       if (sp.walls === null) return;
@@ -177,7 +182,11 @@ function layStoreys(
       });
     });
   }
-  return { windows, solid };
+  // (a lit window's light stands on its storey's floor: none where that floor is not laid)
+  return {
+    windows: windows.filter((w) => !bare.has(`${String(w.x)},${String(w.y)},${String(w.floorTop)}`)),
+    solid,
+  };
 }
 
 /** Each volume's roof, the valleys merged first (generator 3); the main volume's top and the flat tops. */
