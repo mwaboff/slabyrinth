@@ -45,6 +45,11 @@ export interface AnchorOptions {
    * `buildingStoreyTags`: resolve/structureFaces.ts storeyLayer); else each volume counts its own.
    */
   readonly buildingStoreys?: boolean;
+  /**
+   * Generator 8 (`storeyLevels`): true on a cell a link the resolver itself laid stands on; a room reaches it from its
+   * nearest door along the wall band, not through its middle (zones.ts).
+   */
+  readonly generatedLink?: (x: number, y: number) => boolean;
 }
 
 export class LevelAnchors {
@@ -100,7 +105,7 @@ export class LevelAnchors {
       case "storeyLine":
         return this.wallsOf().storeyLines;
       case "zone":
-        return zoneAnchors(L, g);
+        return zoneAnchors(L, g, this.opts.generatedLink);
       case "surface":
         return surfaceAnchors(L, g, this.opts.topOf ?? (() => null));
       case "point":

@@ -68,6 +68,8 @@ export interface RecipeRunCtx {
   readonly words?: ReadonlyMap<string, BuildingWords>;
   /** Generator 7: the composed object whose ground a plan cell is (ResolveGrid.objectAt); absent, none. */
   readonly objectAt?: (x: number, y: number) => string | null;
+  /** Generator 8: the cells of the links the resolver itself laid on the level (anchors/index.ts AnchorOptions). */
+  readonly generatedLink?: (x: number, y: number) => boolean;
 }
 
 /** What a run did, for tests and proofs. */
@@ -132,6 +134,7 @@ export function runRecipes(
     defaultTheme: palette.defaultTheme,
     boardEdgeIsExit: profile.boardEdgeExits,
     buildingStoreys: profile.buildingStoreyTags,
+    ...(run.generatedLink !== undefined ? { generatedLink: run.generatedLink } : {}),
   });
   const outlineOf = profile.featureOutlinesClear
     ? (f: ResolvedFeature): { w: number; d: number } | null => {

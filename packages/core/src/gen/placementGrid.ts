@@ -57,6 +57,12 @@ export interface PlacementGrid {
    * as a way in (gen/rooms4/room.ts); `blocksWayIn` already keeps blocking pieces off it. Optional.
    */
   landing?(x: number, y: number): boolean;
+  /**
+   * Generator 8 (`storeyLevels`): true on a cell a link the resolver itself laid stands on (a ladder up to a building's
+   * storey: resolve/building/storeyRooms.ts). A room keeps only the cell it is climbed from clear, as a small room keeps
+   * a door's landing, and its entry stays at its doors: such a link never costs the room its furnished middle. Optional.
+   */
+  generatedLink?(x: number, y: number): boolean;
   /** True on cells under a vehicle already placed (by the plan or another op). Optional. */
   vehicle?(x: number, y: number): boolean;
   /**
