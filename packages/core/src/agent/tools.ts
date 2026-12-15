@@ -1850,7 +1850,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
       "piece the app could not read from the game is a box of its real size (a caption counts them as boxes), not a fault in the map. " +
       "Map views and close-ups have separate budgets per GM message; each result says what is left. Views: overview (the whole map), " +
       "level:<level id> (that level from above, everything over it hidden), front:<id> (a building, structure or object from the side " +
-      "its doors face), interior:<id> (each storey inside it, with its roof and what is over that storey hidden), flagged (where the last design review pointed), " +
+      "its doors face), interior:<id> (each storey inside it, with its roof and what is over that storey hidden; a level of your own over the building is never hidden: look at it in its own storey's view, as it also covers the storeys under it), flagged (where the last design review pointed), " +
       "changed (what the last version changed). Close-ups: close:<placement id> (a placed assembly in its surroundings: front " +
       "three-quarter, side, high back three-quarter, and a panel with its pieces, size in tiles and feet, a 1.2-tile figure and a 1 × 2 " +
       "door beside it), design:<assembly id> (the assembly alone, the same views). Leave shots out to let the app choose.",
