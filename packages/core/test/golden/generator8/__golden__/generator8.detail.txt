@@ -15287,7 +15287,7 @@ plans/upper-storeys-styles-v1 diag info verify_prop_nudged 3
 plans/upper-storeys-styles-v1 review blank_lot 1
 plans/upper-storeys-styles-v1 review no_relief 1
 plans/upper-storeys-styles-v1 review pieces_substituted 1
-plans/upper-storeys-towers-v1 g pieces feature 146
+plans/upper-storeys-towers-v1 g pieces feature 141
 plans/upper-storeys-towers-v1 g pieces fill 312
 plans/upper-storeys-towers-v1 g pieces floor 1115
 plans/upper-storeys-towers-v1 g pieces ledge 172
@@ -15296,7 +15296,7 @@ plans/upper-storeys-towers-v1 g pieces opening 37
 plans/upper-storeys-towers-v1 g pieces wall 923
 plans/upper-storeys-towers-v1 g pieces wall_post 185
 plans/upper-storeys-towers-v1 g layer roof 567
-plans/upper-storeys-towers-v1 g layer site 1585
+plans/upper-storeys-towers-v1 g layer site 1580
 plans/upper-storeys-towers-v1 g layer storey:0 262
 plans/upper-storeys-towers-v1 g layer storey:3 53
 plans/upper-storeys-towers-v1 g layer storey:4 55
@@ -15501,7 +15501,7 @@ plans/upper-storeys-towers-v1 g part seer~turret~post 4
 plans/upper-storeys-towers-v1 g part seer~turret~roof 12
 plans/upper-storeys-towers-v1 g part seer~turret~spire 6
 plans/upper-storeys-towers-v1 g part seer~turret~wall 6
-plans/upper-storeys-towers-v1 g part seer~vines 8
+plans/upper-storeys-towers-v1 g part seer~vines 3
 plans/upper-storeys-towers-v1 g part seer~wall 26
 plans/upper-storeys-towers-v1 g part seer~window0 1
 plans/upper-storeys-towers-v1 g part seer~window1 1

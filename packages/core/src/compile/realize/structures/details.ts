@@ -263,11 +263,12 @@ export function layDetails(
       // growth climbing the base on two faces
       const r = b.lookup([defaultPartRole("ruin_growth")], undefined, true);
       if (!r) continue;
-      // never in front of a doorway: its cell and the cells beside it stay clear
+      // never in front of a doorway: its cell and the cells beside it stay clear; generator 8 (`growthOffJambs`): nor in
+      // front of a window, whose jambs take posts (the detail recipes' jambPosts), so no growth stands in a post
       const doorCells = new Set<string>();
       const doorway = openingTests(profile).doorway;
       for (const op of L.openings) {
-        if (!st.openingIds.includes(op.id) || !doorway(op.kind)) continue;
+        if (!st.openingIds.includes(op.id) || !(doorway(op.kind) || profile.growthOffJambs)) continue;
         const { c, face } = openingFace(st, op);
         const along = face === "N" || face === "S" ? [1, 0] : [0, 1];
         for (let k = -1; k <= op.width; k++)
