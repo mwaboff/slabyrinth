@@ -18,7 +18,7 @@
  * Any other footprint shape is one room. The result is rooms (cells) and interior doorways; resolve/structure.ts turns
  * them into synthetic areas and openings, so walls between rooms come from the ordinary edge rule.
  */
-import type { OpeningKind, Side, Vec2 } from "../../contracts/plan";
+import type { Level, OpeningKind, Side, Vec2 } from "../../contracts/plan";
 import {
   type BuildingKind,
   type BuildingKindRow,
@@ -33,6 +33,7 @@ import {
 import { SIDE_STEP, SIDES } from "../../gen/gridGeometry";
 import { isFrontDoor, isPassage, isSecret } from "../../gen/openingKinds";
 import type { RoomKind } from "../../gen/roomPurpose";
+import { buildCache } from "../../util/build";
 import { maxOf, minOf, pushAll } from "../../util/lists";
 import { createPrng, type Prng } from "../../util/prng";
 import { type Rect, alongFace, boundsOf, key } from "./footprint";
@@ -88,6 +89,21 @@ export interface GroundRooms {
   readonly rooms: readonly GroundRoom[];
   readonly doorways: readonly GroundDoorway[];
 }
+
+/**
+ * Generator 8 (`interiorStairs`): the role of each room a level's ground storeys were split into, by its area id, for
+ * the plan level it stands on (resolve/structure.ts writes it as it lays the rooms): the way up's search asks it which
+ * room a flight's foot may stand in (resolve/building/stairs.ts). Kept for one build.
+ */
+const GROUND_ROOM_ROLES = buildCache<Map<string, RoomRole>>();
+
+/** The roles of plan level `level`'s ground rooms (`GROUND_ROOM_ROLES`), to write into as the rooms are laid. */
+export const groundRoomRoles = (level: Level): Map<string, RoomRole> =>
+  GROUND_ROOM_ROLES(level, () => new Map<string, RoomRole>());
+
+/** The role of a ground room the splitter laid (`GROUND_ROOM_ROLES`), or undefined for any other area. */
+export const groundRoomRole = (level: Level, areaId: string): RoomRole | undefined =>
+  groundRoomRoles(level).get(areaId);
 
 /** How the draw weighs a layout down. */
 const PENALTY = {

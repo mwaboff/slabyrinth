@@ -68,7 +68,7 @@ import {
 import { isPassage, isSecret } from "../gen/openingKinds";
 import { along, faceRuns, key, ringOf } from "./building/footprint";
 import { placePorches } from "./building/porches";
-import { splitGroundStorey } from "./building/rooms";
+import { groundRoomRoles, splitGroundStorey } from "./building/rooms";
 import { buildingKind, furnishedCharacter, programmeCharacter } from "../gen/buildingProgramme";
 import type { RoomKind } from "../gen/roomPurpose";
 import { THEME_WALL_STYLE } from "../gen/wallStyles";
@@ -1201,7 +1201,7 @@ function addBuildings(x: Expansion): void {
  * building whose footprint the plan's own rooms or corridors already cover.
  */
 function addGroundRooms(
-  { level, work, areas, openings, walls, cellsOfShape }: Expansion,
+  { plan, level, work, areas, openings, walls, cellsOfShape }: Expansion,
   b: BuildingPlan,
   shell: Area,
 ): void {
@@ -1241,8 +1241,11 @@ function addGroundRooms(
     seed: subSeed(b.seed, "rooms"),
   });
   if (!split) return;
+  // generator 8 (`interiorStairs`): each room's role, for the way up's search (resolve/building/stairs.ts)
+  const roles = generatorProfile(plan).interiorStairs ? groundRoomRoles(level) : null;
   split.rooms.forEach((r, k) => {
     const id = `${st.id}~room${k}`;
+    roles?.set(id, r.role);
     const room: Area = {
       id,
       kind: "room",
