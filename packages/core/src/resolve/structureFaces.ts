@@ -21,8 +21,8 @@ import type {
   ResolvedVolume,
 } from "../contracts/resolved";
 import { SIDE_STEP, SIDES } from "../gen/gridGeometry";
-import { storeyLevelOf } from "../objects/siteIds";
-import { sideEdgeIndex, sideOrient } from "./levelGrid";
+import { planLevelOf, storeyLevelOf } from "../objects/siteIds";
+import { floorTopOf, LevelGrid, sideEdgeIndex, sideOrient } from "./levelGrid";
 import type { Rect } from "./roof";
 
 /** One face of a footprint cell: the wall on it stands outside the cell, in the neighbour's half next to the edge. */
@@ -201,6 +201,28 @@ export function storeyRoomFloors(
       tops.push(L.elevation + (L.cells.height[i] ?? 0) / 4 + BUILD_CONSTANTS.floorThickness);
       out.set(key(x, y), tops);
     }
+  }
+  return out;
+}
+
+/**
+ * Generator 8 (`storeyLevels`): the floors a building's storeys get from the levels the plan lays over it, by cell
+ * ("x,y") and floor top (`ownedByStorey`): its storey levels' (`storeyRoomFloors`), and every other plan level's open
+ * cells over its own, at that level's floor top there. Where a plan level's floor is a storey's floor, the plan lays
+ * that storey out (resolve/building/storeys.ts): the shell lays no floor of its own under the plan's floor, nor in its
+ * stairwells and holes, and keeps its floor where the plan level has no room.
+ */
+export function storeyFloorsLaid(
+  levels: readonly ResolvedLevel[],
+  planLevel: string,
+  st: ResolvedStructure,
+): ReadonlyMap<string, readonly number[]> {
+  const out = new Map([...storeyRoomFloors(levels, planLevel, st.id)].map(([k, tops]) => [k, [...tops]]));
+  for (const L of levels) {
+    if (L.id === planLevel || planLevelOf(L.id) !== L.id) continue;
+    const g = new LevelGrid(L);
+    for (const [x, y] of st.cells)
+      if (g.cell(x, y).open) out.set(key(x, y), [...(out.get(key(x, y)) ?? []), floorTopOf(g, x, y)]);
   }
   return out;
 }

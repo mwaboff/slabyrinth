@@ -20,6 +20,7 @@ import {
 } from "../../../src/agent";
 import { loadPlan } from "../../fixtures";
 import { bundledPalettes } from "../../../src/palette";
+import { validatePlan } from "../../../src/plan";
 import { resolvePlan } from "../../../src/resolve";
 
 const exec = createToolExecutor();
@@ -156,6 +157,51 @@ describe("create_plan", () => {
     expect(keys).toEqual({ d1: "11", u1: "10", c1: undefined, u2: "9" });
     // the result the model reads shows the assigned numbers
     expect(text(out)).toContain("[10]");
+  });
+
+  it("numbers rooms past a building's number: keys stay unique across the plan, so the plan still builds", async () => {
+    // a numbered building on the ground and the rooms of a level over it, unnumbered (a storey laid out by hand)
+    const out = await exec(ctx(null), "create_plan", {
+      replace: false,
+      summary: "A house and its upstairs",
+      plan: {
+        title: "House",
+        kind: "building",
+        theme: "stone_dungeon",
+        entryLevel: "yard",
+        levels: [
+          {
+            id: "yard",
+            name: "yard",
+            elevation: 0,
+            bounds: { x: 0, y: 0, w: 14, h: 12 },
+            base: { type: "ground", material: "grass" },
+            areas: [],
+            structures: [{ id: "house", key: "1", storeys: 2, wings: [{ x: 2, y: 2, w: 8, h: 6 }] }],
+          },
+          {
+            id: "loft",
+            name: "loft",
+            elevation: 3.5,
+            bounds: { x: 0, y: 0, w: 14, h: 12 },
+            base: { type: "void" },
+            areas: [
+              { id: "hall", kind: "room", shape: { type: "rect", x: 2, y: 2, w: 4, h: 6 } },
+              { id: "den", kind: "room", shape: { type: "rect", x: 6, y: 2, w: 4, h: 6 } },
+            ],
+          },
+        ],
+        links: [],
+      },
+    });
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    const plan = out.newPlan?.plan as MapPlan;
+    const keys = plan.levels.flatMap((l) => [...l.areas, ...(l.structures ?? [])].map((a) => [a.id, a.key]));
+    expect(Object.fromEntries(keys)).toEqual({ house: "1", hall: "2", den: "3" });
+    // the build's own gate (compile refuses a plan with an error) finds nothing to refuse
+    const errors = validatePlan(plan, { checks: [] }).issues.filter((i) => i.severity === "error");
+    expect(errors).toEqual([]);
   });
 
   it("refuses to replace an existing plan without replace: true", async () => {
