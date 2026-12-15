@@ -47,7 +47,7 @@ import {
   TerrainOpSchema,
   WallRunSchema,
 } from "../plan/schema";
-import { KEYED_AREA_KINDS, validatePlan } from "../plan/validate";
+import { KEYED_AREA_KINDS, nextFreeKey, validatePlan } from "../plan/validate";
 import type { ValidateContext } from "../plan/validate";
 import { zodIssueToPlanIssue } from "../plan/zodIssues";
 import { across, shapeHasCell, tr, translateShape, translateStructure, translateTerrain } from "./geometry";
@@ -211,13 +211,11 @@ function unknownIdHint(plan: MapPlan, id: string): string {
 }
 
 /** Next free numeric key in the draft (max numeric key + 1). */
-function nextKey(plan: MapPlan): string {
-  let max = 0;
-  for (const l of plan.levels)
-    for (const a of l.areas)
-      if (a.key !== undefined && /^\d+$/.test(a.key)) max = Math.max(max, Number(a.key));
-  return String(max + 1);
-}
+/**
+ * The next free room key: the one the plan check names (plan/validate.ts nextFreeKey), past every numeric key of an area
+ * or a structure, so a room numbered here never takes a building's key (keys are unique across the plan).
+ */
+const nextKey = (plan: MapPlan): string => nextFreeKey(plan);
 
 function withAutoKey(plan: MapPlan, area: Area): Area {
   if (area.key !== undefined || !KEYED_AREA_KINDS.has(area.kind)) return area;
