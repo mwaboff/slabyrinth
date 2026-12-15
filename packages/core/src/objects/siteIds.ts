@@ -72,8 +72,8 @@ export type StoreyNames = ReadonlyMap<string, StoreyName>;
 /**
  * Every id a build's storey stage generated, read from the resolved plan as data, never from an id's pattern: a storey
  * level is a level the plan does not have (its id holds "~") whose areas are a building's (`building`); each of its areas
- * is that building's room, and (generator 8, `upperRooms`) so is a doorway between two of them and a thing furnishing
- * them; a link up into it is that building's ladder (the building whose room holds its arrival). A
+ * is that building's room, and so is an opening of its rooms (a window; generator 8's doorway between two of them) and
+ * a thing furnishing them; a link up into it is that building's ladder (the building whose room holds its arrival). A
  * building's storeys are numbered by their floor tops, lowest first. Empty for a plan with no storey level (every
  * generator up to 7), so nothing is ever rewritten there.
  */
@@ -118,12 +118,14 @@ export function storeyNames(resolved: {
     out.set(L.id, { kind: "level", planLevel, storey });
     for (const a of L.areas)
       if (a.building !== undefined) out.set(a.id, { kind: "room", planLevel, storey, building: a.building });
-    // (generator 8, `upperRooms`) a doorway between two rooms of one building is that building's storey, said as its
-    // rooms are
+    // an opening of its rooms (the shell's window out of one, generator 8's doorway between two of one building) is
+    // that building's storey, said as its rooms are
     const buildingOf = new Map(L.areas.map((a) => [a.id, a.building]));
     for (const o of L.openings ?? []) {
       const [p, q] = o.sides.map((s) => (s === null ? undefined : buildingOf.get(s)));
-      if (p !== undefined && p === q) out.set(o.id, { kind: "room", planLevel, storey, building: p });
+      const building = p ?? q;
+      if (building !== undefined && (p === undefined || q === undefined || p === q))
+        out.set(o.id, { kind: "room", planLevel, storey, building });
     }
     // and a thing its rooms are furnished with, the building's whose room holds its cell
     for (const f of L.features ?? []) {

@@ -13457,12 +13457,12 @@ plans/upper-rooms-city-v1 g~s1 part tenement~u1window7 1
 plans/upper-rooms-city-v1 g~s1 part tenement~u1window8 1
 plans/upper-rooms-city-v1 g~s1 part tenement~u1window9 1
 plans/upper-rooms-city-v1 g~s1 part tenement~wall 42
-plans/upper-rooms-city-v1 g~s2 pieces feature 76
+plans/upper-rooms-city-v1 g~s2 pieces feature 74
 plans/upper-rooms-city-v1 g~s2 pieces floor 153
 plans/upper-rooms-city-v1 g~s2 pieces opening 17
 plans/upper-rooms-city-v1 g~s2 pieces wall 67
 plans/upper-rooms-city-v1 g~s2 pieces wall_post 73
-plans/upper-rooms-city-v1 g~s2 layer site 260
+plans/upper-rooms-city-v1 g~s2 layer site 258
 plans/upper-rooms-city-v1 g~s2 layer storey:2 126
 plans/upper-rooms-city-v1 g~s2 part floor:floor.stone_tile 153
 plans/upper-rooms-city-v1 g~s2 part tenement~post 10
@@ -13477,8 +13477,6 @@ plans/upper-rooms-city-v1 g~s2 part tenement~s2room1~room#2 1
 plans/upper-rooms-city-v1 g~s2 part tenement~s2room2~room#0 1
 plans/upper-rooms-city-v1 g~s2 part tenement~s2room2~room#1 1
 plans/upper-rooms-city-v1 g~s2 part tenement~s2room2~room#10 1
-plans/upper-rooms-city-v1 g~s2 part tenement~s2room2~room#11 1
-plans/upper-rooms-city-v1 g~s2 part tenement~s2room2~room#12 1
 plans/upper-rooms-city-v1 g~s2 part tenement~s2room2~room#2 1
 plans/upper-rooms-city-v1 g~s2 part tenement~s2room2~room#3 1
 plans/upper-rooms-city-v1 g~s2 part tenement~s2room2~room#4 1
@@ -13672,7 +13670,7 @@ plans/upper-rooms-city-v1 g~s2 feature bed 3
 plans/upper-rooms-city-v1 g~s2 feature candelabra 3
 plans/upper-rooms-city-v1 g~s2 feature cauldron 2
 plans/upper-rooms-city-v1 g~s2 feature chair 2
-plans/upper-rooms-city-v1 g~s2 feature clutter 23
+plans/upper-rooms-city-v1 g~s2 feature clutter 21
 plans/upper-rooms-city-v1 g~s2 feature counter 3
 plans/upper-rooms-city-v1 g~s2 feature rug 2
 plans/upper-rooms-city-v1 g~s2 feature sack 1
@@ -13911,13 +13909,13 @@ plans/upper-rooms-forest-v1 g part woodcutter~window1 1
 plans/upper-rooms-forest-v1 g part woodcutter~window2 1
 plans/upper-rooms-forest-v1 g part woodcutter~window3 1
 plans/upper-rooms-forest-v1 g part woodcutter~window4 1
-plans/upper-rooms-forest-v1 g~s1 pieces feature 136
+plans/upper-rooms-forest-v1 g~s1 pieces feature 135
 plans/upper-rooms-forest-v1 g~s1 pieces floor 96
 plans/upper-rooms-forest-v1 g~s1 pieces link 4
 plans/upper-rooms-forest-v1 g~s1 pieces opening 36
 plans/upper-rooms-forest-v1 g~s1 pieces wall 167
 plans/upper-rooms-forest-v1 g~s1 pieces wall_post 121
-plans/upper-rooms-forest-v1 g~s1 layer site 308
+plans/upper-rooms-forest-v1 g~s1 layer site 307
 plans/upper-rooms-forest-v1 g~s1 layer storey:1 252
 plans/upper-rooms-forest-v1 g~s1 part alchemist~post 12
 plans/upper-rooms-forest-v1 g~s1 part alchemist~s1inner1 1
@@ -13936,7 +13934,6 @@ plans/upper-rooms-forest-v1 g~s1 part alchemist~s1room2~room#14 1
 plans/upper-rooms-forest-v1 g~s1 part alchemist~s1room2~room#15 1
 plans/upper-rooms-forest-v1 g~s1 part alchemist~s1room2~room#16 1
 plans/upper-rooms-forest-v1 g~s1 part alchemist~s1room2~room#17 1
-plans/upper-rooms-forest-v1 g~s1 part alchemist~s1room2~room#18 1
 plans/upper-rooms-forest-v1 g~s1 part alchemist~s1room2~room#2 1
 plans/upper-rooms-forest-v1 g~s1 part alchemist~s1room2~room#3 1
 plans/upper-rooms-forest-v1 g~s1 part alchemist~s1room2~room#4 1
@@ -14342,7 +14339,7 @@ plans/upper-rooms-forest-v1 g~s1 feature candles 5
 plans/upper-rooms-forest-v1 g~s1 feature cauldron 1
 plans/upper-rooms-forest-v1 g~s1 feature chair 3
 plans/upper-rooms-forest-v1 g~s1 feature chest 2
-plans/upper-rooms-forest-v1 g~s1 feature clutter 31
+plans/upper-rooms-forest-v1 g~s1 feature clutter 30
 plans/upper-rooms-forest-v1 g~s1 feature crate 7
 plans/upper-rooms-forest-v1 g~s1 feature desk 1
 plans/upper-rooms-forest-v1 g~s1 feature rug 4
@@ -14812,12 +14809,12 @@ plans/upper-storeys-styles-v1 g~s1 part office~u1window3 3
 plans/upper-storeys-styles-v1 g~s1 part office~u1window4 3
 plans/upper-storeys-styles-v1 g~s1 part office~u1window5 3
 plans/upper-storeys-styles-v1 g~s1 part office~wall 44
-plans/upper-storeys-styles-v1 g~s2b pieces feature 24
+plans/upper-storeys-styles-v1 g~s2b pieces feature 22
 plans/upper-storeys-styles-v1 g~s2b pieces floor 35
 plans/upper-storeys-styles-v1 g~s2b pieces opening 7
 plans/upper-storeys-styles-v1 g~s2b pieces wall 32
 plans/upper-storeys-styles-v1 g~s2b pieces wall_post 36
-plans/upper-storeys-styles-v1 g~s2b layer site 70
+plans/upper-storeys-styles-v1 g~s2b layer site 68
 plans/upper-storeys-styles-v1 g~s2b layer storey:2 64
 plans/upper-storeys-styles-v1 g~s2b part floor:floor.stone_tile 35
 plans/upper-storeys-styles-v1 g~s2b part towerhouse~post 8
@@ -14827,7 +14824,6 @@ plans/upper-storeys-styles-v1 g~s2b part towerhouse~s2inner3 1
 plans/upper-storeys-styles-v1 g~s2b part towerhouse~s2room1~room#0 1
 plans/upper-storeys-styles-v1 g~s2b part towerhouse~s2room2~room#0 1
 plans/upper-storeys-styles-v1 g~s2b part towerhouse~s2room2~room#1 1
-plans/upper-storeys-styles-v1 g~s2b part towerhouse~s2room2~room#10 1
 plans/upper-storeys-styles-v1 g~s2b part towerhouse~s2room2~room#2 1
 plans/upper-storeys-styles-v1 g~s2b part towerhouse~s2room2~room#3 1
 plans/upper-storeys-styles-v1 g~s2b part towerhouse~s2room2~room#4 1
@@ -14835,7 +14831,6 @@ plans/upper-storeys-styles-v1 g~s2b part towerhouse~s2room2~room#5 1
 plans/upper-storeys-styles-v1 g~s2b part towerhouse~s2room2~room#6 1
 plans/upper-storeys-styles-v1 g~s2b part towerhouse~s2room2~room#7 1
 plans/upper-storeys-styles-v1 g~s2b part towerhouse~s2room2~room#8 1
-plans/upper-storeys-styles-v1 g~s2b part towerhouse~s2room2~room#9 1
 plans/upper-storeys-styles-v1 g~s2b part towerhouse~s2room3~room#0 1
 plans/upper-storeys-styles-v1 g~s2b part towerhouse~s2room3~room#1 1
 plans/upper-storeys-styles-v1 g~s2b part towerhouse~s2room3~room#2 1
@@ -14986,7 +14981,7 @@ plans/upper-storeys-styles-v1 g~s2b feature bed 1
 plans/upper-storeys-styles-v1 g~s2b feature candelabra 2
 plans/upper-storeys-styles-v1 g~s2b feature chair 1
 plans/upper-storeys-styles-v1 g~s2b feature chest 2
-plans/upper-storeys-styles-v1 g~s2b feature clutter 5
+plans/upper-storeys-styles-v1 g~s2b feature clutter 3
 plans/upper-storeys-styles-v1 g~s2b feature rug 1
 plans/upper-storeys-styles-v1 g~s2b feature shelf_line 6
 plans/upper-storeys-styles-v1 g~s2b feature stool 1
@@ -15282,13 +15277,13 @@ plans/upper-storeys-v1 g part workshop~room1~room#9 1
 plans/upper-storeys-v1 g part workshop~wall 12
 plans/upper-storeys-v1 g part workshop~window0 1
 plans/upper-storeys-v1 g part workshop~window1 1
-plans/upper-storeys-v1 g~s1 pieces feature 114
+plans/upper-storeys-v1 g~s1 pieces feature 118
 plans/upper-storeys-v1 g~s1 pieces floor 57
 plans/upper-storeys-v1 g~s1 pieces link 4
 plans/upper-storeys-v1 g~s1 pieces opening 28
 plans/upper-storeys-v1 g~s1 pieces wall 142
 plans/upper-storeys-v1 g~s1 pieces wall_post 109
-plans/upper-storeys-v1 g~s1 layer site 222
+plans/upper-storeys-v1 g~s1 layer site 226
 plans/upper-storeys-v1 g~s1 layer storey:1 232
 plans/upper-storeys-v1 g~s1 part floor:floor.flagstone 11
 plans/upper-storeys-v1 g~s1 part floor:floor.wood_plank 46
@@ -15436,6 +15431,10 @@ plans/upper-storeys-v1 g~s1 part merchant~u1window1 3
 plans/upper-storeys-v1 g~s1 part merchant~u1window2 3
 plans/upper-storeys-v1 g~s1 part merchant~wall 24
 plans/upper-storeys-v1 g~s1 part watch~post 8
+plans/upper-storeys-v1 g~s1 part watch~s1room1~room#0 1
+plans/upper-storeys-v1 g~s1 part watch~s1room1~room#1 1
+plans/upper-storeys-v1 g~s1 part watch~s1room1~room#2 1
+plans/upper-storeys-v1 g~s1 part watch~s1room1~room#3 1
 plans/upper-storeys-v1 g~s1 part watch~u1window0 1
 plans/upper-storeys-v1 g~s1 part watch~u1window1 1
 plans/upper-storeys-v1 g~s1 part watch~u1window2 1
@@ -15619,10 +15618,10 @@ plans/upper-storeys-v1 g~s1 feature bed 5
 plans/upper-storeys-v1 g~s1 feature bench 1
 plans/upper-storeys-v1 g~s1 feature bunk_bed 1
 plans/upper-storeys-v1 g~s1 feature candelabra 5
-plans/upper-storeys-v1 g~s1 feature candles 2
+plans/upper-storeys-v1 g~s1 feature candles 3
 plans/upper-storeys-v1 g~s1 feature chair 5
 plans/upper-storeys-v1 g~s1 feature chest 3
-plans/upper-storeys-v1 g~s1 feature clutter 27
+plans/upper-storeys-v1 g~s1 feature clutter 28
 plans/upper-storeys-v1 g~s1 feature counter 1
 plans/upper-storeys-v1 g~s1 feature crate 8
 plans/upper-storeys-v1 g~s1 feature desk 1
@@ -15630,8 +15629,8 @@ plans/upper-storeys-v1 g~s1 feature rug 5
 plans/upper-storeys-v1 g~s1 feature sack 1
 plans/upper-storeys-v1 g~s1 feature shelf_line 32
 plans/upper-storeys-v1 g~s1 feature stool 2
-plans/upper-storeys-v1 g~s1 feature table 1
-plans/upper-storeys-v1 g~s1 feature torch_wall 7
+plans/upper-storeys-v1 g~s1 feature table 2
+plans/upper-storeys-v1 g~s1 feature torch_wall 8
 plans/upper-storeys-v1 g~s1 feature weapon_rack 1
 plans/upper-storeys-v1 g~s2 feature barrel 2
 plans/upper-storeys-v1 g~s2 feature bed 3
@@ -15664,7 +15663,7 @@ plans/upper-storeys-v1 g~s4 feature table 1
 plans/upper-storeys-v1 g~s4 feature torch_wall 6
 plans/upper-storeys-v1 grid net tiles 101, parts 26, props 0, reseated 0, left 0, stranded 0, turned 0, columns 0
 plans/upper-storeys-v1 grid net stage arrangements: 101
-plans/upper-storeys-v1 diag info footprint_mismatch 7
+plans/upper-storeys-v1 diag info footprint_mismatch 8
 plans/upper-storeys-v1 diag info structure_style_fallback 1
 plans/upper-storeys-v1 diag info verify_duplicate_removed 1
 plans/upper-storeys-v1 diag info verify_prop_nudged 11
@@ -16604,13 +16603,13 @@ plans/varied-street-v1@8 g part workshop~window0 1
 plans/varied-street-v1@8 g part workshop~window1 1
 plans/varied-street-v1@8 g part workshop~window2 1
 plans/varied-street-v1@8 g part workshop~window3 1
-plans/varied-street-v1@8 g~s1 pieces feature 16
+plans/varied-street-v1@8 g~s1 pieces feature 33
 plans/varied-street-v1@8 g~s1 pieces floor 28
 plans/varied-street-v1@8 g~s1 pieces link 2
 plans/varied-street-v1@8 g~s1 pieces opening 9
 plans/varied-street-v1@8 g~s1 pieces wall 51
 plans/varied-street-v1@8 g~s1 pieces wall_post 54
-plans/varied-street-v1@8 g~s1 layer site 58
+plans/varied-street-v1@8 g~s1 layer site 75
 plans/varied-street-v1@8 g~s1 layer storey:1 102
 plans/varied-street-v1@8 g~s1 part floor:floor.flagstone 21
 plans/varied-street-v1@8 g~s1 part floor:floor.wood_plank 7
@@ -16644,6 +16643,23 @@ plans/varied-street-v1@8 g~s1 part manor~u1window2 1
 plans/varied-street-v1@8 g~s1 part manor~u1window3 1
 plans/varied-street-v1@8 g~s1 part manor~wall 24
 plans/varied-street-v1@8 g~s1 part narrow~post 8
+plans/varied-street-v1@8 g~s1 part narrow~s1room1~room#0 1
+plans/varied-street-v1@8 g~s1 part narrow~s1room1~room#1 1
+plans/varied-street-v1@8 g~s1 part narrow~s1room1~room#10 1
+plans/varied-street-v1@8 g~s1 part narrow~s1room1~room#11 1
+plans/varied-street-v1@8 g~s1 part narrow~s1room1~room#12 1
+plans/varied-street-v1@8 g~s1 part narrow~s1room1~room#13 1
+plans/varied-street-v1@8 g~s1 part narrow~s1room1~room#14 1
+plans/varied-street-v1@8 g~s1 part narrow~s1room1~room#15 1
+plans/varied-street-v1@8 g~s1 part narrow~s1room1~room#16 1
+plans/varied-street-v1@8 g~s1 part narrow~s1room1~room#2 1
+plans/varied-street-v1@8 g~s1 part narrow~s1room1~room#3 1
+plans/varied-street-v1@8 g~s1 part narrow~s1room1~room#4 1
+plans/varied-street-v1@8 g~s1 part narrow~s1room1~room#5 1
+plans/varied-street-v1@8 g~s1 part narrow~s1room1~room#6 1
+plans/varied-street-v1@8 g~s1 part narrow~s1room1~room#7 1
+plans/varied-street-v1@8 g~s1 part narrow~s1room1~room#8 1
+plans/varied-street-v1@8 g~s1 part narrow~s1room1~room#9 1
 plans/varied-street-v1@8 g~s1 part narrow~u1window0 1
 plans/varied-street-v1@8 g~s1 part narrow~u1window1 1
 plans/varied-street-v1@8 g~s1 part narrow~u1window2 1
@@ -16724,10 +16740,16 @@ plans/varied-street-v1@8 g feature torch_wall 16
 plans/varied-street-v1@8 g feature weapon_rack 3
 plans/varied-street-v1@8 g~s1 feature armor_stand 2
 plans/varied-street-v1@8 g~s1 feature barrel 1
-plans/varied-street-v1@8 g~s1 feature candles 1
+plans/varied-street-v1@8 g~s1 feature bed 1
+plans/varied-street-v1@8 g~s1 feature candelabra 1
+plans/varied-street-v1@8 g~s1 feature candles 2
+plans/varied-street-v1@8 g~s1 feature chair 1
 plans/varied-street-v1@8 g~s1 feature chest 1
-plans/varied-street-v1@8 g~s1 feature clutter 2
-plans/varied-street-v1@8 g~s1 feature shelf_line 3
+plans/varied-street-v1@8 g~s1 feature clutter 8
+plans/varied-street-v1@8 g~s1 feature crate 1
+plans/varied-street-v1@8 g~s1 feature desk 1
+plans/varied-street-v1@8 g~s1 feature rug 1
+plans/varied-street-v1@8 g~s1 feature shelf_line 7
 plans/varied-street-v1@8 g~s1 feature table 1
 plans/varied-street-v1@8 g~s1 feature torch_wall 3
 plans/varied-street-v1@8 g~s1 feature weapon_rack 2
@@ -16743,11 +16765,11 @@ plans/varied-street-v1@8 g~s2 feature torch_wall 6
 plans/varied-street-v1@8 grid net tiles 63, parts 25, props 0, reseated 0, left 0, stranded 0, turned 0, columns 0
 plans/varied-street-v1@8 grid net stage arrangements: 62
 plans/varied-street-v1@8 grid net stage structures: 1
-plans/varied-street-v1@8 diag info footprint_mismatch 4
+plans/varied-street-v1@8 diag info footprint_mismatch 5
 plans/varied-street-v1@8 diag info role_missing 2
 plans/varied-street-v1@8 diag info structure_style_fallback 2
 plans/varied-street-v1@8 diag info verify_duplicate_removed 1
-plans/varied-street-v1@8 diag info verify_prop_nudged 9
+plans/varied-street-v1@8 diag info verify_prop_nudged 10
 plans/varied-street-v1@8 diag info verify_props_overlap 1
 plans/varied-street-v1@8 review pieces_substituted 1
 plans/varied-street-v1@8 review roof_squat 1
@@ -17067,12 +17089,12 @@ plans/wall-recipes-v1@8 g part straight~wall 13
 plans/wall-recipes-v1@8 g part straight~window0 1
 plans/wall-recipes-v1@8 g part straight~window1 1
 plans/wall-recipes-v1@8 g part straight~window2 1
-plans/wall-recipes-v1@8 g~s1 pieces feature 66
+plans/wall-recipes-v1@8 g~s1 pieces feature 64
 plans/wall-recipes-v1@8 g~s1 pieces floor 47
 plans/wall-recipes-v1@8 g~s1 pieces opening 16
 plans/wall-recipes-v1@8 g~s1 pieces wall 82
 plans/wall-recipes-v1@8 g~s1 pieces wall_post 73
-plans/wall-recipes-v1@8 g~s1 layer site 140
+plans/wall-recipes-v1@8 g~s1 layer site 138
 plans/wall-recipes-v1@8 g~s1 layer storey:1 144
 plans/wall-recipes-v1@8 g~s1 part floor:floor.wood_plank 47
 plans/wall-recipes-v1@8 g~s1 part lhouse~post 10
@@ -17123,8 +17145,6 @@ plans/wall-recipes-v1@8 g~s1 part lhouse~s1room5~room#10 1
 plans/wall-recipes-v1@8 g~s1 part lhouse~s1room5~room#11 1
 plans/wall-recipes-v1@8 g~s1 part lhouse~s1room5~room#12 1
 plans/wall-recipes-v1@8 g~s1 part lhouse~s1room5~room#13 1
-plans/wall-recipes-v1@8 g~s1 part lhouse~s1room5~room#14 1
-plans/wall-recipes-v1@8 g~s1 part lhouse~s1room5~room#15 1
 plans/wall-recipes-v1@8 g~s1 part lhouse~s1room5~room#2 1
 plans/wall-recipes-v1@8 g~s1 part lhouse~s1room5~room#3 1
 plans/wall-recipes-v1@8 g~s1 part lhouse~s1room5~room#4 1
@@ -17183,7 +17203,7 @@ plans/wall-recipes-v1@8 g~s1 feature bed 6
 plans/wall-recipes-v1@8 g~s1 feature candelabra 2
 plans/wall-recipes-v1@8 g~s1 feature chair 3
 plans/wall-recipes-v1@8 g~s1 feature chest 2
-plans/wall-recipes-v1@8 g~s1 feature clutter 18
+plans/wall-recipes-v1@8 g~s1 feature clutter 16
 plans/wall-recipes-v1@8 g~s1 feature crate 2
 plans/wall-recipes-v1@8 g~s1 feature rug 3
 plans/wall-recipes-v1@8 g~s1 feature shelf_line 18

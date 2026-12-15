@@ -158,7 +158,7 @@ export function storeyAreas(
         floorHeight: top - BUILD_CONSTANTS.floorThickness - elevation,
         ...(floor !== undefined ? { floor } : {}),
         ...(name !== undefined ? { name } : {}),
-        ...(landing ? { walls: "none" as const } : {}),
+        ...(landing ? { walls: "perimeter" as const } : {}),
       });
     };
     if (upper === null) {
@@ -171,10 +171,12 @@ export function storeyAreas(
       continue;
     }
     const laid = upperStoreyRooms(upper, xy, ladder, windows, onward);
-    // the landing builds no wall of its own: the rooms off it build theirs, standing in the rooms, so a corridor 1 wide
-    // keeps its width in a theme of thick walls (between two areas the larger hosts the wall: resolve/level/edges.ts)
+    // the landing builds no wall toward its rooms ("perimeter": only its outer walls, the shell's, with their windows):
+    // the rooms off it build theirs, standing in the rooms, so a corridor 1 wide keeps its width in a theme of thick
+    // walls (between two areas the larger hosts the wall: resolve/level/edges.ts)
+    // (a laid set's first room is its landing; a storey no layout fits is one room, walled as any)
     laid.rooms.forEach((r, i) => {
-      room(r.name, r.cells, i === 0);
+      room(r.name, r.cells, i === 0 && laid.programme !== "single");
     });
     for (const d of laid.doors)
       doors.push({

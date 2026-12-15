@@ -11,9 +11,12 @@ import type { MapPlan } from "../../../src/contracts/plan";
 import type { ResolvedPlan } from "../../../src/contracts/resolved";
 import { inStoreyWords, storeyLevelOf, storeyNames, storeyWords } from "../../../src/objects/siteIds";
 import { loadPalettes } from "../../../src/palette";
-import { resolvePlan } from "../../../src/resolve";
+import { validatePlan } from "../../../src/plan/validate";
+import { planRules, resolvePlan } from "../../../src/resolve";
 import { diagnosticsInPlanWords } from "../../../src/resolve/objects";
 import { reviewDesign } from "../../../src/review";
+import { asciiView } from "../../../src/text";
+import { changedRegionViews } from "../../../src/text/changed";
 import { outlineView } from "../../../src/text/outline";
 import { loadPlan } from "../../fixtures";
 import { townPlan } from "../../fixtures/planBuilder";
@@ -136,6 +139,21 @@ describe.each([
     );
   });
 
+  it("the table holds every id a storey level holds: its rooms, openings (windows too), furniture and ladders", () => {
+    const held: string[] = [];
+    for (const L of r.levels.filter((l) => names.get(l.id)?.kind === "level")) {
+      held.push(
+        L.id,
+        ...L.areas.map((a) => a.id),
+        ...L.openings.map((o) => o.id),
+        ...L.features.map((f) => f.id),
+      );
+      for (const lk of r.links) if (lk.toLevel === L.id) held.push(lk.id);
+    }
+    expect(held.length).toBeGreaterThan(0);
+    expect(held.filter((id) => !names.has(id))).toEqual([]);
+  });
+
   it("the build does speak of storey levels and their rooms (raw, before the plan's words)", () => {
     expect(names.size).toBeGreaterThan(0);
     const raw = verifyBuild(r, realize(r, palettes, {}), palettes).diagnostics;
@@ -161,6 +179,12 @@ describe.each([
       said.push(d.levelId ?? "", d.message, d.hint ?? "", d.elementId ?? "", ...(d.elementIds ?? []));
     for (const n of reviewDesign(p, r, palettes)) said.push(JSON.stringify(n));
     said.push(outlineView(p, r));
+    // what validate (and through it the CHECKS line) says, and what the map views draw
+    for (const is of validatePlan(p, planRules(palettes, {})).issues)
+      said.push(is.levelId ?? "", is.message, is.hint ?? "", is.elementId ?? "", is.path ?? "");
+    for (const L of p.levels) said.push(asciiView(r, L.id));
+    // (only a view's text reaches the model: agent/toolRun/applied.ts)
+    for (const v of changedRegionViews(null, r).views) said.push(v.text);
     expect(said.filter(leaks)).toEqual([]);
   });
 

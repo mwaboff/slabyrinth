@@ -13,12 +13,12 @@ import { BUILDING_KINDS, BUILDING_KIND_NAMES } from "../../../src/gen/buildingPr
 import { featureInfo } from "../../../src/gen/catalog";
 import { classifyRoom } from "../../../src/gen/roomPurpose";
 import { derivedUpperRow, UPPER_PROGRAMMES, upperRow } from "../../../src/gen/upperProgramme";
-import { storeyLevelOf } from "../../../src/objects/siteIds";
+import { storeyLevelOf, storeyNames } from "../../../src/objects/siteIds";
 import { loadPalettes } from "../../../src/palette";
 import { generatorProfile } from "../../../src/plan/generator";
 import { resolvePlan } from "../../../src/resolve";
 import { elementCharacter } from "../../../src/resolve/character";
-import { loadPlan, type StoredPlan } from "../../fixtures";
+import { loadPlan, STORED_PLANS, type StoredPlan } from "../../fixtures";
 
 const palettes = loadPalettes();
 const classify = (name: string) => classifyRoom({ name }, { kinds: true, stated: true });
@@ -325,6 +325,25 @@ describe("what the rooms upstairs share with the ground storey's", () => {
     }
     // (the measure is real: the storeys of two buildings meet across a wall)
     expect(party).toBeGreaterThan(0);
+  }, 120_000);
+});
+
+describe("a storey's windows stand in walls", () => {
+  it("no stored plan with storeys says a generated opening is off a wall (the landing's outer edges are walls)", () => {
+    // (before: 47 opening_no_boundary warnings over 10 of the stored plans, each a shell window over a landing)
+    let storeys = 0;
+    for (const name of STORED_PLANS) {
+      const r = resolvePlan(loadPlan(name, { generator: 8 }), palettes);
+      const names = storeyNames(r);
+      if (names.size === 0) continue;
+      storeys++;
+      const off = r.issues.filter((i) => i.code === "opening_no_boundary" && /\(storey \d/.test(i.message));
+      expect(
+        off.map((i) => i.message),
+        name,
+      ).toEqual([]);
+    }
+    expect(storeys).toBeGreaterThan(10);
   }, 120_000);
 });
 
