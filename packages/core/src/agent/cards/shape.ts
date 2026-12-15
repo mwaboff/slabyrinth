@@ -5,7 +5,7 @@ export const SHAPE_CARDS: readonly TechniqueCard[] = [
   {
     id: "shape.round-shell",
     title: "A round surface from rings of one piece",
-    when: "a surface round seen from above and wider than about 1.5 tiles, convex or concave, upright, leaning in or flaring out. Needs a flat or gently curved piece 0.5-1.5 wide. Not for a round part under 1.5 across (sweep it) or one standing upright.",
+    when: "a surface round seen from above and wider than about 1.5 tiles, convex or concave, upright, leaning in or flaring out. Needs a flat or gently curved piece 0.5-1.5 wide. Not for a round part under 1.5 across (ring it: shape.yaw-sweep-solid) or one standing upright.",
     how: "revolve with a shape preset (dome, bowl, cone, cylinder) or a profile of (radius, height) points and one piece; face out for convex, in for concave. A different last course or a cap finishes the top; band hides course joints that show. The operator counts facets and sets the course step: you choose piece and profile.",
     numbers:
       "a dome reads round with 4-6 courses (general rule); a thick built-up solid of courses steps 0.5-0.75 of piece height (T5, n=16 (14)), a thin shell takes the joint overlap only.",
@@ -45,9 +45,9 @@ export const SHAPE_CARDS: readonly TechniqueCard[] = [
     id: "shape.yaw-sweep-solid",
     title: "A round solid from copies turned about one centre",
     when: "a round solid about a vertical line, seen close, under about 2 across: a round post from a square one, a drum, disc or gear from a flat piece. Wider: revolve. Not for a round part standing upright, nor for what is seen only from afar (6-24 pieces each).",
-    how: "ring of one piece written at the ring's centre, every 15°, count by its symmetry. Pick the piece whose outline is the half-section: a tall slab gives a shaft, a long low piece a drum, a flat disc a sphere. Another swept piece on top makes a rim; stack sweeps for length.",
+    how: "ring of one piece written at the ring's centre, every 15°, count by its symmetry. Pick the piece whose outline is the half-section: a tall slab gives a shaft, a long low piece a drum, a flat disc a sphere. Another ringed piece on top makes a rim; stack rings for length.",
     numbers:
-      "copies 6 for a square or round piece, 12 for a two-faced flat one, 24 for a one-sided or off-centre one (T5, 341 sweeps, 10 independent sets).",
+      "copies 6 for a square or round piece, 12 for a two-faced flat one, 24 for a one-sided or off-centre one (T5, 341 rings, 10 independent sets).",
     overlap: "copies share one centre, so they overlap by nature; add nothing at the joints.",
     pitfalls: "over 24 copies adds nothing. Two copies 75-90° apart stop a flat piece vanishing edge-on.",
     seenIn: "6 sets. Examples: a column from a square post, a globe from a disc, a round rug.",
@@ -59,7 +59,7 @@ export const SHAPE_CARDS: readonly TechniqueCard[] = [
     when: "a curve, oval, ring or polygon in plan, from flat or long straight pieces. Not when the kit has a curved piece of that radius; a surface that must close from above is revolve.",
     how: "along through points on the arc (or ring closed); choose the piece and its width: narrower for a tighter curve. The facets are props; a kit's curved tiles make a curve only four to a circle. The operator turns each piece to the tangent and closes the bends. A tall band takes 2-3 rows of the piece, each row offset in height by under half the piece.",
     numbers:
-      "a full circle holds about 6.6 x radius / piece width pieces: 6 at radius = width, 18 at 3 x (T5, n=97 arcs, 17 independent sets); use it to cost the arc.",
+      "a full circle holds about 6.6 x radius / piece width pieces, rounded up to 6, 8, 12 or 24, the counts the 15° step turns evenly: 8 at radius = width, 24 at 3 x (T5, n=97 arcs, 17 independent sets); use it to cost the arc.",
     overlap: "the operator overlaps neighbours; a slit shows dark.",
     pitfalls:
       "small radii are limited by the 15° step; under 6 pieces use a post or a disc. Two facets read as a bend, not a curve.",
@@ -69,7 +69,7 @@ export const SHAPE_CARDS: readonly TechniqueCard[] = [
   {
     id: "shape.round-in-upright-plane",
     title: "A round part seen side-on",
-    when: "a round part standing upright and seen from the side: a disc, a rim, a round opening. Turns are about the vertical only, so a sweep cannot make it.",
+    when: "a round part standing upright and seen from the side: a disc, a rim, a round opening. Turns are about the vertical only, so a ring cannot make it.",
     how: "by size. Under about 1.5 across: one borrowed round piece facing out, or a piece whose own shape is a cylinder lying on its side so only its round end shows. About 1.75 and up: a raster of upright and lying sticks with a disc hub, 5 each way at least; 3 x 3 reads as a cross.",
     numbers:
       "a raster costs one piece per stick plus the hub, often 20 or more: use a borrowed piece whenever one fits.",
@@ -96,7 +96,7 @@ export const SHAPE_CARDS: readonly TechniqueCard[] = [
     id: "shape.bundle-of-thin-rounds",
     title: "A fat round form from thin round pieces",
     when: "a round form wider than any single round piece that should read heavy and engineered, with a tapering end. Not under 0.6 across (stack discs).",
-    how: "a block of one long round piece (2 x 2 or larger, as the width needs); add rounds at other heights, ends stepped back along the axis so the end tapers. Two diameters end to end with a ring between make a stepped form. Staves: 24 copies of a straight-sided piece swept about an off-centre point.",
+    how: "a block of one long round piece (2 x 2 or larger, as the width needs); add rounds at other heights, ends stepped back along the axis so the end tapers. Two diameters end to end with a ring between make a stepped form. Staves: a ring of 24 copies of a straight-sided piece about a centre off the piece.",
     numbers: "spacing about 1.1-1.2 x piece width (2 sets).",
     overlap:
       "stepped ends overlap neighbours; to thicken a thin tube see join.thicken-by-duplicate. Rounds in the middle of a big bundle are never seen: leave them out.",
@@ -109,7 +109,7 @@ export const SHAPE_CARDS: readonly TechniqueCard[] = [
     id: "shape.thin-profile-stack",
     title: "A solid from a thin piece repeated closer than its thickness",
     when: "a solid whose cross-section is a thin or flat piece's outline: a rod, coil, fluted shaft, knobbed bar, heap. The piece is at most 0.25 deep. Not for thick pieces (stack by rise).",
-    how: "stack (up) or run (along) copies of one piece at a step under its depth, same heading; for a heap vary the heading of the top copies. Length = (N-1) x step + depth.",
+    how: "stack (up) or run (sideways) copies of one piece at a step under its depth, same heading; for a heap vary the heading of the top copies. Length = (N-1) x step + depth.",
     numbers: "step 0.3-0.6 x depth (3 sets; props); piled props step 0.5-0.8 of height (T5, n=26 (20)).",
     overlap:
       "the overlap is the technique. Large flat faces closer than 0.02 flicker: steps of 0.02 or more, or overlap deeply.",
@@ -122,9 +122,9 @@ export const SHAPE_CARDS: readonly TechniqueCard[] = [
     id: "shape.tall-member-taper",
     title: "A tall thin upright, round and thinner toward the top",
     when: "a tall thin upright that should read round, built in stages and thinner toward its end. Not where one piece spans it, nor at constant width over a great height (reads as a pipe).",
-    how: "by thickness: under 0.2 one thin piece; 0.2-0.4 a swept square stick (6 copies); 0.5-1.0 a round kit segment; over 1 a 2 x 2 cluster of thin posts. Stack sections; change to a thinner piece of the same material part way up and again near the end; a collar at each change. The operator overlaps the joints.",
+    how: "by thickness: under 0.2 one thin piece; 0.2-0.4 a square stick ringed about its centre (6 copies); 0.5-1.0 a round kit segment; over 1 a 2 x 2 cluster of thin posts. Stack sections; change to a thinner piece of the same material part way up and again near the end; a collar at each change. Give each stack a rise just under its section's height so the joints overlap.",
     numbers: "switch part way up (about 55-65% of height, 3 sets); thickness about 1/12 of height (2 sets).",
-    overlap: "the operator overlaps sections and sinks the foot as a post; go deeper only to hide a foot.",
+    overlap: "sections overlap by that rise; sink the foot yourself as a post, deeper only to hide a foot.",
     pitfalls:
       "identical square sections show seams: vary them. A cap or collar at each change of piece reads as intended.",
     seenIn: "6 sets. Examples: a flagpole, a tree trunk, a lamp post.",
@@ -183,7 +183,8 @@ export const SHAPE_CARDS: readonly TechniqueCard[] = [
     when: "a tall form of any height from a kit with distinct ends: a tall opening or a shaft of courses; the kit has a base, a repeating middle and a top. Not when one piece is tall enough.",
     how: "base piece, then stack with height the middle piece, then the top piece last; on a two-sided wall twin each (see surface.twin-one-sided). A shaft: four outward corner pieces stacked in courses; give it a head from the flared-head card.",
     numbers: "middle repeated at its own height (3 sets).",
-    overlap: "the operator overlaps base, middle and top.",
+    overlap:
+      "start the middle just inside the base's top, give it a rise just under its height, and sink the top into the last course.",
     pitfalls:
       "a wrong middle height shows steps at the joints: measure it. No twin where only one side shows.",
     seenIn: "3 sets. Examples: a tall window, a pillar, a ladder shaft.",
@@ -209,8 +210,7 @@ export const SHAPE_CARDS: readonly TechniqueCard[] = [
     how: "stack one thin piece from below the lowest part to the top; centre each flat part on it; the tip pokes just through a cap as a finial; a collar a little proud where it passes a floor. Two stacked posts for height.",
     numbers:
       "centre error at most 0.02 (2 sets); the pole is thin against the cap (cap several times its width).",
-    overlap:
-      "the app sinks the pole into its base as a post; the cap is pierced by the pole: that is the join.",
+    overlap: "sink the pole into its base as a post; the cap is pierced by the pole: that is the join.",
     pitfalls: "a cap off-centre by over 0.05 reads as a mistake. Dress every floor alike or none.",
     seenIn: "4 sets. Examples: a shade over a table, a central post in a room, a lamp post.",
     tags: "pole post cap through finial collar floor centre shade pierce stack storey tip",
@@ -233,8 +233,7 @@ export const SHAPE_CARDS: readonly TechniqueCard[] = [
     how: "spend a few pieces on thin uprights, thin projections or a raised block above the top; two heights or directions; options: one vertical accent above the rest, a few items in a row set back from a flat top's edge, or graded uprights with the middle tallest. Point protrusions up, out or back.",
     numbers:
       "parts above the main tops add 22% of bounding height (0.11-0.30) and beyond the central body 17% of the long axis (0.12-0.23) (T5, n=40 (34)).",
-    overlap:
-      "the app sinks each protrusion's root into what holds it (role part or member); no floating parts.",
+    overlap: "sink each protrusion's root into what holds it; no floating parts.",
     pitfalls: "a lone accent looks stuck on: give it a base mass. Too many reads as clutter.",
     seenIn:
       "more than 10 sets. Examples: a roof stack, the raised fins of a vehicle, a cave mouth with a fringe.",

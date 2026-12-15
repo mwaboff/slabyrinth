@@ -16,6 +16,7 @@ import type { TechniqueCard } from "../../../src/agent/cards/card";
 import { CARD_INDEX } from "../../../src/agent/cards/cardIndex";
 import { TECHNIQUE_CARDS } from "../../../src/agent/cards/cards";
 import { checkTableHash } from "../../../src/palette/measured";
+import { serializeTools, toolsForConversation } from "../../../src/agent";
 import { CARD_INDEX_FILE, cardIndexModule } from "../../../scripts/card-index";
 import {
   EMPTY_WORD_HASHES,
@@ -143,6 +144,40 @@ describe("the technique cards keep the format", () => {
       CARD_SECTIONS.map(([, label]) => label),
     );
     expect(cardText(c)).not.toContain(c.tags);
+  });
+});
+
+describe("cards speak the tools' own words", () => {
+  it("every backticked word is a word of the working tool texts or a type the plan contract exports", () => {
+    const tools = serializeTools(toolsForConversation(true));
+    const contract = readFileSync(
+      fileURLToPath(new URL("../../../src/contracts/plan.ts", import.meta.url)),
+      "utf8",
+    );
+    const allowed = new Set([
+      ...tools.split(/[^A-Za-z0-9_]+/),
+      ...[...contract.matchAll(/export (?:interface|type) ([A-Za-z0-9_]+)/g)].map((m) => m[1]),
+    ]);
+    const bad = TECHNIQUE_CARDS.flatMap((c) =>
+      [...cardText(c).matchAll(/`([^`]+)`/g)].flatMap((m) =>
+        (m[1] ?? "")
+          .split(/[^A-Za-z0-9_]+/)
+          .filter((w) => w.length > 0 && !allowed.has(w))
+          .map((w) => `${c.id}: \`${m[1] ?? ""}\` (${w})`),
+      ),
+    );
+    expect(bad, "name operators, fields and words as the tools spell them").toEqual([]);
+  });
+
+  it("never calls an operation a sweep (the operator is ring; a card id may still hold the word)", () => {
+    const ID = /\b[a-z]+\.[a-z0-9]+(?:-[a-z0-9]+)+\b/g;
+    const bad = TECHNIQUE_CARDS.filter((c) =>
+      /\b(sweep|sweeps|swept|sweeping)\b/i.test(cardText(c).replace(ID, "")),
+    );
+    expect(
+      bad.map((c) => c.id),
+      "say ring (copies about a centre)",
+    ).toEqual([]);
   });
 });
 

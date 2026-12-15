@@ -19,9 +19,9 @@ export const COLOUR_CARDS: readonly TechniqueCard[] = [
     id: "colour.trim-differs-from-face",
     title: "Bands, posts, trim and accents differ from the face",
     when: "You lay bands, posts, caps or skins on a face, or place a rare finer material. Not a deliberately single-material look.",
-    how: "One option is to choose each band, post or cap from another piece family than the face under it, one kind along its run. Another is to spend the rarest, finest material on a few edges, thresholds or one focal object only.",
+    how: "One option is to choose each band, post or cap from another piece family than the face under it, one piece along its run. Another is to spend the rarest, finest material on a few edges, thresholds or one focal object only.",
     numbers:
-      "bands differ in kind from the wall above in 5 sets (measured); an accent kind was a small share of pieces, about 1.5-6% (2 sets). Tone (a pale band on a dark mass, or the reverse) is provisional: screenshot-based, until the colour pass.",
+      "bands came from another piece family than the wall above in 5 sets (measured); an accent family was a small share of pieces, about 1.5-6% (2 sets). Tone (a pale band on a dark mass, or the reverse) is provisional: screenshot-based, until the colour pass.",
     overlap: "none; this chooses which piece, not how many.",
     pitfalls:
       "A band cut from the face's own kit reads as a seam. A single-material structure with no accent was also seen (1 set).",

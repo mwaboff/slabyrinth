@@ -8,7 +8,7 @@ export const DETAIL_CARDS: readonly TechniqueCard[] = [
     when: "a part the palette has no piece for, or a plain role (post, beam, panel, slab, block, round, small) with many candidates. Not for walls, floors and roofs a kit already provides.",
     how: "split the wanted part into primitives and search by shape and size, ignoring names and kits. Then hide what betrays the piece: bury the telling end, turn its plain face outward, repeat it until it reads as texture, or use it small. One odd piece reads as itself; five in a row read as surface.",
     numbers:
-      "take a piece within about 25 % of the needed size (general rule); beyond that stack, sweep or sink it. Borrowed kits carry 2–32 % of pieces; the largest kit carries only 13–31 % of a build (5 sets).",
+      "take a piece within about 25 % of the needed size (general rule); beyond that stack, ring or sink it. Borrowed kits carry 2–32 % of pieces; the largest kit carries only 13–31 % of a build (5 sets).",
     overlap: "bury the identifying part so it cannot be read; no extra pieces over a part already hidden.",
     pitfalls:
       "a readable mark facing out gives the piece away. A piece far from the needed size costs more to disguise than a better search.",
@@ -22,7 +22,7 @@ export const DETAIL_CARDS: readonly TechniqueCard[] = [
     how: "list base, sides, corners, top, source and a few small verticals. A box: four panels on the sides of a square, turned in quarter steps (`ring`, count 4, facing out), a post at each corner doubled at two turns 90° apart, a top slab. A frame: four bars turned in quarter steps about one centre, holding a small `grid` of items. Build it as one `group`, square in its own frame.",
     numbers: "13–70 pieces (5 sets).",
     overlap:
-      "the app sinks posts into what holds them; panels meet the corner posts so no slit shows; fill hidden inside is waste.",
+      "sink posts into what holds them; panels meet the corner posts so no slit shows; fill hidden inside is waste.",
     pitfalls:
       "a fixture without its source or its working face reads as a plain box. Do not build what a stock piece already is.",
     seenIn: "5 sets. Examples: a fireplace, a machine casing, a pedestal.",
@@ -71,7 +71,7 @@ export const DETAIL_CARDS: readonly TechniqueCard[] = [
     id: "detail.regular-slots-loose-occupants",
     title: "Keep the frame regular, loosen what fills it",
     when: "rows of slots (bays, seats, shelves, hung items, finials, planks, stacked courses) that look stamped. Not for strict institutional order, where only the small items loosen.",
-    how: "build the regular frame with `run` or `grid`, then use `vary` on the occupants: skip some single slots, offset across the slot more than along it, flip some directional items 180°, turn some by one 15° step. A longer gap is a separate part. For a run of one piece that reads the same from both sides, alternate headings; on a stack of one textured block turn each course a quarter.",
+    how: "build the regular frame with `run` or `grid`, then use `vary` on the occupants (skip, shift, turn some by one 15° step); write the items flipped 180° or offset across the slot as parts of their own. A longer gap is a separate part. For a run of one piece that reads the same from both sides, alternate headings; on a stack of one textured block turn each course a quarter.",
     numbers:
       "15–35 % of slots empty; across offset up to half the slot, along 0.05–0.1; about 30 % flipped or turned (3 sets); heading alternation on at least 40 % of steps (3 sets).",
     overlap: "none; the operators set the step.",
@@ -175,10 +175,10 @@ export const DETAIL_CARDS: readonly TechniqueCard[] = [
     id: "detail.service-run",
     title: "Pipes and cables along a wall under the top",
     when: "a place that should read as used and maintained, with services (industrial, underground, machine rooms; roots or vines elsewhere). Not for a clean ceremonial space.",
-    how: "`run` long thin pieces just off the wall, high in the storey; add parallel runs; every few tiles a vertical drop with fittings; end every run into a fixture or the shell. Repeat the same run at the same height on each storey.",
+    how: "`along` long thin pieces just off the wall, high in the storey; add parallel runs; every few tiles a vertical drop with fittings; end every run into a fixture or the shell. Repeat the same run at the same height on each storey.",
     numbers:
       "height 0.8–0.85 of the storey (2 sets). Keep runs level: a slight fall is below what pieces show.",
-    overlap: "the operators overlap runs end to end and sink ends into the fixtures they attach to.",
+    overlap: "`along` overlaps pieces end to end and sinks its ends into the fixtures they meet.",
     pitfalls: "a run that ends in air reads as loose. Do not run services along a wall no one sees.",
     seenIn: "4 sets. Examples: a service corridor, a machine bay, a cave ceiling edge with roots.",
     tags: "services pipe cable conduit wall ceiling run parallel drop industrial roots vines fixture",
@@ -186,8 +186,8 @@ export const DETAIL_CARDS: readonly TechniqueCard[] = [
   {
     id: "detail.hung-light-fixture",
     title: "A light that hangs from a fixture, not from nowhere",
-    when: "an overhead light over a room centre, table or open void; a hero light source. Not for lights on a wall (a scenes matter).",
-    how: "a hanging line of stacked links from the solid above, a disc, ring or two crossed bars at its foot, and 4–8 small lights on a circle (`ring`) turned with it. In a tall space hang one fixture per bay per level from the floor it serves, never from the ceiling height. For a hero glow, a stem carrying a ball of small lights.",
+    when: "an overhead light over a room centre, table or open void; a hero light source. Not for lights on a wall (see the Scenes cards).",
+    how: "a hanging line of stacked links from the solid above, a disc, ring or two crossed bars at its foot, and 4–8 small lights on a circle (`ring`) turned with it. In a tall space hang one fixture per bay at each level, from the floor above the level it lights, never all from the top ceiling. For a hero glow, a stem carrying a ball of small lights.",
     numbers:
       "link step 0.91–0.97 of link length; 4–8 lights; a ball of 10–20 small lights reads as a lit cluster, and more is waste.",
     overlap: "links overlap by that step; lights sink slightly into the bar ends.",

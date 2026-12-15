@@ -39,7 +39,7 @@ export const SURFACE_CARDS: readonly TechniqueCard[] = [
     overlap:
       "The operator overlaps the joint; walls bury their feet in the band. It hides the floor-wall joint and adds a shadow line; not worth it on faces under about 4 long.",
     pitfalls:
-      "A band of the wall's own kind disappears into it. A band on part of the perimeter reads as a patch.",
+      "A band of the wall's own kit disappears into it. A band on part of the perimeter reads as a patch.",
     seenIn: "5 sets. Examples: a building front, a vehicle flank, a counter.",
     tags: "band course floor line plinth cap stack levels string course perimeter continuous elevation base",
   },
@@ -65,7 +65,7 @@ export const SURFACE_CARDS: readonly TechniqueCard[] = [
     numbers:
       "post centre at half the opening width plus half the post's width (2 sets); corner posts at external corners (4 sets); blank-run pitch 1.5-3, proud 0.25-0.5; longest blank stretch about 4 (4 sets, seen); bay 0.5 out (2 sets).",
     overlap:
-      "The app sinks each post end as a post (0.25) into what it stands on and holds. It frames openings and sets a rhythm; not worth it on a face with no openings and no length.",
+      "Sink each post end about 0.25 into what it stands on and holds. It frames openings and sets a rhythm; not worth it on a face with no openings and no length.",
     pitfalls: "Posts in the wall's own kit vanish. An opening with a post on one side only looks accidental.",
     seenIn: "4 sets. Examples: a building front, a vehicle body, a pen of stalls.",
     tags: "jamb post corner pilaster mullion rhythm opening door window pier column blank run frame bay",

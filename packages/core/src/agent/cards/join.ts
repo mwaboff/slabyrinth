@@ -47,7 +47,7 @@ export const JOIN_CARDS: readonly TechniqueCard[] = [
     id: "join.coursed-stack",
     title: "Build a height or a ribbed face in courses",
     when: "a face needs a ribbed or planked texture, or a height the kit's pieces do not make. Only on faces seen. Not where one tall piece has the height.",
-    how: "stack one low, long strip with a height; the operator overlaps the joints. A lining stands 0.02–0.2 off the face behind. Make openings by omission: leave out the lower courses at a regular pitch and keep the top course as a lintel. Two-high kit walls overlapped vertically reach an odd height. For a deliberately thick built-up mass, step courses at 0.5–0.75 of their height.",
+    how: "stack one low, long strip with a height and a rise just under the strip's height, so the courses overlap. A lining stands 0.02–0.2 off the face behind. Make openings by omission: leave out the lower courses at a regular pitch and keep the top course as a lintel. Two-high kit walls overlapped vertically reach an odd height. For a deliberately thick built-up mass, step courses at 0.5–0.75 of their height.",
     numbers:
       "chain step exactly the height for tiles, 0.98 (0.30–1.09) of it for props; overlapping courses sit at 0.6–0.7 of height for props and at half the height for tiles (T5b); course count is height divided by step.",
     overlap:
@@ -74,7 +74,7 @@ export const JOIN_CARDS: readonly TechniqueCard[] = [
     id: "join.sink-to-hide",
     title: "Sink a piece to hide or to make a height",
     when: "a part is too tall, shows an unwanted end or feature, or a borrowed piece's identity side must go; or the stock lacks a top at the height you need. Not where a piece of the right size exists.",
-    how: "place the piece lower by a share of its own height so only the wanted part shows above something solid that hides the rest (ground, floor, mass). One flat-topped piece lowered to several depths gives several heights; two side by side widen a top. Attachments get their minimum overlap from the app; you choose any deeper.",
+    how: "place the piece lower by a share of its own height so only the wanted part shows above something solid that hides the rest (ground, floor, mass). One flat-topped piece lowered to several depths gives several heights; two side by side widen a top. Ends laid by along get the joint overlap from the app; you choose any deeper, and sink the rest yourself.",
     numbers:
       "a prop into a tile 0.43–0.62 of its height (0.11–0.93), a prop into a prop 0.61–0.67; a tile into a tile by whole quarter steps, 0.25 most often (T5b, box-based, overstates); posts 0.25 (T5, n=33 (27)); never past 0.75 unless a floor hides the rest.",
     overlap:
@@ -103,7 +103,7 @@ export const JOIN_CARDS: readonly TechniqueCard[] = [
     when: "the only piece of the right shape is thinner than the part needs and no thicker kin exists. Try a thicker piece first.",
     how: "set a second copy of the same piece and heading, shifted along its thin axis.",
     numbers:
-      "shift 0.05–0.28 for props (median 0.16–0.20), one quarter step for tiles (T5b); keep the faces at least 0.02 apart.",
+      "shift 0.05–0.28 for props (median 0.16–0.20), one grid step for tiles (0.5 across, 0.25 up) (T5b); keep the faces at least 0.02 apart.",
     overlap:
       "the copies overlap almost entirely; the gain is thickness only. A third copy adds nothing visible.",
     pitfalls:
@@ -141,7 +141,7 @@ export const JOIN_CARDS: readonly TechniqueCard[] = [
     id: "join.overlap-only-if-seen",
     title: "Overlap what shows, skip what does not",
     when: "deciding per part whether to overlap, sink, band or leave open. Overlap is the norm for props; tiles touch on their module.",
-    how: "ask what the viewer sees at each joint. A slit that would show: close it (seam card). A part meant to be open: mark it open. The app does not decide which parts are surfaces, members, open or apart, how deep a part sinks, or whether a hidden overlap is worth its pieces.",
+    how: "ask what the viewer sees at each joint. A slit that would show: close it (seam card). A part meant to be open: mark it open. The app only defaults a part's role from its operator and never marks a part open; it does not decide how deep a part sinks, or whether a hidden overlap is worth its pieces.",
     numbers:
       "0.88–0.93 of props overlap another; tiles mostly touch and overlap only in whole steps, 0.5, 0.25 or 1.0 (T5b, 40 sets).",
     overlap:

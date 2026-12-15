@@ -8,7 +8,7 @@ export const SCALE_CARDS: readonly TechniqueCard[] = [
     when: "before the first look and after every measured size. Any part a person passes, uses or reaches: an opening, a stair, a raised top, a rail. Pieces have fixed sizes, so a piece chosen for shape may be far too big or small.",
     how: "give the intended size when writing and read the measured size against it; compare a candidate piece's size with the part it stands for before placing it.",
     numbers:
-      "1 tile = 5 ft; a figure about 1.2 tall on one tile; a door 1 wide by 2 high; a storey 2–2.5; a step about 0.25; a working top 0.5–0.75 high.",
+      "1 tile = 5 ft; a figure about 1.2 tall on one tile; a door 1 wide by 2 high; a storey 2.5 or more; a step about 0.25; a working top 0.5–0.75 high.",
     overlap: "none; this is about size.",
     pitfalls:
       "a detail made big by choosing a bigger piece often brings the wrong shape; scale each part to its use, not to the whole.",
@@ -19,9 +19,9 @@ export const SCALE_CARDS: readonly TechniqueCard[] = [
     id: "scale.storey-and-floor-heights",
     title: "Set storey and clear heights by use",
     when: "any structure of more than one level, or a low space that must stay walkable. Not for a single flat roof.",
-    how: "pick one storey pitch for the structure and keep it. Ordinary 2.25–2.5 (wall 2.0 plus a floor band 0.25–0.5); tight 2.0–2.5 with about 1.5 clear or more; the lowest storey up to 1.75 times the one above; grand rooms 4.0–4.5. To make one room tall, void the floor above rather than raise the storey.",
+    how: "pick one storey pitch for the structure and keep it, at least 2.5 between floors that are walked on (below it minis jump between levels). Ordinary 2.5 (wall 2.0 plus a floor band 0.5); the lowest storey up to 1.75 times the one above; grand rooms 4.0–4.5. To make one room tall, void the floor above rather than raise the storey.",
     numbers:
-      "ordinary 2.25–2.5 (2 sets); tight 2.0–2.5 (4 sets); loft 1.75–2.0 (2 sets); lowest storey up to 1.75 times the next (2 sets); grand 4.0–4.5 (2 sets).",
+      "measured ordinary 2.25–2.5 (2 sets), tight 2.0–2.5 (4 sets), loft 1.75–2.0 (2 sets): use 2.5 or more for all three; lowest storey up to 1.75 times the next (2 sets); grand 4.0–4.5 (2 sets).",
     overlap: "walls of 2.0 overlap the floor band 0.25–0.5; otherwise none.",
     pitfalls:
       "under about 1.5 clear a figure of 1.2 cannot stand; do not copy a small pitch to a hall; a space left to walk under needs 2 clear.",

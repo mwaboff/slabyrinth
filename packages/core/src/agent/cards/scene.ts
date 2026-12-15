@@ -253,7 +253,7 @@ export const SCENE_CARDS: readonly TechniqueCard[] = [
     id: "scene.keep-view-open",
     title: "Keep big overhead things out of the play view",
     when: "Anything above the floor players move on (canopies, awnings, roofs, banners) seen from an overhead camera. Not decoration over ground nobody plays on.",
-    how: "Open or thin it over the play floor: a clearing cut in a canopy, no roof over an open court, awnings rolled. The form still reads from its edges. Plan: `forest` or `woodland` `density` 0.5–0.8 with clearings in `exclude`; `roof.type` `none`, or `roof.broken` up to 0.6; `Level.lines` kept at their 2–3 `height`.",
+    how: "Open or thin it over the play floor: a clearing cut in a canopy, no roof over an open court, awnings rolled. The form still reads from its edges. Plan: `scatter` `tree` at `density` 0.5–0.8 with clearings in `exclude`; `roof.type` `none`, or `roof.broken` up to 0.6; `Level.lines` kept at their 2–3 `height`.",
     numbers:
       "furled or opened forms cost about 2 % of the build's pieces (1 set); nothing hung above 3 tiles over the play floor hides it from a 45° camera (general rule).",
     overlap: "none; furled forms are smaller, not layered.",
