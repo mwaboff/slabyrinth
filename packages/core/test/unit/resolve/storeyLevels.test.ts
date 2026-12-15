@@ -187,6 +187,25 @@ describe("the build of storey levels", () => {
     ).toEqual([]);
   });
 
+  it("every piece of a storey level is pasted with that storey: its floor, rooms and furniture too", () => {
+    for (const L of storeyLevels) {
+      const n = storeyLevelOf(L.id)?.storey ?? -1;
+      const pieces = placements(L.id);
+      expect(
+        pieces.some((p) => p.role === "floor"),
+        L.id,
+      ).toBe(true);
+      expect(
+        pieces.some((p) => p.role === "feature"),
+        L.id,
+      ).toBe(true);
+      expect(
+        pieces.filter((p) => p.layer !== `storey:${String(n)}`).map((p) => `${p.role} ${p.layer ?? "none"}`),
+        L.id,
+      ).toEqual([]);
+    }
+  });
+
   it("the build says nothing generator 7 does not: no piece through a storey floor, no gap, no closed stairwell", () => {
     const at8 = verifyBuild(resolved, set, palettes).diagnostics.filter((d) => d.severity !== "info");
     expect(at8.map((d) => `${d.code}: ${d.message}`)).toEqual([]);
@@ -329,6 +348,48 @@ describe("what the storey stage does not take for its own", () => {
     expect(warning?.hint).toBe(
       "to make that level's floor this storey's floor, put it at 4 there (elevation 3.5 where it has no floorHeight; the whole level moves), or keep that level's floor out of the building's cells",
     );
+  });
+
+  // (the merchant's ground storey: floor top 0.5, walls to 3.5, storey 1's floor at 4)
+  const merchantRooms = (r: ResolvedPlan): string[] =>
+    r.levels.flatMap((l) => l.areas.map((a) => a.id)).filter((id) => id.startsWith("merchant~s"));
+  const merchantWarning = (r: ResolvedPlan) =>
+    r.issues.find((i) => i.code === "structure_invalid" && i.elementId === "merchant");
+
+  it("a floor in the ground storey's air, over part of it, is the same mistake: warned, and no storey room over it", () => {
+    // a level at 1.5 (its floor top 2) over part of the merchant's ground storey: one storey asked for at the wrong height
+    const r = resolvePlan(withLevel(level("upstairs", 1.5, [room("gallery", 16, 5, 3, 4)])), palettes);
+    expect(merchantRooms(r)).toEqual([]);
+    const warning = merchantWarning(r);
+    expect(warning?.severity).toBe("warning");
+    expect(warning?.message).toBe(
+      'building "merchant": its storey 1 (floor at 4) and any storey over it get no rooms: the floor of level upstairs runs through the storey under it',
+    );
+    expect(warning?.hint).toBe(
+      "to make that level's floor this storey's floor, put it at 4 there (elevation 3.5 where it has no floorHeight; the whole level moves), or keep that level's floor out of the building's cells",
+    );
+    // following the hint: the level at the elevation it names is the storey, with no warning and no storey room
+    const moved = resolvePlan(withLevel(level("upstairs", 3.5, [room("gallery", 16, 5, 3, 4)])), palettes);
+    expect(merchantWarning(moved)).toBeUndefined();
+    expect(merchantRooms(moved)).toEqual([]);
+    expect(moved.levels.flatMap((l) => l.areas.map((a) => a.id))).toContain("gallery");
+  });
+
+  it("a cellar under a building, a floor at its ground floor and a gallery in a one-storey hall are not it", () => {
+    const before = merchantRooms(resolved);
+    expect(before.length).toBeGreaterThan(0);
+    for (const extra of [
+      // a cellar under the merchant's house
+      level("cellar", -3, [room("vault", 16, 5, 5, 4)]),
+      // a floor laid at the ground storey's floor (within a quarter of it)
+      level("boards", 0.25, [room("dais", 16, 5, 3, 3)]),
+      // a gallery over part of the one-storey workshop (its walls to 3.5): no storey over it to double
+      level("gallery", 1.5, [room("loft", 16, 20, 3, 3)]),
+    ]) {
+      const r = resolvePlan(withLevel(extra), palettes);
+      expect(r.issues.filter((i) => i.code === "structure_invalid")).toEqual([]);
+      expect(merchantRooms(r)).toEqual(before);
+    }
   });
 });
 

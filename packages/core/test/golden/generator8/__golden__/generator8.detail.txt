@@ -593,8 +593,7 @@ plans/building-rooms-street-v1@8 g~s1 pieces floor 63
 plans/building-rooms-street-v1@8 g~s1 pieces opening 21
 plans/building-rooms-street-v1@8 g~s1 pieces wall 114
 plans/building-rooms-street-v1@8 g~s1 pieces wall_post 45
-plans/building-rooms-street-v1@8 g~s1 layer site 210
-plans/building-rooms-street-v1@8 g~s1 layer storey:1 136
+plans/building-rooms-street-v1@8 g~s1 layer storey:1 346
 plans/building-rooms-street-v1@8 g~s1 part floor:floor.wood_plank 63
 plans/building-rooms-street-v1@8 g~s1 part house~post 8
 plans/building-rooms-street-v1@8 g~s1 part house~s1inner1 1
@@ -1442,8 +1441,7 @@ plans/cell-rows-town-v1@8 g~s1 pieces floor 88
 plans/cell-rows-town-v1@8 g~s1 pieces opening 25
 plans/cell-rows-town-v1@8 g~s1 pieces wall 134
 plans/cell-rows-town-v1@8 g~s1 pieces wall_post 75
-plans/cell-rows-town-v1@8 g~s1 layer site 291
-plans/cell-rows-town-v1@8 g~s1 layer storey:1 178
+plans/cell-rows-town-v1@8 g~s1 layer storey:1 469
 plans/cell-rows-town-v1@8 g~s1 part floor:floor.wood_plank 88
 plans/cell-rows-town-v1@8 g~s1 part guard~post 8
 plans/cell-rows-town-v1@8 g~s1 part guard~s1inner1 1
@@ -2631,8 +2629,7 @@ plans/condition-street-v1@8 g~s1 pieces floor 17
 plans/condition-street-v1@8 g~s1 pieces opening 12
 plans/condition-street-v1@8 g~s1 pieces wall 40
 plans/condition-street-v1@8 g~s1 pieces wall_post 42
-plans/condition-street-v1@8 g~s1 layer site 64
-plans/condition-street-v1@8 g~s1 layer storey:1 78
+plans/condition-street-v1@8 g~s1 layer storey:1 142
 plans/condition-street-v1@8 g~s1 part floor:floor.wood_plank 17
 plans/condition-street-v1@8 g~s1 part kept~post 8
 plans/condition-street-v1@8 g~s1 part kept~s1inner1 1
@@ -4360,8 +4357,7 @@ plans/gable-ends-street-v1@8 g~s1 pieces floor 14
 plans/gable-ends-street-v1@8 g~s1 pieces opening 5
 plans/gable-ends-street-v1@8 g~s1 pieces wall 32
 plans/gable-ends-street-v1@8 g~s1 pieces wall_post 28
-plans/gable-ends-street-v1@8 g~s1 layer site 56
-plans/gable-ends-street-v1@8 g~s1 layer storey:1 54
+plans/gable-ends-street-v1@8 g~s1 layer storey:1 110
 plans/gable-ends-street-v1@8 g~s1 part c4~post 8
 plans/gable-ends-street-v1@8 g~s1 part c4~s1inner1 1
 plans/gable-ends-street-v1@8 g~s1 part c4~s1inner2 1
@@ -9516,8 +9512,7 @@ plans/ragged-tiers-town-v1@8 g~s1b pieces floor 41
 plans/ragged-tiers-town-v1@8 g~s1b pieces opening 16
 plans/ragged-tiers-town-v1@8 g~s1b pieces wall 77
 plans/ragged-tiers-town-v1@8 g~s1b pieces wall_post 34
-plans/ragged-tiers-town-v1@8 g~s1b layer site 133
-plans/ragged-tiers-town-v1@8 g~s1b layer storey:1 95
+plans/ragged-tiers-town-v1@8 g~s1b layer storey:1 228
 plans/ragged-tiers-town-v1@8 g~s1b part chandler~post 8
 plans/ragged-tiers-town-v1@8 g~s1b part chandler~s1inner1 1
 plans/ragged-tiers-town-v1@8 g~s1b part chandler~s1inner2 1
@@ -9608,8 +9603,7 @@ plans/ragged-tiers-town-v1@8 g~s1 pieces floor 24
 plans/ragged-tiers-town-v1@8 g~s1 pieces opening 7
 plans/ragged-tiers-town-v1@8 g~s1 pieces wall 47
 plans/ragged-tiers-town-v1@8 g~s1 pieces wall_post 33
-plans/ragged-tiers-town-v1@8 g~s1 layer site 83
-plans/ragged-tiers-town-v1@8 g~s1 layer storey:1 70
+plans/ragged-tiers-town-v1@8 g~s1 layer storey:1 153
 plans/ragged-tiers-town-v1@8 g~s1 part floor:floor.wood_plank 24
 plans/ragged-tiers-town-v1@8 g~s1 part manor~post 8
 plans/ragged-tiers-town-v1@8 g~s1 part manor~s1inner1 1
@@ -13242,8 +13236,7 @@ plans/upper-rooms-city-v1 g~s1 pieces link 4
 plans/upper-rooms-city-v1 g~s1 pieces opening 66
 plans/upper-rooms-city-v1 g~s1 pieces wall 159
 plans/upper-rooms-city-v1 g~s1 pieces wall_post 94
-plans/upper-rooms-city-v1 g~s1 layer site 520
-plans/upper-rooms-city-v1 g~s1 layer storey:1 255
+plans/upper-rooms-city-v1 g~s1 layer storey:1 775
 plans/upper-rooms-city-v1 g~s1 part clock~post 8
 plans/upper-rooms-city-v1 g~s1 part clock~s1inner1 1
 plans/upper-rooms-city-v1 g~s1 part clock~s1room1~room#0 1
@@ -13462,8 +13455,7 @@ plans/upper-rooms-city-v1 g~s2 pieces floor 153
 plans/upper-rooms-city-v1 g~s2 pieces opening 17
 plans/upper-rooms-city-v1 g~s2 pieces wall 67
 plans/upper-rooms-city-v1 g~s2 pieces wall_post 73
-plans/upper-rooms-city-v1 g~s2 layer site 258
-plans/upper-rooms-city-v1 g~s2 layer storey:2 126
+plans/upper-rooms-city-v1 g~s2 layer storey:2 384
 plans/upper-rooms-city-v1 g~s2 part floor:floor.stone_tile 153
 plans/upper-rooms-city-v1 g~s2 part tenement~post 10
 plans/upper-rooms-city-v1 g~s2 part tenement~s2inner1 1
@@ -13564,8 +13556,7 @@ plans/upper-rooms-city-v1 g~s2b pieces link 2
 plans/upper-rooms-city-v1 g~s2b pieces opening 5
 plans/upper-rooms-city-v1 g~s2b pieces wall 29
 plans/upper-rooms-city-v1 g~s2b pieces wall_post 9
-plans/upper-rooms-city-v1 g~s2b layer site 28
-plans/upper-rooms-city-v1 g~s2b layer storey:2 36
+plans/upper-rooms-city-v1 g~s2b layer storey:2 64
 plans/upper-rooms-city-v1 g~s2b part clock~post 8
 plans/upper-rooms-city-v1 g~s2b part clock~s2inner1 1
 plans/upper-rooms-city-v1 g~s2b part clock~s2room1~room#0 1
@@ -13587,8 +13578,7 @@ plans/upper-rooms-city-v1 g~s3 pieces link 2
 plans/upper-rooms-city-v1 g~s3 pieces opening 5
 plans/upper-rooms-city-v1 g~s3 pieces wall 28
 plans/upper-rooms-city-v1 g~s3 pieces wall_post 8
-plans/upper-rooms-city-v1 g~s3 layer site 30
-plans/upper-rooms-city-v1 g~s3 layer storey:3 36
+plans/upper-rooms-city-v1 g~s3 layer storey:3 66
 plans/upper-rooms-city-v1 g~s3 part clock~post 8
 plans/upper-rooms-city-v1 g~s3 part clock~s3inner1 1
 plans/upper-rooms-city-v1 g~s3 part clock~s3room1~room#0 1
@@ -13613,8 +13603,7 @@ plans/upper-rooms-city-v1 g~s4 pieces floor 13
 plans/upper-rooms-city-v1 g~s4 pieces opening 5
 plans/upper-rooms-city-v1 g~s4 pieces wall 28
 plans/upper-rooms-city-v1 g~s4 pieces wall_post 9
-plans/upper-rooms-city-v1 g~s4 layer site 25
-plans/upper-rooms-city-v1 g~s4 layer storey:4 36
+plans/upper-rooms-city-v1 g~s4 layer storey:4 61
 plans/upper-rooms-city-v1 g~s4 part clock~post 8
 plans/upper-rooms-city-v1 g~s4 part clock~s4inner1 1
 plans/upper-rooms-city-v1 g~s4 part clock~s4room1~room#0 1
@@ -13915,8 +13904,7 @@ plans/upper-rooms-forest-v1 g~s1 pieces link 4
 plans/upper-rooms-forest-v1 g~s1 pieces opening 36
 plans/upper-rooms-forest-v1 g~s1 pieces wall 167
 plans/upper-rooms-forest-v1 g~s1 pieces wall_post 121
-plans/upper-rooms-forest-v1 g~s1 layer site 307
-plans/upper-rooms-forest-v1 g~s1 layer storey:1 252
+plans/upper-rooms-forest-v1 g~s1 layer storey:1 559
 plans/upper-rooms-forest-v1 g~s1 part alchemist~post 12
 plans/upper-rooms-forest-v1 g~s1 part alchemist~s1inner1 1
 plans/upper-rooms-forest-v1 g~s1 part alchemist~s1inner2 1
@@ -14109,8 +14097,7 @@ plans/upper-rooms-forest-v1 g~s2 pieces link 2
 plans/upper-rooms-forest-v1 g~s2 pieces opening 21
 plans/upper-rooms-forest-v1 g~s2 pieces wall 92
 plans/upper-rooms-forest-v1 g~s2 pieces wall_post 64
-plans/upper-rooms-forest-v1 g~s2 layer site 181
-plans/upper-rooms-forest-v1 g~s2 layer storey:2 141
+plans/upper-rooms-forest-v1 g~s2 layer storey:2 322
 plans/upper-rooms-forest-v1 g~s2 part floor:floor.wood_plank 61
 plans/upper-rooms-forest-v1 g~s2 part hall~post 8
 plans/upper-rooms-forest-v1 g~s2 part hall~s2inner1 1
@@ -14231,8 +14218,7 @@ plans/upper-rooms-forest-v1 g~s3 pieces floor 38
 plans/upper-rooms-forest-v1 g~s3 pieces opening 12
 plans/upper-rooms-forest-v1 g~s3 pieces wall 53
 plans/upper-rooms-forest-v1 g~s3 pieces wall_post 9
-plans/upper-rooms-forest-v1 g~s3 layer site 121
-plans/upper-rooms-forest-v1 g~s3 layer storey:3 52
+plans/upper-rooms-forest-v1 g~s3 layer storey:3 173
 plans/upper-rooms-forest-v1 g~s3 part floor:floor.wood_plank 38
 plans/upper-rooms-forest-v1 g~s3 part hall~post 8
 plans/upper-rooms-forest-v1 g~s3 part hall~s3inner1 1
@@ -14590,8 +14576,7 @@ plans/upper-storeys-styles-v1 g~s1b pieces link 2
 plans/upper-storeys-styles-v1 g~s1b pieces opening 19
 plans/upper-storeys-styles-v1 g~s1b pieces wall 80
 plans/upper-storeys-styles-v1 g~s1b pieces wall_post 37
-plans/upper-storeys-styles-v1 g~s1b layer site 188
-plans/upper-storeys-styles-v1 g~s1b layer storey:1 108
+plans/upper-storeys-styles-v1 g~s1b layer storey:1 296
 plans/upper-storeys-styles-v1 g~s1b part courtyard~post 10
 plans/upper-storeys-styles-v1 g~s1b part courtyard~s1inner1 1
 plans/upper-storeys-styles-v1 g~s1b part courtyard~s1inner2 1
@@ -14687,8 +14672,7 @@ plans/upper-storeys-styles-v1 g~s1 pieces link 2
 plans/upper-storeys-styles-v1 g~s1 pieces opening 30
 plans/upper-storeys-styles-v1 g~s1 pieces wall 91
 plans/upper-storeys-styles-v1 g~s1 pieces wall_post 75
-plans/upper-storeys-styles-v1 g~s1 layer site 275
-plans/upper-storeys-styles-v1 g~s1 layer storey:1 158
+plans/upper-storeys-styles-v1 g~s1 layer storey:1 433
 plans/upper-storeys-styles-v1 g~s1 part flat~post 4
 plans/upper-storeys-styles-v1 g~s1 part flat~s1inner1 1
 plans/upper-storeys-styles-v1 g~s1 part flat~s1inner2 1
@@ -14814,8 +14798,7 @@ plans/upper-storeys-styles-v1 g~s2b pieces floor 35
 plans/upper-storeys-styles-v1 g~s2b pieces opening 7
 plans/upper-storeys-styles-v1 g~s2b pieces wall 32
 plans/upper-storeys-styles-v1 g~s2b pieces wall_post 36
-plans/upper-storeys-styles-v1 g~s2b layer site 68
-plans/upper-storeys-styles-v1 g~s2b layer storey:2 64
+plans/upper-storeys-styles-v1 g~s2b layer storey:2 132
 plans/upper-storeys-styles-v1 g~s2b part floor:floor.stone_tile 35
 plans/upper-storeys-styles-v1 g~s2b part towerhouse~post 8
 plans/upper-storeys-styles-v1 g~s2b part towerhouse~s2inner1 1
@@ -14853,8 +14836,7 @@ plans/upper-storeys-styles-v1 g~s2 pieces floor 98
 plans/upper-storeys-styles-v1 g~s2 pieces opening 10
 plans/upper-storeys-styles-v1 g~s2 pieces wall 52
 plans/upper-storeys-styles-v1 g~s2 pieces wall_post 80
-plans/upper-storeys-styles-v1 g~s2 layer site 187
-plans/upper-storeys-styles-v1 g~s2 layer storey:2 119
+plans/upper-storeys-styles-v1 g~s2 layer storey:2 306
 plans/upper-storeys-styles-v1 g~s2 part floor:floor.stone_tile 98
 plans/upper-storeys-styles-v1 g~s2 part office~post 8
 plans/upper-storeys-styles-v1 g~s2 part office~s2inner1 1
@@ -15283,8 +15265,7 @@ plans/upper-storeys-v1 g~s1 pieces link 4
 plans/upper-storeys-v1 g~s1 pieces opening 28
 plans/upper-storeys-v1 g~s1 pieces wall 142
 plans/upper-storeys-v1 g~s1 pieces wall_post 109
-plans/upper-storeys-v1 g~s1 layer site 226
-plans/upper-storeys-v1 g~s1 layer storey:1 232
+plans/upper-storeys-v1 g~s1 layer storey:1 458
 plans/upper-storeys-v1 g~s1 part floor:floor.flagstone 11
 plans/upper-storeys-v1 g~s1 part floor:floor.wood_plank 46
 plans/upper-storeys-v1 g~s1 part inn~post 8
@@ -15446,8 +15427,7 @@ plans/upper-storeys-v1 g~s2 pieces link 2
 plans/upper-storeys-v1 g~s2 pieces opening 10
 plans/upper-storeys-v1 g~s2 pieces wall 85
 plans/upper-storeys-v1 g~s2 pieces wall_post 61
-plans/upper-storeys-v1 g~s2 layer site 122
-plans/upper-storeys-v1 g~s2 layer storey:2 130
+plans/upper-storeys-v1 g~s2 layer storey:2 252
 plans/upper-storeys-v1 g~s2 part floor:floor.flagstone 11
 plans/upper-storeys-v1 g~s2 part floor:floor.wood_plank 22
 plans/upper-storeys-v1 g~s2 part inn~post 8
@@ -15532,8 +15512,7 @@ plans/upper-storeys-v1 g~s3 pieces link 2
 plans/upper-storeys-v1 g~s3 pieces opening 2
 plans/upper-storeys-v1 g~s3 pieces wall 43
 plans/upper-storeys-v1 g~s3 pieces wall_post 8
-plans/upper-storeys-v1 g~s3 layer site 39
-plans/upper-storeys-v1 g~s3 layer storey:3 44
+plans/upper-storeys-v1 g~s3 layer storey:3 83
 plans/upper-storeys-v1 g~s3 part floor:floor.flagstone 11
 plans/upper-storeys-v1 g~s3 part keep~s3inner1 1
 plans/upper-storeys-v1 g~s3 part keep~s3inner2 1
@@ -15562,8 +15541,7 @@ plans/upper-storeys-v1 g~s4 pieces floor 11
 plans/upper-storeys-v1 g~s4 pieces opening 3
 plans/upper-storeys-v1 g~s4 pieces wall 45
 plans/upper-storeys-v1 g~s4 pieces wall_post 8
-plans/upper-storeys-v1 g~s4 layer site 45
-plans/upper-storeys-v1 g~s4 layer storey:4 44
+plans/upper-storeys-v1 g~s4 layer storey:4 89
 plans/upper-storeys-v1 g~s4 part floor:floor.flagstone 11
 plans/upper-storeys-v1 g~s4 part keep~s4inner1 1
 plans/upper-storeys-v1 g~s4 part keep~s4inner2 1
@@ -16609,8 +16587,7 @@ plans/varied-street-v1@8 g~s1 pieces link 2
 plans/varied-street-v1@8 g~s1 pieces opening 9
 plans/varied-street-v1@8 g~s1 pieces wall 51
 plans/varied-street-v1@8 g~s1 pieces wall_post 54
-plans/varied-street-v1@8 g~s1 layer site 75
-plans/varied-street-v1@8 g~s1 layer storey:1 102
+plans/varied-street-v1@8 g~s1 layer storey:1 177
 plans/varied-street-v1@8 g~s1 part floor:floor.flagstone 21
 plans/varied-street-v1@8 g~s1 part floor:floor.wood_plank 7
 plans/varied-street-v1@8 g~s1 part jambPosts@face:B:manor:main:1:out:E:30:8:op:manor~u1window1 2
@@ -16669,8 +16646,7 @@ plans/varied-street-v1@8 g~s2 pieces floor 21
 plans/varied-street-v1@8 g~s2 pieces opening 5
 plans/varied-street-v1@8 g~s2 pieces wall 30
 plans/varied-street-v1@8 g~s2 pieces wall_post 41
-plans/varied-street-v1@8 g~s2 layer site 58
-plans/varied-street-v1@8 g~s2 layer storey:2 68
+plans/varied-street-v1@8 g~s2 layer storey:2 126
 plans/varied-street-v1@8 g~s2 part floor:floor.flagstone 21
 plans/varied-street-v1@8 g~s2 part jambPosts@face:B:manor:main:2:out:E:30:8:op:manor~u2window5 2
 plans/varied-street-v1@8 g~s2 part jambPosts@face:B:manor:main:2:out:N:8:23:op:manor~u2window4 2
@@ -17094,8 +17070,7 @@ plans/wall-recipes-v1@8 g~s1 pieces floor 47
 plans/wall-recipes-v1@8 g~s1 pieces opening 16
 plans/wall-recipes-v1@8 g~s1 pieces wall 82
 plans/wall-recipes-v1@8 g~s1 pieces wall_post 73
-plans/wall-recipes-v1@8 g~s1 layer site 138
-plans/wall-recipes-v1@8 g~s1 layer storey:1 144
+plans/wall-recipes-v1@8 g~s1 layer storey:1 282
 plans/wall-recipes-v1@8 g~s1 part floor:floor.wood_plank 47
 plans/wall-recipes-v1@8 g~s1 part lhouse~post 10
 plans/wall-recipes-v1@8 g~s1 part lhouse~s1inner1 1

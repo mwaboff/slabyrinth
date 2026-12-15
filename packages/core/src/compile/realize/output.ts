@@ -147,6 +147,14 @@ function rehomeStoreys(levels: PlacementSet["levels"], resolved: ResolvedPlan): 
     }
     l.placements.splice(0, l.placements.length, ...stay);
   }
+  // what a storey level lays itself (its floor, rooms, furniture, ladder up) is pasted with its storey too, so a
+  // picture's slice of storey n holds the storey's own floor and things and none of a storey over it (after the grid
+  // net, which reads layers: nothing moves)
+  for (const l of levels) {
+    const at = storeyLevelOf(l.levelId);
+    if (at === null) continue;
+    for (const p of l.placements) p.layer ??= `storey:${String(at.storey)}`;
+  }
 }
 
 /** The alignment marker, the statistics and the substitution diagnostics: the finished set. */

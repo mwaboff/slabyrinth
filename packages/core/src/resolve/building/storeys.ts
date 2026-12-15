@@ -7,7 +7,8 @@
  * The stage reads the plan's buildings from a resolve of the plan without storeys (`first`) and returns a copy of the
  * plan with the storey levels, their rooms and the ladders up to them added; resolvePlan resolves that copy. A storey
  * gets one room (unnamed: not furnished) and a ladder from the storey under it when it passes `storeyOpen`; one with
- * another level's floor inside it stays closed with a warning; one whose floor a room of the plan lies at is the plan's
+ * another level's floor inside it, or in the air under it over the storey below, stays closed with a warning (with
+ * every storey over it); one whose floor a room of the plan lies at is the plan's
  * (it gets nothing). A generated ladder's exact shape (its rise the building's own floor-to-floor height at its cell) is
  * registered for the build (plan/links.ts registerLinkShape), so every reader of its cells agrees.
  */
@@ -323,24 +324,28 @@ export function addStoreyLevels(plan: MapPlan, first: ResolvedPlan): StoreyStage
       const ups = upperStoreys(st);
       for (const sc of ups) {
         if (sc.n > STOREY_ROOM.maxStorey || storeyClosed(sc) !== null) break;
-        // another level's floor in the storey's air closes it (warned); a plan room at its floor makes it the plan's
+        // another level's floor in the storey's air, or in the air under it over the storey below, closes it (warned);
+        // a plan room at its floor makes it the plan's
         let own = false;
-        let inWay: { level: string; top: number } | null = null;
-        for (const c of sc.cells.values())
+        let inWay: { level: string; under: boolean } | null = null;
+        for (const c of sc.cells.values()) {
+          // (the air under the storey's floor, down to the floor of the storey below, where that storey is under it)
+          const from = below.has(key(c.x, c.y)) ? belowTop(c.x, c.y) + STOREY_ROOM.ownFloor : c.floorTop;
           for (const [id, g] of grids) {
             if (id === P.id || !g.hasFloorAt(c.x, c.y)) continue;
             const t = g.top(c.x, c.y);
             if (Math.abs(t - c.floorTop) <= STOREY_ROOM.ownFloor + SAME) own = true;
-            else if (t > c.floorTop && t < c.wallTop + BUILD_CONSTANTS.floorThickness + SAME)
-              inWay ??= { level: id, top: t };
+            else if (t > from && t < c.wallTop + BUILD_CONSTANTS.floorThickness + SAME)
+              inWay ??= { level: id, under: t < c.floorTop };
           }
+        }
         if (own) break;
         const lowest = minOf([...sc.cells.values()].map((c) => c.floorTop));
         if (inWay !== null) {
           issues.push({
             severity: "warning",
             code: "structure_invalid",
-            message: `building "${st.id}": its storey ${String(sc.n)} (floor at ${String(lowest)}) and any storey over it get no rooms: the floor of level ${planLevelOf(inWay.level)} runs through it`,
+            message: `building "${st.id}": its storey ${String(sc.n)} (floor at ${String(lowest)}) and any storey over it get no rooms: the floor of level ${planLevelOf(inWay.level)} runs through ${inWay.under ? "the storey under it" : "it"}`,
             hint: `to make that level's floor this storey's floor, put it at ${String(lowest)} there (elevation ${String(lowest - BUILD_CONSTANTS.floorThickness)} where it has no floorHeight; the whole level moves), or keep that level's floor out of the building's cells`,
             levelId: P.id,
             elementId: st.id,
