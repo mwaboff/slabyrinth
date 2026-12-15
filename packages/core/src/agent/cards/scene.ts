@@ -13,7 +13,7 @@ export const SCENE_CARDS: readonly TechniqueCard[] = [
       "Sink cover and tufts 0.3–0.5 of their height; let cover bleed into walls. Flat pieces overlapping at one height flicker: step each by 0.02 or abut.",
     pitfalls: "Even coverage reads as a carpet. Cover on a lane cell breaks the walk.",
     seenIn: "5 sets. Examples: a work site, an animal pen, a trampled verge.",
-    tags: "ground floor decal cover debris mud boundary layers battlefield weeds rocks tufts zone",
+    tags: "ground floor decal cover debris mud boundary layers churned weeds rocks tufts zone",
   },
   {
     id: "scene.edge-clutter-lane",
@@ -125,8 +125,8 @@ export const SCENE_CARDS: readonly TechniqueCard[] = [
     overlap:
       "Decals overlap each other only across layers 0.02 apart; keep them 0.02 or more below the rim's top.",
     pitfalls: "A decal basin costs many pieces: small only.",
-    seenIn: "3 sets. Examples: a flooded floor, a fountain bowl, a puddle.",
-    tags: "water bed basin decal channel pool bank reeds debris wet shallow cistern fountain surface",
+    seenIn: "3 sets. Examples: a flooded floor, a stone basin, a puddle.",
+    tags: "water bed basin decal channel pool bank reeds debris wet shallow cistern trough surface",
   },
   {
     id: "scene.sibling-variety",
