@@ -120,7 +120,7 @@ describe("working tool list (tools-1.14.0; published versions are pinned by hash
     expect(tellsBudgets(TOOLS_VERSION)).toBe(true);
   });
 
-  it("tools-1.14.0 is tools-1.13.0 with find_pieces and write_assembly at the end and edit_plan, create_plan and view_build_3d changed as signed", () => {
+  it("tools-1.14.0 is tools-1.13.0 with find_pieces, write_assembly and technique_cards at the end and edit_plan, create_plan and view_build_3d changed as signed", () => {
     const changed = new Set(["edit_plan", "create_plan", "view_build_3d"]);
     for (const images of [true, false]) {
       const working = toolsForConversation(images);
@@ -129,8 +129,9 @@ describe("working tool list (tools-1.14.0; published versions are pinned by hash
         ...released.map((t) => t.name),
         "find_pieces",
         "write_assembly",
+        "technique_cards",
       ]);
-      for (const t of working.slice(0, -2).filter((d) => !changed.has(d.name)))
+      for (const t of working.slice(0, -3).filter((d) => !changed.has(d.name)))
         expect(t, t.name).toEqual(released.find((r) => r.name === t.name));
     }
     expect(serializeTools(toolsForConversation(true, "tools-1.13.0"))).toBe(serializeTools(TOOLS_1_13_0));

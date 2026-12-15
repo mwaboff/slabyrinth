@@ -11,6 +11,7 @@
  */
 import type { JsonSchema, Render3dRequest, ToolDefinition } from "./toolContract";
 import { PIECE_COLOURS, PIECE_SHAPES } from "./toolContract";
+import { CARD_INDEX } from "./cards/cardIndex";
 import {
   MATERIALS,
   WALL_STYLES,
@@ -2251,6 +2252,28 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
         notes: { type: "string", maxLength: 1000 },
       },
       required: ["baseVersion", "id"],
+      type: "object",
+    },
+  },
+  {
+    // 02-contract-text §3.4 as signed; {CARD_INDEX} is the generated agent/cards/cardIndex.ts
+    name: "technique_cards",
+    streamInput: false,
+    description:
+      "Short cards of general techniques from well-made builds, for writing assemblies and dressing scenes: when to use one, how (operators and pieces by their properties), typical numbers, when to overlap and when not, and pitfalls. Ask by need (a few words) or by ids from the index below; at most 3 cards per call; a card already sent in this conversation is not sent again. Cards are options, not rules: use what fits the thing and the GM's ask.\nIndex:\n" +
+      CARD_INDEX,
+    inputSchema: {
+      additionalProperties: false,
+      properties: {
+        need: {
+          type: "string",
+          maxLength: 120,
+          description:
+            'What you are trying to do ("a curved face that closes", "break up a long blank face").',
+        },
+        ids: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 3 },
+      },
+      required: [],
       type: "object",
     },
   },

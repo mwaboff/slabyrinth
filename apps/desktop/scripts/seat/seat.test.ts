@@ -418,3 +418,41 @@ describe("seat shell: the engine's rules", () => {
     expect(readFileSync(join(s.dir, "calls.jsonl"), "utf8").trim().split("\n")).toHaveLength(2);
   });
 });
+
+describe("seat: technique_cards through the real engine", () => {
+  it("is offered as the app offers it, and sends a card once per conversation and again in a new one", async () => {
+    const config: SessionConfig = {
+      format: "slabyrinth/seat-session@1",
+      id: "cards",
+      createdAt: new Date(0).toISOString(),
+      catalogPath: null,
+      installPath: null,
+      meshCacheDir: "unused",
+      selection: { providerId: "anthropic", modelId: "claude-sonnet-5-5", effort: "medium" },
+      agent: {},
+    };
+    const d = await seatDump({ config, catalog: null, session: null });
+    expect(d.seatTools.at(-1)?.name).toBe("technique_cards");
+    const cards = async (): Promise<string[]> => {
+      const seat = await newSeat({ config, catalog: null, session: null });
+      try {
+        await applyEvent(seat, { kind: "gm", text: "A dome, please." }, 0);
+        const ask = { tool: "technique_cards", input: { ids: ["shape.round-shell"] } };
+        await applyEvent(seat, { kind: "step", step: { calls: [ask] } }, 30_000);
+        await applyEvent(seat, { kind: "step", step: { calls: [ask] } }, 30_000);
+        return seat.host
+          .conv()
+          .items.flatMap((i) => (i.type === "tool_results" ? i.results : []))
+          .filter((r) => r.name === "technique_cards")
+          .map((r) => r.content.map((c) => (c.type === "text" ? c.text : "")).join("\n"));
+      } finally {
+        seat.host.dispose();
+      }
+    };
+    const first = await cards();
+    expect(first[0]).toMatch(/^shape\.round-shell · A round surface from rings of one piece\n/);
+    expect(first[1]).toBe("Given above, not sent again: shape.round-shell.");
+    // a new session is a new conversation: the card is sent again
+    expect((await cards())[0]).toBe(first[0]);
+  });
+});

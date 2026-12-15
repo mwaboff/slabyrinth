@@ -11,30 +11,9 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { KIND_WORDS, kindWordOf, wordsOf } from "./kindWordList";
 
 const ROOT = fileURLToPath(new URL("../../../../../", import.meta.url));
-
-/** The kind words (singular; plurals are caught too). Extend the list; do not shorten it without a reason. */
-const KIND_WORDS: readonly string[] = [
-  "ship",
-  "hull",
-  "bow",
-  "stern",
-  "mast",
-  "spar",
-  "sail",
-  "boat",
-  "vessel",
-  "keel",
-  "house",
-  "tower",
-  "castle",
-  "car",
-  "truck",
-  "tank",
-  "wagon",
-  "cart",
-];
 
 /**
  * The general code from generator 8 on: files, and patterns (relative to the repository root, "/"-separated) that
@@ -91,21 +70,6 @@ interface Allowed {
 const ALLOWED: readonly Allowed[] = JSON.parse(
   readFileSync(fileURLToPath(new URL("./kindWords.allow.json", import.meta.url)), "utf8"),
 ) as Allowed[];
-
-/** The words of a text: runs of letters, camelCase split, lower case. */
-function wordsOf(text: string): string[] {
-  return text
-    .replace(/([a-z])([A-Z])/g, "$1 $2")
-    .split(/[^A-Za-z]+/)
-    .filter((w) => w.length > 0)
-    .map((w) => w.toLowerCase());
-}
-
-/** The kind word a word is (itself or its plural), or null. */
-function kindWordOf(word: string): string | null {
-  for (const k of KIND_WORDS) if (word === k || word === `${k}s` || word === `${k}es`) return k;
-  return null;
-}
 
 function files(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
