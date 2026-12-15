@@ -89,6 +89,11 @@ export interface AgentToolContext extends ToolContext {
   sizeTier?: SizeTierId;
   nextVersion?: number;
   planAt?: (version: number) => MapPlan | null;
+  /**
+   * technique_cards: the ids of the cards this conversation was already sent (agent/cards/select.ts cardsSentIn over
+   * its earlier results); absent: none.
+   */
+  cardsSent?: ReadonlySet<string>;
 }
 
 export type AgentExecuteTool = (ctx: AgentToolContext, name: string, input: unknown) => Promise<ToolOutcome>;
