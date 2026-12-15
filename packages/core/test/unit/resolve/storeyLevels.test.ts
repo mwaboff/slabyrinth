@@ -366,7 +366,7 @@ describe("what the storey stage does not take for its own", () => {
       'building "merchant": its storey 1 (floor at 4) and any storey over it get no rooms: the floor of level upstairs runs through the storey under it',
     );
     expect(warning?.hint).toBe(
-      "to make that level's floor this storey's floor, put it at 4 there (elevation 3.5 where it has no floorHeight; the whole level moves), or keep that level's floor out of the building's cells",
+      "to make that level's floor this storey's floor, put it at 4 there (elevation 3.5 where it has no floorHeight; the whole level moves); keep that level's floor out of the building's cells; or, if it is meant to be inside the storey under it (a gallery), leave it: this storey and every storey over it stay empty",
     );
     // following the hint: the level at the elevation it names is the storey, with no warning and no storey room
     const moved = resolvePlan(withLevel(level("upstairs", 3.5, [room("gallery", 16, 5, 3, 4)])), palettes);

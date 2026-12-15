@@ -390,7 +390,9 @@ export function addStoreyLevels(plan: MapPlan, first: ResolvedPlan): StoreyStage
             severity: "warning",
             code: "structure_invalid",
             message: `building "${st.id}": its storey ${String(sc.n)} (floor at ${String(lowest)}) and any storey over it get no rooms: the floor of level ${planLevelOf(inWay.level)} runs through ${inWay.under ? "the storey under it" : "it"}`,
-            hint: `to make that level's floor this storey's floor, put it at ${String(lowest)} there (elevation ${String(lowest - BUILD_CONSTANTS.floorThickness)} where it has no floorHeight; the whole level moves), or keep that level's floor out of the building's cells`,
+            hint: inWay.under
+              ? `to make that level's floor this storey's floor, put it at ${String(lowest)} there (elevation ${String(lowest - BUILD_CONSTANTS.floorThickness)} where it has no floorHeight; the whole level moves); keep that level's floor out of the building's cells; or, if it is meant to be inside the storey under it (a gallery), leave it: this storey and every storey over it stay empty`
+              : `to make that level's floor this storey's floor, put it at ${String(lowest)} there (elevation ${String(lowest - BUILD_CONSTANTS.floorThickness)} where it has no floorHeight; the whole level moves), or keep that level's floor out of the building's cells`,
             levelId: P.id,
             elementId: st.id,
             path: `/levels/${String(pi)}`,
