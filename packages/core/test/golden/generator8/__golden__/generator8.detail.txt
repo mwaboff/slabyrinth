@@ -7161,11 +7161,11 @@ plans/market-street-v3@8 g pieces floor 962
 plans/market-street-v3@8 g pieces ledge 144
 plans/market-street-v3@8 g pieces opening 69
 plans/market-street-v3@8 g pieces wall 1604
-plans/market-street-v3@8 g pieces wall_post 261
+plans/market-street-v3@8 g pieces wall_post 258
 plans/market-street-v3@8 g layer roof 1161
 plans/market-street-v3@8 g layer site 1619
-plans/market-street-v3@8 g layer storey:0 767
-plans/market-street-v3@8 g layer storey:1 238
+plans/market-street-v3@8 g layer storey:0 765
+plans/market-street-v3@8 g layer storey:1 237
 plans/market-street-v3@8 g part apothecary~canopy 4
 plans/market-street-v3@8 g part apothecary~deck 10
 plans/market-street-v3@8 g part apothecary~door0 1
@@ -12692,9 +12692,9 @@ plans/upper-storeys-styles-v1 g~s1 pieces floor 139
 plans/upper-storeys-styles-v1 g~s1 pieces link 2
 plans/upper-storeys-styles-v1 g~s1 pieces opening 21
 plans/upper-storeys-styles-v1 g~s1 pieces wall 62
-plans/upper-storeys-styles-v1 g~s1 pieces wall_post 91
+plans/upper-storeys-styles-v1 g~s1 pieces wall_post 75
 plans/upper-storeys-styles-v1 g~s1 layer site 141
-plans/upper-storeys-styles-v1 g~s1 layer storey:1 174
+plans/upper-storeys-styles-v1 g~s1 layer storey:1 158
 plans/upper-storeys-styles-v1 g~s1 part flat~post 4
 plans/upper-storeys-styles-v1 g~s1 part flat~u1window0 1
 plans/upper-storeys-styles-v1 g~s1 part flat~u1window1 1
@@ -12726,9 +12726,9 @@ plans/upper-storeys-styles-v1 g~s2b part towerhouse~wall 24
 plans/upper-storeys-styles-v1 g~s2 pieces floor 98
 plans/upper-storeys-styles-v1 g~s2 pieces opening 5
 plans/upper-storeys-styles-v1 g~s2 pieces wall 34
-plans/upper-storeys-styles-v1 g~s2 pieces wall_post 96
+plans/upper-storeys-styles-v1 g~s2 pieces wall_post 80
 plans/upper-storeys-styles-v1 g~s2 layer site 98
-plans/upper-storeys-styles-v1 g~s2 layer storey:2 135
+plans/upper-storeys-styles-v1 g~s2 layer storey:2 119
 plans/upper-storeys-styles-v1 g~s2 part floor:floor.stone_tile 98
 plans/upper-storeys-styles-v1 g~s2 part office~post 8
 plans/upper-storeys-styles-v1 g~s2 part office~u2window10 1
@@ -12752,13 +12752,12 @@ plans/upper-storeys-styles-v1 g feature sack 2
 plans/upper-storeys-styles-v1 g feature shelf_line 27
 plans/upper-storeys-styles-v1 g feature table 2
 plans/upper-storeys-styles-v1 g feature torch_wall 18
-plans/upper-storeys-styles-v1 grid net tiles 242, parts 50, props 0, reseated 0, left 8, stranded 0, turned 0, columns 0
-plans/upper-storeys-styles-v1 grid net stage arrangements: 242
+plans/upper-storeys-styles-v1 grid net tiles 210, parts 50, props 0, reseated 0, left 8, stranded 0, turned 0, columns 0
+plans/upper-storeys-styles-v1 grid net stage arrangements: 210
 plans/upper-storeys-styles-v1 diag info footprint_mismatch 3
 plans/upper-storeys-styles-v1 diag info structure_style_fallback 1
 plans/upper-storeys-styles-v1 diag info verify_duplicate_removed 6
 plans/upper-storeys-styles-v1 diag info verify_prop_nudged 1
-plans/upper-storeys-styles-v1 diag warning verify_cell_obstructed 3
 plans/upper-storeys-styles-v1 review blank_lot 1
 plans/upper-storeys-styles-v1 review no_relief 1
 plans/upper-storeys-styles-v1 review pieces_substituted 1

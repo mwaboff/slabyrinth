@@ -44,7 +44,7 @@ import {
   type WallMount,
   type ZoneAnchor,
 } from "../anchors";
-import { LevelGrid } from "../levelGrid";
+import { LevelGrid, partOfBuilding } from "../levelGrid";
 import type { ArrangementRecords } from "../level/arrangements";
 import { spend, type Proposal } from "./budget";
 import { groundAt } from "./footing";
@@ -378,6 +378,38 @@ const STEP = 0.04;
 const STEPS = 10;
 
 /**
+ * Generator 8 (`storeyLevels`): for a trim on a building's outside face, whether a piece's box reaches into another
+ * building's cells: where a neighbour stands against the wall there is no outside, and its rooms (and the storey
+ * floors over them) are no place for this building's band or pilaster. Undefined for any other recipe.
+ */
+function othersBuilding(
+  r: { readonly mount?: string },
+  a: { readonly structure?: string | null; readonly outside?: boolean },
+  c: ProposeCtx,
+): ((b: { x0: number; x1: number; y0: number; y1: number }) => boolean) | undefined {
+  if (!c.rctx.profile.storeyLevels || r.mount !== "wall" || a.outside !== true || !a.structure)
+    return undefined;
+  const L = c.level;
+  const own = a.structure;
+  const other = (x: number, y: number): boolean => {
+    const lx = x - L.bounds.x;
+    const ly = y - L.bounds.y;
+    if (lx < 0 || ly < 0 || lx >= L.bounds.w || ly >= L.bounds.h) return false;
+    const area = L.areas[(L.cells.area[ly * L.bounds.w + lx] ?? 0) - 1];
+    if (area === undefined || !partOfBuilding(area)) return false;
+    return (area.building ?? area.id) !== own;
+  };
+  return (b) => {
+    for (let y = Math.floor(b.y0 + EDGE_TOUCH); y < b.y1 - EDGE_TOUCH; y++)
+      for (let x = Math.floor(b.x0 + EDGE_TOUCH); x < b.x1 - EDGE_TOUCH; x++) if (other(x, y)) return true;
+    return false;
+  };
+}
+
+/** Overlaps thinner than this are touching (keepClear.ts TOUCH). */
+const EDGE_TOUCH = 0.02;
+
+/**
  * A recipe instance (block `block`) at an anchor before the budget: the arrangement less the pieces the keep-clear rule
  * refuses (null when none is left), and the element it becomes.
  */
@@ -392,8 +424,10 @@ function instanceOf<K extends AnchorKind>(
 ): Composed | null {
   const f = a.frame;
   const refused = new Map<ClearReason, number>();
+  const neighbour = othersBuilding(r, a, c);
   const kept = local.filter((p) => {
-    const why = c.clear.refuse(planBox(f.at, f.turn, f.base, p), r.underfoot === true);
+    const box = planBox(f.at, f.turn, f.base, p);
+    const why = c.clear.refuse(box, r.underfoot === true) ?? (neighbour?.(box) === true ? "building" : null);
     if (why) refused.set(why, (refused.get(why) ?? 0) + 1);
     return why === null;
   });
