@@ -16,7 +16,15 @@ import { planPointOf } from "../arrange";
 import { placedBox } from "../arrange/piece";
 import { forEachMaskCell } from "../gen/mask";
 import { rasterizeShape } from "../gen/shapes";
-import { areaObject, builtLevelIn, inStoreyWords, isSiteGround, planLevelOf } from "../objects/siteIds";
+import {
+  areaObject,
+  builtLevelIn,
+  inStoreyWords,
+  isSiteGround,
+  planLevelOf,
+  storeyNames,
+  type StoreyName,
+} from "../objects/siteIds";
 import { LevelGrid, storeyBuildingAt } from "./levelGrid";
 import type { ResolvePalettes } from "../palette/resolve";
 import { maxOf } from "../util/lists";
@@ -536,10 +544,11 @@ function boardingIssues(plan: MapPlan, sites: readonly ObjectSite[]): PlanIssue[
 export function diagnosticsInPlanWords(
   plan: MapPlan,
   diags: readonly CompileDiagnostic[],
-  resolved?: Pick<ResolvedPlan, "levels">,
+  resolved?: Pick<ResolvedPlan, "levels"> & Partial<Pick<ResolvedPlan, "links">>,
 ): CompileDiagnostic[] {
   // what a building's storey level says is said on its plan level, the storey named (objects/siteIds.ts inStoreyWords)
-  const folded = diags.map((d) => inStoreyWords(d, storeyBuildingAt(resolved)));
+  const names = resolved !== undefined ? storeyNames(resolved) : new Map<string, StoreyName>();
+  const folded = diags.map((d) => inStoreyWords(d, names, storeyBuildingAt(resolved)));
   const objects = objectsAt(plan);
   const words = planWords(plan, resolved);
   if (objects.size === 0 || words === null) return folded;

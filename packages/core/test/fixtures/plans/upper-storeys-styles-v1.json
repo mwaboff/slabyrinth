@@ -1,0 +1,142 @@
+{
+  "schema": "slabyrinth/plan@1",
+  "generator": 8,
+  "id": "a3d7e5c1-2f84-4b6e-8c19-5e0b7f3a9d26",
+  "title": "upper-storeys-styles-v1",
+  "kind": "outdoor",
+  "seed": 5208,
+  "theme": "city",
+  "summary": "A square of buildings of several storeys in wall styles the other storey fixtures do not use: a three-storey modern office block, a two-storey modern house beside it, a three-storey desert tower house and a two-storey desert courtyard house, for the storey levels on any wall style.",
+  "levels": [
+    {
+      "id": "g",
+      "name": "Square",
+      "elevation": 0,
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "w": 48,
+        "h": 30
+      },
+      "base": {
+        "type": "ground",
+        "material": "flagstone"
+      },
+      "areas": [
+        {
+          "id": "square",
+          "kind": "zone",
+          "name": "Square",
+          "shape": {
+            "type": "rect",
+            "x": 0,
+            "y": 0,
+            "w": 48,
+            "h": 30
+          }
+        }
+      ],
+      "openings": [],
+      "walls": [],
+      "features": [],
+      "labels": [],
+      "terrain": [
+        {
+          "id": "street",
+          "op": "path",
+          "points": [
+            [
+              0,
+              14
+            ],
+            [
+              47,
+              14
+            ]
+          ],
+          "width": 3,
+          "material": "cobble"
+        }
+      ],
+      "structures": [
+        {
+          "id": "office",
+          "name": "Counting office",
+          "style": "modern",
+          "use": "office",
+          "seed": 61,
+          "front": "S",
+          "wings": [
+            {
+              "x": 2,
+              "y": 2,
+              "w": 11,
+              "h": 9
+            }
+          ],
+          "storeys": 3
+        },
+        {
+          "id": "flat",
+          "name": "Clerk's house",
+          "style": "modern",
+          "use": "house",
+          "seed": 42,
+          "volumes": [
+            {
+              "id": "main",
+              "x": 13,
+              "y": 3,
+              "w": 6,
+              "h": 7,
+              "storeys": 2
+            }
+          ],
+          "front": "S"
+        },
+        {
+          "id": "towerhouse",
+          "name": "Tower house",
+          "style": "desert",
+          "use": "house",
+          "seed": 43,
+          "volumes": [
+            {
+              "id": "main",
+              "x": 24,
+              "y": 18,
+              "w": 6,
+              "h": 6,
+              "storeys": 3
+            }
+          ],
+          "front": "N"
+        },
+        {
+          "id": "courtyard",
+          "name": "Courtyard house",
+          "style": "desert",
+          "use": "house",
+          "seed": 44,
+          "wings": [
+            {
+              "x": 34,
+              "y": 18,
+              "w": 10,
+              "h": 4
+            },
+            {
+              "x": 34,
+              "y": 22,
+              "w": 4,
+              "h": 5
+            }
+          ],
+          "storeys": 2,
+          "front": "N"
+        }
+      ]
+    }
+  ],
+  "links": []
+}

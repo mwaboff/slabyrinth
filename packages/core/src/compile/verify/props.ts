@@ -13,7 +13,7 @@ import type { ResolvedFeature, ResolvedLevel } from "../../contracts/resolved";
 import { EDGE } from "../../contracts/resolved";
 import { featureInfo, isBandRock } from "../../gen/catalog";
 import { SIDE_STEP } from "../../gen/gridGeometry";
-import { isObjectBody } from "../../objects/siteIds";
+import { isObjectBody, planLevelOf, storeyLevelOf } from "../../objects/siteIds";
 import type { LevelGrid } from "../../resolve/levelGrid";
 import type { VerifyCtx } from "./context";
 import { overlap1, type Solid, type SolidIndex } from "./grid";
@@ -210,6 +210,8 @@ function checkWallMount(
   pc: { px: number; py: number },
 ): void {
   const kind = g.edgeKind(f.at[0], f.at[1], wall);
+  // (on a building's storey level, its shell's pieces that stay with the plan level back it too: a chimney breast)
+  const shellLevel = planLevelOf(L.id);
   const backing = solids
     .near(pc.px, pc.py)
     .concat(
@@ -218,7 +220,7 @@ function checkWallMount(
     )
     .some(
       (q) =>
-        q.levelId === L.id &&
+        (q.levelId === L.id || (storeyLevelOf(L.id) !== null && q.levelId === shellLevel)) &&
         wallish(q) &&
         boxDist(q, s.p.x, s.p.z) < MOUNT_BACKING_REACH &&
         overlap1(q.box.min.y, q.box.max.y, s.box.min.y, s.box.max.y) > 0,

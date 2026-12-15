@@ -32,7 +32,7 @@ import {
   pulseAlpha,
 } from "./mapOverlays";
 import type { Resolved } from "./resolveClient";
-import { roomA11yLabel, roomExits } from "./exits";
+import { planLevelFor, roomA11yLabel, roomExits } from "./exits";
 
 export interface MapViewProps {
   data: Resolved;
@@ -41,6 +41,8 @@ export interface MapViewProps {
   readOnly: boolean;
   compare: { diff: PlanDiff; old: Resolved | null } | null;
   levelShort: (id: string) => string;
+  /** The plan's own level ids (a link to a level the resolver made jumps to the one holding it). */
+  planLevels: ReadonlySet<string>;
 }
 
 const reducedMotion = (): boolean =>
@@ -110,6 +112,7 @@ export const MapView = memo(function MapView({
   readOnly,
   compare,
   levelShort,
+  planLevels,
 }: MapViewProps) {
   const appTheme = useAppliedTheme();
   const theme = useMemo(() => mapThemeFor(appTheme), [appTheme]);
@@ -378,7 +381,9 @@ export const MapView = memo(function MapView({
     if (h?.kind === "link") {
       const l = data.resolved.links.find((x) => x.id === h.id);
       const other = l ? (l.fromLevel === levelId ? l.toLevel : l.fromLevel) : null;
-      if (other !== null) useMap.getState().setLevel(other);
+      // (a building's storey level is shown with the plan level holding it)
+      const to = other === null ? null : (planLevelFor(other, data.resolved.links, planLevels) ?? other);
+      if (to !== null) useMap.getState().setLevel(to);
       return;
     }
     const s = selFromHit(h);

@@ -102,8 +102,9 @@ export interface ResolvedArea {
   /**
    * Generator 5 (buildingRooms): the id of the building whose ground storey this room is part of (a room the resolver
    * split the building into, id "<building>~room<n>"). Its cells are the building's: the building's own area then
-   * shows no cell of its own in `cells.area`, and its cellCount, bbox, anchor and outline span its rooms. Absent for
-   * every other area.
+   * shows no cell of its own in `cells.area`, and its cellCount, bbox, anchor and outline span its rooms. Generator 8
+   * (storeyLevels): also a room the resolver makes of one of a building's upper storeys, on that storey's level (id
+   * "<building>~s<n>room<k>", one per floor height of the storey). Absent for every other area.
    */
   building?: string;
   /**
@@ -230,7 +231,11 @@ export interface ResolvedLink {
   /** Arrival cell on upper level. */
   arrival: Vec2;
   dir: Side;
-  rise: Height;             // elevation difference
+  /**
+   * The elevation difference; generator 8 (storeyLevels): for a ladder the resolver makes between a building's storeys,
+   * the building's own floor-to-floor height at its cell.
+   */
+  rise: Height;
   label?: string;
   theme: ThemeId;
 }

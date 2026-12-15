@@ -45,6 +45,7 @@ import {
   edgeFirstCell,
   edgeRow,
   edgeSecondCell,
+  carriedFloor,
   floorFoot,
   floorTopOf,
   floorUndersideOf,
@@ -558,18 +559,26 @@ export class ResolveGrid {
   /**
    * How far down the solid under the floor of global cell (gx, gy) reaches, tiles over the elevation (resolve/levelGrid.ts
    * floorFoot, the rule realize lays fill by): the floor's own height, or the ground beside a raised floor's edge.
-   * An outcrop's rock column stands from the ground round it; a deck and an object's floor have none under them. (Read
-   * as the finished level reads it, `LevelGrid.floorFootAt`, except that the ground under a neighbouring deck is taken
-   * at the deck.)
+   * An outcrop's rock column stands from the ground round it, a neighbouring deck counts the ground under it; a deck,
+   * an object's floor and a building's storey room have none under them (resolve/levelGrid.ts carriedFloor). Read as the
+   * finished level reads it (`LevelGrid.floorFootAt`).
    */
   floorFootAt(gx: number, gy: number): number {
     const i = this.idx(gx, gy);
     const h = this.floorHeightAt(gx, gy);
-    if (!this.isFloor(i) || ((this.flags[i] as number) & CELL_FLAG.BRIDGE) !== 0 || this.objectAt(i) !== null)
+    const area = this.areas[(this.struct[i] ?? 0) - 1];
+    if (
+      !this.isFloor(i) ||
+      ((this.flags[i] as number) & CELL_FLAG.BRIDGE) !== 0 ||
+      this.objectAt(i) !== null ||
+      carriedFloor(this.level.id, area?.area.id, area?.building)
+    )
       return h;
     const ground = (x: number, y: number): number => {
       const j = this.idx(x, y);
       if (j < 0) return this.groundOutside();
+      const deck = this.underDeck.get(j);
+      if (deck !== undefined) return deck;
       return this.state[j] === CELL.OPEN ? (this.height[j] as number) / QUARTERS_PER_TILE : 0;
     };
     const lowest = Math.min(ground(gx, gy - 1), ground(gx + 1, gy), ground(gx, gy + 1), ground(gx - 1, gy));
@@ -587,6 +596,8 @@ export class ResolveGrid {
 
   /** The cells of the level's outcrops (resolve/level/relief.ts applyOutcrop records them as it raises them). */
   readonly outcrop = new Set<number>();
+  /** The ground under each deck cell, tiles over the elevation (resolve/level/bridges.ts records it with the deck). */
+  readonly underDeck = new Map<number, number>();
 
   /** The ground outside the level's bounds (resolve/levelGrid.ts groundOutside), worked out once it is asked. */
   private outside: number | undefined;

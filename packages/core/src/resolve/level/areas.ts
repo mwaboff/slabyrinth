@@ -12,6 +12,7 @@ import { CELL } from "../../contracts/resolved";
 import { classifyRoom, type RoomKind } from "../../gen/roomPurpose";
 import { bandOffsets, routeCenterline } from "../../gen/shapes";
 import { NATURAL_WALL_STYLE, THEME_WALL_STYLE, isNaturalWallStyle } from "../../gen/wallStyles";
+import { STOREY_STAGE } from "../building/storeyRooms";
 import type { GeneratorProfile } from "../../plan/generator";
 import { materialOrdinal } from "../materials";
 import { isRoughDressed } from "../themes";
@@ -69,7 +70,8 @@ export function areaTable(
     // finer kind a room is furnished as (switch roomKinds)
     const room = classifyRoom(area, { kinds: profile.roomKinds, stated: profile.statedCharacter });
     const interior = td.interior;
-    const building = roomBuilding?.get(area.id);
+    // (generator 8, `storeyLevels`: a room the storey stage generated is its building's, as the stage recorded it)
+    const building = roomBuilding?.get(area.id) ?? STOREY_STAGE.get(ctx.plan)?.rooms.get(area.id);
     const zones = roomZones?.get(area.id);
     areas.push({
       ...(building !== undefined ? { building } : {}),

@@ -1,0 +1,356 @@
+/**
+ * A building's upper storeys as levels of their own (generator 8, `storeyLevels`, resolve/building/storeys.ts): one
+ * level per storey index, `<level>~s<n>`, holding storey n of every building on that plan level at its own floor height,
+ * a room and a ladder up from the storey below; the level lays the storey's floor (no shell floor, no fill under it),
+ * the building's pieces of that storey are pasted with it, and it folds into its plan level for chunks, the paste guide,
+ * estimates and every word said about it.
+ */
+import { describe, expect, it } from "vitest";
+import { compileResolved, estimate, realize, verifyBuild } from "../../../src/compile";
+import { CELL_FLAG, type ResolvedLevel, type ResolvedPlan } from "../../../src/contracts/resolved";
+import type { Level, MapPlan } from "../../../src/contracts/plan";
+import { storeyLevelOf } from "../../../src/objects/siteIds";
+import { loadPalettes } from "../../../src/palette";
+import { LEAST_LEVEL_GAP } from "../../../src/plan/levels";
+import { resolvePlan } from "../../../src/resolve";
+import { generatorProfile } from "../../../src/plan/generator";
+import { floorTopOf, floorUndersideOf, LevelGrid, levelOver } from "../../../src/resolve/levelGrid";
+import { buildingStorey, volumesOf } from "../../../src/resolve/structureFaces";
+import { reviewDesign } from "../../../src/review";
+import { outlineView } from "../../../src/text/outline";
+import { loadPlan } from "../../fixtures";
+import { townPlan } from "../../fixtures/planBuilder";
+
+const palettes = loadPalettes();
+const plan = (generator: 7 | 8 = 8): MapPlan => ({ ...loadPlan("upper-storeys-v1"), generator });
+const resolved = resolvePlan(plan(), palettes);
+const street = resolved.levels.find((l) => l.id === "g") as ResolvedLevel;
+const storeyLevels = resolved.levels.filter((l) => storeyLevelOf(l.id) !== null);
+
+/** A level of void with these areas over the fixture's board (or a square board of `size`). */
+const level = (id: string, elevation: number, areas: Level["areas"], size?: number): Level => ({
+  id,
+  name: id,
+  elevation,
+  bounds: { x: 0, y: 0, w: size ?? 56, h: size ?? 30 },
+  base: { type: "void" },
+  areas,
+  openings: [],
+  walls: [],
+  features: [],
+  terrain: [],
+  labels: [],
+});
+
+/** The floor top of building `b`'s storey `n` over each of its cells ("x,y"), from its volumes. */
+function storeyTops(b: string, n: number): Map<string, number> {
+  const st = street.structures?.find((s) => s.id === b);
+  if (!st) throw new Error(`no building ${b}`);
+  const vols = volumesOf(st);
+  const out = new Map<string, number>();
+  for (const v of vols)
+    v.storeys.forEach((sp, s) => {
+      if (buildingStorey(vols, v.id, s) === n)
+        for (const [x, y] of sp.cells) out.set(`${x},${y}`, sp.floorTop);
+    });
+  return out;
+}
+
+/** The cells of an area of a resolved level with their floor tops. */
+function roomTops(L: ResolvedLevel, areaId: string): Map<string, number> {
+  const k = L.areaIds.indexOf(areaId) + 1;
+  const g = new LevelGrid(L);
+  const out = new Map<string, number>();
+  for (let i = 0; i < L.cells.area.length; i++)
+    if (L.cells.area[i] === k) {
+      const x = L.bounds.x + (i % L.bounds.w);
+      const y = L.bounds.y + Math.floor(i / L.bounds.w);
+      out.set(`${x},${y}`, g.top(x, y));
+    }
+  return out;
+}
+
+describe("one level per storey index, each building at its own floor", () => {
+  it("generator 8: g~s1 holds the first upper storey of every building that gets one, at that building's floor", () => {
+    expect(storeyLevels.map((l) => l.id)).toEqual(["g~s1", "g~s2", "g~s3", "g~s4"]);
+    const s1 = storeyLevels[0] as ResolvedLevel;
+    expect(s1.areas.map((a) => [a.id, a.building])).toEqual([
+      ["inn~s1room1", "inn"],
+      ["keep~s1room1", "keep"],
+      ["merchant~s1room1", "merchant"],
+      ["watch~s1room1", "watch"],
+    ]);
+    for (const b of ["inn", "merchant", "keep", "watch"])
+      expect(roomTops(s1, `${b}~s1room1`), b).toEqual(storeyTops(b, 1));
+    // the keep's tower on its podium: storey 4 is the tower's fourth stage
+    expect(roomTops(storeyLevels[3] as ResolvedLevel, "keep~s4room1")).toEqual(storeyTops("keep", 4));
+  });
+
+  it("a ruin, a one-storey workshop and a storey with no standing room get none", () => {
+    const ids = storeyLevels.flatMap((l) => l.areas.map((a) => a.id));
+    expect(ids.some((id) => id.startsWith("shell~") || id.startsWith("workshop~"))).toBe(false);
+    // the watch house's attic (a knee wall half a tile high) and the inn's and merchant's: no storey 2/3 room there
+    expect(ids.filter((id) => id.startsWith("watch~"))).toEqual(["watch~s1room1"]);
+  });
+
+  it("every level's elevation is its own", () => {
+    const es = resolved.levels.map((l) => l.elevation);
+    expect(new Set(es).size).toBe(es.length);
+  });
+
+  it("the level over a cell is asked cell by cell across storey levels, by floor top", () => {
+    const grids = resolved.levels.map((l) => new LevelGrid(l, undefined, generatorProfile(8)));
+    const [g, s1, s2] = ["g", "g~s1", "g~s2"].map((id) => grids.find((q) => q.level.id === id) as LevelGrid);
+    if (!g || !s1 || !s2) throw new Error("levels");
+    // inside the inn: storey 1 over its ground floor, storey 2 over storey 1; the lane: nothing over it
+    expect(levelOver(g, grids, 6, 7)?.level.id).toBe("g~s1");
+    expect(levelOver(s1, grids, 6, 7)?.level.id).toBe("g~s2");
+    expect(levelOver(g, grids, 6, 15)).toBeNull();
+    // the merchant's tall storey 1 (its floor at 4, walls to 7.5): no storey 2 over it, nothing over its storey 1
+    expect(levelOver(s1, grids, 18, 7)).toBeNull();
+    // and its ground floor's ceiling is that storey's floor underside, over the ground floor top
+    expect(floorUndersideOf(s1, 18, 7) - floorTopOf(g, 18, 7)).toBeCloseTo(3, 6);
+  });
+
+  it("generator 7 builds no storey level", () => {
+    expect(resolvePlan(plan(7), palettes).levels.map((l) => l.id)).toEqual(["g"]);
+  });
+});
+
+describe("the way up: a ladder from the storey below", () => {
+  it("each storey is reached from the one under it, its rise the building's own floor-to-floor height, never under 2.5", () => {
+    for (const L of storeyLevels)
+      for (const a of L.areas) {
+        const n = storeyLevelOf(L.id)?.storey ?? 0;
+        const b = a.building ?? "";
+        const lk = resolved.links.find((l) => l.id === `${b}~s${String(n)}ladder`);
+        expect(lk, a.id).toBeDefined();
+        if (!lk) continue;
+        expect(lk.fromLevel).toBe(n === 1 ? "g" : `g~s${String(n - 1)}`);
+        expect(lk.toLevel).toBe(L.id);
+        const [x, y] = lk.lowerCells[0] as [number, number];
+        const below =
+          n === 1 ? new LevelGrid(street).top(x, y) : (storeyTops(b, n - 1).get(`${x},${y}`) ?? NaN);
+        expect(lk.rise, lk.id).toBeCloseTo((storeyTops(b, n).get(`${x},${y}`) ?? NaN) - below, 6);
+        expect(lk.rise).toBeGreaterThanOrEqual(LEAST_LEVEL_GAP);
+      }
+  });
+
+  it("the cells kept clear are the ladder's: its foot is a link cell nothing generated stands in, its head a stairwell", () => {
+    for (const lk of resolved.links) {
+      const lower = resolved.levels.find((l) => l.id === lk.fromLevel) as ResolvedLevel;
+      const upper = resolved.levels.find((l) => l.id === lk.toLevel) as ResolvedLevel;
+      const [x, y] = lk.lowerCells[0] as [number, number];
+      const at = (L: ResolvedLevel): number =>
+        L.cells.flags[(y - L.bounds.y) * L.bounds.w + (x - L.bounds.x)] ?? 0;
+      expect(at(lower) & CELL_FLAG.LINK, lk.id).toBeTruthy();
+      expect(at(upper) & CELL_FLAG.STAIRWELL, lk.id).toBeTruthy();
+      expect(
+        lower.features.filter((f) => f.at[0] === x && f.at[1] === y && f.blocking),
+        lk.id,
+      ).toEqual([]);
+    }
+  });
+});
+
+describe("the build of storey levels", () => {
+  const set = realize(resolved, palettes, {});
+  const placements = (id: string) => set.levels.find((l) => l.levelId === id)?.placements ?? [];
+
+  it("the storey level lays the floor of its rooms: no shell floor of those storeys, no fill under them", () => {
+    const all = set.levels.flatMap((l) => l.placements.map((p) => ({ level: l.levelId, p })));
+    for (const L of storeyLevels)
+      for (const a of L.areas) {
+        const n = storeyLevelOf(L.id)?.storey ?? 0;
+        expect(
+          all.filter(({ p }) => p.source.elementId === `${a.building ?? ""}~floor${String(n)}`),
+          a.id,
+        ).toEqual([]);
+      }
+    for (const L of storeyLevels)
+      expect(
+        placements(L.id).filter((p) => p.role === "fill"),
+        L.id,
+      ).toEqual([]);
+  });
+
+  it("a building's pieces of storey n are pasted with its storey level", () => {
+    expect(placements("g~s1").some((p) => p.source.elementId === "inn~wall" && p.layer === "storey:1")).toBe(
+      true,
+    );
+    expect(
+      placements("g").filter((p) => p.layer === "storey:1" && p.source.elementId?.startsWith("inn~")),
+    ).toEqual([]);
+  });
+
+  it("the build says nothing generator 7 does not: no piece through a storey floor, no gap, no closed stairwell", () => {
+    const at8 = verifyBuild(resolved, set, palettes).diagnostics.filter((d) => d.severity !== "info");
+    expect(at8.map((d) => `${d.code}: ${d.message}`)).toEqual([]);
+  });
+});
+
+describe("storey levels fold into their plan level", () => {
+  it("building level g alone builds its storeys with it", () => {
+    expect(resolvePlan(plan(), palettes, { levels: ["g"] }).levels.map((l) => l.id)).toEqual(
+      resolved.levels.map((l) => l.id),
+    );
+  });
+
+  it("chunks, the paste guide and the estimate name only plan levels", () => {
+    const bundle = compileResolved(resolved, palettes, undefined, { plan: plan() });
+    expect(new Set(bundle.chunks.flatMap((c) => c.levelIds))).toEqual(new Set(["g"]));
+    expect(bundle.stats.perLevel.map((l) => l.levelId)).toEqual(["g"]);
+    expect(bundle.instructions).not.toMatch(/~s\d/);
+    expect(estimate(resolved, palettes, { plan: plan() }).perLevel.map((l) => l.levelId)).toEqual(["g"]);
+  });
+
+  it("no storey level's id, nor a storey's room or ladder, reaches what the GM and the model read", () => {
+    const p = plan();
+    const said: string[] = [];
+    const bundle = compileResolved(resolved, palettes, undefined, { plan: p });
+    for (const d of bundle.diagnostics)
+      said.push(d.levelId ?? "", d.message, d.hint ?? "", d.elementId ?? "");
+    for (const c of bundle.chunks) said.push(c.label, c.pasteNote);
+    said.push(bundle.instructions);
+    for (const d of estimate(resolved, palettes, { plan: p }).diagnostics) said.push(d.message, d.hint ?? "");
+    for (const is of resolved.issues)
+      said.push(is.levelId ?? "", is.message, is.hint ?? "", is.elementId ?? "");
+    for (const n of reviewDesign(p, resolved, palettes)) said.push(JSON.stringify(n));
+    said.push(outlineView(p, resolved));
+    expect(said.filter((t) => /~s\d/.test(t))).toEqual([]);
+  });
+});
+
+describe("one build is the same build", () => {
+  const hash = (r: ResolvedPlan): string => r.hash;
+
+  it("alone, after other plans and in reverse order", () => {
+    const other = loadPlan("varied-street-v1", { generator: 8 });
+    const a = hash(resolvePlan(plan(), palettes));
+    resolvePlan(other, palettes);
+    const b = hash(resolvePlan(plan(), palettes));
+    const c = [plan(), other].reverse().map((q) => hash(resolvePlan(q, palettes)))[1];
+    expect(b).toBe(a);
+    expect(c).toBe(a);
+    expect(a).toBe(resolved.hash);
+  });
+
+  it("the app's compile of a resolved plan it was sent gives the same slab", () => {
+    const here = compileResolved(resolved, palettes, undefined, { plan: plan() });
+    const sent = JSON.parse(JSON.stringify(resolved)) as ResolvedPlan;
+    const there = compileResolved(sent, palettes, undefined, { plan: plan() });
+    expect(there.chunks.map((c) => c.slab)).toEqual(here.chunks.map((c) => c.slab));
+  });
+});
+
+describe("a sparse storey level over a large town (design 09 §3.2: the measurement)", () => {
+  // two-storey cottages at the four corners of a 320 x 320 board: the storey level's box spans nearly the whole board,
+  // its rooms a few dozen cells
+  const town = (): MapPlan => {
+    const corner = (id: string, x: number, y: number) => ({
+      id,
+      style: "cottage",
+      seed: 5,
+      volumes: [{ id: "main", x, y, w: 8, h: 7, storeys: 2 }],
+    });
+    return {
+      ...plan(),
+      id: "big-town",
+      levels: [
+        {
+          ...level("g", 0, [], 320),
+          base: { type: "ground", material: "grass" },
+          structures: [corner("a", 4, 4), corner("b", 306, 4), corner("c", 4, 307), corner("d", 306, 307)],
+        },
+      ],
+    };
+  };
+
+  it("is split into one bounded storey level per cluster of buildings, each named as storey 1 of the town", () => {
+    // measured (U2): one storey level over the whole board cost about as much as the plan level itself (1.8 s plain,
+    // 6 s with it), far over the design's 25 %; the clusters cost a few small levels
+    const p = town();
+    const t0 = performance.now();
+    resolvePlan(p, palettes, { storeys: false });
+    const t1 = performance.now();
+    const r = resolvePlan(p, palettes);
+    const t2 = performance.now();
+    const s1 = r.levels.filter((l) => storeyLevelOf(l.id)?.storey === 1);
+    // (each at its own elevation, a quarter tile apart: the levels sort by it)
+    expect(s1.map((l) => l.id).sort()).toEqual(["g~s1", "g~s1b", "g~s1c", "g~s1d"]);
+    for (const L of s1) {
+      expect(L.areas.length, L.id).toBe(1);
+      expect(L.bounds.w * L.bounds.h, L.id).toBeLessThan(200);
+      expect(L.name).toBe("g, storey 1");
+    }
+    console.info(
+      `big town: plain ${(t1 - t0).toFixed(0)} ms, with its storey levels ${(t2 - t1).toFixed(0)} ms`,
+    );
+    expect(t2 - t1).toBeLessThan((t1 - t0) * 3 + 2000);
+  });
+});
+
+describe("what the storey stage does not take for its own", () => {
+  const withLevel = (level: Level): MapPlan => {
+    const p = plan();
+    return { ...p, levels: [...p.levels, level] };
+  };
+  const room = (id: string, x: number, y: number, w: number, h: number) => ({
+    id,
+    kind: "room" as const,
+    name: id,
+    shape: { type: "rect" as const, x, y, w, h },
+  });
+  it("a storey whose floor a room of the plan lies at is the plan's: no storey room for it", () => {
+    // the merchant's storey 1 floor top is 4: a plan level at 3.5 with a room over its footprint
+    const r = resolvePlan(withLevel(level("loft", 3.5, [room("attic", 16, 5, 5, 4)])), palettes);
+    const ids = r.levels.flatMap((l) => l.areas.map((a) => a.id));
+    expect(ids).toContain("attic");
+    expect(ids.some((id) => id.startsWith("merchant~s"))).toBe(false);
+    expect(r.issues.filter((i) => i.code === "structure_invalid" && i.elementId === "merchant")).toEqual([]);
+  });
+
+  it("a storey another level's floor runs through stays closed, and a warning says the height to set", () => {
+    // a deck at 5 (its floor top 5.5) inside the merchant's storey 1 (floor 4, walls to 7.5)
+    const r = resolvePlan(withLevel(level("deck", 5, [room("boards", 16, 5, 5, 4)])), palettes);
+    expect(r.levels.flatMap((l) => l.areas.map((a) => a.id)).some((id) => id.startsWith("merchant~s"))).toBe(
+      false,
+    );
+    const warning = r.issues.find((i) => i.code === "structure_invalid" && i.elementId === "merchant");
+    expect(warning?.severity).toBe("warning");
+    expect(warning?.message).toBe(
+      'building "merchant": its storey 1 (floor at 4) and any storey over it get no rooms: the floor of level deck runs through it',
+    );
+    expect(warning?.hint).toBe(
+      "to make that level's floor this storey's floor, put it at 4 there (elevation 3.5 where it has no floorHeight; the whole level moves), or keep that level's floor out of the building's cells",
+    );
+  });
+});
+
+describe("a diagonal chain of houses (design 09 §3.2)", () => {
+  it("is not joined into one storey level over the gaps between them", () => {
+    const n = 10;
+    const chain: MapPlan = townPlan({
+      generator: 8,
+      id: "diagonal-chain",
+      seed: 3,
+      theme: "wood_town",
+      w: n * 7 + 4,
+      h: n * 7 + 4,
+      structures: Array.from({ length: n }, (_, k) => ({
+        id: `h${String(k)}`,
+        style: "cottage",
+        seed: 100 + k,
+        volumes: [{ id: "main", x: 2 + k * 7, y: 2 + k * 7, w: 5, h: 5, storeys: 2 }],
+      })),
+    });
+    const r = resolvePlan(chain, palettes);
+    const storey1 = r.levels.filter((l) => storeyLevelOf(l.id)?.storey === 1);
+    expect(storey1.length).toBeGreaterThan(1);
+    // each holds its houses' storeys in a box at most twice theirs (each house's box is its 5 × 5 and a cell round it)
+    for (const l of storey1) {
+      const houses = l.areas.filter((a) => a.building !== undefined).length;
+      expect(l.bounds.w * l.bounds.h, l.id).toBeLessThanOrEqual(2 * houses * 7 * 7);
+    }
+  });
+});

@@ -13,7 +13,7 @@
  *   and opening passes and verify leave them alone).
  * Reads: the level's structures and openings. Writes: nothing.
  */
-import type { OpeningKind, Side, Vec2 } from "../contracts/plan";
+import { BUILD_CONSTANTS, type OpeningKind, type Side, type Vec2 } from "../contracts/plan";
 import type {
   ResolvedLevel,
   ResolvedOpening,
@@ -177,6 +177,40 @@ export function storeyLayer(
 ): string {
   return `storey:${String(buildingWide ? buildingStorey(vols, volumeId, s) : s)}`;
 }
+
+/**
+ * The floors a building's storey levels lay for it (generator 8, `storeyLevels`: resolve/building/storeys.ts), by cell
+ * ("x,y") and floor top: the building's shell lays no floor or flat roof of its own there (compile/realize/structures/).
+ * Empty for a building with no storey level.
+ */
+export function storeyRoomFloors(
+  levels: readonly ResolvedLevel[],
+  planLevel: string,
+  building: string,
+): ReadonlyMap<string, readonly number[]> {
+  const out = new Map<string, number[]>();
+  for (const L of levels) {
+    if (storeyLevelOf(L.id)?.planLevel !== planLevel) continue;
+    const mine = new Set(L.areas.flatMap((a, k) => (a.building === building ? [k + 1] : [])));
+    if (mine.size === 0) continue;
+    for (let i = 0; i < L.cells.area.length; i++) {
+      if (!mine.has(L.cells.area[i] ?? 0)) continue;
+      const x = L.bounds.x + (i % L.bounds.w);
+      const y = L.bounds.y + Math.floor(i / L.bounds.w);
+      const tops = out.get(key(x, y)) ?? [];
+      tops.push(L.elevation + (L.cells.height[i] ?? 0) / 4 + BUILD_CONSTANTS.floorThickness);
+      out.set(key(x, y), tops);
+    }
+  }
+  return out;
+}
+
+/** Whether a floor at `top` over cell "x,y" is one a storey level lays (`storeyRoomFloors`). */
+export const ownedByStorey = (
+  floors: ReadonlyMap<string, readonly number[]>,
+  k: string,
+  top: number,
+): boolean => floors.get(k)?.some((t) => Math.abs(t - top) < 0.26) === true;
 
 /** Element id prefix of a volume's pieces: the main volume's is the building's id. */
 export const volumeTag = (st: ResolvedStructure, mainId: string, volume: string): string =>
@@ -388,6 +422,8 @@ export function structureClaims(
     claim(st.cells, st.condition === "ruined" ? ruined : null);
   }
   const at = storeyLevelOf(L.id);
+  // (a storey level's openings are its buildings' windows, built by their shells: resolve/building/storeys.ts)
+  if (at !== null) for (const o of L.openings) openings.add(o.id);
   const plan = at === null ? undefined : levels.find((P) => P.id === at.planLevel);
   for (const st of plan?.structures ?? []) {
     if (st.kind !== "building" || at === null) continue;

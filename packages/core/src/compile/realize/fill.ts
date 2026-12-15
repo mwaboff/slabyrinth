@@ -21,9 +21,8 @@ import {
   fillRole,
   floorRole,
 } from "../../palette/roles";
-import { areaObject } from "../../objects/siteIds";
 import { BARE_ROCK, isCliffGround, isWater } from "../../resolve/materials";
-import { floorFoot } from "../../resolve/levelGrid";
+import { carriedFloor, floorFoot } from "../../resolve/levelGrid";
 import { BAND, type RockBand } from "./cliffBand";
 import type { GroundUnderDecks } from "./floors";
 import { EPS, type RealizeLevel } from "./level";
@@ -50,8 +49,9 @@ export function layRaisedFill(lv: RealizeLevel, band: RockBand, groundUnder: Gro
       const i = V.index(x, y);
       const c = V.cell(x, y);
       if (!c.floor || (c.flags & CELL_FLAG.BRIDGE) !== 0) continue; // decks have open air beneath
-      // a composed object's deck or room aboard stands on its hull, never on fill (its hold is under it)
-      if (c.area > 0 && areaObject(L.areaIds[c.area - 1]) !== null) continue;
+      // a composed object's deck or room aboard stands on its hull, never on fill (its hold is under it); generator 8,
+      // a building's storey room on its walls (resolve/levelGrid.ts carriedFloor)
+      if (c.area > 0 && carriedFloor(L.id, L.areaIds[c.area - 1], L.areas[c.area - 1]?.building)) continue;
       const minN = Math.min(groundOf(x, y - 1), groundOf(x + 1, y), groundOf(x, y + 1), groundOf(x - 1, y));
       // where the solid under this floor starts: one rule with the level above's reading of its underside
       // (resolve/levelGrid.ts floorFoot)

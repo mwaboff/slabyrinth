@@ -18,6 +18,10 @@ const KNOWN: Partial<Record<StoredPlan, readonly string[]>> = {
   // `tilesOnGrid`) at the grid point below where generator 7's fraction lay: the game's snap of 7 takes the lane cell
   // on the other side (a trade of one lane cell for another, not the closer's); its own unit
   "example-a": ["l2 20,19 lane"],
+  // generator 8 `storeyLevels`: the lane from c4's door to the foot of the ladder up its storeys runs along the wall
+  // band (anchors/zones.ts), past a door jamb's filler (generator 8's jambPosts, so no tile of 7) that reaches into the
+  // cell further than a wall hug; the jamb is the door's, not in the way. The way up's own search is unit 4's
+  "gable-ends-street-v1": ["g 41,7 lane"],
 };
 
 describe("walk-clear cells at generator 8 (against 7 as the game draws it)", () => {

@@ -5,8 +5,9 @@
 import type { LevelId, MapPlan, PlanIssue, ThemeId } from "../contracts/plan";
 import { asOneBuild } from "../util/build";
 import { generatorProfile } from "../plan/generator";
-import { builtLevelIn, inStoreyWords } from "../objects/siteIds";
+import { builtLevelIn, inStoreyWords, storeyLevelOf, storeyNames } from "../objects/siteIds";
 import { LEAST_LEVEL_GAP, LEVEL_GAP_WORDS } from "../plan/levels";
+import { addStoreyLevels } from "./building/storeys";
 import { storeyBuildingAt } from "./levelGrid";
 import { linkGeometry, linkKindInfo } from "../plan/links";
 import type { ResolvedLevel, ResolvedLink, ResolvedPlan } from "../contracts/resolved";
@@ -47,6 +48,16 @@ export interface ResolveOptions {
    * (resolve/objectSite.ts `objectGround`): the level's own passes keep out of them (ResolveGrid.objectAt).
    */
   objectGround?: ReadonlyMap<LevelId, ReadonlyMap<string, string>>;
+  /**
+   * False: resolve the plan as it is, without the storey stage (generator 8, `storeyLevels`: the stage's own two
+   * resolves, resolve/building/storeys.ts).
+   */
+  storeys?: boolean;
+  /**
+   * The storey stage's first pass: the levels as phase 1 leaves them (areas, terrain, structures, openings; no links,
+   * features or detail), unsorted and unhashed. Internal.
+   */
+  phase1Only?: boolean;
 }
 
 /**
@@ -71,6 +82,19 @@ function resolveAll(plan: MapPlan, palettes: ResolvePalettes, opts: ResolveOptio
   if (profile.composedObjects) {
     const specs = planObjectSpecs(plan);
     if (specs.length > 0) return resolvePlanObjects(plan, specs, palettes, opts);
+  }
+  // step 0b, generator 8 (`storeyLevels`): the buildings' upper storeys as levels of their own (resolve/building/
+  // storeys.ts), read from a resolve of the plan without them; the copy with them is what is resolved
+  if (profile.storeyLevels && opts.storeys !== false) {
+    const plain: ResolveOptions = { ...opts, storeys: false, phase1Only: true };
+    delete plain.levels;
+    const staged = addStoreyLevels(plan, resolveAll(plan, palettes, plain));
+    if (staged !== null)
+      return withStoreyIssues(
+        plan,
+        resolveAll(staged.plan, palettes, { ...opts, storeys: false }),
+        staged.issues,
+      );
   }
   const issues: PlanIssue[] = [];
   const palette = resolveView(plan, palettes);
@@ -102,6 +126,17 @@ function resolveAll(plan: MapPlan, palettes: ResolvePalettes, opts: ResolveOptio
   for (const { grid } of works) if (!byId.has(grid.level.id)) byId.set(grid.level.id, grid);
 
   for (const w of works) runPhase1(w);
+  // (the storey stage reads the buildings as phase 1 lays them: their pads, ground rooms, openings and storeys)
+  if (opts.phase1Only === true)
+    return {
+      planId: plan.id,
+      planVersion: 0,
+      generator: plan.generator,
+      levels: works.map(toResolved),
+      links: [],
+      issues,
+      hash: "",
+    };
   // each level's ceiling: the next level up, whose floor cells are laid now (dressing asks it in phase 2); generator 8
   // (`ceilingPerCell`): the level over each cell, of every level (ResolveGrid.headroomAt)
   const byElev = [...works].sort((a, b) => a.grid.level.elevation - b.grid.level.elevation);
@@ -123,12 +158,14 @@ function resolveAll(plan: MapPlan, palettes: ResolvePalettes, opts: ResolveOptio
         r.waterLevel = plane;
         r.waterRange = [plane, plane];
       }
-  // step 11: detail recipes, each level within its share of the map's detail budget
+  // step 11: detail recipes, each level within its share of the map's detail budget; a building's storey level takes
+  // none (generator 8: its walls' trims are its plan level's, laid with the shell and pasted with their storey)
+  const detailed = finished.filter((x) => storeyLevelOf(x.r.id) === null);
   const budgets = detailBudgets(
-    finished.map((x) => x.r),
+    detailed.map((x) => x.r),
     profile.detailBudget,
   );
-  for (const { r, i } of finished) {
+  for (const { r, i } of detailed) {
     const w = works[i];
     if (w) runDetail(w, r, budgets.get(r.id) ?? 0);
   }
@@ -137,7 +174,8 @@ function resolveAll(plan: MapPlan, palettes: ResolvePalettes, opts: ResolveOptio
   if (profile.waterUnderFloors) capWaterUnderOtherFloors(levels, issues);
 
   // what a building's storey level says is said on its plan level, the storey named (objects/siteIds.ts inStoreyWords)
-  const said = issues.map((is) => inStoreyWords(is, storeyBuildingAt({ levels })));
+  const names = storeyNames({ levels, links });
+  const said = issues.map((is) => inStoreyWords(is, names, storeyBuildingAt({ levels })));
   // (a level asked for keeps the levels built for it: objects/siteIds.ts builtLevelIn)
   const keep = opts.levels ? new Set(opts.levels) : null;
   const out: ResolvedPlan = {
@@ -151,6 +189,31 @@ function resolveAll(plan: MapPlan, palettes: ResolvePalettes, opts: ResolveOptio
     issues: keep ? said.filter((is) => is.levelId === undefined || keep.has(is.levelId)) : said,
     hash: "",
   };
+  out.hash = resolvedHash(out);
+  return out;
+}
+
+/**
+ * A plan resolved with its storey levels, in the plan's own terms: the stage's issues joined to the resolve's, and a
+ * path into a storey level (an index past the plan's levels) pointed at the plan level the storey folds into.
+ */
+function withStoreyIssues(plan: MapPlan, r: ResolvedPlan, stage: readonly PlanIssue[]): ResolvedPlan {
+  const issues = [...r.issues, ...stage].map((is): PlanIssue => {
+    // a path past the plan's own levels or links (a storey level, a generated ladder): the building's own path in the
+    // plan (the issue is already said on its plan level, about its building), else its plan level's
+    const m = is.path === undefined ? null : /^\/(levels|links)\/(\d+)/.exec(is.path);
+    if (m === null) return is;
+    const k = Number(m[2]);
+    if (k < (m[1] === "levels" ? plan.levels : plan.links).length) return is;
+    const pi = plan.levels.findIndex((l) => l.id === is.levelId);
+    const si = plan.levels[pi]?.structures?.findIndex((s) => s.id === is.elementId) ?? -1;
+    const out: PlanIssue = { ...is };
+    if (pi >= 0)
+      out.path = si >= 0 ? `/levels/${String(pi)}/structures/${String(si)}` : `/levels/${String(pi)}`;
+    else delete out.path;
+    return out;
+  });
+  const out: ResolvedPlan = { ...r, issues, hash: "" };
   out.hash = resolvedHash(out);
   return out;
 }
@@ -195,7 +258,10 @@ function resolveLinks(plan: MapPlan, byId: Map<string, ResolveGrid>, issues: Pla
       });
       return;
     }
-    const rise = up.level.elevation - lo.level.elevation;
+    // the elevation difference, or a generated link's own floor-to-floor rise (plan/links.ts registerLinkShape): every
+    // word said about the link reads this one
+    const geo = linkGeometry(link, lo.level.elevation, up.level.elevation);
+    const rise = geo.rise;
     if (rise <= 0) {
       push({
         severity: "error",
@@ -206,7 +272,6 @@ function resolveLinks(plan: MapPlan, byId: Map<string, ResolveGrid>, issues: Pla
       return;
     }
     const dir = link.dir ?? "N";
-    const geo = linkGeometry(link, lo.level.elevation, up.level.elevation);
     const kind = linkKindInfo(link.kind);
     if (link.to.at && (link.to.at[0] !== geo.arrival[0] || link.to.at[1] !== geo.arrival[1])) {
       push({

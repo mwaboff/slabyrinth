@@ -32,6 +32,7 @@ import { roofUnsupportedEdges, structureRuinMeasures, weatherMeasures, weatherSi
 import { GROWTH_LEVELS, growthMeasures } from "../resolve/growth";
 import { roofProportion } from "../resolve/roof";
 import {
+  carriedFloor,
   cellIndex,
   cellTheme,
   elementThemeAt,
@@ -91,7 +92,7 @@ import {
   over,
 } from "./thresholds";
 import { maxOf, minOf, pushAll } from "../util/lists";
-import { areaObject, planLevelOf } from "../objects/siteIds";
+import { planLevelOf } from "../objects/siteIds";
 
 export type DesignNoteCode =
   | "opening_over_nothing"
@@ -402,7 +403,8 @@ function reviewAll(
     // a composed object's own surface (its decks, rooms aboard, gangway) and the ground it stands in (the water cut
     // under its hull, the bed under its keel) are the object's, built by its makers: the review does not judge them as
     // the level's ground (a deck is no blank lot, its planks no patchwork); rooms aboard are judged as rooms
-    const own = new Set(L.areas.flatMap((a, k) => (areaObject(a.id) !== null ? [k + 1] : [])));
+    // (generator 8: a building's storey rooms likewise, the building's: resolve/levelGrid.ts carriedFloor)
+    const own = new Set(L.areas.flatMap((a, k) => (carriedFloor(L.id, a.id, a.building) ? [k + 1] : [])));
     const objectCell = new Uint8Array(W * H);
     for (let i = 0; i < W * H; i++) if (own.has(L.cells.area[i] as number)) objectCell[i] = 1;
     for (let i = 0; i < W * H; i++) {

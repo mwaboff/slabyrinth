@@ -18,6 +18,7 @@ import {
 } from "../../gen/cavewall";
 import { measuredShape } from "../../palette/pieceShape";
 import { ValueNoise } from "../../gen/noise";
+import { mapWideLevels } from "../../objects/siteIds";
 import { levelCeiling } from "../../plan/levels";
 import { ONE_CELL } from "../../palette/filters";
 import type { ResolvedVariant } from "../../palette/resolve";
@@ -71,8 +72,9 @@ export function layRockWalls(
 ): LeftColumn[] {
   const { L, elev } = lv;
   const { resolved, seed, profile } = lv.ctx;
-  // the extra blocks never rise through the floor of a level stacked above (verify_pokes_into_level_above)
-  const ceiling = levelCeiling(resolved.levels, elev);
+  // the extra blocks never rise through the floor of a level stacked above (verify_pokes_into_level_above); a
+  // building's storey level holds only its buildings' storeys, no ceiling over the rest of the map
+  const ceiling = levelCeiling(mapWideLevels(resolved.levels), elev);
   const wallNoise = new ValueNoise(h32Utf16(`${seed}:${L.id}:walltops`));
   const massFaces: MassFace[] = [];
   /** The columns of the mass faces, built after the mass where no mass piece closes the face cell. */
@@ -216,7 +218,7 @@ function faceColumn(lv: RealizeLevel, x: number, y: number, from: number): LeftC
   const r1 = lookup(L.id, V.cell(x, y).theme, [NATURAL_WALL_ROLE], ONE_CELL);
   const v = r1 ? pick(r1.variants, `${L.id}:wallblock:${String(x)},${String(y)}`) : undefined;
   if (!v) return undefined;
-  const ceiling = levelCeiling(resolved.levels, elev);
+  const ceiling = levelCeiling(mapWideLevels(resolved.levels), elev);
   const m = frame.rectMin(x, y, 1, 1);
   const base = tileGridBelow(from - TILE_STEP_UP, TILE_STEP_UP);
   let raised = 0;

@@ -80,7 +80,8 @@ describe("a stacked tower's paste layers", () => {
     const main = mainVolumeId(vols);
     // each volume's own floor and wall pieces ("spire~s2~wall"; the main volume's "spire~wall"), by their layers
     const layers = new Map<string, Set<string>>();
-    for (const p of realize(r, palettes, {}).levels[0]?.placements ?? []) {
+    // (every level: generator 8 pastes a stage's pieces with its storey level)
+    for (const p of realize(r, palettes, {}).levels.flatMap((l) => l.placements)) {
       const id = p.source.elementId ?? "";
       const v = vols.find((q) => new RegExp(`^${volumeTag(st, main, q.id)}~(floor\\d+|wall)$`).test(id));
       if (!v) continue;

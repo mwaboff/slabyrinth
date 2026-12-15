@@ -33,7 +33,7 @@ import {
   type ResolvedPlan,
 } from "../contracts/resolved";
 import { GENERIC_THEME } from "../palette/resolve";
-import { areaObject, isObjectBody, objectOf } from "../objects/siteIds";
+import { areaObject, isObjectBody, objectOf, storeyLevelOf } from "../objects/siteIds";
 import type { GeneratorProfile } from "../plan/generator";
 import { isCliffGround, isWater } from "./materials";
 
@@ -420,7 +420,11 @@ export class LevelGrid implements GridSize {
       );
     const c = this.cell(x, y);
     // a deck has air under it; an object's deck or room stands on its hull (compile/realize/fill.ts)
-    if (!c.floor || (c.flags & CELL_FLAG.BRIDGE) !== 0 || areaObject(this.level.areaIds[c.area - 1]) !== null)
+    if (
+      !c.floor ||
+      (c.flags & CELL_FLAG.BRIDGE) !== 0 ||
+      carriedFloor(this.level.id, this.level.areaIds[c.area - 1], this.level.areas[c.area - 1]?.building)
+    )
       return c.height;
     if (this.besideGround === undefined) {
       const L = this.level;
@@ -449,6 +453,19 @@ export class LevelGrid implements GridSize {
       profile.flushRaisedFloors,
     );
   }
+}
+
+/**
+ * Whether an area's floor is carried by what it belongs to, with nothing built under it: a composed object's deck or
+ * room stands on its hull, and (generator 8, a storey level) a building's storey room on the building's walls. Realize
+ * lays no fill under it (compile/realize/fill.ts) and the level above reads no fill there (`floorFootAt`).
+ */
+export function carriedFloor(
+  levelId: string,
+  areaId: string | undefined,
+  building: string | undefined,
+): boolean {
+  return areaObject(areaId) !== null || (building !== undefined && storeyLevelOf(levelId) !== null);
 }
 
 /** The lowest ground of a level (relative tiles, at most 0): its open cells and the ground under its bridges. */

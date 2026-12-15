@@ -200,6 +200,9 @@ export class Room {
   readonly zone = new Set<number>();
   /** The doors' landings (the cleared zone as the doors alone make it, before any group's standing room). */
   readonly landings = new Set<number>();
+  /** Thresholds that are only the foot of a link the resolver laid (placementGrid.ts generatedLink). */
+  private readonly byGeneratedLink = new Set<number>();
+  private readonly byOtherWay = new Set<number>();
   readonly wallPairs: Array<[number, number, Side]> = [];
   readonly cornerPairs = new Set<number>();
   /** Vertices of the room's inner corners (a corner post stands there). */
@@ -309,7 +312,12 @@ export class Room {
     this.centroid = [sx / n, sy / n];
     this.findThresholds();
     for (const k of this.zone) this.landings.add(k);
-    this.entry = this.thresholds.length > 0 ? this.meanOf(this.thresholds) : this.centroid;
+    // (a link the resolver laid is a way in but not the room's entry: the doors are, where there are any)
+    const entries = this.thresholds.filter(
+      ([x, y]) => !this.byGeneratedLink.has(cellKey(x, y)) || this.byOtherWay.has(cellKey(x, y)),
+    );
+    const from = entries.length > 0 ? entries : this.thresholds;
+    this.entry = from.length > 0 ? this.meanOf(from) : this.centroid;
     const main = opts.mainDoor;
     if (main !== undefined && this.thresholds.some(([x, y]) => x === main[0] && y === main[1]))
       this.entry = [main[0] + 0.5, main[1] + 0.5];
@@ -362,7 +370,11 @@ export class Room {
           this.thresholds.push([x, y]);
         }
         const inward = INWARD[s];
-        if (compact) {
+        // generator 8: the foot of a link the resolver laid keeps the cell it is climbed from, no more (placementGrid.ts
+        // generatedLink); a door beside it still clears its own
+        const laid = e === 0 && g.generatedLink?.(nx, ny) === true;
+        (laid ? this.byGeneratedLink : this.byOtherWay).add(cellKey(x, y));
+        if (compact || laid) {
           // a landing: the doorway cell, a tile deep and the door's width
           this.zone.add(cellKey(x, y));
           continue;

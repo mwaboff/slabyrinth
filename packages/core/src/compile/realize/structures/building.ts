@@ -24,7 +24,9 @@ import {
   chimneyWalls,
   foreignCells,
   mainVolumeId,
+  ownedByStorey,
   storeyFill,
+  storeyRoomFloors,
   storeyLayer,
   storeyWallFaces,
   structureNeighbours,
@@ -61,6 +63,8 @@ interface BuildingShape {
   /** Cells of every other building of the level: no parapet, detail or balcony stands against them. */
   foreign: ReadonlySet<string>;
   ruined: boolean;
+  /** The floors its storey levels lay (generator 8: resolve/structureFaces.ts storeyRoomFloors). */
+  owned: ReadonlyMap<string, readonly number[]>;
 }
 
 /** The building's steps, in the order their placements are emitted. */
@@ -95,6 +99,7 @@ function shapeOf(b: StructureCtx): BuildingShape {
     chimneyWall: chimneyWalls(st),
     foreign: foreignCells(lv.L, st),
     ruined: st.condition === "ruined",
+    owned: storeyRoomFloors(lv.ctx.resolved.levels, lv.L.id, st.id),
   };
 }
 
@@ -135,15 +140,15 @@ function layStoreys(
       // generator 8 (`buildingStoreyTags`): the building's storey, counted across its stacked volumes
       const layer = storeyLayer(vols, v.id, s, lv.ctx.profile.buildingStoreyTags);
       const fallen = holesOf.get(storeyFaces(v.id, s));
+      // generator 8 (`storeyLevels`): a storey level lays the floor of the storeys it gives rooms
+      const laid = new Set(
+        [...own].filter((k) => !fallen?.has(k) && !ownedByStorey(shape.owned, k, sp.floorTop)),
+      );
       if (!ground)
-        layTiles(
-          b,
-          [floorRole(sp.floor)],
-          fallen ? new Set([...own].filter((k) => !fallen.has(k))) : own,
-          sp.floorTop - 0.5,
-          "floor",
-          { id: `${tag}~floor${s}`, layer },
-        );
+        layTiles(b, [floorRole(sp.floor)], laid, sp.floorTop - 0.5, "floor", {
+          id: `${tag}~floor${s}`,
+          layer,
+        });
       const prev = v.storeys[s - 1];
       if (prev && sp.seam && !ruined) laySeam(b, prev, sp, `${tag}~seam${s}`);
       if (sp.walls === null) return;

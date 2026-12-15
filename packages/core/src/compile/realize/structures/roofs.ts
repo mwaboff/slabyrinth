@@ -33,6 +33,7 @@ import {
   shedRoof,
 } from "../../../resolve/roof";
 import { isPitchedRoof } from "../../../resolve/roofTypes";
+import { ownedByStorey, storeyRoomFloors } from "../../../resolve/structureFaces";
 import { h32Utf16 } from "../../../util/hash";
 import { exhaustive } from "../../../util/never";
 import type { StructureCtx } from "./context";
@@ -186,7 +187,12 @@ export function layRoof(
     const closeFlat = (r: Rect | null, at: number): void => {
       if (!r) return;
       const topCells = setOf(rectCellsOf(r));
-      layTiles(b, [roofRole(kit, "flat"), floorRole(top.floor)], topCells, at - 0.5, "floor", {
+      // generator 8 (`storeyLevels`): where a storey level lays the floor of a volume standing on this roof, it is that
+      // storey's floor, not a roof (the flat top keeps the cells for its furniture's own keep-out)
+      const owned = storeyRoomFloors(b.lv.ctx.resolved.levels, b.lv.L.id, st.id);
+      const laid =
+        owned.size === 0 ? topCells : new Set([...topCells].filter((k) => !ownedByStorey(owned, k, at)));
+      layTiles(b, [roofRole(kit, "flat"), floorRole(top.floor)], laid, at - 0.5, "floor", {
         id: `${tag}~roof${li}`,
         layer: "roof",
       });
@@ -348,10 +354,13 @@ function layFlatTop(
         return SIDES.every((sd) => topCells.has(key(x + SIDE_STEP[sd][0], y + SIDE_STEP[sd][1])));
       }),
   );
+  // generator 8 (`storeyLevels`): where a storey level lays the floor of the storey standing on this roof (and leaves
+  // its ladder's hatch open), that floor is the storey's, as in closeFlat
+  const owned = storeyRoomFloors(b.lv.ctx.resolved.levels, L.id, st.id);
   layTiles(
     b,
     [roofRole(kit, "flat"), floorRole(floor)],
-    fallen.size ? new Set([...topCells].filter((k) => !fallen.has(k))) : topCells,
+    new Set([...topCells].filter((k) => !fallen.has(k) && !ownedByStorey(owned, k, base + 0.5))),
     base,
     "floor",
     { id: `${tag}~roof`, layer: "roof" },

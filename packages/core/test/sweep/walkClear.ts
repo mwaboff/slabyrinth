@@ -30,7 +30,11 @@ const TOUCH = 0.02;
  * The walk-clear cells a build's tiles take, where the game draws them: "<level> <x>,<y> <way|lane>" to the first tile
  * found there ("<name> @<element> [x,y,z]").
  */
-export function walkClearTaken(plan: MapPlan, generator: GeneratorVersion): Map<string, string> {
+export function walkClearTaken(
+  plan: MapPlan,
+  generator: GeneratorVersion,
+  tiles?: { readonly all: Set<string>; readonly at: Map<string, string[]> },
+): Map<string, string> {
   const pal = bundledPalettes();
   const p: MapPlan = { ...plan, generator };
   const resolved = resolvePlan(p, pal);
@@ -52,6 +56,9 @@ export function walkClearTaken(plan: MapPlan, generator: GeneratorVersion): Map<
       const info = set.placed.get(q);
       if (info?.geom.originAt !== "minCorner") continue;
       const [x, y, z] = snapTilePoint(q.x, q.y, q.z);
+      // (the tile itself, where the game draws it: the same tile at both generators is no generator-8 stage's)
+      const tile = `${placedName(set, q)} [${String(x)},${String(y)},${String(z)}] ${String(tileTurn(q.rot))}`;
+      tiles?.all.add(tile);
       const b = placementBox(info.geom, x, y, z, tileTurn(q.rot) * orientation.rotSense);
       const a = frame.point(b.min.x, b.min.z);
       const c = frame.point(b.max.x, b.max.z);
@@ -68,6 +75,7 @@ export function walkClearTaken(plan: MapPlan, generator: GeneratorVersion): Map<
           });
           if (why !== "way" && why !== "lane") continue;
           const k = `${lv.levelId} ${String(cx)},${String(cy)} ${why}`;
+          tiles?.at.set(k, [...(tiles.at.get(k) ?? []), tile]);
           if (!out.has(k))
             out.set(
               k,
@@ -79,8 +87,18 @@ export function walkClearTaken(plan: MapPlan, generator: GeneratorVersion): Map<
   return out;
 }
 
-/** The walk-clear cells `plan` at generator 8 takes that it leaves clear at generator 7 (both as the game draws them). */
+/**
+ * The walk-clear cells `plan` at generator 8 takes that it leaves clear at generator 7 (both as the game draws them),
+ * by a tile generator 7 does not lay: a cell generator 8 keeps clear anew (the foot of a ladder it lays up a building's
+ * storeys) that a tile standing just where it stood at 7 reaches into (the wall the ladder leans on) is no stage's new
+ * tile in the way.
+ */
 export function newlyTaken(plan: MapPlan): Map<string, string> {
-  const before = walkClearTaken(plan, 7);
-  return new Map([...walkClearTaken(plan, 8)].filter(([k]) => !before.has(k)));
+  const at7 = { all: new Set<string>(), at: new Map<string, string[]>() };
+  const before = walkClearTaken(plan, 7, at7);
+  const at8 = { all: new Set<string>(), at: new Map<string, string[]>() };
+  const after = walkClearTaken(plan, 8, at8);
+  return new Map(
+    [...after].filter(([k]) => !before.has(k) && (at8.at.get(k) ?? []).some((t) => !at7.all.has(t))),
+  );
 }
