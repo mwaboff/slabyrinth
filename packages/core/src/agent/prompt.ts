@@ -25,8 +25,9 @@ import {
  * tools.frozen.v1_9_0.ts), tools-1.10.0 (0.4.0, tools.frozen.v1_10_0.ts) and tools-1.11.0 (0.5.0,
  * tools.frozen.v1_11_0.ts), tools-1.12.0 (0.6.0, tools.frozen.v1_12_0.ts) and tools-1.13.0 (0.6.1,
  * tools.frozen.v1_13_0.ts: tools-1.12.0 plus view_build_3d's `colour`, `offersColour`, opened without a generator,
- * owner 2026-12-02) are published and frozen. The working TOOL_DEFINITIONS are tools-1.14.0, opened with generator 8
- * (owner's approval, 2026-12-08) as a copy of tools-1.13.0 (unreleased, free to edit until release).
+ * owner 2026-12-02) and tools-1.14.0 (0.7.0 with generator 8, tools.frozen.v1_14_0.ts) are published and frozen. The
+ * working TOOL_DEFINITIONS still equal tools-1.14.0; the next edit opens tools-1.15.0 with generator 9 (owner's
+ * approval).
  */
 export const TOOLS_VERSION = "tools-1.14.0";
 
@@ -624,15 +625,13 @@ const SP_1_17_0_REVISIONS: ReadonlyArray<readonly [string, string]> = [
 /**
  * sp-1.17.0 (RELEASED in 0.6.1, frozen; opened without a generator, owner 2026-12-02): sp-1.16.0 with the revisions
  * above, dp still dp-1.6.0 (the frozen copy). Never touch it or anything it is built from (SP_1_17_0_REVISIONS and
- * what sp-1.16.0 is built from). The working prompt is sp-1.18.0 (below).
+ * what sp-1.16.0 is built from). The next prompt, sp-1.18.0, is below.
  */
 const SP_1_17_0 = SP_1_17_0_REVISIONS.reduce((text, [from, to]) => revise(text, from, to), SP_1_16_0);
 
 /**
- * sp-1.18.0 (WORKING, opened with generator 8 on 2026-12-08; unreleased): sp-1.17.0 with the revisions below; dp is
- * still dp-1.6.0 (the frozen copy inside it). Principles go in
- * designPrinciples.ts, how-to here, field facts in tools.ts; say each thing once. Freeze a copy of all three when
- * generator 8 ships.
+ * The "Building from pieces" section sp-1.18.0 adds (R4 below). Released in 0.7.0 inside sp-1.18.0 and frozen with
+ * it: never edit it; a later prompt revises its words in its own revision list.
  */
 const BUILDING_FROM_PIECES = [
   "# Building from pieces",
@@ -653,6 +652,7 @@ const BUILDING_FROM_PIECES = [
  * sp-1.18.0's revisions of sp-1.17.0 (generator 8; 02-contract-text §5 as signed): R1 (what cannot be built), R2
  * (looking: an assembly is looked at after every change, with the close-up budget the results report), R3 (what the
  * plan cannot express) and R4 ("Building from pieces"). The districts section comes with the unit that builds districts.
+ * Released in 0.7.0 and frozen with sp-1.18.0: never edit it.
  */
 const SP_1_18_0_REVISIONS: ReadonlyArray<readonly [string, string]> = [
   [
@@ -687,6 +687,13 @@ const SP_1_18_0_REVISIONS: ReadonlyArray<readonly [string, string]> = [
     'Check each one is really in the plan (and, for height, in the ASCII) as that thing, not a stand-in for it (see "Building from pieces"), and add what is missing.',
   ],
 ];
+/**
+ * sp-1.18.0 (RELEASED in 0.7.0 with generator 8, frozen; opened 2026-12-08): sp-1.17.0 with the revisions above, dp
+ * still dp-1.6.0 (the frozen copy inside it). Never touch it or anything it is built from (SP_1_18_0_REVISIONS,
+ * BUILDING_FROM_PIECES and what sp-1.17.0 is built from). The working prompt still equals it; the next prompt is
+ * sp-1.19.0, opened together with generator 9 (owner's approval). Principles go in designPrinciples.ts, how-to here,
+ * field facts in tools.ts; say each thing once.
+ */
 const SP_1_18_0 = SP_1_18_0_REVISIONS.reduce((text, [from, to]) => revise(text, from, to), SP_1_17_0);
 
 export const SYSTEM_PROMPT_VERSION = "sp-1.18.0";

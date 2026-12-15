@@ -1,5 +1,16 @@
 /**
- * GENERATOR 8 IS OPEN (opened 2026-12-08 after 0.6.1). This golden pins what generator 8 builds today, so a refactor
+ * GENERATOR 8 IS RELEASED (0.7.0) AND FROZEN. A saved plan with `generator: 8` must resolve and build to exactly the
+ * same bytes in every later version of the app: RELEASED_GENERATOR in runs.ts is 8, so every run's build (resolved
+ * hash, asset count, diagnostic counts, slabs) is frozen here, the test calls a change to it frozen and the update
+ * script refuses to write it. Only the design review and the detail lines it carries may still move (review policy,
+ * src/plan/generator.ts). The palettes generator 8 sees are pinned by test/fixtures/released-palettes-0.7.0.json
+ * (test/unit/palette/released.test.ts); sp-1.18.0, dp-1.6.0 and tools-1.14.0 by test/unit/agent/tools.test.ts.
+ * Generator 9 is not open yet: when it opens (GENERATOR_VERSIONS), freeze this golden the way generator7/ was frozen
+ * (a read-only test of its runs at generator 8, no update script) and start generator9/.
+ *
+ * Until 0.7.0 this was the open golden (opened 2026-12-08 after 0.6.1), and the text below describes it as that.
+ *
+ * This golden pins what generator 8 builds today, so a refactor
  * can prove "no output change" on CI, and a deliberate change shows up as a reviewable diff instead of slipping
  * through property tests. Generator 8 started with no switch, so it built exactly like generator 7 (opening.test.ts
  * checks that while no switch starts in 8).

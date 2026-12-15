@@ -17,10 +17,10 @@ import {
 export const OPEN_GENERATOR: GeneratorVersion = 8;
 /**
  * The newest released generator: runs at it or below have frozen builds (FROZEN_FIELDS in ../goldenRecord.ts), which
- * the test reports as frozen and the update script refuses to rewrite. Generator 7 was released in 0.6.0, so the runs
- * at generators 1 to 7 are frozen here; only the runs at generator 8 may change their build.
+ * the test reports as frozen and the update script refuses to rewrite. Generator 8 was released in 0.7.0, so every
+ * run here is frozen; only the review and the detail it carries may move until generator 9 opens.
  */
-export const RELEASED_GENERATOR = 7;
+export const RELEASED_GENERATOR = 8;
 
 export const GOLDEN_FILE = new URL("__golden__/generator8.txt", import.meta.url);
 /** The readable sidecar: what each run built, one fact per line, each line starting with the run's name. */

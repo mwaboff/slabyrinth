@@ -22,7 +22,7 @@ const switchesOn = (p: GeneratorProfile): string[] =>
     .sort();
 
 /** What each released generator turned on, by name (in addition to the one before it). Never edit these lists. */
-const RELEASED: Record<1 | 2 | 3 | 4 | 5 | 6 | 7, readonly string[]> = {
+const RELEASED: Record<1 | 2 | 3 | 4 | 5 | 6 | 7 | 8, readonly string[]> = {
   1: [],
   2: [
     "buildings",
@@ -242,6 +242,24 @@ const RELEASED: Record<1 | 2 | 3 | 4 | 5 | 6 | 7, readonly string[]> = {
     "stairsFindRise",
     "waterIsNoPlace",
   ],
+  8: [
+    "assemblies",
+    "buildingStoreyTags",
+    "ceilingPerCell",
+    "flightsStayOpen",
+    "growthOffJambs",
+    "jointsClosed",
+    "lowRimGaps",
+    "partsConnected",
+    "saysIgnoredWords",
+    "shapeHelpers",
+    "softStoreyHints",
+    "statedStoreys",
+    "storeyLevels",
+    "surfaceSeams",
+    "tilesOnGrid",
+    "upperRooms",
+  ],
 };
 
 /**
@@ -327,7 +345,7 @@ describe("generator profiles", () => {
 
   it("the released generators turn on exactly what they shipped with", () => {
     let on: string[] = [];
-    for (const v of [1, 2, 3, 4, 5, 6, 7] as const) {
+    for (const v of [1, 2, 3, 4, 5, 6, 7, 8] as const) {
       on = [...on, ...RELEASED[v]].sort();
       expect(switchesOn(GENERATOR_PROFILES[v]), `generator ${v}`).toEqual(on);
     }
@@ -364,6 +382,14 @@ describe("generator profiles", () => {
       featureTypes: new Set(["clutter", "shelf_line"]),
       levelFields: new Set(["roomDress", "objects"]),
       areaFields: new Set(["purpose"]),
+    });
+    expect(GENERATOR_PROFILES[8].openingOutline).toEqual(GENERATOR_PROFILES[6].openingOutline);
+    expect(GENERATOR_PROFILES[8].detailBudget).toEqual(GENERATOR_PROFILES[5].detailBudget);
+    expect(GENERATOR_PROFILES[8].vocabulary).toEqual({
+      featureTypes: new Set(["clutter", "shelf_line"]),
+      levelFields: new Set(["roomDress", "objects"]),
+      areaFields: new Set(["purpose"]),
+      planFields: new Set(["assemblies", "pieces", "kits"]),
     });
     expect(GENERATOR_PROFILES[5].detailBudget).toEqual({
       interior: 3,
