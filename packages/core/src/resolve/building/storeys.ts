@@ -355,12 +355,13 @@ const join = (a: Box, b: Box): Box => ({
 /**
  * The storeys of one plan level and storey index, in clusters, each one storey level (design 09 §3.2: a level's cost
  * follows its box, so a storey level that would be mostly empty is split): two clusters join while the box they would
- * share holds no more than `CLUSTER_SPREAD` times the cells of their own boxes. In a fixed order (by their boxes'
+ * share holds no more than `CLUSTER_SPREAD` times the cells of their members' own boxes (a diagonal chain never joins into one box over its gaps). In a fixed order (by their boxes'
  * corners), the first named `<level>~s<n>`, the next `<level>~s<n>b`, `c` ...
  */
 const CLUSTER_SPREAD = 2;
 function clusters(storeys: readonly StoreyPlan[]): StoreyPlan[][] {
-  let groups = storeys.map((p) => ({ box: boxOf(p), members: [p] }));
+  // (`own`: the sum of the members' own boxes, so a chain of storeys never grows into one box over their gaps)
+  let groups = storeys.map((p) => ({ box: boxOf(p), own: area(boxOf(p)), members: [p] }));
   for (let merged = true; merged;) {
     merged = false;
     groups.sort((a, b) => a.box.y0 - b.box.y0 || a.box.x0 - b.box.x0);
@@ -369,10 +370,10 @@ function clusters(storeys: readonly StoreyPlan[]): StoreyPlan[][] {
         const a = groups[i] as (typeof groups)[number];
         const b = groups[j] as (typeof groups)[number];
         const both = join(a.box, b.box);
-        if (area(both) > CLUSTER_SPREAD * (area(a.box) + area(b.box))) continue;
+        if (area(both) > CLUSTER_SPREAD * (a.own + b.own)) continue;
         groups = [
           ...groups.filter((g) => g !== a && g !== b),
-          { box: both, members: [...a.members, ...b.members] },
+          { box: both, own: a.own + b.own, members: [...a.members, ...b.members] },
         ];
         merged = true;
         break outer;
