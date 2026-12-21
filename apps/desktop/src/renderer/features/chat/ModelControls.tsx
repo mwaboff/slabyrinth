@@ -175,7 +175,6 @@ export function EffortControl({
             role="radio"
             aria-checked={cur === l}
             tabIndex={cur === l || (cur === null && l === levels[0]) ? 0 : -1}
-            title={`API: ${l}`}
             onClick={() => {
               onChange(l);
             }}

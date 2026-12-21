@@ -610,7 +610,7 @@ Phases are **derived** from data, as the UX specifies: brief (no version), plan,
 - Unknown new models from the API appear under "Other models". Their effort levels come from the capabilities tree, with default `high` if supported. They have no guidance.
 - Non-Anthropic models may have `effort.supported=false`. The UI then hides the effort control.
 
-**Selection and switching.** The selection is `{providerId, modelId, effort}` per conversation and is saved in the project. It applies to the **next** message; changes are refused while a turn runs. Each change appends a `marker` item and a system line ("Now using Opus · Thorough"). The safe behaviour:
+**Selection and switching.** The selection is `{providerId, modelId, effort}` per conversation and is saved in the project. It applies to the **next** message; changes are refused while a turn runs. Each change appends a `marker` item and a system line ("Now using Opus · High"). The safe behaviour:
 
 - **Effort change, same model.** The Anthropic adapter renders the marker as an effort-only `{role:"system", content:[], output_config:{effort}}` message (beta `mid-conversation-output-config-2026-07-01`) when the model supports it (Opus 5.5, Sonnet 5.5, Haiku 5.5, Fable 5.2). This keeps the prompt cache. Otherwise it changes the top-level `output_config.effort`, which invalidates the messages cache; the popover says "next message re-reads the conversation". If the effort is not valid for the model, it snaps to the model's default, as UX §5.8 specifies.
 - **Model change.**

@@ -83,10 +83,10 @@ export function shortModelName(modelId: string, models: readonly ModelDescriptor
 }
 
 export const EFFORT_LABEL: Record<string, string> = {
-  low: "Quick",
-  medium: "Balanced",
-  high: "Thorough",
-  xhigh: "Extra",
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  xhigh: "xHigh",
   max: "Max",
 };
 

@@ -81,7 +81,7 @@ function ModelPopover({
       )}
       {smart && model?.effort.supported === true && (
         <p className="modelpop__smart">
-          Smart effort is on: chat-only replies use Balanced to save cost.{" "}
+          Smart effort is on: chat-only replies use {EFFORT_LABEL.medium} to save cost.{" "}
           <button
             className="btn btn--link"
             onClick={() => {

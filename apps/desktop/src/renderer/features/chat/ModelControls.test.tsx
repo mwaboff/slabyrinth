@@ -100,22 +100,24 @@ describe("ModelList", () => {
 });
 
 describe("EffortControl", () => {
-  it("offers plain names for every supported level with the API value in the tooltip", () => {
-    render(<EffortControl model={opus} value="high" onChange={() => undefined} />);
+  it("names every supported level as Claude Code does, and saves the API's own values", async () => {
+    const onChange = vi.fn();
+    render(<EffortControl model={opus} value="high" onChange={onChange} />);
     const group = screen.getByRole("radiogroup", { name: "Effort" });
     expect(
       within(group)
         .getAllByRole("radio")
         .map((b) => b.textContent),
-    ).toEqual(["Quick", "Balanced", "Thorough", "Extra", "Max"]);
-    expect(within(group).getByRole("radio", { name: "Thorough" })).toHaveAttribute("title", "API: high");
-    expect(within(group).getByRole("radio", { name: "Thorough" })).toHaveAttribute("aria-checked", "true");
+    ).toEqual(["Low", "Medium", "High", "xHigh", "Max"]);
+    expect(within(group).getByRole("radio", { name: "High" })).toHaveAttribute("aria-checked", "true");
+    await userEvent.click(within(group).getByRole("radio", { name: "xHigh" }));
+    expect(onChange).toHaveBeenCalledWith("xhigh");
     expect(screen.getByText(/Worth it for a first plan/)).toBeInTheDocument();
   });
 
   it("hides levels the model does not offer", () => {
     render(<EffortControl model={limited} value="medium" onChange={() => undefined} />);
-    expect(screen.getAllByRole("radio").map((b) => b.textContent)).toEqual(["Balanced", "Thorough"]);
+    expect(screen.getAllByRole("radio").map((b) => b.textContent)).toEqual(["Medium", "High"]);
   });
 
   it("renders nothing when the model has no effort control", () => {
@@ -125,13 +127,13 @@ describe("EffortControl", () => {
 
   it("says when an effort snapped to the model's default", () => {
     render(<EffortControl model={limited} value="high" snappedFrom="low" onChange={() => undefined} />);
-    expect(screen.getByRole("status")).toHaveTextContent("Limited doesn't offer Quick — using Thorough.");
+    expect(screen.getByRole("status")).toHaveTextContent("Limited doesn't offer Low — using High.");
   });
 
   it("moves with arrow keys", async () => {
     const onChange = vi.fn();
     render(<EffortControl model={opus} value="medium" onChange={onChange} />);
-    screen.getByRole("radio", { name: "Balanced" }).focus();
+    screen.getByRole("radio", { name: "Medium" }).focus();
     await userEvent.keyboard("{ArrowRight}");
     expect(onChange).toHaveBeenCalledWith("high");
   });

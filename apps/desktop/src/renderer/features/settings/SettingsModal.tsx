@@ -5,7 +5,7 @@ import "../setup/setup.css";
 import "../chat/chat.css";
 import { Icon } from "../../ui/Icon";
 import { useApp, type SettingsSection } from "../../stores/app";
-import { useSettings } from "../../stores/settings";
+import { EFFORT_LABEL, useSettings } from "../../stores/settings";
 import { useProject } from "../../stores/project";
 import { call, errorMessage } from "../../bridge/client";
 import { run } from "../../app/actions";
@@ -274,7 +274,7 @@ function AiSection({ s }: { s: AppSettings }) {
               on={s.smartEffort}
               onChange={(v) => void update({ smartEffort: v })}
               label="Smart effort"
-              help="Use Balanced for chat-only replies, and your chosen effort when the plan changes."
+              help={`Use ${String(EFFORT_LABEL.medium)} for chat-only replies, and your chosen effort when the plan changes.`}
             />
           </div>
         </Row>
