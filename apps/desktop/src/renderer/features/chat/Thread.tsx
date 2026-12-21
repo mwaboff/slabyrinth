@@ -178,8 +178,9 @@ function PlanUpdateCard({ v, meta }: { v: VersionRow; meta: ChatMessageMeta | un
         <span className="vbadge">v{v.number}</span>
         <span className="upd__t">{withRefs(v.summary, `s${v.number}`)}</span>
         <span className="upd__m">
-          {meta ? duration(meta.durationMs) : ""}
-          {cost !== undefined ? ` · ${money(cost)}` : ""}
+          {[meta ? duration(meta.durationMs) : "", cost !== undefined ? money(cost) : ""]
+            .filter(Boolean)
+            .join(" · ")}
         </span>
       </div>
       {v.changeSummary.length > 0 && (

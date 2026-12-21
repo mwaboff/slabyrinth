@@ -348,7 +348,7 @@ function SpendingSection({ s }: { s: AppSettings }) {
       </Row>
       <Row label="Per request">
         <div className="inline">
-          Warn me while one request passes
+          Warn me when one request passes
           <MoneyField
             label="Per-request limit"
             value={s.spending.perActionWarnUsd}

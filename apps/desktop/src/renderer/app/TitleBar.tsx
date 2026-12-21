@@ -10,7 +10,7 @@ import { useChat } from "../stores/chat";
 import { useRunPhase, verb } from "../features/chat/activity";
 import { goHome, renameProject } from "./actions";
 import { AppMenu } from "./AppMenu";
-import { SPENDING_NOTE, allTokens, money, plural, relativeTime, spentText, tokens } from "../lib/format";
+import { SPENDING_NOTE, allTokens, money, relativeTime, spentText, tokens } from "../lib/format";
 import { lastReplies } from "../stores/replies";
 import { UpdateChip } from "../features/updates/UpdateChip";
 
@@ -213,7 +213,9 @@ export function CostMeter() {
           </div>
           {replies.length > 0 && (
             <>
-              <span className="eyebrow">Last {plural(replies.length, "reply", "replies")}</span>
+              <span className="eyebrow">
+                {replies.length === 1 ? "Last reply" : `Last ${String(replies.length)} replies`}
+              </span>
               <ul className="costpop__calls">
                 {replies.map(({ id, at, meta, usage }) => (
                   <li key={id}>
