@@ -33,7 +33,7 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:golden:update": "vitest run --project core --update",
-    "test:golden:gen8:update": "npm run test:golden:gen8:update -w @slabyrinth/core",
+    "test:golden:newest:update": "npm run test:golden:newest:update -w @slabyrinth/core",
     "test:sweep": "npm run test:sweep -w @slabyrinth/core --",
     "test:e2e": "npm run test:e2e -w @slabyrinth/desktop",
     "cards:index": "npm run cards:index -w @slabyrinth/core",

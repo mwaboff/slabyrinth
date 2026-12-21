@@ -14,12 +14,9 @@ import { GENERATOR_VERSIONS, type GeneratorVersion } from "../contracts/plan";
  *
  * A switch is on in its first generator and in every later one, by construction, so the SWITCHES table read top to
  * bottom is the changelog of the generators. Generators 1 to 8 are released: what they turn on is frozen, and so is
- * their output (test/golden/generator2 to generator8). New behaviour is a new switch that starts in the open
- * generator; none is open after 0.7.0, so the next behaviour change first opens generator 9 (0.6.1's model texts,
- * sp-1.17.0 and tools-1.13.0, were opened and released without a generator: they change no build). A later generator
- * never switches an old behaviour off: it adds a new switch for the new behaviour, and the code reads the new one
- * first. Opening generator 9 means adding a version to GENERATOR_VERSIONS (contracts/plan.ts); the compiler then asks
- * for its VOCABULARY entry, and new switches start in 9.
+ * their output (test/golden/generator2 to generator8). Generator 9 is open: new behaviour is a new switch that starts
+ * in it. A later generator never switches an old behaviour off: it adds a new switch for the new behaviour, and the
+ * code reads the new one first. How a generator is opened and released: CONTRIBUTING.md.
  *
  * Palette roles carry their own first generator (`minGenerator` in the palette data, palette/resolve.ts): palettes
  * are data, generated and user-written, so they name a version rather than a switch. A test keeps the roles of the
@@ -841,6 +838,8 @@ const SWITCHES = {
     8,
     "A building whose plan states its storeys (a count, or a list) has that many storeys when its style draws a design for it (a lone wing with no roof or volumes of its own): the design is drawn with the stated count, and a design that still comes out with another (its massing adds or drops a storey) is not taken, so the building is built from the style's own profile, as one with a roof or volumes is (resolve/structure.ts drawDesigns). Before, a drawn design chose its own count and the plan's was ignored (a three-storey inn could come out with two, a four-storey wizard's tower with eight).",
   ),
+
+  // ── generator 9 (open) ──
 } as const satisfies Record<string, SwitchDeclaration>;
 
 /** The name of a behaviour switch: a key of SWITCHES, so a misspelt `profile.name` is a compile error. */
@@ -903,19 +902,15 @@ interface VocabularyDeclaration {
   readonly levelFields: readonly string[];
   readonly areaFields: readonly string[];
   /**
-   * Fields of the plan itself (MapPlan) that exist only from a generator on. Optional: absent on rows 1–7, so the
+   * Fields of the plan itself (MapPlan) that exist only from a generator on. Optional: absent below 8, so the
    * released profiles keep their exact shape; read as empty when absent.
    */
   readonly planFields?: readonly string[];
 }
 
-const VOCABULARY: Readonly<Record<GeneratorVersion, VocabularyDeclaration>> = {
-  1: { featureTypes: [], levelFields: [], areaFields: [] },
-  2: { featureTypes: [], levelFields: [], areaFields: [] },
-  3: { featureTypes: [], levelFields: [], areaFields: [] },
+/** The words each generator adds; one that adds none has no row. */
+const VOCABULARY: Readonly<Partial<Record<GeneratorVersion, VocabularyDeclaration>>> = {
   4: { featureTypes: ["clutter", "shelf_line"], levelFields: ["roomDress"], areaFields: ["purpose"] },
-  5: { featureTypes: [], levelFields: [], areaFields: [] },
-  6: { featureTypes: [], levelFields: [], areaFields: [] },
   7: { featureTypes: [], levelFields: ["objects"], areaFields: [] },
   8: { featureTypes: [], levelFields: [], areaFields: [], planFields: ["assemblies", "pieces", "kits"] },
 };
@@ -951,7 +946,7 @@ function profileFor(version: GeneratorVersion): GeneratorProfile {
     ]),
   );
   const words = (key: keyof VocabularyDeclaration): ReadonlySet<string> =>
-    new Set(upTo.flatMap((v) => VOCABULARY[v][key] ?? []));
+    new Set(upTo.flatMap((v) => VOCABULARY[v]?.[key] ?? []));
   return {
     version,
     ...switches,
@@ -960,7 +955,7 @@ function profileFor(version: GeneratorVersion): GeneratorProfile {
       featureTypes: words("featureTypes"),
       levelFields: words("levelFields"),
       areaFields: words("areaFields"),
-      ...(upTo.some((v) => VOCABULARY[v].planFields !== undefined)
+      ...(upTo.some((v) => VOCABULARY[v]?.planFields !== undefined)
         ? { planFields: words("planFields") }
         : {}),
     },

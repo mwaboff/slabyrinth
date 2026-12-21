@@ -1,23 +1,22 @@
 /**
- * Rewrites the generator-8 golden on purpose: `npm run test:golden:gen8:update` (from the repo root or packages/core).
+ * Rewrites the newest generator's golden on purpose: `npm run test:golden:newest:update` (from the repo root or
+ * packages/core).
  * Rebuilds every run, prints what changed per plan (hash fields `field: was -> now`, then the detail lines that went
- * `-` and came `+`, quality meter lines marked so), and writes __golden__/generator8.txt, generator8.detail.txt and
- * generator8.quality.txt (the quality meter's baseline of the generator-8 runs). Commit them together with the
- * change that moved them, and give one line of reason per changed plan in the commit message.
+ * `-` and came `+`, quality meter lines marked so), and writes the three files of ../generator<n>/__golden__/ (runs.ts
+ * FILES). Commit them together with the change that moved them, and give one line of reason per changed plan in the commit message.
  *
  * It refuses (and writes nothing) when a run at a released generator changes its build (resolved hash, slab, asset
  * count or diagnostic counts): that output is frozen, and the change belongs behind a switch of the open generator.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { GENERATOR_VERSION } from "../../../src/contracts/plan";
 import { detailDiff, goldenRecord, lineDiff } from "../goldenRecord";
 import {
   changesReleasedOutput,
-  DETAIL_FILE,
-  GOLDEN_FILE,
+  FILES,
   goldenRuns,
   metered,
-  QUALITY_FILE,
   readDetail,
   readGolden,
   readQuality,
@@ -59,15 +58,15 @@ if (frozen.length) {
   );
   process.exitCode = 1;
 } else if (changed === 0) {
-  console.log(`generator-8 golden unchanged (${String(records.length)} runs)`);
+  console.log(`generator-${String(GENERATOR_VERSION)} golden unchanged (${String(records.length)} runs)`);
 } else {
-  mkdirSync(new URL(".", GOLDEN_FILE), { recursive: true });
-  writeFileSync(GOLDEN_FILE, records.map((r) => r.line).join("\n") + "\n");
-  writeFileSync(DETAIL_FILE, records.flatMap((r) => r.detail).join("\n") + "\n");
-  writeFileSync(QUALITY_FILE, records.flatMap((r) => r.quality ?? []).join("\n") + "\n");
+  mkdirSync(new URL(".", FILES.golden), { recursive: true });
+  writeFileSync(FILES.golden, records.map((r) => r.line).join("\n") + "\n");
+  writeFileSync(FILES.detail, records.flatMap((r) => r.detail).join("\n") + "\n");
+  writeFileSync(FILES.quality, records.flatMap((r) => r.quality ?? []).join("\n") + "\n");
   console.log(
-    `\n${String(changed)} of ${String(records.length)} runs changed; wrote ${fileURLToPath(GOLDEN_FILE)}, ` +
-      `${fileURLToPath(DETAIL_FILE)} and ${fileURLToPath(QUALITY_FILE)}. Review the diff above and commit them with ` +
+    `\n${String(changed)} of ${String(records.length)} runs changed; wrote ${fileURLToPath(FILES.golden)}, ` +
+      `${fileURLToPath(FILES.detail)} and ${fileURLToPath(FILES.quality)}. Review the diff above and commit them with ` +
       `the change that caused it.`,
   );
 }

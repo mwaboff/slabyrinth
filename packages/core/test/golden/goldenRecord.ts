@@ -1,8 +1,8 @@
 /**
- * The record a golden run is reduced to, shared by the open generator's golden (generator8/: runs.ts, the test and
- * the update script) and the frozen generator-4 to generator-7 goldens (generator4/generator4.test.ts to
- * generator7/generator7.test.ts, which only read). A run is a stored plan at one generator; its record is one hash
- * line and the readable detail lines. See the header of generator8/generator8.test.ts.
+ * The record a golden run is reduced to, shared by the newest generator's golden (newest/: runs.ts, the test and the
+ * update script) and the released generators' frozen goldens from generator 4 on (frozen.ts, which only reads). A run
+ * is a stored plan at one generator; its record is one hash line and the readable detail lines. See the header of
+ * newest/newest.test.ts.
  */
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -32,6 +32,13 @@ export interface Run {
   /** `<dir>/<file>` at the plan's own generator, `<dir>/<file>@<n>` for a plan of an older generator forced to n. */
   name: string;
   plan: MapPlan;
+}
+
+/** Where a generator's golden files are, from generator 4 on (generator 4 has no quality baseline). */
+export function goldenFiles(generator: GeneratorVersion): { golden: URL; detail: URL; quality: URL } {
+  const base = `generator${String(generator)}`;
+  const file = (ext: string): URL => new URL(`${base}/__golden__/${base}.${ext}`, import.meta.url);
+  return { golden: file("txt"), detail: file("detail.txt"), quality: file("quality.txt") };
 }
 
 /**

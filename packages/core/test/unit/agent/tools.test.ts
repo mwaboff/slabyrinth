@@ -39,18 +39,19 @@ const SIGNED_VIEW_BUILD_3D =
 /** Hash of the published sp-1.1.0 text (frozen). */
 const SP_1_1_0_HASH = "2176e2d9b0362e06";
 
-describe("working tool list (tools-1.14.0; published versions are pinned by hash below)", () => {
+describe("working tool list (published versions are pinned by hash below)", () => {
   it("working versions are the ones last opened", () => {
     // generator 7's sp-1.16.0, dp-1.6.0, tools-1.12.0 were released in 0.6.0; sp-1.17.0 and tools-1.13.0, opened
     // without a generator (owner 2026-12-02: the 3D pictures' colour option only), were released in 0.6.1, dp
     // unchanged. Generator 8 (owner 2026-12-08) opened sp-1.18.0 and tools-1.14.0, dp unchanged; released in 0.7.0.
-    // The working texts still equal them; the next edit opens sp-1.19.0 / tools-1.15.0 with generator 9.
-    expect(SYSTEM_PROMPT_VERSION).toBe("sp-1.18.0");
+    // Generator 9 opened sp-1.19.0 and tools-1.15.0, dp unchanged; they started equal to the released texts.
+    expect(SYSTEM_PROMPT_VERSION).toBe("sp-1.19.0");
     expect(DESIGN_PRINCIPLES_VERSION).toBe("dp-1.6.0");
-    expect(TOOLS_VERSION).toBe("tools-1.14.0");
+    expect(TOOLS_VERSION).toBe("tools-1.15.0");
   });
 
   it("sp-1.18.0 is sp-1.17.0 with the signed revisions R1 to R4 (02-contract-text §5), the stand-in rule (08) and the upper storeys line, and nothing else", () => {
+    const sp118 = systemPromptFor("sp-1.18.0") ?? "";
     const sp117 = systemPromptFor("sp-1.17.0") ?? "";
     const r2 = [
       "at most one look per round of edits.",
@@ -81,13 +82,13 @@ describe("working tool list (tools-1.14.0; published versions are pinned by hash
     const anchor =
       'Change an object with edit_plan: update or remove it by its id, and one part by "<object id>.<part id>".';
     for (const [from] of [r1, r2, r3, u1, s2, s5, [anchor]]) expect(sp117.split(from)).toHaveLength(2);
-    for (const [, to] of [r2, u1, s2, s5]) expect(SYSTEM_PROMPT.split(to)).toHaveLength(2);
-    const at = SYSTEM_PROMPT.indexOf(
+    for (const [, to] of [r2, u1, s2, s5]) expect(sp118.split(to)).toHaveLength(2);
+    const at = sp118.indexOf(
       `${anchor}\n\n# Building from pieces\n\n- An assembly is a thing you build yourself`,
     );
     expect(at).toBeGreaterThan(0);
     // the section runs to the next heading; taking it out, and undoing R1 and R3, gives sp-1.17.0 back
-    const rest = SYSTEM_PROMPT.slice(at + anchor.length);
+    const rest = sp118.slice(at + anchor.length);
     const next = rest.indexOf("\n\n#", 2);
     const section = next < 0 ? rest : rest.slice(0, next);
     expect(section).toContain("- Each result says what is left this message.");
@@ -95,8 +96,8 @@ describe("working tool list (tools-1.14.0; published versions are pinned by hash
     expect(section).toContain(
       "ordinary buildings (structures), plain walls and fences, stalls, floating hulls (objects). A forest or a street of ordinary houses needs no assembly. Write one for the thing the scene turns on, and reuse it: two or three designs placed many times beat ten placed once. At most two new designs per GM message.\n- When the piece a plan word or a custom feature gives would only stand in for something the GM asked for (you would have to tell the GM it does not look like the thing, or that the game has no piece for it), build that thing from pieces instead, the things the scene turns on first. The same thing in a plainer look is not a stand-in: keep it, drop the look word it does not take, and tell the GM which look it lacks. Call a piece a stand-in to the GM only after you have tried building the thing, or when this message already has its two new designs; then keep the closest piece and offer to build the thing in the next message.\n- Before writing:",
     );
-    expect(SYSTEM_PROMPT).not.toContain("# Towns and city blocks: districts");
-    const undone = (SYSTEM_PROMPT.slice(0, at + anchor.length) + rest.slice(section.length))
+    expect(sp118).not.toContain("# Towns and city blocks: districts");
+    const undone = (sp118.slice(0, at + anchor.length) + rest.slice(section.length))
       .replace(r1[1], r1[0])
       .replace(r2[1], r2[0])
       .replace(r3[1], r3[0])
@@ -106,7 +107,7 @@ describe("working tool list (tools-1.14.0; published versions are pinned by hash
     expect(undone).toBe(sp117);
   });
 
-  it("no released system prompt has the stand-in rule", () => {
+  it("no system prompt before sp-1.18.0 has the stand-in rule", () => {
     for (let minor = 0; minor <= 17; minor++) {
       const text = systemPromptFor(`sp-1.${String(minor)}.0`) ?? "";
       expect(text.length, `sp-1.${String(minor)}.0`).toBeGreaterThan(0);
@@ -134,19 +135,19 @@ describe("working tool list (tools-1.14.0; published versions are pinned by hash
   it("tools-1.14.0 is tools-1.13.0 with find_pieces, write_assembly and technique_cards at the end and edit_plan, create_plan and view_build_3d changed as signed", () => {
     const changed = new Set(["edit_plan", "create_plan", "view_build_3d"]);
     for (const images of [true, false]) {
-      const working = toolsForConversation(images);
+      const next = toolsForConversation(images, "tools-1.14.0");
       const released = toolsForConversation(images, "tools-1.13.0");
-      expect(working.map((t) => t.name)).toEqual([
+      expect(next.map((t) => t.name)).toEqual([
         ...released.map((t) => t.name),
         "find_pieces",
         "write_assembly",
         "technique_cards",
       ]);
-      for (const t of working.slice(0, -3).filter((d) => !changed.has(d.name)))
+      for (const t of next.slice(0, -3).filter((d) => !changed.has(d.name)))
         expect(t, t.name).toEqual(released.find((r) => r.name === t.name));
     }
     expect(serializeTools(toolsForConversation(true, "tools-1.13.0"))).toBe(serializeTools(TOOLS_1_13_0));
-    const now = (n: string) => toolsForConversation(true).find((t) => t.name === n);
+    const now = (n: string) => toolsForConversation(true, "tools-1.14.0").find((t) => t.name === n);
     const then = (n: string) => toolsForConversation(true, "tools-1.13.0").find((t) => t.name === n);
     expect(now("create_plan")?.description).toBe(
       (then("create_plan")?.description ?? "").replace(
@@ -436,7 +437,6 @@ describe("released in 0.7.0: sp-1.18.0, tools-1.14.0 (dp-1.6.0; frozen with gene
 
 describe("system prompt", () => {
   it("is frozen per version", () => {
-    expect(SYSTEM_PROMPT_VERSION).toBe("sp-1.18.0");
     // sp-1.10.0 shipped in the owner's second snapshot with dp-1.0.0: frozen byte for byte
     expect(h64hex(systemPromptFor("sp-1.10.0") ?? "")).toBe("74e5072df0fd89e2");
     expect(systemPromptFor(SYSTEM_PROMPT_VERSION)).toBe(SYSTEM_PROMPT);

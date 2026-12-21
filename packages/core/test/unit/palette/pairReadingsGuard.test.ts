@@ -1,7 +1,8 @@
 /**
- * No released generator reaches a pair reading (palette/pieceShape.ts measuredPairGap, measuredPairWithin, and
- * silhouetteGap under them). The readings are generator-8 code and may change while generator 8 is open (a reading
- * in the first piece's own frame moved gaps by up to about 0.008 tile): released output stays frozen only because
+ * No generator before 8 reaches a pair reading (palette/pieceShape.ts measuredPairGap, measuredPairWithin, and
+ * silhouetteGap under them). The readings came with generator 8 and were settled while it was open (a reading in the
+ * first piece's own frame moved gaps by up to about 0.008 tile); since 0.7.0 they are part of its frozen output too, so
+ * a change to one needs a switch of the open generator. The output of generators 1 to 7 does not depend on them because
  * every caller sits behind a switch that starts in 8 (`jointsClosed`, `surfaceSeams` / `partsConnected`,
  * `assemblies`). Built through the golden's own pipeline (resolve, compile, the design review with and without the
  * build), from an empty store each time so a kept reading cannot hide one: every stored plan at its own generator up
@@ -24,7 +25,7 @@ function readings(name: StoredPlan, generator?: GeneratorVersion): number {
 }
 
 const WHAT_TO_DO =
-  "a pair reading on a path open below generator 8 moves frozen output: put it behind a switch that starts in the open generator (src/plan/generator.ts SWITCHES)";
+  "a pair reading on a path open below generator 8 moves frozen output: put it behind a switch that starts in 8 or later (src/plan/generator.ts SWITCHES)";
 
 /** The stored plans that read pairs at generator 8 (ships, assemblies, shape helpers). */
 const READ_AT_8: readonly StoredPlan[] = [
@@ -35,7 +36,7 @@ const READ_AT_8: readonly StoredPlan[] = [
   "shape-helpers-yard",
 ];
 
-describe("no released generator makes a pair reading", () => {
+describe("no generator before 8 makes a pair reading", () => {
   it("every stored plan at its own generator up to 7, and the generator-8 plans at 7, make none", () => {
     for (const name of [...STORED_PLANS, ...GENERATOR_TEST_PLANS]) {
       const own = loadPlan(name).generator;

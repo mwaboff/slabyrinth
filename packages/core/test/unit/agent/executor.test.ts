@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { MapPlan } from "../../../src/contracts/plan";
+import { GENERATOR_VERSIONS, type MapPlan } from "../../../src/contracts/plan";
 import {
   INVALID_JSON_KEY,
   PICTURE_BUDGET_CODE,
@@ -82,6 +82,18 @@ describe("create_plan", () => {
     };
     expect(report).toMatchObject({ status: "applied", version: 1 });
     expect(report.added).toContain("front");
+  });
+
+  it("stamps the newest generator, whatever the model wrote", async () => {
+    for (const wrote of [{}, { generator: 1 }]) {
+      const out = await exec(ctx(null), "create_plan", {
+        replace: false,
+        summary: "First draft",
+        plan: { ...authored(loadPlan("two-rooms-door")), ...wrote },
+      });
+      expect(out.ok).toBe(true);
+      if (out.ok) expect(out.newPlan?.plan.generator).toBe(Math.max(...GENERATOR_VERSIONS));
+    }
   });
 
   it("fills omitted level lists and seed", async () => {
