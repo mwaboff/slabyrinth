@@ -227,7 +227,9 @@ export function CostMeter() {
                     <span>
                       {meta.cost
                         ? `${tokens(allTokens(usage))} · ${money(meta.cost.amount)}`
-                        : spentText(null, usage)}
+                        : allTokens(usage) > 0
+                          ? spentText(null, usage)
+                          : "cost not counted"}
                     </span>
                   </li>
                 ))}

@@ -82,6 +82,14 @@ describe("the title bar's spending", () => {
     expect(screen.getByText("22k tok · cost not counted")).toBeInTheDocument();
   });
 
+  it("never shows $0.00 for a reply with no known price, even one saved without its tokens", async () => {
+    // a reply stopped before this version kept no tokens
+    show(null, used(0, 0), null);
+    const row = within(await open()).getByRole("listitem");
+    expect(row).toHaveTextContent("cost not counted");
+    expect(row).not.toHaveTextContent("$0.00");
+  });
+
   it("lists one line per reply: every step's tokens, and the turn's cost once", async () => {
     const step = (id: string, cost: number) => ({
       item: { type: "assistant", id, turnId: "t1", createdAt: new Date().toISOString() },

@@ -132,6 +132,13 @@ export const ANTHROPIC_MODELS: readonly AnthropicModelSpec[] = [
  * a step only as a server-side refusal fallback.
  */
 const UNLISTED_PRICING: Readonly<Record<string, Pricing>> = {
+  "claude-fable-5-1": price(10, 50, 0.25),
+  "claude-fable-5": price(10, 50, 1),
+  "claude-opus-4-7": price(5, 25, 0.5),
+  "claude-opus-4-6": price(5, 25, 0.5),
+  "claude-sonnet-4-6": price(3, 15, 0.3),
+  "claude-haiku-4-5": price(1, 5, 0.1),
+  "claude-haiku-4-5-20251001": price(1, 5, 0.1),
   "claude-opus-5-6": price(4, 20, 0.2),
   "claude-sonnet-5-6": price(2, 10, 0.1),
   "claude-opus-4-8": price(5, 25, 0.5),

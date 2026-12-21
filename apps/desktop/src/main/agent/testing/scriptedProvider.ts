@@ -5,6 +5,7 @@ import type {
   AssistantPart,
   ChatItem,
   ChatProvider,
+  Cost,
   ModelDescriptor,
   ModelSelection,
   ProviderErrorInfo,
@@ -32,7 +33,8 @@ export type ScriptedStep =
       streamText?: string[];
     }
   | { kind: "error"; info: ProviderErrorInfo }
-  | { kind: "hang" };
+  /** Stays until stopped; `usage` is what had streamed by then, `spentCost` what the adapter priced it at. */
+  | { kind: "hang"; usage?: Usage; spentCost?: Cost };
 
 let counter = 0;
 
@@ -86,11 +88,15 @@ export class ScriptedProvider implements ChatProvider {
     onEvent({ type: "started", servedBy: { providerId: "anthropic", modelId: request.selection.modelId } });
     if (step.kind === "hang") {
       onEvent({ type: "text_delta", text: "Partial answer" });
+      const { usage: partial, spentCost } = step;
       await new Promise<void>((_, reject) => {
         signal.addEventListener(
           "abort",
           () => {
-            reject(new ProviderFailure({ kind: "cancelled", retryable: false, message: "Stopped." }));
+            if (partial) onEvent({ type: "usage", usage: partial });
+            const stopped = new ProviderFailure({ kind: "cancelled", retryable: false, message: "Stopped." });
+            if (spentCost) stopped.spentCost = spentCost;
+            reject(stopped);
           },
           { once: true },
         );

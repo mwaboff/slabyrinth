@@ -71,7 +71,8 @@ import { redactString } from "../logger";
 import { EnginePortError, type ConversationEngine, type EngineHost } from "../ports/engine";
 import { DEADLINES, withDeadline } from "../util/deadline";
 import { ZERO_USAGE, addCost, addUsage, costOf, promptTokens } from "./cost";
-import { errorInfo, isRetryableKind } from "./provider/errors";
+import { ProviderFailure, errorInfo, isRetryableKind } from "./provider/errors";
+import { pricingOf } from "./provider/anthropic/models";
 import {
   CACHE_COLD_MS,
   PIECES_WAIT_MS,
@@ -907,11 +908,13 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     loop: TurnLoop,
   ): Promise<StepNext> {
     const spent = sink.spent();
-    if (promptTokens(spent) + spent.outputTokens > 0)
-      this.account(t, spent, costOf(spent, t.descriptor?.pricing ?? null));
+    if (promptTokens(spent) + spent.outputTokens > 0) {
+      const priced = err instanceof ProviderFailure ? err.spentCost : undefined;
+      this.account(t, spent, priced === undefined ? costOf(spent, pricingOf(t.selection.modelId)) : priced);
+    }
     const info = errorInfo(err);
     if (signal.aborted || info?.kind === "cancelled") {
-      this.cancelled(t, sink.streamed());
+      this.cancelled(t, sink.streamed(), spent);
       return "stop";
     }
     if (info && isRetryableKind(info.kind) && loop.busyRetries < BUSY_BACKOFF_MS.length) {
@@ -954,7 +957,7 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     loop: TurnLoop,
   ): Promise<StepNext> {
     if (result.stopReason === "cancelled") {
-      this.cancelled(t, sink.streamed());
+      this.cancelled(t, sink.streamed(), result.usage);
       return "stop";
     }
     const assistant = result.assistant;
@@ -1699,7 +1702,8 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     }
   }
 
-  private cancelled(t: TurnState, streamed: string): void {
+  /** `used`: the stopped step's tokens, kept with the text it streamed so the reply can be listed with them. */
+  private cancelled(t: TurnState, streamed: string, used: Usage = ZERO_USAGE): void {
     if (streamed.length > 0) {
       const item: AssistantItem = {
         type: "assistant",
@@ -1711,6 +1715,7 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
         excludedFromContext: true,
         createdAt: this.nowIso(),
       };
+      if (promptTokens(used) + used.outputTokens > 0) item.usage = used;
       this.appendAssistant(t, item, "stopped");
     }
     this.emit(
