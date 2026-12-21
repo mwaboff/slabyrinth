@@ -12,7 +12,7 @@ import { writeFileAtomic } from "../util/atomicWrite";
 
 /**
  * SettingsStore: userData/settings.json, schema "slabyrinth/settings@1" (architecture §6.4).
- * Defaults follow docs/decisions.md: dark theme, Home on launch, Sonnet 5.5 at medium, spend warnings
+ * Defaults follow docs/decisions.md: dark theme, Home on launch, Sonnet 5.6 at medium, spend warnings
  * $1 per action and $10 per project. Main-only feature flags live next to the settings under the
  * extension key "x-featureFlags" and never reach the renderer.
  */

@@ -505,12 +505,14 @@ describe("models, pricing, switching", () => {
     const p = provider(new MockClient([], new Error("offline")));
     const list = await p.listModels(new AbortController().signal);
     expect(list.map((m) => m.modelId)).toEqual([
-      "claude-opus-5-5",
+      "claude-haiku-5-5",
+      "claude-sonnet-5-6",
+      "claude-opus-5-6",
       "claude-fable-5-2",
       "claude-sonnet-5-5",
-      "claude-haiku-5-5",
+      "claude-opus-5-5",
     ]);
-    expect(list[0]).toMatchObject({
+    expect(list[1]).toMatchObject({
       source: "static",
       status: "recommended",
       effort: { supported: true, default: "medium" },
@@ -547,19 +549,24 @@ describe("models, pricing, switching", () => {
     const p = provider(
       new MockClient(
         [],
-        ["claude-opus-5-5", "claude-sonnet-5-5", "claude-sonnet-5-6", "claude-sonnet-6"].map(live),
+        ["claude-opus-5-5", "claude-sonnet-5-6", "claude-opus-5", "claude-sonnet-6"].map(live),
       ),
     );
     const list = await p.listModels(new AbortController().signal);
-    expect(list.find((m) => m.modelId === "claude-sonnet-5-6")?.pricing).toMatchObject({
-      inputPerMTok: 2,
-      outputPerMTok: 10,
-      cacheReadPerMTok: 0.1,
-    });
-    expect(list.find((m) => m.modelId === "claude-opus-5-5")).toMatchObject({
+    expect(list.find((m) => m.modelId === "claude-sonnet-5-6")).toMatchObject({
       source: "api+static",
       status: "recommended",
     });
+    // an earlier model the app still knows: all it had, without the guidance that makes it a curated row
+    const earlier = list.find((m) => m.modelId === "claude-opus-5-5");
+    expect(earlier).toMatchObject({
+      source: "api+static",
+      status: "available",
+      features: { refusalFallback: true },
+      pricing: { inputPerMTok: 4, outputPerMTok: 20, cacheReadPerMTok: 0.2 },
+    });
+    expect(earlier?.guidance).toBeUndefined();
+    expect(list.find((m) => m.modelId === "claude-opus-5")?.pricing).toMatchObject({ inputPerMTok: 5 });
     expect(list.find((m) => m.modelId === "claude-haiku-5-5")?.status).toBe("unavailable");
     expect(list.find((m) => m.modelId === "claude-sonnet-6")).toMatchObject({
       source: "api",
@@ -595,7 +602,7 @@ describe("models, pricing, switching", () => {
     expect(w.cost?.amount).toBeCloseTo((1000 * 8) / 1e6, 9);
   });
 
-  it("prices a model the bundled list doesn't offer, and counts nothing for one with no known price", () => {
+  it("prices the 5.6 and 5.5 models, and counts nothing for one with no known price", () => {
     const reply = {
       input_tokens: 1_000_000,
       output_tokens: 1_000_000,
@@ -630,5 +637,28 @@ describe("models, pricing, switching", () => {
     );
     p.flags.disable("perMessageEffort");
     expect(p.describeSwitch(opus, { ...opus, effort: "high" }, 50_000).cacheReset).toBe(true);
+  });
+
+  // Anthropic's table of model switches (preserved thinking page), read 2026-12-21
+  it.each([
+    ["sonnet-5-5", "sonnet-5-6", true],
+    ["sonnet-5-6", "sonnet-5-5", false],
+    ["opus-5-5", "opus-5-6", true],
+    ["opus-5-6", "opus-5-5", false],
+    ["opus-5-5", "sonnet-5-6", true],
+    ["sonnet-5-6", "opus-5-5", false],
+    ["sonnet-5-5", "opus-5-6", true],
+    ["opus-5-6", "sonnet-5-5", false],
+    ["sonnet-5-6", "opus-5-6", true],
+    ["opus-5-6", "sonnet-5-6", false],
+    ["sonnet-5-6", "fable-5-2", false],
+    ["opus-5-6", "fable-5-2", false],
+    ["fable-5-2", "opus-5-6", true],
+    ["fable-5-2", "sonnet-5-6", false],
+  ])("describeSwitch: from %s to %s, earlier reasoning kept: %s", (from, to, kept) => {
+    const sel = (m: string) =>
+      ({ providerId: "anthropic", modelId: `claude-${m}`, effort: "medium" }) as const;
+    const impact = provider(new MockClient([])).describeSwitch(sel(from), sel(to), 1000);
+    expect(impact.reasoningDropped).toBe(!kept);
   });
 });

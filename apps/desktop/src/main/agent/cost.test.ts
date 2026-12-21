@@ -38,13 +38,21 @@ describe("cost accounting", () => {
     ).toBeCloseTo(0.3, 9);
   });
 
+  it("lists the picker's models cheapest to dearest", () => {
+    const curated = staticDescriptors().filter((m) => m.guidance !== undefined);
+    const prices = curated.map((m) => m.pricing?.outputPerMTok ?? 0);
+    expect(prices).toEqual([...prices].sort((a, b) => a - b));
+  });
+
   it("bundled table matches the decided models and defaults (decisions.md #2)", () => {
     const d = staticDescriptors();
     expect(d.map((m) => [m.modelId, m.effort.supported ? m.effort.default : null, m.status])).toEqual([
-      ["claude-opus-5-5", "medium", "recommended"],
+      ["claude-haiku-5-5", "medium", "available"],
+      ["claude-sonnet-5-6", "medium", "recommended"],
+      ["claude-opus-5-6", "medium", "available"],
       ["claude-fable-5-2", "high", "available"],
       ["claude-sonnet-5-5", "high", "available"],
-      ["claude-haiku-5-5", "medium", "available"],
+      ["claude-opus-5-5", "medium", "available"],
     ]);
     expect(d.find((m) => m.modelId === "claude-haiku-5-5")?.features.refusalFallback).toBe(false);
   });
