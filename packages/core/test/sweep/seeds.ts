@@ -152,13 +152,14 @@ export const WARNING_BASIS = 150;
 export const KNOWN_WARNINGS: Readonly<
   Partial<Record<GeneratorVersion, Readonly<Record<string, Readonly<Record<string, number>>>>>>
 > = {
-  // generator 8: measured at 8 (the first WARNING_BASIS sweep seeds and the once-failed ones, 2026-12-10, after the cave
+  // The newest generator's. A generator opens building exactly as the one before (golden/newest/opening.test.ts), so
+  // opening one renames this key; its changes then move the counts. Measured at 8 (the first WARNING_BASIS sweep seeds and the once-failed ones, 2026-12-10, after the cave
   // rock and the shell cap were laid on the grid by construction). Its seam warnings and what they do to the pieces by
   // them (gameSeams.ts GATE_CODES: wall and cliff gaps, mount_no_wall, prop_in_wall, cell_obstructed) are the signed
   // gate's to judge (`gated`), not this table's: generator 7's allowances for them (heartroot-rift-v7 and dressed-cave
   // mount_no_wall, three-step-glen-v1 and terraced-hill cliff_gap, market-street-v3 prop_in_wall) raise nothing at 8.
   // (Generator 7's own table went once the sweep stopped building at 7: no build read it; git keeps it.)
-  8: {
+  9: {
     "heartroot-rift-v7": { verify_prop_no_floor: 4 },
     "market-street-v3": { verify_line_unanchored: 4, verify_prop_floating: 4 },
     "smugglers-grotto-v3": { verify_prop_no_floor: 1 },
@@ -325,7 +326,7 @@ export function gated(plan: MapPlan, diagnostics: CompileDiagnostic[]): CompileD
     {
       severity: "error",
       code: "gate_more_than_7" as CompileDiagnostic["code"],
-      message: `more at generator 8 than at generator 7 as the game draws it: ${worse
+      message: `more at generator ${String(plan.generator)} than at generator 7 as the game draws it: ${worse
         .map(([code, n]) => `${code} ${String(n)} against ${String(before.get(code) ?? 0)}`)
         .join(", ")}`,
       stage: "verify",

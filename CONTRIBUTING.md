@@ -31,6 +31,30 @@ Shared test fixtures live in `packages/core/test/fixtures/`.
 **Contract changes go through the project owner** and are recorded in `docs/decisions.md`. Edit `docs/contracts/` first, then update every copy in the same change.
 Copies must match the originals byte for byte, apart from import paths. Do not reformat or lint-fix them (they are excluded from Prettier, and three documentation-style lint rules are off for them).
 
+## Opening and releasing a generator
+
+What a generator is: `packages/core/src/plan/generator.ts`. Opening one adds no behaviour, only the place for it. The
+owner approves the contract change. To open generator N+1:
+
+1. `docs/contracts/plan.ts` and its core copy: `GENERATOR_VERSION`, `GeneratorVersion`, `GENERATOR_VERSIONS` and a line
+   in the version list.
+2. `plan/generator.ts`: the header's sentence on what is open, and an open section in `SWITCHES`. (`VOCABULARY` gets a
+   row only when the generator adds a word.)
+3. `agent/prompt.ts`: the next `sp` with an empty revision list, and the next `TOOLS_VERSION`; the two versions in
+   `test/unit/agent/tools.test.ts`.
+4. `test/golden/generatorN/generatorN.test.ts`: one call of `pinReleasedGenerator` (`test/golden/frozen.ts`), like its
+   neighbours. Leave generator N's golden files as they are.
+5. `npm run test:golden:newest:update` writes generator N+1's golden; `test/golden/newest/opening.test.ts` then holds that
+   it builds exactly as N until its first switch, tuning or word.
+6. `KNOWN_WARNINGS` in `test/sweep/seeds.ts`: rename its key to N+1.
+7. The frozen-output paragraph of `CLAUDE.md` and a row in `docs/decisions.md`.
+
+To release it: set `RELEASED_GENERATOR` (`test/golden/newest/runs.ts`); generate the tools' frozen copy, add it to
+`FROZEN_TOOLS` (`agent/serialize.ts`), and pin it and the prompt by hash in `tools.test.ts` (the principles too when they
+moved); add its lists to `test/unit/plan/generatorProfile.test.ts` and the palettes it sees to
+`test/unit/palette/released.test.ts`; mark it released in the contract's version list (owner), `plan/generator.ts`,
+`agent/prompt.ts`, `CLAUDE.md` and `docs/decisions.md`.
+
 ## Dependencies
 
 There is one lockfile for all workspaces. Add a dependency with `npm install <pkg> -w <workspace> --save-exact` and say why in the pull request.

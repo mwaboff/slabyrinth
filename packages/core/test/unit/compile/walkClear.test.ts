@@ -1,16 +1,17 @@
 /**
- * No generator-8 stage leaves a tile in a cell the plan keeps clear for walking (a way beside a passage, stairs, links,
+ * No stage of the newest generator (8 and later) leaves a tile in a cell the plan keeps clear for walking (a way beside a passage, stairs, links,
  * ramps; a room's lanes and door aprons: resolve/recipes/keepClear.ts) that generator 7 leaves clear, both as the game
  * draws them (test/sweep/walkClear.ts). The joint closer once filled a moored hull's entry port, a hole its storey run
  * is left with on purpose, with the kit's own one-cell piece: a run's hole where a way crosses is the thing's opening,
  * never a joint (arrange/joints.ts KeptClear, objects/body.ts bodyWays).
  */
 import { describe, expect, it } from "vitest";
+import { GENERATOR_VERSION } from "../../../src/contracts/plan";
 import { GENERATOR_TEST_PLANS, STORED_PLANS, loadPlan, type StoredPlan } from "../../fixtures";
 import { newlyTaken, walkClearTaken } from "../../sweep/walkClear";
 
 /**
- * Cells a generator-8 build takes that generator 7 leaves clear, by plan, each with why it is not this guard's to
+ * Cells a build at the newest generator takes that generator 7 leaves clear, by plan, each with why it is not this guard's to
  * fail (a different stage's own unit, reported).
  */
 const KNOWN: Partial<Record<StoredPlan, readonly string[]>> = {
@@ -24,12 +25,12 @@ const KNOWN: Partial<Record<StoredPlan, readonly string[]>> = {
   "gable-ends-street-v1": ["g 41,7 lane"],
 };
 
-describe("walk-clear cells at generator 8 (against 7 as the game draws it)", () => {
+describe("walk-clear cells at the newest generator (against 7 as the game draws it)", () => {
   it("a moored hull's entry port stays open: no tile in the way the gangway comes aboard by", () => {
     const plan = loadPlan("round-ends-mooring-v1");
-    const at8 = walkClearTaken(plan, 8);
+    const now = walkClearTaken(plan, GENERATOR_VERSION);
     // (the port is the hull's side beside the entry door the site opens: a way cell of the jetty level)
-    expect([...at8.keys()].filter((k) => k.startsWith("jetty ") && k.endsWith(" way"))).toEqual(
+    expect([...now.keys()].filter((k) => k.startsWith("jetty ") && k.endsWith(" way"))).toEqual(
       [...walkClearTaken(plan, 7).keys()].filter((k) => k.startsWith("jetty ") && k.endsWith(" way")),
     );
     expect([...newlyTaken(plan)]).toEqual([]);

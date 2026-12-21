@@ -183,7 +183,7 @@ describe("released palettes (generator 2 is frozen)", () => {
   it("every theme and role resolves for generator 8 as it did in 0.7.0 (generator 8 is frozen)", () => {
     // test/fixtures/released-palettes-0.7.0.json: first-choice piece per role as generator 8 sees the palettes in
     // 0.7.0 (what generator 7 sees, plus the roles that carry `minGenerator: 8`). A role or piece added later must
-    // carry `minGenerator: 9` (and generator 9 must be opened first).
+    // carry `minGenerator: 9`.
     const released8 = JSON.parse(
       readFileSync(
         fileURLToPath(new URL("../../fixtures/released-palettes-0.7.0.json", import.meta.url)),

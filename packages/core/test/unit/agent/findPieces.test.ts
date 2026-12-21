@@ -446,7 +446,6 @@ const text = (o: { content: Array<{ type: string; text?: string }> }): string =>
 
 describe("find_pieces, the tool", () => {
   it("is offered from tools-1.14.0 (generator 8's texts), never on the released lists of generator 7", () => {
-    expect(TOOLS_VERSION).toBe("tools-1.14.0");
     expect(toolsForConversation(true).at(-3)?.name).toBe("find_pieces");
     expect(conversationHasTool("find_pieces", true, "tools-1.14.0")).toBe(true);
     expect(conversationHasTool("find_pieces", false, "tools-1.14.0")).toBe(true);

@@ -382,7 +382,6 @@ describe("3D pictures in a conversation", () => {
     const now = setup(steps());
     await now.engine.send({ text: "An inn by the road", intent: "plan" });
     await now.engine.whenIdle();
-    expect(TOOLS_VERSION).toBe("tools-1.14.0");
     // the first look stays by kind; the asked picture carries its colour through to the host
     expect(now.host.asked[0]?.colour).toBeUndefined();
     expect(now.host.asked[1]).toEqual({ shots: ["overview"], colour: "both" });

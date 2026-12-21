@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
+import { GENERATOR_VERSION } from "../../../src/contracts/plan";
 import { runCli, type CliIo } from "../../../src/cli/index";
 import { decode } from "../../../src/slab";
 
@@ -107,7 +108,7 @@ describe("slabyrinth CLI", () => {
     const doc = JSON.parse(j.out) as { metrics: Array<{ id: string; within: boolean }>; rooms: unknown[] };
     expect(doc.metrics.map((m) => m.id)).toContain("lane_blocked");
     expect(doc.metrics.every((m) => typeof m.within === "boolean")).toBe(true);
-    expect((await run(["quality", plan, "--generator", "9"])).code).toBe(2);
+    expect((await run(["quality", plan, "--generator", String(GENERATOR_VERSION + 1)])).code).toBe(2);
   });
 
   it("compile prints verify diagnostics with fixes, writes nothing on errors, and --force overrides", async () => {
