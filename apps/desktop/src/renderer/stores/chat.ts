@@ -9,6 +9,8 @@ import { changeCounts } from "./changeCounts";
 import { addCosts, chatReducer, emptyChat, pendingQuestions, type ChatState } from "./chatReducer";
 import { useApp } from "./app";
 import { onProjectSwitch, useProject } from "./project";
+import { useSettings } from "./settings";
+import { money } from "../lib/format";
 import {
   editQueued,
   enqueue,
@@ -43,6 +45,12 @@ interface ChatStore extends ChatState {
    * message.
    */
   carried: { changes: number; assemblyChanges: number; cost: Cost | null } | null;
+  /**
+   * The current request has passed the per-request warning (AppSettings.spending.perActionWarnUsd): that amount, and
+   * what the request has cost by now. A request is one message of the GM with its "Keep going"s; it warns once and is
+   * never stopped. Cleared when the next request is sent.
+   */
+  spendWarning: { limit: number; cost: number } | null;
   /**
    * Messages the GM sent while a turn was running, in the order they will go (stores/queue.ts). In memory only: a
    * project that closes takes none of them with it, and none is sent after it closed.
@@ -184,6 +192,20 @@ onProjectSwitch((phase) => {
 let busyTimer: ReturnType<typeof setTimeout> | null = null;
 let busyTries = 0;
 
+/** The request's warning now that it has cost `cost`: says so in a toast the first time it passes the amount. */
+function warnOfSpend(warned: ChatStore["spendWarning"], cost: number): ChatStore["spendWarning"] {
+  if (warned !== null) return { limit: warned.limit, cost };
+  const limit = useSettings.getState().settings?.spending.perActionWarnUsd ?? null;
+  if (limit === null || cost <= limit) return null;
+  useApp.getState().toast({
+    lead: `This request has passed your ${money(limit)} warning.`,
+    body: `${money(cost)} so far.`,
+    tone: "warn",
+    ms: 8000,
+  });
+  return { limit, cost };
+}
+
 function clearBusyRetry(): void {
   if (busyTimer !== null) clearTimeout(busyTimer);
   busyTimer = null;
@@ -269,6 +291,7 @@ export const useChat = create<ChatStore>((set, get) => ({
   inFlight: false,
   retryError: null,
   carried: null,
+  spendWarning: null,
   queue: [],
   ...EMPTY_QUEUE,
   hydrate: (items, meta, selection, busyTurn) => {
@@ -286,6 +309,7 @@ export const useChat = create<ChatStore>((set, get) => ({
       inFlight: false,
       retryError: null,
       carried: null,
+      spendWarning: null,
       queue: [],
       ...EMPTY_QUEUE,
     });
@@ -303,6 +327,11 @@ export const useChat = create<ChatStore>((set, get) => ({
     const before = get();
     const next = chatReducer(before, e);
     if (next !== before) set({ items: next.items, live: next.live, last: next.last });
+    // main reports what each step cost as it ends: the warning comes while the request runs
+    if (e.type === "usage" && next !== before && next.live !== null) {
+      const cost = addCosts(before.carried?.cost, next.live.turnCost);
+      if (cost !== null) set({ spendWarning: warnOfSpend(before.spendWarning, cost.amount) });
+    }
     // a paused queue stays paused through new turns: only Resume (or emptying it) lifts the pause
     if (e.type === "turn_started") set({ selection: e.selection, inFlight: false, retryError: null });
     // The running turn just ended: a clean end sends the next queued message (unless the queue is paused), any other
@@ -366,7 +395,7 @@ export const useChat = create<ChatStore>((set, get) => ({
           answer: q.id in st.answers ? (st.answers[q.id] ?? null) : null,
         })),
       };
-    set({ inFlight: true });
+    set({ inFlight: true, spendWarning: null });
     const r = await tryCall("chat:send", req);
     if (!r.ok) {
       set({ inFlight: false });
@@ -451,7 +480,7 @@ export const useChat = create<ChatStore>((set, get) => ({
   },
   retry: async (selection) => {
     if (get().live || get().inFlight) return;
-    set({ inFlight: true, retryError: null });
+    set({ inFlight: true, retryError: null, spendWarning: null });
     const r = await tryCall("chat:retry", selection ? { selection } : {});
     if (r.ok) {
       armInFlightTimeout();

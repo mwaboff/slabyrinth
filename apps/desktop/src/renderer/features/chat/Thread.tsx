@@ -855,6 +855,7 @@ function LiveTurn({ turn }: { turn: TurnState }) {
 
 export function Thread() {
   const retryError = useChat((s) => s.retryError);
+  const spendWarning = useChat((s) => s.spendWarning);
   const snap = useProject((s) => s.snap);
   const items = useChat((s) => s.items);
   const live = useChat((s) => s.live);
@@ -983,6 +984,13 @@ export function Thread() {
       {last?.unseen && <UnseenNote names={last.unseen} />}
       {(last?.stopReason === "revision_limit" || last?.stopReason === "assembly_limit") && (
         <RevisionLimitCard key={last.turnId} turn={last} />
+      )}
+      {spendWarning !== null && (
+        <p className="notice">
+          This request has cost {money(spendWarning.cost)}
+          {live ? " so far" : ""}, over your {money(spendWarning.limit)} warning.
+          {live ? " Claude is still working; Stop ends it." : ""}
+        </p>
       )}
       {retryError !== null && live === null && (
         <p className="notice retrynote" role="status">

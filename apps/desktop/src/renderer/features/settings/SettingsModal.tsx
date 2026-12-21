@@ -346,15 +346,16 @@ function SpendingSection({ s }: { s: AppSettings }) {
           <b>{spentText(s.spending.allTime.cost, s.spending.allTime.usage)}</b>
         </div>
       </Row>
-      <Row label="Per action">
+      <Row label="Per request">
         <div className="inline">
-          Ask me before a single action over
+          Warn me while one request passes
           <MoneyField
-            label="Per-action limit"
+            label="Per-request limit"
             value={s.spending.perActionWarnUsd}
             onChange={(v) => void update({ spending: { perActionWarnUsd: v } })}
           />
         </div>
+        <span className="trust">A request is one message to Claude. The warning doesn't stop it.</span>
       </Row>
       <Row label="Per map">
         <div className="inline">
