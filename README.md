@@ -35,7 +35,7 @@ AppImages need FUSE 2: install `libfuse2` (Ubuntu 22.04) or `libfuse2t64` (Ubunt
 
 ## What you need
 
-- **An Anthropic API key.** Slabyrinth chats with Claude using your own key, and Anthropic bills you for that usage. The cost varies from map to map: it depends on the map's size, the Claude model you choose and how many revisions you ask for. The app shows an estimate before each message and a running total, and you can set spending warnings in Settings.
+- **An Anthropic API key.** Slabyrinth chats with Claude using your own key, and Anthropic bills you for that usage. The cost varies from map to map: it depends on the map's size, the Claude model you choose and how many revisions you ask for. The app keeps a running total, counted from the tokens each reply used, and can warn you when a request or a map passes an amount you set in Settings.
 - **TaleSpire**, to use what you build. Slabyrinth reads the asset library from your install. Without TaleSpire it falls back to a small built-in set of pieces: you can still design and export maps, but the newest tiles and props aren't available.
 
 ## How it works
