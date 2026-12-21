@@ -7,14 +7,12 @@ import type { ChatEvent, IpcRequests, OutstandingIssues } from "../../../../shar
 import type { ChatItem } from "../../../../main/agent/provider/types";
 import { FakeTurn } from "../engine";
 import { EXAMPLE_A, EXAMPLE_B, TOWER, type FakeProject } from "../fixtures";
-import { FAKE_MODELS } from "../models";
 import { fakeRules as rules } from "../rules";
 import type { FakeState, HandlerGroup } from "../state";
 import { fail } from "../state";
 
 type ChatChannels =
   | "chat:send"
-  | "chat:estimate"
   | "chat:cancel"
   | "chat:retry"
   | "chat:selectAlternative"
@@ -34,21 +32,6 @@ export function chatHandlers(s: FakeState): HandlerGroup<ChatChannels> {
     startFakeTurn(s, p, req, reuseUser);
   return {
     "chat:send": (req) => startTurn(s.open(), req, false),
-    "chat:estimate": ({ selection, intent }) => {
-      const p = s.openId === null ? null : (s.projects.get(s.openId) ?? null);
-      const sel = selection ?? p?.conversation.selection ?? s.settings.defaultSelection;
-      const m = FAKE_MODELS.find((x) => x.modelId === sel.modelId);
-      const plan = intent === "plan" || (intent !== "chat" && (p?.history.head ?? 0) > 0);
-      const mult = { low: 0.6, medium: 1, high: 1.5, xhigh: 2.2, max: 3 }[sel.effort ?? "medium"];
-      const out = (plan ? 6000 : 500) * mult;
-      const inp = 14000;
-      const cost = m?.pricing
-        ? (inp * m.pricing.inputPerMTok + out * m.pricing.outputPerMTok) / 1_000_000
-        : null;
-      const speedTier = m?.speedTier ?? 2;
-      const seconds = ((plan ? 32 : 8) * mult * 2) / speedTier;
-      return { costUsd: cost, seconds, basis: "history" };
-    },
     "chat:cancel": ({ turnId }) => {
       if (s.turn?.id === turnId) s.turn.t.cancelled = true;
     },
@@ -78,7 +61,7 @@ export function chatHandlers(s: FakeState): HandlerGroup<ChatChannels> {
             cacheReset: true,
             reasoningDropped: true,
             estimatedExtraCost: 0.03,
-            messages: ["The next message re-reads the conversation (about $0.03 once)."],
+            messages: ["The next message re-reads the conversation without the cache."],
           };
     },
     "chat:setSelection": ({ selection }) => {

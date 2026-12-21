@@ -13,7 +13,7 @@ import { useApp } from "../../stores/app";
 import { call, tryCall } from "../../bridge/client";
 import { useResolved, type Resolved } from "../../map/resolveClient";
 import { MapView } from "../../map/MapView";
-import { relativeTime, roundCost, roundSeconds, slabEstimate, sqSize } from "../../lib/format";
+import { relativeTime, slabEstimate, sqSize } from "../../lib/format";
 import { editRoomText, restoreVersion, run, sendPrepared } from "../../app/actions";
 import { RoomKey } from "./RoomKey";
 import { ApprovePopover } from "./ApprovePopover";
@@ -416,9 +416,6 @@ function MapToolbar({ plan, version }: { plan: MapPlan; version: number }) {
 function EmptyStage() {
   const snap = useProject((s) => s.snap);
   const live = useChat((s) => s.live);
-  const est = useChat((s) => s.estimate);
-  const sel = useChat((s) => s.selection);
-  const models = useSettings((s) => s.models);
   const stop = useChat((s) => s.stop);
   if (!snap) return null;
   const b = snap.brief;
@@ -456,23 +453,7 @@ function EmptyStage() {
             >
               Draw the first plan
             </button>
-            <div className="empty__est">
-              {b.mapType ? (
-                <>
-                  {est?.costUsd !== null && est?.costUsd !== undefined
-                    ? `≈ ${roundCost(est.costUsd * 6)} · `
-                    : ""}
-                  {est?.seconds !== null && est?.seconds !== undefined
-                    ? `${roundSeconds(est.seconds * 4).replace("~", "about ")} · `
-                    : ""}
-                  {sel
-                    ? models.find((m) => m.modelId === sel.modelId)?.displayName.replace(/\s[\d.]+$/, "")
-                    : ""}
-                </>
-              ) : (
-                "Tell me what kind of place it is first."
-              )}
-            </div>
+            {!b.mapType && <div className="empty__need">Tell me what kind of place it is first.</div>}
             <ul className="checklist">
               <li className={b.mapType ? "ok" : "todo"}>
                 <Icon name={b.mapType ? "check" : "minus"} size="sm" />

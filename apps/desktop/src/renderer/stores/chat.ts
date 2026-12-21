@@ -1,4 +1,4 @@
-/** chatStore (architecture §6.3): transcript + live stream (chatReducer), composer, question answers, estimate. */
+/** chatStore (architecture §6.3): transcript + live stream (chatReducer), composer, question answers. */
 import { create } from "zustand";
 import type { MapSelection } from "@slabyrinth/core";
 import type { ChatEvent } from "../../shared/ipc";
@@ -29,7 +29,6 @@ interface ChatStore extends ChatState {
   refs: ComposerRef[];
   /** Chips picked on the open Question card: question id → answer (null = "You decide"). */
   answers: Record<string, string | null>;
-  estimate: { costUsd: number | null; seconds: number | null } | null;
   focusTick: number;
   /**
    * A chat:send / retry / continue is on its way and no turn_started has arrived yet. Guards against double
@@ -81,7 +80,6 @@ interface ChatStore extends ChatState {
   pickAnswer: (qid: string, answer: string | null) => void;
   focusComposer: () => void;
   setSelectionLocal: (s: ModelSelection) => void;
-  setEstimate: (e: ChatStore["estimate"]) => void;
   /**
    * Sends the composer (and any picked answers), or a prepared `text` with its own `refs`. Returns false when
    * nothing was sent.
@@ -267,7 +265,6 @@ export const useChat = create<ChatStore>((set, get) => ({
   draft: "",
   refs: [],
   answers: {},
-  estimate: null,
   focusTick: 0,
   inFlight: false,
   retryError: null,
@@ -286,7 +283,6 @@ export const useChat = create<ChatStore>((set, get) => ({
       answers: {},
       refs: [],
       draft: "",
-      estimate: null,
       inFlight: false,
       retryError: null,
       carried: null,
@@ -350,9 +346,6 @@ export const useChat = create<ChatStore>((set, get) => ({
   },
   setSelectionLocal: (selection) => {
     set({ selection });
-  },
-  setEstimate: (estimate) => {
-    set({ estimate });
   },
   send: async (opts = {}) => {
     const st = get();

@@ -406,9 +406,8 @@ export class AnthropicProvider implements ChatProvider {
             perMTok(toSpec.pricing.cacheWrite5mPerMTok) - perMTok(fromSpec?.pricing.cacheReadPerMTok),
           )
         : null;
-      const messages = [
-        `The next message re-reads the conversation without the cache${extra !== null ? ` (about $${extra.toFixed(2)} extra)` : ""}.`,
-      ];
+      // no dollar figure in the words: the app shows only what was counted
+      const messages = ["The next message re-reads the conversation without the cache."];
       if (reasoningDropped)
         messages.push(
           "Earlier hidden reasoning isn't carried over to the new model; the conversation itself is.",
@@ -432,9 +431,7 @@ export class AnthropicProvider implements ChatProvider {
       cacheReset: true,
       reasoningDropped: false,
       estimatedExtraCost: extra === null ? null : round6(extra),
-      messages: [
-        `The next message re-reads the conversation${extra !== null ? ` (about $${extra.toFixed(2)} extra)` : ""}.`,
-      ],
+      messages: ["The next message re-reads the conversation."],
     };
   }
 

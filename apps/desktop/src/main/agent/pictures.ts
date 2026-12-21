@@ -1,11 +1,6 @@
 /**
- * The model's 3D pictures in the conversation: what one costs (an estimate) and how long it is kept.
- *
- * Cost. A picture is one 1024 × 768 PNG sheet (shared/view3dPictures.ts SHEET_SIZE). Anthropic documents image input
- * as about width × height / 750 tokens for an image within the model's size limit (1,568 px on the long edge before
- * Opus 4.7 and Sonnet 5, 2,576 px from them; a sheet is under both, so it is never scaled): ≈ 1,049 input tokens per
- * sheet. This is an ESTIMATE for the pre-send cost line; what is billed and shown as spent is the usage the API
- * reports for each step, which already includes the pictures.
+ * The model's 3D pictures in the conversation: how long one is kept. (What a picture costs is in the usage the API
+ * reports for each step, like everything else the model reads.)
  *
  * Keeping. A picture is useful while it shows the head version. Once the head moves on (a newer version, or an undo),
  * a picture of another version is replaced in the transcript by its captions and findings (core `withoutPicture`), so pictures never pile up for the
@@ -26,17 +21,6 @@ import {
 } from "@slabyrinth/core/agent";
 import type { MapPlan } from "@slabyrinth/core/contracts/plan";
 import type { ChatItem } from "./provider/types";
-
-/** The sheet's size (shared/view3dPictures.ts SHEET_SIZE; kept here so main's engine does not import the renderer's). */
-export const SHEET_PX = { width: 1024, height: 768 } as const;
-
-/** Estimated input tokens of an image (Anthropic's documented rule: width × height / 750, within the size limit). */
-export function imageTokens(width: number, height: number): number {
-  return Math.ceil((width * height) / 750);
-}
-
-/** Estimated input tokens of one 3D picture (≈ 1,049). */
-export const SHEET_TOKENS = imageTokens(SHEET_PX.width, SHEET_PX.height);
 
 /** The prompt cache counts as cold after this long without a request (the shorter of the two TTLs the app uses). */
 export const CACHE_COLD_MS = 5 * 60 * 1000;

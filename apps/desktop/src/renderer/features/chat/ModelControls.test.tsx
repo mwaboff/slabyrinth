@@ -24,32 +24,32 @@ const noEffort: ModelDescriptor = {
 } as unknown as ModelDescriptor;
 
 describe("ModelList", () => {
-  it("shows guidance, Recommended, and cost/speed tiers with screen-reader text", () => {
+  it("shows guidance, Recommended and the speed with screen-reader text, and no price marks", () => {
     render(
       <ModelList
         models={FAKE_MODELS}
         value="claude-opus-5-5"
         onPick={() => undefined}
-        caps={{ hasCost: true, hasSpeed: true }}
+        caps={{ hasSpeed: true }}
       />,
     );
     const opusRow = screen.getByRole("radio", { name: /Opus/ });
     expect(opusRow).toHaveAttribute("aria-checked", "true");
     expect(within(opusRow).getByText("Recommended")).toBeInTheDocument();
-    expect(within(opusRow).getByRole("img", { name: "Cost: high" })).toBeInTheDocument();
     expect(within(opusRow).getByRole("img", { name: "Speed: medium" })).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: /Cost/ })).toBeNull();
+    expect(opusRow).not.toHaveTextContent("$");
   });
 
-  it("hides cost and speed when the provider has none (not applicable, never disabled)", () => {
+  it("hides the speed when the provider has none (not applicable, never disabled)", () => {
     render(
       <ModelList
         models={FAKE_MODELS}
         value="claude-opus-5-5"
         onPick={() => undefined}
-        caps={capsOf({ hasCost: false, hasSpeedGuidance: false })}
+        caps={capsOf({ hasSpeedGuidance: false })}
       />,
     );
-    expect(screen.queryByRole("img", { name: /Cost/ })).toBeNull();
     expect(screen.queryByRole("img", { name: /Speed/ })).toBeNull();
   });
 
@@ -60,7 +60,7 @@ describe("ModelList", () => {
         models={[opus, noEffort]}
         value="claude-opus-5-5"
         onPick={onPick}
-        caps={{ hasCost: true, hasSpeed: true }}
+        caps={{ hasSpeed: true }}
       />,
     );
     expect(screen.queryByText("qwen2.5-32b")).toBeNull();
@@ -80,7 +80,7 @@ describe("ModelList", () => {
         models={[opus, noEffort]}
         value="local-qwen"
         onPick={() => undefined}
-        caps={{ hasCost: true, hasSpeed: true }}
+        caps={{ hasSpeed: true }}
       />,
     );
     expect(screen.getByRole("radio", { name: /qwen2.5-32b/ })).toHaveAttribute("aria-checked", "true");
@@ -89,12 +89,7 @@ describe("ModelList", () => {
   it("picks with the mouse and with arrow keys", async () => {
     const onPick = vi.fn();
     render(
-      <ModelList
-        models={FAKE_MODELS}
-        value="claude-opus-5-5"
-        onPick={onPick}
-        caps={{ hasCost: true, hasSpeed: true }}
-      />,
+      <ModelList models={FAKE_MODELS} value="claude-opus-5-5" onPick={onPick} caps={{ hasSpeed: true }} />,
     );
     await userEvent.click(screen.getByRole("radio", { name: /Haiku/ }));
     expect(onPick).toHaveBeenLastCalledWith(expect.objectContaining({ modelId: "claude-haiku-5-5" }));

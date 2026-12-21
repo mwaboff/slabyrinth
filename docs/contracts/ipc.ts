@@ -148,8 +148,6 @@ export interface IpcRequests {
   /** Starts a turn; streaming arrives as "chat:event". Fails "busy" if a turn is running. */
   /** answers: replies to a pending ask_questions card (becomes that call's tool_result). intent drives Smart effort. */
   "chat:send": { req: { text: string; selection?: MapSelection; imageBlobs?: string[]; answers?: { callId: string; answers: Array<{ id: string; answer: string | null }> }; intent?: "chat" | "plan" | "auto" }; res: { turnId: string } };
-  /** Pre-send estimate for the composer hint (UX §5.8): rounded cost and time. */
-  "chat:estimate": { req: { text: string; selection?: ModelSelection; intent?: "chat" | "plan" | "auto" }; res: { costUsd: number | null; seconds: number | null; basis: "history" | "table" } };
   "chat:cancel": { req: { turnId: string }; res: void };
   /** Re-run the last failed/cancelled/refused turn (same user message). */
   "chat:retry": { req: { selection?: ModelSelection }; res: { turnId: string } };

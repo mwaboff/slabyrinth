@@ -3,7 +3,7 @@
  * view_build_3d asked for and answered with a sheet that reaches the provider as an image block, the revision that
  * follows, the per-message budget, 3D off, a generator-5 conversation (released tools) that never sees any of it,
  * older pictures replaced by their captions once a newer version is built, Stop while a picture is being made, the
- * changes-per-message limit, and the picture in the pre-send cost estimate.
+ * changes-per-message limit.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -19,7 +19,7 @@ import { indexElements } from "@slabyrinth/core/plan";
 import type { Finding, Scene } from "@slabyrinth/scene3d";
 import { findingsText, type PlannedKind } from "../../shared/view3dPictures";
 import { SlabyrinthConversationEngine } from "./engine";
-import { PIECES_WAIT_MS, SHEET_TOKENS, trimStalePictures } from "./pictures";
+import { PIECES_WAIT_MS, trimStalePictures } from "./pictures";
 import { BetaFlags } from "./provider/anthropic/betas";
 import { modelSpec } from "./provider/anthropic/models";
 import { buildRequest } from "./provider/anthropic/render";
@@ -575,18 +575,6 @@ describe("3D pictures in a conversation", () => {
     await engine.whenIdle();
     expect(host.eventsOf("turn_finished")[0]?.stopReason).toBe("revision_limit");
     expect(hasImage(resultOf(host, "c1"))).toBe(true);
-  });
-
-  it("the pre-send estimate of a first draft includes the look's picture", async () => {
-    const on = setup([]);
-    const off = setup([], { settings: settingsWith({ view3d: false }) });
-    // the model list is cached on the first send of each engine; estimate needs the descriptor
-    const a = await on.engine.estimate({ text: "draw it", intent: "plan" });
-    const b = await off.engine.estimate({ text: "draw it", intent: "plan" });
-    expect(a.costUsd).not.toBeNull();
-    // the estimate is rounded up a ladder ($0.01, 0.02, 0.05 …), so one sheet (≈ $0.005 written) may not show
-    expect(a.costUsd ?? 0).toBeGreaterThanOrEqual(b.costUsd ?? 0);
-    expect(SHEET_TOKENS).toBe(1049);
   });
 });
 

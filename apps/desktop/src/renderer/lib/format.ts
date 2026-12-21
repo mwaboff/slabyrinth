@@ -26,22 +26,6 @@ export function ftSize(w: number, h: number): string {
   return `${w * FEET_PER_SQ}×${h * FEET_PER_SQ} ft`;
 }
 
-/** UX §5.8 rounding so estimates never look falsely precise. */
-export function roundCost(usd: number): string {
-  if (usd < 0.01) return "< $0.01";
-  const steps = [0.01, 0.02, 0.03, 0.05, 0.08, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.75, 1, 1.5, 2, 3, 5];
-  const v = steps.find((s) => usd <= s * 1.15) ?? Math.ceil(usd);
-  return `$${v.toFixed(2)}`;
-}
-
-export function roundSeconds(s: number): string {
-  if (s < 15) return "~10 s";
-  if (s < 45) return "~30 s";
-  if (s < 50) return "about 40 s";
-  if (s < 90) return "~1 min";
-  return "1–2 min";
-}
-
 export function money(usd: number, digits = 2): string {
   return `$${usd.toFixed(digits)}`;
 }

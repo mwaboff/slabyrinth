@@ -897,16 +897,3 @@ describe("review fixes", () => {
     expect(host.eventsOf("usage")[0]?.usage.outputTokens).toBe(40);
   });
 });
-
-describe("estimates", () => {
-  it("prices the next turn from the table, rounded", async () => {
-    const { engine } = setup([]);
-    await engine.listModels("anthropic", false);
-    const chat = await engine.estimate({ text: "hello", intent: "chat" });
-    const plan = await engine.estimate({ text: "draw a dungeon", intent: "plan" });
-    expect(chat.basis).toBe("table");
-    expect(chat.costUsd).not.toBeNull();
-    expect(plan.costUsd ?? 0).toBeGreaterThan(chat.costUsd ?? 0);
-    expect([5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300, 600]).toContain(plan.seconds);
-  });
-});

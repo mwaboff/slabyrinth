@@ -1046,6 +1046,7 @@
   right: var(--s12);
   bottom: calc(100% - var(--s4));
   padding-top: var(--s14);
+  padding-bottom: var(--s14);
   max-height: calc(100vh - 160px);
   overflow: auto;
 }
@@ -1081,36 +1082,6 @@
   font: 400 12px/17px var(--f-ui);
   color: var(--muted);
   padding: var(--s10) var(--s14) 0;
-}
-
-.modelpop__est {
-  margin-top: var(--s14);
-  padding: var(--s10) var(--s14);
-  background: var(--surface-3);
-  border-radius: 0 0 var(--r-8) var(--r-8);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font: var(--t-small);
-  color: var(--ink-2);
-}
-
-.modelpop__est b {
-  font: 600 13px/18px var(--f-ui);
-  color: var(--ink);
-}
-
-.spendpop {
-  left: var(--s12);
-  right: var(--s12);
-  bottom: calc(100% - var(--s4));
-  padding: var(--s12) var(--s14);
-  font: var(--t-ui);
-  color: var(--ink-2);
-}
-
-.spendpop b {
-  color: var(--ink);
 }
 
 /* model list + effort (shared with Settings) */

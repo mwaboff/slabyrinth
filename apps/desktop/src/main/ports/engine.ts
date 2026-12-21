@@ -154,7 +154,6 @@ export interface ConversationEngine {
     toolMode: "native" | "json" | "none";
   };
   send(req: IpcRequests["chat:send"]["req"]): Promise<{ turnId: string }>;
-  estimate(req: IpcRequests["chat:estimate"]["req"]): Promise<IpcRequests["chat:estimate"]["res"]>;
   cancel(turnId: string): Promise<void>;
   retry(req: IpcRequests["chat:retry"]["req"]): Promise<{ turnId: string }>;
   /**

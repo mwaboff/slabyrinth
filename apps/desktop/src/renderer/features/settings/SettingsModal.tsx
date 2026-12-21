@@ -40,7 +40,7 @@ export const UPDATE_CHECK_HELP =
   "Once a day Slabyrinth asks GitHub whether a newer version exists. The request is anonymous: no key, no maps, no identifiers. Nothing is downloaded or installed for you.";
 import { pickProjectsFolder, pickTaleSpireFolder } from "../../app/folders";
 import { EffortControl, ModelList, capsOf, snapEffort } from "../chat/ModelControls";
-import { money, relativeTime, roundCost } from "../../lib/format";
+import { money, relativeTime } from "../../lib/format";
 import type { AppSettings } from "../../../shared/project";
 import type { IpcRequests } from "../../../shared/ipc";
 
@@ -128,14 +128,6 @@ function AiSection({ s }: { s: AppSettings }) {
       },
     );
   }, [sec?.hasKey, s.defaultSelection.providerId]);
-  const perPlan = (m: (typeof models)[number]): string | null => {
-    if (!caps.hasCost || !m.pricing) return null;
-    const mult = { low: 0.6, medium: 1, high: 1.5, xhigh: 2.2, max: 3 }[
-      m.effort.supported ? m.effort.default : "medium"
-    ];
-    const c = roundCost((14000 * m.pricing.inputPerMTok + 6000 * mult * m.pricing.outputPerMTok) / 1_000_000);
-    return `${c.startsWith("<") ? c : `≈ ${c}`} per plan`;
-  };
   return (
     <>
       <h3>AI provider</h3>
@@ -256,7 +248,6 @@ function AiSection({ s }: { s: AppSettings }) {
           models={models}
           value={s.defaultSelection.modelId}
           caps={caps}
-          perPlan={perPlan}
           ariaLabel="Default model"
           onPick={(m) => {
             const snap = snapEffort(m, s.defaultSelection.effort);

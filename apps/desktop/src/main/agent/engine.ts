@@ -66,16 +66,15 @@ import { outlineView } from "@slabyrinth/core/text";
 import type { AppError, ChatEvent, IpcRequests } from "../../shared/ipc";
 import type { ChatMessageMeta, Conversation, ProjectFile } from "../../shared/project";
 import { CLOSE_UPS_PER_ASSEMBLY, agentSettings, turnLimits } from "../../shared/agentSettings";
-import { activeSizeTier, checkSecondsPerStep } from "../../shared/sizeTier";
+import { activeSizeTier } from "../../shared/sizeTier";
 import { redactString } from "../logger";
 import { EnginePortError, type ConversationEngine, type EngineHost } from "../ports/engine";
 import { DEADLINES, withDeadline } from "../util/deadline";
-import { ZERO_USAGE, addCost, addUsage, costOf, promptTokens, ratesFor } from "./cost";
+import { ZERO_USAGE, addCost, addUsage, costOf, promptTokens } from "./cost";
 import { errorInfo, isRetryableKind } from "./provider/errors";
 import {
   CACHE_COLD_MS,
   PIECES_WAIT_MS,
-  SHEET_TOKENS,
   failedLook,
   hadFirstDraft,
   hasStalePictures,
@@ -220,20 +219,6 @@ const NOTHING_SPENT: Spent = {
   closeUpsOf: new Map(),
 };
 
-const roundCostLadder = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50];
-const roundSecondsLadder = [5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300, 600];
-function roundUp(v: number, ladder: readonly number[]): number {
-  return ladder.find((x) => v <= x) ?? Math.ceil(v);
-}
-
-/** Expected output tokens per step by intent and effort (built-in table, used until the user has history). */
-const OUTPUT_TABLE: Record<"chat" | "plan", Record<EffortLevel, number>> = {
-  chat: { low: 400, medium: 800, high: 1500, xhigh: 2500, max: 4000 },
-  plan: { low: 6000, medium: 10000, high: 16000, xhigh: 24000, max: 32000 },
-};
-const STEPS_TABLE = { chat: 1, plan: 3 } as const;
-const TOKENS_PER_SECOND: Record<1 | 2 | 3, number> = { 1: 40, 2: 70, 3: 120 };
-
 interface RunningTurn {
   turnId: string;
   abort: AbortController;
@@ -325,7 +310,7 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
   /** Synchronous lock held while a turn is being set up (between the entry call and startTurn). */
   private starting = false;
   private readonly models = new Map<ProviderId, { at: number; list: ModelDescriptor[] }>();
-  /** Time of the last request per conversation (cache warmth for estimates). */
+  /** Time of the last request per conversation (cache warmth, for trimming old pictures). */
   private readonly lastRequestAt = new Map<string, number>();
   private pendingAlternatives: {
     conversationId: string;
@@ -1755,51 +1740,6 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
 
   // ───────────────────────────── other channels ─────────────────────────────
 
-  async estimate(req: IpcRequests["chat:estimate"]["req"]): Promise<IpcRequests["chat:estimate"]["res"]> {
-    const conv = this.conversation();
-    const selection = req.selection ?? conv.selection;
-    const d =
-      this.cachedDescriptor(selection) ??
-      (await this.descriptor(selection, this.provider(selection.providerId)).catch(() => undefined));
-    const intent = this.intentOf(req.intent ?? "auto");
-    const effort = snapEffort(selection.effort, d) ?? "medium";
-    const assistants = conv.items.filter(
-      (i): i is AssistantItem =>
-        i.type === "assistant" && i.usage !== undefined && i.excludedFromContext !== true,
-    );
-    const lastUsage = assistants[assistants.length - 1]?.usage;
-    const context =
-      (lastUsage ? promptTokens(lastUsage) + lastUsage.outputTokens : 9000) + Math.ceil(req.text.length / 4);
-    const sameModel = assistants
-      .filter((a) => a.servedBy.modelId === selection.modelId)
-      .map((a) => a.usage?.outputTokens ?? 0);
-    const basis: "history" | "table" = sameModel.length >= 3 ? "history" : "table";
-    const perStep = basis === "history" ? median(sameModel) : OUTPUT_TABLE[intent][effort];
-    const steps = STEPS_TABLE[intent];
-    const outTokens = perStep * steps;
-    // a conversation's first draft gets the app's one 3D look (also on a map that already has a plan): one sheet
-    // (estimated, agent/pictures.ts) read by the later steps
-    const look =
-      intent === "plan" && !hadFirstDraft(conv.items) && this.picturesAllowed(conv, d) ? SHEET_TOKENS : 0;
-    let costUsd: number | null = null;
-    if (d?.pricing) {
-      const r = ratesFor(d.pricing, context);
-      const warm =
-        this.now().getTime() - (this.lastRequestAt.get(conv.id) ?? 0) < 5 * 60 * 1000 &&
-        selection.modelId === conv.selection.modelId;
-      const firstRead = (context * (warm ? r.cacheRead : r.write5m)) / 1e6;
-      const laterReads = ((steps - 1) * context * r.cacheRead + look * r.write5m) / 1e6;
-      costUsd = roundUp(firstRead + laterReads + (outTokens * r.output) / 1e6, roundCostLadder);
-    }
-    const tps = TOKENS_PER_SECOND[d?.speedTier ?? 2];
-    // at the experimental map sizes main checks and reviews the plan after each step: seconds the model doesn't spend
-    const seconds = roundUp(
-      outTokens / tps + (2 + checkSecondsPerStep(this.sizeTier())) * steps,
-      roundSecondsLadder,
-    );
-    return { costUsd, seconds, basis };
-  }
-
   /** Resolves when no turn is running (headless callers: tests, the eval harness). */
   async whenIdle(): Promise<void> {
     while (this.running) await this.running.done;
@@ -2163,12 +2103,6 @@ export function danglingToolCalls(
     if (calls.length > 0) out.push({ index, turnId: it.turnId, calls });
   });
   return out;
-}
-
-function median(xs: readonly number[]): number {
-  const s = [...xs].sort((a, b) => a - b);
-  const m = Math.floor(s.length / 2);
-  return s.length % 2 === 1 ? (s[m] ?? 0) : ((s[m - 1] ?? 0) + (s[m] ?? 0)) / 2;
 }
 
 function findLastIndex<T>(xs: readonly T[], pred: (x: T, i: number) => boolean, from = 0): number {

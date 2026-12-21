@@ -238,11 +238,6 @@ export const requestSchemas: RequestSchemas = {
       .optional(),
     intent: z.enum(["chat", "plan", "auto"]).optional(),
   }),
-  "chat:estimate": z.strictObject({
-    text: z.string().max(100_000),
-    selection: modelSelectionSchema.optional(),
-    intent: z.enum(["chat", "plan", "auto"]).optional(),
-  }),
   "chat:cancel": z.strictObject({ turnId: z.string().min(1).max(64) }),
   "chat:retry": z.strictObject({ selection: modelSelectionSchema.optional() }),
   "chat:selectAlternative": z.strictObject({

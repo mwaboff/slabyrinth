@@ -42,7 +42,6 @@ const requestChannels = [
   "plan:editText",
   "brief:update",
   "chat:send",
-  "chat:estimate",
   "chat:cancel",
   "chat:retry",
   "chat:selectAlternative",

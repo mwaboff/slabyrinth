@@ -23,8 +23,6 @@ beforeEach(() => {
   setBridge({
     invoke: (channel: string, req: unknown) => {
       calls.push([channel, req]);
-      if (channel === "chat:estimate")
-        return Promise.resolve({ ok: false, error: { code: "x", message: "" } });
       // the queue asks main which map is open before each of its sends
       if (channel === "project:snapshot") return Promise.resolve({ ok: true, value: { projectId: "map-a" } });
       return Promise.resolve({ ok: true, value: { turnId: "sent" } });

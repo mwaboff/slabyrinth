@@ -3,7 +3,7 @@
  * things a GM sees, so its words say both: the 3D tab shows TaleSpire's real piece shapes, and Claude may look at the
  * map in 3D while revising (how many pictures per message is the line under it). Off: nothing is read from TaleSpire's
  * pieces, every piece is a box and Claude gets no 3D pictures (its view_build_3d says they are off, and there is no
- * look after the first draft). The help line quotes no price (a picture is about SHEET_TOKENS, main/agent/pictures.ts).
+ * look after the first draft). The help line quotes no price.
  * Saved through settings:update as the whole agent group with the one field changed, like "Map changes per message". A
  * list, not a number field, so a half-typed value is never saved.
  */
