@@ -197,10 +197,11 @@ index when one is present and is skipped on CI. Only ids, names and geometry are
   verified); an outdoor `link.stairs` (Rural Stairs).
 - **Tall pieces:** monolith, cave_column, statue_large (a 4-tile hooded statue), timber supports, a hanging cage and
   chains, tall banners, large webs.
-- **Runtime enrichment** (`palette/auto.ts`, `catalog/classify.ts`): `loadPalettes({ catalog })` adds assets from the
-  scanned catalog to the roles they classify into, as low-weight variants. Role rules are data (name words, size class,
-  footprint). Only roles a theme already has receive them, and only assets that share a name word with that role's
-  curated variants (a tone guard). The `custom` feature uses the same name-first search and reports `custom_resolved`.
+- **Pieces taken from the install** (`palette/auto.ts`): `loadPalettes({ catalog })` adds a closed list of 16 pieces no
+  palette names to seven `feature.*` roles, as low-weight variants, when the scanned catalog has them. Only roles a theme
+  already has receive them, and only where the piece shares a name word with that role's curated variants (a tone guard).
+  A piece a game update adds joins no palette. The `custom` feature does search the whole catalog, by name
+  (`catalog/classify.ts` `searchCatalog`), and reports `custom_resolved`.
 - Default variants fit their feature's footprint; larger assets are opt-in variants (`huge`, `spread`, `wide`, `pale`).
 - **Unverified in game:** stalactites are raised so their top is 2.5 above the floor (tip-down orientation assumed);
   wall roots, vines and chains mount on their S side; the facing of the rock, marble and ramp stairs; railing facing.
@@ -374,7 +375,7 @@ Never block slab generation on a parse failure. The palette only needs UUIDs and
   5. Never mutate already-compiled slabs.
 
   Everything stays read-only on the install.
-- **New assets without an app release:** the generator should resolve roles by `folder`/`groupTag`/`kind` and size filters, with pinned names as preferences, so assets added by an update are usable as soon as the catalog refreshes. Only placement conventions for brand-new kits need human confirmation (calibration).
+- **New assets without an app release:** never by resolving roles with a catalog search, which would let an update change maps that exist (`docs/decisions.md`, 2026-12-21). An added asset is there at once for the piece search, assemblies and `custom` features; joining a palette takes a palette change. Placement conventions for brand-new kits need human confirmation (calibration).
 - **Packaging:** ship the reader as TypeScript in the app (port of `TsIndexReader.cs`), plus a golden test that parses a fixture header and a few hand-built records. The real `index` files must not be committed (see §4).
 
 ## 10. "Open TaleSpire" button (launch or focus only)
