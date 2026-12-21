@@ -3,7 +3,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type R
 import type { PlanDiff } from "@slabyrinth/core";
 import type { AppError, OutstandingIssues, ProjectSnapshot } from "../../../shared/ipc";
 import type { ChatMessageMeta } from "../../../shared/project";
-import type { ChatItem, ModelSelection } from "../../../main/agent/provider/types";
+import type { ChatItem, ModelSelection, Usage } from "../../../main/agent/provider/types";
 import { Icon, Mark } from "../../ui/Icon";
 import { useDismiss } from "../../ui/dismiss";
 import { useChat } from "../../stores/chat";
@@ -13,7 +13,8 @@ import { EFFORT_LABEL, shortModelName, useSettings } from "../../stores/settings
 import { useMap } from "../../stores/map";
 import { useApp } from "../../stores/app";
 import { tryCall } from "../../bridge/client";
-import { duration, money, relativeTime } from "../../lib/format";
+import { allTokens, duration, money, relativeTime, spentText } from "../../lib/format";
+import { lastReplies } from "../../stores/replies";
 import { approve, run, undo } from "../../app/actions";
 import { RichText, withRefs } from "./RichText";
 import { STARTERS } from "./starters";
@@ -36,12 +37,15 @@ import {
 function metaLine(
   m: ChatMessageMeta | undefined,
   models: Parameters<typeof shortModelName>[1],
+  /** The whole reply's tokens, all its steps. */
+  usage: Usage | undefined,
 ): string | null {
   if (!m) return null;
   const parts = [shortModelName(m.servedBy.modelId, models)];
   if (m.effortUsed) parts.push(EFFORT_LABEL[m.effortUsed] ?? m.effortUsed);
   parts.push(duration(m.durationMs));
   if (m.cost) parts.push(money(m.cost.amount));
+  else if (usage && allTokens(usage) > 0) parts.push(spentText(null, usage));
   return parts.join(" · ");
 }
 
@@ -701,7 +705,7 @@ function AiMessage({
       }
     }
   }
-  const line = metaLine(m, models);
+  const line = metaLine(m, models, lastReplies({ items, meta }, 1)[0]?.usage);
   return (
     <div className="msg-ai">
       <Mark size={24} className="avatar" />

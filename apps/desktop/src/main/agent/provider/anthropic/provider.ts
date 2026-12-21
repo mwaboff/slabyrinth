@@ -184,7 +184,7 @@ interface Accounted {
 }
 
 /** Usage and cost of one response; with usage.iterations (fallback, compaction), each attempt at its own model's rates. */
-export function accountUsage(u: BetaUsage, requested: AnthropicModelSpec | undefined): Accounted {
+export function accountUsage(u: BetaUsage, requested: string): Accounted {
   const iterations = (u.iterations ?? []).filter(
     (it): it is Extract<NonNullable<BetaUsage["iterations"]>[number], { input_tokens: number }> =>
       typeof (it as { input_tokens?: unknown }).input_tokens === "number",
@@ -198,7 +198,7 @@ export function accountUsage(u: BetaUsage, requested: AnthropicModelSpec | undef
     };
     return {
       usage,
-      cost: costOf(usage, requested?.pricing ?? null, u.cache_creation?.ephemeral_1h_input_tokens ?? 0),
+      cost: costOf(usage, pricingOf(requested), u.cache_creation?.ephemeral_1h_input_tokens ?? 0),
     };
   }
   const attempts: NonNullable<Usage["attempts"]> = [];
@@ -213,7 +213,7 @@ export function accountUsage(u: BetaUsage, requested: AnthropicModelSpec | undef
       cache_creation_input_tokens?: number;
       cache_creation?: { ephemeral_1h_input_tokens: number } | null;
     };
-    const modelId = typeof r.model === "string" ? r.model : (requested?.id ?? "unknown");
+    const modelId = typeof r.model === "string" ? r.model : requested;
     const a = {
       modelId,
       inputTokens: r.input_tokens,
@@ -293,9 +293,10 @@ export function partsOf(
 export function withEarlierAttempts(
   result: StepResult,
   spent: readonly Usage[],
-  spec: AnthropicModelSpec | undefined,
+  requested: string,
 ): StepResult {
   if (spent.length === 0) return result;
+  const pricing = pricingOf(requested);
   let usage = result.usage;
   let amount = result.cost?.amount ?? 0;
   for (const u of spent) {
@@ -306,12 +307,16 @@ export function withEarlierAttempts(
       cacheReadTokens: usage.cacheReadTokens + u.cacheReadTokens,
       cacheWriteTokens: usage.cacheWriteTokens + u.cacheWriteTokens,
     };
-    amount += costOf(u, spec?.pricing ?? null)?.amount ?? 0;
+    amount += costOf(u, pricing)?.amount ?? 0;
   }
   const out: StepResult = {
     ...result,
     usage,
-    cost: result.cost === null && !spec ? null : { currency: "USD", amount: round6(amount), estimated: true },
+    // without a price nothing is counted: never a $0 standing for "unknown"
+    cost:
+      result.cost === null && pricing === null
+        ? null
+        : { currency: "USD", amount: round6(amount), estimated: true },
   };
   if (out.assistant) out.assistant = { ...out.assistant, usage };
   return out;
@@ -456,7 +461,7 @@ export class AnthropicProvider implements ChatProvider {
       const partial: { usage: Usage | null } = { usage: null };
       try {
         const result = await this.streamOnce(client, built.params, request, spec, onEvent, signal, partial);
-        return withEarlierAttempts(result, spent, spec);
+        return withEarlierAttempts(result, spent, request.selection.modelId);
       } catch (err) {
         if (partial.usage !== null) {
           // Reported as a usage event: if this step finally fails, the engine counts these; if it succeeds, the
@@ -576,7 +581,7 @@ export class AnthropicProvider implements ChatProvider {
     onEvent: StepEventSink,
   ): StepResult {
     const stopReason = mapStopReason(msg.stop_reason);
-    const { usage, cost } = accountUsage(msg.usage, spec);
+    const { usage, cost } = accountUsage(msg.usage, request.selection.modelId);
     onEvent({ type: "usage", usage });
     const result: StepResult = { stopReason, usage, cost };
     // A refusal is reported in the result; the notice about how the turn ended is the engine's (one notice).

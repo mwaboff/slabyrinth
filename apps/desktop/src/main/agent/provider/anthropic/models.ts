@@ -3,8 +3,8 @@
  * Models API lacks: default effort, guidance, cost/speed tiers, pricing, fallback and per-message-effort support)
  * merged with the live Models API.
  *
- * Ids, context sizes and prices come from the claude-api skill (model catalog cached 2026-11-03). They are an
- * estimate; the UI says so and the Anthropic bill is authoritative.
+ * Ids, context sizes and prices come from Anthropic's published model pages. Spending is each reply's token counts
+ * priced with them.
  */
 import type { ModelInfo } from "@anthropic-ai/sdk/resources/models";
 import type { EffortLevel, ModelDescriptor, Pricing } from "../types";
@@ -127,16 +127,24 @@ export const ANTHROPIC_MODELS: readonly AnthropicModelSpec[] = [
   },
 ];
 
-/** Prices of models that can serve a step only as a server-side refusal fallback (not offered in the picker). */
-export const FALLBACK_TARGET_PRICING: Readonly<Record<string, Pricing>> = {
+/**
+ * Prices of models the bundled list above doesn't offer: those found through the Models API, and those that can serve
+ * a step only as a server-side refusal fallback.
+ */
+const UNLISTED_PRICING: Readonly<Record<string, Pricing>> = {
+  "claude-opus-5-6": price(4, 20, 0.2),
+  "claude-sonnet-5-6": price(2, 10, 0.1),
   "claude-opus-4-8": price(5, 25, 0.5),
   "claude-opus-5": price(5, 25, 0.5),
   "claude-sonnet-5": price(2, 10, 0.2),
 };
 
-/** Pricing for any model id the adapter may see in a response, or null when unknown (never guessed). */
+/**
+ * The one place a model's price is looked up: the price of any model id the adapter may see, or null when unknown
+ * (never guessed; the app then says the cost isn't counted).
+ */
 export function pricingOf(id: string): Pricing | null {
-  return modelSpec(id)?.pricing ?? FALLBACK_TARGET_PRICING[id] ?? null;
+  return modelSpec(id)?.pricing ?? UNLISTED_PRICING[id] ?? null;
 }
 
 export function modelSpec(id: string): AnthropicModelSpec | undefined {
@@ -236,7 +244,7 @@ export function mergeModelList(api: readonly ModelInfo[]): ModelDescriptor[] {
         refusalFallback: false,
         reasoningSummaries: live.capabilities?.thinking.supported ?? false,
       },
-      pricing: null,
+      pricing: pricingOf(live.id),
       source: "api",
       createdAt: live.created_at,
       status: live.lifecycle === "deprecated" ? "legacy" : "available",

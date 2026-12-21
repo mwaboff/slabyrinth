@@ -8,9 +8,14 @@ import type {
 import type { ModelInfo } from "@anthropic-ai/sdk/resources/models";
 import { SYSTEM_PROMPT, toolsForConversation, INVALID_JSON_KEY } from "@slabyrinth/core/agent";
 import type { StepEvent, StepRequest } from "../types";
-import { AnthropicProvider, accountUsage, type AnthropicClientLike, type StreamLike } from "./provider";
+import {
+  AnthropicProvider,
+  accountUsage,
+  withEarlierAttempts,
+  type AnthropicClientLike,
+  type StreamLike,
+} from "./provider";
 import { mapAnthropicError } from "./errors";
-import { modelSpec } from "./models";
 
 // ───────────── mocked SDK stream ─────────────
 
@@ -481,7 +486,7 @@ describe("models, pricing, switching", () => {
     });
   });
 
-  it("merges the live list: missing models become unavailable, unknown ones appear without pricing", async () => {
+  it("merges the live list: missing models become unavailable, new ones are priced only when known", async () => {
     const live = (id: string): ModelInfo =>
       ({
         id,
@@ -509,9 +514,17 @@ describe("models, pricing, switching", () => {
         },
       }) as unknown as ModelInfo;
     const p = provider(
-      new MockClient([], [live("claude-opus-5-5"), live("claude-sonnet-5-5"), live("claude-sonnet-6")]),
+      new MockClient(
+        [],
+        ["claude-opus-5-5", "claude-sonnet-5-5", "claude-sonnet-5-6", "claude-sonnet-6"].map(live),
+      ),
     );
     const list = await p.listModels(new AbortController().signal);
+    expect(list.find((m) => m.modelId === "claude-sonnet-5-6")?.pricing).toMatchObject({
+      inputPerMTok: 2,
+      outputPerMTok: 10,
+      cacheReadPerMTok: 0.1,
+    });
     expect(list.find((m) => m.modelId === "claude-opus-5-5")).toMatchObject({
       source: "api+static",
       status: "recommended",
@@ -534,7 +547,7 @@ describe("models, pricing, switching", () => {
         cache_creation: null,
         iterations: null,
       } as never,
-      modelSpec("claude-haiku-5-5"),
+      "claude-haiku-5-5",
     );
     expect(u.cost?.amount).toBeCloseTo((150_000 * 0.5 + 1000 * 2.5) / 1e6, 9);
     const w = accountUsage(
@@ -546,9 +559,27 @@ describe("models, pricing, switching", () => {
         cache_creation: { ephemeral_1h_input_tokens: 1000, ephemeral_5m_input_tokens: 0 },
         iterations: null,
       } as never,
-      modelSpec("claude-opus-5-5"),
+      "claude-opus-5-5",
     );
     expect(w.cost?.amount).toBeCloseTo((1000 * 8) / 1e6, 9);
+  });
+
+  it("prices a model the bundled list doesn't offer, and counts nothing for one with no known price", () => {
+    const reply = {
+      input_tokens: 1_000_000,
+      output_tokens: 1_000_000,
+      cache_read_input_tokens: 1_000_000,
+      cache_creation_input_tokens: 0,
+      cache_creation: null,
+      iterations: null,
+    } as never;
+    expect(accountUsage(reply, "claude-opus-5-6").cost?.amount).toBeCloseTo(4 + 20 + 0.2, 9);
+    expect(accountUsage(reply, "claude-sonnet-5-6").cost?.amount).toBeCloseTo(2 + 10 + 0.1, 9);
+    expect(accountUsage(reply, "claude-new-9").cost).toBeNull();
+    const usage = accountUsage(reply, "claude-new-9").usage;
+    const step = { stopReason: "end_turn", usage, cost: null } as const;
+    expect(withEarlierAttempts(step, [usage], "claude-new-9").cost).toBeNull();
+    expect(withEarlierAttempts(step, [usage], "claude-sonnet-5-6").cost?.amount).toBeCloseTo(12.1, 9);
   });
 
   it("describeSwitch: effort-only keeps the cache with per-message effort; model change resets and may drop reasoning", () => {

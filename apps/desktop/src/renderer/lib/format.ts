@@ -1,4 +1,5 @@
 /** Small pure formatting helpers shared across the UI (and the fake bridge). */
+import type { Cost, Usage } from "../../main/agent/provider/types";
 
 /** Ruler column letters: 0 → A, 25 → Z, 26 → AA. */
 export function colLetters(i: number): string {
@@ -26,7 +27,9 @@ export function ftSize(w: number, h: number): string {
   return `${w * FEET_PER_SQ}×${h * FEET_PER_SQ} ft`;
 }
 
+/** Dollars; a counted amount that would round to nothing says so instead of $0.00. */
 export function money(usd: number, digits = 2): string {
+  if (usd > 0 && usd < 0.005) return "< $0.01";
   return `$${usd.toFixed(digits)}`;
 }
 
@@ -34,6 +37,26 @@ export function tokens(n: number): string {
   if (n < 1000) return `${n} tok`;
   return `${Math.round(n / 1000)}k tok`;
 }
+
+/** Every token of a usage record, however it was priced. */
+export function allTokens(u: Usage): number {
+  return u.inputTokens + u.outputTokens + u.cacheReadTokens + u.cacheWriteTokens;
+}
+
+/**
+ * What was spent, from the counted cost and tokens. No cost with tokens used means the model has no known price: the
+ * tokens are shown and nothing stands in for the money (never $0.00).
+ */
+export function spentText(cost: Cost | null | undefined, usage: Usage): string {
+  if (cost) return money(cost.amount);
+  const n = allTokens(usage);
+  return n > 0 ? `${tokens(n)} · cost not counted` : money(0);
+}
+
+/** Where the spending figures come from, said wherever they are summed up. */
+export const SPENDING_NOTE =
+  "Counted from the tokens each reply used, at Anthropic's published prices. A reply you stop or that fails can " +
+  "be counted low. Models with no known price aren't counted.";
 
 export function duration(ms: number): string {
   const s = Math.round(ms / 1000);

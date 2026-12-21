@@ -78,7 +78,7 @@ test("Map changes per message: Claude stops at the limit, Keep going grants more
       "Claude has changed the map once for this message and wants to keep going.",
       { timeout: 30_000 },
     );
-    await expect(card).toContainText(/This message has cost about \$\d+\.\d\d so far/);
+    await expect(card).toContainText(/This message has cost \$\d+\.\d\d so far/);
     expect(unwrap(await invoke(page, "project:snapshot", undefined)).head).toBe(1);
 
     await card.getByRole("button", { name: "Keep going (up to 1 more change)" }).click();

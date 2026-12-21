@@ -82,7 +82,7 @@ describe("RevisionLimitCard", () => {
     expect(
       await screen.findByText("Claude has changed the map 4 times for this message and wants to keep going."),
     ).toBeInTheDocument();
-    expect(screen.getByText(/This message has cost about \$0\.42 so far\./)).toBeInTheDocument();
+    expect(screen.getByText(/This message has cost \$0\.42 so far\./)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Keep going (up to 4 more changes)" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "That's enough" })).toBeInTheDocument();
     // the way to the setting says what it changes
@@ -121,7 +121,7 @@ describe("RevisionLimitCard", () => {
     expect(
       await screen.findByText("Claude has changed the map 4 times for this message and wants to keep going."),
     ).toBeInTheDocument();
-    expect(screen.getByText(/cost about \$0\.45 so far/)).toBeInTheDocument();
+    expect(screen.getByText(/cost \$0\.45 so far/)).toBeInTheDocument();
     useChat.setState({ draft: "Something else" });
     await act(async () => {
       await useChat.getState().send();

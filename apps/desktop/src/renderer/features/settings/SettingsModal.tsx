@@ -40,7 +40,7 @@ export const UPDATE_CHECK_HELP =
   "Once a day Slabyrinth asks GitHub whether a newer version exists. The request is anonymous: no key, no maps, no identifiers. Nothing is downloaded or installed for you.";
 import { pickProjectsFolder, pickTaleSpireFolder } from "../../app/folders";
 import { EffortControl, ModelList, capsOf, snapEffort } from "../chat/ModelControls";
-import { money, relativeTime } from "../../lib/format";
+import { SPENDING_NOTE, relativeTime, spentText } from "../../lib/format";
 import type { AppSettings } from "../../../shared/project";
 import type { IpcRequests } from "../../../shared/ipc";
 
@@ -335,13 +335,15 @@ function SpendingSection({ s }: { s: AppSettings }) {
   return (
     <>
       <h3>Spending</h3>
-      <p className="lead">Estimates from token counts; your Anthropic bill is authoritative.</p>
+      <p className="lead">{SPENDING_NOTE}</p>
       <Row label="Totals">
         <div className="totals">
           <span>This map</span>
-          <b>{project ? money(project.conversation.totals.cost?.amount ?? 0) : "—"}</b>
+          <b>
+            {project ? spentText(project.conversation.totals.cost, project.conversation.totals.usage) : "—"}
+          </b>
           <span>All time</span>
-          <b>{money(s.spending.allTime.cost?.amount ?? 0)}</b>
+          <b>{spentText(s.spending.allTime.cost, s.spending.allTime.usage)}</b>
         </div>
       </Row>
       <Row label="Per action">
