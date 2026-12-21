@@ -62,12 +62,11 @@ describe("chat store", () => {
     expect(useChat.getState().inFlight).toBe(false);
   });
 
-  it("does not carry chips, draft or estimate into another project", () => {
+  it("does not carry chips or draft into another project", () => {
     useChat.getState().addRef({ type: "room", id: "hall", levelId: "l1", label: "Hall", key: "2" });
     useChat.getState().setDraft("about the hall");
-    useChat.getState().setEstimate({ costUsd: 0.05, seconds: 30 });
     useChat.getState().hydrate([], {}, sel, null);
-    expect(useChat.getState()).toMatchObject({ refs: [], draft: "", estimate: null });
+    expect(useChat.getState()).toMatchObject({ refs: [], draft: "" });
   });
 
   it("shows a refused Retry's reason and never sends twice", async () => {

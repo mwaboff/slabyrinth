@@ -606,15 +606,15 @@ Phases are **derived** from data, as the UX specifies: brief (no version), plan,
 | `claude-haiku-5-5` | low…max | **medium** | adaptive | none (not offered) | $0.10 / $0.50 (≤100K prompt), $0.50 / $2.50 above |
 
 - Cache writes: 1.25× (5 m) or 2× (1 h) of input.
-- Prices are an estimate as of 2026-11 (`Pricing.asOf`), and the UI says so.
+- Prices are Anthropic's published ones as of `Pricing.asOf`. `pricingOf` also knows models that are not in the picker's table (fallback targets, and newer ones found through the Models API).
 - Unknown new models from the API appear under "Other models". Their effort levels come from the capabilities tree, with default `high` if supported. They have no guidance.
 - Non-Anthropic models may have `effort.supported=false`. The UI then hides the effort control.
 
-**Selection and switching.** The selection is `{providerId, modelId, effort}` per conversation and is saved in the project. It applies to the **next** message; changes are refused while a turn runs. Each change appends a `marker` item and a system line ("Now using Opus · Thorough"). The safe behaviour:
+**Selection and switching.** The selection is `{providerId, modelId, effort}` per conversation and is saved in the project. It applies to the **next** message; changes are refused while a turn runs. Each change appends a `marker` item and a system line ("Now using Opus · High"). The safe behaviour:
 
-- **Effort change, same model.** The Anthropic adapter renders the marker as an effort-only `{role:"system", content:[], output_config:{effort}}` message (beta `mid-conversation-output-config-2026-07-01`) when the model supports it (Opus 5.5, Sonnet 5.5, Haiku 5.5, Fable 5.2). This keeps the prompt cache. Otherwise it changes the top-level `output_config.effort`, which invalidates the messages cache; the popover says "next message re-reads the conversation" with an estimated cost. If the effort is not valid for the model, it snaps to the model's default, as UX §5.8 specifies.
+- **Effort change, same model.** The Anthropic adapter renders the marker as an effort-only `{role:"system", content:[], output_config:{effort}}` message (beta `mid-conversation-output-config-2026-07-01`) when the model supports it (Opus 5.5, Sonnet 5.5, Haiku 5.5, Fable 5.2). This keeps the prompt cache. Otherwise it changes the top-level `output_config.effort`, which invalidates the messages cache; the popover says "next message re-reads the conversation". If the effort is not valid for the model, it snaps to the model's default, as UX §5.8 specifies.
 - **Model change.**
-  - Caches are per model, so the next request re-reads everything uncached. `describeSwitch` estimates that cost, and the popover shows it inline; there is no modal, per UX.
+  - Caches are per model, so the next request re-reads everything uncached. `describeSwitch` says so, and the popover shows it inline; there is no modal, per UX.
   - Thinking blocks are passed back **unchanged**: Opus 5.5 blocks are readable only by Fable 5.1/5.2 and Mythos, so the API drops what the new model can't read (unbilled; `model_binding_mismatch`).
   - The adapter never strips blocks itself.
   - Tools stay frozen, including `view_map_image`, as above.
@@ -699,9 +699,11 @@ Consecutive user-role entries (tool_results followed by user) merge into one API
 - When `usage.iterations` is present (fallback), each attempt is priced at its own model's rates, and `attempts[]` lists them.
 - Cost uses the descriptor `Pricing`, including Haiku's above-100K tier.
 - Totals are kept per conversation, per project, and all-time (in settings).
-- The UI says these figures are estimates and that the Anthropic bill is authoritative.
+- The UI says the figures are counted from each reply's tokens at Anthropic's published prices.
 
-**Pre-send estimate (`chat:estimate`).** The estimate is: the last prompt size, plus the new text's tokens (characters ÷ 4), priced at cache-read rates if the last request was under 5 min ago (otherwise write rates); plus the expected output by intent and effort, from the median of this user's past turns or a built-in table. It is rounded per UX.
+**No forecasts** (decisions.md 2026-12-21). The app shows only what was counted. A model with no known price (`pricingOf`) has no cost: its tokens are shown and the app says the cost isn't counted. A stopped or failed reply never sends its final token count, so it can be counted low.
+
+**Warnings**, both from counted spending: per map (the title-bar meter), and per request (`perActionWarnUsd`): the renderer adds up the usage events of one GM message, its "Keep going"s included, and warns once when the total passes the amount. It never stops the work.
 
 ### 3.11 Weak or no tool calling (provider-neutral degradation)
 
@@ -750,7 +752,7 @@ Nothing in the engine, IPC, settings, tools, or cost code assumes Anthropic. The
 The project file holds everything; see `project.ts`. On reopen:
 
 - The engine rebuilds API messages from the neutral items and providers' `raw` payloads deterministically. Same provider and model gives a byte-identical prefix, so preserved thinking stays valid.
-- The cache is cold after the TTL, which costs one cache write on the next turn. The estimate shows it.
+- The cache is cold after the TTL, which costs one cache write on the next turn.
 - A different API key or organization causes `organization_binding_mismatch` drops, which are tolerated through `drop_block`.
 - A different model follows §3.8; a different provider uses neutral rendering.
 - A pending `ask_questions` card is restored from `pendingQuestions`.
@@ -1083,7 +1085,7 @@ The full list is in `ipc.ts`. Summary:
 | providers / models | `providers:list`, `providers:check`, `models:list` |
 | project | `project:new`, `open`, `saveCopyAs`, `rename`, `duplicate`, `trash`, `revealInFolder`, `close`, `snapshot`, `list`, `importPlan`, `exportPlan` · events `project:changed`, `menu:command` |
 | plan / history | `plan:applyOps`, `undo`, `redo`, `restore`, `getVersion`, `diff`, `approve`, `editText`, `brief:update` · event `plan:changed` |
-| chat | `chat:send`, `estimate`, `cancel`, `retry`, `continue`, `selectAlternative`, `previewSwitch`, `setSelection`, `setEffort`, `newConversation` · event `chat:event` (turn/step lifecycle, deltas, tool calls, progress, brief updates, question cards, notices, usage, finish/fail) |
+| chat | `chat:send`, `cancel`, `retry`, `continue`, `selectAlternative`, `previewSwitch`, `setSelection`, `setEffort`, `newConversation` · event `chat:event` (turn/step lifecycle, deltas, tool calls, progress, brief updates, question cards, notices, usage, finish/fail) |
 | build / export | `compile:estimate`, `compile:run`, `compile:cancel`, `build:setPasted`, `build:saveChunk`, `export:savePng`, `export:roomKeyMarkdown`, `clipboard:writeText` · event `compile:progress` |
 | TaleSpire / assets | `catalog:status`, `catalog:refresh`, `talespire:locate`, `setPath`, `copyAndOpen`, `isRunning`, `openUrl` · events `catalog:changed`, `catalog:warning` |
 | palettes | `palettes:list`, `reload`, `openFolder` |
@@ -1104,7 +1106,7 @@ React 19 with Zustand stores:
 | Store | Contents |
 |---|---|
 | `projectStore` | Snapshot mirror; applies `plan:changed` and `project:changed` |
-| `chatStore` | Items, in-flight stream buffers per turn and step, question cards, estimates |
+| `chatStore` | Items, in-flight stream buffers per turn and step, question cards |
 | `mapStore` | Active level, zoom/pan, layers, selection, compare target, hover |
 | `buildStore` | Last bundle and records, pasted ticks, guide step |
 | `settingsStore`, `catalogStore` | Settings and catalog status |

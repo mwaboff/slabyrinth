@@ -49,3 +49,19 @@ describe("cost accounting", () => {
     expect(d.find((m) => m.modelId === "claude-haiku-5-5")?.features.refusalFallback).toBe(false);
   });
 });
+
+describe("models still sold that the app doesn't offer", () => {
+  it("have the published prices", () => {
+    const of = (id: string) => {
+      const p = pricingOf(id);
+      return p && [p.inputPerMTok, p.outputPerMTok, p.cacheReadPerMTok, p.cacheWrite1hPerMTok];
+    };
+    expect(of("claude-fable-5-1")).toEqual([10, 50, 0.25, 20]);
+    expect(of("claude-fable-5")).toEqual([10, 50, 1, 20]);
+    expect(of("claude-opus-4-7")).toEqual([5, 25, 0.5, 10]);
+    expect(of("claude-opus-4-6")).toEqual([5, 25, 0.5, 10]);
+    expect(of("claude-sonnet-4-6")).toEqual([3, 15, 0.3, 6]);
+    expect(of("claude-haiku-4-5-20251001")).toEqual([1, 5, 0.1, 2]);
+    expect(of("claude-haiku-4-5")).toEqual([1, 5, 0.1, 2]);
+  });
+});

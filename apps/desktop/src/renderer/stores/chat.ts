@@ -1,4 +1,4 @@
-/** chatStore (architecture §6.3): transcript + live stream (chatReducer), composer, question answers, estimate. */
+/** chatStore (architecture §6.3): transcript + live stream (chatReducer), composer, question answers. */
 import { create } from "zustand";
 import type { MapSelection } from "@slabyrinth/core";
 import type { ChatEvent } from "../../shared/ipc";
@@ -9,6 +9,8 @@ import { changeCounts } from "./changeCounts";
 import { addCosts, chatReducer, emptyChat, pendingQuestions, type ChatState } from "./chatReducer";
 import { useApp } from "./app";
 import { onProjectSwitch, useProject } from "./project";
+import { useSettings } from "./settings";
+import { money } from "../lib/format";
 import {
   editQueued,
   enqueue,
@@ -29,7 +31,6 @@ interface ChatStore extends ChatState {
   refs: ComposerRef[];
   /** Chips picked on the open Question card: question id → answer (null = "You decide"). */
   answers: Record<string, string | null>;
-  estimate: { costUsd: number | null; seconds: number | null } | null;
   focusTick: number;
   /**
    * A chat:send / retry / continue is on its way and no turn_started has arrived yet. Guards against double
@@ -44,6 +45,12 @@ interface ChatStore extends ChatState {
    * message.
    */
   carried: { changes: number; assemblyChanges: number; cost: Cost | null } | null;
+  /**
+   * The current request has passed the per-request warning (AppSettings.spending.perActionWarnUsd): that amount, and
+   * what the request has cost by now. A request is one message of the GM with its "Keep going"s; it warns once and is
+   * never stopped. Cleared when the next request is sent.
+   */
+  spendWarning: { limit: number; cost: number } | null;
   /**
    * Messages the GM sent while a turn was running, in the order they will go (stores/queue.ts). In memory only: a
    * project that closes takes none of them with it, and none is sent after it closed.
@@ -81,7 +88,6 @@ interface ChatStore extends ChatState {
   pickAnswer: (qid: string, answer: string | null) => void;
   focusComposer: () => void;
   setSelectionLocal: (s: ModelSelection) => void;
-  setEstimate: (e: ChatStore["estimate"]) => void;
   /**
    * Sends the composer (and any picked answers), or a prepared `text` with its own `refs`. Returns false when
    * nothing was sent.
@@ -186,6 +192,20 @@ onProjectSwitch((phase) => {
 let busyTimer: ReturnType<typeof setTimeout> | null = null;
 let busyTries = 0;
 
+/** The request's warning now that it has cost `cost`: says so in a toast the first time it passes the amount. */
+function warnOfSpend(warned: ChatStore["spendWarning"], cost: number): ChatStore["spendWarning"] {
+  if (warned !== null) return { limit: warned.limit, cost };
+  const limit = useSettings.getState().settings?.spending.perActionWarnUsd ?? null;
+  if (limit === null || cost <= limit) return null;
+  useApp.getState().toast({
+    lead: `This request has passed your ${money(limit)} warning.`,
+    body: `${money(cost)} so far.`,
+    tone: "warn",
+    ms: 8000,
+  });
+  return { limit, cost };
+}
+
 function clearBusyRetry(): void {
   if (busyTimer !== null) clearTimeout(busyTimer);
   busyTimer = null;
@@ -267,11 +287,11 @@ export const useChat = create<ChatStore>((set, get) => ({
   draft: "",
   refs: [],
   answers: {},
-  estimate: null,
   focusTick: 0,
   inFlight: false,
   retryError: null,
   carried: null,
+  spendWarning: null,
   queue: [],
   ...EMPTY_QUEUE,
   hydrate: (items, meta, selection, busyTurn) => {
@@ -286,10 +306,10 @@ export const useChat = create<ChatStore>((set, get) => ({
       answers: {},
       refs: [],
       draft: "",
-      estimate: null,
       inFlight: false,
       retryError: null,
       carried: null,
+      spendWarning: null,
       queue: [],
       ...EMPTY_QUEUE,
     });
@@ -307,6 +327,11 @@ export const useChat = create<ChatStore>((set, get) => ({
     const before = get();
     const next = chatReducer(before, e);
     if (next !== before) set({ items: next.items, live: next.live, last: next.last });
+    // main reports what each step cost as it ends: the warning comes while the request runs
+    if (e.type === "usage" && next !== before && next.live !== null) {
+      const cost = addCosts(before.carried?.cost, next.live.turnCost);
+      if (cost !== null) set({ spendWarning: warnOfSpend(before.spendWarning, cost.amount) });
+    }
     // a paused queue stays paused through new turns: only Resume (or emptying it) lifts the pause
     if (e.type === "turn_started") set({ selection: e.selection, inFlight: false, retryError: null });
     // The running turn just ended: a clean end sends the next queued message (unless the queue is paused), any other
@@ -351,9 +376,6 @@ export const useChat = create<ChatStore>((set, get) => ({
   setSelectionLocal: (selection) => {
     set({ selection });
   },
-  setEstimate: (estimate) => {
-    set({ estimate });
-  },
   send: async (opts = {}) => {
     const st = get();
     if (st.live || st.inFlight) return false;
@@ -373,7 +395,7 @@ export const useChat = create<ChatStore>((set, get) => ({
           answer: q.id in st.answers ? (st.answers[q.id] ?? null) : null,
         })),
       };
-    set({ inFlight: true });
+    set({ inFlight: true, spendWarning: null });
     const r = await tryCall("chat:send", req);
     if (!r.ok) {
       set({ inFlight: false });
@@ -458,7 +480,7 @@ export const useChat = create<ChatStore>((set, get) => ({
   },
   retry: async (selection) => {
     if (get().live || get().inFlight) return;
-    set({ inFlight: true, retryError: null });
+    set({ inFlight: true, retryError: null, spendWarning: null });
     const r = await tryCall("chat:retry", selection ? { selection } : {});
     if (r.ok) {
       armInFlightTimeout();

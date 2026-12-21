@@ -3,7 +3,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type R
 import type { PlanDiff } from "@slabyrinth/core";
 import type { AppError, OutstandingIssues, ProjectSnapshot } from "../../../shared/ipc";
 import type { ChatMessageMeta } from "../../../shared/project";
-import type { ChatItem, ModelSelection } from "../../../main/agent/provider/types";
+import type { ChatItem, ModelSelection, Usage } from "../../../main/agent/provider/types";
 import { Icon, Mark } from "../../ui/Icon";
 import { useDismiss } from "../../ui/dismiss";
 import { useChat } from "../../stores/chat";
@@ -13,7 +13,8 @@ import { EFFORT_LABEL, shortModelName, useSettings } from "../../stores/settings
 import { useMap } from "../../stores/map";
 import { useApp } from "../../stores/app";
 import { tryCall } from "../../bridge/client";
-import { duration, money, relativeTime } from "../../lib/format";
+import { allTokens, duration, money, relativeTime, spentText } from "../../lib/format";
+import { lastReplies } from "../../stores/replies";
 import { approve, run, undo } from "../../app/actions";
 import { RichText, withRefs } from "./RichText";
 import { STARTERS } from "./starters";
@@ -36,12 +37,15 @@ import {
 function metaLine(
   m: ChatMessageMeta | undefined,
   models: Parameters<typeof shortModelName>[1],
+  /** The whole reply's tokens, all its steps. */
+  usage: Usage | undefined,
 ): string | null {
   if (!m) return null;
   const parts = [shortModelName(m.servedBy.modelId, models)];
   if (m.effortUsed) parts.push(EFFORT_LABEL[m.effortUsed] ?? m.effortUsed);
   parts.push(duration(m.durationMs));
   if (m.cost) parts.push(money(m.cost.amount));
+  else if (usage && allTokens(usage) > 0) parts.push(spentText(null, usage));
   return parts.join(" · ");
 }
 
@@ -174,8 +178,9 @@ function PlanUpdateCard({ v, meta }: { v: VersionRow; meta: ChatMessageMeta | un
         <span className="vbadge">v{v.number}</span>
         <span className="upd__t">{withRefs(v.summary, `s${v.number}`)}</span>
         <span className="upd__m">
-          {meta ? duration(meta.durationMs) : ""}
-          {cost !== undefined ? ` · ${money(cost)}` : ""}
+          {[meta ? duration(meta.durationMs) : "", cost !== undefined ? money(cost) : ""]
+            .filter(Boolean)
+            .join(" · ")}
         </span>
       </div>
       {v.changeSummary.length > 0 && (
@@ -701,7 +706,7 @@ function AiMessage({
       }
     }
   }
-  const line = metaLine(m, models);
+  const line = metaLine(m, models, lastReplies({ items, meta }, 1)[0]?.usage);
   return (
     <div className="msg-ai">
       <Mark size={24} className="avatar" />
@@ -851,6 +856,7 @@ function LiveTurn({ turn }: { turn: TurnState }) {
 
 export function Thread() {
   const retryError = useChat((s) => s.retryError);
+  const spendWarning = useChat((s) => s.spendWarning);
   const snap = useProject((s) => s.snap);
   const items = useChat((s) => s.items);
   const live = useChat((s) => s.live);
@@ -979,6 +985,13 @@ export function Thread() {
       {last?.unseen && <UnseenNote names={last.unseen} />}
       {(last?.stopReason === "revision_limit" || last?.stopReason === "assembly_limit") && (
         <RevisionLimitCard key={last.turnId} turn={last} />
+      )}
+      {spendWarning !== null && (
+        <p className="notice">
+          This request has cost {money(spendWarning.cost)}
+          {live ? " so far" : ""}, over your {money(spendWarning.limit)} warning.
+          {live ? " Claude is still working; Stop ends it." : ""}
+        </p>
       )}
       {retryError !== null && live === null && (
         <p className="notice retrynote" role="status">

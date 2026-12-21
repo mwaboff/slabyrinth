@@ -62,7 +62,7 @@ export function RevisionLimitCard({ turn }: { turn: TurnState }) {
           <span className="upd__t">{CARD[budget].what(changes)}</span>
         </div>
         <p className="limitcard__body">
-          {cost !== null && `This message has cost about ${money(cost.amount)} so far. `}
+          {cost !== null && `This message has cost ${money(cost.amount)} so far. `}
           Every change so far is kept.
         </p>
         <div className="card-actions">

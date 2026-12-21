@@ -5,7 +5,7 @@ import "../setup/setup.css";
 import "../chat/chat.css";
 import { Icon } from "../../ui/Icon";
 import { useApp, type SettingsSection } from "../../stores/app";
-import { useSettings } from "../../stores/settings";
+import { EFFORT_LABEL, useSettings } from "../../stores/settings";
 import { useProject } from "../../stores/project";
 import { call, errorMessage } from "../../bridge/client";
 import { run } from "../../app/actions";
@@ -40,7 +40,7 @@ export const UPDATE_CHECK_HELP =
   "Once a day Slabyrinth asks GitHub whether a newer version exists. The request is anonymous: no key, no maps, no identifiers. Nothing is downloaded or installed for you.";
 import { pickProjectsFolder, pickTaleSpireFolder } from "../../app/folders";
 import { EffortControl, ModelList, capsOf, snapEffort } from "../chat/ModelControls";
-import { money, relativeTime, roundCost } from "../../lib/format";
+import { SPENDING_NOTE, relativeTime, spentText } from "../../lib/format";
 import type { AppSettings } from "../../../shared/project";
 import type { IpcRequests } from "../../../shared/ipc";
 
@@ -128,14 +128,6 @@ function AiSection({ s }: { s: AppSettings }) {
       },
     );
   }, [sec?.hasKey, s.defaultSelection.providerId]);
-  const perPlan = (m: (typeof models)[number]): string | null => {
-    if (!caps.hasCost || !m.pricing) return null;
-    const mult = { low: 0.6, medium: 1, high: 1.5, xhigh: 2.2, max: 3 }[
-      m.effort.supported ? m.effort.default : "medium"
-    ];
-    const c = roundCost((14000 * m.pricing.inputPerMTok + 6000 * mult * m.pricing.outputPerMTok) / 1_000_000);
-    return `${c.startsWith("<") ? c : `≈ ${c}`} per plan`;
-  };
   return (
     <>
       <h3>AI provider</h3>
@@ -256,7 +248,6 @@ function AiSection({ s }: { s: AppSettings }) {
           models={models}
           value={s.defaultSelection.modelId}
           caps={caps}
-          perPlan={perPlan}
           ariaLabel="Default model"
           onPick={(m) => {
             const snap = snapEffort(m, s.defaultSelection.effort);
@@ -283,7 +274,7 @@ function AiSection({ s }: { s: AppSettings }) {
               on={s.smartEffort}
               onChange={(v) => void update({ smartEffort: v })}
               label="Smart effort"
-              help="Use Balanced for chat-only replies, and your chosen effort when the plan changes."
+              help={`Use ${String(EFFORT_LABEL.medium)} for chat-only replies, and your chosen effort when the plan changes.`}
             />
           </div>
         </Row>
@@ -344,24 +335,27 @@ function SpendingSection({ s }: { s: AppSettings }) {
   return (
     <>
       <h3>Spending</h3>
-      <p className="lead">Estimates from token counts; your Anthropic bill is authoritative.</p>
+      <p className="lead">{SPENDING_NOTE}</p>
       <Row label="Totals">
         <div className="totals">
           <span>This map</span>
-          <b>{project ? money(project.conversation.totals.cost?.amount ?? 0) : "—"}</b>
+          <b>
+            {project ? spentText(project.conversation.totals.cost, project.conversation.totals.usage) : "—"}
+          </b>
           <span>All time</span>
-          <b>{money(s.spending.allTime.cost?.amount ?? 0)}</b>
+          <b>{spentText(s.spending.allTime.cost, s.spending.allTime.usage)}</b>
         </div>
       </Row>
-      <Row label="Per action">
+      <Row label="Per request">
         <div className="inline">
-          Ask me before a single action over
+          Warn me when one request passes
           <MoneyField
-            label="Per-action limit"
+            label="Per-request limit"
             value={s.spending.perActionWarnUsd}
             onChange={(v) => void update({ spending: { perActionWarnUsd: v } })}
           />
         </div>
+        <span className="trust">A request is one message to Claude. The warning doesn't stop it.</span>
       </Row>
       <Row label="Per map">
         <div className="inline">

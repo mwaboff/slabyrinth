@@ -10,7 +10,8 @@ import { useChat } from "../stores/chat";
 import { useRunPhase, verb } from "../features/chat/activity";
 import { goHome, renameProject } from "./actions";
 import { AppMenu } from "./AppMenu";
-import { money, tokens, relativeTime } from "../lib/format";
+import { SPENDING_NOTE, allTokens, money, relativeTime, spentText, tokens } from "../lib/format";
+import { lastReplies } from "../stores/replies";
 import { UpdateChip } from "../features/updates/UpdateChip";
 
 export function ProjectName() {
@@ -151,7 +152,7 @@ function Stepper() {
   );
 }
 
-function CostMeter() {
+export function CostMeter() {
   const snap = useProject((s) => s.snap);
   const route = useApp((s) => s.route);
   const settings = useSettings((s) => s.settings);
@@ -172,18 +173,17 @@ function CostMeter() {
     snap?.conversation.selection.providerId ?? settings?.defaultSelection.providerId ?? "anthropic";
   const hasCost = providers.find((p) => p.id === providerId)?.hasCost ?? true;
   if (!hasCost) return <span className="tag">Local · no API cost</span>;
-  const allTime = settings?.spending.allTime.cost?.amount ?? 0;
-  if (route !== "workspace" || !snap) return <span className="cost">{money(allTime)} all time</span>;
+  // the all-time total as kept: main has already added the open map's replies to it (wiring/engine.ts addSpend)
+  const allTime = settings?.spending.allTime;
+  const allTimeText = allTime ? spentText(allTime.cost, allTime.usage) : money(0);
+  if (route !== "workspace" || !snap)
+    return <span className="cost">{allTime?.cost ? `${allTimeText} all time` : allTimeText}</span>;
   const totals = snap.conversation.totals;
-  const amount = totals.cost?.amount ?? 0;
-  const tok = totals.usage.inputTokens + totals.usage.outputTokens + totals.usage.cacheReadTokens;
+  const amount = totals.cost?.amount ?? null;
   const limit = settings?.spending.perProjectWarnUsd ?? null;
-  const over = limit !== null && amount > limit;
-  const calls = snap.conversation.items
-    .filter((i) => i.type === "assistant" && snap.conversation.meta[i.id] !== undefined)
-    .slice(-5)
-    .reverse()
-    .map((i) => ({ id: i.id, at: i.createdAt, meta: snap.conversation.meta[i.id] }));
+  const over = limit !== null && amount !== null && amount > limit;
+  const replies = lastReplies(snap.conversation, 5);
+  const warnAt = (v: number | null | undefined): string => (typeof v === "number" ? money(v) : "off");
   return (
     <div style={{ position: "relative" }}>
       <button
@@ -191,52 +191,55 @@ function CostMeter() {
         className={`cost${over ? " cost--warn" : ""}`}
         aria-expanded={open}
         aria-haspopup="dialog"
-        title="Spend on this map (estimate)"
+        title="Spent on this map"
         onClick={() => {
           setOpen(!open);
         }}
       >
-        {money(amount)} · {over ? `over ${money(limit, 0)}` : tokens(tok)}
+        {amount === null && allTokens(totals.usage) > 0
+          ? spentText(null, totals.usage)
+          : `${money(amount ?? 0)} · ${
+              over ? `over ${money(limit, Number.isInteger(limit) ? 0 : 2)}` : tokens(allTokens(totals.usage))
+            }`}
       </button>
       {open && (
         <div ref={pop} className="popover costpop" role="dialog" aria-label="Spending">
           <span className="eyebrow">Spending</span>
           <div className="costpop__totals">
             <span>This map</span>
-            <b>{money(amount)}</b>
+            <b>{spentText(totals.cost, totals.usage)}</b>
             <span>All time</span>
-            <b>{money(allTime + amount)}</b>
+            <b>{allTimeText}</b>
           </div>
-          {calls.length > 0 && (
+          {replies.length > 0 && (
             <>
-              <span className="eyebrow">Last {calls.length} calls</span>
+              <span className="eyebrow">
+                {replies.length === 1 ? "Last reply" : `Last ${String(replies.length)} replies`}
+              </span>
               <ul className="costpop__calls">
-                {calls.map(({ id, at, meta }) =>
-                  meta ? (
-                    <li key={id}>
-                      <span>
-                        {shortModelName(meta.servedBy.modelId, models)}
-                        {meta.effortUsed
-                          ? ` · ${EFFORT_LABEL[meta.effortUsed] ?? meta.effortUsed}`
-                          : ""} · {relativeTime(at)}
-                      </span>
-                      <span>
-                        {tokens(meta.usage.inputTokens + meta.usage.outputTokens)} ·{" "}
-                        {meta.cost ? money(meta.cost.amount) : "—"}
-                      </span>
-                    </li>
-                  ) : null,
-                )}
+                {replies.map(({ id, at, meta, usage }) => (
+                  <li key={id}>
+                    <span>
+                      {shortModelName(meta.servedBy.modelId, models)}
+                      {meta.effortUsed ? ` · ${EFFORT_LABEL[meta.effortUsed] ?? meta.effortUsed}` : ""} ·{" "}
+                      {relativeTime(at)}
+                    </span>
+                    <span>
+                      {meta.cost
+                        ? `${tokens(allTokens(usage))} · ${money(meta.cost.amount)}`
+                        : allTokens(usage) > 0
+                          ? spentText(null, usage)
+                          : "cost not counted"}
+                    </span>
+                  </li>
+                ))}
               </ul>
             </>
           )}
+          <span className="costpop__note">{SPENDING_NOTE}</span>
           <span className="costpop__note">
-            Warnings at{" "}
-            {settings?.spending.perActionWarnUsd !== null && settings
-              ? money(settings.spending.perActionWarnUsd)
-              : "—"}{" "}
-            per action and {limit !== null ? money(limit) : "—"} per project. Estimates from token counts;
-            your Anthropic bill is authoritative.
+            Warnings: {warnAt(settings?.spending.perActionWarnUsd)} per request,{" "}
+            {warnAt(settings?.spending.perProjectWarnUsd)} per map.
           </span>
           <button
             className="btn btn--link"

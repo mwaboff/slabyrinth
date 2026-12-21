@@ -332,6 +332,39 @@ describe("stop reasons and failures", () => {
     expect(host.busy).toBeNull();
   });
 
+  describe("a stopped reply", () => {
+    const streamed = { inputTokens: 10_000, outputTokens: 100, cacheReadTokens: 0, cacheWriteTokens: 0 };
+    const stop = async (step: ScriptedStep, modelId = "claude-sonnet-5-5") => {
+      const { host, engine } = setup([step]);
+      await engine.setSelection({ providerId: "anthropic", modelId, effort: null });
+      const { turnId } = await engine.send({ text: "draw" });
+      await vi.waitFor(() => {
+        expect(host.events.some((e) => e.type === "text_delta")).toBe(true);
+      });
+      await engine.cancel(turnId);
+      const item = items(host).at(-1);
+      return { host, item, meta: host.conv().meta[item?.id ?? ""] };
+    };
+
+    it("keeps what it used with the reply", async () => {
+      const { item, meta } = await stop({ kind: "hang", usage: streamed });
+      expect(item).toMatchObject({ stopReason: "cancelled", usage: streamed });
+      expect(meta?.usage).toEqual(streamed);
+    });
+
+    it("is priced for a model the model list doesn't name", async () => {
+      const { host } = await stop({ kind: "hang", usage: streamed }, "claude-opus-5-6");
+      expect(host.conv().totals.cost?.amount).toBeCloseTo((10_000 * 4 + 100 * 20) / 1e6, 9);
+    });
+
+    it("takes the adapter's price of what had streamed", async () => {
+      const spentCost = { currency: "USD" as const, amount: 0.16, estimated: true };
+      const { host, meta } = await stop({ kind: "hang", usage: streamed, spentCost });
+      expect(host.conv().totals.cost).toEqual(spentCost);
+      expect(meta?.cost).toEqual(spentCost);
+    });
+  });
+
   it("refusal: output kept for display only, plan unchanged, notice shown", async () => {
     const { host, engine } = setup([
       { kind: "reply", parts: [say("I can't help with that")], stopReason: "refusal" },
@@ -895,18 +928,5 @@ describe("review fixes", () => {
     await e2.whenIdle();
     expect(host.conv().totals.usage.outputTokens).toBe(40 + 500);
     expect(host.eventsOf("usage")[0]?.usage.outputTokens).toBe(40);
-  });
-});
-
-describe("estimates", () => {
-  it("prices the next turn from the table, rounded", async () => {
-    const { engine } = setup([]);
-    await engine.listModels("anthropic", false);
-    const chat = await engine.estimate({ text: "hello", intent: "chat" });
-    const plan = await engine.estimate({ text: "draw a dungeon", intent: "plan" });
-    expect(chat.basis).toBe("table");
-    expect(chat.costUsd).not.toBeNull();
-    expect(plan.costUsd ?? 0).toBeGreaterThan(chat.costUsd ?? 0);
-    expect([5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300, 600]).toContain(plan.seconds);
   });
 });

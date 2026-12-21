@@ -24,32 +24,32 @@ const noEffort: ModelDescriptor = {
 } as unknown as ModelDescriptor;
 
 describe("ModelList", () => {
-  it("shows guidance, Recommended, and cost/speed tiers with screen-reader text", () => {
+  it("shows guidance, Recommended and the speed with screen-reader text, and no price marks", () => {
     render(
       <ModelList
         models={FAKE_MODELS}
         value="claude-opus-5-5"
         onPick={() => undefined}
-        caps={{ hasCost: true, hasSpeed: true }}
+        caps={{ hasSpeed: true }}
       />,
     );
     const opusRow = screen.getByRole("radio", { name: /Opus/ });
     expect(opusRow).toHaveAttribute("aria-checked", "true");
     expect(within(opusRow).getByText("Recommended")).toBeInTheDocument();
-    expect(within(opusRow).getByRole("img", { name: "Cost: high" })).toBeInTheDocument();
     expect(within(opusRow).getByRole("img", { name: "Speed: medium" })).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: /Cost/ })).toBeNull();
+    expect(opusRow).not.toHaveTextContent("$");
   });
 
-  it("hides cost and speed when the provider has none (not applicable, never disabled)", () => {
+  it("hides the speed when the provider has none (not applicable, never disabled)", () => {
     render(
       <ModelList
         models={FAKE_MODELS}
         value="claude-opus-5-5"
         onPick={() => undefined}
-        caps={capsOf({ hasCost: false, hasSpeedGuidance: false })}
+        caps={capsOf({ hasSpeedGuidance: false })}
       />,
     );
-    expect(screen.queryByRole("img", { name: /Cost/ })).toBeNull();
     expect(screen.queryByRole("img", { name: /Speed/ })).toBeNull();
   });
 
@@ -60,7 +60,7 @@ describe("ModelList", () => {
         models={[opus, noEffort]}
         value="claude-opus-5-5"
         onPick={onPick}
-        caps={{ hasCost: true, hasSpeed: true }}
+        caps={{ hasSpeed: true }}
       />,
     );
     expect(screen.queryByText("qwen2.5-32b")).toBeNull();
@@ -80,7 +80,7 @@ describe("ModelList", () => {
         models={[opus, noEffort]}
         value="local-qwen"
         onPick={() => undefined}
-        caps={{ hasCost: true, hasSpeed: true }}
+        caps={{ hasSpeed: true }}
       />,
     );
     expect(screen.getByRole("radio", { name: /qwen2.5-32b/ })).toHaveAttribute("aria-checked", "true");
@@ -89,12 +89,7 @@ describe("ModelList", () => {
   it("picks with the mouse and with arrow keys", async () => {
     const onPick = vi.fn();
     render(
-      <ModelList
-        models={FAKE_MODELS}
-        value="claude-opus-5-5"
-        onPick={onPick}
-        caps={{ hasCost: true, hasSpeed: true }}
-      />,
+      <ModelList models={FAKE_MODELS} value="claude-opus-5-5" onPick={onPick} caps={{ hasSpeed: true }} />,
     );
     await userEvent.click(screen.getByRole("radio", { name: /Haiku/ }));
     expect(onPick).toHaveBeenLastCalledWith(expect.objectContaining({ modelId: "claude-haiku-5-5" }));
@@ -105,22 +100,24 @@ describe("ModelList", () => {
 });
 
 describe("EffortControl", () => {
-  it("offers plain names for every supported level with the API value in the tooltip", () => {
-    render(<EffortControl model={opus} value="high" onChange={() => undefined} />);
+  it("names every supported level as Claude Code does, and saves the API's own values", async () => {
+    const onChange = vi.fn();
+    render(<EffortControl model={opus} value="high" onChange={onChange} />);
     const group = screen.getByRole("radiogroup", { name: "Effort" });
     expect(
       within(group)
         .getAllByRole("radio")
         .map((b) => b.textContent),
-    ).toEqual(["Quick", "Balanced", "Thorough", "Extra", "Max"]);
-    expect(within(group).getByRole("radio", { name: "Thorough" })).toHaveAttribute("title", "API: high");
-    expect(within(group).getByRole("radio", { name: "Thorough" })).toHaveAttribute("aria-checked", "true");
+    ).toEqual(["Low", "Medium", "High", "xHigh", "Max"]);
+    expect(within(group).getByRole("radio", { name: "High" })).toHaveAttribute("aria-checked", "true");
+    await userEvent.click(within(group).getByRole("radio", { name: "xHigh" }));
+    expect(onChange).toHaveBeenCalledWith("xhigh");
     expect(screen.getByText(/Worth it for a first plan/)).toBeInTheDocument();
   });
 
   it("hides levels the model does not offer", () => {
     render(<EffortControl model={limited} value="medium" onChange={() => undefined} />);
-    expect(screen.getAllByRole("radio").map((b) => b.textContent)).toEqual(["Balanced", "Thorough"]);
+    expect(screen.getAllByRole("radio").map((b) => b.textContent)).toEqual(["Medium", "High"]);
   });
 
   it("renders nothing when the model has no effort control", () => {
@@ -130,13 +127,13 @@ describe("EffortControl", () => {
 
   it("says when an effort snapped to the model's default", () => {
     render(<EffortControl model={limited} value="high" snappedFrom="low" onChange={() => undefined} />);
-    expect(screen.getByRole("status")).toHaveTextContent("Limited doesn't offer Quick — using Thorough.");
+    expect(screen.getByRole("status")).toHaveTextContent("Limited doesn't offer Low — using High.");
   });
 
   it("moves with arrow keys", async () => {
     const onChange = vi.fn();
     render(<EffortControl model={opus} value="medium" onChange={onChange} />);
-    screen.getByRole("radio", { name: "Balanced" }).focus();
+    screen.getByRole("radio", { name: "Medium" }).focus();
     await userEvent.keyboard("{ArrowRight}");
     expect(onChange).toHaveBeenCalledWith("high");
   });

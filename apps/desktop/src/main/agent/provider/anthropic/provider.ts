@@ -24,7 +24,7 @@ import type {
 } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import type { ModelInfo } from "@anthropic-ai/sdk/resources/models";
 import { invalidJsonInput } from "@slabyrinth/core/agent";
-import { costOf, round6 } from "../../cost";
+import { addCost, costOf, round6 } from "../../cost";
 import { ProviderFailure, providerError } from "../errors";
 import type {
   AssistantPart,
@@ -178,13 +178,14 @@ function mapStopReason(s: BetaMessage["stop_reason"]): StopReason {
   }
 }
 
-interface Accounted {
+/** What one response, or the part of one that streamed, used and cost. */
+export interface Accounted {
   usage: Usage;
   cost: Cost | null;
 }
 
 /** Usage and cost of one response; with usage.iterations (fallback, compaction), each attempt at its own model's rates. */
-export function accountUsage(u: BetaUsage, requested: AnthropicModelSpec | undefined): Accounted {
+export function accountUsage(u: BetaUsage, requested: string): Accounted {
   const iterations = (u.iterations ?? []).filter(
     (it): it is Extract<NonNullable<BetaUsage["iterations"]>[number], { input_tokens: number }> =>
       typeof (it as { input_tokens?: unknown }).input_tokens === "number",
@@ -198,7 +199,7 @@ export function accountUsage(u: BetaUsage, requested: AnthropicModelSpec | undef
     };
     return {
       usage,
-      cost: costOf(usage, requested?.pricing ?? null, u.cache_creation?.ephemeral_1h_input_tokens ?? 0),
+      cost: costOf(usage, pricingOf(requested), u.cache_creation?.ephemeral_1h_input_tokens ?? 0),
     };
   }
   const attempts: NonNullable<Usage["attempts"]> = [];
@@ -213,7 +214,7 @@ export function accountUsage(u: BetaUsage, requested: AnthropicModelSpec | undef
       cache_creation_input_tokens?: number;
       cache_creation?: { ephemeral_1h_input_tokens: number } | null;
     };
-    const modelId = typeof r.model === "string" ? r.model : (requested?.id ?? "unknown");
+    const modelId = typeof r.model === "string" ? r.model : requested;
     const a = {
       modelId,
       inputTokens: r.input_tokens,
@@ -292,13 +293,14 @@ export function partsOf(
 /** Adds the usage (and cost) of earlier failed or re-issued attempts of the same step to a successful result. */
 export function withEarlierAttempts(
   result: StepResult,
-  spent: readonly Usage[],
-  spec: AnthropicModelSpec | undefined,
+  spent: readonly Accounted[],
+  requested: string,
 ): StepResult {
   if (spent.length === 0) return result;
+  const pricing = pricingOf(requested);
   let usage = result.usage;
   let amount = result.cost?.amount ?? 0;
-  for (const u of spent) {
+  for (const { usage: u, cost } of spent) {
     usage = {
       ...usage,
       inputTokens: usage.inputTokens + u.inputTokens,
@@ -306,12 +308,16 @@ export function withEarlierAttempts(
       cacheReadTokens: usage.cacheReadTokens + u.cacheReadTokens,
       cacheWriteTokens: usage.cacheWriteTokens + u.cacheWriteTokens,
     };
-    amount += costOf(u, spec?.pricing ?? null)?.amount ?? 0;
+    amount += cost?.amount ?? 0;
   }
   const out: StepResult = {
     ...result,
     usage,
-    cost: result.cost === null && !spec ? null : { currency: "USD", amount: round6(amount), estimated: true },
+    // without a price nothing is counted: never a $0 standing for "unknown"
+    cost:
+      result.cost === null && pricing === null
+        ? null
+        : { currency: "USD", amount: round6(amount), estimated: true },
   };
   if (out.assistant) out.assistant = { ...out.assistant, usage };
   return out;
@@ -406,9 +412,8 @@ export class AnthropicProvider implements ChatProvider {
             perMTok(toSpec.pricing.cacheWrite5mPerMTok) - perMTok(fromSpec?.pricing.cacheReadPerMTok),
           )
         : null;
-      const messages = [
-        `The next message re-reads the conversation without the cache${extra !== null ? ` (about $${extra.toFixed(2)} extra)` : ""}.`,
-      ];
+      // no dollar figure in the words: the app shows only what was counted
+      const messages = ["The next message re-reads the conversation without the cache."];
       if (reasoningDropped)
         messages.push(
           "Earlier hidden reasoning isn't carried over to the new model; the conversation itself is.",
@@ -432,9 +437,7 @@ export class AnthropicProvider implements ChatProvider {
       cacheReset: true,
       reasoningDropped: false,
       estimatedExtraCost: extra === null ? null : round6(extra),
-      messages: [
-        `The next message re-reads the conversation${extra !== null ? ` (about $${extra.toFixed(2)} extra)` : ""}.`,
-      ],
+      messages: ["The next message re-reads the conversation."],
     };
   }
 
@@ -444,55 +447,63 @@ export class AnthropicProvider implements ChatProvider {
     const effortSupported = this.effortSupport.get(request.selection.modelId) ?? spec !== undefined;
     let jsonReissues = 0;
     let stripThinking = false;
-    /** Usage of attempts that streamed and then failed or were re-issued: billed, so counted. */
-    const spent: Usage[] = [];
-    for (let attempt = 0; attempt < 8; attempt++) {
-      if (signal.aborted) throw providerError("cancelled", "Stopped.");
-      const built = buildRequest(request, {
-        spec,
-        flags: this.flags,
-        effortSupported,
-        cacheTtl: this.options.cacheTtl,
-        bindingBehavior: this.options.bindingBehavior,
-        stripThinking,
-      });
-      const partial: { usage: Usage | null } = { usage: null };
-      try {
-        const result = await this.streamOnce(client, built.params, request, spec, onEvent, signal, partial);
-        return withEarlierAttempts(result, spent, spec);
-      } catch (err) {
-        if (partial.usage !== null) {
-          // Reported as a usage event: if this step finally fails, the engine counts these; if it succeeds, the
-          // result's usage already includes them.
-          spent.push(partial.usage);
-          onEvent({ type: "usage", usage: partial.usage });
-        }
-        if (isAborted(signal)) throw providerError("cancelled", "Stopped.");
-        if (isToolJsonParseError(err) && jsonReissues < MAX_JSON_REISSUES) {
-          jsonReissues++;
-          this.log("tool input JSON unparseable; re-issuing the step", { attempt: jsonReissues });
-          continue;
-        }
-        if (err instanceof BadRequestError) {
-          const msg = `${err.apiMessage ?? ""} ${err.message}`;
-          const blamed = blamedFeature(msg, built.features);
-          if (blamed !== null) {
-            this.flags.disable(blamed);
-            this.log("beta feature rejected; disabled for this session and retrying", { feature: blamed });
+    /** Attempts that streamed and then failed or were re-issued: billed, so counted. */
+    const spent: Accounted[] = [];
+    try {
+      for (let attempt = 0; attempt < 8; attempt++) {
+        if (signal.aborted) throw providerError("cancelled", "Stopped.");
+        const built = buildRequest(request, {
+          spec,
+          flags: this.flags,
+          effortSupported,
+          cacheTtl: this.options.cacheTtl,
+          bindingBehavior: this.options.bindingBehavior,
+          stripThinking,
+        });
+        const partial: { usage: BetaUsage | null } = { usage: null };
+        try {
+          const result = await this.streamOnce(client, built.params, request, spec, onEvent, signal, partial);
+          return withEarlierAttempts(result, spent, request.selection.modelId);
+        } catch (err) {
+          if (partial.usage !== null) {
+            // Reported as a usage event: if this step finally fails, the engine counts these; if it succeeds, the
+            // result's usage already includes them.
+            const attempted = accountUsage(partial.usage, request.selection.modelId);
+            spent.push(attempted);
+            onEvent({ type: "usage", usage: attempted.usage });
+          }
+          if (isAborted(signal)) throw providerError("cancelled", "Stopped.");
+          if (isToolJsonParseError(err) && jsonReissues < MAX_JSON_REISSUES) {
+            jsonReissues++;
+            this.log("tool input JSON unparseable; re-issuing the step", { attempt: jsonReissues });
             continue;
           }
-          if (!stripThinking && /bound to a different conversation/i.test(msg)) {
-            stripThinking = true;
-            this.log("thinking blocks rejected by the history check; retrying once without them");
-            continue;
+          if (err instanceof BadRequestError) {
+            const msg = `${err.apiMessage ?? ""} ${err.message}`;
+            const blamed = blamedFeature(msg, built.features);
+            if (blamed !== null) {
+              this.flags.disable(blamed);
+              this.log("beta feature rejected; disabled for this session and retrying", { feature: blamed });
+              continue;
+            }
+            if (!stripThinking && /bound to a different conversation/i.test(msg)) {
+              stripThinking = true;
+              this.log("thinking blocks rejected by the history check; retrying once without them");
+              continue;
+            }
           }
+          if (isToolJsonParseError(err))
+            throw providerError("malformed_output", "The model sent tool input that could not be parsed.");
+          throw new ProviderFailure(mapAnthropicError(err, signal.aborted));
         }
-        if (isToolJsonParseError(err))
-          throw providerError("malformed_output", "The model sent tool input that could not be parsed.");
-        throw new ProviderFailure(mapAnthropicError(err, signal.aborted));
       }
+      throw providerError("invalid_request", "The request kept being rejected.");
+    } catch (err) {
+      // the engine counts what streamed; only here is the price known with its cache-write lifetimes
+      if (spent.length > 0 && err instanceof ProviderFailure)
+        err.spentCost = spent.map((s) => s.cost).reduce(addCost);
+      throw err;
     }
-    throw providerError("invalid_request", "The request kept being rejected.");
   }
 
   private async streamOnce(
@@ -502,7 +513,7 @@ export class AnthropicProvider implements ChatProvider {
     spec: AnthropicModelSpec | undefined,
     onEvent: StepEventSink,
     signal: AbortSignal,
-    partial: { usage: Usage | null } = { usage: null },
+    partial: { usage: BetaUsage | null } = { usage: null },
   ): Promise<StepResult> {
     const stream = client.stream(params, { signal });
     const rawToolJson = new Map<number, string>();
@@ -510,19 +521,13 @@ export class AnthropicProvider implements ChatProvider {
     for await (const ev of stream) {
       switch (ev.type) {
         case "message_start": {
-          const u = ev.message.usage;
-          partial.usage = {
-            inputTokens: u.input_tokens,
-            outputTokens: u.output_tokens,
-            cacheReadTokens: u.cache_read_input_tokens ?? 0,
-            cacheWriteTokens: u.cache_creation_input_tokens ?? 0,
-          };
+          partial.usage = ev.message.usage;
           onEvent({ type: "started", servedBy: { providerId: "anthropic", modelId: ev.message.model } });
           break;
         }
         case "message_delta":
           if (partial.usage !== null)
-            partial.usage = { ...partial.usage, outputTokens: ev.usage.output_tokens };
+            partial.usage = { ...partial.usage, output_tokens: ev.usage.output_tokens };
           break;
         case "content_block_start": {
           const b = ev.content_block;
@@ -579,7 +584,7 @@ export class AnthropicProvider implements ChatProvider {
     onEvent: StepEventSink,
   ): StepResult {
     const stopReason = mapStopReason(msg.stop_reason);
-    const { usage, cost } = accountUsage(msg.usage, spec);
+    const { usage, cost } = accountUsage(msg.usage, request.selection.modelId);
     onEvent({ type: "usage", usage });
     const result: StepResult = { stopReason, usage, cost };
     // A refusal is reported in the result; the notice about how the turn ended is the engine's (one notice).

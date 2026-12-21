@@ -164,7 +164,6 @@ export function createHandlers(s: HandlerServices): Handlers {
       requireProject();
       return engine().send(req);
     },
-    "chat:estimate": (req) => engine().estimate(req),
     "chat:cancel": (req) => engine().cancel(req.turnId),
     "chat:retry": (req) => {
       requireProject();
