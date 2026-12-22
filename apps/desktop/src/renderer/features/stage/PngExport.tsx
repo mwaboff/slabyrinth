@@ -210,7 +210,7 @@ export function PngExport({
     } catch (e) {
       useApp.getState().toast({
         lead: "Couldn't save the image.",
-        body: `Choose another folder and try again. ${errorMessage(e)}`,
+        body: errorMessage(e),
         tone: "error",
       });
     } finally {

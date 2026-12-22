@@ -21,13 +21,19 @@ function rig(picked: string | null) {
       return Promise.resolve(picked);
     },
     confirm: () => Promise.resolve(false),
+    choose: () => Promise.reject(new Error("not asked here")),
   };
+  const updated: unknown[] = [];
   const settings = {
     get: () =>
       ({
         talespire: { installPath: "C:\\Steam\\TaleSpire" },
         projects: { folder: "C:\\Users\\gm\\Documents\\Slabyrinth" },
       }) as AppSettings,
+    update: (patch: unknown) => {
+      updated.push(patch);
+      return Promise.resolve(settings.get());
+    },
   };
   const talespire = {
     checkInstall: (dir: string) =>
@@ -38,7 +44,7 @@ function rig(picked: string | null) {
       ),
   };
   const services = { settings, dialogs, talespire, logger: memoryLogger() } as unknown as HandlerServices;
-  return { handlers: createHandlers(services), asked };
+  return { handlers: createHandlers(services), asked, updated };
 }
 
 describe("dialog:pickFolder", () => {
@@ -66,6 +72,35 @@ describe("dialog:pickFolder", () => {
     });
     expect(r.asked[0]?.defaultPath).toBe("C:\\Users\\gm\\Documents\\Slabyrinth");
     expect(await rig(null).handlers["dialog:pickFolder"]({ purpose: "projects" })).toBeNull();
+  });
+});
+
+describe("settings:update with a maps folder", () => {
+  it("takes a folder that can be written, and says so when it can't", async () => {
+    const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "slab-folder-"));
+    try {
+      const good = path.join(dir, "Maps");
+      await fsp.writeFile(path.join(dir, "file"), "");
+      const bad = path.join(dir, "file", "Maps"); // (below a file: no folder can be made there)
+      for (const [folder, taken] of [
+        [good, true],
+        [bad, false],
+      ] as const) {
+        const r = rig(folder);
+        await r.handlers["dialog:pickFolder"]({ purpose: "projects" });
+        const update = Promise.resolve(r.handlers["settings:update"]({ projects: { folder } } as never));
+        if (taken) {
+          await update;
+          expect(r.updated).toEqual([{ projects: { folder } }]);
+          expect(await fsp.readdir(folder)).toEqual([]); // nothing is left of the try
+        } else {
+          await expect(update).rejects.toThrow(/^Maps can't be saved there\. /);
+          expect(r.updated).toEqual([]);
+        }
+      }
+    } finally {
+      await fsp.rm(dir, { recursive: true, force: true });
+    }
   });
 });
 

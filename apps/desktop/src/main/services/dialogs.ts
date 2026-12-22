@@ -19,6 +19,8 @@ export interface Dialogs {
     okLabel: string;
     cancelLabel: string;
   }): Promise<boolean>;
+  /** A question with more than two answers: the button's index. Closing the dialog is the first button. */
+  choose(opts: { title: string; message: string; detail: string; buttons: string[] }): Promise<number>;
 }
 
 /** Headless dialogs: every prompt is cancelled (used in smoke/e2e runs and as the test default). */
@@ -27,6 +29,8 @@ export const cancelAllDialogs: Dialogs = {
   saveFile: () => Promise.resolve(null),
   chooseFolder: () => Promise.resolve(null),
   confirm: () => Promise.resolve(false),
+  // (nobody is there to answer: the last button, which ends the matter, or the question would come again for ever)
+  choose: (o) => Promise.resolve(o.buttons.length - 1),
 };
 
 export const PROJECT_FILTER: FileFilter = { name: "Slabyrinth project", extensions: ["slabyrinth"] };

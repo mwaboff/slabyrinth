@@ -34,6 +34,24 @@ export function withDeadline(signal: AbortSignal | undefined, ms: number): Abort
   return out.signal;
 }
 
+/**
+ * `p`, or the file system's own "took too long" (ETIMEDOUT) after `ms`: a file operation can't be stopped, and on a
+ * drive that is gone it may never end. It goes on by itself; only nobody waits for it any more.
+ */
+export async function orTimeOut<T>(p: Promise<T>, ms: number): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(Object.assign(new Error(`Not written within ${String(ms)} ms.`), { code: "ETIMEDOUT" }));
+    }, ms);
+  });
+  try {
+    return await Promise.race([p, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** How long main waits for each kind of outbound answer. */
 export const DEADLINES = {
   /** The model list when a turn starts: past it the provider's bundled table is used (no turn waits on the network). */

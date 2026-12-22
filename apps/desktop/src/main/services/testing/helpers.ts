@@ -5,7 +5,7 @@ import { bundledPalettes, planRules } from "@slabyrinth/core";
 import type { MapPlan, PlanIssue, PlanRules } from "@slabyrinth/core";
 import { memoryLogger } from "../../logger";
 import { createPlanCorePort, type PlanCorePort } from "../../ports/core";
-import type { Dialogs } from "../dialogs";
+import { cancelAllDialogs, type Dialogs } from "../dialogs";
 import { recordingEmitter, type EmitEvent } from "../events";
 import { ProjectService } from "../projectService";
 import { SettingsStore } from "../settingsStore";
@@ -55,6 +55,10 @@ export function scriptedDialogs(): ScriptedDialogs {
       d.asked.push(`confirm:${o.title}`);
       return Promise.resolve(d.next.confirm);
     },
+    choose: (o) => {
+      d.asked.push(`choose:${o.message} ${o.detail}`);
+      return cancelAllDialogs.choose(o);
+    },
   };
   return d;
 }
@@ -74,6 +78,8 @@ export async function projectRig(
     core?: PlanCorePort;
     lockEnv?: LockEnv;
     autosaveDelayMs?: number;
+    retryMs?: number;
+    writeLimitMs?: number;
     dir?: string;
     writeFile?: (file: string, data: string) => Promise<void>;
     moveFile?: (from: string, to: string) => Promise<void>;
@@ -109,6 +115,8 @@ export async function projectRig(
     ...(opts.lockEnv ? { lockEnv: opts.lockEnv } : {}),
     ...(opts.writeFile ? { writeFile: opts.writeFile } : {}),
     ...(opts.moveFile ? { moveFile: opts.moveFile } : {}),
+    ...(opts.retryMs !== undefined ? { retryMs: opts.retryMs } : {}),
+    ...(opts.writeLimitMs !== undefined ? { writeLimitMs: opts.writeLimitMs } : {}),
     autosaveDelayMs: opts.autosaveDelayMs ?? 20,
   });
   return { dir, settings, projects, emit, dialogs, logger, trashed };

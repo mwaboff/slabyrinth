@@ -53,8 +53,17 @@ export const useSettings = create<SettingsState>((set, get) => ({
     if (cur) set({ settings: applySettingsPatch(cur, patch) }); // optimistic, merged as main merges it
     // The contract types the request as Partial<AppSettings> (shallow); main takes the nested patch the request schema
     // describes (shared/schemas/ipc.ts, the one declared difference), which is what SettingsUpdate is.
-    const settings = await call("settings:update", patch as unknown as IpcRequests["settings:update"]["req"]);
-    set({ settings });
+    try {
+      const settings = await call(
+        "settings:update",
+        patch as unknown as IpcRequests["settings:update"]["req"],
+      );
+      set({ settings });
+    } catch (e) {
+      // refused, or not written: what main has is what holds
+      set({ settings: await call("settings:get", undefined) });
+      throw e;
+    }
   },
   apply: (settings) => {
     set({ settings });

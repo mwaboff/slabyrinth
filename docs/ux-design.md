@@ -127,7 +127,7 @@ A step gets a check when it is complete: Brief ✓ once a plan exists, Plan ✓ 
 1. **☰ App menu** (§3.1).
 2. **Mark + wordmark**: the Slabyrinth mark (§11.7) and "Slabyrinth" in Fraunces 600 15px. Clicking goes to **Home** (§8.9).
 3. **Project name**, after a slash: click to rename inline, also while Claude works (Enter or leaving the field saves, Esc cancels, max 60 chars). A name another map has keeps the field open, with one line under it: "You already have a map called "The Drowned Abbey". Try another name." The ▾ opens the File menu items that relate to the project.
-4. **Save state** in muted text: "Saved" · "Saving…" · "Couldn't save" (danger, with a fix link).
+4. **Save state** in muted text: "Saved" (only when it is) · "Saving…" · "Couldn't save" (danger; the banner of 10.11 says what to do).
 5. **Phase stepper**, centred (§2.1).
 6. **Cost meter**: `$0.38`. Click for a popover with the project total, session total and all-time total, the last 5 calls (action, model, in/out tokens, cost), a link to the Anthropic Console usage page, and the warning thresholds. When the project passes its warning threshold (default $2.00), the meter turns warning-coloured and its text changes to "$2.14 · over $2", so it doesn't rely on colour alone.
 7. (No model chip here: model and effort live next to the composer, where they take effect. See §5.8.)
@@ -501,7 +501,7 @@ Three steps with a dot progress indicator. Back and Next are always available; o
   - Valid: success, "Key works." Masked as `sk-ant-…a1B2`.
   - Rejected (401): "Anthropic rejected that key. Check you copied all of it, or create a new one in the Console."
   - Network: "Couldn't reach Anthropic. Check your connection and try again."
-  - Billing/permission: "The key is valid, but your account can't make requests right now (usually credit). Check the Anthropic Console."
+  - A spending limit, billing or a missing permission: the words of 10.4.
 - Link: "Get a key at console.anthropic.com" opens in the default browser via `shell.openExternal`.
 - "Skip for now" leaves the app in the no-key state (§10.1).
 
@@ -811,22 +811,23 @@ Errors tied to a chat turn use the **Error card** (danger left rule, icon, title
 |---|---|---|---|---|
 | 10.1 | No API key | Banner; composer disabled | **Add your Anthropic API key to start.** Slabyrinth uses your own key; it stays on this computer. | [Add key] |
 | 10.2 | Key rejected (401) | Banner + card on the failed turn | **Your API key was rejected.** It may have been revoked or mistyped. Your message is kept — fix the key and press Retry. | [Open settings] [Retry] |
-| 10.3 | Rate limited (429) / overloaded (529) | Card; auto-retry with backoff | **Anthropic is busy — retrying in 12s.** After 3 tries: **Still busy.** Try again in a minute, or switch model. | [Retry now] [Switch model] [Cancel] |
-| 10.4 | Billing / credit | Card | **Your Anthropic account can't make requests right now.** This usually means credit has run out. | [Open Anthropic Console] [Retry] |
+| 10.3 | Rate limited (429) / overloaded (529) | Card; auto-retry with backoff | **Anthropic is busy — retrying in 12s.** (429: **Too many requests in a short time — retrying in 12s.**) After 3 tries: **Anthropic is busy.** (429: **Your Anthropic account sent too many requests in a short time.**) Try again in a minute, or switch model. | [Retry now] [Switch model] [Cancel] |
+| 10.4 | Turned down for the account or the key: a spending limit, billing, a missing permission | Card; no auto-retry | Which one it is, when it ends if Anthropic says so, and what to do, without amounts (`renderer/lib/refusedWords.ts`): **You've reached the spending limit set in your Anthropic account.** · **Your Anthropic account has reached its monthly spending cap.** · **There's a billing problem with your Anthropic account.** · **Your API key doesn't have permission for this request.** Any other refusal: **Anthropic refused the request.** Anthropic says: "…" | [Open Anthropic Console] [Switch model] [Retry] |
 | 10.5 | Model refusal | The AI text as returned + a muted note | "The plan wasn't changed." | [Rephrase] |
 | 10.6 | Truncated / invalid plan | Card; map unchanged | **That plan came back incomplete, so I didn't apply it.** Your map is still v7. Very large maps cause this — try again, or ask for one level at a time. Details ▸ | [Try again] [Repair it] (sends the validation errors back to the AI) |
 | 10.7 | Clipboard write fails | Inline on the button + toast | **Couldn't copy to the clipboard.** Use Show text and press Ctrl+C, or save it as a file. | [Show text] [Save as file…] |
 | 10.8 | Offline | Persistent banner + title bar dot | **You're offline.** You can browse plans, edit notes and build; chatting needs a connection. | (clears itself) |
 | 10.9 | Connection drops mid-stream | Card | **Connection lost while drafting.** Nothing was changed. | [Retry] |
 | 10.10 | Plan too large | Build tab | §9.7 | |
-| 10.11 | Save fails (disk full, permissions, folder moved) | Danger banner | **Couldn't save "The Drowned Abbey".** Slabyrinth can't write to the projects folder. Your work is kept in memory — choose another location. | [Save a copy as…] [Change projects folder] |
+| 10.11 | Save fails (disk full, permissions, folder moved) | Danger banner while saves go on failing (a first failure is only tried again) | **Your last changes to "The Drowned Abbey" aren't saved.** Slabyrinth can't write to the map's file and keeps trying. The disk may be full, the drive disconnected, or a security program may block it. To be safe, save the map somewhere else. | [Save somewhere else…] (the map goes on there) |
+| 10.11b | A map with unsaved changes is closed (another map, Home, quitting) and can't be saved | Dialog | **Your last changes to "The Drowned Abbey" aren't saved.** Why. If you close the map without saving, those changes are lost. | [Try again] [Save somewhere else…] [Close without saving] |
 | 10.12 | Can't open a file | Dialog | **That file isn't a Slabyrinth project** / **was made by a newer version of Slabyrinth**. | [OK] |
 | 10.13 | Spend warning | Confirm popover on Send | **This will cost about $0.31.** That's over your $0.25 per-action limit. | [Send] [Cancel] [Change limit] |
 | 10.14 | Generation over 3 min | Progress row | **Still working (3:10).** Large plans can take a while. You can stop and ask for a smaller map. | [Stop] |
 | 10.15 | Copy & open: TaleSpire won't launch or focus | Toast | §9.4 table (the copy always succeeds first) | — |
 | 10.15b | TaleSpire not found / library unreadable | Non-blocking banner + status chip | §8.6.1 | [Locate TaleSpire folder…] [Continue without it] |
 | 10.15c | Theme asset missing after a game update | Build result warning row | §8.6.1 (substitutes used; the build succeeds) | [Show on map] [Asset library] |
-| 10.15d | PNG export fails (disk, permissions) | Toast | **Couldn't save the image.** Choose another folder and try again. | [Export again…] |
+| 10.15d | PNG export fails (disk, permissions) | Toast | **Couldn't save the image.** Why (the disk is full, the folder is not allowed…). | [Export again…] |
 | 10.16 | Secure storage unavailable (Linux) | Settings | §8.3 | |
 | 10.17 | Saved model no longer offered (retired or unavailable to this key) | Pill shows warning outline; card on next send | **Sonnet 4.x is no longer available on your key.** Pick another model to continue; your project is unchanged. | [Choose model] |
 | 10.18 | Effort rejected by the API for this model | Silent fallback + system line | "Opus didn't accept Max effort — used xHigh instead." | — |

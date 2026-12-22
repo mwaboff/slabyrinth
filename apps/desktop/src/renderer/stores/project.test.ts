@@ -10,6 +10,35 @@ afterEach(() => {
 
 const snap = (projectId: string): ProjectSnapshot => ({ projectId }) as unknown as ProjectSnapshot;
 
+describe("whether the map is saved (project:changed)", () => {
+  const at = (dirty: boolean, name = "Abbey") => ({ dirty, name, filePath: "C:\\Maps\\Abbey.slabyrinth" });
+  const hears = (...events: Array<ReturnType<typeof at>>): string => {
+    for (const e of events) useProject.getState().applyProjectChanged(e);
+    return useProject.getState().saveState;
+  };
+
+  it("the same unsaved word again is a save that goes on failing; it stands until one goes well", () => {
+    useProject.getState().setSnapshot({ ...snap("A"), ...at(false) });
+    expect(useProject.getState().saveState).toBe("saved");
+    expect(hears(at(true))).toBe("saving");
+    expect(hears(at(true))).toBe("failed");
+    // a change of the name meanwhile saves nothing
+    expect(hears(at(true, "Crypt"))).toBe("failed");
+    expect(hears(at(false, "Crypt"))).toBe("saved");
+    expect(hears(at(true, "Crypt"))).toBe("saving");
+    // a new name while it is being saved is not a failure
+    expect(hears(at(true, "Abbey"))).toBe("saving");
+  });
+
+  it("another map starts with its own", () => {
+    useProject.getState().setSnapshot({ ...snap("A"), ...at(true) });
+    expect(useProject.getState().saveState).toBe("saving");
+    expect(hears(at(true))).toBe("failed");
+    useProject.getState().setSnapshot({ ...snap("B"), ...at(false) });
+    expect(useProject.getState().saveState).toBe("saved");
+  });
+});
+
 describe("resume state (saveUi)", () => {
   it("is saved to the project it was made in, and dropped when another project opens first", async () => {
     vi.useFakeTimers();

@@ -1,0 +1,281 @@
+/**
+ * A map whose file can't be written (projectService.ts): it is tried again, the window is told once it lasts, and
+ * nothing is lost without the GM's answer. Every write goes through a disk that fails as the test says.
+ */
+import * as fs from "node:fs";
+import * as fsp from "node:fs/promises";
+import * as path from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { IpcEvents } from "../../shared/ipc";
+import { FIXTURE_PLAN } from "../fixturePlan";
+import { projectRig, type ProjectRig } from "./testing/helpers";
+
+const RETRY = 40;
+const rigs: ProjectRig[] = [];
+afterEach(async () => {
+  for (const r of rigs.splice(0)) {
+    await r.projects.close({ discardUnsaved: true }).catch(() => undefined);
+    await fsp.rm(r.dir, { recursive: true, force: true });
+  }
+});
+
+const trouble = (code: string): Error => Object.assign(new Error(`${code}: made by the test`), { code });
+
+/** A disk that refuses writes under `bad` while `code` is set; `times` of them only, when given. */
+function badDisk() {
+  const disk = {
+    code: null as string | null,
+    times: Infinity,
+    bad: "",
+    tried: [] as number[],
+    write: async (file: string, data: string): Promise<void> => {
+      if (disk.code !== null && file.startsWith(disk.bad) && disk.times > 0) {
+        disk.times -= 1;
+        disk.tried.push(Date.now());
+        if (disk.code === "hangs") return new Promise(() => undefined);
+        throw trouble(disk.code);
+      }
+      await fsp.writeFile(file, data);
+    },
+  };
+  return disk;
+}
+
+/** An open map with a version drawn since the disk went bad. */
+async function drawnOn(code: string, opts: { times?: number; retryMs?: number; writeLimitMs?: number } = {}) {
+  const disk = badDisk();
+  const rig = await projectRig({
+    writeFile: disk.write,
+    retryMs: opts.retryMs ?? RETRY,
+    ...(opts.writeLimitMs === undefined ? {} : { writeLimitMs: opts.writeLimitMs }),
+    autosaveDelayMs: 5,
+  });
+  rigs.push(rig);
+  const file = (await rig.projects.create({ name: "Abbey" })).filePath as string;
+  disk.bad = path.dirname(file);
+  disk.code = code;
+  disk.times = opts.times ?? Infinity;
+  rig.emit.events.length = 0;
+  rig.projects.commitVersion({
+    plan: FIXTURE_PLAN,
+    author: "ai",
+    summary: "First draft",
+    cause: { type: "create" },
+  });
+  /** What the window hears about the file. */
+  const heard = (): boolean[] =>
+    rig.emit.events
+      .filter((e) => e.channel === "project:changed")
+      .map((e) => (e.payload as IpcEvents["project:changed"]).dirty);
+  const asks = (): string[] => rig.dialogs.asked;
+  return { rig, disk, file, heard, asks, elsewhere: path.join(rig.dir, "Elsewhere.slabyrinth") };
+}
+
+const headIn = async (file: string): Promise<number> =>
+  (JSON.parse(await fsp.readFile(file, "utf8")) as { history: { head: number } }).history.head;
+
+describe("a save that fails", () => {
+  it("goes on being tried, with a growing pause, and is told by the same event again, still unsaved", async () => {
+    const { disk, heard, rig, file } = await drawnOn("EPERM");
+    await vi.waitFor(() => {
+      expect(disk.tried.length).toBeGreaterThanOrEqual(4);
+    });
+    const pauses = disk.tried.slice(1).map((t, i) => t - (disk.tried[i] ?? 0));
+    expect(pauses[0]).toBeGreaterThanOrEqual(RETRY - 5);
+    expect(pauses[2]).toBeGreaterThanOrEqual(4 * RETRY - 5);
+    // once for the change, and then once for each failure after the first
+    expect(heard().slice(0, 3)).toEqual([true, true, true]);
+    expect(heard()).not.toContain(false);
+    expect(rig.projects.snapshot().dirty).toBe(true);
+    // the disk is well again: the next try saves by itself, and says so
+    disk.code = null;
+    await vi.waitFor(() => {
+      expect(heard().at(-1)).toBe(false);
+    });
+    expect(await headIn(file)).toBe(1);
+  });
+
+  it("the first failure alone is not told: the file was held for a moment", async () => {
+    const { heard, file } = await drawnOn("EBUSY", { times: 1 });
+    await vi.waitFor(() => {
+      expect(heard().at(-1)).toBe(false);
+    });
+    expect(heard()).toEqual([true, false]);
+    expect(await headIn(file)).toBe(1);
+  });
+
+  it("the next change tries at once, however long the pause has grown", async () => {
+    const { disk, rig, heard } = await drawnOn("ENOSPC", { retryMs: 60_000 });
+    await vi.waitFor(() => {
+      expect(disk.tried).toHaveLength(1);
+    });
+    disk.code = null;
+    rig.projects.updateBrief({ tone: "grim" });
+    await vi.waitFor(() => {
+      expect(heard().at(-1)).toBe(false);
+    });
+  });
+});
+
+describe("leaving a map that can't be saved", () => {
+  const TRY = 0;
+  const ELSEWHERE = 1;
+  const DROP = 2;
+  const WHY = 'Your last changes to "Abbey" aren\'t saved.';
+  /** Answers the questions in turn; each may do something first. Any question more fails the test. */
+  const answer = (rig: ProjectRig, ...answers: Array<() => number>) => {
+    const seen: Array<{ message: string; detail: string; buttons: string[] }> = [];
+    rig.dialogs.choose = (o) => {
+      seen.push(o);
+      const next = answers.shift();
+      return next ? Promise.resolve(next()) : Promise.reject(new Error("asked once too often"));
+    };
+    return seen;
+  };
+
+  it("asks, saying why; 'Try again' saves once the disk is well", async () => {
+    const { rig, disk, file } = await drawnOn("EPERM");
+    const seen = answer(
+      rig,
+      () => TRY, // still bad: asked again
+      () => {
+        disk.code = null;
+        return TRY;
+      },
+    );
+    expect(await rig.projects.close({})).toEqual({ closed: true });
+    expect(seen).toHaveLength(2);
+    expect(seen[0]).toMatchObject({
+      message: WHY,
+      detail: `Slabyrinth isn't allowed to write to ${path.dirname(file)}. If you close the map without saving, those changes are lost.`,
+      buttons: ["Try again", "Save somewhere else…", "Close without saving"],
+    });
+    expect(await headIn(file)).toBe(1);
+    expect(rig.projects.isOpen).toBe(false);
+  });
+
+  it("'Save somewhere else' writes all of it there; a cancelled choice and a place as bad ask again", async () => {
+    const { rig, file, elsewhere } = await drawnOn("ENOSPC");
+    const to = (place: string | null) => () => {
+      rig.dialogs.next.saveFile = place;
+      return ELSEWHERE;
+    };
+    const sameFolder = path.join(path.dirname(file), "Same folder.slabyrinth");
+    const seen = answer(rig, to(null), to(sameFolder), to(elsewhere));
+    await rig.projects.close({});
+    expect(seen).toHaveLength(3);
+    expect(seen[0]?.detail).toContain("The disk is full.");
+    expect(await headIn(elsewhere)).toBe(1);
+    expect(await headIn(file)).toBe(0); // as it was last saved
+    expect(rig.settings.get().projects.recent[0]).toBe(elsewhere);
+    // no lock is left behind on either
+    expect(fs.existsSync(`${file}.lock`) || fs.existsSync(`${elsewhere}.lock`)).toBe(false);
+    const again = await rig.projects.open({ path: elsewhere }, true);
+    expect(again).toMatchObject({ head: 1, name: "Elsewhere", dirty: false });
+  });
+
+  it("'Close without saving' ends it, and says so in the log", async () => {
+    const { rig, file } = await drawnOn("EPERM");
+    const seen = answer(rig, () => DROP);
+    expect(await rig.projects.close({})).toEqual({ closed: true });
+    expect(seen).toHaveLength(1);
+    expect(await headIn(file)).toBe(0);
+    expect(fs.existsSync(`${file}.lock`)).toBe(false);
+  });
+
+  it("opening another map asks too; nobody is asked when the file was only held for a moment", async () => {
+    const { rig, disk, asks, elsewhere } = await drawnOn("EPERM");
+    await fsp.copyFile(rig.projects.snapshot().filePath as string, elsewhere);
+    const seen = answer(rig, () => {
+      disk.code = null;
+      return TRY;
+    });
+    await rig.projects.open({ path: elsewhere }, true);
+    expect(seen).toHaveLength(1);
+
+    disk.code = "EBUSY";
+    disk.times = 1;
+    disk.bad = rig.dir;
+    rig.projects.updateBrief({ tone: "grim" });
+    await rig.projects.close({});
+    expect(asks()).toEqual([]);
+    expect(rig.projects.isOpen).toBe(false);
+  });
+
+  it("a drive that never answers is asked about as well, and can be left", async () => {
+    const { rig } = await drawnOn("hangs", { writeLimitMs: 60 });
+    const seen = answer(rig, () => DROP);
+    await rig.projects.close({});
+    expect(seen[0]?.detail).toContain("Slabyrinth can't reach");
+  });
+
+  it("asks nothing once the system is shutting down, and the quit's time limit knows of a question", async () => {
+    const { rig, asks } = await drawnOn("EPERM");
+    expect(rig.projects.askedAt).toBe(0);
+    let during = 0;
+    answer(rig, () => {
+      during = rig.projects.askedAt;
+      rig.projects.stopAsking(); // the session ends while the question is on screen
+      return TRY;
+    });
+    await rig.projects.close({});
+    expect(during).toBeGreaterThan(Date.now() - 10_000);
+    expect(rig.projects.askedAt).toBeGreaterThanOrEqual(during);
+    expect(asks()).toEqual([]);
+    expect(rig.projects.isOpen).toBe(false);
+  });
+});
+
+describe("file commands on a folder that can't be written", () => {
+  const plain = (what: Promise<unknown>): Promise<string> =>
+    what.then(
+      () => "no error",
+      (e: unknown) => (e as Error).message,
+    );
+
+  it("New map says so in plain words, and the open map stays open", async () => {
+    const { rig, file } = await drawnOn("EPERM");
+    expect(await plain(rig.projects.create({ name: "Crypt" }))).toBe(
+      "Slabyrinth isn't allowed to write to your maps folder. You can choose another folder in Settings › Maps & storage.",
+    );
+    expect(rig.projects.snapshot()).toMatchObject({ name: "Abbey", filePath: file, head: 1 });
+    expect(fs.readdirSync(path.dirname(file)).filter((f) => f.startsWith("Crypt"))).toEqual([]);
+  });
+
+  it("a rename is refused and undone; a map that was saved is still saved", async () => {
+    const { rig, disk, file, heard } = await drawnOn("ENOSPC", { times: 0 });
+    await rig.projects.flush();
+    disk.times = Infinity;
+    expect(await plain(rig.projects.rename("Crypt"))).toBe(
+      "The new name couldn't be saved. The disk is full. Free some space, then try again.",
+    );
+    expect(rig.projects.snapshot()).toMatchObject({ name: "Abbey", filePath: file, dirty: false });
+    expect(heard().at(-1)).toBe(false);
+    expect(await headIn(file)).toBe(1);
+    disk.code = null;
+    await rig.projects.rename("Crypt");
+    expect(rig.projects.snapshot()).toMatchObject({ name: "Crypt", dirty: false });
+  });
+
+  it("while saves fail, 'Save somewhere else' takes the map there, and it is saved from then on", async () => {
+    const { rig, elsewhere, heard, asks } = await drawnOn("EPERM");
+    await vi.waitFor(() => {
+      expect(heard().length).toBeGreaterThan(1);
+    });
+    rig.dialogs.next.saveFile = elsewhere;
+    expect(await rig.projects.saveCopyAs()).toEqual({ path: elsewhere });
+    expect(asks()).toEqual(["save:Save the map somewhere else"]);
+    expect(rig.projects.snapshot()).toMatchObject({ filePath: elsewhere, name: "Elsewhere", dirty: false });
+    expect(heard().at(-1)).toBe(false);
+    rig.projects.updateBrief({ tone: "grim" });
+    await rig.projects.flush();
+    expect(await fsp.readFile(elsewhere, "utf8")).toContain("grim");
+  });
+
+  it("the list and a copy of the open map don't fail with its save", async () => {
+    const { rig, file } = await drawnOn("EPERM");
+    expect((await rig.projects.list()).map((e) => e.name)).toEqual(["Abbey"]);
+    const copy = await rig.projects.duplicate(file);
+    expect(await headIn(copy.path)).toBe(1);
+  });
+});
