@@ -322,7 +322,8 @@ describe("assembly_overlaps, measured", () => {
     // (the carriageway is rows 5 to 7, the pavement 4 and 8)
     for (const y of [8, 8.1, 8.5, 5, 4.9])
       expect(overlaps(yard({ a: rail(9, y) }, [{ at: [9, 6] }], lane)), `along ${y}`).toEqual([]);
-    const shelter = [...rail(9, 8.9), ...rail(7.6, 8.1, true).concat(rail(10.4, 8.1, true)).map((p) => ({ ...p, at: [(p as { at: number[] }).at[0], 0, -3.4] })) ] as AssemblyPart[]; // prettier-ignore
+    // (its back to the road, its two sides away from it)
+    const shelter = [...rail(9, 8.2), ...rail(7.6, 9.7, true), ...rail(10.4, 9.7, true)];
     expect(overlaps(yard({ a: shelter }, [{ at: [9, 6] }], lane))).toEqual([]);
     for (const x of [9, 9.5])
       expect(overlaps(yard({ a: rail(x, 6.5, true) }, [{ at: [9, 6] }], lane)), `across at ${x}`).toEqual(["a road's carriageway"]); // prettier-ignore
