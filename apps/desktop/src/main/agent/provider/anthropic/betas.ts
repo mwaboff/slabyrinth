@@ -54,6 +54,12 @@ export const BETA_SPECS: readonly BetaSpec[] = [
   },
 ];
 
+/**
+ * What the app only shows. Some organizations get a 400 for any request that names these (Anthropic: HIPAA-ready ones),
+ * and nothing says that its message names them back: a 400 nothing else explains is tried once more without them.
+ */
+export const DISPLAY_FEATURES: readonly BetaFeature[] = ["thinkingTitles", "thinkingCount"];
+
 export class BetaFlags {
   private readonly disabled = new Set<BetaFeature>();
   constructor(initiallyDisabled: readonly BetaFeature[] = []) {
