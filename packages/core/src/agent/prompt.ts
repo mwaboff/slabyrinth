@@ -27,7 +27,8 @@ import {
  * tools.frozen.v1_13_0.ts: tools-1.12.0 plus view_build_3d's `colour`, `offersColour`, opened without a generator,
  * owner 2026-12-02) and tools-1.14.0 (0.7.0 with generator 8, tools.frozen.v1_14_0.ts) are published and frozen. The
  * working TOOL_DEFINITIONS are tools-1.15.0, opened with generator 9 as a copy of tools-1.14.0 (unreleased, free to
- * edit until release).
+ * edit until release). Changed so far: replace, changes, a placement's rot and a part's centre may be left out;
+ * write_assembly states its limits on written parts and pieces, and says what a ring and a revolve each take.
  */
 export const TOOLS_VERSION = "tools-1.15.0";
 

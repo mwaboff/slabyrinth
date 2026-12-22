@@ -712,13 +712,17 @@ function nearestFree(
   at: Vec2,
   size: readonly [number, number],
   wall: Side | undefined,
+  /** Generator 9 (`freeSpotsApart`): is a cell spoken for, by another feature of the plan or an earlier answer? */
+  spoken?: (cell: number) => boolean,
 ): Vec2 | null {
   for (let r = 1; r <= 8; r++) {
     for (let dy = -r; dy <= r; dy++) {
       for (let dx = -r; dx <= r; dx++) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
         const p: Vec2 = [at[0] + dx, at[1] + dy];
-        if (work.featureProblem(type, p, size, wall) === null) return p;
+        if (work.featureProblem(type, p, size, wall) !== null) continue;
+        if (spoken !== undefined && work.footprint(p, size).cells.some(spoken)) continue;
+        return p;
       }
     }
   }
@@ -731,6 +735,18 @@ export function stepExplicitFeatures(
   features: FeatureWork,
   paths: ReadOnly<PathRecords>,
 ): void {
+  // which feature speaks for a cell, by its place in the list: where each blocking one was asked for, then each free
+  // spot named to one that cannot stand there, so the spots named can all be taken together
+  const speaker = new Map<number, number>();
+  const speak = (cells: readonly number[], k: number): void => {
+    for (const i of cells) if (!speaker.has(i)) speaker.set(i, k);
+  };
+  const apart = work.profile.freeSpotsApart;
+  if (apart)
+    work.level.features.forEach((f, k) => {
+      const info = featureInfo(f.type);
+      if (info.blocking) speak(work.footprint(f.at, rotatedSize(f.size ?? info.size, f.rot ?? 0)).cells, k);
+    });
   work.level.features.forEach((f, k) => {
     const info = featureInfo(f.type);
     const rot = f.rot ?? 0;
@@ -793,7 +809,15 @@ export function stepExplicitFeatures(
     }
     const problem = work.featureProblem(f.type, f.at, size, wall);
     if (problem) {
-      const near = nearestFree(work, f.type, f.at, size, wall);
+      const near = nearestFree(
+        work,
+        f.type,
+        f.at,
+        size,
+        wall,
+        apart && info.blocking ? (i) => (speaker.get(i) ?? k) !== k : undefined,
+      );
+      if (apart && info.blocking && near) speak(work.footprint(near, size).cells, k);
       const code = problem.includes("another feature") ? "feature_overlap" : "feature_blocked";
       work.issue("error", code, `feature "${f.id}" (${f.type}) at ${f.at[0]},${f.at[1]}: ${problem}`, {
         path: `/levels/${work.li}/features/${k}`,

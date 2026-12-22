@@ -860,6 +860,10 @@ const SWITCHES = {
     9,
     "A height op over a cave's floor that finds the height it sets is not said to change nothing (resolve/level/caves.ts withdrawHeldFloors): it keeps that floor flat and its walls as drawn. Before, the no_effect warning said to remove it, and without it the cave's own shelves rose back over the floor and half buried the walls.",
   ),
+  freeSpotsApart: on(
+    9,
+    "The free spots named to features that cannot stand where they were asked for can all be taken together: none lies on a cell another feature of the plan asks for, nor on a spot already named to another. Before, each was found alone, and two features asked for in one wall were sent to the same cell.",
+  ),
   backedRoomWords: on(
     9,
     "A word with two meanings (cells, hall, bar, bed ...: gen/doubleWords.ts) names what a room is for only in company: another word of that use in the room's name, tags or notes or in what the map says of itself, or a word of the place where it has that meaning; alone it is read as nothing. Before, the word alone decided: the cells of a comb became a gaol nobody keeps, with rubble on its floors.",

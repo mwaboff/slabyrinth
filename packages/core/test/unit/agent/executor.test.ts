@@ -344,7 +344,6 @@ describe("invalid and truncated input", () => {
     const out = await exec(ctx(loadPlan("single-room"), 3), "edit_plan", { baseVersion: 3, summary: "cut" });
     expect(out.ok).toBe(false);
     expect(text(out)).toContain('"path":"/ops"');
-    expect(text(out)).toContain('"path":"/changes"');
   });
 
   it("rejects unknown tools and wrong types for every tool", async () => {

@@ -18,6 +18,7 @@ import {
 } from "../plan/schema";
 import { zodIssueToPlanIssue } from "../plan/zodIssues";
 import { JSON_DEPTH_MAX, nestsDeeperThan } from "../util/depth";
+import { withDefaults } from "./inputDefaults";
 import type {
   AskQuestionsInput,
   CompilePreviewInput,
@@ -160,7 +161,8 @@ const AskQuestionsSchema = z.strictObject({
 
 /** create_plan envelope; the plan itself is checked by validatePlan after the app fills schema/generator/id/seed. */
 const CreatePlanEnvelopeSchema = z.strictObject({
-  replace: z.boolean(),
+  // (left out, it never replaces a plan: a second create_plan is still refused)
+  replace: z.boolean().default(false),
   summary: z.string().min(1).max(80),
   changes: z.array(z.string().max(200)).max(6).optional(),
   plan: z.record(z.string(), z.unknown()),
@@ -169,7 +171,7 @@ const CreatePlanEnvelopeSchema = z.strictObject({
 const EditPlanSchema = z.strictObject({
   baseVersion: z.int().min(0),
   summary: z.string().min(1).max(80),
-  changes: z.array(z.string().max(200)).max(6),
+  changes: z.array(z.string().max(200)).max(6).default([]),
   ops: z.array(PlanOpSchema).min(1).max(100),
 });
 
@@ -348,8 +350,8 @@ export function validateViewBuild3dBeforeCloseUps(input: unknown): ValidatedInpu
   return validateWith("view_build_3d", ViewBuild3dBeforeCloseUpsSchema, input);
 }
 
-function validateWith<K extends ToolName>(name: K, schema: z.ZodType, input: unknown): ValidatedInput<K> {
-  const raw = invalidJsonRaw(input);
+function validateWith<K extends ToolName>(name: K, schema: z.ZodType, sent: unknown): ValidatedInput<K> {
+  const raw = invalidJsonRaw(sent);
   if (raw !== null) {
     return {
       ok: false,
@@ -362,7 +364,7 @@ function validateWith<K extends ToolName>(name: K, schema: z.ZodType, input: unk
       ],
     };
   }
-  if (nestsDeeperThan(input))
+  if (nestsDeeperThan(sent))
     return {
       ok: false,
       errors: [
@@ -373,6 +375,7 @@ function validateWith<K extends ToolName>(name: K, schema: z.ZodType, input: unk
         },
       ],
     };
+  const input = withDefaults(name, sent);
   const parsed = schema.safeParse(input);
   if (parsed.success) return { ok: true, value: parsed.data as ToolInputs[K] };
   const errors: ReportError[] = parsed.error.issues.map((issue) => {

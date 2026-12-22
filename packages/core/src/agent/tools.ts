@@ -44,6 +44,7 @@ import {
   OBJECT_SIDES,
   OBJECT_STOREY_USES,
   OBJECT_WHERES,
+  PLAN_LIMITS,
 } from "../contracts/plan";
 
 export * from "./toolContract";
@@ -1394,7 +1395,7 @@ const stampSchema: JsonSchema = {
   type: "object",
   additionalProperties: false,
   description:
-    "A placement of an assembly. at: the cell under its origin. rot: quarter turn. on: leave it out (the ground; the only mount built yet). claim: leave it out (solid; the only claim built yet).",
+    "A placement of an assembly. at: the cell under its origin. rot: quarter turn (left out: 0). on: leave it out (the ground; the only mount built yet). claim: leave it out (solid; the only claim built yet).",
   properties: {
     id: { type: "string", pattern: "^[a-z][a-z0-9_]{0,31}$" },
     assembly: { type: "string" },
@@ -1419,7 +1420,7 @@ const stampSchema: JsonSchema = {
     name: { type: "string", maxLength: 60 },
     notes: { type: "string", maxLength: 2000 },
   },
-  required: ["id", "assembly", "at", "rot"],
+  required: ["id", "assembly", "at"],
 };
 
 const defs = {
@@ -1744,10 +1745,10 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
       "The app validates the plan; if it is rejected nothing changes and the result lists every problem with hints.",
     inputSchema: {
       type: "object",
-      required: ["replace", "summary", "plan"],
+      required: ["summary", "plan"],
       additionalProperties: false,
       properties: {
-        replace: { type: "boolean" },
+        replace: { type: "boolean", description: "Left out: false." },
         summary: { type: "string", description: "≤ 80 chars, becomes the version label." },
         changes: { type: "array", items: str, maxItems: 6 },
         plan: {
@@ -1781,11 +1782,11 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
       "nothing is applied and you get every problem with hints — fix them and call edit_plan again. Use for every change after the first draft: " +
       "add/update/remove/move/duplicate elements by id, reshape areas, materialize generated features. Group related changes into one call. " +
       'A composed object is an element too (add with kind "object"); update or remove one of its parts by "<object id>.<part id>", and add a part by updating the object\'s whole parts list. ' +
-      'An assembly is placed by an element of kind "stamp" ({id, assembly, at, rot, shift?, lift?, on?, claim?}) and written with write_assembly; remove an assembly by its id once nothing places it. ' +
+      'An assembly is placed by an element of kind "stamp" ({id, assembly, at, rot?, shift?, lift?, on?, claim?}) and written with write_assembly; remove an assembly by its id once nothing places it. ' +
       "baseVersion must be the current plan version.",
     inputSchema: {
       type: "object",
-      required: ["baseVersion", "summary", "changes", "ops"],
+      required: ["baseVersion", "summary", "ops"],
       additionalProperties: false,
       properties: {
         baseVersion: { type: "integer" },
@@ -1993,7 +1994,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
       "Nothing tilts or scales: round and sloped shapes come from props or from a kit's own curved and sloped tiles. " +
       "Pieces may overlap and sink into each other: most pieces of a good build touch or pass into another; overlaps, sinks and skins finer than the grid are done with props. " +
       "A surface must close and a member must hold together: operators place each piece on the real end of the one before (measured from its shape, not its box) with an overlap, and every length, height or closed ring ends flush or overlapping, never with a hole; mark a part open only for a railing, a screen of bars or a ruin, and apart only for what stands free on purpose. " +
-      "Write the whole design in one call (parts), then change it with edits (by part id). " +
+      `Write the whole design in one call (parts), then change it with edits (by part id). An assembly holds at most ${String(PLAN_LIMITS.partsPerAssembly)} written parts, parts inside parts counted, and builds at most ${String(PLAN_LIMITS.piecesPerAssembly)} pieces: plan for both before you write, repeat with an operator instead of writing each copy, and make a bigger thing as several assemblies placed side by side. ` +
       "Each call commits a plan version and returns the piece count, the measured size in tiles and feet, and the checks: open seams, parts that do not touch the rest, members broken between pieces, floating pieces, pieces nobody can see, faces close enough to flicker, size against meant and against a door and a figure. " +
       "Look at every new or changed assembly with view_build_3d close:<placement id> or design:<id> before you tell the GM it is done.",
     inputSchema: {
@@ -2073,7 +2074,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
               type: "string",
               enum: ["run", "stack", "grid", "ring", "mirror", "group", "use", "along", "revolve", "loft"],
               description:
-                "run: copies moved by step [dx, dy, dz] each, count of them or filling length (the last flush). stack: copies up by rise (tiles), count or filling height. grid: counts [nx, nz] by step [dx, dz]. ring: copies about centre [x, z], every (degrees, a multiple of 15) or count, face out, in, along or keep; closed raises the count until neighbours overlap. mirror: the parts and a copy across x = line (axis x) or z = line (axis z), turned to point the reflected way (pieceAxis x for a piece that points east-west at turn 0). group: parts in their own frame, turned by turn and moved to at. use: another assembly, turned and moved. along: piece end to end along path ([x, z] at height y, or [x, y, z] where it rises), each set on the previous one's real end with an overlap, end flush; where it rises it uses slope (a piece whose own shape slopes) or steps level pieces so they still overlap; sink pushes each end into what it meets; closed joins the last point to the first. revolve: a round surface of one prop, course on course: shape dome, bowl, cone or cylinder of radius and height (cone: topRadius), or profile [[radius, height], ...]; face out or in; cap a piece on top; band a piece over every course joint. loft: a closed outline built up in courses: outline {ns, we, corner} (a rounded rectangle) or {points, corner} (any polygon, corners rounded), courses (an inset per course, bottom first: growing leans the face in, shrinking leans it out), piece along every course (a tile only on sides running east-west or north-south), corner a prop, or a kit's curved tile one per corner, for the rounded corners, top a piece laid over the last course, band a piece over every course joint, corners included.",
+                "run: copies moved by step [dx, dy, dz] each, count of them or filling length (the last flush). stack: copies up by rise (tiles), count or filling height. grid: counts [nx, nz] by step [dx, dz]. ring: copies of its parts about centre [x, z] (it takes no radius: the first copy stands where the parts put it), every (degrees, a multiple of 15) or count, face out, in, along or keep; closed raises the count until neighbours overlap. mirror: the parts and a copy across x = line (axis x) or z = line (axis z), turned to point the reflected way (pieceAxis x for a piece that points east-west at turn 0). group: parts in their own frame, turned by turn and moved to at. use: another assembly, turned and moved. along: piece end to end along path ([x, z] at height y, or [x, y, z] where it rises), each set on the previous one's real end with an overlap, end flush; where it rises it uses slope (a piece whose own shape slopes) or steps level pieces so they still overlap; sink pushes each end into what it meets; closed joins the last point to the first. revolve: a round surface of one prop (piece, no parts), course on course: shape dome, bowl, cone or cylinder of radius and height (cone: topRadius), or profile [[radius, height], ...]; face out or in; cap a piece on top; band a piece over every course joint. loft: a closed outline built up in courses: outline {ns, we, corner} (a rounded rectangle) or {points, corner} (any polygon, corners rounded), courses (an inset per course, bottom first: growing leans the face in, shrinking leans it out), piece along every course (a tile only on sides running east-west or north-south), corner a prop, or a kit's curved tile one per corner, for the rounded corners, top a piece laid over the last course, band a piece over every course joint, corners included.",
             },
             parts: { $ref: "#/$defs/parts" },
             step: {
@@ -2095,7 +2096,10 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
             length: { type: "number", minimum: 0, description: "Above 0." },
             height: { type: "number", minimum: 0, description: "Above 0." },
             vary: { $ref: "#/$defs/vary" },
-            centre: { $ref: "#/$defs/xz" },
+            centre: {
+              $ref: "#/$defs/xz",
+              description: "ring, revolve: left out, [0, 0], the assembly's origin.",
+            },
             every: { type: "integer", minimum: 15, maximum: 180, description: "Degrees, a multiple of 15." },
             face: { type: "string", enum: ["out", "in", "along", "keep"] },
             closed: { type: "boolean" },
