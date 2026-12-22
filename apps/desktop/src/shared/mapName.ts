@@ -25,8 +25,11 @@ export function sanitizeFileName(name: string): string {
 /** A name as a map keeps it: no spaces around it, single ones inside. */
 export const tidyName = (name: string): string => name.replace(/\s+/g, " ").trim();
 
-/** Names with one key are the same name: spaces and case don't count, nor does what a file name can't hold. */
-const nameKey = (name: string): string => sanitizeFileName(tidyName(name)).toLowerCase();
+/**
+ * Names with one key are the same name: spaces and case don't count, nor does what a file name can't hold, nor whether
+ * an accent was typed as one letter or two.
+ */
+const nameKey = (name: string): string => sanitizeFileName(tidyName(name.normalize("NFC"))).toLowerCase();
 
 /** Why a map can't be called `name` (tidied) when the other maps are called `others`; null when it can. */
 export function nameProblem(name: string, others: readonly string[]): string | null {

@@ -18,6 +18,14 @@ describe("map names", () => {
     expect(nameProblem(tidyName(" \t "), [])).toBe("A map needs a name.");
   });
 
+  it("an accent typed as one letter or as two is the same name", () => {
+    const [one, two] = ["Ch\u00e2teau", "Cha\u0302teau"];
+    expect(one).not.toBe(two);
+    expect(nameProblem(two, [one])).toBe(`You already have a map called "${one}". Try another name.`);
+    expect(nameProblem(one, [two])).toBe(`You already have a map called "${two}". Try another name.`);
+    expect(nameProblem("Chateau", [one, two])).toBeNull();
+  });
+
   it("the first free name is numbered from 2, and a long one makes room for its number", async () => {
     const free = (...used: string[]) => firstFreeName("Crypt", (n) => nameProblem(n, used) === null);
     expect(await free()).toBe("Crypt");
