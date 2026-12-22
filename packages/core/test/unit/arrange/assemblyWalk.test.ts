@@ -251,10 +251,11 @@ describe("what the review of this measure found", () => {
       {},
     );
     const said = peopleWords(w);
-    expect(said).toEqual([
-      expect.stringMatching(/^NOT reached: .*inside at 3.*inside at 6.*inside at 9.*the ground inside it/),
-      expect.stringMatching(/^Also NOT reached: .*a floor at 12/),
-    ]);
+    expect(said).toHaveLength(2);
+    expect(said[0]).toMatch(/^NOT reached: /);
+    for (const f of ["the ground inside it", "a floor inside at 3", "inside at 6", "inside at 9"])
+      expect(said[0]).toContain(f);
+    expect(said[1]).toMatch(/^Also NOT reached: .*a floor at 12/);
     const open = peopleWords(walk([boards(3, 4, 4, -1.5, -1.5)]));
     expect(open.at(-1)).toMatch(/^Also NOT reached: a floor at 3, 14(\.\d)? square tiles\.$/);
   });
