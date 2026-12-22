@@ -2,8 +2,7 @@
  * Where people can go on, in and under a built thing (generator 9, switch `assemblyWalk`), measured from its pieces
  * where they stand: the places a figure can stand (arrange/walkSpace.ts), which of them are reached from the open
  * ground round it, by steps and by the ways its author states (arrange/walkWays.ts), and for a floor that is not, the
- * one thing that shuts it. Pieces, floors and ways only: no word for a kind of thing, so a tower, a cart and a tree
- * house are measured alike.
+ * one thing that shuts it. Pieces, floors and ways only: no word for a kind of thing.
  */
 import type { V3 } from "./curve";
 import type { Deck } from "./piece";

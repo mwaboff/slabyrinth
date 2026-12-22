@@ -8,16 +8,17 @@
  *                 bend, are inside one box or the next all the way, whatever the slope, the bend and the 15° turns;
  *   the ends      flush: the steps are all shortened by one share, so the last piece ends where the line does (a closed
  *                 line: meets the first);
- *   corners       (`corners`, a path of straight stretches) a piece longer than it is tall comes near a corner or an end
- *                 before its own end does: it slides back along its stretch to end there, half its depth past a corner,
- *                 so the line is cut off upright and its pieces do not cross like sticks. The steeper the stretch the
- *                 less of it they slide over, so a steep line keeps its slant;
+ *   corners       (`corners`, a path of straight stretches) a long piece comes near a corner or an end before its own
+ *                 end does: it slides back along its stretch to end there, half its depth past a corner, so the line
+ *                 is cut off there and its pieces do not cross like sticks: a lying one level, an upright one up or
+ *                 down. The steeper the stretch the less of it they slide over level, the gentler the less up or down,
+ *                 so a line keeps its slant;
  *   the height    the bottom of a level piece lies on the line, as a level path's does; the steeper the line the nearer
  *                 its middle, so an upright one starts and ends flush too (`middle`: the middle everywhere).
  *
  * Two of one piece overlapped in one plane flicker, so every other one stands arrange/fused.ts PROUD off its neighbours'.
  */
-import { minOf } from "../util/lists";
+import { maxOf, minOf } from "../util/lists";
 import { rotateXZ, turnBasis } from "../util/turn";
 import { drawnSpan, type SnapshotPieces } from "./assemblyFrame";
 import { measured, PROUD, type Measured } from "./assemblyShell";
@@ -26,8 +27,9 @@ import { JOINT } from "./jointsShape";
 import { headingOf } from "./path";
 import { lengthwise, snapYaw, type ArrangePiece, type Placed } from "./piece";
 
-/** The line is read every this much of its length (tiles), at most this many times. */
+/** The line is read every this much of its length (tiles) or this share of its biggest piece, at most this many times. */
 const READ = 0.02;
+const READ_SHARE = 0.01;
 const READS = 20000;
 /** The slope and the turn at a place are the line's over this much of it either way (tiles). */
 const AROUND = 0.15;
@@ -54,6 +56,9 @@ interface Link {
   readonly yaw: number;
   readonly mid: { readonly x: number; readonly z: number };
 }
+
+/** The longest straight line in a piece's box. */
+const longest = ({ m }: Link): number => Math.hypot(m.length, m.depth, m.height);
 
 function linkOf(piece: ArrangePiece, snaps: SnapshotPieces): Link {
   const m = measured(piece, snaps);
@@ -101,11 +106,11 @@ function legsOf(line: Line, inner: readonly [boolean, boolean]): Leg[] {
 
 /**
  * How far a piece slides to end where its stretch does, or `half` its depth past a corner: its middle is `u` along the
- * stretch (`run` long from above) and it reaches `reach` either way.
+ * stretch, which runs `run` that way (seen from above, or up) and is `share` that way, and it reaches `reach` either way.
  */
-function slideOf(leg: Leg, u: number, run: number, flat: number, reach: number, half: number): number {
+function slideOf(leg: Leg, u: number, run: number, share: number, reach: number, half: number): number {
   const [from = 0, to = 0] = leg.ends.map((e) =>
-    e === "straight" ? 0 : Math.max(0, Math.min(reach - (e === "corner" ? half : 0), (run / 2) * flat)),
+    e === "straight" ? 0 : Math.max(0, Math.min(reach - (e === "corner" ? half : 0), (run / 2) * share)),
   );
   return Math.max(from, Math.min(run - to, u)) - u;
 }
@@ -132,7 +137,8 @@ export function chainAlong(
   snaps: SnapshotPieces,
 ): Chain {
   const links = pieces.map((p) => linkOf(p, snaps));
-  const { at, length } = evenly(line, (l) => Math.max(8, Math.min(READS, Math.ceil(l / READ))));
+  const fine = Math.max(READ, READ_SHARE * maxOf(links.map(longest)));
+  const { at, length } = evenly(line, (l) => Math.max(8, Math.min(READS, Math.ceil(l / fine))));
   const n = at.length - 1;
   const read = length / n;
   const near = Math.max(1, Math.round(AROUND / read));
@@ -145,6 +151,8 @@ export function chainAlong(
   const link: Link[] = [];
   const heading: number[] = [];
   const middle: V3[] = [];
+  /** The height a piece's middle has at each place before it slides: where the line is, to the pieces beside it. */
+  const level: number[] = [];
   const slid: number[] = [];
   const thick: number[] = [];
   let last = style.heading;
@@ -179,25 +187,35 @@ export function chainAlong(
     // (along the stretch, and across its own 15° turn no further than keeps the line at this place in its box)
     const { x, z } = rotateXZ(slide, 0, off);
     const by = rotateXZ(x, Math.max(-half, Math.min(half, z)), turn);
-    const up = style.middle === true ? 0 : (l.m.height / 2) * (1 - upright);
-    middle.push([p[0] + by.x, p[1] + up, p[2] + by.z]);
+    level.push(p[1] + (style.middle === true ? 0 : (l.m.height / 2) * (1 - upright)));
+    const [rise, way] = [Math.abs(b[1] - a[1]), Math.sign(b[1] - a[1])];
+    const climb = leg ? upright * slideOf(leg, Math.abs(p[1] - a[1]), rise, steep, l.m.height / 2, half) : 0;
+    middle.push([p[0] + by.x, (level[i] as number) + way * climb, p[2] + by.z]);
   }
+  const basis = heading.map((h) => turnBasis(snapYaw(h)));
+  const across = heading.map((h) => rotateXZ(0, 1, h));
 
   /** Is the line at `j` (and its side at a bend's outside) in the box of the piece at `i`? */
   const holds = (i: number, j: number): boolean => {
     const { m } = link[i] as Link;
-    const [p, q] = [middle[i] as V3, at[own(j)] as V3];
-    if (Math.abs((middle[own(j)] as V3)[1] - p[1]) > m.height / 2 + 1e-6) return false;
-    const { c, s } = turnBasis(snapYaw(heading[i] as number));
+    const k = own(j);
+    const [p, q] = [middle[i] as V3, at[k] as V3];
+    if (Math.abs((level[k] as number) - p[1]) > m.height / 2 + 1e-6) return false;
+    const { c, s } = basis[i] as { c: number; s: number };
     const inside = (x: number, z: number): boolean =>
       Math.abs(x * c - z * s) <= m.length / 2 + 1e-6 && Math.abs(x * s + z * c) <= m.depth / 2 + 1e-6;
     const [x, z] = [q[0] - p[0], q[2] - p[2]];
-    const side = rotateXZ(0, m.depth / 2, heading[own(j)] as number);
-    return inside(x, z) && (inside(x + side.x, z + side.z) || inside(x - side.x, z - side.z));
+    if (!inside(x, z)) return false;
+    const to = across[k] as { x: number; z: number };
+    const [sx, sz] = [(to.x * m.depth) / 2, (to.z * m.depth) / 2];
+    return inside(x + sx, z + sz) || inside(x - sx, z - sz);
   };
   const reach = (i: number, way: 1 | -1): number => {
+    // (no straight line in a box is longer than its diagonal: one folded up inside a big piece is not followed further)
+    const most = Math.min(n, Math.ceil(longest(link[i] as Link) / read));
     let j = i;
-    while ((line.closed ? Math.abs(j - i) < n : j + way >= 0 && j + way <= n) && holds(i, j + way)) j += way;
+    while (Math.abs(j - i) < most && (line.closed || (j + way >= 0 && j + way <= n)) && holds(i, j + way))
+      j += way;
     return j;
   };
   const back = Array.from({ length: n + 1 }, (_, i) => reach(i, -1));
@@ -255,8 +273,16 @@ export function chainAlong(
     // (an odd last one of a closed line stands off both the first and the one before it)
     const proud =
       line.closed && k > 0 && k === places.length - 1 && k % 2 === 0 ? 2 * PROUD : (k % 2) * PROUD;
-    // (those that slid end in one plane: every other one a hair short of it)
-    const off = rotateXZ(Math.sign(slid[i] as number) * proud - l.mid.x, proud - l.mid.z, turn);
+    // (to the side only where its neighbour does not stand to the side already, on a line between two turns; those that
+    // slid end in one plane: every other one a hair short of it)
+    const before = middle[Math.min(n, Math.floor(places[k - 1] ?? s))] as V3;
+    const { c, s: sin } = basis[i] as { c: number; s: number };
+    const beside = Math.abs((p[0] - before[0]) * sin + (p[2] - before[2]) * c) >= PROUD;
+    const off = rotateXZ(
+      Math.sign(slid[i] as number) * proud - l.mid.x,
+      (beside ? 0 : proud) - l.mid.z,
+      turn,
+    );
     return {
       piece: l.m.piece,
       x: mixed(0) + off.x,

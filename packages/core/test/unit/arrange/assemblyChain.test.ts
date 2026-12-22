@@ -27,6 +27,7 @@ const PIECES = {
   slab: snap(4, 1, 0.26, 1.02),
   tile: snap(5, 1, 1, 1, "tile"),
   floor: snap(6, 1, 0.25, 1, "tile"),
+  huge: snap(7, 6, 2, 6),
 };
 type Key = keyof typeof PIECES;
 const PROPS: readonly Key[] = ["beam", "post", "lump", "slab"];
@@ -178,6 +179,49 @@ describe("corners of a rising path", () => {
     const e = expand(along("beam", path, { sink: 0, ...(closed ? { closed } : {}) }));
     expect(past(e.pieces, path, closed)).toBeLessThan(0.07 + 0.08);
     expect(apart(e.pieces, closed)).toEqual([]);
+  });
+});
+
+describe("an upright stretch between others", () => {
+  it("ends at its corners at every height, the same on both sides of a frame", () => {
+    for (let h = 2; h < 8; h += 0.37)
+      for (const rise of [0.3, 1, 2.4]) {
+        const e = expand(
+          along(
+            ["beam", "post", "lump"],
+            [
+              [0, 0, 0],
+              [0, h, 0],
+              [3, h + rise, 0],
+              [6, h, 0],
+              [6, 0, 0],
+            ],
+            { sink: 0 },
+          ),
+        );
+        const topOf = (side: (x: number) => boolean): number =>
+          Math.max(...e.pieces.filter((p) => key(p) === "post" && side(p.x)).map((p) => placedBox(p).max.y));
+        const [left, right] = [topOf((x) => x < 3), topOf((x) => x > 3)];
+        // (half its depth past the corner, and the hair every other piece stands off its neighbour)
+        for (const t of [left, right]) expect(Math.abs(t - h), `${h} ${rise}`).toBeLessThan(0.14 + 0.04);
+        // (a hair, or two for an odd last piece)
+        expect(Math.abs(left - right), `${h} ${rise}`).toBeLessThan(0.08);
+        expect(apart(e.pieces, false)).toEqual([]);
+      }
+  });
+});
+
+describe("time", () => {
+  it("a long line folded up inside one big piece, laid 30 times round, holds nobody up", () => {
+    const zigzag = Array.from({ length: 64 }, (_, i): [number, number, number] => [
+      i % 2 ? 2.4 : -2.4,
+      (i % 3) * 0.3 + 40,
+      (i % 5) * 0.4,
+    ]);
+    const start = performance.now();
+    expand({ op: "ring", axis: "x", centre: [0, 30, 0], count: 30, parts: [along("huge", zigzag)] });
+    // (1.6 s alone; 50 s before pieces stopped following a line folded up inside them)
+    expect(performance.now() - start).toBeLessThan(8000);
   });
 });
 
