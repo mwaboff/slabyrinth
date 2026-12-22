@@ -1,0 +1,722 @@
+{
+  "title": "The Last Night Carnival",
+  "kind": "outdoor",
+  "theme": "outdoor",
+  "links": [],
+  "summary": "An abandoned fairground at night around a great ferris wheel.",
+  "levels": [
+    {
+      "areas": [
+        {
+          "id": "wheel_yard",
+          "kind": "zone",
+          "name": "The Great Wheel",
+          "key": "1",
+          "shape": { "type": "rect", "x": 12, "y": 12, "w": 18, "h": 10 },
+          "notes": "The wheel no longer turns. Climb: ladders up to the low cars, a long ladder to the axle walk, then ladders to the high cars. Rusted and creaking."
+        },
+        {
+          "id": "stalls_west",
+          "kind": "zone",
+          "name": "Game stalls",
+          "key": "2",
+          "shape": { "type": "rect", "x": 3, "y": 23, "w": 14, "h": 9 },
+          "notes": "Rotting prizes, a broken shooting gallery."
+        },
+        {
+          "id": "stalls_east",
+          "kind": "zone",
+          "name": "Food stalls",
+          "key": "3",
+          "shape": { "type": "rect", "x": 25, "y": 23, "w": 14, "h": 9 },
+          "notes": "Spoiled goods under torn canvas."
+        },
+        {
+          "id": "tent_row",
+          "kind": "zone",
+          "name": "Tent row",
+          "key": "4",
+          "shape": { "type": "rect", "x": 1, "y": 3, "w": 12, "h": 16 },
+          "notes": "Performers' tents, slashed open."
+        },
+        {
+          "id": "east_tents",
+          "kind": "zone",
+          "name": "Fortune teller's tents",
+          "key": "5",
+          "shape": { "type": "rect", "x": 31, "y": 9, "w": 10, "h": 12 },
+          "notes": "A candle still burns in one."
+        },
+        {
+          "id": "stage_zone",
+          "kind": "zone",
+          "name": "Ringmaster's stage",
+          "key": "6",
+          "shape": { "type": "rect", "x": 15, "y": 1, "w": 12, "h": 7 },
+          "notes": "A warped stage where the ringmaster once called the crowd."
+        },
+        {
+          "id": "gate_zone",
+          "kind": "zone",
+          "name": "Entry gate",
+          "key": "7",
+          "shape": { "type": "rect", "x": 17, "y": 32, "w": 8, "h": 5 },
+          "notes": "The only gap in the fence."
+        }
+      ],
+      "openings": [],
+      "walls": [
+        {
+          "id": "fence_w",
+          "op": "add",
+          "style": "fence",
+          "points": [
+            [19, 36],
+            [1, 36],
+            [1, 1],
+            [13, 1]
+          ]
+        },
+        {
+          "id": "fence_e",
+          "op": "add",
+          "style": "fence",
+          "points": [
+            [29, 1],
+            [41, 1],
+            [41, 36],
+            [23, 36]
+          ]
+        }
+      ],
+      "features": [
+        { "id": "gatepost_w", "type": "lantern", "at": [18, 33] },
+        { "id": "gatepost_e", "type": "lantern", "at": [23, 33] },
+        { "id": "sign", "type": "signpost", "at": [24, 32] },
+        { "id": "cart1", "type": "wagon", "at": [3, 21] },
+        { "id": "cart2", "type": "cart", "at": [37, 31], "rot": 90 },
+        { "id": "fire", "type": "campfire", "at": [35, 17] },
+        { "id": "candle", "type": "candles", "at": [36, 13] },
+        { "id": "stagelamp", "type": "lantern", "at": [17, 5] },
+        { "id": "throne", "type": "chair", "at": [21, 3] },
+        { "id": "crate1", "type": "crate", "at": [25, 2] },
+        { "id": "barrel1", "type": "barrel", "at": [24, 2] },
+        { "id": "debris1", "type": "debris", "at": [14, 27] },
+        { "id": "debris2", "type": "debris", "at": [28, 20] },
+        { "id": "bones1", "type": "bones", "at": [6, 30] },
+        { "id": "barrel2", "type": "barrel", "at": [11, 22] },
+        { "id": "crate2", "type": "crate", "at": [30, 22] },
+        { "id": "mob1", "type": "spawn_point", "at": [10, 11], "variant": "minion" },
+        { "id": "mob2", "type": "spawn_point", "at": [35, 26], "variant": "minion" },
+        { "id": "boss", "type": "spawn_point", "at": [21, 5], "variant": "boss", "label": "The Ringmaster" },
+        { "id": "tent6", "type": "tent", "at": [37, 19], "rot": 90 },
+        { "id": "chest1", "type": "chest", "at": [33, 13] },
+        { "id": "table1", "type": "round_table", "at": [35, 13] }
+      ],
+      "terrain": [
+        {
+          "id": "weeds",
+          "op": "noise",
+          "layer": "under",
+          "material": "grass",
+          "coverage": 0.35,
+          "shape": { "type": "rect", "x": 0, "y": 0, "w": 42, "h": 38 }
+        },
+        {
+          "id": "midway",
+          "op": "path",
+          "layer": "under",
+          "material": "gravel",
+          "width": 3,
+          "connect": [
+            [20, 37],
+            [21, 29],
+            [21, 21]
+          ]
+        },
+        {
+          "id": "ring",
+          "op": "path",
+          "layer": "under",
+          "material": "gravel",
+          "width": 2,
+          "connect": [
+            [21, 23],
+            [10, 21],
+            [8, 14],
+            [13, 9],
+            [28, 9],
+            [33, 14],
+            [32, 21],
+            [21, 23]
+          ]
+        },
+        {
+          "id": "stage",
+          "op": "platform",
+          "shape": { "type": "rect", "x": 15, "y": 1, "w": 12, "h": 7 },
+          "tiers": 1,
+          "rise": 0.5,
+          "inset": 1,
+          "material": "wood_plank",
+          "topMaterial": "wood_plank",
+          "stairs": ["S"],
+          "edge": "clean"
+        },
+        {
+          "id": "mudpit",
+          "op": "platform",
+          "shape": { "type": "blob", "cx": 7, "cy": 30, "r": 5, "seed": 3 },
+          "tiers": 2,
+          "rise": -0.75,
+          "inset": 1,
+          "material": "mud",
+          "topMaterial": "mud",
+          "stairs": ["N", "E"],
+          "edge": "ragged"
+        },
+        {
+          "id": "mound",
+          "op": "platform",
+          "shape": { "type": "blob", "cx": 36, "cy": 5, "r": 4, "seed": 7 },
+          "tiers": 1,
+          "rise": 1.5,
+          "material": "grass",
+          "topMaterial": "grass",
+          "edge": "ragged"
+        },
+        { "id": "moundsteps", "op": "stairs", "from": [29, 5], "to": [35, 5], "width": 2 },
+        {
+          "id": "wild",
+          "op": "uneven",
+          "amount": 0.25,
+          "shape": { "type": "rect", "x": 0, "y": 0, "w": 42, "h": 38 },
+          "exclude": [
+            { "type": "rect", "x": 6, "y": 7, "w": 30, "h": 28 },
+            { "type": "rect", "x": 13, "y": 0, "w": 16, "h": 10 }
+          ]
+        },
+        {
+          "id": "dead_trees",
+          "op": "scatter",
+          "feature": "dead_tree",
+          "shape": { "type": "rect", "x": 2, "y": 2, "w": 38, "h": 33 },
+          "exclude": [
+            { "type": "rect", "x": 9, "y": 8, "w": 24, "h": 27 },
+            { "type": "rect", "x": 14, "y": 0, "w": 14, "h": 10 }
+          ],
+          "density": 0.12,
+          "minSpacing": 3,
+          "avoid": ["paths", "walls", "features"]
+        },
+        {
+          "id": "scrub",
+          "op": "scatter",
+          "feature": "tall_grass",
+          "shape": { "type": "rect", "x": 1, "y": 1, "w": 40, "h": 36 },
+          "exclude": [
+            { "type": "rect", "x": 13, "y": 13, "w": 17, "h": 9 },
+            { "type": "rect", "x": 15, "y": 1, "w": 12, "h": 7 },
+            { "type": "rect", "x": 3, "y": 22, "w": 15, "h": 10 },
+            { "type": "rect", "x": 24, "y": 22, "w": 15, "h": 10 }
+          ],
+          "density": 0.22,
+          "avoid": ["paths", "features"]
+        },
+        {
+          "id": "litter",
+          "op": "scatter",
+          "feature": "debris",
+          "shape": { "type": "rect", "x": 8, "y": 8, "w": 28, "h": 27 },
+          "exclude": [{ "type": "rect", "x": 13, "y": 13, "w": 17, "h": 9 }],
+          "density": 0.04,
+          "avoid": ["features"]
+        },
+        {
+          "id": "over_tents",
+          "op": "dress",
+          "area": "tent_row",
+          "preset": "natural_clusters",
+          "density": 0.6
+        },
+        {
+          "id": "over_east",
+          "op": "dress",
+          "area": "east_tents",
+          "preset": "natural_clusters",
+          "density": 0.6
+        },
+        {
+          "id": "brush",
+          "op": "scatter",
+          "feature": "bush",
+          "shape": { "type": "rect", "x": 2, "y": 2, "w": 38, "h": 33 },
+          "exclude": [{ "type": "rect", "x": 5, "y": 5, "w": 32, "h": 28 }],
+          "density": 0.25,
+          "avoid": ["paths", "walls", "features"]
+        }
+      ],
+      "labels": [],
+      "id": "fair",
+      "name": "Abandoned fairground",
+      "elevation": 0,
+      "light": "dim",
+      "condition": "ramshackle",
+      "bounds": { "x": 0, "y": 0, "w": 42, "h": 38 },
+      "base": { "type": "ground", "material": "dirt" },
+      "outline": "rect",
+      "notes": "Night. Abandoned carnival, eerie. Set TaleSpire board lighting to night or late dusk.",
+      "stalls": [
+        {
+          "id": "games",
+          "area": { "x": 4, "y": 23, "w": 13, "h": 8 },
+          "goods": ["weapons", "magic", "empty", "potions"],
+          "seed": 2
+        },
+        {
+          "id": "food",
+          "area": { "x": 25, "y": 23, "w": 13, "h": 8 },
+          "goods": ["fruit", "bread", "spices", "empty"],
+          "seed": 5
+        }
+      ],
+      "stamps": [
+        { "id": "wheel", "assembly": "ferris", "at": [21, 17], "rot": 0, "name": "The Great Wheel" },
+        { "id": "tent_a", "assembly": "marquee", "at": [5, 7], "rot": 270 },
+        { "id": "tent_b", "assembly": "marquee", "at": [5, 16], "rot": 270 },
+        { "id": "tent_c", "assembly": "marquee", "at": [36, 12], "rot": 90 }
+      ]
+    }
+  ],
+  "seed": 157364553,
+  "assemblies": [
+    {
+      "id": "ferris",
+      "name": "Abandoned ferris wheel",
+      "meant": { "we": 15, "ns": 4, "tall": 16 },
+      "pieces": {
+        "floor2": "6e8cee0f-afe4-4538-b0df-b339ab42bebb",
+        "floor1": "db9902bc-cc36-4172-ae60-df9d5eaee4e7",
+        "post": "bd5d5bfd-1e0c-4c45-98f1-18fc649a557d",
+        "beam2": "09cbc9b9-6947-449f-b971-e0d4fb2fc645",
+        "beam1": "63962b30-f9e0-4acc-aa57-b7bed66e30c1",
+        "stub": "48d9e31f-621c-4217-b804-278bde633a5a",
+        "rail": "fd4a70b2-71e3-4919-9610-ef3cb8500f29",
+        "roofa": "68fd6b0a-7abf-4a1f-8450-602ea9a1863c",
+        "roofb": "5a66f159-1421-45e6-b204-47c551ea0596",
+        "lamp": "2f622eea-53fe-4285-88e2-aec0c85fed7f",
+        "ladder": "8b4e8bfe-bfda-4206-a755-df7bc045157d",
+        "hubwheel": "492c0e46-d3cc-43ca-8a25-f2cc0e91bb6b"
+      },
+      "parts": [
+        {
+          "id": "faces",
+          "op": "mirror",
+          "axis": "z",
+          "line": 0,
+          "parts": [
+            {
+              "id": "rim",
+              "op": "along",
+              "piece": ["beam1", "post", "stub"],
+              "path": { "centre": [0, 9, -1.25], "radius": 6.5, "axis": "z" }
+            },
+            {
+              "id": "spoke0",
+              "op": "along",
+              "piece": ["beam2", "post", "beam1"],
+              "path": [
+                [0, 9, -1.25],
+                [0, 2.5, -1.25]
+              ]
+            },
+            {
+              "id": "spoke1",
+              "op": "along",
+              "piece": ["beam2", "post", "beam1"],
+              "path": [
+                [0, 9, -1.25],
+                [4.6, 4.4, -1.25]
+              ]
+            },
+            {
+              "id": "spoke2",
+              "op": "along",
+              "piece": ["beam2", "post", "beam1"],
+              "path": [
+                [0, 9, -1.25],
+                [6.5, 9, -1.25]
+              ]
+            },
+            {
+              "id": "spoke3",
+              "op": "along",
+              "piece": ["beam2", "post", "beam1"],
+              "path": [
+                [0, 9, -1.25],
+                [4.6, 13.6, -1.25]
+              ]
+            },
+            {
+              "id": "spoke4",
+              "op": "along",
+              "piece": ["beam2", "post", "beam1"],
+              "path": [
+                [0, 9, -1.25],
+                [0, 15.5, -1.25]
+              ]
+            },
+            {
+              "id": "spoke5",
+              "op": "along",
+              "piece": ["beam2", "post", "beam1"],
+              "path": [
+                [0, 9, -1.25],
+                [-4.6, 13.6, -1.25]
+              ]
+            },
+            {
+              "id": "spoke6",
+              "op": "along",
+              "piece": ["beam2", "post", "beam1"],
+              "path": [
+                [0, 9, -1.25],
+                [-6.5, 9, -1.25]
+              ]
+            },
+            {
+              "id": "spoke7",
+              "op": "along",
+              "piece": ["beam2", "post", "beam1"],
+              "path": [
+                [0, 9, -1.25],
+                [-4.6, 4.4, -1.25]
+              ]
+            },
+            {
+              "id": "leg_r",
+              "op": "along",
+              "piece": ["beam2", "post", "beam1"],
+              "path": [
+                [4, 0, -2],
+                [0, 9, -2]
+              ]
+            },
+            {
+              "id": "leg_l",
+              "op": "along",
+              "piece": ["beam2", "post", "beam1"],
+              "path": [
+                [-4, 0, -2],
+                [0, 9, -2]
+              ]
+            },
+            { "id": "hubw", "piece": "hubwheel", "at": [0, 8.5, -2.1], "turn": 90 }
+          ]
+        },
+        {
+          "id": "axle_hub",
+          "op": "along",
+          "piece": ["beam2", "post", "beam1"],
+          "path": [
+            [0, 9, -2],
+            [0, 9, 2]
+          ]
+        },
+        {
+          "id": "axle0",
+          "op": "along",
+          "piece": ["beam2", "beam1"],
+          "path": [
+            [0, 2.5, -1.25],
+            [0, 2.5, 1.25]
+          ]
+        },
+        {
+          "id": "axle1",
+          "op": "along",
+          "piece": ["beam2", "beam1"],
+          "path": [
+            [4.6, 4.4, -1.25],
+            [4.6, 4.4, 1.25]
+          ]
+        },
+        {
+          "id": "axle2",
+          "op": "along",
+          "piece": ["beam2", "beam1"],
+          "path": [
+            [6.5, 9, -1.25],
+            [6.5, 9, 1.25]
+          ]
+        },
+        {
+          "id": "axle3",
+          "op": "along",
+          "piece": ["beam2", "beam1"],
+          "path": [
+            [4.6, 13.6, -1.25],
+            [4.6, 13.6, 1.25]
+          ]
+        },
+        {
+          "id": "axle4",
+          "op": "along",
+          "piece": ["beam2", "beam1"],
+          "path": [
+            [0, 15.5, -1.25],
+            [0, 15.5, 1.25]
+          ]
+        },
+        {
+          "id": "axle5",
+          "op": "along",
+          "piece": ["beam2", "beam1"],
+          "path": [
+            [-4.6, 13.6, -1.25],
+            [-4.6, 13.6, 1.25]
+          ]
+        },
+        {
+          "id": "axle6",
+          "op": "along",
+          "piece": ["beam2", "beam1"],
+          "path": [
+            [-6.5, 9, -1.25],
+            [-6.5, 9, 1.25]
+          ]
+        },
+        {
+          "id": "axle7",
+          "op": "along",
+          "piece": ["beam2", "beam1"],
+          "path": [
+            [-4.6, 4.4, -1.25],
+            [-4.6, 4.4, 1.25]
+          ]
+        },
+        {
+          "id": "walk",
+          "op": "grid",
+          "step": [1, 1],
+          "counts": [11, 2],
+          "parts": [{ "piece": "floor1", "at": [-5, 6.25, -0.5] }]
+        },
+        {
+          "id": "brace_r",
+          "op": "along",
+          "piece": ["beam2", "beam1"],
+          "path": [
+            [1, 6.1, -2],
+            [1, 6.1, 2]
+          ]
+        },
+        {
+          "id": "brace_l",
+          "op": "along",
+          "piece": ["beam2", "beam1"],
+          "path": [
+            [-1, 6.1, -2],
+            [-1, 6.1, 2]
+          ]
+        },
+        {
+          "id": "car_bottom",
+          "op": "group",
+          "at": [0, 0.5, 0],
+          "parts": [
+            { "piece": "floor2", "at": [0, -0.5, 0] },
+            { "piece": "post", "at": [-0.85, 0, -0.85] },
+            { "piece": "post", "at": [0.85, 0, -0.85] },
+            { "piece": "post", "at": [-0.85, 0, 0.85] },
+            { "piece": "post", "at": [0.85, 0, 0.85] },
+            { "piece": "rail", "at": [-0.45, 0, 0.9] },
+            { "piece": "rail", "at": [0.45, 0, 0.9] },
+            { "piece": "roofa", "at": [0, 2, 0] },
+            { "piece": "lamp", "at": [0.6, 0, 0.55] }
+          ]
+        },
+        {
+          "id": "car_top",
+          "op": "group",
+          "at": [0, 13.25, 0],
+          "parts": [
+            { "piece": "floor2", "at": [0, -0.5, 0] },
+            { "piece": "post", "at": [-0.85, 0, -0.85] },
+            { "piece": "post", "at": [0.85, 0, -0.85] },
+            { "piece": "post", "at": [-0.85, 0, 0.85] },
+            { "piece": "post", "at": [0.85, 0, 0.85] },
+            { "piece": "rail", "at": [-0.45, 0, -0.9] },
+            { "piece": "rail", "at": [0.45, 0, -0.9] },
+            { "piece": "rail", "at": [-0.45, 0, 0.9] },
+            { "piece": "rail", "at": [0.45, 0, 0.9] },
+            { "piece": "roofb", "at": [0, 2, 0] },
+            { "piece": "lamp", "at": [0.6, 0, 0.55] }
+          ]
+        },
+        {
+          "id": "sides",
+          "op": "mirror",
+          "axis": "x",
+          "line": 0,
+          "parts": [
+            {
+              "id": "car_low",
+              "op": "group",
+              "at": [4.5, 2.25, 0],
+              "parts": [
+                { "piece": "floor2", "at": [0, -0.5, 0] },
+                { "piece": "post", "at": [-0.85, 0, -0.85] },
+                { "piece": "post", "at": [0.85, 0, -0.85] },
+                { "piece": "post", "at": [-0.85, 0, 0.85] },
+                { "piece": "post", "at": [0.85, 0, 0.85] },
+                { "piece": "rail", "at": [-0.45, 0, -0.9] },
+                { "piece": "rail", "at": [0.45, 0, -0.9] },
+                { "piece": "rail", "at": [-0.45, 0, 0.9] },
+                { "piece": "rail", "at": [0.45, 0, 0.9] },
+                { "piece": "roofb", "at": [0, 2, 0] }
+              ]
+            },
+            {
+              "id": "car_side",
+              "op": "group",
+              "at": [6.5, 6.75, 0],
+              "parts": [
+                { "piece": "floor2", "at": [0, -0.5, 0] },
+                { "piece": "post", "at": [-0.85, 0, -0.85] },
+                { "piece": "post", "at": [0.85, 0, -0.85] },
+                { "piece": "post", "at": [-0.85, 0, 0.85] },
+                { "piece": "post", "at": [0.85, 0, 0.85] },
+                { "piece": "rail", "at": [-0.45, 0, -0.9] },
+                { "piece": "rail", "at": [0.45, 0, -0.9] },
+                { "piece": "rail", "at": [-0.45, 0, 0.9] },
+                { "piece": "rail", "at": [0.45, 0, 0.9] },
+                { "piece": "roofa", "at": [0, 2, 0] },
+                { "piece": "lamp", "at": [0.6, 0, 0.55] }
+              ]
+            },
+            {
+              "id": "car_high",
+              "op": "group",
+              "at": [4.5, 11.25, 0],
+              "parts": [
+                { "piece": "floor2", "at": [0, -0.5, 0] },
+                { "piece": "post", "at": [-0.85, 0, -0.85] },
+                { "piece": "post", "at": [0.85, 0, -0.85] },
+                { "piece": "post", "at": [-0.85, 0, 0.85] },
+                { "piece": "post", "at": [0.85, 0, 0.85] },
+                { "piece": "rail", "at": [-0.45, 0, -0.9] },
+                { "piece": "rail", "at": [0.45, 0, -0.9] },
+                { "piece": "rail", "at": [-0.45, 0, 0.9] },
+                { "piece": "rail", "at": [0.45, 0, 0.9] },
+                { "piece": "roofa", "at": [0, 2, 0] }
+              ]
+            },
+            {
+              "id": "lad_low",
+              "op": "along",
+              "piece": "ladder",
+              "path": [
+                [3.25, 0, 0],
+                [3.25, 2.25, 0]
+              ]
+            },
+            {
+              "id": "lad_high",
+              "op": "along",
+              "piece": "ladder",
+              "path": [
+                [3.25, 6.75, -0.62],
+                [3.25, 11.25, -0.62]
+              ]
+            }
+          ]
+        },
+        {
+          "id": "lad_mast",
+          "op": "along",
+          "piece": "ladder",
+          "path": [
+            [1.75, 0, -0.75],
+            [1.75, 6.75, -0.75]
+          ]
+        },
+        {
+          "id": "lad_top",
+          "op": "along",
+          "piece": "ladder",
+          "path": [
+            [-1.25, 6.75, 0.62],
+            [-1.25, 13.25, 0.62]
+          ]
+        }
+      ],
+      "decks": [
+        { "x0": -5.5, "z0": -1, "x1": 5.5, "z1": 1, "y": 6.75 },
+        { "x0": 3.5, "z0": -1, "x1": 5.5, "z1": 1, "y": 2.25 },
+        { "x0": -5.5, "z0": -1, "x1": -3.5, "z1": 1, "y": 2.25 },
+        { "x0": 5.5, "z0": -1, "x1": 7.5, "z1": 1, "y": 6.75 },
+        { "x0": -7.5, "z0": -1, "x1": -5.5, "z1": 1, "y": 6.75 },
+        { "x0": 3.5, "z0": -1, "x1": 5.5, "z1": 1, "y": 11.25 },
+        { "x0": -5.5, "z0": -1, "x1": -3.5, "z1": 1, "y": 11.25 },
+        { "x0": -1, "z0": -1, "x1": 1, "z1": 1, "y": 13.25 }
+      ],
+      "ways": [
+        { "from": [-1.75, 6.75, 0.5], "to": [-0.5, 13.25, 0.5] },
+        { "from": [-2.75, 6.75, -0.5], "to": [-4, 11.25, -0.5] },
+        { "from": [1.75, 0, -1.5], "to": [1.75, 6.75, 0] },
+        { "from": [2.75, 6.75, -0.5], "to": [4, 11.25, -0.5] },
+        { "from": [2.75, 0, 0], "to": [4, 2.25, 0] },
+        { "from": [-2.75, 0, 0], "to": [-4, 2.25, 0] }
+      ]
+    },
+    {
+      "id": "marquee",
+      "name": "Torn carnival tent",
+      "meant": { "we": 4, "ns": 4, "tall": 5 },
+      "pieces": {
+        "wall2": "16a89402-09e8-4a68-acea-340346b4da84",
+        "wall1": "49b46941-7e6b-411a-8a93-29c9c08a8d7d",
+        "curtain": "6f89c0ff-d287-49e8-b793-8c9f74a4de8d",
+        "post": "bd5d5bfd-1e0c-4c45-98f1-18fc649a557d",
+        "edge": "08e6ebaa-5091-48f5-a5b4-cdc8a79861eb",
+        "corner": "869b003a-2650-4ae6-abb4-0b5ce4f3628f",
+        "cap": "5a66f159-1421-45e6-b204-47c551ea0596"
+      },
+      "parts": [
+        { "piece": "wall2", "at": [-1, 0, 1.9] },
+        { "open": true, "piece": "wall2", "at": [1, 0, 1.9] },
+        { "piece": "wall2", "at": [-1.9, 0, 1], "turn": 90 },
+        { "piece": "wall2", "at": [-1.9, 0, -1], "turn": 90 },
+        { "piece": "wall2", "at": [1.9, 0, 1], "turn": 90 },
+        { "piece": "curtain", "at": [1.9, 0.25, -1], "turn": 90 },
+        { "piece": "wall1", "at": [-1.5, 0, -1.9] },
+        { "piece": "wall1", "at": [1.5, 0, -1.9] },
+        { "piece": "post", "at": [-1.95, 0, -1.95] },
+        { "piece": "post", "at": [1.95, 0, -1.95] },
+        { "piece": "post", "at": [-1.95, 0, 1.95] },
+        { "piece": "post", "at": [1.95, 0, 1.95] },
+        { "piece": "post", "at": [-0.9, 0, -1.9] },
+        { "piece": "post", "at": [0.9, 0, -1.9] },
+        { "piece": "post", "at": [-1.7, 0.5, -1.7] },
+        { "piece": "post", "at": [1.7, 0.5, -1.7] },
+        { "piece": "post", "at": [-1.7, 0.5, 1.7] },
+        { "piece": "post", "at": [1.7, 0.5, 1.7] },
+        { "piece": "corner", "at": [-1.5, 2.25, -1.5], "turn": 0 },
+        { "piece": "corner", "at": [-1.5, 2.25, 1.5], "turn": 90 },
+        { "piece": "corner", "at": [1.5, 2.25, 1.5], "turn": 180 },
+        { "piece": "corner", "at": [1.5, 2.25, -1.5], "turn": 270 },
+        { "piece": "edge", "at": [-0.5, 2.25, -1.5], "turn": 0 },
+        { "piece": "edge", "at": [0.5, 2.25, -1.5], "turn": 0 },
+        { "piece": "edge", "at": [-1.5, 2.25, -0.5], "turn": 90 },
+        { "piece": "edge", "at": [-1.5, 2.25, 0.5], "turn": 90 },
+        { "piece": "edge", "at": [-0.5, 2.25, 1.5], "turn": 180 },
+        { "piece": "edge", "at": [0.5, 2.25, 1.5], "turn": 180 },
+        { "piece": "edge", "at": [1.5, 2.25, -0.5], "turn": 270 },
+        { "piece": "edge", "at": [1.5, 2.25, 0.5], "turn": 270 },
+        { "piece": "cap", "at": [0, 3, 0] },
+        { "piece": "post", "at": [0, 3.25, 0] }
+      ]
+    }
+  ]
+}

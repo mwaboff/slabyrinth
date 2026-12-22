@@ -28,7 +28,7 @@
     "dist:win": "electron-vite build && electron-builder --win --publish never",
     "dist:linux": "electron-vite build && electron-builder --linux --publish never",
     "build:test": "electron-vite build --mode test",
-    "capture:site": "electron-vite build --mode test && playwright test -c playwright.site.config.ts",
+    "capture:site": "electron-vite build --mode test -c scripts/site-capture/electron.vite.config.ts && playwright test -c playwright.site.config.ts",
     "capture:ux": "electron-vite build --mode test && playwright test -c playwright.uxpass.config.ts"
   },
   "devDependencies": {
