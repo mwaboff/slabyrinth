@@ -17,7 +17,6 @@ import {
   briefHash,
   createProgressTracker,
   createToolExecutor,
-  defaultExecutorPorts,
   sessionStartText,
   briefLine,
   systemPromptFor,
@@ -61,7 +60,6 @@ import {
 import type { DesignBrief, MapPlan, ValidationResult } from "@slabyrinth/core/contracts/plan";
 import type { SizeTierId } from "@slabyrinth/core/plan";
 import { describeChanges, nextVersionNumber } from "@slabyrinth/core/history";
-import { resolvePlan } from "@slabyrinth/core/resolve";
 import { outlineView } from "@slabyrinth/core/text";
 import type { AppError, ChatEvent, IpcRequests } from "../../shared/ipc";
 import type { ChatMessageMeta, Conversation, ProjectFile } from "../../shared/project";
@@ -83,6 +81,7 @@ import {
   piecesLabel,
   trimStalePictures,
 } from "./pictures";
+import { resolveOncePorts } from "./resolveOnce";
 import { SIZE_TIER_PREFIX, sizeTierText, withSizeTier } from "./sizeTierText";
 import { stoppedParts, stoppedReplyNote, type Writing } from "./stoppedReply";
 import { ThinkingPace } from "./thinkingPace";
@@ -304,6 +303,8 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
   private readonly cacheColdMs: number;
   /** Plan validation against the build's palettes (the engine guard's outstanding issues). */
   private readonly validate: (p: unknown) => ValidationResult;
+  /** Shared by the tools, the check at the end of a turn and the outlines, and so is what they work out of a plan. */
+  private readonly ports: ExecutorPorts;
   private running: RunningTurn | null = null;
   /** The budget the last turn that stopped on a limit stopped on (chat:continue's default budget). */
   private lastLimit: "map" | "assembly" = "map";
@@ -332,13 +333,15 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
           host.logger.debug(m, d);
         },
       });
+    const ports = opts.executorPorts ?? resolveOncePorts();
+    this.ports = ports;
     this.execute =
       opts.executor ??
-      createToolExecutor(opts.executorPorts, (what, err) => {
+      createToolExecutor(ports, (what, err) => {
         host.logger.warn(what, { error: err });
       });
-    const vp = opts.executorPorts?.validatePlan ?? defaultExecutorPorts.validatePlan;
-    this.validate = (p) => vp(p, { palettes: host.getBuildPalettes(), sizeTier: this.sizeTier() });
+    this.validate = (p) =>
+      ports.validatePlan(p, { palettes: host.getBuildPalettes(), sizeTier: this.sizeTier() });
     this.newId = opts.newId ?? randomUUID;
     this.now = opts.now ?? (() => new Date());
     this.sleep = opts.sleep ?? defaultSleep;
@@ -524,7 +527,7 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     try {
       return outlineView(
         plan,
-        resolvePlan(plan, this.host.getBuildPalettes(), { planVersion: version }),
+        this.ports.resolvePlan?.(plan, this.host.getBuildPalettes(), version) ?? null,
         levels ? { version, levels } : { version },
       );
     } catch (err) {
