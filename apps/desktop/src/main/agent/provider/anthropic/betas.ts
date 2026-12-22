@@ -4,7 +4,8 @@
  * request field; the step is then retried once without it. The core loop works with every flag off.
  */
 
-export type BetaFeature = "fallbacks" | "bindingControls" | "compaction" | "perMessageEffort";
+export type BetaFeature =
+  "fallbacks" | "bindingControls" | "compaction" | "perMessageEffort" | "thinkingTitles" | "thinkingCount";
 
 export interface BetaSpec {
   feature: BetaFeature;
@@ -38,6 +39,18 @@ export const BETA_SPECS: readonly BetaSpec[] = [
     header: "mid-conversation-output-config-2026-07-01",
     markers: /mid-conversation-output-config|output_config\.effort requires|messages\.\d+\.output_config/i,
     description: "per-message effort (effort-only system messages)",
+  },
+  {
+    feature: "thinkingTitles",
+    header: "thinking-display-titles-2026-12-01",
+    markers: /thinking-display-titles|thinking\.(?:adaptive\.)?display/i,
+    description: 'short titles while Claude thinks (thinking.display "titles"; without it: "summarized")',
+  },
+  {
+    feature: "thinkingCount",
+    header: "thinking-token-count-2026-05-13",
+    markers: /thinking-token-count|estimated_tokens/i,
+    description: "thinking_delta events with a token estimate: a sign of life in a long thought",
   },
 ];
 

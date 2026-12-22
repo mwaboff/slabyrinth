@@ -11,8 +11,10 @@ import { SlabyrinthConversationEngine, capEffort, snapEffort } from "./engine";
 import { DefaultProviderRegistry } from "./provider/registry";
 import type { ChatItem, StepRequest } from "./provider/types";
 import { modelSpec, staticDescriptors } from "./provider/anthropic/models";
-import { MemoryHost, newProject } from "./testing/memoryHost";
+import { readRetryNotice } from "../../shared/retryNotice";
+import { MemoryHost, defaultSettings, newProject, type MemoryHostOptions } from "./testing/memoryHost";
 import { ScriptedProvider, call, say, type ScriptedStep } from "./testing/scriptedProvider";
+import { summarisedThought, thought, type Beat } from "./testing/thoughts";
 
 /** The rules of the palettes MemoryHost builds with (the bundled ones). */
 const RULES = planRules(bundledPalettes());
@@ -67,7 +69,7 @@ afterEach(() => {
 
 function setup(
   steps: ScriptedStep[] | ((req: StepRequest, i: number) => ScriptedStep),
-  opts: { apiKey?: string | null } = {},
+  opts: Pick<MemoryHostOptions, "apiKey" | "settings"> = {},
 ) {
   const provider = new ScriptedProvider(steps);
   ALL_PROVIDERS.push(provider);
@@ -452,6 +454,92 @@ describe("stop reasons and failures", () => {
         .map((n) => n.text),
     ).toEqual(["Anthropic is busy — retrying in 1s.", "Anthropic is busy — retrying in 12s."]);
     expect(finished(host)[0]?.stopReason).toBe("end_turn");
+  });
+
+  it("says when Claude thinks, with its titles, and paces a flood of signs of life", async () => {
+    const { host, engine } = setup([
+      {
+        kind: "reply",
+        stream: [
+          ...thought("Counting the doors"),
+          ...Array.from({ length: 200 }, (): Beat => ({ type: "thinking" })),
+        ],
+        parts: [say("ok")],
+      },
+    ]);
+    await engine.send({ text: "x" });
+    await engine.whenIdle();
+    const sent = host.eventsOf("thinking").map(({ step, title }) => ({ step, title }));
+    expect(sent.slice(0, 2)).toEqual([{ step: 0 }, { step: 0, title: "Counting the doors" }]);
+    expect(sent.length).toBeLessThan(6);
+  });
+
+  it.each(["5.5", "5.6"] as const)("a summary to read (%s) reaches the window whole", async (model) => {
+    const { host, engine } = setup([
+      {
+        kind: "reply",
+        startDelayMs: 1,
+        stream: summarisedThought(["First ", "the stair."], 1, model),
+        parts: [say("ok")],
+      },
+    ]);
+    await engine.send({ text: "x" });
+    await engine.whenIdle();
+    const deltas = host.eventsOf("reasoning_delta").map((e) => e.text);
+    expect(deltas.join("")).toBe("First the stair.");
+    expect(deltas).toHaveLength(model === "5.6" ? 1 : 2);
+    expect(host.eventsOf("thinking").length).toBeGreaterThan(0);
+  });
+
+  it("says nothing the app does not know: a turn that waits for Claude reports no progress", async () => {
+    const { host, engine } = setup([{ kind: "reply", parts: [say("ok")] }]);
+    await engine.send({ text: "x", intent: "plan" });
+    await engine.whenIdle();
+    expect(host.eventsOf("progress")).toEqual([]);
+  });
+
+  it("a connection lost in the middle of a thought is retried", async () => {
+    const { host, engine } = setup([
+      {
+        kind: "error",
+        stream: thought("Counting the doors"),
+        info: { kind: "network", retryable: true, message: "gone" },
+      },
+      { kind: "reply", parts: [say("ok")] },
+    ]);
+    await engine.send({ text: "x" });
+    await engine.whenIdle();
+    const notice = host.eventsOf("notice")[0]?.text ?? "";
+    expect(readRetryNotice(notice)).toEqual({ why: "Connection lost", seconds: 4 });
+    expect(finished(host)[0]?.stopReason).toBe("end_turn");
+  });
+
+  it("a stop in the middle of a thought ends the turn with nothing kept", async () => {
+    const { host, engine } = setup([{ kind: "hang", stream: thought("Counting the doors") }]);
+    const { turnId } = await engine.send({ text: "x" });
+    await vi.waitFor(() => {
+      expect(host.eventsOf("thinking").length).toBeGreaterThan(1);
+    });
+    await engine.cancel(turnId);
+    expect(finished(host)[0]?.stopReason).toBe("cancelled");
+    expect(items(host).some((i) => i.type === "assistant")).toBe(false);
+  });
+
+  it("tells the provider whether the GM reads the reasoning, beside its own options", async () => {
+    for (const showReasoning of [false, true]) {
+      const settings = {
+        ...defaultSettings(),
+        showReasoning,
+        providers: {
+          ...defaultSettings().providers,
+          anthropic: { enabled: true, options: { cacheTtl: "1h" } },
+        },
+      };
+      const { provider, engine } = setup([{ kind: "reply", parts: [say("ok")] }], { settings });
+      await engine.send({ text: "x" });
+      await engine.whenIdle();
+      expect(provider.config.options).toEqual({ cacheTtl: "1h", showReasoning });
+    }
   });
 
   it("after three busy retries the turn fails with 'Still busy'", async () => {

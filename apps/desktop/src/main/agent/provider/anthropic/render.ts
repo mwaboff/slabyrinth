@@ -263,7 +263,12 @@ export interface BuildOptions {
   cacheTtl: "5m" | "1h";
   bindingBehavior: "drop_block" | "error";
   stripThinking?: boolean;
+  /** The GM reads Claude's reasoning (AppSettings.showReasoning): ask for its summary instead of titles. */
+  showReasoning?: boolean;
 }
+
+/** A value the API documents (thinking/titles) and the types of SDK 1.10.0 don't have yet. */
+const TITLES = "titles" as unknown as "updates";
 
 export interface BuiltRequest {
   params: BetaMessageStreamParams;
@@ -284,6 +289,10 @@ export function buildRequest(req: StepRequest, o: BuildOptions): BuiltRequest {
   const binding = use("bindingControls", true);
   const compaction = use("compaction", true);
   const perMessageEffort = use("perMessageEffort", spec?.perMessageEffort === true && o.effortSupported);
+  // One display value per request: titles, or the summary. It may change between requests: the prompt cache and the
+  // blocks' signatures are the same for every value.
+  const titles = use("thinkingTitles", o.showReasoning !== true);
+  use("thinkingCount", true);
 
   const json = req.toolMode === "json";
   const systemText = json ? `${req.systemPrompt}\n\n${jsonProtocolSection(req.tools)}` : req.systemPrompt;
@@ -299,13 +308,11 @@ export function buildRequest(req: StepRequest, o: BuildOptions): BuiltRequest {
   const params: BetaMessageStreamParams = {
     model: req.selection.modelId,
     max_tokens: Math.min(req.maxOutputTokens, spec?.maxOutputTokens ?? req.maxOutputTokens),
-    thinking: binding
-      ? {
-          type: "adaptive",
-          display: "summarized",
-          block_binding: { prefix_mismatch_behavior: o.bindingBehavior },
-        }
-      : { type: "adaptive", display: "summarized" },
+    thinking: {
+      type: "adaptive",
+      display: titles ? TITLES : "summarized",
+      ...(binding ? { block_binding: { prefix_mismatch_behavior: o.bindingBehavior } } : {}),
+    },
     system: [{ type: "text", text: systemText, cache_control: { type: "ephemeral", ttl: "1h" } }],
     cache_control: { type: "ephemeral", ttl: o.cacheTtl },
     messages,

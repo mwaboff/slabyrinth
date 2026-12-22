@@ -17,7 +17,6 @@ export interface ProgressEvent {
 }
 
 export const PROGRESS_LABELS = {
-  reading_brief: "Reading the brief",
   placing_openings: "Placing doors and stairs",
   furnishing: "Furnishing",
   writing_notes: "Writing GM notes",

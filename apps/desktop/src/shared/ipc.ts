@@ -481,6 +481,8 @@ export type ChatEvent =
   | { type: "step_started"; turnId: string; step: number; servedBy: { providerId: ProviderId; modelId: string } }
   | { type: "text_delta"; turnId: string; step: number; text: string }
   | { type: "reasoning_delta"; turnId: string; step: number; text: string }
+  /** Claude is thinking: sent when a thought starts and while it goes on. title: a short line on what it is working on, when the model gives one. */
+  | { type: "thinking"; turnId: string; step: number; title?: string }
   | { type: "tool_call_started"; turnId: string; step: number; callId: string; name: string }
   | { type: "tool_call_progress"; turnId: string; callId: string; bytes: number }   // input bytes streamed so far (progress bar)
   /** Generation progress steps parsed from streamed create/edit input (UX §5.6). */

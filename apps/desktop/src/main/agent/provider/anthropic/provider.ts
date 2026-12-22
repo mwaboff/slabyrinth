@@ -3,7 +3,10 @@
  * call to `client.beta.messages.stream(...)`, normalized to neutral events and a neutral StepResult.
  *
  * API features used, each degrading on its own:
- *  - adaptive thinking with display "summarized" (GA; thinking can't be disabled on these models);
+ *  - adaptive thinking (thinking can't be disabled on these models) with display "titles" (beta, flag
+ *    "thinkingTitles"): short lines while Claude thinks. "summarized" (GA) when the GM reads the reasoning or the beta
+ *    is refused; Opus 5.6 and Sonnet 5.6 send a summary only after the thought;
+ *  - a token estimate on thinking events, used only as a sign of life (beta, flag "thinkingCount");
  *  - effort via output_config.effort, or per-message effort system messages (beta, flag "perMessageEffort");
  *  - prompt caching: system prompt breakpoint with ttl 1h + automatic 5m (or 1h) tail breakpoint (GA);
  *  - eager_input_streaming on every tool (GA; inputs are validated by the executor);
@@ -43,7 +46,7 @@ import type {
   SwitchImpact,
   Usage,
 } from "../types";
-import { BETA_SPECS, BetaFlags, blamedFeature, type BetaFeature } from "./betas";
+import { BETA_SPECS, BetaFlags, blamedFeature, headerOf, type BetaFeature } from "./betas";
 import { isToolJsonParseError, mapAnthropicError } from "./errors";
 import { mergeModelList, modelSpec, pricingOf, staticDescriptors, type AnthropicModelSpec } from "./models";
 import { buildRequest } from "./render";
@@ -128,6 +131,8 @@ export interface AnthropicOptions {
   /** "drop_block" in production; "error" in CI/dev so an accidental history edit fails loudly. */
   bindingBehavior: "drop_block" | "error";
   disabledBetas: BetaFeature[];
+  /** AppSettings.showReasoning, passed on by the engine. */
+  showReasoning: boolean;
 }
 
 export function parseAnthropicOptions(o: Record<string, unknown> | undefined): AnthropicOptions {
@@ -138,6 +143,7 @@ export function parseAnthropicOptions(o: Record<string, unknown> | undefined): A
     cacheTtl: ttl === "1h" ? "1h" : "5m",
     bindingBehavior: binding === "error" ? "error" : "drop_block",
     disabledBetas: BETA_SPECS.map((s) => s.feature).filter((f) => disabled.includes(f)),
+    showReasoning: o?.["showReasoning"] === true,
   };
 }
 
@@ -154,6 +160,25 @@ export const ANTHROPIC_INFO: ProviderInfo = {
 };
 
 const MAX_JSON_REISSUES = 2;
+/** One try, one more per beta that can be refused, one without old thinking blocks, and the JSON re-issues. */
+const MAX_ATTEMPTS = 2 + BETA_SPECS.length + MAX_JSON_REISSUES;
+
+const MAX_TITLE = 120;
+/** Control characters and the marks that turn the writing direction: a title is one plain line. */
+// eslint-disable-next-line no-control-regex
+const NOT_PLAIN = /[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/g;
+
+/**
+ * A thinking title (one per event, ending in a newline) as one plain line cut to fit, or null when there is none.
+ * Claude's own words in any language: nothing in them is read or relied on.
+ */
+export function plainTitle(text: string): string | null {
+  const line = text.replace(NOT_PLAIN, " ").replace(/\s+/g, " ").trim().replace(/\.$/, "");
+  if (line === "") return null;
+  const chars = Array.from(line);
+  return chars.length <= MAX_TITLE ? line : `${chars.slice(0, MAX_TITLE).join("").trimEnd()}…`;
+}
+
 /** Reads the live flag (defeats control-flow narrowing after an earlier check). */
 const isAborted = (s: AbortSignal): boolean => s.aborted;
 
@@ -450,7 +475,7 @@ export class AnthropicProvider implements ChatProvider {
     /** Attempts that streamed and then failed or were re-issued: billed, so counted. */
     const spent: Accounted[] = [];
     try {
-      for (let attempt = 0; attempt < 8; attempt++) {
+      for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
         if (signal.aborted) throw providerError("cancelled", "Stopped.");
         const built = buildRequest(request, {
           spec,
@@ -459,6 +484,7 @@ export class AnthropicProvider implements ChatProvider {
           cacheTtl: this.options.cacheTtl,
           bindingBehavior: this.options.bindingBehavior,
           stripThinking,
+          showReasoning: this.options.showReasoning,
         });
         const partial: { usage: BetaUsage | null } = { usage: null };
         try {
@@ -518,6 +544,8 @@ export class AnthropicProvider implements ChatProvider {
     const stream = client.stream(params, { signal });
     const rawToolJson = new Map<number, string>();
     const toolIds = new Map<number, string>();
+    // the text of a thought is either titles or its summary, whichever this request asked for
+    const titles = params.betas?.includes(headerOf("thinkingTitles")) === true;
     for await (const ev of stream) {
       switch (ev.type) {
         case "message_start": {
@@ -535,6 +563,8 @@ export class AnthropicProvider implements ChatProvider {
             toolIds.set(ev.index, b.id);
             rawToolJson.set(ev.index, "");
             onEvent({ type: "tool_call_start", callId: b.id, name: b.name });
+          } else if (b.type === "thinking" || b.type === "redacted_thinking") {
+            onEvent({ type: "thinking" });
           } else if (b.type === "fallback") {
             onEvent({
               type: "notice",
@@ -553,8 +583,13 @@ export class AnthropicProvider implements ChatProvider {
         case "content_block_delta": {
           const d = ev.delta;
           if (d.type === "text_delta") onEvent({ type: "text_delta", text: d.text });
-          else if (d.type === "thinking_delta") onEvent({ type: "reasoning_delta", text: d.thinking });
-          else if (d.type === "input_json_delta") {
+          else if (d.type === "thinking_delta") {
+            // an event without text is a sign that the thought goes on
+            const title = titles ? plainTitle(d.thinking) : null;
+            if (title !== null) onEvent({ type: "thinking", title });
+            else if (titles || d.thinking === "") onEvent({ type: "thinking" });
+            else onEvent({ type: "reasoning_delta", text: d.thinking });
+          } else if (d.type === "input_json_delta") {
             const id = toolIds.get(ev.index);
             if (id !== undefined) {
               rawToolJson.set(ev.index, (rawToolJson.get(ev.index) ?? "") + d.partial_json);
@@ -573,7 +608,11 @@ export class AnthropicProvider implements ChatProvider {
       }
     }
     const msg = await stream.finalMessage();
-    return this.toResult(msg, request, spec, rawToolJson, onEvent);
+    const result = this.toResult(msg, request, spec, rawToolJson, onEvent);
+    // titles are status lines, not reasoning to read later (the raw blocks keep them, as the API wants them back)
+    if (titles && result.assistant)
+      result.assistant.parts = result.assistant.parts.filter((p) => p.type !== "reasoning");
+    return result;
   }
 
   private toResult(

@@ -3,7 +3,7 @@ import { SYSTEM_PROMPT, toolsForConversation } from "@slabyrinth/core/agent";
 import { RECORDED_TRANSCRIPT } from "../../testing/fixtures";
 import { requestShapeViolations } from "../../testing/invariants";
 import type { ChatItem, StepRequest } from "../types";
-import { BetaFlags } from "./betas";
+import { BETA_SPECS, BetaFlags } from "./betas";
 import { modelSpec } from "./models";
 import { buildRequest, renderMessages, replayableContent, selectionTag, type RenderOptions } from "./render";
 
@@ -263,22 +263,31 @@ describe("buildRequest", () => {
     bindingBehavior: "drop_block" as const,
   };
 
-  it("Opus 5.5: all betas, fallbacks default, adaptive summarized thinking, per-message effort, 1h system + 5m tail", () => {
+  it("Opus 5.5: all betas, fallbacks default, adaptive thinking with titles, per-message effort, 1h system + 5m tail", () => {
     const { params, features } = buildRequest(request(RECORDED_TRANSCRIPT), {
       ...base,
       spec: modelSpec("claude-opus-5-5"),
     });
-    expect(features).toEqual(["fallbacks", "bindingControls", "compaction", "perMessageEffort"]);
+    expect(features).toEqual([
+      "fallbacks",
+      "bindingControls",
+      "compaction",
+      "perMessageEffort",
+      "thinkingTitles",
+      "thinkingCount",
+    ]);
     expect(params.betas).toEqual([
       "server-side-fallback-2026-07-01",
       "thinking-binding-controls-2026-08-01",
       "compact-2026-01-12",
       "mid-conversation-output-config-2026-07-01",
+      "thinking-display-titles-2026-12-01",
+      "thinking-token-count-2026-05-13",
     ]);
     expect(params.fallbacks).toBe("default");
     expect(params.thinking).toEqual({
       type: "adaptive",
-      display: "summarized",
+      display: "titles",
       block_binding: { prefix_mismatch_behavior: "drop_block" },
     });
     expect(params.output_config).toBeUndefined();
@@ -304,7 +313,7 @@ describe("buildRequest", () => {
   });
 
   it("with every beta off the core request still works: top-level effort, no betas", () => {
-    const flags = new BetaFlags(["fallbacks", "bindingControls", "compaction", "perMessageEffort"]);
+    const flags = new BetaFlags(BETA_SPECS.map((s) => s.feature));
     const { params } = buildRequest(request(RECORDED_TRANSCRIPT), {
       ...base,
       flags,
@@ -315,6 +324,19 @@ describe("buildRequest", () => {
     expect(params.thinking).toEqual({ type: "adaptive", display: "summarized" });
     expect(JSON.stringify(params.messages)).not.toContain("output_config");
   });
+
+  it.each(["claude-opus-5-6", "claude-sonnet-5-6", "claude-opus-5-5"])(
+    "%s asks for the summary, not titles, when the GM reads the reasoning; signs of life either way",
+    (modelId) => {
+      const { params } = buildRequest(
+        request([], { selection: { providerId: "anthropic", modelId, effort: "medium" } }),
+        { ...base, spec: modelSpec(modelId), showReasoning: true },
+      );
+      expect(params.thinking).toMatchObject({ type: "adaptive", display: "summarized" });
+      expect(params.betas).not.toContain("thinking-display-titles-2026-12-01");
+      expect(params.betas).toContain("thinking-token-count-2026-05-13");
+    },
+  );
 
   it("JSON tool mode embeds the protocol in the system prompt and sends no tools", () => {
     const { params } = buildRequest(request([], { toolMode: "json" }), {
