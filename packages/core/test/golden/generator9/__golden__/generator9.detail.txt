@@ -8573,6 +8573,36 @@ plans/outdoor-scatter@9 diag info verify_props_overlap 1
 plans/outdoor-scatter@9 review flat_map 1
 plans/outdoor-scatter@9 review pieces_substituted 1
 plans/outdoor-scatter@9 review straight_natural 1
+plans/overlapping-shelters-v1 yard pieces feature 84
+plans/overlapping-shelters-v1 yard pieces fill 64
+plans/overlapping-shelters-v1 yard pieces floor 152
+plans/overlapping-shelters-v1 yard pieces ledge 62
+plans/overlapping-shelters-v1 yard pieces wall 6
+plans/overlapping-shelters-v1 yard layer site 368
+plans/overlapping-shelters-v1 yard part floor:floor.cobble 30
+plans/overlapping-shelters-v1 yard part floor:floor.flagstone 40
+plans/overlapping-shelters-v1 yard part floor:floor.grass 80
+plans/overlapping-shelters-v1 diag info role_missing 1
+plans/overlapping-shelters-v1 diag info verify_duplicate_removed 1
+plans/overlapping-shelters-v1 review bare_ground 1
+plans/overlapping-shelters-v1 review dead_space 1
+plans/overlapping-shelters-v1 review flat_map 1
+plans/overlapping-shelters-v1 review no_focal_point 1
+plans/overlapping-shelters-v1@9 yard pieces feature 84
+plans/overlapping-shelters-v1@9 yard pieces fill 64
+plans/overlapping-shelters-v1@9 yard pieces floor 152
+plans/overlapping-shelters-v1@9 yard pieces ledge 62
+plans/overlapping-shelters-v1@9 yard pieces wall 6
+plans/overlapping-shelters-v1@9 yard layer site 368
+plans/overlapping-shelters-v1@9 yard part floor:floor.cobble 30
+plans/overlapping-shelters-v1@9 yard part floor:floor.flagstone 40
+plans/overlapping-shelters-v1@9 yard part floor:floor.grass 80
+plans/overlapping-shelters-v1@9 diag info role_missing 1
+plans/overlapping-shelters-v1@9 diag info verify_duplicate_removed 1
+plans/overlapping-shelters-v1@9 review bare_ground 1
+plans/overlapping-shelters-v1@9 review dead_space 1
+plans/overlapping-shelters-v1@9 review flat_map 1
+plans/overlapping-shelters-v1@9 review no_focal_point 1
 plans/purpose-lineup-v1 l1 pieces feature 156
 plans/purpose-lineup-v1 l1 pieces fill 24
 plans/purpose-lineup-v1 l1 pieces floor 129

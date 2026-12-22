@@ -255,6 +255,11 @@ export class WalkSpace {
     return i < 0 || j < 0 || i >= this.nx || j >= this.nz ? -1 : j * this.nx + i;
   }
 
+  /** The cells that have a column: those a piece is within reach of. */
+  get columnCells(): number[] {
+    return this.columns.map((c) => c.cell);
+  }
+
   /** Does something stand in a figure's way at a cell, its feet at `y`? */
   barred(cell: number, y: number, l: Limits): boolean {
     return this.columns[this.column(cell)]?.near.some((n) => inWay(n.solid, n, y, l)) === true;

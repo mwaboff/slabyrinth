@@ -44,7 +44,7 @@ const TOLD_AREA = 1;
 const DECK_EDGE = 0.2;
 
 /** The places people reach under some limits, with the ways that hold under them. */
-export interface Reached {
+interface Reached {
   readonly at: Places;
   readonly verdicts: readonly WayVerdict[];
   /** By place: 0 not reached, 1 reached, 2 only by a stated way. */
@@ -130,7 +130,12 @@ function groundRound(space: WalkSpace, at: Places): number[] {
   return out;
 }
 
-export function reachedWith(space: WalkSpace, ways: readonly Way[], l: Limits): Reached {
+/** The places people can stand under some limits, and the ways that hold between them. */
+export function placesAndWays(
+  space: WalkSpace,
+  ways: readonly Way[],
+  l: Limits,
+): Pick<Reached, "at" | "verdicts"> {
   const at = space.places(l);
   const floorOf = (place: number): number[] => {
     const joined = new Set<number>();
@@ -141,7 +146,11 @@ export function reachedWith(space: WalkSpace, ways: readonly Way[], l: Limits): 
     });
     return [...joined];
   };
-  const verdicts = ways.map((w) => wayVerdict(w, space, at, l, floorOf));
+  return { at, verdicts: ways.map((w) => wayVerdict(w, space, at, l, floorOf)) };
+}
+
+function reachedWith(space: WalkSpace, ways: readonly Way[], l: Limits): Reached {
+  const { at, verdicts } = placesAndWays(space, ways, l);
   const places = new Uint8Array(at.all.length);
   const open = new Uint8Array(space.nx * space.nz);
   const enter =

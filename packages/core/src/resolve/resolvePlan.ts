@@ -148,7 +148,7 @@ function resolveAll(plan: MapPlan, palettes: ResolvePalettes, opts: ResolveOptio
   const links = resolveLinks(plan, byId, issues);
   // floor openings look into the next level down (rubble heaps and checks happen on both sides)
   linkFloorOpenings(works);
-  for (const w of works) runPhase2(w);
+  for (const w of works) runPhase2(w, links);
 
   const finished = works.map((w, i) => ({ r: toResolved(w), i }));
   const plane = opts.waterPlane;

@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import {
   TECHNIQUE_CARDS,
   TOOLS_VERSION,
+  cardsFor,
   cardsSentIn,
   conversationHasTool,
   createToolExecutor,
@@ -16,7 +17,7 @@ import {
   type AgentToolContext,
   type SentResult,
 } from "../../../src/agent";
-import { cardText, type TechniqueCard } from "../../../src/agent/cards/card";
+import { cardIndexText, cardText, type TechniqueCard } from "../../../src/agent/cards/card";
 import { CARD_INDEX } from "../../../src/agent/cards/cardIndex";
 import { TOOLS_1_13_0 } from "../../../src/agent/tools.frozen.v1_13_0";
 import { bundledPalettes } from "../../../src/palette";
@@ -98,6 +99,23 @@ describe("technique_cards, the tool", () => {
       [cardText(card("shape.round-shell")), cardText(card("join.close-every-seam"))].join("\n\n"),
     );
     expect(text(o)).not.toContain("Tags:");
+  });
+
+  it("a tools-1.15.0 conversation is told to leave a claim out; tools-1.14.0 keeps its card, all else is the same", async () => {
+    const ids = ["scene.placement-context"];
+    const sent = async (toolsVersion: string): Promise<string> =>
+      text(await exec(ctx({ toolsVersion }), "technique_cards", { ids }));
+    expect(await sent("tools-1.14.0")).toBe(cardText(card("scene.placement-context")));
+    expect(await sent("tools-1.15.0")).toBe(
+      cardText(card("scene.placement-context")).replace(
+        "Place with `stamp` and `claim` solid;",
+        "Place with `stamp`, `claim` left out;",
+      ),
+    );
+    const working = cardsFor(TOOLS_VERSION);
+    expect(working.filter((c, k) => c !== TECHNIQUE_CARDS[k]).map((c) => c.id)).toEqual(ids);
+    // (the same index, and a card the engine reads back as sent)
+    expect(cardIndexText(working)).toBe(CARD_INDEX);
   });
 
   it("refuses an id no card has, naming it, and sends nothing", async () => {
