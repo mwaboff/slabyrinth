@@ -13,6 +13,7 @@ import type {
   Level,
   LinkKind,
   MapPlan,
+  OpeningKind,
   PlanIssueCode,
   Shape,
   TerrainOp,
@@ -68,7 +69,10 @@ const PLAN_WORDS: Record<PlanIssueCode, Sentence> = {
   height_step: (a) =>
     `${upper(a.it("something"))} can't stand at that height: TaleSpire builds in quarter tiles.`,
   level_order: () => "Two levels lie at the same height.",
-  shape_invalid: (a) => `${upper(a.it("something"))} can't be drawn in the shape it was given.`,
+  shape_invalid: (a) =>
+    a.says(/no clear floor/)
+      ? `${upper(a.it("a corridor"))} is too narrow at one spot: its walls leave no clear floor there.`
+      : `${upper(a.it("something"))} can't be drawn in the shape it was given.`,
   opening_no_boundary: (a) => `There is no wall where ${a.it("a door or window")} should be.`,
   opening_overlap: (a) => `Another door or window is in the same place as ${a.it("this one")}.`,
   link_mismatch: (a) => `${upper(a.it("the way up"))} can't join its two levels as drawn.`,
@@ -122,7 +126,9 @@ const PLAN_WORDS: Record<PlanIssueCode, Sentence> = {
       ? "Some dry floor lies lower than the water on this level, so TaleSpire's water would cover it."
       : a.says(/stay dry/)
         ? "Some of the water lies too high for TaleSpire's one water level, and would look dry."
-        : "The water and the floor near it lie at heights that TaleSpire's one water level can't serve.",
+        : a.says(/is cut 1 tile deep/)
+          ? "A water channel was made a little deeper than planned (1 tile), so that TaleSpire's water stays in it."
+          : a.asCoreSaysIt(),
   structure_invalid: (a) =>
     a.error
       ? `${upper(a.it("a building"))} can't be built as drawn.`
@@ -133,7 +139,9 @@ const PLAN_WORDS: Record<PlanIssueCode, Sentence> = {
   feature_moved: (a) => `${upper(a.piece())} had to be moved a little, to where it belongs.`,
   object_invalid: (a) => `${upper(a.it("an object"))} can't be built as described.`,
   object_part_unbuilt: (a) =>
-    `Part of ${a.it("an object")} is missing or smaller than asked: there was no piece or no room for it.`,
+    a.says(/built from nothing/)
+      ? `Part of ${a.it("an object")} couldn't be built, so it is missing.`
+      : `Part of ${a.it("an object")} isn't built quite as asked.`,
   object_overlaps_structure: (a) =>
     `${upper(a.it("an object"))} would go through a floor that isn't part of it, above or below.`,
   object_part_made: (a) => `Slabyrinth chose how to build one part of ${a.it("an object")}.`,
@@ -221,7 +229,7 @@ const BUILD_WORDS: Record<Exclude<CompileDiagnosticCode, PlanIssueCode>, Sentenc
     "This style has no roof piece for a market stall, so only its table and goods stand there.",
   verify_arrangement_cap: () => "This level holds more small pieces than one level should.",
   verify_assembly_floating: (a) => `Part of ${a.it("an object")} would hang in the air.`,
-  verify_assembly_walk: (a) => `Nobody can walk everywhere on ${a.it("an object")} that looks open.`,
+  verify_assembly_walk: (a) => `People can't get everywhere they should on ${a.it("an object")}.`,
   verify_assembly_piece_missing: (a) =>
     `Your TaleSpire doesn't have one of the pieces of ${a.it("an object")}, so it was left out.`,
   verify_assembly_cap: () =>
@@ -289,6 +297,8 @@ interface Named {
   room?: string;
   /** It is a room or a building itself. */
   place?: true;
+  /** A place with neither name nor number in the plan: core's messages say its id. */
+  unnamed?: boolean;
 }
 
 /** The room (or yard, cave, corridor) of a square: a later one lies over an earlier one, as on the map. */
@@ -360,7 +370,7 @@ function namer(plan: MapPlan): (id: string) => Named | undefined {
         return level && { name: level.name };
       case "area": {
         const a = level?.areas[at.index];
-        return a && { name: areaName(a), place: true };
+        return a && { name: areaName(a), place: true, unnamed: (a.name ?? a.key) === undefined };
       }
       case "feature": {
         const f = level?.features[at.index];
@@ -390,7 +400,13 @@ function namer(plan: MapPlan): (id: string) => Named | undefined {
       }
       case "structure": {
         const s = level?.structures?.[at.index];
-        return s && { name: s.name ?? (s.kind === "enclosure" ? "the yard" : "the building"), place: true };
+        return (
+          s && {
+            name: s.name ?? (s.kind === "enclosure" ? "the yard" : "the building"),
+            place: true,
+            unnamed: (s.name ?? s.key) === undefined,
+          }
+        );
       }
       case "stamp": {
         const s = level?.stamps?.[at.index];
@@ -407,14 +423,40 @@ function namer(plan: MapPlan): (id: string) => Named | undefined {
   return nameOf;
 }
 
-/** Core writes `the bookshelf "shelf_0"` and `15,10`: the id goes, or gives way to its name; the cell gets the map's own. */
+/** Core calls an opening by its kind as the plan writes it (`The open "d1"`): the app's own word stands there instead. */
+const openingWord = (noun: string): string | undefined => {
+  const kind = (Object.keys(OPENING_WORD) as OpeningKind[]).find(
+    (k) => noun === `the ${k.replace("_", " ")}`,
+  );
+  return kind && OPENING_WORD[kind];
+};
+
+/**
+ * Core writes `the bookshelf "shelf_0"`, `15,10`, and an area's bare id where it has neither name nor number: the id
+ * goes, or gives way to its name; the cell gets the map's own.
+ */
 function named(message: string, nameOf: (id: string) => Named | undefined, level: Level | undefined): string {
   return message
     .replace(
       /(\b[Tt]he (?:(?!of\b)[\w-]+ ){1,4})?"([^"\s]+)"/g,
       (whole, the: string | undefined, id: string) => {
-        const n = nameOf(id)?.name;
-        return n === undefined ? whole : the === undefined ? n : the.trimEnd();
+        const n = nameOf(id);
+        const own = /[~#]/.test(id); // (no element of the plan: a room, a building or a corridor made it)
+        if (n === undefined && !own) return whole;
+        if (the === undefined)
+          return n?.name ?? (n?.room === undefined ? "something" : `something in ${n.room}`);
+        const opening = openingWord(the.trimEnd().toLowerCase());
+        const noun = opening === undefined ? the.trimEnd() : `${the.slice(0, 3)} ${opening}`;
+        return own && n?.name === undefined && n?.room !== undefined
+          ? `${noun} ${opening === undefined ? "in" : "of"} ${n.room}`
+          : noun;
+      },
+    )
+    .replace(
+      /(^|\b(?:from|into|to|of|between|and) )([A-Za-z][a-z0-9_]*)(?![\w~'])/g,
+      (whole, before: string, word: string) => {
+        const n = nameOf(before === "" ? word.charAt(0).toLowerCase() + word.slice(1) : word);
+        return n?.unnamed === true && n.name !== undefined ? `${before}${n.name}` : whole;
       },
     )
     .replace(/(?<![\w.])(-?\d+),(-?\d+)(?![\w])/g, (whole, x: string, y: string) => {
@@ -431,15 +473,11 @@ export function issueWords(plan: MapPlan): (i: Finding) => string {
   return (i) => {
     // a plan issue reported by the build has its own code before the message
     const [, own, rest] = /^([a-z][a-z_]+): (.+)$/s.exec(i.message) ?? [];
-    let message = rest ?? i.message;
+    const message = rest ?? i.message;
     const sentence = ISSUE_WORDS[own ?? ""] ?? ISSUE_WORDS[i.code ?? ""];
     if (!sentence) return upper(message);
     const level = plan.levels.find((l) => l.id === i.levelId);
     const thing = i.elementId === undefined ? undefined : nameOf(i.elementId);
-    // (core begins with an area's id when the area has no name: "To_vault can't be reached…")
-    const id = `${upper(i.elementId ?? "")} `;
-    if (thing?.name !== undefined && id !== " " && message.startsWith(id))
-      message = `${upper(thing.name)} ${message.slice(id.length)}`;
     const it = (otherwise = "something"): string => thing?.name ?? otherwise;
     const room = thing?.room === undefined ? "" : ` in ${thing.room}`;
     return sentence({

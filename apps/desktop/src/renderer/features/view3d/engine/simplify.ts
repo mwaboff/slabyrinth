@@ -152,8 +152,9 @@ export class ShapeTable {
   ): void {
     let handle = mesh;
     let tris = 0;
-    levels.forEach((geom, level) => {
+    for (let level = 0; level <= LIGHTEST; level++) {
       const at = level * this.meshes + mesh;
+      const geom = levels[level];
       if (geom) {
         handle = at;
         tris = geom.indices.length / 3;
@@ -161,7 +162,7 @@ export class ShapeTable {
       }
       this.handles[at] = handle;
       this.tris[at] = tris;
-    });
+    }
   }
 
   /** Every handle a mesh may have been uploaded under. */
