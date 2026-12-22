@@ -2,6 +2,7 @@
  * A level slice of a round body (arrange/bodyField.ts) as a raster: how deep each cell lies in it, its outlines, those
  * outlines as straight facets, and the cells a placed piece stands on.
  */
+import { outwardOf } from "./assemblyShell";
 import { evenly, type V3 } from "./curve";
 import { poseOf } from "./jointsShape";
 import { headingOf } from "./path";
@@ -113,8 +114,16 @@ const TOUCH = 0.02;
 /** A prop turns in steps of this (degrees). */
 const TURN = 15;
 
-/** An outline as straight stretches (their starts): whole between corners where straight, else about `long` each. */
-export function facets(loop: readonly XZ[], long: number): XZ[] {
+/**
+ * An outline as straight stretches (their starts): whole between corners where straight, else about `long` each. A
+ * side of a cut is a corner too: the last place where a piece `deep` across the outline stays out of it.
+ */
+export function facets(
+  loop: readonly XZ[],
+  long: number,
+  deep: number,
+  cut: (x: number, z: number) => boolean = () => false,
+): XZ[] {
   const { at, length } = evenly({ points: loop.map(([x, z]): V3 => [x, 0, z]), closed: true }, (l) =>
     Math.max(12, Math.round(l / 0.08)),
   );
@@ -140,6 +149,16 @@ export function facets(loop: readonly XZ[], long: number): XZ[] {
     }
     return [i];
   });
+  const gone = at.map((_, i) => {
+    const [a, b, c] = [p(i - near), p(i), p(i + near)];
+    const [nx, nz] = outwardOf(a, c);
+    return cut(...b) || cut(b[0] - nx * deep, b[1] - nz * deep);
+  });
+  gone.forEach((here, i) => {
+    const side = here ? (i + 1) % n : i;
+    if (here !== gone[(i + 1) % n] && !corners.includes(side)) corners.push(side);
+  });
+  corners.sort((a, b) => a - b);
   /** A stretch of the outline in equal parts: their starts, and their cost: their number, dearer the more awry they lie. */
   const inParts = (from: number, span: number, parts: number): { at: XZ[]; cost: number } => {
     const at = Array.from({ length: parts + 1 }, (_, i) => p(from + (span * i) / parts));
@@ -180,21 +199,18 @@ export interface Cut {
   readonly hi: V3;
 }
 
-/** Whether a cell lies in a cut that reaches between two heights (none does: undefined). */
+/** Whether a point lies in a cut that reaches between two heights, or next to it in plan (none does: undefined). */
 export function cutBetween(
   cuts: readonly Cut[],
-  g: Grid,
+  { q }: Grid,
   y0: number,
   y1: number,
-): ((c: number) => boolean) | undefined {
+): ((x: number, z: number) => boolean) | undefined {
   // (a hair short: a piece may touch a cut)
   const here = cuts.filter((b) => b.lo[1] < y1 - TOUCH && b.hi[1] > y0 + TOUCH);
   if (here.length === 0) return undefined;
-  return (c) => {
-    const [x, z] = [xOf(g, c), zOf(g, c)];
-    // (a cell round it too: a piece is read by its cells)
-    return here.some((b) => Math.max(b.lo[0] - x, x - b.hi[0], b.lo[2] - z, z - b.hi[2]) <= g.q);
-  };
+  // (a cell round it too: a piece is read by its cells)
+  return (x, z) => here.some((b) => Math.max(b.lo[0] - x, x - b.hi[0], b.lo[2] - z, z - b.hi[2]) <= q);
 }
 
 /** The cells a placed piece's drawn box stands on, `grow` past its sides (less than 0: short of them). */

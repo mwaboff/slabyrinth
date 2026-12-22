@@ -20,7 +20,7 @@ import { chainAlong } from "./assemblyChain";
 import type { CopyContext } from "./assemblyCopies";
 import { num } from "./assemblyFrame";
 import { measured, type Measured } from "./assemblyShell";
-import { leaks, OPEN_SHARE } from "./bodyCheck";
+import { leaks, OPEN_SHARE, within } from "./bodyCheck";
 import { between, BodyField, goneOn, radiusAt, swelling, type Swelling } from "./bodyField";
 import { floorIn, type BodyFloor } from "./bodyFloor";
 import { gridOver, type Cut } from "./bodyRaster";
@@ -158,7 +158,9 @@ function layBody(
       );
     floors.push(laid);
   }
-  const instead = new Set<BodyFloor>();
+  const thick = maxOf(skins.map((s) => s.depth));
+  const ways = cuts.map((cut) => (skins.length > 0 ? through(cut, body, thick) : cut));
+  let low = -Infinity;
   const out: Placed[] = [];
   const said: string[] = [];
   for (const [i, r] of runs.entries()) {
@@ -194,7 +196,7 @@ function layBody(
           : own,
         stands: Math.hypot(b[0] - a[0], b[2] - a[2]) <= Math.abs(b[1] - a[1]),
         headings: headingsOf(mine.line.points),
-        cuts,
+        cuts: ways,
         floors,
       },
       r.skin,
@@ -204,7 +206,7 @@ function layBody(
     );
     if (out.length + skin.takes > CAP) return tooMany(c, out.length + skin.takes);
     pushAll(out, skin.pieces);
-    for (const f of skin.instead) instead.add(f);
+    low = Math.max(low, skin.low);
     said.push(`${countsOf(skin.pieces, c)} in ${String(skin.courses)} courses`);
   }
   for (const f of floors) said.push(`${countsOf(f.pieces, c)} in a floor at ${num(f.y)}`);
@@ -220,21 +222,39 @@ function layBody(
   }
   if (!c.open) {
     // (a floor closes the body only where it lies in place of its skin)
-    const closing = [...instead].flatMap((f) => f.pieces);
+    const closing = floors.filter((f) => f.y <= low).flatMap((f) => f.pieces);
     const [p, wide] = [line.points, 1.5 * maxOf([...stretch])];
     const seen = leaks(line, body, whole, [...out, ...closing], {
-      cuts,
-      course: maxOf([0, ...skins.map((s) => s.height)]),
+      cuts: ways,
+      deep: thick,
+      low,
+      course: Math.max(0, maxOf(skins.map((s) => s.height))),
       ends: [
         ...(start ? [{ at: p[0] as V3, from: p[1] as V3, round: wide * radiusAt(shape, 0) }] : []),
         ...(end ? [{ at: p.at(-1) as V3, from: p.at(-2) as V3, round: wide * radiusAt(shape, total) }] : []),
       ],
     });
-    if (seen.share > OPEN_SHARE && seen.at)
+    if (seen.share > OPEN_SHARE && seen.at) {
+      const at = seen.at;
+      const long = maxOf(skins.map((s) => s.length));
+      const cut = cuts.findIndex((b) => within(at, b, long, long)) + 1;
+      const [where, hint] =
+        at[1] < low
+          ? [
+              ", between its lowest floor and its skin",
+              "put that floor a little higher, or use a smaller piece",
+            ]
+          : cut > 0
+            ? [
+                `, beside its cut ${String(cut)}: a piece ${num(long)} long finds no room there and would reach into the cut`,
+                `use a piece at most ${num(long / 2)} long, or a smaller cut or a wider body there`,
+              ]
+            : ["", "use a smaller piece, a thicker body or a gentler bend there"];
       return no(
-        `its skin would not close: ${num(seen.share * 100)} % of the lines from one place inside get out, such as at [${seen.at.map(num).join(", ")}]`,
-        "use a smaller piece, a thicker body or a gentler bend there",
+        `its skin would not close: ${num(seen.share * 100)} % of the lines from one place inside get out, such as at [${at.map(num).join(", ")}]${where}`,
+        hint,
       );
+    }
   }
   c.log.notes.push(`${c.label}: a body of ${said.join(", then ")}`);
   const laid = floors.flatMap((f, i) =>
@@ -266,6 +286,39 @@ function opens(cut: Cut, body: BodyField, skins: readonly Measured[]): boolean {
       }),
     ),
   );
+}
+
+/**
+ * A cut that ends inside a skin `deep` thick, made to go through it: else a strip of the wall stands behind a door. Its
+ * innermost side is moved in to where the skin behind the thinnest place on it ends.
+ */
+function through({ lo, hi }: Cut, body: BodyField, deep: number): Cut {
+  const middle = lo.map((v, k) => (v + (hi[k] as number)) / 2);
+  const at = (k: number, v: number, rest: readonly number[] = middle): V3 =>
+    [0, 1, 2].map((i) => (i === k ? v : (rest[i] as number))) as unknown as V3;
+  const sides = [0, 1, 2].flatMap((k) => [
+    { k, out: -1, v: hi[k] as number },
+    { k, out: 1, v: lo[k] as number },
+  ]);
+  const [inner] = sides.sort((a, b) => body.at(...at(a.k, a.v)) - body.at(...at(b.k, b.v)));
+  if (inner === undefined || body.at(...at(inner.k, inner.v)) >= 0) return { lo, hi };
+  const { k, out, v } = inner;
+  /** From a place on that side back out through the skin: what is missing of its thickness. */
+  const missing = (rest: readonly number[]): number => {
+    if (body.at(...at(k, v, rest)) >= 0) return 0;
+    let far = 0;
+    while (far < deep && body.at(...at(k, v + out * far, rest)) < 0) far += 0.05;
+    return Math.max(0, deep - far);
+  };
+  const spread = [0.02, 0.5, 0.98];
+  const places = spread.flatMap((a) =>
+    spread.map((b) =>
+      [a, b, k === 0 ? a : b].map((t, i) => (1 - t) * (lo[i] as number) + t * (hi[i] as number)),
+    ),
+  );
+  const by = maxOf(places.map(missing));
+  const moved = v - out * (by > 0 ? by + 0.05 : 0);
+  return out < 0 ? { lo, hi: at(k, moved, hi) } : { lo: at(k, moved, lo), hi };
 }
 
 function tooMany(c: CopyContext, count: number): null {

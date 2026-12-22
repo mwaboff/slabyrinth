@@ -6,7 +6,7 @@
 import type { SnapshotPieces } from "./assemblyFrame";
 import type { Measured } from "./assemblyShell";
 import type { BodyField } from "./bodyField";
-import { cellsUnder, cutBetween, depthIn, gridOver, outlines, type Cut } from "./bodyRaster";
+import { cellsUnder, cutBetween, depthIn, gridOver, outlines, xOf, zOf, type Cut } from "./bodyRaster";
 import { fewestRows, INTO, movedClear, reachesInto } from "./bodySkin";
 import { PROUD } from "./fused";
 import type { Deck, Placed, XZ } from "./piece";
@@ -61,13 +61,14 @@ export function floorIn(
     const from = Math.max(cut.lo[1], body.bottom);
     if (from >= y - 1e-6 || cut.hi[1] <= y + 1e-6) return false;
     const within = cutBetween([cut], g, cut.lo[1], cut.hi[1]);
-    const opens = wall.some((d, c) => d > 0 && d <= deep && within?.(c) === true);
+    const opens = wall.some((d, c) => d > 0 && d <= deep && within?.(xOf(g, c), zOf(g, c)) === true);
     return !(opens && from >= y - STEP - 1e-6);
   });
   const hole = cutBetween(holes, g, y - m.height, y);
   const covered = new Uint8Array(g.nx * g.nz);
-  const need = (c: number): boolean => (depth[c] as number) > deep - INTO && !hole?.(c);
-  const free = (c: number): boolean => (depth[c] as number) > SHORT && !hole?.(c);
+  const unholed = (c: number): boolean => hole?.(xOf(g, c), zOf(g, c)) !== true;
+  const need = (c: number): boolean => (depth[c] as number) > deep - INTO && unholed(c);
+  const free = (c: number): boolean => (depth[c] as number) > SHORT && unholed(c);
   const shut = (c: number): boolean => !free(c);
   const inside = [...covered.keys()].filter(need);
   if (inside.length === 0) return null;
