@@ -6,7 +6,7 @@ import { evenly, type V3 } from "./curve";
 import { poseOf } from "./jointsShape";
 import { headingOf } from "./path";
 import type { Placed, XZ } from "./piece";
-import { seen, solidOf } from "./walkSpace";
+import { solidOf } from "./walkSpace";
 
 /** `nx` by `nz` cells `q` apart from (x0, z0). */
 export interface Grid {
@@ -163,21 +163,29 @@ export function facets(loop: readonly XZ[], long: number): XZ[] {
 
 /** The cells a placed piece's drawn box stands on, `grow` past its sides (less than 0: short of them). */
 export function cellsUnder(p: Placed, g: Grid, grow = 0): number[] {
-  const b = solidOf({ pose: poseOf(p), name: "" });
-  const far = Math.hypot(Math.max(-b.min[0], b.max[0]), Math.max(-b.min[1], b.max[1])) + Math.max(0, grow);
-  const shrunk =
-    grow < 0
-      ? {
-          ...b,
-          min: [b.min[0] - grow, b.min[1] - grow] as const,
-          max: [b.max[0] + grow, b.max[1] + grow] as const,
-        }
-      : b;
-  const from = (v: number, o: number): number => Math.max(0, Math.floor((v - far - o) / g.q));
-  const to = (v: number, o: number, n: number): number => Math.min(n - 1, Math.ceil((v + far - o) / g.q));
+  const { x, z, c, s, min, max } = solidOf({ pose: poseOf(p), name: "" });
+  const far = Math.hypot(Math.max(-min[0], max[0]), Math.max(-min[1], max[1])) + Math.max(0, grow);
+  /** Its two pairs of sides: a point (dx, dz) off its middle lies between a pair where dx * a + dz * b is lo..hi. */
+  const pairs = [
+    { a: c, b: -s, lo: min[0] - grow, hi: max[0] + grow },
+    { a: s, b: c, lo: min[1] - grow, hi: max[1] + grow },
+  ];
   const out: number[] = [];
-  for (let j = from(p.z, g.z0); j <= to(p.z, g.z0, g.nz); j++)
-    for (let i = from(p.x, g.x0); i <= to(p.x, g.x0, g.nx); i++)
-      if (seen(shrunk, g.x0 + i * g.q, g.z0 + j * g.q).away <= Math.max(0, grow)) out.push(j * g.nx + i);
+  const last = Math.min(g.nz - 1, Math.floor((z + far - g.z0) / g.q));
+  for (let j = Math.max(0, Math.ceil((z - far - g.z0) / g.q)); j <= last; j++) {
+    const dz = g.z0 + j * g.q - z;
+    // (the stretch of this row between both pairs)
+    let [from, to] = [-far, far];
+    for (const { a, b, lo, hi } of pairs) {
+      const [p, q] = [lo - dz * b, hi - dz * b];
+      if (Math.abs(a) > 1e-9) {
+        from = Math.max(from, Math.min(p / a, q / a));
+        to = Math.min(to, Math.max(p / a, q / a));
+      } else if (p > 0 || q < 0) to = -Infinity;
+    }
+    const end = Math.min(g.nx - 1, Math.floor((x + to - g.x0) / g.q + 1e-6));
+    for (let i = Math.max(0, Math.ceil((x + from - g.x0) / g.q - 1e-6)); i <= end; i++)
+      out.push(j * g.nx + i);
+  }
   return out;
 }

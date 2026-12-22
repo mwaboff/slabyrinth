@@ -37,6 +37,8 @@ const ROUND = 4;
 const NARROW = 0.65;
 /** A piece may stand this far out of the body's round side (a flat piece on a curve). */
 const PAST = 0.05;
+/** Multiples of this, less their whole parts, are spread evenly however many are taken. */
+const GOLDEN = (Math.sqrt(5) - 1) / 2;
 
 export interface SkinShape {
   /** The body, or the part of it this skin covers. */
@@ -52,9 +54,11 @@ export interface SkinShape {
 export interface Skin {
   readonly pieces: Placed[];
   readonly courses: number;
+  /** How many pieces it takes: about, where they are over the most allowed (and none are given). */
+  readonly takes: number;
 }
 
-/** The skin of a body; its pieces stop a course past `most`. */
+/** The skin of a body, in at most `most` pieces. */
 export function skinOf(
   { body, whole, stands, headings }: SkinShape,
   m: Measured,
@@ -67,17 +71,26 @@ export function skinOf(
   const pitch = courses > 1 ? (tall - m.height) / (courses - 1) : m.height;
   const lap = Math.max(0.1, courseOverlap(m.depth));
   const cell = Math.min(0.06, Math.max(0.03, Math.min(m.depth, m.length) / 8));
-  const out: Placed[] = [];
-  for (let k = 0; k < courses && out.length <= most; k++) {
+  // (what a course covers of the tops and bottoms: to the middles of the next, and at least its own top and bottom)
+  const reach = Math.max(pitch, m.height / 2);
+  const by: Placed[][] = [];
+  let [count, done] = [0, 0];
+  const taken = (): number => Math.round((count * courses) / Math.max(1, done));
+  // (from places all over the body, so that a few tell how many pieces all will take)
+  const order = Array.from({ length: courses }, (_, k) => k);
+  order.sort((a, b) => ((a * GOLDEN) % 1) - ((b * GOLDEN) % 1));
+  for (const k of order) {
+    if (count > most || (done >= 4 && taken() > 1.5 * most)) return { pieces: [], courses, takes: taken() };
+    done++;
     const y = body.bottom + (courses > 1 ? k * pitch : (tall - m.height) / 2);
     const middle = y + m.height / 2;
-    const plan = whole.plan(middle - pitch, middle + pitch);
+    const plan = whole.plan(middle - reach, middle + reach);
     if (plan === null) continue;
     const g = gridOver(plan, cell, 0.3);
     const shape = whole.slice(middle, g);
     const real = body === whole ? shape : body.slice(middle, g);
     const depth = depthIn((c) => (shape[c] as number) < 0, g);
-    const [under, over] = [-pitch, pitch].map((d) => {
+    const [under, over] = [-reach, reach].map((d) => {
       const v = whole.slice(middle + d, g);
       return depthIn((c) => (v[c] as number) < 0, g);
     }) as [Float32Array, Float32Array];
@@ -124,16 +137,15 @@ export function skinOf(
     const free = (c: number): boolean => (shape[c] as number) < PAST && !shut(c);
     const rest = gaps();
     put(
-      headings
-        .map((h) => rows(rest, free, g, m, h, y, snaps))
-        .reduce((best, r) => (r.length < best.length ? r : best)),
+      headings.reduce<Placed[] | null>(
+        (best, h) => rows(rest, free, g, m, h, y, snaps, best?.length) ?? best,
+        null,
+      ) ?? [],
     );
-    pushAll(
-      out,
-      laid.map((p) => ({ ...p, shell: { shell, course: k, kind: "course" as const } })),
-    );
+    count += laid.length;
+    by[k] = laid.map((p) => ({ ...p, shell: { shell, course: k, kind: "course" as const } }));
   }
-  return { pieces: out, courses };
+  return { pieces: by.flat(), courses, takes: count };
 }
 
 const roundOf = (loop: readonly XZ[]): number =>
@@ -159,7 +171,7 @@ function keptOut(p: Placed, shut: (c: number) => boolean, g: Grid, m: Measured):
 /**
  * Rows of a piece turned to `heading` over some cells, seen from the first of them on: each row takes the unbroken run
  * of them it finds, flush with both its ends; a piece with room to spare stands where least of it is not `free`. All a
- * hair under the outline's pieces, on four planes (arrange/fused.ts).
+ * hair under the outline's pieces, on four planes (arrange/fused.ts). Null where they are not `fewer` than that.
  */
 function rows(
   gaps: readonly number[],
@@ -169,7 +181,8 @@ function rows(
   heading: number,
   y: number,
   snaps: SnapshotPieces,
-): Placed[] {
+  fewer = Infinity,
+): Placed[] | null {
   const [along, across] = [rotateXZ(1, 0, heading), rotateXZ(0, 1, heading)];
   const cells = gaps
     .map((c) => {
@@ -188,7 +201,7 @@ function rows(
   const out: Placed[] = [];
   let row = 0;
   cells.forEach((seed, i) => {
-    if (todo[seed.c] === 0) return;
+    if (todo[seed.c] === 0 || out.length >= fewer) return;
     const band: typeof cells = [];
     for (let k = i; k < cells.length; k++) {
       const p = cells[k] as (typeof cells)[number];
@@ -236,7 +249,7 @@ function rows(
     todo[seed.c] = 0;
     row++;
   });
-  return out;
+  return out.length < fewer ? out : null;
 }
 
 /** The headings rows may take: the ways a path runs over the ground, and east. */

@@ -7,6 +7,8 @@
 import { describe, expect, it } from "vitest";
 import type { AssemblyPart, AssemblyPiece, AssemblySweep } from "../../../src/contracts/plan";
 import { expandAssembly, placedBox, type AssemblyExpansion, type Placed } from "../../../src/arrange";
+import { leaks, OPEN_SHARE } from "../../../src/arrange/bodyCheck";
+import { BodyField } from "../../../src/arrange/bodyField";
 import { createPrng } from "../../../src/util/prng";
 
 const uuid = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -28,6 +30,9 @@ const PIECES = {
   bead: snap(5, 0.25, 0.3, 0.25),
   tile: snap(6, 1, 1, 1, "tile"),
   huge: snap(7, 6, 2, 6),
+  panel: snap(8, 2, 0.68, 0.18),
+  log: snap(9, 1.06, 0.29, 0.29),
+  beam: snap(10, 2, 0.64, 0.64),
 };
 type Key = keyof typeof PIECES;
 type Path = AssemblySweep["path"];
@@ -156,6 +161,45 @@ describe("a body's skin", () => {
     expect((low.max[2] ?? 0) - (low.min[2] ?? 0)).toBeLessThan(5);
   });
 
+  it("a disc hardly thicker than a piece has a top and a bottom", () => {
+    // (its courses lie closer than half a piece: each still covers its own top and bottom)
+    for (const thick of [0.6, 0.7, 0.85, 1])
+      for (const piece of ["long", "cube"] as const) {
+        const disc = expand(sweep(piece, [[0, 2, 0]], 2.5, { stretch: [1, thick / 5, 1] }));
+        expect(disc.problems, `${piece} ${thick}`).toEqual([]);
+      }
+  });
+
+  it("one hole in a long body is found, wherever it is", () => {
+    const path: Array<[number, number, number]> = [[-7, 2, 0], [7, 2, 0]]; // prettier-ignore
+    const line = { points: path, closed: false };
+    const body = new BodyField({ line, radius: [1.5, 1.5] }, [1, 1, 1]);
+    const { pieces } = expand(sweep("long", path, 1.5));
+    expect(leaks(line, body, body, pieces).share).toBeLessThan(OPEN_SHARE);
+    for (const x of [-5, -0.4, 0.13, 3.3]) {
+      const holed = pieces.filter((p) => p.z > -1 || Math.hypot(p.x - x, p.y + 0.25 - 2) > 0.7);
+      expect(holed.length, `at ${x}`).toBeLessThan(pieces.length);
+      const { share, at } = leaks(line, body, body, holed);
+      expect(share, `at ${x}`).toBeGreaterThan(OPEN_SHARE);
+      expect(Math.abs((at?.[0] ?? 99) - x), `at ${x}`).toBeLessThan(1);
+    }
+  });
+
+  it("a kink of single pieces is a corner of them: none ends short of it, none stands past it", () => {
+    const at = (d: number): [number, number] => [0.45 * d, 0.89 * d];
+    const { pieces } = expand(sweep("beam", [[-2, 1, 0], [0, 1, 0], [...[at(2)[0], 1] as const, at(2)[1]]], 0.32)); // prettier-ignore
+    const holds = (x: number, z: number): boolean =>
+      pieces.some((p) => {
+        const a = (p.yaw * Math.PI) / 180;
+        const [dx, dz] = [x - p.x, z - p.z];
+        return (
+          Math.abs(dx * Math.cos(a) - dz * Math.sin(a)) <= 1 && Math.abs(dx * Math.sin(a) + dz * Math.cos(a)) <= 0.32 // prettier-ignore
+        );
+      });
+    // (the outside of the bend, a hair within the body's side: 0.3 off both its stretches)
+    expect([holds(0, 0), holds(-0.02, -0.3), holds(0.26, -0.15), holds(0.1, -0.25)]).toEqual([true, true, true, true]); // prettier-ignore
+  });
+
   it("goes round a closed path and an arc, and leaves the ends open that were asked", () => {
     const hoop = expand(sweep("long", { centre: [0, 5, 0], radius: 3.5, axis: "z" }, 1));
     expect(hoop.problems).toEqual([]);
@@ -219,13 +263,12 @@ describe("what a body does not take is refused, with the way out", () => {
   const pipe = [[-3, 2, 0], [3, 2, 0]] as Path; // prettier-ignore
   it.each<[string, AssemblyPart, RegExp, RegExp]>([
     ["a tile", sweep("tile", ball, 2.5), /tile is a tile: sweep lays props only/, /find_pieces like:/],
-    [
-      "no piece that suits",
-      sweep("huge", ball, 1.2),
-      /none of its pieces suits that/,
-      /list a piece .* thick/,
-    ],
-    ["too many pieces", sweep("bead", ball, 12), /takes at least \d+ pieces, over 1024/, /bigger piece, or a smaller body/], // prettier-ignore
+    ["no piece that suits", sweep("huge", ball, 1.2), /none of its pieces suits that/, /piece 1.73 to 3.36 deep and 1.73 to 3.36 high to go/], // prettier-ignore
+    // (single pieces are measured both ways: a thin panel is no thick post, on its feet or lying)
+    ["a panel for a post", sweep("panel", [[0, 0, 0], [0, 4, 0]], 1), /is 2 thick, and none/, /1.44 to 2.8 deep and 1.44 to 2.8 long to go/], // prettier-ignore
+    ["a panel for a beam", sweep("panel", [[0, 1, 0], [4, 1, 0]], 0.35), /is 0.7 thick, and none/, /./], // prettier-ignore
+    ["a log on a slope", sweep("log", [[0, 0, 0], [4, 3, 0]], 0.15), /is 0.3 thick, and none/, /0.22 to 0.42 deep and with 0.6 of its length and 0.8 of its height together 0.22 to 0.42/], // prettier-ignore
+    ["too many pieces", sweep("bead", ball, 12), /takes about \d+ pieces, over 1024/, /covers [\d.]+ times as much, or make the body [\d.]+ times smaller/], // prettier-ignore
     ["ends of a ball", sweep("long", ball, 2.5, { openEnds: "start" }), /is one point, a ball and has no ends/, /leave openEnds out/], // prettier-ignore
     [
       "ends of a closed path",
@@ -252,6 +295,10 @@ describe("what a body does not take is refused, with the way out", () => {
     const big = expand(sweep("long", [[0, 5, 0]], 5));
     expect(big.pieces.length).toBeGreaterThan(500);
     expect(performance.now() - start).toBeLessThan(3000);
+    // (a long thin piece lying off the grid: its box has a big square round it, and it takes many rows)
+    const lies = performance.now();
+    expand(sweep("panel", { centre: [0, 2, 0], radius: 5, axis: "y" }, 1.5));
+    expect(performance.now() - lies).toBeLessThan(4000);
     const over = performance.now();
     expect(expand(sweep("bead", [[-60, 40, 0], [60, 40, 0]], 40)).problems).toHaveLength(1); // prettier-ignore
     expect(performance.now() - over).toBeLessThan(1000);
