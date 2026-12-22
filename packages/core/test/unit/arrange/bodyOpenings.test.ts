@@ -29,6 +29,7 @@ const PIECES = {
   thin: snap(7, "thin", 0.5, 0.06, 0.35),
   girder: snap(8, "girder", 3.4, 0.3, 0.3),
   wide: snap(9, "wide", 1.98, 1, 0.43),
+  beam: snap(10, "beam", 2, 0.64, 0.64),
 };
 type Sweep = Partial<AssemblySweep>;
 type Box = NonNullable<AssemblySweep["cuts"]>[number];
@@ -121,6 +122,19 @@ describe("cuts", () => {
       }
   });
 
+  it("long pieces close a round wall right up to a door in it", () => {
+    for (const [piece, radius] of [
+      ["wide", 2.2],
+      ["wide", 3],
+      ["beam", 2.2],
+      ["beam", 2.4],
+    ] satisfies Array<[string, number]>) {
+      const cut: Box = { from: [-0.5, 0.3, -radius - 1], to: [0.5, 2.6, 1.2 - radius] };
+      const e = expand(drum({ piece, radius, path: [[0, 0, 0], [0, 5, 0]], floors: [LOW], cuts: [cut] })); // prettier-ignore
+      expect(e.problems, `${piece} ${radius}`).toEqual([]);
+    }
+  });
+
   it("only a cut opens the skin: the rest stays closed, and one that opens nothing is refused", () => {
     expect(expand(drum({ cuts: [south(1, 2)] })).problems).toEqual([]);
     for (const cut of [
@@ -178,6 +192,22 @@ describe("floors", () => {
         expect(overlapArea(turnedFootprint(p.x, p.z, x, z, p.yaw), middle), name).toBeLessThan(1e-3);
       }
     }
+  });
+
+  it("a way in at a floor's height leads onto it: no piece of the skin stands across its edge", () => {
+    const floors = [{ y: 0.5, piece: "board" }];
+    const lying: Sweep = { path: [[-4, 2.4, 0], [4, 2.4, 0]], floors }; // prettier-ignore
+    const door: Box = { from: [-0.8, 0.5, -3.4], to: [0.8, 2.8, -1.2] };
+    for (const piece of ["tall", "wide"] as const)
+      for (const [name, body] of [
+        ["in its side", drum({ ...lying, piece, cuts: [door] })],
+        ["at its open end", drum({ ...lying, piece, openEnds: "start" })],
+        ["in one that stands, half a piece up", drum({ piece, floors, cuts: [door] })],
+      ] satisfies Array<[string, AssemblySweep]>) {
+        const [floor] = walked([body]).decks;
+        expect(floor?.stands, `${piece} ${name}`).toBeGreaterThan(0.9);
+        expect(floor?.reached, `${piece} ${name}`).toBeGreaterThan(0.9);
+      }
   });
 
   /** The contract's rule, each case with whether the low floor and the high one stay whole where the cut stands. */
@@ -282,8 +312,8 @@ describe("what is refused, with the way out", () => {
     [
       "a door that would come out far wider: long pieces in a small body",
       drum({ piece: "wide", path: [[0, 0, 0], [0, 3.6, 0]], radius: 1.8, floors: [LOW], cuts: [south(0.3, 2.6)] }), // prettier-ignore
-      /its skin would not close: .* % of the lines from one place inside get out/,
-      /use a smaller piece/,
+      /its skin would not close: .* % of the lines from one place inside get out, .* beside its cut 1: a piece 1.98 long finds no room there/,
+      /use a piece at most 0.99 long, or a smaller cut/,
     ],
     [
       "a tile for a floor",

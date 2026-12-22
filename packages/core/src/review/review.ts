@@ -47,7 +47,7 @@ import {
   partOfBuilding,
   vEdgeIndex,
 } from "../resolve/levelGrid";
-import { components, longestInnerStraight, outline, squareCorners } from "./metrics";
+import { builtThings, components, longestInnerStraight, outline, squareCorners, takenCells } from "./metrics";
 import { forEachMaskCell } from "../gen/mask";
 import {
   cliffRockKinds,
@@ -1239,6 +1239,7 @@ function deadSpace(c: Ctx): DesignNote[] {
     for (let dy = 0; dy < f.size[1]; dy++)
       for (let dx = 0; dx < f.size[0]; dx++) mark(f.at[0] + dx, f.at[1] + dy);
   for (const st of L.structures ?? []) for (const [x, y] of st.cells) mark(x, y);
+  for (const [x, y] of builtCells(c)) mark(x, y);
   for (let i = 0; i < W * H; i++) {
     const f = L.cells.flags[i] as number;
     if (L.cells.state[i] !== CELL.OPEN || (f & (CELL_FLAG.PATH | CELL_FLAG.WATER | CELL_FLAG.LINK)) !== 0)
@@ -1601,6 +1602,7 @@ function blankLot(c: Ctx): DesignNote[] {
     for (let dy = 0; dy < f.size[1]; dy++)
       for (let dx = 0; dx < f.size[0]; dx++) mark(f.at[0] + dx, f.at[1] + dy);
   for (const st of L.structures ?? []) for (const [x, y] of st.cells) mark(x, y);
+  for (const [x, y] of builtCells(c)) mark(x, y);
   for (const rd of L.roads ?? []) {
     for (const [x, y] of rd.carriageway) mark(x, y);
     for (const [x, y] of rd.pavement) mark(x, y);
@@ -1698,10 +1700,13 @@ function focalLights(c: Ctx): DesignNote[] {
   return out.slice(0, 2);
 }
 
+/** The cells the level's placed assemblies take or lay a floor on (none before switch `reviewSeesBuilt`). */
+const builtCells = (c: Ctx): Vec2[] => (c.gen.reviewSeesBuilt ? builtThings(c.L).flatMap(takenCells) : []);
+
 /** Does an assembly the level places draw the eye: big or tall, and not one of many alike (REVIEW.focus)? */
 function builtFocal(L: ResolvedLevel): boolean {
   const T = REVIEW.focus;
-  const built = (L.arrangements ?? []).filter((a) => a.assembly !== undefined);
+  const built = builtThings(L);
   return built.some(
     (a) =>
       built.filter((b) => b.assembly === a.assembly).length <= T.builtCopies &&
@@ -2167,12 +2172,17 @@ function bareGround(c: Ctx): DesignNote[] {
         if (lx >= 0 && ly >= 0 && lx < W && ly < H) cover[ly * W + lx] = 1;
       }
   }
+  // switch `reviewSeesBuilt`: gravel on a level of other ground was laid (a track bed, a yard), it is not bare nature
+  const base = c.plan.levels.find((l) => l.id === planLevelOf(L.id))?.base;
+  const own = base?.type === "ground" ? base.material : undefined;
+  const laid = (m: string): boolean =>
+    c.gen.reviewSeesBuilt && m !== own && materialHas(m, (info) => info.laid);
   let natural = 0;
   let covered = 0;
   for (let i = 0; i < W * H; i++) {
     if (!c.walkable[i] || ((L.cells.flags[i] as number) & CELL_FLAG.PATH) !== 0) continue;
     const m = L.materials[(L.cells.material[i] ?? 1) - 1] ?? "";
-    if (!NATURAL_MATERIALS.has(m)) continue;
+    if (!NATURAL_MATERIALS.has(m) || laid(m)) continue;
     natural++;
     if (cover[i]) covered++;
   }

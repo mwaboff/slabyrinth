@@ -136,6 +136,45 @@ describe("review notes, one fixture each", () => {
     expect(placed(8, shelter.parts, 1), "at 8").toContain("no_focal_point");
   });
 
+  it("at 9 what the plan builds and lays counts: no blank lot under it, no whole building asked of it, no bare gravel", () => {
+    const { assemblies, pieces } = loadPlan("assembly-ground");
+    const shelter = assemblies?.[0];
+    if (!shelter || !pieces) throw new Error("the fixture has no design");
+    const bounds = { x: 0, y: 0, w: 16, h: 16 };
+    const paved = { type: "ground", material: "concrete" } as const;
+    /** A paved yard with a great floor of stones built in it. */
+    const yard = (generator: GeneratorVersion): MapPlan => {
+      const parts: AssemblyPart[] = [
+        { op: "grid", step: [1, 1], counts: [12, 12], parts: [{ piece: "cobble", at: [0, 0, 0] }] },
+      ];
+      const stamps = [{ id: "s", assembly: "thing", at: [2, 13] as [number, number], rot: 0 as const }];
+      return {
+        ...plan(generator, [ground("g", 0, { bounds, base: paved, stamps })]),
+        title: "A derelict place",
+        assemblies: [{ ...shelter, id: "thing", parts }],
+        pieces,
+      };
+    };
+    expect(noteCodes(yard(8))).toEqual(expect.arrayContaining(["blank_lot", "brief_not_met"]));
+    expect(noteCodes(yard(9))).not.toContain("blank_lot");
+    expect(noteCodes(yard(9))).not.toContain("dead_space");
+    expect(noteCodes(yard(9))).not.toContain("brief_not_met");
+    // (with nothing built in it, the yard is still blank and the brief still asks)
+    const bare = { ...yard(9), levels: [ground("g", 0, { bounds, base: paved })] };
+    expect(noteCodes(bare)).toEqual(expect.arrayContaining(["blank_lot", "brief_not_met"]));
+
+    const bed: Partial<Level> = {
+      base: paved,
+      terrain: [
+        { id: "bed", op: "paint", material: "gravel", shape: { type: "rect", x: 2, y: 2, w: 30, h: 20 } },
+      ],
+    };
+    expect(noteCodes(plan(8, [ground("g", 0, bed)]))).toContain("bare_ground");
+    expect(noteCodes(plan(9, [ground("g", 0, bed)]))).not.toContain("bare_ground");
+    const gravel = ground("g", 0, { base: { type: "ground", material: "gravel" } });
+    expect(noteCodes(plan(9, [gravel]))).toContain("bare_ground");
+  });
+
   it("patch_without_cause: a dirt patch in the middle of a bare meadow; one beside a tree is fine", () => {
     const patch: TerrainOp = {
       id: "patch",

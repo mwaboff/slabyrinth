@@ -60,6 +60,7 @@ export {
   PIECE_MATERIAL_WORDS,
   PIECE_SHAPE_CLASSES,
   PIECE_WORD_GROUPS,
+  pieceMaterialOf,
   pieceWordStem,
   pieceWordsFor,
 } from "./pieceWords";
@@ -70,6 +71,7 @@ export type {
   PieceShapeWord,
   PieceWordGroup,
 } from "./pieceWords";
+export type { PieceFace } from "./pieceJobs";
 export { ROLE_RULES, classifyAsset, footprintOf, searchCatalog, sizeClass } from "./classify";
 export type { CatalogHit, CatalogQuery, Classification, RoleRule, SizeClass } from "./classify";
 

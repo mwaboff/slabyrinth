@@ -16,9 +16,38 @@ import { cliffRuns } from "../cliffs";
 import { traceRings } from "../trace";
 import { settleWallHeights } from "../wallSettle";
 import { roughWallTops } from "../wallTops";
-import type { EdgeArrays } from "./grid";
+import type { AreaInfo, EdgeArrays } from "./grid";
 import type { ResolveLevelState } from "./state";
 import { type WaterSurface, waterSurface } from "./waterSurface";
+
+/** What an area with no cells is told: before generator 9 (`crowdingNamed`), what may be wrong with it; then what is. */
+function emptyWords(s: ResolveLevelState, info: AreaInfo): { readonly why: string; readonly hint: string } {
+  if (!s.grid.profile.crowdingNamed)
+    return {
+      why: "has no cells (its shape is empty, outside the level, or covered by later areas)",
+      hint: "move it, enlarge it, or reorder areas",
+    };
+  const over = coveredBy(s, info).map((id) => `"${id}"`);
+  const all = over.join(" and ");
+  return over.length > 0
+    ? {
+        why: `has no cells: ${all} ${over.length > 1 ? "cover" : "covers"} all of it`,
+        hint: `move or shrink ${all}, or put "${info.area.id}" beside it (what is written later takes the cells)`,
+      }
+    : { why: "has no cells (its shape is empty or outside the level)", hint: "move it or enlarge it" };
+}
+
+/** The areas (a building's and an enclosure's too) that hold the cells of another's shape, those with most of them first. */
+function coveredBy({ grid: work }: ResolveLevelState, info: AreaInfo): string[] {
+  const held = new Map<string, number>();
+  const path = `/levels/${work.li}/areas/${info.index}`;
+  for (const i of work.shapeCells(info.area.shape, "area", path, info.area.id)) {
+    const id = work.areas[work.shownRegionAt(i) - 1]?.area.id;
+    if (id !== undefined && id !== info.area.id) held.set(id, (held.get(id) ?? 0) + 1);
+  }
+  const most = [...held].sort((a, b) => b[1] - a[1]);
+  return most.slice(0, 3).map(([id]) => id);
+}
 
 export function toResolved(s: ResolveLevelState): ResolvedLevel {
   const work = s.grid;
@@ -97,20 +126,17 @@ export function toResolved(s: ResolveLevelState): ResolvedLevel {
       : (dispCells[info.index] as number[]);
     const openCells = cells.filter((i) => work.state[i] === CELL.OPEN);
     if (cells.length === 0) {
-      work.issue(
-        "error",
-        "area_empty",
-        info.isRoute
-          ? `corridor "${info.area.id}" has no cells: its endpoints already touch or every cell on its path belongs to another area`
-          : `area "${info.area.id}" has no cells (its shape is empty, outside the level, or covered by later areas)`,
-        {
-          path: `/levels/${work.li}/areas/${info.index}`,
-          elementId: info.area.id,
-          hint: info.isRoute
-            ? "remove the route and add an opening between the two areas"
-            : "move it, enlarge it, or reorder areas",
-        },
-      );
+      const { why, hint } = info.isRoute
+        ? {
+            why: "has no cells: its endpoints already touch or every cell on its path belongs to another area",
+            hint: "remove the route and add an opening between the two areas",
+          }
+        : emptyWords(s, info);
+      work.issue("error", "area_empty", `${info.isRoute ? "corridor" : "area"} "${info.area.id}" ${why}`, {
+        path: `/levels/${work.li}/areas/${info.index}`,
+        elementId: info.area.id,
+        hint,
+      });
     }
     let x0 = Infinity;
     let y0 = Infinity;

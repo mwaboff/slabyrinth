@@ -18,6 +18,7 @@ const pal = bundledPalettes();
 interface Case {
   title?: string;
   summary?: string;
+  theme?: string;
   names: readonly string[];
   notes?: string;
   purpose?: Area["purpose"];
@@ -40,6 +41,7 @@ const plan = (generator: GeneratorVersion, c: Case): MapPlan => {
     openings: [],
   });
   p.title = c.title ?? "Untitled";
+  if (c.theme !== undefined) p.theme = c.theme;
   if (c.summary !== undefined) p.summary = c.summary;
   const [level] = p.levels;
   if (level) level.name = "Level";
@@ -92,6 +94,17 @@ describe("a room word with two meanings (generator 9)", () => {
       ["Mess", "dining"],
     ] as const)
       expect(read(9, { names: [name] }), name).toEqual([kind]);
+  });
+
+  it("numbered cells are a gaol in a dungeon's theme or in company; elsewhere neither they nor the rooms beside them are", () => {
+    const names = ["Cell 1", "Cell 2", "Power cells"];
+    expect(read(9, { names })).toEqual(["prison!", "prison!", "prison!"]);
+    expect(read(9, { names, theme: "wood_town" })).toEqual(["common", "common", "common"]);
+    expect(read(9, { names, theme: "wood_town", title: "The city block" })).toEqual(
+      names.map(() => "common"),
+    );
+    expect(read(9, { names: ["Cells", "Guard room"], theme: "wood_town" })[0]).toBe("prison!");
+    expect(read(9, { names: ["Cell block"], theme: "wood_town" })).toEqual(["prison!"]);
   });
 
   it("a deck and a bank named by such words are furnished as generator 8 furnishes them", () => {

@@ -61,6 +61,9 @@ export interface Measured {
 export const courseStep = (m: Measured): number =>
   m.height - Math.max(courseOverlap(m.height), m.topDip + JOINT.touch);
 
+/** A prop in a row overlaps the one before by the joint overlap, and past their rounded ends; at least half of it shows. */
+export const rowStep = (m: Measured): number => Math.max(m.length - m.overlap - m.endShort, m.length / 2);
+
 /** A piece's measures laid along a stretch running east (its long side along it, as `lengthwise` lays it). */
 export function measured(piece: ArrangePiece, snaps: SnapshotPieces): Measured {
   const module = lengthwise(piece);
