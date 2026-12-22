@@ -848,6 +848,14 @@ const SWITCHES = {
     9,
     "The 3D check holds a piece of an assembly by whatever its real surface touches, in any direction (scene3d checks/support.ts), the rule and the slack the build's own check reads by (compile/verify/assemblies.ts floatingGroups). Before, the 3D check held a loose piece only from below, so an arm fixed to a post's side was said to float in the close-up and to stand in the build.",
   ),
+  levelsMeetWalls: on(
+    9,
+    "The review's levels_close note asks for the height at which the wall tops meet the floor above (wall height plus the 0.5 floor), and says to raise wallHeight with a floor set higher (review/review.ts stackedLevels). Before, it asked for one more tile of air over the walls: followed, the floor above stood on nothing and a slit showed all round under it.",
+  ),
+  assembliesAreFocal: on(
+    9,
+    "The review's no_focal_point counts an assembly the level places as its focal point, when it is big or tall and not one of many alike (review/review.ts builtFocal, REVIEW.focus). Before, only the palette's focal features, an enclosure or a courtyard counted, so a hall with a great built centrepiece was told that nothing stands out.",
+  ),
 } as const satisfies Record<string, SwitchDeclaration>;
 
 /** The name of a behaviour switch: a key of SWITCHES, so a misspelt `profile.name` is a compile error. */
