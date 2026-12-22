@@ -456,9 +456,16 @@ describe("headline and announcer", () => {
 
   it("words the start and how the run ended", () => {
     expect(runAnnouncement("writing", null, 3, true)).toBe("Slabyrinth is working on plan v3.");
-    expect(runAnnouncement("idle", { status: "stopped" }, 3, true)).toBe("Stopped.");
-    expect(runAnnouncement("idle", { status: "failed" }, 3, true)).toMatch(/failed/);
-    expect(runAnnouncement("idle", { status: "finished" }, 4, true)).toMatch(/plan v4/);
+    const ended = (status: "stopped" | "failed" | "finished") => ({ status, startHead: 3 });
+    expect(runAnnouncement("idle", ended("stopped"), 3, true)).toBe("Stopped.");
+    expect(runAnnouncement("idle", ended("failed"), 3, true)).toBe(
+      "The revision failed. Nothing was changed.",
+    );
+    // (it had made a version before it failed)
+    expect(runAnnouncement("idle", ended("failed"), 4, true)).toBe(
+      "The revision failed. The map is at plan v4.",
+    );
+    expect(runAnnouncement("idle", ended("finished"), 4, true)).toMatch(/plan v4/);
     expect(runAnnouncement("idle", null, 4, false)).toBe("");
   });
 

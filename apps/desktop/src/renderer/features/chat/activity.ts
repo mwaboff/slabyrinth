@@ -196,14 +196,15 @@ export function useRunWord(short = false): string | null {
 /** Text for the polite live region: said when a run starts and when it ends. */
 export function runAnnouncement(
   phase: RunPhase,
-  last: Pick<TurnState, "status"> | null,
+  last: Pick<TurnState, "status" | "startHead"> | null,
   head: number,
   hadRun: boolean,
 ): string {
   if (phase !== "idle")
     return head > 0 ? `Slabyrinth is working on plan v${head}.` : "Slabyrinth is working.";
   if (!hadRun) return "";
-  if (last?.status === "failed") return "The revision failed. Nothing was changed.";
+  if (last?.status === "failed")
+    return `The revision failed. ${head > last.startHead ? `The map is at plan v${head}.` : "Nothing was changed."}`;
   if (last?.status === "stopped") return "Stopped.";
   return head > 0 ? `Slabyrinth finished. The map is at plan v${head}.` : "Slabyrinth finished.";
 }

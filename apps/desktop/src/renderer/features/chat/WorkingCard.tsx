@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Mark } from "../../ui/Icon";
 import { useChat } from "../../stores/chat";
-import { useProject } from "../../stores/project";
+import { useProject, type VersionRow } from "../../stores/project";
 import { runAnnouncement, runView, useRunPhase, type RunView } from "./activity";
 
 /** The run as it stands, once a second and whenever what it shows changes; null when nothing runs. */
@@ -147,7 +147,7 @@ export function WorkingStage() {
 export function RunAnnouncer() {
   const phase = useRunPhase();
   const thinking = useChat((s) => s.live?.doing.kind === "thinking");
-  const status = useChat((s) => s.last?.status ?? null);
+  const last = useChat((s) => s.last);
   const head = useProject((s) => s.snap?.head ?? 0);
   const [text, setText] = useState("");
   const wasBusy = useRef(false);
@@ -157,18 +157,49 @@ export function RunAnnouncer() {
     if (busy && !wasBusy.current) {
       saidThinking.current = false;
       setText(runAnnouncement(phase, null, head, true));
-    } else if (!busy && wasBusy.current)
-      setText(runAnnouncement("idle", status === null ? null : { status }, head, true));
+    } else if (!busy && wasBusy.current) setText(runAnnouncement("idle", last, head, true));
     wasBusy.current = busy;
-  }, [phase, status, head]);
+  }, [phase, last, head]);
   useEffect(() => {
     if (!thinking || saidThinking.current) return;
     saidThinking.current = true;
     setText(`${THINKING}.`);
   }, [thinking]);
   return (
-    <span className="sr-only" role="status" aria-live="polite">
-      {text}
-    </span>
+    <>
+      <span className="sr-only" role="status" aria-live="polite">
+        {text}
+      </span>
+      <VersionAnnouncer />
+    </>
+  );
+}
+
+/** One short line for each version Claude makes, as it is made: a list that grows, so two at once are both heard. */
+function VersionAnnouncer() {
+  const [made, setMade] = useState<VersionRow[]>([]);
+  useEffect(
+    () =>
+      useProject.subscribe(({ snap }, { snap: before }) => {
+        if (snap === before) return;
+        if (snap?.projectId !== before?.projectId) {
+          // another map: its versions are not news
+          setMade([]);
+          return;
+        }
+        const last = Math.max(0, ...(before?.versions ?? []).map((v) => v.number));
+        const fresh = (snap?.versions ?? []).filter((v) => v.author === "ai" && v.number > last);
+        if (fresh.length > 0) setMade((said) => [...said, ...fresh].slice(-20));
+      }),
+    [],
+  );
+  return (
+    <div className="sr-only" aria-live="polite" aria-relevant="additions">
+      {made.map((v) => (
+        <p key={v.number}>
+          Version {v.number}: {v.summary}.
+        </p>
+      ))}
+    </div>
   );
 }

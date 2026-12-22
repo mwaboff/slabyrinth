@@ -89,6 +89,9 @@ export function saveProjectUiState(req: Omit<IpcRequests["project:setUiState"]["
   sendUiState(req);
 }
 
+/** The snapshot asked for last (`refresh`). */
+let newestRefresh: Promise<void> = Promise.resolve();
+
 export const useProject = create<ProjectState>((set, get) => ({
   snap: null,
   list: null,
@@ -102,10 +105,16 @@ export const useProject = create<ProjectState>((set, get) => ({
       resume: { ui: snap?.ui ?? null, pasteGuide: snap?.pasteGuide ?? null },
     });
   },
-  refresh: async () => {
-    if (get().snap === null) return;
-    const snap = await call("project:snapshot", undefined);
-    set({ snap });
+  refresh: () => {
+    if (get().snap === null) return Promise.resolve();
+    const mine: Promise<void> = call("project:snapshot", undefined).then(async (snap) => {
+      // Asked again meanwhile, because something changed: this answer may be from before that (a version made since
+      // would be gone for a moment). The newest one counts, for whoever waited for this one too.
+      if (newestRefresh === mine) set({ snap });
+      else await newestRefresh;
+    });
+    newestRefresh = mine;
+    return mine;
   },
   loadList: async () => {
     set({ list: await call("project:list", undefined) });
