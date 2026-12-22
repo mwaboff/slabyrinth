@@ -66,7 +66,7 @@ const SIDES = [
  * Spreads from some spots to every spot steps join them to. A spot is a place (its index), or a cell of open ground
  * (-1 - cell). `enter` marks a spot and says whether it was new and may be entered.
  */
-function spread(
+export function spread(
   space: WalkSpace,
   at: Places,
   from: readonly number[],
@@ -130,7 +130,12 @@ function groundRound(space: WalkSpace, at: Places): number[] {
   return out;
 }
 
-function reachedWith(space: WalkSpace, ways: readonly Way[], l: Limits): Reached {
+/** The places people can stand under some limits, and the ways that hold between them. */
+export function placesAndWays(
+  space: WalkSpace,
+  ways: readonly Way[],
+  l: Limits,
+): Pick<Reached, "at" | "verdicts"> {
   const at = space.places(l);
   const floorOf = (place: number): number[] => {
     const joined = new Set<number>();
@@ -141,7 +146,11 @@ function reachedWith(space: WalkSpace, ways: readonly Way[], l: Limits): Reached
     });
     return [...joined];
   };
-  const verdicts = ways.map((w) => wayVerdict(w, space, at, l, floorOf));
+  return { at, verdicts: ways.map((w) => wayVerdict(w, space, at, l, floorOf)) };
+}
+
+function reachedWith(space: WalkSpace, ways: readonly Way[], l: Limits): Reached {
+  const { at, verdicts } = placesAndWays(space, ways, l);
   const places = new Uint8Array(at.all.length);
   const open = new Uint8Array(space.nx * space.nz);
   const enter =

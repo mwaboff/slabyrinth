@@ -1395,7 +1395,7 @@ const stampSchema: JsonSchema = {
   type: "object",
   additionalProperties: false,
   description:
-    "A placement of an assembly. at: the cell under its origin. rot: quarter turn (left out: 0). on: leave it out (the ground; the only mount built yet). claim: leave it out (solid; the only claim built yet).",
+    "A placement of an assembly. at: the cell under its origin. rot: quarter turn (left out: 0). on: leave it out (the ground; the only mount built yet). claim: leave it out: from generator 9 people go wherever its pieces leave room (before: solid). solid: every cell it covers is blocked. none (from generator 9): small decoration that never blocks.",
   properties: {
     id: { type: "string", pattern: "^[a-z][a-z0-9_]{0,31}$" },
     assembly: { type: "string" },
@@ -1409,14 +1409,14 @@ const stampSchema: JsonSchema = {
       description: "Tiles east, north.",
     },
     lift: { type: "number", description: "Tiles, a multiple of 0.25." },
-    // (tools-1.14.0: only what is built; the contract keeps roof, face and air mounts and the other claims for later)
+    // (only what is built; the contract keeps the roof and face mounts for later)
     on: {
       type: "object",
       additionalProperties: false,
       properties: { to: { const: "ground" } },
       required: ["to"],
     },
-    claim: { type: "string", enum: ["solid"] },
+    claim: { type: "string", enum: ["solid", "none"] },
     name: { type: "string", maxLength: 60 },
     notes: { type: "string", maxLength: 2000 },
   },

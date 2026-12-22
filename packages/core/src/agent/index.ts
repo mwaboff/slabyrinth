@@ -18,4 +18,5 @@ export * from "./pieceIndex";
 export * from "./assemblyCheck";
 export * from "./budgets";
 export { TECHNIQUE_CARDS } from "./cards/cards";
+export { cardsFor } from "./cards/cardSets";
 export { cardsSentIn, type SentResult } from "./cards/select";

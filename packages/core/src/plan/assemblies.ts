@@ -17,6 +17,7 @@ import type {
 import { pushAll } from "../util/lists";
 import { listForHint, nearest } from "../util/strings";
 import { KIND_LABEL, freeId, type ElementLocation } from "./elements";
+import { generatorProfile } from "./generator";
 
 /** One problem, with what validate.ts's sink takes. */
 export interface AssemblyPlanProblem {
@@ -33,9 +34,8 @@ export interface AssemblyPlanProblem {
 /** How many keys one assembly's piece table may hold (contracts/plan.ts Assembly.pieces). */
 export const PIECE_TABLE_MAX = 64;
 
-/** The mounts and claims built so far; the others are refused, not yet built. */
+/** The mounts built so far; the others are refused, not yet built. */
 const BUILT_MOUNTS: ReadonlySet<string> = new Set(["ground"]);
-const BUILT_CLAIMS: ReadonlySet<string> = new Set(["solid"]);
 /** Every problem of the plan's assemblies and placements that needs no expansion, in plan order. */
 export function assemblyPlanProblems(
   plan: MapPlan,
@@ -148,7 +148,7 @@ export function assemblyPlanProblems(
           ...extra,
         });
       // no signed code names a claim; a placement field this build does not support yet is stamp_unsupported's
-      if (s.claim !== undefined && !BUILT_CLAIMS.has(s.claim))
+      if (s.claim === "none" && !generatorProfile(plan).assemblyWays)
         out.push({
           severity: "error",
           code: "stamp_unsupported",

@@ -888,6 +888,10 @@ const SWITCHES = {
     9,
     "A `sweep` takes cuts, boxes no piece of its skin reaches into, and level floors cut to fit its inside (arrange/bodyFloor.ts); a floor counts as one people are meant to stand on, and is a warning where nobody can reach it. Before, the words were unknown.",
   ),
+  assemblyWays: on(
+    9,
+    'A placed assembly with no claim takes the space its pieces take, measured where it stands (arrange/walkCells.ts): people go wherever they leave room, the cells nobody can stand in are kept from other things, what the plan sets on its floor stands on it, and assembly_overlaps speaks of the ways it blocks and of pieces that run through each other. `claim: "none"` is built: decoration that blocks nothing. Before, every placement was solid over all its cells and "none" was refused.',
+  ),
 } as const satisfies Record<string, SwitchDeclaration>;
 
 /** The name of a behaviour switch: a key of SWITCHES, so a misspelt `profile.name` is a compile error. */

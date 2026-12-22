@@ -123,6 +123,24 @@ export class FeatureWork {
     }
   }
 
+  /**
+   * Reserves the free ones of some cells until the answer is called: what is generated meanwhile keeps off them, and
+   * they read open again after it.
+   */
+  hold(cells: readonly number[]): () => void {
+    const flags = this.work.flags;
+    const free = [...new Set(cells)].filter(
+      (i) => i >= 0 && ((flags[i] as number) & CELL_FLAG.FEATURE) === 0,
+    );
+    this.reserve(free);
+    return () => {
+      for (const i of free) {
+        this.occ[i] = (this.occ[i] as number) - 1;
+        flags[i] = (flags[i] as number) & ~CELL_FLAG.FEATURE;
+      }
+    };
+  }
+
   /** Generator 5: cells a room's furnisher kept clear (standing room, the way in, landings): ResolvedLevel.keptClear. */
   keepClearOf(cells: ReadonlyArray<readonly [number, number]>): void {
     for (const [x, y] of cells) {

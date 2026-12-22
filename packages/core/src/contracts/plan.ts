@@ -1146,7 +1146,10 @@ export interface StampRef {
   lift?: Height;
   /** Generator 8, assemblies: how it sits. Default { to: "ground" }. */
   on?: AssemblyMount;
-  /** Generator 8, assemblies: the space it takes. Default "solid" (ground, roof), "over" (air; a face above 2 tiles). */
+  /**
+   * Generator 8, assemblies: the space it takes. Default "solid"; from generator 9 measured: people go wherever its pieces
+   * leave room, and nothing else is placed where they do not.
+   */
   claim?: AssemblyClaim;
   name?: string;
   description?: string;
@@ -1159,21 +1162,17 @@ export interface StampRef {
  * Where an assembly's base is. ground: the floor top of the cell `at` (inside a room, on a street or on open ground).
  * roof: the top of that building's highest roof deck or flat roof. face: hung on the wall on side `side` of the cell
  * `at`, its back (its own +z side) against the wall's outer face, `height` tiles above the cell's floor (default 0).
- * air: `height` tiles above the level's floor at `at`; its lowest pieces need no support.
  */
 export type AssemblyMount =
   | { to: "ground" }
   | { to: "roof"; building: ElementId }
-  | { to: "face"; side: Side; height?: Height }
-  | { to: "air"; height: Height };
+  | { to: "face"; side: Side; height?: Height };
 
 /**
  * The space a placed assembly takes on the plan grid (the cells its pieces cover, a cell counted when a quarter of it
- * is covered). solid: those cells block walking and dressing. walk: its `decks` are walkable floor at their heights,
- * the rest is solid. over: people walk under it (2 tiles of headroom are checked); dressing keeps off. none: small
- * decoration that never blocks.
+ * is covered). solid: those cells block walking and dressing. none: small decoration that never blocks.
  */
-export const ASSEMBLY_CLAIMS = ["solid", "walk", "over", "none"] as const;
+export const ASSEMBLY_CLAIMS = ["solid", "none"] as const;
 export type AssemblyClaim = (typeof ASSEMBLY_CLAIMS)[number];
 
 /** A point or a step in an assembly's frame: tiles, x east, y up, z north. */
@@ -1583,7 +1582,7 @@ export type PlanIssueCode =
   | "object_part_made"        // what a composed object's part by hint became: the piece's name, its size and which way it faces; info
   | "assembly_invalid"        // generator 8: an assembly that cannot be expanded (unknown piece key, a turn off the 15° grid, a tile turned off a quarter turn, a cycle, over its limits); error
   | "assembly_unplaced"       // an assembly no placement uses; info
-  | "assembly_overlaps"       // a solid placement over a road carriageway, a stair run, a structure, an object or another solid placement; warning
+  | "assembly_overlaps"       // a solid placement over a road carriageway, a stair run, a structure, an object or another solid placement; warning; generator 9: any claim but none that blocks a road, stair or link, stands over a wall, or runs through another placement
   | "assembly_mount_invalid"  // a roof mount on a building without a roof deck, a face mount on a cell side with no wall; error
   | "assembly_piece_missing"; // a piece the user's catalog lacks (the build drops it), with its fallback words; warning
 

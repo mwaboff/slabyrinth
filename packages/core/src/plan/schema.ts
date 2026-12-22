@@ -815,7 +815,6 @@ export const AssemblyMountSchema = z.discriminatedUnion("to", [
   z.strictObject({ to: z.literal("ground") }),
   z.strictObject({ to: z.literal("roof"), building: IdSchema }),
   z.strictObject({ to: z.literal("face"), side: SideSchema, height: mountHeight.exactOptional() }),
-  z.strictObject({ to: z.literal("air"), height: mountHeight }),
 ]);
 
 export const StampRefSchema = z.strictObject({

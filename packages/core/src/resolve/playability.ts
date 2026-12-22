@@ -183,6 +183,8 @@ interface LevelData {
   linkLower: Map<number, ResolvedLink>;
   linkUpper: Map<number, ResolvedLink>;
   blockedOpening: Map<string, { sides: Set<0 | 1>; reason?: string }>;
+  /** Generator 9: the sides of cells assembly placements close ("cell:side", from both). */
+  shut: ReadonlySet<string>;
 }
 
 /**
@@ -219,14 +221,25 @@ export class WalkGraph {
       });
       const extra = new Uint8Array(w * h);
       for (const i of options.extraBlocked?.[l.id] ?? []) if (i >= 0 && i < w * h) extra[i] = 1;
-      // generator 8: a solid assembly placement blocks the cells it covers, as a blocking feature does
-      for (const a of l.arrangements ?? [])
-        if (a.assembly !== undefined && a.claim === "solid")
-          for (const [x, y] of a.cells) {
-            const lx = x - l.bounds.x;
-            const ly = y - l.bounds.y;
-            if (lx >= 0 && ly >= 0 && lx < w && ly < h) extra[ly * w + lx] = 1;
-          }
+      // generator 8: a solid assembly placement blocks the cells it covers, as a blocking feature does; generator 9: one
+      // with no claim blocks the cells and closes the sides its pieces do (ResolvedArrangement.walk)
+      const shut = new Set<string>();
+      const at = (x: number, y: number): number => {
+        const [lx, ly] = [x - l.bounds.x, y - l.bounds.y];
+        return lx >= 0 && ly >= 0 && lx < w && ly < h ? ly * w + lx : -1;
+      };
+      for (const a of l.arrangements ?? []) {
+        if (a.assembly === undefined) continue;
+        for (const [x, y] of a.walk?.blocked ?? (a.claim === "solid" ? a.cells : []))
+          if (at(x, y) >= 0) extra[at(x, y)] = 1;
+        for (const {
+          at: [x, y],
+          side,
+        } of a.walk?.walls ?? []) {
+          const [dx, dy] = DIRS[side];
+          shut.add(`${at(x, y)}:${side}`).add(`${at(x + dx, y + dy)}:${OPPOSITE[side]}`);
+        }
+      }
       const blockedOpening = new Map<string, { sides: Set<0 | 1>; reason?: string }>();
       for (const b of options.extraBlockedOpenings?.[l.id] ?? []) {
         const e = blockedOpening.get(b.openingId) ?? { sides: new Set<0 | 1>() };
@@ -248,6 +261,7 @@ export class WalkGraph {
         linkLower: new Map(),
         linkUpper: new Map(),
         blockedOpening,
+        shut,
       };
       this.byId.set(l.id, d);
       return d;
@@ -398,6 +412,7 @@ export class WalkGraph {
       const o = d.l.openings[ref];
       if (o && d.blockedOpening.has(o.id)) return [j, false];
     }
+    if (pass && m.ignoreFeatures !== true && d.shut.has(`${i}:${side}`)) return [j, false];
     return [j, pass];
   }
 

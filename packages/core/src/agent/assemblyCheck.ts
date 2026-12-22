@@ -107,13 +107,11 @@ interface RawFinding {
 
 /**
  * How far above the ground design `id` hangs where it is first placed (a lift, a mount on a wall): where people come
- * to it from. 0 when it is not placed; null when every placement is in the air, where nobody walks up to it.
+ * to it from. 0 when it is not placed.
  */
-function hangsAt(plan: MapPlan, id: ElementId): number | null {
-  const stamps = plan.levels.flatMap((l) => (l.stamps ?? []).filter((s) => s.assembly === id));
-  const first = stamps.find((s) => s.on?.to !== "air");
-  if (!first) return stamps.length === 0 ? 0 : null;
-  return (first.lift ?? 0) + (first.on?.to === "face" ? (first.on.height ?? 0) : 0);
+function hangsAt(plan: MapPlan, id: ElementId): number {
+  const first = plan.levels.flatMap((l) => l.stamps ?? []).find((s) => s.assembly === id);
+  return (first?.lift ?? 0) + (first?.on?.to === "face" ? (first.on.height ?? 0) : 0);
 }
 
 /**
@@ -128,13 +126,12 @@ function reportOf(
   placed: readonly Placed[],
   measuredOn: AssemblyCheckReport["measuredOn"],
   told: readonly RawFinding[],
-  drop: number | null,
+  drop: number,
 ): AssemblyCheckReport {
   const size = sizeOf(placed);
-  const walk =
-    generatorProfile(plan).assemblyWalk && drop !== null
-      ? designWalk(plan, placed, designFloors(plan, design.id), () => -drop)
-      : null;
+  const walk = generatorProfile(plan).assemblyWalk
+    ? designWalk(plan, placed, designFloors(plan, design.id), () => -drop)
+    : null;
   const found = told.concat(
     (walk ? walkFindings(design.id, walk) : []).map((f) => ({
       code: "walk" as const,
@@ -205,8 +202,6 @@ function probesReport(plan: MapPlan, id: ElementId): AssemblyCheckReport | null 
       parts.set(g.path, part);
     });
     const thing: CheckedThing = { name: id, levelId: "", all: items, parts };
-    const placements = plan.levels.flatMap((l) => (l.stamps ?? []).filter((s) => s.assembly === id));
-    const inAir = placements.length > 0 && placements.every((s) => s.on?.to === "air");
     const found: PieceFinding[] = [
       ...(profile.surfaceSeams ? betweenPartFindings(thing) : []),
       ...partFindings(thing, {
@@ -223,7 +218,7 @@ function probesReport(plan: MapPlan, id: ElementId): AssemblyCheckReport | null 
           laid: { x: p.x, y: p.y, z: p.z },
           tile: isTile(p),
         })),
-        inAir ? null : 0,
+        0,
         [],
         // (the design laid alone is its own laid design: each piece is found at its own place)
         { design, laid: placed },
@@ -291,7 +286,7 @@ export interface DesignAlone {
   assembly: ElementId;
   placement: ElementId;
   /** How far above the ground it hangs in the map it is from (`hangsAt`; alone, it stands on the ground). */
-  hangsAt: number | null;
+  hangsAt: number;
 }
 
 /** Open ground round a design alone, tiles each side. */

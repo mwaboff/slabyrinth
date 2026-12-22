@@ -711,6 +711,10 @@ const SP_1_19_0_REVISIONS: ReadonlyArray<readonly [string, string]> = [
     "from generator 9 a lift says it is meant to hang; before, mark its parts apart too, or it is reported floating)",
   ],
   [
+    "Its cells are solid, lifted or not; other mounts and claims are not built yet. Keep it off doors, stair ends and road carriageways.",
+    "From generator 9 people walk wherever its pieces leave room, and what you set on a floor it lays, up to half a tile above the ground, stands on that floor; before, its cells are solid, lifted or not. Other mounts are not built yet. Keep the pieces that block the way off doors, stair ends and road carriageways.",
+  ],
+  [
     "(open seams, floating, hidden pieces, flicker, size) over your reading of the picture.",
     "(open seams, floating, hidden pieces, flicker, size) over your reading of the picture. When people are meant to go on, in or under it, read the People lines too and change it until they get there: they walk where the pieces leave room, and a door or a ladder needs a way (ways).",
   ],
