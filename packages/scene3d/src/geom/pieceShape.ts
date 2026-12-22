@@ -594,9 +594,9 @@ function probeOf(
 /**
  * A piece's faces as its probe shows them (core catalog/pieceJobs.ts reads them): seen along x, along z and from above,
  * the share of its box where nothing is met, and how far what is met lies from one level (the mean distance from the
- * middle one, tiles). Of two opposite sides the more level one: a piece is turned with its good side out. Read from the
- * stored maps, so it needs no mesh; an opening shows up to a cell (a sixteenth of the box) narrower than it is, one no
- * wider than that not at all.
+ * middle one, tiles), and the share of its four corners that is filled (a circle's are clear). Of two opposite sides the
+ * more level one: a piece is turned with its good side out. Read from the stored maps, so it needs no mesh; an opening
+ * shows up to a cell (a sixteenth of the box) narrower than it is, one no wider than that not at all.
  */
 export function faceFacts(
   probe: ShapeProbe,
@@ -613,11 +613,24 @@ export function faceFacts(
       for (let below = at[0] ?? 0; below <= met / 2 && middle < 254; below += at[middle] ?? 0) middle++;
       let off = 0;
       for (let d = 0; d < 255; d++) off += (at[d] ?? 0) * Math.abs(d - middle);
-      return { open: r3(1 - met / probe[view].length), uneven: r3((off / Math.max(1, met)) * deep) };
+      return {
+        open: r3(1 - met / probe[view].length),
+        uneven: r3((off / Math.max(1, met)) * deep),
+        corners: r3(cornersMet(probe[view]) / 16),
+      };
     });
     return read.reduce((p, q) => (q.uneven < p.uneven ? q : p));
   };
   return { x: face(0, ["E", "W"]), y: face(1, ["top"]), z: face(2, ["N", "S"]) };
+}
+
+/** How many of the 16 cells in a probe map's four corners (2 × 2 each) are met. */
+function cornersMet(m: Uint8Array): number {
+  const C = PROBE_CELLS;
+  let k = 0;
+  for (const j of [0, 1, C - 2, C - 1])
+    for (const i of [0, 1, C - 2, C - 1]) if ((m[j * C + i] ?? 255) !== 255) k++;
+  return k;
 }
 
 /**
@@ -628,15 +641,8 @@ function discLike(m: Uint8Array): boolean {
   const C = PROBE_CELLS;
   let k = 0;
   for (const v of m) if (v !== 255) k++;
-  if (Math.abs(k / m.length - Math.PI / 4) > 0.08) return false;
+  if (Math.abs(k / m.length - Math.PI / 4) > 0.08 || cornersMet(m) > 0) return false;
   const met = (i: number, j: number): boolean => (m[j * C + i] ?? 255) !== 255;
-  for (const [i0, j0] of [
-    [0, 0],
-    [C - 2, 0],
-    [0, C - 2],
-    [C - 2, C - 2],
-  ] as const)
-    for (let i = i0; i < i0 + 2; i++) for (let j = j0; j < j0 + 2; j++) if (met(i, j)) return false;
   return met(C / 2, C / 2) && met(C / 2 - 1, C / 2 - 1);
 }
 

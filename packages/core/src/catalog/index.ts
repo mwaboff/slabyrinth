@@ -60,6 +60,7 @@ export {
   PIECE_MATERIAL_WORDS,
   PIECE_SHAPE_CLASSES,
   PIECE_WORD_GROUPS,
+  pieceMaterialOf,
   pieceWordStem,
   pieceWordsFor,
 } from "./pieceWords";

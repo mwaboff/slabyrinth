@@ -467,7 +467,7 @@ describe("a piece's faces are read from its stored depth maps", () => {
     return faceFacts(got.probe, got.shape.visible);
   };
   it("a full board has no opening and is level; a frame of bars is open between them", () => {
-    expect(facesOf(box(0, 2, 0, 2)).z).toEqual({ open: 0, uneven: 0 });
+    expect(facesOf(box(0, 2, 0, 2)).z).toEqual({ open: 0, uneven: 0, corners: 1 });
     const frame = facesOf(
       join(box(0, 0.25, 0, 2), box(1.75, 2, 0, 2), box(0, 2, 0, 0.25), box(0, 2, 1.75, 2)),
     );
@@ -483,6 +483,10 @@ describe("a piece's faces are read from its stored depth maps", () => {
     expect(stepped.z.open).toBe(0);
     expect(stepped.z.uneven).toBeGreaterThan(0.04);
     expect(stepped.z.uneven).toBeLessThan(0.052);
+  });
+  it("an L has three filled corners, a plus none", () => {
+    expect(facesOf(join(box(0, 0.5, 0, 2), box(0, 2, 0, 0.5))).z.corners).toBe(0.75);
+    expect(facesOf(join(box(0.75, 1.25, 0, 2), box(0, 2, 0.75, 1.25))).z.corners).toBe(0);
   });
 });
 

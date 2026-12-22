@@ -24,6 +24,7 @@ import {
   PIECE_COLOUR_FAMILIES,
   PIECE_MATERIAL_WORDS,
   PIECE_WORD_GROUPS,
+  pieceMaterialOf,
   pieceWordStem,
   pieceWordsFor,
   type PieceColourFamily,
@@ -123,12 +124,6 @@ const STOP = new Set([
 /** The words that make a piece one that gives or shows light (the synonym table's glow groups). */
 const GLOW_WORDS: ReadonlySet<string> = new Set(
   PIECE_WORD_GROUPS.filter((g) => g.shapes.includes("glow")).flatMap((g) => g.words),
-);
-
-const MATERIAL_OF: ReadonlyMap<string, PieceMaterialFamily> = new Map(
-  (Object.entries(PIECE_MATERIAL_WORDS) as Array<[PieceMaterialFamily, readonly string[]]>).flatMap(
-    ([family, ws]) => ws.map((w) => [w, family] as const),
-  ),
 );
 
 /** The words of a text, stemmed: camelCase split, letters only, two or more of them. */
@@ -345,12 +340,16 @@ function describe(e: Entry): string {
   return parts.join(", ");
 }
 
-/** The lines of a search's hits; asked for a form, each ends with what the piece is as that form, as measured. */
+/**
+ * The lines of a search's hits; asked for a form, each that makes it ends with what the piece is as that form, as
+ * measured (one offered as the nearest by the other filters may not make it, and then nothing is said).
+ */
 function hitLines(hits: readonly Entry[], asked: Filters): string[] {
   const job = asked.use?.job;
   return hits.map((e) => {
     const [x, y, z] = e.size;
-    const as = job && e.facts ? ` | ${job.fit(e.facts).said}` : "";
+    const made = job && e.facts ? job.fit(e.facts) : null;
+    const as = made && made.fit >= LEAST_FIT ? ` | ${made.said}` : "";
     return `${e.short} | ${clean(e.asset.name)} | ${e.asset.kind} | ${fmt(x)} × ${fmt(y)} × ${fmt(z)} | ${describe(e)}${as}`;
   });
 }
@@ -421,28 +420,42 @@ function useScore(e: Entry, ts: readonly Token[]): number {
   return score;
 }
 
-const COLOUR_WORDS: ReadonlySet<string> = new Set([
-  "light",
-  "dark",
-  ...PIECE_COLOUR_FAMILIES,
-  ...Object.keys(PIECE_MATERIAL_WORDS),
-]);
+const COLOUR_WORDS: ReadonlySet<string> = new Set(["light", "dark", ...PIECE_COLOUR_FAMILIES]);
+
+/**
+ * How far a piece is of the stuff a word asks for: 1 its words say that word ("brick"), less when they only say its
+ * family (another stone), far less when they say nothing of what it is made of, least when they say something else. (A
+ * piece half as plain of the right stuff still comes before a plain one nobody says is.)
+ */
+function madeOf(e: Entry, word: string, family: PieceMaterialFamily): number {
+  // ("wooden", "metallic": the family itself)
+  if (e.materials.has(family))
+    return word.startsWith(family) || e.name.has(word) || e.other.has(word) ? 1 : 0.7;
+  return e.materials.size === 0 ? 0.3 : 0.2;
+}
 
 /**
  * How well a piece does a job: how well it makes the form, less where it is not the size, colour or stuff asked for or
- * gives light unasked, a little more where its name says a word of it. Null: it does not make the form, or is not measured.
+ * gives light unasked, a little more where its name says a word of it. A piece not measured yet comes after those, when
+ * its name says the form (on a new install that is all there is). Null: it does not make the form, or nothing says so.
  */
 function jobScore(e: Entry, job: Job): number | null {
-  if (!e.facts) return null;
+  const named = job.rest.filter((w) => !COLOUR_WORDS.has(w));
+  const byName = Math.min(0.6, wordScore(e, tokens(named.join(" ")), false) / 5);
+  const lamp = e.glow && !named.some((w) => GLOW_WORDS.has(w));
+  if (!e.facts)
+    return !lamp && job.words.some((w) => e.name.has(w)) ? ((1 + byName) / 100) * job.near(e.size) : null;
   const { fit } = job.fit(e.facts);
   if (fit < LEAST_FIT) return null;
-  let s = 4 * fit * job.size(e.facts);
-  const named = job.rest.filter((w) => !COLOUR_WORDS.has(w));
-  for (const w of job.rest)
-    if (COLOUR_WORDS.has(w) && !hasColour(e, w as NonNullable<Filters["colour"]>))
+  let s = 4 * fit * job.near(e.size);
+  for (const w of job.rest) {
+    const family = pieceMaterialOf(w);
+    if (family) s *= madeOf(e, w, family);
+    else if (COLOUR_WORDS.has(w) && !hasColour(e, w as NonNullable<Filters["colour"]>))
       s *= (w === "light" || w === "dark") && e.facts.colour?.value === "mid" ? 0.75 : 0.5;
-  if (e.glow && !named.some((w) => GLOW_WORDS.has(w))) s *= 0.6;
-  return s + Math.min(0.6, wordScore(e, tokens(named.join(" ")), false) / 5);
+  }
+  if (lamp) s *= 0.6;
+  return s + byName;
 }
 
 /** How unlike a piece is to `like` (0: the same size), or null when it is not alike (shape, colour, size). */
@@ -484,7 +497,7 @@ export function createPieceIndex(input: PieceIndexInput): PieceIndex {
       other,
       uses,
       glow: all.some((w) => GLOW_WORDS.has(w)),
-      materials: new Set(all.flatMap((w) => MATERIAL_OF.get(w) ?? [])),
+      materials: new Set(all.flatMap((w) => pieceMaterialOf(w) ?? [])),
       size: sizeOf(a, facts),
     });
   }
@@ -616,7 +629,7 @@ export function createPieceIndex(input: PieceIndexInput): PieceIndex {
     // words or a use with no word in them, and a size with no side, are filters still: they match nothing
     const f: Filters = {};
     if (q.words !== undefined) f.words = tokens(q.words);
-    if (q.use !== undefined) f.use = { tokens: tokens(q.use), job: jobOf(q.use, pieceWordStem) };
+    if (q.use !== undefined) f.use = { tokens: tokens(q.use), job: jobOf(q.use) };
     if (q.shape !== undefined) f.shape = q.shape;
     if (q.size !== undefined) f.size = q.size;
     if (q.kind !== undefined) f.kind = q.kind;

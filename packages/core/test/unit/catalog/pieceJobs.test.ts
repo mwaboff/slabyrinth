@@ -20,9 +20,11 @@ interface Made {
   across?: number;
   up?: number;
   middle?: number;
-  /** The open share and unevenness of its faces along x, y and z; null: not measured. */
-  faces?: Partial<Record<"x" | "y" | "z", readonly [open: number, uneven: number]>> | null;
+  /** The open share, unevenness and filled corners of its faces along x, y and z; null: not measured. */
+  faces?: Partial<Record<"x" | "y" | "z", readonly [open: number, uneven: number, corners?: number]>> | null;
   colour?: Colour;
+  /** Not read yet: known by its name and its collider alone. */
+  unread?: boolean;
 }
 
 const boxArea = ([x, y, z]: V3): number => 2 * (x * y + y * z + x * z);
@@ -56,8 +58,8 @@ function indexOf(pieces: readonly Made[]) {
         return { lo: middle - half, hi: middle + half, across: [-w, w] as const };
       };
       const face = (axis: "x" | "y" | "z") => {
-        const [open, uneven] = p.faces?.[axis] ?? [0, 0];
-        return { open, uneven };
+        const [open, uneven, corners = 0] = p.faces?.[axis] ?? [0, 0];
+        return { open, uneven, corners };
       };
       return [
         assets[i]?.uuid ?? "",
@@ -72,7 +74,8 @@ function indexOf(pieces: readonly Made[]) {
       ];
     }),
   );
-  return createPieceIndex({ assets, facts });
+  const read = Object.entries(facts).filter((_, i) => pieces[i]?.unread !== true);
+  return createPieceIndex({ assets, facts: Object.fromEntries(read) });
 }
 
 const hits = (pieces: readonly Made[], use: string): string[] =>
@@ -164,5 +167,87 @@ describe("pieces found by the form their copies make", () => {
     expect(names([post, cap], "a cap for a column")).toContain("Plain cap");
     expect(hits([post, cap], "a cap for a column").join()).not.toContain("a round column");
     expect(names([post, cap], "a joint cover")).not.toContain("Item P");
+  });
+
+  it("reads the form in the phrase's main noun, not in a word that says which", () => {
+    const torch: Made = { name: "Wall Torch", size: [0.3, 0.6, 0.3], area: 2 };
+    const shelf: Made = { name: "Shelf on Wall", size: [1, 0.3, 0.4], area: 5 };
+    const wall: Made = { ...board, name: "Wall One" };
+    const all = [torch, shelf, wall];
+    for (const use of ["a wall lamp", "wall torch", "a small wall light"])
+      expect(names(all, use)[0], use).toBe("Wall Torch");
+    expect(names(all, "wall shelf")[0]).toBe("Shelf on Wall");
+    expect(hits(all, "a wall lamp").join()).not.toContain("side by side");
+    // the thing itself, told by its stuff or colour, by any piece's word, with "for" before it, or light
+    for (const use of [
+      "a light wall",
+      "a stone wall",
+      "a wall panel 2x2",
+      "for a wall",
+      "smooth, light wall",
+    ])
+      expect(names(all, use), use).toEqual(["Wall One"]);
+  });
+
+  it("puts the stuff asked for first by any word for it, and a piece of another stuff last", () => {
+    // (the plank floor is trimmed: by its form alone the worst of the three)
+    const planks: Made = { name: "Wood A", size: [2, 0.25, 2], area: 1.3 * boxArea([2, 0.25, 2]) };
+    const plain: Made = { name: "Item A", size: [2, 0.25, 2] };
+    const stone: Made = { name: "Stone A", size: [2, 0.25, 2] };
+    for (const use of ["a wooden floor", "an oak floor", "a floor, timber"])
+      expect(names([stone, plain, planks], use), use).toEqual(["Wood A", "Item A", "Stone A"]);
+    // "brick" says what a skin is of, not that a block is wanted, and a brick comes before another stone
+    const cube: Made = { name: "Brick C", size: [0.5, 0.5, 0.5] };
+    const bricks: Made = { ...board, name: "Brick B", area: 1.2 * boxArea(board.size) };
+    const slab: Made = { ...board, name: "Stone B" };
+    expect(names([cube, slab, bricks], "a brick skin").slice(0, 2)).toEqual(["Brick B", "Stone B"]);
+    expect(names([cube, slab, bricks], "a brick")[0]).toBe("Brick C");
+  });
+
+  it("calls nothing round whose corners are filled", () => {
+    // an L and a square post, rough enough that their sides reach as far as a cylinder's
+    const like = { size: [0.5, 2, 0.5] as const, area: (Math.PI / 4) * boxArea([0.5, 2, 0.5]), across: 0.6 };
+    const column: Made = { name: "Item C", ...like, faces: { y: [0.12, 0, 0] } };
+    const ell: Made = { name: "Column L", ...like, faces: { y: [0.12, 0, 0.75] } };
+    const post: Made = { name: "Column P", ...like, faces: { y: [0.03, 0, 0.81] } };
+    expect(names([ell, post, column], "a round column")).toEqual(["Item C"]);
+    const chest: Made = {
+      name: "Disc D",
+      size: [1, 1, 0.3],
+      area: (Math.PI / 4) * boxArea([1, 1, 0.3]),
+      up: 0.45,
+      faces: { z: [0.16, 0, 0.375] },
+    };
+    const disc: Made = { ...chest, name: "Item D", faces: { z: [0.12, 0, 0] } };
+    expect(names([chest, disc], "a flat round disc")).toEqual(["Item D"]);
+  });
+
+  it("does not describe a nearest piece as a form it does not make", () => {
+    const got = indexOf([{ name: "Wood Block", size: [0.6, 0.6, 0.6] }, ball("Item S", 0.3)]).search({
+      use: "a ball",
+      colour: "wood",
+    }).lines;
+    expect(got[0]).toMatch(/^No piece matches all of that\./);
+    expect(got[1]).toMatch(/\| Wood Block \|/);
+    expect(got[1]).not.toContain("across");
+  });
+
+  it("finds a piece that is not measured yet by its name, after those that are", () => {
+    const orb: Made = { name: "Orb", size: [1, 1, 1], unread: true };
+    const other: Made = { name: "Item U", size: [1, 1, 1], unread: true };
+    expect(names([orb, other], "a plain ball about 2 across")).toEqual(["Orb"]);
+    expect(hits([orb], "a ball")[0]).toMatch(/\| not measured$/);
+    expect(names([orb, ball("Item L", 2)], "a small ball")).toEqual(["Item L", "Orb"]);
+    // (its collider tells its size)
+    const big: Made = { name: "Sphere", size: [2, 2, 2], unread: true };
+    expect(names([orb, big], "a ball 2 across")).toEqual(["Sphere", "Orb"]);
+  });
+
+  it("takes gray for grey", () => {
+    const [black, grey]: Made[] = [
+      { ...board, name: "Item D", colour: { family: "black", value: "dark" } },
+      { ...board, name: "Item G" },
+    ];
+    if (black && grey) expect(names([black, grey], "a gray skin")[0]).toBe("Item G");
   });
 });

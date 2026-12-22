@@ -11,14 +11,19 @@
  * no line here claims it; what was not measured of a piece is said.
  */
 import { maxOf, minOf } from "../util/lists";
+import { PIECE_COLOUR_FAMILIES, pieceMaterialOf, pieceWordStem } from "./pieceWords";
 
 type Xyz = readonly [number, number, number];
 type Side = "N" | "E" | "S" | "W";
 
-/** A face of a piece, seen along an axis: the share of its box that shows nothing, how far it is from level (tiles). */
+/**
+ * A face of a piece, seen along an axis: the share of its box that shows nothing, how far it is from level (tiles), and
+ * the share of its box's four corners that is filled (none of a circle's is).
+ */
 export interface PieceFace {
   readonly open: number;
   readonly uneven: number;
+  readonly corners: number;
 }
 
 /** What is read of a piece (agent/pieceIndex.ts PieceFacts is one). */
@@ -172,9 +177,17 @@ function round(across: number, reached: readonly number[]): number {
   return minOf(reached.map((r) => near(r, Math.min(1, arc), 0.4)));
 }
 
+/** Round seen along an axis, with two sides as wide as each other and no corner filled (an L and a square have some). */
+function roundAbout(s: Shape, axis: "x" | "y" | "z"): number {
+  const [a, b] = axis === "y" ? [s.x, s.z] : axis === "x" ? [s.z, s.y] : [s.x, s.y];
+  const reached = axis === "y" ? Object.values(s.across) : axis === "x" ? [s.up.N, s.up.S] : [s.up.E, s.up.W];
+  const clear = clamp(1 - 3 * (s.faces?.[axis].corners ?? 0));
+  return near(Math.min(a, b) / Math.max(a, b), 1, 0.2) * round((a + b) / 2, reached) * clear;
+}
+
 const ball = (s: Shape): Fit => {
   const across = (s.x + s.z) / 2;
-  const even = near(Math.min(s.x, s.z) / Math.max(s.x, s.z), 1, 0.2) * round(across, Object.values(s.across));
+  const even = roundAbout(s, "y");
   // a ball's sides end at its middle; higher in the piece, with height to spare, is a ball on something
   const under = s.y - across;
   if (under > 0.08 * s.y && Math.abs(s.y * (1 - s.middle) - across / 2) < 0.12 * across)
@@ -187,13 +200,6 @@ const ball = (s: Shape): Fit => {
     s.surface !== undefined && s.surface / BALL > 1.2 ? "; more than a plain ball: trim or parts" : "";
   return { fit: even * whole * plain(s, BALL), said: `a ball ${fmt(across)} across${more}` };
 };
-
-/** Round seen along an axis, with two sides as wide as each other. */
-function roundAbout(s: Shape, axis: "x" | "y" | "z"): number {
-  const [a, b] = axis === "y" ? [s.x, s.z] : axis === "x" ? [s.z, s.y] : [s.x, s.y];
-  const reached = axis === "y" ? Object.values(s.across) : axis === "x" ? [s.up.N, s.up.S] : [s.up.E, s.up.W];
-  return near(Math.min(a, b) / Math.max(a, b), 1, 0.2) * round((a + b) / 2, reached);
-}
 
 const disc = (s: Shape): Fit => {
   const axes = [
@@ -239,83 +245,109 @@ const line = (s: Shape): Fit => {
   };
 };
 
+const list = (words: string): readonly string[] => words.split(" ");
+
 /** The forms, and the words (singular) that ask for one. */
-const FORMS: ReadonlyArray<readonly [words: string, read: (s: Shape) => Fit]> = [
-  ["skin shell hull casing cladding surface membrane wall panel plate sheet", skin],
-  ["floor deck paving plate sheet", floor],
-  ["ball sphere orb globe bead", ball],
-  ["disc disk coin", disc],
-  ["column pillar cylinder drum", column],
-  ["line wire cable cord rod pole bar beam spar strut rail mast stick pipe tube", line],
-  ["block box cube brick filler", block],
+const FORMS: ReadonlyArray<readonly [words: readonly string[], read: (s: Shape) => Fit]> = [
+  [list("skin shell hull casing cladding surface membrane wall panel plate sheet"), skin],
+  [list("floor deck paving plate sheet"), floor],
+  [list("ball sphere orb globe bead"), ball],
+  [list("disc disk coin"), disc],
+  [list("column pillar cylinder drum"), column],
+  [list("line wire cable cord rod pole bar beam spar strut rail mast stick pipe tube"), line],
+  [list("block box cube brick filler"), block],
 ];
+const isForm = (w: string): boolean => FORMS.some(([ws]) => ws.includes(w));
 
 /** What every form is measured for anyway, or read as a size (`wanted`): no part of a piece's name. */
 const MEASURED = new Set(
-  "plain smooth clean even simple closed bare flat round straight thin thick small tiny big large about".split(
-    " ",
+  list(
+    "plain smooth clean even simple closed bare flat round straight thin thick small tiny big large long tall short wide narrow about",
   ),
+);
+/** Words that say how a thing is and never which, beside what is measured and what it is made of. */
+const DESCRIBES: ReadonlySet<string> = new Set([
+  ...MEASURED,
+  ...PIECE_COLOUR_FAMILIES,
+  ...list("light dark an the and or very"),
+]);
+/** Words any piece may be called by: "a floor tile" asks for a floor, "a door panel" for a door. */
+const ANY_PIECE: ReadonlySet<string> = new Set(
+  list("piece tile section segment part element surface panel plate sheet"),
 );
 /** What follows the thing asked for: "a cap for a column" asks for a cap. */
 const LINK =
   /\b(?:of|for|to|on|over|around|under|in|into|with|that|which|between|from|against|round (?:an?|the))\b/;
+
+/**
+ * The thing a phrase asks for: its last word that names one, so "a wall lamp" asks for a lamp and "a brick skin" for a
+ * skin. Undefined when no word does ("smooth").
+ */
+function thingOf(phrase: readonly string[]): string | undefined {
+  const things = phrase.filter(
+    (w, i) =>
+      // ("a wall light" is a lamp, "a light wall" and "smooth, light" are not)
+      (w === "light" && i === phrase.length - 1 && isForm(phrase[i - 1] ?? "")) ||
+      !(DESCRIBES.has(w) || pieceMaterialOf(w) !== undefined || ANY_PIECE.has(w)),
+  );
+  // (nothing but such words: "a smooth panel", "a brick")
+  return things.at(-1) ?? phrase.filter(isForm).at(-1);
+}
+
 /** Sizes in words: "about 2 across", "0.1 thick". */
 const SIZE = /(\d+(?:\.\d+)?|\.\d+)\s*(?:tiles?\s+)?(across|wide|long|tall|high|thick)\b/g;
 
 /** What a use asks for, when it asks for a form: null when it does not (a rim, a joint cover, a support). */
 export interface Job {
+  /** The words that ask for the form: all there is to tell a piece by that is not measured yet. */
+  readonly words: readonly string[];
   /** The words of the use that are not measured here: the form's own, colours, what it is made of. */
   readonly rest: readonly string[];
   /** How well a piece makes the form, whatever its size. */
   readonly fit: (f: FormFacts) => Fit;
-  /** How near it is to the size asked for (1: it is, or none was); never 0, so the nearest there is comes first. */
-  readonly size: (f: FormFacts) => number;
+  /** How near a size is to the one asked for (1: it is, or none was); never 0, so the nearest there is comes first. */
+  readonly near: (size: Xyz) => number;
 }
 
-/** Reads a use. `stem`: a word as the forms spell it (singular). */
-export function jobOf(use: string, stem: (w: string) => string): Job | null {
-  const text = use.toLowerCase();
-  // ("a block to fill with, grey": what stands after a comma is said of the thing again)
-  const head = text
+/** Reads a use. */
+export function jobOf(use: string): Job | null {
+  // ("for a smooth floor" asks for the floor)
+  const text = use.toLowerCase().replace(/^\s*(?:for|as)\s+/, "");
+  // ("a block to fill with, grey": what stands after a comma is said of the thing again; a lone letter is no word: "2x2")
+  const phrases = text
     .replace(SIZE, " ")
     .split(/[,;]/)
-    .map((part) => part.split(LINK)[0])
-    .join(" ");
-  const words = (head.match(/[a-z]+/g) ?? []).map(stem);
-  const reads = FORMS.filter(([ws]) => words.some((w) => ws.split(" ").includes(w))).map(([, read]) => read);
-  if (reads.length === 0) return null;
+    .map((part) => ((part.split(LINK)[0] ?? "").match(/[a-z]{2,}/g) ?? []).map(pieceWordStem));
+  const thing = phrases.map(thingOf).find((t) => t !== undefined);
+  const forms = FORMS.filter(([ws]) => thing !== undefined && ws.includes(thing));
+  if (forms.length === 0) return null;
+  const words = phrases.flat();
   const asks = new Set(words);
   const sizes = [...text.matchAll(SIZE)].map((m) => ({ want: Number(m[1]), of: m[2] ?? "" }));
-  const measure = (s: Shape, of: string): number =>
-    of === "long"
-      ? Math.max(s.x, s.y, s.z)
-      : of === "thick"
-        ? Math.min(s.x, s.y, s.z)
-        : of === "across" || of === "wide"
-          ? Math.max(s.x, s.z)
-          : s.y;
-  const wanted = (s: Shape): number => {
+  const wanted = ([x, y, z]: Xyz): number => {
+    const [least = 0, middle = 0, long = 0] = [x, y, z].sort((a, b) => a - b);
+    const measure = (of: string): number =>
+      of === "long" ? long : of === "thick" ? least : of === "across" || of === "wide" ? Math.max(x, z) : y;
     let w = 1;
     // (twice or half the size asked for is as good as far off; further still, a little less)
     for (const { want, of } of sizes)
       if (want > 0) {
-        const off = Math.abs(Math.log2(measure(s, of) / want));
+        const off = Math.abs(Math.log2(Math.max(1e-3, measure(of)) / want));
         w *= off < 1 ? 1 - 0.8 * off : 0.2 / off;
       }
-    const thick = [s.x, s.y, s.z].sort((a, b) => a - b)[1] ?? 0;
-    if (asks.has("thin")) w *= clamp(1.1 - 1.6 * thick);
-    if (asks.has("thick")) w *= clamp(0.4 + thick);
-    const long = Math.max(s.x, s.y, s.z);
+    if (asks.has("thin")) w *= clamp(1.1 - 1.6 * middle);
+    if (asks.has("thick")) w *= clamp(0.4 + middle);
     if (asks.has("small") || asks.has("tiny")) w *= clamp(1.4 - long);
     if (asks.has("big") || asks.has("large")) w *= clamp(0.3 + long / 3);
     return Math.max(0.05, w);
   };
   return {
+    words: forms.flatMap(([ws]) => ws),
     rest: words.filter((w) => !MEASURED.has(w)),
     fit: (f) => {
       const s = shapeOf(f);
-      return reads.map((read) => read(s)).reduce((p, q) => (q.fit > p.fit ? q : p));
+      return forms.map(([, read]) => read(s)).reduce((p, q) => (q.fit > p.fit ? q : p));
     },
-    size: (f) => wanted(shapeOf(f)),
+    near: wanted,
   };
 }
