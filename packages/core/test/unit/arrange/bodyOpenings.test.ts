@@ -217,6 +217,11 @@ describe("floors", () => {
       { op: "group", turn: 30, at: [8, 1, 0], parts: [body] },
       { op: "mirror", axis: "x", line: -6, parts: [body] },
     ]);
+    // (and stays one people are meant to reach)
+    const shut = walked([
+      { op: "group", turn: 30, at: [8, 0, 0], parts: [{ ...body, cuts: [south(1.2, 2)] }] },
+    ]);
+    expect(walkFindings("a", shut)).toMatchObject([{ severity: "warning" }]);
     const spots = w.decks.map(({ deck, stands }) => [deck.y, stands > 0.9]);
     expect(spots).toEqual([[1.3, true], [0.3, true], [0.3, true]]); // prettier-ignore
   });

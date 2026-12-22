@@ -40,7 +40,7 @@ export function carriedBy(p: Placed, move: (at: V3) => V3): Pick<Placed, "carrie
     carries: {
       decks: decks.map((d) => {
         const to = d.corners.map(([x, z]) => move([x, d.y, z]));
-        return { corners: to.map(([x, , z]) => [x, z]), y: to[0]?.[1] ?? d.y };
+        return { ...d, corners: to.map(([x, , z]) => [x, z]), y: to[0]?.[1] ?? d.y };
       }),
       ways: ways.map((w) => ({ from: move(w.from), to: move(w.to) })),
     },
