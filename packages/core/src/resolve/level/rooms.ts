@@ -32,7 +32,7 @@ import { isUnevenWallStyle } from "../../gen/wallStyles";
 import { linkCellsOnLevel } from "../../plan/links";
 import { elementSeed, h32, hashUnit, subSeed } from "../../util/hash";
 import { maxOf, minOf } from "../../util/lists";
-import { characterAt, lightIndex } from "../character";
+import { characterAt, lightIndex, statedIntact } from "../character";
 import { storeyLevelOf } from "../../objects/siteIds";
 import { FAMILY_ROTATION, purposeFloor } from "../interiorFloors";
 import { isBuiltFloor } from "../materials";
@@ -273,6 +273,7 @@ export function stepWallFootRubble(
   openings: readonly ResolvedOpening[],
 ): void {
   if (!work.profile.wallFootRubble || work.level.base.type !== "solid" || work.structs) return;
+  if (work.profile.keptRoomsSwept && work.level.roomDress === false) return;
   const seed = elementSeed(work.plan.seed, `${work.level.id}~footrubble`, undefined);
   const u = (k: string, i: number): number => hashUnit(seed, k, i);
   const roughSide = (x: number, y: number, s: Side): boolean => {
@@ -300,6 +301,8 @@ export function stepWallFootRubble(
               kind: a.room.kind ?? a.room.purpose,
               abandoned: a.room.abandoned,
               condition,
+              statedIntact:
+                work.profile.keptRoomsSwept && statedIntact((id) => characterAt(work, id), a.area.id),
             })
           : a.kind === "room" &&
             furnishedPurpose(a.room.purpose) &&

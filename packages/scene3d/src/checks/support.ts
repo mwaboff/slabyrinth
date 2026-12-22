@@ -2,7 +2,8 @@
  * Floating and sunk pieces, from the meshes. A piece is carried when it rests on another (a line down from its mesh's
  * lowest points meets one within `floatGap` below, or `restDepth` into it), when it is structure touching structure
  * (a floor beside a floor at the same top, a floor on a wall, a roof on a roof: structure carries structure), or when
- * it hangs (facts, the plan or its role say so) within reach of structure. Carrying spreads from the ground: a piece
+ * it hangs (facts, the plan or its role say so) within reach of structure, or when it is a piece of an assembly whose
+ * surface touches another's in any direction (PlanFacts.heldAnyWay). Carrying spreads from the ground: a piece
  * whose bottom is its level's base with nothing at all under it. Whatever the ground never reaches floats: one finding
  * per group of touching floating pieces.
  *
@@ -16,7 +17,7 @@ import { bodyPiece, findingPiece, groundPiece, hangs, organic, structural } from
 import type { SceneSpace } from "./space";
 import { CHECK_THRESHOLDS as T } from "./thresholds";
 import type { CheckInput, Finding, SceneCheck } from "./types";
-import { boxOfPieces, boxesNear as near } from "../geom/box";
+import { boxOfPieces, boxesNear as near, grownBox } from "../geom/box";
 import { jointSpaceOf } from "./jointsMeasure";
 import { groups, r2, roleOf, tiles } from "./util";
 
@@ -178,6 +179,17 @@ export function support(input: CheckInput): Support {
       (!anyBelow && bottom <= base + T.groundSlack) ||
       bottom <= sceneBase + T.groundSlack ||
       (bodyPiece(inst, plan) && bottom < boardPlane);
+    // a piece of an assembly is held by whatever its real surface touches, from any side, as the build reads it (core
+    // compile/verify/assemblies.ts floatingGroups, by the same slack)
+    if (inst.elementId !== null && plan?.heldAnyWay.has(inst.elementId) === true) {
+      const js = jointSpaceOf(space);
+      for (const j of space.overlapping(grownBox(inst.aabb, T.floatGap))) {
+        if (j === i || rests.has(j) || scene.instances[j]?.role === "marker") continue;
+        // (a piece with no mesh is not judged: it holds what comes near its box)
+        if (!js.measured(i) || !js.measured(j) || js.distance(i, j, T.floatGap, T.floatGap) <= T.floatGap)
+          rests.add(j);
+      }
+    }
     const list = carriers[i] ?? [];
     for (const j of rests) list.push(j);
     const isStructure = structural(inst, plan);
@@ -291,9 +303,12 @@ export const floatingCheck: SceneCheck = {
       const base = scene.instances[over];
       // what it stands over, and whether it was set on that piece's box top rather than its real surface
       const onBoxTop = base !== undefined && Math.abs(base.aabb.max.y - low.aabb.min.y) <= T.floatGap;
-      const air = Number.isFinite(gap)
-        ? `${tiles(gap)} of air between it and the ${base?.name ?? "surface"} under it${onBoxTop ? " (it stands at that piece's box top, above its real surface)" : ""}`
-        : "nothing at all under it";
+      // (sunk a little into what is under it, there is no air: that thing is what nothing carries)
+      const air = !Number.isFinite(gap)
+        ? "nothing at all under it"
+        : gap <= 0
+          ? `it stands in the ${base?.name ?? "surface"} under it`
+          : `${tiles(gap)} of air between it and the ${base?.name ?? "surface"} under it${onBoxTop ? " (it stands at that piece's box top, above its real surface)" : ""}`;
       out.push({
         code: "floating",
         severity: "fault",

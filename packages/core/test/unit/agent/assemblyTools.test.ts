@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { createToolExecutor, STOPPED_CODE, type AgentToolContext } from "../../../src/agent";
+import { TOOL_DEFINITIONS } from "../../../src/agent/tools";
 import type { Assembly, MapPlan } from "../../../src/contracts/plan";
 import { bundledPalettes } from "../../../src/palette";
 import { loadPlan } from "../../fixtures";
@@ -238,13 +239,99 @@ describe("assemblies through edit_plan and create_plan", () => {
   });
 });
 
+describe("a call may leave out what has one obvious value (tools-1.15.0)", () => {
+  it("create_plan's replace; a second create_plan is still refused", async () => {
+    const plan = authored(bare());
+    const first = await exec(ctx(null, 0), "create_plan", { summary: "Yard", plan });
+    expect(first.ok, text(first)).toBe(true);
+    const second = await exec(ctx(bare(), 3), "create_plan", { summary: "Yard", plan });
+    expect(second.ok).toBe(false);
+    expect(text(second)).toContain("a plan already exists");
+  });
+
+  it("edit_plan's changes and a placement's rot: the plan states the turn", async () => {
+    const level = fixture().levels[0]?.id;
+    const value = { id: "shelter_mid", assembly: "shelter", at: [8, 9] };
+    const out = await exec(ctx(fixture(), 3), "edit_plan", {
+      baseVersion: 3,
+      summary: "One more",
+      ops: [{ op: "add", element: { kind: "stamp", level, value } }],
+    });
+    expect(out.ok, text(out)).toBe(true);
+    if (!out.ok) return;
+    expect(out.newPlan?.changes).toEqual([]);
+    expect(out.newPlan?.plan.levels[0]?.stamps?.find((s) => s.id === "shelter_mid")?.rot).toBe(0);
+  });
+
+  it("the centre of a ring and a revolve, inside other parts and in an added part: the plan states the origin", async () => {
+    const drum = { op: "revolve", piece: "crate", shape: "cylinder", radius: 1.5, height: 2 };
+    const posts = { op: "ring", count: 4, parts: [{ piece: "crate", at: [3, 0, 0] }] };
+    const input = writeInput({ parts: [{ op: "group", id: "all", parts: [drum, posts] }] });
+    const out = await exec(ctx(bare(), 3), "write_assembly", input);
+    expect(out.ok, text(out)).toBe(true);
+    if (!out.ok || out.newPlan === undefined) return;
+    expect(out.newPlan.plan.assemblies?.[0]?.parts[0]).toMatchObject({
+      parts: [{ centre: [0, 0] }, { centre: [0, 0] }],
+    });
+    const added = await exec(ctx(out.newPlan.plan, 4), "write_assembly", {
+      baseVersion: 4,
+      id: "shelter",
+      edits: [{ add: { ...posts, id: "more", parts: [{ piece: "crate", at: [5, 0, 0] }] } }],
+    });
+    expect(added.ok, text(added)).toBe(true);
+  });
+
+  it("the limits a call meets are in the text: written parts, nested ones counted, and pieces", () => {
+    const def = TOOL_DEFINITIONS.find((t) => t.name === "write_assembly");
+    expect(def?.description).toContain("at most 160 written parts, parts inside parts counted");
+    expect(def?.description).toContain("at most 1024 pieces");
+  });
+});
+
 describe("a part or an edit the schema refuses names what is wrong", () => {
   const write = (over: Record<string, unknown>) => exec(ctx(bare(), 3), "write_assembly", writeInput(over));
 
+  it("a ring written as a revolve and a revolve written as a ring are answered with the part that was meant", async () => {
+    const ringIn = (answer: string): string =>
+      /write (\{\\"op\\":\\"ring\\".*?\]\}): the first/.exec(answer)?.[1] ?? "";
+    for (const [sent, meant] of [
+      [
+        { radius: 3, count: 6 },
+        { centre: [0, 0], count: 6, parts: [{ piece: "crate", at: [3, 0, 0] }] },
+      ],
+      // all the call said is in the answer: where the ring stands, how far apart its copies are, how high, which way
+      [
+        { radius: 3, every: 30, centre: [4, 2], y: 1.5, face: "in", turn: 45 },
+        { centre: [4, 2], every: 30, face: "in", parts: [{ piece: "crate", at: [7, 1.5, 2], turn: 45 }] },
+      ],
+      [
+        { radius: 1.5, at: [2, 1, -1] },
+        { centre: [2, -1], count: 8, parts: [{ piece: "crate", at: [3.5, 1, -1] }] },
+      ],
+    ]) {
+      const ring = await write({ parts: [{ op: "ring", piece: "crate", ...sent }] });
+      expect(ring.ok).toBe(false);
+      expect(text(ring)).toContain("ring copies the parts inside it and takes no piece or radius of its own");
+      const answer = JSON.parse(ringIn(text(ring)).replaceAll('\\"', '"')) as unknown;
+      expect(answer).toEqual({ op: "ring", ...meant });
+      // the answer, sent as it stands, builds
+      const again = await write({ parts: [answer] });
+      expect(again.ok, text(again)).toBe(true);
+    }
+
+    const copies = [{ piece: "crate", at: [3, 0, 0] }];
+    const revolve = await write({ parts: [{ op: "revolve", every: 45, centre: [1, 0], parts: copies }] });
+    expect(revolve.ok).toBe(false);
+    expect(text(revolve)).toContain("revolve builds a round surface from one piece and takes no parts");
+    expect(ringIn(text(revolve)).replaceAll('\\"', '"')).toBe(
+      '{"op":"ring","centre":[1,0],"every":45,"parts":[<the same parts>]}',
+    );
+  });
+
   it("revolve and loft are written (shapeHelpers): a field missing is named, a revolve of a tile refused naming the part", async () => {
-    const centre = await write({ parts: [{ op: "revolve", piece: "crate", radius: 2, height: 2 }] });
-    expect(centre.ok).toBe(false);
-    expect(text(centre)).toContain('the revolve part at /parts/0: required field \\"centre\\" is missing');
+    const shape = await write({ parts: [{ op: "revolve", piece: "crate", radius: 2, height: 2 }] });
+    expect(shape.ok).toBe(false);
+    expect(text(shape)).toContain("it has neither shape nor profile");
     const outline = await write({ parts: [{ op: "loft", piece: "crate", courses: [0] }] });
     expect(outline.ok).toBe(false);
     expect(text(outline)).toContain('the loft part at /parts/0: required field \\"outline\\" is missing');

@@ -36,6 +36,7 @@ export function stepDetailRecipes(
     palette: work.ctx.palette,
     budget,
     words,
+    roomDress: work.level.roomDress !== false,
     ...(laid.size > 0
       ? { generatedLink: (x: number, y: number) => laid.has(`${String(x)},${String(y)}`) }
       : {}),

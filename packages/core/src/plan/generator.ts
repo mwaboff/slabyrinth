@@ -840,6 +840,38 @@ const SWITCHES = {
   ),
 
   // ── generator 9 (open) ──
+  memberOwnLine: on(
+    9,
+    "An assembly's member is read on the line its pieces were laid along, bent, turned or rising (arrange/joints.ts ownLineBreaks): two sections with a gap between their ends, or a piece touching none of the rest, is verify_member_broken, and it may be held anywhere along it. Before, every member had to be one straight line, so a bent path, a rising one, a path off the 15 degree turns and a run of blocky pieces were all reported as broken.",
+  ),
+  assemblyHeldAnyWay: on(
+    9,
+    "The 3D check holds a piece of an assembly by whatever its real surface touches, in any direction (scene3d checks/support.ts), the rule and the slack the build's own check reads by (compile/verify/assemblies.ts floatingGroups). Before, the 3D check held a loose piece only from below, so an arm fixed to a post's side was said to float in the close-up and to stand in the build.",
+  ),
+  levelsMeetWalls: on(
+    9,
+    "The review's levels_close note asks for the height at which the wall tops meet the floor above (wall height plus the 0.5 floor), and says to raise wallHeight with a floor set higher (review/review.ts stackedLevels). Before, it asked for one more tile of air over the walls: followed, the floor above stood on nothing and a slit showed all round under it.",
+  ),
+  assembliesAreFocal: on(
+    9,
+    "The review's no_focal_point counts an assembly the level places as its focal point, when it is big or tall and not one of many alike (review/review.ts builtFocal, REVIEW.focus). Before, only the palette's focal features, an enclosure or a courtyard counted, so a hall with a great built centrepiece was told that nothing stands out.",
+  ),
+  heldFloorsCount: on(
+    9,
+    "A height op over a cave's floor that finds the height it sets is not said to change nothing (resolve/level/caves.ts withdrawHeldFloors): it keeps that floor flat and its walls as drawn. Before, the no_effect warning said to remove it, and without it the cave's own shelves rose back over the floor and half buried the walls.",
+  ),
+  freeSpotsApart: on(
+    9,
+    "The free spots named to features that cannot stand where they were asked for can all be taken together: none lies on a cell another feature of the plan asks for, nor on a spot already named to another. Before, each was found alone, and two features asked for in one wall were sent to the same cell.",
+  ),
+  backedRoomWords: on(
+    9,
+    "A word with two meanings (cells, hall, bar, bed ...: gen/doubleWords.ts) names what a room is for only as the whole name or in company: another word of that use in the room's name, tags or notes or in what the map says of itself, or a word of the place where it has that meaning; otherwise the room is furnished plainly (the kind `common`). Before, the word alone decided: the cells of a comb became a gaol nobody keeps, with rubble on its floors.",
+  ),
+  keptRoomsSwept: on(
+    9,
+    "A kept-up room is swept: a room or corridor with no wear on a built floor takes no ground cover, and one the plan states intact (itself, or the place around it when its own words say nothing: resolve/character.ts statedIntact) has no wear, no rubble at its walls and no remains, whatever its theme's finish or its kind. `roomDress: false` keeps ground cover and wall-foot rubble out of the level's rooms too. Before, a polished hall stated intact on a level that asked for no dressing was strewn with pebbles, rubble and bones.",
+  ),
 } as const satisfies Record<string, SwitchDeclaration>;
 
 /** The name of a behaviour switch: a key of SWITCHES, so a misspelt `profile.name` is a compile error. */

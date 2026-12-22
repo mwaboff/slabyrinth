@@ -1,6 +1,7 @@
 /**
- * Every behaviour switch of plan/generator.ts is read somewhere in src/ (a switch nothing reads is a generator change
- * that does nothing, or one whose reader was lost in a refactor).
+ * Every behaviour switch of plan/generator.ts is read somewhere in core's src/ or the 3D checks' (packages/scene3d/src,
+ * which read a plan's profile too): a switch nothing reads is a generator change that does nothing, or one whose reader
+ * was lost in a refactor.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -9,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import { SWITCH_DECLARATIONS, type SwitchName } from "../../../src/plan/generator";
 
 const SRC = fileURLToPath(new URL("../../../src/", import.meta.url));
+const CHECKS = fileURLToPath(new URL("../../../../scene3d/src/checks/", import.meta.url));
 const TABLE = join(SRC, "plan", "generator.ts");
 
 function sources(dir: string): string[] {
@@ -19,7 +21,7 @@ function sources(dir: string): string[] {
 
 describe("generator switches", () => {
   it("every switch is read outside the table that declares it", () => {
-    const text = sources(SRC)
+    const text = [...sources(SRC), ...sources(CHECKS)]
       .filter((f) => f !== TABLE)
       .map((f) => readFileSync(f, "utf8"))
       .join("\n");

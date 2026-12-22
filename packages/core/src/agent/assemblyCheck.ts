@@ -35,10 +35,11 @@ import {
   type PosedPiece,
 } from "../compile/verify/assemblies";
 import {
+  assemblyLine,
   betweenPartFindings,
-  chainOrder,
   detachedWords,
   memberBreakWhat,
+  memberChain,
   memberWords,
   partFindings,
   seamWords,
@@ -178,7 +179,7 @@ function probesReport(plan: MapPlan, id: ElementId): AssemblyCheckReport | null 
       ...partFindings(thing, {
         surfaceSeams: profile.surfaceSeams,
         partsConnected: profile.partsConnected,
-        oneLine: true,
+        line: assemblyLine(profile),
       }),
       ...assemblyFindings(
         id,
@@ -456,7 +457,7 @@ function meshesReport(
       if (spared === "pair" || spared(c.normal.x, c.normal.y, c.normal.z)) continue;
       pairs.push({ a: ka, b: kb, face: c.normal.y > 0.5 ? "top" : "side", at: frame(c.at) });
     }
-    // a member's break: its two pieces' places along the member, numbered as on probes (joints.ts chainOrder)
+    // a member's break: its two pieces' places along the member, numbered as on probes (joints.ts memberChain)
     const chainAt = (pieces: readonly number[]): readonly [number, number] | null => {
       const ks = pieces.map((i) => at.get(i)).filter((k): k is number => k !== undefined);
       const first = ks[0] === undefined ? undefined : read[ks[0]];
@@ -467,7 +468,7 @@ function meshesReport(
         .filter(({ p }) => p.group?.path === path)
         // (the order reads the poses only)
         .map(({ p, k }) => ({ pose: p.pose, box: { min: p.pose, max: p.pose }, levelId: "", k }));
-      const order = chainOrder(members).map((m) => m.k);
+      const order = memberChain(members, assemblyLine(generatorProfile(alone.plan))).map((m) => m.k);
       const [i, j] = [order.indexOf(ks[0] ?? -1), order.indexOf(ks[1] ?? -1)].sort((a, b) => a - b);
       return i === undefined || j === undefined || i < 0 ? null : [i, j];
     };

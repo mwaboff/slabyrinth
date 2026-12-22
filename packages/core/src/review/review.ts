@@ -4,7 +4,14 @@
  * Deterministic and cheap (one pass per measure over the cells); thresholds are data (review/thresholds.ts).
  * The principles it measures are the product text in agent/designPrinciples.ts.
  */
-import type { DesignBrief, FeatureType, MapPlan, Material, Vec2 } from "../contracts/plan";
+import {
+  BUILD_CONSTANTS,
+  type DesignBrief,
+  type FeatureType,
+  type MapPlan,
+  type Material,
+  type Vec2,
+} from "../contracts/plan";
 import { asOneBuild } from "../util/build";
 import {
   CELL,
@@ -672,7 +679,10 @@ function stackedLevels(c: Ctx): DesignNote[] {
   const r = c.resolved;
   if (!r || !c.gen.levelsJudgedTogether) return [];
   const out: DesignNote[] = [];
-  const need = (c.plan.levels.find((l) => l.id === c.L.id)?.wallHeight ?? 2) + 0.5 + LEVEL_AIR;
+  const wall = c.plan.levels.find((l) => l.id === c.L.id)?.wallHeight ?? BUILD_CONSTANTS.wallHeight;
+  // generator 9: the wall tops meet the floor above; air over them is a slit under it, not room to spare
+  const meets = c.gen.levelsMeetWalls;
+  const need = wall + 0.5 + (meets ? 0 : LEVEL_AIR);
   // (a level a composed object's site added holds that object's own storeys, a storey apart by design: generator 7)
   const ownLevel = (id: string): boolean => c.plan.levels.some((l) => l.id === id);
   for (const up of r.levels) {
@@ -692,13 +702,21 @@ function stackedLevels(c: Ctx): DesignNote[] {
       both < 0.2 * Math.max(1, Math.min(mine, up.cells.state.filter((s) => s === CELL.OPEN).length))
     )
       continue;
+    const gap = up.elevation - c.L.elevation;
     // one note per pair: on the lower level, once
     out.push({
       code: "levels_close",
       levelId: c.L.id,
       score: REVIEW.routes.weight * 1.2,
-      message: `${up.id} lies only ${up.elevation - c.L.elevation} tiles above ${c.L.id}; walls here stand ${need - 0.5 - LEVEL_AIR} tall on a 0.5 floor, so there is ${(up.elevation - c.L.elevation - need + LEVEL_AIR).toFixed(1)} of clear air under the floor above (players see wall tops touching it)`,
-      action: `space stacked levels at least ${need} apart (wall height + 0.5 floor + ${LEVEL_AIR} of air; 4 for the usual 2-tall dungeon walls); stairs lengthen by a cell per tile`,
+      ...(meets
+        ? {
+            message: `${up.id} lies only ${gap} tiles above ${c.L.id}; walls here stand ${wall} tall on a 0.5 floor, so they run ${(need - gap).toFixed(2)} into the floor above`,
+            action: `put ${up.id} ${need} above ${c.L.id}, where the wall tops meet the floor above; to go higher than that, raise ${c.L.id}'s wallHeight by as much, or an open slit shows all round under that floor`,
+          }
+        : {
+            message: `${up.id} lies only ${gap} tiles above ${c.L.id}; walls here stand ${wall} tall on a 0.5 floor, so there is ${(gap - need + LEVEL_AIR).toFixed(1)} of clear air under the floor above (players see wall tops touching it)`,
+            action: `space stacked levels at least ${need} apart (wall height + 0.5 floor + ${LEVEL_AIR} of air; 4 for the usual 2-tall dungeon walls); stairs lengthen by a cell per tile`,
+          }),
     });
   }
   return out.slice(0, 1);
@@ -1680,6 +1698,18 @@ function focalLights(c: Ctx): DesignNote[] {
   return out.slice(0, 2);
 }
 
+/** Does an assembly the level places draw the eye: big or tall, and not one of many alike (REVIEW.focus)? */
+function builtFocal(L: ResolvedLevel): boolean {
+  const T = REVIEW.focus;
+  const built = (L.arrangements ?? []).filter((a) => a.assembly !== undefined);
+  return built.some(
+    (a) =>
+      built.filter((b) => b.assembly === a.assembly).length <= T.builtCopies &&
+      (a.cells.length >= T.builtCells ||
+        maxOf([0, ...a.pieces.map((p) => p.y + (p.snapshot?.size.y ?? 0))]) >= T.builtTall),
+  );
+}
+
 function focus(c: Ctx): DesignNote[] {
   const T = REVIEW.focus;
   const { L } = c;
@@ -1688,7 +1718,8 @@ function focus(c: Ctx): DesignNote[] {
   const focal =
     L.features.some((f) => FOCAL_FEATURES.has(f.type)) ||
     (L.structures ?? []).some((s) => s.kind === "enclosure") ||
-    L.areas.some((a) => a.kind === "courtyard");
+    L.areas.some((a) => a.kind === "courtyard") ||
+    (c.gen.assembliesAreFocal && builtFocal(L));
   if (c.walkCount >= T.minCellsForFocal && !focal)
     out.push({
       code: "no_focal_point",

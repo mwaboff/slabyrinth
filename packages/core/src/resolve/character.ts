@@ -56,11 +56,12 @@ import {
 import { lightNamedBy } from "../gen/lightLevels";
 import { colourTheme, themeLight } from "./themes";
 import { forEachMaskCell } from "../gen/mask";
+import { mapWords } from "../gen/doubleWords";
 import { classifyRoom } from "../gen/roomPurpose";
 import { roomLightLevel } from "../gen/rooms4/regimes";
 import type { LightLevel } from "../gen/roomTraits";
 import { rasterizeShape } from "../gen/shapes";
-import { storeyLevelOf } from "../objects/siteIds";
+import { areaObject, storeyLevelOf } from "../objects/siteIds";
 import { STOREY_STAGE } from "./building/storeyRooms";
 import { generatorProfile } from "../plan/generator";
 import { elementSeed, hashUnitMixed, subSeed } from "../util/hash";
@@ -219,6 +220,8 @@ interface SubjectIn {
   readonly ruins: boolean;
   readonly building?: Building;
   readonly area?: Area;
+  /** A room of a building's ground storey the resolver laid (CharacterMap.addArea). */
+  readonly laid?: true;
 }
 
 /** The cells a shape covers inside the level (a route's cells are not known before the areas: none). */
@@ -374,6 +377,7 @@ export function resolveCharacters(plan: MapPlan, li: number): CharacterMap | nul
   const outer: ReadonlyMap<string, ResolvedCharacter> =
     planLi >= 0 && planLi !== li ? (resolveCharacters(plan, planLi) ?? new Map()) : new Map();
   const storeyRooms = storey === null ? undefined : STOREY_STAGE.get(plan)?.rooms;
+  const about = profile.backedRoomWords ? mapWords(plan, L) : undefined;
   const parentOf = (s: SubjectIn, containers: readonly SubjectIn[]): string => {
     const building = s.scope === "area" ? storeyRooms?.get(s.id) : undefined;
     if (building !== undefined && outer.has(building)) return building;
@@ -422,7 +426,12 @@ export function resolveCharacters(plan: MapPlan, li: number): CharacterMap | nul
     // a room of a kind takes its light by its kind (the draw is its own variety); anything else draws round the parent
     const cls =
       s.area && (s.area.kind === "room" || s.area.kind === "corridor")
-        ? classifyRoom(s.area, { kinds: profile.roomKinds, stated: profile.statedCharacter })
+        ? classifyRoom(s.area, {
+            kinds: profile.roomKinds,
+            stated: profile.statedCharacter,
+            // (a room the generator laid is named by its use)
+            about: s.laid === true || storeyRooms?.has(s.id) || areaObject(s.id) !== null ? undefined : about,
+          })
         : null;
     const draw = (salt: number) => {
       const u = (axis: string) => hashUnitMixed(plan.seed, L.id, s.id, "character", axis, salt);
@@ -501,6 +510,7 @@ export function resolveCharacters(plan: MapPlan, li: number): CharacterMap | nul
         settings: a.kind !== "room" && a.kind !== "corridor",
         ruins: true,
         area: a,
+        laid: true,
       },
       parentId,
     );
@@ -538,6 +548,22 @@ export function elementCharacter(
   id: string,
 ): ResolvedCharacter | null {
   return level.character?.[id] ?? null;
+}
+
+/**
+ * Does the plan state that a subject is kept up (generator 9, `keptRoomsSwept`)? The nearest statement decides, its own
+ * condition or that of the place around it (`parent`); a subject whose own words say how it is kept is not asked about
+ * the place. `get`: characterAt during resolve, elementCharacter after it.
+ */
+export function statedIntact(get: (id: string) => ResolvedCharacter | null, id: string): boolean {
+  let at = id;
+  for (let c = get(at); c !== null; c = get(at)) {
+    if (c.sources.condition === "stated") return c.condition === "intact";
+    // (an area that shares its level's id is recorded in the level's place, its own parent: nothing further to ask)
+    if (c.sources.condition === "words" || c.parent === undefined || c.parent === at) return false;
+    at = c.parent;
+  }
+  return false;
 }
 
 /** An axis value as its index on its scale (light 0 dark .. 4 flooded; condition 0 intact .. 3; wealth 0 poor .. 3). */

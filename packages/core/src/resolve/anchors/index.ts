@@ -50,6 +50,8 @@ export interface AnchorOptions {
    * nearest door along the wall band, not through its middle (zones.ts).
    */
   readonly generatedLink?: (x: number, y: number) => boolean;
+  /** Generator 9: a zone the plan states intact has no wear and shows no decay (zones.ts). */
+  readonly keptRoomsSwept?: boolean;
 }
 
 export class LevelAnchors {
@@ -105,7 +107,7 @@ export class LevelAnchors {
       case "storeyLine":
         return this.wallsOf().storeyLines;
       case "zone":
-        return zoneAnchors(L, g, this.opts.generatedLink);
+        return zoneAnchors(L, g, this.opts.generatedLink, this.opts.keptRoomsSwept);
       case "surface":
         return surfaceAnchors(L, g, this.opts.topOf ?? (() => null));
       case "point":

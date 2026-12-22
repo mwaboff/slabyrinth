@@ -36,6 +36,26 @@ describe("geometry checks", () => {
     expect(is?.hint).toMatch(/nearest free spot is \[2,2\]/);
   });
 
+  it("the free spots named are apart from each other and from the plan's other features (generator 9)", () => {
+    const hints = (generator: 8 | 9): Array<string | undefined> => {
+      const p = loadPlan("single-room", { generator });
+      // two crates in the corner's rock, and a barrel standing on the free cell nearest to them
+      p.levels[0]?.features.push(
+        { id: "one", type: "crate", at: [0, 0] },
+        { id: "two", type: "crate", at: [0, 0] },
+        { id: "there", type: "barrel", at: [2, 2] },
+      );
+      const is = geometryChecks(p, bundledPalettes());
+      expect(is.find((i) => i.elementId === "there")).toBeUndefined();
+      return ["one", "two"].map((id) => is.find((i) => i.elementId === id)?.hint);
+    };
+    expect(hints(8)).toEqual(["nearest free spot is [2,2]", "nearest free spot is [2,2]"]);
+    const [one, two] = hints(9);
+    expect(one).toMatch(/^nearest free spot is \[/);
+    expect(two).toMatch(/^nearest free spot is \[/);
+    expect(new Set([one, two, "nearest free spot is [2,2]"]).size).toBe(3);
+  });
+
   it("two blocking features on one cell → feature_overlap", () => {
     const p = loadPlan("single-room");
     p.levels[0]?.features.push({ id: "dup", type: "crate", at: [8, 2] });

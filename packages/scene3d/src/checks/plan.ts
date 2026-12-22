@@ -15,6 +15,7 @@ import {
   WorldFrame,
   elementCharacter,
   featureInfo,
+  generatorProfile,
   isPassage,
   loadOrientation,
   pushAll,
@@ -127,6 +128,11 @@ export interface PlanFacts {
    * however the object was split (`ship`, `ship#2`, `ship@deck#1`): its hull, decks, rails and masts.
    */
   bodies: ReadonlySet<string>;
+  /**
+   * Placements of an assembly whose pieces hold each other by contact in any direction (core switch
+   * `assemblyHeldAnyWay`): an arm fixed to a post's side is held, as the build's own check reads it.
+   */
+  heldAnyWay: ReadonlySet<string>;
   /** Each scene level's elevation (the bottom of its floor tiles), by level index. */
   levelBase: number[];
   /**
@@ -174,6 +180,8 @@ export function planFacts(
   const sunkByPlan = new Set<string>();
   const spans = new Set<string>();
   const bodies = new Set<string>();
+  const heldAnyWay = new Set<string>();
+  const byContact = generatorProfile(resolved).assemblyHeldAnyWay;
   const levelBase: number[] = scene.levels.map(() => scene.bounds.min.y);
   const waterPlane: number[] = scene.levels.map(() => -Infinity);
   /** Each level's cells as typed arrays over its bounds (row by row): what a PlanCell is made from on demand. */
@@ -348,6 +356,7 @@ export function planFacts(
     for (const l of level.lines ?? []) spans.add(l.id);
     for (const a of level.arrangements ?? []) {
       if (isObjectBody(a)) bodies.add(a.id);
+      if (byContact && a.assembly !== undefined) heldAnyWay.add(a.id);
       if (a.mount === "wall") mounted.add(a.id);
       if (a.pieces.some((p) => p.y < -T.plannedSink)) sunkByPlan.add(a.id);
     }
@@ -487,6 +496,7 @@ export function planFacts(
     sunkByPlan,
     spans,
     bodies,
+    heldAnyWay,
     levelBase,
     waterPlane,
     cellAt(li, x, z) {

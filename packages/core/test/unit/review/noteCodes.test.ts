@@ -4,12 +4,14 @@
  * the resolver does not produce from a short plan (a hole over nothing, a broken rift), the resolved level is edited.
  */
 import { describe, expect, it } from "vitest";
-import type { GeneratorVersion, Level, MapPlan, TerrainOp } from "../../../src/contracts/plan";
+import { SYSTEM_PROMPT, serializeTools, TOOL_DEFINITIONS } from "../../../src/agent";
+import type { AssemblyPart, GeneratorVersion, Level, MapPlan, TerrainOp } from "../../../src/contracts/plan";
 import { CELL_FLAG, type ResolvedLevel, type ResolvedPlan } from "../../../src/contracts/resolved";
 import { isBandRock } from "../../../src/gen/catalog";
 import { bundledPalettes } from "../../../src/palette";
 import { resolvePlan } from "../../../src/resolve";
 import { reviewDesign, type DesignNoteCode } from "../../../src/review";
+import { loadPlan } from "../../fixtures";
 
 const ground = (id: string, elevation: number, level: Partial<Level> = {}): Level => ({
   id,
@@ -79,6 +81,59 @@ describe("review notes, one fixture each", () => {
     const stacked = (up: number): MapPlan => plan(3, [ground("low", 0), ground("up", up)]);
     expect(noteCodes(stacked(2.5))).toContain("levels_close");
     expect(noteCodes(stacked(4))).not.toContain("levels_close");
+  });
+
+  it("levels_close at 9: silent where the walls meet the floor above, and what it asks for is where they meet", () => {
+    for (const wallHeight of [undefined, 3]) {
+      const meet = (wallHeight ?? 2) + 0.5;
+      const stacked = (up: number): MapPlan =>
+        plan(9, [ground("low", 0, wallHeight === undefined ? {} : { wallHeight }), ground("up", up)]);
+      expect(noteCodes(stacked(meet))).not.toContain("levels_close");
+      const p = stacked(meet - 0.5);
+      const note = reviewDesign(p, resolvePlan(p, bundledPalettes()), bundledPalettes(), { limit: 999 }).find(
+        (n) => n.code === "levels_close",
+      );
+      expect(note?.message).toContain("run 0.50 into the floor above");
+      expect(note?.action).toContain(`put up ${String(meet)} above low`);
+      expect(note?.action).toContain("raise low's wallHeight by as much");
+    }
+  });
+
+  it("the working texts give the height the review asks for (2.5 over 2-tall walls), nowhere the old 4", () => {
+    const tools = serializeTools(TOOL_DEFINITIONS);
+    expect(tools).toContain("wall height + 0.5 (its floor) above it, 2.5 for the usual 2-tall walls");
+    expect(SYSTEM_PROMPT).toContain("each floor standing on the wall tops below it");
+    for (const text of [SYSTEM_PROMPT, tools]) expect(text).not.toMatch(/\b4 (tiles )?apart\b/);
+  });
+
+  it("no_focal_point at 9: an assembly big or tall enough to look at is a focal point, a small or repeated one is not", () => {
+    const shelter = loadPlan("assembly-ground").assemblies?.[0];
+    const pieces = loadPlan("assembly-ground").pieces;
+    if (!shelter || !pieces) throw new Error("the fixture has no design");
+    const placed = (generator: GeneratorVersion, parts: AssemblyPart[], copies: number): DesignNoteCode[] =>
+      noteCodes({
+        ...plan(generator, [
+          ground("g", 0, {
+            stamps: Array.from({ length: copies }, (_, k) => ({
+              id: `s${String(k)}`,
+              assembly: "thing",
+              at: [5 + 6 * k, 15] as [number, number],
+              rot: 0 as const,
+            })),
+          }),
+        ]),
+        assemblies: [{ ...shelter, id: "thing", parts }],
+        pieces,
+      });
+    const mast: AssemblyPart[] = [
+      { op: "stack", rise: 2, count: 2, parts: [{ piece: "log", at: [0, 0, 0] }] },
+    ];
+    const keg: AssemblyPart[] = [{ piece: "barrel", at: [0, 0, 0] }];
+    expect(placed(9, shelter.parts, 1), "wide").not.toContain("no_focal_point");
+    expect(placed(9, mast, 1), "tall").not.toContain("no_focal_point");
+    expect(placed(9, keg, 1), "small").toContain("no_focal_point");
+    expect(placed(9, mast, 5), "a row").toContain("no_focal_point");
+    expect(placed(8, shelter.parts, 1), "at 8").toContain("no_focal_point");
   });
 
   it("patch_without_cause: a dirt patch in the middle of a bare meadow; one beside a tree is fine", () => {

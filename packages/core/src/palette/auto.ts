@@ -17,8 +17,8 @@ const SINGLE_MUSHROOMS = [
   "713a3242-e487-416c-b0e7-fcbcc9a43bc4",
 ];
 
-/** Role → asset ids, in the order they join it (picks are seeded by position). */
-const LISTED: Readonly<Record<string, readonly string[]>> = {
+/** Role → asset ids, in the order they join it (picks are seeded by position); pinned by pinnedPieces.test.ts. */
+export const JOINING_PIECES: Readonly<Record<string, readonly string[]>> = {
   "feature.bones": [
     "081bf189-f294-493d-9bf0-4d376af05ae5",
     "795fa09e-9dfb-4598-9865-86a1687ae7f1",
@@ -66,7 +66,7 @@ export function withAutoVariants(
   const out: Record<string, Palette> = {};
   for (const [id, p] of Object.entries(palettes)) {
     const roles = { ...p.roles };
-    for (const [role, uuids] of Object.entries(LISTED)) {
+    for (const [role, uuids] of Object.entries(JOINING_PIECES)) {
       const def = roles[role];
       if (!def) continue;
       const words = new Set(def.variants.flatMap((v) => nameWords(v.name ?? "")));

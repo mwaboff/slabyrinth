@@ -9,6 +9,7 @@ import type { Box3, PaletteVariant, PlacedAsset, Placement } from "../../../src/
 import { compileResolved, realize } from "../../../src/compile";
 import { placementBox } from "../../../src/compile/geometry";
 import { noGridMoves, snapPlacementsToGrid } from "../../../src/compile/realize/tileGrid";
+import { GENERATOR_VERSION } from "../../../src/contracts/plan";
 import { bundledPalettes } from "../../../src/palette";
 import { resolvePlan } from "../../../src/resolve";
 import { decodeDetailed, slabCodec } from "../../../src/slab";
@@ -261,9 +262,9 @@ describe("the grid net (generator 8, tilesOnGrid)", () => {
     expect(gridMoves.turned).toBe(1);
   });
 
-  it("puts every tile of generator-8 builds on the grid at a quarter turn, and the slab keeps it", () => {
+  it("puts every tile of the newest generator's builds on the grid at a quarter turn, and the slab keeps it", () => {
     for (const name of ["keep-dungeon-v8", "tern-cove-landing-v1", "heartroot-rift-v7"] as StoredPlan[]) {
-      const plan = loadPlan(name, { generator: 8 });
+      const plan = loadPlan(name, { generator: GENERATOR_VERSION });
       const resolved = resolvePlan(plan, pal);
       const set = realize(resolved, pal);
       const tiles = set.levels

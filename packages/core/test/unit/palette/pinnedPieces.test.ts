@@ -15,6 +15,7 @@ import type {
   PaletteVariant,
 } from "../../../src/contracts/compiler";
 import { buildPaletteCatalog, loadPalettes, palettePieces } from "../../../src/palette";
+import { JOINING_PIECES } from "../../../src/palette/auto";
 import { resolvePlan } from "../../../src/resolve/index";
 import { slabCodec } from "../../../src/slab";
 import { loadPlan } from "../../fixtures";
@@ -113,6 +114,21 @@ function added(cat: PaletteCatalog): Record<string, PaletteVariant[]> {
 }
 
 describe("the listed game pieces", () => {
+  it("are these 16, each in its role: one more, one fewer or one moved fails here", () => {
+    // (the rows below are read through the made-up catalog, which would not show a listed piece it does not hold)
+    const ids = (first: number, last: number): string[] => LISTED.slice(first, last).map((a) => a.uuid);
+    expect(JOINING_PIECES).toEqual({
+      "feature.bones": ids(0, 3),
+      "feature.crystal": ids(3, 6),
+      "feature.giant_mushroom": ids(6, 8),
+      "feature.lantern": ids(8, 11),
+      "feature.mushroom": ids(11, 14),
+      "feature.small_detail": ids(11, 14),
+      "feature.vines": ids(14, 16),
+    });
+    expect(LISTED).toHaveLength(16);
+  });
+
   it("join the roles they are listed for, behind the palette's own pieces, at a low weight", () => {
     const rows = added(today);
     expect(

@@ -33,7 +33,7 @@
  *
  * Releasing and opening a generator: CONTRIBUTING.md "Opening and releasing a generator".
  */
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { GENERATOR_VERSION, GENERATOR_VERSIONS } from "../../../src/contracts/plan";
 import { detailDiff, goldenRecord, lineDiff } from "../goldenRecord";
@@ -57,12 +57,21 @@ const UPDATE = "npm run test:golden:newest:update";
 
 describe(`generator ${String(GENERATOR_VERSION)} (the newest) output matches the committed golden`, () => {
   it("every older generator has its frozen test, and the newest released one is this generator or the one before", () => {
-    const older = GENERATOR_VERSIONS.filter((v) => v > 1 && v < GENERATOR_VERSION).map(String);
-    // (generator 1 is pinned by the resolve, compile, text and gen goldens)
-    const unpinned = older.filter(
-      (v) => !existsSync(new URL(`../generator${v}/generator${v}.test.ts`, import.meta.url)),
-    );
-    expect(unpinned, "a new generator opened: add the one before's frozen test (../frozen.ts)").toEqual([]);
+    // (generator 1 is pinned by the resolve, compile, text and gen goldens, 2 and 3 by tests of their own)
+    const pins = (v: number): boolean => {
+      const file = new URL(`../generator${String(v)}/generator${String(v)}.test.ts`, import.meta.url);
+      if (!existsSync(file)) return false;
+      const call = new RegExp(
+        `^pinReleasedGenerator\\(${String(v)}, "\\d+\\.\\d+\\.\\d+", [1-9]\\d*\\);$`,
+        "m",
+      );
+      return v < 4 || call.test(readFileSync(file, "utf8"));
+    };
+    const unpinned = GENERATOR_VERSIONS.filter((v) => v > 1 && v < GENERATOR_VERSION && !pins(v));
+    expect(
+      unpinned,
+      'a new generator opened: the one before\'s frozen test calls pinReleasedGenerator(<n>, "<release>", <runs>) (../frozen.ts)',
+    ).toEqual([]);
     expect([GENERATOR_VERSION - 1, GENERATOR_VERSION], "RELEASED_GENERATOR in runs.ts").toContain(
       RELEASED_GENERATOR,
     );

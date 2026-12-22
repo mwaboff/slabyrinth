@@ -9,9 +9,11 @@
  */
 import type { AreaKind, Level, OpeningKind, ThemeId, Vec2, WallMode } from "../../contracts/plan";
 import { CELL } from "../../contracts/resolved";
+import { mapWords } from "../../gen/doubleWords";
 import { classifyRoom, type RoomKind } from "../../gen/roomPurpose";
 import { bandOffsets, routeCenterline } from "../../gen/shapes";
 import { NATURAL_WALL_STYLE, THEME_WALL_STYLE, isNaturalWallStyle } from "../../gen/wallStyles";
+import { areaObject } from "../../objects/siteIds";
 import { STOREY_STAGE } from "../building/storeyRooms";
 import type { GeneratorProfile } from "../../plan/generator";
 import { materialOrdinal } from "../materials";
@@ -59,6 +61,7 @@ export function areaTable(
   };
   const areas: AreaInfo[] = [];
   const byId = new Map<string, number>();
+  const about = profile.backedRoomWords ? mapWords(ctx.plan, level) : undefined;
   level.areas.forEach((area, index) => {
     const theme = area.theme ?? levelTheme;
     const td = ctx.themeDefaults(theme);
@@ -68,10 +71,15 @@ export function areaTable(
     // generator 4 reads these (rooms dressed, floored, finished by purpose); they are cheap and pure, so every
     // generator computes them, and only generator 4 writes them on the resolved area; generator 5 also reads the
     // finer kind a room is furnished as (switch roomKinds)
-    const room = classifyRoom(area, { kinds: profile.roomKinds, stated: profile.statedCharacter });
-    const interior = td.interior;
     // (generator 8, `storeyLevels`: a room the storey stage generated is its building's, as the stage recorded it)
     const building = roomBuilding?.get(area.id) ?? STOREY_STAGE.get(ctx.plan)?.rooms.get(area.id);
+    const room = classifyRoom(area, {
+      kinds: profile.roomKinds,
+      stated: profile.statedCharacter,
+      // (a room the generator laid, a building's or an object's, is named by its use)
+      about: building === undefined && areaObject(area.id) === null ? about : undefined,
+    });
+    const interior = td.interior;
     const zones = roomZones?.get(area.id);
     areas.push({
       ...(building !== undefined ? { building } : {}),

@@ -101,10 +101,16 @@ const key = (x: number, y: number): string => `${x},${y}`;
 
 /**
  * A resolved room's class with the kind its words name (the classifier the resolver uses), for a room the resolver
- * furnished (a room its plan states ruined is a ruin whatever its name says).
+ * furnished (a room its plan states ruined is a ruin whatever its name says). A `common` room is one the resolver found
+ * no use for in its words, on what the whole map says: the words alone would give it one.
  */
 const withKind = (a: ResolvedArea) => {
-  const kind = furnishedPurpose(a.purpose) ? classifyRoom(a, { kinds: true }).kind : undefined;
+  const kind =
+    a.roomKind === "common"
+      ? "common"
+      : furnishedPurpose(a.purpose)
+        ? classifyRoom(a, { kinds: true }).kind
+        : undefined;
   return { ...resolvedRoomClass(a), ...(kind !== undefined ? { kind } : {}) };
 };
 
