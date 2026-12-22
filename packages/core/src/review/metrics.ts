@@ -2,10 +2,15 @@
  * Shape metrics measured on resolved cells (design review and organic-terrain tests):
  * the longest straight outline segment, square corners, and how much of its bounding box a cell set fills.
  */
+import type { ResolvedArrangement, ResolvedLevel } from "../contracts/resolved";
 import { traceRings } from "../resolve/trace";
 import { maxOf, minOf } from "../util/lists";
 
 export type CellSet = ReadonlyArray<readonly [number, number]>;
+
+/** The assemblies a level places: what the plan builds itself, of single pieces. */
+export const builtThings = (L: ResolvedLevel): ResolvedArrangement[] =>
+  (L.arrangements ?? []).filter((a) => a.assembly !== undefined);
 
 /** Outline rings of a cell set as vertex lists with collinear points merged. */
 export function outline(cells: CellSet): Array<Array<[number, number]>> {

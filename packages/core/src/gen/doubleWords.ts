@@ -1,8 +1,9 @@
 /**
  * Room words with two meanings (generator 9, switch `backedRoomWords`; read by gen/roomPurpose.ts classifyRoom). Each
  * is as often the name of something else: the cells of a comb or a battery, a hall of pillars, a river's bed, a bar of
- * iron. Such a word names a room when it is the whole name ("Bar", "The Vault", "Cells A": nobody calls a room so for
- * another reason), or in company:
+ * iron. Such a word names a room when it is the whole name ("Bar", "The Vault": nobody calls a room so for another
+ * reason; but the rooms of a hive, a battery or a cloister are "Cell 1" to "Cell 9" too, and reading a gaol into them
+ * strews them with rubble, so that name counts only in a dungeon's theme), or in company:
  *   - another word of the same use in the room's own name, tags or notes ("Old dungeon cells"), or a word of that use in
  *     what the map says of itself: any in its title, the level's name and the buildings on it, and in its summary and the
  *     level's notes one that has no second meaning;
@@ -20,15 +21,17 @@ export const wordsOf = (text: string): string[] => text.toLowerCase().match(/[a-
 interface Company {
   readonly company: ReadonlySet<string>;
   readonly beside: ReadonlySet<string>;
+  /** The word of the theme's name without which it is not read even as a whole name; absent: it always is. */
+  readonly theme?: string;
 }
 
-/** [the words, the company that gives them their room meaning, the words beside them in a name that do]. */
-const ROWS: ReadonlyArray<readonly [words: string, company: string, beside?: string]> = [
-  [
-    "cell cells dungeon dungeons brig stockade",
-    "block guard guards guardroom warden jailer gaoler prisoner prisoners captive captives convict convicts shackles criminals sheriff constable",
-    "holding",
-  ],
+const GAOL =
+  "guard guards guardroom warden jailer gaoler prisoner prisoners captive captives convict convicts shackles criminals sheriff constable";
+
+/** [the words, the company that gives them their room meaning, the words beside them in a name that do, `theme`]. */
+const ROWS: ReadonlyArray<readonly [words: string, company: string, beside?: string, theme?: string]> = [
+  ["cell cells", GAOL, "holding block", "dungeon"],
+  ["dungeon dungeons brig stockade", GAOL],
   [
     "hall halls",
     "castle keep manor palace inn tavern guild lodge longhouse lord dinner diners meals servants",
@@ -72,8 +75,10 @@ const set = (words = ""): ReadonlySet<string> => new Set(words.split(" ").filter
 
 /** Each word with two meanings and what gives it its room meaning. */
 export const DOUBLE_WORDS: ReadonlyMap<string, Company> = new Map(
-  ROWS.flatMap(([words, company, beside]) =>
-    [...set(words)].map((w) => [w, { company: set(company), beside: set(beside) }] as const),
+  ROWS.flatMap(([words, company, beside, theme]) =>
+    [...set(words)].map(
+      (w) => [w, { company: set(company), beside: set(beside), ...(theme && { theme }) }] as const,
+    ),
   ),
 );
 
@@ -81,9 +86,13 @@ export const DOUBLE_WORDS: ReadonlyMap<string, Company> = new Map(
 const stem = (w: string): string => w.replace(/s$/, "");
 
 /** The words of a name made of nothing but words with two meanings ("The Mess", "Cells A", "Bank vault"), else none. */
-function wholeName(name: string | undefined): string[] {
+function wholeName(name: string | undefined, theme: ReadonlySet<string>): string[] {
   const words = wordsOf(name ?? "").filter((w) => w.length > 1 && w !== "the");
-  return words.every((w) => DOUBLE_WORDS.has(w)) ? words : [];
+  const read = (w: string): boolean => {
+    const row = DOUBLE_WORDS.get(w);
+    return row !== undefined && (row.theme === undefined || theme.has(row.theme));
+  };
+  return words.every(read) ? words : [];
 }
 
 /** What a map says of itself, in words. */
@@ -95,6 +104,8 @@ export interface MapWords {
   /** Its rooms' names, and (without a plural s) the words of those that are whole names (`wholeName`). */
   readonly rooms: ReadonlySet<string>;
   readonly wholeRooms: ReadonlySet<string>;
+  /** The words of its theme's id. */
+  readonly theme: ReadonlySet<string>;
 }
 
 export function mapWords(plan: MapPlan, level: Level): MapWords {
@@ -105,11 +116,13 @@ export function mapWords(plan: MapPlan, level: Level): MapWords {
     level.name,
     ...(level.structures ?? []).flatMap((s) => [s.name, s.kind === "enclosure" ? undefined : s.use]),
   ]);
+  const theme = new Set(wordsOf(level.theme ?? plan.theme));
   return {
     subject: new Set([...names, ...words([plan.summary, level.notes])]),
     names: new Set(names),
     rooms: new Set(words(level.areas.map((a) => a.name))),
-    wholeRooms: new Set(level.areas.flatMap((a) => wholeName(a.name).map(stem))),
+    wholeRooms: new Set(level.areas.flatMap((a) => wholeName(a.name, theme).map(stem))),
+    theme,
   };
 }
 
@@ -123,7 +136,7 @@ export function lexiconInCompany<R>(
   named: ReadonlyArray<string | undefined>,
   notes: string | undefined,
 ): ReadonlyMap<string, R> {
-  const trusted = new Set(named.flatMap(wholeName));
+  const trusted = new Set(named.flatMap((t) => wholeName(t, about.theme)));
   const name = named.flatMap((t) => wordsOf(t ?? ""));
   const own = [...name, ...wordsOf(notes ?? "")];
   const around = new Set([...own, ...about.subject]);
