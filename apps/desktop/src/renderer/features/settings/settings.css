@@ -279,6 +279,10 @@
   gap: var(--s4);
 }
 
+.revlimit small {
+  font: var(--t-small);
+}
+
 .revlimit__line {
   display: flex;
   flex-wrap: wrap;
