@@ -706,7 +706,7 @@ const SP_1_19_0_REVISIONS: ReadonlyArray<readonly [string, string]> = [
   [DP_1_6_0, DESIGN_PRINCIPLES],
   [
     "A hall is a dining hall; a way through is a hallway,",
-    "Some of these words often name something else (hall, mess, bar, cells, vault, hold, ward, archive, audience, command): one is read so when it is the whole name (Bar, Cells) or when the room's other words or the map back it (Prison cells, a hall in a castle). Otherwise (Entrance hall, Honey cells) the room gets plain furniture: benches, a chest, a table, a light. Set purpose to say what such a room is. A hall read so is a dining hall; a way through is a hallway,",
+    "Some of these words often name something else (hall, mess, bar, cells, vault, hold, ward, archive, audience, command): one is read so when it is the whole name (Bar, Cells) or when the room's other words or the map back it (Prison cells, a hall in a castle). Otherwise (Entrance hall, Power cells) the room gets plain furniture: benches, a chest, a table, a light. Set purpose to say what such a room is. A hall read so is a dining hall; a way through is a hallway,",
   ],
 ];
 const SP_1_19_0 = SP_1_19_0_REVISIONS.reduce((text, [from, to]) => revise(text, from, to), SP_1_18_0);

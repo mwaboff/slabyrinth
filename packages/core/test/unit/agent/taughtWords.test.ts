@@ -103,7 +103,7 @@ describe("the room words the prompt teaches name the kinds it says", () => {
     };
     expect(["Bar", "Cells", "Prison cells"].map((n) => read(n))).toEqual(["tavern", "prison", "prison"]);
     expect(read("Long hall", "The castle")).toBe("dining");
-    expect(["Entrance hall", "Honey cells", "Lower cells"].map((n) => read(n))).toEqual([
+    expect(["Entrance hall", "Power cells", "Lower cells"].map((n) => read(n))).toEqual([
       "common",
       "common",
       "common",
