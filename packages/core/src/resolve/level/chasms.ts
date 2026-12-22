@@ -98,7 +98,8 @@ export function waterCourse(
 
 /**
  * Generator 9 (`waterAsDrawn`): says where the water `laid` of a river lies, when that is not where it was `drawn`: the
- * drawn points it misses with the water nearest them, and how far it runs on past its drawn ends (`waterCourse`).
+ * drawn points it misses with the water nearest them, and how far it runs on past its drawn ends (`waterCourse`). Only
+ * open ground is judged: no water is laid in the rock between and round the rooms, wherever a river is drawn through it.
  */
 export function tellMoved(
   work: ResolveGrid,
@@ -117,16 +118,32 @@ export function tellMoved(
   const words = (p: Vec2): string => `[${cellKey(p)}]`;
   const off = (a: Vec2, b: Vec2): number => (a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]);
   const nearest = (from: Vec2): Vec2 => water.reduce((a, b) => (off(from, b) < off(from, a) ? b : a));
+  const open = (p: Vec2): boolean => {
+    const i = work.idx(p[0], p[1]);
+    return i >= 0 && work.state[i] === CELL.OPEN && work.objectAt(i) === null;
+  };
   const missed = drawn
+    .filter(open)
     .map((from) => ({ from, to: nearest(from) }))
     .filter(({ from, to }) => far(from, to) >= MOVED);
+  /** The water past a drawn end: nearest where the open ground from there toward the course's own end stops. */
+  const past = (from: Vec2, end: Vec2): Array<{ readonly to: Vec2 }> => {
+    const n = far(from, end);
+    let last = from;
+    for (let k = 0; k <= n; k++) {
+      const [dx, dy] = [((end[0] - from[0]) * k) / n, ((end[1] - from[1]) * k) / n];
+      const p: Vec2 = [Math.round(from[0] + dx), Math.round(from[1] + dy)];
+      if (!open(p)) break;
+      last = p;
+    }
+    const to = nearest(last);
+    return far(from, to) >= MOVED && off(to, last) < off(from, last) ? [{ to }] : [];
+  };
   const offset = startAdded(drawn, course);
   const onward = [
-    ...(offset > 0 ? [{ from: drawn[0] as Vec2, to: nearest(course[0] as Vec2) }] : []),
-    ...(course.length > drawn.length + offset
-      ? [{ from: drawn.at(-1) as Vec2, to: nearest(course.at(-1) as Vec2) }]
-      : []),
-  ].filter(({ from, to }) => far(from, to) >= MOVED);
+    ...(offset > 0 ? past(drawn[0] as Vec2, course[0] as Vec2) : []),
+    ...(course.length > drawn.length + offset ? past(drawn.at(-1) as Vec2, course.at(-1) as Vec2) : []),
+  ];
   const cell = (missed[0] ?? onward[0])?.to;
   if (cell === undefined) return;
   const { x, y } = riverMargins(boardBox(work), op.width);

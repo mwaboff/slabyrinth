@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { checksLine } from "../../../src/agent/checks";
 import type { Area, MapPlan, Opening, TerrainOp } from "../../../src/contracts/plan";
-import { CELL_FLAG } from "../../../src/contracts/resolved";
+import { CELL, CELL_FLAG } from "../../../src/contracts/resolved";
 import { bundledPalettes } from "../../../src/palette";
 import { checkPlayability, geometryChecks, resolvePlan } from "../../../src/resolve";
 import { reviewDesign } from "../../../src/review";
@@ -185,6 +185,35 @@ describe("water that does not cross the map (generator 9)", () => {
     const line = checksLine({ errors: [], warnings: [], info });
     expect(line).toMatch(/^CHECKS: clean .*nearest \[14,28\] is at .*Water along an edge stays as drawn/);
     expect(line).not.toContain("feature_moved");
+  });
+
+  it("a river drawn through rooms in rock is judged only where there is open ground", () => {
+    const cavern = (id: string, x: number, w: number): Area => ({ id, kind: "cave", key: id, shape: { type: "rect", x, y: 3, w, h: 24 } }); // prettier-ignore
+    const across: Points = [[0, 14], [20, 14], [39, 14]]; // prettier-ignore
+    const within: Points = [[4, 14], [20, 14], [36, 14]]; // prettier-ignore
+    const maps: Array<[string, Area[], Points]> = [
+      ["both ends in rock", [cavern("1", 10, 20)], across],
+      ["both ends in rock, inside the map", [cavern("1", 10, 20)], within],
+      ["one end in rock", [cavern("1", 0, 20)], across],
+      ["two rooms joined by one river", [cavern("1", 3, 14), cavern("2", 23, 14)], across],
+    ];
+    let named = 0;
+    for (const [name, areas, points] of maps)
+      for (const meander of [0, 0.5])
+        for (let seed = 1; seed <= 12; seed++) {
+          const p = { ...meadow([channel(points, { meander })], 9), seed };
+          Object.assign(p.levels[0] ?? {}, { base: { type: "solid" }, areas });
+          const said = told(p).join();
+          if (meander === 0) expect(said, name).toBe("");
+          expect(said, name).not.toContain("runs on past");
+          const state = resolvePlan(p, bundledPalettes()).levels[0]?.cells.state ?? [];
+          for (const [, x, y] of said.matchAll(/nearest \[(\d+),(\d+)\] is at/g)) {
+            named++;
+            expect(state[Number(y) * W + Number(x)], `${name}: ${said}`).toBe(CELL.OPEN);
+          }
+        }
+    // (a river that winds away from a point in a room still says so)
+    expect(named).toBeGreaterThan(0);
   });
 
   it("a stream is water from end to end, however narrow and slanting, with no stray cell", () => {
