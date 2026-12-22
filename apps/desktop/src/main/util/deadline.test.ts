@@ -21,9 +21,7 @@ describe("FileSteps", () => {
     const begun = Date.now();
     const next = () => files.take("/maps", () => Promise.resolve(order.push("next")));
     const first = files.take("/maps", a.step, (r) => Promise.resolve(order.push(`undone: ${r}`)));
-    const waiting = next();
-    await expect(first).rejects.toMatchObject(LATE);
-    await expect(waiting).rejects.toMatchObject(LATE);
+    await Promise.all([first, next()].map((step) => expect(step).rejects.toMatchObject(LATE)));
     await expect(next()).rejects.toMatchObject(LATE);
     expect(Date.now() - begun).toBeLessThan(1000);
     // another folder goes on meanwhile

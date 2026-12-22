@@ -318,7 +318,8 @@ describe("LOW 6/7/8: head moves, rename and lifecycle races", () => {
     const renaming = rig.projects.rename("After");
     rig.projects.commitVersion({ ...commit, cause: { type: "restore", from: 1 } });
     await new Promise((r) => setTimeout(r, 50)); // time for a move that did not wait for the save
-    expect(rig.projects.snapshot().name).toBe("After"); // the name does not wait
+    // (the look for a map of that name takes its turn behind the save, as every step in the folder: deadline.ts)
+    expect(rig.projects.snapshot()).toMatchObject({ name: "Before", filePath: old });
     writing = null;
     finish();
     await renaming;
