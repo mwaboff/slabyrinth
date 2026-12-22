@@ -44,7 +44,7 @@ const TOLD_AREA = 1;
 const DECK_EDGE = 0.2;
 
 /** The places people reach under some limits, with the ways that hold under them. */
-interface Reached {
+export interface Reached {
   readonly at: Places;
   readonly verdicts: readonly WayVerdict[];
   /** By place: 0 not reached, 1 reached, 2 only by a stated way. */
@@ -66,7 +66,7 @@ const SIDES = [
  * Spreads from some spots to every spot steps join them to. A spot is a place (its index), or a cell of open ground
  * (-1 - cell). `enter` marks a spot and says whether it was new and may be entered.
  */
-function spread(
+export function spread(
   space: WalkSpace,
   at: Places,
   from: readonly number[],
@@ -130,7 +130,7 @@ function groundRound(space: WalkSpace, at: Places): number[] {
   return out;
 }
 
-function reachedWith(space: WalkSpace, ways: readonly Way[], l: Limits): Reached {
+export function reachedWith(space: WalkSpace, ways: readonly Way[], l: Limits): Reached {
   const at = space.places(l);
   const floorOf = (place: number): number[] => {
     const joined = new Set<number>();

@@ -12,11 +12,16 @@
  * blocking feature's; one over a road's carriageway, a stair or a link, through a wall, over a composed object's ground
  * or over another solid placement is `assembly_overlaps` (warning).
  *
- * Reads: the plan's assemblies and pieces, the level's grid, its roads. Writes: arrangement instances, reserved cells.
+ * Generator 9 (`assemblyWays`): a placement with no claim takes what its pieces take (arrange/walkCells.ts): the cells
+ * nobody can stand in are reserved, the sides it closes and the low floors it lays are kept on it (`walk`); it overlaps
+ * a way it blocks, a wall it stands over and a design its pieces run through. The claim "none" takes nothing.
+ *
+ * Reads: the plan's assemblies and pieces, the level's grid, its roads. Writes: arrangement instances, reserved cells,
+ * the floors placements lay.
  */
 import type { AssemblyPiece, MapPlan, StampRef } from "../../contracts/plan";
 import type { ResolvedArrangement, ResolvedArrangementPiece } from "../../contracts/resolved";
-import { CELL_FLAG, EDGE } from "../../contracts/resolved";
+import { CELL, CELL_FLAG, EDGE } from "../../contracts/resolved";
 import {
   closeJoints,
   expandAssembly,
@@ -28,13 +33,16 @@ import {
   placedBox,
   planPointOf,
   toInstance,
+  transform,
   type AssemblyLibrary,
   type Carried,
   type Deck,
   type Placed,
 } from "../../arrange";
 import { SnapshotPieces } from "../../arrange/assemblyFrame";
-import { floorLayers } from "../../arrange/jointsShape";
+import { floorLayers, poseOf } from "../../arrange/jointsShape";
+import { cellWalk } from "../../arrange/walkCells";
+import { seen, solidOf, WALK, type Solid, type WalkPiece } from "../../arrange/walkSpace";
 import { buildCache } from "../../util/build";
 import { TILE_GRID_ASSUMED } from "../../util/tileGrid";
 import { withPlanMeasures } from "../../palette/planMeasures";
@@ -53,6 +61,9 @@ const libFor = (plan: MapPlan): AssemblyLibrary => LIBRARIES(plan, () => library
 
 /** A covered cell counts when at least this share of it is under the placement's pieces (contracts AssemblyClaim). */
 const COVER_SHARE = 0.25;
+/** Two designs that touch, or lean a post into each other, do not run through each other (tiles, square tiles). */
+const THROUGH_HEIGHT = 0.1;
+const THROUGH_AREA = 0.1;
 
 export function stepAssemblies(
   work: ResolveGrid,
@@ -70,6 +81,8 @@ export function stepAssemblies(
     paths.roads.flatMap((r) => r.carriageway.map(([x, y]) => work.idx(x, y))).filter((i) => i >= 0),
   );
   const solid = new Map<number, string>();
+  /** Switch `assemblyWays`: the placements so far as solids where they stand, to see which run through which. */
+  const laid = new Map<string, readonly Solid[]>();
   const li = plan.levels.findIndex((l) => l.id === work.level.id);
   for (const [si, s] of stamps.entries()) {
     if (!builds(s)) continue;
@@ -89,25 +102,45 @@ export function stepAssemblies(
     const at: [number, number] = [origin[0], -origin[2]];
     const base = origin[1];
     const pieces = closed(exp.pieces, plan, snaps, work.profile.jointsClosed, designFloors(plan, id).decks);
-    const claim = s.claim ?? "solid";
+    const ways = work.profile.assemblyWays;
+    const claim = s.claim ?? (ways ? undefined : "solid");
     const inst = toInstance(pieces, {
       id: s.id,
       recipe: "assembly",
       anchor: { at, base, turn: s.rot },
-      blocking: claim === "solid",
+      blocking: claim !== "none",
       seed: s.id,
     });
+    const here = ways ? standing(plan, pieces, designFloors(plan, id), at, base, s.rot) : null;
+    const walk =
+      here && claim === undefined
+        ? withPlanMeasures(plan, () => cellWalk(here.pieces, here.ways, (x, z) => groundOf(work, x, -z)))
+        : undefined;
     const built: ResolvedArrangement = {
       ...inst,
       cells: coveredCells(pieces, at, s.rot),
       pieces: inst.pieces.map((p) => withSnapshot(p, lib.pieces)),
       assembly: id,
-      claim,
+      ...(claim ? { claim } : {}),
+      ...(walk ? { walk } : {}),
     };
     arrangements.attachAssembly(built);
-    if (claim !== "solid") continue;
-    const cells = built.cells.map(([x, y]) => work.idx(x, y)).filter((i) => i >= 0);
-    const over = overlaps(work, cells, carriageway, solid);
+    if (claim === "none") continue;
+    const local = (cells: ReadonlyArray<readonly [number, number]>): number[] =>
+      cells.map(([x, y]) => work.idx(x, y)).filter((i) => i >= 0);
+    const covered = local(built.cells);
+    const cells = walk ? local(walk.blocked) : covered;
+    // (a side it closes stops who comes along a road or a stair as a blocked cell does)
+    const beside = (walk?.walls ?? []).flatMap(({ at: [x, y], side }) =>
+      local([[x, y], side === "E" ? [x + 1, y] : [x, y + 1]]),
+    );
+    const over = overlaps(work, [...cells, ...beside], covered, carriageway, solid);
+    if (here) {
+      const solids = withPlanMeasures(plan, () => here.pieces.map(solidOf));
+      for (const [other, theirs] of laid) if (runThrough(solids, theirs)) over.push(`stamp "${other}"`);
+      laid.set(s.id, solids);
+    }
+    for (const f of walk?.floors ?? []) work.assemblyFloors.set(work.idx(...f.at), f.y);
     if (over.length > 0)
       work.issue(
         "warning",
@@ -121,7 +154,7 @@ export function stepAssemblies(
         },
       );
     for (const i of cells) {
-      solid.set(i, s.id);
+      if (!ways) solid.set(i, s.id);
       work.assemblyCells.set(i, s.id);
     }
     features.reserve(cells);
@@ -254,15 +287,68 @@ function coveredCells(
     .sort((a, b) => a[1] - b[1] || a[0] - b[0]);
 }
 
-/** What a solid placement's cells stand over that it must keep off (assembly_overlaps), in words. */
+/** A placed design as the walk reads it: its pieces and ways where they stand, x east and z north (minus plan y). */
+function standing(
+  plan: MapPlan,
+  pieces: readonly Placed[],
+  carries: Carried,
+  at: readonly [number, number],
+  base: number,
+  turn: number,
+): { pieces: WalkPiece[]; ways: Carried["ways"] } {
+  const own = pieces.map((p, k) => (k === 0 ? { ...p, carries } : p));
+  const moved = transform(own, { turn, dx: at[0], dy: base, dz: -at[1] });
+  return {
+    pieces: moved.map((p) => ({
+      pose: poseOf(p),
+      name: plan.pieces?.[p.piece.variant.uuid.toLowerCase()]?.name ?? "",
+    })),
+    ways: moved[0]?.carries?.ways ?? [],
+  };
+}
+
+/** The floor of the plan under a point (cells), what earlier placements laid there included; null where none is. */
+function groundOf(work: ResolveGrid, x: number, y: number): number | null {
+  const i = work.idx(Math.floor(x), Math.floor(y));
+  const floor =
+    i >= 0 && work.state[i] === CELL.OPEN && ((work.flags[i] as number) & CELL_FLAG.NO_FLOOR) === 0;
+  return floor ? work.featureBase(i, 0) : null;
+}
+
+/** Do two placed designs run through each other: more than `THROUGH_AREA` over the ground where pieces of both are? */
+function runThrough(a: readonly Solid[], b: readonly Solid[]): boolean {
+  const step = WALK.grid;
+  const spots = new Set<string>();
+  const reach = (s: Solid): number =>
+    Math.hypot(Math.max(-s.min[0], s.max[0]), Math.max(-s.min[1], s.max[1]));
+  for (const p of a)
+    for (const q of b) {
+      if (Math.min(p.hi, q.hi) - Math.max(p.lo, q.lo) <= THROUGH_HEIGHT) continue;
+      const [rp, rq] = [reach(p), reach(q)];
+      // (the middles of the lattice's squares: pieces that only touch share an edge, not a middle)
+      const from = (k: "x" | "z"): number => (Math.floor(Math.max(p[k] - rp, q[k] - rq) / step) + 0.5) * step;
+      const to = (k: "x" | "z"): number => Math.min(p[k] + rp, q[k] + rq);
+      for (let x = from("x"); x <= to("x"); x += step)
+        for (let z = from("z"); z <= to("z"); z += step)
+          if (seen(p, x, z).away === 0 && seen(q, x, z).away === 0) spots.add(`${x},${z}`);
+      if (spots.size * step * step > THROUGH_AREA) return true;
+    }
+  return false;
+}
+
+/**
+ * What a placement stands over that it must keep off (assembly_overlaps), in words: a road, a stair, a link, an object
+ * or another solid placement under `cells`, a wall anywhere under it (`covered`).
+ */
 function overlaps(
   work: ResolveGrid,
   cells: readonly number[],
+  covered: readonly number[],
   carriageway: ReadonlySet<number>,
   solid: ReadonlyMap<number, string>,
 ): string[] {
   const found = new Set<string>();
-  const own = new Set(cells);
+  const own = new Set(covered);
   for (const i of cells) {
     const flags = work.flags[i] as number;
     if (carriageway.has(i)) found.add("a road's carriageway");
@@ -271,6 +357,8 @@ function overlaps(
       found.add(`composed object "${work.objectAt(i) ?? ""}"`);
     const other = solid.get(i);
     if (other !== undefined) found.add(`stamp "${other}"`);
+  }
+  for (const i of covered) {
     // a wall between two of its own cells: it stands through a wall
     const [x, y] = work.cellXY(i);
     for (const side of ["E", "S"] as const) {

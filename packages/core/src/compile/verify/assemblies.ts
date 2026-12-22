@@ -1241,7 +1241,7 @@ export function checkAssemblies(
       // a ground placement (what the build carries: no wall or air mount; a roof mount is refused before it is built,
       // plan/assemblies.ts BUILT_MOUNTS): does it stand on its floor?
       const ground =
-        inst?.mount === undefined && base !== null
+        inst?.mount === undefined
           ? groundFinding(id, pieces, {
               // the floor at its cell (else where its base stands less its lift) and its base as built (on the grid)
               ground: floorAt(cells.get(id)) ?? base,
