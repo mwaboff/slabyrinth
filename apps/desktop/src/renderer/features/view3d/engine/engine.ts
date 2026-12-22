@@ -137,8 +137,14 @@ export interface ViewStats {
   errorPx: number;
   /** The triangle budget of the last frame. */
   maxTriangles: number;
-  /** The graphics card's time of the last frame it told of, ms (null: none yet, or the driver does not tell). */
+  /** The graphics card's time of the last frame it told of, ms (null: none yet). */
   gpuMs: number | null;
+  /** How it tells (backend.ts timedBy; null: no graphics yet), and how many frames it has not finished. */
+  timedBy: "timer" | "fence" | null;
+  unfinished: number;
+  /** Automatic's step, and whether it has found the most this card can draw. */
+  step: number;
+  settled: boolean;
 }
 
 export interface View3dEvents {
@@ -237,10 +243,14 @@ const NO_STEP = -1;
  */
 const REST_MS = 200;
 const WAKE_MS = 400;
-/** Frames drawn for Automatic's sake alone since anything new came: a card may never tell what it can do. */
-const LOOKS = 240;
-/** A card that is this long without finishing a frame, ms, is given the next one all the same. */
+/** How long after anything new Automatic asks for frames of its own, ms: a card may never tell what it can do. */
+const LOOK_MS = 3000;
+/**
+ * A card that is this long without finishing a frame, ms, is given the next one all the same; one that has never told
+ * of a finished frame, sooner, and from then on it is not waited for (a driver that does not tell).
+ */
 const STUCK_MS = 5000;
+const MUTE_MS = 1000;
 
 type Listeners = { [E in keyof View3dEvents]: Set<(v: View3dEvents[E]) => void> };
 
@@ -348,11 +358,11 @@ export class View3dEngine implements View3dApi {
   private wokenAt = 0;
   /** The graphics card has yet to catch up with the frames drawn. */
   private behind = false;
-  /** Whether the card tells how long its frames take: without that, Automatic draws the planner's own budgets. */
-  private tells = false;
-  /** Automatic is still finding out what the card can draw (looks: the frames drawn for that alone). */
+  /** How long a card with too many unfinished frames is waited for, ms. */
+  private patience = MUTE_MS;
+  /** Automatic is still finding out what the card can draw, and since when. */
   private looking = false;
-  private looks = 0;
+  private lookingSince = 0;
   /** The processor's time for the last frame, ms. */
   private cpuMs = 0;
   /** Shapes here without their lighter copies, which Automatic's first step does not draw. */
@@ -476,6 +486,10 @@ export class View3dEngine implements View3dApi {
       errorPx: 0,
       maxTriangles: 0,
       gpuMs: null,
+      timedBy: null,
+      unfinished: 0,
+      step: 0,
+      settled: false,
     };
   }
 
@@ -888,14 +902,18 @@ export class View3dEngine implements View3dApi {
     const t0 = this.opts.now();
     const awake = t0 - this.wokenAt >= WAKE_MS;
     const unfinished = backend.frameTimes((step, ms) => {
+      this.patience = STUCK_MS;
+      if (ms === null) return;
       this.lastStats.gpuMs = ms;
       // (a frame is as slow as the slower of the two, the card or the processor)
       const took = Math.max(ms, this.cpuMs);
       if (awake || took <= QUICK_MS) this.auto.measured(step, took, this.list.triangles);
     });
-    this.tells = unfinished !== null;
     // frames drawn faster than the card finishes them would only queue up, each showing an older view
-    this.behind = (unfinished ?? 0) >= FRAMES_AHEAD && t0 - this.drawnAt < STUCK_MS;
+    const full = unfinished >= FRAMES_AHEAD;
+    this.behind = full && t0 - this.drawnAt < this.patience;
+    if (full && !this.behind && this.patience < STUCK_MS) this.patience = 0;
+    this.lastStats.unfinished = unfinished;
     if (this.behind) {
       this.requestRender();
       return;
@@ -975,10 +993,10 @@ export class View3dEngine implements View3dApi {
     if (this.masks) u.masks = this.masks;
     u.selected = this._selection ? this._selection.id : NO_SELECTION;
     if ((chunks?.packedThisFrame ?? 0) > 0) this.uploaded = true;
-    if (this.uploaded) this.looks = 0;
-    const auto = this.detail === "auto" && this.tells;
+    if (this.uploaded) this.lookingSince = t0;
+    const auto = this.detail === "auto";
     u.step = auto && !this.uploaded ? this.auto.step : NO_STEP;
-    this.looking = auto && !this.auto.settled && simplified(list) && this.looks++ < LOOKS;
+    this.looking = auto && !this.auto.settled && simplified(list) && t0 - this.lookingSince < LOOK_MS;
     this.lastStats.maxTriangles = budgets.maxTriangles;
     const held = this.held();
     // (not shown, a frame still wakes the card and tells Automatic about it)
@@ -1142,7 +1160,9 @@ export class View3dEngine implements View3dApi {
   }
 
   stats(): ViewStats {
-    return { ...this.lastStats, lodChunks: [...this.lastStats.lodChunks] };
+    const { step, settled } = this.auto;
+    const timedBy = this.backend?.timedBy() ?? null;
+    return { ...this.lastStats, lodChunks: [...this.lastStats.lodChunks], step, settled, timedBy };
   }
 
   sample(): FrameSample {
@@ -1322,7 +1342,7 @@ export class View3dEngine implements View3dApi {
     if (detail === this.detail) return;
     this.detail = detail;
     this.auto = new AutoDetail();
-    this.looks = 0;
+    this.lookingSince = this.opts.now();
     // (the last picture stays while Automatic climbs, as for a new scene; one on its way brings its own wait)
     if (detail === "auto" && this._state.kind === "ready" && !this.scene?.next) this.beginHold();
     this.requestRender();
@@ -1330,8 +1350,7 @@ export class View3dEngine implements View3dApi {
 
   /** What a frame may draw now: the chosen detail's budgets, with the host's own over them. */
   private budgets(): PlanBudgets {
-    const chosen =
-      this.detail === "auto" && !this.tells ? DEFAULT_BUDGETS : budgetsFor(this.detail, this.auto);
+    const chosen = budgetsFor(this.detail, this.auto);
     return this.opts.budgets ? { ...chosen, ...this.opts.budgets } : chosen;
   }
 

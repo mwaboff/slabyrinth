@@ -96,12 +96,19 @@ describe("the room words the prompt teaches name the kinds it says", () => {
     const doubted = split(/something else \(([^)]+)\)/.exec(SYSTEM_PROMPT)?.[1] ?? "");
     expect(doubted.length).toBeGreaterThan(5);
     for (const w of doubted) expect([w, DOUBLE_WORDS.has(w)]).toEqual([w, true]);
-    const read = (name: string, title = "Untitled") => {
+    const read = (name: string, title = "Untitled", theme = "wood_town") => {
       const said = new Set(wordsOf(title));
-      const about = { subject: said, names: said, rooms: new Set(wordsOf(name)), wholeRooms: new Set([]) };
+      const about = {
+        subject: said,
+        names: said,
+        rooms: new Set(wordsOf(name)),
+        wholeRooms: new Set([]),
+        theme: new Set(wordsOf(theme)),
+      };
       return classifyRoom({ name }, { kinds: true, about }).kind;
     };
-    expect(["Bar", "Cells", "Prison cells"].map((n) => read(n))).toEqual(["tavern", "prison", "prison"]);
+    expect(["Bar", "Cells", "Prison cells"].map((n) => read(n))).toEqual(["tavern", "common", "prison"]);
+    expect(read("Cells", "Untitled", "stone_dungeon")).toBe("prison");
     expect(read("Long hall", "The castle")).toBe("dining");
     expect(["Entrance hall", "Power cells", "Lower cells"].map((n) => read(n))).toEqual([
       "common",

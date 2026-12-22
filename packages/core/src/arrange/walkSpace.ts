@@ -105,7 +105,10 @@ export function seen(b: Solid, x: number, z: number): { away: number; top: numbe
 }
 
 /** Does a line from `o` along `d` meet a solid's box (or start in it)? With no way at all: is `o` in it? */
-export function lineMeets(o: V3, d: V3, b: Solid): boolean {
+export const lineMeets = (o: V3, d: V3, b: Solid): boolean => lineReaches(o, d, b) < Infinity;
+
+/** How many of its `d` a line from `o` goes until it meets a solid's box (Infinity: it does not; 0: it starts in it). */
+export function lineReaches(o: V3, d: V3, b: Solid): number {
   const [x, z] = [o[0] - b.x, o[2] - b.z];
   const from = [x * b.c - z * b.s, o[1], x * b.s + z * b.c];
   const way = [d[0] * b.c - d[2] * b.s, d[1], d[0] * b.s + d[2] * b.c];
@@ -115,15 +118,15 @@ export function lineMeets(o: V3, d: V3, b: Solid): boolean {
   for (let k = 0; k < 3; k++) {
     const [p, v, l, h] = [from[k], way[k], lo[k], hi[k]] as [number, number, number, number];
     if (Math.abs(v) < 1e-12) {
-      if (p < l || p > h) return false;
+      if (p < l || p > h) return Infinity;
       continue;
     }
     const [s, t] = [(l - p) / v, (h - p) / v];
     near = Math.max(near, Math.min(s, t));
     far = Math.min(far, Math.max(s, t));
-    if (near > far) return false;
+    if (near > far) return Infinity;
   }
-  return true;
+  return near;
 }
 
 /** Does a solid, seen so from a point, stand in the way of a figure there with its feet at `y`? */

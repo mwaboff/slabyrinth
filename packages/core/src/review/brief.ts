@@ -5,7 +5,9 @@
  */
 import type { DesignBrief, MapPlan } from "../contracts/plan";
 import { CELL, CELL_FLAG, type ResolvedPlan, type ResolvedStructure } from "../contracts/resolved";
+import { generatorProfile } from "../plan/generator";
 import { GROWTH_LEVELS, growthMeasures } from "../resolve/growth";
+import { builtThings } from "./metrics";
 import type { DesignNote } from "./review";
 import { maxOf, minOf } from "../util/lists";
 import { planLevelOf } from "../objects/siteIds";
@@ -88,9 +90,18 @@ const waterEdges = (r: ResolvedPlan): number => {
   return best;
 };
 
+/** A row of BRIEF_WORDS; `ofBuildings`: its measure reads buildings alone (it cannot tell what a built thing shows). */
+interface BriefRow {
+  words: readonly string[];
+  measure: Measure;
+  action: string;
+  ofBuildings?: true;
+}
+
 /** Brief words → a measure that says what is missing (null = fine). Data: add rows as the vocabulary grows. */
-export const BRIEF_WORDS: ReadonlyArray<{ words: readonly string[]; measure: Measure; action: string }> = [
+export const BRIEF_WORDS: readonly BriefRow[] = [
   {
+    ofBuildings: true,
     words: ["tower", "spire", "minaret", "watchtower"],
     measure: (_p, r) => {
       const t = tallest(r);
@@ -116,6 +127,7 @@ export const BRIEF_WORDS: ReadonlyArray<{ words: readonly string[]; measure: Mea
       "make the drop bold: 3 tiles or more (platform rise, area floorHeight, or a chasm op with depth 3+)",
   },
   {
+    ofBuildings: true,
     words: ["ruined", "ruin", "ruins", "derelict", "abandoned", "crumbling"],
     measure: (_p, r) => {
       const any = r.levels.some(
@@ -132,6 +144,7 @@ export const BRIEF_WORDS: ReadonlyArray<{ words: readonly string[]; measure: Mea
     action: 'set condition: "ruined" on the structure (broken walls, roof and rubble follow)',
   },
   {
+    ofBuildings: true,
     words: ["overgrown", "ivy", "reclaimed", "abandoned", "vines", "vine"],
     measure: (_p, r) => {
       const worn = r.levels
@@ -149,6 +162,7 @@ export const BRIEF_WORDS: ReadonlyArray<{ words: readonly string[]; measure: Mea
       'set growth: "heavy" on the weathered or ruined building (vines climbing from the ground on a third to half of the wall, bushes at the foot, plants on the wall tops)',
   },
   {
+    ofBuildings: true,
     words: ["twisted", "crooked", "leaning", "slender", "squat"],
     measure: (_p, r) =>
       r.levels.some((L) => (L.structures ?? []).some((s) => (s.design?.character ?? []).length > 0))
@@ -194,8 +208,13 @@ export function briefNotes(
 ): DesignNote[] {
   const words = briefWords(brief, plan);
   const out: DesignNote[] = [];
+  // switch `reviewSeesBuilt`: a map of built things and no buildings is not judged by its buildings
+  const builtAlone =
+    generatorProfile(plan).reviewSeesBuilt &&
+    r.levels.every((L) => (L.structures ?? []).length === 0) &&
+    r.levels.some((L) => builtThings(L).length > 0);
   for (const row of BRIEF_WORDS) {
-    if (!row.words.some((w) => words.has(w))) continue;
+    if (!row.words.some((w) => words.has(w)) || (row.ofBuildings === true && builtAlone)) continue;
     const msg = row.measure(plan, r);
     if (msg === null) continue;
     out.push({

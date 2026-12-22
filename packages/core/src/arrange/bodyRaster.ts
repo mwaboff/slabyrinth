@@ -2,6 +2,7 @@
  * A level slice of a round body (arrange/bodyField.ts) as a raster: how deep each cell lies in it, its outlines, those
  * outlines as straight facets, and the cells a placed piece stands on.
  */
+import { outwardOf } from "./assemblyShell";
 import { evenly, type V3 } from "./curve";
 import { poseOf } from "./jointsShape";
 import { headingOf } from "./path";
@@ -38,21 +39,25 @@ const STEPS = [
   [1, -2],
 ] as const;
 
-/** How far each cell that is inside lies from the nearest that is not (0 for those); two passes over the raster. */
+/**
+ * How far each cell that is inside lies from the nearest that is not (0 for those); two passes over the raster. It is
+ * padded: nothing inside lies within two cells of its edge.
+ */
 export function depthIn(inside: (c: number) => boolean, g: Grid): Float32Array {
   const d = new Float32Array(g.nx * g.nz);
   for (let c = 0; c < d.length; c++) d[c] = inside(c) ? 1e9 : 0;
-  const steps = STEPS.map(([i, j]) => ({ i, j, long: Math.hypot(i, j) * g.q }));
+  const by = STEPS.map(([i, j]) => i + j * g.nx);
+  const long = STEPS.map(([i, j]) => Math.hypot(i, j) * g.q);
   for (const way of [1, -1])
     for (let k = 0; k < d.length; k++) {
       const c = way === 1 ? k : d.length - 1 - k;
-      if (d[c] === 0) continue;
-      const [x, z] = [c % g.nx, Math.floor(c / g.nx)];
-      for (const s of steps) {
-        const [i, j] = [x + way * s.i, z + way * s.j];
-        const beside = i < 0 || i >= g.nx || j < 0 || j >= g.nz ? 0 : (d[j * g.nx + i] as number);
-        if (beside + s.long < (d[c] as number)) d[c] = beside + s.long;
+      let least = d[c] as number;
+      if (least === 0) continue;
+      for (let s = 0; s < by.length; s++) {
+        const beside = (d[c + way * (by[s] as number)] as number) + (long[s] as number);
+        if (beside < least) least = Math.fround(beside);
       }
+      d[c] = least;
     }
   return d;
 }
@@ -64,6 +69,13 @@ export function outlines(v: Float32Array, g: Grid): XZ[][] {
   for (let j = 0; j + 1 < g.nz; j++)
     for (let i = 0; i + 1 < g.nx; i++) {
       const c = j * g.nx + i;
+      const within = (v[c] as number) < 0;
+      if (
+        within === (v[c + 1] as number) < 0 &&
+        within === (v[c + g.nx] as number) < 0 &&
+        within === (v[c + 1 + g.nx] as number) < 0
+      )
+        continue;
       const corners = [c, c + 1, c + 1 + g.nx, c + g.nx];
       const sides = [2 * c, 2 * (c + 1) + 1, 2 * (c + g.nx), 2 * c + 1];
       const crossed = [0, 1, 2, 3].filter(
@@ -102,8 +114,16 @@ const TOUCH = 0.02;
 /** A prop turns in steps of this (degrees). */
 const TURN = 15;
 
-/** An outline as straight stretches (their starts): whole between corners where straight, else about `long` each. */
-export function facets(loop: readonly XZ[], long: number): XZ[] {
+/**
+ * An outline as straight stretches (their starts): whole between corners where straight, else about `long` each. A
+ * side of a cut is a corner too: the last place where a piece `deep` across the outline stays out of it.
+ */
+export function facets(
+  loop: readonly XZ[],
+  long: number,
+  deep: number,
+  cut: (x: number, z: number) => boolean = () => false,
+): XZ[] {
   const { at, length } = evenly({ points: loop.map(([x, z]): V3 => [x, 0, z]), closed: true }, (l) =>
     Math.max(12, Math.round(l / 0.08)),
   );
@@ -129,6 +149,16 @@ export function facets(loop: readonly XZ[], long: number): XZ[] {
     }
     return [i];
   });
+  const gone = at.map((_, i) => {
+    const [a, b, c] = [p(i - near), p(i), p(i + near)];
+    const [nx, nz] = outwardOf(a, c);
+    return cut(...b) || cut(b[0] - nx * deep, b[1] - nz * deep);
+  });
+  gone.forEach((here, i) => {
+    const side = here ? (i + 1) % n : i;
+    if (here !== gone[(i + 1) % n] && !corners.includes(side)) corners.push(side);
+  });
+  corners.sort((a, b) => a - b);
   /** A stretch of the outline in equal parts: their starts, and their cost: their number, dearer the more awry they lie. */
   const inParts = (from: number, span: number, parts: number): { at: XZ[]; cost: number } => {
     const at = Array.from({ length: parts + 1 }, (_, i) => p(from + (span * i) / parts));
@@ -169,25 +199,32 @@ export interface Cut {
   readonly hi: V3;
 }
 
-/** Whether a cell lies in a cut that reaches between two heights (none does: undefined). */
+/** Whether a point lies in a cut that reaches between two heights, or next to it in plan (none does: undefined). */
 export function cutBetween(
   cuts: readonly Cut[],
-  g: Grid,
+  { q }: Grid,
   y0: number,
   y1: number,
-): ((c: number) => boolean) | undefined {
+): ((x: number, z: number) => boolean) | undefined {
   // (a hair short: a piece may touch a cut)
   const here = cuts.filter((b) => b.lo[1] < y1 - TOUCH && b.hi[1] > y0 + TOUCH);
   if (here.length === 0) return undefined;
-  return (c) => {
-    const [x, z] = [xOf(g, c), zOf(g, c)];
-    // (a cell round it too: a piece is read by its cells)
-    return here.some((b) => Math.max(b.lo[0] - x, x - b.hi[0], b.lo[2] - z, z - b.hi[2]) <= g.q);
-  };
+  // (a cell round it too: a piece is read by its cells)
+  return (x, z) => here.some((b) => Math.max(b.lo[0] - x, x - b.hi[0], b.lo[2] - z, z - b.hi[2]) <= q);
 }
 
 /** The cells a placed piece's drawn box stands on, `grow` past its sides (less than 0: short of them). */
 export function cellsUnder(p: Placed, g: Grid, grow = 0): number[] {
+  const out: number[] = [];
+  someUnder(p, g, grow, (c) => {
+    out.push(c);
+    return false;
+  });
+  return out;
+}
+
+/** Whether `is` holds for one of those cells: they are gone through until it does. */
+export function someUnder(p: Placed, g: Grid, grow: number, is: (c: number) => boolean): boolean {
   const { x, z, c, s, min, max } = solidOf({ pose: poseOf(p), name: "" });
   const far = Math.hypot(Math.max(-min[0], max[0]), Math.max(-min[1], max[1])) + Math.max(0, grow);
   /** Its two pairs of sides: a point (dx, dz) off its middle lies between a pair where dx * a + dz * b is lo..hi. */
@@ -195,7 +232,6 @@ export function cellsUnder(p: Placed, g: Grid, grow = 0): number[] {
     { a: c, b: -s, lo: min[0] - grow, hi: max[0] + grow },
     { a: s, b: c, lo: min[1] - grow, hi: max[1] + grow },
   ];
-  const out: number[] = [];
   const last = Math.min(g.nz - 1, Math.floor((z + far - g.z0) / g.q));
   for (let j = Math.max(0, Math.ceil((z - far - g.z0) / g.q)); j <= last; j++) {
     const dz = g.z0 + j * g.q - z;
@@ -210,7 +246,7 @@ export function cellsUnder(p: Placed, g: Grid, grow = 0): number[] {
     }
     const end = Math.min(g.nx - 1, Math.floor((x + to - g.x0) / g.q + 1e-6));
     for (let i = Math.max(0, Math.ceil((x + from - g.x0) / g.q - 1e-6)); i <= end; i++)
-      out.push(j * g.nx + i);
+      if (is(j * g.nx + i)) return true;
   }
-  return out;
+  return false;
 }
