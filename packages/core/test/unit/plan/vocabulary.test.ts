@@ -98,6 +98,14 @@ const USES: Record<
     path: "/assemblies/0/parts/0/parts/0/path",
     from: 8,
   },
+  "a field of an assembly": {
+    word: "ways",
+    use: (_, p) => {
+      p.assemblies = [{ ...curve({}), ways: [{ from: [0, 0, -2], to: [0, 0, 2] }] }];
+    },
+    path: "/assemblies/0/ways",
+    from: 8,
+  },
 };
 
 const refusals = (plan: MapPlan): Array<{ severity: string; code: string; path: string | undefined }> =>

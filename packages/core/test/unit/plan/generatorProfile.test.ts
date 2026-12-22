@@ -417,6 +417,7 @@ describe("generator profiles", () => {
         "along smooth": 9,
         "along list of pieces": 9,
         "along arc": 9,
+        ways: 9,
       },
     });
     // a later kind is absent from the profiles released before it (their shape is pinned above): the plan fields until

@@ -31,7 +31,7 @@ import {
  * edit until release). Changed so far: replace, changes, a placement's rot and a part's centre may be left out;
  * write_assembly states its limits on written parts and pieces, and says what a ring and a revolve each take; a level
  * stands on the walls below it; a room's purpose says when its name does not settle it; lines at any slope, arcs,
- * smooth curves, a list of pieces for a line, rings about a level line.
+ * smooth curves, a list of pieces for a line, rings about a level line; the ways people go.
  */
 export const TOOLS_VERSION = "tools-1.15.0";
 
@@ -700,11 +700,20 @@ const SP_1_18_0 = SP_1_18_0_REVISIONS.reduce((text, [from, to]) => revise(text, 
 
 /**
  * sp-1.19.0 (WORKING, opened with generator 9; unreleased): sp-1.18.0 with the revisions below: the working principles
- * (dp-1.7.0) for the frozen dp-1.6.0, and how a room word with two meanings is read (gen/doubleWords.ts). Principles go
- * in designPrinciples.ts, how-to here, field facts in tools.ts; say each thing once.
+ * (dp-1.7.0) for the frozen dp-1.6.0, how a room word with two meanings is read (gen/doubleWords.ts), a lifted assembly
+ * is meant to hang, and the lines on where people can go. Principles go in designPrinciples.ts, how-to here, field facts
+ * in tools.ts; say each thing once.
  */
 const SP_1_19_0_REVISIONS: ReadonlyArray<readonly [string, string]> = [
   [DP_1_6_0, DESIGN_PRINCIPLES],
+  [
+    "mark its parts apart when it is meant to hang free, or it is reported floating)",
+    "from generator 9 a lift says it is meant to hang; before, mark its parts apart too, or it is reported floating)",
+  ],
+  [
+    "(open seams, floating, hidden pieces, flicker, size) over your reading of the picture.",
+    "(open seams, floating, hidden pieces, flicker, size) over your reading of the picture. When people are meant to go on, in or under it, read the People lines too and change it until they get there: they walk where the pieces leave room, and a door or a ladder needs a way (ways).",
+  ],
   [
     "A hall is a dining hall; a way through is a hallway,",
     "Some of these words often name something else (hall, mess, bar, cells, vault, hold, ward, archive, audience, command): one is read so when it is the whole name (Bar, Cells) or when the room's other words or the map back it (Prison cells, a hall in a castle). Otherwise (Entrance hall, Power cells) the room gets plain furniture: benches, a chest, a table, a light. Set purpose to say what such a room is. A hall read so is a dining hall; a way through is a hallway,",

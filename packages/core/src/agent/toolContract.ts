@@ -166,6 +166,7 @@ export interface WriteAssemblyInput {
   parts?: AssemblyPart[];
   edits?: Array<Exclude<AssemblyEdit, { pieces: unknown }>>;
   decks?: Assembly["decks"];
+  ways?: Assembly["ways"];
   notes?: string;
 }
 
@@ -305,11 +306,13 @@ export interface AssemblyCheckReport {
   pieces: number;
   size: { we: number; ns: number; tall: number };
   findings: Array<{
-    code: "open_seam" | "detached" | "member_broken" | "floating" | "flicker" | "hidden" | "clash" | "scale" | "headroom";
+    code: "open_seam" | "detached" | "member_broken" | "floating" | "flicker" | "hidden" | "clash" | "scale" | "walk";
     part: string;
     at: readonly [x: number, y: number, z: number];
     text: string;
   }>;
+  /** Generator 9: where people can go on, in and under it, a sentence each, at most 4. */
+  people?: string[];
 }
 
 export type ExecuteTool = (ctx: ToolContext, name: string, input: unknown) => Promise<ToolOutcome>;

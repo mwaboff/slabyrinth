@@ -1139,7 +1139,10 @@ export interface StampRef {
    * y, so its tiles stand on the game's grid as designed (the build reports the move).
    */
   shift?: readonly [dx: number, dz: number];
-  /** Vertical offset of the base above where the mount puts it (tiles, multiple of 0.25). */
+  /**
+   * Vertical offset of the base above where the mount puts it (tiles, multiple of 0.25). Generator 9: a lifted assembly is
+   * meant to hang, so nothing under it is a note, not a warning.
+   */
   lift?: Height;
   /** Generator 8, assemblies: how it sits. Default { to: "ground" }. */
   on?: AssemblyMount;
@@ -1199,8 +1202,20 @@ export interface Assembly {
   pieces: Record<string, string>;
   /** ≤ PLAN_LIMITS.partsPerAssembly written parts (nested parts counted); expands to ≤ piecesPerAssembly pieces. */
   parts: AssemblyPart[];
-  /** Walkable surfaces in its frame (a claim "walk" makes them floor): x0 < x1, z0 < z1, y the walking height. ≤ 8. */
+  /**
+   * Floors other pieces stand on, in its frame: x0 < x1, z0 < z1, y the top. ≤ 8. Generator 9: the build measures whether
+   * people can stand on them and get there, and says so. A sweep's `floors` count without being written here.
+   */
   decks?: Array<{ x0: number; z0: number; x1: number; z1: number; y: number }>;
+  /**
+   * Generator 9: ways people go that the pieces' sizes do not show, from one standing place to another, in its frame. ≤ 8.
+   * A rise over 0.55 is a climb: there is something to hold all the way up, and room beside it. Any piece within reach counts as
+   * something to hold, so the result names it. A level way passes through at most three pieces, each at least 0.8 wide and tall
+   * enough to be a doorway by itself (from the feet to 1.5 above them or more): they are taken to open or to have an opening,
+   * and the result names them. Elsewhere a floor lies within 0.55 of the way, with gaps of at most 0.5. A way that breaks any of
+   * this fails. A design placed inside another with `use` brings its decks and ways along.
+   */
+  ways?: Array<{ from: Tiles3; to: Tiles3 }>;
   notes?: string;
 }
 

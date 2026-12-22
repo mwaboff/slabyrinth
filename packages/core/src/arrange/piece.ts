@@ -12,7 +12,7 @@
  * not apply, so the measures (`runAxis`, `length`, ...) are the piece's turned outline exactly.
  */
 import type { RoleName } from "../contracts/compiler";
-import type { ThemeId } from "../contracts/plan";
+import type { Assembly, ThemeId } from "../contracts/plan";
 import type { ResolvedVariant } from "../palette/resolve";
 import type { TraitPiece, TraitPool } from "../palette/traitPools";
 import { measurePiece, type PieceMeasures } from "../palette/traits";
@@ -73,6 +73,22 @@ export interface Placed {
    * shell its own, as a path's. The shell's own joints (shellJoint) are the overlaps the helper lays by construction.
    */
   readonly shell?: ShellPlace;
+  /**
+   * Generator 9: the floors and ways of a design placed with `use`, on one of its pieces, in the frame the piece stands
+   * in: whatever turns, moves, copies or mirrors the piece takes them along (arrange/transform.ts `carriedBy`).
+   */
+  readonly carries?: Carried;
+}
+
+/** A floor a design states (Assembly.decks), its outline from above (turned with the design) and its top. */
+export interface Deck {
+  readonly corners: readonly XZ[];
+  readonly y: number;
+}
+
+export interface Carried {
+  readonly decks: readonly Deck[];
+  readonly ways: NonNullable<Assembly["ways"]>;
 }
 
 /**

@@ -10,6 +10,7 @@ import { snapTilePoint, TILE_STEP_ACROSS, TILE_STEP_UP } from "../util/tileGrid"
 import { rotateXZ, turnedHalfExtents } from "../util/turn";
 import { JOINT } from "./jointsShape";
 import type { ArrangePiece, Placed } from "./piece";
+import { carriedBy } from "./transform";
 
 /** Something the expander could not build, in the assembly whose part it is. */
 export interface AssemblyProblem {
@@ -238,7 +239,13 @@ export function onGrid(a: Placed[], part: string, log: ExpandLog): Placed[] {
   let out = a;
   if (best !== undefined && !zero(best.by)) {
     const [dx, dy, dz] = best.by;
-    out = a.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy, z: p.z + dz }));
+    out = a.map((p) => ({
+      ...p,
+      x: p.x + dx,
+      y: p.y + dy,
+      z: p.z + dz,
+      ...carriedBy(p, ([x, y, z]) => [x + dx, y + dy, z + dz]),
+    }));
     log.moves.push({ part, tiles: best.n, by: best.by });
   }
   return out.map((p) => {

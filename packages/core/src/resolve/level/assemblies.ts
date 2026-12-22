@@ -14,7 +14,7 @@
  *
  * Reads: the plan's assemblies and pieces, the level's grid, its roads. Writes: arrangement instances, reserved cells.
  */
-import type { Assembly, AssemblyPiece, MapPlan, StampRef } from "../../contracts/plan";
+import type { AssemblyPiece, MapPlan, StampRef } from "../../contracts/plan";
 import type { ResolvedArrangement, ResolvedArrangementPiece } from "../../contracts/resolved";
 import { CELL_FLAG, EDGE } from "../../contracts/resolved";
 import {
@@ -29,6 +29,8 @@ import {
   planPointOf,
   toInstance,
   type AssemblyLibrary,
+  type Carried,
+  type Deck,
   type Placed,
 } from "../../arrange";
 import { SnapshotPieces } from "../../arrange/assemblyFrame";
@@ -86,7 +88,7 @@ export function stepAssemblies(
     ).at;
     const at: [number, number] = [origin[0], -origin[2]];
     const base = origin[1];
-    const pieces = closed(exp.pieces, plan, snaps, work.profile.jointsClosed, design.decks ?? []);
+    const pieces = closed(exp.pieces, plan, snaps, work.profile.jointsClosed, designFloors(plan, id).decks);
     const claim = s.claim ?? "solid";
     const inst = toInstance(pieces, {
       id: s.id,
@@ -137,7 +139,14 @@ export function designPieces(plan: MapPlan, id: string): Placed[] | null {
   const exp = expandAssembly(id, lib);
   if (design === undefined || exp.problems.length > 0) return null;
   const snaps = new SnapshotPieces(lib.pieces);
-  return closed(exp.pieces, plan, snaps, generatorProfile(plan).jointsClosed, design.decks ?? []);
+  return closed(exp.pieces, plan, snaps, generatorProfile(plan).jointsClosed, designFloors(plan, id).decks);
+}
+
+/** The floors and ways a design states, with those of the designs it uses (switch `assemblyWalk`: its own floors alone). */
+export function designFloors(plan: MapPlan, id: string): Carried {
+  const { decks, ways } = expandAssembly(id, libFor(plan));
+  const own = plan.assemblies?.find((a) => a.id === id)?.decks?.length ?? 0;
+  return generatorProfile(plan).assemblyWalk ? { decks, ways } : { decks: decks.slice(0, own), ways: [] };
 }
 
 /**
@@ -150,7 +159,7 @@ function closed(
   plan: MapPlan,
   snaps: SnapshotPieces,
   jointsClosed: boolean,
-  decks: NonNullable<Assembly["decks"]>,
+  decks: readonly Deck[],
 ): Placed[] {
   if (!jointsClosed) return [...pieces];
   const byPath = new Map<string, Placed[]>();
@@ -171,15 +180,7 @@ function closed(
     .map((p) => snaps.piece(p));
   const floors = [
     { y: 0, polygon: [] as Array<readonly [number, number]> },
-    ...decks.map((d) => ({
-      y: d.y,
-      polygon: [
-        [d.x0, d.z0],
-        [d.x1, d.z0],
-        [d.x1, d.z1],
-        [d.x0, d.z1],
-      ] as Array<readonly [number, number]>,
-    })),
+    ...decks.map((d) => ({ y: d.y, polygon: [...d.corners] })),
   ];
   const meet = JOINT.touch + JOINT.reading;
   return withPlanMeasures(plan, () =>
