@@ -14,7 +14,8 @@
  *  - thinking.block_binding prefix_mismatch_behavior (beta, flag "bindingControls");
  *  - server-side compaction compact_20260112 (beta, flag "compaction");
  *  - mid-conversation {role:"system"} context messages (GA on the supported models).
- * A 400 that names a beta feature disables that flag for the session and the step is retried without it.
+ * A 400 that names a beta feature disables that flag for the session and the step is retried without it. A 400 that
+ * nothing explains is tried once more without the two thinking display betas (DISPLAY_FEATURES).
  */
 import { randomUUID } from "node:crypto";
 import Anthropic, { BadRequestError } from "@anthropic-ai/sdk";
@@ -46,7 +47,7 @@ import type {
   SwitchImpact,
   Usage,
 } from "../types";
-import { BETA_SPECS, BetaFlags, blamedFeature, headerOf, type BetaFeature } from "./betas";
+import { BETA_SPECS, BetaFlags, DISPLAY_FEATURES, blamedFeature, headerOf, type BetaFeature } from "./betas";
 import { isToolJsonParseError, mapAnthropicError } from "./errors";
 import { mergeModelList, modelSpec, pricingOf, staticDescriptors, type AnthropicModelSpec } from "./models";
 import { buildRequest } from "./render";
@@ -160,8 +161,11 @@ export const ANTHROPIC_INFO: ProviderInfo = {
 };
 
 const MAX_JSON_REISSUES = 2;
-/** One try, one more per beta that can be refused, one without old thinking blocks, and the JSON re-issues. */
-const MAX_ATTEMPTS = 2 + BETA_SPECS.length + MAX_JSON_REISSUES;
+/**
+ * One try, one more per beta that can be refused, one without old thinking blocks, one without the display betas after
+ * a 400 that explains nothing, and the JSON re-issues.
+ */
+const MAX_ATTEMPTS = 3 + BETA_SPECS.length + MAX_JSON_REISSUES;
 
 const MAX_TITLE = 120;
 /** Control characters and the marks that turn the writing direction: a title is one plain line. */
@@ -470,6 +474,8 @@ export class AnthropicProvider implements ChatProvider {
     const effortSupported = this.effortSupport.get(request.selection.modelId) ?? spec !== undefined;
     let jsonReissues = 0;
     let stripThinking = false;
+    /** The features this step does without after a 400 that nothing explained; kept off once a request got through. */
+    let without: BetaFeature[] = [];
     /** Attempts that streamed and then failed or were re-issued: billed, so counted. */
     const spent: Accounted[] = [];
     try {
@@ -477,7 +483,8 @@ export class AnthropicProvider implements ChatProvider {
         if (signal.aborted) throw providerError("cancelled", "Stopped.");
         const built = buildRequest(request, {
           spec,
-          flags: this.flags,
+          flags:
+            without.length === 0 ? this.flags : new BetaFlags([...this.flags.disabledList(), ...without]),
           effortSupported,
           cacheTtl: this.options.cacheTtl,
           bindingBehavior: this.options.bindingBehavior,
@@ -485,8 +492,24 @@ export class AnthropicProvider implements ChatProvider {
           showReasoning: this.options.showReasoning,
         });
         const partial: { usage: BetaUsage | null } = { usage: null };
+        const accepted: StepEventSink = (e) => {
+          if (e.type === "started" && without.length > 0) {
+            // it was them: the session goes on without
+            for (const f of without) this.flags.disable(f);
+            this.log("accepted without the thinking display betas; disabled for this session", { without });
+          }
+          onEvent(e);
+        };
         try {
-          const result = await this.streamOnce(client, built.params, request, spec, onEvent, signal, partial);
+          const result = await this.streamOnce(
+            client,
+            built.params,
+            request,
+            spec,
+            accepted,
+            signal,
+            partial,
+          );
           return withEarlierAttempts(result, spent, request.selection.modelId);
         } catch (err) {
           if (partial.usage !== null) {
@@ -513,6 +536,16 @@ export class AnthropicProvider implements ChatProvider {
             if (!stripThinking && /bound to a different conversation/i.test(msg)) {
               stripThinking = true;
               this.log("thinking blocks rejected by the history check; retrying once without them");
+              continue;
+            }
+            const display = built.features.filter((f) => DISPLAY_FEATURES.includes(f));
+            if (
+              display.length > 0 &&
+              without.length === 0 &&
+              mapAnthropicError(err).kind === "invalid_request"
+            ) {
+              without = display;
+              this.log("request rejected without a reason we know; retrying once", { without });
               continue;
             }
           }

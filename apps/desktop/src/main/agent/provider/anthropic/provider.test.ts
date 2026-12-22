@@ -433,11 +433,43 @@ describe("AnthropicProvider.runStep (mocked SDK stream)", () => {
     expect(client.params.at(-1)?.betas).toBeUndefined();
   });
 
-  it("a 400 that names no beta is an invalid_request error (not retried)", async () => {
-    const client = new MockClient([{ error: apiError(400, "messages: roles must alternate") }]);
-    await expect(run(provider(client))).rejects.toMatchObject({
+  // Some organizations (HIPAA-ready ones) get a 400 for the titles, with words we don't know.
+  it("a 400 that names no beta: once more without the thinking display, and the session stays without it", async () => {
+    const client = new MockClient([
+      { error: apiError(400, "This feature is not available for your organization.") },
+      { events: thoughtEvents("First the stair."), final: message([], "end_turn") },
+      { events: [], final: message([], "end_turn") },
+    ]);
+    const p = provider(client);
+    const { result } = await run(p);
+    expect(result.stopReason).toBe("end_turn");
+    expect(client.params[0]?.thinking).toMatchObject({ display: "titles" });
+    // as 0.7.0 asked: thinking, its summary, and every other beta
+    expect(client.params[1]?.thinking).toMatchObject({ type: "adaptive", display: "summarized" });
+    const display = ["thinking-display-titles-2026-12-01", "thinking-token-count-2026-05-13"];
+    expect(client.params[1]?.betas).toEqual(client.params[0]?.betas?.filter((b) => !display.includes(b)));
+    await run(p);
+    expect(client.params).toHaveLength(3);
+    expect(client.params[2]?.thinking).toMatchObject({ display: "summarized" });
+  });
+
+  it("a 400 that has another cause: one extra try, its own error, and the titles stay on", async () => {
+    const refused = { error: apiError(400, "messages: roles must alternate") };
+    const client = new MockClient([refused, refused, { events: [], final: message([], "end_turn") }]);
+    const p = provider(client);
+    await expect(run(p)).rejects.toMatchObject({
       info: { kind: "invalid_request", retryable: false, httpStatus: 400 },
     });
+    expect(client.params).toHaveLength(2);
+    expect(p.flags.disabledList()).toEqual([]);
+    await run(p);
+    expect(client.params[2]?.thinking).toMatchObject({ display: "titles" });
+  });
+
+  it("a 400 that says why (the prompt is too long) gets no extra try", async () => {
+    const client = new MockClient([{ error: apiError(400, "prompt is too long: 1200000 tokens > 1000000") }]);
+    await expect(run(provider(client))).rejects.toMatchObject({ info: { kind: "context_overflow" } });
+    expect(client.params).toHaveLength(1);
   });
 
   it("history-check 400: strips thinking once and retries", async () => {

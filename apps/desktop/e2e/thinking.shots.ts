@@ -81,6 +81,15 @@ async function send(app: ElectronApplication, page: Page, ...events: ChatEvent[]
   }, events);
 }
 
+/** The computer slept for a night: the window's clock is eight hours on, and nothing has come meanwhile. */
+async function sleepOver(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const now = Date.now.bind(Date);
+    Date.now = () => now() + 8 * 60 * 60_000;
+  });
+  await expect(page.locator(".working")).toContainText("The connection was probably lost");
+}
+
 /** One state in every size and theme. */
 async function shoot(page: Page, name: string): Promise<void> {
   await expect(page.locator(".working")).toBeVisible();
@@ -187,6 +196,8 @@ test("before the first map", async () => {
     await send(app, page, step(1), thinking("Deciding how the levels connect"));
     await page.waitForTimeout(48_000);
     await shoot(page, "first-8-quiet");
+    await sleepOver(page);
+    await shoot(page, "first-8-lost");
     await page.locator(".empty__card").getByRole("button", { name: "Stop" }).click();
     await shoot(page, "first-9-stopping");
   } finally {
@@ -290,6 +301,8 @@ test("with a map", async () => {
     await send(app, page, step(3), thinking("Checking which rooms the new stair cuts through"));
     await page.waitForTimeout(48_000);
     await shoot(page, "map-9-quiet");
+    await sleepOver(page);
+    await shoot(page, "map-9-lost");
     await page.locator(".working").getByRole("button", { name: "Stop" }).click();
     await shoot(page, "map-10-stopping");
     await send(app, page, done);

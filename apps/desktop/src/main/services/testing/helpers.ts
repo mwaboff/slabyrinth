@@ -6,7 +6,7 @@ import type { MapPlan, PlanIssue, PlanRules } from "@slabyrinth/core";
 import { memoryLogger } from "../../logger";
 import { createPlanCorePort, type PlanCorePort } from "../../ports/core";
 import type { Dialogs } from "../dialogs";
-import { recordingEmitter } from "../events";
+import { recordingEmitter, type EmitEvent } from "../events";
 import { ProjectService } from "../projectService";
 import { SettingsStore } from "../settingsStore";
 import type { LockEnv } from "../projectLock";
@@ -77,6 +77,8 @@ export async function projectRig(
     dir?: string;
     writeFile?: (file: string, data: string) => Promise<void>;
     moveFile?: (from: string, to: string) => Promise<void>;
+    /** Gets every event main sends, as it is sent. */
+    window?: EmitEvent;
   } = {},
 ): Promise<ProjectRig> {
   const dir = opts.dir ?? (await tempDir("slab-proj-"));
@@ -87,7 +89,7 @@ export async function projectRig(
     logger,
   });
   await settings.load();
-  const emit = recordingEmitter();
+  const emit = recordingEmitter(opts.window);
   const dialogs = scriptedDialogs();
   const trashed: string[] = [];
   const projects = new ProjectService({

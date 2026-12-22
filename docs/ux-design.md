@@ -213,7 +213,9 @@ Four starter cards follow. Clicking one fills the composer without sending it:
 - The bullets come from the version's AI-written `changeSummary` (max 6). The count line is computed by the app from the actual diff, so the user can trust it.
 - **Show on map** switches to the right level and pulses the changed rooms.
 - **Compare with v6** turns on compare mode.
-- **Undo** appears only on the latest card and does the same as `Ctrl+Z`.
+- **Undo** appears only on the latest card, once Claude is done, and does the same as `Ctrl+Z`.
+- The card appears the moment its version is saved, also in the middle of a reply, and stays where it came in. The time and cost are that version's own.
+- When the bullets say no more than the title, the card is one line; a button opens the count line and the actions.
 - Room numbers in the card (④) are links that select the room.
 
 ### 5.6 Streaming, stop and retry

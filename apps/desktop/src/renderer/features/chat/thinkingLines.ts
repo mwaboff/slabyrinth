@@ -25,7 +25,7 @@ export const THINKING_LINES: readonly string[] = [
   "Packing extra rope…",
   "Lacing up the boots…",
   "Asking the innkeeper…",
-  "Haggling with a goblin…",
+  "Haggling with a merchant…",
   "Tiptoeing past the ogre…",
   "Puzzling over the runes…",
   "Listening at the keyhole…",

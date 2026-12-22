@@ -84,7 +84,7 @@ function renderWith(v: Pick<View3dService, "render3d">): NonNullable<EngineHost[
     );
 }
 
-function engineHost(d: EngineDeps): EngineHost {
+export function engineHost(d: EngineDeps): EngineHost {
   const {
     projects,
     settings,

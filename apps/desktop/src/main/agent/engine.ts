@@ -1920,11 +1920,20 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     const d =
       this.cachedDescriptor(selection) ?? (await this.descriptor(selection, provider).catch(() => undefined));
     const snapped = { ...selection, effort: snapEffort(selection.effort, d) };
-    const last = [...conv.items]
-      .reverse()
-      .find((i): i is AssistantItem => i.type === "assistant" && i.usage !== undefined);
-    const tokens = last?.usage ? promptTokens(last.usage) + last.usage.outputTokens : 0;
-    const impact = provider.describeSwitch(conv.selection, snapped, tokens);
+    const replies = conv.items.filter((i): i is AssistantItem => i.type === "assistant").reverse();
+    const usage = replies.find((i) => i.usage !== undefined)?.usage;
+    const tokens = usage ? promptTokens(usage) + usage.outputTokens : 0;
+    // The cache and the reasoning are those of the model that was asked last, whatever was picked since: going there
+    // and back with nothing sent loses nothing.
+    const last = replies[0];
+    const from: ModelSelection = last
+      ? {
+          providerId: last.servedBy.providerId,
+          modelId: last.providerState?.modelId ?? last.servedBy.modelId,
+          effort: conv.meta[last.id]?.effortUsed ?? snapped.effort,
+        }
+      : conv.selection;
+    const impact = provider.describeSwitch(from, snapped, tokens);
     if (selection.effort !== null && snapped.effort !== selection.effort && d) {
       return {
         ...impact,

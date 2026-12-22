@@ -168,6 +168,8 @@ function holdQueue(
   return { queueWait: wait, queueWaitDetail: detail };
 }
 
+const planHead = (): number => useProject.getState().snap?.head ?? 0;
+
 /** A message is on its way to main from now on; the clock the GM sees starts here. */
 const sending = (): Pick<ChatStore, "inFlight" | "sentAt"> => ({ inFlight: true, sentAt: Date.now() });
 /** It started no turn. */
@@ -331,7 +333,12 @@ export const useChat = create<ChatStore>((set, get) => ({
       ...EMPTY_QUEUE,
     });
     if (busyTurn !== null) {
-      const { live, heardAt } = chatReducer(base, { type: "turn_started", turnId: busyTurn, selection });
+      const { live, heardAt } = chatReducer(
+        base,
+        { type: "turn_started", turnId: busyTurn, selection },
+        Date.now(),
+        planHead(),
+      );
       set({ live, heardAt });
     }
   },
@@ -343,7 +350,7 @@ export const useChat = create<ChatStore>((set, get) => ({
   },
   dispatch: (e) => {
     const before = get();
-    const next = chatReducer(before, e);
+    const next = chatReducer(before, e, Date.now(), planHead());
     if (next !== before) {
       const { items, live, last, sentAt, heardAt } = next;
       set({ items, live, last, sentAt, heardAt });
