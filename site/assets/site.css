@@ -593,9 +593,6 @@ figcaption {
     display: block;
     margin-top: 64px;
   }
-  .step--watch .step__text {
-    padding-top: 0;
-  }
   .step figure {
     margin-top: 28px;
   }
