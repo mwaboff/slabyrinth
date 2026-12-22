@@ -47,7 +47,9 @@ export function stoppedReplyNote(items: readonly ChatItem[], head: number): stri
     .join("\n")
     .trim();
   const cut = last.parts.flatMap((p) => (p.type === "notice" ? [p.text] : []));
-  const quote = words.length > QUOTE_LIMIT ? `…${words.slice(-QUOTE_LIMIT)}` : words;
+  // (a cut through an emoji would leave its second half in front)
+  const quote =
+    words.length > QUOTE_LIMIT ? `…${words.slice(-QUOTE_LIMIT).replace(/^[\uDC00-\uDFFF]/, "")}` : words;
   return [
     "The GM stopped your last reply before it was finished, then sent their newest message.",
     ...(words === "" ? [] : ["What you had written of it, which the GM saw:", `"""\n${quote}\n"""`]),

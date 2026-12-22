@@ -180,6 +180,14 @@ ${LAST}`,
     expect(quote).toHaveLength(QUOTE_LIMIT + 1);
   });
 
+  it("never quotes half an emoji", async () => {
+    const s = setup([hang(words(`A dragon \u{1F409}${"x".repeat(QUOTE_LIMIT - 1)}`)), ok]);
+    await s.stop("Tell me all", () => s.host.eventsOf("text_delta").length === 1);
+    await s.say("shorter");
+    const quote = s.notes()[0]?.split('"""')[1]?.trim() ?? "";
+    expect(quote).toBe(`…${"x".repeat(QUOTE_LIMIT - 1)}`);
+  });
+
   it("is told too when the app was closed in between", async () => {
     const s = setup([hang(words("A crypt")), ok]);
     await s.stop("Draw", () => s.host.eventsOf("text_delta").length === 1);

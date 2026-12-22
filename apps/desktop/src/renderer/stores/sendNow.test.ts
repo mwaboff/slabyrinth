@@ -211,6 +211,77 @@ describe("a queued message", () => {
     await flush();
     expect(chat()).toMatchObject({ draft: "and a balcony", queue: [] });
   });
+
+  it("that the queue is handing to main at that moment simply goes: its own reply is not stopped", async () => {
+    let answer: (r: Result<unknown>) => void = () => undefined;
+    sends = [new Promise((r) => (answer = r)), ok];
+    start("t1");
+    queueUp("first", "second");
+    finish("t1", "end_turn");
+    await flush();
+    expect(sent()).toEqual(["first"]);
+    void chat().sendNow(id("first"));
+    start("t2");
+    answer(ok);
+    await flush();
+    expect(cancels()).toBe(0);
+    expect(chat()).toMatchObject({ urgent: null, stopping: false, queueWait: null });
+    finish("t2", "end_turn");
+    await flush();
+    expect(sent()).toEqual(["first", "second"]);
+  });
+});
+
+describe("the composer's own message, sent with Enter, while main has not answered", () => {
+  let answer: (r: Result<unknown>) => void;
+  let sending: Promise<unknown>;
+  beforeEach(() => {
+    sends = [new Promise((r) => (answer = r)), ok];
+    chat().setDraft("Bigger");
+    chat().addRef(hall);
+    sending = chat().send();
+  });
+
+  it("goes once, whatever else is pressed", async () => {
+    expect(chat().enqueueDraft()).toBe(false);
+    await chat().sendNow();
+    start("t1");
+    answer(ok);
+    await sending;
+    await later();
+    expect(sent()).toEqual(["Bigger"]);
+    expect(cancels()).toBe(0);
+    expect(chat()).toMatchObject({ draft: "", refs: [], queue: [], urgent: null });
+  });
+
+  it("does not take other words with it that the GM types meanwhile", async () => {
+    chat().setDraft("and a balcony");
+    answer(ok);
+    await sending;
+    expect(chat().draft).toBe("and a balcony");
+  });
+
+  it("lets other words go at once: its reply is stopped for them", async () => {
+    chat().setDraft("smaller");
+    void chat().sendNow();
+    start("t1");
+    answer(ok);
+    await flush();
+    expect(cancels()).toBe(1);
+    finish("t1", "cancelled");
+    await flush();
+    expect(sent()).toEqual(["Bigger", "smaller"]);
+    expect(chat().draft).toBe("");
+  });
+
+  it("is back in the box when it fails after other words were queued from there", async () => {
+    chat().setDraft("smaller");
+    expect(chat().enqueueDraft()).toBe(true);
+    answer(no("no_api_key", "Add your key."));
+    await expect(sending).rejects.toThrow("Add your key.");
+    expect(chat()).toMatchObject({ draft: "Bigger", refs: [hall], queueWait: "send_failed" });
+    expect(waiting()).toEqual(["smaller"]);
+  });
 });
 
 describe("the other queued messages", () => {
