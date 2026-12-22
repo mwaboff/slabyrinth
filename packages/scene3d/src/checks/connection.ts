@@ -202,6 +202,9 @@ export const memberBrokenCheck: SceneCheck = {
     for (const j of memberJoints(input)) {
       const key = `${String(Math.min(j.a.index, j.b.index))},${String(Math.max(j.a.index, j.b.index))}`;
       if (j.closed || declared.pairs.has(key)) continue;
+      // (two sections of one laid line: read there in the order they were laid)
+      const line = declared.lines.get(j.a.index);
+      if (line !== undefined && declared.lines.get(j.b.index) === line) continue;
       const a = scene.instances[j.a.index];
       const b = scene.instances[j.b.index];
       if (!a || !b) continue;

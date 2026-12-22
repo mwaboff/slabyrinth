@@ -302,15 +302,15 @@ export function partFindings(el: CheckedThing, o: PartReadings): PieceFinding[] 
         (w, b) => (!w || b.gap > w.gap ? b : w),
         null,
       );
-      // its foot on what holds it: some other piece of its element within reach of the first section's box (on a line of
-      // its own it may be held anywhere along it)
+      // its foot on what holds it: some other piece of its element within reach of the first section's box (a line of
+      // its own is held anywhere along it, by the ground too: a group nothing holds is the floating check's)
       const foot = chain[0];
       const others = all.filter((it) => !items.includes(it));
-      const feet = o.line === "own" ? chain : chain.slice(0, 1);
       const held =
         !foot ||
+        o.line === "own" ||
         others.length === 0 ||
-        others.some((it) => feet.some((f) => boxDistance(it.box, f.box) <= MEMBER.footReach));
+        others.some((it) => boxDistance(it.box, foot.box) <= MEMBER.footReach);
       if (worst || !held) {
         const what = !worst
           ? `stands off what holds it at its foot`

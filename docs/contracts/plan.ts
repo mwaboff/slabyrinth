@@ -1341,8 +1341,17 @@ export interface AssemblyGrid extends AssemblyPartCommon {
  * neighbours overlap.
  */
 export interface AssemblyRing extends AssemblyPartCommon {
-  op: "ring"; centre: TilesXZ; count?: number; every?: number; face?: "out" | "in" | "along" | "keep";
-  closed?: boolean; parts: AssemblyPart[];
+  op: "ring";
+  /** Generator 9: three numbers with `axis`, two without; anything else is refused. */
+  centre: TilesXZ | Tiles3;
+  /**
+   * Generator 9: copies round the level line through `centre` along x or z; the first stands where the parts are written, the
+   * next the way AssemblyArc counts. `every` may be any angle. An `along` or `sweep` directly in the ring has its path carried
+   * round and is laid again there; any other part is moved round without turning, since pieces cannot tilt. Refused with it:
+   * `face`, `closed`, and `cuts`, `floors` or `stretch` on a sweep in it.
+   */
+  axis?: "x" | "z";
+  count?: number; every?: number; face?: "out" | "in" | "along" | "keep"; closed?: boolean; parts: AssemblyPart[];
 }
 /** The parts and a copy reflected across x = line (axis "x") or z = line (axis "z"), turned to point the reflected way. */
 export interface AssemblyMirror extends AssemblyPartCommon {
@@ -1355,14 +1364,29 @@ export interface AssemblyGroup extends AssemblyPartCommon {
 /** Another assembly of the plan, turned and moved like a group (depth ≤ PLAN_LIMITS.assemblyDepth, no cycles). */
 export interface AssemblyUse extends AssemblyPartCommon { op: "use"; assembly: ElementId; at?: Tiles3; turn?: number }
 /**
+ * Generator 9: a circle or an arc as a path, in degrees from `from` up to `to` (default 0 and 360; `to` is above `from` and
+ * at most 360 more; across the start write 300 to 420). A full circle closes on itself. axis "y": level, 0 east, 90 north.
+ * axis "z": upright, facing south: 0 east, 90 the top, 180 west. axis "x": upright, facing east: 0 north, 90 the top, 180 south.
+ */
+export interface AssemblyArc { centre: Tiles3; radius: number; axis: "x" | "y" | "z"; from?: number; to?: number }
+/**
  * One piece (or, where the path rises, `slope`) end to end along a path: points [x, z] at height `y`, or [x, y, z]
  * where it rises or falls. 15° facets, overlapping joints, the end flush. Pieces cannot tilt, so a rising stretch is
  * built from the `slope` piece along its own measured slope where it matches within 5°, else from level pieces
  * stepped so each overlaps the one below by the joint overlap; the result says which. `sink`: how far each end goes
- * into what it meets (tiles, default the joint overlap).
+ * into what it meets (tiles, default the joint overlap). Generator 9: an upright stretch is built too, and each piece of a
+ * rising one stands as far on as still overlaps the one before.
  */
 export interface AssemblyAlong extends AssemblyPartCommon {
-  op: "along"; piece: string; slope?: string; path: Array<TilesXZ | Tiles3>; y?: number; closed?: boolean;
+  op: "along";
+  /** Generator 9: or up to 4 pieces: at each place the one that makes the thinnest line at the slope there; then no `slope`. */
+  piece: string | string[];
+  slope?: string;
+  /** Generator 9: or an arc; then no `y` or `closed`. */
+  path: Array<TilesXZ | Tiles3> | AssemblyArc;
+  y?: number; closed?: boolean;
+  /** Generator 9: one smooth curve through three or more points, instead of straight stretches. */
+  smooth?: boolean;
   face?: "out" | "in" | "along"; sink?: number; vary?: AssemblyVary;
 }
 /**

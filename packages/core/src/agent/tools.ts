@@ -2046,7 +2046,13 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
             },
             open: { type: "boolean" },
             note: { type: "string", maxLength: 200 },
-            piece: { $ref: "#/$defs/key" },
+            piece: {
+              oneOf: [
+                { $ref: "#/$defs/key" },
+                { type: "array", items: { $ref: "#/$defs/key" }, minItems: 1, maxItems: 4 },
+              ],
+              description: "A key; along (generator 9) also takes a list of them.",
+            },
             slope: {
               $ref: "#/$defs/key",
               description: "along: the piece used where the path rises or falls.",
@@ -2074,7 +2080,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
               type: "string",
               enum: ["run", "stack", "grid", "ring", "mirror", "group", "use", "along", "revolve", "loft"],
               description:
-                "run: copies moved by step [dx, dy, dz] each, count of them or filling length (the last flush). stack: copies up by rise (tiles), count or filling height. grid: counts [nx, nz] by step [dx, dz]. ring: copies of its parts about centre [x, z] (it takes no radius: the first copy stands where the parts put it), every (degrees, a multiple of 15) or count, face out, in, along or keep; closed raises the count until neighbours overlap. mirror: the parts and a copy across x = line (axis x) or z = line (axis z), turned to point the reflected way (pieceAxis x for a piece that points east-west at turn 0). group: parts in their own frame, turned by turn and moved to at. use: another assembly, turned and moved. along: piece end to end along path ([x, z] at height y, or [x, y, z] where it rises), each set on the previous one's real end with an overlap, end flush; where it rises it uses slope (a piece whose own shape slopes) or steps level pieces so they still overlap; sink pushes each end into what it meets; closed joins the last point to the first. revolve: a round surface of one prop (piece, no parts), course on course: shape dome, bowl, cone or cylinder of radius and height (cone: topRadius), or profile [[radius, height], ...]; face out or in; cap a piece on top; band a piece over every course joint. loft: a closed outline built up in courses: outline {ns, we, corner} (a rounded rectangle) or {points, corner} (any polygon, corners rounded), courses (an inset per course, bottom first: growing leans the face in, shrinking leans it out), piece along every course (a tile only on sides running east-west or north-south), corner a prop, or a kit's curved tile one per corner, for the rounded corners, top a piece laid over the last course, band a piece over every course joint, corners included.",
+                "run: copies moved by step [dx, dy, dz] each, count of them or filling length (the last flush). stack: copies up by rise (tiles), count or filling height. grid: counts [nx, nz] by step [dx, dz]. ring: copies of its parts about centre [x, z] (it takes no radius: the first copy stands where the parts put it), every (degrees, a multiple of 15) or count, face out, in, along or keep; closed raises the count until neighbours overlap; each copy turns to face out by default, so write the parts south of the centre. With axis x or z the ring goes round a level line instead, through centre [x, y, z]: every is any angle, face and closed are left out, an along in it has its path carried round and laid again there, any other part is moved round upright. mirror: the parts and a copy across x = line (axis x) or z = line (axis z), turned to point the reflected way (pieceAxis x for a piece that points east-west at turn 0). group: parts in their own frame, turned by turn and moved to at. use: another assembly, turned and moved. along: one line of pieces laid end to end on a path, each set on the previous one's real end with an overlap, ends flush: points ([x, z] at height y, or [x, y, z] where it rises, straight up too), smooth for one curve through them, closed to join the last to the first; or an arc. No piece tilts: where the path rises, level pieces are stepped so they still overlap, or slope (a piece whose own shape slopes) is used; list 2 to 4 pieces (a long one, an upright one, a short blocky one) and each place gets the one that makes the thinnest line there. The bottom of the pieces lies on a level path, their middle on an upright arc and in a ring with axis. sink pushes each end into what it meets. revolve: a round surface of one prop (piece, no parts), course on course: shape dome, bowl, cone or cylinder of radius and height (cone: topRadius), or profile [[radius, height], ...]; face out or in; cap a piece on top; band a piece over every course joint. loft: a closed outline built up in courses: outline {ns, we, corner} (a rounded rectangle) or {points, corner} (any polygon, corners rounded), courses (an inset per course, bottom first: growing leans the face in, shrinking leans it out), piece along every course (a tile only on sides running east-west or north-south), corner a prop, or a kit's curved tile one per corner, for the rounded corners, top a piece laid over the last course, band a piece over every course joint, corners included.",
             },
             parts: { $ref: "#/$defs/parts" },
             step: {
@@ -2097,22 +2103,54 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
             height: { type: "number", minimum: 0, description: "Above 0." },
             vary: { $ref: "#/$defs/vary" },
             centre: {
-              $ref: "#/$defs/xz",
+              type: "array",
+              items: { type: "number" },
+              minItems: 2,
+              maxItems: 3,
               description:
-                "ring, revolve: left out, [0, 0], the origin of the frame the part is written in: the assembly's, or inside a group that moves its parts, that group's.",
+                "ring, revolve: [x, z]; a ring with axis: [x, y, z]. Left out, the origin of the frame the part is written in: the assembly's, or inside a group that moves its parts, that group's.",
             },
-            every: { type: "integer", minimum: 15, maximum: 180, description: "Degrees, a multiple of 15." },
+            every: {
+              type: "number",
+              minimum: 1,
+              maximum: 180,
+              description: "Degrees, a multiple of 15 (a ring with axis: any).",
+            },
             face: { type: "string", enum: ["out", "in", "along", "keep"] },
             closed: { type: "boolean" },
-            axis: { type: "string", enum: ["x", "z"] },
+            smooth: { type: "boolean", description: "along, generator 9: one curve through the points." },
+            axis: {
+              type: "string",
+              enum: ["x", "z"],
+              description:
+                "mirror: the way it reflects. ring, generator 9: the level line it goes round, x west-east or z north-south.",
+            },
             pieceAxis: { type: "string", enum: ["x", "z"] },
             assembly: { type: "string" },
             path: {
-              type: "array",
-              items: { type: "array", items: { type: "number" }, minItems: 2, maxItems: 3 },
-              minItems: 2,
-              maxItems: 64,
-              description: "[x, z] at height y, or [x, y, z] where it rises or falls.",
+              oneOf: [
+                {
+                  type: "array",
+                  items: { type: "array", items: { type: "number" }, minItems: 2, maxItems: 3 },
+                  minItems: 2,
+                  maxItems: 64,
+                  description: "[x, z] at height y, or [x, y, z] where it rises or falls.",
+                },
+                {
+                  type: "object",
+                  additionalProperties: false,
+                  description:
+                    "Generator 9: a circle or an arc, degrees from `from` up to `to` (0 to 360 by default; across the start write 300 to 420). axis y: level, 0 east, 90 north. axis z: upright, facing south, 0 east, 90 the top. axis x: upright, facing east, 0 north, 90 the top.",
+                  properties: {
+                    centre: { $ref: "#/$defs/xyz" },
+                    radius: { type: "number", minimum: 0 },
+                    axis: { type: "string", enum: ["x", "y", "z"] },
+                    from: { type: "number" },
+                    to: { type: "number" },
+                  },
+                  required: ["centre", "radius", "axis"],
+                },
+              ],
             },
             y: { type: "number" },
             base: { type: "number", description: "revolve, loft: the bottom's height (default 0)." },

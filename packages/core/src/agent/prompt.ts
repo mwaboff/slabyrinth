@@ -30,7 +30,8 @@ import {
  * working TOOL_DEFINITIONS are tools-1.15.0, opened with generator 9 as a copy of tools-1.14.0 (unreleased, free to
  * edit until release). Changed so far: replace, changes, a placement's rot and a part's centre may be left out;
  * write_assembly states its limits on written parts and pieces, and says what a ring and a revolve each take; a level
- * stands on the walls below it; a room's purpose says when its name does not settle it.
+ * stands on the walls below it; a room's purpose says when its name does not settle it; lines at any slope, arcs,
+ * smooth curves, a list of pieces for a line, rings about a level line.
  */
 export const TOOLS_VERSION = "tools-1.15.0";
 

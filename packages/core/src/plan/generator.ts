@@ -872,6 +872,10 @@ const SWITCHES = {
     9,
     "A kept-up room is swept: a room or corridor with no wear on a built floor takes no ground cover, and one the plan states intact (itself, or the place around it when its own words say nothing: resolve/character.ts statedIntact) has no wear, no rubble at its walls and no remains, whatever its theme's finish or its kind. `roomDress: false` keeps ground cover and wall-foot rubble out of the level's rooms too. Before, a polished hall stated intact on a level that asked for no dressing was strewn with pebbles, rubble and bones.",
   ),
+  slopeLines: on(
+    9,
+    "An assembly's line of props is laid at any slope (arrange/assemblyChain.ts): a stretch straight up is built, and each piece of a rising stretch stands as far along as still overlaps the one before, on the written line. Before, an upright stretch was refused, and a rising one took a piece for every step up and every length along, more than its line needs.",
+  ),
 } as const satisfies Record<string, SwitchDeclaration>;
 
 /** The name of a behaviour switch: a key of SWITCHES, so a misspelt `profile.name` is a compile error. */
@@ -938,6 +942,8 @@ interface VocabularyDeclaration {
    * released profiles keep their exact shape; read as empty when absent.
    */
   readonly planFields?: readonly string[];
+  /** Words an assembly is written in, as plan/assemblies.ts `wordsOf` names them. Optional as planFields is. */
+  readonly assemblyWords?: readonly string[];
 }
 
 /** The words each generator adds; one that adds none has no row. */
@@ -945,6 +951,12 @@ const VOCABULARY: Readonly<Partial<Record<GeneratorVersion, VocabularyDeclaratio
   4: { featureTypes: ["clutter", "shelf_line"], levelFields: ["roomDress"], areaFields: ["purpose"] },
   7: { featureTypes: [], levelFields: ["objects"], areaFields: [] },
   8: { featureTypes: [], levelFields: [], areaFields: [], planFields: ["assemblies", "pieces", "kits"] },
+  9: {
+    featureTypes: [],
+    levelFields: [],
+    areaFields: [],
+    assemblyWords: ["ring axis", "ring centre of 3", "along smooth", "along list of pieces", "along arc"],
+  },
 };
 
 /** The plan vocabulary one generator understands (what it added and what the generators before it did). */
@@ -953,6 +965,7 @@ export interface GeneratorVocabulary {
   readonly levelFields: ReadonlySet<string>;
   readonly areaFields: ReadonlySet<string>;
   readonly planFields?: ReadonlySet<string>;
+  readonly assemblyWords?: ReadonlySet<string>;
 }
 
 export type GeneratorProfile = {
@@ -987,9 +1000,11 @@ function profileFor(version: GeneratorVersion): GeneratorProfile {
       featureTypes: words("featureTypes"),
       levelFields: words("levelFields"),
       areaFields: words("areaFields"),
-      ...(upTo.some((v) => VOCABULARY[v]?.planFields !== undefined)
-        ? { planFields: words("planFields") }
-        : {}),
+      ...Object.fromEntries(
+        (["planFields", "assemblyWords"] as const).flatMap((key) =>
+          upTo.some((v) => VOCABULARY[v]?.[key] !== undefined) ? [[key, words(key)]] : [],
+        ),
+      ),
     },
   } as GeneratorProfile;
 }
@@ -1018,7 +1033,7 @@ export function generatorProfile(subject: { readonly generator: number } | numbe
 export const VOCABULARY_SINCE: {
   readonly [K in keyof GeneratorVocabulary]-?: Readonly<Record<string, GeneratorVersion>>;
 } = (() => {
-  const since = { featureTypes: {}, levelFields: {}, areaFields: {}, planFields: {} } as {
+  const since = { featureTypes: {}, levelFields: {}, areaFields: {}, planFields: {}, assemblyWords: {} } as {
     [K in keyof GeneratorVocabulary]-?: Record<string, GeneratorVersion>;
   };
   for (const v of [...GENERATOR_VERSIONS].reverse())

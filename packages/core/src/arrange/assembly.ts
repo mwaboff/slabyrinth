@@ -33,6 +33,7 @@ import type {
   AssemblyPart,
   AssemblyPiece,
   AssemblyRevolve,
+  AssemblyRing,
   KitSnapshot,
   MapPlan,
   PlanIssue,
@@ -42,11 +43,18 @@ import { PLAN_LIMITS } from "../contracts/plan";
 import { generatorProfile } from "../plan/generator";
 import { withPlanMeasures } from "../palette/planMeasures";
 import { snapTile, tileGridBelow, TILE_GRID_ASSUMED, TILE_STEP_ACROSS, TILE_STEP_UP } from "../util/tileGrid";
-import { alongPieces } from "./assemblyAlong";
+import { alongPieces, type AlongWay } from "./assemblyAlong";
 import { openJoints, type OpenJoint } from "./shellSeams";
 import { loftPieces } from "./assemblyLoft";
 import { revolvePieces, type ShellContext } from "./assemblyRevolve";
-import { gridCopies, ringCopies, runCopies, stackCopies, type CopyContext } from "./assemblyCopies";
+import {
+  gridCopies,
+  ringCopies,
+  ringTurns,
+  runCopies,
+  stackCopies,
+  type CopyContext,
+} from "./assemblyCopies";
 import {
   holdsTile,
   isTile,
@@ -59,7 +67,8 @@ import {
   type ExpandLog,
 } from "./assemblyFrame";
 import { pushAll } from "../util/lists";
-import { snapYaw, type ArrangePiece, type GroupRole, type PieceGroup, type Placed } from "./piece";
+import { turnAbout, type V3 } from "./curve";
+import { bounds, snapYaw, type ArrangePiece, type GroupRole, type PieceGroup, type Placed } from "./piece";
 import { transform } from "./transform";
 
 export type { AssemblyProblem, ExpandLog, TileMove } from "./assemblyFrame";
@@ -75,6 +84,8 @@ export interface AssemblyLibrary {
   /** The plan's kit facts (MapPlan.kits): with `pieces`, what the expander knows of pieces no table holds. */
   readonly kits?: Readonly<Record<string, KitSnapshot>>;
   readonly shapeHelpers?: boolean;
+  /** Whether its generator chains lines at any slope (switch `slopeLines`; absent, it does). */
+  readonly slopeLines?: boolean;
   readonly flickers?: { readonly sameOverlap: boolean; readonly sharedPlane: boolean };
 }
 
@@ -86,6 +97,7 @@ export const libraryOf = (
   pieces: plan.pieces ?? {},
   kits: plan.kits ?? {},
   shapeHelpers: generatorProfile(plan).shapeHelpers,
+  slopeLines: generatorProfile(plan).slopeLines,
 });
 
 /** An assembly expanded: its pieces in its own frame, and what the expander refused, changed and moved. */
@@ -132,6 +144,8 @@ interface Where {
   readonly path: string;
   /** Under a part marked `detail`. */
   readonly detail: boolean;
+  /** A ring about a level line carries this part's path round (`ringAboutLevel`). */
+  readonly carried?: NonNullable<AlongWay["carried"]>;
 }
 
 /** The part as notes and problems name it. */
@@ -369,12 +383,17 @@ function layPart(
   if (part.op === "use") return usePart(part, w, run, no);
   if (part.op === "revolve" || part.op === "loft") return shapePart(part, w, run, label, no);
   if (part.op === "along") {
-    const piece = pieceOf(part.piece, w, run, no);
+    const pieces = piecesOf(part.piece, w, run, no);
     const slope = part.slope === undefined ? undefined : pieceOf(part.slope, w, run, no);
-    if (piece === null || slope === null) return null;
-    const laid = alongPieces(part, piece, slope, copyContext(part, w, run, label, no));
+    if (pieces === null || slope === null) return null;
+    const laid = alongPieces(part, pieces, slope, copyContext(part, w, run, label, no), {
+      slopes: run.lib.slopeLines !== false,
+      ...(w.carried ? { carried: w.carried } : {}),
+    });
     return laid === null ? null : turnsChecked(laid, no, w);
   }
+  if (part.op === "ring" && part.axis !== undefined)
+    return ringAboutLevel(part, part.axis, w, run, no, copyContext(part, w, run, label, no));
   const parts = partsOf(part.parts, w, run, false);
   // parts refused inside it leave nothing to copy (their problems are logged)
   if (parts.length === 0) return [];
@@ -408,6 +427,64 @@ function layPart(
       return turnsChecked(transform(child, { turn, dx, dy, dz }), no, w);
     }
   }
+}
+
+/**
+ * A `ring` with an axis (generator 9): copies round the level line through its centre, turning as an arc counts
+ * (arrange/curve.ts turnAbout). A line's path is carried round and laid again there, the middle of its pieces on it; any
+ * other part is laid once and its middle carried round, its pieces turned as written (none can tilt).
+ */
+function ringAboutLevel(
+  part: AssemblyRing,
+  axis: "x" | "z",
+  w: Where,
+  run: Run,
+  no: (message: string, hint: string) => void,
+  c: CopyContext,
+): Placed[] | null {
+  const [x, y, z] = part.centre;
+  if (z === undefined) {
+    no("it goes round a level line and its centre has two numbers", "give centre [x, y, z], y its height");
+    return null;
+  }
+  if (part.face !== undefined || part.closed !== undefined) {
+    no("face and closed go with a ring about an upright line", "leave them out with axis");
+    return null;
+  }
+  const turns = ringTurns(part, c, false);
+  if (turns === null) return null;
+  const { count, step } = turns;
+  const centre: V3 = [x, y, z];
+  const written = part.role !== undefined || part.open === true;
+  const out: Placed[] = [];
+  part.parts.forEach((inner, i) => {
+    const at: Where = {
+      ...w,
+      pointer: `${w.pointer}/parts/${i}`,
+      path: `${w.path}/parts/${i}`,
+      detail: w.detail || inner.detail === true,
+    };
+    const line = "op" in inner && inner.op === "along";
+    const once = line ? [] : partOf(inner, at, run);
+    const b = bounds(once);
+    const middle: V3 = [(b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2];
+    for (let k = 0; k < count && out.length <= CAP; k++) {
+      const to = (p: V3): V3 => turnAbout(centre, axis, k * step, p);
+      let laid: readonly Placed[];
+      if (line) {
+        const said = run.log.notes.length;
+        laid = partOf(inner, { ...at, carried: { to, heading: axis === "x" ? 90 : 0 } }, run);
+        // (what is said of the first copy is not said again of each)
+        if (k > 0) run.log.notes.length = said;
+      } else {
+        const m = to(middle);
+        laid = transform(once, { dx: m[0] - middle[0], dy: m[1] - middle[1], dz: m[2] - middle[2] });
+      }
+      if (laid.length === 0) return;
+      pushAll(out, c.copy(written ? forCopies(laid) : laid, k));
+    }
+  });
+  return out;
 }
 
 function copyContext(
@@ -603,6 +680,17 @@ export function openJointWords(
 /** The key (Assembly.pieces) of a piece of the assembly, by its id; the id when no key names it. */
 const keyIn = (a: Assembly, uuid: string): string =>
   Object.entries(a.pieces).find(([, id]) => id === uuid)?.[0] ?? uuid;
+
+/** The arrangement pieces of a part's key or list of keys; null when one is refused. */
+function piecesOf(
+  keys: string | readonly string[],
+  w: Where,
+  run: Run,
+  no: (message: string, hint: string) => void,
+): ArrangePiece[] | null {
+  const all = [keys].flat().map((k) => pieceOf(k, w, run, no));
+  return all.some((p) => p === null) ? null : all.filter((p) => p !== null);
+}
 
 /** The arrangement piece of a key of the part's assembly; null (and refused) when the key or its snapshot is missing. */
 function pieceOf(
