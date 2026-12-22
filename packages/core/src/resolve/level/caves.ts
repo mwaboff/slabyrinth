@@ -61,6 +61,38 @@ function caveKeep(work: ResolveGrid, ring: number): Set<number> {
   return keep;
 }
 
+/** Is a cell open floor of an area with natural rock walls, what the cave passes shape? */
+function caveFloor(work: ResolveGrid, i: number): boolean {
+  const info = work.ownerAt(i);
+  if (!info || work.state[i] !== CELL.OPEN) return false;
+  return isNaturalWallStyle(info.wallStyle) && !info.isBridge;
+}
+
+/**
+ * Generator 9 (switch `heldFloorsCount`): a height op over a cave's floor keeps that floor flat and its walls as drawn
+ * (caveKeep), whatever height it finds there, so its "changed nothing" is withdrawn: without the op, which the warning
+ * says to remove, the shelves and the ragged outline come back.
+ */
+export function withdrawHeldFloors(work: ResolveGrid): void {
+  if (!work.profile.heldFloorsCount) return;
+  const issues = work.ctx.issues;
+  for (const [k, op] of work.level.terrain.entries()) {
+    if (op.op !== "height") continue;
+    const path = `/levels/${String(work.li)}/terrain/${String(k)}`;
+    const said = issues.findIndex((is) => is.code === "no_effect" && is.path === path);
+    if (said < 0) continue;
+    const held: number[] = [];
+    forEachMaskCell(
+      rasterizeShape(op.shape, { planSeed: work.plan.seed, clip: work.rasterClip() }),
+      (x, y) => {
+        const i = work.idx(x, y);
+        if (i >= 0 && caveFloor(work, i)) held.push(i);
+      },
+    );
+    if (held.length > 0) issues.splice(said, 1);
+  }
+}
+
 /**
  * Generator 4 (switch `caveOutlines`): chambers and corridors with natural rock walls get ragged, bulging outlines
  * (resolve/caveOutline.ts), passages at least two cells wide, every connection kept. Runs right after the areas are
@@ -112,17 +144,12 @@ export function stepCaveOutlines(work: ResolveGrid): void {
  */
 export function stepCaveRelief(work: ResolveGrid): void {
   if (!work.profile.caveRelief) return;
-  const cave = (i: number): boolean => {
-    const info = work.ownerAt(i);
-    if (!info || work.state[i] !== CELL.OPEN) return false;
-    return isNaturalWallStyle(info.wallStyle) && !info.isBridge;
-  };
   const dry = (i: number): boolean =>
     ((work.flags[i] as number) & (CELL_FLAG.WATER | CELL_FLAG.NO_FLOOR | CELL_FLAG.BRIDGE)) === 0;
   const floor: number[] = [];
   const count = new Map<number, number>();
   for (let i = 0; i < work.n; i++)
-    if (cave(i) && dry(i)) {
+    if (caveFloor(work, i) && dry(i)) {
       floor.push(i);
       count.set(work.height[i] as number, (count.get(work.height[i] as number) ?? 0) + 1);
     }

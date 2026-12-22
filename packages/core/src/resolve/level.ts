@@ -20,7 +20,7 @@
 import { checkAreaFields, stepAreas, stepBase } from "./level/areas";
 import { stepAssemblies } from "./level/assemblies";
 import { stepBridgeRubble, stepBridges, stepRailings } from "./level/bridges";
-import { stepCaveOutlines, stepCaveRelief } from "./level/caves";
+import { stepCaveOutlines, stepCaveRelief, withdrawHeldFloors } from "./level/caves";
 import type { ResolvedLevel } from "../contracts/resolved";
 import { stepCellRows } from "./level/cellRows";
 import { stepDeadEnds } from "./level/deadEnds";
@@ -48,6 +48,7 @@ export function runPhase1(s: ResolveLevelState): void {
   work.structs?.afterAreas(work);
   checkUnderSurvivors(work, under);
   stepTerrain(work, "over", terrain);
+  withdrawHeldFloors(work);
   work.structs?.afterTerrain(work);
   stepCaveRelief(work);
   stepPathWaysUp(work, s.paths, s.relief);

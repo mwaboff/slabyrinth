@@ -856,6 +856,10 @@ const SWITCHES = {
     9,
     "The review's no_focal_point counts an assembly the level places as its focal point, when it is big or tall and not one of many alike (review/review.ts builtFocal, REVIEW.focus). Before, only the palette's focal features, an enclosure or a courtyard counted, so a hall with a great built centrepiece was told that nothing stands out.",
   ),
+  heldFloorsCount: on(
+    9,
+    "A height op over a cave's floor that finds the height it sets is not said to change nothing (resolve/level/caves.ts withdrawHeldFloors): it keeps that floor flat and its walls as drawn. Before, the no_effect warning said to remove it, and without it the cave's own shelves rose back over the floor and half buried the walls.",
+  ),
 } as const satisfies Record<string, SwitchDeclaration>;
 
 /** The name of a behaviour switch: a key of SWITCHES, so a misspelt `profile.name` is a compile error. */
