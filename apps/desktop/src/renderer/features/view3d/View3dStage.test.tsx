@@ -48,7 +48,7 @@ beforeEach(() => {
   useApp.getState().closeSettings();
   useApp.getState().setRoute("boot");
   useApp.setState({
-    banners: { tsMissing: false, offline: false, saveFailed: null },
+    banners: { tsMissing: false, offline: false },
     tsBannerDismissed: false,
   });
   useMap.getState().reset();

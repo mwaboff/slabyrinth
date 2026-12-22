@@ -104,7 +104,7 @@ export async function openProject(path?: string): Promise<void> {
     const snap = await switchProject(() => call("project:open", path !== undefined ? { path } : {}));
     if (snap) openSnapshot(snap);
   } catch (e) {
-    fail("Couldn't open that project.", e);
+    fail("Couldn't open that map.", e);
   }
 }
 
@@ -117,7 +117,7 @@ export async function newProject(prompt?: string): Promise<void> {
       useChat.getState().focusComposer();
     }
   } catch (e) {
-    fail("Couldn't create a project.", e);
+    fail("Couldn't make a new map.", e);
   }
 }
 

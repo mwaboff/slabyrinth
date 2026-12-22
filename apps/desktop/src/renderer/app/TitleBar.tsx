@@ -284,10 +284,8 @@ export function TitleBar() {
             {/* (keyed: a name being typed is never taken along to the next map) */}
             <ProjectName key={projectId} />
           </div>
-          <span
-            className={`saved${saveState === "failed" ? " saved--failed" : saveState === "saved" ? " saved--ok" : ""}`}
-            role="status"
-          >
+          {/* (no live region: it changes with every change of the map; a failure is announced by its banner) */}
+          <span className={`saved ${saveState === "failed" ? "saved--failed" : "saved--ok"}`}>
             {saveState === "saving" ? "Saving…" : saveState === "failed" ? "Couldn't save" : "Saved"}
           </span>
         </>

@@ -45,6 +45,22 @@ describe("SettingsStore", () => {
     },
   );
 
+  it("a setting that can't be written holds until the app closes, and the caller is told so", async () => {
+    const store = make();
+    await store.load();
+    await fsp.mkdir(file); // a folder where the file would go: every write fails
+    const heard: string[] = [];
+    store.onChange((s) => heard.push(s.ui.theme));
+    await expect(store.update({ ui: { theme: "dark" } })).rejects.toMatchObject({
+      code: "io",
+      message: expect.stringMatching(
+        /^The setting holds until you close Slabyrinth, but it couldn't be saved\. /,
+      ) as unknown,
+    });
+    expect(store.get().ui.theme).toBe("dark");
+    expect(heard).toEqual(["dark"]);
+  });
+
   it("merges nested patches, persists, and notifies", async () => {
     const store = make();
     await store.load();

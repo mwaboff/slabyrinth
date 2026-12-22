@@ -34,7 +34,7 @@ interface AppState {
   toasts: Toast[];
   confirm: ConfirmRequest | null;
   /** Non-blocking banners under the title bar. */
-  banners: { tsMissing: boolean; offline: boolean; saveFailed: string | null };
+  banners: { tsMissing: boolean; offline: boolean };
   tsBannerDismissed: boolean;
   chatCollapsed: boolean;
   briefOpen: boolean | null;
@@ -64,7 +64,7 @@ export const useApp = create<AppState>((set, get) => ({
   menuOpen: false,
   toasts: [],
   confirm: null,
-  banners: { tsMissing: false, offline: false, saveFailed: null },
+  banners: { tsMissing: false, offline: false },
   tsBannerDismissed: false,
   chatCollapsed: false,
   briefOpen: null,

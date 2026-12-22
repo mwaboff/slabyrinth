@@ -248,12 +248,14 @@ function toastNotSent(m: OutgoingMessage, reason: string): void {
 
 /** Says that the reply ended because its map was left (Home, another map, a map file opened from outside). */
 function toastStoppedByLeaving(versions: number): void {
-  const name = useProject.getState().snap?.name ?? "the last map";
+  const { snap, saveState } = useProject.getState();
   useApp.getState().toast({
-    lead: `Claude's reply on "${name}" was stopped, because you left that map.`,
+    lead: `Claude's reply on "${snap?.name ?? "the last map"}" was stopped, because you left that map.`,
     body:
       versions > 0
-        ? "The versions it had saved are kept."
+        ? saveState === "failed"
+          ? "Its last changes may not be saved."
+          : "The versions it had saved are kept."
         : "It hadn't changed the map yet. Go back and send your message again.",
     tone: "warn",
     ms: 8000,

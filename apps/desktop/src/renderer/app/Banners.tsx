@@ -16,6 +16,8 @@ export { useTsBannerShown } from "./tsBanner";
 export function Banners() {
   const route = useApp((s) => s.route);
   const banners = useApp((s) => s.banners);
+  /** The open map's name, when its saves go on failing. */
+  const unsaved = useProject((s) => (s.saveState === "failed" && s.snap !== null ? s.snap.name : null));
   const secrets = useSettings((s) => s.secrets);
   const settings = useSettings((s) => s.settings);
   const showTs = useTsBannerShown();
@@ -42,27 +44,25 @@ export function Banners() {
     <div>
       <AddonUpdatedNotice />
       {route === "workspace" && <LargerMapNotice />}
-      {banners.saveFailed !== null && (
+      {route === "workspace" && unsaved !== null && (
         <div className="banner banner--danger" role="alert">
           <Icon name="error" className="banner__icon" />
           <span className="banner__text">
-            <b>Couldn't save "{banners.saveFailed}".</b> Slabyrinth can't write to the maps folder. Your work
-            is kept in memory — choose another location.
+            <b>Your last changes to "{unsaved}" aren't saved.</b> Slabyrinth can't write to the map's file and
+            keeps trying. The disk may be full, the drive disconnected, or a security program may block it. To
+            be safe, save the map somewhere else.
           </span>
           <span className="banner__actions">
+            {/* (while its file can't be written, main lets the map go on in the copy) */}
             <button
               className="btn btn--sm"
-              onClick={() => void run("project:saveCopyAs", undefined, "Couldn't save a copy.")}
+              onClick={() =>
+                void run("project:saveCopyAs", undefined, "Couldn't save it there.", (r) => {
+                  if (r) useApp.getState().toast({ lead: "Map saved.", body: r.path });
+                })
+              }
             >
-              Save a copy as…
-            </button>
-            <button
-              className="btn btn--sm btn--ghost"
-              onClick={() => {
-                useApp.getState().openSettings("projects");
-              }}
-            >
-              Change maps folder
+              Save somewhere else…
             </button>
           </span>
         </div>
