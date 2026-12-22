@@ -489,7 +489,8 @@ send(text, selection?, answers?, intent?):
 **Plan locking.** UI geometry and text edits are refused with code `busy` while a turn runs. The UX already makes the map read-only during revisions. The map's name is not part of the plan: `project:rename` works at any time.
 
 **Cancellation.** One `AbortController` per turn is passed as the request `signal`.
-- On abort, the step in flight is discarded from the API transcript. Streamed text is kept display-only, marked "Stopped" (UX §5.6), using `excludedFromContext`.
+- On abort, the step in flight is discarded from the API transcript. An assistant item always marks the place, display-only (`excludedFromContext`), shown as "Stopped" (UX §5.6): the text streamed so far, and a notice when a thought or a plan change was cut off.
+- The GM's next message then gets one `resumed` context item before it (`agent/stoppedReply.ts`): the GM stopped the reply, the text it had written (its last 2000 characters), what was cut off, the version the map is at. It is worked out from the conversation alone, so it also comes after a restart, never twice, and not after Retry.
 - Tools already executed in earlier steps stay applied, as versions. Their results are already in the transcript, so the history stays consistent, and the GM can undo.
 
 **Retries.**
@@ -1535,7 +1536,7 @@ This removes the clipboard step but not hand placement. Open questions: whether 
 3. **UX "recommended mid-tier model (Sonnet)" vs the brief's default (Opus).** Decided with the move to Claude 5.6 (`decisions.md`, 2026-12-21): Sonnet 5.6 at medium is the default and marked Recommended. Opus 5.6 is offered beside it.
 4. **UX §9.4 per-seam markers vs research's two global corner markers.** Chosen: corner markers, with the second raised to the top of the map (an extension; verify in game). Paste-guide copy must change.
 5. **UX §8.7 "JSON, optionally zipped".** Plain JSON in v1; the reader accepts gzip.
-6. **UX §5.6 "Stopping keeps streamed text".** Kept for display only and never sent back to the model.
+6. **UX §5.6 "Stopping keeps streamed text".** Kept for display and never replayed as a message; the app's note before the next message quotes it.
 7. **UX Smart effort.** Active only where per-message effort exists; a top-level flip would reset the cache each time.
 8. **Research suggests Node `zlib`.** fflate is used so core stays platform-neutral. Acceptance compares raw payload bytes.
 9. **`palette-draft.json` vocabulary.** It is kit-shaped (`wall_1`, `floor_2x2`, flat entries) rather than semantic roles. The import script maps it, and the gaps (materials, many features) are listed in WP3's report.

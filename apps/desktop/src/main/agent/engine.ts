@@ -84,6 +84,7 @@ import {
   trimStalePictures,
 } from "./pictures";
 import { SIZE_TIER_PREFIX, sizeTierText, withSizeTier } from "./sizeTierText";
+import { stoppedParts, stoppedReplyNote, type Writing } from "./stoppedReply";
 import { ThinkingPace } from "./thinkingPace";
 import { createDefaultRegistry } from "./provider/registry";
 import { EFFORT_LEVELS } from "./provider/types";
@@ -287,7 +288,8 @@ type StepNext = "continue" | "stop";
 /** A step's event sink: forwards the provider's stream as chat events and keeps what it streamed and spent. */
 interface StepSink {
   onEvent: (e: StepEvent) => void;
-  streamed: () => string;
+  /** What is kept of the step if it is stopped now. */
+  stopped: () => AssistantPart[];
   trackers: Map<string, ProgressTracker>;
   spent: () => Usage;
 }
@@ -596,6 +598,9 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
         createdAt: now,
       });
     }
+    const note = stoppedReplyNote(conv.items, this.project().history.head);
+    if (note !== null)
+      items.push({ type: "context", id: this.newId(), reason: "resumed", text: note, createdAt: now });
     const user: Extract<ChatItem, { type: "user" }> = {
       type: "user",
       id: this.newId(),
@@ -908,7 +913,7 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     }
     const info = errorInfo(err);
     if (signal.aborted || info?.kind === "cancelled") {
-      this.cancelled(t, sink.streamed(), spent);
+      this.cancelled(t, sink.stopped(), spent);
       return "stop";
     }
     if (info && isRetryableKind(info.kind) && loop.busyRetries < BUSY_BACKOFF_MS.length) {
@@ -925,7 +930,7 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
       try {
         await this.sleep(delay, signal);
       } catch {
-        this.cancelled(t, "");
+        this.cancelled(t);
         return "stop";
       }
       return "continue";
@@ -951,7 +956,7 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     loop: TurnLoop,
   ): Promise<StepNext> {
     if (result.stopReason === "cancelled") {
-      this.cancelled(t, sink.streamed(), result.usage);
+      this.cancelled(t, sink.stopped(), result.usage);
       return "stop";
     }
     const assistant = result.assistant;
@@ -995,7 +1000,7 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
           return "stop";
         }
         if (signal.aborted) {
-          this.cancelled(t, "");
+          this.cancelled(t);
           return "stop";
         }
         // The revision limit: the model has made its allowance of versions and wants another step. Stop between
@@ -1064,6 +1069,7 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
 
   private stepSink(t: TurnState, step: number): StepSink {
     let text = "";
+    let writing: Writing = null;
     let spent: Usage = ZERO_USAGE;
     const trackers = new Map<string, ProgressTracker>();
     const bytes = new Map<string, number>();
@@ -1072,16 +1078,19 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
       switch (e.type) {
         case "started":
           text = "";
+          writing = null;
           pace.ended();
           this.emit({ type: "step_started", turnId: t.turnId, step, servedBy: e.servedBy });
           break;
         case "thinking": {
+          writing = { kind: "thought" };
           const send = pace.next(e.title, performance.now());
           if (send !== null) this.emit({ type: "thinking", turnId: t.turnId, step, ...send });
           break;
         }
         case "text_delta":
           pace.ended();
+          writing = null;
           text += e.text;
           this.emit({ type: "text_delta", turnId: t.turnId, step, text: e.text });
           break;
@@ -1090,6 +1099,7 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
           break;
         case "tool_call_start": {
           pace.ended();
+          writing = { kind: "call", name: e.name };
           this.emit({ type: "tool_call_started", turnId: t.turnId, step, callId: e.callId, name: e.name });
           const tracker = createProgressTracker(e.name);
           if (tracker) trackers.set(e.callId, tracker);
@@ -1116,7 +1126,7 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
           break;
       }
     };
-    return { onEvent, streamed: () => text, trackers, spent: () => spent };
+    return { onEvent, stopped: () => stoppedParts(text, writing), trackers, spent: () => spent };
   }
 
   private account(t: TurnState, usage: Usage, cost: Cost | null): void {
@@ -1705,22 +1715,24 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     }
   }
 
-  /** `used`: the stopped step's tokens, kept with the text it streamed so the reply can be listed with them. */
-  private cancelled(t: TurnState, streamed: string, used: Usage = ZERO_USAGE): void {
-    if (streamed.length > 0) {
-      const item: AssistantItem = {
-        type: "assistant",
-        id: this.newId(),
-        turnId: t.turnId,
-        parts: [{ type: "text", text: streamed }],
-        stopReason: "cancelled",
-        servedBy: { providerId: t.selection.providerId, modelId: t.selection.modelId },
-        excludedFromContext: true,
-        createdAt: this.nowIso(),
-      };
-      if (promptTokens(used) + used.outputTokens > 0) item.usage = used;
-      this.appendAssistant(t, item, "stopped");
-    }
+  /**
+   * The GM stopped the turn. An item always marks the place, also when nothing had been written: the chat shows there
+   * that the reply was stopped, and the next message's note reads it (stoppedReply.ts). `parts`: what is kept of the
+   * step it stopped in; `used`: that step's tokens, so the reply can be listed with them.
+   */
+  private cancelled(t: TurnState, parts: AssistantPart[] = [], used: Usage = ZERO_USAGE): void {
+    const item: AssistantItem = {
+      type: "assistant",
+      id: this.newId(),
+      turnId: t.turnId,
+      parts,
+      stopReason: "cancelled",
+      servedBy: { providerId: t.selection.providerId, modelId: t.selection.modelId },
+      excludedFromContext: true,
+      createdAt: this.nowIso(),
+    };
+    if (promptTokens(used) + used.outputTokens > 0) item.usage = used;
+    this.appendAssistant(t, item, "stopped");
     this.emit(
       this.withOutstanding(t, {
         type: "turn_finished",

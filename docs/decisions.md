@@ -27,7 +27,7 @@ what the UX spec says:
 | Asset substitution | Curated fallback chain only: palette `alternates` → role `fallback` → `generic` theme → drop with a warning. No palette role is filled by searching the catalog. A scanned catalog adds two things to a build: 16 listed pieces join their `feature.*` roles when the install has them (`palette/auto.ts`; log, 2026-12-21), and a `custom` feature finds its piece by name. The build always succeeds. |
 | Chunk alignment markers | Two global corner markers shared by every chunk of a build (so stacked levels align vertically too). Omitted when the whole build is one chunk. The paste-guide copy follows this, not UX §9.4's per-seam wording. The raised second marker still needs an in-game check. |
 | Project file | Plain JSON `.slabyrinth` in v1; the reader also accepts gzip. |
-| Stopped turns | Streamed text is kept for display only and never sent back to the model. |
+| Stopped turns | Streamed text is kept for display and never replayed as a message; the app's note before the GM's next message quotes it (log, 2026-12-21). |
 | Stamps (future) | Stamp asset in `ProjectFile.stamps`; each placement is a `StampRef` in the plan level, so it is versioned like everything else. |
 | "Open in TaleSpire" | "Copy & open TaleSpire": copy the slab, then launch or focus the game. Never implies import. |
 

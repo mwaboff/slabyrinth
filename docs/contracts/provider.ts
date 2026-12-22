@@ -157,8 +157,9 @@ export type ChatItem =
       providerState?: ProviderMessageState;
       usage?: Usage;
       /**
-       * true for stopped (cancelled) partial output and refused output: kept for display, NEVER sent to any model
-       * (a partial message cannot be replayed faithfully).
+       * true for stopped (cancelled) partial output and refused output: kept for display, never replayed as a message
+       * (a partial message cannot be replayed faithfully). The app's note before the next message quotes the text of a
+       * stopped reply.
        */
       excludedFromContext?: boolean;
       createdAt: string;
