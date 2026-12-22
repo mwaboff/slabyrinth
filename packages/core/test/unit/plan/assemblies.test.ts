@@ -105,10 +105,15 @@ describe("generator 8", () => {
       "assembly_mount_invalid /levels/0/stamps/0/on",
     ]);
     expect(roof[0]?.message).toMatch(/the roof mount is not yet built; only the ground is/);
-    expect(errors(planWith(8, [{ ...placed, on: { to: "ground" }, claim: "walk" }]))).toEqual([
+    expect(errors(planWith(8, [{ ...placed, on: { to: "ground" }, claim: "none" }]))).toEqual([
       "stamp_unsupported /levels/0/stamps/0/claim",
     ]);
+    expect(errors(planWith(9, [{ ...placed, claim: "none" }]))).toEqual([]);
     expect(errors(planWith(8, [{ ...placed, claim: "solid" }]))).toEqual([]);
+    // (words that were never built are gone: what they said is measured)
+    for (const v of [8, 9] as const)
+      for (const gone of [{ claim: "walk" }, { claim: "over" }, { on: { to: "air", height: 2 } }])
+        expect(errors(planWith(v, [{ ...placed, ...gone } as unknown as StampRef]))[0]).toMatch(/^schema /);
   });
 
   it("a design nothing places is assembly_unplaced (info); one used inside a placed design is not", () => {

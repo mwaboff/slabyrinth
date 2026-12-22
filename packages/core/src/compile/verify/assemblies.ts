@@ -1173,8 +1173,7 @@ export function checkAssemblies(
       inst: ReturnType<VerifyCtx["arrangementOf"]>,
     ): PieceFinding[] => {
       const plan = ctx.opts.plan;
-      if (!profile.assemblyWalk || !plan || !laid || inst?.assembly === undefined || inst.mount === "air")
-        return [];
+      if (!profile.assemblyWalk || !plan || !laid || inst?.assembly === undefined) return [];
       const own = designFloors(plan, inst.assembly);
       if (own.decks.length + own.ways.length === 0) return [];
       const ground = (x: number, z: number): number | null => {
@@ -1224,7 +1223,7 @@ export function checkAssemblies(
       const inst = ctx.arrangementOf(lv.levelId, id);
       const lift = lifts.get(id) ?? 0;
       // its ground: where the mount puts its base, below any lift (a lifted placement stands on what is under it)
-      const base = inst?.mount === "air" ? null : (inst?.base ?? 0) - lift;
+      const base = (inst?.base ?? 0) - lift;
       // the pieces of other things near this placement
       const own = pieces.map((p) => drawnBox(p.pose));
       const g = FLOAT.gap;
