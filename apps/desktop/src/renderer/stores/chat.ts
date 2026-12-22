@@ -283,6 +283,12 @@ function notSent(m: OutgoingMessage, reason: string): void {
   if (m.id === DRAFT) toastNotSent(m, reason);
 }
 
+/** The box once main has the words that were in it: something else the GM put into it meanwhile stays. */
+function boxWithout(m: Pick<QueuedMessage, "text" | "refs">): Partial<ChatStore> {
+  const { draft, refs } = useChat.getState();
+  return draft.trim() === m.text ? { draft: "", refs: refs.filter((r) => !m.refs.includes(r)) } : {};
+}
+
 /**
  * Main has `m`: it leaves the place it was in. (Asked when its turn starts and when main's answer comes, whichever is
  * first; the second time nothing is left to do.)
@@ -294,10 +300,7 @@ function taken(m: OutgoingMessage): Partial<ChatStore> {
     queue,
     ...(queue.length === 0 ? EMPTY_QUEUE : {}),
     ...(st.urgent?.id === m.id ? { urgent: null } : {}),
-    // (something else put into the box meanwhile stays there)
-    ...(m.id === DRAFT && st.draft.trim() === m.text
-      ? { draft: "", refs: st.refs.filter((r) => !m.refs.includes(r)) }
-      : {}),
+    ...(m.id === DRAFT ? boxWithout(m) : {}),
   };
 }
 
@@ -305,6 +308,8 @@ function taken(m: OutgoingMessage): Partial<ChatStore> {
 let confirming = false;
 /** The message `sendQueued` is handing to main. */
 let handing: OutgoingMessage | null = null;
+/** The box's own words while `send` hands them to main (which can take seconds): they stay in the box until then. */
+let fromBox: string | null = null;
 
 /**
  * Sends the next message, when it may go: nothing is running, the open project is not changing, and the project main
@@ -505,22 +510,28 @@ export const useChat = create<ChatStore>((set, get) => ({
         })),
       };
     set({ ...sending(), spendWarning: null });
+    // a prepared text leaves the box alone
+    const own = opts.text === undefined ? { text, refs: st.refs } : null;
+    const gen = generation;
+    if (own) fromBox = text;
     const r = await tryCall("chat:send", req);
+    if (own) fromBox = null;
     if (!r.ok) {
-      set(NOT_SENT);
-      if (r.error.code === "busy") return false; // a turn is already running: quiet, the draft stays
+      // the words are in the box still, or again if the GM has emptied it meanwhile
+      const back = own !== null && gen === generation && get().draft.trim() === "";
+      set({ ...NOT_SENT, ...(back ? { draft: own.text, refs: own.refs } : {}) });
+      if (r.error.code === "busy") return false; // a turn is already running: quiet
       // messages queued behind this one while it was on its way have no turn to follow: they wait for the GM
       if (opts.refs === undefined && get().queue.length > 0) set(holdQueue("send_failed", LOST_START));
       throw new BridgeError(r.error);
     }
     armInFlightTimeout();
-    // (a prepared text leaves the box alone, with what the GM typed while it was on its way)
-    set({ ...(opts.text === undefined ? { draft: "", refs: [] } : {}), answers: {}, carried: null });
+    set({ ...(own ? boxWithout(own) : {}), answers: {}, carried: null });
     return true;
   },
   enqueueDraft: () => {
     const st = get();
-    if (st.urgent?.id === DRAFT) return false; // it is going already
+    if (st.urgent?.id === DRAFT || st.draft.trim() === fromBox) return false; // it is going already
     const queue = enqueue(st.queue, st.draft, st.refs);
     if (queue === null) return false;
     // the queue is this project's from its first message on
@@ -585,6 +596,8 @@ export const useChat = create<ChatStore>((set, get) => ({
     const draft = { id: DRAFT, text: st.draft.trim(), refs: st.refs };
     const m = id === DRAFT ? draft : st.queue.find((x) => x.id === id);
     if (st.urgent !== null || m === undefined || m.text === "") return;
+    // it is on its way to main already: stopping now would stop its own reply, or send it twice
+    if (id === DRAFT ? m.text === fromBox : handing?.id === id) return;
     const openProject = useProject.getState().snap?.projectId ?? null;
     // the GM had pressed Stop itself already: that pauses the others, as ever
     const stopped = st.stopping && st.queue.length > 0 && st.queueWait === null;
