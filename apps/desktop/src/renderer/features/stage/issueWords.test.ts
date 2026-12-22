@@ -14,7 +14,14 @@ import {
 } from "@slabyrinth/core";
 import compilerContract from "../../../../../../docs/contracts/compiler.ts?raw";
 import planContract from "../../../../../../docs/contracts/plan.ts?raw";
+import street from "../../../../../../packages/core/test/fixtures/plans/building-rooms-street-v1.json?raw";
+import cave from "../../../../../../packages/core/test/fixtures/plans/cave.json?raw";
+import ruins from "../../../../../../packages/core/test/fixtures/plans/condition-street-v1.json?raw";
 import inn from "../../../../../../packages/core/test/fixtures/plans/inn-interior-v1.json?raw";
+import ferry from "../../../../../../packages/core/test/fixtures/plans/reed-ferry-crossing-v1.json?raw";
+import grotto from "../../../../../../packages/core/test/fixtures/plans/smugglers-grotto-v3.json?raw";
+import glen from "../../../../../../packages/core/test/fixtures/plans/three-step-glen-v1.json?raw";
+import rooms from "../../../../../../packages/core/test/fixtures/plans/two-rooms-door.json?raw";
 import { useChat } from "../../stores/chat";
 import { askToFix, issueItems } from "./Issues";
 import { ISSUE_WORDS, issueWords } from "./issueWords";
@@ -136,6 +143,132 @@ describe("the names in a sentence", () => {
     const said = [...lines(broken), ...build.diagnostics.map(issueWords(whole))];
     expect(said.length).toBeGreaterThan(5);
     for (const line of said) expect(line).not.toMatch(/"[a-z0-9_~#]+"|[a-z]_[a-z]|\d,\d|undefined/);
+  });
+});
+
+describe("core's own findings", () => {
+  const read = (raw: string, change: (l: MapPlan["levels"][number]) => void = () => undefined): MapPlan => {
+    const p = JSON.parse(raw) as MapPlan;
+    change(p.levels[0] as MapPlan["levels"][number]);
+    return p;
+  };
+  /** What the GM reads of each finding with this code. */
+  const said = (p: MapPlan, code: string): string[] =>
+    validatePlan(p, planRules(bundledPalettes()))
+      .issues.filter((i) => i.code === code)
+      .map(issueWords(p));
+  const statue = (x: number, y: number) => ({
+    id: "blocker",
+    type: "statue" as const,
+    at: [x, y] as [number, number],
+  });
+  const DRY = "Some dry floor lies lower than the water on this level, so TaleSpire's water would cover it.";
+
+  it("tell a channel that is only dug deeper from water that floods a floor or stays dry", () => {
+    const brook = read(rooms, (l) => {
+      l.terrain = [
+        {
+          id: "brook",
+          op: "chasm",
+          points: [
+            [0, 7],
+            [13, 7],
+          ],
+          width: 1,
+          depth: 0.5,
+          floor: "water_shallow",
+        },
+      ];
+    });
+    expect(said(brook, "water_level")).toEqual([
+      "A water channel was made a little deeper than planned (1 tile), so that TaleSpire's water stays in it.",
+    ]);
+    expect(said(read(grotto), "water_level")).toEqual([DRY]);
+    expect(said(read(glen), "water_level")).toEqual([
+      "Some of the water lies too high for TaleSpire's one water level, and would look dry.",
+    ]);
+  });
+
+  it("tell a corridor that is too narrow at a spot from a shape that can't be drawn", () => {
+    const tight = read(rooms, (l) => {
+      const room = (id: string, x: number) =>
+        ({ id, kind: "room", shape: { type: "rect", x, y: 3, w: 2, h: 2 } }) as const;
+      l.areas = [
+        {
+          id: "passage",
+          kind: "corridor",
+          name: "Long Passage",
+          shape: { type: "rect", x: 5, y: 1, w: 1, h: 6 },
+        },
+        room("west", 3),
+        room("east", 6),
+      ];
+      l.openings = [];
+      l.features = [];
+    });
+    expect(said(tight, "shape_invalid")).toEqual([
+      "Long Passage is too narrow at one spot: its walls leave no clear floor there.",
+    ]);
+    const slanted = read(rooms, (l) => {
+      l.walls = [
+        {
+          id: "slant",
+          op: "add",
+          points: [
+            [2, 2],
+            [4, 5],
+          ],
+        },
+      ];
+    });
+    expect(said(slanted, "shape_invalid")).toEqual(["The wall can't be drawn in the shape it was given."]);
+  });
+
+  it("name a building's own door by the building, and a corridor's end by the corridor", () => {
+    expect(
+      said(
+        read(street, (l) => l.features.push(statue(7, 9))),
+        "opening_blocked",
+      ),
+    ).toEqual([
+      "The door of Hollin house cannot be used from Hollin house: the statue stands right in front of it at H10.",
+    ]);
+    // (a ruin's doorway has no door in it: core calls its kind "open")
+    expect(
+      said(
+        read(ruins, (l) => l.features.push(statue(53, 9))),
+        "opening_blocked",
+      ),
+    ).toEqual([
+      "The opening of Ruined house cannot be used from outside: the statue stands right in front of it at BB10.",
+    ]);
+    // (the tunnel has neither name nor number: core says its id)
+    expect(
+      said(
+        read(cave, (l) => l.features.push(statue(22, 12))),
+        "opening_blocked",
+      ),
+    ).toEqual([
+      "The opening of the corridor cannot be used from the corridor: the statue stands right in front of it at W13.",
+    ]);
+    expect(
+      said(
+        read(cave, (l) => l.features.push(statue(18, 12))),
+        "unreachable",
+      ),
+    ).toContain("The corridor can't be reached on foot: the statue blocks the only way in at S13.");
+  });
+
+  it("tell a part that is missing from one that is built in another way", () => {
+    expect(said(read(ferry), "object_part_unbuilt")).toEqual([
+      "Part of an object couldn't be built, so it is missing.",
+    ]);
+    expect(
+      issueWords(read(ferry))({
+        code: "object_part_unbuilt",
+        message: 'object "ferry" part "guns" was built 3 of 4, not as asked: the side holds no more',
+      }),
+    ).toBe("Part of an object isn't built quite as asked.");
   });
 });
 

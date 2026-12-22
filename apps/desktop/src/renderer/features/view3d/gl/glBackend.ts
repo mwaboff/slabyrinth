@@ -6,7 +6,13 @@
  */
 import { cuboid } from "@slabyrinth/scene3d";
 import type { MeshGeometry } from "../sceneSource";
-import { meshGpuBytes, type FrameSample, type FrameUniforms, type RenderBackend } from "../engine/backend";
+import {
+  FRAMES_AHEAD,
+  meshGpuBytes,
+  type FrameSample,
+  type FrameUniforms,
+  type RenderBackend,
+} from "../engine/backend";
 import { DRAW_MESH, type DrawList } from "../engine/plan";
 import { INSTANCE_STRIDE, OFF_COLOUR, OFF_FLAGS, OFF_ID, OFF_MAX, OFF_MIN, OFF_PLACE } from "../engine/pack";
 import { COMPOSITE_FS, COMPOSITE_VS, GRID_FS, GRID_VS, PIECE_FS, PIECE_VS } from "./shaders";
@@ -77,8 +83,19 @@ interface TimerExt {
   /** The card was interrupted (its clock changed, another program took over): times on their way mean nothing. */
   readonly GPU_DISJOINT_EXT: number;
 }
-/** Frames being timed at once: a time comes a few frames late, and one that never comes must not pile up. */
-const TIMED_AT_ONCE = 4;
+
+/**
+ * A frame sent to the card at `at`. A timer tells how long it took; a driver without one (Chromium has none where it
+ * draws without a graphics card) still says when the frame is done, by a fence.
+ */
+interface Sent {
+  step: number;
+  at: number;
+  timer: WebGLQuery | null;
+  fence: WebGLSync | null;
+}
+/** How far apart looks at the frames may be, ms, for a time by fence (each frame looks: every 7 to 32 ms in motion). */
+const SOON_MS = 50;
 
 interface Target {
   fbo: WebGLFramebuffer;
@@ -142,7 +159,10 @@ export function createGlBackend(canvas: HTMLCanvasElement, handlers: GlBackendHa
   const buffers = new Map<number, WebGLBuffer>();
   let nextHandle = 1;
   let timer: TimerExt | null = null;
-  let timing: { query: WebGLQuery; step: number }[] = [];
+  let sent: Sent[] = [];
+  /** When frames were last looked at, and when the last one done was seen to be. */
+  let lookedAt = 0;
+  let doneAt = 0;
 
   function setupInstanceAttribs(): void {
     for (let loc = 1; loc <= 6; loc++) {
@@ -249,7 +269,7 @@ export function createGlBackend(canvas: HTMLCanvasElement, handlers: GlBackendHa
     lost = true;
     meshes.clear();
     buffers.clear();
-    timing = [];
+    sent = [];
     target = null;
     handlers.onLost();
   }
@@ -357,11 +377,13 @@ export function createGlBackend(canvas: HTMLCanvasElement, handlers: GlBackendHa
     draw(u: FrameUniforms, list: DrawList): void {
       if (lost || !target) return;
       const P = programs;
-      const timed = timer && timing.length < TIMED_AT_ONCE ? timer.TIME_ELAPSED_EXT : null;
-      if (timed !== null) {
-        const query = gl.createQuery();
-        gl.beginQuery(timed, query);
-        timing.push({ query, step: u.step });
+      // (more than so many only pile up where the driver never answers)
+      const frame: Sent | null =
+        sent.length < FRAMES_AHEAD ? { step: u.step, at: performance.now(), timer: null, fence: null } : null;
+      if (frame) sent.push(frame);
+      if (frame && timer) {
+        frame.timer = gl.createQuery();
+        gl.beginQuery(timer.TIME_ELAPSED_EXT, frame.timer);
       }
       gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
       gl.drawBuffers(drawBuffers);
@@ -426,32 +448,56 @@ export function createGlBackend(canvas: HTMLCanvasElement, handlers: GlBackendHa
         }
       }
       gl.bindVertexArray(null);
-      // composite with outlines
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.viewport(0, 0, width, height);
-      gl.disable(gl.DEPTH_TEST);
-      gl.useProgram(P.composite);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, target.colour);
-      gl.uniform1i(P.u.cColour, 0);
-      gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, target.id);
-      gl.uniform1i(P.u.cId, 1);
-      gl.bindVertexArray(emptyVao);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.bindVertexArray(null);
-      if (timed !== null) gl.endQuery(timed);
-    },
-    frameTimes(each): void {
-      if (lost || !timer || timing.length === 0) return;
-      const disturbed = gl.getParameter(timer.GPU_DISJOINT_EXT) as boolean;
-      while (timing[0] && gl.getQueryParameter(timing[0].query, gl.QUERY_RESULT_AVAILABLE)) {
-        const { query, step } = timing[0];
-        timing.shift();
-        if (!disturbed) each(step, (gl.getQueryParameter(query, gl.QUERY_RESULT) as number) / 1e6);
-        gl.deleteQuery(query);
+      // (the time stops here: drawing to the canvas can wait for the screen's next refresh)
+      if (frame && timer) gl.endQuery(timer.TIME_ELAPSED_EXT);
+      if (u.show) {
+        // composite with outlines
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, width, height);
+        gl.disable(gl.DEPTH_TEST);
+        gl.useProgram(P.composite);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, target.colour);
+        gl.uniform1i(P.u.cColour, 0);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, target.id);
+        gl.uniform1i(P.u.cId, 1);
+        gl.bindVertexArray(emptyVao);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.bindVertexArray(null);
       }
+      if (frame && !timer) frame.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      // sent off now: left in the queue until the next frame, a timer's end counts the pause between them as drawing,
+      // and a fence is passed only then
+      gl.flush();
     },
+    frameTimes(each): number {
+      if (lost) return 0;
+      const now = performance.now();
+      const disturbed = timer !== null && (gl.getParameter(timer.GPU_DISJOINT_EXT) as boolean);
+      const done = (f: Sent): boolean =>
+        f.timer
+          ? (gl.getQueryParameter(f.timer, gl.QUERY_RESULT_AVAILABLE) as boolean)
+          : f.fence !== null && gl.getSyncParameter(f.fence, gl.SYNC_STATUS) === gl.SIGNALED;
+      let n = 0;
+      while (sent[n] && done(sent[n] as Sent)) n++;
+      // by their fences these frames took, together, the time until they were seen to be done; that says nothing if
+      // most of it passed without a look
+      const start = Math.max(sent[0]?.at ?? now, doneAt);
+      const unseen = now - Math.max(lookedAt, start);
+      const byFence = unseen <= Math.max(SOON_MS, (now - start) / 2) ? (now - start) / n : null;
+      for (const f of sent.splice(0, n)) {
+        const byTimer = (): number =>
+          (gl.getQueryParameter(f.timer as WebGLQuery, gl.QUERY_RESULT) as number) / 1e6;
+        each(f.step, !f.timer ? byFence : disturbed ? null : byTimer());
+        gl.deleteQuery(f.timer);
+        gl.deleteSync(f.fence);
+        doneAt = now;
+      }
+      lookedAt = now;
+      return sent.length;
+    },
+    timedBy: () => (timer ? "timer" : "fence"),
     framebufferBytes: () => (target ? target.width * target.height * 12 : 0),
     sample(): FrameSample {
       if (lost || !target) return { width, height, drawnPixels: 0, distinctIds: 0 };
@@ -498,7 +544,10 @@ export function createGlBackend(canvas: HTMLCanvasElement, handlers: GlBackendHa
           gl.deleteTexture(target.id);
           gl.deleteRenderbuffer(target.depth);
         }
-        for (const t of timing) gl.deleteQuery(t.query);
+        for (const f of sent) {
+          gl.deleteQuery(f.timer);
+          gl.deleteSync(f.fence);
+        }
         gl.deleteProgram(programs.piece);
         gl.deleteProgram(programs.grid);
         gl.deleteProgram(programs.composite);

@@ -109,6 +109,20 @@ describe("mesh residency", () => {
     expect(r.state[0]).toBe(MeshState.Resident);
   });
 
+  it("counts copies made later with their mesh, and refuses those there is no room for", () => {
+    const r = new MeshResidency([false, false], { budgetBytes: 100 });
+    r.want(0, 1, 1);
+    r.takeRequests(new Int32Array(8));
+    expect(r.grow(0, 10)).toBe(false); // not here yet
+    r.admit(0, 60, 1, new Int32Array(4));
+    expect(r.grow(0, 30)).toBe(true);
+    expect(r.usedBytes).toBe(90);
+    expect(r.grow(0, 30)).toBe(false);
+    expect(r.usedBytes).toBe(90);
+    r.evict(0);
+    expect(r.usedBytes).toBe(0);
+  });
+
   it("forgets everything when the GPU context is lost", () => {
     const r = new MeshResidency([false, false], { budgetBytes: 100 });
     r.want(0, 1, 1);
