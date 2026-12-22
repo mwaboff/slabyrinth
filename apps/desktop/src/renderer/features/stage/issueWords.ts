@@ -325,8 +325,12 @@ function middle(shape: Shape | undefined): [number, number] | undefined {
   return box ? [Math.floor((box.x0 + box.x1) / 2), Math.floor((box.y0 + box.y1) / 2)] : undefined;
 }
 
+/** A design's name in a sentence: "the Abandoned ferris wheel", but "The Old Mill" and "Maud's cart" as they are. */
+export const withThe = (name: string): string =>
+  /^(the|an?)\s|^\S+['’]s?\s/i.test(name) ? name : `the ${name}`;
+
 /** What the plan calls the thing `id`, with its article, or undefined when it has none by that id. */
-function namer(plan: MapPlan): (id: string) => Named | undefined {
+export function namer(plan: MapPlan): (id: string) => Named | undefined {
   const index = indexElements(plan);
   const areaOf = (id: string): Level["areas"][number] | undefined => {
     const at = index.get(id);
@@ -411,7 +415,7 @@ function namer(plan: MapPlan): (id: string) => Named | undefined {
       case "stamp": {
         const s = level?.stamps?.[at.index];
         const made = plan.assemblies?.find((x) => x.id === s?.assembly);
-        return made && { name: `the ${made.name}` };
+        return made && { name: withThe(made.name) };
       }
       case "wall_run":
         return { name: "the wall" };
