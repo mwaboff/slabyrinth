@@ -417,8 +417,8 @@ describe("the 3D tab", () => {
       for (const s of size) s.mockRestore();
     });
     const backend = fakeBackend();
-    // a town far larger than Low's distance, with real shapes
-    const { pieces, levels } = townPieces({ side: 256 });
+    // a town far larger than Low's distance, with real shapes, and more than Automatic's least step has room for
+    const { pieces, levels } = townPieces({ side: 384 });
     const town = await assembleScene("build", pieces, levels, syntheticLookup, syntheticMeshSource());
     const memory = memorySceneSource(new Map([["b", town]]));
     const source: SceneSource = { ...memory, open: () => memory.open({ buildId: "b" }) };
@@ -440,12 +440,15 @@ describe("the 3D tab", () => {
     await userEvent.click(within(status).getByRole("button", { name: "Change in Settings" }));
     expect(useApp.getState().settingsOpen).toBe("ai");
     // Automatic on a card that is far too slow draws blocks too, on a map of any size: it says so without a cause
-    backend.cardMs = () => 200;
+    backend.cardMs = (list) => list.triangles / 1000;
     await act(() => useSettings.getState().update({ ui: { view3dDetail: "auto" } }));
-    await waitFor(() => {
-      viewer()?.orbit(1, 0);
-      expect(status).toHaveTextContent("Far parts are simplified to keep the 3D view smooth.");
-    });
+    await waitFor(
+      () => {
+        viewer()?.orbit(1, 0);
+        expect(status).toHaveTextContent("Far parts are simplified to keep the 3D view smooth.");
+      },
+      { timeout: 10_000 },
+    );
     await act(() => useSettings.getState().update({ ui: { view3dDetail: "high" } }));
     await waitFor(() => {
       expect(viewer()?.stats().lodChunks.slice(1)).toEqual([0, 0]);

@@ -98,6 +98,59 @@ describe("lighter copies of a shape", () => {
     expect(simplifyMesh(tile, 1).indices.length / 3).toBe(4);
   });
 
+  it("a railing does not vanish far away: a copy that loses its posts is not made, nor a coarser one", () => {
+    // two rows of thin square posts, 0.04 wide and 1 tall, each cut into 8 along its height
+    const positions: number[] = [];
+    const indices: number[] = [];
+    const corners = [0, 0, 0.04, 0, 0.04, 0.04, 0, 0.04];
+    for (let post = 0; post < 24; post++) {
+      const x = (post % 12) / 6;
+      const z = post < 12 ? 0 : 0.3;
+      const first = positions.length / 3;
+      for (let y = 0; y <= 8; y++)
+        for (let i = 0; i < 4; i++)
+          positions.push(x + (corners[i * 2] ?? 0), y / 8, z + (corners[i * 2 + 1] ?? 0));
+      for (let y = 0; y < 8; y++)
+        for (let i = 0; i < 4; i++) {
+          const [a, b] = [first + y * 4 + i, first + y * 4 + ((i + 1) % 4)];
+          indices.push(a, b, a + 4, b, b + 4, a + 4);
+        }
+    }
+    const railing: MeshGeometry = {
+      key: "railing",
+      positions: Float32Array.from(positions),
+      indices: Uint16Array.from(indices),
+    };
+    // seen from the front (x, y) or the side: how much its triangles cover, both faces counted
+    const covers = (g: MeshGeometry): number => {
+      let sum = 0;
+      for (let t = 0; t < g.indices.length; t += 3) {
+        const [a, b, c] = [0, 1, 2].map((k) => {
+          const i = (g.indices[t + k] ?? 0) * 3;
+          return [g.positions[i] ?? 0, g.positions[i + 1] ?? 0, g.positions[i + 2] ?? 0];
+        }) as [number[], number[], number[]];
+        for (const k of [0, 2]) {
+          const d = (p: number[], q: number): number => (p[q] ?? 0) - (a[q] ?? 0);
+          sum += Math.abs(d(b, k) * d(c, 1) - d(b, 1) * d(c, k)) / 2;
+        }
+      }
+      return sum;
+    };
+    const all = covers(railing);
+    expect(covers(simplifyMesh(railing, 1))).toBeLessThan(all * 0.45);
+    let drawn = railing;
+    for (const level of shapeLevels(railing)) {
+      drawn = level ?? drawn;
+      expect(covers(drawn)).toBeGreaterThan(all * 0.45);
+    }
+    // one refused, so are the coarser ones: a coarse grid can hit the posts again by luck
+    const levels = shapeLevels(railing);
+    const last = levels.findLastIndex((l) => l !== null);
+    expect(levels).toHaveLength(LOD_CELLS.length + 1);
+    expect(levels.slice(last + 1).every((l) => l === null)).toBe(true);
+    expect(last).toBeLessThan(LOD_CELLS.length);
+  });
+
   it("a shape that is light already gets no copies: every level draws it", () => {
     const crate: MeshGeometry = {
       key: "crate",
