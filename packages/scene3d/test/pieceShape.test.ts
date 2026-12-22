@@ -18,6 +18,7 @@ import {
   decodeProbes,
   encodeFactsFile,
   encodeProbes,
+  faceFacts,
   factsKey,
   measurePiece,
   placeMesh,
@@ -454,6 +455,34 @@ describe("the facts cache formats", () => {
     const old = bin.slice();
     old[4] = 0;
     expect(decodeProbes(old).size).toBe(0);
+  });
+});
+
+describe("a piece's faces are read from its stored depth maps", () => {
+  const box = (x0: number, x1: number, y0: number, y1: number, z1 = 0.2): MeshData =>
+    cuboid({ x: x0, y: y0, z: 0 }, { x: x1, y: y1, z: z1 });
+  const facesOf = (m: MeshData) => {
+    const got = measurePiece(m, colliderOf(m));
+    if (!got) throw new Error("no surface");
+    return faceFacts(got.probe, got.shape.visible);
+  };
+  it("a full board has no opening and is level; a frame of bars is open between them", () => {
+    expect(facesOf(box(0, 2, 0, 2)).z).toEqual({ open: 0, uneven: 0 });
+    const frame = facesOf(
+      join(box(0, 0.25, 0, 2), box(1.75, 2, 0, 2), box(0, 2, 0, 0.25), box(0, 2, 1.75, 2)),
+    );
+    // 1.5 x 1.5 of 2 x 2 is open: 12 x 12 cells, one less each way at most
+    expect(frame.z.open).toBeGreaterThanOrEqual(0.47);
+    expect(frame.z.open).toBeLessThanOrEqual(0.5625);
+  });
+  it("a face with a step is uneven by the mean of what stands back", () => {
+    // half the face stands back by 0.1, on both sides: 0.05, one of its eight columns less at most
+    const stepped = facesOf(
+      join(box(0, 1, 0, 2, 0.4), cuboid({ x: 1, y: 0, z: 0.1 }, { x: 2, y: 2, z: 0.3 })),
+    );
+    expect(stepped.z.open).toBe(0);
+    expect(stepped.z.uneven).toBeGreaterThan(0.04);
+    expect(stepped.z.uneven).toBeLessThan(0.052);
   });
 });
 

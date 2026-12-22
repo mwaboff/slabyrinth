@@ -29,6 +29,7 @@ import {
   PIECE_COLOUR_FAMILIES,
   PIECE_SHAPE_CLASSES,
   type PieceColourFamily,
+  type PieceFace,
   type PieceShapeClass,
 } from "@slabyrinth/core";
 import type { MeshData, PieceGeom, Rgb } from "../types/index";
@@ -588,6 +589,35 @@ function probeOf(
     put(maps.W, cy * C + cz, depthOf(x, x0, x1));
   }
   return maps;
+}
+
+/**
+ * A piece's faces as its probe shows them (core catalog/pieceJobs.ts reads them): seen along x, along z and from above,
+ * the share of its box where nothing is met, and how far what is met lies from one level (the mean distance from the
+ * middle one, tiles). Of two opposite sides the more level one: a piece is turned with its good side out. Read from the
+ * stored maps, so it needs no mesh; an opening shows up to a cell (a sixteenth of the box) narrower than it is, one no
+ * wider than that not at all.
+ */
+export function faceFacts(
+  probe: ShapeProbe,
+  visible: PieceShape["visible"],
+): Record<"x" | "y" | "z", PieceFace> {
+  const face = (axis: 0 | 1 | 2, views: ReadonlyArray<(typeof PROBE_VIEWS)[number]>): PieceFace => {
+    const deep = (visible.max[axis] - visible.min[axis]) / 254;
+    const read = views.map((view) => {
+      // (how many cells lie at each depth: a whole catalog is read at once)
+      const at = new Uint16Array(256);
+      for (const d of probe[view]) at[d] = (at[d] ?? 0) + 1;
+      const met = probe[view].length - (at[255] ?? 0);
+      let middle = 0;
+      for (let below = at[0] ?? 0; below <= met / 2 && middle < 254; below += at[middle] ?? 0) middle++;
+      let off = 0;
+      for (let d = 0; d < 255; d++) off += (at[d] ?? 0) * Math.abs(d - middle);
+      return { open: r3(1 - met / probe[view].length), uneven: r3((off / Math.max(1, met)) * deep) };
+    });
+    return read.reduce((p, q) => (q.uneven < p.uneven ? q : p));
+  };
+  return { x: face(0, ["E", "W"]), y: face(1, ["top"]), z: face(2, ["N", "S"]) };
 }
 
 /**

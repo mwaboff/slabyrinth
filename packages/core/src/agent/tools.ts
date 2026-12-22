@@ -1961,7 +1961,11 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
           type: "string",
           maxLength: 80,
           description:
-            "What the piece should be good for (a rim, a joint cover, a cap, a support, a window).",
+            "What the piece should be good for (a rim, a joint cover, a cap, a support, a window), or the plain form its " +
+            "copies should make: a closed skin, smooth, light; a ball 2 across; a thin line; a flat round disc; a round " +
+            "column; a flat floor; a plain block. A form is found by measured shape, colour and size, not by name, and " +
+            "each hit then ends with what it is as that form and what else is on it. Patterns painted on a piece are " +
+            "not measured: look at one before you cover much with it.",
         },
         like: {
           type: "string",

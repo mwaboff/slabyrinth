@@ -70,6 +70,7 @@ export type {
   PieceShapeWord,
   PieceWordGroup,
 } from "./pieceWords";
+export type { PieceFace } from "./pieceJobs";
 export { ROLE_RULES, classifyAsset, footprintOf, searchCatalog, sizeClass } from "./classify";
 export type { CatalogHit, CatalogQuery, Classification, RoleRule, SizeClass } from "./classify";
 
