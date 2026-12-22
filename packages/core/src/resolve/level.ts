@@ -74,8 +74,10 @@ export function runPhase2(s: ResolveLevelState): void {
   const work = s.grid;
   const features = s.features;
   // generator 8: the plan's assemblies first, so what follows keeps off the cells a solid one takes
-  stepAssemblies(work, features, s.arrangements, s.paths);
+  const walked = stepAssemblies(work, features, s.arrangements, s.paths);
   stepExplicitFeatures(work, features, s.paths);
+  // generator 9: the plan may furnish the cells people walk in a placement; what is generated keeps off them
+  const release = features.hold(walked);
   stepMarket(work, features, s.lines, s.paths, s.openings);
   stepBridgeRubble(work, features, s.bridges);
   stepOpeningRubble(work, features, s.floorOpenings);
@@ -86,6 +88,7 @@ export function runPhase2(s: ResolveLevelState): void {
   stepDeadEnds(work, features, s.openings);
   stepWallFootRubble(work, features, s.floorOpenings, s.openings);
   stepGeneratedFeatures(work, features);
+  release();
 }
 
 /** Step 11: detail recipes over the finished level, within its share of the detail budget. */

@@ -13,6 +13,7 @@ import type {
   MapPlan,
   StampRef,
 } from "../../../src/contracts/plan";
+import { CELL_FLAG } from "../../../src/contracts/resolved";
 import { bundledPalettes } from "../../../src/palette";
 import { validatePlan } from "../../../src/plan";
 import { planRules, resolvePlan, WalkGraph } from "../../../src/resolve";
@@ -213,6 +214,24 @@ describe("what the plan sets on a floor a placement lays", () => {
     const base = (p: MapPlan): unknown =>
       resolvePlan(p, palettes).levels[0]?.features.map((f) => f.baseHeight);
     expect(base(none)).toEqual(base(flat));
+  });
+
+  it("is all that stands there: what is generated keeps out of it and off its doorstep", () => {
+    const terrain = ["tree", "bush", "rock"].map((feature) => ({ id: feature, op: "scatter", feature, density: 0.7, minSpacing: 0 })); // prettier-ignore
+    for (const seed of [1, 2, 3]) {
+      const plan = { ...yard({ a: hut(2.5) }, [{ at: [9, 6] }], { terrain, ...features([9, 6]) }), seed };
+      const [level] = resolvePlan(plan, palettes).levels;
+      const hut4 = level?.arrangements?.find((a) => a.assembly === "a");
+      // (the hut and the cell before its door)
+      const kept = new Set([...(hut4?.cells ?? []), [9, 8]].map(String));
+      const inside = level?.features.filter((f) => kept.has(String(f.at))).map((f) => f.id);
+      expect(inside?.sort(), `seed ${seed}`).toEqual(["box", "start"]);
+      expect(level?.features.length).toBeGreaterThan(30);
+      expect(route(plan, SOUTH, [9, 6]) || route(plan, [9, 8], [9, 6]), `seed ${seed}`).toBe(true);
+      // the cells people walk in it read as open, not as a feature's
+      const flags = level?.cells.flags[7 * W + 9] ?? 0;
+      expect(flags & CELL_FLAG.FEATURE).toBe(0);
+    }
   });
 
   it("is refused where its pieces are", () => {

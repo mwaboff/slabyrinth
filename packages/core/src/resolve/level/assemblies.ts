@@ -19,7 +19,7 @@
  * Reads: the plan's assemblies and pieces, the level's grid, its roads. Writes: arrangement instances, reserved cells,
  * the floors placements lay.
  */
-import type { AssemblyPiece, MapPlan, StampRef } from "../../contracts/plan";
+import type { AssemblyPiece, MapPlan, Side, StampRef } from "../../contracts/plan";
 import type { ResolvedArrangement, ResolvedArrangementPiece } from "../../contracts/resolved";
 import { CELL, CELL_FLAG, EDGE } from "../../contracts/resolved";
 import {
@@ -43,8 +43,9 @@ import { SnapshotPieces } from "../../arrange/assemblyFrame";
 import { floorLayers, poseOf } from "../../arrange/jointsShape";
 import { cellWalk } from "../../arrange/walkCells";
 import { seen, solidOf, WALK, type Solid, type WalkPiece } from "../../arrange/walkSpace";
+import { OPPOSITE, SIDES, SIDE_STEP } from "../../gen/gridGeometry";
 import { buildCache } from "../../util/build";
-import { maxOf, minOf } from "../../util/lists";
+import { maxOf, minOf, pushAll } from "../../util/lists";
 import { TILE_GRID_ASSUMED } from "../../util/tileGrid";
 import { withPlanMeasures } from "../../palette/planMeasures";
 import { generatorProfile } from "../../plan/generator";
@@ -66,16 +67,18 @@ const COVER_SHARE = 0.25;
 const THROUGH_HEIGHT = 0.1;
 const THROUGH_AREA = 0.1;
 
+/** Places the level's assemblies. Returns the cells people walk in them and just outside them (`walkedCells`). */
 export function stepAssemblies(
   work: ResolveGrid,
   features: FeatureWork,
   arrangements: ArrangementRecords,
   paths: ReadOnly<PathRecords>,
-): void {
-  if (!work.profile.assemblies) return;
+): number[] {
+  const walked: number[] = [];
+  if (!work.profile.assemblies) return walked;
   const plan = work.plan;
   const stamps = work.level.stamps ?? [];
-  if (!stamps.some(builds)) return;
+  if (!stamps.some(builds)) return walked;
   const lib = libFor(plan);
   const snaps = new SnapshotPieces(lib.pieces);
   const carriageway = new Set(
@@ -159,7 +162,35 @@ export function stepAssemblies(
       work.assemblyCells.set(i, s.id);
     }
     features.reserve(cells);
+    if (walk) pushAll(walked, local(walkedCells(walk, built.cells)));
   }
+  return walked;
+}
+
+/** The covered cells people can stand in, and the cells beside them they come from: a way in is kept clear. */
+function walkedCells(
+  walk: NonNullable<ResolvedArrangement["walk"]>,
+  covered: ReadonlyArray<readonly [number, number]>,
+): Array<[number, number]> {
+  const beside = (x: number, y: number, side: Side): [number, number] => [
+    x + SIDE_STEP[side][0],
+    y + SIDE_STEP[side][1],
+  ];
+  const blocked = new Set(walk.blocked.map(String));
+  const shut = new Set(
+    walk.walls.flatMap(({ at: [x, y], side }) => [
+      `${x},${y}:${side}`,
+      `${String(beside(x, y, side))}:${OPPOSITE[side]}`,
+    ]),
+  );
+  return covered.flatMap(([x, y]) =>
+    blocked.has(`${x},${y}`)
+      ? []
+      : [
+          [x, y] as [number, number],
+          ...SIDES.filter((s) => !shut.has(`${x},${y}:${s}`)).map((s) => beside(x, y, s)),
+        ],
+  );
 }
 
 /**
