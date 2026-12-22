@@ -175,11 +175,12 @@ describe("a body's skin", () => {
     const line = { points: path, closed: false };
     const body = new BodyField({ line, radius: [1.5, 1.5] }, [1, 1, 1]);
     const { pieces } = expand(sweep("long", path, 1.5));
-    expect(leaks(line, body, body, pieces).share).toBeLessThan(OPEN_SHARE);
+    const shut = { cuts: [], course: 0, ends: [] };
+    expect(leaks(line, body, body, pieces, shut).share).toBeLessThan(OPEN_SHARE);
     for (const x of [-5, -0.4, 0.13, 3.3]) {
       const holed = pieces.filter((p) => p.z > -1 || Math.hypot(p.x - x, p.y + 0.25 - 2) > 0.7);
       expect(holed.length, `at ${x}`).toBeLessThan(pieces.length);
-      const { share, at } = leaks(line, body, body, holed);
+      const { share, at } = leaks(line, body, body, holed, shut);
       expect(share, `at ${x}`).toBeGreaterThan(OPEN_SHARE);
       expect(Math.abs((at?.[0] ?? 99) - x), `at ${x}`).toBeLessThan(1);
     }

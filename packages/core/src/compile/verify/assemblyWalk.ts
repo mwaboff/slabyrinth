@@ -12,6 +12,7 @@ import { poseOf } from "../../arrange/jointsShape";
 import type { Carried, Placed } from "../../arrange/piece";
 import type { Ground } from "../../arrange/walkSpace";
 import { withPlanMeasures } from "../../palette/planMeasures";
+import { maxOf, minOf } from "../../util/lists";
 import type { PieceFinding } from "./joints";
 import { round2 } from "./words";
 
@@ -49,10 +50,15 @@ export function walkFindings(name: string, r: WalkResult): PieceFinding[] {
       at: way.from,
     }));
   const decks = r.decks.flatMap(({ deck, stands, reached }): PieceFinding[] => {
-    const [a, , c] = deck.corners;
-    const at = [((a?.[0] ?? 0) + (c?.[0] ?? 0)) / 2, deck.y, ((a?.[1] ?? 0) + (c?.[1] ?? 0)) / 2] as const;
+    const middle = (k: 0 | 1): number => {
+      const all = deck.corners.map((c) => c[k]);
+      return (minOf(all) + maxOf(all)) / 2;
+    };
+    const at = [middle(0), deck.y, middle(1)] as const;
+    // (a round body's own floor is there for people: one none of them gets to is a fault, not a note)
+    const severity = deck.floor && (stands === 0 || reached === 0) ? "warning" : "info";
     const note = (message: string, hint: string): PieceFinding[] => [
-      { severity: "info", code: WALK_CODE, count: 1, message, hint, path: "", at },
+      { severity, code: WALK_CODE, count: 1, message, hint, path: "", at },
     ];
     const where = `the floor of ${name} at height ${String(round2(deck.y))}`;
     if (stands < DECK_SHARE)

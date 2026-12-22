@@ -8,7 +8,7 @@ import { pushAll } from "../util/lists";
 import type { V3 } from "./curve";
 import type { Deck } from "./piece";
 import { edgeDistance, inPolygon } from "./scatter";
-import { HUMAN, WALK, WalkSpace, type Ground, type Limits, type Places, type WalkPiece } from "./walkSpace";
+import { HUMAN, lineMeets, WALK, WalkSpace, type Ground, type Limits, type Places, type WalkPiece } from "./walkSpace"; // prettier-ignore
 import { placeNear, WAY, wayVerdict, type Way, type WayVerdict } from "./walkWays";
 
 /** A floor of the thing: standing places joined by steps, or the ground under or inside it. */
@@ -86,7 +86,9 @@ function spread(
         if (next < 0) break;
         const spots = spotsAt(space, at, next, y, l.step);
         for (const k of spots) if (enter(k)) queue.push(k);
-        ends ||= spots.length > 0 || (l.leap > HUMAN.leap && space.barred(next, y, l));
+        // (what is higher than a step is in the way of a leap, however high a step is tried)
+        ends ||=
+          spots.length > 0 || (l.leap > HUMAN.leap && space.barred(next, y, { ...l, step: HUMAN.step }));
       }
     }
   }
@@ -315,6 +317,30 @@ const GIVES = [
   },
 ] as const;
 
+/** Level lines are drawn from this many places of a floor, this many ways, at these heights over it: to a figure's own. */
+const EYES = 6;
+const LOOKS = 72;
+const HEIGHTS = [0.4, 0.6, 0.8, 1, 1.2, 1.4, 1.6, 1.8];
+
+/** Whether a level line gets out of the whole thing from a floor: through an opening of any size, or over nothing. */
+function seesOut(space: WalkSpace, r: Reached, spots: ReadonlySet<number>): boolean {
+  const all = [...spots];
+  return Array.from({ length: Math.min(EYES, all.length) }, (_, i) => {
+    const spot = all[Math.floor(((i + 0.5) * all.length) / Math.min(EYES, all.length))] as number;
+    const place = r.at.all[spot];
+    const [x, z] = space.pointOf(place?.cell ?? -1 - spot);
+    return { x, z, y: place?.y ?? space.ground(x, z) ?? 0 };
+  }).some(({ x, y, z }) =>
+    HEIGHTS.some((h) => {
+      const near = space.solids.filter((b) => b.lo < y + h && b.hi > y + h);
+      return Array.from({ length: LOOKS }, (_, k): V3 => {
+        const a = (2 * Math.PI * k) / LOOKS;
+        return [Math.cos(a), 0, Math.sin(a)];
+      }).some((d) => !near.some((b) => lineMeets([x, y + h, z], d, b)));
+    }),
+  );
+}
+
 /** Why a floor is not reached: the least that lets people through, else the one piece that shuts it, else how it lies. */
 function shutBy(
   space: WalkSpace,
@@ -353,7 +379,8 @@ function shutBy(
     const door = closingPiece(space, r, f, spots);
     if (door !== null)
       return `"${door}" closes the way; if it opens or has an opening, state a way through it (ways)`;
-    if (several)
+    // (with everything loose a figure climbs the joints of a wall: there is a way only where one sees out)
+    if (several && seesOut(space, r, spots))
       return "more than one thing stops people on the way: a gap, a step, too little headroom or width";
     const under = space.ground(f.at[0], f.at[2]);
     return !f.ground && !f.covered && (under === null || f.lo - under > HUMAN.step)

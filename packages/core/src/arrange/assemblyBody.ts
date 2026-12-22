@@ -12,6 +12,7 @@
 import type { AssemblySweep } from "../contracts/plan";
 import { PLAN_LIMITS } from "../contracts/plan";
 import { maxOf, minOf, pushAll } from "../util/lists";
+import { overlapArea, turnedFootprint } from "../util/turn";
 import { lineOf, type AlongWay } from "./assemblyAlong";
 import { chainAlong } from "./assemblyChain";
 import type { CopyContext } from "./assemblyCopies";
@@ -19,10 +20,11 @@ import { num } from "./assemblyFrame";
 import { measured, type Measured } from "./assemblyShell";
 import { leaks, OPEN_SHARE } from "./bodyCheck";
 import { between, BodyField, goneOn, radiusAt, swelling, type Swelling } from "./bodyField";
-import { gridOver } from "./bodyRaster";
+import { floorIn, type BodyFloor } from "./bodyFloor";
+import { gridOver, type Cut } from "./bodyRaster";
 import { headingsOf, skinOf } from "./bodySkin";
 import { placesAt, reached, type V3 } from "./curve";
-import type { ArrangePiece, Placed } from "./piece";
+import { placedBox, type ArrangePiece, type Placed } from "./piece";
 
 const CAP = PLAN_LIMITS.piecesPerAssembly;
 /** A single piece may be this much thinner or thicker than the body it makes; where nothing else suits, `LOOSE` more. */
@@ -48,6 +50,7 @@ interface Run {
 export function bodyPieces(
   part: AssemblySweep,
   pieces: readonly ArrangePiece[],
+  floorPieces: readonly ArrangePiece[],
   c: CopyContext,
   carried?: AlongWay["carried"],
 ): Placed[] | null {
@@ -55,7 +58,7 @@ export function bodyPieces(
     c.refuse(message, hint);
     return null;
   };
-  const tile = pieces.find((p) => p.measures.kind === "tile");
+  const tile = [...pieces, ...floorPieces].find((p) => p.measures.kind === "tile");
   if (tile !== undefined)
     return no(
       `${c.keyOf(tile.variant.uuid)} is a tile: sweep lays props only`,
@@ -71,6 +74,10 @@ export function bodyPieces(
       "leave openEnds out",
     );
   const stretch = part.stretch ?? [1, 1, 1];
+  const cuts = (part.cuts ?? []).map(({ from, to }): Cut => {
+    const by = (f: (a: number, b: number) => number): V3 => [f(from[0], to[0]), f(from[1], to[1]), f(from[2], to[2])]; // prettier-ignore
+    return { lo: by(Math.min), hi: by(Math.max) };
+  });
   const shape = swelling(line, part.radius, Array.isArray(part.path) ? part.path.length : null);
   const listed = pieces.map((p) => measured(p, c.snaps));
   const runs = runsOf(shape, stretch, listed, total);
@@ -95,6 +102,28 @@ export function bodyPieces(
   const on = 2 + 2 * maxOf(listed.map((m) => Math.max(m.length, m.height)));
   const long = goneOn(shape, start, end, on);
   const [zero, far] = [start ? on : 0, reached(long.line).ends.at(-1) as number];
+  const [body, whole] = [new BodyField(shape, stretch), new BodyField(long, stretch)];
+  const skins = runs.flatMap((r) => r.skin ?? []);
+  const floors: BodyFloor[] = [];
+  for (const [i, { y }] of (part.floors ?? []).entries()) {
+    const floorPiece = floorPieces[i] as ArrangePiece;
+    const m = measured(floorPiece, c.snaps);
+    const deep = minOf(skins.map((s) => s.depth));
+    const headings = headingsOf(line.points);
+    const laid = skins.length > 0 ? floorIn({ body, whole, cuts, deep, headings }, y, m, c.snaps) : null;
+    if (laid === null)
+      return no(
+        `its floor at ${num(y)} lies outside it, or where it is too narrow for one`,
+        `put the top of a floor between ${num(body.bottom)} and ${num(body.top)}, where the body is wide`,
+      );
+    if (laid.pieces.length === 0)
+      return no(
+        `no ${c.keyOf(floorPiece.variant.uuid)} fits in its floor at ${num(y)}: it is ${num(m.length)} long, and the body is too narrow there`,
+        "use a shorter piece for that floor, or put the floor where the body is wider",
+      );
+    floors.push(laid);
+  }
+  const instead = new Set<BodyFloor>();
   const out: Placed[] = [];
   const said: string[] = [];
   for (const [i, r] of runs.entries()) {
@@ -111,25 +140,27 @@ export function bodyPieces(
     );
     const mine = between(long, from, to);
     if (r.skin === null) {
-      const laid = singles(mine, drawn.curved, stretch, pieces, c);
+      const all = singles(mine, drawn.curved, stretch, pieces, c);
+      const laid = all.filter((p) => !cuts.some((cut) => inCut(p, cut)));
       pushAll(out, laid);
       said.push(`${countsOf(laid, c)} one after another`);
       continue;
     }
-    const body = new BodyField(mine, stretch);
-    const fewest = fewestIn(body, r.skin);
+    const own = new BodyField(mine, stretch);
+    const fewest = fewestIn(own, r.skin);
     // (what overlaps, and what lies behind a step, comes to as many again and more)
     if (fewest > CAP) return tooMany(c, 2 * fewest);
-    const whole = open.some(Boolean)
-      ? new BodyField(between(long, open[0] ? 0 : from, open[1] ? far : to), stretch)
-      : body;
     const [a, b] = [mine.line.points[0] as V3, mine.line.points.at(-1) as V3];
     const skin = skinOf(
       {
-        body,
-        whole,
+        body: own,
+        whole: open.some(Boolean)
+          ? new BodyField(between(long, open[0] ? 0 : from, open[1] ? far : to), stretch)
+          : own,
         stands: Math.hypot(b[0] - a[0], b[2] - a[2]) <= Math.abs(b[1] - a[1]),
         headings: headingsOf(mine.line.points),
+        cuts,
+        floors,
       },
       r.skin,
       CAP - out.length,
@@ -138,10 +169,32 @@ export function bodyPieces(
     );
     if (out.length + skin.takes > CAP) return tooMany(c, out.length + skin.takes);
     pushAll(out, skin.pieces);
+    for (const f of skin.instead) instead.add(f);
     said.push(`${countsOf(skin.pieces, c)} in ${String(skin.courses)} courses`);
   }
+  for (const f of floors) said.push(`${countsOf(f.pieces, c)} in a floor at ${num(f.y)}`);
+  const idle = cuts.findIndex(
+    (cut) => !opens(cut, body, skins) && !floors.some((f) => f.holes.includes(cut)),
+  );
+  if (idle >= 0) {
+    const [x0, z0, x1, z1] = body.plan(-Infinity, Infinity) ?? [0, 0, 0, 0];
+    return no(
+      `its cut ${String(idle + 1)} opens nothing: no skin and no floor of it lies there`,
+      `it reaches from [${[x0, body.bottom, z0].map(num).join(", ")}] to [${[x1, body.top, z1].map(num).join(", ")}]: a cut goes from outside it to inside`,
+    );
+  }
   if (!c.open) {
-    const seen = leaks(line, new BodyField(shape, stretch), new BodyField(long, stretch), out);
+    // (a floor closes the body only where it lies in place of its skin)
+    const closing = [...instead].flatMap((f) => f.pieces);
+    const [p, wide] = [line.points, 1.5 * maxOf([...stretch])];
+    const seen = leaks(line, body, whole, [...out, ...closing], {
+      cuts,
+      course: maxOf([0, ...skins.map((s) => s.height)]),
+      ends: [
+        ...(start ? [{ at: p[0] as V3, from: p[1] as V3, round: wide * radiusAt(shape, 0) }] : []),
+        ...(end ? [{ at: p.at(-1) as V3, from: p.at(-2) as V3, round: wide * radiusAt(shape, total) }] : []),
+      ],
+    });
     if (seen.share > OPEN_SHARE && seen.at)
       return no(
         `its skin would not close: ${num(seen.share * 100)} % of the lines from one place inside get out, such as at [${seen.at.map(num).join(", ")}]`,
@@ -149,7 +202,35 @@ export function bodyPieces(
       );
   }
   c.log.notes.push(`${c.label}: a body of ${said.join(", then ")}`);
-  return out;
+  const laid = floors.flatMap((f, i) =>
+    f.pieces.map((p, k): Placed => ({
+      ...p,
+      shell: { shell: `${c.seed}/floor${String(i)}`, course: 0, kind: "course" },
+      ...(k === 0 ? { carries: { decks: [f.deck], ways: [] } } : {}),
+    })),
+  );
+  return out.length + laid.length > CAP ? tooMany(c, out.length + laid.length) : [...out, ...laid];
+}
+
+/** How thick a body's skins are at most, at its flanks or its top (0: it has none). */
+const thickest = (skins: readonly Measured[]): number =>
+  Math.max(0, maxOf(skins.map((s) => s.depth)), maxOf(skins.map((s) => s.height)));
+
+/** Whether a cut takes anything out of a body's skin: a place in it no deeper in the body than the skin is thick. */
+function opens(cut: Cut, body: BodyField, skins: readonly Measured[]): boolean {
+  const deep = thickest(skins);
+  const along = ([0, 1, 2] as const).map((k) => {
+    const n = Math.min(24, Math.ceil((cut.hi[k] - cut.lo[k]) / 0.15) + 1);
+    return Array.from({ length: n + 1 }, (_, i) => cut.lo[k] + ((cut.hi[k] - cut.lo[k]) * i) / n);
+  });
+  return (along[0] ?? []).some((x) =>
+    (along[1] ?? []).some((y) =>
+      (along[2] ?? []).some((z) => {
+        const at = body.at(x, y, z);
+        return at < 0 && at > -deep;
+      }),
+    ),
+  );
 }
 
 function tooMany(c: CopyContext, count: number): null {
@@ -158,6 +239,16 @@ function tooMany(c: CopyContext, count: number): null {
     `use a piece that covers ${num((1.2 * count) / CAP)} times as much, or make the body ${num(Math.sqrt((1.2 * count) / CAP))} times smaller`,
   );
   return null;
+}
+
+/** Whether a piece's box reaches into a cut. */
+function inCut(p: Placed, { lo, hi }: Cut): boolean {
+  const { x, z } = p.piece.variant.geom.size;
+  const b = placedBox(p);
+  const [wide, long] = [hi[0] - lo[0], hi[2] - lo[2]];
+  const box = turnedFootprint(lo[0] + wide / 2, lo[2] + long / 2, wide, long, 0);
+  const foot = turnedFootprint(p.x, p.z, x, z, p.yaw);
+  return b.min.y < hi[1] && b.max.y > lo[1] && overlapArea(foot, box) > 1e-3;
 }
 
 /** "12 brick and 3 log". */

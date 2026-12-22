@@ -4,11 +4,14 @@
  * place in a piece has nothing open round it. Boxes, not meshes: a piece with holes of its own reads as whole.
  */
 import type { BodyField } from "./bodyField";
-import { placesAt, reached, type Line, type V3 } from "./curve";
+import type { Cut } from "./bodyRaster";
+import { distance, placesAt, reached, type Line, type V3 } from "./curve";
 import { poseOf } from "./jointsShape";
 import type { Placed } from "./piece";
-import { solidOf, type Solid } from "./walkSpace";
+import { lineMeets, solidOf, type Solid } from "./walkSpace";
 
+/** A cut or an open end may come out this much wider, where a piece beside it was left out; more is a hole (tiles). */
+const EDGE = 0.5;
 /** The share of the lines from one place that may get out (grazing ones between two pieces a hair apart). */
 export const OPEN_SHARE = 0.004;
 const RAYS = 960;
@@ -26,26 +29,13 @@ const WAYS = Array.from({ length: RAYS }, (_, i): V3 => {
   return [Math.cos(a) * r, y, Math.sin(a) * r];
 });
 
-/** Does a line from `o` along `d` meet a box (or start in it)? With no way at all: is `o` in it? */
-function meets(o: V3, d: V3, b: Solid): boolean {
-  const [x, z] = [o[0] - b.x, o[2] - b.z];
-  const from = [x * b.c - z * b.s, o[1], x * b.s + z * b.c];
-  const way = [d[0] * b.c - d[2] * b.s, d[1], d[0] * b.s + d[2] * b.c];
-  const lo = [b.min[0], b.lo, b.min[1]];
-  const hi = [b.max[0], b.hi, b.max[1]];
-  let [near, far] = [0, Infinity];
-  for (let k = 0; k < 3; k++) {
-    const [p, v, l, h] = [from[k], way[k], lo[k], hi[k]] as [number, number, number, number];
-    if (Math.abs(v) < 1e-12) {
-      if (p < l || p > h) return false;
-      continue;
-    }
-    const [s, t] = [(l - p) / v, (h - p) / v];
-    near = Math.max(near, Math.min(s, t));
-    far = Math.min(far, Math.max(s, t));
-    if (near > far) return false;
-  }
-  return true;
+/** Where a body is meant to be open. */
+export interface Openings {
+  readonly cuts: readonly Cut[];
+  /** How high a course of its skin is: a cut takes whole courses. */
+  readonly course: number;
+  /** Its ends without a skin: where, the point of the path before it, and how far the body reaches round it. */
+  readonly ends: ReadonlyArray<{ readonly at: V3; readonly from: V3; readonly round: number }>;
 }
 
 /** The share of the lines that get out of a body through its skin at its worst place, and a point where one does. */
@@ -54,8 +44,21 @@ export function leaks(
   body: BodyField,
   whole: BodyField,
   pieces: readonly Placed[],
+  { cuts, course, ends }: Openings,
 ): { share: number; at: V3 | null } {
   const boxes = pieces.map((p) => solidOf({ pose: poseOf(p), name: "" }));
+  /** Whether a line that leaves the body here does so by an opening, or by its ragged edge. */
+  const meant = (p: V3): boolean =>
+    cuts.some((b) =>
+      ([0, 1, 2] as const).every((k) => {
+        const by = k === 1 ? course : EDGE;
+        return p[k] > b.lo[k] - by && p[k] < b.hi[k] + by;
+      }),
+    ) ||
+    ends.some(({ at, from, round }) => {
+      const past = (k: 0 | 1 | 2): number => (p[k] - at[k]) * (at[k] - from[k]);
+      return distance(p, at) < round && past(0) + past(1) + past(2) > -EDGE * distance(at, from);
+    });
   const total = reached(line).ends.at(-1) as number;
   const lead = line.closed ? 0 : Math.min(2 * APART, total / 2);
   const n = Math.min(PLACES, Math.ceil((total - 2 * lead) / APART));
@@ -64,7 +67,7 @@ export function leaks(
     const along = lead + ((total - 2 * lead) * i) / Math.max(1, n);
     const near = [along - SLIT, along, along + SLIT].map((s) => Math.max(0, Math.min(total, s)));
     const round = placesAt(line, near);
-    if (round.some((p) => boxes.some((b) => meets(p, [0, 0, 0], b)))) continue;
+    if (round.some((p) => boxes.some((b) => lineMeets(p, [0, 0, 0], b)))) continue;
     const o = round[1] as V3;
     // (the nearest first: they stop most lines)
     const far = (b: Solid): number => Math.hypot(b.x - o[0], (b.lo + b.hi) / 2 - o[1], b.z - o[2]);
@@ -72,11 +75,11 @@ export function leaks(
     let out = 0;
     let first: V3 | null = null;
     for (const d of WAYS) {
-      if (boxes.some((b) => meets(o, d, b))) continue;
+      if (boxes.some((b) => lineMeets(o, d, b))) continue;
       const p: [number, number, number] = [...o];
       while (whole.at(...p) < 0 && body.at(...p) < 0.02)
         for (const k of [0, 1, 2] as const) p[k] += d[k] * 0.05;
-      if (whole.at(...p) < 0) continue;
+      if (whole.at(...p) < 0 || meant(p)) continue;
       out++;
       first ??= p;
     }

@@ -80,10 +80,14 @@ export interface Placed {
   readonly carries?: Carried;
 }
 
-/** A floor a design states (Assembly.decks), its outline from above (turned with the design) and its top. */
+/**
+ * A floor a design states (Assembly.decks), its outline from above (turned with the design) and its top; or one laid in
+ * a round body (`floor`: AssemblySweep.floors), which is there for people to stand on.
+ */
 export interface Deck {
   readonly corners: readonly XZ[];
   readonly y: number;
+  readonly floor?: true;
 }
 
 export interface Carried {

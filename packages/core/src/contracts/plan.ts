@@ -1428,6 +1428,18 @@ export interface AssemblySweep extends AssemblyPartCommon {
   stretch?: Tiles3;
   /** Ends without a skin. Default: both closed, flat and square to the path. Refused on a closed path and a single point. */
   openEnds?: "start" | "end" | "both";
+  /**
+   * Boxes cut out of the skin, two opposite corners each, in the part's frame (turned and moved with the part). ≤ 8. No piece
+   * of the skin reaches into one: a piece that would is moved out of it or left out.
+   */
+  cuts?: Array<{ from: Tiles3; to: Tiles3 }>;
+  /**
+   * Level floors cut to fit the inside, y the height of the top. ≤ 4. A floor that lies in the bottom skin takes its place there.
+   * A cut that starts below a floor's top and ends above it goes through, unless it also opens the skin beside the floor and
+   * starts no more than 0.5 below that top: then it is a way in and leaves the floor whole. A cut that starts below the body counts
+   * from the body's lowest point.
+   */
+  floors?: Array<{ y: number; piece: string }>;
 }
 /**
  * A round surface from rings of one piece, course on course, seams closed by construction: shape dome, bowl, cone

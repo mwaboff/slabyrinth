@@ -884,6 +884,10 @@ const SWITCHES = {
     9,
     "An assembly's `sweep` is built: a round hollow body round a path in any direction (arrange/assemblyBody.ts), in level courses of the listed piece that suits its thickness, single pieces where it is about one thick, and refused when lines of sight from inside get out through its skin. Before, the word was unknown.",
   ),
+  bodyOpenings: on(
+    9,
+    "A `sweep` takes cuts, boxes no piece of its skin reaches into, and level floors cut to fit its inside (arrange/bodyFloor.ts); a floor counts as one people are meant to stand on, and is a warning where nobody can reach it. Before, the words were unknown.",
+  ),
 } as const satisfies Record<string, SwitchDeclaration>;
 
 /** The name of a behaviour switch: a key of SWITCHES, so a misspelt `profile.name` is a compile error. */
