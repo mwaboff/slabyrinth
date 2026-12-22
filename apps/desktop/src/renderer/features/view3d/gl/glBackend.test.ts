@@ -10,10 +10,11 @@ interface Asked {
   sent: boolean;
 }
 
-/** A WebGL2 context that does nothing; it answers what was sent off once `card.done` says so. */
+/** A WebGL2 context that does nothing; what was sent off is done once `card.done` says so, or only the `first` few. */
 function standIn({ timer = false } = {}) {
-  const card = { done: true, tookMs: 5, disjoint: false };
+  const card = { done: true, first: Infinity, tookMs: 5, disjoint: false };
   const asked: Asked[] = [];
+  const done = (a: Asked): boolean => a.sent && card.done && asked.indexOf(a) < card.first;
   const ask = (): Asked => {
     const a = { sent: false };
     asked.push(a);
@@ -34,9 +35,8 @@ function standIn({ timer = false } = {}) {
     flush: () => {
       for (const a of asked) a.sent = true;
     },
-    getSyncParameter: (a: Asked) => (a.sent && card.done ? "SIGNALED" : "UNSIGNALED"),
-    getQueryParameter: (a: Asked, what: string) =>
-      what === "QUERY_RESULT" ? card.tookMs * 1e6 : a.sent && card.done,
+    getSyncParameter: (a: Asked) => (done(a) ? "SIGNALED" : "UNSIGNALED"),
+    getQueryParameter: (a: Asked, what: string) => (what === "QUERY_RESULT" ? card.tookMs * 1e6 : done(a)),
   };
   // the constants are their own names; every other call makes an empty object
   const gl = new Proxy(known, {
@@ -114,6 +114,18 @@ describe("a driver without a timer (Chromium has none where it draws without a g
       [0, 100],
       [0, 100],
     ]);
+  });
+
+  it("does not take the wait for the frame before it for the time a frame took", () => {
+    const { backend, card } = standIn();
+    draw(backend, 0);
+    draw(backend, 1);
+    card.first = 1;
+    now += 40;
+    expect(look(backend)).toEqual({ told: [[0, 40]], unfinished: 1 });
+    card.first = 2;
+    now += 15;
+    expect(look(backend)).toEqual({ told: [[1, 15]], unfinished: 0 });
   });
 
   it("does not take the rest after a frame for the time it took", () => {
