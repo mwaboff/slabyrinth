@@ -105,15 +105,11 @@ describe("a kept-up room is swept (generator 9)", () => {
       ["room", c("ramshackle", "inherited", "wing")],
       ["shed", c("ramshackle", "words", "level")],
       ["pit", c("ruined", "stated", "level")],
+      // an area with its level's id is recorded as its own parent (the walk must end)
+      ["quay", c("weathered", "inherited", "quay")],
     ]);
     const get = (id: string): ResolvedCharacter | null => all.get(id) ?? null;
-    expect(["level", "wing", "room", "shed", "pit", "none"].map((id) => statedIntact(get, id))).toEqual([
-      true,
-      true,
-      true,
-      false,
-      false,
-      false,
-    ]);
+    const kept = [...all.keys(), "none"].filter((id) => statedIntact(get, id));
+    expect(kept).toEqual(["level", "wing", "room"]);
   });
 });

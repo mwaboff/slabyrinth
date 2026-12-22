@@ -546,11 +546,12 @@ export function elementCharacter(
  * the place. `get`: characterAt during resolve, elementCharacter after it.
  */
 export function statedIntact(get: (id: string) => ResolvedCharacter | null, id: string): boolean {
-  let c = get(id);
-  while (c !== null) {
+  let at = id;
+  for (let c = get(at); c !== null; c = get(at)) {
     if (c.sources.condition === "stated") return c.condition === "intact";
-    if (c.sources.condition === "words" || c.parent === undefined) return false;
-    c = get(c.parent);
+    // (an area that shares its level's id is recorded in the level's place, its own parent: nothing further to ask)
+    if (c.sources.condition === "words" || c.parent === undefined || c.parent === at) return false;
+    at = c.parent;
   }
   return false;
 }
