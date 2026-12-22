@@ -204,7 +204,7 @@ function runsOf(
     );
     const skin = single(1)
       ? null
-      : (suits(0.6 * wide, 0.4 * high) ??
+      : (suits(0.65 * wide, 0.4 * high) ??
         suits(0.8 * wide, 1.05 * high) ??
         slim ??
         (single(LOOSE) ? null : undefined));

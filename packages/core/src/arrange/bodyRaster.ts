@@ -4,6 +4,7 @@
  */
 import { evenly, type V3 } from "./curve";
 import { poseOf } from "./jointsShape";
+import { headingOf } from "./path";
 import type { Placed, XZ } from "./piece";
 import { seen, solidOf } from "./walkSpace";
 
@@ -96,6 +97,8 @@ const CORNER = 48;
 const BEND = 0.28;
 /** An outline is straight between two corners when it leaves the line between them by no more than this. */
 const STRAIGHT = 0.05;
+/** A prop turns in steps of this (degrees). */
+const TURN = 15;
 
 /** An outline as straight stretches (their starts): whole between corners where straight, else about `long` each. */
 export function facets(loop: readonly XZ[], long: number): XZ[] {
@@ -104,9 +107,11 @@ export function facets(loop: readonly XZ[], long: number): XZ[] {
   );
   at.pop();
   const n = at.length;
+  /** The point `i` steps round it, between two of them too. */
   const p = (i: number): XZ => {
-    const q = at[((i % n) + n) % n] as V3;
-    return [q[0], q[2]];
+    const k = Math.floor(i);
+    const [a, b] = [at[((k % n) + n) % n] as V3, at[(((k + 1) % n) + n) % n] as V3];
+    return [a[0] + (b[0] - a[0]) * (i - k), a[2] + (b[2] - a[2]) * (i - k)];
   };
   const near = Math.max(1, Math.round(Math.min(BEND, length / 10) / (length / n)));
   const turns = at.map((_, i) => {
@@ -122,21 +127,37 @@ export function facets(loop: readonly XZ[], long: number): XZ[] {
     }
     return [i];
   });
+  /** A stretch of the outline in equal parts: their starts, and their cost: their number, dearer the more awry they lie. */
+  const inParts = (from: number, span: number, parts: number): { at: XZ[]; cost: number } => {
+    const at = Array.from({ length: parts + 1 }, (_, i) => p(from + (span * i) / parts));
+    const awry = at.slice(1).reduce((sum, b, i) => {
+      const a = at[i] as XZ;
+      const h = headingOf(b[0] - a[0], b[1] - a[1]) / TURN;
+      return sum + Math.abs(h - Math.round(h));
+    }, 0);
+    return { at: at.slice(0, -1), cost: parts + awry };
+  };
   const cuts = corners.length > 0 ? corners : [0];
   return cuts.flatMap((from, k) => {
-    const to = cuts[k + 1] ?? (cuts[0] as number) + n;
-    const [a, b] = [p(from), p(to)];
+    const span = (cuts[k + 1] ?? (cuts[0] as number) + n) - from;
+    const [a, b] = [p(from), p(from + span)];
     const run = Math.hypot(b[0] - a[0], b[1] - a[1]);
     let off = run < 1e-6 ? Infinity : 0;
-    for (let i = from; i < to && off <= STRAIGHT; i++) {
+    for (let i = from; i < from + span && off <= STRAIGHT; i++) {
       const q = p(i);
       off = Math.max(off, Math.abs((b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0])) / run);
     }
-    const parts =
-      off <= STRAIGHT
-        ? 1
-        : Math.max(corners.length > 0 ? 2 : 4, Math.ceil(((to - from) * length) / n / long));
-    return Array.from({ length: parts }, (_, i) => p(Math.round(from + ((to - from) * i) / parts)));
+    if (off <= STRAIGHT) return [a];
+    // (pieces turn in steps: of a few more parts, and of all the places a round outline may start at, the straightest)
+    const fewest = Math.max(corners.length > 0 ? 2 : 4, Math.ceil((span * length) / n / long));
+    const tries = [0, 1, 2, 3].flatMap((more) => {
+      const parts = fewest + more;
+      const starts = corners.length > 0 ? 1 : 12;
+      return Array.from({ length: starts }, (_, i) =>
+        inParts(from + (span * i) / parts / starts, span, parts),
+      );
+    });
+    return tries.reduce((best, t) => (t.cost < best.cost - 1e-6 ? t : best)).at;
   });
 }
 
