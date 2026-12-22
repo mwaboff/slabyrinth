@@ -44,6 +44,7 @@ import { floorLayers, poseOf } from "../../arrange/jointsShape";
 import { cellWalk } from "../../arrange/walkCells";
 import { seen, solidOf, WALK, type Solid, type WalkPiece } from "../../arrange/walkSpace";
 import { buildCache } from "../../util/build";
+import { maxOf, minOf } from "../../util/lists";
 import { TILE_GRID_ASSUMED } from "../../util/tileGrid";
 import { withPlanMeasures } from "../../palette/planMeasures";
 import { generatorProfile } from "../../plan/generator";
@@ -321,8 +322,17 @@ function runThrough(a: readonly Solid[], b: readonly Solid[]): boolean {
   const spots = new Set<string>();
   const reach = (s: Solid): number =>
     Math.hypot(Math.max(-s.min[0], s.max[0]), Math.max(-s.min[1], s.max[1]));
-  for (const p of a)
-    for (const q of b) {
+  // (only the pieces over the ground both designs reach)
+  const shared = (["x", "z"] as const).map((k) => ({
+    k,
+    lo: maxOf([a, b].map((l) => minOf(l.map((s) => s[k] - reach(s))))),
+    hi: minOf([a, b].map((l) => maxOf(l.map((s) => s[k] + reach(s))))),
+  }));
+  const near = (s: Solid): boolean =>
+    shared.every(({ k, lo, hi }) => s[k] + reach(s) > lo && s[k] - reach(s) < hi);
+  const others = b.filter(near);
+  for (const p of a.filter(near))
+    for (const q of others) {
       if (Math.min(p.hi, q.hi) - Math.max(p.lo, q.lo) <= THROUGH_HEIGHT) continue;
       const [rp, rq] = [reach(p), reach(q)];
       // (the middles of the lattice's squares: pieces that only touch share an edge, not a middle)
