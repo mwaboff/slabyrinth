@@ -410,7 +410,7 @@ describe("generator profiles", () => {
       featureTypes: { clutter: 4, shelf_line: 4 },
       levelFields: { roomDress: 4, objects: 7 },
       areaFields: { purpose: 4 },
-      planFields: { assemblies: 8, pieces: 8, kits: 8 },
+      planFields: { assemblies: 8, pieces: 8, kits: 8, relatives: 9 },
       assemblyWords: {
         "ring axis": 9,
         "ring centre of 3": 9,

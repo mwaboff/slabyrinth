@@ -74,6 +74,8 @@ export const UNSPECIFIED_LIMITS = {
   smooth: 16,
   variants: 8,
   stampConnections: 32,
+  /** Pieces of the GM's install a plan remembers (MapPlan.relatives; about 250 bytes each). */
+  relatives: 512,
 } as const;
 
 // ───────────────────────────── primitives ─────────────────────────────
@@ -545,6 +547,15 @@ export const AssemblyPieceSchema = z.strictObject({
     .exactOptional(),
   kit: z.string().min(1).max(128).exactOptional(),
   like: z.array(z.string().min(1).max(40)).max(ASSEMBLY_BOUNDS.likeWords).exactOptional(),
+});
+
+/** One piece of MapPlan.relatives (generator 9; the app writes it, palette/relatives.ts). */
+export const RelativePieceSchema = z.strictObject({
+  of: pieceUuid,
+  name: z.string().max(200),
+  size: size3,
+  originAt: z.enum(["minCorner", "center", "other"]),
+  boundsCenter: xyz,
 });
 
 const SIDES4 = ["N", "E", "S", "W"] as const;
@@ -1176,6 +1187,12 @@ export const MapPlanSchema = z.strictObject({
   assemblies: z.array(AssemblySchema).max(PLAN_LIMITS.assemblies).exactOptional(),
   pieces: z.record(pieceUuid, AssemblyPieceSchema).exactOptional(),
   kits: z.record(z.string().min(1).max(128), KitSnapshotSchema).exactOptional(),
+  relatives: z
+    .record(pieceUuid, RelativePieceSchema)
+    .refine((r) => Object.keys(r).length <= UNSPECIFIED_LIMITS.relatives, {
+      message: `at most ${UNSPECIFIED_LIMITS.relatives} relatives`,
+    })
+    .exactOptional(),
   notes: text(4000).exactOptional(),
 });
 
