@@ -138,6 +138,11 @@ describe("closed and open places", () => {
     expect(why([...yard("block", 2.5, 0.96), lintel(1.6)])).toMatch(/only about 1\.5 tiles of headroom/);
     expect(why(yard("block", 2.5, 0.55))).toMatch(/only about 0\.\d+ wide/);
     expect(why(yard("block", 2.5))).toMatch(/closed all round|"block" closes the way/);
+    // (a pen low enough to look over is closed too: nobody climbs it)
+    for (const high of [0.8, 1.2, 1.8])
+      expect(why([{ op: "group", at: [0, high - 2.6, 0], parts: yard("block", 2.5) }]), String(high)).toMatch(
+        /^it is closed all round$|^"block" closes the way/,
+      );
     expect(why([...yard("block", 2.5, 1), { piece: "leaf", at: [0, 0, -2.5] }])).toMatch(
       /^"leaf" closes the way; .* state a way through it/,
     );
@@ -236,6 +241,12 @@ describe("what the review of this measure found", () => {
       const w = designWalk(planOf([]), e.pieces, e, room);
       expect(floorAt(w, 0.25)?.reached, String(half)).toBe(true);
     }
+    /** The ground goes on to the south; the low floor stands behind a gap in it, 1 wide, on three sides and north. */
+    const pit = (x: number, z: number): number | null => {
+      const far = Math.max(Math.abs(x), Math.abs(z));
+      return far > 2.5 && (far < 3.5 || z > 0) ? null : 0;
+    };
+    expect(floorAt(designWalk(planOf([]), e.pieces, e, pit), 0.25)?.reached).toBe(false);
     const none = designWalk(planOf([]), e.pieces, e, () => null);
     expect(floorAt(none, 0.25)?.why).toMatch(/no open ground round it/);
   });
