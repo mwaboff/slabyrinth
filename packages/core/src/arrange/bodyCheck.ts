@@ -57,8 +57,9 @@ const ACROSS = Array.from({ length: 12 }, (_, i): V3 => {
 });
 
 /**
- * The room a body's pieces leave at its widest place along its path: the narrowest way across there, breast high over
- * a floor (at the path without one), and how high it is over that floor. Infinity: open.
+ * The room a body's pieces leave at its widest place along its path, off the path's ends, where one without a skin is
+ * open: the narrowest way across there, breast high over a floor (at the path without one), and how high it is over
+ * that floor. Infinity: open.
  */
 export function roomIn(
   line: Line,
@@ -69,11 +70,12 @@ export function roomIn(
   const free = (o: V3, d: V3): number => minOf(boxes.map((b) => lineReaches(o, d, b)));
   const back = ([x, y, z]: V3): V3 => [-x, -y, -z];
   const total = reached(line).ends.at(-1) as number;
-  const n = Math.min(40, Math.ceil(total / 0.5));
+  const lead = line.closed ? 0 : Math.min(2 * APART, total / 2);
+  const n = Math.min(40, Math.ceil((total - 2 * lead) / 0.5));
   let most = { wide: 0, high: 0 };
   for (const [x, at, z] of placesAt(
     line,
-    Array.from({ length: n + 1 }, (_, i) => (total * i) / Math.max(1, n)),
+    Array.from({ length: n + 1 }, (_, i) => lead + ((total - 2 * lead) * i) / Math.max(1, n)),
   )) {
     const eye = floor === null ? at : floor + 1;
     const wide = minOf(ACROSS.map((d) => free([x, eye, z], d) + free([x, eye, z], back(d))));

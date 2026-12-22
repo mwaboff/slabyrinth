@@ -20,6 +20,23 @@ import type { AreaInfo, EdgeArrays } from "./grid";
 import type { ResolveLevelState } from "./state";
 import { type WaterSurface, waterSurface } from "./waterSurface";
 
+/** What an area with no cells is told: before generator 9 (`crowdingNamed`), what may be wrong with it; then what is. */
+function emptyWords(s: ResolveLevelState, info: AreaInfo): { readonly why: string; readonly hint: string } {
+  if (!s.grid.profile.crowdingNamed)
+    return {
+      why: "has no cells (its shape is empty, outside the level, or covered by later areas)",
+      hint: "move it, enlarge it, or reorder areas",
+    };
+  const over = coveredBy(s, info).map((id) => `"${id}"`);
+  const all = over.join(" and ");
+  return over.length > 0
+    ? {
+        why: `has no cells: ${all} ${over.length > 1 ? "cover" : "covers"} all of it`,
+        hint: `move or shrink ${all}, or put "${info.area.id}" beside it (what is written later takes the cells)`,
+      }
+    : { why: "has no cells (its shape is empty or outside the level)", hint: "move it or enlarge it" };
+}
+
 /** The areas (a building's and an enclosure's too) that hold the cells of another's shape, those with most of them first. */
 function coveredBy({ grid: work }: ResolveLevelState, info: AreaInfo): string[] {
   const held = new Map<string, number>();
@@ -109,25 +126,17 @@ export function toResolved(s: ResolveLevelState): ResolvedLevel {
       : (dispCells[info.index] as number[]);
     const openCells = cells.filter((i) => work.state[i] === CELL.OPEN);
     if (cells.length === 0) {
-      const over = info.isRoute ? [] : coveredBy(s, info);
-      work.issue(
-        "error",
-        "area_empty",
-        info.isRoute
-          ? `corridor "${info.area.id}" has no cells: its endpoints already touch or every cell on its path belongs to another area`
-          : over.length > 0
-            ? `area "${info.area.id}" has no cells: ${over.map((id) => `"${id}"`).join(" and ")} ${over.length > 1 ? "cover" : "covers"} all of it`
-            : `area "${info.area.id}" has no cells (its shape is empty or outside the level)`,
-        {
-          path: `/levels/${work.li}/areas/${info.index}`,
-          elementId: info.area.id,
-          hint: info.isRoute
-            ? "remove the route and add an opening between the two areas"
-            : over.length > 0
-              ? `move or shrink ${over.map((id) => `"${id}"`).join(" and ")}, or put "${info.area.id}" beside it (what is written later takes the cells)`
-              : "move it or enlarge it",
-        },
-      );
+      const { why, hint } = info.isRoute
+        ? {
+            why: "has no cells: its endpoints already touch or every cell on its path belongs to another area",
+            hint: "remove the route and add an opening between the two areas",
+          }
+        : emptyWords(s, info);
+      work.issue("error", "area_empty", `${info.isRoute ? "corridor" : "area"} "${info.area.id}" ${why}`, {
+        path: `/levels/${work.li}/areas/${info.index}`,
+        elementId: info.area.id,
+        hint,
+      });
     }
     let x0 = Infinity;
     let y0 = Infinity;

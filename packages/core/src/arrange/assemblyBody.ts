@@ -19,7 +19,7 @@ import { lineOf, type AlongWay } from "./assemblyAlong";
 import { chainAlong } from "./assemblyChain";
 import type { CopyContext } from "./assemblyCopies";
 import { num } from "./assemblyFrame";
-import { measured, type Measured } from "./assemblyShell";
+import { courseStep, measured, rowStep, type Measured } from "./assemblyShell";
 import { leaks, OPEN_SHARE, roomIn, within } from "./bodyCheck";
 import { between, BodyField, goneOn, radiusAt, swelling, type Swelling } from "./bodyField";
 import { floorIn, type BodyFloor } from "./bodyFloor";
@@ -235,8 +235,8 @@ function layBody(
     }
     const own = new BodyField(mine, stretch);
     const fewest = fewestIn(own, r.skin);
-    // (what overlaps, and what lies behind a step, comes to as many again and more)
-    if (fewest > CAP) return many(2 * fewest);
+    // (well over the limit before it is laid: a guess refuses nothing that may fit)
+    if (fewest > 1.5 * CAP) return many(2 * fewest);
     const [a, b] = [mine.line.points[0] as V3, mine.line.points.at(-1) as V3];
     const skin = skinOf(
       {
@@ -539,8 +539,9 @@ function runsOf(
 }
 
 /**
- * The fewest pieces a skin can take, from a coarse look at the body: the faces round it by the most of them one piece
- * covers, or its tops and bottoms likewise. What this refuses would be refused once laid.
+ * The fewest pieces a skin can take, from a coarse look at the body: the faces round it by what one piece adds to them
+ * beside and over the others, or its tops and bottoms likewise. (Its cuts and its open ends, which need none, are
+ * counted with them; most skins take about twice as many.)
  */
 function fewestIn(body: BodyField, m: Measured): number {
   const plan = body.plan(-Infinity, Infinity);
@@ -562,7 +563,6 @@ function fewestIn(body: BodyField, m: Measured): number {
     below = v;
   }
   // (steps along the grid are at most root 2 longer than the outline they follow)
-  return Math.ceil(
-    Math.max((sides * q * rise) / Math.SQRT2 / (m.length * m.height), (level * q * q) / (m.length * m.depth)),
-  );
+  const round = (sides * q * rise) / Math.SQRT2 / courseStep(m);
+  return Math.ceil(Math.max(round, (level * q * q) / m.depth) / rowStep(m));
 }
