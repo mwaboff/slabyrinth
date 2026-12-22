@@ -50,10 +50,12 @@ export function versionsTook(
   items.forEach((it, i) => {
     if (it.type !== "assistant") return;
     turnOf.set(it.id, it.turnId);
-    // a step's results are saved together with its message, whose meta says how long the turn had run by then
+    // a step's results are saved together with its message, whose meta says how long the turn had run by then (the
+    // GM's answer to a question is a result too, but of the next turn, and comes when the GM likes)
     const saved = items[i + 1];
     const m = meta[it.id];
-    if (m && saved?.type === "tool_results") since.set(it.turnId, Date.parse(saved.createdAt) - m.durationMs);
+    if (m && saved?.type === "tool_results" && saved.turnId === it.turnId)
+      since.set(it.turnId, Date.parse(saved.createdAt) - m.durationMs);
   });
   if (run)
     for (const v of versions)

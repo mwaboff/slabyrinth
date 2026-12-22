@@ -108,6 +108,16 @@ describe("what a version took", () => {
     expect(took(second, meta, null)).toEqual(all);
   });
 
+  it("stays when the GM answers a question of a later step: the answer is of the next turn, whenever it comes", () => {
+    const steps = [ai("a1", "t1", 19), results("t1", 21), ai("a2", "t1", 48), results("t1", 51)];
+    const meta = { a1: ran(16), a2: ran(46), asks: ran(51) };
+    for (const answered of [58, 300]) {
+      const items = [user("ask", 4), ...steps, ai("asks", "t1", 55), results("t2", answered)];
+      expect(took(items, meta, null), `answered at ${String(answered)} s`).toEqual(all);
+      expect(took(items, meta, { turnId: "t2", begunAt: T0 + answered * 1000 })).toEqual(all);
+    }
+  });
+
   it("is left out where nothing says when the run began", () => {
     const items = [user("ask", 4), ai("a1", "t1", 19), ai("a2", "t1", 48)];
     expect(took(items, {}, null)).toEqual([
