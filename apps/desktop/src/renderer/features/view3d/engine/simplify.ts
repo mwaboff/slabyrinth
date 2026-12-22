@@ -13,6 +13,8 @@ export const LOD_CELLS = [1 / 8, 1 / 4, 1 / 2, 1] as const;
 export const LIGHTEST = LOD_CELLS.length;
 /** A copy with more than this share of the triangles it would replace saves too little to be worth its memory. */
 const WORTH = 0.8;
+/** A copy keeps at least this share of the shape's surface: thin pieces (a railing, a mushroom) fold up and vanish. */
+const KEEPS = 0.45;
 
 /** Three whole numbers below RADIX as one key (2^51 at most: exact in a double). */
 const RADIX = 2 ** 17;
@@ -88,16 +90,36 @@ export function simplifyMesh(geom: MeshGeometry, cell: number): MeshGeometry {
   return { ...copy, colour: mean };
 }
 
-/** A shape's levels: itself, then a copy per cell of LOD_CELLS, null where the level before is as good. */
+/** The area of a shape's triangles. */
+function surface({ positions: p, indices }: MeshGeometry): number {
+  let sum = 0;
+  for (let t = 0; t + 2 < indices.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((i) => (indices[t + i] ?? 0) * 3) as [number, number, number];
+    const side = (to: number, k: number): number => (p[to + k] ?? 0) - (p[a + k] ?? 0);
+    const x = side(b, 1) * side(c, 2) - side(b, 2) * side(c, 1);
+    const y = side(b, 2) * side(c, 0) - side(b, 0) * side(c, 2);
+    const z = side(b, 0) * side(c, 1) - side(b, 1) * side(c, 0);
+    sum += Math.hypot(x, y, z) / 2;
+  }
+  return sum;
+}
+
+/**
+ * A shape's levels: itself, then a copy per cell of LOD_CELLS, null where the level before is as good, and from the
+ * first cell on that would take too much of the shape away.
+ */
 export function shapeLevels(geom: MeshGeometry): (MeshGeometry | null)[] {
   const out: (MeshGeometry | null)[] = [geom];
+  const least = surface(geom) * KEEPS;
   let before = geom.indices.length;
   for (const cell of LOD_CELLS) {
     const copy = simplifyMesh(geom, cell);
+    if (surface(copy) < least) break;
     const worth = copy.indices.length > 0 && copy.indices.length <= before * WORTH;
     out.push(worth ? copy : null);
     if (worth) before = copy.indices.length;
   }
+  while (out.length <= LIGHTEST) out.push(null);
   return out;
 }
 

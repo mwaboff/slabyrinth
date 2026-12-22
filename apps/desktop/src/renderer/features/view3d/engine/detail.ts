@@ -40,40 +40,56 @@ const ROOM_MS = 12;
 const FRAMES = 16;
 const FEW_FRAMES = 3;
 const LONG_MS = 600;
+/** Clearly less: at most this share of what it was. */
+const LESS = 0.8;
 
 /**
  * Automatic's budget. It moves one step at a time, from the frames drawn at the step it is at. Their time is that of
- * the quicker quarter: a card that was idle runs at a low clock for the first few tenths of a second (measured: four
- * times as slow), and would be taken for a weak one. A step that was too slow is never gone back to while the view is
- * open, so the detail cannot swing to and fro.
+ * the quicker quarter, so that a few slow ones say nothing. A step that was too slow is never gone back to while the
+ * view is open, so the detail cannot swing to and fro; but a step down that draws clearly less and is still slow, and
+ * not clearly faster, is taken back: it is the pixels that take the time, not the triangles.
  */
 export class AutoDetail {
   step = AUTO.indexOf(DEFAULT_BUDGETS);
   private ceiling = AUTO.length - 1;
-  private times: number[] = [];
+  private frames: { ms: number; triangles: number }[] = [];
   private total = 0;
+  /** The frame the last step down was for, while those after it are not known to be quick. */
+  private before: { ms: number; triangles: number } | null = null;
+  /** Fewer triangles did not help a view of this many: no step down for one with about as many. */
+  private helpless = 0;
 
   get budgets(): PlanBudgets {
     return AUTO[this.step] ?? DEFAULT_BUDGETS;
   }
 
-  /** A frame drawn at `step` took `ms`. Frames still on their way from another step say nothing about this one. */
-  measured(step: number, ms: number): void {
+  /**
+   * A frame of `triangles` drawn at `step` took `ms`. Frames still on their way from another step say nothing about
+   * this one.
+   */
+  measured(step: number, ms: number, triangles: number): void {
     if (step !== this.step) return;
-    this.times.push(ms);
+    this.frames.push({ ms, triangles });
     this.total += ms;
-    const n = this.times.length;
+    const n = this.frames.length;
     if (n < FRAMES && (n < FEW_FRAMES || this.total < LONG_MS)) return;
-    const took = [...this.times].sort((a, b) => a - b)[Math.floor(n / 4)] ?? 0;
-    this.times = [];
+    const is = this.frames.sort((a, b) => a.ms - b.ms)[Math.floor(n / 4)] ?? { ms, triangles };
+    const was = this.before;
+    this.frames = [];
     this.total = 0;
-    if (took > SLOW_MS) {
-      this.ceiling = Math.max(0, step - 1);
-      this.step = this.ceiling;
+    this.before = null;
+    if (is.ms > SLOW_MS) {
+      if (was && is.triangles < was.triangles * LESS && is.ms > was.ms * LESS) {
+        this.helpless = was.triangles;
+        this.ceiling = this.step = step + 1;
+      } else if (step > 0 && is.triangles * LESS > this.helpless) {
+        this.before = is;
+        this.ceiling = this.step = step - 1;
+      }
       return;
     }
     const more = AUTO[step + 1];
-    if (more && step < this.ceiling && took * (more.maxTriangles / this.budgets.maxTriangles) < ROOM_MS)
+    if (more && step < this.ceiling && is.ms * (more.maxTriangles / this.budgets.maxTriangles) < ROOM_MS)
       this.step++;
   }
 }

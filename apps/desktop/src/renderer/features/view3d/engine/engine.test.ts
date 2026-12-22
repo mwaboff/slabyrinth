@@ -725,19 +725,28 @@ describe("viewer engine: another version while one is drawn", () => {
 });
 
 describe("viewer engine: 3D detail", () => {
+  /** The engine's clock: it stands still but for what the tests let pass. */
+  let passed = 0;
   /** The town from far off, all of it here. */
   async function farOff(detail?: "low") {
-    const r = rig();
+    const r = rig({ now: () => passed });
     if (detail) r.engine.setDetail(detail);
     const t = scripted(() => ({ scene: town, pending: 0 }));
     r.engine.open(t.src, { version: 1 });
     await r.settle();
     return { ...r, t };
   }
-  /** `n` frames, the view turning a little for each. */
-  async function turn(engine: View3dEngine, settle: (ticks?: number) => Promise<void>, n: number) {
+  /** `n` frames, the view turned a little for each: `idle` ms after the last one, drawn `waits` ms later. */
+  async function turn(
+    engine: View3dEngine,
+    settle: (ticks?: number) => Promise<void>,
+    n: number,
+    { idle = 0, waits = 16 } = {},
+  ) {
     for (let i = 0; i < n; i++) {
+      passed += idle;
       engine.orbit(1, 0);
+      passed += waits;
       await settle(1);
     }
   }
@@ -769,7 +778,7 @@ describe("viewer engine: 3D detail", () => {
     engine.on("frame", (s) => {
       if (s.maxTriangles !== seen.at(-1)) seen.push(s.maxTriangles);
     });
-    await turn(engine, settle, 40);
+    await turn(engine, settle, 80);
     backend.cardMs = () => 1;
     await turn(engine, settle, 60);
     expect(seen).toEqual([3_000_000, 1_000_000, 500_000]);
@@ -779,6 +788,27 @@ describe("viewer engine: 3D detail", () => {
     backend.cardMs = () => 400;
     await turn(engine, settle, 40);
     expect(engine.stats().maxTriangles).toBe(60_000_000);
+  });
+
+  it("a card that slept between single frames (the wheel, a notch a second) is not taken for a weak one", async () => {
+    const { engine, backend, settle } = await farOff();
+    // measured: a good card just woken, and its timer counting part of the rest
+    backend.cardMs = () => 40;
+    await turn(engine, settle, 100, { idle: 1000 });
+    expect(engine.stats().maxTriangles).toBe(3_000_000);
+    // nor by the first frames of a move after a rest
+    for (let move = 0; move < 10; move++) {
+      passed += 3000;
+      await turn(engine, settle, 20);
+    }
+    expect(engine.stats().maxTriangles).toBe(3_000_000);
+  });
+
+  it("a card so slow that its frames are far apart is helped while the view moves", async () => {
+    const { engine, backend, settle } = await farOff();
+    backend.cardMs = () => 300;
+    await turn(engine, settle, 12, { waits: 300 });
+    expect(engine.stats().maxTriangles).toBeLessThan(3_000_000);
   });
 
   it("Automatic gives a fast graphics card more", async () => {

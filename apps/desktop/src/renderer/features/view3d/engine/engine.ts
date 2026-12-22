@@ -227,8 +227,14 @@ const CHUNKS_PER_REQUEST = 64;
 const CHUNK_REQUESTS = 2;
 /** Meshes asked for at once (a map uses 23 to 111 shapes, about 2 MB in all). */
 const MESHES_IN_FLIGHT = 32;
-/** The step of a frame whose time is nothing to Automatic: at a chosen detail, or the first with something new. */
+/** The step of a frame whose time is nothing to Automatic: at a chosen detail, with something new, after a rest. */
 const NO_STEP = -1;
+/**
+ * After a rest of this long, ms, a graphics card's timer may count part of the rest as drawing; after a longer one
+ * the card runs at a low clock as well (measured: up to ten times as slow, for up to 0.35 s of drawing).
+ */
+const REST_MS = 200;
+const WAKE_MS = 400;
 
 type Listeners = { [E in keyof View3dEvents]: Set<(v: View3dEvents[E]) => void> };
 
@@ -327,6 +333,9 @@ export class View3dEngine implements View3dApi {
   private auto = new AutoDetail();
   /** Something went to the graphics card since the last frame: the next one takes that time too, and is not counted. */
   private uploaded = false;
+  /** When the last frame was drawn, and when the first one after the last rest was asked for. */
+  private drawnAt = -Infinity;
+  private wokenAt = 0;
   private chunks: ChunkCache | null = null;
   private filters: ViewFilters = defaultFilters();
   private masks: FilterMasks | null = null;
@@ -814,6 +823,10 @@ export class View3dEngine implements View3dApi {
   /** Asks for one frame (several asks before it is drawn make one frame). */
   requestRender(): void {
     if (this.scheduled !== null || !this.backend) return;
+    // (from the asking, not from frame to frame: a slow card has its frames far apart too, but the next is asked for
+    // at once while the view moves)
+    const now = this.opts.now();
+    if (now - this.drawnAt > REST_MS) this.wokenAt = now;
     this.scheduled = this.opts.schedule((t) => {
       this.scheduled = null;
       this.renderFrame(t);
@@ -876,7 +889,7 @@ export class View3dEngine implements View3dApi {
     backend.frameTimes((step, ms) => {
       this.lastStats.gpuMs = ms;
       // (a frame is as slow as the slower of the two, the card or the processor)
-      this.auto.measured(step, Math.max(ms, this.lastStats.frameMs));
+      this.auto.measured(step, Math.max(ms, this.lastStats.frameMs), this.lastStats.triangles);
     });
     const budgets = this.budgets();
     if (store && residency && chunks && this.shapes && this.masks) {
@@ -907,12 +920,14 @@ export class View3dEngine implements View3dApi {
     if (this.masks) u.masks = this.masks;
     u.selected = this._selection ? this._selection.id : NO_SELECTION;
     if ((chunks?.packedThisFrame ?? 0) > 0) this.uploaded = true;
-    u.step = this.detail === "auto" && !this.uploaded ? this.auto.step : NO_STEP;
+    const awake = t0 - this.wokenAt >= WAKE_MS;
+    u.step = this.detail === "auto" && !this.uploaded && awake ? this.auto.step : NO_STEP;
     this.lastStats.maxTriangles = budgets.maxTriangles;
     const held = this.held();
     if (!held) {
       backend.draw(u, list);
       this.uploaded = false;
+      this.drawnAt = this.opts.now();
     }
     if (store && list.missing > 0) this.fetchChunks(store);
     if (residency && this.scene?.sceneId) {
