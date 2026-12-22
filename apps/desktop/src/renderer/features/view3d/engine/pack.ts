@@ -29,11 +29,14 @@ export class PackScratch {
   bytes = new Uint8Array(0);
   f32 = new Float32Array(0);
   u32 = new Uint32Array(0);
+  /** Makes room; what is packed stays (a region's summary grows chunk by chunk). */
   ensure(records: number): void {
     const need = records * INSTANCE_STRIDE;
     if (this.bytes.byteLength >= need) return;
     const buf = new ArrayBuffer(Math.max(need, this.bytes.byteLength * 2, 4096));
+    const packed = this.bytes;
     this.bytes = new Uint8Array(buf);
+    this.bytes.set(packed);
     this.f32 = new Float32Array(buf);
     this.u32 = new Uint32Array(buf);
   }
