@@ -48,7 +48,8 @@ export function newRun(prefix: string, steps: unknown[]): Run {
 }
 
 export function cleanRun(run: Run): void {
-  rmSync(run.dir, { recursive: true, force: true });
+  // the app may still be letting go of its folder
+  rmSync(run.dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
 
 export async function launch(
