@@ -547,6 +547,11 @@ export class View3dService implements View3dApi {
     }
   }
 
+  /** A scene is being laid out or drawn (the 3D tab's or a picture's). */
+  get busy(): boolean {
+    return Object.values(this.lanes).some((l) => l.busy);
+  }
+
   /** Stops every worker (app shutdown). */
   dispose(): void {
     const closing = new AppFailure("cancelled", "Slabyrinth is closing.");

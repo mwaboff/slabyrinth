@@ -8,40 +8,52 @@ import { act, render, screen } from "@testing-library/react";
 import type { SlabyrinthApi } from "../../../shared/ipc";
 import { setBridge } from "../../bridge/client";
 import { createFakeBridge } from "../../bridge/fake/fakeBridge";
-import { measuringMessage } from "../../bridge/fake/handlers/view3d";
-import { MEASURING_COALESCE_MS, MeasuringLine } from "./MeasuringLine";
+import { MEASURED_MESSAGE, measuringMessage } from "../../bridge/fake/handlers/view3d";
+import { useApp } from "../../stores/app";
+import { PIECES_COALESCE_MS, followPieces } from "../../stores/pieces";
+import { MeasuringLine } from "./MeasuringLine";
 import { measuringLine } from "./measuring";
 
 let fake: ReturnType<typeof createFakeBridge>;
+/** Stops following main's pieces (the window follows them from its start: app/boot.ts). */
+let unfollow: () => void;
 let infoReads: number;
 /** When set, meshes:info fails as main's handler would on an error. */
 let failInfo: boolean;
+/** When set, meshes:info answers as main does with 3D turned off. */
+let off3d: boolean;
 
 beforeEach(() => {
   vi.useFakeTimers();
   fake = createFakeBridge({ speed: 0 });
   infoReads = 0;
   failInfo = false;
+  off3d = false;
   const api: SlabyrinthApi = {
     ...fake,
-    invoke: (channel, req) => {
+    invoke: async (channel, req) => {
       if (channel === "meshes:info") {
         infoReads++;
-        if (failInfo) return Promise.resolve({ ok: false, error: { code: "internal", message: "no" } });
+        if (failInfo) return { ok: false, error: { code: "internal", message: "no" } };
       }
-      return fake.invoke(channel, req);
+      const r = await fake.invoke(channel, req);
+      if (channel === "meshes:info" && off3d && r.ok) Object.assign(r.value as object, { state: "off" });
+      return r;
     },
   };
   setBridge(api);
+  useApp.setState({ toasts: [] });
+  unfollow = followPieces();
 });
 afterEach(() => {
+  unfollow();
   vi.useRealTimers();
 });
 
 /** Lets the coalescing timer fire and the fake's replies arrive. */
 async function settle(): Promise<void> {
   await act(async () => {
-    await vi.advanceTimersByTimeAsync(MEASURING_COALESCE_MS + 50);
+    await vi.advanceTimersByTimeAsync(PIECES_COALESCE_MS + 50);
   });
 }
 
@@ -77,10 +89,10 @@ describe("the chat's measuring line", () => {
     const announcer = screen.getByRole("status");
     expect(announcer).toHaveTextContent("");
 
-    fake.measure({ phase: "reading", unit: 0, units: 0 });
+    fake.measure({ phase: "reading", unit: 1, units: 12 });
     await settle();
-    expect(lineEl()).toHaveTextContent("Measuring TaleSpire's pieces: starting.");
-    expect(lineEl()).toHaveAttribute("title", measuringMessage({ phase: "reading", unit: 0, units: 0 }));
+    expect(lineEl()).toHaveTextContent("Measuring TaleSpire's pieces: reading, part 1 of 12.");
+    expect(lineEl()).toHaveAttribute("title", measuringMessage({ phase: "reading", unit: 1, units: 12 }));
     expect(announcer).toHaveTextContent(/^Measuring TaleSpire's pieces for Claude's piece search\./);
 
     fake.measure({ phase: "reading", unit: 2, units: 12 });
@@ -112,10 +124,32 @@ describe("the chat's measuring line", () => {
     expect(lineEl()).toBeNull();
   });
 
+  it("a toast says once how the pass ended, in main's words; nothing when 3D was turned off meanwhile", async () => {
+    await settle();
+    fake.measure({ phase: "reading", unit: 1, units: 4 });
+    await settle();
+    fake.measure({ phase: "measuring", unit: 1, units: 1 });
+    await settle();
+    expect(useApp.getState().toasts).toEqual([]);
+    fake.measure(null);
+    await settle();
+    fake.emit("meshes:status", { read: 0, boxes: 0, extracting: false, bytes: 0 });
+    await settle();
+    expect(useApp.getState().toasts.map((t) => `${t.lead} ${t.body ?? ""}`)).toEqual([MEASURED_MESSAGE]);
+
+    useApp.setState({ toasts: [] });
+    fake.measure({ phase: "reading", unit: 1, units: 4 });
+    await settle();
+    off3d = true;
+    fake.measure(null);
+    await settle();
+    expect(useApp.getState().toasts).toEqual([]);
+  });
+
   it("reads meshes:info once per burst of pushes, never more often than they arrive", async () => {
     render(<MeasuringLine />);
     await settle();
-    expect(infoReads).toBe(1); // the state when the chat opens
+    expect(infoReads).toBe(1); // the state when the window opens
     for (let i = 1; i <= 20; i++) fake.measure({ phase: "reading", unit: i, units: 20 });
     await settle();
     expect(infoReads).toBe(2);

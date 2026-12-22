@@ -604,7 +604,7 @@ TaleSpire updates often and adds tiles and props, so the asset library is a visi
 - **Themes & roles** is read-only in v1: each theme lists its roles (dungeon wall, dungeon floor, door, torch, …) and the asset assigned to each. **Edit roles…** is a *later* palette editor, where new assets can be assigned to roles. The row is there now so the area doesn't need redesigning.
 
 **Startup**
-- Install found: the library is read (or loaded from cache) at startup. If the game's build has changed since the last scan, the app rescans automatically in the background and then shows a toast: "**TaleSpire was updated — 42 new assets found.** [View]" (View opens this panel). If nothing changed, nothing is shown.
+- Install found: the library is read (or loaded from cache) at startup. If the game's build has changed since the last scan, the app rescans automatically in the background and then shows a toast: "**TaleSpire was updated: 42 pieces added.** Slabyrinth measures the new ones in the background. [View]" (View opens this panel, whose Pieces row says how far the measuring is). When it is done, a toast says so: "**Measured 42 new or changed pieces.** Claude can now find them by their shape and colour." If it fails: "**Couldn't measure all of TaleSpire's pieces.** Maps still build with the built-in set, and Slabyrinth will try again." If nothing changed, nothing is shown.
 - Install not found: a **non-blocking warning banner** under the title bar on the first launch of each session (never a modal):
   > ⚠ **TaleSpire wasn't found.** Using Slabyrinth's built-in asset set, so the newest tiles and props aren't available. You can still create and export maps. [Locate TaleSpire folder…] [Continue without it]
 

@@ -95,7 +95,15 @@ export async function createAppServices(ctx: AppContext): Promise<AppServices> {
   // The plan port checks the head plan; a build asks with the plan it builds (an approved older version may be larger).
   const openPlan = { current: (): MapPlan | null => null };
   const tierFor = (plan: MapPlan | null): SizeTierId => activeSizeTier(settings.get().mapSize, plan);
-  const assets = await startAssets(ctx, emit, settings, outside, () => tierFor(openPlan.current()));
+  const assets = await startAssets(
+    ctx,
+    emit,
+    settings,
+    outside,
+    () => tierFor(openPlan.current()),
+    // the first check comes after every service below is up (index.ts)
+    () => void view3d.pieces.measureNew(),
+  );
   const projects = startProjects(ctx, emit, settings, assets.core, outside);
   openPlan.current = () => projects.getPlan();
   // main runs the agent's plan checks and review itself: say in the log when its heap is too small for the size in use
@@ -113,6 +121,7 @@ export async function createAppServices(ctx: AppContext): Promise<AppServices> {
     palettes: assets.palettes,
     catalog: assets.catalog,
     talespire: assets.talespire,
+    building: () => work.compiler.busy,
     emit,
     logger,
   });
@@ -262,7 +271,8 @@ interface Assets {
 
 /**
  * Palettes (loaded), TaleSpire, the asset catalog, the build's palettes and the plan core port. The renderer is told
- * when the build palettes change (after palettes load and after each catalog check); it fetches them.
+ * when the build palettes change (after palettes load and after each catalog check); it fetches them. `onChecked` runs
+ * after each catalog check too.
  */
 async function startAssets(
   ctx: AppContext,
@@ -270,6 +280,7 @@ async function startAssets(
   settings: SettingsStore,
   outside: OutsideWorld,
   sizeTier: () => SizeTierId,
+  onChecked: () => void,
 ): Promise<Assets> {
   const { paths, logger } = ctx;
   // Set once the build palettes exist (below): tells the renderer when they change.
@@ -311,6 +322,7 @@ async function startAssets(
     },
     onChecked: () => {
       announcePalettes();
+      onChecked();
     },
   });
   const buildPalettes = new BuildPalettes({ palettes, catalog });

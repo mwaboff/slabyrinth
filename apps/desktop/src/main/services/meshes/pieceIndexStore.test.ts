@@ -28,7 +28,8 @@ afterEach(async () => {
   for (const d of dirs.splice(0)) await fsp.rm(d, { recursive: true, force: true });
 });
 
-async function rig(n: number, o: { unreadable?: number; available?: boolean } = {}) {
+/** `breaks`: the kind of job (kindOf) the reader fails. */
+async function rig(n: number, o: { unreadable?: number; available?: boolean; breaks?: string } = {}) {
   const root = await tempDir("slab-pieces-");
   dirs.push(root);
   const ids = Array.from({ length: n }, (_, i) => uuid(i + 1));
@@ -46,6 +47,9 @@ async function rig(n: number, o: { unreadable?: number; available?: boolean } = 
   const posted: MeshWorkerRequest[] = [];
   let onPost: (m: MeshWorkerRequest) => void = () => undefined;
   let enabled = true;
+  let busy = false;
+  /** Every "meshes:status" the window got: was the service reading or measuring? */
+  const pushed: boolean[] = [];
   const meshes = new MeshService({
     cacheDir,
     factsDir,
@@ -56,10 +60,17 @@ async function rig(n: number, o: { unreadable?: number; available?: boolean } = 
       return inProcessPort<MeshWorkerRequest, MeshWorkerResponse>((msg, post) => {
         posted.push(msg);
         onPost(msg);
+        if (o.breaks === kindOf(msg)) {
+          post({ type: "error", id: msg.id, message: "the reader broke" });
+          return;
+        }
         return handle(msg, post);
       });
     },
-    emit: () => undefined,
+    busy: () => busy,
+    emit: (channel, payload) => {
+      if (channel === "meshes:status") pushed.push((payload as { extracting: boolean }).extracting);
+    },
     logger: memoryLogger(),
   });
   const asked: Array<Record<string, string[]>> = [];
@@ -70,9 +81,9 @@ async function rig(n: number, o: { unreadable?: number; available?: boolean } = 
     factsDir,
     catalog: () => cat,
     palettes: () => palettes,
-    measure: (families) => {
+    measure: (families, background) => {
       asked.push(families);
-      return meshes.measureFamilies(families);
+      return meshes.measureFamilies(families, undefined, background);
     },
     logger: memoryLogger(),
     now: () => clock,
@@ -99,6 +110,10 @@ async function rig(n: number, o: { unreadable?: number; available?: boolean } = 
     setEnabled: (on: boolean) => {
       enabled = on;
     },
+    setBusy: (on: boolean) => {
+      busy = on;
+    },
+    pushed,
     advance: (ms: number) => {
       clock += ms;
     },
@@ -213,13 +228,20 @@ describe("the facts pass, in small units", () => {
 
   it("counts as reading while it runs, for the status the 3D settings show", async () => {
     const r = await rig(2);
-    const pass = r.meshes.measureFamilies(split(r.ids));
-    expect(r.meshes.extracting).toBe(true);
-    expect((await r.meshes.info()).message).toMatch(
-      /^Measuring TaleSpire's pieces .*: (starting|reading, part 1 of 1|measuring, part 1 of 1)\. Turning 3D off in Settings stops it\.$/,
+    const during: { message?: string } = {};
+    r.onPost((m) => {
+      if (kindOf(m) === "read 2") void r.meshes.info().then((i) => Object.assign(during, i));
+    });
+    await r.meshes.measureFamilies(split(r.ids));
+    expect(during).toMatchObject({ state: "reading", extracting: true });
+    expect(during.message).toMatch(
+      /^Measuring TaleSpire's pieces .*: (reading|measuring), part 1 of 1\. Turning 3D off in Settings stops it\.$/,
     );
-    await pass;
     expect(r.meshes.extracting).toBe(false);
+    // and says afterwards what it did
+    expect((await r.meshes.info()).message).toBe(
+      "Measured 2 new or changed pieces. Claude can now find them by their shape and colour. 2 pieces read from TaleSpire. Kept on this PC only.",
+    );
   });
 
   it("tries a pass that left folders unmeasured again only after a wait that grows", async () => {
@@ -286,6 +308,105 @@ describe("the facts pass, in small units", () => {
       "notes.tmp-1",
       `shapes.bin.tmp-${String(process.pid)}`,
     ]);
+  });
+});
+
+describe("measuring by itself after a catalogue check", () => {
+  /** Lets a waiting pass look several times whether it may go on. */
+  const aWhile = (): Promise<void> => new Promise((done) => setTimeout(done, 350));
+
+  it("measures what is new without anyone asking; with nothing changed it reads nothing and says nothing", async () => {
+    const r = await rig(3);
+    await r.store.measureNew();
+    await r.store.settled();
+    expect(r.posted.map(kindOf)).toEqual(["plan", "read 3", "measure 1 kits"]);
+    expect((await r.store.index())?.search({ shape: "block" }).total).toBe(3);
+
+    // the next start of the app, over the same folders and the same game
+    const next = new PieceIndexStore({
+      factsDir: r.factsDir,
+      catalog: () => r.catalog,
+      palettes: () => [],
+      measure: (families, background) => r.meshes.measureFamilies(families, undefined, background),
+      logger: memoryLogger(),
+    });
+    stores.push(next);
+    r.posted.length = 0;
+    r.pushed.length = 0;
+    await next.measureNew();
+    await next.settled();
+    expect(r.posted.map(kindOf)).toEqual(["plan"]);
+    expect(r.pushed).not.toContain(true);
+  });
+
+  it("does nothing without a catalogue, and nothing while nothing can be read", async () => {
+    const none = await rig(1);
+    none.setCatalog(null);
+    await none.store.measureNew();
+    const off = await rig(1, { available: false });
+    await off.store.measureNew();
+    expect([none.asked, off.asked]).toEqual([[], []]);
+  });
+
+  it("starts no unit while the app builds or lays out a scene, until someone asks for the pieces", async () => {
+    const r = await rig(3);
+    r.setBusy(true);
+    await r.store.measureNew();
+    await aWhile();
+    expect(r.posted.map(kindOf)).toEqual(["plan"]);
+    r.setBusy(false);
+    await aWhile();
+    expect(r.posted.map(kindOf)).toContain("read 3");
+    await r.store.settled();
+
+    const asked = await rig(3);
+    asked.setBusy(true);
+    await asked.store.measureNew();
+    await asked.store.index(); // Claude's piece search: the pass that waits goes on
+    await asked.store.settled();
+    expect(asked.posted.map(kindOf)).toEqual(["plan", "read 3", "measure 1 kits"]);
+  });
+
+  it("rests after each unit as long as the unit took", async () => {
+    const r = await rig(51); // two bundles: two reading units
+    const at: number[] = [];
+    r.onPost((m) => {
+      if (!kindOf(m).startsWith("read")) return;
+      at.push(Date.now());
+      // the first bundle takes a while to unpack
+      if (at.length === 1) for (const until = Date.now() + 300; Date.now() < until;);
+    });
+    await r.store.measureNew();
+    await r.store.settled();
+    expect(at).toHaveLength(2);
+    expect((at[1] ?? 0) - (at[0] ?? 0)).toBeGreaterThanOrEqual(590);
+  });
+
+  it("once stopped it does not start by itself again, not even for a new catalogue; an ask still does", async () => {
+    const r = await rig(2);
+    r.setBusy(true);
+    await r.store.measureNew();
+    await aWhile();
+    r.setEnabled(false); // 3D turned off while it waits
+    await r.store.settled();
+    expect(r.posted.map(kindOf)).toEqual(["plan"]);
+    r.setEnabled(true);
+    r.setBusy(false);
+    r.advance(RETRY_MS);
+    r.setCatalog({ ...r.catalog });
+    await r.store.measureNew();
+    expect(r.asked).toHaveLength(1);
+    await r.store.index();
+    expect(r.asked).toHaveLength(2);
+  });
+
+  it("says in plain words when it could not measure, and that maps still build", async () => {
+    const r = await rig(2, { breaks: "read 2" });
+    await r.store.measureNew();
+    await r.store.settled();
+    expect((await r.meshes.info()).message).toMatch(
+      /^Couldn't measure all of TaleSpire's pieces\. Maps still build with the built-in set, and Slabyrinth will try again\. /,
+    );
   });
 });
 

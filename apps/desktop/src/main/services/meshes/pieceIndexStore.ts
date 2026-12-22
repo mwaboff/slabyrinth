@@ -21,6 +21,10 @@ import { FACTS_FILE, KITS_FILE } from "./factsStore";
  * gives a new catalog, planned at the next ask with no wait); one that was stopped or failed is tried again by a later
  * ask, no sooner than RETRY_MS after it ended, the wait doubling each time up to RETRY_MAX_MS; a new app start begins
  * afresh. Nothing here writes a file.
+ *
+ * The same pass starts by itself after a catalogue check (`measureNew`), so new pieces are measured before anyone asks.
+ * While nobody has asked it runs in the background (it gives way to everything else the app does); an ask makes it go
+ * at full speed. One the user stopped (3D off, Clear) does not start by itself again before the next app start.
  */
 export interface PieceIndexStoreDeps {
   /** The facts folder (userData/pieces). */
@@ -30,9 +34,13 @@ export interface PieceIndexStoreDeps {
   palettes: () => readonly Palette[];
   /**
    * Runs the facts pass over the catalog's families (kit folder to asset ids): "done" or "unchanged" (nothing more
-   * until the catalog changes), or "stopped" / "failed" (tried again after the back-off). Absent: never from here.
+   * until the catalog changes), or "stopped" / "failed" (tried again after the back-off). `background`: nobody waits
+   * for it at this moment. Absent: never from here.
    */
-  measure?: (families: Record<string, string[]>) => Promise<"done" | "unchanged" | "stopped" | "failed">;
+  measure?: (
+    families: Record<string, string[]>,
+    background: () => boolean,
+  ) => Promise<"done" | "unchanged" | "stopped" | "failed">;
   /** Whether anything can be read now (3D on and TaleSpire found); absent: always. No pass starts when not. */
   available?: () => Promise<boolean>;
   logger: { warn(msg: string, data?: Record<string, unknown>): void };
@@ -87,6 +95,10 @@ export class PieceIndexStore {
   /** No new pass before this time (ms); the wait the next unfinished pass sets. */
   private notBefore = 0;
   private wait = RETRY_MS;
+  /** The index was asked for: the pass that runs, or the next one, has someone waiting for it. */
+  private asked = false;
+  /** A pass was stopped since the app started: none starts by itself any more. */
+  private stopped = false;
   /** The last pass started (settled when it has ended and its outcome is recorded). */
   private pass: Promise<void> = Promise.resolve();
 
@@ -119,8 +131,17 @@ export class PieceIndexStore {
       });
       b = this.built = { catalog, palettes, files, index };
     }
+    this.asked = true;
     await this.startMeasuring(catalog);
     return b.index;
+  }
+
+  /** After a catalogue check: measures what is new or changed by itself, unless a pass was stopped in this app start. */
+  async measureNew(): Promise<void> {
+    const catalog = this.deps.catalog();
+    if (catalog === null || this.stopped || this.measuring) return;
+    this.asked = false;
+    await this.startMeasuring(catalog);
   }
 
   /**
@@ -138,7 +159,7 @@ export class PieceIndexStore {
       this.measuring = false;
       return;
     }
-    this.pass = measure(catalogFamilies(catalog))
+    this.pass = measure(catalogFamilies(catalog), () => !this.asked)
       .catch((err: unknown): "failed" => {
         this.deps.logger.warn("measuring the catalog's pieces failed", {
           error: err instanceof Error ? err.message : String(err),
@@ -147,6 +168,7 @@ export class PieceIndexStore {
       })
       .then((result) => {
         this.measuring = false;
+        if (result === "stopped") this.stopped = true;
         if (result === "done" || result === "unchanged") {
           // finished for this catalog: a game update (a new catalog) is planned again at the next ask, with no wait
           this.upToDate = catalog;

@@ -96,7 +96,7 @@ function inertWorld(userData: string, logger: Logger): OutsideWorld {
       await fsp.rename(file, path.join(dir, `${String(Date.now())}-${path.basename(file)}`));
     },
     showItemInFolder: () => undefined,
-    locator: inertLocator,
+    locator: { ...inertLocator, fs: testInstallFs(process.env["SLABYRINTH_TEST_INSTALL_DIR"]) },
     probe: inertProbe,
     hotkeys: memoryHotkeys(),
   };
@@ -203,6 +203,22 @@ const inertLocator: LocatorEnv = {
     listDir: () => Promise.resolve([]),
   },
 };
+
+/** Safe mode sees no file, or only those of the made-up TaleSpire install an e2e spec wrote and named. */
+function testInstallFs(install: string | undefined): LocatorEnv["fs"] {
+  if (install === undefined || install === "") return inertLocator.fs;
+  const real = nodeReadonlyFs;
+  const inside = (p: string): boolean => {
+    const rel = path.relative(install, p);
+    return !path.isAbsolute(rel) && rel.split(path.sep)[0] !== "..";
+  };
+  return {
+    stat: (p) => (inside(p) ? real.stat(p) : inertLocator.fs.stat(p)),
+    readFile: (p) => (inside(p) ? real.readFile(p) : disabled()),
+    readText: (p) => (inside(p) ? real.readText(p) : disabled()),
+    listDir: (p) => (inside(p) ? real.listDir(p) : inertLocator.fs.listDir(p)),
+  };
+}
 
 const inertProbe: ProcessProbe = {
   execFile: disabled,

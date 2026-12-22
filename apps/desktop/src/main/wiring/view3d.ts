@@ -36,17 +36,20 @@ export function startView3d(d: {
   palettes: PaletteService;
   catalog: CatalogService;
   talespire: TaleSpireService;
+  /** A map is being built now. */
+  building: () => boolean;
   emit: EmitEvent;
   logger: Logger;
 }): View3dWiring {
   const sceneUrl = new URL("./scene.worker.js", import.meta.url);
   const meshUrl = new URL("./mesh.worker.js", import.meta.url);
-  const meshes = new MeshService({
+  const meshes: MeshService = new MeshService({
     cacheDir: d.paths.meshesDir,
     factsDir: d.paths.piecesDir,
     installPath: () => d.talespire.resolveInstall(),
     enabled: () => agentSettings(d.settings.get()).view3d,
     spawn: () => new Worker(meshUrl, { resourceLimits: { maxOldGenerationSizeMb: MESH_HEAP_MB } }),
+    busy: () => d.building() || view3d.busy,
     emit: d.emit,
     logger: d.logger.child("meshes"),
   });
@@ -69,7 +72,7 @@ export function startView3d(d: {
     factsDir: d.paths.piecesDir,
     catalog: () => d.catalog.current(),
     palettes: () => d.palettes.palettes(),
-    measure: (families) => meshes.measureFamilies(families),
+    measure: (families, background) => meshes.measureFamilies(families, undefined, background),
     available: async () => (await meshes.sceneMeshes()).mode === "cache",
     logger: d.logger.child("pieces"),
   });
