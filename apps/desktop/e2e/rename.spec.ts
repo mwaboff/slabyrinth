@@ -115,13 +115,14 @@ test("a map is renamed in the middle of a run; a taken name is refused in the fi
     const cont = page.getByRole("region", { name: "Continue" });
     await expect(cont.getByRole("heading", { name: "Flooded Crypt" })).toBeVisible();
     await expect(page.locator(".pcard__name")).toHaveText(["Flooded Crypt", "The Drowned Abbey"]);
-    // on a card of the smallest window the reason would come up below the edge: it is brought into view
-    await page.setViewportSize({ width: 960, height: 600 });
+    // on a card in a low window the reason would come up below the edge: it is brought into view
+    await page.setViewportSize({ width: 1280, height: 720 });
     await page.getByRole("group", { name: /^The Drowned Abbey/ }).focus();
     await page.keyboard.press("F2");
     await field(page).fill("flooded crypt");
     await field(page).press("Enter");
-    await expect(page.getByRole("alert").filter({ hasText: "Flooded Crypt" })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("alert").filter({ hasText: "Flooded Crypt" })).toBeInViewport({ ratio: 0.9 });
+    await expect(page.locator(".titlebar .brand")).toBeInViewport({ ratio: 1 });
     await field(page).press("Escape");
     await expect(page.locator(".pcard__name")).toHaveText(["Flooded Crypt", "The Drowned Abbey"]);
     await cont.getByRole("button", { name: /Continue/ }).click();

@@ -5,10 +5,17 @@ import { Icon } from "./Icon";
 /** The longest name the field takes. */
 const NAME_MAX = 60;
 
-/** On a card at the window's edge the reason would come up out of sight. */
-const intoView = (el: HTMLElement | null): void => {
-  el?.scrollIntoView({ block: "nearest" });
-};
+/**
+ * On a card at the window's edge the reason would come up out of sight: scrolls the page the card is on as far as it
+ * takes. (Not scrollIntoView: in a window smaller than the app it moves the whole app, title bar and all.)
+ */
+function intoView(el: HTMLElement | null): void {
+  let page = el?.parentElement ?? null;
+  while (page && !/auto|scroll/.test(getComputedStyle(page).overflowY)) page = page.parentElement;
+  if (!el || !page) return;
+  const edge = Math.min(page.getBoundingClientRect().bottom, window.innerHeight);
+  page.scrollTop += Math.max(0, el.getBoundingClientRect().bottom - edge);
+}
 
 /**
  * The field a map's name is typed in (title bar, Home's cards). Enter, or leaving the field, saves the name; Escape,

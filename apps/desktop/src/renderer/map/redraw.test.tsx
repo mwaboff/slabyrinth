@@ -13,6 +13,7 @@ import { useMap } from "../stores/map";
 beforeAll(() => {
   // the map resolves against the build's palettes, which come from main ("palettes:resolveData")
   setBridge(createFakeBridge({ speed: 0 }));
+  Element.prototype.scrollIntoView = function scrollIntoView(): void {};
   // jsdom has no ResizeObserver
   globalThis.ResizeObserver = class {
     observe(): void {}
