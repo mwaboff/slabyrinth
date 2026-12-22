@@ -106,8 +106,10 @@ export async function mountColourProbe(): Promise<ColourProbe> {
           drawn({ state: s.error.code === "no-webgl2" ? "no-webgl2" : "error", message: s.error.message });
       }}
       onFrame={(st) => {
-        // straight down over the squares, close enough that every mesh is drawn as itself
-        if (!aimed && ref.current) {
+        // straight down over the squares, close enough that every mesh is drawn as itself. Not on a frame before the
+        // scene is there: the engine frames the scene when it comes, over whatever camera was set
+        if (!ref.current?.header) return;
+        if (!aimed) {
           aimed = true;
           ref.current.setCamera(
             { target: { x: 15, y: 0.5, z: 10 }, distance: 30, bearing: 0, elevation: 90 },
