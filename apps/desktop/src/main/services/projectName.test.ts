@@ -237,6 +237,10 @@ describe("the file of a renamed map", () => {
     await rig.projects.create({ name: "One" });
     await rig.projects.close({});
     expect((await rig.projects.open({ path: mapFile("One") }))?.name).toBe("One");
+    // that map's file is deleted: its card opens nothing, least of all the map that had the name before it
+    await rig.projects.close({});
+    await fsp.rm(mapFile("One"));
+    await expect(rig.projects.open({ path: mapFile("One") })).rejects.toMatchObject({ code: "not_found" });
     // back and forth: the old path is the map's own again
     await rig.projects.open({ path: mapFile("Three") });
     await rig.projects.rename("Two");

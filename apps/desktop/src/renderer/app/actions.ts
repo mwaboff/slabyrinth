@@ -5,7 +5,7 @@ import { useApp } from "../stores/app";
 import { useBuild } from "../stores/build";
 import { useChat } from "../stores/chat";
 import { useMap } from "../stores/map";
-import { orderedLevels, phaseOf, switchProject, useProject } from "../stores/project";
+import { orderedLevels, phaseOf, projectSwitching, switchProject, useProject } from "../stores/project";
 import { unsentText } from "../stores/queue";
 import { useView3d } from "../stores/view3d";
 
@@ -85,6 +85,18 @@ export function openSnapshot(snap: ProjectSnapshot): void {
   if (resume?.composerDraft) useChat.getState().setDraft(resume.composerDraft.text);
   useBuild.getState().syncFromSnapshot();
   useApp.getState().setRoute("workspace");
+}
+
+/**
+ * Main speaks of the map at `filePath` as the open one. When that is not the map on the screen, main opened it on its
+ * own: the GM double-clicked its file. The screen, whatever it shows, gives way to it.
+ */
+export async function showOpenedFile(filePath: string | null): Promise<void> {
+  if (useApp.getState().route === "setup" || projectSwitching()) return;
+  if (filePath === null || filePath === useProject.getState().snap?.filePath) return;
+  const r = await switchProject(() => tryCall("project:snapshot", undefined));
+  // (the same map under another path: it was renamed)
+  if (r.ok && r.value.projectId !== useProject.getState().snap?.projectId) openSnapshot(r.value);
 }
 
 export async function openProject(path?: string): Promise<void> {

@@ -1,6 +1,6 @@
 import * as fs from "node:fs";
 import { Worker } from "node:worker_threads";
-import { safeStorage, type BrowserWindow } from "electron";
+import { nativeImage, safeStorage, type BrowserWindow } from "electron";
 import type { MapPlan } from "@slabyrinth/core";
 import type { SizeTierId } from "@slabyrinth/core/plan";
 import { planRules } from "@slabyrinth/core/resolve";
@@ -341,6 +341,12 @@ function startProjects(
     appVersion: ctx.appVersion,
     trashItem: outside.trashItem,
     showItemInFolder: outside.showItemInFolder,
+    cropPng: (png, part) =>
+      nativeImage
+        .createFromBuffer(Buffer.from(png, "base64"))
+        .crop({ x: 0, y: 0, ...part })
+        .toPNG()
+        .toString("base64"),
   });
 }
 

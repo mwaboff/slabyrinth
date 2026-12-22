@@ -104,6 +104,8 @@ export async function projectRig(
       await fsp.rm(f, { force: true });
     },
     showItemInFolder: () => undefined,
+    // (no pictures without Electron: what is asked for, in words)
+    cropPng: (png, part) => `${png}@${String(part.width)}x${String(part.height)}`,
     ...(opts.lockEnv ? { lockEnv: opts.lockEnv } : {}),
     ...(opts.writeFile ? { writeFile: opts.writeFile } : {}),
     ...(opts.moveFile ? { moveFile: opts.moveFile } : {}),

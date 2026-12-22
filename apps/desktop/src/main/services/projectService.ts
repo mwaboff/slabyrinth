@@ -22,6 +22,7 @@ import type { CommitVersionInput } from "../ports/engine";
 import { moveFile, nodeAtomicFs, writeFileAtomic } from "../util/atomicWrite";
 import { checkLocalPath, pathKey } from "../util/safePath";
 import { AppFailure, isNodeError } from "../util/errors";
+import { mapPart } from "./cardPicture";
 import { PROJECT_FILTER, type Dialogs } from "./dialogs";
 import type { EmitEvent } from "./events";
 import * as history from "./history";
@@ -62,6 +63,8 @@ export interface ProjectServiceDeps {
   appVersion: string;
   trashItem: (file: string) => Promise<void>;
   showItemInFolder: (file: string) => void;
+  /** The top left part of a picture (both PNG, base64). */
+  cropPng: (pngBase64: string, part: { width: number; height: number }) => string;
   lockEnv?: LockEnv;
   autosaveDelayMs?: number;
   /** Injected for crash tests; default writeFileAtomic with `.bak` rotation. */
@@ -70,6 +73,8 @@ export interface ProjectServiceDeps {
   moveFile?: (from: string, to: string) => Promise<void>;
   now?: () => Date;
 }
+
+type Thumbnail = NonNullable<ProjectFile["thumbnail"]>;
 
 interface OpenState {
   project: ProjectFile;
@@ -129,6 +134,8 @@ export class ProjectService {
 
   private remember(p: string): string {
     this.knownPaths.add(pathKey(p));
+    // (a map is here now: once its file is gone, the path must not lead to the one that was here before)
+    this.movedTo.delete(pathKey(p));
     return p;
   }
 
@@ -537,7 +544,6 @@ export class ProjectService {
       await move(old, target);
       s.filePath = target;
       this.remember(target);
-      this.movedTo.delete(pathKey(target));
       this.movedTo.set(pathKey(old), target);
       this.listCache.delete(old);
       // (replaces a .bak whose map is gone, as this map's next save would)
@@ -672,9 +678,17 @@ export class ProjectService {
       rooms: countRooms(p),
       phase: derivePhase(p),
     };
-    if (p.thumbnail) entry.thumbnailPng = p.thumbnail.pngBase64;
+    if (p.thumbnail) entry.thumbnailPng = this.cardPicture(p, p.thumbnail);
     this.listCache.set(file, { mtimeMs: st.mtimeMs, size: st.size, entry });
     return entry;
+  }
+
+  /** A map's picture for its card: the map alone, also where the file still has it with the legend. */
+  private cardPicture(p: ProjectFile, { levelId, version, pngBase64 }: Thumbnail): string {
+    // (the plan at hand is the head's: an older version's picture may be of a level that had another size)
+    const level = version === p.history.head ? p.plan?.levels.find((l) => l.id === levelId) : undefined;
+    const part = level ? mapPart(pngBase64, level.bounds) : null;
+    return part ? this.deps.cropPng(pngBase64, part) : pngBase64;
   }
 
   /** Creates a project from a plan JSON file the user picks in the native dialog. */

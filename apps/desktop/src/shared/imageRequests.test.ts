@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DisplayList } from "@slabyrinth/core/contracts/resolved";
-import { answerImageRequest, cropToRegion, pxPerCellFor, type ImageResult } from "./imageRequests";
+import { CARD_PX, answerImageRequest, cropToRegion, pxPerCellFor, type ImageResult } from "./imageRequests";
 
 const list = (w: number, h: number): DisplayList => ({
   levelId: "l1",
@@ -23,6 +23,33 @@ describe("view_map_image responder", () => {
       h: 5,
     });
     expect(cropToRegion(list(40, 30), undefined).viewBox).toEqual({ x: 0, y: 0, w: 40, h: 30 });
+  });
+
+  it("draws the model's picture with the legend and the names, a map card's with the map alone", async () => {
+    const drawn: Array<{ names: boolean | undefined; legend: boolean }> = [];
+    let names: boolean | undefined;
+    const ask = (maxPx: number): Promise<void> =>
+      answerImageRequest(
+        { requestId: "r", level: "l1", showIds: false, planVersion: 1, maxPx },
+        {
+          getPlan: () => Promise.resolve({} as never),
+          resolve: (_plan, _version, options) => {
+            names = options.roomNames;
+            return Promise.resolve({ lists: { l1: list(30, 24) } });
+          },
+          render: (_list, _px, legend) => {
+            drawn.push({ names, legend });
+            return Promise.resolve("x");
+          },
+          send: () => undefined,
+        },
+      );
+    await ask(1024);
+    await ask(CARD_PX);
+    expect(drawn).toEqual([
+      { names: true, legend: true },
+      { names: false, legend: false },
+    ]);
   });
 
   it("replies with an error (never silence) when the level is missing or drawing fails", async () => {

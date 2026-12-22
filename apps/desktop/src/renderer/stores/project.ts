@@ -34,6 +34,8 @@ let pendingUi: Partial<Omit<UiResume, "lastActivityAt">> = {};
 let pendingUiProject: string | null = null;
 /** Project switches in flight (`switchProject`): no view state is sent meanwhile. */
 let switching = 0;
+/** This window is opening, making or closing a map itself. */
+export const projectSwitching = (): boolean => switching > 0;
 
 /**
  * Sends view state for the open project (project:setUiState names no project: main takes it for the project it last

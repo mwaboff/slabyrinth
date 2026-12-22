@@ -115,6 +115,9 @@
   --brand-tile: #14161a;
   --brand-ink: #d9b56c;
 
+  /* the ground of a map's picture on its card: drawn once, in the dark map colours (--map-paper there) */
+  --card-paper: #120e0b;
+
   /* z layers */
   --mask-solid: #000;
   --z-pop: 25;

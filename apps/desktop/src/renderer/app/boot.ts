@@ -16,7 +16,7 @@ import { useSettings } from "../stores/settings";
 import { useBuild } from "../stores/build";
 import { useTaleSpireLink } from "../stores/talespireLink";
 import { useUpdates } from "../stores/updates";
-import { openSnapshot, reportUnhandled } from "./actions";
+import { openSnapshot, reportUnhandled, showOpenedFile } from "./actions";
 import { runMenuCommand } from "./commands";
 import { announceRecovery } from "./recovered";
 
@@ -73,6 +73,8 @@ export function subscribeEvents(): void {
       }
     }),
     on("project:changed", (e) => {
+      // (looks at the map on the screen as it is before the change)
+      void showOpenedFile(e.filePath);
       useProject.getState().applyProjectChanged(e);
     }),
     on("settings:changed", (s) => {
@@ -118,8 +120,8 @@ export function subscribeEvents(): void {
       void answerImageRequest(req, {
         getPlan: (version) => call("plan:getVersion", { version }),
         resolve: (plan, version, options) => resolveAsync(plan, version, options),
-        render: (list, pxPerCell) =>
-          renderPng(list, mapThemeFor("dark"), { pxPerCell, background: "theme", legend: true }),
+        render: (list, pxPerCell, legend) =>
+          renderPng(list, mapThemeFor("dark"), { pxPerCell, background: "theme", legend }),
         send: (result) => {
           send("render:imageResult", result);
         },
@@ -174,6 +176,8 @@ export async function boot(): Promise<void> {
       return;
     }
   }
+  // (the file the app was started with was still being opened when its snapshot was asked for, and is on the screen now)
+  if (useProject.getState().snap !== null) return;
   useApp.getState().setRoute("home");
   void useProject.getState().loadList();
 }
