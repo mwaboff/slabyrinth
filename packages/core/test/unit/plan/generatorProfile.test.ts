@@ -417,6 +417,7 @@ describe("generator profiles", () => {
         "along smooth": 9,
         "along list of pieces": 9,
         "along arc": 9,
+        sweep: 9,
         ways: 9,
       },
     });

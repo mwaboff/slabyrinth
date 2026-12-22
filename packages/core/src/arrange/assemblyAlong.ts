@@ -166,7 +166,10 @@ export function alongPieces(
 }
 
 /** The path as written: its points, or a curve's (`curved`; `upright`: an arc about a level line); null when refused. */
-function lineOf(part: AssemblyAlong, c: CopyContext): (Line & { curved: boolean; upright: boolean }) | null {
+export function lineOf(
+  part: Pick<AssemblyAlong, "path" | "y" | "closed" | "smooth">,
+  c: CopyContext,
+): (Line & { curved: boolean; upright: boolean }) | null {
   const no = (message: string, hint: string): null => {
     c.refuse(message, hint);
     return null;

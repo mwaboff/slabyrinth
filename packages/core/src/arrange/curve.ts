@@ -75,24 +75,39 @@ export function smoothLine(line: Line): Line {
   return { points, closed: line.closed };
 }
 
+/** A line's points (a closed one: its start again at the end) and how far along it each is. */
+export function reached(line: Line): { points: readonly V3[]; ends: number[] } {
+  const points = line.closed ? [...line.points, line.points[0] as V3] : line.points;
+  const ends = [0];
+  for (let i = 1; i < points.length; i++)
+    ends.push((ends[i - 1] as number) + distance(points[i - 1] as V3, points[i] as V3));
+  return { points, ends };
+}
+
+/** The points of a line this far along it (rising lengths). */
+export function placesAt(line: Line, along: readonly number[]): V3[] {
+  const { points, ends } = reached(line);
+  let k = 1;
+  return along.map((s) => {
+    while (k < points.length - 1 && (ends[k] as number) < s) k++;
+    const from = ends[k - 1] as number;
+    const long = (ends[k] ?? from) - from;
+    const a = points[k - 1] as V3;
+    return mix(a, points[k] ?? a, long > 0 ? Math.min(1, (s - from) / long) : 0);
+  });
+}
+
 /** `count` + 1 points evenly along a line, its ends (a closed one: its start again) included; and its length. */
 export function evenly(line: Line, count: (length: number) => number): { at: V3[]; length: number } {
-  const pts = line.closed ? [...line.points, line.points[0] as V3] : line.points;
-  const ends = [0];
-  for (let i = 1; i < pts.length; i++)
-    ends.push((ends[i - 1] as number) + distance(pts[i - 1] as V3, pts[i] as V3));
-  const length = ends[ends.length - 1] as number;
+  const length = reached(line).ends.at(-1) as number;
   const n = count(length);
-  const at: V3[] = [];
-  let k = 1;
-  for (let i = 0; i <= n; i++) {
-    const s = (length * i) / n;
-    while (k < pts.length - 1 && (ends[k] as number) < s) k++;
-    const from = ends[k - 1] as number;
-    const long = (ends[k] as number) - from;
-    at.push(mix(pts[k - 1] as V3, pts[k] as V3, long > 0 ? Math.min(1, (s - from) / long) : 0));
-  }
-  return { at, length };
+  return {
+    at: placesAt(
+      line,
+      Array.from({ length: n + 1 }, (_, i) => (length * i) / n),
+    ),
+    length,
+  };
 }
 
 /** An open line drawn out past its ends, each along its own stretch. */

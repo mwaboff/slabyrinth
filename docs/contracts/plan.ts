@@ -1314,7 +1314,7 @@ export interface AssemblyPartCommon {
    * part: one touching group attached to the rest of the assembly;
    * rests: dressing that counts as attached when it rests on something (the support check);
    * apart: meant to stand free (loose cargo, rubble, a thing hanging free on purpose): no connection check.
-   * Default by operator: revolve, loft, a closed ring, stack with height → surface; along, run with length → member;
+   * Default by operator: revolve, loft, sweep, a closed ring, stack with height → surface; along, run with length → member;
    * grid → rests; anything else → part. `open` keeps a surface's or member's connection checks but skips its seams.
    */
   role?: "surface" | "member" | "part" | "rests" | "apart";
@@ -1405,6 +1405,31 @@ export interface AssemblyAlong extends AssemblyPartCommon {
   face?: "out" | "in" | "along"; sink?: number; vary?: AssemblyVary;
 }
 /**
+ * Generator 9: a round hollow body with a closed skin round a path in any direction, built in level courses. Props only.
+ */
+export interface AssemblySweep extends AssemblyPartCommon {
+  op: "sweep";
+  /** Or up to 4 pieces: at each place the biggest that suits the thickness there. */
+  piece: string | string[];
+  /** One point alone makes a ball. An arc has no `closed`. */
+  path: Tiles3[] | AssemblyArc;
+  /** As in along. */
+  closed?: boolean; smooth?: boolean;
+  /**
+   * From the path to the outside of the skin, tiles, 0.1..40. A list changes it along the path: as many numbers as points, one at
+   * each; any other count, and on an arc, spread evenly by length from start to end. A closed path comes back to the first number.
+   * The skin is one piece thick, inward: the piece's shorter side at the flanks, its height at the top and the bottom.
+   */
+  radius: number | number[];
+  /**
+   * Wider or narrower round the path along x, y and z, 0.2..5 each, default [1, 1, 1]: distances from the path are divided by
+   * these before they are compared with the radius, so 0.4 for y makes a low body. In the part's frame, before any turn.
+   */
+  stretch?: Tiles3;
+  /** Ends without a skin. Default: both closed, flat and square to the path. Refused on a closed path and a single point. */
+  openEnds?: "start" | "end" | "both";
+}
+/**
  * A round surface from rings of one piece, course on course, seams closed by construction: shape dome, bowl, cone
  * (radius at the bottom, `topRadius` at the top, default 0) or cylinder, of `radius` and `height`; or a `profile` of
  * [radius, height] points, bottom first. face out (default) or in. cap: a piece on the top; band: a piece laid round
@@ -1438,7 +1463,7 @@ export interface AssemblyLoft extends AssemblyPartCommon {
  */
 export type AssemblyPart =
   | AssemblyPieceAt | AssemblyRun | AssemblyStack | AssemblyGrid | AssemblyRing | AssemblyMirror | AssemblyGroup
-  | AssemblyUse | AssemblyAlong | AssemblyRevolve | AssemblyLoft;
+  | AssemblyUse | AssemblyAlong | AssemblySweep | AssemblyRevolve | AssemblyLoft;
 
 /** Vertical connection between two levels. */
 export interface LevelLink {
