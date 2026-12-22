@@ -4,9 +4,11 @@
 [![Latest release](https://img.shields.io/github/v/release/mwaboff/slabyrinth)](https://github.com/mwaboff/slabyrinth/releases/latest)
 [![MIT licence](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
 
-Design TaleSpire maps by chatting with Claude, review them as a 2D plan, and paste them into the game as slabs.
+Describe any place to Claude, look at it as a map and in 3D, and paste it into TaleSpire.
 
-![Slabyrinth showing a three-level smuggler mineshaft: the chat with Claude on the left, the 2D map of the mine level in the middle, the room key and legend on the right](site/assets/img/hero.webp)
+![Slabyrinth's 3D view of an abandoned carnival: a tall wooden ferris wheel with ladders between its cars, in a fenced fairground of torn tents and market stalls](site/assets/img/hero-dark.webp)
+
+_What Claude built from one request: "An abandoned carnival at night with a big ferris wheel in the middle that the party has to climb. A few tents and stalls around it."_
 
 Slabyrinth is a free, open-source desktop app for Windows and Linux. Website: <https://slabyrinth.aboff.com/>
 
@@ -40,15 +42,16 @@ AppImages need FUSE 2: install `libfuse2` (Ubuntu 22.04) or `libfuse2t64` (Ubunt
 
 ## How it works
 
-1. **Describe** the place you want: a dungeon, a crypt, a tower. Claude asks a few questions, keeps a design brief, and draws a first plan.
-2. **Review** the plan as a 2D map with a numbered room key, on one or several stacked levels. Change it by chatting ("make room 3 bigger") or directly on the map. Every change is a version you can undo, compare or restore.
-3. **Build:** approve a version and Slabyrinth compiles it into TaleSpire slabs.
-4. **Paste** into TaleSpire. **Send to TaleSpire** hands the slabs to the Slabyrinth Helper add-on, which puts each one in your hand in turn (install it from the app, then turn on Symbiotes in TaleSpire under Game Settings > Modding Settings). **Copy & open TaleSpire** copies the slab and starts or focuses the game instead.
+1. **Say what you want:** a dungeon, a market street, a boat at its landing. Claude asks if something important is missing, keeps a design brief, and starts to build. When TaleSpire has no piece for a thing, Claude builds it from the pieces there are, round and slanting shapes too, with doors, floors and ladders your players can use.
+2. **Watch it take shape:** every version shows in the chat the moment it's made. **Send now** stops Claude and passes on your new message; saved versions stay.
+3. **Look it over** as a 2D map with a numbered room key, on one or several stacked levels, or in 3D with the pieces your board will get. Change it by chatting ("make room 3 bigger") or directly on the map. Every version is kept: undo, compare or restore.
+4. **Paste it in:** approve a version, copy it, and press Ctrl+V in TaleSpire's build mode. **Copy & open TaleSpire** also starts or focuses the game. Or install the Slabyrinth Helper add-on from the app: **Send to TaleSpire** then puts each slab in your hand in turn (turn on Symbiotes in TaleSpire under Game Settings > Modding Settings).
 
 Also included:
 
-- Each map is checked for playability: doors you can walk through, rooms you can reach, stairs with room to climb, furniture that doesn't block the way. Remaining issues are shown on the map.
-- Choose the Claude model and effort for each conversation.
+- Each map is checked for playability: doors you can walk through, rooms you can reach, stairs with room to climb, furniture that doesn't block the way. Remaining problems are shown on the map; ask Claude to fix them, or approve the map anyway.
+- After a TaleSpire update, Slabyrinth finds the new pieces on its own, and Claude can use them in new maps.
+- Choose the Claude model and effort for each conversation, and rename a map any time, also while Claude works.
 - Export the map as a PNG (with or without the room key) and the room key as Markdown.
 - Dark and light themes, keyboard shortcuts, and autosave.
 

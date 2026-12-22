@@ -7,13 +7,38 @@ Release notes, which the app shows under "What's new" when it offers that update
 
 ## [Unreleased]
 
+### Added
+
+- **Round and slanting builds.** Claude can now build wheels, balls, hollow logs, round huts, arches and rising rails in any direction, from the game's own pieces.
+- **You can go on, in and under what Claude builds.** Doors, windows, hatches, floors and ladders work, and routes on the map lead through them. The app checks where a mini can go and tells Claude what is in the way.
+- **New TaleSpire pieces join by themselves.** After a game update Slabyrinth measures the new pieces in the background, and Claude can use them in new maps. The maps you have stay as they are.
+- **Approve anyway.** If the map check finds problems, you see the list and choose: ask Claude to fix them, or approve and build all the same.
+- **Send now.** While Claude works you can stop it and send your new message in one step. Versions already saved stay.
+- **"3D detail" in Settings › AI.** Automatic goes by what your graphics card can draw smoothly; or choose High, Medium or Low.
+
 ### Changed
 
-- The model list offers Claude Sonnet 5.6 and Claude Opus 5.6 in place of 5.5, at the same prices, from the cheapest to the most expensive, with Sonnet marked Recommended. On a new install, new maps start on Sonnet 5.6 at Medium effort. If you already use Slabyrinth, your default model in Settings stays as it is, and maps you already have keep their model; Sonnet 5.5 and Opus 5.5 are under "Show other models".
-- The 3D view no longer looks frozen when the map changes. The version on screen stays, named above it and free to turn and look inside, while a small card says that the new one is being built and which step it is at, with Stop. If a version can't be loaded you keep the one you have, and can try again.
-- **Large maps in the 3D view are drawn with their real pieces, not as coloured blocks.** Pieces far away are lighter copies of their shapes. The new setting "3D detail" (Settings › AI) says how much is drawn: Automatic goes by what your graphics card can draw smoothly, and you can choose High, Medium or Low instead. An open 3D tab changes at once.
-- The window stands still for about half as long while Claude changes a map: the app works each new version out once, not once for every check.
-- You can rename a map at any time, also while Claude works. If another map has the name, the field says so and keeps what you typed. New maps and copies get a name of their own ("Untitled map 2").
+- **Every version shows in the chat the moment it is made**, with what changed, while Claude goes on.
+- **You always see what Claude is doing.** The chat, the map and the status bar say the same thing from the moment you send a message, also when Claude goes quiet for a while.
+- **Large maps in the 3D view are drawn with their real pieces**, not as coloured blocks.
+- The 3D view no longer looks frozen when the map changes: the version on screen stays and can be turned until the new one is ready.
+- You can rename a map at any time, also while Claude works. Two maps can't have the same name any more.
+- The map check, the approve list and the Build page use plain words and the names from your map.
+- The Build page has one main button: copy your map, or send it if the TaleSpire add-on is connected.
+- Everything can be reached in a small window, and small text is a little larger.
+- The cards on Home show the whole map.
+- The model list offers Claude Sonnet 5.6 (recommended) and Opus 5.6. Maps you have keep their model; the 5.5 models are under "Show other models".
+- Slabyrinth no longer guesses beforehand how much a message will use. It counts what each reply did use, and your warnings go by that.
+- The window stands still for about half as long while Claude changes a map.
+- Claude finds the right piece for a job more often: a floor, a wall, a ball or a post is found by its measured shape, not by its name.
+
+### Fixed
+
+- The map check no longer reports a bent or rising row of pieces as broken, or a part held from the side as floating.
+- Rooms you want tidy stay tidy, and a name with two meanings ("Fuel cells", "Entrance hall") no longer gets a gaol's or a great hall's furniture.
+- A reply that was cut off can be continued with one button.
+- Leaving a map while Claude works says what was saved, and removing your API key asks first.
+- Double-clicking a map file opens it when Slabyrinth is already running.
 
 ## [0.7.0] - 2026-12-15
 
