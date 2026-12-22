@@ -17,11 +17,50 @@ interface Measured {
   heap: { before: number; scene: number; loaded: number };
 }
 
+/**
+ * The big map's test in parts: how long each took and what the viewer said of itself at its end, printed however the
+ * test ends, so that a slow run on a machine nobody can look at (CI) tells where its time went.
+ */
+let parts: string[] = [];
+let part: { page: Page; name: string; since: number } | null = null;
+async function begin(page: Page, name: string): Promise<void> {
+  await endPart();
+  part = { page, name, since: Date.now() };
+}
+async function endPart(): Promise<void> {
+  if (!part) return;
+  const { page, name, since } = part;
+  part = null;
+  const took = ((Date.now() - since) / 1000).toFixed(1);
+  const account = page.evaluate(() => {
+    const api = (window as unknown as { __view3d?: { api: { stats(): Record<string, number> } | null } })
+      .__view3d?.api;
+    if (!api) return "no viewer yet";
+    const s = api.stats();
+    const gl = document
+      .querySelector<HTMLCanvasElement>('[data-testid="view3d-harness"] canvas')
+      ?.getContext("webgl2");
+    const card = gl?.getExtension("WEBGL_debug_renderer_info");
+    return (
+      `${s["frames"]} frames (${s["unfinished"]} unfinished), the last told of ${s["gpuMs"]?.toFixed(0)} ms by ` +
+      `${s["timedBy"]}; step ${s["step"]}${s["settled"] ? ", settled" : ""}: ${s["drawCalls"]} calls, ` +
+      `${s["triangles"]} triangles; ${card ? String(gl?.getParameter(card.UNMASKED_RENDERER_WEBGL)) : "?"}`
+    );
+  });
+  const silence = new Promise<string>((r) => setTimeout(r, 5000, "no answer in 5 s"));
+  const says = await Promise.race([account.catch(() => "no answer: the window is gone"), silence]);
+  parts.push(`  ${name}: ${took} s; ${says}`);
+}
+
 let run: Run;
 test.beforeEach(() => {
   run = newRun("slabyrinth-view3d-", []);
+  parts = [];
+  part = null;
 });
-test.afterEach(() => {
+test.afterEach(async () => {
+  await endPart();
+  if (parts.length > 0) console.log(`view3d parts:\n${parts.join("\n")}`);
   cleanRun(run);
 });
 
@@ -29,6 +68,7 @@ test("the 3D viewer draws, moves and keeps its budgets on a 1024 × 1024 map", a
   test.setTimeout(120_000);
   const { app, page } = await launch(run);
   try {
+    await begin(page, "first picture");
     const m = await page.evaluate(async (): Promise<Measured> => {
       const w = window as unknown as {
         __slabyrinthMountView3d: (side?: number) => Promise<void>;
@@ -71,6 +111,7 @@ test("the 3D viewer draws, moves and keeps its budgets on a 1024 × 1024 map", a
     expect(first.sample["distinctIds"]).toBeGreaterThan(10);
 
     // the mouse: drag to orbit, wheel to zoom toward the cursor
+    await begin(page, "mouse");
     const cam0 = await page.evaluate(() =>
       (window as unknown as { __view3d: { api: { getCamera(): unknown } } }).__view3d.api.getCamera(),
     );
@@ -87,6 +128,7 @@ test("the 3D viewer draws, moves and keeps its budgets on a 1024 × 1024 map", a
     expect(cam1).not.toEqual(cam0);
 
     // frame time while moving: orbit, then fly close over the middle of the map and pan
+    await begin(page, "60 turns, 60 pans close by");
     const moving = await page.evaluate(async () => {
       type Api = {
         orbit(a: number, b: number): void;
@@ -147,6 +189,7 @@ test("the 3D viewer draws, moves and keeps its budgets on a 1024 × 1024 map", a
     expect(moving.cpuMedian).toBeLessThan(16);
 
     // a lost GPU context: the view says so, and draws again once the context is back
+    await begin(page, "context lost and back");
     const restored = await page.evaluate(async () => {
       type Api = {
         state: { kind: string };
@@ -180,6 +223,7 @@ test("the 3D viewer draws, moves and keeps its budgets on a 1024 × 1024 map", a
         `far ${moving.far.drawCalls} calls ${moving.far.triangles} tris; close ${moving.close.drawCalls} calls ${moving.close.triangles} tris; ` +
         `drawn px close ${moving.drawn}; GPU ${(moving.close.gpuBytes / 1e6).toFixed(1)} MB; context loss ${restored.tested ? "recovered" : "not testable"}`,
     );
+    await endPart();
   } finally {
     await app.close();
   }
