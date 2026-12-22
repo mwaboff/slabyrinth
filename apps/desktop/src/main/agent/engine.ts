@@ -1340,14 +1340,16 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
 
   /** The host's piece index for find_pieces; null (the tool says the catalog is not available) when it has none. */
   private async pieceIndex(): Promise<PieceIndex | null> {
-    if (!this.host.getPieceIndex) return null;
+    return (await this.asked("piece index", this.host.getPieceIndex?.bind(this.host))) ?? null;
+  }
+
+  /** What the host answers to an optional question about the user's pieces; undefined when it has or gives no answer. */
+  private async asked<T>(what: string, ask: (() => Promise<T>) | undefined): Promise<T | undefined> {
     try {
-      return await this.host.getPieceIndex();
+      return await ask?.();
     } catch (err) {
-      this.host.logger.warn("piece index failed", {
-        error: err instanceof Error ? err.message : String(err),
-      });
-      return null;
+      this.host.logger.warn(`${what} failed`, { error: err instanceof Error ? err.message : String(err) });
+      return undefined;
     }
   }
 
@@ -1459,6 +1461,9 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
         // only a call the conversation's tool list offers: a made-up one never starts reading the catalog
         if (PIECE_TOOLS.has(call.name) && offersTool(call.name, ctx.toolsVersion))
           ctx.pieces = await this.pieceIndex();
+        // a new plan remembers the pieces of the user's install (a map without them is as good: a failure costs nothing)
+        if (call.name === "create_plan")
+          ctx.relatives = await this.asked("new pieces", this.host.getRelatives?.bind(this.host));
         // technique_cards: the cards this conversation's earlier results really sent, this step's included
         if (call.name === "technique_cards") ctx.cardsSent = this.cardsSent(t, assistant, results);
         outcome = await this.execute(ctx, call.name, call.input);

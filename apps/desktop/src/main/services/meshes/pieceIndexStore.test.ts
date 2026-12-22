@@ -7,6 +7,7 @@ import * as fsp from "node:fs/promises";
 import * as path from "node:path";
 import { buildCatalogFromInstall } from "@slabyrinth/core/catalog";
 import type { AssetCatalog } from "@slabyrinth/core/contracts/compiler";
+import { bundledPalettes } from "@slabyrinth/core/palette";
 import { afterEach, describe, expect, it } from "vitest";
 import { memoryLogger } from "../../logger";
 import { createMeshHandler } from "../../workers/meshHandler";
@@ -28,14 +29,17 @@ afterEach(async () => {
   for (const d of dirs.splice(0)) await fsp.rm(d, { recursive: true, force: true });
 });
 
-/** `breaks`: the kind of job (kindOf) the reader fails; `corrupt`: the bundle (b<k>) no reader can unpack. */
+/**
+ * `breaks`: the kind of job (kindOf) the reader fails; `corrupt`: the bundle (b<k>) no reader can unpack; `first`: the
+ * first piece's id (a palette's own piece, so that the others are its relatives).
+ */
 async function rig(
   n: number,
-  o: { unreadable?: number; available?: boolean; breaks?: string; corrupt?: number } = {},
+  o: { unreadable?: number; available?: boolean; breaks?: string; corrupt?: number; first?: string } = {},
 ) {
   const root = await tempDir("slab-pieces-");
   dirs.push(root);
-  const ids = Array.from({ length: n }, (_, i) => uuid(i + 1));
+  const ids = Array.from({ length: n }, (_, i) => (i === 0 ? o.first : undefined) ?? uuid(i + 1));
   const synth = syntheticInstall(ids);
   /** Bundles another program holds open now (their names). */
   const locked = new Set<string>();
@@ -62,7 +66,7 @@ async function rig(
   let installed = true;
   /** Every "meshes:status" the window got: was the service reading or measuring? */
   const pushed: boolean[] = [];
-  const meshes = new MeshService({
+  const meshes: MeshService = new MeshService({
     cacheDir,
     factsDir,
     installPath: () => Promise.resolve(installed ? SYNTH_INSTALL : null),
@@ -80,6 +84,7 @@ async function rig(
       });
     },
     busy: () => busy,
+    joined: (measured) => store.joined(measured),
     emit: (channel, payload) => {
       if (channel === "meshes:status") pushed.push((payload as { extracting: boolean }).extracting);
     },
@@ -89,7 +94,7 @@ async function rig(
   let cat: AssetCatalog | null = catalog;
   let clock = 0;
   const palettes: [] = [];
-  const store = new PieceIndexStore({
+  const store: PieceIndexStore = new PieceIndexStore({
     factsDir,
     catalog: () => cat,
     palettes: () => palettes,
@@ -524,6 +529,34 @@ describe("measuring by itself after a catalogue check", () => {
     expect((await r.meshes.info()).message).toMatch(
       /^Couldn't measure all of TaleSpire's pieces\. Maps still build with the built-in set, and Slabyrinth will try again\. /,
     );
+  });
+});
+
+describe("the pieces a new plan remembers", () => {
+  /** A palette's own prop: the synthetic pieces are alike in all but their number, so the others are its relatives. */
+  const crate = bundledPalettes().palettes["generic"]?.roles["feature.crate"]?.variants[0]?.asset ?? "";
+
+  it("are the measured pieces that stand beside a palette piece, and the pass says how many joined", async () => {
+    const o = { first: crate, available: true };
+    const r = await rig(3, o);
+    expect(await r.store.relatives()).toEqual({}); // nothing is measured yet, and asking starts nothing
+    expect(r.asked).toEqual([]);
+    await r.store.measureNew();
+    await r.store.settled();
+    const found = await r.store.relatives();
+    expect(Object.entries(found).map(([id, p]) => [id, p.of])).toEqual([
+      [r.ids[1], crate],
+      [r.ids[2], crate],
+    ]);
+    expect((await r.meshes.info()).message).toMatch(
+      /^Measured 3 new or changed pieces\. Claude can now find them by their shape and colour, and 2 of them join the themes of new maps\. /,
+    );
+    // 3D off or no install: a new plan remembers none; no catalog: neither
+    o.available = false;
+    expect(await r.store.relatives()).toEqual({});
+    o.available = true;
+    r.setCatalog(null);
+    expect(await r.store.relatives()).toEqual({});
   });
 });
 

@@ -80,10 +80,13 @@ export const defaultExecutorPorts: ExecutorPorts = {
  *  - `planAt`: lets stale_version report what changed since the model's base version;
  *  - `toolsVersion`: the conversation's frozen tools version (Conversation.toolsVersion), so an input field a later
  *    version added (view_build_3d's `colour`, tools-1.13.0) is refused on a conversation that was never shown it.
- *    Absent: treated as a version before any such field.
+ *    Absent: treated as a version before any such field;
+ *  - `relatives`: for create_plan, the pieces of the GM's install the new plan remembers (MapPlan.relatives, generator
+ *    9; scene3d geom/relatives.ts finds them); absent or empty: none.
  */
 export interface AgentToolContext extends ToolContext {
   palettes: PaletteCatalog;
+  relatives?: MapPlan["relatives"];
   toolsVersion?: string;
   /** The map size setting the model's plans are held to (plan/sizeTiers.ts); standard when absent. */
   sizeTier?: SizeTierId;

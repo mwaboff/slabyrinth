@@ -81,6 +81,8 @@ export {
   membersKey,
 } from "./source/factsFile";
 export type { KitFactsEntry, MeasuredPiece, PieceFactsEntry, PieceFactsFile } from "./source/factsFile";
+export { RELATIVE, nameStem, relativesOf } from "./geom/relatives";
+export type { RelativesInput } from "./geom/relatives";
 export { JOINT_SHAPES, KIT, common, endAfterTurn, kitFacts } from "./geom/kitJoints";
 export type { JointFit, JointShape, KitFacts, KitPiece } from "./geom/kitJoints";
 export { COLOUR_CLASSES, colourClass, pieceColour, trueColourReport } from "./scene/colour";

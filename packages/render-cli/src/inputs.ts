@@ -6,6 +6,7 @@ import {
   GENERATOR_VERSIONS,
   decodeDetailed,
   parseJsonText,
+  palettesOf,
   parsePlan,
   realize,
   resolvePlan,
@@ -166,13 +167,16 @@ export interface Built {
   problems: CompileDiagnostic[];
   /** The objects placed on the plan and the way each faces (degrees clockwise from plan north). */
   objects: Array<{ id: string; heading: number }>;
+  /** The palettes it was built with: the ones given, with the pieces the plan remembers (core `palettesOf`). */
+  palettes: PaletteCatalog;
 }
 
 /**
  * resolve → realize → verify, as compile does (verify may nudge props); no chunking. Objects given beside the plan go
  * through the site stage first, the path the plan word `Level.objects` takes.
  */
-export function buildPlan(plan: MapPlan, palettes: PaletteCatalog, given: ObjectsInput = []): Built {
+export function buildPlan(plan: MapPlan, base: PaletteCatalog, given: ObjectsInput = []): Built {
+  const palettes = palettesOf(plan, base);
   const objects = typeof given === "function" ? given(palettes) : given;
   const withObjects = objects.length > 0 ? resolveWithObjects(plan, objects, palettes) : null;
   const resolved = withObjects ? withObjects.resolved : resolvePlan(plan, palettes);
@@ -188,5 +192,6 @@ export function buildPlan(plan: MapPlan, palettes: PaletteCatalog, given: Object
     set,
     problems,
     objects: (withObjects?.sites ?? []).map((s) => ({ id: s.spec.id, heading: s.spec.heading })),
+    palettes,
   };
 }

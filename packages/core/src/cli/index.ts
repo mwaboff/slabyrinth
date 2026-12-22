@@ -35,7 +35,7 @@ import {
 import type { AssetCatalog, ChunkOptions, PaletteCatalog, SlabAsset } from "../contracts/compiler";
 import { GENERATOR_VERSIONS, type GeneratorVersion, type MapPlan } from "../contracts/plan";
 import { calibrationAssetsFrom, calibrationSlabAssets, compileResolved, realize } from "../compile/index";
-import { buildPaletteCatalog, loadOrientation, loadPalettes } from "../palette/index";
+import { buildPaletteCatalog, loadOrientation, loadPalettes, palettesOf } from "../palette/index";
 import { SIZE_TIER_ORDER, parsePlan, planGate, validatePlan, type SizeTierId } from "../plan/index";
 import { planRules, resolvePlan } from "../resolve/index";
 import {
@@ -266,7 +266,7 @@ function cmdReview(a: Args, io: CliIo): number {
   // a plan, or an exported document that wraps one ({ format, plan })
   const raw: unknown = readJson(path, io);
   const plan = planOrThrow(isRecord(raw) && "format" in raw && "plan" in raw ? raw["plan"] : raw, path);
-  const palettes = palettesFrom(a, io);
+  const palettes = palettesOf(plan, palettesFrom(a, io));
   const resolved = resolvePlan(plan, palettes);
   const noBuild = a.flags["no-build"] === true;
   const diagnostics = noBuild ? [] : compileResolved(resolved, palettes, slabCodec, { plan }).diagnostics;

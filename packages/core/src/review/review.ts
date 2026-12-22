@@ -24,6 +24,7 @@ import {
 } from "../contracts/resolved";
 import type { CompileDiagnostic, PaletteCatalog, PlacementSet } from "../contracts/compiler";
 import { generatorProfile, type GeneratorProfile } from "../plan/generator";
+import { palettesOf } from "../palette/relatives";
 import type { ResolvedVariant } from "../palette/resolve";
 import {
   CLIFF_CREST_ROLE,
@@ -307,7 +308,7 @@ export function reviewDesign(
   palettes: PaletteCatalog,
   opts: ReviewOptions = {},
 ): DesignNote[] {
-  return asOneBuild(() => reviewAll(plan, resolved, palettes, opts));
+  return asOneBuild(() => reviewAll(plan, resolved, palettesOf(plan, palettes), opts));
 }
 
 function reviewAll(

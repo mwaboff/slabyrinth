@@ -1,9 +1,16 @@
 import * as fsp from "node:fs/promises";
 import * as path from "node:path";
-import { createPieceIndex, type PieceFacts, type PieceIndex } from "@slabyrinth/core/agent";
+import { createPieceIndex, type PieceIndex } from "@slabyrinth/core/agent";
 import { geomOf } from "@slabyrinth/core/catalog";
 import type { AssetCatalog, Palette } from "@slabyrinth/core/contracts/compiler";
-import { decodeFactsFile, decodeKitsFile, factsKey, type KitFactsEntry } from "@slabyrinth/scene3d";
+import {
+  decodeFactsFile,
+  decodeKitsFile,
+  factsKey,
+  relativesOf,
+  type KitFactsEntry,
+  type PieceShape,
+} from "@slabyrinth/scene3d";
 import { FACTS_FILE, KITS_FILE } from "./factsStore";
 
 /**
@@ -67,8 +74,8 @@ export function catalogFamilies(catalog: AssetCatalog): Record<string, string[]>
 export function currentFacts(
   catalog: AssetCatalog,
   entries: ReturnType<typeof decodeFactsFile>,
-): Record<string, PieceFacts> {
-  const out: Record<string, PieceFacts> = {};
+): Record<string, PieceShape> {
+  const out: Record<string, PieceShape> = {};
   for (const a of catalog.assets) {
     const id = a.uuid.toLowerCase();
     const e = Object.hasOwn(entries, id) ? entries[id] : undefined;
@@ -87,6 +94,7 @@ export class PieceIndexStore {
     catalog: AssetCatalog;
     palettes: readonly Palette[];
     files: string;
+    facts: ReturnType<typeof currentFacts>;
     index: PieceIndex;
   } | null = null;
   /** A pass is running. */
@@ -118,27 +126,53 @@ export class PieceIndexStore {
   async index(): Promise<PieceIndex | null> {
     const catalog = this.deps.catalog();
     if (catalog === null) return null;
+    const { index } = await this.read(catalog);
+    this.asked = true;
+    await this.startMeasuring(catalog);
+    return index;
+  }
+
+  /**
+   * The install's pieces no palette names that stand beside one they do (scene3d geom/relatives.ts), of what is
+   * measured now: what a plan made now remembers (MapPlan.relatives). None without a catalog or while nothing can be
+   * read (3D off, no install). Starts no measuring.
+   */
+  async relatives(): Promise<ReturnType<typeof relativesOf>> {
+    const catalog = this.deps.catalog();
+    if (catalog === null || (this.deps.available && !(await this.deps.available()))) return {};
+    const { facts, palettes } = await this.read(catalog);
+    return relativesOf({ assets: catalog.assets, shapeOf: (id) => facts[id], palettes });
+  }
+
+  /** How many of these pieces new maps use by themselves (what the end of a facts pass tells the GM). */
+  async joined(measured: ReadonlySet<string>): Promise<number> {
+    return Object.keys(await this.relatives()).filter((id) => measured.has(id)).length;
+  }
+
+  /** The files as they are now, with the catalog and the palettes (built again only when one of them changed). */
+  private async read(catalog: AssetCatalog): Promise<NonNullable<PieceIndexStore["built"]>> {
     const palettes = this.deps.palettes();
     const factsFile = path.join(this.deps.factsDir, FACTS_FILE);
     const kitsFile = path.join(this.deps.factsDir, KITS_FILE);
     const files = `${await stamp(factsFile)}|${await stamp(kitsFile)}`;
     let b = this.built;
     if (b?.catalog !== catalog || b.palettes !== palettes || b.files !== files) {
-      const facts = decodeFactsFile(await fsp.readFile(factsFile, "utf8").catch(() => ""));
+      const facts = currentFacts(
+        catalog,
+        decodeFactsFile(await fsp.readFile(factsFile, "utf8").catch(() => "")),
+      );
       const kits: Record<string, KitFactsEntry> = decodeKitsFile(
         await fsp.readFile(kitsFile, "utf8").catch(() => ""),
       );
       const index = createPieceIndex({
         assets: catalog.assets,
-        facts: currentFacts(catalog, facts),
+        facts,
         kits,
         palettes: Object.fromEntries(palettes.map((p) => [p.id, p])),
       });
-      b = this.built = { catalog, palettes, files, index };
+      b = this.built = { catalog, palettes, files, facts, index };
     }
-    this.asked = true;
-    await this.startMeasuring(catalog);
-    return b.index;
+    return b;
   }
 
   /**

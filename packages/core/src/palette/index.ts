@@ -20,6 +20,8 @@ export type {
   Substitution,
   VariantFilter,
 } from "./resolve";
+export { JOINING_PIECES } from "./auto";
+export { palettesOf, takesRelatives } from "./relatives";
 export { resolvePalettesData, resolvePalettesFromData } from "./transfer";
 export type { ResolvePalettesData } from "./transfer";
 export {
