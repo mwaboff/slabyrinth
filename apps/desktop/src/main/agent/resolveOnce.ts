@@ -28,12 +28,20 @@ export function resolveOncePorts(): ExecutorPorts {
     kept = [entry, ...kept.filter((k) => k !== entry)].slice(0, KEPT);
     return entry.resolved;
   };
+  /** For the checks: nothing when it throws, so that they resolve for themselves and say why it cannot be done. */
+  const onceOrNone = (plan: MapPlan, palettes: PaletteCatalog): ResolvedPlan | undefined => {
+    try {
+      return once(plan, palettes);
+    } catch {
+      return undefined;
+    }
+  };
   return {
     ...defaultExecutorPorts,
     resolvePlan: (plan, palettes, version) => ({ ...once(plan, palettes), planVersion: version }),
     validatePlan: (input, ctx) =>
       validatePlan(input, {
-        checks: planRules(ctx.palettes, { resolvedFor: (plan) => once(plan, ctx.palettes) }).checks,
+        checks: planRules(ctx.palettes, { resolvedFor: (plan) => onceOrNone(plan, ctx.palettes) }).checks,
         ...(ctx.themes !== undefined ? { themes: ctx.themes } : {}),
         ...(ctx.sizeTier !== undefined ? { limits: sizeLimits(ctx.sizeTier) } : {}),
       }),

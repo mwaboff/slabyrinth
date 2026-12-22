@@ -134,6 +134,56 @@ describe("the model's tools work a plan out once", () => {
     expect(counter.resolves).toBe(4);
   });
 
+  it("a plan that cannot be resolved is answered as before, with the reason", async () => {
+    const head = stored("two-rooms-door") as unknown as MapPlan;
+    const answers = async (ports: ExecutorPorts): Promise<string[]> => {
+      const run = createToolExecutor(ports);
+      const ops = [{ op: "update", id: head.levels[0]?.areas[0]?.id, set: { name: "The Long Hall" } }];
+      const calls: Array<[AgentToolContext, string, unknown]> = [
+        [ctx(null, 0), "create_plan", { replace: false, summary: "Draft", plan: authored("two-rooms-door") }],
+        [ctx(head, 1), "edit_plan", { baseVersion: 1, ops, summary: "Renamed it" }],
+        [ctx(head, 1), "view_plan", { format: "outline" }],
+        [ctx(head, 1), "view_plan", { format: "ascii" }],
+      ];
+      const out: string[] = [];
+      for (const [c, tool, input] of calls) out.push(JSON.stringify(await run(c, tool, input)));
+      return out;
+    };
+    counter.fail = true;
+    const now = await answers(resolveOncePorts());
+    expect(now).toEqual(await answers(defaultExecutorPorts));
+    // (the views leave out what they cannot know; a change is refused, and says why)
+    for (const said of now.slice(0, 2)) expect(said).toContain("the plan could not be resolved: no resolve");
+  });
+
+  it("the outline a conversation opens with shares its resolve with the tools", async () => {
+    const resolvesOf = async (executorPorts?: ExecutorPorts): Promise<number> => {
+      const provider = new ScriptedProvider([
+        { kind: "reply", parts: [call("view_plan", { format: "outline" }, "c1")] },
+        { kind: "reply", parts: [say("Done.")] },
+      ]);
+      const host = new MemoryHost(newProject());
+      host.commitVersion({
+        plan: stored("two-rooms-door") as unknown as MapPlan,
+        author: "user",
+        summary: "The first draft",
+        cause: { type: "create" },
+      });
+      const engine = new SlabyrinthConversationEngine(host, {
+        registry: new DefaultProviderRegistry([provider]),
+        sleep: () => Promise.resolve(),
+        ...(executorPorts ? { executorPorts } : {}),
+      });
+      counter.resolves = 0;
+      await engine.send({ text: "what is this?", intent: "plan" });
+      await engine.whenIdle();
+      expect(JSON.stringify(provider.requests[0]?.transcript)).toContain("AREA front room #1");
+      return counter.resolves;
+    };
+    expect(await resolvesOf(defaultExecutorPorts)).toBeGreaterThan(1);
+    expect(await resolvesOf()).toBe(1);
+  });
+
   /** Resolves from the end of a turn's one tool call to the end of the turn. */
   async function resolvesAfterTheTool(executorPorts?: ExecutorPorts): Promise<number> {
     const provider = new ScriptedProvider([
