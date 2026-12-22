@@ -42,6 +42,9 @@ Release notes, which the app shows under "What's new" when it offers that update
 - Leaving a map while Claude works says what was saved, and removing your API key asks first.
 - Double-clicking a map file opens it when Slabyrinth is already running.
 - In the 3D view, a part of a large map no longer goes missing when you look at it from far away.
+- In new maps, water along the edge of the map stays where it was planned, and a narrow stream no longer has gaps.
+- A map that can't be saved is no longer lost without a word: the app tells you, keeps trying, and lets you save it somewhere else.
+- When Anthropic turns a message down, the app says what is really wrong, for example a limit on your account or a key without permission, and what you can do.
 
 ## [0.7.0] - 2026-12-15
 
