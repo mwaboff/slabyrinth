@@ -73,7 +73,7 @@ A step gets a check when it is complete: Brief ✓ once a plan exists, Plan ✓ 
 ### 3.1 Window chrome (Electron)
 
 - **Custom title bar**, 44px, drawn by the app (frameless window, `titleBarStyle: 'hidden'` with `titleBarOverlay` on Windows so the native min/max/close buttons and Snap Layouts still work; on Linux, draw matching min/max/close buttons at the right). One consistent look on both OSes, and the phase stepper and cost meter get the top row instead of a wasted native title row. Double-clicking empty title bar space maximises or restores. Drag regions are everything except interactive controls.
-- **Minimum window size: 1280×760.** Default first-launch size: 1440×900, centred, or maximised if the screen is ≤1440 wide. The app remembers size, position and maximised state for each display.
+- **Minimum window size: 960×600.** Everything stays in reach at that size: the chat is narrower, tools with an icon lose their label, and the stage's tabs show the number of the levels not shown. Default first-launch size: 1440×900, centred, or maximised if the screen is ≤1440 wide. The app remembers size, position and maximised state for each display.
 - **App menu**: there is no visible menubar. A **☰ menu button** at the far left of the title bar opens the full menu, and `Alt` alone opens it with keyboard focus on File (Windows convention). The same menu is installed as the Electron application menu, so accelerators work globally.
   - **File**: Home `Ctrl+Shift+H` · New map `Ctrl+N` · Open map… `Ctrl+O` (native open dialog) · Open recent ▸ · Save a copy as… `Ctrl+Shift+S` (native save dialog, `.slabyrinth` file) · Export map as PNG… `Ctrl+Shift+E` · Copy room key (Markdown) · Import slab as stamp… (*later*, §17) · Close map `Ctrl+W` (returns to Home) · Settings `Ctrl+,` · Quit `Ctrl+Q`
   - **Edit**: Undo plan change `Ctrl+Z` · Redo `Ctrl+Y` · Cut/Copy/Paste/Select all (text) · Find in room key `Ctrl+F`
@@ -126,10 +126,10 @@ A step gets a check when it is complete: Brief ✓ once a plan exists, Plan ✓ 
 
 1. **☰ App menu** (§3.1).
 2. **Mark + wordmark**: the Slabyrinth mark (§11.7) and "Slabyrinth" in Fraunces 600 15px. Clicking goes to **Home** (§8.9).
-3. **Project name**, after a slash: click to rename inline (Enter saves, Esc cancels, max 60 chars). The ▾ opens the File menu items that relate to the project.
-4. **Save state** in muted text: "Saved" · "Saving…" · "Couldn't save" (danger, with a fix link).
+3. **Project name**, after a slash: click to rename inline, also while Claude works (Enter or leaving the field saves, Esc cancels, max 60 chars). A name another map has keeps the field open, with one line under it: "You already have a map called "The Drowned Abbey". Try another name." The ▾ opens the File menu items that relate to the project.
+4. **Save state** in muted text: "Saved" (only when it is) · "Saving…" · "Couldn't save" (danger; the banner of 10.11 says what to do).
 5. **Phase stepper**, centred (§2.1).
-6. **Cost meter**: `$0.38 · 41k tok`. Click for a popover with the project total, session total and all-time total, the last 5 calls (action, model, in/out tokens, cost), a link to the Anthropic Console usage page, and the warning thresholds. When the project passes its warning threshold (default $2.00), the meter turns warning-coloured and its text changes to "$2.14 · over $2", so it doesn't rely on colour alone.
+6. **Cost meter**: `$0.38`. Click for a popover with the project total, session total and all-time total, the last 5 calls (action, model, in/out tokens, cost), a link to the Anthropic Console usage page, and the warning thresholds. When the project passes its warning threshold (default $2.00), the meter turns warning-coloured and its text changes to "$2.14 · over $2", so it doesn't rely on colour alone.
 7. (No model chip here: model and effort live next to the composer, where they take effect. See §5.8.)
 8. (No theme toggle here: the theme follows the system by default; Dark, Light and Match system are in Settings ▸ Appearance, and the command palette has "Switch theme".)
 9. **Settings** gear (`Ctrl+,`).
@@ -213,13 +213,15 @@ Four starter cards follow. Clicking one fills the composer without sending it:
 - The bullets come from the version's AI-written `changeSummary` (max 6). The count line is computed by the app from the actual diff, so the user can trust it.
 - **Show on map** switches to the right level and pulses the changed rooms.
 - **Compare with v6** turns on compare mode.
-- **Undo** appears only on the latest card and does the same as `Ctrl+Z`.
+- **Undo** appears only on the latest card, once Claude is done, and does the same as `Ctrl+Z`.
+- The card appears the moment its version is saved, also in the middle of a reply, and stays where it came in. The time and cost are that version's own.
+- When the bullets say no more than the title, the card is one line; a button opens the count line and the actions.
 - Room numbers in the card (④) are links that select the room.
 
 ### 5.6 Streaming, stop and retry
 
 - AI text streams in token by token. While a plan is being produced, a **progress row** sits under the message text: spinner, current step and elapsed time. Steps: "Reading the brief", "Laying out Level 1", "Placing doors and stairs", "Furnishing", "Writing GM notes", "Checking the plan". **[DEP: arch]** The app must emit step events; without them, show "Drafting the plan…" and the elapsed time.
-- The Send button becomes **Stop** in the same place, and Esc in the composer also stops. Stopping keeps any streamed text, labels the message "Stopped" and offers **Retry**. A partial plan is never applied.
+- While Claude works the Send button gives way to **Stop**, **Send now** and **Queue**, and Esc in the composer also stops. Stopping keeps any streamed text, labels the reply "Stopped" (with a quiet line when a thought or a plan change was cut off) and offers **Retry** there, at the reply itself, for as long as it is the newest one; nothing about it stands at the end of the chat. A partial plan is never applied. Claude is told with the GM's next message that its reply was stopped and what it had written.
 - Hover toolbar on every AI message: **Retry** (re-runs the turn; the earlier answer stays reachable through a "‹ 1/2 ›" switcher) and **Copy text**.
 - The user can keep typing during a generation, and what they send waits in the **queue** (§5.6a).
 - After 60s the progress row adds "Large plans can take up to 2 minutes."
@@ -230,6 +232,7 @@ While a turn runs, Enter (or the **Queue** button beside Stop) adds the message,
 
 - **One per turn, in order.** When the running reply **finishes cleanly**, the first queued message is sent; the next waits for that reply.
 - **Any other end pauses the queue**, says why, and offers **Resume queue** and **Clear queue**: the GM stopped the reply; the turn failed; Claude reached the changes-per-message limit; Claude asked a question (a queued message must not answer the card by accident); the reply was cut short or declined; the next message could not be sent. **The pause stays until the GM presses Resume queue** (or empties the queue): later replies, clean or not, do not lift it, and a message the GM sends directly while it is paused goes at once without restarting it. Resume with nothing running sends the first message now; during a reply it lifts the pause and the message goes when that reply finishes cleanly. (Whether a later clean reply should lift the pause by itself is an open question for the owner; it does not.)
+- **Send now** (the button, `Ctrl+Enter`, or the arrow in a queued message's row) stops the running reply and sends that one message as soon as the stop is through. Nothing is asked first; the tooltip says that saved versions stay and that a change still being written is not saved. It goes past the other queued messages and past a pause and changes neither: the others keep their order and follow its reply, a paused queue stays paused. Until the main process has taken the message it stays where it was, in the box or in its place in the queue, marked "Sending…", so a stop or a send that fails loses nothing and says why. The stopped reply stays in the chat, the new message comes under it, and the working card never goes away in between.
 - **Each queued message** can be edited in place (Enter saves, Esc cancels; saving it empty removes it; reference chips can be taken off while editing, and the text and chips change together on Save and not at all on Cancel), moved earlier or later (buttons, or `Alt+Up` / `Alt+Down`), and removed. `Up` in an empty composer opens the last one. A message that is open for editing is not sent until the edit ends. **One edit at a time**: opening another message saves the edit that was open, and so does collapsing the chat to its rail (the edit box is gone, and the first message must not stay held by an edit nobody can see). At most 10 wait at once.
 - **The queue belongs to its map.** It carries the id of the project it was made in, and before each queued send the app asks the main process which project is open: if it is not that one, nothing is sent. So a message can never go into a map opened a moment ago (the Open dialog closing just as a reply finished), whatever the window believes is open.
 - **Leaving sends nothing.** The queue lives in memory. Closing or switching the map, or quitting, sends none of it; the unsent words (queued messages in order, then the draft) are the map's saved draft and come back in the composer, and a toast says how many messages were not sent.
@@ -247,7 +250,7 @@ While a turn runs, Enter (or the **Queue** button beside Stop) adds the message,
 
 **Placement: both.** A quick switch sits next to the composer, because that's where the choice takes effect: it applies to the *next* message. The defaults for new projects live in Settings ▸ AI provider (§8.4). The current choice is **saved per project**, so a big dungeon project can stay on a stronger model while quick encounter maps use a cheaper one.
 
-**The pill** (composer footer, left): `[◆ Sonnet · Balanced ▾]`. Model short name, then the effort name. Click it, or press `Ctrl+M`, to open the popover. Tooltip: "Model and effort for your next message".
+**The pill** (composer footer, left): `[◆ Sonnet · Medium ▾]`. Model short name, then the effort name. Click it, or press `Ctrl+M`, to open the popover. Tooltip: "Model and effort for your next message".
 
 **The popover** (360px wide, opens upward from the pill):
 
@@ -259,9 +262,8 @@ While a turn runs, Enter (or the **Queue** button beside Stop) adds the message,
 │ ( ) Opus      Best layouts and notes       $$$$ ⚡           │
 │                                                              │
 │ EFFORT  How hard Claude thinks before answering              │
-│ [ Quick | Balanced | Thorough | Extra | Max ]                │
-│   Balanced: good for most edits. Thorough is worth it for a  │
-│   first plan or a big multi-level change.                    │
+│ [ Low | Medium | High | xHigh | Max ]                        │
+│   Good for most edits.                                       │
 │                                                              │
 │ Next plan on this setting ≈ $0.06 · about 40 s               │
 │ Provider: Anthropic · Change default in Settings             │
@@ -269,24 +271,24 @@ While a turn runs, Enter (or the **Queue** button beside Stop) adds the message,
 ```
 
 - **Model rows**: name (Fraunces 15px), a plain-language line, a **relative cost** in `$` glyphs (1–4, from the pricing table) and a **relative speed** in ⚡ glyphs (1–3). Each glyph group carries text for screen readers ("cost: low", "speed: fast"). A small "Recommended" tag marks the app's default. Rows come from the provider's model list, filtered to models the app supports; unknown new models appear under "Other models ▸" with "No guidance yet".
-- **Effort** is a segmented control with plain names. The API value only shows in the tooltip:
+- **Effort** is a segmented control with the names Anthropic uses, and one line on what the chosen one is for:
 
   | UI label | API value | One-line explanation (shown when selected) |
   |---|---|---|
-  | Quick | `low` | Fastest and cheapest. Fine for small tweaks and chat. |
-  | Balanced | `medium` | Good for most edits. |
-  | Thorough | `high` | Worth it for a first plan or a big multi-level change. |
-  | Extra | `xhigh` | Slower. For large, intricate maps. |
+  | Low | `low` | Fastest and cheapest. Fine for small tweaks and chat. |
+  | Medium | `medium` | Good for most edits. |
+  | High | `high` | Worth it for a first plan or a big multi-level change. |
+  | xHigh | `xhigh` | Slower. For large, intricate maps. |
   | Max | `max` | Slowest and most expensive. Use when nothing else gets it right. |
 
-  Levels the selected model doesn't support are **hidden**, not disabled, so the control only offers what's real. If the current effort isn't available on a newly picked model, it snaps to that model's default, and the popover says so in a line: "Opus doesn't offer Quick — using Balanced."
-- **Defaults** (overridable in Settings): model = the recommended mid-tier model; effort = that model's API default if there is one, otherwise Balanced. **Smart effort** (Settings, on by default): plain chat turns (brief questions, answers with no plan change) use at most Balanced, whatever is selected, and the pill reads "Thorough for plans". The point is that you don't pay Thorough prices for "sounds good, go ahead". It's explained in the popover footer when active: "Chat-only replies use Balanced to save cost."
+  Levels the selected model doesn't support are **hidden**, not disabled, so the control only offers what's real. If the current effort isn't available on a newly picked model, it snaps to that model's default, and the popover says so in a line: "Opus doesn't offer Low — using Medium."
+- **Defaults** (overridable in Settings): model = the recommended mid-tier model; effort = that model's API default if there is one, otherwise Medium. **Smart effort** (Settings, on by default): plain chat turns (brief questions, answers with no plan change) use at most Medium, whatever is selected, and the pill reads "High for plans". The point is that you don't pay High prices for "sounds good, go ahead". It's explained in the popover footer when active: "Chat-only replies use Medium to save cost."
 - **Trade-off hint**, the line at the bottom of the popover and the composer hint: "≈ $0.06 · about 40 s". It's computed from model pricing × (current context tokens + expected output for the likely action, i.e. a plan vs a chat reply) × an effort multiplier. The multiplier is learned from this user's own past turns (median per model/effort), falling back to a built-in table. Ranges are rounded (`< $0.01`, `$0.02`, `$0.05`, `$0.10`, …; `~10 s`, `~30 s`, `~1 min`, `1–2 min`) so they never look falsely precise. Tooltip: "Estimate based on your recent turns. Actual cost appears on each reply."
-- **Changing mid-conversation**: it takes effect on the next message. Nothing is re-run. A system line is posted in the thread: "Now using Opus · Thorough". Every AI message's meta line (muted, 11px, under the message) records what produced it: "Sonnet · Balanced · 14 s · $0.03". The hover **Retry** button has a split menu: **Retry with… ▸** (model/effort list), so you can re-run one disappointing turn on a stronger setting without changing the project default.
+- **Changing mid-conversation**: it takes effect on the next message. Nothing is re-run. A system line is posted in the thread: "Now using Opus · High". Every AI message's meta line (muted, under the message) records what produced it: "Sonnet · Medium · 14 s · $0.03". The hover **Retry** button has a split menu: **Retry with… ▸** (model/effort list), so you can re-run one disappointing turn on a stronger setting without changing the project default.
 - **Keyboard**: `Ctrl+M` opens the popover; arrow keys move within a group; `Tab` moves between the Model and Effort groups; `Enter` or `Esc` closes it (the choice applies immediately; there is no confirm).
 
 **When the provider has no models, cost or effort** (local providers, §8.4): every element degrades by **disappearing or switching to a neutral statement**, never by showing a disabled control:
-- No effort support: the Effort group and the "· Balanced" part of the pill are not rendered.
+- No effort support: the Effort group and the "· Medium" part of the pill are not rendered.
 - No cost: `$` glyphs, the cost part of hints, the title-bar cost meter and spend warnings are hidden. The title-bar meter is replaced by a neutral chip, "Local · no API cost". The hint shows time only ("about 1 min"); if there isn't enough history to estimate time, the hint is omitted.
 - No speed data: ⚡ glyphs are hidden.
 - Model list fetched at runtime: rows show the server's model ids with no guidance line, plus a **Refresh** button.
@@ -446,7 +448,8 @@ An **Export PNG** button sits in the map toolbar (and in File ▸ Export map as 
 ### 7.3 Compare
 
 - The **Compare** toolbar toggle compares with the previous version by default; a dropdown picks any version.
-- MVP: room-level compare. A room counts as added, changed or removed by its id, and "changed" covers its shape, openings, features or notes. It's drawn as in §2.3, with a chip row ("1 added · 2 changed · 0 removed") that cycles through the rooms when clicked.
+- MVP: room-level compare. A room counts as added, changed or removed by its id, and "changed" covers its shape, openings, features or notes. It's drawn as in §2.3, with a chip row ("1 added · 2 changed · 0 removed") that cycles through the rooms when clicked and has a button to stop comparing.
+- Compare turns itself off when another version comes onto the map (a new one, Undo, Redo, Restore).
 - v1.1: a square-level overlay (hatched green for added floor, dashed red for removed) and a side-by-side split.
 
 ### 7.4 Branching
@@ -463,12 +466,23 @@ There's no branching in the MVP or v1.1. To try a wild alternative and keep the 
   > [Approve & build] [Approve only] [Cancel]
 - Only one version holds the **Approved** badge at a time; approving another version moves it.
 - "Approve & build" is the default (Enter). It switches to Build and starts the build.
-- **Pre-approval checks** are local and instant. **Blocking** problems (stairs that link nowhere, unreachable rooms, a level beyond the hard size limit) are listed with "Ask Slabyrinth to fix", which sends a prepared message. **Warnings** (a dead-end corridor, a room with no notes) can be approved anyway, and **notes** (info, such as a harbour's water nobody walks) never block. Whatever blocks is always listed with its message; the approve buttons are never disabled without a visible reason.
+- **Pre-approval checks** are local and instant. What they found decides what the popover says and offers:
+
+  | The plan has | Text | Buttons |
+  |---|---|---|
+  | nothing, or only notes (info, such as a harbour's water nobody walks) | as above | Approve & build, Approve only, Cancel |
+  | only warnings (a dead-end corridor, a scatter that placed nothing) | "v7 is ready. 3 things to know." and the list | the same |
+  | problems (rooms the party can't reach, a room walled in, a blocked stair) | "v7 has 7 problems. The party can't get everywhere as drawn. Fix this first, or build it anyway if you meant it that way." and the list, with "4 smaller notes" to open | Ask Claude to fix these (default), Approve anyway and build, Cancel |
+  | something that can't be built (a door to a room that isn't there) | "This can't be built until it's fixed." and the list | Ask Claude to fix these, Cancel |
+
+  Only the lists scroll; the buttons are always in view. "Ask Claude to fix" writes a message into the box and sends nothing. No second question follows "Approve anyway and build": the list is the warning.
+- **Every count of problems and warnings is the same one** (core's `approvalGate` through `lib/planCheck.ts`): the chip by the level tabs, the popover, the card after a reply, the build page, and which markers on the map are solid.
+- After "Approve anyway" the build page says quietly "Approved with 7 known problems. Show them". It is worked out from the approved plan, so it is there after a restart too.
 
 ### 7.6 Changing the plan after building
 
 - Chat stays fully usable, and new versions are created as usual. The approved/built version keeps its badges.
-- The Build tab shows the **stale banner**: "This build is from v7. The plan is now v9. [Compare v7 → v9] [Approve v9 & rebuild]".
+- The Build tab shows the **stale banner**: "This build is from v7. The plan is now v9. [Compare v7 → v9] [Approve v9 & rebuild]". "Approve v9 & rebuild" opens the popover of §7.5, at the map.
 - After a rebuild, chunks whose content hash changed are badged **Changed** and the others **Unchanged**; Unchanged chunks keep their "Pasted" tick. Message: §12.4. MVP has the badges; a paste guide mode for "only changed chunks" is v1.1.
 
 ---
@@ -487,7 +501,7 @@ Three steps with a dot progress indicator. Back and Next are always available; o
   - Valid: success, "Key works." Masked as `sk-ant-…a1B2`.
   - Rejected (401): "Anthropic rejected that key. Check you copied all of it, or create a new one in the Console."
   - Network: "Couldn't reach Anthropic. Check your connection and try again."
-  - Billing/permission: "The key is valid, but your account can't make requests right now (usually credit). Check the Anthropic Console."
+  - A spending limit, billing or a missing permission: the words of 10.4.
 - Link: "Get a key at console.anthropic.com" opens in the default browser via `shell.openExternal`.
 - "Skip for now" leaves the app in the no-key state (§10.1).
 
@@ -517,7 +531,7 @@ A modal (760×560) with left navigation: **AI provider** (provider, key, model a
 
 ### 8.3 API key and storage
 
-- Same field and states as Setup Step 1, plus [Replace key] and [Remove key].
+- Same field and states as Setup Step 1, plus [Replace] and [Remove]. Remove asks first: "Remove your key from this computer? You'll need to paste it again to keep mapping. [Keep it] [Remove key]".
 - The key is stored with **OS secure storage** (Electron `safeStorage`: DPAPI on Windows, libsecret/kwallet on Linux) **[DEP: arch]**. Trust copy, always shown:
   > Your key is encrypted with your system's secure storage and is only ever sent to api.anthropic.com. It is never written into project files.
 - Linux without a keyring: "No system keyring found, so your key would be stored with weak protection. [Store anyway] [Don't store — ask each session]".
@@ -536,8 +550,8 @@ The section opens with a **provider picker**: a row of selectable cards. v1 has 
 │                                                                            │
 │ CONNECTION   API key  [sk-ant-…a1B2      👁] [Replace] [Remove]  ✓ Works   │
 │ DEFAULT MODEL      (●) Sonnet  ( ) Opus  ( ) Haiku   [rows as in §5.8]      │
-│ DEFAULT EFFORT     [ Quick | Balanced | Thorough | Extra | Max ]            │
-│ [✓] Smart effort — use Balanced for chat-only replies                       │
+│ DEFAULT EFFORT     [ Low | Medium | High | xHigh | Max ]                    │
+│ [✓] Smart effort — use Medium for chat-only replies                         │
 │ New projects start with these. Each project remembers its own choice.       │
 └────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -590,15 +604,16 @@ TaleSpire updates often and adds tiles and props, so the asset library is a visi
 - **Themes & roles** is read-only in v1: each theme lists its roles (dungeon wall, dungeon floor, door, torch, …) and the asset assigned to each. **Edit roles…** is a *later* palette editor, where new assets can be assigned to roles. The row is there now so the area doesn't need redesigning.
 
 **Startup**
-- Install found: the library is read (or loaded from cache) at startup. If the game's build has changed since the last scan, the app rescans automatically in the background and then shows a toast: "**TaleSpire was updated — 42 new assets found.** [View]" (View opens this panel). If nothing changed, nothing is shown.
+- Install found: the library is read (or loaded from cache) at startup. If the game's build has changed since the last scan, the app rescans automatically in the background and then shows a toast: "**TaleSpire was updated: 42 pieces added.** Slabyrinth measures the new ones in the background. [View]" (View opens this panel, whose Pieces row says how far the measuring is). When it is done, a toast says so: "**Measured 42 new or changed pieces.** Claude can now find them by their shape and colour." (with ", and 6 of them join the themes of new maps" when some stand beside a piece the themes use, and "; 3 more could not be read" when some game files are broken; none readable: "**3 new or changed pieces could not be read.** Claude can find them only by name and size."). If it fails: "**Couldn't measure all of TaleSpire's pieces.** Maps still build with the built-in set, and Slabyrinth will try again." If nothing changed, nothing is shown.
 - Install not found: a **non-blocking warning banner** under the title bar on the first launch of each session (never a modal):
   > ⚠ **TaleSpire wasn't found.** Using Slabyrinth's built-in asset set, so the newest tiles and props aren't available. You can still create and export maps. [Locate TaleSpire folder…] [Continue without it]
 
-  "Continue without it" dismisses the banner for this session. A checkbox in the banner, "Don't remind me", stops it appearing at all.
+  "Continue without it" dismisses the banner for this session; the same button in the first-run setup counts as this answer. A checkbox in the banner, "Don't remind me", stops it appearing at all.
 
 **Quiet indicator** (status bar, right side, in every project state): a small chip.
 - Normal: `▣ Assets · 4,854 · today` (muted). Click opens Asset library.
-- Built-in set: `▣ Built-in assets` with a warning dot. Tooltip: "TaleSpire not found — using the built-in asset set. Click to locate it."
+- No TaleSpire: `▣ TaleSpire not found` with a warning dot; it opens the TaleSpire settings page. The add-on's own light says nothing then: its missing folder is the same news.
+- TaleSpire found but its assets can't be read: `▣ Built-in assets` with a warning dot.
 - Scanning: `▣ Updating assets…` with a spinner.
 
 **When a theme references an asset that no longer exists** (renamed or removed by a game update): the build **still succeeds**, using a substitute (the closest asset with the same role and footprint, or the built-in fallback). The build result shows a warning row, never an error:
@@ -617,7 +632,8 @@ The same notice appears once in Settings ▸ Asset library ("2 theme assets are 
 ### 8.7 Projects and storage
 
 - **Projects are files.** Each project is one `.slabyrinth` file (JSON, optionally zipped **[DEP: arch]**) in the projects folder, by default `Documents\Slabyrinth` on Windows and `~/Documents/Slabyrinth` on Linux; the folder can be changed. The file holds the brief, the chat transcript, every plan version, approvals and build metadata. It never holds the API key, and the slabs are not stored because they're recompiled.
-- **Autosave** writes atomically (temp file + rename) on every change. There is no Save command. "Save a copy as…" uses the native save dialog.
+- **Autosave** writes atomically (temp file + rename) on every change. There is no Save command. "Save a copy as…" uses the native save dialog; the copy is called what its file is called.
+- **No two maps get one name.** Case, spaces and characters a file name can't hold don't make a name different. New maps and copies are numbered: "Untitled map 2", "The Drowned Abbey (copy) 2".
 - **Home** (§8.9) is the project browser. `Ctrl+O` opens the native open dialog filtered to `*.slabyrinth`, for files outside the projects folder.
 - **Delete** moves the file to the OS recycle bin/trash (`shell.trashItem`). Confirm: "Move 'The Drowned Abbey' to the Recycle Bin? You can restore it from there." [Move to Recycle Bin] [Cancel].
 - Opening a file with a newer schema: "This project was made with a newer version of Slabyrinth. Update the app to open it." Opening an invalid file: "That file isn't a Slabyrinth project."
@@ -680,7 +696,8 @@ Variants: brief only ("We were settling the brief. Next step: draw the first pla
 
 - Nothing approved: "Approve a plan to build it for TaleSpire." [Go to plan].
 - Approved but not built: an explainer (§12.3) and **Build v7 for TaleSpire**.
-- TaleSpire not found: Build still works with the built-in asset set. The build header says "Built with the built-in asset set · [Locate TaleSpire folder…]".
+- TaleSpire not found: Build still works with the built-in asset set. The line under the build's title says "built-in asset set"; the way to TaleSpire is in the status bar.
+- **One gold button.** Everything in one slab: "Copy your map" with the gold copy button first, and the add-on as a quiet row under it. With the add-on connected, "Send to TaleSpire" is first and gold, and the copy is one plain button.
 - Building: overall progress, then a row per level: "L1 Upper Crypts — placing tiles · 2,314 assets" → "Splitting into chunks · 3" → "✓ Ready". [Cancel]. "Building happens on this PC and doesn't use your API key."
 
 ### 9.2 Build result: the paste checklist
@@ -794,25 +811,26 @@ Errors tied to a chat turn use the **Error card** (danger left rule, icon, title
 |---|---|---|---|---|
 | 10.1 | No API key | Banner; composer disabled | **Add your Anthropic API key to start.** Slabyrinth uses your own key; it stays on this computer. | [Add key] |
 | 10.2 | Key rejected (401) | Banner + card on the failed turn | **Your API key was rejected.** It may have been revoked or mistyped. Your message is kept — fix the key and press Retry. | [Open settings] [Retry] |
-| 10.3 | Rate limited (429) / overloaded (529) | Card; auto-retry with backoff | **Anthropic is busy — retrying in 12s.** After 3 tries: **Still busy.** Try again in a minute, or switch model. | [Retry now] [Switch model] [Cancel] |
-| 10.4 | Billing / credit | Card | **Your Anthropic account can't make requests right now.** This usually means credit has run out. | [Open Anthropic Console] [Retry] |
+| 10.3 | Rate limited (429) / overloaded (529) | Card; auto-retry with backoff | **Anthropic is busy — retrying in 12s.** (429: **Too much in a short time — retrying in 12s.**) After 3 tries: **Anthropic is busy.** (429: **Your Anthropic account sent too much in a short time.**) Try again in a minute, or switch model. | [Retry now] [Switch model] [Cancel] |
+| 10.4 | Turned down for the account or the key: a spending limit, billing, a missing permission | Card; no auto-retry | Which one it is, when it ends if Anthropic says so, and what to do, without amounts (`renderer/lib/refusedWords.ts`): **You've reached the spending limit set in your Anthropic account.** · **Your Anthropic account has reached its monthly spending cap.** · **There's a billing problem with your Anthropic account.** · **Your API key doesn't have permission for this request.** Any other refusal: **Anthropic refused the request.** Anthropic says: "…" An answer without Anthropic's words (a proxy's page): **The request was refused.** The answer gave no reason (HTTP 403). A proxy, VPN or security program between you and Anthropic may have blocked the request. | [Open Anthropic Console] [Switch model] [Retry] |
 | 10.5 | Model refusal | The AI text as returned + a muted note | "The plan wasn't changed." | [Rephrase] |
 | 10.6 | Truncated / invalid plan | Card; map unchanged | **That plan came back incomplete, so I didn't apply it.** Your map is still v7. Very large maps cause this — try again, or ask for one level at a time. Details ▸ | [Try again] [Repair it] (sends the validation errors back to the AI) |
 | 10.7 | Clipboard write fails | Inline on the button + toast | **Couldn't copy to the clipboard.** Use Show text and press Ctrl+C, or save it as a file. | [Show text] [Save as file…] |
 | 10.8 | Offline | Persistent banner + title bar dot | **You're offline.** You can browse plans, edit notes and build; chatting needs a connection. | (clears itself) |
 | 10.9 | Connection drops mid-stream | Card | **Connection lost while drafting.** Nothing was changed. | [Retry] |
 | 10.10 | Plan too large | Build tab | §9.7 | |
-| 10.11 | Save fails (disk full, permissions, folder moved) | Danger banner | **Couldn't save "The Drowned Abbey".** Slabyrinth can't write to the projects folder. Your work is kept in memory — choose another location. | [Save a copy as…] [Change projects folder] |
+| 10.11 | Save fails (disk full, permissions, folder moved) | Danger banner while saves go on failing (a first failure is only tried again) | **Your last changes to "The Drowned Abbey" aren't saved.** Slabyrinth can't write to the map's file and keeps trying. The disk may be full, the drive disconnected, or a security program may block it. To be safe, save the map somewhere else. | [Save somewhere else…] (the map goes on there) |
+| 10.11b | A map with unsaved changes is closed (another map, Home, quitting) and can't be saved | Dialog | **Your last changes to "The Drowned Abbey" aren't saved.** Why. If you close the map without saving, those changes are lost. | [Try again] [Save somewhere else…] [Close without saving] |
 | 10.12 | Can't open a file | Dialog | **That file isn't a Slabyrinth project** / **was made by a newer version of Slabyrinth**. | [OK] |
 | 10.13 | Spend warning | Confirm popover on Send | **This will cost about $0.31.** That's over your $0.25 per-action limit. | [Send] [Cancel] [Change limit] |
 | 10.14 | Generation over 3 min | Progress row | **Still working (3:10).** Large plans can take a while. You can stop and ask for a smaller map. | [Stop] |
 | 10.15 | Copy & open: TaleSpire won't launch or focus | Toast | §9.4 table (the copy always succeeds first) | — |
 | 10.15b | TaleSpire not found / library unreadable | Non-blocking banner + status chip | §8.6.1 | [Locate TaleSpire folder…] [Continue without it] |
 | 10.15c | Theme asset missing after a game update | Build result warning row | §8.6.1 (substitutes used; the build succeeds) | [Show on map] [Asset library] |
-| 10.15d | PNG export fails (disk, permissions) | Toast | **Couldn't save the image.** Choose another folder and try again. | [Export again…] |
+| 10.15d | PNG export fails (disk, permissions) | Toast | **Couldn't save the image.** Why (the disk is full, the folder is not allowed…). | [Export again…] |
 | 10.16 | Secure storage unavailable (Linux) | Settings | §8.3 | |
 | 10.17 | Saved model no longer offered (retired or unavailable to this key) | Pill shows warning outline; card on next send | **Sonnet 4.x is no longer available on your key.** Pick another model to continue; your project is unchanged. | [Choose model] |
-| 10.18 | Effort rejected by the API for this model | Silent fallback + system line | "Opus didn't accept Max effort — used Extra instead." | — |
+| 10.18 | Effort rejected by the API for this model | Silent fallback + system line | "Opus didn't accept Max effort — used xHigh instead." | — |
 | 10.19 | (Later) Local server not reachable | Card | **Can't reach LM Studio at localhost:1234.** Start the server in LM Studio, or switch provider. | [Retry] [Open AI settings] |
 
 ---
@@ -936,7 +954,8 @@ Title bar (menu → wordmark → project name → stepper → cost → model →
 | Keys | Action |
 |---|---|
 | `/` | Focus composer |
-| `Enter` / `Shift+Enter` (composer) | Send / new line |
+| `Enter` / `Shift+Enter` (composer) | Send (while Claude works: queue) / new line |
+| `Ctrl+Enter` (composer, while Claude works) | Send now: stop the reply and send this message |
 | `Esc` | Stop generation (composer) · clear selection · close popover · exit paste guide |
 | `Ctrl+Z` / `Ctrl+Y`, `Ctrl+Shift+Z` | Undo / redo plan version (outside text fields) |
 | `Ctrl+N` / `Ctrl+O` / `Ctrl+Shift+S` / `Ctrl+W` | New map / Open map / Save a copy as / Close map (to Home) |

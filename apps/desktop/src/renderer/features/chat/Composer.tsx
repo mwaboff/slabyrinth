@@ -1,18 +1,19 @@
-/** Composer (UX §5.7) with reference chips, model & effort pill + popover (§5.8), estimate hint, spend warning. */
+/** Composer (UX §5.7) with reference chips and the model & effort pill + popover (§5.8). */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../../ui/Icon";
 import { useDismiss } from "../../ui/dismiss";
 import { useChat } from "../../stores/chat";
-import { QUEUE_LIMIT, unsentText } from "../../stores/queue";
+import { DRAFT, QUEUE_LIMIT, unsentText } from "../../stores/queue";
 import { phaseOf, useProject } from "../../stores/project";
 import { EFFORT_LABEL, shortModelName, useSettings } from "../../stores/settings";
 import { useApp } from "../../stores/app";
-import { call, errorMessage, tryCall } from "../../bridge/client";
-import { roundCost, roundSeconds, money } from "../../lib/format";
+import { call, errorMessage } from "../../bridge/client";
 import { EffortControl, ModelList, capsOf, snapEffort } from "./ModelControls";
 import { findRoomByKey } from "../stage/selectRoom";
-import { QueueAnnouncer, QueueTray } from "./QueueTray";
+import { KEPT, QueueAnnouncer, QueueTray, SENDING } from "./QueueTray";
 import { MeasuringLine } from "./MeasuringLine";
+import { StopButton } from "./WorkingCard";
+import { useRunPhase } from "./activity";
 import type { EffortLevel } from "../../../main/agent/provider/types";
 
 function ModelPopover({
@@ -26,12 +27,12 @@ function ModelPopover({
   const providers = useSettings((s) => s.providers);
   const smart = useSettings((s) => s.settings?.smartEffort ?? true);
   const sel = useChat((s) => s.selection);
-  const est = useChat((s) => s.estimate);
   const changeSelection = useChat((s) => s.changeSelection);
   const changeEffort = useChat((s) => s.changeEffort);
   const busy = useChat((s) => s.live !== null);
   const [snapped, setSnapped] = useState<EffortLevel | null>(null);
-  const [switchNote, setSwitchNote] = useState<string | null>(null);
+  /** What the switch just made means for the conversation, every point of it. */
+  const [switchNotes, setSwitchNotes] = useState<readonly string[]>([]);
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(true, [ref, anchor], onClose, anchor);
   useEffect(() => {
@@ -47,8 +48,11 @@ function ModelPopover({
     setSnapped(s.snapped ? sel.effort : null);
     const next = { providerId: m.providerId, modelId: m.modelId, effort: s.effort };
     try {
-      const impact = m.modelId !== sel.modelId ? await call("chat:previewSwitch", { selection: next }) : null;
-      setSwitchNote(impact?.messages[0] ?? null);
+      // (before the first reply there is nothing a switch could lose)
+      const matters =
+        m.modelId !== sel.modelId && useChat.getState().items.some((i) => i.type === "assistant");
+      const impact = matters ? await call("chat:previewSwitch", { selection: next }) : null;
+      setSwitchNotes(impact?.messages ?? []);
       await changeSelection(next);
     } catch (e) {
       useApp.getState().toast({ lead: "Couldn't switch model.", body: errorMessage(e), tone: "error" });
@@ -63,7 +67,11 @@ function ModelPopover({
     >
       <h4 className="eyebrow modelpop__h">Model</h4>
       <ModelList models={models} value={sel.modelId} caps={caps} onPick={(m) => void pick(m)} />
-      {switchNote !== null && <p className="modelpop__note">{switchNote}</p>}
+      {switchNotes.map((note) => (
+        <p key={note} className="modelpop__note">
+          {note}
+        </p>
+      ))}
       {model?.effort.supported === true && (
         <div className="modelpop__effort">
           <div className="modelpop__effh">
@@ -83,7 +91,7 @@ function ModelPopover({
       )}
       {smart && model?.effort.supported === true && (
         <p className="modelpop__smart">
-          Smart effort is on: chat-only replies use Balanced to save cost.{" "}
+          Smart effort is on: chat-only replies use {EFFORT_LABEL.medium} to save cost.{" "}
           <button
             className="btn btn--link"
             onClick={() => {
@@ -94,16 +102,6 @@ function ModelPopover({
             Defaults in Settings
           </button>
         </p>
-      )}
-      {(est?.costUsd !== null || est.seconds !== null) && est && (
-        <div className="modelpop__est">
-          <span>Next plan change on this setting</span>
-          <b>
-            {caps.hasCost && est.costUsd !== null ? `≈ ${roundCost(est.costUsd)}` : ""}
-            {caps.hasCost && est.costUsd !== null && est.seconds !== null ? " · " : ""}
-            {est.seconds !== null ? roundSeconds(est.seconds).replace("~", "about ") : ""}
-          </b>
-        </div>
       )}
       {busy && <p className="modelpop__note">Changes apply once the current reply finishes.</p>}
     </div>
@@ -149,26 +147,21 @@ export function Composer() {
   const refs = useChat((s) => s.refs);
   const addRef = useChat((s) => s.addRef);
   const removeRef = useChat((s) => s.removeRef);
-  const live = useChat((s) => s.live);
-  const inFlight = useChat((s) => s.inFlight);
+  // A turn is running (or one is on its way): what the GM sends now waits in the queue.
+  const busy = useRunPhase() !== "idle";
   const sel = useChat((s) => s.selection);
-  const est = useChat((s) => s.estimate);
-  const setEstimate = useChat((s) => s.setEstimate);
   const answers = useChat((s) => s.answers);
   const focusTick = useChat((s) => s.focusTick);
+  const focusComposer = useChat((s) => s.focusComposer);
   const send = useChat((s) => s.send);
   const stop = useChat((s) => s.stop);
   const queue = useChat((s) => s.queue);
   const models = useSettings((s) => s.models);
-  const providers = useSettings((s) => s.providers);
-  const settings = useSettings((s) => s.settings);
   const hasKey = useSettings((s) => s.secrets[sel?.providerId ?? "anthropic"]?.hasKey ?? true);
   const [popOpen, setPopOpen] = useState(false);
-  const [confirm, setConfirm] = useState<number | null>(null);
   const ta = useRef<HTMLTextAreaElement>(null);
   const pill = useRef<HTMLButtonElement>(null);
   const phase = phaseOf(snap);
-  const caps = capsOf(providers.find((p) => p.id === sel?.providerId));
 
   useEffect(() => {
     if (focusTick > 0) ta.current?.focus();
@@ -182,23 +175,6 @@ export function Composer() {
       window.removeEventListener("slab:model", open);
     };
   }, []);
-  // estimate (debounced)
-  useEffect(() => {
-    if (!sel) return;
-    const t = setTimeout(() => {
-      // no estimate is shown when one can't be made (a quiet fallback, not an error)
-      void tryCall("chat:estimate", {
-        text: draft,
-        selection: sel,
-        intent: phase === "brief" ? "chat" : "auto",
-      }).then((r) => {
-        setEstimate(r.ok ? { costUsd: r.value.costUsd, seconds: r.value.seconds } : null);
-      });
-    }, 350);
-    return () => {
-      clearTimeout(t);
-    };
-  }, [draft, sel, phase, setEstimate]);
   // grow to 8 lines, then scroll
   useLayoutEffect(() => {
     const el = ta.current;
@@ -209,23 +185,21 @@ export function Composer() {
 
   const model = models.find((m) => m.modelId === sel?.modelId);
   const effortShown = model?.effort.supported === true && sel?.effort !== null && sel?.effort !== undefined;
-  const limit = settings?.spending.perActionWarnUsd ?? null;
-  const estCost = est?.costUsd ?? null;
-  const over = caps.hasCost && limit !== null && estCost !== null && estCost > limit;
   const picked = Object.keys(answers).length > 0;
-  // A turn is running (or one is on its way): what the GM sends now waits in the queue.
-  const busy = live !== null || inFlight;
   const queueFull = queue.length >= QUEUE_LIMIT;
-  const canQueue = busy && hasKey && draft.trim() !== "" && !queueFull;
+  const urgent = useChat((s) => s.urgent?.id ?? null);
+  /** "Send now" was pressed: the box keeps the words until they are through. */
+  const going = urgent === DRAFT;
+  const canSendNow = busy && hasKey && draft.trim() !== "" && urgent === null;
+  const canQueue = busy && hasKey && draft.trim() !== "" && !queueFull && !going;
   const canSend = !busy && hasKey && (draft.trim() !== "" || picked);
 
-  const doSend = async (force = false): Promise<void> => {
+  const doSendNow = (): void => {
+    if (canSendNow) void useChat.getState().sendNow();
+  };
+
+  const doSend = async (): Promise<void> => {
     if (busy ? !canQueue : !canSend) return;
-    if (over && !force) {
-      setConfirm(estCost);
-      return;
-    }
-    setConfirm(null);
     if (busy) {
       useChat.getState().enqueueDraft();
       return;
@@ -251,14 +225,6 @@ export function Composer() {
     setDraft(v);
   };
 
-  const hint = (): string => {
-    if (!est) return "";
-    const parts: string[] = [];
-    if (caps.hasCost && est.costUsd !== null) parts.push(`~${roundCost(est.costUsd).replace("$", "$")}`);
-    if (est.seconds !== null) parts.push(roundSeconds(est.seconds));
-    return parts.join(" · ").replace("~< ", "< ");
-  };
-
   return (
     <div className="composer">
       {popOpen && (
@@ -268,34 +234,6 @@ export function Composer() {
             setPopOpen(false);
           }}
         />
-      )}
-      {confirm !== null && limit !== null && (
-        <div className="popover spendpop" role="alertdialog" aria-label="Spend warning">
-          <p>
-            <b>This will cost about {money(confirm)}.</b> That's over your {money(limit)} per-action limit.
-          </p>
-          <div className="card-actions">
-            <button className="btn btn--sm btn--primary" autoFocus onClick={() => void doSend(true)}>
-              {busy ? "Add to queue" : "Send"}
-            </button>
-            <button
-              className="btn btn--sm"
-              onClick={() => {
-                setConfirm(null);
-              }}
-            >
-              Cancel
-            </button>
-            <button
-              className="btn btn--sm btn--ghost"
-              onClick={() => {
-                useApp.getState().openSettings("spending");
-              }}
-            >
-              Change limit
-            </button>
-          </div>
-        </div>
       )}
       <MeasuringLine />
       <QueueAnnouncer />
@@ -330,6 +268,7 @@ export function Composer() {
           rows={2}
           value={draft}
           disabled={!hasKey}
+          readOnly={going}
           placeholder={
             !hasKey ? "Add your API key to start chatting." : busy ? PLACEHOLDER_BUSY : PLACEHOLDER[phase]
           }
@@ -339,8 +278,9 @@ export function Composer() {
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
-              void doSend();
-            } else if (e.key === "Escape" && live) {
+              if (busy && (e.ctrlKey || e.metaKey)) doSendNow();
+              else void doSend();
+            } else if (e.key === "Escape" && busy) {
               e.preventDefault();
               void stop();
             } else if (e.key === "Backspace" && draft === "" && refs.length > 0) {
@@ -367,32 +307,32 @@ export function Composer() {
               }}
             >
               <span className="pill__diamond" aria-hidden="true" />
-              {shortModelName(sel.modelId, models)}
-              {effortShown && <span className="pill__eff">· {EFFORT_LABEL[sel.effort ?? ""]}</span>}
+              <span className="pill__name">{shortModelName(sel.modelId, models)}</span>
+              {/* (while Claude works its room goes to the three buttons) */}
+              {effortShown && !busy && <span className="pill__eff">· {EFFORT_LABEL[sel.effort ?? ""]}</span>}
               <Icon name="down" size="xs" />
             </button>
           )}
-          {busy && queueFull ? (
-            <span className="hint hint--warn" title="Remove a queued message, or wait for one to be sent.">
-              The queue is full.
-            </span>
-          ) : (
-            <span
-              className={`hint${over ? " hint--warn" : ""}`}
-              title="Estimate based on your recent turns. Actual cost appears on each reply."
-            >
-              {busy && draft.trim() === "" ? "" : hint()}
-            </span>
-          )}
-          {live && (
-            <button
-              className="send send--stop"
-              aria-label="Stop (Esc)"
-              title="Stop the reply (Esc)"
-              onClick={() => void stop()}
-            >
+          <span className="cfoot__gap" />
+          {/* (the working card above says "Stop" in words) */}
+          {busy && (
+            <StopButton className="send send--stop" label="Stop (Esc)">
               <Icon name="stop" />
-              <span className="send__label">Stop</span>
+            </StopButton>
+          )}
+          {busy && (
+            <button
+              className="send send--now"
+              aria-label="Send now (Ctrl+Enter)"
+              title={`Stop this reply and send your message now (Ctrl+Enter). ${KEPT}`}
+              disabled={!canSendNow}
+              onClick={() => {
+                doSendNow();
+                focusComposer();
+              }}
+            >
+              <Icon name="send" />
+              <span className="send__label">{going ? SENDING : "Send now"}</span>
             </button>
           )}
           {busy ? (

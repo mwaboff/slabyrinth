@@ -14,7 +14,10 @@ export type PasteGuideResume = NonNullable<ProjectFile["pasteGuide"]>;
 interface ProjectState {
   snap: ProjectSnapshot | null;
   list: ProjectListEntry[] | null;
+  /** "failed": main has tried more than once, and goes on trying. */
   saveState: "saved" | "saving" | "failed";
+  /** What main said last about the open map's file. */
+  heard: IpcEvents["project:changed"] | null;
   /** Resume state from the snapshot (ProjectFile.ui / pasteGuide). */
   resume: { ui: UiResume | null; pasteGuide: PasteGuideResume | null };
   /** The head before the last plan:changed (for "changed rooms pulse"). */
@@ -34,6 +37,8 @@ let pendingUi: Partial<Omit<UiResume, "lastActivityAt">> = {};
 let pendingUiProject: string | null = null;
 /** Project switches in flight (`switchProject`): no view state is sent meanwhile. */
 let switching = 0;
+/** This window is opening, making or closing a map itself. */
+export const projectSwitching = (): boolean => switching > 0;
 
 /**
  * Sends view state for the open project (project:setUiState names no project: main takes it for the project it last
@@ -58,16 +63,25 @@ function flushUi(snapProjectId: string | null): void {
   sendUiState({ ui: payload });
 }
 
+/** The switch asked for last (settled when `switching` is 0). */
+let lastSwitch: Promise<unknown> = Promise.resolve();
+
 /**
  * Every call that opens, creates or closes a project goes through here: the pending view state of the project being
- * left is sent first (it is that project's), and no view state is sent until the switch is done.
+ * left is sent first (it is that project's), and no view state is sent until the switch is done. Switches take turns:
+ * one may be several calls (a rename on the home screen opens its map, renames it and closes it), and the close must
+ * not land on a map opened meanwhile.
  */
 export async function switchProject<T>(go: () => Promise<T>): Promise<T> {
   flushUi(useProject.getState().snap?.projectId ?? null);
+  const before = switching > 0 ? lastSwitch : null;
   switching++;
   for (const l of switchListeners) l("begin");
   try {
-    return await go();
+    // (with none in flight it starts at once: a request made right after it must not overtake it)
+    const mine = before ? before.then(go, go) : go();
+    lastSwitch = mine;
+    return await mine;
   } finally {
     switching--;
     for (const l of switchListeners) l("end");
@@ -89,23 +103,35 @@ export function saveProjectUiState(req: Omit<IpcRequests["project:setUiState"]["
   sendUiState(req);
 }
 
+/** The snapshot asked for last (`refresh`). */
+let newestRefresh: Promise<void> = Promise.resolve();
+
 export const useProject = create<ProjectState>((set, get) => ({
   snap: null,
   list: null,
   saveState: "saved",
+  heard: null,
   resume: { ui: null, pasteGuide: null },
   prevHead: 0,
   setSnapshot: (snap) => {
     set({
       snap,
+      saveState: snap?.dirty === true ? "saving" : "saved",
+      heard: snap && { dirty: snap.dirty, filePath: snap.filePath, name: snap.name },
       prevHead: snap?.head ?? 0,
       resume: { ui: snap?.ui ?? null, pasteGuide: snap?.pasteGuide ?? null },
     });
   },
-  refresh: async () => {
-    if (get().snap === null) return;
-    const snap = await call("project:snapshot", undefined);
-    set({ snap });
+  refresh: () => {
+    if (get().snap === null) return Promise.resolve();
+    const mine: Promise<void> = call("project:snapshot", undefined).then(async (snap) => {
+      // Asked again meanwhile, because something changed: this answer may be from before that (a version made since
+      // would be gone for a moment). The newest one counts, for whoever waited for this one too.
+      if (newestRefresh === mine) set({ snap });
+      else await newestRefresh;
+    });
+    newestRefresh = mine;
+    return mine;
   },
   loadList: async () => {
     set({ list: await call("project:list", undefined) });
@@ -121,9 +147,16 @@ export const useProject = create<ProjectState>((set, get) => ({
     void get().refresh();
   },
   applyProjectChanged: (e) => {
-    const snap = get().snap;
+    const { snap, heard, saveState } = get();
     if (!snap) return;
-    set({ snap: { ...snap, name: e.name, filePath: e.filePath, dirty: e.dirty } });
+    // Main says each thing once. The same again, still dirty, is its word for a save that goes on failing
+    // (projectService.ts saveFailed); it stands until a save goes well.
+    const again = heard?.dirty === true && heard.name === e.name && heard.filePath === e.filePath;
+    set({
+      heard: e,
+      saveState: !e.dirty ? "saved" : again || saveState === "failed" ? "failed" : "saving",
+      snap: { ...snap, name: e.name, filePath: e.filePath, dirty: e.dirty },
+    });
   },
   setBrief: (brief) => {
     const snap = get().snap;

@@ -180,6 +180,44 @@ function describe(v: unknown): string {
   return typeof v === "number" || typeof v === "boolean" ? String(v) : typeof v;
 }
 
+/** A ring's own fields but its op and parts (plan/schema.ts AssemblyRingSchema). */
+const RING_FIELDS = ["id", "detail", "open", "role", "note", "centre", "count", "every", "face", "closed"];
+
+/**
+ * A ring written with a revolve's fields (a piece and a radius), or a revolve with a ring's (inner parts): what each
+ * takes, and the ring the call meant, with everything the call said in it (centre, count or every, height, turn), so
+ * that sent as it stands it builds there.
+ */
+function ringOrRevolve(part: Record<string, unknown>): { message: string; hint: string } | undefined {
+  const number = (v: unknown): number | undefined => (typeof v === "number" ? v : undefined);
+  const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+  const kept = Object.fromEntries(RING_FIELDS.filter((k) => part[k] !== undefined).map((k) => [k, part[k]]));
+  if (kept["count"] === undefined && kept["every"] === undefined) kept["count"] = 8;
+  const ring = (more: Record<string, unknown>, parts: string): string =>
+    `${JSON.stringify({ op: "ring", ...kept, ...more }).slice(0, -1)},"parts":[${parts}]}`;
+  const from = "the first copy stands where its at puts it, so its distance from centre is the radius";
+  if (part["op"] === "ring" && part["parts"] === undefined && typeof part["piece"] === "string") {
+    const [ax, ay, az] = list(part["at"]).map(number);
+    let [cx = 0, cz = 0] = list(part["centre"]).map(number);
+    // (a ring with an at and no centre of its own stands about its at)
+    if (cx === 0 && cz === 0) [cx, cz] = [ax ?? 0, az ?? 0];
+    const y = number(part["y"]) ?? number(part["base"]) ?? ay ?? 0;
+    const turn = number(part["turn"]);
+    const at = [cx + (number(part["radius"]) ?? 2), y, cz];
+    const inner = JSON.stringify({ piece: part["piece"], at, ...(turn !== undefined ? { turn } : {}) });
+    return {
+      message: "ring copies the parts inside it and takes no piece or radius of its own",
+      hint: `write ${ring({ centre: [cx, cz] }, inner)}: ${from}; for a closed round surface built up in courses use revolve`,
+    };
+  }
+  if (part["op"] === "revolve" && part["parts"] !== undefined)
+    return {
+      message: "revolve builds a round surface from one piece and takes no parts",
+      hint: `to copy parts round a centre write ${ring({}, "<the same parts>")}: ${from}; for a surface write {"op":"revolve","piece":<key>,"shape":"cylinder","radius":<tiles>,"height":<tiles>}`,
+    };
+  return undefined;
+}
+
 /**
  * A union no form of which matched, read as the form it was meant as: an assembly part by its `op` (or a piece part,
  * with no op), an assembly edit by its fields. An unknown op lists the ops; otherwise the form whose own fields it
@@ -246,6 +284,24 @@ function unionByOp(
   return inner.message.startsWith(at) ? inner : { ...inner, message: `${at}: ${inner.message}` };
 }
 
+/**
+ * The fields an assembly part has that its form does not, where the one at `path` is missing: most often that one under
+ * another name ('; "pieces" is no field there: did you mean "piece"?').
+ */
+function misnamed(root: unknown, rootSchema: z.ZodType, path: readonly Key[]): string {
+  const at = path.slice(0, -1);
+  const [part, form] = [valueAt(root, at), schemaAt(rootSchema, root, at)];
+  if (!path.includes("parts") || !isRecord(part) || !(form instanceof z.ZodObject)) return "";
+  const known = Object.keys(form.shape);
+  const strays = Object.keys(part).filter((k) => !known.includes(k));
+  return strays
+    .map((k) => {
+      const near = nearest(k, known) ?? (strays.length === 1 ? String(path.at(-1)) : undefined);
+      return `; "${k}" is no field there${near === undefined ? "" : `: did you mean "${near}"?`}`;
+    })
+    .join("");
+}
+
 /** Maps one Zod issue to a PlanIssue. `root` is the raw input; `rootSchema` the schema it was parsed with. */
 export function zodIssueToPlanIssue(
   issue: z.core.$ZodIssue,
@@ -263,11 +319,25 @@ export function zodIssueToPlanIssue(
   let message = issue.message;
   let hint: string | undefined;
 
+  // (whether no form of a part matched or only its extra fields are wrong depends on which fields the call gave)
+  const mixed =
+    isRecord(actual) && (issue.code === "invalid_union" || issue.code === "unrecognized_keys")
+      ? ringOrRevolve(actual)
+      : undefined;
+  if (mixed !== undefined)
+    return {
+      severity: "error",
+      code,
+      path: pointer,
+      message: `the ${String((actual as Record<string, unknown>)["op"])} part at ${pointer}: ${mixed.message}`,
+      hint: mixed.hint,
+    };
+
   switch (issue.code) {
     case "invalid_type": {
       if (actual === undefined) {
         message = `required field "${String(last)}" is missing`;
-        hint = `add "${String(last)}" (${issue.expected})`;
+        hint = `add "${String(last)}" (${issue.expected})${misnamed(root, rootSchema, path)}`;
       } else {
         message = `expected ${issue.expected} at ${pointer}, got ${describe(actual)}`;
         hint = issue.expected === "int" ? "use a whole number" : `use a value of type ${issue.expected}`;
@@ -357,11 +427,10 @@ export function zodIssueToPlanIssue(
       } else if (last === "from" || last === "to") {
         message = `route endpoint at ${pointer} must be an area id or a [x, y] cell, got ${describe(actual)}`;
         hint = 'use an area id like "hall" or a cell like [4, 7]';
-      } else if (actual === undefined && last === "outline" && path.includes("parts")) {
-        // (a loft's outline, an assembly part's union of forms, absent: missing, as any required field; only there,
-        // so no other message, and none a released generator gives, changes)
-        message = `required field "${last}" is missing`;
-        hint = `add "${last}"`;
+      } else if (actual === undefined && path.includes("parts")) {
+        // (a field of an assembly part that takes several forms, absent: missing, as any required field)
+        message = `required field "${String(last)}" is missing`;
+        hint = `add "${String(last)}"${misnamed(root, rootSchema, path)}`;
       } else {
         const named = unionByOp(issue, actual, root, rootSchema, path, pointer);
         if (named) return { ...named, ...(ids.elementId !== undefined ? { elementId: ids.elementId } : {}) };

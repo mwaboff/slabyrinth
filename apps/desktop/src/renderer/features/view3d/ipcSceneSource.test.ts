@@ -115,7 +115,7 @@ describe("ipcSceneSource", () => {
     expect(detailed?.sceneId).not.toBe(boxes?.sceneId);
     expect(stages).toContain("layout");
     expect(stages).toContain("detail");
-    expect(engine.state.kind).toBe("ready");
+    await expect.poll(() => engine.state.kind).toBe("ready");
     // the boxes scene was released: main no longer serves it
     await expect(src.chunks(boxes?.sceneId ?? "", ["L0:0:0"])).rejects.toMatchObject({ code: "not-found" });
     engine.close();

@@ -60,6 +60,7 @@ export {
   PIECE_MATERIAL_WORDS,
   PIECE_SHAPE_CLASSES,
   PIECE_WORD_GROUPS,
+  pieceMaterialOf,
   pieceWordStem,
   pieceWordsFor,
 } from "./pieceWords";
@@ -70,15 +71,8 @@ export type {
   PieceShapeWord,
   PieceWordGroup,
 } from "./pieceWords";
-export {
-  ROLE_RULES,
-  autoVariantsFor,
-  classifyAsset,
-  footprintOf,
-  searchCatalog,
-  sizeClass,
-  variantFromCatalog,
-} from "./classify";
+export type { PieceFace } from "./pieceJobs";
+export { ROLE_RULES, classifyAsset, footprintOf, searchCatalog, sizeClass } from "./classify";
 export type { CatalogHit, CatalogQuery, Classification, RoleRule, SizeClass } from "./classify";
 
 import type { CatalogSource } from "../contracts/compiler";

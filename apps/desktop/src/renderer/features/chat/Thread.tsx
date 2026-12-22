@@ -1,25 +1,41 @@
 /** Chat thread (UX §5.2–5.6): messages, question cards, plan update cards, build card, system lines, live stream, errors. */
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { PlanDiff } from "@slabyrinth/core";
+import {
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react";
+import type { DesignBrief } from "@slabyrinth/core";
 import type { AppError, OutstandingIssues, ProjectSnapshot } from "../../../shared/ipc";
 import type { ChatMessageMeta } from "../../../shared/project";
-import type { ChatItem, ModelSelection } from "../../../main/agent/provider/types";
+import type { ChatItem, ModelSelection, Usage } from "../../../main/agent/provider/types";
 import { Icon, Mark } from "../../ui/Icon";
 import { useDismiss } from "../../ui/dismiss";
-import { useChat } from "../../stores/chat";
+import { isBusy, useChat } from "../../stores/chat";
 import { answersFor, pendingQuestions, type Question, type TurnState } from "../../stores/chatReducer";
-import { useProject, latestBuild, versionCosts, type VersionRow } from "../../stores/project";
+import { useProject, latestBuild, type VersionRow } from "../../stores/project";
 import { EFFORT_LABEL, shortModelName, useSettings } from "../../stores/settings";
 import { useMap } from "../../stores/map";
 import { useApp } from "../../stores/app";
-import { tryCall } from "../../bridge/client";
-import { duration, money, relativeTime } from "../../lib/format";
-import { approve, run, undo } from "../../app/actions";
+import { allTokens, duration, money, relativeTime, spentText } from "../../lib/format";
+import { lastReplies } from "../../stores/replies";
+import { countsText, planCheck } from "../../lib/planCheck";
+import { refusedWords } from "../../lib/refusedWords";
+import { openApprove, run } from "../../app/actions";
 import { RichText, withRefs } from "./RichText";
 import { STARTERS } from "./starters";
 import { Look3dRow, look3dOf } from "./Look3dRow";
 import { RevisionLimitCard } from "./RevisionLimitCard";
+import { VersionCard } from "./VersionCard";
+import { unsavedVersions, versionsTook, type VersionTook } from "./versions";
 import { WorkingCard } from "./WorkingCard";
+import { useRunPhase } from "./activity";
+import { RebuildButton } from "../stage/ApprovePopover";
+import { issueWords } from "../stage/issueWords";
 import { selectRoom } from "../stage/selectRoom";
 import {
   IssueList,
@@ -36,35 +52,16 @@ import {
 function metaLine(
   m: ChatMessageMeta | undefined,
   models: Parameters<typeof shortModelName>[1],
+  /** The whole reply's tokens, all its steps. */
+  usage: Usage | undefined,
 ): string | null {
   if (!m) return null;
   const parts = [shortModelName(m.servedBy.modelId, models)];
   if (m.effortUsed) parts.push(EFFORT_LABEL[m.effortUsed] ?? m.effortUsed);
   parts.push(duration(m.durationMs));
   if (m.cost) parts.push(money(m.cost.amount));
+  else if (usage && allTokens(usage) > 0) parts.push(spentText(null, usage));
   return parts.join(" · ");
-}
-
-const diffCache = new Map<string, Promise<PlanDiff | null>>();
-function useDiff(from: number, to: number, projectId: string): PlanDiff | null {
-  const key = `${projectId}:${from}:${to}`;
-  const [d, setD] = useState<{ key: string; diff: PlanDiff | null } | null>(null);
-  useEffect(() => {
-    if (from <= 0) return;
-    let p = diffCache.get(key);
-    if (!p) {
-      p = tryCall("plan:diff", { from, to }).then((r) => (r.ok ? r.value : null));
-      diffCache.set(key, p);
-    }
-    let alive = true;
-    void p.then((v) => {
-      if (alive) setD({ key, diff: v });
-    });
-    return () => {
-      alive = false;
-    };
-  }, [from, to, projectId, key]);
-  return d?.key === key ? d.diff : null;
 }
 
 // ───────────── cards ─────────────
@@ -72,15 +69,20 @@ function useDiff(from: number, to: number, projectId: string): PlanDiff | null {
 /**
  * End-of-turn summary (ChatEvent turn_finished/turn_failed .outstandingIssues): what the plan check still finds
  * after a turn that changed the plan. Hidden once the head moves past that version or the current head is clean.
- * Messages are shown verbatim; hints only travel inside the pre-filled "Ask Claude to fix" request.
+ * Shown in the app's own words (stage/issueWords.ts); core's messages and hints travel inside the pre-filled "Ask Claude
+ * to fix" request.
  */
 function OutstandingSummary({ o }: { o: OutstandingIssues }) {
   const snap = useProject((s) => s.snap);
   const headIssues = useMap((s) => s.issues);
-  if (!snap?.plan || snap.head !== o.version) return null;
-  if (!headIssues.some((i) => i.severity !== "info")) return null;
+  const checked = useMap((s) => s.issuesOf === o.version);
+  if (!snap?.plan || snap.head !== o.version || !checked) return null;
+  // the counts are the plan check's, as everywhere; the turn's own list adds the hints for Claude
+  const now = planCheck(headIssues);
+  const counts = countsText(now);
+  if (counts === "") return null;
   const plan = snap.plan;
-  const n = o.errors + o.warnings;
+  const listed = planCheck(o.items);
   const locs = o.items.map((i) => {
     const l: Locatable = { message: i.message };
     if (i.levelId !== undefined) l.levelId = i.levelId;
@@ -89,12 +91,13 @@ function OutstandingSummary({ o }: { o: OutstandingIssues }) {
     if (i.hint !== undefined) l.hint = i.hint;
     return l;
   });
+  const words = issueWords(plan);
   const items: ListItem[] = o.items.map((i, k) => {
     const loc = locs[k] as Locatable;
     const it: ListItem = {
       key: `${i.code}-${k}`,
-      severity: i.severity,
-      message: i.message,
+      severity: listed.problems.includes(i) ? "error" : i.severity,
+      message: words(i),
       where: issueWhere(plan, loc),
     };
     if (i.levelId !== undefined || i.cell)
@@ -111,13 +114,12 @@ function OutstandingSummary({ o }: { o: OutstandingIssues }) {
       <span aria-hidden="true" />
       <div className="card outstanding" role="status">
         <div className="upd__h">
-          <SeverityMark s={o.errors > 0 ? "error" : "warning"} />
+          <SeverityMark s={now.problems.length > 0 ? "error" : "warning"} />
           <span className="upd__t">
-            {n} issue{n === 1 ? "" : "s"} remain{n === 1 ? "s" : ""} in v{o.version}
-            {o.errors > 0 ? ` · ${o.errors} must be fixed before approving` : ""}
+            Still in v{o.version}: {counts}
           </span>
         </div>
-        <IssueList items={items} labels={{ error: "Problems", warning: "Warnings", info: "Notes" }} />
+        <IssueList items={items} />
         <div className="card-actions">
           <button
             className="btn btn--sm"
@@ -126,7 +128,7 @@ function OutstandingSummary({ o }: { o: OutstandingIssues }) {
             }}
           >
             <Icon name="at" size="sm" />
-            Ask Claude to fix {n === 1 ? "it" : "these"}
+            Ask Claude to fix {items.length === 1 ? "it" : "these"}
           </button>
         </div>
       </div>
@@ -153,66 +155,26 @@ function UnseenNote({ names }: { names: readonly string[] }) {
   );
 }
 
-function PlanUpdateCard({ v, meta }: { v: VersionRow; meta: ChatMessageMeta | undefined }) {
-  const snap = useProject((s) => s.snap);
-  const diff = useDiff(v.parentNumber, v.number, snap?.projectId ?? "");
-  if (!snap) return null;
-  const cost = versionCosts(snap.versions, snap.conversation.items).get(v.number);
-  const latest = snap.versions.at(-1)?.number === v.number && snap.head === v.number;
-  const areaIds = diff ? [...diff.areas.added, ...diff.areas.changed] : [];
-  const showOnMap = (): void => {
-    const plan = snap.plan;
-    const level = plan?.levels.find((l) => l.areas.some((a) => areaIds.includes(a.id)));
-    const m = useMap.getState();
-    m.setTab("map");
-    if (level) m.setLevel(level.id);
-    m.pulseRooms(areaIds);
-  };
+/** A reply that reached the longest one reply can be (stop reason max_tokens): Continue asks for the rest of it. */
+function CutOffCard() {
+  const inFlight = useChat((s) => s.inFlight);
   return (
-    <div className="card upd">
-      <div className="upd__h">
-        <span className="vbadge">v{v.number}</span>
-        <span className="upd__t">{withRefs(v.summary, `s${v.number}`)}</span>
-        <span className="upd__m">
-          {meta ? duration(meta.durationMs) : ""}
-          {cost !== undefined ? ` · ${money(cost)}` : ""}
-        </span>
-      </div>
-      {v.changeSummary.length > 0 && (
-        <ul>
-          {v.changeSummary.map((c, i) => (
-            <li key={i}>{withRefs(c, `c${v.number}-${i}`)}</li>
-          ))}
-        </ul>
-      )}
-      {diff && (
-        <div className="upd__count">
-          {diff.areas.added.length} added · {diff.areas.changed.length} changed · {diff.areas.removed.length}{" "}
-          removed
+    <div className="msg-ai">
+      <span aria-hidden="true" />
+      <div className="card limitcard" role="status" aria-label="Claude's reply was cut off">
+        <div className="upd__h">
+          <Icon name="info" className="limitcard__icon" />
+          <span className="upd__t">Claude's reply got too long and was cut off.</span>
         </div>
-      )}
-      <div className="card-actions">
-        <button className="btn btn--sm" onClick={showOnMap}>
-          Show on map
-        </button>
-        {v.parentNumber > 0 && (
+        <div className="card-actions">
           <button
             className="btn btn--sm"
-            onClick={() => {
-              useMap.getState().setTab("map");
-              useMap.getState().setCompare({ on: true, against: v.parentNumber });
-            }}
+            disabled={inFlight}
+            onClick={() => void useChat.getState().continueTurn()}
           >
-            <Icon name="compare" size="sm" />
-            Compare with v{v.parentNumber}
+            Continue
           </button>
-        )}
-        {latest && v.parentNumber > 0 && (
-          <button className="btn btn--sm btn--ghost" onClick={() => void undo()}>
-            <Icon name="retry" size="sm" />
-            Undo
-          </button>
-        )}
+        </div>
       </div>
     </div>
   );
@@ -223,7 +185,7 @@ function QuestionCard({ callId, questions, live }: { callId: string; questions: 
   const answers = useChat((s) => s.answers);
   const pick = useChat((s) => s.pickAnswer);
   const send = useChat((s) => s.send);
-  const busy = useChat((s) => s.live !== null);
+  const busy = useChat(isBusy);
   const given = answersFor(items, callId);
   if (given !== null) {
     const text = questions.map((q) => {
@@ -325,12 +287,17 @@ function BuildCard({ version, slabs, at }: { version: number; slabs: number; at:
   );
 }
 
-function errorCopy(err: AppError): {
+/** `keptAt`: the version the map is at, when the failed run saved some. */
+function errorCopy(
+  err: AppError,
+  keptAt: number | null,
+): {
   title: string;
   body: string;
   actions: Array<"retry" | "settings" | "switch" | "console" | "repair">;
 } {
   const k = err.provider?.kind;
+  const kept = keptAt === null ? null : `The map is at v${keptAt}: every version above is kept.`;
   if (err.code === "no_api_key")
     return {
       title: "Add your Anthropic API key to start.",
@@ -345,22 +312,28 @@ function errorCopy(err: AppError): {
     };
   if (k === "rate_limit" || k === "overloaded")
     return {
-      title: "Anthropic is busy.",
+      title:
+        k === "overloaded" ? "Anthropic is busy." : "Your Anthropic account sent too much in a short time.",
       body: "Try again in a minute, or switch model.",
       actions: ["retry", "switch"],
     };
-  if (k === "permission")
+  const refused = err.provider ? refusedWords(err.provider) : null;
+  if (refused)
     return {
-      title: "Your Anthropic account can't make requests right now.",
-      body: "This usually means credit has run out.",
-      actions: ["console", "retry"],
+      title: refused.title,
+      body: kept === null ? refused.body : `${refused.body} ${kept}`,
+      actions: k === "permission" ? ["console", "switch", "retry"] : ["retry"],
     };
   if (k === "network" || k === "timeout")
-    return { title: "Connection lost while drafting.", body: "Nothing was changed.", actions: ["retry"] };
+    return {
+      title: "Connection lost while drafting.",
+      body: kept ?? "Nothing was changed.",
+      actions: ["retry"],
+    };
   if (k === "malformed_output")
     return {
       title: "That plan came back incomplete, so I didn't apply it.",
-      body: "Your map is unchanged. Very large maps cause this — try again, or ask for one level at a time.",
+      body: `${kept ?? "Your map is unchanged."} Very large maps cause this — try again, or ask for one level at a time.`,
       actions: ["retry", "repair"],
     };
   if (k === "not_found")
@@ -369,14 +342,20 @@ function errorCopy(err: AppError): {
       body: "Pick another model to continue; your map is unchanged.",
       actions: ["switch"],
     };
-  return { title: "Something went wrong with that reply.", body: "Nothing was changed.", actions: ["retry"] };
+  return {
+    title: "Something went wrong with that reply.",
+    // (a provider's failure says what it was: a server error, a conversation too long for the model)
+    body: [err.provider?.message, kept ?? "Nothing was changed."].filter(Boolean).join(" "),
+    actions: ["retry"],
+  };
 }
 
 function ErrorCard({ turn }: { turn: TurnState }) {
   const [details, setDetails] = useState(false);
   const retry = useChat((s) => s.retry);
+  const head = useProject((s) => s.snap?.head ?? 0);
   if (!turn.error) return null;
-  const c = errorCopy(turn.error);
+  const c = errorCopy(turn.error, head > turn.startHead ? head : null);
   const p = turn.error.provider;
   return (
     <div className="card errcard" role="alert">
@@ -460,12 +439,13 @@ function ErrorCard({ turn }: { turn: TurnState }) {
   );
 }
 
-function RetryMenu({ itemText }: { itemText: string }) {
+/** `offered`: always in view, not only under the pointer (a reply that was stopped). */
+function RetryMenu({ itemText, offered }: { itemText: string; offered: boolean }) {
   const [open, setOpen] = useState(false);
   const models = useSettings((s) => s.models);
   const sel = useChat((s) => s.selection);
   const retry = useChat((s) => s.retry);
-  const busy = useChat((s) => s.live !== null || s.inFlight);
+  const busy = useChat(isBusy);
   const btn = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   useDismiss(
@@ -485,7 +465,7 @@ function RetryMenu({ itemText }: { itemText: string }) {
     ).map((effort) => ({ providerId: m.providerId, modelId: m.modelId, effort })),
   );
   return (
-    <span className="msgtools">
+    <span className={`msgtools${offered ? " msgtools--offered" : ""}`}>
       <button className="btn btn--ghost btn--sm" disabled={busy} onClick={() => void retry()}>
         <Icon name="retry" size="sm" />
         Retry
@@ -503,17 +483,19 @@ function RetryMenu({ itemText }: { itemText: string }) {
       >
         <Icon name="down" size="sm" />
       </button>
-      <button
-        className="btn btn--ghost btn--sm"
-        onClick={() =>
-          void run("clipboard:writeText", { text: itemText }, "Couldn't copy.", () => {
-            useApp.getState().toast({ lead: "Copied the reply." });
-          })
-        }
-      >
-        <Icon name="copy" size="sm" />
-        Copy text
-      </button>
+      {itemText !== "" && (
+        <button
+          className="btn btn--ghost btn--sm"
+          onClick={() =>
+            void run("clipboard:writeText", { text: itemText }, "Couldn't copy.", () => {
+              useApp.getState().toast({ lead: "Copied the reply." });
+            })
+          }
+        >
+          <Icon name="copy" size="sm" />
+          Copy text
+        </button>
+      )}
       {open && (
         <div ref={menu} className="menu msgtools__menu" role="menu">
           <div className="menu__head eyebrow">Retry with…</div>
@@ -542,30 +524,51 @@ function RetryMenu({ itemText }: { itemText: string }) {
 
 // ───────────── thread model ─────────────
 
+type AssistantItem = Extract<ChatItem, { type: "assistant" }>;
+
 type Entry =
   | { kind: "user"; item: Extract<ChatItem, { type: "user" }> }
-  | { kind: "ai"; items: Array<Extract<ChatItem, { type: "assistant" }>>; turnId: string }
+  /** One reply: its saved messages, and versions it made whose message is not saved (yet). */
+  | { kind: "ai"; id: string; turnId: string; items: AssistantItem[]; unsaved: VersionRow[] }
   | { kind: "sys"; id: string; text: ReactNode }
   | { kind: "build"; id: string; version: number; slabs: number; at: string }
   | { kind: "recap"; id: string };
 
+/** `turnId` of the run while its message is still on its way (it has no turn yet). */
+const SENDING = "sending";
+
+/** `run`: the turn that goes on now, and when it began. Its reply has an entry from the start. */
 export function buildEntries(
   items: readonly ChatItem[],
   versions: readonly VersionRow[],
   builds: ProjectSnapshot["builds"],
   models: Parameters<typeof shortModelName>[1],
+  undone: readonly number[] = [],
+  run: { turnId: string; at: string } | null = null,
 ): Entry[] {
   type Timed = { at: string; order: number; e: Entry };
   const out: Timed[] = [];
   let order = 0;
+  const entries = new Map<string, number>();
+  const reply = (turnId: string, at: string): Timed & { e: Extract<Entry, { kind: "ai" }> } => {
+    const n = entries.get(turnId) ?? 0;
+    entries.set(turnId, n + 1);
+    // (a turn is one entry; should anything stand between two parts of it, the parts have names of their own)
+    const id = n === 0 ? turnId : `${turnId}-${n}`;
+    return { at, order: order++, e: { kind: "ai", id, turnId, items: [], unsaved: [] } };
+  };
+  const replyAtEnd = (turnId: string, at: string): Extract<Entry, { kind: "ai" }> => {
+    const prev = out.at(-1);
+    if (prev?.e.kind === "ai" && prev.e.turnId === turnId) return prev.e;
+    const next = reply(turnId, at);
+    out.push(next);
+    return next.e;
+  };
   for (const it of items) {
     if (it.type === "user" && it.text.trim() === "" && (it.selection?.areaIds.length ?? 0) === 0) continue; // answers-only turn: the Question card shows them
     if (it.type === "user") out.push({ at: it.createdAt, order: order++, e: { kind: "user", item: it } });
-    else if (it.type === "assistant") {
-      const prev = out.at(-1);
-      if (prev?.e.kind === "ai" && prev.e.turnId === it.turnId) prev.e.items.push(it);
-      else out.push({ at: it.createdAt, order: order++, e: { kind: "ai", items: [it], turnId: it.turnId } });
-    } else if (it.type === "marker") {
+    else if (it.type === "assistant") replyAtEnd(it.turnId, it.createdAt).items.push(it);
+    else if (it.type === "marker") {
       const sel = it.selection;
       out.push({
         at: it.createdAt,
@@ -578,6 +581,20 @@ export function buildEntries(
       });
     }
   }
+  if (run && run.turnId !== SENDING) replyAtEnd(run.turnId, run.at);
+  for (const v of unsavedVersions(items, versions, undone)) {
+    // in the reply to the message before it
+    const next = out.findIndex((t) => t.e.kind === "user" && t.at > v.createdAt);
+    const at = next < 0 ? out.length : next;
+    const prev = out[at - 1]?.e;
+    if (prev?.kind === "ai") prev.unsaved.push(v);
+    else {
+      const lost = reply(`unsaved-${v.messageId ?? ""}`, v.createdAt);
+      lost.e.unsaved.push(v);
+      out.splice(at, 0, lost);
+    }
+  }
+  if (run?.turnId === SENDING) replyAtEnd(SENDING, run.at);
   // The transcript keeps its own order (timestamps of items in one turn can tie or interleave); system lines for
   // user edits/restores and build cards are slotted in by time.
   const extras: Timed[] = [];
@@ -619,104 +636,154 @@ function resultFor(
   return undefined;
 }
 
-function AiMessage({
+const NO_VERSIONS: readonly VersionRow[] = [];
+
+/** Calls whose result may hold a 3D picture (the app's one look after a first draft rides on the plan's result). */
+const LOOKS = new Set(["create_plan", "edit_plan", "view_build_3d"]);
+
+const BRIEF_FIELD: Partial<Record<string, string>> = {
+  mapType: "Map type",
+  system: "Game",
+  party: "Party",
+  footprint: "Footprint",
+  levels: "Levels",
+  tone: "Tone",
+  mustInclude: "Must include",
+  avoid: "Avoid",
+  theme: "Theme",
+} satisfies Record<keyof DesignBrief, string>;
+
+/**
+ * One reply of Claude's, while it is being made and ever after: the steps that are saved, then the step that goes on
+ * (`run`) with the versions it has made so far, then the run's card. A step is the same blocks before and after its
+ * message is saved: their keys count the steps, so each stays the element it was, and what only comes with the message
+ * (the brief's note, the 3D look) goes below the versions, which nothing pushes away.
+ */
+function AiTurn({
   items,
+  unsaved,
+  took,
   isLastTurn,
+  run,
+  ref,
 }: {
-  items: Array<Extract<ChatItem, { type: "assistant" }>>;
+  items: AssistantItem[];
+  unsaved: VersionRow[];
+  took: ReadonlyMap<number, VersionTook>;
   isLastTurn: boolean;
+  /** This reply is being made: its turn, or null while the message is still on its way. Undefined: it is done. */
+  run: TurnState | null | undefined;
+  ref: Ref<HTMLDivElement> | undefined;
 }) {
-  const snap = useProject((s) => s.snap);
+  const versions = useProject((s) => s.snap?.versions) ?? NO_VERSIONS;
   const meta = useChat((s) => s.meta);
   const models = useSettings((s) => s.models);
   const allItems = useChat((s) => s.items);
   const live = useChat((s) => s.live);
   const lastTurn = useChat((s) => s.last);
-  if (!snap) return null;
   const last = items.at(-1);
   const m = last ? meta[last.id] : undefined;
   const stopped = items.some((i) => i.stopReason === "cancelled") || m?.status === "stopped";
+  const canRetry = isLastTurn && items.length > 0 && live === null && lastTurn?.canRetry !== false;
   const pq = pendingQuestions(allItems);
   const blocks: ReactNode[] = [];
   const texts: string[] = [];
-  for (const it of items) {
-    for (const [pi, p] of it.parts.entries()) {
-      const key = `${it.id}-${pi}`;
-      if (p.type === "text" && p.text.trim() !== "") {
-        // the same intro text is repeated in the step's final item; show each distinct block once
-        if (texts.includes(p.text)) continue;
-        texts.push(p.text);
+
+  // (the n-th text and the n-th thought of a step: the one that streams becomes the first saved one)
+  const text = (step: number, n: number, words: string, streaming = false): void => {
+    blocks.push(
+      <div key={`s${step}-t${n}`} className={`msg-ai__text${streaming ? " msg-ai__text--live" : ""}`}>
+        <RichText text={words} />
+      </div>,
+    );
+  };
+  const reasoning = (step: number, n: number, words: string): void => {
+    blocks.push(<Reasoning key={`s${step}-r${n}`} text={words} />);
+  };
+  const question = (callId: string, questions: Question[], waits: boolean): void => {
+    blocks.push(<QuestionCard key={`q-${callId}`} callId={callId} questions={questions} live={waits} />);
+  };
+  const cards = (made: readonly VersionRow[], arriving: boolean): void => {
+    for (const v of [...made].sort((a, b) => a.number - b.number))
+      blocks.push(
+        <VersionCard key={`v${v.number}`} v={v} took={took.get(v.number) ?? {}} arriving={arriving} />,
+      );
+  };
+  /** What a message holds besides words: its calls and notices, as far as the GM is shown them. */
+  const other = (p: AssistantItem["parts"][number], key: string): void => {
+    if (p.type === "notice")
+      blocks.push(
+        <div key={key} className="notice">
+          {p.text}
+        </div>,
+      );
+    if (p.type !== "tool_call") return;
+    if (p.name === "ask_questions") {
+      const qs = (p.input as { questions?: Question[] } | null)?.questions ?? [];
+      question(p.callId, qs, live !== null && pq?.callId !== p.callId);
+    } else if (LOOKS.has(p.name)) {
+      const look = look3dOf(resultFor(allItems, p.callId));
+      if (look) blocks.push(<Look3dRow key={key} look={look} />);
+    } else if (p.name === "update_brief") {
+      const set = (p.input as { set?: Record<string, unknown> } | null)?.set ?? {};
+      const names = Object.keys(set).flatMap((k) => BRIEF_FIELD[k] ?? []);
+      if (names.length > 0)
         blocks.push(
-          <div key={key} className="msg-ai__text">
-            <RichText text={p.text} />
+          <div key={key} className="briefnote">
+            Brief updated: {names.join(", ")}
           </div>,
         );
-      } else if (p.type === "tool_call" && p.name === "ask_questions") {
-        const qs = (p.input as { questions?: Question[] } | null)?.questions ?? [];
-        blocks.push(
-          <QuestionCard
-            key={key}
-            callId={p.callId}
-            questions={qs}
-            live={live !== null && pq?.callId !== p.callId}
-          />,
-        );
-      } else if (p.type === "tool_call" && (p.name === "create_plan" || p.name === "edit_plan")) {
-        for (const v of snap.versions.filter((x) => x.messageId === it.id))
-          blocks.push(<PlanUpdateCard key={`${key}-v${v.number}`} v={v} meta={m} />);
-        // the app's one 3D look after a first draft rides on the create_plan result
-        const look = look3dOf(resultFor(allItems, p.callId));
-        if (look) blocks.push(<Look3dRow key={`${key}-3d`} look={look} />);
-      } else if (p.type === "tool_call" && p.name === "view_build_3d") {
-        const look = look3dOf(resultFor(allItems, p.callId));
-        if (look) blocks.push(<Look3dRow key={key} look={look} />);
-      } else if (p.type === "tool_call" && p.name === "update_brief") {
-        const set = (p.input as { set?: Record<string, unknown> } | null)?.set ?? {};
-        const names = Object.keys(set).map(
-          (k) =>
-            ({
-              mapType: "Map type",
-              system: "Game",
-              party: "Party",
-              footprint: "Footprint",
-              levels: "Levels",
-              tone: "Tone",
-              mustInclude: "Must include",
-              avoid: "Avoid",
-              theme: "Theme",
-            })[k] ?? k,
-        );
-        if (names.length > 0)
-          blocks.push(
-            <div key={key} className="briefnote">
-              Brief updated: {names.join(", ")}
-            </div>,
-          );
-      } else if (p.type === "notice") {
-        blocks.push(
-          <div key={key} className="notice">
-            {p.text}
-          </div>,
-        );
-      }
     }
-  }
-  const line = metaLine(m, models);
+  };
+
+  items.forEach((it, step) => {
+    const made = versions.filter((v) => v.messageId === it.id);
+    let t = 0;
+    let r = 0;
+    it.parts.forEach((p, i) => {
+      if (p.type === "text") {
+        // the same intro text is repeated in the step's final item; show each distinct block once
+        if (p.text.trim() === "" || texts.includes(p.text)) return;
+        texts.push(p.text);
+        text(step, t++, p.text);
+      } else if (p.type === "reasoning") reasoning(step, r++, p.text);
+      else if (made.length === 0) other(p, `s${step}-${i}`);
+    });
+    if (made.length === 0) return;
+    cards(made, false);
+    it.parts.forEach((p, i) => {
+      other(p, `s${step}-${i}`);
+    });
+  });
+  // the step that goes on, and the versions it has made so far
+  if (run && run.reasoning !== "") reasoning(items.length, 0, run.reasoning);
+  if (run && run.text !== "") text(items.length, 0, run.text, true);
+  cards(unsaved, run !== undefined);
+  const asks = run?.questions ?? null;
+  if (asks && !items.some((it) => it.parts.some((p) => p.type === "tool_call" && p.callId === asks.callId)))
+    question(asks.callId, asks.questions, true);
+
+  const line = run === undefined ? metaLine(m, models, lastReplies({ items, meta }, 1)[0]?.usage) : null;
   return (
-    <div className="msg-ai">
+    <div ref={ref} className="msg-ai" aria-busy={run !== undefined || undefined}>
       <Mark size={24} className="avatar" />
       <div className="msg-ai__body">
         {blocks}
+        {run !== undefined && asks === null && <WorkingCard />}
+        {run?.notices.map((n, i) => (
+          <div key={`n${i}`} className="notice">
+            {n.text}
+          </div>
+        ))}
         {(line !== null || stopped) && (
           <div className="meta">
             {stopped && <span className="meta__stopped">Stopped</span>}
-            {stopped && line !== null && " · "}
+            {stopped && canRetry && ". A partial plan is never applied."}
+            {stopped && line !== null && (canRetry ? " " : " · ")}
             {line}
           </div>
         )}
-        {isLastTurn && live === null && lastTurn?.canRetry !== false && (
-          <RetryMenu itemText={texts.join("\n\n")} />
-        )}
+        {canRetry && <RetryMenu itemText={texts.join("\n\n")} offered={stopped} />}
       </div>
     </div>
   );
@@ -764,11 +831,7 @@ function RecapCard() {
     );
   } else if (build && snap.head !== build.versionNumber) {
     text = `Plan changed after the last build (v${build.versionNumber} → v${snap.head}).`;
-    actions = (
-      <button className="btn btn--sm" onClick={() => void approve(snap.head, true)}>
-        Approve v{snap.head} & rebuild
-      </button>
-    );
+    actions = <RebuildButton snap={snap} />;
   } else {
     text = (
       <>
@@ -789,13 +852,7 @@ function RecapCard() {
           Show the map
         </button>
         {snap.approvedVersion !== snap.head && (
-          <button
-            className="btn btn--sm"
-            onClick={() => {
-              useMap.getState().setTab("map");
-              useMap.getState().setApprove(true);
-            }}
-          >
+          <button className="btn btn--sm" onClick={openApprove}>
             Approve v{snap.head}
           </button>
         )}
@@ -816,49 +873,32 @@ function RecapCard() {
   );
 }
 
-function LiveTurn({ turn }: { turn: TurnState }) {
-  const showReasoning = useSettings((s) => s.settings?.showReasoning ?? false);
+/** What Claude shows of its reasoning, for a GM who asked to read it (closed until opened). */
+function Reasoning({ text }: { text: string }) {
+  const show = useSettings((s) => s.settings?.showReasoning ?? false);
+  if (!show || text.trim() === "") return null;
   return (
-    <div className="msg-ai" aria-busy="true">
-      <Mark size={24} className="avatar" />
-      <div className="msg-ai__body">
-        {showReasoning && turn.reasoning !== "" && (
-          <details className="reasoning">
-            <summary>Thinking…</summary>
-            <p>{turn.reasoning}</p>
-          </details>
-        )}
-        {turn.text !== "" && (
-          <div className="msg-ai__text">
-            <RichText text={turn.text} />
-            <span className="caret" aria-hidden="true" />
-          </div>
-        )}
-        {turn.questions ? (
-          <QuestionCard callId={turn.questions.callId} questions={turn.questions.questions} live />
-        ) : (
-          <WorkingCard turn={turn} />
-        )}
-        {turn.notices.map((n, i) => (
-          <div key={i} className="notice">
-            {n.text}
-          </div>
-        ))}
-      </div>
-    </div>
+    <details className="reasoning">
+      <summary>Claude's reasoning</summary>
+      <p>{text}</p>
+    </details>
   );
 }
 
 export function Thread() {
   const retryError = useChat((s) => s.retryError);
+  const spendWarning = useChat((s) => s.spendWarning);
   const snap = useProject((s) => s.snap);
   const items = useChat((s) => s.items);
   const live = useChat((s) => s.live);
-  const last = useChat((s) => s.last);
+  const working = useRunPhase() !== "idle";
+  // how the last turn ended, until the next message is on its way
+  const last = useChat((s) => (isBusy(s) ? null : s.last));
   const models = useSettings((s) => s.models);
   const setDraft = useChat((s) => s.setDraft);
   const focus = useChat((s) => s.focusComposer);
   const ref = useRef<HTMLDivElement>(null);
+  const liveEl = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   // The recap sits at the session boundary: after the items that existed when the project was opened.
   // (Thread mounts once per opened project, so this is computed at open time.)
@@ -876,9 +916,34 @@ export function Thread() {
       snap.conversation.items.some((i) => i.type === "user");
     return { id: snap.conversation.items.at(-1)?.id ?? null, show };
   });
+  const sentAt = useChat((s) => s.sentAt);
+  const runTurn = working ? (live?.turnId ?? SENDING) : null;
+  const runAt = live?.startedAt ?? sentAt ?? 0;
   const entries = useMemo(
-    () => buildEntries(items, snap?.versions ?? [], snap?.builds ?? [], models),
-    [items, snap?.versions, snap?.builds, models],
+    () =>
+      buildEntries(
+        items,
+        snap?.versions ?? [],
+        snap?.builds ?? [],
+        models,
+        snap?.undone,
+        runTurn === null ? null : { turnId: runTurn, at: new Date(runAt).toISOString() },
+      ),
+    [items, snap?.versions, snap?.builds, snap?.undone, models, runTurn, runAt],
+  );
+  const meta = useChat((s) => s.meta);
+  const clock = useChat((s) => s.live ?? s.last);
+  const clockTurn = clock?.turnId;
+  const clockAt = clock?.begunAt ?? 0;
+  const took = useMemo(
+    () =>
+      versionsTook(
+        snap?.versions ?? [],
+        items,
+        meta,
+        clockTurn === undefined ? null : { turnId: clockTurn, begunAt: clockAt },
+      ),
+    [snap?.versions, items, meta, clockTurn, clockAt],
   );
   const hasUser = items.some((i) => i.type === "user");
   const lastAiTurn = [...entries].reverse().find((e) => e.kind === "ai");
@@ -887,6 +952,20 @@ export function Thread() {
     const el = ref.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
   });
+  // The run's reply grows by itself (a longer title, the quiet line) and the pane changes with the window: whoever was
+  // at the end stays there.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      if (stick.current) el.scrollTop = el.scrollHeight;
+    });
+    ro.observe(el);
+    if (runTurn !== null && liveEl.current) ro.observe(liveEl.current);
+    return () => {
+      ro.disconnect();
+    };
+  }, [runTurn]);
   const onScroll = (): void => {
     const el = ref.current;
     if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
@@ -907,7 +986,7 @@ export function Thread() {
       aria-live="off"
       onScroll={onScroll}
     >
-      {!hasUser && live === null && (
+      {!hasUser && !working && (
         <>
           <div className="msg-ai">
             <Mark size={24} className="avatar" />
@@ -937,7 +1016,7 @@ export function Thread() {
         </>
       )}
       {entries.map((e, i) => (
-        <Fragment key={e.kind === "user" ? e.item.id : e.kind === "ai" ? (e.items[0]?.id ?? `ai${i}`) : e.id}>
+        <Fragment key={e.kind === "user" ? e.item.id : `${e.kind}-${e.id}`}>
           {e.kind === "user" && (
             <div className="msg-user">
               {e.item.selection && e.item.selection.areaIds.length > 0 && (
@@ -962,7 +1041,16 @@ export function Thread() {
               <RichText text={e.item.text} />
             </div>
           )}
-          {e.kind === "ai" && <AiMessage items={e.items} isLastTurn={e === lastAiTurn && hasUser} />}
+          {e.kind === "ai" && (
+            <AiTurn
+              ref={e.turnId === runTurn ? liveEl : undefined}
+              items={e.items}
+              unsaved={e.unsaved}
+              took={took}
+              isLastTurn={e === lastAiTurn && hasUser}
+              run={e.turnId === runTurn ? live : undefined}
+            />
+          )}
           {e.kind === "sys" && <div className="sys">{e.text}</div>}
           {e.kind === "build" && <BuildCard version={e.version} slabs={e.slabs} at={e.at} />}
           {i === recapIndex && (
@@ -973,25 +1061,24 @@ export function Thread() {
           )}
         </Fragment>
       ))}
-      {live && <LiveTurn turn={live} />}
       {last?.outstanding && <OutstandingSummary o={last.outstanding} />}
       {last?.status === "failed" && <ErrorCard turn={last} />}
       {last?.unseen && <UnseenNote names={last.unseen} />}
+      {last?.stopReason === "max_tokens" && last.canContinue && <CutOffCard />}
       {(last?.stopReason === "revision_limit" || last?.stopReason === "assembly_limit") && (
         <RevisionLimitCard key={last.turnId} turn={last} />
+      )}
+      {spendWarning !== null && (
+        <p className="notice">
+          This request has cost {money(spendWarning.cost)}
+          {live ? " so far" : ""}, over your {money(spendWarning.limit)} warning.
+          {live ? " Claude is still working; Stop ends it." : ""}
+        </p>
       )}
       {retryError !== null && live === null && (
         <p className="notice retrynote" role="status">
           {retryError}
         </p>
-      )}
-      {last?.status === "stopped" && last.canRetry && (
-        <div className="sys">
-          Stopped. A partial plan is never applied.{" "}
-          <button className="btn btn--link" onClick={() => void useChat.getState().retry()}>
-            Retry
-          </button>
-        </div>
       )}
     </div>
   );

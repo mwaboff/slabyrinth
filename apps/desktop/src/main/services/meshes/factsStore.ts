@@ -36,7 +36,8 @@ export const KITS_FILE = "kits.json";
  * sources.json: for each piece the facts pass has tried, the source key (scene3d InstallMeshSource.sourceKeys: its
  * parts and its bundles' size and modified time) of the mesh it was read from, and whether it could not be measured
  * (no mesh, or no surface). It is how the pass knows, without opening a bundle, which pieces a game update changed,
- * and that a piece that cannot be measured was tried for this mesh already.
+ * and that a piece that cannot be measured was tried for this mesh already. A piece whose bundle could not be opened
+ * this time (MeshLookup `passing`) is not recorded: the next pass tries it again.
  */
 export const SOURCES_FILE = "sources.json";
 const SOURCES_SCHEMA = "slabyrinth/piece-sources@1";
@@ -89,6 +90,10 @@ export interface FactsUpdate {
   kept: number;
   /** Families whose kits were measured now (the whole-catalog pass only). */
   kits?: number;
+  /** Of the pieces tried, by source key (FactsOptions `sources`): those that have facts for the mesh they have now. */
+  known: string[];
+  /** And those whose mesh, as it is now, cannot be measured. The rest could not be tried: a later pass must. */
+  cannot: string[];
 }
 
 /** Progress is reported after this many pieces, and the files are written after this many measured (and at the end). */
@@ -151,6 +156,26 @@ function recordSource(
   return true;
 }
 
+/** Was the piece's file not to be opened this time? Then nothing is learnt of it, and nothing recorded. */
+const untried = (m: MeshLookup | undefined): boolean => m?.kind === "box" && m.passing === true;
+
+/** What is known of the tried pieces now: a record made from the source key a piece has now says it (recordSource). */
+function outcome(
+  tried: Iterable<string>,
+  sources: Readonly<Record<string, PieceSource>>,
+  now: FactsOptions["sources"],
+): Pick<FactsUpdate, "known" | "cannot"> {
+  const known: string[] = [];
+  const cannot: string[] = [];
+  for (const uuid of tried) {
+    const id = uuid.toLowerCase();
+    const s = sources[id];
+    if (s !== undefined && s.source === (now?.get(uuid) ?? now?.get(id)))
+      (s.cannot === true ? cannot : known).push(id);
+  }
+  return { known, cannot };
+}
+
 /**
  * Measures every piece of `got` whose facts are missing or stale (their key: mesh identity, collider and recipe), each
  * once, telling `onProgress` as it goes and writing the files every FACTS_STRIDE.write pieces measured and at the end,
@@ -178,7 +203,7 @@ export async function updatePieceFacts(
     const id = uuid.toLowerCase();
     const source = o.sources?.get(uuid) ?? o.sources?.get(id);
     if (m.kind !== "mesh" || !m.geom) {
-      if (recordSource(sources, id, source, true)) unwritten++;
+      if (!untried(m) && recordSource(sources, id, source, true)) unwritten++;
       continue;
     }
     const key = factsKey(meshIdentity(m.mesh), m.geom);
@@ -196,7 +221,7 @@ export async function updatePieceFacts(
     if (++unwritten >= FACTS_STRIDE.write) await write();
   }
   await write();
-  return { measured, kept };
+  return { measured, kept, ...outcome(got.keys(), sources, o.sources) };
 }
 
 /**
@@ -222,11 +247,12 @@ export async function updateCatalogFacts(
   let done = 0;
   const names = Object.keys(families).sort();
   for (const name of names) {
-    // a member with no mesh is tried and cannot be measured from this source
+    // a member with no mesh is tried and cannot be measured from this source (unless its file could not be opened)
     for (const uuid of families[name] ?? []) {
       const m = got.get(uuid);
       if (
         (m?.kind !== "mesh" || !m.geom) &&
+        !untried(m) &&
         recordSource(sources, uuid.toLowerCase(), o.sources?.get(uuid), true)
       )
         sourcesChanged++;
@@ -280,7 +306,12 @@ export async function updateCatalogFacts(
   }
   // once per call, not per family: a caller keeps each call small (MeshService.measureFamilies, MEASURE_UNIT pieces)
   if (kitsMeasured > 0 || sourcesChanged > 0) await writeStore(dir, pruned(store, o.keep), true);
-  return { measured, kept, kits: kitsMeasured };
+  return {
+    measured,
+    kept,
+    kits: kitsMeasured,
+    ...outcome(Object.values(families).flat(), sources, o.sources),
+  };
 }
 
 /**

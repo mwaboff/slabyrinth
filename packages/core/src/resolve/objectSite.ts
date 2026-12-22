@@ -86,6 +86,7 @@ import {
 import { createPlanRoles } from "../palette/planRoles";
 import { isDecked } from "../plan/composedObjects";
 import { generatorProfile } from "../plan/generator";
+import { palettesOf } from "../palette/relatives";
 import type { ResolvePalettes } from "../palette/resolve";
 import { cloneJson } from "../util/canonical";
 import { h32Utf16 } from "../util/hash";
@@ -1660,7 +1661,7 @@ export function resolveWithObjects(
   palettes: ResolvePalettes,
   opts: ResolveOptions = {},
 ): { resolved: ResolvedPlan; plan: MapPlan; sites: ObjectSite[] } {
-  return asOneBuild(() => resolveObjectsAndPlan(plan, specs, palettes, opts));
+  return asOneBuild(() => resolveObjectsAndPlan(plan, specs, palettesOf(plan, palettes), opts));
 }
 
 function resolveObjectsAndPlan(

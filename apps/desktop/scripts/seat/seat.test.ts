@@ -18,12 +18,21 @@ import {
   toolsForConversation,
 } from "@slabyrinth/core/agent";
 import { buildCatalogFromInstall } from "@slabyrinth/core/catalog";
+import { bundledPalettes } from "@slabyrinth/core/palette";
 import { renderTools } from "../../src/main/agent/provider/anthropic/render";
 import { SYNTH_INSTALL, syntheticInstall } from "../../src/main/services/testing/view3dRig";
 import { DUMP_GM_TEXT, seatDump } from "./dump";
 import { piecesDirOf } from "./host";
 import { finishRenderArgs, runSeat, type Io } from "./seat";
-import { applyEvent, currentRequest, newSeat, replay, wireBlocks, wireRequest } from "./seatEngine";
+import {
+  applyEvent,
+  currentRequest,
+  newSeat,
+  replay,
+  wireBlocks,
+  wireRequest,
+  type Seat,
+} from "./seatEngine";
 import { GM_IDLE_MS, MODEL_STEP_MS, SeatError, Session, type SessionConfig } from "./session";
 import { REPLY_TAKEN, TURN_ENDED } from "./view";
 
@@ -207,12 +216,9 @@ describe("seat shell: what the seat itself decides", () => {
 });
 
 describe("seat: find_pieces through the real engine", () => {
-  it("measures the catalog into its own facts folder once, and the engine answers the model's searches from it", async () => {
+  /** A seat over a synthetic install with these pieces, not measured yet. */
+  async function piecesSeat(ids: readonly string[]): Promise<{ seat: Seat; config: SessionConfig }> {
     const root = await temp();
-    const ids = Array.from(
-      { length: 4 },
-      (_, i) => `dddddddd-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
-    );
     const synth = syntheticInstall(ids);
     const { catalog } = await buildCatalogFromInstall(synth.fs, SYNTH_INSTALL);
     const config: SessionConfig = {
@@ -226,7 +232,26 @@ describe("seat: find_pieces through the real engine", () => {
       agent: {},
     };
     const world = { config, catalog, session: null, reader: { fs: synth.fs, extract: synth.extract } };
-    const seat = await newSeat(world);
+    return { seat: await newSeat(world), config };
+  }
+
+  it("gives a new plan the pieces of the install the app would (MapPlan.relatives), measured first", async () => {
+    const crate = bundledPalettes().palettes["generic"]?.roles["feature.crate"]?.variants[0]?.asset ?? "";
+    const twin = "dddddddd-0000-4000-8000-000000000001";
+    const { seat } = await piecesSeat([crate, twin]);
+    try {
+      expect(await seat.host.getRelatives()).toMatchObject({ [twin]: { of: crate } });
+    } finally {
+      seat.host.dispose();
+    }
+  });
+
+  it("measures the catalog into its own facts folder once, and the engine answers the model's searches from it", async () => {
+    const ids = Array.from(
+      { length: 4 },
+      (_, i) => `dddddddd-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
+    );
+    const { seat, config } = await piecesSeat(ids);
     try {
       expect(await seat.host.measurePieces()).toBe("done");
       expect(await seat.host.measurePieces()).toBe("unchanged");

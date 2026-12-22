@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { IpcRequests, SlabyrinthApi } from "../../../shared/ipc";
@@ -7,11 +7,14 @@ import type { ProviderInfo } from "../../../main/agent/provider/types";
 import { setBridge } from "../../bridge/client";
 import { useApp } from "../../stores/app";
 import { useSettings } from "../../stores/settings";
+import { Banners } from "../../app/Banners";
+import { ConfirmDialog } from "../../app/ConfirmDialog";
 import { SettingsModal } from "../settings/SettingsModal";
 import {
   ApiKeyField,
   KEY_STORAGE_TEXT,
   KeyStorageNote,
+  TaleSpireStep,
   UNREADABLE_KEY_TEXT,
   UnreadableKeyNote,
 } from "./Setup";
@@ -63,6 +66,24 @@ describe("UnreadableKeyNote", () => {
       useSettings.setState({ secrets: { anthropic: { hasKey: true, backend: "os", hint: "sk-ant-…c3D4" } } });
     });
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe("TaleSpire not found in the first run", () => {
+  it("Continue without it answers the app's banner too, which says the same", async () => {
+    stubBridge((channel) => (channel === "talespire:locate" ? { found: [], searched: [] } : undefined));
+    useApp.setState({ route: "workspace", tsBannerDismissed: false });
+    useApp.getState().setBanner({ tsMissing: true });
+    const banner = render(<Banners />);
+    expect(banner.container).toHaveTextContent("TaleSpire wasn't found.");
+    const onNext = vi.fn();
+    render(<TaleSpireStep onNext={onNext} />);
+    const step = await screen.findAllByRole("button", { name: "Continue without it" });
+    await userEvent.click(step.at(-1) as HTMLElement);
+    expect(onNext).toHaveBeenCalled();
+    expect(banner.container).not.toHaveTextContent("TaleSpire wasn't found.");
+    useApp.getState().setBanner({ tsMissing: false });
+    useApp.setState({ route: "home", tsBannerDismissed: false });
   });
 });
 
@@ -157,7 +178,7 @@ describe("ApiKeyField", () => {
 });
 
 describe("Settings ▸ AI provider", () => {
-  it("offers 'Remove saved key' when the saved key is unreadable", async () => {
+  it("offers 'Remove saved key' when the saved key is unreadable, and asks before it goes", async () => {
     let status: Status = { anthropic: { hasKey: false, backend: "os", hint: null, unreadable: true } };
     const calls = stubBridge((channel) => {
       if (channel === "secrets:clearApiKey") {
@@ -172,6 +193,7 @@ describe("Settings ▸ AI provider", () => {
       settings: {
         defaultSelection: { providerId: "anthropic", modelId: "claude-opus-5-5", effort: "medium" },
         smartEffort: true,
+        ui: { theme: "system", mapThemeId: "auto", gridVisible: true, onLaunch: "home" },
       } as unknown as AppSettings,
       providers: [
         {
@@ -186,9 +208,15 @@ describe("Settings ▸ AI provider", () => {
       models: [],
       secrets: status,
     });
-    render(<SettingsModal />);
+    render(
+      <>
+        <SettingsModal />
+        <ConfirmDialog />
+      </>,
+    );
     expect(screen.getByText(UNREADABLE_KEY_TEXT)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Remove saved key" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove key" }));
     expect(calls).toContainEqual(["secrets:clearApiKey", { providerId: "anthropic" }]);
     await waitFor(() => {
       expect(screen.queryByText(UNREADABLE_KEY_TEXT)).toBeNull();

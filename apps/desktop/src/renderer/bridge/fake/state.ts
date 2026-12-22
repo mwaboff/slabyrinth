@@ -104,10 +104,11 @@ export class FakeState {
   readonly speed: number;
   readonly listeners = new Map<string, Set<(p: unknown) => void>>();
   readonly projects = new Map<string, FakeProject>();
+  /** Where a rename took a map's file, by its old path. */
+  readonly movedTo = new Map<string, string>();
   recent: string[];
   openId: string | null = null;
   turn: { id: string; t: FakeTurn } | null = null;
-  untitled = 0;
   lastUser: { text: string; selection?: IpcRequests["chat:send"]["req"]["selection"] } | null = null;
   tsRunning = false;
   hasKey: boolean;
@@ -120,6 +121,8 @@ export class FakeState {
   link: LinkStatus;
   /** The measuring pass in progress ("meshes:info" says so while it is set), or null. */
   measuring: FakeMeasuring | null = null;
+  /** A measuring pass has ended: the pieces are read and measured. */
+  measured = false;
 
   constructor(opts: FakeOptions) {
     const scenario = opts.scenario ?? {};
@@ -254,7 +257,7 @@ export class FakeState {
 function initialSettings(scenario: FakeScenario, recent: string[]): AppSettings {
   return {
     schema: "slabyrinth/settings@1",
-    defaultSelection: { providerId: "anthropic", modelId: "claude-sonnet-5-5", effort: "medium" },
+    defaultSelection: { providerId: "anthropic", modelId: "claude-sonnet-5-6", effort: "medium" },
     providers: {
       anthropic: { enabled: true },
       lmstudio: { enabled: false, baseUrl: "http://localhost:1234/v1" },

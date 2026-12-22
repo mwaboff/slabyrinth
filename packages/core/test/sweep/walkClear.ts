@@ -1,5 +1,5 @@
 /**
- * The walk-clear guard of generator 8: no generator-8 stage leaves a tile in a cell the plan keeps clear for walking that
+ * The walk-clear guard, from generator 8 on: no stage of the newest generator leaves a tile in a cell the plan keeps clear for walking that
  * the same plan at generator 7, as the game draws it, leaves clear. "Kept clear for walking" is the shared keep-clear
  * rule's own answer (resolve/recipes/keepClear.ts `refuse`): `way` (the cells beside a passage opening, stairs, links,
  * ramps) and `lane` (a room's clear lanes and door aprons, what its furnisher kept clear; a piece hugging a wall there
@@ -15,7 +15,7 @@
  */
 import { placedName, realize } from "../../src/compile";
 import { placementBox, WorldFrame } from "../../src/compile/geometry";
-import type { GeneratorVersion, MapPlan } from "../../src/contracts/plan";
+import { GENERATOR_VERSION, type GeneratorVersion, type MapPlan } from "../../src/contracts/plan";
 import { storeyLevelOf } from "../../src/objects/siteIds";
 import { bundledPalettes } from "../../src/palette";
 import { loadOrientation } from "../../src/palette/load";
@@ -96,7 +96,7 @@ export function walkClearTaken(
 }
 
 /**
- * The walk-clear cells `plan` at generator 8 takes that it leaves clear at generator 7 (both as the game draws them),
+ * The walk-clear cells `plan` at the newest generator takes that it leaves clear at generator 7 (both as the game draws them),
  * by a tile generator 7 does not lay: a cell generator 8 keeps clear anew (the foot of a ladder it lays up a building's
  * storeys) that a tile standing just where it stood at 7 reaches into (the wall the ladder leans on) is no stage's new
  * tile in the way. A building's storey level (generator 8, `upperRooms`) has nothing at 7 to compare its rooms with:
@@ -108,11 +108,12 @@ export function newlyTaken(stated: MapPlan): Map<string, string> {
   const plan = withoutStatedStoreys(stated);
   const at7 = { all: new Set<string>(), at: new Map<string, string[]>() };
   const before = walkClearTaken(plan, 7, at7);
-  const at8 = { all: new Set<string>(), at: new Map<string, string[]>(), roomWalls: new Set<string>() };
-  const after = walkClearTaken(plan, 8, at8);
+  const atNew = { all: new Set<string>(), at: new Map<string, string[]>(), roomWalls: new Set<string>() };
+  const after = walkClearTaken(plan, GENERATOR_VERSION, atNew);
   return new Map(
     [...after].filter(
-      ([k]) => !before.has(k) && (at8.at.get(k) ?? []).some((t) => !at7.all.has(t) && !at8.roomWalls.has(t)),
+      ([k]) =>
+        !before.has(k) && (atNew.at.get(k) ?? []).some((t) => !at7.all.has(t) && !atNew.roomWalls.has(t)),
     ),
   );
 }

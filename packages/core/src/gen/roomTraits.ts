@@ -1013,6 +1013,34 @@ const BASE_TRAITS: Readonly<Record<RoomKind, BaseTraits>> = {
     nearWall: [0.3, 0.6],
     clear: [0.4, 0.55],
   },
+  // a room in use, its words leaving open for what: what suits any room, along its walls, nothing that says a trade
+  common: {
+    host: "study",
+    layout: "wall",
+    groups: [
+      G("bench", A("bench", { run: 2 }), "facingDoor", [
+        C("chest", CHEST, "head", { gap: 0.2, facing: "same", light: true }),
+      ]),
+      G("bench", A("bench"), "farWall", [
+        C("chest", CHEST, "head", { gap: 0.2, facing: "same", light: true }),
+      ]),
+    ],
+    lining: [
+      S("bench", 3),
+      S("table", 3, { top: "table", companions: [seatsFront("seat", CHAIR, 0.2)], light: true }),
+      S("chest", 1, { top: "table" }),
+      S("candelabra", 1, { corner: true, variant: "candle" }),
+    ],
+    family: "table",
+    shelf: true,
+    rug: true,
+    lights: { per10: [1.5, 3], onSurfaces: true, doorPair: false },
+    props10: [10, 16],
+    fill: 0.24,
+    minimum: ["bench", "chest", "light"],
+    nearWall: [0.6, 1],
+    clear: [0.47, 0.7],
+  },
 };
 
 // ───────────────────────────── order, floor plans and lighting (generator 5, packages P, D and L) ─────────────────
@@ -1266,6 +1294,14 @@ const ORDER_FLOOR_LIGHT: Readonly<Record<RoomKind, Pick<RoomTraits, "order" | "f
     // standing light that lights the floor, not only a candle on its nightstand)
     lighting: LIT(3, [3, 4], { wallRhythm: 2, surfaces: 1 }),
   },
+  common: {
+    order: "lived",
+    floor: [
+      floorGroups([TABLE_GROUP, BAY_BENCH_SHORT], 0.22, 24, 0.3),
+      hall([BAY_BENCH, BAY_BENCH_SHORT], [4, 6], { piers: 3, thirds: 2, plain: 1 }),
+    ],
+    lighting: LIT(2, [1, 3], { surfaces: 2, focal: 1, threshold: 1 }),
+  },
 };
 
 export const ROOM_TRAITS: Readonly<Record<RoomKind, RoomTraits>> = Object.fromEntries(
@@ -1308,7 +1344,10 @@ export function showsDecay(p: {
   readonly kind?: string | undefined;
   readonly abandoned?: boolean | undefined;
   readonly condition?: CharacterCondition | undefined;
+  /** Generator 9 (`keptRoomsSwept`): the plan states it, or the place around it, intact: that wins over all of these. */
+  readonly statedIntact?: boolean | undefined;
 }): boolean {
+  if (p.statedIntact === true) return false;
   const purpose = p.purpose as RoomPurpose | undefined;
   if (!p.room || !furnishedPurpose(purpose) || p.abandoned === true) return true;
   const kind = p.kind ?? purpose;

@@ -3,7 +3,10 @@
  * call to `client.beta.messages.stream(...)`, normalized to neutral events and a neutral StepResult.
  *
  * API features used, each degrading on its own:
- *  - adaptive thinking with display "summarized" (GA; thinking can't be disabled on these models);
+ *  - adaptive thinking (thinking can't be disabled on these models) with display "titles" (beta, flag
+ *    "thinkingTitles"): short lines while Claude thinks. "summarized" (GA) when the GM reads the reasoning or the beta
+ *    is refused; Opus 5.6 and Sonnet 5.6 send a summary only after the thought;
+ *  - a token estimate on thinking events, used only as a sign of life (beta, flag "thinkingCount");
  *  - effort via output_config.effort, or per-message effort system messages (beta, flag "perMessageEffort");
  *  - prompt caching: system prompt breakpoint with ttl 1h + automatic 5m (or 1h) tail breakpoint (GA);
  *  - eager_input_streaming on every tool (GA; inputs are validated by the executor);
@@ -11,7 +14,8 @@
  *  - thinking.block_binding prefix_mismatch_behavior (beta, flag "bindingControls");
  *  - server-side compaction compact_20260112 (beta, flag "compaction");
  *  - mid-conversation {role:"system"} context messages (GA on the supported models).
- * A 400 that names a beta feature disables that flag for the session and the step is retried without it.
+ * A 400 that names a beta feature disables that flag for the session and the step is retried without it. A 400 that
+ * nothing explains is tried once more without the two thinking display betas (DISPLAY_FEATURES).
  */
 import { randomUUID } from "node:crypto";
 import Anthropic, { BadRequestError } from "@anthropic-ai/sdk";
@@ -24,7 +28,7 @@ import type {
 } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import type { ModelInfo } from "@anthropic-ai/sdk/resources/models";
 import { invalidJsonInput } from "@slabyrinth/core/agent";
-import { costOf, round6 } from "../../cost";
+import { addCost, costOf, round6 } from "../../cost";
 import { ProviderFailure, providerError } from "../errors";
 import type {
   AssistantPart,
@@ -43,7 +47,7 @@ import type {
   SwitchImpact,
   Usage,
 } from "../types";
-import { BETA_SPECS, BetaFlags, blamedFeature, type BetaFeature } from "./betas";
+import { BETA_SPECS, BetaFlags, DISPLAY_FEATURES, blamedFeature, headerOf, type BetaFeature } from "./betas";
 import { isToolJsonParseError, mapAnthropicError } from "./errors";
 import { mergeModelList, modelSpec, pricingOf, staticDescriptors, type AnthropicModelSpec } from "./models";
 import { buildRequest } from "./render";
@@ -128,6 +132,8 @@ export interface AnthropicOptions {
   /** "drop_block" in production; "error" in CI/dev so an accidental history edit fails loudly. */
   bindingBehavior: "drop_block" | "error";
   disabledBetas: BetaFeature[];
+  /** AppSettings.showReasoning, passed on by the engine. */
+  showReasoning: boolean;
 }
 
 export function parseAnthropicOptions(o: Record<string, unknown> | undefined): AnthropicOptions {
@@ -138,6 +144,7 @@ export function parseAnthropicOptions(o: Record<string, unknown> | undefined): A
     cacheTtl: ttl === "1h" ? "1h" : "5m",
     bindingBehavior: binding === "error" ? "error" : "drop_block",
     disabledBetas: BETA_SPECS.map((s) => s.feature).filter((f) => disabled.includes(f)),
+    showReasoning: o?.["showReasoning"] === true,
   };
 }
 
@@ -154,6 +161,28 @@ export const ANTHROPIC_INFO: ProviderInfo = {
 };
 
 const MAX_JSON_REISSUES = 2;
+/**
+ * One try, one more per beta that can be refused, one without old thinking blocks, one without the display betas after
+ * a 400 that explains nothing, and the JSON re-issues.
+ */
+const MAX_ATTEMPTS = 3 + BETA_SPECS.length + MAX_JSON_REISSUES;
+
+const MAX_TITLE = 120;
+/** Control characters and the marks that turn the writing direction: a title is one plain line. */
+// eslint-disable-next-line no-control-regex
+const NOT_PLAIN = /[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/g;
+
+/**
+ * A thinking title (one per event, ending in a newline) as one plain line cut to fit, or null when there is none.
+ * Claude's own words in any language: nothing in them is read or relied on.
+ */
+export function plainTitle(text: string): string | null {
+  const line = text.replace(NOT_PLAIN, " ").replace(/\s+/g, " ").trim().replace(/\.$/, "");
+  if (line === "") return null;
+  const chars = Array.from(line);
+  return chars.length <= MAX_TITLE ? line : `${chars.slice(0, MAX_TITLE).join("").trimEnd()}…`;
+}
+
 /** Reads the live flag (defeats control-flow narrowing after an earlier check). */
 const isAborted = (s: AbortSignal): boolean => s.aborted;
 
@@ -178,13 +207,14 @@ function mapStopReason(s: BetaMessage["stop_reason"]): StopReason {
   }
 }
 
-interface Accounted {
+/** What one response, or the part of one that streamed, used and cost. */
+export interface Accounted {
   usage: Usage;
   cost: Cost | null;
 }
 
 /** Usage and cost of one response; with usage.iterations (fallback, compaction), each attempt at its own model's rates. */
-export function accountUsage(u: BetaUsage, requested: AnthropicModelSpec | undefined): Accounted {
+export function accountUsage(u: BetaUsage, requested: string): Accounted {
   const iterations = (u.iterations ?? []).filter(
     (it): it is Extract<NonNullable<BetaUsage["iterations"]>[number], { input_tokens: number }> =>
       typeof (it as { input_tokens?: unknown }).input_tokens === "number",
@@ -198,7 +228,7 @@ export function accountUsage(u: BetaUsage, requested: AnthropicModelSpec | undef
     };
     return {
       usage,
-      cost: costOf(usage, requested?.pricing ?? null, u.cache_creation?.ephemeral_1h_input_tokens ?? 0),
+      cost: costOf(usage, pricingOf(requested), u.cache_creation?.ephemeral_1h_input_tokens ?? 0),
     };
   }
   const attempts: NonNullable<Usage["attempts"]> = [];
@@ -213,7 +243,7 @@ export function accountUsage(u: BetaUsage, requested: AnthropicModelSpec | undef
       cache_creation_input_tokens?: number;
       cache_creation?: { ephemeral_1h_input_tokens: number } | null;
     };
-    const modelId = typeof r.model === "string" ? r.model : (requested?.id ?? "unknown");
+    const modelId = typeof r.model === "string" ? r.model : requested;
     const a = {
       modelId,
       inputTokens: r.input_tokens,
@@ -292,13 +322,14 @@ export function partsOf(
 /** Adds the usage (and cost) of earlier failed or re-issued attempts of the same step to a successful result. */
 export function withEarlierAttempts(
   result: StepResult,
-  spent: readonly Usage[],
-  spec: AnthropicModelSpec | undefined,
+  spent: readonly Accounted[],
+  requested: string,
 ): StepResult {
   if (spent.length === 0) return result;
+  const pricing = pricingOf(requested);
   let usage = result.usage;
   let amount = result.cost?.amount ?? 0;
-  for (const u of spent) {
+  for (const { usage: u, cost } of spent) {
     usage = {
       ...usage,
       inputTokens: usage.inputTokens + u.inputTokens,
@@ -306,12 +337,16 @@ export function withEarlierAttempts(
       cacheReadTokens: usage.cacheReadTokens + u.cacheReadTokens,
       cacheWriteTokens: usage.cacheWriteTokens + u.cacheWriteTokens,
     };
-    amount += costOf(u, spec?.pricing ?? null)?.amount ?? 0;
+    amount += cost?.amount ?? 0;
   }
   const out: StepResult = {
     ...result,
     usage,
-    cost: result.cost === null && !spec ? null : { currency: "USD", amount: round6(amount), estimated: true },
+    // without a price nothing is counted: never a $0 standing for "unknown"
+    cost:
+      result.cost === null && pricing === null
+        ? null
+        : { currency: "USD", amount: round6(amount), estimated: true },
   };
   if (out.assistant) out.assistant = { ...out.assistant, usage };
   return out;
@@ -406,13 +441,10 @@ export class AnthropicProvider implements ChatProvider {
             perMTok(toSpec.pricing.cacheWrite5mPerMTok) - perMTok(fromSpec?.pricing.cacheReadPerMTok),
           )
         : null;
-      const messages = [
-        `The next message re-reads the conversation without the cache${extra !== null ? ` (about $${extra.toFixed(2)} extra)` : ""}.`,
-      ];
+      // no dollar figure in the words: the app shows only what was counted
+      const messages = ["The next message re-reads the conversation without the cache."];
       if (reasoningDropped)
-        messages.push(
-          "Earlier hidden reasoning isn't carried over to the new model; the conversation itself is.",
-        );
+        messages.push("The new model sees the conversation, but not the reasoning behind earlier replies.");
       return {
         cacheReset: true,
         reasoningDropped,
@@ -432,9 +464,7 @@ export class AnthropicProvider implements ChatProvider {
       cacheReset: true,
       reasoningDropped: false,
       estimatedExtraCost: extra === null ? null : round6(extra),
-      messages: [
-        `The next message re-reads the conversation${extra !== null ? ` (about $${extra.toFixed(2)} extra)` : ""}.`,
-      ],
+      messages: ["The next message re-reads the conversation."],
     };
   }
 
@@ -444,55 +474,93 @@ export class AnthropicProvider implements ChatProvider {
     const effortSupported = this.effortSupport.get(request.selection.modelId) ?? spec !== undefined;
     let jsonReissues = 0;
     let stripThinking = false;
-    /** Usage of attempts that streamed and then failed or were re-issued: billed, so counted. */
-    const spent: Usage[] = [];
-    for (let attempt = 0; attempt < 8; attempt++) {
-      if (signal.aborted) throw providerError("cancelled", "Stopped.");
-      const built = buildRequest(request, {
-        spec,
-        flags: this.flags,
-        effortSupported,
-        cacheTtl: this.options.cacheTtl,
-        bindingBehavior: this.options.bindingBehavior,
-        stripThinking,
-      });
-      const partial: { usage: Usage | null } = { usage: null };
-      try {
-        const result = await this.streamOnce(client, built.params, request, spec, onEvent, signal, partial);
-        return withEarlierAttempts(result, spent, spec);
-      } catch (err) {
-        if (partial.usage !== null) {
-          // Reported as a usage event: if this step finally fails, the engine counts these; if it succeeds, the
-          // result's usage already includes them.
-          spent.push(partial.usage);
-          onEvent({ type: "usage", usage: partial.usage });
-        }
-        if (isAborted(signal)) throw providerError("cancelled", "Stopped.");
-        if (isToolJsonParseError(err) && jsonReissues < MAX_JSON_REISSUES) {
-          jsonReissues++;
-          this.log("tool input JSON unparseable; re-issuing the step", { attempt: jsonReissues });
-          continue;
-        }
-        if (err instanceof BadRequestError) {
-          const msg = `${err.apiMessage ?? ""} ${err.message}`;
-          const blamed = blamedFeature(msg, built.features);
-          if (blamed !== null) {
-            this.flags.disable(blamed);
-            this.log("beta feature rejected; disabled for this session and retrying", { feature: blamed });
+    /** The features this step does without after a 400 that nothing explained; kept off once a request got through. */
+    let without: BetaFeature[] = [];
+    /** Attempts that streamed and then failed or were re-issued: billed, so counted. */
+    const spent: Accounted[] = [];
+    try {
+      for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+        if (signal.aborted) throw providerError("cancelled", "Stopped.");
+        const built = buildRequest(request, {
+          spec,
+          flags:
+            without.length === 0 ? this.flags : new BetaFlags([...this.flags.disabledList(), ...without]),
+          effortSupported,
+          cacheTtl: this.options.cacheTtl,
+          bindingBehavior: this.options.bindingBehavior,
+          stripThinking,
+          showReasoning: this.options.showReasoning,
+        });
+        const partial: { usage: BetaUsage | null } = { usage: null };
+        const accepted: StepEventSink = (e) => {
+          if (e.type === "started" && without.length > 0) {
+            // it was them: the session goes on without
+            for (const f of without) this.flags.disable(f);
+            this.log("accepted without the thinking display betas; disabled for this session", { without });
+          }
+          onEvent(e);
+        };
+        try {
+          const result = await this.streamOnce(
+            client,
+            built.params,
+            request,
+            spec,
+            accepted,
+            signal,
+            partial,
+          );
+          return withEarlierAttempts(result, spent, request.selection.modelId);
+        } catch (err) {
+          if (partial.usage !== null) {
+            // Reported as a usage event: if this step finally fails, the engine counts these; if it succeeds, the
+            // result's usage already includes them.
+            const attempted = accountUsage(partial.usage, request.selection.modelId);
+            spent.push(attempted);
+            onEvent({ type: "usage", usage: attempted.usage });
+          }
+          if (isAborted(signal)) throw providerError("cancelled", "Stopped.");
+          if (isToolJsonParseError(err) && jsonReissues < MAX_JSON_REISSUES) {
+            jsonReissues++;
+            this.log("tool input JSON unparseable; re-issuing the step", { attempt: jsonReissues });
             continue;
           }
-          if (!stripThinking && /bound to a different conversation/i.test(msg)) {
-            stripThinking = true;
-            this.log("thinking blocks rejected by the history check; retrying once without them");
-            continue;
+          if (err instanceof BadRequestError) {
+            const msg = `${err.apiMessage ?? ""} ${err.message}`;
+            const blamed = blamedFeature(msg, built.features);
+            if (blamed !== null) {
+              this.flags.disable(blamed);
+              this.log("beta feature rejected; disabled for this session and retrying", { feature: blamed });
+              continue;
+            }
+            if (!stripThinking && /bound to a different conversation/i.test(msg)) {
+              stripThinking = true;
+              this.log("thinking blocks rejected by the history check; retrying once without them");
+              continue;
+            }
+            const display = built.features.filter((f) => DISPLAY_FEATURES.includes(f));
+            if (
+              display.length > 0 &&
+              without.length === 0 &&
+              mapAnthropicError(err).kind === "invalid_request"
+            ) {
+              without = display;
+              this.log("request rejected without a reason we know; retrying once", { without });
+              continue;
+            }
           }
+          if (isToolJsonParseError(err))
+            throw providerError("malformed_output", "The model sent tool input that could not be parsed.");
+          throw new ProviderFailure(mapAnthropicError(err, signal.aborted));
         }
-        if (isToolJsonParseError(err))
-          throw providerError("malformed_output", "The model sent tool input that could not be parsed.");
-        throw new ProviderFailure(mapAnthropicError(err, signal.aborted));
       }
+      throw providerError("invalid_request", "The request kept being rejected.");
+    } catch (err) {
+      // the engine counts what streamed; only here is the price known with its cache-write lifetimes
+      if (spent.length > 0 && err instanceof ProviderFailure)
+        err.spentCost = spent.map((s) => s.cost).reduce(addCost);
+      throw err;
     }
-    throw providerError("invalid_request", "The request kept being rejected.");
   }
 
   private async streamOnce(
@@ -502,27 +570,23 @@ export class AnthropicProvider implements ChatProvider {
     spec: AnthropicModelSpec | undefined,
     onEvent: StepEventSink,
     signal: AbortSignal,
-    partial: { usage: Usage | null } = { usage: null },
+    partial: { usage: BetaUsage | null } = { usage: null },
   ): Promise<StepResult> {
     const stream = client.stream(params, { signal });
     const rawToolJson = new Map<number, string>();
     const toolIds = new Map<number, string>();
+    // the text of a thought is either titles or its summary, whichever this request asked for
+    const titles = params.betas?.includes(headerOf("thinkingTitles")) === true;
     for await (const ev of stream) {
       switch (ev.type) {
         case "message_start": {
-          const u = ev.message.usage;
-          partial.usage = {
-            inputTokens: u.input_tokens,
-            outputTokens: u.output_tokens,
-            cacheReadTokens: u.cache_read_input_tokens ?? 0,
-            cacheWriteTokens: u.cache_creation_input_tokens ?? 0,
-          };
+          partial.usage = ev.message.usage;
           onEvent({ type: "started", servedBy: { providerId: "anthropic", modelId: ev.message.model } });
           break;
         }
         case "message_delta":
           if (partial.usage !== null)
-            partial.usage = { ...partial.usage, outputTokens: ev.usage.output_tokens };
+            partial.usage = { ...partial.usage, output_tokens: ev.usage.output_tokens };
           break;
         case "content_block_start": {
           const b = ev.content_block;
@@ -530,6 +594,8 @@ export class AnthropicProvider implements ChatProvider {
             toolIds.set(ev.index, b.id);
             rawToolJson.set(ev.index, "");
             onEvent({ type: "tool_call_start", callId: b.id, name: b.name });
+          } else if (b.type === "thinking" || b.type === "redacted_thinking") {
+            onEvent({ type: "thinking" });
           } else if (b.type === "fallback") {
             onEvent({
               type: "notice",
@@ -548,8 +614,13 @@ export class AnthropicProvider implements ChatProvider {
         case "content_block_delta": {
           const d = ev.delta;
           if (d.type === "text_delta") onEvent({ type: "text_delta", text: d.text });
-          else if (d.type === "thinking_delta") onEvent({ type: "reasoning_delta", text: d.thinking });
-          else if (d.type === "input_json_delta") {
+          else if (d.type === "thinking_delta") {
+            // an event without text is a sign that the thought goes on
+            const title = titles ? plainTitle(d.thinking) : null;
+            if (title !== null) onEvent({ type: "thinking", title });
+            else if (titles || d.thinking === "") onEvent({ type: "thinking" });
+            else onEvent({ type: "reasoning_delta", text: d.thinking });
+          } else if (d.type === "input_json_delta") {
             const id = toolIds.get(ev.index);
             if (id !== undefined) {
               rawToolJson.set(ev.index, (rawToolJson.get(ev.index) ?? "") + d.partial_json);
@@ -568,7 +639,11 @@ export class AnthropicProvider implements ChatProvider {
       }
     }
     const msg = await stream.finalMessage();
-    return this.toResult(msg, request, spec, rawToolJson, onEvent);
+    const result = this.toResult(msg, request, spec, rawToolJson, onEvent);
+    // titles are status lines, not reasoning to read later (the raw blocks keep them, as the API wants them back)
+    if (titles && result.assistant)
+      result.assistant.parts = result.assistant.parts.filter((p) => p.type !== "reasoning");
+    return result;
   }
 
   private toResult(
@@ -579,7 +654,7 @@ export class AnthropicProvider implements ChatProvider {
     onEvent: StepEventSink,
   ): StepResult {
     const stopReason = mapStopReason(msg.stop_reason);
-    const { usage, cost } = accountUsage(msg.usage, spec);
+    const { usage, cost } = accountUsage(msg.usage, request.selection.modelId);
     onEvent({ type: "usage", usage });
     const result: StepResult = { stopReason, usage, cost };
     // A refusal is reported in the result; the notice about how the turn ended is the engine's (one notice).

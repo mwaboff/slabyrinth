@@ -70,6 +70,8 @@ export interface RecipeRunCtx {
   readonly objectAt?: (x: number, y: number) => string | null;
   /** Generator 8: the cells of the links the resolver itself laid on the level (anchors/index.ts AnchorOptions). */
   readonly generatedLink?: (x: number, y: number) => boolean;
+  /** The plan's `roomDress` for the level: false, its rooms are not dressed (absent: they are). */
+  readonly roomDress?: boolean;
 }
 
 /** What a run did, for tests and proofs. */
@@ -134,6 +136,7 @@ export function runRecipes(
     defaultTheme: palette.defaultTheme,
     boardEdgeIsExit: profile.boardEdgeExits,
     buildingStoreys: profile.buildingStoreyTags,
+    keptRoomsSwept: profile.keptRoomsSwept,
     ...(run.generatedLink !== undefined ? { generatedLink: run.generatedLink } : {}),
   });
   const outlineOf = profile.featureOutlinesClear
@@ -146,7 +149,7 @@ export function runRecipes(
       }
     : undefined;
   const clear = new KeepClear(level, anchors.grid, anchors.of("zone"), heightOf, outlineOf, run.objectAt);
-  const rctx: RecipeCtx = { level, anchors, roles, profile };
+  const rctx: RecipeCtx = { level, anchors, roles, profile, roomDress: run.roomDress !== false };
   const treatments = drawTreatments({
     planSeed: run.planSeed,
     level,

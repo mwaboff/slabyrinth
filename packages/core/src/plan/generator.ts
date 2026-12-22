@@ -13,13 +13,11 @@ import { GENERATOR_VERSIONS, type GeneratorVersion } from "../contracts/plan";
  *   - VOCABULARY: plan words a generator understands beyond the base set.
  *
  * A switch is on in its first generator and in every later one, by construction, so the SWITCHES table read top to
- * bottom is the changelog of the generators. Generators 1 to 8 are released: what they turn on is frozen, and so is
- * their output (test/golden/generator2 to generator8). New behaviour is a new switch that starts in the open
- * generator; none is open after 0.7.0, so the next behaviour change first opens generator 9 (0.6.1's model texts,
- * sp-1.17.0 and tools-1.13.0, were opened and released without a generator: they change no build). A later generator
- * never switches an old behaviour off: it adds a new switch for the new behaviour, and the code reads the new one
- * first. Opening generator 9 means adding a version to GENERATOR_VERSIONS (contracts/plan.ts); the compiler then asks
- * for its VOCABULARY entry, and new switches start in 9.
+ * bottom is the changelog of the generators. Generators 1 to 9 are released: what they turn on is frozen, and so is
+ * their output (test/golden/generator2 to generator9). None is open after 0.8.0: the next behaviour change first opens
+ * generator 10, and its switches start there. A later generator never switches an old behaviour off: it adds a new
+ * switch for the new behaviour, and the code reads the new one first. How a generator is opened and released:
+ * CONTRIBUTING.md.
  *
  * Palette roles carry their own first generator (`minGenerator` in the palette data, palette/resolve.ts): palettes
  * are data, generated and user-written, so they name a version rather than a switch. A test keeps the roles of the
@@ -841,6 +839,92 @@ const SWITCHES = {
     8,
     "A building whose plan states its storeys (a count, or a list) has that many storeys when its style draws a design for it (a lone wing with no roof or volumes of its own): the design is drawn with the stated count, and a design that still comes out with another (its massing adds or drops a storey) is not taken, so the building is built from the style's own profile, as one with a roof or volumes is (resolve/structure.ts drawDesigns). Before, a drawn design chose its own count and the plan's was ignored (a three-storey inn could come out with two, a four-storey wizard's tower with eight).",
   ),
+
+  // ── generator 9 (released in 0.8.0) ──
+  memberOwnLine: on(
+    9,
+    "An assembly's member is read on the line its pieces were laid along, bent, turned or rising (arrange/joints.ts ownLineBreaks): two sections with a gap between their ends, or a piece touching none of the rest, is verify_member_broken, and it may be held anywhere along it. Before, every member had to be one straight line, so a bent path, a rising one, a path off the 15 degree turns and a run of blocky pieces were all reported as broken.",
+  ),
+  assemblyHeldAnyWay: on(
+    9,
+    "The 3D check holds a piece of an assembly by whatever its real surface touches, in any direction (scene3d checks/support.ts), the rule and the slack the build's own check reads by (compile/verify/assemblies.ts floatingGroups). Before, the 3D check held a loose piece only from below, so an arm fixed to a post's side was said to float in the close-up and to stand in the build.",
+  ),
+  levelsMeetWalls: on(
+    9,
+    "The review's levels_close note asks for the height at which the wall tops meet the floor above (wall height plus the 0.5 floor), and says to raise wallHeight with a floor set higher (review/review.ts stackedLevels). Before, it asked for one more tile of air over the walls: followed, the floor above stood on nothing and a slit showed all round under it.",
+  ),
+  assembliesAreFocal: on(
+    9,
+    "The review's no_focal_point counts an assembly the level places as its focal point, when it is big or tall and not one of many alike (review/review.ts builtFocal, REVIEW.focus). Before, only the palette's focal features, an enclosure or a courtyard counted, so a hall with a great built centrepiece was told that nothing stands out.",
+  ),
+  reviewSeesBuilt: on(
+    9,
+    "The review counts what the plan builds and lays itself: an assembly's cells are used ground (blank_lot, dead_space: review/review.ts builtCells), a place of assemblies alone is not told that it stands whole (review/brief.ts), and gravel laid on a level of other ground is a made bed, not bare natural ground (bare_ground). Before, a yard with a great built thing in it was a blank lot, and a track bed was told to grow bushes.",
+  ),
+  crowdingNamed: on(
+    9,
+    "What takes the room is named: an area_empty names the areas that hold the area's cells (resolve/level/output.ts coveredBy), and a design is told of a part that takes over half the pieces it may have (arrange/assembly.ts partsOf). Before, an area with no cells was told that it may be empty, outside the level or covered, and a design heard of its pieces only when it had too many.",
+  ),
+  heldFloorsCount: on(
+    9,
+    "A height op over a cave's floor that finds the height it sets is not said to change nothing (resolve/level/caves.ts withdrawHeldFloors): it keeps that floor flat and its walls as drawn. Before, the no_effect warning said to remove it, and without it the cave's own shelves rose back over the floor and half buried the walls.",
+  ),
+  freeSpotsApart: on(
+    9,
+    "The free spots named to features that cannot stand where they were asked for can all be taken together: none lies on a cell another feature of the plan asks for, nor on a spot already named to another. Before, each was found alone, and two features asked for in one wall were sent to the same cell.",
+  ),
+  backedRoomWords: on(
+    9,
+    "A word with two meanings (cells, hall, bar, bed ...: gen/doubleWords.ts) names what a room is for only as the whole name or in company: another word of that use in the room's name, tags or notes or in what the map says of itself, or a word of the place where it has that meaning; otherwise the room is furnished plainly (the kind `common`). Before, the word alone decided: the cells of a comb became a gaol nobody keeps, with rubble on its floors.",
+  ),
+  keptRoomsSwept: on(
+    9,
+    "A kept-up room is swept: a room or corridor with no wear on a built floor takes no ground cover, and one the plan states intact (itself, or the place around it when its own words say nothing: resolve/character.ts statedIntact) has no wear, no rubble at its walls and no remains, whatever its theme's finish or its kind. `roomDress: false` keeps ground cover and wall-foot rubble out of the level's rooms too. Before, a polished hall stated intact on a level that asked for no dressing was strewn with pebbles, rubble and bones.",
+  ),
+  slopeLines: on(
+    9,
+    "An assembly's line of props is laid at any slope (arrange/assemblyChain.ts): a stretch straight up is built, and each piece of a rising stretch stands as far along as still overlaps the one before, on the written line. Before, an upright stretch was refused, and a rising one took a piece for every step up and every length along, more than its line needs.",
+  ),
+  assemblyWalk: on(
+    9,
+    "Where people can go on, in and under an assembly is measured from its pieces where it stands (arrange/assemblyWalk.ts), and told: a way it states that fails is a warning, a floor it states that nobody can stand on or reach is a note (verify_assembly_walk). A lifted placement is meant to hang: nothing under it is a note, not a warning. A design placed with `use` brings its floors along, so pieces standing on them stay where they are. Before, nothing was measured, a lift was a warning, and a used design's floors were forgotten.",
+  ),
+  roundBodies: on(
+    9,
+    "An assembly's `sweep` is built: a round hollow body round a path in any direction (arrange/assemblyBody.ts), in level courses of the listed piece that suits its thickness, single pieces where it is about one thick, and refused when lines of sight from inside get out through its skin. Before, the word was unknown.",
+  ),
+  bodyOpenings: on(
+    9,
+    "A `sweep` takes cuts, boxes no piece of its skin reaches into, and level floors cut to fit its inside (arrange/bodyFloor.ts); a floor counts as one people are meant to stand on, and is a warning where nobody can reach it. Before, the words were unknown.",
+  ),
+  assemblyWays: on(
+    9,
+    'A placed assembly with no claim takes the space its pieces take, measured where it stands (arrange/walkCells.ts): people go wherever they leave room, the cells nobody can stand in are kept from other things, what the plan sets on its floor stands on it, and assembly_overlaps speaks of the ways it blocks and of pieces that run through each other. `claim: "none"` is built: decoration that blocks nothing. Before, every placement was solid over all its cells and "none" was refused.',
+  ),
+  relativesJoin: on(
+    9,
+    "The pieces a plan remembers of the GM's install (MapPlan.relatives, written by the app when the plan is made) join the palette roles of the piece each is a relative of, at half its weight (palette/relatives.ts palettesOf), wherever that plan is resolved, built, checked, drawn or reviewed. Before, a piece no palette names was only for assemblies.",
+  ),
+  waterAsDrawn: on(
+    9,
+    "Water drawn as a line that does not cross the map is laid where it is drawn, and does not wander off it: along the map's edges, with both ends on one edge, or a ring (resolve/water.ts crosses). A crossing river is laid as before, and a feature_moved note says where, when that is not where it was drawn. Before, every such line was taken for a river, its inner points were pushed a fifth of the map inland and it was carried on to the opposite edge, and nothing said so.",
+  ),
+  courseWhole: on(
+    9,
+    "A chasm, rift or channel is cut from end to end (resolve/chasm.ts joinCourse): the cells its centre line runs through are cut and joined side by side, and only a stray cell beside it goes. Before, the chamfered corners of a narrow, slanting course cut it into pieces and only the largest was kept, so a stream two cells wide lost whole stretches, most often its ends, and nothing said so.",
+  ),
+  bridgeFindsBanks: on(
+    9,
+    "A chasm's bridge stands where there is floor beyond both its ends, the nearest such place to where it was asked for, at most 8 cells along the chasm (resolve/level/chasms.ts spanWithBanks), and the ragged outline of the map leaves those banks. Before, it was laid at the very place asked for, and ended over nothing where the chasm or stream ran along the map's edge.",
+  ),
+  waterNamed: on(
+    9,
+    'What the walk says of water is true of water (resolve/playability.ts): an area of water that lies open to the ground but below its banks, like a channel an op cuts, is nobody\'s place (WalkGraph.channel), and a place or ground only water cuts off names that water and asks for a bridge (cutByWater). Before, such an area was "walled in", with an error, and a room a river ran through could not be reached, with no word of the river.',
+  ),
+  dressingHasPiece: on(
+    9,
+    "Generated dressing is only what can be built (resolve/level/features.ts addGenerated): where its cell's theme has no piece for it (a cliff's rocks where the cliff runs on into a built theme), it is built in the first of the level's themes that has one, and left out when none has. Before, it was dropped by the build, with a warning no edit of the plan could answer.",
+  ),
 } as const satisfies Record<string, SwitchDeclaration>;
 
 /** The name of a behaviour switch: a key of SWITCHES, so a misspelt `profile.name` is a compile error. */
@@ -903,21 +987,34 @@ interface VocabularyDeclaration {
   readonly levelFields: readonly string[];
   readonly areaFields: readonly string[];
   /**
-   * Fields of the plan itself (MapPlan) that exist only from a generator on. Optional: absent on rows 1–7, so the
+   * Fields of the plan itself (MapPlan) that exist only from a generator on. Optional: absent below 8, so the
    * released profiles keep their exact shape; read as empty when absent.
    */
   readonly planFields?: readonly string[];
+  /** Words an assembly is written in, as plan/assemblies.ts `wordsOf` names them. Optional as planFields is. */
+  readonly assemblyWords?: readonly string[];
 }
 
-const VOCABULARY: Readonly<Record<GeneratorVersion, VocabularyDeclaration>> = {
-  1: { featureTypes: [], levelFields: [], areaFields: [] },
-  2: { featureTypes: [], levelFields: [], areaFields: [] },
-  3: { featureTypes: [], levelFields: [], areaFields: [] },
+/** The words each generator adds; one that adds none has no row. */
+const VOCABULARY: Readonly<Partial<Record<GeneratorVersion, VocabularyDeclaration>>> = {
   4: { featureTypes: ["clutter", "shelf_line"], levelFields: ["roomDress"], areaFields: ["purpose"] },
-  5: { featureTypes: [], levelFields: [], areaFields: [] },
-  6: { featureTypes: [], levelFields: [], areaFields: [] },
   7: { featureTypes: [], levelFields: ["objects"], areaFields: [] },
   8: { featureTypes: [], levelFields: [], areaFields: [], planFields: ["assemblies", "pieces", "kits"] },
+  9: {
+    featureTypes: [],
+    levelFields: [],
+    areaFields: [],
+    planFields: ["relatives"],
+    assemblyWords: [
+      "ring axis",
+      "ring centre of 3",
+      "along smooth",
+      "along list of pieces",
+      "along arc",
+      "sweep",
+      "ways",
+    ],
+  },
 };
 
 /** The plan vocabulary one generator understands (what it added and what the generators before it did). */
@@ -926,6 +1023,7 @@ export interface GeneratorVocabulary {
   readonly levelFields: ReadonlySet<string>;
   readonly areaFields: ReadonlySet<string>;
   readonly planFields?: ReadonlySet<string>;
+  readonly assemblyWords?: ReadonlySet<string>;
 }
 
 export type GeneratorProfile = {
@@ -951,7 +1049,7 @@ function profileFor(version: GeneratorVersion): GeneratorProfile {
     ]),
   );
   const words = (key: keyof VocabularyDeclaration): ReadonlySet<string> =>
-    new Set(upTo.flatMap((v) => VOCABULARY[v][key] ?? []));
+    new Set(upTo.flatMap((v) => VOCABULARY[v]?.[key] ?? []));
   return {
     version,
     ...switches,
@@ -960,9 +1058,11 @@ function profileFor(version: GeneratorVersion): GeneratorProfile {
       featureTypes: words("featureTypes"),
       levelFields: words("levelFields"),
       areaFields: words("areaFields"),
-      ...(upTo.some((v) => VOCABULARY[v].planFields !== undefined)
-        ? { planFields: words("planFields") }
-        : {}),
+      ...Object.fromEntries(
+        (["planFields", "assemblyWords"] as const).flatMap((key) =>
+          upTo.some((v) => VOCABULARY[v]?.[key] !== undefined) ? [[key, words(key)]] : [],
+        ),
+      ),
     },
   } as GeneratorProfile;
 }
@@ -991,7 +1091,7 @@ export function generatorProfile(subject: { readonly generator: number } | numbe
 export const VOCABULARY_SINCE: {
   readonly [K in keyof GeneratorVocabulary]-?: Readonly<Record<string, GeneratorVersion>>;
 } = (() => {
-  const since = { featureTypes: {}, levelFields: {}, areaFields: {}, planFields: {} } as {
+  const since = { featureTypes: {}, levelFields: {}, areaFields: {}, planFields: {}, assemblyWords: {} } as {
     [K in keyof GeneratorVocabulary]-?: Record<string, GeneratorVersion>;
   };
   for (const v of [...GENERATOR_VERSIONS].reverse())

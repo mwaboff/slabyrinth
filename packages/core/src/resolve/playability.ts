@@ -58,6 +58,8 @@ export interface WalkMode {
   ignoreStairwells?: boolean;
   /** Also allow climbing UP through trapdoors (they are walkable downwards only: nothing to climb). */
   trapdoorUp?: boolean;
+  /** Water lies level with its banks: what only its bed keeps apart is joined (what does the water cut off?). */
+  levelWater?: boolean;
 }
 
 /** A cell on a level: local index ly * w + lx. */
@@ -155,8 +157,11 @@ export function stepEdge(l: WalkLevel, i: number, side: Side, m: WalkMode): [num
   if (j < 0) return [-1, false, -1];
   if (kind === EDGE.WALL) return [j, false, -1];
   if (kind === EDGE.STAIR) return [j, true, -1]; // a flight of steps: walkable whatever the height
-  if (kind === EDGE.LEDGE) return [j, height * 4 <= MAX_STEP_QUARTERS, -1];
-  if (Math.abs((l.cells.height[i] as number) - (l.cells.height[j] as number)) > MAX_STEP_QUARTERS)
+  const level =
+    m.levelWater === true &&
+    (((l.cells.flags[i] as number) | (l.cells.flags[j] as number)) & CELL_FLAG.WATER) !== 0;
+  if (kind === EDGE.LEDGE) return [j, level || height * 4 <= MAX_STEP_QUARTERS, -1];
+  if (!level && Math.abs((l.cells.height[i] as number) - (l.cells.height[j] as number)) > MAX_STEP_QUARTERS)
     return [j, false, -1];
   if (kind === EDGE.OPENING) {
     const o = l.openings[ref];
@@ -183,6 +188,8 @@ interface LevelData {
   linkLower: Map<number, ResolvedLink>;
   linkUpper: Map<number, ResolvedLink>;
   blockedOpening: Map<string, { sides: Set<0 | 1>; reason?: string }>;
+  /** Generator 9: the sides of cells assembly placements close ("cell:side", from both). */
+  shut: ReadonlySet<string>;
 }
 
 /**
@@ -219,14 +226,25 @@ export class WalkGraph {
       });
       const extra = new Uint8Array(w * h);
       for (const i of options.extraBlocked?.[l.id] ?? []) if (i >= 0 && i < w * h) extra[i] = 1;
-      // generator 8: a solid assembly placement blocks the cells it covers, as a blocking feature does
-      for (const a of l.arrangements ?? [])
-        if (a.assembly !== undefined && a.claim === "solid")
-          for (const [x, y] of a.cells) {
-            const lx = x - l.bounds.x;
-            const ly = y - l.bounds.y;
-            if (lx >= 0 && ly >= 0 && lx < w && ly < h) extra[ly * w + lx] = 1;
-          }
+      // generator 8: a solid assembly placement blocks the cells it covers, as a blocking feature does; generator 9: one
+      // with no claim blocks the cells and closes the sides its pieces do (ResolvedArrangement.walk)
+      const shut = new Set<string>();
+      const at = (x: number, y: number): number => {
+        const [lx, ly] = [x - l.bounds.x, y - l.bounds.y];
+        return lx >= 0 && ly >= 0 && lx < w && ly < h ? ly * w + lx : -1;
+      };
+      for (const a of l.arrangements ?? []) {
+        if (a.assembly === undefined) continue;
+        for (const [x, y] of a.walk?.blocked ?? (a.claim === "solid" ? a.cells : []))
+          if (at(x, y) >= 0) extra[at(x, y)] = 1;
+        for (const {
+          at: [x, y],
+          side,
+        } of a.walk?.walls ?? []) {
+          const [dx, dy] = DIRS[side];
+          shut.add(`${at(x, y)}:${side}`).add(`${at(x + dx, y + dy)}:${OPPOSITE[side]}`);
+        }
+      }
       const blockedOpening = new Map<string, { sides: Set<0 | 1>; reason?: string }>();
       for (const b of options.extraBlockedOpenings?.[l.id] ?? []) {
         const e = blockedOpening.get(b.openingId) ?? { sides: new Set<0 | 1>() };
@@ -248,6 +266,7 @@ export class WalkGraph {
         linkLower: new Map(),
         linkUpper: new Map(),
         blockedOpening,
+        shut,
       };
       this.byId.set(l.id, d);
       return d;
@@ -374,15 +393,38 @@ export class WalkGraph {
    * Is area `ai` (its index in the level's areas) a place people walk on? Generator 7 (`waterIsNoPlace`): `walkedPlace`,
    * its floor's `walked` trait. A place that is not walked (a harbour, a moat, a lake, a lava pool; the water cut and
    * bed an object stands in) is never the walk's start, never a room that must be reached or entered through an
-   * opening, and is never named as the way to one. Before generator 7 every area is.
+   * opening, and is never named as the way to one. Before generator 7 every area is. Generator 9 (`waterNamed`): nor is
+   * water below its banks (`channel`).
    */
   place(d: LevelData, ai: number): boolean {
     const k = `${d.li}:${ai}`;
     const known = this.places.get(k);
     if (known !== undefined) return known;
-    const out = !generatorProfile(this.resolved).waterIsNoPlace || walkedPlace(d.l, ai);
+    const profile = generatorProfile(this.resolved);
+    const out =
+      (!profile.waterIsNoPlace || walkedPlace(d.l, ai)) && !(profile.waterNamed && this.channel(d, ai));
     this.places.set(k, out);
     return out;
+  }
+
+  /**
+   * Is area `ai` water that lies open to the ground beside it but more than a step below it all round, like the channel
+   * a terrain op cuts? With a wall round it, a step or stairs down into it or an opening onto it, people are to get in.
+   */
+  channel(d: LevelData, ai: number): boolean {
+    const floor = floorOf(d.l, ai);
+    if (floor === undefined || !materialHas(floor, (m) => m.water)) return false;
+    let open = false;
+    for (let i = 0; i < d.w * d.h; i++) {
+      if (d.l.cells.area[i] !== ai + 1) continue;
+      for (const s of SIDES) {
+        const [j, pass, ref] = stepEdge(d.l, i, s, { secret: true, levelWater: true });
+        if (!pass || d.l.cells.area[j] === ai + 1 || d.l.cells.state[j] !== CELL.OPEN) continue;
+        if (ref >= 0 || stepEdge(d.l, i, s, { secret: true })[1]) return false;
+        open = true;
+      }
+    }
+    return open;
   }
 
   /** Can a person stand on this cell? */
@@ -398,6 +440,7 @@ export class WalkGraph {
       const o = d.l.openings[ref];
       if (o && d.blockedOpening.has(o.id)) return [j, false];
     }
+    if (pass && m.ignoreFeatures !== true && d.shut.has(`${i}:${side}`)) return [j, false];
     return [j, pass];
   }
 
@@ -762,13 +805,22 @@ function checkAreaReach(
       // it or not) is swum or sailed, nobody walks to it: it is never reported sealed or unreachable
       if (!g.place(d, ai)) {
         // a numbered one is meant as a place: the model is told once that nobody is asked to walk to it
+        const [why, else_] = walkedPlace(d.l, ai)
+          ? [
+              "is water below its banks, so no way on foot to it is asked for.",
+              "fine for a shore, a brook or a pond; if people wade in it, add a stairs op down its bank",
+            ]
+          : [
+              "is water (or lava) nobody walks: it is swum or sailed, so no way on foot to it is asked for.",
+              "fine for a harbour, a lake or a moat; if people walk in it, give it a floor they walk on (water_shallow is waded), or take its key off",
+            ];
         if (a.key !== undefined)
           issue(
             d,
             "info",
             "unreachable",
-            `${cap(areaName(d, a.id))} is water (or lava) nobody walks: it is swum or sailed, so no way on foot to it is asked for.`,
-            `fine for a harbour, a lake or a moat; if people walk in it, give it a floor they walk on (water_shallow is waded), or take its key off`,
+            `${cap(areaName(d, a.id))} ${why}`,
+            else_,
             a.id,
             a.anchor,
             areaPath(d, a.id),
@@ -861,7 +913,21 @@ function checkAreaReach(
           blocker.cell ?? a.anchor,
           path,
         );
-      } else {
+        return;
+      }
+      const water = cutByWater(ctx, d, cells, r, { secret: true, ignoreWater: true });
+      if (water)
+        issue(
+          d,
+          severity,
+          "unreachable",
+          `${cap(name)} can't be reached from the entrance: ${water.cuts}.`,
+          water.fix,
+          a.id,
+          water.cell,
+          path,
+        );
+      else {
         const nb = neighbourArea(g, d, cells, r);
         // generator 7 (`waterIsNoPlace`): the walk swam up to the ground it lies on, so water nobody walks lies between
         const across = nb === null && generatorProfile(plan).waterIsNoPlace && acrossWater(d, cells, r);
@@ -894,6 +960,12 @@ function checkAreaReach(
  */
 export function walkedPlace(l: ResolvedLevel, ai: number): boolean {
   if (isSiteGround(l.areaIds[ai])) return false;
+  const name = floorOf(l, ai);
+  return name === undefined || !materialHas(name, (m) => !m.walked);
+}
+
+/** The floor of area `ai` (its index in the level's areas): the material most of its floor cells have. */
+function floorOf(l: ResolvedLevel, ai: number): string | undefined {
   const count = new Map<number, number>();
   l.cells.area.forEach((v, i) => {
     if (v !== ai + 1 || l.cells.state[i] !== CELL.OPEN) return;
@@ -903,8 +975,73 @@ export function walkedPlace(l: ResolvedLevel, ai: number): boolean {
   });
   // (the most cells, the lowest material on a tie: deterministic)
   const floor = [...count].sort((p, q) => q[1] - p[1] || p[0] - q[0])[0];
-  const name = floor !== undefined ? l.materials[floor[0] - 1] : undefined;
-  return name === undefined || !materialHas(name, (m) => !m.walked);
+  return floor !== undefined ? l.materials[floor[0] - 1] : undefined;
+}
+
+/**
+ * The water that alone cuts cells off from the reached ground (generator 9, `waterNamed`): with a bridge straight over
+ * it, from bank to bank a walkable step apart, people would come to them. Named where the first such bridge from the
+ * reached ground starts; null when something else is in the way too (a cliff with a brook at its foot).
+ */
+function cutByWater(
+  { g, plan, at }: PlayCtx,
+  d: LevelData,
+  cells: readonly number[],
+  reached: Uint8Array,
+  mode: WalkMode,
+): { readonly cuts: string; readonly fix: string; readonly cell: Vec2 } | null {
+  if (!generatorProfile(plan).waterNamed) return null;
+  const m: WalkMode = { ...mode, ignoreFeatures: true };
+  const over: WalkMode = { ...m, levelWater: true };
+  const { flags, height } = d.l.cells;
+  // per cell come to: the water of the last bridge on the way there (-1: none yet), the one nearest the reached ground
+  const bridged = new Map<number, number>(cells.map((i) => [i, -1]));
+  const queue = [...cells];
+  for (let k = 0; k < queue.length; k++) {
+    const i = queue[k] as number;
+    let c = bridged.get(i) as number;
+    if (reached[i] === 1) {
+      if (c < 0) return null;
+      const cell = g.xy(d, c);
+      return {
+        cell,
+        cuts: `${waterName(d, c, cell)} cuts it off at ${at(cell)}`,
+        fix: "bridge the water there (an area of kind bridge between its banks, or bridges on the chasm), or lay the water elsewhere",
+      };
+    }
+    for (const s of SIDES) {
+      c = bridged.get(i) as number;
+      let [j, pass] = g.step(d, i, s, m);
+      if (!pass) {
+        let wet = -1;
+        [j, pass] = g.step(d, i, s, over);
+        while (pass && ((flags[j] as number) & CELL_FLAG.WATER) !== 0) {
+          wet = j;
+          [j, pass] = g.step(d, j, s, over);
+        }
+        pass &&= wet >= 0 && Math.abs((height[i] as number) - (height[j] as number)) <= MAX_STEP_QUARTERS;
+        c = wet;
+      }
+      if (!pass || bridged.has(j) || !g.walkable(d, j, m)) continue;
+      bridged.set(j, c);
+      queue.push(j);
+    }
+  }
+  return null;
+}
+
+/** The water of a cell by what lays it: a river's op, an area, else plain "the water". */
+function waterName(d: LevelData, i: number, [x, y]: Vec2): string {
+  const river = (d.l.channels ?? []).find(
+    (c) =>
+      c.kind === "river" &&
+      c.centre.some(
+        ([cx, cy], k) => Math.abs(cx - x - 0.5) + Math.abs(cy - y - 0.5) <= (c.widths[k] as number),
+      ),
+  );
+  const ai = (d.l.cells.area[i] as number) - 1;
+  const id = river?.id ?? (materialHas(floorOf(d.l, ai) ?? "", (m) => m.water) ? d.l.areaIds[ai] : undefined);
+  return id === undefined ? "the water" : `the water of "${id}"`;
 }
 
 /**
@@ -1135,7 +1272,7 @@ function checkGroundReach(ctx: PlayCtx): void {
 /**
  * The fix for cut-off cells (checkGroundReach): the nearest rise between them and the reached ground (a cut cell beside
  * a reached one more than a walkable step apart, on a path first), as a stairs op across it; with no rise, the nearest
- * reached ground to join it to.
+ * reached ground to join it to. Where only water lies between, a bridge over it (`cutByWater`).
  */
 function wayOnto(
   ctx: PlayCtx,
@@ -1146,6 +1283,8 @@ function wayOnto(
   near: number,
 ): { hint: string; rise?: string } {
   const { g, at } = ctx;
+  const water = cutByWater(ctx, d, cells, reached, m);
+  if (water) return { rise: `: ${water.cuts}`, hint: water.fix };
   const [nx, ny] = g.xy(d, near);
   const own = new Set(cells);
   // a rise to the reached ground first, else to other ground (itself cut off: the way on is a way up there too)

@@ -195,6 +195,114 @@ export function memberJoint(
 /** What is wrong with a member's join: its sections apart, off one line, or stepped thicker without being buried. */
 export type MemberFault = "apart" | "off axis" | "stepped";
 
+/** A break in a member: between its pieces `i` and `j`, `gap` wide. */
+export interface MemberBreak {
+  readonly i: number;
+  readonly j: number;
+  readonly gap: number;
+  readonly fault: MemberFault;
+}
+
+/** A placed piece as the measured pair readings take it. */
+const placedPose = (p: Pose) => ({
+  asset: p.asset,
+  geom: p.geom,
+  pose: { turn: p.yaw, at: { x: p.x, y: p.y, z: p.z } },
+});
+
+/** Do pieces `i` and `j` touch by their measured silhouettes? Null when they are near and the pair is not measured. */
+function touchReading(
+  poses: readonly Pose[],
+  boxes: readonly Box[],
+): (i: number, j: number) => boolean | null {
+  return (i, j) => {
+    const [p, q, bi, bj] = [poses[i], poses[j], boxes[i], boxes[j]];
+    if (!p || !q || !bi || !bj || boxGap(bi, bj) > CONTACT_REACH) return false;
+    const g = measuredPairGap(placedPose(p), placedPose(q), 2 * SILHOUETTE_GAP.touch, SILHOUETTE_GAP.touch);
+    return g.measured ? g.gap <= SILHOUETTE_GAP.touch : null;
+  };
+}
+
+/**
+ * The breaks of a member read on its own line, bent, turned or rising. Two neighbours of a straight stretch with nothing
+ * between their ends are a break; every other piece must be joined to the rest by contact, whatever way the line turns
+ * there, so each part of it that touches no other is one break, where it leaves the piece laid before it. Pieces near
+ * each other whose shapes the tables cannot measure as a pair count as joined, but for the gap between two ends in line.
+ */
+export function ownLineBreaks(poses: readonly Pose[]): MemberBreak[] {
+  const out: MemberBreak[] = [];
+  const boxes = poses.map(drawnBox);
+  const touching = touchReading(poses, boxes);
+  const index = planIndex(boxes);
+  const near = (b: Box, by: number): number[] =>
+    index(b.min[0] - by, b.min[2] - by, b.max[0] + by, b.max[2] + by).filter(
+      (k) => boxGap(b, boxes[k] ?? b) <= by,
+    );
+  // each piece's part of the member, named by the part's first piece
+  const part = poses.map((_, k) => k);
+  const join = (i: number, j: number): void => {
+    const [a = i, b = j] = [part[i], part[j]];
+    if (a !== b) part.forEach((p, k) => p === Math.max(a, b) && (part[k] = Math.min(a, b)));
+  };
+  for (const line of straightStretches(poses, boxes))
+    for (const [n, j] of line.entries()) {
+      const i = line[n - 1];
+      const [a, b] = [poses[i ?? -1], poses[j]];
+      if (i === undefined || !a || !b || touching(i, j) === true) continue;
+      const m = memberJoin(a, b);
+      if (!m || m.along <= MEMBER.touch) continue;
+      const between = near(boxBetween(a, b), MEMBER.touch);
+      const reached = new Set([i]);
+      for (const k of reached)
+        for (const c of between) if (c !== j && touching(k, c) !== false) reached.add(c);
+      if ([...reached].some((k) => k !== i && touching(k, j) !== false)) continue;
+      out.push({ i: Math.min(i, j), j: Math.max(i, j), gap: m.along, fault: "apart" });
+      // (a break said here is said once: the two are read as joined on)
+      join(i, j);
+    }
+  boxes.forEach((box, i) => {
+    for (const j of near(box, CONTACT_REACH)) if (part[i] !== part[j] && touching(i, j) !== false) join(i, j);
+  });
+  for (const [k, b] of poses.entries()) {
+    const [a, ba, bb] = [poses[k - 1], boxes[k - 1], boxes[k]];
+    if (part[k] !== k || !a || !ba || !bb) continue;
+    const g = measuredPairGap(placedPose(a), placedPose(b), CONTACT_REACH);
+    const gap = g.measured && Number.isFinite(g.gap) ? g.gap : boxGap(ba, bb);
+    out.push({ i: k - 1, j: k, gap, fault: "apart" });
+  }
+  return out.sort((p, q) => p.j - q.j);
+}
+
+/**
+ * The straight stretches of a member's pieces: those written one after another on one axis, sorted along it, so it makes
+ * no difference in which order they were written (both ends first, then the middle).
+ */
+function straightStretches(poses: readonly Pose[], boxes: readonly Box[]): number[][] {
+  const lines: number[][] = [];
+  for (const [k, b] of poses.entries()) {
+    const m = k > 0 ? memberJoin(poses[k - 1] ?? b, b) : undefined;
+    if (m && Math.max(m.offset, m.offAxis) <= MEMBER.touch) lines[lines.length - 1]?.push(k);
+    else lines.push([k]);
+  }
+  return lines.map((line) => {
+    const mid = (k: number): number[] => (boxes[k]?.min ?? []).map((v, n) => v + (boxes[k]?.max[n] ?? v));
+    const from = mid(line[0] ?? 0);
+    const way = mid(line[1] ?? 0).map((v, n) => v - (from[n] ?? 0));
+    const along = new Map(line.map((k) => [k, mid(k).reduce((s, v, n) => s + v * (way[n] ?? 0), 0)]));
+    return line.sort((i, j) => (along.get(i) ?? 0) - (along.get(j) ?? 0));
+  });
+}
+
+/** The box between the two facing ends of pieces in line. */
+function boxBetween(a: Pose, b: Pose): Box {
+  const head = memberAxis(a, [b.x, b.y + b.geom.size.y / 2, b.z], true)?.head ?? [a.x, a.y, a.z];
+  const start = memberAxis(b, head)?.start ?? head;
+  return {
+    min: [Math.min(head[0], start[0]), Math.min(head[1], start[1]), Math.min(head[2], start[2])],
+    max: [Math.max(head[0], start[0]), Math.max(head[1], start[1]), Math.max(head[2], start[2])],
+  };
+}
+
 /** Two sections' axes this near parallel, and a step between them this near along them, are end to end (cos 30°). */
 const IN_LINE = Math.cos(Math.PI / 6);
 
@@ -215,8 +323,8 @@ export function memberBreaks(
    * the line of the member's first piece. Absent: sections joined by contact are whole (a maker's rungs).
    */
   oneLine = false,
-): Array<{ i: number; j: number; gap: number; fault: MemberFault }> {
-  const out: Array<{ i: number; j: number; gap: number; fault: MemberFault }> = [];
+): MemberBreak[] {
+  const out: MemberBreak[] = [];
   // one line: read as the closer reads a member placed by measure (arrange/member.ts runLine), every section's near end
   // on the foot's measured axis, and its joints apart or stepped as below
   const run = oneLine ? runLine(poses) : undefined;
@@ -280,19 +388,8 @@ export function memberBreaks(
     }
     return out;
   }
-  const placed = (p: Pose) => ({
-    asset: p.asset,
-    geom: p.geom,
-    pose: { turn: p.yaw, at: { x: p.x, y: p.y, z: p.z } },
-  });
   const boxes = poses.map(drawnBox);
-  const touching = (i: number, j: number): boolean | null => {
-    const [p, q, bi, bj] = [poses[i], poses[j], boxes[i], boxes[j]];
-    if (!p || !q || !bi || !bj || boxGap(bi, bj) > CONTACT_REACH) return false;
-    const g = measuredPairGap(placed(p), placed(q), 2 * SILHOUETTE_GAP.touch, SILHOUETTE_GAP.touch);
-    // (a pair not measured: not judged)
-    return g.measured ? g.gap <= SILHOUETTE_GAP.touch : null;
-  };
+  const touching = touchReading(poses, boxes);
   const held = new Set<number>([0, ...lined]);
   const loose = poses.map((_, i) => i).filter((i) => !held.has(i));
   let grew = true;
@@ -322,7 +419,7 @@ export function memberBreaks(
       const q = poses[j];
       const bj = boxes[j];
       if (!q || !bj || boxGap(bi, bj) > CONTACT_REACH) continue;
-      const g = measuredPairGap(placed(p), placed(q), CONTACT_REACH);
+      const g = measuredPairGap(placedPose(p), placedPose(q), CONTACT_REACH);
       if (g.measured && (!best || g.gap < best.gap)) best = { j, gap: g.gap };
     }
     out.push({ i, j: best?.j ?? 0, gap: best?.gap ?? CONTACT_REACH, fault: "apart" });

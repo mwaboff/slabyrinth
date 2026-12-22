@@ -9,6 +9,8 @@
  * DROPPED_PICTURE_TEXT (`withoutPicture`): the captions and findings stay, the pixels go.
  */
 import type { MapPlan } from "../../contracts/plan";
+import type { ResolvedPlan } from "../../contracts/resolved";
+import { builtThings, shareOfSpace } from "../../review";
 import {
   validateToolInput,
   validateViewBuild3dBeforeCloseUps,
@@ -16,6 +18,7 @@ import {
 } from "../inputs";
 import { toolsForConversation } from "../serialize";
 import type { Render3dRequest, Render3dResult, ToolOutcome, ToolResultContent } from "../tools";
+import type { ToolRunCtx } from "./context";
 import type { AgentToolContext } from "./ports";
 import { base64, fail, noPlan, unavailable, unknownLevel } from "./results";
 
@@ -55,13 +58,15 @@ const COLOUR_WORDS: Record<NonNullable<Render3dRequest["colour"]>, string> = {
 
 /**
  * The content of a 3D picture result: header and captions, the picture, then the app's findings and suggestions.
- * `colour`: what the picture was asked in (absent: by kind; the app's first-draft look is always by kind).
+ * `colour`: what the picture was asked in (absent: by kind; the app's first-draft look is always by kind). `question`:
+ * what the model is asked of the picture before it reads the findings.
  */
 export function picturesContent(
   version: number,
   r: Render3dResult,
   cause: PictureCause,
   colour: Render3dRequest["colour"] = "kind",
+  question?: string,
 ): ToolResultContent[] {
   const lead =
     cause === "first_draft"
@@ -71,9 +76,30 @@ export function picturesContent(
     { type: "text", text: [lead, ...r.captions].join("\n") },
     { type: "image", mediaType: "image/png", dataBase64: base64(r.png) },
   ];
+  if (question !== undefined) out.push({ type: "text", text: question });
   const after = r.suggestions.trim();
   if (after !== "") out.push({ type: "text", text: after });
   return out;
+}
+
+/**
+ * What a close-up asks before its faults (new working text): a model that is given a list of faults first checks the
+ * faults, and never whether the thing is like what was asked for. With a placement, how much of its space it fills: a
+ * main thing came out small for its hall, and nothing said so.
+ */
+function likenessQuestion(shot: string, resolved: ResolvedPlan | null): string {
+  const id = shot.startsWith("close:") ? shot.slice("close:".length) : null;
+  const shares = (resolved?.levels ?? []).flatMap((L) => {
+    const thing = builtThings(L).find((a) => a.id === id);
+    const s = thing ? shareOfSpace(L, thing) : null;
+    if (s === null) return [];
+    const space = s.area ? (s.area.name ?? s.area.id) : `the open ground of level ${L.id}`;
+    const percent = Math.round((100 * s.taken) / s.of);
+    return [
+      ` It takes ${String(s.taken)} of the ${String(s.of)} cells of ${space} (${percent < 1 ? "under 1" : String(percent)} %).`,
+    ];
+  });
+  return `First its likeness, then the faults: would someone who had not read the request name this thing from its outline, and which single change to that outline would help most?${shares[0] ?? ""}`;
 }
 
 /**
@@ -148,11 +174,15 @@ const TOOLS_RE = /^tools-(\d+)\.(\d+)\.(\d+)$/;
  * Released tool versions (tools-1.11.0 and older) and an unparseable version get exactly what they got before: no
  * line at all.
  */
-export function saysWhenNoLook(toolsVersion: string | undefined): boolean {
+export const saysWhenNoLook = (toolsVersion: string | undefined): boolean => since(toolsVersion, 12);
+
+/** Whether a conversation on `toolsVersion` is asked about a close-up's likeness (tools-1.15.0 on). */
+export const asksLikeness = (toolsVersion: string | undefined): boolean => since(toolsVersion, 15);
+
+/** Whether `toolsVersion` is tools-1.<minor>.0 or later; an unparseable one is not. */
+function since(toolsVersion: string | undefined, minor: number): boolean {
   const m = TOOLS_RE.exec(toolsVersion ?? "");
-  if (!m) return false;
-  const [major, minor] = [Number(m[1]), Number(m[2])];
-  return major > 1 || (major === 1 && minor >= 12);
+  return m !== null && (Number(m[1]) > 1 || (Number(m[1]) === 1 && Number(m[2]) >= minor));
 }
 
 /**
@@ -214,7 +244,11 @@ function missingLevel(plan: MapPlan, shots: readonly string[]): string | null {
   return null;
 }
 
-export async function runViewBuild3d(ctx: AgentToolContext, input: unknown): Promise<ToolOutcome> {
+export async function runViewBuild3d(
+  r: ToolRunCtx,
+  ctx: AgentToolContext,
+  input: unknown,
+): Promise<ToolOutcome> {
   const tool = "view_build_3d";
   // a conversation is held to the schema its tools version showed it (the colour option is tools-1.13.0 on, the
   // close-ups tools-1.14.0 on)
@@ -259,7 +293,11 @@ export async function runViewBuild3d(ctx: AgentToolContext, input: unknown): Pro
         'try fewer views, or use view_map_image or view_plan with format "ascii" instead',
     );
   }
-  const content = picturesContent(ctx.head, result, "asked", req.colour);
+  const question =
+    close !== undefined && asksLikeness(ctx.toolsVersion)
+      ? likenessQuestion(close, close.startsWith("close:") ? r.resolve(ctx.palettes, plan, ctx.head) : null)
+      : undefined;
+  const content = picturesContent(ctx.head, result, "asked", req.colour, question);
   if (notDrawn.length > 0) content.push({ type: "text", text: notDrawnWords(notDrawn) });
   return { ok: true, content };
 }

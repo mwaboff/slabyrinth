@@ -5,10 +5,19 @@
  * (a part's keys, turns and limits, a tile turned off a quarter turn) is arrange/assembly.ts's, reported through the
  * resolver's checks.
  */
-import type { AssemblyPart, ElementId, MapPlan, PlanIssueCode, Severity, Vec2 } from "../contracts/plan";
+import type {
+  Assembly,
+  AssemblyPart,
+  ElementId,
+  MapPlan,
+  PlanIssueCode,
+  Severity,
+  Vec2,
+} from "../contracts/plan";
 import { pushAll } from "../util/lists";
 import { listForHint, nearest } from "../util/strings";
 import { KIND_LABEL, freeId, type ElementLocation } from "./elements";
+import { generatorProfile } from "./generator";
 
 /** One problem, with what validate.ts's sink takes. */
 export interface AssemblyPlanProblem {
@@ -25,9 +34,8 @@ export interface AssemblyPlanProblem {
 /** How many keys one assembly's piece table may hold (contracts/plan.ts Assembly.pieces). */
 export const PIECE_TABLE_MAX = 64;
 
-/** The mounts and claims built so far; the others are refused, not yet built. */
+/** The mounts built so far; the others are refused, not yet built. */
 const BUILT_MOUNTS: ReadonlySet<string> = new Set(["ground"]);
-const BUILT_CLAIMS: ReadonlySet<string> = new Set(["solid"]);
 /** Every problem of the plan's assemblies and placements that needs no expansion, in plan order. */
 export function assemblyPlanProblems(
   plan: MapPlan,
@@ -140,7 +148,7 @@ export function assemblyPlanProblems(
           ...extra,
         });
       // no signed code names a claim; a placement field this build does not support yet is stamp_unsupported's
-      if (s.claim !== undefined && !BUILT_CLAIMS.has(s.claim))
+      if (s.claim === "none" && !generatorProfile(plan).assemblyWays)
         out.push({
           severity: "error",
           code: "stamp_unsupported",
@@ -172,6 +180,31 @@ export function assemblyPlanProblems(
       elementId: a.id,
     });
   });
+  return out;
+}
+
+/**
+ * The words an assembly is written in, with where each stands: its own fields ("ways"), an operator ("sweep"), its fields
+ * ("along smooth") and the forms one takes ("along arc"). Plan/generator.ts VOCABULARY says which need a later generator.
+ */
+export function wordsOf(a: Assembly, path: string): Array<{ word: string; path: string }> {
+  const out = Object.keys(a).map((word) => ({ word, path: `${path}/${word}` }));
+  const walk = (parts: readonly AssemblyPart[], base: string): void => {
+    parts.forEach((p, i) => {
+      if (!("op" in p)) return;
+      const at = `${base}/parts/${i}`;
+      const add = (word: string, field: string): void => {
+        out.push({ word: `${p.op} ${word}`, path: `${at}/${field}` });
+      };
+      out.push({ word: p.op, path: `${at}/op` });
+      for (const field of Object.keys(p)) add(field, field);
+      if ("piece" in p && Array.isArray(p.piece)) add("list of pieces", "piece");
+      if ("path" in p && !Array.isArray(p.path)) add("arc", "path");
+      if (p.op === "ring" && p.centre.length === 3) add("centre of 3", "centre");
+      if ("parts" in p) walk(p.parts, at);
+    });
+  };
+  walk(a.parts, path);
   return out;
 }
 

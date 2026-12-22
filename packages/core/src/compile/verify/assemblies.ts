@@ -8,8 +8,10 @@
  *                             support slack, of each other) that reaches neither the placement's ground (where its
  *                             mount puts its base, below any lift; an air mount has none, and its largest group holds
  *                             itself) nor a piece of another element: one per group, its pieces, part and height above
- *                             what is under it (a group that would stand on its ground but for the placement's lift names the lift). A group made
- *                             only of `apart` parts is meant to stand or hang free and is not reported;
+ *                             what is under it (a group that would stand on its ground but for the placement's lift names the lift:
+ *                             from generator 9 a note, since a lift says it is meant to hang). A group made only of `apart`
+ *                             parts is meant to stand or hang free and is not reported;
+ *   verify_assembly_walk      generator 9 (compile/verify/assemblyWalk.ts): a stated way that fails, a floor nobody reaches;
  *   verify_assembly_flicker   (info) pairs of the placement's pieces with large faces in one plane: two tops, or two
  *                             sides facing the same way (parallel turns only), closer than `COPLANAR.gap` over at least
  *                             `COPLANAR.area` of face both measured shapes hold, exposed (no third piece's envelope
@@ -45,7 +47,8 @@ import {
   type ShellPlace,
 } from "../../arrange/piece";
 import { withPlanMeasures } from "../../palette/planMeasures";
-import { designPieces } from "../../resolve/level/assemblies";
+import { planPointOf as framePointOf } from "../../arrange/instance";
+import { designFloors, designPieces } from "../../resolve/level/assemblies";
 import type { MeasuredShape } from "../../palette/measured";
 import { measuredInside, measuredPairWithin, measuredSilhouette } from "../../palette/pieceShape";
 import { silhouetteBox } from "../../palette/silhouette";
@@ -55,6 +58,7 @@ import { COPLANAR_RULE, SUPPORT_SLACK } from "../../util/sharedChecks";
 import { restsOn } from "../../util/sunk";
 import { TILE_GRID_ASSUMED } from "../../util/tileGrid";
 import { overlapArea, rotateXZ, turnedHalfExtents, type PlanPoint } from "../../util/turn";
+import { designWalk, WALK_CODE, walkFindings } from "./assemblyWalk";
 import type { VerifiedSet, VerifyCtx } from "./context";
 import { planPointOf } from "./placements";
 import {
@@ -77,6 +81,7 @@ export const ASSEMBLY_CHECK_CODES = [
   "verify_assembly_floating",
   "verify_assembly_flicker",
   GROUND_CODE,
+  WALK_CODE,
 ] as const satisfies readonly CompileDiagnosticCode[];
 
 export const FLOAT = {
@@ -1012,6 +1017,8 @@ export interface FindingsOf {
   /** The design's pieces as resolve lays them, each with its path section (laidDesign). */
   readonly laid?: readonly Placed[];
   readonly lift?: number;
+  /** A lifted placement is meant to hang (switch `assemblyWalk`): nothing under it is a note. */
+  readonly liftHangs?: boolean;
 }
 
 /** An assembly placement's findings, as `floatingGroups` and `flickerPairs` read it, on one thing named `name`. */
@@ -1040,7 +1047,7 @@ export function assemblyFindings(
     const whole = n === pieces.length && lifted;
     const counted = floatingWords(name, n, of.design, f.path, f.above);
     out.push({
-      severity: "warning",
+      severity: lifted && of.liftHangs === true ? "info" : "warning",
       code: "verify_assembly_floating",
       count: n,
       message: whole
@@ -1049,7 +1056,9 @@ export function assemblyFindings(
           ? `${counted}: its lift is ${String(lift)}`
           : counted,
       hint: lifted
-        ? "Lower the placement's lift until it stands on what is under it; mark its parts apart if it flies or hangs free on purpose."
+        ? of.liftHangs === true
+          ? "Leave it if it is meant to hang there; else lower the placement's lift until it stands on what is under it."
+          : "Lower the placement's lift until it stands on what is under it; mark its parts apart if it flies or hangs free on purpose."
         : "Rest the part on what is below or sink it into it; mark it apart if it hangs free on purpose.",
       path: f.path,
       at: f.at,
@@ -1157,6 +1166,23 @@ export function checkAssemblies(
       grid?.cell(x, y).floor === true ? grid.top(x, y) : null;
     const floorAt = (at: readonly [number, number] | undefined): number | null =>
       at === undefined ? null : floorTop(at[0], at[1]);
+    /** What is wrong with the ways and floors its design states, over the floors it stands on (generator 9). */
+    const walkOver = (
+      id: string,
+      laid: readonly Placed[] | undefined,
+      inst: ReturnType<VerifyCtx["arrangementOf"]>,
+    ): PieceFinding[] => {
+      const plan = ctx.opts.plan;
+      if (!profile.assemblyWalk || !plan || !laid || inst?.assembly === undefined) return [];
+      const own = designFloors(plan, inst.assembly);
+      if (own.decks.length + own.ways.length === 0) return [];
+      const ground = (x: number, z: number): number | null => {
+        const [px, py] = framePointOf(inst.at, inst.turn, x, z);
+        const top = floorTop(Math.floor(px), Math.floor(py));
+        return top === null ? null : top - inst.base;
+      };
+      return walkFindings(id, designWalk(plan, laid, own, ground));
+    };
     for (const p of lv.placements) {
       const info = placed?.get(p);
       if (!info) continue;
@@ -1197,7 +1223,7 @@ export function checkAssemblies(
       const inst = ctx.arrangementOf(lv.levelId, id);
       const lift = lifts.get(id) ?? 0;
       // its ground: where the mount puts its base, below any lift (a lifted placement stands on what is under it)
-      const base = inst?.mount === "air" ? null : (inst?.base ?? 0) - lift;
+      const base = (inst?.base ?? 0) - lift;
       // the pieces of other things near this placement
       const own = pieces.map((p) => drawnBox(p.pose));
       const g = FLOAT.gap;
@@ -1215,7 +1241,7 @@ export function checkAssemblies(
       // a ground placement (what the build carries: no wall or air mount; a roof mount is refused before it is built,
       // plan/assemblies.ts BUILT_MOUNTS): does it stand on its floor?
       const ground =
-        inst?.mount === undefined && base !== null
+        inst?.mount === undefined
           ? groundFinding(id, pieces, {
               // the floor at its cell (else where its base stands less its lift) and its base as built (on the grid)
               ground: floorAt(cells.get(id)) ?? base,
@@ -1239,7 +1265,8 @@ export function checkAssemblies(
         ...(design ? { design } : {}),
         ...(laid ? { laid } : {}),
         lift,
-      }))
+        liftHangs: profile.assemblyWalk,
+      }).concat(walkOver(id, laid, inst)))
         report.add({
           severity: f.severity,
           code: f.code,

@@ -20,8 +20,8 @@
 import { checkAreaFields, stepAreas, stepBase } from "./level/areas";
 import { stepAssemblies } from "./level/assemblies";
 import { stepBridgeRubble, stepBridges, stepRailings } from "./level/bridges";
-import { stepCaveOutlines, stepCaveRelief } from "./level/caves";
-import type { ResolvedLevel } from "../contracts/resolved";
+import { stepCaveOutlines, stepCaveRelief, withdrawHeldFloors } from "./level/caves";
+import type { ResolvedLevel, ResolvedLink } from "../contracts/resolved";
 import { stepCellRows } from "./level/cellRows";
 import { stepDeadEnds } from "./level/deadEnds";
 import { stepDetailRecipes } from "./level/detail";
@@ -48,11 +48,12 @@ export function runPhase1(s: ResolveLevelState): void {
   work.structs?.afterAreas(work);
   checkUnderSurvivors(work, under);
   stepTerrain(work, "over", terrain);
+  withdrawHeldFloors(work);
   work.structs?.afterTerrain(work);
   stepCaveRelief(work);
   stepPathWaysUp(work, s.paths, s.relief);
   stepPavementFronts(work, s.paths);
-  stepOutline(work, s.paths);
+  stepOutline(work, s.paths, s.chasms);
   stepBridges(work, s.bridges, s.chasms);
   stepRoomFloors(work);
   stepEdges(work, s.bridges);
@@ -69,12 +70,14 @@ export function runPhase1(s: ResolveLevelState): void {
 }
 
 /** Steps 8–9: the plan's features, then everything generated, once the links and floor openings are known. */
-export function runPhase2(s: ResolveLevelState): void {
+export function runPhase2(s: ResolveLevelState, links: readonly ResolvedLink[]): void {
   const work = s.grid;
   const features = s.features;
   // generator 8: the plan's assemblies first, so what follows keeps off the cells a solid one takes
-  stepAssemblies(work, features, s.arrangements, s.paths);
+  const walked = stepAssemblies(work, features, s.arrangements, s.paths, links);
   stepExplicitFeatures(work, features, s.paths);
+  // generator 9: the plan may furnish the cells people walk in a placement; what is generated keeps off them
+  const release = features.hold(walked);
   stepMarket(work, features, s.lines, s.paths, s.openings);
   stepBridgeRubble(work, features, s.bridges);
   stepOpeningRubble(work, features, s.floorOpenings);
@@ -85,6 +88,7 @@ export function runPhase2(s: ResolveLevelState): void {
   stepDeadEnds(work, features, s.openings);
   stepWallFootRubble(work, features, s.floorOpenings, s.openings);
   stepGeneratedFeatures(work, features);
+  release();
 }
 
 /** Step 11: detail recipes over the finished level, within its share of the detail budget. */

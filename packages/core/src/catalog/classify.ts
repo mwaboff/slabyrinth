@@ -1,22 +1,19 @@
 /**
- * Data-driven asset classification: lets the app use assets that arrive with a game update without a
- * code or palette change.
+ * Data-driven asset classification: says what any asset of the user's install is, one a game update added included,
+ * without a code or palette change.
  *
  * - `sizeClass` / `footprintOf` measure an asset from catalog geometry (never hand-entered numbers).
  * - `ROLE_RULES` is DATA: per palette role, the keywords (name, tags, kit folder) and size classes that make an
  *   asset a member. Adding a rule is the only change needed for a new kind of asset.
  * - `classifyAsset` scores an asset against the rules, with the reasons, so a match is explainable.
- * - `autoVariantsFor` turns confidently classified, UNCURATED catalog assets into low-weight extra palette
- *   variants. Curated palette entries stay authoritative: auto variants never replace a role, never add a role a
- *   theme does not already have, never exceed the feature's footprint, and carry `source: "auto"` in their name.
  * - `searchCatalog` is the trustworthy search the model and the `custom` feature use: by keyword, role and size
  *   class; every result says what it is (size class, footprint in cells, matched words) and weak matches are
  *   dropped instead of silently returned.
  *
- * The catalog itself stays a runtime input (the user's install); nothing here bundles it.
+ * The catalog itself stays a runtime input (the user's install); nothing here bundles it. No palette is filled from
+ * these rules: the few uncurated pieces palettes do take are a closed list (palette/auto.ts).
  */
-import type { CatalogAsset, PaletteVariant } from "../contracts/compiler";
-import { geomOf } from "./derive";
+import type { CatalogAsset } from "../contracts/compiler";
 
 export type SizeClass = "ground" | "low" | "medium" | "tall" | "huge";
 
@@ -338,38 +335,6 @@ export function classifyAsset(a: CatalogAsset, rules: readonly RoleRule[] = ROLE
     });
   }
   return out.sort((x, y) => y.score - x.score || (x.role < y.role ? -1 : 1));
-}
-
-/** Catalog-derived palette variant (geometry and footprint from the catalog record). */
-export function variantFromCatalog(a: CatalogAsset, weight: number): PaletteVariant {
-  return { asset: a.uuid, name: `${a.name} (auto)`, geom: geomOf(a), footprint: footprintOf(a), weight };
-}
-
-/**
- * Extra variants for roles that already exist, from uncurated catalog assets. `known` = every uuid the curated
- * palettes reference (never duplicated); `roleFits(role, footprint)` lets the caller reject pieces larger than the
- * feature's footprint. At most `perRole` per role, each with `weight` (curated variants default to 1).
- */
-export function autoVariantsFor(
-  assets: readonly CatalogAsset[],
-  known: ReadonlySet<string>,
-  roleFits: (role: string, footprint: readonly [number, number]) => boolean,
-  opts: { perRole?: number; weight?: number } = {},
-): Record<string, PaletteVariant[]> {
-  const perRole = opts.perRole ?? 4;
-  const weight = opts.weight ?? 0.2;
-  const out: Record<string, PaletteVariant[]> = {};
-  const sorted = [...assets].sort((x, y) => (x.uuid < y.uuid ? -1 : x.uuid > y.uuid ? 1 : 0));
-  for (const a of sorted) {
-    if (known.has(a.uuid.toLowerCase())) continue;
-    const fp = footprintOf(a);
-    for (const c of classifyAsset(a)) {
-      if (c.score < 3 || !roleFits(c.role, fp)) continue;
-      const list = (out[c.role] ??= []);
-      if (list.length < perRole) list.push(variantFromCatalog(a, weight));
-    }
-  }
-  return out;
 }
 
 export interface CatalogQuery {

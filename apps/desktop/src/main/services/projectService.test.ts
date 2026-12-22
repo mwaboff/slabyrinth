@@ -5,7 +5,6 @@ import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FIXTURE_PLAN } from "../fixturePlan";
 import { corePort, projectRig, type ProjectRig } from "./testing/helpers";
-import { sanitizeFileName } from "./projectService";
 
 let rig: ProjectRig | null = null;
 afterEach(async () => {
@@ -19,6 +18,15 @@ afterEach(async () => {
 const read = async (f: string): Promise<Record<string, unknown>> =>
   JSON.parse(await fsp.readFile(f, "utf8")) as Record<string, unknown>;
 
+/** The start of a PNG (base64): all of it that says how large it is. */
+const pngHead = (width: number, height: number): string => {
+  const b = Buffer.alloc(33);
+  b.write("\x89PNG\r\n\x1a\n\0\0\0\rIHDR", "latin1");
+  b.writeUInt32BE(width, 16);
+  b.writeUInt32BE(height, 20);
+  return b.toString("base64");
+};
+
 describe("ProjectService: files", () => {
   it("creates a project file in the projects folder, locks it, and lists it as recent", async () => {
     rig = await projectRig();
@@ -31,8 +39,9 @@ describe("ProjectService: files", () => {
     expect(file["format"]).toBe("slabyrinth/project@1");
     expect(JSON.stringify(file)).not.toMatch(/apiKey|sk-ant/);
     expect(rig.settings.get().projects.recent[0]).toBe(snap.filePath);
-    // A second project with the same name gets a unique file.
+    // A second project with the same name gets a free one, and the file has it too.
     const second = await rig.projects.create({ name: "The Drowned Abbey" });
+    expect(second.name).toBe("The Drowned Abbey 2");
     expect(second.filePath).toBe(path.join(rig.dir, "Projects", "The Drowned Abbey 2.slabyrinth"));
     expect(fs.existsSync(`${snap.filePath as string}.lock`)).toBe(false); // first one was closed
   });
@@ -282,6 +291,37 @@ describe("ProjectService: files", () => {
     expect((await rig.projects.list()).map((e) => e.name)).toEqual(["Beta: the sequel?"]);
   });
 
+  it("lists a map with the picture of the map alone: the legend an older version kept under it is cut off", async () => {
+    rig = await projectRig();
+    const { projects } = rig;
+    await projects.create({ name: "Pictured" });
+    projects.commitVersion({
+      plan: FIXTURE_PLAN,
+      author: "ai",
+      summary: "v1",
+      cause: { type: "create" },
+    });
+    const level = FIXTURE_PLAN.levels[0];
+    if (!level) throw new Error("the fixture has no level");
+    const listed = async (width: number, height: number, version = 1) => {
+      const png = pngHead(width, height);
+      projects.setThumbnail(level.id, version, png);
+      return [png, (await projects.list())[0]?.thumbnailPng] as const;
+    };
+    // 10 px a square, with half a square around the level
+    const [w, h] = [(level.bounds.w + 1) * 10, (level.bounds.h + 1) * 10];
+    const [alone, shown] = await listed(w, h);
+    expect(shown).toBe(alone);
+    const [withLegend, cut] = await listed(w, h + 324);
+    expect(cut).toBe(`${withLegend}@${String(w)}x${String(h)}`);
+    // a picture of another version may be of a level that had another size
+    const [older, asIs] = await listed(w, h + 324, 7);
+    expect(asIs).toBe(older);
+    // not a PNG at all
+    projects.setThumbnail(level.id, 1, "AAAA");
+    expect((await projects.list())[0]?.thumbnailPng).toBe("AAAA");
+  });
+
   it("saveCopyAs / exportPlan / importPlan go through the dialogs", async () => {
     rig = await projectRig();
     await rig.projects.create({ name: "Copy source" });
@@ -306,12 +346,6 @@ describe("ProjectService: files", () => {
     expect(imported?.head).toBe(1);
     expect(imported?.plan?.title).toBe("The Fake Crypt");
     expect(imported?.name).toBe("The Fake Crypt");
-  });
-
-  it("sanitizes file names", () => {
-    expect(sanitizeFileName('a<b>c:"d/e\\f|g?h*')).toBe("a-b-c--d-e-f-g-h-");
-    expect(sanitizeFileName("CON")).toBe("_CON");
-    expect(sanitizeFileName("  ..  ")).toBe("Untitled map");
   });
 });
 
@@ -479,5 +513,34 @@ describe("ProjectService: plan history", () => {
     expect(rig.projects.snapshot().conversation.phase).toBe("build");
     rig.projects.editText({ id: "tomb", set: { notes: "bad" } });
     expect(rig.projects.approve(2)).toMatchObject({ approved: false, blocking: ["Room 2 can't be reached"] });
+  });
+
+  it("a GM who accepts the problems approves a plan the party can't walk through, never one that can't be built", async () => {
+    const sealed = { severity: "error", code: "area_sealed", message: "The vault is walled in." } as const;
+    const broken = { severity: "error", code: "ref_unknown", message: "A door leads to no room." } as const;
+    rig = await projectRig({
+      core: corePort({
+        validate: (p) => (p.levels[0]?.areas.some((a) => a.notes === "broken") ? [sealed, broken] : [sealed]),
+      }),
+    });
+    await rig.projects.create({ name: "Vault" });
+    rig.projects.commitVersion({
+      plan: FIXTURE_PLAN,
+      author: "ai",
+      summary: "v1",
+      cause: { type: "create" },
+    });
+    expect(rig.projects.approve(1).approved).toBe(false);
+    expect(rig.projects.approve(1, true)).toEqual({
+      approved: true,
+      blocking: [],
+      warnings: [sealed.message],
+    });
+    const plan = structuredClone(FIXTURE_PLAN);
+    const room = plan.levels[0]?.areas[0];
+    if (room) room.notes = "broken";
+    rig.projects.commitVersion({ plan, author: "ai", summary: "v2", cause: { type: "create" } });
+    expect(rig.projects.approve(2, true)).toMatchObject({ approved: false, blocking: [broken.message] });
+    expect(rig.projects.snapshot().approvedVersion).toBe(1);
   });
 });

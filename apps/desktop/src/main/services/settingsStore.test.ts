@@ -27,7 +27,7 @@ describe("SettingsStore", () => {
     expect(s.ui.onLaunch).toBe("home");
     expect(s.defaultSelection).toEqual({
       providerId: "anthropic",
-      modelId: "claude-sonnet-5-5",
+      modelId: "claude-sonnet-5-6",
       effort: "medium",
     });
     expect(s.spending.perActionWarnUsd).toBe(1);
@@ -35,11 +35,30 @@ describe("SettingsStore", () => {
     expect(s.projects.folder).toBe(path.join(dir, "Projects"));
   });
 
-  it("a default model saved by an earlier version (or chosen by the user) stays as it is", async () => {
-    const base = defaultSettings(path.join(dir, "Projects"));
-    const saved = { providerId: "anthropic", modelId: "claude-opus-5-5", effort: "high" } as const;
-    await fsp.writeFile(file, JSON.stringify({ ...base, defaultSelection: saved }));
-    expect((await make().load()).defaultSelection).toEqual(saved);
+  it.each(["claude-sonnet-5-5", "claude-opus-5-5"])(
+    "a default model saved by an earlier version (or chosen by the user) stays as it is: %s",
+    async (modelId) => {
+      const base = defaultSettings(path.join(dir, "Projects"));
+      const saved = { providerId: "anthropic", modelId, effort: "high" } as const;
+      await fsp.writeFile(file, JSON.stringify({ ...base, defaultSelection: saved }));
+      expect((await make().load()).defaultSelection).toEqual(saved);
+    },
+  );
+
+  it("a setting that can't be written holds until the app closes, and the caller is told so", async () => {
+    const store = make();
+    await store.load();
+    await fsp.mkdir(file); // a folder where the file would go: every write fails
+    const heard: string[] = [];
+    store.onChange((s) => heard.push(s.ui.theme));
+    await expect(store.update({ ui: { theme: "dark" } })).rejects.toMatchObject({
+      code: "io",
+      message: expect.stringMatching(
+        /^The setting holds until you close Slabyrinth, but it couldn't be saved\. /,
+      ) as unknown,
+    });
+    expect(store.get().ui.theme).toBe("dark");
+    expect(heard).toEqual(["dark"]);
   });
 
   it("merges nested patches, persists, and notifies", async () => {
@@ -134,6 +153,24 @@ describe("SettingsStore", () => {
     await again.load();
     expect(again.flag("debugLogging")).toBe(true);
     expect(JSON.stringify(again.get())).not.toContain("x-featureFlags");
+  });
+
+  it("3D detail: missing until chosen, kept, and a word it does not know reads as missing, nothing else lost", async () => {
+    const store = make();
+    expect("view3dDetail" in (await store.load()).ui).toBe(false);
+    for (const detail of ["low", "medium", "high", "auto"]) {
+      await store.update(settingsPatchSchema.parse({ ui: { view3dDetail: detail } }));
+      expect((await make().load()).ui.view3dDetail).toBe(detail);
+    }
+    expect(settingsPatchSchema.safeParse({ ui: { view3dDetail: "ultra" } }).success).toBe(false);
+    const base = defaultSettings(path.join(dir, "Projects"));
+    await fsp.writeFile(
+      file,
+      JSON.stringify({ ...base, ui: { ...base.ui, theme: "light", view3dDetail: "ultra" } }),
+    );
+    const s = await make().load();
+    expect(s.ui.view3dDetail).toBeUndefined();
+    expect(s.ui.theme).toBe("light");
   });
 
   describe("the agent group (Changes per message, 3D pictures)", () => {

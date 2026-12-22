@@ -5,7 +5,8 @@ import "../setup/setup.css";
 import "../chat/chat.css";
 import { Icon } from "../../ui/Icon";
 import { useApp, type SettingsSection } from "../../stores/app";
-import { useSettings } from "../../stores/settings";
+import { EFFORT_LABEL, useSettings } from "../../stores/settings";
+import { usePieces } from "../../stores/pieces";
 import { useProject } from "../../stores/project";
 import { call, errorMessage } from "../../bridge/client";
 import { run } from "../../app/actions";
@@ -32,6 +33,7 @@ import { AddonSettings } from "../talespire/AddonSettings";
 import { MapSizeSetting } from "./MapSizeSetting";
 import { RevisionLimitSetting } from "./RevisionLimitSetting";
 import { TURN_LIMIT_ROWS, TurnLimitSetting } from "./TurnLimitSettings";
+import { View3dDetailSetting } from "./View3dDetailSetting";
 import { View3dSetting } from "./View3dSetting";
 import { useTaleSpireLink } from "../../stores/talespireLink";
 
@@ -40,7 +42,7 @@ export const UPDATE_CHECK_HELP =
   "Once a day Slabyrinth asks GitHub whether a newer version exists. The request is anonymous: no key, no maps, no identifiers. Nothing is downloaded or installed for you.";
 import { pickProjectsFolder, pickTaleSpireFolder } from "../../app/folders";
 import { EffortControl, ModelList, capsOf, snapEffort } from "../chat/ModelControls";
-import { money, relativeTime, roundCost } from "../../lib/format";
+import { SPENDING_NOTE, relativeTime, spentText } from "../../lib/format";
 import type { AppSettings } from "../../../shared/project";
 import type { IpcRequests } from "../../../shared/ipc";
 
@@ -128,13 +130,20 @@ function AiSection({ s }: { s: AppSettings }) {
       },
     );
   }, [sec?.hasKey, s.defaultSelection.providerId]);
-  const perPlan = (m: (typeof models)[number]): string | null => {
-    if (!caps.hasCost || !m.pricing) return null;
-    const mult = { low: 0.6, medium: 1, high: 1.5, xhigh: 2.2, max: 3 }[
-      m.effort.supported ? m.effort.default : "medium"
-    ];
-    const c = roundCost((14000 * m.pricing.inputPerMTok + 6000 * mult * m.pricing.outputPerMTok) / 1_000_000);
-    return `${c.startsWith("<") ? c : `≈ ${c}`} per plan`;
+  const askRemoveKey = (providerId: string): void => {
+    useApp.getState().askConfirm({
+      title: "Remove your key from this computer?",
+      body: "You'll need to paste it again to keep mapping.",
+      confirm: "Remove key",
+      cancel: "Keep it",
+      danger: true,
+      onConfirm: () => {
+        void run("secrets:clearApiKey", { providerId }, "Couldn't remove the key.", () => {
+          void refreshSecrets();
+          setCheck(null);
+        });
+      },
+    });
   };
   return (
     <>
@@ -195,17 +204,9 @@ function AiSection({ s }: { s: AppSettings }) {
                 </button>
                 <button
                   className="btn btn--sm btn--ghost"
-                  onClick={() =>
-                    void run(
-                      "secrets:clearApiKey",
-                      { providerId: active.id },
-                      "Couldn't remove the key.",
-                      () => {
-                        void refreshSecrets();
-                        setCheck(null);
-                      },
-                    )
-                  }
+                  onClick={() => {
+                    askRemoveKey(active.id);
+                  }}
                 >
                   Remove
                 </button>
@@ -225,17 +226,9 @@ function AiSection({ s }: { s: AppSettings }) {
               {sec?.unreadable === true && (
                 <button
                   className="btn btn--sm btn--ghost"
-                  onClick={() =>
-                    void run(
-                      "secrets:clearApiKey",
-                      { providerId: active.id },
-                      "Couldn't remove the key.",
-                      () => {
-                        void refreshSecrets();
-                        setCheck(null);
-                      },
-                    )
-                  }
+                  onClick={() => {
+                    askRemoveKey(active.id);
+                  }}
                 >
                   Remove saved key
                 </button>
@@ -256,7 +249,6 @@ function AiSection({ s }: { s: AppSettings }) {
           models={models}
           value={s.defaultSelection.modelId}
           caps={caps}
-          perPlan={perPlan}
           ariaLabel="Default model"
           onPick={(m) => {
             const snap = snapEffort(m, s.defaultSelection.effort);
@@ -283,7 +275,7 @@ function AiSection({ s }: { s: AppSettings }) {
               on={s.smartEffort}
               onChange={(v) => void update({ smartEffort: v })}
               label="Smart effort"
-              help="Use Balanced for chat-only replies, and your chosen effort when the plan changes."
+              help={`Use ${String(EFFORT_LABEL.medium)} for chat-only replies, and your chosen effort when the plan changes.`}
             />
           </div>
         </Row>
@@ -299,11 +291,26 @@ function AiSection({ s }: { s: AppSettings }) {
       <Row label="3D view">
         <View3dSetting s={s} />
       </Row>
-      {TURN_LIMIT_ROWS.filter((r) => r.field !== "maxAssemblyRevisionsPerTurn").map((r) => (
-        <Row key={r.field} label={r.label}>
-          <TurnLimitSetting s={s} row={r} />
+      <Row label="3D detail">
+        <View3dDetailSetting s={s} />
+      </Row>
+      {/* nobody needs these to make a map: how Claude works inside one message */}
+      <details className="sadv">
+        <summary>Advanced</summary>
+        {TURN_LIMIT_ROWS.filter((r) => r.field !== "maxAssemblyRevisionsPerTurn").map((r) => (
+          <Row key={r.field} label={r.label}>
+            <TurnLimitSetting s={s} row={r} />
+          </Row>
+        ))}
+        <Row label="Reasoning">
+          <Check
+            on={s.showReasoning}
+            onChange={(v) => void update({ showReasoning: v })}
+            label="Show Claude's reasoning"
+            help="From the next message on, each reply has a summary of what Claude was thinking, closed until you open it."
+          />
         </Row>
-      ))}
+      </details>
     </>
   );
 }
@@ -344,24 +351,27 @@ function SpendingSection({ s }: { s: AppSettings }) {
   return (
     <>
       <h3>Spending</h3>
-      <p className="lead">Estimates from token counts; your Anthropic bill is authoritative.</p>
+      <p className="lead">{SPENDING_NOTE}</p>
       <Row label="Totals">
         <div className="totals">
           <span>This map</span>
-          <b>{project ? money(project.conversation.totals.cost?.amount ?? 0) : "—"}</b>
+          <b>
+            {project ? spentText(project.conversation.totals.cost, project.conversation.totals.usage) : "—"}
+          </b>
           <span>All time</span>
-          <b>{money(s.spending.allTime.cost?.amount ?? 0)}</b>
+          <b>{spentText(s.spending.allTime.cost, s.spending.allTime.usage)}</b>
         </div>
       </Row>
-      <Row label="Per action">
+      <Row label="Per request">
         <div className="inline">
-          Ask me before a single action over
+          Warn me when one request passes
           <MoneyField
-            label="Per-action limit"
+            label="Per-request limit"
             value={s.spending.perActionWarnUsd}
             onChange={(v) => void update({ spending: { perActionWarnUsd: v } })}
           />
         </div>
+        <span className="trust">A request is one message to Claude. The warning doesn't stop it.</span>
       </Row>
       <Row label="Per map">
         <div className="inline">
@@ -381,6 +391,7 @@ type Palette = IpcRequests["palettes:list"]["res"][number];
 
 function TaleSpireSection({ s }: { s: AppSettings }) {
   const catalog = useSettings((x) => x.catalog);
+  const pieces = usePieces((x) => x.info);
   const busy = useSettings((x) => x.catalogBusy);
   const update = useSettings((x) => x.update);
   const [report, setReport] = useState<string | null>(null);
@@ -450,6 +461,12 @@ function TaleSpireSection({ s }: { s: AppSettings }) {
               ? ` · scanned ${relativeTime(catalog.generatedAt)}`
               : ""}
           </dd>
+          {pieces !== null && (
+            <>
+              <dt>Pieces</dt>
+              <dd data-testid="pieces-status">{pieces.message}</dd>
+            </>
+          )}
           <dt />
           <dd>
             <button className="btn btn--sm" disabled={busy || builtin} onClick={() => void refresh()}>

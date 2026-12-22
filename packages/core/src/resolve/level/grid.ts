@@ -183,6 +183,11 @@ export class ResolveGrid {
    * features), so a feature refused there is told what took it. Empty on every level without one.
    */
   readonly assemblyCells = new Map<number, string>();
+  /**
+   * Generator 9 (`assemblyWays`): the floor an assembly placement lays over each cell, no more than a step above the
+   * level's own (absolute; the same stage writes it). What is set on the cell stands on it.
+   */
+  readonly assemblyFloors = new Map<number, number>();
   /** The object each area belongs to (`<object>~~<part>`, objects/siteIds.ts `areaObject`), by area index. */
   private readonly areaObjects: ReadonlyArray<string | null>;
   /** The cells an object's hull stands in on this level (LevelContext.objectGround), by local index. */
@@ -882,6 +887,8 @@ export class ResolveGrid {
 
   /** Absolute height a feature anchored on cell `i` stands at, `lift` tiles above the floor. */
   featureBase(i: number, lift: number): number {
+    const laid = this.assemblyFloors.get(i);
+    if (laid !== undefined) return laid + lift;
     const h =
       i >= 0 && !(this.state[i] === CELL.VOID && this.profile.voidIsBasePlane)
         ? (this.height[i] as number) / 4
@@ -946,7 +953,7 @@ export class ResolveGrid {
       if ((this.flags[i] as number) & CELL_FLAG.STEPS) return `cell ${x},${y} holds a flight of steps`;
       const placement = this.assemblyCells.get(i);
       if (info.blocking && placement !== undefined)
-        return `cell ${x},${y} is taken by stamp "${placement}" (a solid assembly placement)`;
+        return `cell ${x},${y} is taken by stamp "${placement}" (${this.profile.assemblyWays ? "an" : "a solid"} assembly placement)`;
       if (info.blocking && (this.flags[i] as number) & CELL_FLAG.FEATURE)
         return `cell ${x},${y} is taken by another feature`;
     }

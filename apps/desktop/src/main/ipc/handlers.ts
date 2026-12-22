@@ -15,7 +15,8 @@ import type { CatalogService } from "../services/talespire/catalogService";
 import type { TaleSpireLinkService } from "../services/talespire/link/linkService";
 import type { TaleSpireService } from "../services/talespire/taleSpireService";
 import type { UpdateService } from "../services/updateService";
-import { AppFailure } from "../util/errors";
+import { tryFolder } from "../util/atomicWrite";
+import { AppFailure, fileTrouble } from "../util/errors";
 import { checkLocalPath, pathKey } from "../util/safePath";
 import type { Handlers } from "./router";
 import { view3dHandlers, type MeshesApi, type View3dApi } from "./view3dHandlers";
@@ -98,7 +99,11 @@ export function createHandlers(s: HandlerServices): Handlers {
     "settings:get": () => s.settings.get(),
     "settings:update": async (req) => {
       const folder = req.projects?.folder;
-      if (folder !== undefined) acceptFolder(folder, s.settings.get().projects.folder);
+      // (said while the GM is choosing, not when the first map can't be made there)
+      if (folder !== undefined)
+        await tryFolder(acceptFolder(folder, s.settings.get().projects.folder)).catch((err: unknown) => {
+          throw new AppFailure("io", `Maps can't be saved there. ${fileTrouble(err, "that folder")}`);
+        });
       return s.settings.update(req);
     },
 
@@ -156,7 +161,7 @@ export function createHandlers(s: HandlerServices): Handlers {
     "plan:restore": (req) => s.projects.restore(req.version),
     "plan:getVersion": (req) => s.projects.getVersion(req.version),
     "plan:diff": (req) => s.projects.diff(req.from, req.to),
-    "plan:approve": (req) => s.projects.approve(req.version),
+    "plan:approve": (req) => s.projects.approve(req.version, req.acceptProblems),
     "plan:editText": (req) => s.projects.editText(req),
     "brief:update": (req) => s.projects.updateBrief(req.set),
 
@@ -164,7 +169,6 @@ export function createHandlers(s: HandlerServices): Handlers {
       requireProject();
       return engine().send(req);
     },
-    "chat:estimate": (req) => engine().estimate(req),
     "chat:cancel": (req) => engine().cancel(req.turnId),
     "chat:retry": (req) => {
       requireProject();

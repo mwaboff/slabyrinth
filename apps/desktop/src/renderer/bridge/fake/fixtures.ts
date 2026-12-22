@@ -12,6 +12,7 @@ import {
 } from "@slabyrinth/core";
 import type { DesignBrief, MapPlan, MapSelection, PlanHistory, PlanOp } from "@slabyrinth/core";
 import type { ChatItem, ModelSelection, Usage } from "../../../main/agent/provider/types";
+import { sanitizeFileName } from "../../../shared/mapName";
 import type { BuildRecord, ChatMessageMeta } from "../../../shared/project";
 import exampleARaw from "../../../../../../packages/core/test/fixtures/plans/example-a.json?raw";
 import exampleBRaw from "../../../../../../packages/core/test/fixtures/plans/example-b.json?raw";
@@ -52,6 +53,10 @@ export interface FakeProject {
   /** Slab text per build (main recompiles these deterministically; the fake keeps them). */
   slabs: Record<string, Record<string, string>>;
 }
+
+/** The file of a map called `name` in the fake's projects folder. */
+export const fakePath = (name: string): string =>
+  `C:\\Users\\GM\\Documents\\Slabyrinth\\${sanitizeFileName(name)}.slabyrinth`;
 
 /** A fixture plan of the repository, checked with core's plan schema like any plan from outside. */
 export const loadFixturePlan = (raw: string): MapPlan => {
@@ -223,7 +228,7 @@ function buildProject(args: {
   return {
     id: args.id,
     name: args.name,
-    path: `C:\\Users\\GM\\Documents\\Slabyrinth\\${args.name}.slabyrinth`,
+    path: fakePath(args.name),
     createdAt: ago(now, args.minutesAgo + 60 * 24 * 3),
     updatedAt: ago(now, args.minutesAgo),
     lastActivityAt: ago(now, args.minutesAgo),

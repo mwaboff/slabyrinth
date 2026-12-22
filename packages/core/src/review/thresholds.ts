@@ -141,6 +141,14 @@ export const REVIEW = {
     /** Primary pieces within this many cells are one group; more groups than `maxPrimaries` compete. */
     groupRadius: 6,
     maxPrimaries: 2,
+    /**
+     * An assembly is a focal point (switch `assembliesAreFocal`) when its placement covers this many cells or stands
+     * this tall (a figure's height and over), and the level holds no more than this many of the design (more is a row
+     * or a set of furniture).
+     */
+    builtCells: 4,
+    builtTall: 2,
+    builtCopies: 2,
   },
   routes: {
     weight: 5,

@@ -16,7 +16,13 @@ import {
   designAlone,
   type AssemblyCheckReport,
 } from "@slabyrinth/core/agent";
-import type { Assembly, AssemblyPart, AssemblyPiece, MapPlan } from "@slabyrinth/core/contracts/plan";
+import type {
+  Assembly,
+  AssemblyPart,
+  AssemblyPiece,
+  GeneratorVersion,
+  MapPlan,
+} from "@slabyrinth/core/contracts/plan";
 import { buildPaletteCatalog } from "@slabyrinth/core/palette";
 import { envelopesKept } from "../../../../../packages/core/src/palette/silhouette";
 import { boxMesh, boxMeshSource, type MeshSource } from "@slabyrinth/scene3d";
@@ -78,8 +84,8 @@ const boxMeshes = (cold: ReadonlySet<string> = new Set()): MeshSource => ({
 });
 
 /** The assembly fixture with its one design replaced by `parts` (of the box pieces), and its `meant`. */
-function planOf(parts: AssemblyPart[], meant?: Assembly["meant"]): MapPlan {
-  const p = loadPlan("assembly-ground");
+function planOf(parts: AssemblyPart[], meant?: Assembly["meant"], generator?: GeneratorVersion): MapPlan {
+  const p = loadPlan("assembly-ground", generator === undefined ? {} : { generator });
   const design = p.assemblies?.[0];
   if (!design) throw new Error("the fixture has no design");
   design.pieces = { block: BLOCK.id, beam: BEAM.id, slab: SLAB.id };
@@ -226,6 +232,35 @@ describe("an assembly's checks on meshes agree with its checks on probes", () =>
       for (const r of [meshes, probes]) expect(r?.findings.map((f) => f.code)).not.toContain("detached");
     }
   });
+});
+
+describe("a piece held from the side (generator 9): real contact in any direction carries, on meshes as on probes", () => {
+  const post: AssemblyPart = { id: "post", piece: "block", at: [0, 0, 0] };
+  const top: AssemblyPart = { id: "top", piece: "block", at: [0, 1, 0] };
+  /** A beam 2 long beside the upper block, its near end `gap` off the block's side, a block on its far end. */
+  const arm = (gap: number, turn = 0): AssemblyPart[] => {
+    const c = Math.cos((turn * Math.PI) / 180);
+    const s = Math.sin((turn * Math.PI) / 180);
+    return [
+      post,
+      top,
+      { id: "arm", role: "rests", piece: "beam", at: [(1.5 + gap) * c, 1.25, -(1.5 + gap) * s], turn },
+      { id: "load", role: "rests", piece: "block", at: [(2 + gap) * c, 1.75, -(2 + gap) * s] },
+    ];
+  };
+  const floats = (r: Report): string[] =>
+    (r?.findings ?? []).filter((f) => f.code === "floating").map((f) => f.part);
+
+  for (const turn of [0, 90, 180])
+    it(`an arm on a post's side at ${String(turn)} degrees is held with what stands on it; 0.2 off it, both float`, async () => {
+      const held = await both(planOf(arm(0, turn), undefined, 9));
+      expect([floats(held.meshes), floats(held.probes)]).toEqual([[], []]);
+      const off = await both(planOf(arm(0.2, turn), undefined, 9));
+      expect(floats(off.probes)).toEqual(["arm"]);
+      expect(floats(off.meshes)).toEqual(["arm"]);
+      // (generator 8's 3D check says it floats where its own build check does not)
+      expect(floats((await both(planOf(arm(0, turn), undefined, 8))).meshes)).toHaveLength(1);
+    });
 });
 
 describe("open seams and hidden pieces on meshes: one line per part, as probes count a part's seams", () => {

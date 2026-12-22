@@ -3,44 +3,40 @@
  *  (a) while Claude works, Enter queues instead of being blocked; a queued message is edited and the queue reordered;
  *      each clean reply sends the next one, one per turn; a reply the GM stops pauses the queue, and it stays paused
  *      (through a later clean reply too) until the GM presses "Resume queue".
- *  (b) leaving the project sends nothing: the queued words are in that project's message box when the GM comes back.
+ *  (b) "Send now" stops the reply and sends the typed message, or a queued one out of turn; the rest of the queue goes
+ *      on after the new reply.
+ *  (c) leaving the project sends nothing: the queued words are in that project's message box when the GM comes back.
+ *  (d) leaving it while Claude works stops the reply, and the app says so.
  */
 import { existsSync, readFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
-import { cleanRun, launch, newRun, type Run } from "./helpers";
+import { expect, test } from "@playwright/test";
+import { cleanRun, finishSetup, invoke, launch, newRun, unwrap, type Run } from "./helpers";
 
 const say = (text: string) => ({ type: "text", text });
 const usage = { inputTokens: 1000, outputTokens: 400, cacheReadTokens: 0, cacheWriteTokens: 0 };
 const reply = (text: string, delayMs = 0) => ({ kind: "reply", usage, delayMs, parts: [say(text)] });
 
-/** The user messages the model was sent, as the provider saw them in its latest request. */
-function userTexts(run: Run): string[] {
+/** The conversation as the provider saw it in its latest request. */
+function transcript(run: Run): Array<{ type: string; text?: string }> {
   if (!existsSync(run.log)) return [];
   const lines = readFileSync(run.log, "utf8")
     .split("\n")
     .filter((l) => l.trim() !== "");
   const last = lines.at(-1);
   if (last === undefined) return [];
-  const req = JSON.parse(last) as { transcript: Array<{ type: string; text?: string }> };
-  return req.transcript.filter((i) => i.type === "user").map((i) => i.text ?? "");
+  return (JSON.parse(last) as { transcript: Array<{ type: string; text?: string }> }).transcript;
 }
+/** The user messages the model was sent. */
+const userTexts = (run: Run): string[] =>
+  transcript(run)
+    .filter((i) => i.type === "user")
+    .map((i) => i.text ?? "");
 const requests = (run: Run): number =>
   existsSync(run.log)
     ? readFileSync(run.log, "utf8")
         .split("\n")
         .filter((l) => l.trim() !== "").length
     : 0;
-
-async function finishSetup(page: Page): Promise<void> {
-  const setup = page.getByRole("dialog", { name: "Welcome to Slabyrinth" });
-  await setup.getByLabel("Anthropic API key").fill("sk-ant-e2e-test-0000000000000000");
-  await setup.getByRole("button", { name: "Check key" }).click();
-  await expect(setup.getByText(/Key works/)).toBeVisible({ timeout: 15_000 });
-  await setup.getByRole("button", { name: "Next" }).click();
-  await setup.getByRole("button", { name: "Continue without it" }).click({ timeout: 15_000 });
-  await setup.getByRole("button", { name: "Start mapping" }).click();
-  await expect(setup).toBeHidden();
-}
 
 let run: Run;
 test.afterEach(() => {
@@ -148,6 +144,114 @@ test("Queue: Enter queues while Claude works, an edit and a reorder stick, clean
       "Never mind the braziers",
       "Add a balcony",
     ]);
+  } finally {
+    await app.close();
+  }
+});
+
+test("Send now: Ctrl+Enter interrupts Claude with the typed message, a row's button with a queued one, and the rest follows", async () => {
+  test.setTimeout(120_000);
+  const asks = "Shall I make the hall 12 squares wide?";
+  run = newRun("slabyrinth-e2e-send-now-", [
+    { kind: "hang", usage, stream: [{ type: "text_delta", text: asks }] },
+    { kind: "hang", usage, stream: [{ type: "thinking", title: "Measuring the hall" }] },
+    reply("Lit, and the hall is 10 wide."),
+    reply("A balcony over the nave."),
+  ]);
+  const { app, page } = await launch(run);
+  try {
+    await finishSetup(page);
+    const composer = page.getByLabel("Message Slabyrinth");
+    const tray = page.getByRole("region", { name: "Queued messages" });
+    const rows = tray.getByRole("listitem");
+    const thread = page.getByRole("log", { name: "Conversation" });
+    const working = page.locator(".working");
+
+    await composer.fill("Make the hall bigger");
+    await composer.press("Enter");
+    await expect(thread.getByText(asks)).toBeVisible();
+    await composer.fill("Add a balcony");
+    await composer.press("Enter");
+    await composer.fill("Light the braziers");
+    await composer.press("Enter");
+
+    // ── the typed message: the reply stops and it goes, past the two that wait ──
+    await composer.fill("yes, but smaller");
+    // (the three buttons fit beside the model's name)
+    const box = await page.locator(".cbox").boundingBox();
+    const queue = await page.getByRole("button", { name: "Add to queue (Enter)" }).boundingBox();
+    if (box === null || queue === null) throw new Error("no composer");
+    expect(queue.x + queue.width).toBeLessThan(box.x + box.width);
+    await composer.press("Control+Enter");
+    await expect(working).toContainText("Measuring the hall");
+    await expect(composer).toHaveValue("");
+    await expect(rows).toHaveText(["1Add a balcony", "2Light the braziers"]);
+    await expect(tray.getByText("2 messages queued")).toBeVisible();
+    expect(userTexts(run)).toEqual(["Make the hall bigger", "yes, but smaller"]);
+    // the app's note goes with it; the stopped reply stays in the chat, above the new message
+    expect(transcript(run).at(-2)?.type).toBe("context");
+    await expect(thread.locator(".msg-user, .meta")).toHaveText([
+      "Make the hall bigger",
+      /^Stopped/,
+      "yes, but smaller",
+    ]);
+
+    // ── a queued one, out of turn: Claude was thinking ──
+    await tray.getByRole("button", { name: "Send queued message 2 now" }).click();
+    await expect(thread.getByText("Lit, and the hall is 10 wide.")).toBeVisible();
+    await expect(thread.getByText("Cut off while thinking.")).toBeVisible();
+
+    // ── that reply ends cleanly, and the message that waited goes by itself ──
+    await expect(thread.getByText("A balcony over the nave.")).toBeVisible();
+    await expect(tray).toHaveCount(0);
+    expect(userTexts(run)).toEqual([
+      "Make the hall bigger",
+      "yes, but smaller",
+      "Light the braziers",
+      "Add a balcony",
+    ]);
+  } finally {
+    await app.close();
+  }
+});
+
+test("a map left while Claude works: the app says that the reply was stopped", async () => {
+  test.setTimeout(120_000);
+  run = newRun("slabyrinth-e2e-left-", [{ kind: "hang" }, { kind: "hang" }]);
+  const { app, page } = await launch(run);
+  try {
+    await finishSetup(page);
+    const ask = async (text: string): Promise<string> => {
+      await page.getByLabel("Message Slabyrinth").fill(text);
+      await page.getByLabel("Message Slabyrinth").press("Enter");
+      await expect(page.getByRole("button", { name: "Stop (Esc)" })).toBeVisible();
+      const { filePath } = unwrap(await invoke(page, "project:snapshot", undefined));
+      if (filePath === null) throw new Error("no map file");
+      return filePath;
+    };
+    const told = page.getByText(/^Claude's reply on ".+" was stopped, because you left that map\.$/);
+
+    // ── by going Home ──
+    const first = await ask("A crypt under a ruined abbey");
+    await page.getByRole("button", { name: /^Slabyrinth$/ }).click();
+    await expect(told).toHaveText(`Claude's reply on "Untitled map" was stopped, because you left that map.`);
+    // (nothing was used, so nothing is said of money)
+    await page.getByRole("button", { name: /Continue/ }).click();
+    await expect(page.getByText("Stopped", { exact: true })).toBeVisible();
+    await expect(page.getByTitle("Spent on this map")).toHaveCount(0);
+    await expect(told).toHaveCount(0, { timeout: 15_000 });
+
+    // ── by another map's file, double-clicked ──
+    await page.keyboard.press("Control+n");
+    await expect(page.getByText("Stopped", { exact: true })).toHaveCount(0);
+    const second = await ask("A tower");
+    expect(second).not.toBe(first);
+    await app.evaluate(({ app: main }, f) => {
+      main.emit("second-instance", {}, ["slabyrinth.exe", f], "");
+    }, first);
+    await expect(page.getByText("A crypt under a ruined abbey")).toBeVisible();
+    await expect(told).toHaveCount(1);
+    await expect(told).not.toContainText(`"Untitled map"`);
   } finally {
     await app.close();
   }

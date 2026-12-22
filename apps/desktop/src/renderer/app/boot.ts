@@ -3,6 +3,7 @@
  * subscribe to main's events, and pick the first route. A project may already be open from a file
  * association, so project:snapshot is asked first (WP5 note).
  */
+import { agentSettings } from "../../shared/agentSettings";
 import type { SlabyrinthApi } from "../../shared/ipc";
 import { call, on, send, setBridge, tryCall } from "../bridge/client";
 import { answerImageRequest } from "../../shared/imageRequests";
@@ -11,12 +12,13 @@ import { resolveAsync } from "../map/resolveClient";
 import { useApp } from "../stores/app";
 import { useChat } from "../stores/chat";
 import { useMap } from "../stores/map";
+import { followPieces } from "../stores/pieces";
 import { switchProject, useProject } from "../stores/project";
 import { useSettings } from "../stores/settings";
 import { useBuild } from "../stores/build";
 import { useTaleSpireLink } from "../stores/talespireLink";
 import { useUpdates } from "../stores/updates";
-import { openSnapshot, reportUnhandled } from "./actions";
+import { openSnapshot, reportUnhandled, showOpenedFile } from "./actions";
 import { runMenuCommand } from "./commands";
 import { announceRecovery } from "./recovered";
 
@@ -60,11 +62,12 @@ export function subscribeEvents(): void {
       useProject.getState().applyPlanChanged(e);
       useMap.getState().preview(null);
       if (e.plan === null) {
-        // e.g. Retry of the turn that drew the first plan: back to the brief, nothing to check or compare
-        useMap.getState().setIssues([]);
-        useMap.getState().setCompare({ on: false, against: null });
+        // e.g. Retry of the turn that drew the first plan: back to the brief, nothing to check
+        useMap.getState().setIssues([], null);
         useMap.getState().setTab("map");
       }
+      // a comparison was asked for with the version that was on the map
+      if (e.head !== before) useMap.getState().setCompare({ on: false, against: null });
       if (before > 0 && e.head > 0 && e.head !== before) {
         void tryCall("plan:diff", { from: before, to: e.head }).then((r) => {
           if (r.ok) useMap.getState().pulseRooms([...r.value.areas.added, ...r.value.areas.changed]);
@@ -72,6 +75,8 @@ export function subscribeEvents(): void {
       }
     }),
     on("project:changed", (e) => {
+      // (looks at the map on the screen as it is before the change)
+      void showOpenedFile(e.filePath);
       useProject.getState().applyProjectChanged(e);
     }),
     on("settings:changed", (s) => {
@@ -84,10 +89,16 @@ export function subscribeEvents(): void {
     }),
     on("catalog:changed", (r) => {
       void useSettings.getState().refreshCatalog();
+      const { settings } = useSettings.getState();
+      const pieces = (n: number): string => `${n.toLocaleString()} ${n === 1 ? "piece" : "pieces"}`;
       if (r.added > 0 || r.removed.length > 0)
         useApp.getState().toast({
-          lead: `TaleSpire was updated — ${r.added} new assets found.`,
-          body: "The asset library is up to date.",
+          lead: `TaleSpire was updated: ${r.added > 0 ? pieces(r.added) : pieces(r.removed.length)} ${r.added > 0 ? "added" : "removed"}.`,
+          // main measures them after the check (never with 3D off)
+          body:
+            r.added > 0 && settings !== null && agentSettings(settings).view3d
+              ? "Slabyrinth measures the new ones in the background."
+              : "The asset library is up to date.",
           action: {
             label: "View",
             run: () => {
@@ -96,6 +107,7 @@ export function subscribeEvents(): void {
           },
         });
     }),
+    followPieces(),
     on("compile:progress", (p) => {
       useBuild.getState().setProgress(p);
     }),
@@ -117,8 +129,8 @@ export function subscribeEvents(): void {
       void answerImageRequest(req, {
         getPlan: (version) => call("plan:getVersion", { version }),
         resolve: (plan, version, options) => resolveAsync(plan, version, options),
-        render: (list, pxPerCell) =>
-          renderPng(list, mapThemeFor("dark"), { pxPerCell, background: "theme", legend: true }),
+        render: (list, pxPerCell, legend) =>
+          renderPng(list, mapThemeFor("dark"), { pxPerCell, background: "theme", legend }),
         send: (result) => {
           send("render:imageResult", result);
         },
@@ -173,6 +185,8 @@ export async function boot(): Promise<void> {
       return;
     }
   }
+  // (the file the app was started with was still being opened when its snapshot was asked for, and is on the screen now)
+  if (useProject.getState().snap !== null) return;
   useApp.getState().setRoute("home");
   void useProject.getState().loadList();
 }

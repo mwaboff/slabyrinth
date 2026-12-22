@@ -17,7 +17,8 @@ import { elementSeed, subSeed } from "../../util/hash";
 import { type ChasmGeometry, type ChasmSample, chasmGeometry, chasmSampleAt } from "../chasm";
 import { type ChannelCell, type ReachPlan, planReaches } from "../falls";
 import { materialOrdinal } from "../materials";
-import { STILL_WATER, riverCourse } from "../water";
+import { maxOf } from "../../util/lists";
+import { STILL_WATER, crosses, riverCourse, riverMargins } from "../water";
 import type { BridgeRequest } from "./bridges";
 import type { ResolveGrid } from "./grid";
 
@@ -31,6 +32,8 @@ export class ChasmRecords {
   readonly upperReach = new Set<number>();
   /** The bridges the ops ask for, in op order: laid by the bridge pass after the area bridges. */
   readonly bridgeRequests: BridgeRequest[] = [];
+  /** Generator 9: the banks those bridges stand on, which the board's ragged outline leaves (stepOutline). */
+  readonly landings = new Set<number>();
 }
 
 /** Generator 3: a long rift or river strays from the line between its ends by about this share of its length. */
@@ -44,25 +47,129 @@ const POOL_MAX_BANK_Q = 4;
  * A river's inner points are drawn off the border, but never onto higher ground than the plan put them on (a brook at
  * the foot of a terrace stays at its foot): a moved point that would climb goes back where it was drawn.
  */
-export function keepOffHighGround(work: ResolveGrid, drawn: readonly Vec2[], course: Vec2[]): Vec2[] {
+function keepOffHighGround(work: ResolveGrid, drawn: readonly Vec2[], course: Vec2[]): Vec2[] {
   const hAt = (p: Vec2): number => {
     const i = work.idx(Math.round(p[0]), Math.round(p[1]));
     return i < 0 ? 0 : (work.height[i] as number);
   };
-  const key = (p: Vec2): string => `${p[0]},${p[1]}`;
-  const original = new Set(drawn.map(key));
-  // inner points line up with the drawn points (extensions are only added at the ends)
-  const offset = course.length > drawn.length && !original.has(key(course[0] as Vec2)) ? 1 : 0;
+  const original = new Set(drawn.map(cellKey));
+  const offset = startAdded(drawn, course);
   return course.map((p, k) => {
     const d = drawn[k - offset];
-    if (!d || original.has(key(p))) return p;
+    if (!d || original.has(cellKey(p))) return p;
     return hAt(p) > hAt(d) ? ([d[0], d[1]] as Vec2) : p;
   });
 }
 
+const cellKey = (p: Vec2): string => `${p[0]},${p[1]}`;
+
+/** How many points a course has before the first drawn one (1 or 0): the others line up, as only its ends are added to. */
+const startAdded = (drawn: readonly Vec2[], course: readonly Vec2[]): number =>
+  course.length > drawn.length && !drawn.some((d) => cellKey(d) === cellKey(course[0] as Vec2)) ? 1 : 0;
+
 /** The level's cells as a box (inclusive), for courses that run to the board edge. */
-export function boardBox(work: ResolveGrid): { x0: number; y0: number; x1: number; y1: number } {
-  return { x0: work.bx, y0: work.by, x1: work.bx + work.w - 1, y1: work.by + work.h - 1 };
+const boardBox = (work: ResolveGrid): { x0: number; y0: number; x1: number; y1: number } => ({
+  x0: work.bx,
+  y0: work.by,
+  x1: work.bx + work.w - 1,
+  y1: work.by + work.h - 1,
+});
+
+/** A drawn point whose nearest water lies this many cells away or more is told of. */
+const MOVED = 3;
+/** At most this many such points are named. */
+const MOVED_NAMED = 4;
+
+/**
+ * The course water drawn as a line is laid on: a river's crosses the map from one board edge to another, off the border
+ * in between (generator 2; still water keeps its course). Generator 9 (`waterAsDrawn`): one that does not cross the map
+ * is laid as drawn (`asDrawn`: nor does it wander), and one laid elsewhere than drawn says where (`tellMoved`).
+ */
+export function waterCourse(
+  work: ResolveGrid,
+  op: { readonly id: string; readonly width: number },
+  drawn: readonly Vec2[],
+): { readonly course: readonly Vec2[]; readonly asDrawn: boolean } {
+  if (!work.profile.riverCourses || STILL_WATER.test(op.id)) return { course: drawn, asDrawn: false };
+  const box = boardBox(work);
+  if (work.profile.waterAsDrawn && !crosses(drawn, box, op.width)) return { course: drawn, asDrawn: true };
+  return { course: keepOffHighGround(work, drawn, riverCourse(drawn, box, op.width)), asDrawn: false };
+}
+
+/**
+ * Generator 9 (`waterAsDrawn`): says where the water `laid` of a river lies, when that is not where it was `drawn`: the
+ * drawn points it misses with the water nearest them, and how far it runs on past its drawn ends (`waterCourse`). Only
+ * open ground is judged: no water is laid in the rock between and round the rooms, wherever a river is drawn through it.
+ */
+export function tellMoved(
+  work: ResolveGrid,
+  op: { readonly id: string; readonly width: number },
+  drawn: readonly Vec2[],
+  course: readonly Vec2[],
+  laid: Iterable<number>,
+  path: string,
+): void {
+  if (!work.profile.waterAsDrawn || course === drawn) return;
+  const water = [...laid]
+    .filter((i) => ((work.flags[i] as number) & CELL_FLAG.WATER) !== 0)
+    .map((i) => work.cellXY(i));
+  if (water.length === 0) return;
+  const far = (a: Vec2, b: Vec2): number => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]));
+  const words = (p: Vec2): string => `[${cellKey(p)}]`;
+  const off = (a: Vec2, b: Vec2): number => (a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]);
+  const nearest = (from: Vec2): Vec2 => water.reduce((a, b) => (off(from, b) < off(from, a) ? b : a));
+  const open = (p: Vec2): boolean => {
+    const i = work.idx(p[0], p[1]);
+    return i >= 0 && work.state[i] === CELL.OPEN && work.objectAt(i) === null;
+  };
+  const missed = drawn
+    .filter(open)
+    .map((from) => ({ from, to: nearest(from) }))
+    .filter(({ from, to }) => far(from, to) >= MOVED);
+  /** The water past a drawn end: nearest where the open ground from there toward the course's own end stops. */
+  const past = (from: Vec2, end: Vec2): Array<{ readonly to: Vec2 }> => {
+    const n = far(from, end);
+    let last = from;
+    for (let k = 0; k <= n; k++) {
+      const [dx, dy] = [((end[0] - from[0]) * k) / n, ((end[1] - from[1]) * k) / n];
+      const p: Vec2 = [Math.round(from[0] + dx), Math.round(from[1] + dy)];
+      if (!open(p)) break;
+      last = p;
+    }
+    const to = nearest(last);
+    return far(from, to) >= MOVED && off(to, last) < off(from, last) ? [{ to }] : [];
+  };
+  const offset = startAdded(drawn, course);
+  const onward = [
+    ...(offset > 0 ? past(drawn[0] as Vec2, course[0] as Vec2) : []),
+    ...(course.length > drawn.length + offset ? past(drawn.at(-1) as Vec2, course.at(-1) as Vec2) : []),
+  ];
+  const cell = (missed[0] ?? onward[0])?.to;
+  if (cell === undefined) return;
+  const { x, y } = riverMargins(boardBox(work), op.width);
+  const within = x === y ? String(x) : `${String(x)} (W, E) or ${String(y)} (N, S)`;
+  const named = missed
+    .slice(0, MOVED_NAMED)
+    .map(({ from, to }) => `nearest ${words(from)} is at ${words(to)}`);
+  const rest = missed.length > MOVED_NAMED ? `, and ${String(missed.length - MOVED_NAMED)} more points lie off it` : ""; // prettier-ignore
+  const says = [
+    ...(missed.length > 0
+      ? [
+          `the water ${named.join(", ")}${rest} (up to ${String(maxOf(missed.map((m) => far(m.from, m.to))))} cells away: a river winds across the map and keeps off its edges between its ends)`,
+        ]
+      : []),
+    ...(onward.length > 0
+      ? [
+          `it runs on past its drawn ${onward.length > 1 ? "ends" : "end"} to ${onward.map((e) => words(e.to)).join(" and ")}`,
+        ]
+      : []),
+  ];
+  work.issue("info", "feature_moved", `"${op.id}" is not laid as drawn: ${says.join("; ")}.`, {
+    path,
+    elementId: op.id,
+    cell,
+    hint: `Fine for a river that crosses the map; a chasm's meander 0 keeps it from winding. Water along an edge stays as drawn when its points keep within ${within} cells of that edge, or when both its ends lie on one edge${onward.length > 0 ? "; water that ends inside the map does with pond or lake in its id" : ""}.`,
+  });
 }
 
 /**
@@ -77,12 +184,8 @@ export function applyChasm(
 ): void {
   const seed = elementSeed(work.plan.seed, op.id, op.seed);
   const clip = work.rasterClip();
-  const wet0 = op.floor === "water_shallow" || op.floor === "water_deep";
-  // a river channel crosses the map from one board edge to another (generator 2; still water keeps its course)
-  const course =
-    work.profile.riverCourses && wet0 && !STILL_WATER.test(op.id)
-      ? keepOffHighGround(work, op.points, riverCourse(op.points, boardBox(work), op.width))
-      : op.points;
+  const wet = op.floor === "water_shallow" || op.floor === "water_deep";
+  const { course, asDrawn } = wet ? waterCourse(work, op, op.points) : { course: op.points, asDrawn: false };
   const wander = work.profile.wanderingChannels;
   // generator 3: a long rift, chasm or river strays visibly from the line between its ends (a fifth of its length)
   const geo = chasmGeometry(
@@ -96,11 +199,13 @@ export function applyChasm(
       x1: clip.x1,
       y1: clip.y1,
     },
-    wander && op.meander !== 0 && !STILL_WATER.test(op.id)
-      ? { wander: WANDER_SHARE, avoid: explicitFeatureCells(work) }
-      : {},
+    {
+      whole: work.profile.courseWhole,
+      ...(wander && op.meander !== 0 && !STILL_WATER.test(op.id)
+        ? { wander: asDrawn ? 0 : WANDER_SHARE, avoid: explicitFeatureCells(work) }
+        : {}),
+    },
   );
-  const wet = op.floor === "water_shallow" || op.floor === "water_deep";
   if (wander && geo.samples.length > 16 && !STILL_WATER.test(op.id))
     out.channels.push({
       id: op.id,
@@ -200,48 +305,15 @@ export function applyChasm(
     );
     return;
   }
+  if (wet) tellMoved(work, op, op.points, course, cut, path);
   (op.bridges ?? []).forEach((b, k) => {
     const bid = `${op.id}~b${k + 1}`;
     const s = chasmSampleAt(geo, b.at ?? 0.5);
     if (!s) return;
-    // bridges run square across the chasm: N–S where the chasm runs mostly E–W, else E–W
-    let vertical = Math.abs(s.tx) >= Math.abs(s.ty);
-    const px = Math.floor(s.x);
-    const py = Math.floor(s.y);
-    if (wander) {
-      // generator 3: a bridge takes the shortest span across the cut, square to the channel there (a wandering rift
-      // can run either way at its sample): measure the cut cells in a line along each axis through the sample
-      const spanAlong = (vert: boolean): number => {
-        let n = 0;
-        for (const dir of [-1, 1])
-          for (let step = 0; step < 64; step++) {
-            const i = work.idx(vert ? px : px + dir * (step + 1), vert ? py + dir * (step + 1) : py);
-            if (i < 0 || !cut.has(i)) break;
-            n++;
-          }
-        return n;
-      };
-      const sv = spanAlong(true);
-      const sh = spanAlong(false);
-      if (sv !== sh) vertical = sv < sh;
-    }
-    const width = b.width ?? 2;
-    const [lo, hi] = bandOffsets(width);
-    const cells: number[] = [];
-    for (let o = lo; o <= hi; o++) {
-      const sx = vertical ? px + o : px;
-      const sy = vertical ? py : py + o;
-      const start = work.idx(sx, sy);
-      if (start < 0 || !cut.has(start)) continue;
-      cells.push(start);
-      for (const dir of [-1, 1]) {
-        for (let step = 1; step < 64; step++) {
-          const i = work.idx(vertical ? sx : sx + dir * step, vertical ? sy + dir * step : sy);
-          if (i < 0 || !cut.has(i)) break;
-          cells.push(i);
-        }
-      }
-    }
+    const spanOf = (at: ChasmSample): BridgeSpanCells => spanAcross(work, cut, at, b.width ?? 2, wander);
+    const { cells, vertical } =
+      (work.profile.bridgeFindsBanks ? spanWithBanks(work, geo.samples, s, spanOf, out.landings) : null) ??
+      spanOf(s);
     if (cells.length === 0) {
       work.issue(
         "warning",
@@ -272,6 +344,102 @@ export function applyChasm(
     });
   });
   if (reaches) cutFalls(work, op, geo, reaches, geoSet, depthQ, out);
+}
+
+/** The cut cells a chasm's bridge spans, and whether it runs N-S. */
+interface BridgeSpanCells {
+  readonly cells: number[];
+  readonly vertical: boolean;
+}
+
+/** The cells a bridge spans at a sample of the course: square across the cut, N–S where it runs mostly E–W, else E–W. */
+function spanAcross(
+  work: ResolveGrid,
+  cut: ReadonlySet<number>,
+  s: ChasmSample,
+  width: number,
+  shortest: boolean,
+): BridgeSpanCells {
+  let vertical = Math.abs(s.tx) >= Math.abs(s.ty);
+  const px = Math.floor(s.x);
+  const py = Math.floor(s.y);
+  if (shortest) {
+    // generator 3: a bridge takes the shortest span across the cut, square to the channel there (a wandering rift
+    // can run either way at its sample): measure the cut cells in a line along each axis through the sample
+    const spanAlong = (vert: boolean): number => {
+      let n = 0;
+      for (const dir of [-1, 1])
+        for (let step = 0; step < 64; step++) {
+          const i = work.idx(vert ? px : px + dir * (step + 1), vert ? py + dir * (step + 1) : py);
+          if (i < 0 || !cut.has(i)) break;
+          n++;
+        }
+      return n;
+    };
+    const sv = spanAlong(true);
+    const sh = spanAlong(false);
+    if (sv !== sh) vertical = sv < sh;
+  }
+  const [lo, hi] = bandOffsets(width);
+  const cells: number[] = [];
+  for (let o = lo; o <= hi; o++) {
+    const sx = vertical ? px + o : px;
+    const sy = vertical ? py : py + o;
+    const start = work.idx(sx, sy);
+    if (start < 0 || !cut.has(start)) continue;
+    cells.push(start);
+    for (const dir of [-1, 1]) {
+      for (let step = 1; step < 64; step++) {
+        const i = work.idx(vertical ? sx : sx + dir * step, vertical ? sy + dir * step : sy);
+        if (i < 0 || !cut.has(i)) break;
+        cells.push(i);
+      }
+    }
+  }
+  return { cells, vertical };
+}
+
+/** A bridge moves at most this many samples (half a cell each) along the chasm to stand on both banks. */
+const BRIDGE_REACH = 16;
+
+/** The board's ragged outline leaves this many cells of the bank at each end of a bridge. */
+const LANDING = 2;
+
+/**
+ * Generator 9 (`bridgeFindsBanks`): the span nearest the asked sample with floor beyond both its ends (a brook along the
+ * map's edge has no far bank here and there), its banks kept (`landings`); null when there is none within reach.
+ */
+function spanWithBanks(
+  work: ResolveGrid,
+  samples: readonly ChasmSample[],
+  asked: ChasmSample,
+  spanOf: (at: ChasmSample) => BridgeSpanCells,
+  landings: Set<number>,
+): BridgeSpanCells | null {
+  /** The floor `on` cells beyond the end of a span toward `d` (its farthest row, as the bridge pass asks: endOk). */
+  const bank = ({ cells, vertical }: BridgeSpanCells, d: -1 | 1, on: number): number[] => {
+    const along = (i: number): number => d * work.cellXY(i)[vertical ? 1 : 0];
+    const end = maxOf(cells.map(along));
+    const beyond = (i: number, n: number): number => {
+      const [x, y] = work.cellXY(i);
+      return vertical ? work.idx(x, y + d * n) : work.idx(x + d * n, y);
+    };
+    return cells
+      .filter((i) => along(i) === end && work.isFloor(beyond(i, 1)))
+      .map((i) => beyond(i, on))
+      .filter((j) => work.isFloor(j));
+  };
+  const k0 = samples.indexOf(asked);
+  for (let off = 0; off <= BRIDGE_REACH; off++)
+    for (const k of off === 0 ? [k0] : [k0 - off, k0 + off]) {
+      const s = samples[k];
+      const span = s && spanOf(s);
+      if (!span || bank(span, -1, 1).length === 0 || bank(span, 1, 1).length === 0) continue;
+      for (const d of [-1, 1] as const)
+        for (let on = 1; on <= LANDING; on++) for (const j of bank(span, d, on)) landings.add(j);
+      return span;
+    }
+  return null;
 }
 
 /**

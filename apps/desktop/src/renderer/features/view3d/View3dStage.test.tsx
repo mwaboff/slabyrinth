@@ -1,13 +1,14 @@
 /** The 3D tab against the fake main (real box scenes of the fixture plan): every state, every control, the readout. */
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { MapPlan } from "@slabyrinth/core";
 import { call, setBridge } from "../../bridge/client";
 import { createFakeBridge, type FakeScenario } from "../../bridge/fake/fakeBridge";
 import { useApp } from "../../stores/app";
 import { useChat } from "../../stores/chat";
 import { useMap } from "../../stores/map";
+import { useSettings } from "../../stores/settings";
 import { useView3d } from "../../stores/view3d";
 import { openProject } from "../../app/actions";
 import { COMMANDS, useShortcuts } from "../../app/commands";
@@ -18,9 +19,9 @@ import type { PickInfo, View3dApi } from "./engine/engine";
 import { memorySceneSource } from "./memorySceneSource";
 import { assembleScene, type MeshLookup, type MeshSource } from "@slabyrinth/scene3d";
 import { syntheticLookup, syntheticMeshSource, townPieces } from "./synthetic";
-import type { SceneHeader, SceneSource } from "./sceneSource";
+import { SceneSourceError, type SceneHeader, type SceneProgress, type SceneSource } from "./sceneSource";
 import { Readout } from "./View3dPanels";
-import { View3dStage, boxesNote, coloursNote } from "./View3dStage";
+import { View3dStage, boxesNote, coloursNote, onlyByKind } from "./View3dStage";
 
 let plan: MapPlan;
 let abbeyPath = "";
@@ -47,7 +48,7 @@ beforeEach(() => {
   useApp.getState().closeSettings();
   useApp.getState().setRoute("boot");
   useApp.setState({
-    banners: { tsMissing: false, offline: false, saveFailed: null },
+    banners: { tsMissing: false, offline: false },
     tsBannerDismissed: false,
   });
   useMap.getState().reset();
@@ -105,11 +106,10 @@ describe("the 3D tab", () => {
     await openAbbey();
     const backend = fakeBackend();
     const { unmount } = render(<View3dStage plan={plan} version={4} createBackend={() => backend} />);
-    const bar = screen.getByRole("toolbar", { name: "3D view" });
-    expect(bar).toHaveTextContent("v4 as TaleSpire will get it");
     const canvas = screen.getByRole("application", { name: "3D view of v4" });
     expect(canvas).toHaveAccessibleDescription(/Drag to turn, right-drag to move, wheel to zoom/);
     await ready(backend);
+    expect(screen.getByRole("toolbar", { name: "3D view" })).toHaveTextContent("v4 as TaleSpire will get it");
     const hint = screen.getByRole("region", { name: "About the 3D view" });
     expect(hint).toHaveTextContent("This is what TaleSpire will get");
     expect(hint).toHaveTextContent(
@@ -148,7 +148,9 @@ describe("the 3D tab", () => {
     const { unmount } = render(<View3dStage plan={plan} version={4} createBackend={() => backend} />);
     const status = await screen.findByRole("status", { name: "3D view status" });
     await waitFor(() => {
-      expect(status).toHaveTextContent(/plain box of its real size: TaleSpire wasn't found on this PC/);
+      expect(status).toHaveTextContent(
+        /TaleSpire wasn't found, so every piece is a plain box of its real size/,
+      );
     });
     await userEvent.click(within(status).getByRole("button", { name: "Locate TaleSpire…" }));
     expect(useApp.getState().settingsOpen).toBe("talespire");
@@ -164,7 +166,7 @@ describe("the 3D tab", () => {
     const again = await screen.findByRole("status", { name: "3D view status" });
     await waitFor(() => {
       expect(again).toHaveTextContent(
-        "Every piece is a plain box of its real size until TaleSpire is found.",
+        "Every piece is a plain box of its real size, coloured by kind, until TaleSpire is found.",
       );
     });
     expect(within(again).queryByRole("button")).toBeNull();
@@ -200,30 +202,264 @@ describe("the 3D tab", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/no 3D view of this version/);
   });
 
-  it("while laying out, says so with a Stop", async () => {
-    await openAbbey();
-    let release: () => void = () => undefined;
+  /** The real source with every open held until `release`, or until its Stop; `step` sends a layout step of it. */
+  async function heldSource(): Promise<{
+    source: SceneSource;
+    asked: number[];
+    release: () => void;
+    fail: (message: string) => void;
+    step: (done: number) => void;
+  }> {
     const real = (await import("./ipcSceneSource")).ipcSceneSource();
-    const slow: SceneSource = {
-      ...real,
-      open: (t) =>
-        new Promise((r) => {
-          release = () => {
-            r(real.open(t));
-          };
-        }),
+    const listeners = new Set<(p: SceneProgress) => void>();
+    const asked: number[] = [];
+    let go: ((e?: SceneSourceError) => void) | null = null;
+    const end = (e?: SceneSourceError): void => {
+      const g = go;
+      go = null;
+      act(() => {
+        g?.(e);
+      });
     };
-    render(<View3dStage plan={plan} version={4} source={slow} createBackend={() => fakeBackend()} />);
-    const card = await screen.findByText("Laying out v4 in 3D…");
+    return {
+      asked,
+      source: {
+        ...real,
+        open: (t) => {
+          asked.push(t.version ?? 0);
+          return new Promise((resolve, reject) => {
+            go = (e) => {
+              if (e) reject(e);
+              else resolve(real.open(t));
+            };
+          });
+        },
+        cancel: () => {
+          end(new SceneSourceError("cancelled", "Stopped."));
+        },
+        onProgress: (fn) => {
+          listeners.add(fn);
+          return () => listeners.delete(fn);
+        },
+      },
+      release: () => {
+        end();
+      },
+      fail: (message) => {
+        end(new SceneSourceError("failed", message));
+      },
+      step: (done) => {
+        act(() => {
+          for (const fn of listeners) fn({ sceneId: "on-its-way", stage: "layout", done, total: 3 });
+        });
+      },
+    };
+  }
+
+  it("the first load says which step it is at, with a Stop; a stopped one can be loaded again", async () => {
+    await openAbbey();
+    const held = await heldSource();
+    render(<View3dStage plan={plan} version={4} source={held.source} createBackend={() => fakeBackend()} />);
+    const card = await screen.findByText("Building the 3D view of v4");
     expect(card.closest("[role=status]")).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument();
+    // nothing is on screen: the header does not say it is
+    const bar = screen.getByRole("toolbar", { name: "3D view" });
+    expect(bar).toHaveTextContent("Loading v4…");
+    expect(bar).not.toHaveTextContent("as TaleSpire will get it");
     expect(screen.getByRole("button", { name: "Frame all" })).toBeDisabled();
-    act(() => {
-      release();
+    // steps, never a count of pieces
+    const steps = screen.getByRole("progressbar", { name: "Building the 3D view" });
+    expect(steps).toHaveAttribute("aria-valuetext", "Working out the rooms and walls…");
+    held.step(1);
+    expect(steps).toHaveAttribute("aria-valuetext", "Placing the pieces…");
+    held.step(3);
+    expect(steps).toHaveAttribute("aria-valuetext", "Drawing it…");
+    expect(screen.queryByText(/of 3 pieces/)).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "Stop" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("3D view stopped");
+    await userEvent.click(within(alert).getByRole("button", { name: "Load it again" }));
+    held.release();
+    await waitFor(() => {
+      expect(bar).toHaveTextContent("v4 as TaleSpire will get it");
+    });
+    expect(screen.queryByText("Building the 3D view of v4")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("a load that fails says that the map is fine, and keeps the program's own words under Details", async () => {
+    await openAbbey();
+    const held = await heldSource();
+    render(<View3dStage plan={plan} version={4} source={held.source} createBackend={() => fakeBackend()} />);
+    await screen.findByText("Building the 3D view of v4");
+    held.fail("worker exited with code 1");
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("The 3D view couldn't be loaded");
+    expect(alert).toHaveTextContent("Your map is fine, and you can still build it.");
+    const why = within(alert).getByText("worker exited with code 1");
+    expect(why).not.toHaveAttribute("open");
+    await userEvent.click(within(alert).getByText("Details"));
+    expect(why).toHaveAttribute("open");
+    expect(within(alert).getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    const bar = screen.getByRole("toolbar", { name: "3D view" });
+    expect(bar).toHaveTextContent("v4 isn't loaded");
+    expect(bar).not.toHaveTextContent("as TaleSpire will get it");
+  });
+
+  it("another version: the map on screen stays, named and usable, under a strip, until the new one is in", async () => {
+    await openAbbey();
+    const held = await heldSource();
+    const backend = fakeBackend();
+    const at = (version: number) => (
+      <View3dStage plan={plan} version={version} source={held.source} createBackend={() => backend} />
+    );
+    const { rerender } = render(at(3));
+    held.release();
+    await ready(backend);
+    const bar = screen.getByRole("toolbar", { name: "3D view" });
+    const status = screen.getByRole("status", { name: "3D view status" });
+    await waitFor(() => {
+      expect(bar).toHaveTextContent("v3 as TaleSpire will get it");
+    });
+
+    rerender(at(4));
+    await waitFor(() => {
+      expect(status).toHaveTextContent("Building the 3D view of v4");
+    });
+    held.step(1);
+    expect(status).toHaveTextContent("Placing the pieces…");
+    // the header names the version on screen, and its tools work
+    expect(bar).toHaveTextContent("v3 (an older version)");
+    expect(screen.getByRole("application", { name: "3D view of v3" })).toBeInTheDocument();
+    const before = viewer()?.getCamera();
+    expect(screen.getByRole("button", { name: "Top-down" })).toBeEnabled();
+    await userEvent.click(screen.getByRole("button", { name: "Turn left (←)" }));
+    expect(viewer()?.getCamera().bearing).not.toBe(before?.bearing);
+
+    // stopped: the old map stays, and the strip says which one it is
+    await userEvent.click(within(status).getByRole("button", { name: "Stop" }));
+    await waitFor(() => {
+      expect(status).toHaveTextContent("Stopped loading v4This is still v3.");
+    });
+    expect(bar).toHaveTextContent("v3 (an older version)");
+    await userEvent.click(within(status).getByRole("button", { name: "Load v4" }));
+    await waitFor(() => {
+      expect(status).toHaveTextContent("Building the 3D view of v4");
+    });
+    held.fail("The 3D view didn't answer in time.");
+    await waitFor(() => {
+      expect(status).toHaveTextContent(
+        "v4 couldn't be loaded in 3DThis is still v3.DetailsThe 3D view didn't answer in time.",
+      );
+    });
+    await userEvent.click(within(status).getByRole("button", { name: "Try again" }));
+    held.release();
+    await waitFor(() => {
+      expect(bar).toHaveTextContent("v4 as TaleSpire will get it");
+    });
+    expect(status).not.toHaveTextContent("v3");
+    expect(held.asked).toEqual([3, 4, 4, 4]);
+  });
+
+  it("names the version drawn, also when another is asked for before a new one's first picture", async () => {
+    await openAbbey();
+    const held = await heldSource();
+    let holding = false;
+    let waiting = 0;
+    // v4's pieces do not come: its header is here, and its first picture waits for them for a moment
+    const slow: SceneSource = {
+      ...held.source,
+      chunks: (id, ids) => {
+        if (!holding) return held.source.chunks(id, ids);
+        waiting++;
+        return new Promise(() => undefined);
+      },
+    };
+    const backend = fakeBackend();
+    const at = (version: number) => (
+      <View3dStage plan={plan} version={version} source={slow} createBackend={() => backend} />
+    );
+    const { rerender } = render(at(3));
+    held.release();
+    await ready(backend);
+    const bar = screen.getByRole("toolbar", { name: "3D view" });
+    const status = screen.getByRole("status", { name: "3D view status" });
+
+    holding = true;
+    rerender(at(4));
+    held.release();
+    await waitFor(() => {
+      expect(waiting).toBeGreaterThan(0);
+    });
+    expect(bar).toHaveTextContent("v3 (an older version)");
+    rerender(at(3));
+    await waitFor(
+      () => {
+        expect(screen.getByRole("application", { name: "3D view of v4" })).toBeInTheDocument();
+      },
+      { timeout: 5000 },
+    );
+    expect(bar).toHaveTextContent("v4");
+    expect(bar).not.toHaveTextContent("v3");
+    expect(status).toHaveTextContent("Building the 3D view of v3");
+    holding = false;
+    held.release();
+    await waitFor(() => {
+      expect(bar).toHaveTextContent("v3 as TaleSpire will get it");
+    });
+    expect(status).not.toHaveTextContent("Building");
+  });
+
+  it("follows the 3D detail setting at once: Low draws far parts as blocks, and says so with the way back", async () => {
+    await openAbbey();
+    await useSettings.getState().load();
+    // (jsdom lays nothing out: how much of a tile can be made out needs a window's size)
+    const size = [
+      vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(1400),
+      vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(900),
+    ];
+    onTestFinished(() => {
+      for (const s of size) s.mockRestore();
+    });
+    const backend = fakeBackend();
+    // a town far larger than Low's distance, with real shapes, and more than Automatic's least step has room for
+    const { pieces, levels } = townPieces({ side: 384 });
+    const town = await assembleScene("build", pieces, levels, syntheticLookup, syntheticMeshSource());
+    const memory = memorySceneSource(new Map([["b", town]]));
+    const source: SceneSource = { ...memory, open: () => memory.open({ buildId: "b" }) };
+    render(<View3dStage plan={plan} version={1} source={source} createBackend={() => backend} />);
+    await ready(backend);
+    const status = screen.getByRole("status", { name: "3D view status" });
+    await waitFor(() => {
+      expect(viewer()?.stats().lodChunks[0]).toBeGreaterThan(0);
+    });
+    expect(viewer()?.stats().lodChunks.slice(1)).toEqual([0, 0]);
+    expect(status).not.toHaveTextContent(/far parts/i);
+    await act(() => useSettings.getState().update({ ui: { view3dDetail: "low" } }));
+    await waitFor(() => {
+      expect(viewer()?.stats().lodChunks[0]).toBe(0);
     });
     await waitFor(() => {
-      expect(screen.queryByText("Laying out v4 in 3D…")).toBeNull();
+      expect(status).toHaveTextContent("3D detail is set to Low, so far parts are plain blocks.");
     });
+    await userEvent.click(within(status).getByRole("button", { name: "Change in Settings" }));
+    expect(useApp.getState().settingsOpen).toBe("ai");
+    // Automatic on a card that is far too slow draws blocks too, on a map of any size: it says so without a cause
+    backend.cardMs = (list) => list.triangles / 1000;
+    await act(() => useSettings.getState().update({ ui: { view3dDetail: "auto" } }));
+    await waitFor(
+      () => {
+        viewer()?.orbit(1, 0);
+        expect(status).toHaveTextContent("Far parts are simplified to keep the 3D view smooth.");
+      },
+      { timeout: 10_000 },
+    );
+    await act(() => useSettings.getState().update({ ui: { view3dDetail: "high" } }));
+    await waitFor(() => {
+      expect(viewer()?.stats().lodChunks.slice(1)).toEqual([0, 0]);
+    });
+    expect(status).not.toHaveTextContent(/far parts/i);
   });
 
   it("without 3D on this PC shows a still picture, in plain words", async () => {
@@ -739,18 +975,20 @@ describe("the colours of the 3D view", () => {
     expect(real).toHaveFocus();
   });
 
-  it("without TaleSpire the real colours fall back to colours by kind, said in one line", async () => {
+  it("without TaleSpire one note says it, and the switch shows the colours drawn: by kind", async () => {
     await openAbbey();
     const backend = fakeBackend();
     render(<View3dStage plan={plan} version={4} createBackend={() => backend} />);
     await ready(backend);
     const status = screen.getByRole("status", { name: "3D view status" });
     await waitFor(() => {
-      expect(status).toHaveTextContent(
-        "Real colours need TaleSpire's own pieces, so every piece shows its colour by kind for now.",
-      );
+      expect(status).toHaveTextContent(/plain box of its real size, coloured by kind/);
     });
-    expect(screen.getByRole("radio", { name: "Real colours" })).toBeChecked();
+    expect(status).not.toHaveTextContent(/real colours/i);
+    expect(screen.getByRole("radio", { name: "By kind" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Real colours" })).toBeDisabled();
+    // the GM's choice is kept for a map that has them
+    expect(useView3d.getState().realColours).toBe(true);
     // drawn by kind, so the key is the colour key with its swatches
     await waitFor(() => {
       expect(screen.getByRole("complementary", { name: "Colour key" }).querySelector(".v3sw")).not.toBeNull();
@@ -790,6 +1028,19 @@ describe("the colours note", () => {
     // the scene drawn is not in the colours chosen yet
     expect(coloursNote(header({}), true)?.text).toBe("Switching to real colours…");
     expect(coloursNote(header({ trueColour: tc(0) }), false)?.text).toBe("Switching to colours by kind…");
+  });
+
+  it("leaves a scene of boxes to the boxes note, and knows when there are no real colours to choose", () => {
+    const boxes: SceneHeader["boxes"] = { pieces: 10, kinds: 1, reasons: [], note: "" };
+    const unread = { fallbackPieces: 10, waterSheets: 0, note: "" };
+    expect(coloursNote(header({ boxes }), true)).toBeNull();
+    expect(coloursNote(header({ boxes, trueColour: unread }), true)).toBeNull();
+    expect(onlyByKind(header({ boxes }))).toBe(true);
+    expect(onlyByKind(header({ trueColour: unread }))).toBe(true);
+    // still being read, or some of them there: the choice stands
+    expect(onlyByKind(header({ boxes, pendingDetail: 10 }))).toBe(false);
+    expect(onlyByKind(header({ trueColour: { ...unread, fallbackPieces: 3 } }))).toBe(false);
+    expect(onlyByKind(header({}))).toBe(false);
   });
 });
 

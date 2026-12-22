@@ -74,6 +74,14 @@ export const UNSPECIFIED_LIMITS = {
   smooth: 16,
   variants: 8,
   stampConnections: 32,
+  /** Pieces of the GM's install a plan remembers (MapPlan.relatives; about 250 bytes each). */
+  relatives: 512,
+  /**
+   * The sides of such a piece and |x|, |y|, |z| of its centre (tiles; the game's reach 8 and 4). The build fills runs
+   * and heights with pieces of the size the plan states, so one far too large or next to nothing never ends.
+   */
+  relativeSide: { min: 0.01, max: 16 },
+  relativeCentre: 16,
 } as const;
 
 // ───────────────────────────── primitives ─────────────────────────────
@@ -487,8 +495,12 @@ export const ASSEMBLY_BOUNDS = {
   turn: 720,
   /** Copies one run, stack or ring makes; copies along one axis of a grid. */
   copies: 1024,
-  /** Points of an along path. */
+  /** Points of an along path; the pieces it may choose from (the contract's 4). */
   pathPoints: 64,
+  pieceList: 4,
+  /** A sweep's cuts and floors (the contract's 8 and 4). */
+  cuts: 8,
+  floors: 4,
   /** A revolve's radius and top radius (the signed tool schema's 40); its profile's points (its 24). */
   revolveRadius: 40,
   profilePoints: 24,
@@ -541,6 +553,24 @@ export const AssemblyPieceSchema = z.strictObject({
     .exactOptional(),
   kit: z.string().min(1).max(128).exactOptional(),
   like: z.array(z.string().min(1).max(40)).max(ASSEMBLY_BOUNDS.likeWords).exactOptional(),
+});
+
+const relativeSide = z
+  .number()
+  .min(UNSPECIFIED_LIMITS.relativeSide.min)
+  .max(UNSPECIFIED_LIMITS.relativeSide.max);
+const relativeCentre = z
+  .number()
+  .min(-UNSPECIFIED_LIMITS.relativeCentre)
+  .max(UNSPECIFIED_LIMITS.relativeCentre);
+
+/** One piece of MapPlan.relatives (generator 9; the app writes it, palette/relatives.ts). */
+export const RelativePieceSchema = z.strictObject({
+  of: pieceUuid,
+  name: z.string().max(200),
+  size: z.strictObject({ x: relativeSide, y: relativeSide, z: relativeSide }),
+  originAt: z.enum(["minCorner", "center", "other"]),
+  boundsCenter: z.strictObject({ x: relativeCentre, y: relativeCentre, z: relativeCentre }),
 });
 
 const SIDES4 = ["N", "E", "S", "W"] as const;
@@ -629,7 +659,8 @@ export const AssemblyGridSchema = z.strictObject({
 export const AssemblyRingSchema = z.strictObject({
   ...partCommon,
   op: z.literal("ring"),
-  centre: tilesXZ,
+  centre: z.union([tilesXZ, tiles3]),
+  axis: z.enum(["x", "z"]).exactOptional(),
   count: copies.exactOptional(),
   every: z.number().gt(0).max(360).exactOptional(),
   face: z.enum(["out", "in", "along", "keep"]).exactOptional(),
@@ -664,20 +695,54 @@ export const AssemblyUseSchema = z.strictObject({
   at: tiles3.exactOptional(),
   turn: turn.exactOptional(),
 });
+/** One piece, or the pieces to choose from at each place (generator 9). */
+const pieceOrList = z.union([pieceKey, z.array(pieceKey).min(1).max(ASSEMBLY_BOUNDS.pieceList)]);
+export const AssemblyArcSchema = z.strictObject({
+  centre: tiles3,
+  radius: z.number().gt(0).max(ASSEMBLY_BOUNDS.coord),
+  axis: z.enum(["x", "y", "z"]),
+  from: turn.exactOptional(),
+  to: turn.exactOptional(),
+});
 export const AssemblyAlongSchema = z.strictObject({
   ...partCommon,
   op: z.literal("along"),
-  piece: pieceKey,
+  piece: pieceOrList,
   slope: pieceKey.exactOptional(),
-  path: z
-    .array(z.union([tilesXZ, tiles3]))
-    .min(2)
-    .max(ASSEMBLY_BOUNDS.pathPoints),
+  path: z.union([
+    z
+      .array(z.union([tilesXZ, tiles3]))
+      .min(2)
+      .max(ASSEMBLY_BOUNDS.pathPoints),
+    AssemblyArcSchema,
+  ]),
   y: frame.exactOptional(),
   closed: z.boolean().exactOptional(),
+  smooth: z.boolean().exactOptional(),
   face: z.enum(["out", "in", "along"]).exactOptional(),
   sink: z.number().min(0).max(2).exactOptional(),
   vary: AssemblyVarySchema.exactOptional(),
+});
+const sweepRadius = z.number().min(0.1).max(ASSEMBLY_BOUNDS.revolveRadius);
+const sweepStretch = z.number().min(0.2).max(5);
+export const AssemblySweepSchema = z.strictObject({
+  ...partCommon,
+  op: z.literal("sweep"),
+  piece: pieceOrList,
+  path: z.union([z.array(tiles3).min(1).max(ASSEMBLY_BOUNDS.pathPoints), AssemblyArcSchema]),
+  closed: z.boolean().exactOptional(),
+  smooth: z.boolean().exactOptional(),
+  radius: z.union([sweepRadius, z.array(sweepRadius).min(1).max(ASSEMBLY_BOUNDS.pathPoints)]),
+  stretch: z.tuple([sweepStretch, sweepStretch, sweepStretch]).readonly().exactOptional(),
+  openEnds: z.enum(["start", "end", "both"]).exactOptional(),
+  cuts: z
+    .array(z.strictObject({ from: tiles3, to: tiles3 }))
+    .max(ASSEMBLY_BOUNDS.cuts)
+    .exactOptional(),
+  floors: z
+    .array(z.strictObject({ y: frame, piece: pieceKey }))
+    .max(ASSEMBLY_BOUNDS.floors)
+    .exactOptional(),
 });
 /** A revolve's radius (tiles, above 0; the signed tool schema's 40). */
 const revolveRadius = z.number().min(0).max(ASSEMBLY_BOUNDS.revolveRadius);
@@ -731,6 +796,7 @@ export const AssemblyPartSchema = z.union([
   AssemblyGroupSchema,
   AssemblyUseSchema,
   AssemblyAlongSchema,
+  AssemblySweepSchema,
   AssemblyRevolveSchema,
   AssemblyLoftSchema,
 ]);
@@ -749,6 +815,10 @@ export const AssemblySchema = z.strictObject({
   parts: childParts(),
   decks: z
     .array(z.strictObject({ x0: frame, z0: frame, x1: frame, z1: frame, y: frame }))
+    .max(8)
+    .exactOptional(),
+  ways: z
+    .array(z.strictObject({ from: tiles3, to: tiles3 }))
     .max(8)
     .exactOptional(),
   notes: text(UNSPECIFIED_LIMITS.elementNotes).exactOptional(),
@@ -771,7 +841,6 @@ export const AssemblyMountSchema = z.discriminatedUnion("to", [
   z.strictObject({ to: z.literal("ground") }),
   z.strictObject({ to: z.literal("roof"), building: IdSchema }),
   z.strictObject({ to: z.literal("face"), side: SideSchema, height: mountHeight.exactOptional() }),
-  z.strictObject({ to: z.literal("air"), height: mountHeight }),
 ]);
 
 export const StampRefSchema = z.strictObject({
@@ -1133,6 +1202,12 @@ export const MapPlanSchema = z.strictObject({
   assemblies: z.array(AssemblySchema).max(PLAN_LIMITS.assemblies).exactOptional(),
   pieces: z.record(pieceUuid, AssemblyPieceSchema).exactOptional(),
   kits: z.record(z.string().min(1).max(128), KitSnapshotSchema).exactOptional(),
+  relatives: z
+    .record(pieceUuid, RelativePieceSchema)
+    .refine((r) => Object.keys(r).length <= UNSPECIFIED_LIMITS.relatives, {
+      message: `at most ${UNSPECIFIED_LIMITS.relatives} relatives`,
+    })
+    .exactOptional(),
   notes: text(4000).exactOptional(),
 });
 

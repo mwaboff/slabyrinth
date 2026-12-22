@@ -8,9 +8,16 @@ import type {
 import type { ModelInfo } from "@anthropic-ai/sdk/resources/models";
 import { SYSTEM_PROMPT, toolsForConversation, INVALID_JSON_KEY } from "@slabyrinth/core/agent";
 import type { StepEvent, StepRequest } from "../types";
-import { AnthropicProvider, accountUsage, type AnthropicClientLike, type StreamLike } from "./provider";
+import {
+  AnthropicProvider,
+  accountUsage,
+  plainTitle,
+  withEarlierAttempts,
+  type AnthropicClientLike,
+  type StreamLike,
+} from "./provider";
+import { BETA_SPECS } from "./betas";
 import { mapAnthropicError } from "./errors";
-import { modelSpec } from "./models";
 
 // ───────────── mocked SDK stream ─────────────
 
@@ -69,6 +76,21 @@ function toolEvents(index: number, id: string, name: string, chunks: string[]): 
   ];
 }
 
+/** One thinking block, one delta per text (titles or a summary; "" is an event that only carries an estimate). */
+function thoughtEvents(...texts: string[]): BetaRawMessageStreamEvent[] {
+  return [
+    ev({ type: "content_block_start", index: 0, content_block: { type: "thinking", thinking: "" } }),
+    ...texts.map((thinking) =>
+      ev({
+        type: "content_block_delta",
+        index: 0,
+        delta: { type: "thinking_delta", thinking, estimated_tokens: 40 },
+      }),
+    ),
+    ev({ type: "content_block_stop", index: 0 }),
+  ];
+}
+
 class MockClient implements AnthropicClientLike {
   readonly params: BetaMessageStreamParams[] = [];
   constructor(
@@ -110,14 +132,14 @@ class MockClient implements AnthropicClientLike {
   }
 }
 
-function provider(client: MockClient): AnthropicProvider {
+function provider(client: MockClient, options: Record<string, unknown> = {}): AnthropicProvider {
   let n = 0;
   const p = new AnthropicProvider({
     createClient: () => client,
     newId: () => `item${++n}`,
     now: () => new Date(0),
   });
-  p.configure({ apiKey: "sk-test" });
+  p.configure({ apiKey: "sk-test", options });
   return p;
 }
 
@@ -145,6 +167,28 @@ async function run(
   return { events, result };
 }
 
+describe("plainTitle", () => {
+  it.each([
+    ["Placing the stair.\n", "Placing the stair"],
+    ["  Two\n lines\tand   spaces ", "Two lines and spaces"],
+    // markup is Claude's text, shown as it is
+    ["**Bold** <b>tag</b> [link](https://example.com)", "**Bold** <b>tag</b> [link](https://example.com)"],
+    ["Die Treppe zur Krypta prüfen", "Die Treppe zur Krypta prüfen"],
+    ["階段の位置を確認しています", "階段の位置を確認しています"],
+    // marks that would turn the direction of the app's own words beside it
+    ["\u202Eabc\u2069 d", "abc d"],
+  ])("%j", (raw, line) => {
+    expect(plainTitle(raw)).toBe(line);
+  });
+
+  it("is null when there is no text, and cuts a very long one without breaking a character", () => {
+    expect(plainTitle(" \n")).toBeNull();
+    const long = plainTitle("🏰".repeat(300)) ?? "";
+    expect(Array.from(long)).toHaveLength(121);
+    expect(long.endsWith("🏰…")).toBe(true);
+  });
+});
+
 describe("AnthropicProvider.runStep (mocked SDK stream)", () => {
   it("streams text and normalizes a finished turn with verbatim providerState", async () => {
     const content = [
@@ -152,7 +196,7 @@ describe("AnthropicProvider.runStep (mocked SDK stream)", () => {
       { type: "text", text: "Hello GM", citations: null },
     ];
     const client = new MockClient([{ events: textEvents("Hello GM"), final: message(content, "end_turn") }]);
-    const { events, result } = await run(provider(client));
+    const { events, result } = await run(provider(client, { showReasoning: true }));
     expect(events[0]).toEqual({
       type: "started",
       servedBy: { providerId: "anthropic", modelId: "claude-opus-5-5" },
@@ -287,11 +331,145 @@ describe("AnthropicProvider.runStep (mocked SDK stream)", () => {
     expect(p.flags.disabledList()).toEqual(["compaction", "fallbacks"]);
   });
 
-  it("a 400 that names no beta is an invalid_request error (not retried)", async () => {
-    const client = new MockClient([{ error: apiError(400, "messages: roles must alternate") }]);
-    await expect(run(provider(client))).rejects.toMatchObject({
+  // ── thinking: titles, signs of life, the summary ──
+
+  it("titles: a thought's start, each title as one plain line, and an event without text as a sign of life", async () => {
+    const raw = [{ type: "thinking", thinking: "Counting the doors.\nPlacing the stair.\n", signature: "s" }];
+    const client = new MockClient([
+      {
+        events: thoughtEvents("Counting the doors.\n", "", "Placing the stair.\n"),
+        final: message(raw, "end_turn"),
+      },
+    ]);
+    const { events, result } = await run(provider(client));
+    expect(client.params[0]?.thinking).toMatchObject({ display: "titles" });
+    expect(events.some((e) => e.type === "reasoning_delta")).toBe(false);
+    expect(events.filter((e) => e.type === "thinking")).toEqual([
+      { type: "thinking" },
+      { type: "thinking", title: "Counting the doors" },
+      { type: "thinking" },
+      { type: "thinking", title: "Placing the stair" },
+    ]);
+    // titles are not reasoning to read later; what goes back to the API is untouched
+    expect(result.assistant?.parts).toEqual([]);
+    expect(result.assistant?.providerState?.raw).toEqual(raw);
+  });
+
+  it("a redacted thought says it goes on too", async () => {
+    const client = new MockClient([
+      {
+        events: [
+          ev({
+            type: "content_block_start",
+            index: 0,
+            content_block: { type: "redacted_thinking", data: "x" },
+          }),
+          ev({ type: "content_block_stop", index: 0 }),
+        ],
+        final: message([{ type: "redacted_thinking", data: "x" }], "end_turn"),
+      },
+    ]);
+    expect((await run(provider(client))).events).toContainEqual({ type: "thinking" });
+  });
+
+  it.each([
+    ["streamed while Claude thinks (5.5)", ["First the ", "stair."], ["First the ", "stair."]],
+    ["whole after silent signs of life (5.6)", ["", "", "First the stair."], ["First the stair."]],
+  ])("show reasoning: a summary %s", async (_name, deltas, shown) => {
+    const text = deltas.join("");
+    const client = new MockClient([
+      {
+        events: thoughtEvents(...deltas),
+        final: message([{ type: "thinking", thinking: text, signature: "s" }], "end_turn"),
+      },
+    ]);
+    const { events, result } = await run(provider(client, { showReasoning: true }));
+    expect(client.params[0]?.thinking).toMatchObject({ display: "summarized" });
+    expect(events.filter((e) => e.type === "reasoning_delta").map((e) => e.text)).toEqual(shown);
+    expect(events.filter((e) => e.type === "thinking")).toEqual(
+      ["start", ...deltas.filter((d) => d === "")].map(() => ({ type: "thinking" })),
+    );
+    expect(result.assistant?.parts).toEqual([{ type: "reasoning", text }]);
+  });
+
+  it.each([
+    "Unexpected value(s) `thinking-display-titles-2026-12-01` for the `anthropic-beta` header.",
+    "thinking.adaptive.display: Input should be 'summarized', 'omitted' or 'updates'",
+  ])("titles refused (%s): the same step goes out again asking for the summary, as before", async (why) => {
+    const client = new MockClient([
+      { error: apiError(400, why) },
+      { events: thoughtEvents("First the stair."), final: message([], "end_turn") },
+      { events: [], final: message([], "end_turn") },
+    ]);
+    const p = provider(client);
+    const { events } = await run(p);
+    expect(client.params[1]?.thinking).toMatchObject({ type: "adaptive", display: "summarized" });
+    expect(client.params[1]?.betas).not.toContain("thinking-display-titles-2026-12-01");
+    expect(events).toContainEqual({ type: "reasoning_delta", text: "First the stair." });
+    expect(p.flags.disabledList()).toEqual(["thinkingTitles"]);
+    // and it stays off: the next step doesn't pay for the refusal again
+    await run(p);
+    expect(client.params[2]?.thinking).toMatchObject({ display: "summarized" });
+  });
+
+  it("the token estimate refused: titles go on without it", async () => {
+    const client = new MockClient([
+      { error: apiError(400, "Unexpected value(s) `thinking-token-count-2026-05-13` for the header.") },
+      { events: [], final: message([], "end_turn") },
+    ]);
+    const p = provider(client);
+    await run(p);
+    expect(client.params[1]?.thinking).toMatchObject({ display: "titles" });
+    expect(p.flags.disabledList()).toEqual(["thinkingCount"]);
+  });
+
+  it("every beta refused, one after the other: the plain request is still sent", async () => {
+    const client = new MockClient([
+      ...BETA_SPECS.map((s) => ({ error: apiError(400, `Unexpected value(s) \`${s.header}\`.`) })),
+      { events: [], final: message([], "end_turn") },
+    ]);
+    const { result } = await run(provider(client));
+    expect(result.stopReason).toBe("end_turn");
+    expect(client.params.at(-1)?.betas).toBeUndefined();
+  });
+
+  // Some organizations (HIPAA-ready ones) get a 400 for the titles, with words we don't know.
+  it("a 400 that names no beta: once more without the thinking display, and the session stays without it", async () => {
+    const client = new MockClient([
+      { error: apiError(400, "This feature is not available for your organization.") },
+      { events: thoughtEvents("First the stair."), final: message([], "end_turn") },
+      { events: [], final: message([], "end_turn") },
+    ]);
+    const p = provider(client);
+    const { result } = await run(p);
+    expect(result.stopReason).toBe("end_turn");
+    expect(client.params[0]?.thinking).toMatchObject({ display: "titles" });
+    // as 0.7.0 asked: thinking, its summary, and every other beta
+    expect(client.params[1]?.thinking).toMatchObject({ type: "adaptive", display: "summarized" });
+    const display = ["thinking-display-titles-2026-12-01", "thinking-token-count-2026-05-13"];
+    expect(client.params[1]?.betas).toEqual(client.params[0]?.betas?.filter((b) => !display.includes(b)));
+    await run(p);
+    expect(client.params).toHaveLength(3);
+    expect(client.params[2]?.thinking).toMatchObject({ display: "summarized" });
+  });
+
+  it("a 400 that has another cause: one extra try, its own error, and the titles stay on", async () => {
+    const refused = { error: apiError(400, "messages: roles must alternate") };
+    const client = new MockClient([refused, refused, { events: [], final: message([], "end_turn") }]);
+    const p = provider(client);
+    await expect(run(p)).rejects.toMatchObject({
       info: { kind: "invalid_request", retryable: false, httpStatus: 400 },
     });
+    expect(client.params).toHaveLength(2);
+    expect(p.flags.disabledList()).toEqual([]);
+    await run(p);
+    expect(client.params[2]?.thinking).toMatchObject({ display: "titles" });
+  });
+
+  it("a 400 that says why (the prompt is too long) gets no extra try", async () => {
+    const client = new MockClient([{ error: apiError(400, "prompt is too long: 1200000 tokens > 1000000") }]);
+    await expect(run(provider(client))).rejects.toMatchObject({ info: { kind: "context_overflow" } });
+    expect(client.params).toHaveLength(1);
   });
 
   it("history-check 400: strips thinking once and retries", async () => {
@@ -451,6 +629,104 @@ describe("error mapping (most specific first)", () => {
   ])("%i → %s", (status, kind) => {
     expect(mapAnthropicError(apiError(status, "x")).kind).toBe(kind);
   });
+
+  // the shapes of platform.claude.com/docs/en/api/errors and /rate-limits "Spend limits", with made-up dates
+  describe("what the account or the key is turned down for is no busy moment and no mystery", () => {
+    const CAP =
+      "You have reached your API usage limits: the monthly limit of your tier. You will regain access on 2027-01-01 at 00:00 UTC.";
+    const body = (type: string, message: string, error_code?: string): object => ({
+      type: "error",
+      error: { type, message, ...(error_code === undefined ? {} : { details: { error_code } }) },
+    });
+    const of = (status: number, b: object): ReturnType<typeof mapAnthropicError> =>
+      mapAnthropicError(APIError.generate(status, b, undefined, new Headers()));
+
+    it("the tier's monthly cap (429) is not retried, and keeps Anthropic's words", () => {
+      expect(of(429, body("rate_limit_error", CAP, "enforced_spend_limit_reached"))).toEqual({
+        kind: "permission",
+        retryable: false,
+        httpStatus: 429,
+        message: CAP,
+      });
+      // any other 429 passes by itself
+      expect(of(429, body("rate_limit_error", "Slow down.", "ramp_limit_exceeded"))).toMatchObject({
+        kind: "rate_limit",
+        retryable: true,
+        message: "Slow down.",
+      });
+    });
+
+    it.each([
+      "You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC.",
+      "You have reached your specified workspace API usage limits. You will regain access on 2027-01-01 at 00:00 UTC.",
+    ])("a limit the user set (400): %s", (message) => {
+      expect(of(400, body("invalid_request_error", message))).toEqual({
+        kind: "permission",
+        retryable: false,
+        httpStatus: 400,
+        message,
+      });
+    });
+
+    it("billing (402), no permission (403) and an unknown refusal (400) keep Anthropic's words", () => {
+      expect(of(402, body("billing_error", "Pay up."))).toMatchObject({
+        kind: "permission",
+        message: "Pay up.",
+      });
+      expect(of(403, body("permission_error", "Not this model."))).toMatchObject({
+        kind: "permission",
+        httpStatus: 403,
+        message: "Not this model.",
+      });
+      expect(of(400, body("invalid_request_error", "Something new."))).toMatchObject({
+        kind: "invalid_request",
+        message: "Something new.",
+      });
+    });
+
+    it.each([400, 402, 403])("a page without Anthropic's words (%i) has ours, and no status", (status) => {
+      const got = mapAnthropicError(
+        APIError.generate(status, undefined, "<html>Blocked</html>", new Headers()),
+      );
+      expect(got).toEqual({
+        kind: "invalid_request",
+        retryable: false,
+        message: expect.stringContaining(`gave no reason (HTTP ${String(status)}). A proxy`) as unknown,
+      });
+    });
+  });
+
+  it("prices 1-hour cache writes at their rate when the reply fails or is re-issued", async () => {
+    const begin = ev({
+      type: "message_start",
+      message: {
+        ...message([], null, { model: "claude-opus-5-5" }),
+        usage: {
+          input_tokens: 0,
+          output_tokens: 0,
+          cache_read_input_tokens: 0,
+          cache_creation_input_tokens: 10_000,
+          cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 10_000 },
+        },
+      },
+    });
+    const oneHour = (10_000 * 8) / 1e6;
+    const failing = new MockClient([{ error: apiError(529, "overloaded"), afterEvents: [begin] }]);
+    await expect(
+      provider(failing).runStep(REQ, () => undefined, new AbortController().signal),
+    ).rejects.toMatchObject({ spentCost: { amount: oneHour } });
+
+    const reissued = new MockClient([
+      { error: new AnthropicError("Unable to parse tool parameter JSON from model."), afterEvents: [begin] },
+      { events: [], final: message([{ type: "text", text: "ok", citations: null }], "end_turn") },
+    ]);
+    const plain = new MockClient([
+      { events: [], final: message([{ type: "text", text: "ok", citations: null }], "end_turn") },
+    ]);
+    const once = (await run(provider(plain))).result.cost?.amount ?? 0;
+    expect((await run(provider(reissued))).result.cost?.amount).toBeCloseTo(once + oneHour, 9);
+  });
+
   it("prompt too long → context_overflow; connection → network; abort → cancelled", () => {
     expect(
       mapAnthropicError(apiError(400, "prompt is too long: 1200000 tokens > 1000000 maximum")).kind,
@@ -469,19 +745,21 @@ describe("models, pricing, switching", () => {
     const p = provider(new MockClient([], new Error("offline")));
     const list = await p.listModels(new AbortController().signal);
     expect(list.map((m) => m.modelId)).toEqual([
-      "claude-opus-5-5",
+      "claude-haiku-5-5",
+      "claude-sonnet-5-6",
+      "claude-opus-5-6",
       "claude-fable-5-2",
       "claude-sonnet-5-5",
-      "claude-haiku-5-5",
+      "claude-opus-5-5",
     ]);
-    expect(list[0]).toMatchObject({
+    expect(list[1]).toMatchObject({
       source: "static",
       status: "recommended",
       effort: { supported: true, default: "medium" },
     });
   });
 
-  it("merges the live list: missing models become unavailable, unknown ones appear without pricing", async () => {
+  it("merges the live list: missing models become unavailable, new ones are priced only when known", async () => {
     const live = (id: string): ModelInfo =>
       ({
         id,
@@ -509,13 +787,26 @@ describe("models, pricing, switching", () => {
         },
       }) as unknown as ModelInfo;
     const p = provider(
-      new MockClient([], [live("claude-opus-5-5"), live("claude-sonnet-5-5"), live("claude-sonnet-6")]),
+      new MockClient(
+        [],
+        ["claude-opus-5-5", "claude-sonnet-5-6", "claude-opus-5", "claude-sonnet-6"].map(live),
+      ),
     );
     const list = await p.listModels(new AbortController().signal);
-    expect(list.find((m) => m.modelId === "claude-opus-5-5")).toMatchObject({
+    expect(list.find((m) => m.modelId === "claude-sonnet-5-6")).toMatchObject({
       source: "api+static",
       status: "recommended",
     });
+    // an earlier model the app still knows: all it had, without the guidance that makes it a curated row
+    const earlier = list.find((m) => m.modelId === "claude-opus-5-5");
+    expect(earlier).toMatchObject({
+      source: "api+static",
+      status: "available",
+      features: { refusalFallback: true },
+      pricing: { inputPerMTok: 4, outputPerMTok: 20, cacheReadPerMTok: 0.2 },
+    });
+    expect(earlier?.guidance).toBeUndefined();
+    expect(list.find((m) => m.modelId === "claude-opus-5")?.pricing).toMatchObject({ inputPerMTok: 5 });
     expect(list.find((m) => m.modelId === "claude-haiku-5-5")?.status).toBe("unavailable");
     expect(list.find((m) => m.modelId === "claude-sonnet-6")).toMatchObject({
       source: "api",
@@ -534,7 +825,7 @@ describe("models, pricing, switching", () => {
         cache_creation: null,
         iterations: null,
       } as never,
-      modelSpec("claude-haiku-5-5"),
+      "claude-haiku-5-5",
     );
     expect(u.cost?.amount).toBeCloseTo((150_000 * 0.5 + 1000 * 2.5) / 1e6, 9);
     const w = accountUsage(
@@ -546,9 +837,29 @@ describe("models, pricing, switching", () => {
         cache_creation: { ephemeral_1h_input_tokens: 1000, ephemeral_5m_input_tokens: 0 },
         iterations: null,
       } as never,
-      modelSpec("claude-opus-5-5"),
+      "claude-opus-5-5",
     );
     expect(w.cost?.amount).toBeCloseTo((1000 * 8) / 1e6, 9);
+  });
+
+  it("prices the 5.6 and 5.5 models, and counts nothing for one with no known price", () => {
+    const reply = {
+      input_tokens: 1_000_000,
+      output_tokens: 1_000_000,
+      cache_read_input_tokens: 1_000_000,
+      cache_creation_input_tokens: 0,
+      cache_creation: null,
+      iterations: null,
+    } as never;
+    expect(accountUsage(reply, "claude-opus-5-6").cost?.amount).toBeCloseTo(4 + 20 + 0.2, 9);
+    expect(accountUsage(reply, "claude-sonnet-5-6").cost?.amount).toBeCloseTo(2 + 10 + 0.1, 9);
+    expect(accountUsage(reply, "claude-new-9").cost).toBeNull();
+    const usage = accountUsage(reply, "claude-new-9").usage;
+    const step = { stopReason: "end_turn", usage, cost: null } as const;
+    expect(withEarlierAttempts(step, [{ usage, cost: null }], "claude-new-9").cost).toBeNull();
+    expect(
+      withEarlierAttempts(step, [accountUsage(reply, "claude-sonnet-5-6")], "claude-sonnet-5-6").cost?.amount,
+    ).toBeCloseTo(12.1, 9);
   });
 
   it("describeSwitch: effort-only keeps the cache with per-message effort; model change resets and may drop reasoning", () => {
@@ -566,5 +877,28 @@ describe("models, pricing, switching", () => {
     );
     p.flags.disable("perMessageEffort");
     expect(p.describeSwitch(opus, { ...opus, effort: "high" }, 50_000).cacheReset).toBe(true);
+  });
+
+  // Anthropic's table of model switches (preserved thinking page), read 2026-12-21
+  it.each([
+    ["sonnet-5-5", "sonnet-5-6", true],
+    ["sonnet-5-6", "sonnet-5-5", false],
+    ["opus-5-5", "opus-5-6", true],
+    ["opus-5-6", "opus-5-5", false],
+    ["opus-5-5", "sonnet-5-6", true],
+    ["sonnet-5-6", "opus-5-5", false],
+    ["sonnet-5-5", "opus-5-6", true],
+    ["opus-5-6", "sonnet-5-5", false],
+    ["sonnet-5-6", "opus-5-6", true],
+    ["opus-5-6", "sonnet-5-6", false],
+    ["sonnet-5-6", "fable-5-2", false],
+    ["opus-5-6", "fable-5-2", false],
+    ["fable-5-2", "opus-5-6", true],
+    ["fable-5-2", "sonnet-5-6", false],
+  ])("describeSwitch: from %s to %s, earlier reasoning kept: %s", (from, to, kept) => {
+    const sel = (m: string) =>
+      ({ providerId: "anthropic", modelId: `claude-${m}`, effort: "medium" }) as const;
+    const impact = provider(new MockClient([])).describeSwitch(sel(from), sel(to), 1000);
+    expect(impact.reasoningDropped).toBe(!kept);
   });
 });

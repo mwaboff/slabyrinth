@@ -17,7 +17,6 @@ import {
   briefHash,
   createProgressTracker,
   createToolExecutor,
-  defaultExecutorPorts,
   sessionStartText,
   briefLine,
   systemPromptFor,
@@ -61,21 +60,20 @@ import {
 import type { DesignBrief, MapPlan, ValidationResult } from "@slabyrinth/core/contracts/plan";
 import type { SizeTierId } from "@slabyrinth/core/plan";
 import { describeChanges, nextVersionNumber } from "@slabyrinth/core/history";
-import { resolvePlan } from "@slabyrinth/core/resolve";
 import { outlineView } from "@slabyrinth/core/text";
 import type { AppError, ChatEvent, IpcRequests } from "../../shared/ipc";
 import type { ChatMessageMeta, Conversation, ProjectFile } from "../../shared/project";
 import { CLOSE_UPS_PER_ASSEMBLY, agentSettings, turnLimits } from "../../shared/agentSettings";
-import { activeSizeTier, checkSecondsPerStep } from "../../shared/sizeTier";
+import { retryNotice } from "../../shared/retryNotice";
+import { activeSizeTier } from "../../shared/sizeTier";
 import { redactString } from "../logger";
 import { EnginePortError, type ConversationEngine, type EngineHost } from "../ports/engine";
 import { DEADLINES, withDeadline } from "../util/deadline";
-import { ZERO_USAGE, addCost, addUsage, costOf, promptTokens, ratesFor } from "./cost";
-import { errorInfo, isRetryableKind } from "./provider/errors";
+import { ZERO_USAGE, addCost, addUsage, costOf, promptTokens } from "./cost";
+import { ProviderFailure, errorInfo, isRetryableKind } from "./provider/errors";
 import {
   CACHE_COLD_MS,
   PIECES_WAIT_MS,
-  SHEET_TOKENS,
   failedLook,
   hadFirstDraft,
   hasStalePictures,
@@ -83,7 +81,11 @@ import {
   piecesLabel,
   trimStalePictures,
 } from "./pictures";
+import { notRun, refusedAfter } from "./afterRefused";
+import { resolveOncePorts } from "./resolveOnce";
 import { SIZE_TIER_PREFIX, sizeTierText, withSizeTier } from "./sizeTierText";
+import { stoppedParts, stoppedReplyNote, type Writing } from "./stoppedReply";
+import { ThinkingPace } from "./thinkingPace";
 import { createDefaultRegistry } from "./provider/registry";
 import { EFFORT_LEVELS } from "./provider/types";
 import type {
@@ -220,20 +222,6 @@ const NOTHING_SPENT: Spent = {
   closeUpsOf: new Map(),
 };
 
-const roundCostLadder = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50];
-const roundSecondsLadder = [5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 300, 600];
-function roundUp(v: number, ladder: readonly number[]): number {
-  return ladder.find((x) => v <= x) ?? Math.ceil(v);
-}
-
-/** Expected output tokens per step by intent and effort (built-in table, used until the user has history). */
-const OUTPUT_TABLE: Record<"chat" | "plan", Record<EffortLevel, number>> = {
-  chat: { low: 400, medium: 800, high: 1500, xhigh: 2500, max: 4000 },
-  plan: { low: 6000, medium: 10000, high: 16000, xhigh: 24000, max: 32000 },
-};
-const STEPS_TABLE = { chat: 1, plan: 3 } as const;
-const TOKENS_PER_SECOND: Record<1 | 2 | 3, number> = { 1: 40, 2: 70, 3: 120 };
-
 interface RunningTurn {
   turnId: string;
   abort: AbortController;
@@ -300,7 +288,8 @@ type StepNext = "continue" | "stop";
 /** A step's event sink: forwards the provider's stream as chat events and keeps what it streamed and spent. */
 interface StepSink {
   onEvent: (e: StepEvent) => void;
-  streamed: () => string;
+  /** What is kept of the step if it is stopped now. */
+  stopped: () => AssistantPart[];
   trackers: Map<string, ProgressTracker>;
   spent: () => Usage;
 }
@@ -315,6 +304,8 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
   private readonly cacheColdMs: number;
   /** Plan validation against the build's palettes (the engine guard's outstanding issues). */
   private readonly validate: (p: unknown) => ValidationResult;
+  /** Shared by the tools, the check at the end of a turn and the outlines, and so is what they work out of a plan. */
+  private readonly ports: ExecutorPorts;
   private running: RunningTurn | null = null;
   /** The budget the last turn that stopped on a limit stopped on (chat:continue's default budget). */
   private lastLimit: "map" | "assembly" = "map";
@@ -325,7 +316,7 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
   /** Synchronous lock held while a turn is being set up (between the entry call and startTurn). */
   private starting = false;
   private readonly models = new Map<ProviderId, { at: number; list: ModelDescriptor[] }>();
-  /** Time of the last request per conversation (cache warmth for estimates). */
+  /** Time of the last request per conversation (cache warmth, for trimming old pictures). */
   private readonly lastRequestAt = new Map<string, number>();
   private pendingAlternatives: {
     conversationId: string;
@@ -343,13 +334,15 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
           host.logger.debug(m, d);
         },
       });
+    const ports = opts.executorPorts ?? resolveOncePorts();
+    this.ports = ports;
     this.execute =
       opts.executor ??
-      createToolExecutor(opts.executorPorts, (what, err) => {
+      createToolExecutor(ports, (what, err) => {
         host.logger.warn(what, { error: err });
       });
-    const vp = opts.executorPorts?.validatePlan ?? defaultExecutorPorts.validatePlan;
-    this.validate = (p) => vp(p, { palettes: host.getBuildPalettes(), sizeTier: this.sizeTier() });
+    this.validate = (p) =>
+      ports.validatePlan(p, { palettes: host.getBuildPalettes(), sizeTier: this.sizeTier() });
     this.newId = opts.newId ?? randomUUID;
     this.now = opts.now ?? (() => new Date());
     this.sleep = opts.sleep ?? defaultSleep;
@@ -405,11 +398,13 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     if (provider.info.needsKey && (key === null || key.length === 0)) {
       throw new EnginePortError({ code: "no_api_key", message: "Add your Anthropic API key to start." });
     }
-    const ps = this.host.getSettings().providers[id];
+    const settings = this.host.getSettings();
+    const ps = settings.providers[id];
     const cfg: Parameters<ChatProvider["configure"]>[0] = {};
     if (key !== null) cfg.apiKey = key;
     if (ps?.baseUrl !== undefined) cfg.baseUrl = ps.baseUrl;
-    if (ps?.options !== undefined) cfg.options = ps.options;
+    // whether the GM reads the reasoning decides what a provider asks its model to show of a thought
+    cfg.options = { ...ps?.options, showReasoning: settings.showReasoning };
     provider.configure(cfg);
     return provider;
   }
@@ -533,7 +528,7 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     try {
       return outlineView(
         plan,
-        resolvePlan(plan, this.host.getBuildPalettes(), { planVersion: version }),
+        this.ports.resolvePlan?.(plan, this.host.getBuildPalettes(), version) ?? null,
         levels ? { version, levels } : { version },
       );
     } catch (err) {
@@ -607,6 +602,9 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
         createdAt: now,
       });
     }
+    const note = stoppedReplyNote(conv.items, this.project().history.head);
+    if (note !== null)
+      items.push({ type: "context", id: this.newId(), reason: "resumed", text: note, createdAt: now });
     const user: Extract<ChatItem, { type: "user" }> = {
       type: "user",
       id: this.newId(),
@@ -643,7 +641,6 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
       provider,
       descriptor,
       initialItems: items,
-      intent,
       ...(allowance !== undefined ? { allowance } : {}),
       ...(budget !== undefined ? { budget } : {}),
     });
@@ -764,7 +761,6 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     provider: ChatProvider;
     descriptor: ModelDescriptor | undefined;
     initialItems: ChatItem[];
-    intent: "chat" | "plan";
     /** The turn's limit of `budget`'s versions when it is not the settings value ("Keep going"). */
     allowance?: number;
     budget?: "map" | "assembly";
@@ -774,13 +770,6 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     this.host.setBusy({ turnId: args.turnId });
     this.emit({ type: "turn_started", turnId: args.turnId, selection: args.selection });
     this.append(args.conversationId, args.turnId, args.initialItems);
-    if (args.intent === "plan")
-      this.emit({
-        type: "progress",
-        turnId: args.turnId,
-        step: "reading_brief",
-        label: PROGRESS_LABELS.reading_brief,
-      });
     const conv = this.project().conversations.find((c) => c.id === args.conversationId);
     const told = tellsBudgets(conv?.toolsVersion);
     const limits = turnLimits(this.host.getSettings());
@@ -922,28 +911,34 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     loop: TurnLoop,
   ): Promise<StepNext> {
     const spent = sink.spent();
-    if (promptTokens(spent) + spent.outputTokens > 0)
-      this.account(t, spent, costOf(spent, t.descriptor?.pricing ?? null));
+    if (promptTokens(spent) + spent.outputTokens > 0) {
+      const priced = err instanceof ProviderFailure ? err.spentCost : undefined;
+      this.account(t, spent, priced === undefined ? costOf(spent, t.descriptor?.pricing ?? null) : priced);
+    }
     const info = errorInfo(err);
     if (signal.aborted || info?.kind === "cancelled") {
-      this.cancelled(t, sink.streamed());
+      this.cancelled(t, sink.stopped(), spent);
       return "stop";
     }
     if (info && isRetryableKind(info.kind) && loop.busyRetries < BUSY_BACKOFF_MS.length) {
       const delay = info.retryAfterMs ?? BUSY_BACKOFF_MS[loop.busyRetries] ?? 30_000;
       loop.busyRetries++;
-      const what =
-        info.kind === "network" || info.kind === "timeout" ? "Connection lost" : "Anthropic is busy";
+      const why =
+        info.kind === "network" || info.kind === "timeout"
+          ? "Connection lost"
+          : info.kind === "rate_limit"
+            ? "Too much in a short time" // (requests or tokens)
+            : "Anthropic is busy";
       this.emit({
         type: "notice",
         turnId: t.turnId,
         kind: "retrying",
-        text: `${what} — retrying in ${Math.round(delay / 1000)}s.`,
+        text: retryNotice({ why, seconds: Math.round(delay / 1000) }),
       });
       try {
         await this.sleep(delay, signal);
       } catch {
-        this.cancelled(t, "");
+        this.cancelled(t);
         return "stop";
       }
       return "continue";
@@ -969,7 +964,7 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     loop: TurnLoop,
   ): Promise<StepNext> {
     if (result.stopReason === "cancelled") {
-      this.cancelled(t, sink.streamed());
+      this.cancelled(t, sink.stopped(), result.usage);
       return "stop";
     }
     const assistant = result.assistant;
@@ -1013,7 +1008,7 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
           return "stop";
         }
         if (signal.aborted) {
-          this.cancelled(t, "");
+          this.cancelled(t);
           return "stop";
         }
         // The revision limit: the model has made its allowance of versions and wants another step. Stop between
@@ -1082,16 +1077,28 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
 
   private stepSink(t: TurnState, step: number): StepSink {
     let text = "";
+    let writing: Writing = null;
     let spent: Usage = ZERO_USAGE;
     const trackers = new Map<string, ProgressTracker>();
     const bytes = new Map<string, number>();
+    const pace = new ThinkingPace();
     const onEvent = (e: StepEvent): void => {
       switch (e.type) {
         case "started":
           text = "";
+          writing = null;
+          pace.ended();
           this.emit({ type: "step_started", turnId: t.turnId, step, servedBy: e.servedBy });
           break;
+        case "thinking": {
+          writing = { kind: "thought" };
+          const send = pace.next(e.title, performance.now());
+          if (send !== null) this.emit({ type: "thinking", turnId: t.turnId, step, ...send });
+          break;
+        }
         case "text_delta":
+          pace.ended();
+          writing = null;
           text += e.text;
           this.emit({ type: "text_delta", turnId: t.turnId, step, text: e.text });
           break;
@@ -1099,6 +1106,8 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
           this.emit({ type: "reasoning_delta", turnId: t.turnId, step, text: e.text });
           break;
         case "tool_call_start": {
+          pace.ended();
+          writing = { kind: "call", name: e.name };
           this.emit({ type: "tool_call_started", turnId: t.turnId, step, callId: e.callId, name: e.name });
           const tracker = createProgressTracker(e.name);
           if (tracker) trackers.set(e.callId, tracker);
@@ -1125,7 +1134,7 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
           break;
       }
     };
-    return { onEvent, streamed: () => text, trackers, spent: () => spent };
+    return { onEvent, stopped: () => stoppedParts(text, writing), trackers, spent: () => spent };
   }
 
   private account(t: TurnState, usage: Usage, cost: Cost | null): void {
@@ -1336,14 +1345,16 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
 
   /** The host's piece index for find_pieces; null (the tool says the catalog is not available) when it has none. */
   private async pieceIndex(): Promise<PieceIndex | null> {
-    if (!this.host.getPieceIndex) return null;
+    return (await this.asked("piece index", this.host.getPieceIndex?.bind(this.host))) ?? null;
+  }
+
+  /** What the host answers to an optional question about the user's pieces; undefined when it has or gives no answer. */
+  private async asked<T>(what: string, ask: (() => Promise<T>) | undefined): Promise<T | undefined> {
     try {
-      return await this.host.getPieceIndex();
+      return await ask?.();
     } catch (err) {
-      this.host.logger.warn("piece index failed", {
-        error: err instanceof Error ? err.message : String(err),
-      });
-      return null;
+      this.host.logger.warn(`${what} failed`, { error: err instanceof Error ? err.message : String(err) });
+      return undefined;
     }
   }
 
@@ -1411,6 +1422,8 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     const results: ToolResultsItem["results"] = [];
     let awaitUser = false;
     let pending: { callId: string } | null = null;
+    /** The step's last change of the map, when it was refused. */
+    let refused: string | null = null;
     for (const call of toolCalls(assistant)) {
       if (signal.aborted) {
         results.push({
@@ -1421,18 +1434,17 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
         });
         continue;
       }
-      if (call.name === "ask_questions" && pending !== null) {
-        // One question card at a time: a second ask_questions in the same step is answered at once.
+      // One question card at a time: a second ask_questions in the same step is answered at once.
+      const unrun =
+        call.name === "ask_questions" && pending !== null
+          ? "Not shown: only one question card at a time. Ask everything in one ask_questions call; the GM is answering the first card."
+          : notRun(call.name, call.input, refused, this.project().history.head);
+      if (unrun !== null) {
         results.push({
           callId: call.callId,
           name: call.name,
           isError: true,
-          content: [
-            {
-              type: "text",
-              text: "Not shown: only one question card at a time. Ask everything in one ask_questions call; the GM is answering the first card.",
-            },
-          ],
+          content: [{ type: "text", text: unrun }],
         });
         this.emit({
           type: "tool_call_finished",
@@ -1455,6 +1467,9 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
         // only a call the conversation's tool list offers: a made-up one never starts reading the catalog
         if (PIECE_TOOLS.has(call.name) && offersTool(call.name, ctx.toolsVersion))
           ctx.pieces = await this.pieceIndex();
+        // a new plan remembers the pieces of the user's install (a map without them is as good: a failure costs nothing)
+        if (call.name === "create_plan")
+          ctx.relatives = await this.asked("new pieces", this.host.getRelatives?.bind(this.host));
         // technique_cards: the cards this conversation's earlier results really sent, this step's included
         if (call.name === "technique_cards") ctx.cardsSent = this.cardsSent(t, assistant, results);
         outcome = await this.execute(ctx, call.name, call.input);
@@ -1474,6 +1489,7 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
           errors: [{ code: "unavailable", message: "tool failed" }],
         };
       }
+      refused = refusedAfter(refused, call.name, outcome.ok);
       let summary = outcome.ok ? "done" : "rejected";
       let newVersion: number | undefined;
       // what the call showed or changed of one assembly (the result's last line says its close-ups left)
@@ -1714,20 +1730,24 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     }
   }
 
-  private cancelled(t: TurnState, streamed: string): void {
-    if (streamed.length > 0) {
-      const item: AssistantItem = {
-        type: "assistant",
-        id: this.newId(),
-        turnId: t.turnId,
-        parts: [{ type: "text", text: streamed }],
-        stopReason: "cancelled",
-        servedBy: { providerId: t.selection.providerId, modelId: t.selection.modelId },
-        excludedFromContext: true,
-        createdAt: this.nowIso(),
-      };
-      this.appendAssistant(t, item, "stopped");
-    }
+  /**
+   * The GM stopped the turn. An item always marks the place, also when nothing had been written: the chat shows there
+   * that the reply was stopped, and the next message's note reads it (stoppedReply.ts). `parts`: what is kept of the
+   * step it stopped in; `used`: that step's tokens, so the reply can be listed with them.
+   */
+  private cancelled(t: TurnState, parts: AssistantPart[] = [], used: Usage = ZERO_USAGE): void {
+    const item: AssistantItem = {
+      type: "assistant",
+      id: this.newId(),
+      turnId: t.turnId,
+      parts,
+      stopReason: "cancelled",
+      servedBy: { providerId: t.selection.providerId, modelId: t.selection.modelId },
+      excludedFromContext: true,
+      createdAt: this.nowIso(),
+    };
+    if (promptTokens(used) + used.outputTokens > 0) item.usage = used;
+    this.appendAssistant(t, item, "stopped");
     this.emit(
       this.withOutstanding(t, {
         type: "turn_finished",
@@ -1743,7 +1763,7 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     // Any provider's message may carry upstream text: mask key-shaped strings before it reaches the renderer.
     const info: ProviderErrorInfo = { ...raw, message: redactString(raw.message) };
     const message =
-      afterRetries && (info.kind === "rate_limit" || info.kind === "overloaded")
+      afterRetries && info.kind === "overloaded"
         ? "Still busy. Try again in a minute, or switch model."
         : info.message;
     const error: AppError =
@@ -1754,51 +1774,6 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
   }
 
   // ───────────────────────────── other channels ─────────────────────────────
-
-  async estimate(req: IpcRequests["chat:estimate"]["req"]): Promise<IpcRequests["chat:estimate"]["res"]> {
-    const conv = this.conversation();
-    const selection = req.selection ?? conv.selection;
-    const d =
-      this.cachedDescriptor(selection) ??
-      (await this.descriptor(selection, this.provider(selection.providerId)).catch(() => undefined));
-    const intent = this.intentOf(req.intent ?? "auto");
-    const effort = snapEffort(selection.effort, d) ?? "medium";
-    const assistants = conv.items.filter(
-      (i): i is AssistantItem =>
-        i.type === "assistant" && i.usage !== undefined && i.excludedFromContext !== true,
-    );
-    const lastUsage = assistants[assistants.length - 1]?.usage;
-    const context =
-      (lastUsage ? promptTokens(lastUsage) + lastUsage.outputTokens : 9000) + Math.ceil(req.text.length / 4);
-    const sameModel = assistants
-      .filter((a) => a.servedBy.modelId === selection.modelId)
-      .map((a) => a.usage?.outputTokens ?? 0);
-    const basis: "history" | "table" = sameModel.length >= 3 ? "history" : "table";
-    const perStep = basis === "history" ? median(sameModel) : OUTPUT_TABLE[intent][effort];
-    const steps = STEPS_TABLE[intent];
-    const outTokens = perStep * steps;
-    // a conversation's first draft gets the app's one 3D look (also on a map that already has a plan): one sheet
-    // (estimated, agent/pictures.ts) read by the later steps
-    const look =
-      intent === "plan" && !hadFirstDraft(conv.items) && this.picturesAllowed(conv, d) ? SHEET_TOKENS : 0;
-    let costUsd: number | null = null;
-    if (d?.pricing) {
-      const r = ratesFor(d.pricing, context);
-      const warm =
-        this.now().getTime() - (this.lastRequestAt.get(conv.id) ?? 0) < 5 * 60 * 1000 &&
-        selection.modelId === conv.selection.modelId;
-      const firstRead = (context * (warm ? r.cacheRead : r.write5m)) / 1e6;
-      const laterReads = ((steps - 1) * context * r.cacheRead + look * r.write5m) / 1e6;
-      costUsd = roundUp(firstRead + laterReads + (outTokens * r.output) / 1e6, roundCostLadder);
-    }
-    const tps = TOKENS_PER_SECOND[d?.speedTier ?? 2];
-    // at the experimental map sizes main checks and reviews the plan after each step: seconds the model doesn't spend
-    const seconds = roundUp(
-      outTokens / tps + (2 + checkSecondsPerStep(this.sizeTier())) * steps,
-      roundSecondsLadder,
-    );
-    return { costUsd, seconds, basis };
-  }
 
   /** Resolves when no turn is running (headless callers: tests, the eval harness). */
   async whenIdle(): Promise<void> {
@@ -1923,7 +1898,6 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
         provider,
         descriptor,
         initialItems: items,
-        intent: "plan",
       });
     });
   }
@@ -1973,11 +1947,20 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     const d =
       this.cachedDescriptor(selection) ?? (await this.descriptor(selection, provider).catch(() => undefined));
     const snapped = { ...selection, effort: snapEffort(selection.effort, d) };
-    const last = [...conv.items]
-      .reverse()
-      .find((i): i is AssistantItem => i.type === "assistant" && i.usage !== undefined);
-    const tokens = last?.usage ? promptTokens(last.usage) + last.usage.outputTokens : 0;
-    const impact = provider.describeSwitch(conv.selection, snapped, tokens);
+    const replies = conv.items.filter((i): i is AssistantItem => i.type === "assistant").reverse();
+    const usage = replies.find((i) => i.usage !== undefined)?.usage;
+    const tokens = usage ? promptTokens(usage) + usage.outputTokens : 0;
+    // The cache and the reasoning are those of the model that was asked last, whatever was picked since: going there
+    // and back with nothing sent loses nothing.
+    const last = replies[0];
+    const from: ModelSelection = last
+      ? {
+          providerId: last.servedBy.providerId,
+          modelId: last.providerState?.modelId ?? last.servedBy.modelId,
+          effort: conv.meta[last.id]?.effortUsed ?? snapped.effort,
+        }
+      : conv.selection;
+    const impact = provider.describeSwitch(from, snapped, tokens);
     if (selection.effort !== null && snapped.effort !== selection.effort && d) {
       return {
         ...impact,
@@ -2163,12 +2146,6 @@ export function danglingToolCalls(
     if (calls.length > 0) out.push({ index, turnId: it.turnId, calls });
   });
   return out;
-}
-
-function median(xs: readonly number[]): number {
-  const s = [...xs].sort((a, b) => a - b);
-  const m = Math.floor(s.length / 2);
-  return s.length % 2 === 1 ? (s[m] ?? 0) : ((s[m - 1] ?? 0) + (s[m] ?? 0)) / 2;
 }
 
 function findLastIndex<T>(xs: readonly T[], pred: (x: T, i: number) => boolean, from = 0): number {

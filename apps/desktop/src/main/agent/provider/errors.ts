@@ -1,10 +1,15 @@
 /**
  * Provider-neutral error type thrown by ChatProvider methods (contract `ProviderError`).
  */
-import type { ProviderError, ProviderErrorInfo, ProviderErrorKind } from "./types";
+import type { Cost, ProviderError, ProviderErrorInfo, ProviderErrorKind } from "./types";
 
 export class ProviderFailure extends Error implements ProviderError {
   readonly info: ProviderErrorInfo;
+  /**
+   * What the streamed attempts of a step that failed cost, priced by the adapter, which alone knows the cache-write
+   * lifetimes (a 1-hour write costs more). Null: no known price. Unset: the adapter didn't price them.
+   */
+  spentCost?: Cost | null;
   constructor(info: ProviderErrorInfo) {
     super(info.message);
     this.name = "ProviderFailure";

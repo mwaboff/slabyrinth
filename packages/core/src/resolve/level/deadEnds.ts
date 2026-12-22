@@ -15,7 +15,7 @@ import { PLAN_LIMITS } from "../../contracts/plan";
 import { dressDeadEnd } from "../../gen/rooms4";
 import { showsDecay } from "../../gen/roomTraits";
 import { elementSeed, hashUnit, subSeed } from "../../util/hash";
-import { characterAt } from "../character";
+import { characterAt, statedIntact } from "../character";
 import { emptyDeadEndsOf, gridLayoutLevel, holdsSomething, layoutRooms } from "../layoutRooms";
 import type { FeatureWork } from "./features";
 import type { ReadOnly, ResolveGrid } from "./grid";
@@ -45,7 +45,9 @@ export function stepDeadEnds(
     if (info === undefined || r.floor < DEAD_END_MIN_CELLS) continue;
     const seed = elementSeed(work.plan.seed, `${work.level.id}~${r.id}~deadend`, undefined);
     const condition = characterAt(work, r.id)?.condition;
-    const abandoned = info.room.abandoned || condition === "ruined" || condition === "ramshackle";
+    const intact = work.profile.keptRoomsSwept && statedIntact((id) => characterAt(work, id), r.id);
+    const abandoned =
+      !intact && (info.room.abandoned || condition === "ruined" || condition === "ramshackle");
     const plainAllowed = !judged || complex.plainDeadEnds < COMPLEX.emptyDeadEnds;
     // generator 5 (decayWhereItBelongs): remains only in a room that shows decay (gen/roomTraits.ts showsDecay)
     const decay =
@@ -56,6 +58,7 @@ export function stepDeadEnds(
         kind: info.room.kind ?? info.room.purpose,
         abandoned: info.room.abandoned,
         condition,
+        statedIntact: intact,
       });
     const option = drawDeadEnd(hashUnit(seed, "option", 0), abandoned, plainAllowed, decay);
     const cells = work

@@ -3,16 +3,16 @@
  * Models API lacks: default effort, guidance, cost/speed tiers, pricing, fallback and per-message-effort support)
  * merged with the live Models API.
  *
- * Ids, context sizes and prices come from the claude-api skill (model catalog cached 2026-11-03). They are an
- * estimate; the UI says so and the Anthropic bill is authoritative.
+ * Ids, context sizes and prices come from Anthropic's published model pages. Spending is each reply's token counts
+ * priced with them.
  */
 import type { ModelInfo } from "@anthropic-ai/sdk/resources/models";
 import type { EffortLevel, ModelDescriptor, Pricing } from "../types";
 import { EFFORT_LEVELS } from "../types";
 
-export const PRICING_AS_OF = "2026-11 (bundled price table)";
-/** The model new projects start on (AppSettings.defaultSelection on a fresh install; owner 2026-11-29). */
-export const DEFAULT_MODEL_ID = "claude-sonnet-5-5";
+export const PRICING_AS_OF = "2026-12 (bundled price table)";
+/** The model new projects start on (AppSettings.defaultSelection on a fresh install; decisions.md #2). */
+export const DEFAULT_MODEL_ID = "claude-sonnet-5-6";
 
 /** Anthropic-only facts the adapter needs per model (never seen by the engine). */
 export interface AnthropicModelSpec {
@@ -31,7 +31,8 @@ export interface AnthropicModelSpec {
   contextWindow: number;
   maxOutputTokens: number;
   pricing: Pricing;
-  guidance: string;
+  /** Absent = an earlier model, kept for maps and settings that name it: listed under "Other models". */
+  guidance?: string;
   costTier: 1 | 2 | 3 | 4;
   speedTier: 1 | 2 | 3;
   status: ModelDescriptor["status"];
@@ -54,58 +55,8 @@ function price(input: number, output: number, cacheRead: number, tiers?: Pricing
   return p;
 }
 
+/** The picker's curated models first, cheapest to dearest; then the earlier ones the app still knows in full. */
 export const ANTHROPIC_MODELS: readonly AnthropicModelSpec[] = [
-  {
-    id: "claude-opus-5-5",
-    displayName: "Claude Opus 5.5",
-    defaultEffort: "medium",
-    levels: ALL,
-    fallbacks: true,
-    perMessageEffort: true,
-    systemMessages: true,
-    readsThinkingFrom: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"],
-    contextWindow: 1_000_000,
-    maxOutputTokens: 128_000,
-    pricing: price(4, 20, 0.2),
-    guidance: "Recommended. Best balance of layout quality and cost.",
-    costTier: 3,
-    speedTier: 2,
-    status: "recommended",
-  },
-  {
-    id: "claude-fable-5-2",
-    displayName: "Claude Fable 5.2",
-    defaultEffort: "high",
-    levels: ALL,
-    fallbacks: true,
-    perMessageEffort: true,
-    systemMessages: true,
-    readsThinkingFrom: ["claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"],
-    contextWindow: 1_000_000,
-    maxOutputTokens: 128_000,
-    pricing: price(8, 40, 0.2),
-    guidance: "Most capable. For large, intricate multi-level maps.",
-    costTier: 4,
-    speedTier: 1,
-    status: "available",
-  },
-  {
-    id: "claude-sonnet-5-5",
-    displayName: "Claude Sonnet 5.5",
-    defaultEffort: "high",
-    levels: ALL,
-    fallbacks: true,
-    perMessageEffort: true,
-    systemMessages: true,
-    readsThinkingFrom: ["claude-sonnet-5-5", "claude-haiku-5-5"],
-    contextWindow: 1_000_000,
-    maxOutputTokens: 128_000,
-    pricing: price(2, 10, 0.1),
-    guidance: "Cheaper. Good for most maps and edits.",
-    costTier: 2,
-    speedTier: 2,
-    status: "available",
-  },
   {
     id: "claude-haiku-5-5",
     displayName: "Claude Haiku 5.5",
@@ -125,18 +76,128 @@ export const ANTHROPIC_MODELS: readonly AnthropicModelSpec[] = [
     speedTier: 3,
     status: "available",
   },
+  {
+    id: "claude-sonnet-5-6",
+    displayName: "Claude Sonnet 5.6",
+    defaultEffort: "medium",
+    levels: ALL,
+    fallbacks: true,
+    perMessageEffort: true,
+    systemMessages: true,
+    readsThinkingFrom: [
+      "claude-sonnet-5-6",
+      "claude-sonnet-5-5",
+      "claude-opus-5-5",
+      "claude-opus-5",
+      "claude-haiku-5-5",
+    ],
+    contextWindow: 1_000_000,
+    maxOutputTokens: 128_000,
+    pricing: price(2, 10, 0.1),
+    guidance: "Recommended. The default for new maps.",
+    costTier: 2,
+    speedTier: 2,
+    status: "recommended",
+  },
+  {
+    id: "claude-opus-5-6",
+    displayName: "Claude Opus 5.6",
+    defaultEffort: "medium",
+    levels: ALL,
+    fallbacks: true,
+    perMessageEffort: true,
+    systemMessages: true,
+    readsThinkingFrom: [
+      "claude-opus-5-6",
+      "claude-sonnet-5-6",
+      "claude-opus-5-5",
+      "claude-sonnet-5-5",
+      "claude-opus-5",
+      "claude-haiku-5-5",
+      "claude-fable-5-2",
+    ],
+    contextWindow: 1_000_000,
+    maxOutputTokens: 128_000,
+    pricing: price(4, 20, 0.2),
+    guidance: "More capable, at twice the price.",
+    costTier: 3,
+    speedTier: 2,
+    status: "available",
+  },
+  {
+    id: "claude-fable-5-2",
+    displayName: "Claude Fable 5.2",
+    defaultEffort: "high",
+    levels: ALL,
+    fallbacks: true,
+    perMessageEffort: true,
+    systemMessages: true,
+    readsThinkingFrom: ["claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"],
+    contextWindow: 1_000_000,
+    maxOutputTokens: 128_000,
+    pricing: price(8, 40, 0.2),
+    guidance: "Most capable, and the most expensive.",
+    costTier: 4,
+    speedTier: 1,
+    status: "available",
+  },
+  {
+    id: "claude-sonnet-5-5",
+    displayName: "Claude Sonnet 5.5",
+    defaultEffort: "high",
+    levels: ALL,
+    fallbacks: true,
+    perMessageEffort: true,
+    systemMessages: true,
+    readsThinkingFrom: ["claude-sonnet-5-5", "claude-haiku-5-5"],
+    contextWindow: 1_000_000,
+    maxOutputTokens: 128_000,
+    pricing: price(2, 10, 0.1),
+    costTier: 2,
+    speedTier: 2,
+    status: "available",
+  },
+  {
+    id: "claude-opus-5-5",
+    displayName: "Claude Opus 5.5",
+    defaultEffort: "medium",
+    levels: ALL,
+    fallbacks: true,
+    perMessageEffort: true,
+    systemMessages: true,
+    readsThinkingFrom: ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"],
+    contextWindow: 1_000_000,
+    maxOutputTokens: 128_000,
+    pricing: price(4, 20, 0.2),
+    costTier: 3,
+    speedTier: 2,
+    status: "available",
+  },
 ];
 
-/** Prices of models that can serve a step only as a server-side refusal fallback (not offered in the picker). */
-export const FALLBACK_TARGET_PRICING: Readonly<Record<string, Pricing>> = {
+/**
+ * Prices of models the bundled list above doesn't have: those found through the Models API, and those that can serve
+ * a step only as a server-side refusal fallback.
+ */
+const UNLISTED_PRICING: Readonly<Record<string, Pricing>> = {
+  "claude-fable-5-1": price(10, 50, 0.25),
+  "claude-fable-5": price(10, 50, 1),
+  "claude-opus-4-7": price(5, 25, 0.5),
+  "claude-opus-4-6": price(5, 25, 0.5),
+  "claude-sonnet-4-6": price(3, 15, 0.3),
+  "claude-haiku-4-5": price(1, 5, 0.1),
+  "claude-haiku-4-5-20251001": price(1, 5, 0.1),
   "claude-opus-4-8": price(5, 25, 0.5),
   "claude-opus-5": price(5, 25, 0.5),
   "claude-sonnet-5": price(2, 10, 0.2),
 };
 
-/** Pricing for any model id the adapter may see in a response, or null when unknown (never guessed). */
+/**
+ * The one place a model's price is looked up: the price of any model id the adapter may see, or null when unknown
+ * (never guessed; the app then says the cost isn't counted).
+ */
 export function pricingOf(id: string): Pricing | null {
-  return modelSpec(id)?.pricing ?? FALLBACK_TARGET_PRICING[id] ?? null;
+  return modelSpec(id)?.pricing ?? UNLISTED_PRICING[id] ?? null;
 }
 
 export function modelSpec(id: string): AnthropicModelSpec | undefined {
@@ -163,7 +224,7 @@ function fromSpec(s: AnthropicModelSpec): ModelDescriptor {
     pricing: s.pricing,
     source: "static",
     status: s.status,
-    guidance: s.guidance,
+    ...(s.guidance === undefined ? {} : { guidance: s.guidance }),
     costTier: s.costTier,
     speedTier: s.speedTier,
   };
@@ -201,6 +262,7 @@ export function mergeModelList(api: readonly ModelInfo[]): ModelDescriptor[] {
       continue;
     }
     d.source = "api+static";
+    d.createdAt = live.created_at; // orders "Other models"
     if (live.max_input_tokens) d.contextWindow = live.max_input_tokens;
     if (live.max_tokens) d.maxOutputTokens = live.max_tokens;
     if (live.capabilities) {
@@ -236,7 +298,7 @@ export function mergeModelList(api: readonly ModelInfo[]): ModelDescriptor[] {
         refusalFallback: false,
         reasoningSummaries: live.capabilities?.thinking.supported ?? false,
       },
-      pricing: null,
+      pricing: pricingOf(live.id),
       source: "api",
       createdAt: live.created_at,
       status: live.lifecycle === "deprecated" ? "legacy" : "available",

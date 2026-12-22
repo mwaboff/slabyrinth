@@ -2,7 +2,13 @@
  * A RenderBackend that records instead of drawing: the engine's tests (jsdom has no WebGL) and any host without a
  * GPU that still wants the engine's planning. It tracks the bytes it holds as a GPU would.
  */
-import { meshGpuBytes, type FrameSample, type FrameUniforms, type RenderBackend } from "./backend";
+import {
+  FRAMES_AHEAD,
+  meshGpuBytes,
+  type FrameSample,
+  type FrameUniforms,
+  type RenderBackend,
+} from "./backend";
 import { DRAW_MESH, type DrawList } from "./plan";
 
 export interface FakeBackend extends RenderBackend {
@@ -11,7 +17,13 @@ export interface FakeBackend extends RenderBackend {
   draws: number;
   /** Meshes uploaded with per-vertex colours (real colours), over the backend's life. */
   colourUploads: number;
-  /** The last frame's draw calls by kind (mesh, box, summary) and instances drawn. */
+  /** How long the card says a frame took, ms (a quick one by default; null: it never says that one is done). */
+  cardMs: ((list: DrawList) => number) | null;
+  /** Frames the card has not finished yet, apart from those it never tells of. */
+  unfinished: number;
+  /** Frames drawn but not shown. */
+  hidden: number;
+  /** The last shown frame's draw calls by kind (mesh, box, summary) and instances drawn. */
   last: {
     calls: number;
     meshCalls: number;
@@ -32,12 +44,17 @@ export function fakeBackend(): FakeBackend {
   let next = 1;
   const meshes = new Map<number, number>();
   const buffers = new Map<number, number>();
+  const times: { step: number; ms: number }[] = [];
+  let mute = 0;
   const b: FakeBackend = {
     label: "fake",
     meshes,
     buffers,
     draws: 0,
     colourUploads: 0,
+    cardMs: () => 1,
+    unfinished: 0,
+    hidden: 0,
     last: { calls: 0, meshCalls: 0, boxCalls: 0, instances: 0, uniforms: null },
     isLost: () => lost,
     resize(w, h) {
@@ -62,6 +79,12 @@ export function fakeBackend(): FakeBackend {
       meshes.delete(mesh);
     },
     draw(u: FrameUniforms, list: DrawList) {
+      if (b.cardMs) times.push({ step: u.step, ms: b.cardMs(list) });
+      else mute = Math.min(FRAMES_AHEAD, mute + 1);
+      if (!u.show) {
+        b.hidden++;
+        return;
+      }
       b.draws++;
       let meshCalls = 0;
       let instances = 0;
@@ -71,6 +94,11 @@ export function fakeBackend(): FakeBackend {
       }
       b.last = { calls: list.n, meshCalls, boxCalls: list.n - meshCalls, instances, uniforms: u };
     },
+    frameTimes(each) {
+      for (const t of times.splice(0)) each(t.step, t.ms);
+      return b.cardMs ? b.unfinished : mute;
+    },
+    timedBy: () => "timer",
     framebufferBytes: () => width * height * 12,
     sample(): FrameSample {
       return { width, height, drawnPixels: b.last.instances > 0 ? 1 : 0, distinctIds: b.last.instances };

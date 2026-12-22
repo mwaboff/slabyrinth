@@ -12,10 +12,12 @@ import type { MapPlan } from "@slabyrinth/core";
 import type { ColourClass } from "@slabyrinth/scene3d";
 import type { View3dShot } from "../../../shared/ipc";
 import { VIEW3D_LIMITS } from "../../../shared/schemas/ipc";
+import { view3dDetail } from "../../../shared/view3dDetail";
 import { call, errorMessage, tryCall } from "../../bridge/client";
 import { useApp } from "../../stores/app";
 import { useMap } from "../../stores/map";
 import { levelShort, useProject } from "../../stores/project";
+import { useSettings } from "../../stores/settings";
 import { useView3d } from "../../stores/view3d";
 import { Icon, type IconName } from "../../ui/Icon";
 import { useTsBannerShown } from "../../app/Banners";
@@ -24,7 +26,8 @@ import type { PickInfo, View3dApi, View3dEvents, View3dState } from "./engine/en
 import { ipcSceneSource } from "./ipcSceneSource";
 import { levelsAbove } from "./LevelCutTabs";
 import type { SceneHeader, SceneSource, SceneTarget } from "./sceneSource";
-import { View3dCanvas, errorText, type View3dCanvasProps } from "./View3dCanvas";
+import { View3dCanvas, type View3dCanvasProps } from "./View3dCanvas";
+import { LoadingCard, NextStrip, ProblemCard } from "./View3dLoading";
 import {
   ColourKey,
   ControlsButton,
@@ -44,6 +47,11 @@ export interface Note {
   icon?: IconName;
   action?: { label: string; run: () => void };
 }
+
+/** Nothing of this scene can be in the game's own colours: it is boxes only, or none of its colours could be read. */
+export const onlyByKind = (h: SceneHeader): boolean =>
+  h.pendingDetail === 0 &&
+  (h.boxes.pieces >= h.counts.instances || (h.trueColour?.fallbackPieces ?? 0) >= h.counts.instances);
 
 /**
  * Why pieces are boxes, in plain words with what to do (from the scene's own reasons). When the app's banner already
@@ -69,10 +77,13 @@ export function boxesNote(
     };
   if (reasons.has("no-install"))
     return bannerShown
-      ? { id: "no-install", text: "Every piece is a plain box of its real size until TaleSpire is found." }
+      ? {
+          id: "no-install",
+          text: "Every piece is a plain box of its real size, coloured by kind, until TaleSpire is found.",
+        }
       : {
           id: "no-install",
-          text: "Every piece is a plain box of its real size: TaleSpire wasn't found on this PC.",
+          text: "TaleSpire wasn't found, so every piece is a plain box of its real size, coloured by kind.",
           action: {
             label: "Locate TaleSpire…",
             run: () => {
@@ -95,6 +106,9 @@ export function boxesNote(
  * choice; the header says which colours the scene drawn is in (they differ while the other scene is on its way).
  */
 export function coloursNote(h: SceneHeader, realColours: boolean): Note | null {
+  const pieces = h.counts.instances;
+  // every piece a box: the boxes note says why, and a box has no colours to change
+  if (h.boxes.pieces >= pieces) return null;
   const drawnReal = h.trueColour !== undefined && h.trueColour !== null;
   if (drawnReal !== realColours)
     return {
@@ -104,15 +118,6 @@ export function coloursNote(h: SceneHeader, realColours: boolean): Note | null {
     };
   const tc = h.trueColour;
   if (!tc || tc.fallbackPieces === 0) return null;
-  const pieces = h.counts.instances;
-  // every piece a box: the boxes note says why; this says what it means for the colours
-  if (h.boxes.pieces >= pieces)
-    return h.pendingDetail > 0
-      ? null
-      : {
-          id: "colours",
-          text: "Real colours need TaleSpire's own pieces, so every piece shows its colour by kind for now.",
-        };
   if (h.pendingDetail > 0)
     return {
       id: "colours",
@@ -131,12 +136,19 @@ export function coloursNote(h: SceneHeader, realColours: boolean): Note | null {
  * The colours the pieces are drawn in: two choices side by side (a radio group, as the app's other segmented choices:
  * Tab reaches the chosen one, the arrow keys move between them, Home and End to the first and last). No letter key: C
  * is the Map's Compare.
+ *
+ * `none`: the map on screen has no real colours to show (onlyByKind). The switch then shows what is drawn, by kind, and
+ * the other choice is off; the GM's own choice is kept for the next map that has them.
  */
-function ColoursSwitch({ disabled }: { disabled: boolean }) {
-  const real = useView3d((s) => s.realColours);
+function ColoursSwitch({ disabled, none }: { disabled: boolean; none: boolean }) {
+  const real = useView3d((s) => s.realColours) && !none;
   const set = useView3d((s) => s.setRealColours);
   const choices = [
-    { real: true, label: "Real colours", title: "The pieces' own colours from the game" },
+    {
+      real: true,
+      label: "Real colours",
+      title: none ? "There are no real colours to show right now" : "The pieces' own colours from the game",
+    },
     { real: false, label: "By kind", title: "One plain colour per kind of piece: walls, floors, doors…" },
   ] as const;
   return (
@@ -147,6 +159,7 @@ function ColoursSwitch({ disabled }: { disabled: boolean }) {
       onKeyDown={(e) => {
         // a radio group's keys (WAI-ARIA): the arrows move to the other choice (two choices: they wrap), Home to the
         // first, End to the last
+        if (none) return;
         let next: boolean;
         if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) next = !real;
         else if (e.key === "Home") next = true;
@@ -164,10 +177,10 @@ function ColoursSwitch({ disabled }: { disabled: boolean }) {
           data-real={String(c.real)}
           aria-checked={real === c.real}
           tabIndex={real === c.real ? 0 : -1}
-          disabled={disabled}
+          disabled={disabled || (none && c.real)}
           title={c.title}
           onClick={() => {
-            set(c.real);
+            if (!none) set(c.real);
           }}
         >
           {c.label}
@@ -320,17 +333,6 @@ function StillPicture({
   );
 }
 
-/** Laying out, or an error with what to do: a card in the middle of the canvas. */
-function CentreCard({ children, alert }: { children: React.ReactNode; alert?: boolean }) {
-  return (
-    <div className="v3centre">
-      <div className="v3centre__card" role={alert === true ? "alert" : "status"}>
-        {children}
-      </div>
-    </div>
-  );
-}
-
 export function View3dStage({
   plan,
   version,
@@ -352,6 +354,7 @@ export function View3dStage({
   );
   const api = useRef<View3dApi | null>(null);
   const openSettings = useApp((s) => s.openSettings);
+  const detailChosen = useSettings((s) => view3dDetail(s.settings));
   const bannerShown = useTsBannerShown();
   const head = useProject((s) => s.snap?.head ?? version);
   const keyCollapsed = useMap((s) => s.keyCollapsed);
@@ -361,9 +364,10 @@ export function View3dStage({
   const hiddenClasses = useView3d((s) => s.hiddenClasses);
   const cutHeight = useView3d((s) => s.cutHeight);
   const hintDismissed = useView3d((s) => s.hintDismissed);
-  const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<View3dState>({ kind: "idle" });
   const [header, setHeader] = useState<SceneHeader | null>(null);
+  // the version on screen (null: none yet); another one asked for meanwhile is `state.next`
+  const [shown, setShown] = useState<number | null>(null);
   const [detail, setDetail] = useState<View3dEvents["detail"] | null>(null);
   const [far, setFar] = useState(false);
   const [seen, setSeen] = useState(0);
@@ -384,6 +388,13 @@ export function View3dStage({
   const cutIndex = cutLevelId === null ? null : levelOptions.findIndex((l) => l.id === cutLevelId);
   const cut = cutIndex === null || cutIndex < 0 ? null : cutIndex;
   const ready = state.kind === "ready" && !noGl;
+  const next = state.kind === "ready" ? state.next : undefined;
+  // a close-up is of what is on screen, and asks main for its own scene, which would stop one on its way
+  const closeUpReady = noGl || (ready && next?.kind !== "loading");
+  const closeUpTarget: SceneTarget =
+    noGl || shown === null || header === null
+      ? target
+      : { version: shown, ...(header.trueColour != null ? { colour: true } : {}) };
   const range = ready ? cutRange(header, cut) : null;
 
   // the filters follow the tab's choices (and are applied again to a new scene)
@@ -435,10 +446,23 @@ export function View3dStage({
         text: `Loading 3D pieces: ${detail.resident.toLocaleString()} of ${detail.total.toLocaleString()}. Plain boxes until they arrive.`,
       });
     if (b) notes.push(b);
-    const c = coloursNote(header, realColours);
+    // (colours that could not be changed are said by the strip)
+    const switching = (header.trueColour != null) !== realColours;
+    const c = switching && next?.kind === "failed" ? null : coloursNote(header, realColours);
     if (c) notes.push(c);
     if (header.limited !== null) notes.push({ id: "limited", text: header.limited });
-    else if (far) notes.push({ id: "far", text: "This map is very large, so far parts are simplified." });
+    else if (far && detailChosen === "low")
+      notes.push({
+        id: "far",
+        text: "3D detail is set to Low, so far parts are plain blocks.",
+        action: {
+          label: "Change in Settings",
+          run: () => {
+            openSettings("ai");
+          },
+        },
+      });
+    else if (far) notes.push({ id: "far", text: "Far parts are simplified to keep the 3D view smooth." });
   }
 
   // what is hidden right now, in one line with one way back
@@ -470,20 +494,24 @@ export function View3dStage({
     });
 
   const allBoxes = header !== null && header.boxes.pieces >= header.counts.instances;
-  const layoutProgress = state.kind === "loading" ? state.progress : null;
+  // what the tab describes: the version on screen, or the one asked for while there is none
+  const onScreen = noGl ? version : (shown ?? version);
+  const stop = (): void => {
+    source.cancel();
+  };
+  const retry = (): void => {
+    api.current?.show(target);
+  };
   const roofSeen = header !== null && ((seen >>> header.classes.findIndex((c) => c.id === "roof")) & 1) === 1;
   const showKey = !noGl;
   // the panels describe the colours of the scene drawn, which follow the choice once its scene is here; a scene of
   // boxes only (no TaleSpire, 3D pieces off) has no real colours to show and is drawn by kind
-  const drawnReal =
-    header !== null &&
-    header.trueColour !== undefined &&
-    header.trueColour !== null &&
-    header.boxes.pieces < header.counts.instances;
+  const none = header !== null && onlyByKind(header);
+  const drawnReal = header !== null && header.trueColour != null && !allBoxes && !none;
 
   return (
     <>
-      <div className="toolbar" role="toolbar" aria-label="3D view">
+      <div className="toolbar v3tools" role="toolbar" aria-label="3D view">
         <div className="tgroup">
           <button
             className="tool"
@@ -492,7 +520,7 @@ export function View3dStage({
             onClick={() => api.current?.frameAll()}
           >
             <Icon name="fit" />
-            Frame all
+            <span className="tool__label">Frame all</span>
           </button>
           <button
             className="tool"
@@ -501,7 +529,7 @@ export function View3dStage({
             onClick={() => api.current?.topDown()}
           >
             <Icon name="topDown" />
-            Top-down
+            <span className="tool__label">Top-down</span>
           </button>
         </div>
         <span className="tsep" aria-hidden="true" />
@@ -518,12 +546,12 @@ export function View3dStage({
             }}
           >
             <Icon name="roof" />
-            Hide roofs
+            <span className="tool__label">Hide roofs</span>
           </button>
           {range && roofsHidden && <CutHeight range={range} disabled={!ready} />}
         </div>
         <span className="tsep" aria-hidden="true" />
-        <ColoursSwitch disabled={state.kind === "error" && !noGl} />
+        <ColoursSwitch disabled={state.kind === "error" && !noGl} none={none} />
         {closeUps.length > 0 && (
           <>
             <span className="tsep" aria-hidden="true" />
@@ -532,6 +560,7 @@ export function View3dStage({
               aria-label="Close-up"
               title="A close-up of something Claude built from pieces, as Claude sees it"
               value={closeUp ?? ""}
+              disabled={!closeUpReady}
               onChange={(e) => {
                 const v = e.target.value;
                 setCloseUp(v === "" ? null : (v as View3dShot));
@@ -548,8 +577,16 @@ export function View3dStage({
         )}
         <span className="toolbar__sp" />
         <span className="toolbar__txt v3tools__what">
-          <b>v{version}</b>
-          {version !== head ? " (an older version)" : ""} as TaleSpire will get it
+          {state.kind === "loading" && !noGl ? (
+            <>Loading v{version}…</>
+          ) : state.kind === "error" && shown === null && !noGl ? (
+            <>v{version} isn&apos;t loaded</>
+          ) : (
+            <>
+              <b>v{onScreen}</b>
+              {onScreen !== head ? " (an older version)" : ""} as TaleSpire will get it
+            </>
+          )}
         </span>
         <span className="tsep" aria-hidden="true" />
         <ControlsButton />
@@ -583,16 +620,17 @@ export function View3dStage({
             />
           ) : (
             <View3dCanvas
-              key={attempt}
               ref={api}
               {...(createBackend ? { createBackend } : {})}
               source={source}
               target={target}
-              label={`3D view of v${String(version)}`}
+              detail={detailChosen}
+              label={`3D view of v${String(onScreen)}`}
               describedBy="v3-move"
               showError={false}
               onState={(s) => {
                 setState(s);
+                if (s.kind === "loading") setShown(null);
                 if (s.kind === "error" && (s.error.code === "no-webgl2" || s.error.code === "init-failed"))
                   setNoGl(true);
               }}
@@ -603,7 +641,9 @@ export function View3dStage({
               onDetail={setDetail}
               onPick={setPick}
               onFrame={(st) => {
-                const f = st.limited || st.lodChunks[2] > 0;
+                // the version on screen is the one just drawn: a scene has its header before its first picture
+                setShown(api.current?.header?.version ?? null);
+                const f = st.limited || st.lodChunks[1] > 0 || st.lodChunks[2] > 0;
                 setFar((x) => (x === f ? x : f));
                 const s = api.current?.classesSeen() ?? 0;
                 setSeen((x) => (x === s ? x : s));
@@ -611,65 +651,22 @@ export function View3dStage({
             />
           )}
 
-          {state.kind === "loading" && header === null && (
-            <CentreCard>
-              <span className="v3centre__t">
-                <span className="spinner" aria-hidden="true" />
-                Laying out v{version} in 3D…
-              </span>
-              {layoutProgress && layoutProgress.stage === "layout" && layoutProgress.total > 0 && (
-                <>
-                  <span
-                    className="v3bar"
-                    role="progressbar"
-                    aria-label="Laying out"
-                    aria-valuemin={0}
-                    aria-valuemax={layoutProgress.total}
-                    aria-valuenow={layoutProgress.done}
-                  >
-                    <i
-                      style={{
-                        width: `${String(Math.round((layoutProgress.done / layoutProgress.total) * 100))}%`,
-                      }}
-                    />
-                  </span>
-                  <span className="muted">
-                    {layoutProgress.done.toLocaleString()} of {layoutProgress.total.toLocaleString()} pieces
-                  </span>
-                </>
-              )}
-              <button
-                className="btn btn--sm"
-                onClick={() => {
-                  source.cancel();
-                }}
-              >
-                Stop
-              </button>
-            </CentreCard>
+          {state.kind === "loading" && !noGl && (
+            <LoadingCard version={version} progress={state.progress} onStop={stop} />
           )}
           {state.kind === "error" && state.error.code === "source" && (
-            <CentreCard alert>
-              <span>{errorText(state.error)}</span>
-              {state.error.sourceCode !== "no-plan" && (
-                <button
-                  className="btn btn--sm"
-                  onClick={() => {
-                    setState({ kind: "idle" });
-                    setHeader(null);
-                    setAttempt((n) => n + 1);
-                  }}
-                >
-                  <Icon name="retry" size="sm" />
-                  Try again
-                </button>
-              )}
-            </CentreCard>
+            <ProblemCard
+              error={state.error}
+              onRetry={() => {
+                setHeader(null);
+                retry();
+              }}
+            />
           )}
 
           {closeUp !== null && (
             <CloseUpPicture
-              target={target}
+              target={closeUpTarget}
               shot={closeUp}
               label={closeUps.find((c) => c.shot === closeUp)?.label ?? closeUp}
               onClose={() => {
@@ -678,7 +675,7 @@ export function View3dStage({
             />
           )}
           {ready && !hintDismissed && (
-            <HintCard version={version} hasKey={showKey && !keyCollapsed} realColours={drawnReal} />
+            <HintCard version={onScreen} hasKey={showKey && !keyCollapsed} realColours={drawnReal} />
           )}
           {pick && (
             <Readout
@@ -693,6 +690,10 @@ export function View3dStage({
             />
           )}
           <ul className="v3notes" role="status" aria-live="polite" aria-label="3D view status">
+            {/* (the other colours of the same version are quick: a line below says so while they are on their way) */}
+            {next && shown !== null && (next.kind === "failed" || version !== shown) && (
+              <NextStrip next={next} version={version} shown={shown} onStop={stop} onRetry={retry} />
+            )}
             {notes.map((n) => (
               <li key={n.id} className="v3notes__item">
                 {n.busy === true ? (

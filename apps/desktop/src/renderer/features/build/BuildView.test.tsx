@@ -8,20 +8,24 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { MapPlan } from "@slabyrinth/core";
 import type { ProjectSnapshot, SlabyrinthApi } from "../../../shared/ipc";
+import type { UiIssue } from "../../../shared/resolveCore";
 import { setBridge } from "../../bridge/client";
+import { fakeAddonStatus, fakeLinkStatus } from "../../bridge/fake/talespireLink";
 import { useApp } from "../../stores/app";
 import { useBuild } from "../../stores/build";
 import { useMap } from "../../stores/map";
 import { useProject } from "../../stores/project";
 import { useSettings } from "../../stores/settings";
+import { useTaleSpireLink } from "../../stores/talespireLink";
 import { BuildToolbar, BuildView } from "./BuildView";
 
-vi.mock("../../map/resolveClient", () => ({
-  useResolved: () => ({ data: null }),
-}));
+/** What the resolve worker answers (null: not yet). */
+const resolved = vi.hoisted((): { data: { issues: UiIssue[]; lists: object } | null } => ({ data: null }));
+vi.mock("../../map/resolveClient", () => ({ useResolved: () => resolved }));
 
 const plan = {
   levels: [{ id: "l1", name: "Crypt", areas: [] }],
+  links: [],
 } as unknown as MapPlan;
 
 function chunk(id: string, step: number, pasted = false) {
@@ -90,6 +94,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  resolved.data = null;
   useBuild.getState().reset();
   useSettings.setState({ settings: null });
   useProject.setState({ snap: null });
@@ -144,6 +149,33 @@ describe("a build that failed", () => {
   });
 });
 
+describe("a plan that was approved with problems", () => {
+  const sealed: UiIssue = { severity: "error", code: "area_sealed", message: "The vault is walled in." };
+  const smaller: UiIssue = { severity: "warning", code: "feature_overlap", message: "Two crates overlap." };
+
+  it("says so on its build, quietly, and lists them on request", async () => {
+    resolved.data = { issues: [smaller, sealed], lists: {} };
+    useProject.setState({ snap: snapshot({ builds: [record(1)] }) });
+    render(<BuildView />);
+    expect(screen.getByText(/Approved with 1 known problem\./)).toBeInTheDocument();
+    expect(screen.queryByText(sealed.message)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Show it" }));
+    expect(screen.getByText(sealed.message)).toBeInTheDocument();
+    expect(screen.queryByText(smaller.message)).toBeNull();
+  });
+
+  it("says so before it is built too, and nothing for a plan without problems", () => {
+    resolved.data = { issues: [sealed, { ...sealed, message: "So is the tomb." }], lists: {} };
+    useProject.setState({ snap: snapshot({}) });
+    const view = render(<BuildView />);
+    expect(screen.getByText(/Approved with 2 known problems\./)).toBeInTheDocument();
+    view.unmount();
+    resolved.data = { issues: [smaller], lists: {} };
+    render(<BuildView />);
+    expect(screen.queryByText(/known problem/)).toBeNull();
+  });
+});
+
 describe("a build the plan has moved past", () => {
   it("makes Approve and rebuild the main action and the copy a named second choice", async () => {
     useProject.setState({ snap: snapshot({ head: 3, builds: [record(1)] }) });
@@ -160,6 +192,97 @@ describe("a build the plan has moved past", () => {
     render(<BuildView />);
     expect(screen.getByRole("button", { name: "Copy & open TaleSpire" })).toHaveClass("btn--primary");
     expect(screen.queryByRole("button", { name: /Approve v/ })).toBeNull();
+  });
+});
+
+describe("the two ways to TaleSpire", () => {
+  const golds = () => [...document.querySelectorAll(".btn--primary")].map((b) => b.textContent);
+  const inOrder = (first: HTMLElement, then: HTMLElement): boolean =>
+    (first.compareDocumentPosition(then) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+  const addon = (state: "missing" | "installed", helper: "none" | "connected") => {
+    useTaleSpireLink.setState({ addon: fakeAddonStatus(state), link: fakeLinkStatus({ helper }) });
+  };
+  const send = () => screen.getByRole("region", { name: "Send to TaleSpire" });
+  afterEach(() => {
+    useTaleSpireLink.setState({ addon: null, link: null });
+  });
+
+  it("without the add-on, copying is first and gold, and the add-on a quiet row under it", async () => {
+    addon("missing", "none");
+    useProject.setState({ snap: snapshot({ builds: [record(1)] }) });
+    render(<BuildView />);
+    const title = await screen.findByRole("heading", { name: "Copy your map" });
+    expect(golds()).toEqual(["Copy & open TaleSpire"]);
+    expect(inOrder(title, send())).toBe(true);
+    expect(within(send()).getByRole("button", { name: "Set up the TaleSpire add-on" })).toBeEnabled();
+    // it fits, so its size is no news
+    expect(screen.queryByRole("meter")).toBeNull();
+  });
+
+  it("with the add-on connected, sending is first and gold, and the copy one plain button", async () => {
+    addon("installed", "connected");
+    useProject.setState({ snap: snapshot({ builds: [record(1)] }) });
+    render(<BuildView />);
+    const title = await screen.findByRole("heading", { name: "Copy your map" });
+    expect(golds()).toEqual(["Send to TaleSpire"]);
+    expect(inOrder(send(), title)).toBe(true);
+    expect(screen.getByRole("button", { name: "Copy slab" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Copy & open TaleSpire" })).toBeNull();
+  });
+
+  it("a map in several slabs goes the same way, and keeps the size of each", async () => {
+    addon("missing", "none");
+    useProject.setState({ snap: snapshot({ builds: [record(2)] }) });
+    const view = render(<BuildView />);
+    const guide = await screen.findByRole("button", { name: "Start paste guide" });
+    expect(golds()).toEqual(["Start paste guide"]);
+    expect(inOrder(guide, send())).toBe(true);
+    expect(screen.getAllByRole("meter")).toHaveLength(2);
+    view.unmount();
+    addon("installed", "connected");
+    render(<BuildView />);
+    expect(await screen.findByRole("button", { name: "Start paste guide" })).toBeEnabled();
+    expect(golds()).toEqual(["Send to TaleSpire"]);
+  });
+
+  it("never gives the gold to sending while the build has problems or the plan has moved on", async () => {
+    addon("installed", "connected");
+    useProject.setState({ snap: snapshot({ builds: [record(1)] }) });
+    const bundle = {
+      planVersion: 2,
+      chunks: [],
+      diagnostics: [{ code: "verify_wall_gap", stage: "verify", severity: "error", message: "A gap." }],
+    };
+    useBuild.setState({ bundle: bundle as never });
+    const view = render(<BuildView />);
+    await screen.findByRole("heading", { name: "Copy your map" });
+    expect(golds()).toEqual(["Ask Claude to fix"]);
+    view.unmount();
+    useProject.setState({ snap: snapshot({ head: 3, builds: [record(1)] }) });
+    render(<BuildView />);
+    await screen.findByRole("heading", { name: "Copy your map" });
+    expect(golds()).toEqual(["Approve v3 & rebuild"]);
+  });
+});
+
+describe("what the build check found", () => {
+  it("is said in the app's words, and the same small repair is one row with a count", async () => {
+    const nudged = (id: string) => ({
+      code: "verify_prop_nudged",
+      stage: "verify",
+      severity: "info",
+      message: `Prop ${id} nudged 0.1 out of a wall.`,
+      levelId: "l1",
+      repaired: "nudged",
+    });
+    useProject.setState({ snap: snapshot({ builds: [record(1)] }) });
+    useBuild.setState({
+      bundle: { planVersion: 2, chunks: [], diagnostics: ["a", "b", "c"].map(nudged) } as never,
+    });
+    render(<BuildView />);
+    const rows = await screen.findAllByText("Something had to be moved a little, out of a wall.");
+    expect(rows).toHaveLength(1);
+    expect(screen.getByText(/×3/)).toBeInTheDocument();
   });
 });
 
@@ -181,20 +304,13 @@ describe("copying when TaleSpire wasn't found", () => {
     expect(screen.getByRole("button", { name: "Copy" })).toBeInTheDocument();
   });
 
-  it("says a built-in build once: not in the build page while the app banner says it", async () => {
+  it("says a built-in build once, in the line about the build: finding TaleSpire is the status bar's", async () => {
     const builtin = { ...record(1), assetSource: "builtin" };
     useProject.setState({ snap: snapshot({ builds: [builtin] }) });
-    useApp.setState({ route: "workspace", tsBannerDismissed: false });
-    useApp.getState().setBanner({ tsMissing: true });
-    const { unmount } = render(<BuildView />);
-    await screen.findByRole("heading", { name: "Built from v2" });
-    expect(screen.queryByText("Built with the built-in asset set.")).toBeNull();
-    unmount();
-    // the banner dismissed: the build page carries the note and the way out
-    useApp.getState().dismissTsBanner();
     render(<BuildView />);
-    expect(await screen.findByText(/Built with the built-in asset set\./)).toBeInTheDocument();
-    useApp.getState().setBanner({ tsMissing: false });
+    await screen.findByRole("heading", { name: "Copy your map" });
+    expect(screen.getAllByText(/built-in asset set/)).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /Locate TaleSpire/ })).toBeNull();
   });
 });
 
@@ -232,6 +348,15 @@ describe("the options bar", () => {
     });
     render(<BuildToolbar />);
     expect(screen.queryByText(/Copy as/)).toBeNull();
+  });
+
+  it("says how the levels lie in a word; the storey's height is in the Change menu", async () => {
+    useProject.setState({ snap: twoLevels });
+    useSettings.setState({ settings: { talespire: { levelLayout: "stacked" } } as never });
+    render(<BuildToolbar />);
+    expect(screen.getByRole("toolbar").querySelector(".toolbar__txt")?.textContent).toBe("Levels: Stacked");
+    await userEvent.click(screen.getByRole("button", { name: /Change/ }));
+    expect(screen.getByRole("menuitemradio", { name: "Stacked · 2.5 tiles per storey" })).toBeChecked();
   });
 
   it("asks before changing the layout when a slab is ticked as pasted", async () => {

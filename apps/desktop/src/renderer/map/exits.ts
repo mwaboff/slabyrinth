@@ -40,8 +40,8 @@ export function planLevelFor(
   return at ?? null;
 }
 
-/** How the room key names each opening kind (typed over every kind: a new kind needs its word here). */
-const KIND: Readonly<Record<OpeningKind, string>> = {
+/** How the room key and the checks name each opening kind (typed over every kind: a new kind needs its word here). */
+export const OPENING_WORD: Readonly<Record<OpeningKind, string>> = {
   door: "door",
   double_door: "double door",
   locked_door: "locked door",
@@ -91,7 +91,7 @@ export function roomExits(
     const room = areaById.get(areaId);
     for (const t of targets.length > 0 ? targets : [{ key: null, name: null }]) {
       if (t.key !== null && t.key === room?.key) continue;
-      out.push({ side, kind: KIND[o.kind], toKey: t.key, toName: t.name });
+      out.push({ side, kind: OPENING_WORD[o.kind], toKey: t.key, toName: t.name });
     }
   }
   for (const l of links) {

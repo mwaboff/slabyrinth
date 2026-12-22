@@ -1,73 +1,16 @@
 /**
- * The chat's quiet line while the app measures TaleSpire's pieces in the background (the pass a chat turn's piece
- * search starts). Main pushes `meshes:status` at each step; the line re-reads `meshes:info` for main's sentence, once
- * per burst of pushes (never more often than they arrive) and never two reads at once. It sits on the composer's top
- * rule, over space that is padding on both sides, so nothing in the chat moves when it comes and goes; it takes no
- * focus, and screen readers hear only that the pass started and ended, not each step.
+ * The chat's quiet line while the app measures TaleSpire's pieces in the background (after a game update, or once on a
+ * new PC). It sits on the composer's top rule, over space that is padding on both sides, so nothing in the chat moves
+ * when it comes and goes; it takes no focus, and screen readers hear only that the pass started and ended, not each
+ * step.
  */
 import { useEffect, useRef, useState } from "react";
-import { on, tryCall } from "../../bridge/client";
-import { measuringLine, sameLine, type MeasuringLine as Line } from "./measuring";
-
-/** Pushes this close together are one read of `meshes:info`. */
-export const MEASURING_COALESCE_MS = 250;
+import { usePieces } from "../../stores/pieces";
+import { measuringLine } from "./measuring";
 
 const STARTED =
   "Measuring TaleSpire's pieces for Claude's piece search. This happens once after each game update; turning 3D off in Settings stops it.";
 const ENDED = "Measuring TaleSpire's pieces ended.";
-
-/** Main's measuring line, kept up to date from `meshes:status` pushes (null when no pass runs). */
-export function useMeasuringLine(): Line | null {
-  const [line, setLine] = useState<Line | null>(null);
-  useEffect(() => {
-    let alive = true;
-    let reading = false;
-    let again = false;
-    // read through a function: `again` changes while a read waits, which flow narrowing can't see
-    const pending = (): boolean => again;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const read = async (): Promise<void> => {
-      if (reading) {
-        // a push during a read: one more read when it ends, for all of them
-        again = true;
-        return;
-      }
-      reading = true;
-      try {
-        do {
-          again = false;
-          let next: Line | null = null;
-          try {
-            const r = await tryCall("meshes:info", undefined);
-            next = r.ok ? measuringLine(r.value) : null;
-          } catch {
-            next = null;
-          }
-          if (!alive) return;
-          setLine((prev) => (sameLine(prev, next) ? prev : next));
-        } while (pending());
-      } finally {
-        reading = false;
-      }
-    };
-    const pushed = (): void => {
-      if (timer !== null) return;
-      timer = setTimeout(() => {
-        timer = null;
-        void read();
-      }, MEASURING_COALESCE_MS);
-    };
-    const off = on("meshes:status", pushed);
-    // a pass may already be running when the chat opens
-    void read();
-    return () => {
-      alive = false;
-      off();
-      if (timer !== null) clearTimeout(timer);
-    };
-  }, []);
-  return line;
-}
 
 /** The polite announcement: the pass's start and end only (nothing for the state found when the chat opens). */
 function useAnnouncement(running: boolean): string {
@@ -85,7 +28,7 @@ function useAnnouncement(running: boolean): string {
  * room for words; the line shows again when the chat opens).
  */
 export function MeasuringLine({ quiet = false }: { quiet?: boolean }) {
-  const line = useMeasuringLine();
+  const line = measuringLine(usePieces((s) => s.info));
   const said = useAnnouncement(line !== null);
   return (
     <>

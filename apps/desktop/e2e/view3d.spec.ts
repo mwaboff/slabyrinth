@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { cleanRun, launch, newRun, type Run } from "./helpers";
+import { cleanRun, finishSetup, launch, newRun, type Run } from "./helpers";
 
 /**
  * The 3D viewer engine in the real (hidden) window: mounted by the test build's hook on a synthetic town of more than
@@ -17,11 +17,50 @@ interface Measured {
   heap: { before: number; scene: number; loaded: number };
 }
 
+/**
+ * The big map's test in parts: how long each took and what the viewer said of itself at its end, printed however the
+ * test ends, so that a slow run on a machine nobody can look at (CI) tells where its time went.
+ */
+let parts: string[] = [];
+let part: { page: Page; name: string; since: number } | null = null;
+async function begin(page: Page, name: string): Promise<void> {
+  await endPart();
+  part = { page, name, since: Date.now() };
+}
+async function endPart(): Promise<void> {
+  if (!part) return;
+  const { page, name, since } = part;
+  part = null;
+  const took = ((Date.now() - since) / 1000).toFixed(1);
+  const account = page.evaluate(() => {
+    const api = (window as unknown as { __view3d?: { api: { stats(): Record<string, number> } | null } })
+      .__view3d?.api;
+    if (!api) return "no viewer yet";
+    const s = api.stats();
+    const gl = document
+      .querySelector<HTMLCanvasElement>('[data-testid="view3d-harness"] canvas')
+      ?.getContext("webgl2");
+    const card = gl?.getExtension("WEBGL_debug_renderer_info");
+    return (
+      `${s["frames"]} frames (${s["unfinished"]} unfinished), the last told of ${s["gpuMs"]?.toFixed(0)} ms by ` +
+      `${s["timedBy"]}; step ${s["step"]}${s["settled"] ? ", settled" : ""}: ${s["drawCalls"]} calls, ` +
+      `${s["triangles"]} triangles; ${card ? String(gl?.getParameter(card.UNMASKED_RENDERER_WEBGL)) : "?"}`
+    );
+  });
+  const silence = new Promise<string>((r) => setTimeout(r, 5000, "no answer in 5 s"));
+  const says = await Promise.race([account.catch(() => "no answer: the window is gone"), silence]);
+  parts.push(`  ${name}: ${took} s; ${says}`);
+}
+
 let run: Run;
 test.beforeEach(() => {
   run = newRun("slabyrinth-view3d-", []);
+  parts = [];
+  part = null;
 });
-test.afterEach(() => {
+test.afterEach(async () => {
+  await endPart();
+  if (parts.length > 0) console.log(`view3d parts:\n${parts.join("\n")}`);
   cleanRun(run);
 });
 
@@ -29,6 +68,7 @@ test("the 3D viewer draws, moves and keeps its budgets on a 1024 × 1024 map", a
   test.setTimeout(120_000);
   const { app, page } = await launch(run);
   try {
+    await begin(page, "first picture");
     const m = await page.evaluate(async (): Promise<Measured> => {
       const w = window as unknown as {
         __slabyrinthMountView3d: (side?: number) => Promise<void>;
@@ -71,6 +111,7 @@ test("the 3D viewer draws, moves and keeps its budgets on a 1024 × 1024 map", a
     expect(first.sample["distinctIds"]).toBeGreaterThan(10);
 
     // the mouse: drag to orbit, wheel to zoom toward the cursor
+    await begin(page, "mouse");
     const cam0 = await page.evaluate(() =>
       (window as unknown as { __view3d: { api: { getCamera(): unknown } } }).__view3d.api.getCamera(),
     );
@@ -87,6 +128,7 @@ test("the 3D viewer draws, moves and keeps its budgets on a 1024 × 1024 map", a
     expect(cam1).not.toEqual(cam0);
 
     // frame time while moving: orbit, then fly close over the middle of the map and pan
+    await begin(page, "60 turns, 60 pans close by");
     const moving = await page.evaluate(async () => {
       type Api = {
         orbit(a: number, b: number): void;
@@ -147,6 +189,7 @@ test("the 3D viewer draws, moves and keeps its budgets on a 1024 × 1024 map", a
     expect(moving.cpuMedian).toBeLessThan(16);
 
     // a lost GPU context: the view says so, and draws again once the context is back
+    await begin(page, "context lost and back");
     const restored = await page.evaluate(async () => {
       type Api = {
         state: { kind: string };
@@ -180,6 +223,7 @@ test("the 3D viewer draws, moves and keeps its budgets on a 1024 × 1024 map", a
         `far ${moving.far.drawCalls} calls ${moving.far.triangles} tris; close ${moving.close.drawCalls} calls ${moving.close.triangles} tris; ` +
         `drawn px close ${moving.drawn}; GPU ${(moving.close.gpuBytes / 1e6).toFixed(1)} MB; context loss ${restored.tested ? "recovered" : "not testable"}`,
     );
+    await endPart();
   } finally {
     await app.close();
   }
@@ -322,26 +366,21 @@ const fixture = JSON.parse(
 const MINE: Record<string, unknown> = { ...fixture };
 for (const k of ["schema", "generator", "id"]) Reflect.deleteProperty(MINE, k);
 
-const TAB_STEPS = [
-  {
-    kind: "reply",
-    usage,
-    parts: [
-      {
-        type: "tool_call",
-        callId: "tc",
-        name: "create_plan",
-        input: {
-          replace: false,
-          summary: "First draft",
-          changes: ["A street over the workings"],
-          plan: MINE,
-        },
-      },
-    ],
-  },
-  { kind: "reply", usage, parts: [{ type: "text", text: "First take on the mining camp." }] },
-];
+const draftOf = (callId: string, replace: boolean, plan: Record<string, unknown>) => ({
+  kind: "reply",
+  usage,
+  parts: [
+    {
+      type: "tool_call",
+      callId,
+      name: "create_plan",
+      input: { replace, summary: "First draft", changes: ["A street over the workings"], plan },
+    },
+  ],
+});
+const saying = (text: string) => ({ kind: "reply", usage, parts: [{ type: "text", text }] });
+
+const TAB_STEPS = [draftOf("tc", false, MINE), saying("First take on the mining camp.")];
 
 /** Where the tab's screenshots go (git-ignored): SLAB_UI_SHOTS, else this checkout's docs/internal/renders/ui. */
 const uiShots =
@@ -460,28 +499,18 @@ test("the 3D tab: what it is, how to move, the colour key, a clicked piece, roof
     await expect(status).toContainText("plain box of its real size");
     await shoot(page, "surface-normal.png");
 
-    // the colours: real colours by default (main was asked for them); with boxes only, by kind and said so
+    // the colours: main was asked for real ones (the default), but boxes have none: the switch shows what is drawn, by
+    // kind, and the same note says so (switching itself: View3dStage.test.tsx, with a scene that has both)
     const colours = bar.getByRole("radiogroup", { name: "Piece colours" });
     const real = colours.getByRole("radio", { name: "Real colours" });
     const byKind = colours.getByRole("radio", { name: "By kind" });
-    await expect(real).toHaveAttribute("aria-checked", "true");
-    await expect(byKind).toHaveAttribute("aria-checked", "false");
     await expect.poll(() => drawnInColour(page), { timeout: 30_000 }).toBe(true);
-    await expect(status).toContainText("Real colours need TaleSpire's own pieces");
-    await shootColours(page, "real-colours-default.png");
-    await byKind.click();
     await expect(byKind).toHaveAttribute("aria-checked", "true");
-    await expect.poll(() => drawnInColour(page), { timeout: 30_000 }).toBe(false);
+    await expect(real).toHaveAttribute("aria-checked", "false");
+    await expect(real).toBeDisabled();
+    await expect(status).toContainText("coloured by kind");
     await expect(status).not.toContainText("Real colours");
-    await expect.poll(async () => (await probe(page)).drawn, { timeout: 30_000 }).toBeGreaterThan(1000);
     await shootColours(page, "by-kind.png");
-    // the arrow keys move the choice back
-    await byKind.focus();
-    await page.keyboard.press("ArrowLeft");
-    await expect(real).toHaveAttribute("aria-checked", "true");
-    await expect(real).toBeFocused();
-    await expect.poll(() => drawnInColour(page), { timeout: 30_000 }).toBe(true);
-    await expect.poll(async () => (await probe(page)).drawn, { timeout: 30_000 }).toBeGreaterThan(1000);
     // at the app's narrowest layout (the shell's min-width, 1280 px; a narrower window scrolls the whole app), the
     // chat open, the toolbar keeps every control inside it and on screen
     await page.setViewportSize({ width: 1280, height: 720 });
@@ -581,6 +610,67 @@ test("the 3D tab: what it is, how to move, the colour key, a clicked piece, roof
     await status.getByRole("button", { name: "Show everything" }).click();
     await page.waitForTimeout(400);
     await shoot(page, "surface-boxes-notice.png");
+  } finally {
+    await app.close();
+    cleanRun(tabRun);
+  }
+});
+
+test("a new version while the 3D tab is open: the map on screen stays until the new one is in", async () => {
+  test.setTimeout(180_000);
+  const tabRun = newRun("slabyrinth-view3d-next-", [
+    ...TAB_STEPS,
+    draftOf("tc2", true, { ...MINE, seed: 4242 }),
+    saying("Another take on it."),
+  ]);
+  const { app, page } = await launch(tabRun);
+  try {
+    await page.setViewportSize({ width: 1600, height: 960 });
+    await finishSetup(page);
+    const composer = page.getByLabel("Message Slabyrinth");
+    await composer.fill("A mining camp over its workings");
+    await composer.press("Enter");
+    await expect(page.getByRole("button", { name: /Approve plan v1/ })).toBeVisible({ timeout: 30_000 });
+    await page.getByRole("tablist", { name: "Stage" }).getByRole("tab").nth(1).click();
+    await expect.poll(async () => (await probe(page)).mode, { timeout: 60_000 }).toMatch(/^(ready|still)$/);
+    if ((await probe(page)).mode === "still") {
+      console.log("view3d next version e2e: WebGL2 unavailable in the test window; nothing to hand over");
+      return;
+    }
+    await expect.poll(async () => (await probe(page)).drawn, { timeout: 30_000 }).toBeGreaterThan(1000);
+    // every state of the tab from here on: what the header names, the strip, and whether the tools work
+    await page.evaluate(() => {
+      const w = window as unknown as { __seen: string[]; __slabyrinthView3dTab?: { state: string } };
+      w.__seen = [];
+      const look = (): void => {
+        const text = (q: string): string => document.querySelector(q)?.textContent ?? "";
+        const now = [
+          w.__slabyrinthView3dTab?.state ?? "",
+          /v\d/.exec(text(".v3tools__what"))?.[0] ?? "",
+          /Building the 3D view of v\d/.exec(text(".v3next"))?.[0] ?? "",
+          document.querySelector<HTMLButtonElement>('[aria-label="3D view"] .tool')?.disabled === true
+            ? "tools off"
+            : "tools on",
+        ].join("|");
+        if (w.__seen.at(-1) !== now) w.__seen.push(now);
+      };
+      new MutationObserver(look).observe(document.body, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+        attributes: true,
+      });
+    });
+    await composer.fill("Again");
+    await composer.press("Enter");
+    const bar = page.getByRole("toolbar", { name: "3D view" });
+    await expect(bar).toContainText("v2 as TaleSpire will get it", { timeout: 60_000 });
+    const seen = await page.evaluate(() => (window as unknown as { __seen: string[] }).__seen);
+    // v1 named and usable under the strip, then v2: never a dead tab in between
+    expect(seen).toContain("ready|v1|Building the 3D view of v2|tools on");
+    expect(seen.at(-1)).toBe("ready|v2||tools on");
+    expect(seen.filter((s) => !s.startsWith("ready|") || s.endsWith("tools off"))).toEqual([]);
+    await expect.poll(async () => (await probe(page)).drawn, { timeout: 30_000 }).toBeGreaterThan(1000);
   } finally {
     await app.close();
     cleanRun(tabRun);

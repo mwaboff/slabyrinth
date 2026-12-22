@@ -30,7 +30,7 @@ export function runViewPlan(r: ToolRunCtx, ctx: AgentToolContext, input: unknown
       level !== undefined ? [level] : undefined,
       flagged,
     );
-    return textResult(text ? `${text}\n${checksLine(checks)}` : JSON.stringify(plan));
+    return textResult(text ? `${text}\n${checksLine(checks)}` : JSON.stringify(authorsPart(plan)));
   }
   if (format === "ascii") {
     const resolved = r.resolve(ctx.palettes, plan, ctx.head);
@@ -81,6 +81,13 @@ export async function runViewMapImage(ctx: AgentToolContext, input: unknown): Pr
   };
 }
 
+/** The plan without the pieces it remembers of the GM's install: the app's list, of no use to the model. */
+function authorsPart(plan: MapPlan): Omit<MapPlan, "relatives"> {
+  const shown = { ...plan };
+  delete shown.relatives;
+  return shown;
+}
+
 /** json format of view_plan: selected elements, one level, or the whole plan. */
 function jsonView(
   plan: MapPlan,
@@ -128,5 +135,5 @@ function jsonView(
           },
     );
   if (level !== undefined) return JSON.stringify({ version, level: levels[0] });
-  return JSON.stringify({ version, plan: { ...plan, levels } });
+  return JSON.stringify({ version, plan: { ...authorsPart(plan), levels } });
 }

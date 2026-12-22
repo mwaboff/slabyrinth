@@ -185,6 +185,10 @@ function openCells(a: ZoneAnchor, ctx: ComposeCtx): Array<[number, number]> {
   return out;
 }
 
+/** Does a room take no cover: one the plan asks not to dress, or one kept up on a built floor (nobody leaves litter)? */
+const swept = (a: ZoneAnchor, ctx: RecipeCtx): boolean =>
+  a.indoor && (!ctx.roomDress || (a.wear === 0 && !a.natural));
+
 export const layeredGround: Recipe<"zone"> = {
   id: "layeredGround",
   doc: "layered ground cover: flat pieces overlapping at free turns, low ones sunk, gathered at the ground's edges (H4)",
@@ -197,7 +201,7 @@ export const layeredGround: Recipe<"zone"> = {
   thinnable: true,
   underfoot: true,
   block: 8,
-  when: (a) => a.cells.length >= 4,
+  when: (a, ctx) => a.cells.length >= 4 && !(ctx.profile.keptRoomsSwept && swept(a, ctx)),
   slots: {
     cover: { roles: () => [{ role: "feature.ground_cover" }], fallback: "simplify" },
     grass: {

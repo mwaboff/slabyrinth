@@ -4,7 +4,7 @@
  * the walls, the walking lane between a room's doors, focal against calm detail, lights per floor tile, lit outside
  * doors, band courses at floor lines; with the per-room figures behind them.
  *
- * Engineer-facing: the CLI's `quality` command and the generator-8 golden baseline print it; the review's notes
+ * Engineer-facing: the CLI's `quality` command and the newest golden baseline print it; the review's notes
  * (review/qualityNotes.ts) give the model only what it can act on with plan words. Pure: the orientation the pieces
  * were realized with is a parameter (the bundled one by default, as realize uses).
  */
@@ -26,6 +26,7 @@ import { LIGHT_FEATURES, featureInfo } from "../gen/catalog";
 import { SIDES, SIDE_STEP } from "../gen/gridGeometry";
 import { isPassage } from "../gen/openingKinds";
 import { loadOrientation } from "../palette/load";
+import { palettesOf } from "../palette/relatives";
 import { LevelGrid } from "../resolve/levelGrid";
 import { maxOf } from "../util/lists";
 import { QUALITY_METRICS, type QualityMetricId, targetText, withinTarget } from "./qualityMetrics";
@@ -500,11 +501,12 @@ export function qualityOfBuild(
   opts: QualityOptions & { realized?: RealizedSet } = {},
 ): QualityReport {
   const orientation = opts.orientation ?? loadOrientation().orientation;
-  const set = opts.realized ?? realize(resolved, palettes, { orientation });
-  verifyBuild(resolved, set, palettes, { plan, flipZ: orientation.flipZ });
+  const pieces = palettesOf(plan, palettes);
+  const set = opts.realized ?? realize(resolved, pieces, { orientation });
+  verifyBuild(resolved, set, pieces, { plan, flipZ: orientation.flipZ });
   return qualityMeter(resolved, set, {
     orientation,
-    palettes,
+    palettes: pieces,
     ...(plan.entryLevel !== undefined ? { entryLevel: plan.entryLevel } : {}),
   });
 }

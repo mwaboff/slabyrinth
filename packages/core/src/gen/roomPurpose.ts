@@ -26,10 +26,13 @@
  *
  * Words are matched whole: a text is split into runs of the letters a-z (lower-cased), and each run is looked up in
  * the word lists below; every word names at most one purpose (checked when this module loads), so the order of the
- * purposes never decides a match. Plurals and spellings are listed as words of their own.
+ * purposes never decides a match. Plurals and spellings are listed as words of their own. From generator 9 a word that
+ * is as often something else ("cells", "hall", "bar") is read only as a whole name or in company (gen/doubleWords.ts);
+ * where that leaves a room no use, it is furnished plainly (the kind `common`), not left bare.
  */
 import type { Material, PlaceCondition, RoomPurpose } from "../contracts/plan";
 import type { FloorFamily } from "../contracts/resolved";
+import { lexiconInCompany, type MapWords, wordsOf } from "./doubleWords";
 
 export type { RoomPurpose } from "../contracts/plan";
 
@@ -423,7 +426,7 @@ export type FurnishedPurpose = Exclude<RoomPurpose, "ruin" | "passage">;
  * purpose closest to it (its floor, its fire rule, how the review and the outline read it), until the owner adds the
  * purpose to the contract list.
  */
-export type NewRoomKind = "shop" | "stable" | "lounge" | "classroom" | "command" | "ward";
+export type NewRoomKind = "shop" | "stable" | "lounge" | "classroom" | "command" | "ward" | "common";
 /** What a room is furnished as (generator 5): a furnished purpose, or a new kind hosted by one. */
 export type RoomKind = FurnishedPurpose | NewRoomKind;
 
@@ -508,6 +511,10 @@ export const NEW_KIND_INFO: Readonly<
     host: "laboratory",
     words: ["ward", "wards", "infirmary", "sickbay", "sickroom", "hospital", "hospice", "clinic"],
   },
+  // generator 9 (`backedRoomWords`): a room in use whose words leave open for what. No word names it: classifyRoom gives
+  // it where the only use a room's words name is one they may not mean (gen/doubleWords.ts), so it is furnished with
+  // what suits any room instead of standing empty.
+  common: { host: "study", words: [] },
 };
 
 /** Words generator 5 gives to an existing kind beyond generator 4's (a shared sleeping room is a barracks, not a bed). */
@@ -557,9 +564,6 @@ const KIND_OF_WORD: ReadonlyMap<string, Reading> = (() => {
 
 /** How much of the notes is read for a use (their opening, where a GM says what the room is). */
 const NOTES_READ = 160;
-
-/** The whole words of a text, lower-cased: runs of the letters a-z. */
-const wordsOf = (text: string): string[] => text.toLowerCase().match(/[a-z]+/g) ?? [];
 
 /** The whole words in the first `n` characters of a text (a word the limit cuts through is left out). */
 function leadingWords(text: string, n: number): string[] {
@@ -631,18 +635,34 @@ export interface RoomClass {
  * the purpose is then a new kind's host, and the result carries the kind. `stated` (generator 5, switch
  * `statedCharacter`): a stated condition is the room's state of wreckage in place of its words: ruined is wrecked (a
  * ruin, abandoned, as "Ruined kitchen" is), any other value is not ("Collapsed hall" stated intact is restored).
+ * `about` (generator 9, switch `backedRoomWords`; what the map says of itself): a word with two meanings is read only
+ * where it is trusted (gen/doubleWords.ts), and a room whose use hangs on one that is not is a `common` room; under a
+ * stated purpose such a word still names the kind of room that lives in it.
  */
-export function classifyRoom(area: RoomWords, opts: { kinds?: boolean; stated?: boolean } = {}): RoomClass {
-  const lexicon = opts.kinds === true ? KIND_OF_WORD : PURPOSE_OF_WORD;
-  const phrases = [area.name ?? "", ...(area.tags ?? [])].map((t) => readPhrase(t, lexicon));
+export function classifyRoom(
+  area: RoomWords,
+  opts: { kinds?: boolean; stated?: boolean; about?: MapWords | undefined } = {},
+): RoomClass {
+  const every = opts.kinds === true ? KIND_OF_WORD : PURPOSE_OF_WORD;
+  const lexicon =
+    opts.about === undefined || area.purpose !== undefined
+      ? every
+      : lexiconInCompany(every, opts.about, [area.name, ...(area.tags ?? [])], area.notes);
+  const read = (words: ReadonlyMap<string, Reading>) =>
+    [area.name ?? "", ...(area.tags ?? [])].map((t) => readPhrase(t, words));
+  const phrases = read(lexicon);
   const neglect = phrases.some((ph) => ph.neglect);
   const wrecked =
     opts.stated === true && area.condition !== undefined
       ? area.condition === "ruined"
       : phrases.some((ph) => ph.wrecked);
-  const read = (): Reading | undefined =>
-    inferredPurpose(phrases, area.notes ?? "", { neglect, wrecked }, lexicon);
-  const reading = area.purpose === undefined || opts.kinds === true ? read() : undefined;
+  let use = namedUse(phrases, area.notes ?? "", lexicon);
+  if (use === undefined && lexicon !== every) {
+    const doubted = namedUse(read(every), area.notes ?? "", every);
+    if (doubted !== undefined && furnishedPurpose(purposeOf(doubted))) use = "common";
+  }
+  const reading =
+    area.purpose === undefined || opts.kinds === true ? inState(use, { neglect, wrecked }) : undefined;
   const purpose = area.purpose ?? (reading === undefined ? undefined : purposeOf(reading));
   const abandoned =
     neglect ||
@@ -660,18 +680,25 @@ export function classifyRoom(area: RoomWords, opts: { kinds?: boolean; stated?: 
   return out;
 }
 
-/** The purpose (or kind) a room's words give when the plan states none: name, tags, notes, then its state words. */
-function inferredPurpose(
+/** The purpose (or kind) a room's words name when the plan states none: name, tags, then notes. */
+function namedUse(
   phrases: ReadonlyArray<ReturnType<typeof readPhrase>>,
   notes: string,
-  state: { neglect: boolean; wrecked: boolean },
   lexicon: ReadonlyMap<string, Reading>,
 ): Reading | undefined {
-  let purpose = phrases.find((ph) => ph.head !== undefined)?.head;
-  if (purpose === undefined)
-    purpose = leadingWords(notes, NOTES_READ)
+  return (
+    phrases.find((ph) => ph.head !== undefined)?.head ??
+    leadingWords(notes, NOTES_READ)
       .map((w) => lexicon.get(w))
-      .find((p) => p !== undefined && ROOM_PURPOSE_INFO[purposeOf(p)].inNotes);
+      .find((p) => p !== undefined && ROOM_PURPOSE_INFO[purposeOf(p)].inNotes)
+  );
+}
+
+/** The named use as the room's state words leave it. */
+function inState(
+  purpose: Reading | undefined,
+  state: { neglect: boolean; wrecked: boolean },
+): Reading | undefined {
   // a wrecked room is a ruin, whatever it was for ("Ruined chapel", "Collapsed chamber", tag "ruined"), except a
   // passage, which stays a way through ("Collapsed tunnel")
   if (state.wrecked && purpose !== "passage") return "ruin";

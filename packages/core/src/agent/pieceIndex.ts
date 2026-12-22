@@ -9,7 +9,8 @@
  * material colours (metal, wood, stone) are told by a piece's words, which a mesh cannot tell; size is the drawn box when
  * measured, else the collider, matched either way round (every piece turns a quarter); words and use go through the
  * synonym table (catalog/pieceWords.ts), use also through the measured shapes a word implies and the joints a piece
- * closes; like is the same shape class, colour family and size within 40 %; theme is the pieces that theme's palettes
+ * closes; a use that names a form in bulk (a closed skin, a ball 2 across, a thin line) ranks by what is measured
+ * instead (catalog/pieceJobs.ts), and each hit's line then says what the piece is as that form; like is the same shape class, colour family and size within 40 %; theme is the pieces that theme's palettes
  * name. Hits are ranked, 12 a page. Zero hits say so, with the nearest pieces by the other filters (never an empty
  * answer that reads as a hit). With no filter at all the answer is the digest: what exists, by shape class, colour family
  * and kits by setting, under DIGEST_MAX_CHARS.
@@ -18,10 +19,12 @@
  * shares; snapshot takes such a prefix (or the whole id) and answers the piece's AssemblyPiece, or null when no piece or
  * more than one starts with it.
  */
+import { jobOf, LEAST_FIT, type FormFacts, type Job } from "../catalog/pieceJobs";
 import {
   PIECE_COLOUR_FAMILIES,
   PIECE_MATERIAL_WORDS,
   PIECE_WORD_GROUPS,
+  pieceMaterialOf,
   pieceWordStem,
   pieceWordsFor,
   type PieceColourFamily,
@@ -44,13 +47,10 @@ type Xyz = readonly [number, number, number];
 
 /**
  * What the facts pass measured of one piece, in its collider's frame (x, z from the footprint centre, y above the
- * collider's bottom, tiles, turn 0). scene3d's PieceShape is one.
+ * collider's bottom, tiles, turn 0). scene3d's PieceShape is one. `area` (its surface, square tiles) is in what the app
+ * keeps and not in the committed table.
  */
-export interface PieceFacts {
-  readonly visible: { readonly min: Xyz; readonly max: Xyz };
-  readonly ends: Readonly<
-    Record<Side, { readonly lo: number; readonly hi: number; readonly across: readonly [number, number] }>
-  >;
+export interface PieceFacts extends FormFacts {
   readonly slope?: number;
   readonly shape: PieceShapeClass;
   readonly colour?: { readonly family: PieceColourFamily; readonly value: "dark" | "mid" | "light" };
@@ -126,12 +126,6 @@ const GLOW_WORDS: ReadonlySet<string> = new Set(
   PIECE_WORD_GROUPS.filter((g) => g.shapes.includes("glow")).flatMap((g) => g.words),
 );
 
-const MATERIAL_OF: ReadonlyMap<string, PieceMaterialFamily> = new Map(
-  (Object.entries(PIECE_MATERIAL_WORDS) as Array<[PieceMaterialFamily, readonly string[]]>).flatMap(
-    ([family, ws]) => ws.map((w) => [w, family] as const),
-  ),
-);
-
 /** The words of a text, stemmed: camelCase split, letters only, two or more of them. */
 function wordsOf(text: string): string[] {
   return text
@@ -170,10 +164,16 @@ interface Token {
 
 type SizeFilter = NonNullable<FindPiecesInput["size"]>;
 
+/** What a piece should be good for: its words, and the form they ask for, if they do (catalog/pieceJobs.ts). */
+interface Use {
+  readonly tokens: readonly Token[];
+  readonly job: Job | null;
+}
+
 /** The filters of one search, as the index reads them. */
 interface Filters {
   words?: readonly Token[];
-  use?: readonly Token[];
+  use?: Use;
   shape?: PieceShapeWord;
   size?: SizeFilter;
   kind?: "tile" | "prop";
@@ -340,9 +340,18 @@ function describe(e: Entry): string {
   return parts.join(", ");
 }
 
-function hitLine(e: Entry): string {
-  const [x, y, z] = e.size;
-  return `${e.short} | ${clean(e.asset.name)} | ${e.asset.kind} | ${fmt(x)} × ${fmt(y)} × ${fmt(z)} | ${describe(e)}`;
+/**
+ * The lines of a search's hits; asked for a form, each that makes it ends with what the piece is as that form, as
+ * measured (one offered as the nearest by the other filters may not make it, and then nothing is said).
+ */
+function hitLines(hits: readonly Entry[], asked: Filters): string[] {
+  const job = asked.use?.job;
+  return hits.map((e) => {
+    const [x, y, z] = e.size;
+    const made = job && e.facts ? job.fit(e.facts) : null;
+    const as = made && made.fit >= LEAST_FIT ? ` | ${made.said}` : "";
+    return `${e.short} | ${clean(e.asset.name)} | ${e.asset.kind} | ${fmt(x)} × ${fmt(y)} × ${fmt(z)} | ${describe(e)}${as}`;
+  });
 }
 
 function tokens(text: string | undefined): Token[] {
@@ -411,6 +420,44 @@ function useScore(e: Entry, ts: readonly Token[]): number {
   return score;
 }
 
+const COLOUR_WORDS: ReadonlySet<string> = new Set(["light", "dark", ...PIECE_COLOUR_FAMILIES]);
+
+/**
+ * How far a piece is of the stuff a word asks for: 1 its words say that word ("brick"), less when they only say its
+ * family (another stone), far less when they say nothing of what it is made of, least when they say something else. (A
+ * piece half as plain of the right stuff still comes before a plain one nobody says is.)
+ */
+function madeOf(e: Entry, word: string, family: PieceMaterialFamily): number {
+  // ("wooden", "metallic": the family itself)
+  if (e.materials.has(family))
+    return word.startsWith(family) || e.name.has(word) || e.other.has(word) ? 1 : 0.7;
+  return e.materials.size === 0 ? 0.3 : 0.2;
+}
+
+/**
+ * How well a piece does a job: how well it makes the form, less where it is not the size, colour or stuff asked for or
+ * gives light unasked, a little more where its name says a word of it. A piece not measured yet comes after those, when
+ * its name says the form (on a new install that is all there is). Null: it does not make the form, or nothing says so.
+ */
+function jobScore(e: Entry, job: Job): number | null {
+  const named = job.rest.filter((w) => !COLOUR_WORDS.has(w));
+  const byName = Math.min(0.6, wordScore(e, tokens(named.join(" ")), false) / 5);
+  const lamp = e.glow && !named.some((w) => GLOW_WORDS.has(w));
+  if (!e.facts)
+    return !lamp && job.words.some((w) => e.name.has(w)) ? ((1 + byName) / 100) * job.near(e.size) : null;
+  const { fit } = job.fit(e.facts);
+  if (fit < LEAST_FIT) return null;
+  let s = 4 * fit * job.near(e.size);
+  for (const w of job.rest) {
+    const family = pieceMaterialOf(w);
+    if (family) s *= madeOf(e, w, family);
+    else if (COLOUR_WORDS.has(w) && !hasColour(e, w as NonNullable<Filters["colour"]>))
+      s *= (w === "light" || w === "dark") && e.facts.colour?.value === "mid" ? 0.75 : 0.5;
+  }
+  if (lamp) s *= 0.6;
+  return s + byName;
+}
+
 /** How unlike a piece is to `like` (0: the same size), or null when it is not alike (shape, colour, size). */
 function likeMiss(target: Entry, e: Entry, share: number, colour: boolean): number | null {
   if (e.id === target.id) return null;
@@ -450,7 +497,7 @@ export function createPieceIndex(input: PieceIndexInput): PieceIndex {
       other,
       uses,
       glow: all.some((w) => GLOW_WORDS.has(w)),
-      materials: new Set(all.flatMap((w) => MATERIAL_OF.get(w) ?? [])),
+      materials: new Set(all.flatMap((w) => pieceMaterialOf(w) ?? [])),
       size: sizeOf(a, facts),
     });
   }
@@ -484,7 +531,7 @@ export function createPieceIndex(input: PieceIndexInput): PieceIndex {
 
   /** The pieces that pass every filter, best first; `loose` widens words and size for a nearest answer. */
   const run = (f: Filters, loose = false): Entry[] => {
-    if (f.like === null || f.words?.length === 0 || f.use?.length === 0) return [];
+    if (f.like === null || f.words?.length === 0 || f.use?.tokens.length === 0) return [];
     if (f.size && f.size.about === undefined && f.size.min === undefined && f.size.max === undefined)
       return [];
     const scored: Array<{ e: Entry; s: number }> = [];
@@ -509,9 +556,9 @@ export function createPieceIndex(input: PieceIndexInput): PieceIndex {
         if (w <= 0) continue;
         s += w;
       }
-      if (f.use && f.use.length > 0) {
-        const u = useScore(e, f.use);
-        if (u <= 0) continue;
+      if (f.use) {
+        const u = f.use.job ? jobScore(e, f.use.job) : useScore(e, f.use.tokens);
+        if (u === null || u <= 0) continue;
         s += u;
       }
       scored.push({ e, s: s + (e.facts ? 0.01 : 0) });
@@ -533,7 +580,10 @@ export function createPieceIndex(input: PieceIndexInput): PieceIndex {
   const coverage = (f: Filters): string => {
     const measuredColour = f.colour !== undefined && !(f.colour in PIECE_MATERIAL_WORDS);
     const uses =
-      (f.shape !== undefined && f.shape !== "glow") || measuredColour || f.like?.facts !== undefined;
+      (f.shape !== undefined && f.shape !== "glow") ||
+      measuredColour ||
+      f.like?.facts !== undefined ||
+      (f.use !== undefined && f.use.job !== null);
     if (!uses || measuredCount >= searchable.length) return "";
     return ` (shape and colour known for ${count(measuredCount)} of ${count(searchable.length)} pieces so far)`;
   };
@@ -562,7 +612,7 @@ export function createPieceIndex(input: PieceIndexInput): PieceIndex {
         const rest = Object.fromEntries(Object.entries(f).filter(([k]) => k !== drop)) as Filters;
         const hits = run(rest).slice(0, 3);
         if (hits.length > 0)
-          return [`${none} Nearest by ${named(ks.filter((k) => k !== drop))}:`, ...hits.map(hitLine)];
+          return [`${none} Nearest by ${named(ks.filter((k) => k !== drop))}:`, ...hitLines(hits, f)];
       }
       return [none];
     }
@@ -570,7 +620,7 @@ export function createPieceIndex(input: PieceIndexInput): PieceIndex {
     const header = only === undefined ? null : loosened(only, f);
     if (header !== null) {
       const hits = run(f, true).slice(0, 3);
-      if (hits.length > 0) return [`${none} ${header}`, ...hits.map(hitLine)];
+      if (hits.length > 0) return [`${none} ${header}`, ...hitLines(hits, f)];
     }
     return [none];
   };
@@ -579,7 +629,7 @@ export function createPieceIndex(input: PieceIndexInput): PieceIndex {
     // words or a use with no word in them, and a size with no side, are filters still: they match nothing
     const f: Filters = {};
     if (q.words !== undefined) f.words = tokens(q.words);
-    if (q.use !== undefined) f.use = tokens(q.use);
+    if (q.use !== undefined) f.use = { tokens: tokens(q.use), job: jobOf(q.use) };
     if (q.shape !== undefined) f.shape = q.shape;
     if (q.size !== undefined) f.size = q.size;
     if (q.kind !== undefined) f.kind = q.kind;
@@ -609,7 +659,7 @@ export function createPieceIndex(input: PieceIndexInput): PieceIndex {
       const where =
         pages > 1 ? `; page ${String(page)} of ${String(pages)}, ${String(PIECE_PAGE)} a page` : "";
       const header = `${count(hits.length)} ${hits.length === 1 ? "piece matches" : "pieces match"}${coverage(f)}${likeNote(f)}${where}:`;
-      return { lines: [header, ...shown.map(hitLine)], total: hits.length };
+      return { lines: [header, ...hitLines(shown, f)], total: hits.length };
     },
     snapshot(idOrPrefix) {
       const e = find(idOrPrefix);

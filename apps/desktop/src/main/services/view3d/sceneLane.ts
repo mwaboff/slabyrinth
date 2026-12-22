@@ -56,6 +56,11 @@ export class SceneLane {
     return this.worker !== null;
   }
 
+  /** A request is running or queued. */
+  get busy(): boolean {
+    return this.pending.size > 0;
+  }
+
   private ensureWorker(): ScenePort {
     if (this.worker) return this.worker;
     const w = this.spawn();

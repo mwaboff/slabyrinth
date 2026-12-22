@@ -24,7 +24,7 @@ import {
   type PieceRole,
   type Scene,
 } from "../src/index";
-import { box, cylinderX, planOf, prism, sceneOf, type Piece } from "./jointScene";
+import { box, cylinderX, planOf, prism, saysOf, sceneOf, type Piece } from "./jointScene";
 
 const NEW: readonly CheckCode[] = ["open_seam", "detached", "member_broken"];
 
@@ -307,6 +307,29 @@ describe("joint checks: sound builds report nothing", () => {
       );
       expect(codes).toContain("member_broken");
     }
+  });
+
+  it("a line of level boards stepped up overlaps all along: whole where assemblies are held by contact, broken at a gap", () => {
+    // each board 0.13 up and 0.4 on from the one before, from the ground; its own end lies clear of the next one
+    const line = (left: readonly number[]): Piece[] =>
+      left.map((k) => ({
+        name: "board",
+        mesh: box(0, 0, -0.07, 2, 0.16, 0.07),
+        at: [k * 0.4, k * 0.13, 0],
+        element: "line",
+        says: { role: "member", group: "line" },
+      }));
+    const breaks = (pieces: Piece[], held: string[]): number =>
+      runChecks(sceneOf(pieces), planOf([], [], held), {
+        joints: true,
+        only: ["member_broken"],
+        intent: saysOf(pieces),
+      }).findings.length;
+    const all = Array.from({ length: 14 }, (_, k) => k);
+    expect(breaks(line(all), ["line"])).toBe(0);
+    expect(breaks(line(all.filter((k) => k !== 6)), ["line"])).toBe(1);
+    // (a generator 8 placement keeps the reading it had, by reach alone)
+    expect(breaks(line(all), [])).toBeGreaterThan(0);
   });
 
   it("runs only when asked: the default checks (the app's pictures) never report the joint codes", () => {

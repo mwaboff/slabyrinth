@@ -1,12 +1,12 @@
 /**
  * Pure reducer for "chat:event" streams (architecture §3.9, §6.3). Keeps the committed transcript plus one
- * live turn (stream buffers, tool calls, progress, questions, notices). Events for other turns are ignored
- * (the renderer must drop stale turns, §6.2).
+ * live turn (stream buffers, tool calls, what it is doing now, questions, notices). Events for other turns are
+ * ignored (the renderer must drop stale turns, §6.2).
  */
 import type { AppError, ChatEvent, OutstandingIssues } from "../../shared/ipc";
+import { readRetryNotice } from "../../shared/retryNotice";
 import type { ChatItem, Cost, ModelSelection, Usage } from "../../main/agent/provider/types";
 
-export type ProgressStep = Extract<ChatEvent, { type: "progress" }>["step"];
 export type Question = Extract<ChatEvent, { type: "questions" }>["questions"][number];
 /** How a turn ended: a provider stop reason, or the app's own revision limit. */
 export type TurnStopReason = Extract<ChatEvent, { type: "turn_finished" }>["stopReason"];
@@ -21,17 +21,37 @@ export interface LiveTool {
   newVersion?: number;
 }
 
+/**
+ * What the run is doing now: always what the newest event says, never a guess from older ones.
+ * features/chat/activity.ts puts it in words for every place that shows it.
+ */
+export type Doing =
+  /** A request is with Claude and nothing has come back yet. */
+  | { kind: "waiting" }
+  /** title: the latest line on what it is working on, once the model gave one for this thought. */
+  | { kind: "thinking"; title: string | null }
+  /** Claude writes a tool call, or the app carries it out. label: main's own words for the moment, if any. */
+  | { kind: "tool"; name: string; by: "claude" | "app"; label: string | null }
+  | { kind: "reply" }
+  /** The app asks Claude again at `until` (ms). */
+  | { kind: "retrying"; why: string; until: number };
+
 export interface TurnState {
   turnId: string;
   selection: ModelSelection | null;
+  /** When the GM sent the message (or, for a turn joined late, when it was joined). */
   startedAt: number;
+  /** When main began it (or when it was joined): what a version took counts from there, as a saved reply's time does. */
+  begunAt: number;
+  /** The plan version it started from (0: no plan yet). Nobody else changes the plan while a turn runs. */
+  startHead: number;
   step: number;
   servedBy: { providerId: string; modelId: string } | null;
   /** Text of the step being streamed (cleared when the step's assistant item lands). */
   text: string;
   reasoning: string;
   tools: LiveTool[];
-  progress: { step: ProgressStep; label: string; at: number } | null;
+  doing: Doing;
   questions: { callId: string; questions: Question[] } | null;
   notices: Array<{ kind: string; text: string }>;
   newVersions: number[];
@@ -56,21 +76,45 @@ export interface ChatState {
   live: TurnState | null;
   /** The last finished turn (for Stopped/error cards, Retry, Continue). Cleared when a new turn starts. */
   last: TurnState | null;
+  /** When a message went to main that has no turn yet (null: none is on its way). The turn's clock starts there. */
+  sentAt: number | null;
+  /**
+   * When the live turn last sent anything. Beside `live`, not in it: a sign of life that changes nothing on screen
+   * must not re-render what shows the turn.
+   */
+  heardAt: number;
 }
 
-export const emptyChat = (items: ChatItem[] = []): ChatState => ({ items, live: null, last: null });
+export const emptyChat = (items: ChatItem[] = []): ChatState => ({
+  items,
+  live: null,
+  last: null,
+  sentAt: null,
+  heardAt: 0,
+});
 
-function newTurn(turnId: string, selection: ModelSelection | null, now: number): TurnState {
+const WAITING: Doing = { kind: "waiting" };
+const REPLY: Doing = { kind: "reply" };
+
+function newTurn(
+  turnId: string,
+  selection: ModelSelection | null,
+  sentAt: number | null,
+  now: number,
+  head: number,
+): TurnState {
   return {
     turnId,
     selection,
-    startedAt: now,
+    startedAt: sentAt ?? now,
+    begunAt: now,
+    startHead: head,
     step: 0,
     servedBy: null,
     text: "",
     reasoning: "",
     tools: [],
-    progress: null,
+    doing: WAITING,
     questions: null,
     notices: [],
     newVersions: [],
@@ -96,9 +140,17 @@ function upsert(items: ChatItem[], item: ChatItem): ChatItem[] {
   return next;
 }
 
-export function chatReducer(state: ChatState, e: ChatEvent, now: number = Date.now()): ChatState {
+/** The tool call the app carries out next (they run in the order Claude wrote them), or the wait for Claude's next step. */
+function appRuns(tools: readonly LiveTool[]): Doing {
+  const next = tools.find((t) => !t.done);
+  return next ? { kind: "tool", name: next.name, by: "app", label: null } : WAITING;
+}
+
+/** `head`: the plan version the window is at, which a turn that starts now starts from. */
+export function chatReducer(state: ChatState, e: ChatEvent, now: number = Date.now(), head = 0): ChatState {
   if (e.type === "turn_started") {
-    return { ...state, live: newTurn(e.turnId, e.selection, now), last: null };
+    const live = newTurn(e.turnId, e.selection, state.sentAt, now, head);
+    return { ...state, live, last: null, sentAt: null, heardAt: now };
   }
   const live = state.live;
   // Items can arrive for a turn we joined late (resume while busy): accept them, but never touch a different live turn.
@@ -107,32 +159,65 @@ export function chatReducer(state: ChatState, e: ChatEvent, now: number = Date.n
     return state;
   }
   if (e.turnId !== live.turnId) return state;
+  return { ...liveReducer(state, live, e, now), heardAt: now };
+}
 
+function liveReducer(
+  state: ChatState,
+  live: TurnState,
+  e: Exclude<ChatEvent, { type: "turn_started" }>,
+  now: number,
+): ChatState {
   const set = (patch: Partial<TurnState>): ChatState => ({ ...state, live: { ...live, ...patch } });
 
   switch (e.type) {
     case "item_appended": {
       const items = upsert(state.items, e.item);
       if (e.item.type === "assistant") return { ...state, items, live: { ...live, text: "", reasoning: "" } };
+      // the app told Claude something and asks it to go on
+      if (e.item.type === "context") return { ...state, items, live: { ...live, doing: WAITING } };
       return { ...state, items };
     }
     case "step_started":
-      return set({ step: e.step, servedBy: e.servedBy, text: "", reasoning: "" });
+      return set({
+        step: e.step,
+        servedBy: e.servedBy,
+        text: "",
+        reasoning: "",
+        doing: WAITING,
+        // a call still open now belongs to an attempt that broke off: it never runs
+        tools: live.tools.filter((t) => t.done),
+      });
+    case "thinking":
+      // without a title: the same thought goes on (nothing new to show), or a new one starts
+      if (e.title === undefined && live.doing.kind === "thinking") return state;
+      return set({ doing: { kind: "thinking", title: e.title ?? null } });
     case "text_delta":
-      return set({ text: live.text + e.text });
+      return set({ text: live.text + e.text, doing: REPLY });
     case "reasoning_delta":
-      return set({ reasoning: live.reasoning + e.text });
+      return set({
+        reasoning: live.reasoning + e.text,
+        doing: live.doing.kind === "thinking" ? live.doing : { kind: "thinking", title: null },
+      });
     case "tool_call_started":
       return set({
         tools: [
           ...live.tools.filter((t) => t.callId !== e.callId),
           { callId: e.callId, name: e.name, bytes: 0, done: false },
         ],
+        doing: { kind: "tool", name: e.name, by: "claude", label: null },
       });
     case "tool_call_progress":
       return set({ tools: live.tools.map((t) => (t.callId === e.callId ? { ...t, bytes: e.bytes } : t)) });
     case "progress":
-      return set({ progress: { step: e.step, label: e.label, at: now } });
+      return set({
+        doing: {
+          kind: "tool",
+          name: live.doing.kind === "tool" ? live.doing.name : (live.tools.find((t) => !t.done)?.name ?? ""),
+          by: e.step === "checking" ? "app" : "claude",
+          label: e.label,
+        },
+      });
     case "brief_updated":
       return state; // routed to the project store by the caller
     case "questions":
@@ -145,12 +230,23 @@ export function chatReducer(state: ChatState, e: ChatEvent, now: number = Date.n
         return done;
       });
       const newVersions = e.newVersion !== undefined ? [...live.newVersions, e.newVersion] : live.newVersions;
-      return set({ tools, newVersions, progress: e.newVersion !== undefined ? null : live.progress });
+      return set({ tools, newVersions, doing: appRuns(tools) });
     }
-    case "notice":
-      return set({ notices: [...live.notices, { kind: e.kind, text: e.text }] });
+    case "notice": {
+      const wait = e.kind === "retrying" ? readRetryNotice(e.text) : null;
+      // the wait is counted down where the run is shown; kept as a line it would go on saying "retrying in 12s"
+      if (wait) return set({ doing: { kind: "retrying", why: wait.why, until: now + wait.seconds * 1000 } });
+      const notices = [...live.notices, { kind: e.kind, text: e.text }];
+      return set(e.kind === "retrying" ? { notices, doing: WAITING } : { notices });
+    }
     case "usage":
-      return set({ usage: e.usage, cost: e.cost, turnCost: addCosts(live.turnCost, e.cost) });
+      // the step is over: the calls that are open now, the app carries out
+      return set({
+        usage: e.usage,
+        cost: e.cost,
+        turnCost: addCosts(live.turnCost, e.cost),
+        doing: live.tools.some((t) => !t.done) ? appRuns(live.tools) : live.doing,
+      });
     case "turn_finished": {
       const done: TurnState = {
         ...live,
@@ -160,7 +256,6 @@ export function chatReducer(state: ChatState, e: ChatEvent, now: number = Date.n
         canContinue: e.canContinue,
         text: "",
         reasoning: "",
-        progress: null,
       };
       if (e.outstandingIssues) done.outstanding = e.outstandingIssues;
       if (e.unseen && e.unseen.length > 0) done.unseen = e.unseen;
@@ -174,7 +269,6 @@ export function chatReducer(state: ChatState, e: ChatEvent, now: number = Date.n
         canRetry: e.canRetry,
         text: "",
         reasoning: "",
-        progress: null,
       };
       if (e.outstandingIssues) done.outstanding = e.outstandingIssues;
       return { ...state, live: null, last: done };
@@ -237,12 +331,3 @@ export function answersFor(
   }
   return null;
 }
-
-export const PROGRESS_ORDER: ProgressStep[] = [
-  "reading_brief",
-  "laying_out_level",
-  "placing_openings",
-  "furnishing",
-  "writing_notes",
-  "checking",
-];

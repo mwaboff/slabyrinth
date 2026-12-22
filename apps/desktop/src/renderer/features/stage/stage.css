@@ -1,9 +1,46 @@
 /* Stage: tabs, toolbar, canvas, room key, history, status bar. */
 .stage {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: var(--h-stagebar) var(--h-toolbar) minmax(0, 1fr) var(--h-statusbar);
   min-width: 0;
   min-height: 0;
+}
+
+/* The three bars know their own width (the chat beside them can be wide, narrow or shut): when it is small, the tools
+   are icons alone, the levels not shown are their number, and the status bar keeps what is needed to go on. */
+.stagebar,
+.toolbar,
+.statusbar {
+  container: bar / inline-size;
+}
+
+@container bar (max-width: 1000px) {
+  /* (the 3D tools are few, and keep their words until the cut height or a close-up needs the room) */
+  .v3tools:has(.v3cut, .select) .tool__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+}
+
+@container bar (max-width: 740px) {
+  .toolbar:not(.v3tools) .tool__label,
+  .tab:not(.tab--on) > .tab__name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .statusbar__more,
+  .v3tools__what,
+  .v3tools__what + .tsep {
+    display: none;
+  }
 }
 
 .stagebar {
@@ -22,7 +59,35 @@
   display: flex;
   align-items: stretch;
   gap: var(--s2);
+  flex: none;
+}
+
+/* the levels give way to the rest: long names are cut, and a tower of many levels scrolls */
+.stagebar__levels {
+  flex: 0 1 auto;
   min-width: 0;
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+
+.stagebar__levels > .tab {
+  min-width: 46px;
+}
+
+/* (the picked level keeps its name) */
+.stagebar__levels > .tab--on {
+  flex: none;
+  max-width: 170px;
+}
+
+.stagebar__levels > .tab:focus-visible {
+  outline-offset: -2px;
+}
+
+.tab__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .tab {
@@ -72,6 +137,7 @@
 
 .tab--add {
   padding: 0 var(--s8);
+  flex: none;
 }
 
 .levelrename {
@@ -336,8 +402,17 @@
 }
 
 .comparechip {
-  padding: var(--s4) var(--s12);
+  gap: var(--s4);
+  padding: 0 var(--s4) 0 0;
+}
+
+.comparechip__next {
+  padding: var(--s6) var(--s4) var(--s6) var(--s12);
+  border: 0;
+  background: none;
+  color: inherit;
   font: var(--t-small-m);
+  cursor: pointer;
 }
 
 .revising {
@@ -362,27 +437,6 @@
   top: 0;
   height: 2px;
   z-index: 5;
-  background: linear-gradient(90deg, transparent, var(--accent-fill), transparent);
-  background-size: 40% 100%;
-  background-repeat: no-repeat;
-  animation: sweep 1.4s linear infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .revisebar {
-    animation: none;
-    background: var(--accent-fill);
-    opacity: 0.6;
-  }
-}
-
-@keyframes sweep {
-  from {
-    background-position: -40% 0;
-  }
-  to {
-    background-position: 140% 0;
-  }
 }
 
 /* room key */
@@ -600,7 +654,7 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  font: 400 12.5px/18px var(--f-ui);
+  font: var(--t-small);
   color: var(--ink-2);
   min-width: 0;
 }
@@ -733,6 +787,7 @@
   background-size: 24px 24px;
   min-height: 0;
   overflow: auto;
+  padding: var(--s16);
 }
 
 .empty::after {
@@ -764,16 +819,67 @@
   letter-spacing: var(--tracking-name);
 }
 
+/* a low window: the card without its mark (the title bar has it), and closer together */
+@media (max-height: 719px) {
+  .empty__card {
+    padding: var(--s14) var(--s28);
+  }
+
+  .empty__card:not(.empty__card--run) > .mark {
+    display: none;
+  }
+
+  .empty__card .checklist {
+    margin-top: var(--s14);
+    padding-top: var(--s12);
+    gap: var(--s4);
+  }
+
+  .empty__card .empty__p {
+    margin-bottom: var(--s14) !important;
+  }
+}
+
 .empty__p {
   font: var(--t-reading-l);
   color: var(--ink-2);
   margin-bottom: var(--s20) !important;
 }
 
-.empty__est {
+.empty__need {
   font: var(--t-small);
   color: var(--muted);
   margin-top: var(--s10);
+}
+
+/* a run's main line: one row at a size every one of them fits in */
+.empty__card .empty__title {
+  width: 100%;
+  font: var(--t-panel-l);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* what the run is doing: room for two lines always, so the card stands still while the words change */
+.empty__now {
+  width: 100%;
+  height: 2lh;
+  /* (room for the whole "…" of a cut line) */
+  padding: 0 var(--s4);
+  text-wrap: balance;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.empty__quiet {
+  font: var(--t-small);
+  color: var(--muted);
+  text-wrap: balance;
+  margin: calc(var(--s10) * -1) 0 var(--s16);
 }
 
 .empty__bar {
@@ -781,25 +887,13 @@
   height: 4px;
   border-radius: 2px;
   background: var(--surface-3);
-  overflow: hidden;
   margin-bottom: var(--s16);
 }
 
-.empty__bar i {
-  display: block;
-  height: 100%;
-  width: 40%;
-  background: var(--accent-fill);
-  animation: indeterminate 1.6s var(--ease) infinite;
-}
-
-@keyframes indeterminate {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: translateX(250%);
-  }
+.empty__run {
+  display: flex;
+  align-items: center;
+  gap: var(--s12);
 }
 
 .checklist {
@@ -844,6 +938,9 @@
   color: var(--ink-2);
   min-width: 0;
   white-space: nowrap;
+  /* (a bar that measures itself holds its popovers in: over what floats on the map) */
+  position: relative;
+  z-index: 8;
 }
 
 .statusbar__sp {
@@ -904,7 +1001,8 @@
 }
 
 .approvepop {
-  width: 360px;
+  /* (of the status bar's width: part of the map stays in view beside it) */
+  width: min(440px, 62cqw);
   padding: var(--s14) var(--s16);
   white-space: normal;
   font: var(--t-ui);
@@ -913,21 +1011,43 @@
   gap: var(--s6);
 }
 
+.approvepop:focus {
+  outline: none;
+}
+
 .approvepop h3 {
   margin: 0;
   font: var(--t-section);
   color: var(--ink);
 }
 
-.approvepop__issues {
-  background: var(--danger-tint);
-  border-radius: var(--r-6);
-  padding: var(--s8) var(--s10);
+/* only the lists scroll: what the plan has and the ways on are always in view */
+.approvepop__rows {
+  max-height: min(40vh, 100vh - 390px);
+  overflow: auto;
+  border-top: var(--line-w) solid var(--line);
+  padding-right: var(--s4);
 }
 
-.approvepop__issues ul {
-  margin: var(--s4) 0 var(--s8);
-  padding-left: 18px;
+.approvepop:has(.approvepop__more[open]) .approvepop__rows {
+  max-height: 22vh;
+}
+
+.approvepop__more summary {
+  cursor: pointer;
+  width: max-content;
+  margin-left: auto;
+  color: var(--ink-2);
+}
+
+.approvepop__more[open] summary {
+  margin-bottom: var(--s6);
+}
+
+.approvepop__acts {
+  margin-top: 0;
+  padding-top: var(--s10);
+  border-top: var(--line-w) solid var(--line);
 }
 
 /* PNG popover */
@@ -940,6 +1060,8 @@
   right: calc(var(--w-key) - var(--s10) + var(--s8));
   top: 34px;
   width: 372px;
+  max-height: calc(100vh - 250px);
+  overflow: auto;
   padding: var(--s14) var(--s16);
   display: grid;
   gap: var(--s12);
@@ -949,6 +1071,13 @@
 
 .stage:has(.content--keyless) .pngpop {
   right: calc(var(--w-key-rail) - var(--s10) + var(--s8));
+}
+
+/* no room for it beside an open room key */
+@container bar (max-width: 740px) {
+  .pngpop {
+    right: 0;
+  }
 }
 
 .pngpop__h {
@@ -994,9 +1123,18 @@
 
 .pp-prev__cv {
   width: 100%;
+  max-height: calc(100vh - 610px);
+  object-fit: contain;
   display: block;
   border-radius: var(--r-3);
   box-shadow: 0 0 0 1px var(--line);
+}
+
+/* a low window has room for the choices, not for a picture of them */
+@media (max-height: 759px) {
+  .pp-prev__cv {
+    display: none;
+  }
 }
 
 .pp-f {
@@ -1079,6 +1217,19 @@
   padding: var(--s14) var(--s16);
 }
 
+/* where it would run out of the window under its chip, it hangs from the bar's end */
+@container bar (max-width: 1000px) {
+  .issueswrap {
+    position: static;
+  }
+
+  .issuespop {
+    top: 100%;
+    left: auto;
+    right: var(--s12);
+  }
+}
+
 .issuespop__h {
   display: grid;
   gap: var(--s2);
@@ -1096,7 +1247,7 @@
   gap: var(--s10);
 }
 
-.issuelist ul {
+.issuerows {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -1169,22 +1320,4 @@ button.issue__msg:hover {
 
 .issue__fix {
   margin-top: -3px;
-}
-
-.approvepop {
-  width: 420px;
-  max-height: 70vh;
-  overflow: auto;
-}
-
-.approvepop__list {
-  border-top: var(--line-w) solid var(--line);
-  padding-top: var(--s8);
-  display: grid;
-  gap: var(--s8);
-}
-
-.approvepop__block {
-  color: var(--danger);
-  font-weight: 600;
 }

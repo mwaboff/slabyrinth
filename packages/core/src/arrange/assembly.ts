@@ -33,6 +33,7 @@ import type {
   AssemblyPart,
   AssemblyPiece,
   AssemblyRevolve,
+  AssemblyRing,
   KitSnapshot,
   MapPlan,
   PlanIssue,
@@ -42,11 +43,18 @@ import { PLAN_LIMITS } from "../contracts/plan";
 import { generatorProfile } from "../plan/generator";
 import { withPlanMeasures } from "../palette/planMeasures";
 import { snapTile, tileGridBelow, TILE_GRID_ASSUMED, TILE_STEP_ACROSS, TILE_STEP_UP } from "../util/tileGrid";
-import { alongPieces } from "./assemblyAlong";
+import { alongPieces, type AlongWay } from "./assemblyAlong";
 import { openJoints, type OpenJoint } from "./shellSeams";
 import { loftPieces } from "./assemblyLoft";
 import { revolvePieces, type ShellContext } from "./assemblyRevolve";
-import { gridCopies, ringCopies, runCopies, stackCopies, type CopyContext } from "./assemblyCopies";
+import {
+  gridCopies,
+  ringCopies,
+  ringTurns,
+  runCopies,
+  stackCopies,
+  type CopyContext,
+} from "./assemblyCopies";
 import {
   holdsTile,
   isTile,
@@ -59,8 +67,19 @@ import {
   type ExpandLog,
 } from "./assemblyFrame";
 import { pushAll } from "../util/lists";
-import { snapYaw, type ArrangePiece, type GroupRole, type PieceGroup, type Placed } from "./piece";
-import { transform } from "./transform";
+import { bodyPieces, HALF } from "./assemblyBody";
+import { turnAbout, type V3 } from "./curve";
+import {
+  bounds,
+  snapYaw,
+  type ArrangePiece,
+  type Carried,
+  type Deck,
+  type GroupRole,
+  type PieceGroup,
+  type Placed,
+} from "./piece";
+import { carriedBy, transform } from "./transform";
 
 export type { AssemblyProblem, ExpandLog, TileMove } from "./assemblyFrame";
 
@@ -75,6 +94,14 @@ export interface AssemblyLibrary {
   /** The plan's kit facts (MapPlan.kits): with `pieces`, what the expander knows of pieces no table holds. */
   readonly kits?: Readonly<Record<string, KitSnapshot>>;
   readonly shapeHelpers?: boolean;
+  /** Whether its generator chains lines at any slope (switch `slopeLines`; absent, it does). */
+  readonly slopeLines?: boolean;
+  /** Whether its generator builds a `sweep` (switch `roundBodies`; absent, it does). */
+  readonly roundBodies?: boolean;
+  /** Whether a sweep's cuts and floors are built (switch `bodyOpenings`; absent, they are). */
+  readonly bodyOpenings?: boolean;
+  /** Whether a part of more than half the pieces a design may have is told of (switch `crowdingNamed`; absent, it is). */
+  readonly crowdingNamed?: boolean;
   readonly flickers?: { readonly sameOverlap: boolean; readonly sharedPlane: boolean };
 }
 
@@ -86,10 +113,17 @@ export const libraryOf = (
   pieces: plan.pieces ?? {},
   kits: plan.kits ?? {},
   shapeHelpers: generatorProfile(plan).shapeHelpers,
+  slopeLines: generatorProfile(plan).slopeLines,
+  roundBodies: generatorProfile(plan).roundBodies,
+  bodyOpenings: generatorProfile(plan).bodyOpenings,
+  crowdingNamed: generatorProfile(plan).crowdingNamed,
 });
 
-/** An assembly expanded: its pieces in its own frame, and what the expander refused, changed and moved. */
-export interface AssemblyExpansion extends ExpandLog {
+/**
+ * An assembly expanded: its pieces in its own frame, its floors and ways with those of the designs it uses, and what the
+ * expander refused, changed and moved.
+ */
+export interface AssemblyExpansion extends ExpandLog, Carried {
   readonly pieces: readonly Placed[];
 }
 
@@ -132,6 +166,8 @@ interface Where {
   readonly path: string;
   /** Under a part marked `detail`. */
   readonly detail: boolean;
+  /** A ring about a level line carries this part's path round (`ringAboutLevel`). */
+  readonly carried?: NonNullable<AlongWay["carried"]>;
 }
 
 /** The part as notes and problems name it. */
@@ -177,7 +213,7 @@ function expanded(id: string, lib: AssemblyLibrary): Expanded {
       message: `no assembly "${id}"`,
       hint: "name one of the plan's assemblies",
     });
-    return { ...run.log, pieces: [], deepest: [id] };
+    return { ...run.log, pieces: [], decks: [], ways: [], deepest: [id] };
   }
   memo.busy.push(id);
   checkWritten(assembly, run);
@@ -185,11 +221,32 @@ function expanded(id: string, lib: AssemblyLibrary): Expanded {
   memo.busy.pop();
   const result: Expanded = {
     ...run.log,
-    pieces: run.log.problems.length > 0 ? [] : pieces,
+    pieces: run.log.problems.length > 0 ? [] : pieces.map(putDown),
+    decks: [
+      ...(assembly.decks ?? []).map(({ x0, z0, x1, z1, y }): Deck => ({
+        corners: [
+          [x0, z0],
+          [x1, z0],
+          [x1, z1],
+          [x0, z1],
+        ],
+        y,
+      })),
+      ...pieces.flatMap((p) => p.carries?.decks ?? []),
+    ],
+    ways: [...(assembly.ways ?? []), ...pieces.flatMap((p) => p.carries?.ways ?? [])],
     deepest: run.deepest,
   };
   memo.done.set(id, result);
   return result;
+}
+
+/** A piece without what it carried (it is the design's now). */
+function putDown(p: Placed): Placed {
+  if (!p.carries) return p;
+  const bare = { ...p };
+  delete bare.carries;
+  return bare;
 }
 
 function refuse(run: Run, a: Assembly, path: string, message: string, hint: string): void {
@@ -254,6 +311,10 @@ function partsOf(parts: readonly AssemblyPart[], w: Where, run: Run, top: boolea
         "use fewer copies, larger pieces, or split it into designs placed apart",
       );
     }
+    if (top && laid.length > HALF && run.lib.crowdingNamed !== false)
+      run.log.notes.push(
+        `${labelOf(part, at)} takes ${laid.length} of the ${CAP} pieces a design may have: larger pieces or fewer copies there leave more for the rest`,
+      );
   }
   return run.over ? [] : out;
 }
@@ -273,6 +334,7 @@ function roleOf(part: AssemblyPart): GroupRole {
       return "member";
     case "revolve":
     case "loft":
+    case "sweep":
       return "surface";
     case "grid":
       return "rests";
@@ -285,7 +347,9 @@ function roleOf(part: AssemblyPart): GroupRole {
 const WRITTEN = new WeakSet<PieceGroup>();
 
 function groupOf(part: AssemblyPart, w: Where): PieceGroup {
-  const g: PieceGroup = { path: w.path, role: roleOf(part), ...(part.open === true ? { open: true } : {}) };
+  // (a body's seams are read from inside it, all at once, when it is laid: arrange/bodyCheck.ts)
+  const open = part.open === true || ("op" in part && part.op === "sweep");
+  const g: PieceGroup = { path: w.path, role: roleOf(part), ...(open ? { open } : {}) };
   if (part.role !== undefined || part.open === true) WRITTEN.add(g);
   return g;
 }
@@ -369,12 +433,42 @@ function layPart(
   if (part.op === "use") return usePart(part, w, run, no);
   if (part.op === "revolve" || part.op === "loft") return shapePart(part, w, run, label, no);
   if (part.op === "along") {
-    const piece = pieceOf(part.piece, w, run, no);
+    const pieces = piecesOf(part.piece, w, run, no);
     const slope = part.slope === undefined ? undefined : pieceOf(part.slope, w, run, no);
-    if (piece === null || slope === null) return null;
-    const laid = alongPieces(part, piece, slope, copyContext(part, w, run, label, no));
+    if (pieces === null || slope === null) return null;
+    const laid = alongPieces(part, pieces, slope, copyContext(part, w, run, label, no), {
+      slopes: run.lib.slopeLines !== false,
+      ...(w.carried ? { carried: w.carried } : {}),
+    });
     return laid === null ? null : turnsChecked(laid, no, w);
   }
+  if (part.op === "sweep") {
+    if (run.lib.roundBodies === false) {
+      no("sweep is not built yet", "for a round shape use revolve");
+      return null;
+    }
+    const boxes = (["cuts", "floors"] as const).filter((k) => part[k] !== undefined);
+    if (run.lib.bodyOpenings === false && boxes.length > 0) {
+      no(`${boxes.join(" and ")} in a sweep are not built yet`, `leave ${boxes.join(" and ")} out`);
+      return null;
+    }
+    const fixed = [...(part.stretch === undefined ? [] : ["stretch"]), ...boxes];
+    if (w.carried && fixed.length > 0) {
+      const names = fixed.join(" and ");
+      no(`it is in a ring with axis, which turns its path but not its ${names}`, `leave ${names} out`);
+      return null;
+    }
+    const pieces = piecesOf(part.piece, w, run, no);
+    const floors = piecesOf((part.floors ?? []).map((f) => f.piece), w, run, no); // prettier-ignore
+    if (pieces === null || floors === null) return null;
+    const design = Object.values(w.assembly.pieces).flatMap((id) => {
+      const snap = run.lib.pieces[id];
+      return snap?.kind === "prop" ? [run.snaps.piece(snap)] : [];
+    });
+    return bodyPieces(part, pieces, floors, design, copyContext(part, w, run, label, no), w.carried);
+  }
+  if (part.op === "ring" && part.axis !== undefined)
+    return ringAboutLevel(part, part.axis, w, run, no, copyContext(part, w, run, label, no));
   const parts = partsOf(part.parts, w, run, false);
   // parts refused inside it leave nothing to copy (their problems are logged)
   if (parts.length === 0) return [];
@@ -408,6 +502,65 @@ function layPart(
       return turnsChecked(transform(child, { turn, dx, dy, dz }), no, w);
     }
   }
+}
+
+/**
+ * A `ring` with an axis (generator 9): copies round the level line through its centre, turning as an arc counts
+ * (arrange/curve.ts turnAbout). The path of a line or a body is carried round and laid again there, a line's pieces with
+ * their middles on it; any other part is laid once and its middle carried round, its pieces turned as written (none can
+ * tilt).
+ */
+function ringAboutLevel(
+  part: AssemblyRing,
+  axis: "x" | "z",
+  w: Where,
+  run: Run,
+  no: (message: string, hint: string) => void,
+  c: CopyContext,
+): Placed[] | null {
+  const [x, y, z] = part.centre;
+  if (z === undefined) {
+    no("it goes round a level line and its centre has two numbers", "give centre [x, y, z], y its height");
+    return null;
+  }
+  if (part.face !== undefined || part.closed !== undefined) {
+    no("face and closed go with a ring about an upright line", "leave them out with axis");
+    return null;
+  }
+  const turns = ringTurns(part, c, false);
+  if (turns === null) return null;
+  const { count, step } = turns;
+  const centre: V3 = [x, y, z];
+  const written = part.role !== undefined || part.open === true;
+  const out: Placed[] = [];
+  part.parts.forEach((inner, i) => {
+    const at: Where = {
+      ...w,
+      pointer: `${w.pointer}/parts/${i}`,
+      path: `${w.path}/parts/${i}`,
+      detail: w.detail || inner.detail === true,
+    };
+    const line = "op" in inner && (inner.op === "along" || inner.op === "sweep");
+    const once = line ? [] : partOf(inner, at, run);
+    const b = bounds(once);
+    const middle: V3 = [(b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2];
+    for (let k = 0; k < count && out.length <= CAP; k++) {
+      const to = (p: V3): V3 => turnAbout(centre, axis, k * step, p);
+      let laid: readonly Placed[];
+      if (line) {
+        const said = run.log.notes.length;
+        laid = partOf(inner, { ...at, carried: { to, heading: axis === "x" ? 90 : 0 } }, run);
+        // (what is said of the first copy is not said again of each)
+        if (k > 0) run.log.notes.length = said;
+      } else {
+        const m = to(middle);
+        laid = transform(once, { dx: m[0] - middle[0], dy: m[1] - middle[1], dz: m[2] - middle[2] });
+      }
+      if (laid.length === 0) return;
+      pushAll(out, c.copy(written ? forCopies(laid) : laid, k));
+    }
+  });
+  return out;
 }
 
 function copyContext(
@@ -604,6 +757,17 @@ export function openJointWords(
 const keyIn = (a: Assembly, uuid: string): string =>
   Object.entries(a.pieces).find(([, id]) => id === uuid)?.[0] ?? uuid;
 
+/** The arrangement pieces of a part's key or list of keys; null when one is refused. */
+function piecesOf(
+  keys: string | readonly string[],
+  w: Where,
+  run: Run,
+  no: (message: string, hint: string) => void,
+): ArrangePiece[] | null {
+  const all = [keys].flat().map((k) => pieceOf(k, w, run, no));
+  return all.some((p) => p === null) ? null : all.filter((p) => p !== null);
+}
+
 /** The arrangement piece of a key of the part's assembly; null (and refused) when the key or its snapshot is missing. */
 function pieceOf(
   key: string,
@@ -679,11 +843,12 @@ function mirrored(
   const pieceAxis = part.pieceAxis ?? part.axis;
   // reflecting x turns a piece's own x to 180 - yaw and its own z to -yaw; reflecting z the other way round
   const flip = (yaw: number): number => snapYaw((part.axis === pieceAxis ? 180 : 0) - yaw);
-  const copy = child.map((p) =>
-    part.axis === "x"
-      ? { ...p, x: 2 * part.line - p.x, yaw: flip(p.yaw) }
-      : { ...p, z: 2 * part.line - p.z, yaw: flip(p.yaw) },
-  );
+  const over = ([x, y, z]: V3): V3 =>
+    part.axis === "x" ? [2 * part.line - x, y, z] : [x, y, 2 * part.line - z];
+  const copy = child.map((p) => {
+    const [x, y, z] = over([p.x, p.y, p.z]);
+    return { ...p, x, y, z, yaw: flip(p.yaw), ...carriedBy(p, over) };
+  });
   return [...copyOf(child, 0), ...copyOf(copy, 1)];
 }
 
@@ -745,7 +910,7 @@ function usePart(
     }
     return to;
   };
-  const laid = own.pieces.map((p) => ({
+  const laid: Placed[] = own.pieces.map((p) => ({
     ...p,
     ...(p.group ? { group: regroup(p.group) } : {}),
     // (a path the used design laid is this use's own: another use of it lays another)
@@ -754,6 +919,9 @@ function usePart(
     ...(p.shell ? { shell: { ...p.shell, shell: `${w.path}/${inner.id}:${p.shell.shell}` } } : {}),
     ...(w.detail ? { tier: 3 } : {}),
   }));
+  // (its floors and ways come along on one of its pieces)
+  if (laid[0] && own.decks.length + own.ways.length > 0)
+    laid[0] = { ...laid[0], carries: { decks: own.decks, ways: own.ways } };
   const [dx, dy, dz] = part.at ?? [0, 0, 0];
   // (a tile of the used design is named by its key there)
   return turnsChecked(transform(laid, { turn, dx, dy, dz }), no, { ...w, assembly: inner });

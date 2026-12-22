@@ -14,6 +14,7 @@
     "playwright.uxpass.config.ts",
     "src/shared/**/*.ts",
     "src/main/agent/provider/types.ts",
+    "src/main/agent/testing/thoughts.ts",
     "src/main/logger.ts",
     "src/main/services/meshes/meshWords.ts",
     "src/main/services/talespire/link/linkServer.ts",
@@ -21,7 +22,12 @@
     "src/main/services/talespire/link/protocol.ts",
     "src/main/services/talespire/link/wsLite.ts",
     "src/main/services/talespire/link/testing/*.ts",
-    "src/renderer/bridge/fake/talespireLink.ts"
+    "src/renderer/bridge/fake/talespireLink.ts",
+    "src/renderer/features/chat/thinkingLines.ts"
   ],
-  "references": [{ "path": "../../packages/core" }, { "path": "../../packages/scene3d" }]
+  "references": [
+    { "path": "../../packages/core" },
+    { "path": "../../packages/scene3d" },
+    { "path": "../../packages/scene3d/tsconfig.test.json" }
+  ]
 }

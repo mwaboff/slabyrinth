@@ -17,6 +17,8 @@
  *  - "approve": every error, playability included, and every `unreachable` warning. Approval is the GM saying "this
  *    is the map to play"; UX §7.5 lists unreachable rooms as blocking, and architecture.md's validation rules
  *    escalate `unreachable` to blocking at approval. This is the only purpose stricter than an edit.
+ *    The GM may still say "I know, build it" (a vault that is meant to be sealed): `approvalGate` then asks the
+ *    "build" gate instead, so a plan that can't be built is never approved.
  *
  * An info finding is a note: it never blocks, for any purpose, whatever its code (a harbour's water nobody walks is
  * reported `unreachable` at info with the hint "fine for a harbour"). Whatever does block approval must be shown with
@@ -82,4 +84,12 @@ export function planGate<I extends GatedIssue>(issues: readonly I[], purpose: Ga
     else out.checks.info.push(i);
   }
   return out;
+}
+
+/** The gate of the GM's approval. `acceptProblems`: the GM has seen the problems and goes on, so only what can't be built stops it. */
+export function approvalGate<I extends GatedIssue>(
+  issues: readonly I[],
+  acceptProblems: boolean,
+): PlanGate<I> {
+  return planGate(issues, acceptProblems ? "build" : "approve");
 }

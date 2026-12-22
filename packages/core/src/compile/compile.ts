@@ -12,6 +12,7 @@ import type {
 import type { LevelId, MapPlan, ValidationResult } from "../contracts/plan";
 import type { ResolvedPlan } from "../contracts/resolved";
 import { asOneBuild } from "../util/build";
+import { palettesOf } from "../palette/relatives";
 import { generatorProfile } from "../plan/generator";
 import { slabCodec } from "../slab/codec";
 import {
@@ -57,15 +58,16 @@ interface RealizeVerifyOptions {
 }
 
 /**
- * realize → verify, shared by compile and estimate, as one build (util/build.ts asOneBuild). Verify
- * diagnostics are appended to the set's diagnostics.
+ * realize → verify, shared by compile and estimate, as one build (util/build.ts asOneBuild), with the pieces the plan
+ * remembers in the palettes (palette/relatives.ts). Verify diagnostics are appended to the set's diagnostics.
  */
 function realizeAndVerify(
   resolved: ResolvedPlan,
   palettes: PaletteCatalog,
   opts: RealizeVerifyOptions,
 ): RealizedSet {
-  return asOneBuild(() => realizeThenVerify(resolved, palettes, opts));
+  const pieces = opts.plan ? palettesOf(opts.plan, palettes) : palettes;
+  return asOneBuild(() => realizeThenVerify(resolved, pieces, opts));
 }
 
 function realizeThenVerify(

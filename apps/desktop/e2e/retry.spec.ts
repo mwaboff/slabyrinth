@@ -1,14 +1,14 @@
 /**
  * Retry rules (decisions.md, "Retry after the user changed the map") in the real app: real engine, IPC and UI,
  * scripted provider, hidden window (SLABYRINTH_E2E=1).
- *  (a) Retry of the turn that drew the first plan puts the map back to "no plan" (the stage shows the brief's
- *      "No map yet"), and the retried turn draws a plan again.
+ *  (a) Retry of the turn that drew the first plan puts the map back to "no plan" (the stage shows the run where the
+ *      map will be), and the retried turn draws a plan again.
  *  (b) After the user moves the head away from the last reply's version (Undo), Retry is refused: the refusal
  *      is shown inline in the chat and nothing changes (head, thread, no provider request).
  */
 import { existsSync, readFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
-import { cleanRun, invoke, launch, newRun, unwrap, type Run } from "./helpers";
+import { expect, test } from "@playwright/test";
+import { cleanRun, finishSetup, invoke, launch, newRun, unwrap, type Run } from "./helpers";
 import { UI_EDIT, UI_PLAN } from "./uiScript";
 
 const call = (callId: string, name: string, input: unknown) => ({ type: "tool_call", callId, name, input });
@@ -57,17 +57,6 @@ const requests = (run: Run): number =>
         .filter((l) => l.trim() !== "").length
     : 0;
 
-async function finishSetup(page: Page): Promise<void> {
-  const setup = page.getByRole("dialog", { name: "Welcome to Slabyrinth" });
-  await setup.getByLabel("Anthropic API key").fill("sk-ant-e2e-test-0000000000000000");
-  await setup.getByRole("button", { name: "Check key" }).click();
-  await expect(setup.getByText(/Key works/)).toBeVisible({ timeout: 15_000 });
-  await setup.getByRole("button", { name: "Next" }).click();
-  await setup.getByRole("button", { name: "Continue without it" }).click({ timeout: 15_000 });
-  await setup.getByRole("button", { name: "Start mapping" }).click();
-  await expect(setup).toBeHidden();
-}
-
 let run: Run;
 test.beforeEach(() => {
   run = newRun("slabyrinth-e2e-retry-", RETRY_STEPS);
@@ -98,7 +87,8 @@ test("Retry: the first draft goes back to no plan; a map changed after the reply
     // While the retried turn runs: the head is back at 0 (no plan) and the stage is back at the brief.
     await expect.poll(head, { timeout: 4000 }).toBe(0);
     await expect(page.getByText("No levels yet")).toBeVisible({ timeout: 4000 });
-    await expect(page.getByRole("heading", { name: /No map yet|Drafting the plan/ })).toBeVisible();
+    // where the map will be, the run is shown (never "No map yet" while Claude works on one)
+    await expect(page.getByRole("heading", { name: "Working on your request" })).toBeVisible();
     await expect(page.getByRole("button", { name: /Approve plan v1/ })).toHaveCount(0);
     // Then the retried turn draws again (v2).
     await expect(page.getByRole("button", { name: /Approve plan v2/ })).toBeVisible({ timeout: 30_000 });

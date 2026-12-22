@@ -157,8 +157,9 @@ export type ChatItem =
       providerState?: ProviderMessageState;
       usage?: Usage;
       /**
-       * true for stopped (cancelled) partial output and refused output: kept for display, NEVER sent to any model
-       * (a partial message cannot be replayed faithfully).
+       * true for stopped (cancelled) partial output and refused output: kept for display, never replayed as a message
+       * (a partial message cannot be replayed faithfully). The app's note before the next message quotes the text of a
+       * stopped reply.
        */
       excludedFromContext?: boolean;
       createdAt: string;
@@ -240,6 +241,8 @@ export type StepEvent =
   | { type: "started"; servedBy: { providerId: ProviderId; modelId: string } }
   | { type: "text_delta"; text: string }
   | { type: "reasoning_delta"; text: string }
+  /** Claude is thinking: sent when a thought starts and while it goes on. title: a short line on what it is working on, when the model gives one. */
+  | { type: "thinking"; title?: string }
   | { type: "tool_call_start"; callId: string; name: string }
   | { type: "tool_call_delta"; callId: string; partialJson: string }
   | { type: "tool_call_end"; callId: string }

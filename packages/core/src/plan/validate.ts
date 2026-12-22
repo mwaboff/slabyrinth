@@ -31,7 +31,7 @@ import type { ElementLocation } from "./elements";
 import { linkGeometry, linkKindInfo } from "./links";
 import { withWings } from "./building";
 import { objectProblems } from "./composedObjects";
-import { assemblyPlanProblems } from "./assemblies";
+import { assemblyPlanProblems, wordsOf } from "./assemblies";
 import { MapPlanSchema } from "./schema";
 import { boxesIntersect, polylineProblems, shapeCellBox, shapeProblems } from "./shapes";
 import type { CellBox } from "./shapes";
@@ -121,10 +121,13 @@ export function validatePlan(input: unknown, ctx: ValidateContext): ValidationRe
  */
 const ASSEMBLY_FIELDS = ["assemblies", "pieces", "kits"] as const;
 
-function checkSize(input: unknown): PlanIssue | null {
+function checkSize(whole: unknown): PlanIssue | null {
   // JSON.stringify returns undefined for these; Zod reports the type error.
-  if (input === undefined || typeof input === "function" || typeof input === "symbol") return null;
-  const record = typeof input === "object" && input !== null && !Array.isArray(input);
+  if (whole === undefined || typeof whole === "function" || typeof whole === "symbol") return null;
+  const record = typeof whole === "object" && whole !== null && !Array.isArray(whole);
+  // the relatives (generator 9) are the app's, held by their own count (plan/schema.ts): they never use up the space
+  // the author has, so an edit is never refused for them
+  const input: unknown = record && "relatives" in whole ? { ...whole, relatives: undefined } : whole;
   const fields = record ? (input as Record<string, unknown>) : {};
   const apart = ASSEMBLY_FIELDS.filter((f) => fields[f] !== undefined);
   if (apart.length > 0) {
@@ -503,7 +506,7 @@ function checkVocabulary(plan: MapPlan, level: Level, li: number, sink: IssueSin
   const known = generatorProfile(plan).vocabulary;
   const base = `/levels/${li}`;
   const refuse = (
-    kind: Exclude<keyof GeneratorVocabulary, "planFields">,
+    kind: Exclude<keyof GeneratorVocabulary, "planFields" | "assemblyWords">,
     word: string,
     path: string,
     what: string,
@@ -557,20 +560,36 @@ function checkVocabulary(plan: MapPlan, level: Level, li: number, sink: IssueSin
   });
 }
 
-/** Plan fields a later generator added (VOCABULARY planFields), used below that generator: refused, code `schema`. */
+/**
+ * Plan fields a later generator added (VOCABULARY planFields), and the words its assemblies are written in
+ * (assemblyWords), used below that generator: refused, code `schema`.
+ */
 function checkPlanVocabulary(plan: MapPlan, sink: IssueSink): void {
-  const known = generatorProfile(plan).vocabulary.planFields ?? new Set<string>();
-  for (const field of Object.keys(plan)) {
-    const since = own(VOCABULARY_SINCE.planFields, field);
-    if (since === undefined || known.has(field)) continue;
+  const { planFields, assemblyWords } = generatorProfile(plan).vocabulary;
+  const refuse = (
+    kind: "planFields" | "assemblyWords",
+    word: string,
+    path: string,
+    of: string,
+    extra: IssueExtra = {},
+  ): void => {
+    const since = own(VOCABULARY_SINCE[kind], word);
+    if (since === undefined || (kind === "planFields" ? planFields : assemblyWords)?.has(word)) return;
     sink.error(
       "schema",
-      `/${field}`,
-      `the plan: ${field} needs generator ${since}; this plan is generator ${plan.generator}`,
-      `set the plan generator to ${since} (new plans have it), or remove ${field}`,
-      {},
+      path,
+      `${of}: ${word} needs generator ${since}; this plan is generator ${plan.generator}`,
+      `set the plan generator to ${since} (new plans have it), or remove ${word}`,
+      extra,
     );
-  }
+  };
+  for (const field of Object.keys(plan)) refuse("planFields", field, `/${field}`, "the plan");
+  // (without the field itself the assemblies are refused whole)
+  if (planFields?.has("assemblies") === true)
+    (plan.assemblies ?? []).forEach((a, ai) => {
+      for (const { word, path } of wordsOf(a, `/assemblies/${ai}`))
+        refuse("assemblyWords", word, path, `assembly "${a.id}"`, { elementId: a.id });
+    });
 }
 
 function checkLevelContents(plan: MapPlan, level: Level, li: number, sink: IssueSink): void {

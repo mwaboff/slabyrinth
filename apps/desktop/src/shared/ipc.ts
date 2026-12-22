@@ -138,8 +138,8 @@ export interface IpcRequests {
   "plan:restore": { req: { version: number }; res: { head: number } };
   "plan:getVersion": { req: { version: number }; res: MapPlan };
   "plan:diff": { req: { from: number; to: number }; res: PlanDiff };
-  /** Local, instant pre-approval checks (UX §7.5): blocking issues prevent approval. */
-  "plan:approve": { req: { version: number }; res: { approved: boolean; blocking: string[]; warnings: string[] } };
+  /** Local, instant pre-approval checks (UX §7.5): blocking issues prevent approval; with acceptProblems (the GM's "Approve anyway") only those that can't be built. */
+  "plan:approve": { req: { version: number; acceptProblems?: true }; res: { approved: boolean; blocking: string[]; warnings: string[] } };
   /** Direct text edits (names, notes, readAloud, encounter) — merged into one version per element within 2 min. */
   "plan:editText": { req: { id: string; set: Record<string, string | null> }; res: { head: number } };
 
@@ -148,8 +148,6 @@ export interface IpcRequests {
   /** Starts a turn; streaming arrives as "chat:event". Fails "busy" if a turn is running. */
   /** answers: replies to a pending ask_questions card (becomes that call's tool_result). intent drives Smart effort. */
   "chat:send": { req: { text: string; selection?: MapSelection; imageBlobs?: string[]; answers?: { callId: string; answers: Array<{ id: string; answer: string | null }> }; intent?: "chat" | "plan" | "auto" }; res: { turnId: string } };
-  /** Pre-send estimate for the composer hint (UX §5.8): rounded cost and time. */
-  "chat:estimate": { req: { text: string; selection?: ModelSelection; intent?: "chat" | "plan" | "auto" }; res: { costUsd: number | null; seconds: number | null; basis: "history" | "table" } };
   "chat:cancel": { req: { turnId: string }; res: void };
   /** Re-run the last failed/cancelled/refused turn (same user message). */
   "chat:retry": { req: { selection?: ModelSelection }; res: { turnId: string } };
@@ -483,6 +481,8 @@ export type ChatEvent =
   | { type: "step_started"; turnId: string; step: number; servedBy: { providerId: ProviderId; modelId: string } }
   | { type: "text_delta"; turnId: string; step: number; text: string }
   | { type: "reasoning_delta"; turnId: string; step: number; text: string }
+  /** Claude is thinking: sent when a thought starts and while it goes on. title: a short line on what it is working on, when the model gives one. */
+  | { type: "thinking"; turnId: string; step: number; title?: string }
   | { type: "tool_call_started"; turnId: string; step: number; callId: string; name: string }
   | { type: "tool_call_progress"; turnId: string; callId: string; bytes: number }   // input bytes streamed so far (progress bar)
   /** Generation progress steps parsed from streamed create/edit input (UX §5.6). */

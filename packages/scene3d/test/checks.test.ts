@@ -133,6 +133,7 @@ function planOf(p: Partial<PlanFacts>): PlanFacts {
     sunkByPlan: new Set(),
     spans: new Set(),
     bodies: new Set(),
+    heldAnyWay: new Set(),
     levelBase: [0],
     waterPlane: [-Infinity],
     cellAt: (li, x, z) =>
@@ -226,6 +227,28 @@ describe("floating and sunk", () => {
     // the same posts 0.2 short of it: the beam has air under it and floats, as before
     const f = codes(sceneOf([...floor(0, 4, 0, 1), ...posts(2.3), beam]), null, "floating");
     expect(f.map((x) => x.pieces.map((p) => p.name))).toEqual([["beam"]]);
+  });
+
+  it("a ground tile laid at the box top of uneven ground stands on it; with a snap step of air and more it floats", () => {
+    // (the rock's box reaches 0.5, its mesh `air` less)
+    const laid = (air: number): Scene => {
+      const s = sceneOf([
+        {
+          name: "rock",
+          min: [0, 0, 0],
+          max: [1, 0.5 - air, 1],
+          role: "fill",
+          cls: "terrain",
+          element: "fill",
+        },
+        { name: "grass", min: [0, 0.5, 0], max: [1, 1, 1], role: "floor", cls: "floor", element: "floor" },
+      ]);
+      const rock = s.instances[0] as SceneInstance;
+      const aabb = { min: rock.aabb.min, max: { ...rock.aabb.max, y: 0.5 } };
+      return { ...s, instances: [{ ...rock, aabb }, ...s.instances.slice(1)] };
+    };
+    expect(codes(laid(0.13), null, "floating")).toEqual([]);
+    expect(codes(laid(0.4), null, "floating").map((x) => x.pieces[0]?.name)).toEqual(["grass"]);
   });
 
   it("names the box top a prop stands on when it is above the piece's real surface", () => {
@@ -322,6 +345,30 @@ describe("floating and sunk", () => {
       { name: "bush", cls: "plant", min: [0.6, 0.0, 0.6], max: [1.4, 0.6, 1.4] },
     ]);
     expect(codes(plant, null, "sunk")).toEqual([]);
+  });
+
+  it("a post that stands under a deck is not sunk in it; what hangs through the deck or stands in solid ground is", () => {
+    const deck = floor(0, 4, 0, 4).map((s): Spec => ({ ...s, min: [s.min[0], 2, s.min[2]], max: [s.max[0], 2.25, s.max[2]] })); // prettier-ignore
+    const post = (x: number, z: number, top: number): Spec => ({
+      name: "post",
+      min: [x - 0.1, 0.5, z - 0.1],
+      max: [x + 0.1, top, z + 0.1],
+    });
+    const posts = [post(0.5, 0.5, 2), post(3.5, 0.5, 2.2), post(0.5, 3.5, 2.25), post(3.5, 3.5, 2.6)];
+    expect(codes(sceneOf([...floor(0, 4, 0, 4), ...deck, ...posts]), null, "sunk")).toEqual([]);
+    // (a chest pushed down through the deck stands on nothing below it)
+    const chest: Spec = { name: "chest", min: [1.1, 1.6, 1.1], max: [1.9, 2.35, 1.9] };
+    const through = sceneOf([...floor(0, 4, 0, 4), ...deck, chest]);
+    expect(codes(through, null, "sunk").map((x) => x.pieces[0]?.name)).toEqual(["chest"]);
+    // (and a deck laid right on more ground is solid: a statue standing on its lowest layer is sunk in it)
+    const fill = deck.map((s): Spec => ({ ...s, min: [s.min[0], 0.5, s.min[2]], max: [s.max[0], 2, s.max[2]] })); // prettier-ignore
+    const solid = sceneOf([
+      ...floor(0, 4, 0, 4),
+      ...fill,
+      ...deck,
+      { ...post(1.5, 1.5, 2.6), name: "statue" },
+    ]);
+    expect(codes(solid, null, "sunk").map((x) => x.pieces[0]?.name)).toEqual(["statue"]);
   });
 });
 

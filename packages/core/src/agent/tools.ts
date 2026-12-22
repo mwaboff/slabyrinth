@@ -44,6 +44,7 @@ import {
   OBJECT_SIDES,
   OBJECT_STOREY_USES,
   OBJECT_WHERES,
+  PLAN_LIMITS,
 } from "../contracts/plan";
 
 export * from "./toolContract";
@@ -246,7 +247,7 @@ const areaSchema: JsonSchema = {
       type: "string",
       enum: [...ROOM_PURPOSES],
       description:
-        "Generator 4: set it only when the name does not say what the room is for; it wins over the name, tags and notes. Generator 5: the name also picks kinds this list lacks (shop, stable, lounge or parlour, classroom, command, ward or infirmary); leave purpose off for those.",
+        "Generator 4: set it only when the name does not say what the room is for (its outline line says how it reads); it wins over the name, tags and notes. Generator 5: the name also picks kinds this list lacks (shop, stable, lounge or parlour, classroom, command, ward or infirmary); leave purpose off for those. Generator 9: a name with a word that often means something else (Entrance hall, Lower cells) and nothing in the map to back it settles no use: set purpose, or the room gets plain furniture.",
     },
     ...placeCharacter,
     railing: {
@@ -1274,7 +1275,7 @@ const levelSchema: JsonSchema = {
     elevation: {
       ...height,
       description:
-        "Base of the floor in tiles. For levels stacked over each other (a dungeon of rooms above rooms) space them 4 apart for the usual 2-tall walls (wall height + 0.5 floor + 1 of air), so a player sees clear air between the wall tops and the floor above; a level under another at 2.5 has walls touching the ceiling. A stairs link grows by a cell per tile, so 4 apart means a 4-cell run. Let the levels overlap in plan (a hall over a crypt, cells under a guard room) and join them with a floor_opening terrain op as well as stairs.",
+        "Base of the floor in tiles. A level stacked over another (a dungeon of rooms above rooms) stands on its wall tops: put it the lower level's wall height + 0.5 (its floor) above it, 2.5 for the usual 2-tall walls. For a taller storey raise the lower level's wallHeight too (4 above 3.5-tall walls): higher than its walls reach, the floor hangs over an open slit. A stairs link covers one cell per tile of rise (2.5 = 3 cells). Let the levels overlap in plan (a hall over a crypt, cells under a guard room) and join them with a floor_opening terrain op as well as stairs.",
     },
     wallHeight: height,
     bounds: rect,
@@ -1394,7 +1395,7 @@ const stampSchema: JsonSchema = {
   type: "object",
   additionalProperties: false,
   description:
-    "A placement of an assembly. at: the cell under its origin. rot: quarter turn. on: leave it out (the ground; the only mount built yet). claim: leave it out (solid; the only claim built yet).",
+    "A placement of an assembly. at: the cell under its origin. rot: quarter turn (left out: 0). on: leave it out (the ground; the only mount built yet). claim: leave it out: from generator 9 people go wherever its pieces leave room (before: solid). solid: every cell it covers is blocked. none (from generator 9): small decoration that never blocks.",
   properties: {
     id: { type: "string", pattern: "^[a-z][a-z0-9_]{0,31}$" },
     assembly: { type: "string" },
@@ -1408,18 +1409,18 @@ const stampSchema: JsonSchema = {
       description: "Tiles east, north.",
     },
     lift: { type: "number", description: "Tiles, a multiple of 0.25." },
-    // (tools-1.14.0: only what is built; the contract keeps roof, face and air mounts and the other claims for later)
+    // (only what is built; the contract keeps the roof and face mounts for later)
     on: {
       type: "object",
       additionalProperties: false,
       properties: { to: { const: "ground" } },
       required: ["to"],
     },
-    claim: { type: "string", enum: ["solid"] },
+    claim: { type: "string", enum: ["solid", "none"] },
     name: { type: "string", maxLength: 60 },
     notes: { type: "string", maxLength: 2000 },
   },
-  required: ["id", "assembly", "at", "rot"],
+  required: ["id", "assembly", "at"],
 };
 
 const defs = {
@@ -1744,10 +1745,10 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
       "The app validates the plan; if it is rejected nothing changes and the result lists every problem with hints.",
     inputSchema: {
       type: "object",
-      required: ["replace", "summary", "plan"],
+      required: ["summary", "plan"],
       additionalProperties: false,
       properties: {
-        replace: { type: "boolean" },
+        replace: { type: "boolean", description: "Left out: false." },
         summary: { type: "string", description: "≤ 80 chars, becomes the version label." },
         changes: { type: "array", items: str, maxItems: 6 },
         plan: {
@@ -1781,11 +1782,11 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
       "nothing is applied and you get every problem with hints — fix them and call edit_plan again. Use for every change after the first draft: " +
       "add/update/remove/move/duplicate elements by id, reshape areas, materialize generated features. Group related changes into one call. " +
       'A composed object is an element too (add with kind "object"); update or remove one of its parts by "<object id>.<part id>", and add a part by updating the object\'s whole parts list. ' +
-      'An assembly is placed by an element of kind "stamp" ({id, assembly, at, rot, shift?, lift?, on?, claim?}) and written with write_assembly; remove an assembly by its id once nothing places it. ' +
+      'An assembly is placed by an element of kind "stamp" ({id, assembly, at, rot?, shift?, lift?, on?, claim?}) and written with write_assembly; remove an assembly by its id once nothing places it. ' +
       "baseVersion must be the current plan version.",
     inputSchema: {
       type: "object",
-      required: ["baseVersion", "summary", "changes", "ops"],
+      required: ["baseVersion", "summary", "ops"],
       additionalProperties: false,
       properties: {
         baseVersion: { type: "integer" },
@@ -1923,9 +1924,8 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
       "north-south) | shape, colour, front side. Write the id (its 8 or more hex digits) in write_assembly's pieces. A tile sits " +
       "on the game's grid (half a tile across, a quarter up) and turns only in quarter turns; a prop goes exactly where you " +
       "put it and turns in 15° steps. Nothing tilts or scales, so a slope or a curve must be in a piece's own shape: a kit's " +
-      "curved or sloped tiles, or props (like:<id> with kind prop finds a prop shaped like a tile). show draws up to 4 pieces alone with their footprint, anchor and front marked (one picture, counted as a " +
-      "close-up). When nothing matches you are told so, with the nearest pieces by your other filters. Aim for 8 searches or " +
-      "fewer per assembly.",
+      "curved or sloped tiles, or props (like:<id> with kind prop finds a prop shaped like a tile). When nothing matches you " +
+      "are told so, with the nearest pieces by your other filters. Aim for 8 searches or fewer per assembly.",
     inputSchema: {
       additionalProperties: false,
       properties: {
@@ -1961,7 +1961,11 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
           type: "string",
           maxLength: 80,
           description:
-            "What the piece should be good for (a rim, a joint cover, a cap, a support, a window).",
+            "What the piece should be good for (a rim, a joint cover, a cap, a support, a window), or the plain form its " +
+            "copies should make: a closed skin, smooth, light; a ball 2 across; a thin line; a flat round disc; a round " +
+            "column; a flat floor; a plain block. A form is found by measured shape, colour and size, not by name, and " +
+            "each hit then ends with what it is as that form and what else is on it. Patterns painted on a piece are " +
+            "not measured: look at one before you cover much with it.",
         },
         like: {
           type: "string",
@@ -1974,7 +1978,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
           maximum: 20,
           description: "12 hits per page; page 2 and on show the next 12.",
         },
-        show: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 4 },
+        // (show, the contract's pictures of single pieces, is offered again once the app draws them: PieceIndex.sheet)
       },
       required: [],
       type: "object",
@@ -1993,7 +1997,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
       "Nothing tilts or scales: round and sloped shapes come from props or from a kit's own curved and sloped tiles. " +
       "Pieces may overlap and sink into each other: most pieces of a good build touch or pass into another; overlaps, sinks and skins finer than the grid are done with props. " +
       "A surface must close and a member must hold together: operators place each piece on the real end of the one before (measured from its shape, not its box) with an overlap, and every length, height or closed ring ends flush or overlapping, never with a hole; mark a part open only for a railing, a screen of bars or a ruin, and apart only for what stands free on purpose. " +
-      "Write the whole design in one call (parts), then change it with edits (by part id). " +
+      `Write the whole design in one call (parts), then change it with edits (by part id). An assembly holds at most ${String(PLAN_LIMITS.partsPerAssembly)} written parts, parts inside parts counted, and builds at most ${String(PLAN_LIMITS.piecesPerAssembly)} pieces: plan for both before you write, repeat with an operator instead of writing each copy, and make a bigger thing as several assemblies placed side by side. ` +
       "Each call commits a plan version and returns the piece count, the measured size in tiles and feet, and the checks: open seams, parts that do not touch the rest, members broken between pieces, floating pieces, pieces nobody can see, faces close enough to flicker, size against meant and against a door and a figure. " +
       "Look at every new or changed assembly with view_build_3d close:<placement id> or design:<id> before you tell the GM it is done.",
     inputSchema: {
@@ -2041,11 +2045,17 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
               type: "string",
               enum: ["surface", "member", "part", "rests", "apart"],
               description:
-                "What its pieces must do: surface (one closed face), member (one body end to end), part (touch the rest), rests (dressing resting on something), apart (stands free on purpose). Default from the operator: revolve, loft, a closed ring and stack with height are surfaces; along and run with length are members; grid rests; the rest are parts.",
+                "What its pieces must do: surface (one closed face), member (one body end to end), part (touch the rest), rests (dressing resting on something), apart (stands free on purpose). Default from the operator: revolve, loft, sweep, a closed ring and stack with height are surfaces; along and run with length are members; grid rests; the rest are parts.",
             },
             open: { type: "boolean" },
             note: { type: "string", maxLength: 200 },
-            piece: { $ref: "#/$defs/key" },
+            piece: {
+              oneOf: [
+                { $ref: "#/$defs/key" },
+                { type: "array", items: { $ref: "#/$defs/key" }, minItems: 1, maxItems: 4 },
+              ],
+              description: "A key; along and sweep (generator 9) also take a list of them.",
+            },
             slope: {
               $ref: "#/$defs/key",
               description: "along: the piece used where the path rises or falls.",
@@ -2071,9 +2081,21 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
             turn: { $ref: "#/$defs/turn" },
             op: {
               type: "string",
-              enum: ["run", "stack", "grid", "ring", "mirror", "group", "use", "along", "revolve", "loft"],
+              enum: [
+                "run",
+                "stack",
+                "grid",
+                "ring",
+                "mirror",
+                "group",
+                "use",
+                "along",
+                "revolve",
+                "loft",
+                "sweep",
+              ],
               description:
-                "run: copies moved by step [dx, dy, dz] each, count of them or filling length (the last flush). stack: copies up by rise (tiles), count or filling height. grid: counts [nx, nz] by step [dx, dz]. ring: copies about centre [x, z], every (degrees, a multiple of 15) or count, face out, in, along or keep; closed raises the count until neighbours overlap. mirror: the parts and a copy across x = line (axis x) or z = line (axis z), turned to point the reflected way (pieceAxis x for a piece that points east-west at turn 0). group: parts in their own frame, turned by turn and moved to at. use: another assembly, turned and moved. along: piece end to end along path ([x, z] at height y, or [x, y, z] where it rises), each set on the previous one's real end with an overlap, end flush; where it rises it uses slope (a piece whose own shape slopes) or steps level pieces so they still overlap; sink pushes each end into what it meets; closed joins the last point to the first. revolve: a round surface of one prop, course on course: shape dome, bowl, cone or cylinder of radius and height (cone: topRadius), or profile [[radius, height], ...]; face out or in; cap a piece on top; band a piece over every course joint. loft: a closed outline built up in courses: outline {ns, we, corner} (a rounded rectangle) or {points, corner} (any polygon, corners rounded), courses (an inset per course, bottom first: growing leans the face in, shrinking leans it out), piece along every course (a tile only on sides running east-west or north-south), corner a prop, or a kit's curved tile one per corner, for the rounded corners, top a piece laid over the last course, band a piece over every course joint, corners included.",
+                "run: copies moved by step [dx, dy, dz] each, count of them or filling length (the last flush). stack: copies up by rise (tiles), count or filling height. grid: counts [nx, nz] by step [dx, dz]. ring: copies of its parts about centre [x, z] (it takes no radius: the first copy stands where the parts put it), every (degrees, a multiple of 15) or count, face out, in, along or keep; closed raises the count until neighbours overlap; each copy turns to face out by default, so write the parts south of the centre. With axis x or z the ring goes round a level line instead, through centre [x, y, z]: every is any angle, face and closed are left out, an along in it has its path carried round and laid again there, any other part is moved round upright. mirror: the parts and a copy across x = line (axis x) or z = line (axis z), turned to point the reflected way (pieceAxis x for a piece that points east-west at turn 0). group: parts in their own frame, turned by turn and moved to at. use: another assembly, turned and moved, with its decks and ways. along: one line of pieces laid end to end on a path, each set on the previous one's real end with an overlap, ends flush: points ([x, z] at height y, or [x, y, z] where it rises, straight up too), smooth for one curve through them, closed to join the last to the first; or an arc. No piece tilts: where the path rises, level pieces are stepped so they still overlap, or slope (a piece whose own shape slopes) is used; list 2 to 4 pieces (a long one, an upright one, a short blocky one) and each place gets the one that makes the thinnest line there. The bottom of the pieces lies on a level path, their middle on an upright arc and in a ring with axis. sink pushes each end into what it meets. revolve: a round surface of one prop (piece, no parts), course on course: shape dome, bowl, cone or cylinder of radius and height (cone: topRadius), or profile [[radius, height], ...]; face out or in; cap a piece on top; band a piece over every course joint. loft: a closed outline built up in courses: outline {ns, we, corner} (a rounded rectangle) or {points, corner} (any polygon, corners rounded), courses (an inset per course, bottom first: growing leans the face in, shrinking leans it out), piece along every course (a tile only on sides running east-west or north-south), corner a prop, or a kit's curved tile one per corner, for the rounded corners, top a piece laid over the last course, band a piece over every course joint, corners included. sweep (generator 9, props only): a round hollow body, its skin closed, round a path in any direction: thick or thin, swelling or tapering, straight or curved, lying, leaning or standing. path [x, y, z] points (one alone makes a ball) or an arc; radius from the path to the outside of the skin, or a list, one number at each point; stretch makes it flat or narrow one way; openEnds leaves an end without skin. The skin is one piece thick, inward: for an inside people use, take a narrow piece and a body at least 3.5 across. cuts are boxes cut out of the skin: a way in is at least 1 wide and 2.25 above its floor; where two bodies meet inside, cut both; a cut begun more than 0.5 below a floor's top goes through the floor too. floors are laid inside it. List pieces of one look, big to small: each place gets the biggest that suits, single pieces one after another where it is about one piece thick. A slanting thick body shows steps as high as the piece; a straight leaning shaft comes out cleaner as a run of flat courses.",
             },
             parts: { $ref: "#/$defs/parts" },
             step: {
@@ -2095,24 +2117,110 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
             length: { type: "number", minimum: 0, description: "Above 0." },
             height: { type: "number", minimum: 0, description: "Above 0." },
             vary: { $ref: "#/$defs/vary" },
-            centre: { $ref: "#/$defs/xz" },
-            every: { type: "integer", minimum: 15, maximum: 180, description: "Degrees, a multiple of 15." },
+            centre: {
+              type: "array",
+              items: { type: "number" },
+              minItems: 2,
+              maxItems: 3,
+              description:
+                "ring, revolve: [x, z]; a ring with axis: [x, y, z]. Left out, the origin of the frame the part is written in: the assembly's, or inside a group that moves its parts, that group's.",
+            },
+            every: {
+              type: "number",
+              minimum: 1,
+              maximum: 180,
+              description: "Degrees, a multiple of 15 (a ring with axis: any).",
+            },
             face: { type: "string", enum: ["out", "in", "along", "keep"] },
             closed: { type: "boolean" },
-            axis: { type: "string", enum: ["x", "z"] },
+            smooth: {
+              type: "boolean",
+              description: "along, sweep, generator 9: one curve through the points.",
+            },
+            axis: {
+              type: "string",
+              enum: ["x", "z"],
+              description:
+                "mirror: the way it reflects. ring, generator 9: the level line it goes round, x west-east or z north-south.",
+            },
             pieceAxis: { type: "string", enum: ["x", "z"] },
             assembly: { type: "string" },
             path: {
-              type: "array",
-              items: { type: "array", items: { type: "number" }, minItems: 2, maxItems: 3 },
-              minItems: 2,
-              maxItems: 64,
-              description: "[x, z] at height y, or [x, y, z] where it rises or falls.",
+              oneOf: [
+                {
+                  type: "array",
+                  items: { type: "array", items: { type: "number" }, minItems: 2, maxItems: 3 },
+                  minItems: 1,
+                  maxItems: 64,
+                  description:
+                    "along, 2 or more: [x, z] at height y, or [x, y, z] where it rises or falls. sweep, 1 or more: [x, y, z].",
+                },
+                {
+                  type: "object",
+                  additionalProperties: false,
+                  description:
+                    "Generator 9: a circle or an arc, degrees from `from` up to `to` (0 to 360 by default; across the start write 300 to 420). axis y: level, 0 east, 90 north. axis z: upright, facing south, 0 east, 90 the top. axis x: upright, facing east, 0 north, 90 the top.",
+                  properties: {
+                    centre: { $ref: "#/$defs/xyz" },
+                    radius: { type: "number", minimum: 0 },
+                    axis: { type: "string", enum: ["x", "y", "z"] },
+                    from: { type: "number" },
+                    to: { type: "number" },
+                  },
+                  required: ["centre", "radius", "axis"],
+                },
+              ],
             },
             y: { type: "number" },
             base: { type: "number", description: "revolve, loft: the bottom's height (default 0)." },
             shape: { type: "string", enum: ["dome", "bowl", "cone", "cylinder"] },
-            radius: { type: "number", minimum: 0, maximum: 40, description: "Above 0." },
+            radius: {
+              oneOf: [
+                { type: "number", minimum: 0, maximum: 40 },
+                {
+                  type: "array",
+                  items: { type: "number", minimum: 0.1, maximum: 40 },
+                  minItems: 1,
+                  maxItems: 64,
+                },
+              ],
+              description:
+                "revolve: above 0. sweep: 0.1 or more; a list changes it along the path: as many numbers as points, one at each; any other count, and on an arc, spread evenly from start to end (a closed path comes back to the first).",
+            },
+            stretch: {
+              $ref: "#/$defs/xyz",
+              description:
+                "sweep: how many times as wide round the path along x, y and z, 0.2 to 5 each: [1, 0.4, 1] low, [1, 1, 0.2] thin from north to south.",
+            },
+            openEnds: {
+              type: "string",
+              enum: ["start", "end", "both"],
+              description: "sweep: ends without a skin (both are closed when left out).",
+            },
+            cuts: {
+              type: "array",
+              maxItems: 8,
+              items: {
+                type: "object",
+                additionalProperties: false,
+                properties: { from: { $ref: "#/$defs/xyz" }, to: { $ref: "#/$defs/xyz" } },
+                required: ["from", "to"],
+              },
+              description:
+                "sweep: boxes cut out of the skin, two opposite corners each, from outside the body to inside it.",
+            },
+            floors: {
+              type: "array",
+              maxItems: 4,
+              items: {
+                type: "object",
+                additionalProperties: false,
+                properties: { y: { type: "number" }, piece: { $ref: "#/$defs/key" } },
+                required: ["y", "piece"],
+              },
+              description:
+                "sweep: level floors cut to fit the inside, y the height of the top. People are meant to reach them: the result says if they do.",
+            },
             topRadius: {
               type: "number",
               minimum: 0,
@@ -2207,7 +2315,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
           type: "array",
           maxItems: 8,
           description:
-            "Its floors in its frame, the tops other pieces stand on (a platform, a cart bed, a vehicle's deck): x0 < x1, z0 < z1, y the floor's top. Pieces standing at that height stay where they are, and a joint piece may sink into the floor's own pieces; walking on them is not built yet.",
+            "Its floors in its frame, the tops other pieces stand on (a platform, a cart bed, a vehicle's deck): x0 < x1, z0 < z1, y the floor's top. Pieces standing at that height stay where they are, and a joint piece may sink into the floor's own pieces. The result (generator 9) says whether people can stand on it and get there.",
           items: {
             type: "object",
             additionalProperties: false,
@@ -2219,6 +2327,18 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
               y: { type: "number" },
             },
             required: ["x0", "z0", "x1", "z1", "y"],
+          },
+        },
+        ways: {
+          type: "array",
+          maxItems: 8,
+          description:
+            "Generator 9: where people go through a piece that opens or has an opening (a door, a one-piece arch, a gate), and where they climb. Pieces are measured as boxes, so without a way those stay shut; people walk everywhere the pieces leave room without one (0.8 wide, 2 high, steps of 0.5). from and to are where people stand on either side, y the floor there; for a climb, beside what they hold at its foot and the floor at its top. The result says if each holds, and through or by which pieces.",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            properties: { from: { $ref: "#/$defs/xyz" }, to: { $ref: "#/$defs/xyz" } },
+            required: ["from", "to"],
           },
         },
         notes: { type: "string", maxLength: 1000 },

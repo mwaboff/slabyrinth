@@ -153,6 +153,7 @@ export async function runWriteAssembly(
     parts,
     ...((q.meant ?? existing?.meant) ? { meant: q.meant ?? existing?.meant ?? {} } : {}),
     ...((q.decks ?? existing?.decks) ? { decks: q.decks ?? existing?.decks ?? [] } : {}),
+    ...((q.ways ?? existing?.ways) ? { ways: q.ways ?? existing?.ways ?? [] } : {}),
     ...((q.notes ?? existing?.notes) ? { notes: q.notes ?? existing?.notes ?? "" } : {}),
   };
   const designs = [...(plan.assemblies ?? []).filter((a) => a.id !== q.id), assembly];
@@ -210,15 +211,16 @@ export async function runWriteAssembly(
 }
 
 /**
- * The piece keys the parts name (a piece part's piece, an along's piece and slope, a revolve's piece, cap and band, a
- * loft's piece, corner, top and band), at any depth.
+ * The piece keys the parts name (a piece part's piece, an along's piece and slope, a sweep's piece and floors, a
+ * revolve's piece, cap and band, a loft's piece, corner, top and band), at any depth.
  */
 function keysNamed(parts: readonly AssemblyPart[]): Set<string> {
   const out = new Set<string>();
   const walk = (ps: readonly AssemblyPart[]): void => {
     for (const p of ps) {
-      if ("piece" in p) out.add(p.piece);
+      if ("piece" in p) for (const k of [p.piece].flat()) out.add(k);
       if ("op" in p && p.op === "along" && p.slope !== undefined) out.add(p.slope);
+      if ("op" in p && p.op === "sweep") for (const f of p.floors ?? []) out.add(f.piece);
       if ("op" in p && p.op === "revolve") for (const k of [p.cap, p.band]) if (k !== undefined) out.add(k);
       if ("op" in p && p.op === "loft")
         for (const k of [p.corner, p.top, p.band]) if (k !== undefined) out.add(k);
@@ -438,6 +440,7 @@ async function header(ctx: AgentToolContext, plan: MapPlan, a: Assembly, version
     lines.push(
       `Tiles moved to the game's grid: ${moved}${largest ? ` (largest ${n2(largest.d)} at ${largest.part})` : ""}${origins.join("")}.`,
     );
+  for (const p of report?.people ?? []) lines.push(`People: ${p}`);
   // (a finding on the whole design, as scale is, is at the design)
   for (const f of (report?.findings ?? []).slice(0, FINDINGS_SHOWN))
     lines.push(

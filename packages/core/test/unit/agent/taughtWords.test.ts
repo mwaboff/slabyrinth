@@ -1,5 +1,5 @@
 /**
- * The words the working model text teaches are the words the generator reads (sp-1.18.0, generator 8). Every word
+ * The words the working model text teaches are the words the generator reads (the working prompt, the newest generator). Every word
  * list the prompt names is parsed from the prompt itself and checked against the tables that read it: room kinds
  * (gen/roomPurpose.ts classifyRoom), building kinds (gen/buildingProgramme.ts buildingKind), and light, upkeep, wealth
  * and mood (resolve/character.ts, through a zone named by the word). A word dropped from a table, or a kind added to
@@ -12,8 +12,9 @@ import { CHARACTER_GUIDANCE } from "../../../src/agent/prompt";
 import { type MapPlan, PLACE_CONDITIONS, PLACE_LIGHTS, PLACE_WEALTHS } from "../../../src/contracts/plan";
 import type { ResolvedCharacter } from "../../../src/contracts/resolved";
 import { BUILDING_KIND_NAMES, buildingKind } from "../../../src/gen/buildingProgramme";
+import { DOUBLE_WORDS, wordsOf } from "../../../src/gen/doubleWords";
 import { lightNamedBy } from "../../../src/gen/lightLevels";
-import { classifyRoom } from "../../../src/gen/roomPurpose";
+import { classifyRoom, NEW_KIND_INFO } from "../../../src/gen/roomPurpose";
 import { ROOM_KINDS, ROOM_TRAITS } from "../../../src/gen/roomTraits";
 import {
   CHARACTER_CONDITIONS,
@@ -86,8 +87,34 @@ describe("the room words the prompt teaches name the kinds it says", () => {
     kind: (m[1] ?? "").trim().replace(/ /g, "_"),
     words: split(m[2] ?? ""),
   }));
-  it("lists every room kind of the table, once", () => {
-    expect(listed.map((k) => k.kind).sort()).toEqual([...ROOM_KINDS].sort());
+  it("lists every room kind of the table, once, and says what a room is given whose words settle none (common)", () => {
+    expect(listed.map((k) => k.kind).sort()).toEqual(ROOM_KINDS.filter((k) => k !== "common").sort());
+    expect(NEW_KIND_INFO.common.words).toEqual([]);
+    expect(listAfter("the room gets plain furniture:")).toBe("benches, a chest, a table, a light");
+  });
+  it("the words it says often name something else are the ones read so, and its examples are read as it says", () => {
+    const doubted = split(/something else \(([^)]+)\)/.exec(SYSTEM_PROMPT)?.[1] ?? "");
+    expect(doubted.length).toBeGreaterThan(5);
+    for (const w of doubted) expect([w, DOUBLE_WORDS.has(w)]).toEqual([w, true]);
+    const read = (name: string, title = "Untitled", theme = "wood_town") => {
+      const said = new Set(wordsOf(title));
+      const about = {
+        subject: said,
+        names: said,
+        rooms: new Set(wordsOf(name)),
+        wholeRooms: new Set([]),
+        theme: new Set(wordsOf(theme)),
+      };
+      return classifyRoom({ name }, { kinds: true, about }).kind;
+    };
+    expect(["Bar", "Cells", "Prison cells"].map((n) => read(n))).toEqual(["tavern", "common", "prison"]);
+    expect(read("Cells", "Untitled", "stone_dungeon")).toBe("prison");
+    expect(read("Long hall", "The castle")).toBe("dining");
+    expect(["Entrance hall", "Power cells", "Lower cells"].map((n) => read(n))).toEqual([
+      "common",
+      "common",
+      "common",
+    ]);
   });
   it.each(listed)("$kind: its words", ({ kind, words }) => {
     expect(words.length).toBeGreaterThan(0);

@@ -1,7 +1,7 @@
 /**
  * Model list + effort control (UX §5.8, §8.4), shared by the composer popover and Settings ▸ AI provider.
  * Everything is driven by provider/model capabilities: a missing capability makes its element disappear
- * (never a disabled control) — no effort support → no Effort group; no cost → no $ tiers; no speed → no pips.
+ * (never a disabled control) — no effort support → no Effort group; no speed → no pips.
  */
 import { useState, type KeyboardEvent } from "react";
 import {
@@ -14,12 +14,11 @@ import { buildModelSections, otherModelLabel } from "./modelSections";
 import { EFFORT_LABEL, EFFORT_NOTE, shortModelName } from "../../stores/settings";
 
 export interface Capabilities {
-  hasCost: boolean;
   hasSpeed: boolean;
 }
 
-export function capsOf(p: Pick<ProviderInfo, "hasCost" | "hasSpeedGuidance"> | undefined): Capabilities {
-  return { hasCost: p?.hasCost ?? true, hasSpeed: p?.hasSpeedGuidance ?? true };
+export function capsOf(p: Pick<ProviderInfo, "hasSpeedGuidance"> | undefined): Capabilities {
+  return { hasSpeed: p?.hasSpeedGuidance ?? true };
 }
 
 export function effortLevels(m: ModelDescriptor | undefined): EffortLevel[] {
@@ -37,30 +36,24 @@ export function snapEffort(
   return { effort: m.effort.default, snapped: wanted !== null };
 }
 
-function Tiers({ n, of, label, kind }: { n: number; of: number; label: string; kind: "cost" | "speed" }) {
+/** Speed as one to three bolts. */
+function SpeedBolts({ n, label }: { n: number; label: string }) {
   return (
-    <span className={`tiers tiers--${kind}`} role="img" aria-label={label} title={label}>
-      {Array.from({ length: of }, (_, i) =>
-        kind === "cost" ? (
-          <span key={i} className={i < n ? "tiers__on" : "tiers__off"}>
-            $
-          </span>
-        ) : (
-          <svg
-            key={i}
-            className={`tiers__bolt ${i < n ? "tiers__on" : "tiers__off"}`}
-            viewBox="0 0 8 12"
-            aria-hidden="true"
-          >
-            <path d="M5 0L0 7h3l-1 5 6-7.5H4.6z" />
-          </svg>
-        ),
-      )}
+    <span className="tiers tiers--speed" role="img" aria-label={label} title={label}>
+      {[0, 1, 2].map((i) => (
+        <svg
+          key={i}
+          className={`tiers__bolt ${i < n ? "tiers__on" : "tiers__off"}`}
+          viewBox="0 0 8 12"
+          aria-hidden="true"
+        >
+          <path d="M5 0L0 7h3l-1 5 6-7.5H4.6z" />
+        </svg>
+      ))}
     </span>
   );
 }
 
-const COST_WORD = ["", "low", "medium", "high", "highest"];
 const SPEED_WORD = ["", "slower", "medium", "fast"];
 
 export function ModelList({
@@ -68,22 +61,20 @@ export function ModelList({
   value,
   onPick,
   caps,
-  perPlan,
   ariaLabel = "Model",
 }: {
   models: readonly ModelDescriptor[];
   value: string;
   onPick: (m: ModelDescriptor) => void;
   caps: Capabilities;
-  /** Optional "≈ $0.05 per plan" text per model (Settings). */
-  perPlan?: (m: ModelDescriptor) => string | null;
   ariaLabel?: string;
 }) {
   const { curated, other } = buildModelSections(models);
   const [showOther, setShowOther] = useState(false);
-  // A selected "other" model keeps its row visible even while the section is collapsed.
-  const otherOpen = showOther || other.some((m) => m.modelId === value);
-  const usable = [...curated, ...(otherOpen ? other : [])];
+  // Closed, the section hides every other model but the selected one, whose row stays with the ones above.
+  const kept = showOther ? [] : other.filter((m) => m.modelId === value);
+  const hidden = other.length - kept.length;
+  const usable = [...curated, ...kept, ...(showOther ? other : [])];
   const onKey = (e: KeyboardEvent<HTMLDivElement>): void => {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     e.preventDefault();
@@ -96,7 +87,6 @@ export function ModelList({
   };
   const row = (m: ModelDescriptor) => {
     const on = m.modelId === value;
-    const extra = perPlan?.(m) ?? null;
     return (
       <div
         key={m.modelId}
@@ -119,16 +109,10 @@ export function ModelList({
             {m.status === "recommended" && <span className="rec">Recommended</span>}
             {m.status === "legacy" && <span className="tag">Legacy</span>}
           </span>
-          <span className="mrow__desc">
-            {(m.guidance ?? m.modelId).replace(/^Recommended\.\s*/, "")}
-            {extra !== null && ` · ${extra}`}
-          </span>
+          <span className="mrow__desc">{(m.guidance ?? m.modelId).replace(/^Recommended\.\s*/, "")}</span>
         </span>
-        {caps.hasCost && m.costTier !== undefined && (
-          <Tiers kind="cost" n={m.costTier} of={4} label={`Cost: ${COST_WORD[m.costTier] ?? ""}`} />
-        )}
         {caps.hasSpeed && m.speedTier !== undefined && (
-          <Tiers kind="speed" n={m.speedTier} of={3} label={`Speed: ${SPEED_WORD[m.speedTier] ?? ""}`} />
+          <SpeedBolts n={m.speedTier} label={`Speed: ${SPEED_WORD[m.speedTier] ?? ""}`} />
         )}
       </div>
     );
@@ -136,21 +120,20 @@ export function ModelList({
   return (
     <div className="mlist" role="radiogroup" aria-label={ariaLabel} onKeyDown={onKey}>
       {curated.map(row)}
-      {other.length > 0 && (
-        <>
-          <button
-            type="button"
-            className="mlist__other eyebrow"
-            aria-expanded={otherOpen}
-            onClick={() => {
-              setShowOther(!otherOpen);
-            }}
-          >
-            {otherOpen ? "Hide other models" : `Show other models (${other.length})`}
-          </button>
-          {otherOpen && other.map(row)}
-        </>
+      {kept.map(row)}
+      {hidden > 0 && (
+        <button
+          type="button"
+          className="mlist__other eyebrow"
+          aria-expanded={showOther}
+          onClick={() => {
+            setShowOther(!showOther);
+          }}
+        >
+          {showOther ? "Hide other models" : `Show other models (${hidden})`}
+        </button>
       )}
+      {showOther && other.map(row)}
     </div>
   );
 }
@@ -192,7 +175,6 @@ export function EffortControl({
             role="radio"
             aria-checked={cur === l}
             tabIndex={cur === l || (cur === null && l === levels[0]) ? 0 : -1}
-            title={`API: ${l}`}
             onClick={() => {
               onChange(l);
             }}

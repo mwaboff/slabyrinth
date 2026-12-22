@@ -4,6 +4,7 @@ import "./stage.css";
 import type { MapPlan, PlanDiff } from "@slabyrinth/core";
 import { Icon, Mark } from "../../ui/Icon";
 import { useDismiss } from "../../ui/dismiss";
+import { LevelRow } from "../../ui/LevelRow";
 import { displayOptions, useMap, type Layers } from "../../stores/map";
 import { latestBuild, levelShort, orderedLevels, phaseOf, roomCount, useProject } from "../../stores/project";
 import { useChat } from "../../stores/chat";
@@ -13,7 +14,8 @@ import { useApp } from "../../stores/app";
 import { call, tryCall } from "../../bridge/client";
 import { useResolved, type Resolved } from "../../map/resolveClient";
 import { MapView } from "../../map/MapView";
-import { relativeTime, roundCost, roundSeconds, slabEstimate, sqSize } from "../../lib/format";
+import { relativeTime, slabEstimate, sqSize } from "../../lib/format";
+import { counted } from "../../lib/planCheck";
 import { editRoomText, restoreVersion, run, sendPrepared } from "../../app/actions";
 import { RoomKey } from "./RoomKey";
 import { ApprovePopover } from "./ApprovePopover";
@@ -24,7 +26,9 @@ import { BuildView, BuildToolbar } from "../build/BuildView";
 import { View3dStage } from "../view3d/View3dStage";
 import { LevelCutTabs } from "../view3d/LevelCutTabs";
 import { briefSummary } from "../chat/BriefCard";
-import { runPhase, useRunPhase, verb } from "../chat/activity";
+import { useRunPhase, useRunWord } from "../chat/activity";
+import { StopButton, WorkingStage } from "../chat/WorkingCard";
+import { useTsNotFound } from "../../app/tsBanner";
 import { AddonIndicator } from "../talespire/AddonParts";
 
 // ───────────── stage bar ─────────────
@@ -63,7 +67,7 @@ function LevelTab({ id, plan, on }: { id: string; plan: MapPlan; on: boolean }) 
       role="tab"
       aria-selected={on}
       className={`tab${on ? " tab--on" : ""}`}
-      title={`${short} ${l.name} · ${sqSize(l.bounds.w, l.bounds.h)} · ${roomCount(plan, id)} rooms — double-click to rename`}
+      title={`${short} ${l.name} · ${sqSize(l.bounds.w, l.bounds.h)} · ${counted(roomCount(plan, id), "room")} — double-click to rename`}
       onClick={() => {
         setLevel(id);
       }}
@@ -135,10 +139,13 @@ function StageBar({ plan }: { plan: MapPlan | null }) {
       ) : tab === "3d" ? (
         <LevelCutTabs plan={plan} />
       ) : (
-        <div role="tablist" aria-label="Levels" className="stagebar__group">
-          {levels.map((l) => (
-            <LevelTab key={l.id} id={l.id} plan={plan} on={l.id === levelId} />
-          ))}
+        <>
+          <LevelRow label="Levels" on={levelId}>
+            {levels.map((l) => (
+              <LevelTab key={l.id} id={l.id} plan={plan} on={l.id === levelId} />
+            ))}
+          </LevelRow>
+          {/* beside the row, not in it: a tower's levels scroll, this stays */}
           {tab === "map" && (
             <button
               className="tab tab--add"
@@ -154,7 +161,7 @@ function StageBar({ plan }: { plan: MapPlan | null }) {
               <Icon name="plus" />
             </button>
           )}
-        </div>
+        </>
       )}
       {plan !== null && tab === "map" && <IssuesChip plan={plan} />}
     </div>
@@ -192,12 +199,13 @@ function LayersMenu() {
         className="tool"
         aria-haspopup="menu"
         aria-expanded={open}
+        title="Layers"
         onClick={() => {
           setOpen(!open);
         }}
       >
         <Icon name="layers" />
-        Layers
+        <span className="tool__label">Layers</span>
         <Icon name="down" size="xs" />
       </button>
       {open && (
@@ -247,13 +255,13 @@ function CompareControl() {
       <button
         className={`tool${compare.on ? " tool--on" : ""}`}
         aria-pressed={compare.on}
-        title="Compare (C)"
+        title={`Compare with v${String(against)} (C)`}
         onClick={() => {
           setCompare({ on: !compare.on, against });
         }}
       >
         <Icon name="compare" />
-        Compare v{against}
+        <span className="tool__label">Compare v{against}</span>
       </button>
       <button
         ref={btn}
@@ -387,7 +395,7 @@ function MapToolbar({ plan, version }: { plan: MapPlan; version: number }) {
           }}
         >
           <Icon name="history" />
-          History · {versions}
+          <span className="tool__label">History · {versions}</span>
         </button>
         <span className="tsep" />
         <span className="toolwrap">
@@ -402,7 +410,7 @@ function MapToolbar({ plan, version }: { plan: MapPlan; version: number }) {
             }}
           >
             <Icon name="image" />
-            Export PNG
+            <span className="tool__label">Export PNG</span>
           </button>
           {pngOpen && <PngExport anchor={pngBtn} plan={plan} version={version} />}
         </span>
@@ -413,66 +421,37 @@ function MapToolbar({ plan, version }: { plan: MapPlan; version: number }) {
 
 // ───────────── empty / generating ─────────────
 
+/** The button that asks for it goes with the press, so the keyboard moves on to the message box. */
+function drawFirstPlan(): void {
+  useChat.getState().focusComposer();
+  void sendPrepared("Draw the first plan from the brief.", "plan");
+}
+
 function EmptyStage() {
   const snap = useProject((s) => s.snap);
-  const live = useChat((s) => s.live);
-  const est = useChat((s) => s.estimate);
-  const sel = useChat((s) => s.selection);
-  const models = useSettings((s) => s.models);
-  const stop = useChat((s) => s.stop);
+  const working = useRunPhase() !== "idle";
   if (!snap) return null;
   const b = snap.brief;
-  const drafting =
-    live !== null && (live.tools.some((t) => t.name === "create_plan") || live.progress !== null);
   const fp = b.footprint?.value;
   const lv = b.levels?.value;
   const [l1] = briefSummary(b);
   return (
     <div className="empty">
-      <div className="empty__card">
-        <Mark size={44} />
-        {drafting ? (
-          <>
-            <h2>Drafting the plan</h2>
-            <p className="empty__p">{live.progress?.label ?? "Reading the brief"}…</p>
-            <div className="empty__bar" aria-hidden="true">
-              <i />
-            </div>
-            <button className="btn" onClick={() => void stop()}>
-              Stop
-            </button>
-          </>
+      <div className={`empty__card${working ? " empty__card--run" : ""}`}>
+        {working ? (
+          <WorkingStage />
         ) : (
           <>
+            <Mark size={44} />
             <h2>No map yet</h2>
             <p className="empty__p">
               Chat on the left to settle the brief. When you're ready, I'll draw a plan here — every room
               numbered, with notes for you.
             </p>
-            <button
-              className="btn btn--primary btn--lg"
-              disabled={!b.mapType || live !== null}
-              onClick={() => void sendPrepared("Draw the first plan from the brief.", "plan")}
-            >
+            <button className="btn btn--primary btn--lg" disabled={!b.mapType} onClick={drawFirstPlan}>
               Draw the first plan
             </button>
-            <div className="empty__est">
-              {b.mapType ? (
-                <>
-                  {est?.costUsd !== null && est?.costUsd !== undefined
-                    ? `≈ ${roundCost(est.costUsd * 6)} · `
-                    : ""}
-                  {est?.seconds !== null && est?.seconds !== undefined
-                    ? `${roundSeconds(est.seconds * 4).replace("~", "about ")} · `
-                    : ""}
-                  {sel
-                    ? models.find((m) => m.modelId === sel.modelId)?.displayName.replace(/\s[\d.]+$/, "")
-                    : ""}
-                </>
-              ) : (
-                "Tell me what kind of place it is first."
-              )}
-            </div>
+            {!b.mapType && <div className="empty__need">Tell me what kind of place it is first.</div>}
             <ul className="checklist">
               <li className={b.mapType ? "ok" : "todo"}>
                 <Icon name={b.mapType ? "check" : "minus"} size="sm" />
@@ -504,15 +483,18 @@ function EmptyStage() {
 function AssetChip() {
   const catalog = useSettings((s) => s.catalog);
   const busy = useSettings((s) => s.catalogBusy);
+  const notFound = useTsNotFound();
   if (!catalog) return null;
   const builtin = catalog.usingBuiltInOnly;
   return (
     <button
       className={`assetchip${builtin ? " assetchip--warn" : ""}`}
       title={
-        builtin
-          ? "TaleSpire not found — using the built-in asset set. Click to locate it."
-          : "Asset library: read from your TaleSpire install"
+        notFound
+          ? "Slabyrinth uses its built-in asset set. Click to locate TaleSpire."
+          : builtin
+            ? "TaleSpire's assets couldn't be read, so Slabyrinth uses its built-in asset set. Click to see why."
+            : "Asset library: read from your TaleSpire install"
       }
       onClick={() => {
         useApp.getState().openSettings("talespire");
@@ -521,10 +503,24 @@ function AssetChip() {
       {busy ? <span className="spinner" /> : <i aria-hidden="true" />}
       {busy
         ? "Updating assets…"
-        : builtin
-          ? "Built-in assets"
-          : `Assets · ${catalog.assets.toLocaleString()}${catalog.generatedAt !== null ? ` · ${relativeTime(catalog.generatedAt).replace(" ago", "")}` : ""}`}
+        : notFound
+          ? "TaleSpire not found"
+          : builtin
+            ? "Built-in assets"
+            : `Assets · ${catalog.assets.toLocaleString()}${catalog.generatedAt !== null ? ` · ${relativeTime(catalog.generatedAt).replace(" ago", "")}` : ""}`}
     </button>
+  );
+}
+
+/** What a run is doing, in the status bar. Not a live region: the announcer says when a run starts and ends. */
+function RunInBar() {
+  const word = useRunWord();
+  if (word === null) return null;
+  return (
+    <span className="statusbar__live">
+      <span className="spinner" aria-hidden="true" />
+      {word}…
+    </span>
   );
 }
 
@@ -534,8 +530,7 @@ function StatusBar({ plan }: { plan: MapPlan | null }) {
   const levelId = useMap((s) => s.levelId);
   const approveOpen = useMap((s) => s.approveOpen);
   const setApprove = useMap((s) => s.setApprove);
-  const live = useChat((s) => s.live);
-  const phase_ = runPhase(live);
+  const working = useRunPhase() !== "idle";
   const building = useBuild((s) => s.building);
   const approveBtn = useRef<HTMLButtonElement>(null);
   const [estChunks, setEstChunks] = useState<number | null>(null);
@@ -551,18 +546,15 @@ function StatusBar({ plan }: { plan: MapPlan | null }) {
   if (phase === "brief" || !plan) {
     return (
       <footer className="statusbar">
-        <span>Brief · nothing drawn yet</span>
+        {working ? <RunInBar /> : <span>Brief · nothing drawn yet</span>}
         <span className="statusbar__sp" />
         <AssetChip />
         <AddonIndicator />
-        <button
-          className="btn btn--primary"
-          disabled={!snap.brief.mapType || live !== null}
-          title={live !== null ? "Slabyrinth is working" : undefined}
-          onClick={() => void sendPrepared("Draw the first plan from the brief.", "plan")}
-        >
-          Draw the first plan
-        </button>
+        {!working && (
+          <button className="btn btn--primary" disabled={!snap.brief.mapType} onClick={drawFirstPlan}>
+            Draw the first plan
+          </button>
+        )}
       </footer>
     );
   }
@@ -573,6 +565,7 @@ function StatusBar({ plan }: { plan: MapPlan | null }) {
     return (
       <footer className="statusbar">
         <span>Build of v{build?.versionNumber ?? snap.approvedVersion}</span>
+        <RunInBar />
         <span className="statusbar__sp" />
         <AssetChip />
         <AddonIndicator />
@@ -591,23 +584,23 @@ function StatusBar({ plan }: { plan: MapPlan | null }) {
   return (
     <footer className="statusbar">
       {level && (
-        <span className="statusbar__strong">{`${levelShort(plan, level.id)} · ${sqSize(level.bounds.w, level.bounds.h)}`}</span>
+        <span className="statusbar__strong">
+          {levelShort(plan, level.id)}
+          <span className="statusbar__more"> · {sqSize(level.bounds.w, level.bounds.h)}</span>
+        </span>
       )}
       <span className="dotsep">·</span>
-      <span>{roomCount(plan, levelId ?? undefined)} rooms</span>
-      {phase_ !== "idle" ? (
+      <span>{counted(roomCount(plan, levelId ?? undefined), "room")}</span>
+      {working ? (
         <>
           <span className="dotsep">·</span>
-          <span className="statusbar__live" role="status">
-            <span className="spinner" aria-hidden="true" />
-            {verb(phase_, snap.head, live?.newVersions.length ?? 0)}…
-          </span>
+          <RunInBar />
         </>
       ) : (
         v && (
           <>
-            <span className="dotsep">·</span>
-            <span className="statusbar__shrink">
+            <span className="dotsep statusbar__more">·</span>
+            <span className="statusbar__shrink statusbar__more">
               v{v.number} by {v.author === "ai" ? "Slabyrinth" : v.author === "user" ? "you" : "restore"} ·{" "}
               {relativeTime(v.createdAt)}
             </span>
@@ -617,8 +610,8 @@ function StatusBar({ plan }: { plan: MapPlan | null }) {
       <span className="statusbar__sp" />
       <AssetChip />
       <AddonIndicator />
-      <span className="muted statusbar__shrink">
-        {plan.levels.length} level{plan.levels.length === 1 ? "" : "s"}
+      <span className="muted statusbar__shrink statusbar__more">
+        {counted(plan.levels.length, "level")}
         {estChunks !== null ? ` · ${slabEstimate(estChunks)}` : ""}
       </span>
       {approvedHead ? (
@@ -638,13 +631,11 @@ function StatusBar({ plan }: { plan: MapPlan | null }) {
           <button
             ref={approveBtn}
             className="btn btn--primary"
-            disabled={live !== null}
+            disabled={working}
             aria-haspopup="dialog"
             aria-expanded={approveOpen}
             title={
-              live !== null
-                ? "Available when the revision finishes"
-                : "Approve current version (Ctrl+Shift+A)"
+              working ? "Available when the revision finishes" : "Approve current version (Ctrl+Shift+A)"
             }
             onClick={() => {
               setApprove(!approveOpen);
@@ -653,7 +644,7 @@ function StatusBar({ plan }: { plan: MapPlan | null }) {
             Approve plan v{snap.head}
             <Icon name="right" />
           </button>
-          {approveOpen && <ApprovePopover version={snap.head} anchor={approveBtn} />}
+          {approveOpen && <ApprovePopover key={snap.head} version={snap.head} anchor={approveBtn} />}
         </span>
       )}
     </footer>
@@ -699,22 +690,70 @@ function CompareChips({ diff }: { diff: PlanDiff }) {
   const ids = [...diff.areas.added, ...diff.areas.changed];
   const [i, setI] = useState(0);
   return (
-    <button
-      className="comparechip"
-      title="Cycle through the changed rooms"
-      onClick={() => {
-        const id = ids[i % Math.max(1, ids.length)];
-        if (id !== undefined) {
-          select({ areaIds: [id], featureIds: [], openingIds: [], linkIds: [] });
-          window.dispatchEvent(new CustomEvent("slab:reveal", { detail: id }));
-        }
-        setI(i + 1);
-      }}
-    >
-      {diff.areas.added.length} added · {diff.areas.changed.length} changed · {diff.areas.removed.length}{" "}
-      removed
-    </button>
+    <div className="comparechip">
+      <button
+        className="comparechip__next"
+        title="Cycle through the changed rooms"
+        onClick={() => {
+          const id = ids[i % Math.max(1, ids.length)];
+          if (id !== undefined) {
+            select({ areaIds: [id], featureIds: [], openingIds: [], linkIds: [] });
+            window.dispatchEvent(new CustomEvent("slab:reveal", { detail: id }));
+          }
+          setI(i + 1);
+        }}
+      >
+        {diff.areas.added.length} added · {diff.areas.changed.length} changed · {diff.areas.removed.length}{" "}
+        removed
+      </button>
+      <button
+        className="iconbtn iconbtn--sm"
+        aria-label="Stop comparing"
+        title="Stop comparing (C)"
+        onClick={() => {
+          useMap.getState().setCompare({ on: false });
+        }}
+      >
+        <Icon name="x" size="sm" />
+      </button>
+    </div>
   );
+}
+
+/** On the map while a run goes on (its own component: a new word must not redraw the map). */
+function RunBadge() {
+  const word = useRunWord();
+  if (word === null) return null;
+  return (
+    <div className="revising" title="The map will update when this finishes. You can keep looking around.">
+      <span className="spinner" aria-hidden="true" />
+      {word}…
+      <StopButton className="btn btn--sm btn--ghost" />
+    </div>
+  );
+}
+
+/**
+ * Keeps the plan check on the head version whatever is on the stage (an old version, 3D, the build), for everything
+ * that speaks of it: the chip, the map's markers, the approve step, the chat. Costs nothing on the map, which shows
+ * the same resolve.
+ */
+function HeadCheck({ plan, version }: { plan: MapPlan; version: number }) {
+  const layers = useMap((s) => s.layers);
+  const setIssues = useMap((s) => s.setIssues);
+  const issuesOf = useMap((s) => s.issuesOf);
+  const { data, error } = useResolved(
+    plan,
+    version,
+    useMemo(() => displayOptions(layers), [layers]),
+  );
+  useEffect(() => {
+    if (data?.version === version) setIssues(data.issues, version);
+    // (a plan that can't be drawn: main's own check answers at approval)
+    else if (error !== null) setIssues([], version);
+    // (`issuesOf`: the open map opened again forgets the check, and its plan is the same as before)
+  }, [data, error, version, issuesOf, setIssues]);
+  return null;
 }
 
 export function MapContent({ plan, version }: { plan: MapPlan; version: number }) {
@@ -727,11 +766,8 @@ export function MapContent({ plan, version }: { plan: MapPlan; version: number }
   const preview = useMap((s) => s.previewVersion);
   const setPreview = useMap((s) => s.preview);
   const snap = useProject((s) => s.snap);
-  // Derived booleans only: subscribing to the whole live turn would re-render (and redraw) on every token.
-  const runPhaseNow = useRunPhase();
-  const newVersions = useChat((s) => s.live?.newVersions.length ?? 0);
-  const revising = runPhaseNow !== "idle";
-  const stop = useChat((s) => s.stop);
+  // A derived boolean only: subscribing to the whole live turn would re-render (and redraw) on every token.
+  const working = useRunPhase() !== "idle";
   const [fetched, setFetched] = useState<{ v: number; plan: MapPlan } | null>(null);
   useEffect(() => {
     if (preview === null) return;
@@ -746,11 +782,6 @@ export function MapContent({ plan, version }: { plan: MapPlan; version: number }
   const { data, error } = useResolved(shownPlan, shownVersion, opts);
   const shortOf = useCallback((id: string) => levelShort(shownPlan, id), [shownPlan]);
   const planLevelIds = useMemo(() => new Set(shownPlan.levels.map((l) => l.id)), [shownPlan]);
-  const setIssues = useMap((s) => s.setIssues);
-  // The Issues chip, map markers and approve step describe the head version, never an old preview.
-  useEffect(() => {
-    if (preview === null && data) setIssues(data.issues);
-  }, [data, preview, setIssues]);
   const compare = useCompare();
   const levels = orderedLevels(shownPlan);
   useEffect(() => {
@@ -764,7 +795,7 @@ export function MapContent({ plan, version }: { plan: MapPlan; version: number }
   return (
     <div className={`content${keyCollapsed ? " content--keyless" : ""}`}>
       <div className="content__map">
-        {revising && <div className="revisebar" aria-hidden="true" />}
+        {working && <div className="revisebar runbar" aria-hidden="true" />}
         {preview !== null && pv && (
           <div className="oldbanner" role="status">
             <span>
@@ -784,18 +815,7 @@ export function MapContent({ plan, version }: { plan: MapPlan; version: number }
           </div>
         )}
         {compare && preview === null && <CompareChips diff={compare.diff} />}
-        {revising && (
-          <div
-            className="revising"
-            title="The map will update when this finishes. You can keep looking around."
-          >
-            <span className="spinner" aria-hidden="true" />
-            {verb(runPhaseNow, snap?.head ?? 0, newVersions)}…
-            <button className="btn btn--sm btn--ghost" title="Stop (Esc)" onClick={() => void stop()}>
-              Stop
-            </button>
-          </div>
-        )}
+        <RunBadge />
         {data && resolvedLevel && list ? (
           <MapView
             data={data}
@@ -863,11 +883,13 @@ export function Stage() {
   }, []);
   return (
     <main className="stage" aria-label="Stage">
+      {plan !== null && <HeadCheck key={snap?.projectId} plan={plan} version={snap?.head ?? 0} />}
       <StageBar plan={plan} />
       {tab === "build" && snap?.approvedVersion !== null ? (
         <>
           <BuildToolbar />
-          <BuildView />
+          {/* (it holds the built version's plan, and two maps can be built from the same version number) */}
+          <BuildView key={snap?.projectId} />
         </>
       ) : phase === "brief" || !plan ? (
         <>
@@ -878,7 +900,12 @@ export function Stage() {
           <EmptyStage />
         </>
       ) : tab === "3d" ? (
-        <View3dStage plan={plan} version={previewVersion ?? snap?.head ?? 0} />
+        // (it keeps the map drawn while another version loads, and two maps can have the same version number)
+        <View3dStage
+          key={`3d:${snap?.projectId ?? ""}`}
+          plan={plan}
+          version={previewVersion ?? snap?.head ?? 0}
+        />
       ) : (
         <>
           <MapToolbar plan={plan} version={snap?.head ?? 0} />

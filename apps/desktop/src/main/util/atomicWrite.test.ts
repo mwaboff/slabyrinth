@@ -7,7 +7,7 @@ import * as path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { cleanupTempFiles, nodeAtomicFs, writeFileAtomic, type AtomicFs } from "./atomicWrite";
+import { cleanupTempFiles, moveFile, nodeAtomicFs, writeFileAtomic, type AtomicFs } from "./atomicWrite";
 
 class Crash extends Error {}
 
@@ -170,6 +170,38 @@ describe("writeFileAtomic", () => {
     expect(kills).toBe(8);
     expect(fs.existsSync(target)).toBe(true);
   }, 120_000);
+});
+
+describe("moveFile", () => {
+  const busy = () => Object.assign(new Error("in use"), { code: "EBUSY" });
+
+  it("waits for a file that is held open, and never replaces one that turns up at the target meanwhile", async () => {
+    const [from, to] = [path.join(dir, "from"), path.join(dir, "to")];
+    await fsp.writeFile(from, "mine");
+    let tries = 0;
+    const heldOnce = (meanwhile: () => Promise<void>): AtomicFs => ({
+      ...nodeAtomicFs,
+      rename: async (a, b) => {
+        if (tries++ > 0) return nodeAtomicFs.rename(a, b);
+        await meanwhile();
+        throw busy();
+      },
+    });
+    const another = heldOnce(() => fsp.writeFile(to, "another"));
+    await expect(moveFile(from, to, another, "win32")).rejects.toMatchObject({ code: "EEXIST" });
+    expect([await fsp.readFile(from, "utf8"), await fsp.readFile(to, "utf8")]).toEqual(["mine", "another"]);
+
+    await fsp.rm(to);
+    tries = 0;
+    await moveFile(
+      from,
+      to,
+      heldOnce(() => Promise.resolve()),
+      "win32",
+    );
+    expect(tries).toBe(2);
+    expect([fs.existsSync(from), await fsp.readFile(to, "utf8")]).toEqual([false, "mine"]);
+  });
 });
 
 function pathToImport(entry: string): string {

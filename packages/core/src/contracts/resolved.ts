@@ -513,10 +513,9 @@ export interface ResolvedArrangement {
   pieces: ResolvedArrangementPiece[];
   /**
    * Generator 5, detail recipes: "wall" when the pieces are fastened to a wall (posts, bands, trims): they are built as
-   * wall structure (placement role wall_post), held by the wall, not standing on a floor. Generator 8: "air" for an
-   * assembly placed in the air (its lowest pieces need no support). Absent: loose pieces.
+   * wall structure (placement role wall_post), held by the wall, not standing on a floor. Absent: loose pieces.
    */
-  mount?: "wall" | "air";
+  mount?: "wall";
   /** Generator 5: the paste layer of its pieces (a building's "storey:<n>"); absent = the site. */
   layer?: string;
   /**
@@ -529,10 +528,22 @@ export interface ResolvedArrangement {
    * "frame:framed courses:plain ..."), the same on every instance of that subject.
    */
   treatment?: string;
-  /** Generator 8: the assembly this instance places (recipe "assembly"), and the space it claims. A composed object's
-   * pieces under `jointsClosed` are also instances (as they are since generator 5) whose pieces carry `group`. */
+  /** Generator 8: the assembly this instance places (recipe "assembly"), and the space it claims (generator 9: absent when
+   * it is measured, see `walk`). A composed object's pieces under `jointsClosed` are also instances (as they are since
+   * generator 5) whose pieces carry `group`. */
   assembly?: ElementId;
   claim?: AssemblyClaim;
+  /**
+   * Generator 9, assemblies with no claim: where people can go, measured from its pieces where it stands. A cell that pieces
+   * split counts as its largest standing area alone. All of it speaks of the ground and of floors no more than a step above it.
+   * blocked: cells nobody can stand in. walls: sides between two open cells whose areas do not touch and that no way joins.
+   * floors: cells where people stand on its pieces, y absolute; what the plan sets there stands on them.
+   */
+  walk?: {
+    blocked: Vec2[];
+    walls: Array<{ at: Vec2; side: Side }>;
+    floors: Array<{ at: Vec2; y: number }>;
+  };
 }
 
 export interface ResolvedArrangementPiece {

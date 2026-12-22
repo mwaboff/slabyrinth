@@ -176,9 +176,9 @@ Gold is never used for headings, section labels, secondary-button borders or ico
 | Reading M | Lora 400 14/22 | room notes, read-aloud (`--ink-2`, 2px `--line-strong` left rule, 10px indent) |
 | Section heading | Sans 600 15/22 | level names, guide step title, Export PNG title |
 | UI body | Sans 400 14/21 | paste steps, settings lead |
-| UI | Sans 400–600 13–13.5/20 | card titles, change lists, descriptions, labels, chips, buttons (13), tabs (13.5) |
-| UI small | Sans 400–500 12.5/18 | metadata, status bar, hints, previews, small buttons, legend |
-| Meta | Sans 400 12/16 | message meta, chunk meta, scale labels |
+| UI | Sans 400–600 13.5/20 | card titles, change lists, descriptions, labels, chips, buttons (13), tabs |
+| UI small | Sans 400–500 13.5/19, `--ink-2` or `--muted` | metadata, status bar, hints, previews, small buttons, legend |
+| Meta | Sans 400 13/17 | message meta, chunk meta, scale labels |
 | Eyebrow | Sans 600 11/16, uppercase, 0.07em, `--muted` (10.5px in the room key) | section labels only: Brief, Read aloud, GM notes, Encounter, Exits, Legend, Model, Effort, Paste order, Recent maps, Continue |
 | Badge numerals | Sans 600 10.5–11.5 | room badges, step numbers |
 | Circled references | Segoe UI Symbol / Apple Symbols 400, 1.05em, line-height 1 | ④ in text |

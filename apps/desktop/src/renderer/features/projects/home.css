@@ -47,11 +47,12 @@
 .cont__thumb {
   width: 100%;
   aspect-ratio: 4 / 3;
-  object-fit: cover;
+  /* the whole map, whatever its shape */
+  object-fit: contain;
   border-radius: var(--r-6);
   box-shadow: 0 0 0 1px var(--line);
   display: block;
-  background: var(--map-paper);
+  background: var(--card-paper);
 }
 
 /* Both thumbnail classes set display/background; this must win over .pcard__thumb (defined below). */
@@ -169,11 +170,11 @@
 
 .pcard__thumb {
   width: 100%;
-  height: 130px;
-  object-fit: cover;
+  height: 150px;
+  object-fit: contain;
   display: block;
   border-bottom: var(--line-w) solid var(--line);
-  background: var(--map-paper);
+  background: var(--card-paper);
 }
 
 .pcard__more {

@@ -6,6 +6,7 @@ import type { AppSettings } from "../../../shared/project";
 import { agentSettings } from "../../../shared/agentSettings";
 import { bridge, setBridge } from "../../bridge/client";
 import { createFakeBridge } from "../../bridge/fake/fakeBridge";
+import { ConfirmDialog } from "../../app/ConfirmDialog";
 import { useApp } from "../../stores/app";
 import { useSettings } from "../../stores/settings";
 import { SettingsModal, THIRD_PARTY_NOTICES_URL } from "./SettingsModal";
@@ -54,6 +55,37 @@ describe("Settings controls save through main's request schema", () => {
     const after = await saved();
     expect(after.spending).toEqual({ ...before.spending, perActionWarnUsd: 3 });
     expect(after.projects).toEqual({ ...before.projects, folder: "D:\\Maps" });
+  });
+
+  it("AI ▸ Remove takes the key away only after a second click", async () => {
+    setBridge(createFakeBridge({ speed: 0 }));
+    await useSettings.getState().load();
+    useApp.setState({ settingsOpen: "ai" });
+    render(
+      <>
+        <SettingsModal />
+        <ConfirmDialog />
+      </>,
+    );
+    const hasKey = async (): Promise<boolean | undefined> => {
+      const r = await bridge().invoke("secrets:status", undefined);
+      return r.ok ? r.value["anthropic"].hasKey : undefined;
+    };
+    const ask = async (): Promise<HTMLElement> => {
+      await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+      return screen.getByRole("alertdialog", { name: "Remove your key from this computer?" });
+    };
+    const first = await ask();
+    expect(first).toHaveTextContent("You'll need to paste it again to keep mapping.");
+    await userEvent.click(within(first).getByRole("button", { name: "Keep it" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(await hasKey()).toBe(true);
+
+    await userEvent.click(within(await ask()).getByRole("button", { name: "Remove key" }));
+    await waitFor(async () => {
+      expect(await hasKey()).toBe(false);
+    });
+    expect(await screen.findByText("Not set up")).toBeInTheDocument();
   });
 
   it("AI ▸ Map changes per message sticks, and the rest of the group stays", async () => {
@@ -116,6 +148,32 @@ describe("Settings controls save through main's request schema", () => {
     expect(screen.getByRole("combobox", { name: "3D pictures per message" })).toBeDisabled();
   });
 
+  it("AI ▸ 3D detail: Automatic until chosen; a choice saves as one field and says what it draws", async () => {
+    setBridge(createFakeBridge({ speed: 0 }));
+    await useSettings.getState().load();
+    const before = await saved();
+    expect(before.ui.view3dDetail).toBeUndefined();
+    useApp.setState({ settingsOpen: "ai" });
+    render(<SettingsModal />);
+    const group = screen.getByRole("radiogroup", { name: "3D detail" });
+    expect(within(group).getByRole("radio", { checked: true })).toHaveTextContent("Automatic");
+    expect(screen.getByText(/If turning a map gets slow, it draws less by itself/)).toBeInTheDocument();
+    for (const [name, id, says] of [
+      ["Low", "low", /plain coloured blocks far away\. For weaker graphics cards/],
+      ["Medium", "medium", /lighter copies of them far away/],
+      ["High", "high", /in its real shape, near and far/],
+      ["Automatic", "auto", /draws smoothly/],
+    ] as const) {
+      await userEvent.click(within(group).getByRole("radio", { name }));
+      await waitFor(async () => {
+        expect((await saved()).ui).toEqual({ ...before.ui, view3dDetail: id });
+      });
+      expect(within(group).getByRole("radio", { checked: true })).toHaveTextContent(name);
+      expect(screen.getByText(says)).toBeInTheDocument();
+    }
+    expect((await saved()).agent).toEqual(before.agent);
+  });
+
   it("AI ▸ the generator-8 limits: Automatic shows what it derives; a value sticks; Automatic again unsets it", async () => {
     setBridge(createFakeBridge({ speed: 0 }));
     await useSettings.getState().load();
@@ -158,6 +216,29 @@ describe("Settings controls save through main's request schema", () => {
     await waitFor(() => {
       expect(closeUps).toBeDisabled();
     });
+  });
+
+  it("AI ▸ Advanced: closed at first, with the two limits nobody needs and Claude's reasoning", async () => {
+    setBridge(createFakeBridge({ speed: 0 }));
+    await useSettings.getState().load();
+    useApp.setState({ settingsOpen: "ai" });
+    render(<SettingsModal />);
+    const part = screen.getByText("Advanced").closest("details") as HTMLElement;
+    expect(part).not.toHaveAttribute("open");
+    await userEvent.click(screen.getByText("Advanced"));
+    expect(part).toHaveAttribute("open");
+    expect(
+      within(part)
+        .getAllByRole("combobox")
+        .map((c) => c.getAttribute("aria-label")),
+    ).toEqual(["Close-ups per message", "Steps per message"]);
+    const reasoning = within(part).getByRole("checkbox", { name: /^Show Claude's reasoning/ });
+    expect(reasoning).not.toBeChecked();
+    await userEvent.click(reasoning);
+    await waitFor(async () => {
+      expect((await saved()).showReasoning).toBe(true);
+    });
+    expect(reasoning).toBeChecked();
   });
 
   it("the agent group has no main-owned field: a patch spread from the stored group is saved", async () => {

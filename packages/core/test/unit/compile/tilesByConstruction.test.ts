@@ -1,18 +1,18 @@
 /**
  * Generator 8 (`tilesOnGrid`): a stage that owns its arithmetic stores its tiles on the game's grid by construction;
  * the grid net behind every stage (compile/realize/tileGrid.ts) is a safety net, not the way tiles get there. Read over
- * every stored plan at generator 8 from the open golden's detail file (one `grid net stage <stage>: <n>` line per stage
+ * every stored plan at the newest generator from its golden's detail file (one `grid net stage <stage>: <n>` line per stage
  * whose tiles the net moved: test/golden/goldenRecord.ts; the golden test keeps that file equal to the builds), so a
  * later stage cannot quietly go off the grid again: a stage not listed in NET_STAGES (test/sweep/seeds.ts, which the
  * sweep holds every build at every seed to) must show no such line.
  */
 import { describe, expect, it } from "vitest";
-import { readDetail } from "../../golden/generator8/runs";
+import { readDetail } from "../../golden/newest/runs";
 import { NET_STAGES, offGrid } from "../../sweep/seeds";
 
 const STAGE_LINE = / grid net stage (.+): (\d+)$/;
 
-describe("a stage that owns its arithmetic stores its tiles on the game's grid (generator 8)", () => {
+describe("a stage that owns its arithmetic stores its tiles on the game's grid (generator 8 on)", () => {
   const detail = readDetail();
 
   it("reads the net's moves by stage from the golden", () => {

@@ -706,18 +706,18 @@ describe("along", () => {
     expect(sloped.problems).toEqual([]);
     expect(sloped.pieces.every((p) => p.piece.variant.uuid === RAMP.id)).toBe(true);
     expect(sloped.notes).toEqual(['part "climb": stretch 1 rises on its slope piece along its own slope']);
-    const steep = expand([
-      {
-        op: "along",
-        id: "climb",
-        piece: "plank",
-        slope: "ramp",
-        path: [
-          [0, 0, 0],
-          [2, 2, 0],
-        ],
-      },
-    ]);
+    // (steeper than its slope piece, up to generator 8; generator 9's lines: assemblyChain.test.ts)
+    const climb = (to: [number, number, number]): AssemblyExpansion =>
+      expandAssembly("thing", {
+        ...lib(
+          design("thing", [
+            { op: "along", id: "climb", piece: "plank", slope: "ramp", path: [[0, 0, 0], to] },
+          ]),
+        ),
+        slopeLines: false,
+      });
+    expect(climb([0, 2, 0]).problems).toHaveLength(1);
+    const steep = climb([2, 2, 0]);
     expect(steep.pieces.every((p) => p.piece.variant.uuid === PLANK.id)).toBe(true);
     expect(steep.notes[0]).toMatch(/stretch 1 rises 2 in \d+ level pieces stepped/);
     // each stepped piece overlaps the one below: a step at most the plank's height less the joint overlap

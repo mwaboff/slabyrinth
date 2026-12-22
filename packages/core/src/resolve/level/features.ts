@@ -8,7 +8,7 @@
  * sizes and room pieces. Writes: the features and the cells they take, the generated-feature count, and plan issues
  * for features that cannot stand where the plan put them.
  */
-import type { FeatureType, Side, Vec2 } from "../../contracts/plan";
+import type { FeatureType, Side, ThemeId, Vec2 } from "../../contracts/plan";
 import { MATERIALS } from "../../contracts/plan";
 import type { ResolvedFeature, ResolvedOpening } from "../../contracts/resolved";
 import { CELL, CELL_FLAG, EDGE } from "../../contracts/resolved";
@@ -123,6 +123,24 @@ export class FeatureWork {
     }
   }
 
+  /**
+   * Reserves the free ones of some cells until the answer is called: what is generated meanwhile keeps off them, and
+   * they read open again after it.
+   */
+  hold(cells: readonly number[]): () => void {
+    const flags = this.work.flags;
+    const free = [...new Set(cells)].filter(
+      (i) => i >= 0 && ((flags[i] as number) & CELL_FLAG.FEATURE) === 0,
+    );
+    this.reserve(free);
+    return () => {
+      for (const i of free) {
+        this.occ[i] = (this.occ[i] as number) - 1;
+        flags[i] = (flags[i] as number) & ~CELL_FLAG.FEATURE;
+      }
+    };
+  }
+
   /** Generator 5: cells a room's furnisher kept clear (standing room, the way in, landings): ResolvedLevel.keptClear. */
   keepClearOf(cells: ReadonlyArray<readonly [number, number]>): void {
     for (const [x, y] of cells) {
@@ -209,6 +227,11 @@ export class FeatureWork {
    * a placer whose pieces may stand there, with the reason, written at the call site.
    */
   addGenerated(f: ResolvedFeature, opts: { occupy?: boolean; wayIn?: { mayStand: string } } = {}): boolean {
+    if (this.work.profile.dressingHasPiece) {
+      const theme = this.themeWithPiece(f);
+      if (theme === null) return false;
+      f.theme = theme;
+    }
     if (this.onObjectGround(f)) return false;
     if (
       opts.wayIn === undefined &&
@@ -223,6 +246,17 @@ export class FeatureWork {
     else this.list.push(f);
     this.count++;
     return true;
+  }
+
+  /**
+   * The theme a generated feature is built in: its cell's, else (a cliff's rocks where the cliff runs on into another
+   * theme) the first of the level's themes that has a piece for it; null when none has.
+   */
+  private themeWithPiece(f: ResolvedFeature): ThemeId | null {
+    const { palette } = this.work.ctx;
+    const has = (theme: ThemeId): boolean =>
+      featureRoles(f.type).some((role) => palette.roles.resolve(theme, role).resolution !== null);
+    return f.type === "custom" ? f.theme : ([f.theme, ...this.work.themes].find(has) ?? null);
   }
 
   /**
@@ -712,13 +746,17 @@ function nearestFree(
   at: Vec2,
   size: readonly [number, number],
   wall: Side | undefined,
+  /** Generator 9 (`freeSpotsApart`): is a cell spoken for, by another feature of the plan or an earlier answer? */
+  spoken?: (cell: number) => boolean,
 ): Vec2 | null {
   for (let r = 1; r <= 8; r++) {
     for (let dy = -r; dy <= r; dy++) {
       for (let dx = -r; dx <= r; dx++) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
         const p: Vec2 = [at[0] + dx, at[1] + dy];
-        if (work.featureProblem(type, p, size, wall) === null) return p;
+        if (work.featureProblem(type, p, size, wall) !== null) continue;
+        if (spoken !== undefined && work.footprint(p, size).cells.some(spoken)) continue;
+        return p;
       }
     }
   }
@@ -731,6 +769,18 @@ export function stepExplicitFeatures(
   features: FeatureWork,
   paths: ReadOnly<PathRecords>,
 ): void {
+  // which feature speaks for a cell, by its place in the list: where each blocking one was asked for, then each free
+  // spot named to one that cannot stand there, so the spots named can all be taken together
+  const speaker = new Map<number, number>();
+  const speak = (cells: readonly number[], k: number): void => {
+    for (const i of cells) if (!speaker.has(i)) speaker.set(i, k);
+  };
+  const apart = work.profile.freeSpotsApart;
+  if (apart)
+    work.level.features.forEach((f, k) => {
+      const info = featureInfo(f.type);
+      if (info.blocking) speak(work.footprint(f.at, rotatedSize(f.size ?? info.size, f.rot ?? 0)).cells, k);
+    });
   work.level.features.forEach((f, k) => {
     const info = featureInfo(f.type);
     const rot = f.rot ?? 0;
@@ -793,7 +843,15 @@ export function stepExplicitFeatures(
     }
     const problem = work.featureProblem(f.type, f.at, size, wall);
     if (problem) {
-      const near = nearestFree(work, f.type, f.at, size, wall);
+      const near = nearestFree(
+        work,
+        f.type,
+        f.at,
+        size,
+        wall,
+        apart && info.blocking ? (i) => (speaker.get(i) ?? k) !== k : undefined,
+      );
+      if (apart && info.blocking && near) speak(work.footprint(near, size).cells, k);
       const code = problem.includes("another feature") ? "feature_overlap" : "feature_blocked";
       work.issue("error", code, `feature "${f.id}" (${f.type}) at ${f.at[0]},${f.at[1]}: ${problem}`, {
         path: `/levels/${work.li}/features/${k}`,

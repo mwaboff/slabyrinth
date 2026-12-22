@@ -107,7 +107,7 @@ export function memorySceneSource(
             detailed.add(buildId);
             for (const fn of listeners) fn({ sceneId, stage: "detail", done: pending, total: pending });
           }, opts.detailAfterMs ?? 50);
-        return packed.header;
+        return { ...packed.header, version: target.version ?? packed.header.version };
       });
     },
     chunks(sceneId, chunkIds) {

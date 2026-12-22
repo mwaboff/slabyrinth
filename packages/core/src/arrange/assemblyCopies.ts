@@ -397,11 +397,14 @@ export function gridCopies(part: AssemblyGrid, child: readonly Placed[], c: Copy
 const ROUND_COUNTS = [1, 2, 3, 4, 6, 8, 12, 24] as const;
 
 /**
- * `ring`: copies about the vertical line through `centre`, `every` degrees apart or `count` round. The parts as written
- * are the first copy; facing out, in or along the circle, they are first turned about their own footprint centre so
- * their front (the frame's south) faces that way at their bearing; keep only moves them.
+ * A ring's copies and the degrees between them, as written: `count` round, or `every` apart; null when refused.
+ * `turning`: the copies turn with the ring, as a piece can: in steps of 15°.
  */
-export function ringCopies(part: AssemblyRing, child: readonly Placed[], c: CopyContext): Placed[] | null {
+export function ringTurns(
+  part: AssemblyRing,
+  c: CopyContext,
+  turning: boolean,
+): { count: number; step: number } | null {
   if (part.count === undefined && part.every === undefined) {
     c.refuse(
       "it has neither count nor every",
@@ -412,7 +415,7 @@ export function ringCopies(part: AssemblyRing, child: readonly Placed[], c: Copy
   let step: number;
   let count: number;
   if (part.every !== undefined) {
-    if (!on15(part.every)) {
+    if (turning && !on15(part.every)) {
       c.refuse(
         `every ${num(part.every)}° is not a multiple of 15`,
         "a piece turns in 15° steps: use every 15, 30, 45, 60, 90, …",
@@ -432,7 +435,7 @@ export function ringCopies(part: AssemblyRing, child: readonly Placed[], c: Copy
   } else {
     count = part.count ?? 1;
     step = 360 / count;
-    if (!on15(step)) {
+    if (turning && !on15(step)) {
       c.refuse(
         `${count} copies round are ${num(step)}° apart, not a multiple of 15`,
         `a piece turns in 15° steps: use count ${ROUND_COUNTS.join(", ")} round, or every with count for an arc`,
@@ -440,6 +443,25 @@ export function ringCopies(part: AssemblyRing, child: readonly Placed[], c: Copy
       return null;
     }
   }
+  return { count, step };
+}
+
+/**
+ * `ring`: copies about the vertical line through `centre`, `every` degrees apart or `count` round. The parts as written
+ * are the first copy; facing out, in or along the circle, they are first turned about their own footprint centre so
+ * their front (the frame's south) faces that way at their bearing; keep only moves them.
+ */
+export function ringCopies(part: AssemblyRing, child: readonly Placed[], c: CopyContext): Placed[] | null {
+  if (part.centre.length === 3) {
+    c.refuse(
+      "its centre has three numbers, and it goes round an upright line",
+      "give centre [x, z], or axis x or z to go round a level line",
+    );
+    return null;
+  }
+  const turns = ringTurns(part, c, true);
+  if (turns === null) return null;
+  let { count, step } = turns;
   const [cx, cz] = part.centre;
   const [mx, mz] = centreOf(child);
   const radius = Math.hypot(mx - cx, mz - cz);

@@ -198,7 +198,9 @@
 /* ───── thread ───── */
 .thread {
   overflow: auto;
-  padding: 18px var(--s16) var(--s14);
+  /* the scrollbar (10px, base.css) has its place in the padding: no line breaks anew when the chat outgrows its pane */
+  scrollbar-gutter: stable;
+  padding: 18px calc(var(--s16) - 10px) var(--s14) var(--s16);
   display: flex;
   flex-direction: column;
   gap: var(--s20);
@@ -264,11 +266,15 @@
   color: var(--muted);
 }
 
-.caret {
+/* the caret of words that still come in: in their last line and without a width of its own, so the lines are the same
+   (and what stands below does not move) when it goes */
+.msg-ai__text--live > p:last-child::after,
+.msg-ai__text--live > :is(ul, ol):last-child > li:last-child::after {
+  content: "";
   display: inline-block;
   width: 7px;
   height: 15px;
-  margin-left: 2px;
+  margin: 0 -9px 0 2px;
   vertical-align: -2px;
   background: var(--ink-2);
   animation: blink 1s steps(2) infinite;
@@ -337,7 +343,7 @@
   background: var(--surface-2);
   border: 0;
   border-radius: var(--r-6);
-  font: 400 12.5px/18px var(--f-ui);
+  font: var(--t-small);
   color: var(--ink-2);
   padding: var(--s10) var(--s12);
   text-align: left;
@@ -365,6 +371,42 @@
 
 .upd {
   font-family: var(--f-ui);
+}
+
+/* a version Claude has just made comes in once, where it stays */
+.upd--new {
+  animation: upd-in 0.3s ease-out;
+}
+
+@keyframes upd-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .upd--new {
+    animation: none;
+  }
+}
+
+/* a version whose title says it all: one line, and several of them read as a list */
+.upd--line {
+  padding-block: var(--s8);
+  padding-right: var(--s8);
+}
+
+.upd--line + .upd--line {
+  margin-top: calc(var(--s6) * -1);
+}
+
+.upd--line .upd__t {
+  font-weight: 500;
+}
+
+.upd--line .card-actions {
+  margin-bottom: var(--s4);
 }
 
 .upd__h {
@@ -521,35 +563,6 @@
   white-space: pre-wrap;
 }
 
-.progress {
-  display: flex;
-  align-items: center;
-  gap: var(--s8);
-  flex-wrap: wrap;
-  font: var(--t-small);
-  color: var(--ink-2);
-  background: var(--surface-2);
-  border-radius: var(--r-6);
-  padding: var(--s8) var(--s12);
-}
-
-.progress__label {
-  flex: 1;
-  min-width: 0;
-  color: var(--ink);
-  font-weight: 500;
-}
-
-.progress__time {
-  color: var(--muted);
-}
-
-.progress__hint {
-  flex-basis: 100%;
-  color: var(--muted);
-  padding-left: 22px;
-}
-
 .reasoning summary {
   font: var(--t-small);
   color: var(--muted);
@@ -573,7 +586,8 @@
 }
 
 .msg-ai:hover .msgtools,
-.msgtools:focus-within {
+.msgtools:focus-within,
+.msgtools--offered {
   opacity: 1;
 }
 
@@ -648,6 +662,7 @@
   font: 600 12.5px/1 var(--f-ui);
   color: var(--ink);
   white-space: nowrap;
+  min-width: 0;
 }
 
 .pill:hover,
@@ -677,18 +692,16 @@
   color: var(--muted);
 }
 
-.hint {
-  font: var(--t-meta);
-  color: var(--muted);
-  flex: 1;
+/* a long model name gives way to the buttons */
+.pill__name {
   min-width: 0;
-  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  line-height: 1.4;
 }
 
-.hint--warn {
-  color: var(--warning);
+.cfoot__gap {
+  flex: 1;
 }
 
 .send {
@@ -712,18 +725,21 @@
   color: var(--muted);
 }
 
-.send--stop {
+/* while Claude works: Enter queues, so the queue button is the filled one */
+.send--stop,
+.send--now {
   background: var(--surface-3);
   color: var(--ink);
   border: var(--line-w) solid var(--line-strong);
 }
 
-.send--stop:hover {
+.send--stop:hover:not(:disabled),
+.send--now:hover:not(:disabled) {
   background: var(--surface-2);
 }
 
-/* the stop and queue buttons name themselves: icon plus word */
-.send--stop,
+/* these two name themselves: icon plus word */
+.send--now,
 .send--queue {
   width: auto;
   display: inline-flex;
@@ -795,6 +811,10 @@
   color: var(--ink-2);
 }
 
+.queue .queue__text--full {
+  color: var(--warning);
+}
+
 .queue__list {
   list-style: none;
   margin: 0;
@@ -853,6 +873,18 @@
   opacity: 0.35;
 }
 
+.qitem__sending {
+  font: var(--t-small);
+  line-height: 22px;
+  color: var(--muted);
+  padding-right: var(--s6);
+}
+
+/* the message is on its way; its words stay in the box until they are through */
+.ctext:read-only {
+  color: var(--muted);
+}
+
 .qitem__edit {
   display: block;
   resize: none;
@@ -889,14 +921,15 @@
   color: var(--warning);
 }
 
-/* working card: the live "what is it doing" line at the end of the thread */
+/* working card, at the end of the thread: the main line with clock and Stop, and what happens now in a row of its own
+   under it. Both are one line whatever they say, so the card stands still while they change. */
 .working {
   position: relative;
   overflow: hidden;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--s10);
-  min-height: 56px;
+  gap: var(--s2) var(--s10);
   background: var(--surface-2);
   border: var(--line-w) solid var(--line);
   border-radius: var(--r-6);
@@ -908,12 +941,9 @@
   animation: working-pulse 1.8s ease-in-out infinite;
 }
 
-.working__body {
+.working__title {
   flex: 1;
   min-width: 0;
-}
-
-.working__title {
   font: var(--t-ui-strong);
   color: var(--ink);
   overflow: hidden;
@@ -921,13 +951,60 @@
   white-space: nowrap;
 }
 
-.working__step {
+/* (rows of their own, under the main line: past the mark) */
+.working__step,
+.working__quiet {
+  flex-basis: 100%;
+  min-width: 0;
+  padding-left: calc(22px + var(--s10));
   font: var(--t-small);
+}
+
+.working__step {
   color: var(--ink-2);
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
   overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* nothing heard for a long time: a calm line, whole */
+.working__quiet {
+  color: var(--muted);
+}
+
+/* the playful lines while Claude thinks: old and new in one place, the new one coming when the old one has gone */
+.playful {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.playful > span {
+  grid-area: 1 / 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.playful__in {
+  animation: playful-in 0.5s ease-out 0.25s both;
+}
+
+.playful__out {
+  animation: playful-out 0.25s ease-in both;
+}
+
+@keyframes playful-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+@keyframes playful-out {
+  to {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
 }
 
 .working__time {
@@ -943,19 +1020,6 @@
   right: 0;
   bottom: 0;
   height: 2px;
-  background: linear-gradient(90deg, transparent, var(--accent-fill), transparent);
-  background-size: 40% 100%;
-  background-repeat: no-repeat;
-  animation: working-sweep 1.4s linear infinite;
-}
-
-@keyframes working-sweep {
-  from {
-    background-position: -40% 0;
-  }
-  to {
-    background-position: 140% 0;
-  }
 }
 
 @keyframes working-pulse {
@@ -968,16 +1032,15 @@
   }
 }
 
-/* reduced motion: no movement; the card is still plainly "in progress" (solid accent line under it) */
 @media (prefers-reduced-motion: reduce) {
-  .working__mark {
+  .working__mark,
+  .playful__in {
     animation: none;
   }
 
-  .working__bar {
-    animation: none;
-    background: var(--accent-fill);
-    opacity: 0.6;
+  /* the words still change, at once */
+  .playful__out {
+    display: none;
   }
 }
 
@@ -1046,6 +1109,7 @@
   right: var(--s12);
   bottom: calc(100% - var(--s4));
   padding-top: var(--s14);
+  padding-bottom: var(--s14);
   max-height: calc(100vh - 160px);
   overflow: auto;
 }
@@ -1083,34 +1147,8 @@
   padding: var(--s10) var(--s14) 0;
 }
 
-.modelpop__est {
-  margin-top: var(--s14);
-  padding: var(--s10) var(--s14);
-  background: var(--surface-3);
-  border-radius: 0 0 var(--r-8) var(--r-8);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font: var(--t-small);
-  color: var(--ink-2);
-}
-
-.modelpop__est b {
-  font: 600 13px/18px var(--f-ui);
-  color: var(--ink);
-}
-
-.spendpop {
-  left: var(--s12);
-  right: var(--s12);
-  bottom: calc(100% - var(--s4));
-  padding: var(--s12) var(--s14);
-  font: var(--t-ui);
-  color: var(--ink-2);
-}
-
-.spendpop b {
-  color: var(--ink);
+.modelpop__note + .modelpop__note {
+  padding-top: var(--s4);
 }
 
 /* model list + effort (shared with Settings) */

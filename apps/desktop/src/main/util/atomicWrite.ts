@@ -81,6 +81,23 @@ async function renameWithRetry(
   }
 }
 
+/**
+ * Moves a file, as patient as a write is with a file Windows holds open for a moment. Never replaces a file (EEXIST):
+ * it looks before every try, so one that turns up at `to` while it waits is safe too.
+ */
+export function moveFile(
+  from: string,
+  to: string,
+  fs: AtomicFs = nodeAtomicFs,
+  platform: NodeJS.Platform = process.platform,
+): Promise<void> {
+  const rename = async (a: string, b: string): Promise<void> => {
+    if (await fs.exists(b)) throw Object.assign(new Error(`A file is already at ${b}`), { code: "EEXIST" });
+    await fs.rename(a, b);
+  };
+  return renameWithRetry({ ...fs, rename }, from, to, platform);
+}
+
 async function writeWhole(
   fs: AtomicFs,
   file: string,
@@ -146,6 +163,16 @@ export async function writeFileAtomic(
       // Not all file systems allow opening directories.
     }
   }
+}
+
+/** Rejects with the file system's error when `dir` (made if it is missing) takes no files. */
+export async function tryFolder(dir: string): Promise<void> {
+  await fsp.mkdir(dir, { recursive: true });
+  tmpCounter += 1;
+  // (named as a temp file of a write: `cleanupTempFiles` takes it away if this is cut off)
+  const probe = path.join(dir, `slabyrinth.tmp-${String(process.pid)}-${String(tmpCounter)}`);
+  await fsp.writeFile(probe, "", { flag: "wx" });
+  await fsp.unlink(probe);
 }
 
 /** Removes stale `<file>.tmp-*` leftovers of interrupted writes in a folder (best effort). */

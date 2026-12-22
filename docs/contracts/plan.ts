@@ -42,16 +42,19 @@ export const PLAN_SCHEMA = "slabyrinth/plan@1" as const;
  *  7: a way up wherever a path or stairs meets a rise, a walk check over open ground, roof ends closed in every wall
  *     style, things built whole from a body and its parts (ships, barges, boats, rafts). Released in 0.6.0 and frozen
  *     since (test/golden/generator7 pins it).
- *  8: things the model builds from the game's pieces (assemblies, placed through Level.stamps), districts of
- *     generated streets and buildings, pieces placed on their measured shapes with every joint closed and every part
- *     connected, every tile stored on the game's grid, review notes scoped by map kind. Open.
+ *  8: things the model builds from the game's pieces (assemblies, placed through Level.stamps on the ground),
+ *     pieces placed on their measured shapes with every joint closed and every part connected, every tile stored
+ *     on the game's grid, furnished rooms on the upper storeys of buildings, reached by ladders. Released in
+ *     0.7.0 and frozen since (test/golden/generator8 pins it).
+ *  9: opened after 0.7.0; builds exactly as 8 until its first switch. Released in 0.8.0 and frozen since
+ *     (test/golden/generator9 pins it).
  *  What each version does is its profile in plan/generator.ts (`generatorProfile(plan)`): new behaviour is a named
  *  switch, off in the released profiles and on from the open generator; code reads the switch, never the number.
  */
-export const GENERATOR_VERSION = 8 as const;
+export const GENERATOR_VERSION = 9 as const;
 /** Generator versions a reader accepts. */
-export type GeneratorVersion = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
-export const GENERATOR_VERSIONS: readonly GeneratorVersion[] = [1, 2, 3, 4, 5, 6, 7, 8];
+export type GeneratorVersion = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+export const GENERATOR_VERSIONS: readonly GeneratorVersion[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 
 // ───────────────────────────── primitives ─────────────────────────────
 
@@ -634,7 +637,7 @@ export interface OverheadLine {
  * room, with ladders between them. Never plan levels or rooms of your own for its decks.
  *
  * The body's frame: `along` runs from the back (0) to the front (1) as a share of the length. Only what the build
- * honours is accepted; the lists grow as the makers do (in an open generator; generator 7 is frozen).
+ * honours is accepted; the lists grow as the makers do (in an open generator; generators 1 to 8 are frozen).
  */
 export interface ComposedObject {
   id: ElementId;
@@ -1137,11 +1140,17 @@ export interface StampRef {
    * y, so its tiles stand on the game's grid as designed (the build reports the move).
    */
   shift?: readonly [dx: number, dz: number];
-  /** Vertical offset of the base above where the mount puts it (tiles, multiple of 0.25). */
+  /**
+   * Vertical offset of the base above where the mount puts it (tiles, multiple of 0.25). Generator 9: a lifted assembly is
+   * meant to hang, so nothing under it is a note, not a warning.
+   */
   lift?: Height;
   /** Generator 8, assemblies: how it sits. Default { to: "ground" }. */
   on?: AssemblyMount;
-  /** Generator 8, assemblies: the space it takes. Default "solid" (ground, roof), "over" (air; a face above 2 tiles). */
+  /**
+   * Generator 8, assemblies: the space it takes. Default "solid"; from generator 9 measured: people go wherever its pieces
+   * leave room, and nothing else is placed where they do not.
+   */
   claim?: AssemblyClaim;
   name?: string;
   description?: string;
@@ -1154,21 +1163,17 @@ export interface StampRef {
  * Where an assembly's base is. ground: the floor top of the cell `at` (inside a room, on a street or on open ground).
  * roof: the top of that building's highest roof deck or flat roof. face: hung on the wall on side `side` of the cell
  * `at`, its back (its own +z side) against the wall's outer face, `height` tiles above the cell's floor (default 0).
- * air: `height` tiles above the level's floor at `at`; its lowest pieces need no support.
  */
 export type AssemblyMount =
   | { to: "ground" }
   | { to: "roof"; building: ElementId }
-  | { to: "face"; side: Side; height?: Height }
-  | { to: "air"; height: Height };
+  | { to: "face"; side: Side; height?: Height };
 
 /**
  * The space a placed assembly takes on the plan grid (the cells its pieces cover, a cell counted when a quarter of it
- * is covered). solid: those cells block walking and dressing. walk: its `decks` are walkable floor at their heights,
- * the rest is solid. over: people walk under it (2 tiles of headroom are checked); dressing keeps off. none: small
- * decoration that never blocks.
+ * is covered). solid: those cells block walking and dressing. none: small decoration that never blocks.
  */
-export const ASSEMBLY_CLAIMS = ["solid", "walk", "over", "none"] as const;
+export const ASSEMBLY_CLAIMS = ["solid", "none"] as const;
 export type AssemblyClaim = (typeof ASSEMBLY_CLAIMS)[number];
 
 /** A point or a step in an assembly's frame: tiles, x east, y up, z north. */
@@ -1197,8 +1202,20 @@ export interface Assembly {
   pieces: Record<string, string>;
   /** ≤ PLAN_LIMITS.partsPerAssembly written parts (nested parts counted); expands to ≤ piecesPerAssembly pieces. */
   parts: AssemblyPart[];
-  /** Walkable surfaces in its frame (a claim "walk" makes them floor): x0 < x1, z0 < z1, y the walking height. ≤ 8. */
+  /**
+   * Floors other pieces stand on, in its frame: x0 < x1, z0 < z1, y the top. ≤ 8. Generator 9: the build measures whether
+   * people can stand on them and get there, and says so. A sweep's `floors` count without being written here.
+   */
   decks?: Array<{ x0: number; z0: number; x1: number; z1: number; y: number }>;
+  /**
+   * Generator 9: ways people go that the pieces' sizes do not show, from one standing place to another, in its frame. ≤ 8.
+   * A rise over 0.55 is a climb: there is something to hold all the way up, and room beside it. Any piece within reach counts as
+   * something to hold, so the result names it. A level way passes through at most three pieces, each at least 0.8 wide and tall
+   * enough to be a doorway by itself (from the feet to 1.5 above them or more): they are taken to open or to have an opening,
+   * and the result names them. Elsewhere a floor lies within 0.55 of the way, with gaps of at most 0.5. A way that breaks any of
+   * this fails. A design placed inside another with `use` brings its decks and ways along.
+   */
+  ways?: Array<{ from: Tiles3; to: Tiles3 }>;
   notes?: string;
 }
 
@@ -1297,7 +1314,7 @@ export interface AssemblyPartCommon {
    * part: one touching group attached to the rest of the assembly;
    * rests: dressing that counts as attached when it rests on something (the support check);
    * apart: meant to stand free (loose cargo, rubble, a thing hanging free on purpose): no connection check.
-   * Default by operator: revolve, loft, a closed ring, stack with height → surface; along, run with length → member;
+   * Default by operator: revolve, loft, sweep, a closed ring, stack with height → surface; along, run with length → member;
    * grid → rests; anything else → part. `open` keeps a surface's or member's connection checks but skips its seams.
    */
   role?: "surface" | "member" | "part" | "rests" | "apart";
@@ -1339,8 +1356,17 @@ export interface AssemblyGrid extends AssemblyPartCommon {
  * neighbours overlap.
  */
 export interface AssemblyRing extends AssemblyPartCommon {
-  op: "ring"; centre: TilesXZ; count?: number; every?: number; face?: "out" | "in" | "along" | "keep";
-  closed?: boolean; parts: AssemblyPart[];
+  op: "ring";
+  /** Generator 9: three numbers with `axis`, two without; anything else is refused. */
+  centre: TilesXZ | Tiles3;
+  /**
+   * Generator 9: copies round the level line through `centre` along x or z; the first stands where the parts are written, the
+   * next the way AssemblyArc counts. `every` may be any angle. An `along` or `sweep` directly in the ring has its path carried
+   * round and is laid again there; any other part is moved round without turning, since pieces cannot tilt. Refused with it:
+   * `face`, `closed`, and `cuts`, `floors` or `stretch` on a sweep in it.
+   */
+  axis?: "x" | "z";
+  count?: number; every?: number; face?: "out" | "in" | "along" | "keep"; closed?: boolean; parts: AssemblyPart[];
 }
 /** The parts and a copy reflected across x = line (axis "x") or z = line (axis "z"), turned to point the reflected way. */
 export interface AssemblyMirror extends AssemblyPartCommon {
@@ -1353,15 +1379,67 @@ export interface AssemblyGroup extends AssemblyPartCommon {
 /** Another assembly of the plan, turned and moved like a group (depth ≤ PLAN_LIMITS.assemblyDepth, no cycles). */
 export interface AssemblyUse extends AssemblyPartCommon { op: "use"; assembly: ElementId; at?: Tiles3; turn?: number }
 /**
+ * Generator 9: a circle or an arc as a path, in degrees from `from` up to `to` (default 0 and 360; `to` is above `from` and
+ * at most 360 more; across the start write 300 to 420). A full circle closes on itself. axis "y": level, 0 east, 90 north.
+ * axis "z": upright, facing south: 0 east, 90 the top, 180 west. axis "x": upright, facing east: 0 north, 90 the top, 180 south.
+ */
+export interface AssemblyArc { centre: Tiles3; radius: number; axis: "x" | "y" | "z"; from?: number; to?: number }
+/**
  * One piece (or, where the path rises, `slope`) end to end along a path: points [x, z] at height `y`, or [x, y, z]
  * where it rises or falls. 15° facets, overlapping joints, the end flush. Pieces cannot tilt, so a rising stretch is
  * built from the `slope` piece along its own measured slope where it matches within 5°, else from level pieces
  * stepped so each overlaps the one below by the joint overlap; the result says which. `sink`: how far each end goes
- * into what it meets (tiles, default the joint overlap).
+ * into what it meets (tiles, default the joint overlap). Generator 9: an upright stretch is built too, and each piece of a
+ * rising one stands as far on as still overlaps the one before.
  */
 export interface AssemblyAlong extends AssemblyPartCommon {
-  op: "along"; piece: string; slope?: string; path: Array<TilesXZ | Tiles3>; y?: number; closed?: boolean;
+  op: "along";
+  /** Generator 9: or up to 4 pieces: at each place the one that makes the thinnest line at the slope there; then no `slope`. */
+  piece: string | string[];
+  slope?: string;
+  /** Generator 9: or an arc; then no `y` or `closed`. */
+  path: Array<TilesXZ | Tiles3> | AssemblyArc;
+  y?: number; closed?: boolean;
+  /** Generator 9: one smooth curve through three or more points, instead of straight stretches. */
+  smooth?: boolean;
   face?: "out" | "in" | "along"; sink?: number; vary?: AssemblyVary;
+}
+/**
+ * Generator 9: a round hollow body with a closed skin round a path in any direction, built in level courses. Props only.
+ */
+export interface AssemblySweep extends AssemblyPartCommon {
+  op: "sweep";
+  /** Or up to 4 pieces: at each place the biggest that suits the thickness there. */
+  piece: string | string[];
+  /** One point alone makes a ball. An arc has no `closed`. */
+  path: Tiles3[] | AssemblyArc;
+  /** As in along. */
+  closed?: boolean; smooth?: boolean;
+  /**
+   * From the path to the outside of the skin, tiles, 0.1..40. A list changes it along the path: as many numbers as points, one at
+   * each; any other count, and on an arc, spread evenly by length from start to end. A closed path comes back to the first number.
+   * The skin is one piece thick, inward: the piece's shorter side at the flanks, its height at the top and the bottom.
+   */
+  radius: number | number[];
+  /**
+   * Wider or narrower round the path along x, y and z, 0.2..5 each, default [1, 1, 1]: distances from the path are divided by
+   * these before they are compared with the radius, so 0.4 for y makes a low body. In the part's frame, before any turn.
+   */
+  stretch?: Tiles3;
+  /** Ends without a skin. Default: both closed, flat and square to the path. Refused on a closed path and a single point. */
+  openEnds?: "start" | "end" | "both";
+  /**
+   * Boxes cut out of the skin, two opposite corners each, in the part's frame (turned and moved with the part). ≤ 8. No piece
+   * of the skin reaches into one: a piece that would is moved out of it or left out.
+   */
+  cuts?: Array<{ from: Tiles3; to: Tiles3 }>;
+  /**
+   * Level floors cut to fit the inside, y the height of the top. ≤ 4. A floor that lies in the bottom skin takes its place there.
+   * A cut that starts below a floor's top and ends above it goes through, unless it also opens the skin beside the floor and
+   * starts no more than 0.5 below that top: then it is a way in and leaves the floor whole. A cut that starts below the body counts
+   * from the body's lowest point.
+   */
+  floors?: Array<{ y: number; piece: string }>;
 }
 /**
  * A round surface from rings of one piece, course on course, seams closed by construction: shape dome, bowl, cone
@@ -1397,7 +1475,7 @@ export interface AssemblyLoft extends AssemblyPartCommon {
  */
 export type AssemblyPart =
   | AssemblyPieceAt | AssemblyRun | AssemblyStack | AssemblyGrid | AssemblyRing | AssemblyMirror | AssemblyGroup
-  | AssemblyUse | AssemblyAlong | AssemblyRevolve | AssemblyLoft;
+  | AssemblyUse | AssemblyAlong | AssemblySweep | AssemblyRevolve | AssemblyLoft;
 
 /** Vertical connection between two levels. */
 export interface LevelLink {
@@ -1451,6 +1529,14 @@ export interface MapPlan {
    * Each holds only the fits and surfaces of pieces the plan's assemblies use.
    */
   kits?: Record<string, KitSnapshot>;
+  /** Generator 9: pieces of the GM's install that no bundled palette names, each laid beside a relative one does. */
+  relatives?: Record<string, {
+    of: string;                                  // the palette piece whose entries it copies
+    name: string;
+    size: { x: number; y: number; z: number };
+    originAt: "minCorner" | "center" | "other";
+    boundsCenter: { x: number; y: number; z: number };
+  }>;
   notes?: string;          // ≤ 4000
 }
 
@@ -1505,7 +1591,7 @@ export type PlanIssueCode =
   | "object_part_made"        // what a composed object's part by hint became: the piece's name, its size and which way it faces; info
   | "assembly_invalid"        // generator 8: an assembly that cannot be expanded (unknown piece key, a turn off the 15° grid, a tile turned off a quarter turn, a cycle, over its limits); error
   | "assembly_unplaced"       // an assembly no placement uses; info
-  | "assembly_overlaps"       // a solid placement over a road carriageway, a stair run, a structure, an object or another solid placement; warning
+  | "assembly_overlaps"       // a solid placement over a road carriageway, a stair run, a structure, an object or another solid placement; warning; generator 9: any claim but none that blocks a road, stair or link, stands over a wall, or runs through another placement
   | "assembly_mount_invalid"  // a roof mount on a building without a roof deck, a face mount on a cell side with no wall; error
   | "assembly_piece_missing"; // a piece the user's catalog lacks (the build drops it), with its fallback words; warning
 

@@ -1,12 +1,12 @@
 /**
  * A revision in progress is visible everywhere: working card in the chat, stepper, map badge and bar, status bar,
- * labelled Stop. The scripted provider holds the edit mid-turn (plan tool streamed, not applied) so the spec can
+ * Stop. The scripted provider holds the edit mid-turn (plan tool streamed, not applied) so the spec can
  * look at it. Screenshots (dark and light) go to docs/internal/ui-test/ (git-ignored), not docs/renders/.
  */
 import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
-import { cleanRun, launch, newRun, type Run } from "./helpers";
+import { cleanRun, finishSetup, launch, newRun, type Run } from "./helpers";
 import { UI_EDIT, UI_PLAN } from "./uiScript";
 
 const call = (callId: string, name: string, input: unknown) => ({ type: "tool_call", callId, name, input });
@@ -61,14 +61,7 @@ test("a revision in progress shows in the chat, stepper, map, status bar and Sto
   const { app, page } = await launch(run);
   try {
     await page.setViewportSize({ width: 1600, height: 960 });
-    const setup = page.getByRole("dialog", { name: "Welcome to Slabyrinth" });
-    await setup.getByLabel("Anthropic API key").fill("sk-ant-e2e-test-0000000000000000");
-    await setup.getByRole("button", { name: "Check key" }).click();
-    await expect(setup.getByText(/Key works/)).toBeVisible({ timeout: 15_000 });
-    await setup.getByRole("button", { name: "Next" }).click();
-    await setup.getByRole("button", { name: "Continue without it" }).click({ timeout: 15_000 });
-    await setup.getByRole("button", { name: "Start mapping" }).click();
-    await expect(setup).toBeHidden();
+    await finishSetup(page);
 
     const composer = page.getByLabel("Message Slabyrinth");
     await composer.fill("A crypt under a ruined abbey");
@@ -84,9 +77,8 @@ test("a revision in progress shows in the chat, stepper, map, status bar and Sto
     // chat: working card at the end of the thread
     const card = page.locator(".working");
     await expect(card.getByText("Revising plan v1 → v2")).toBeVisible({ timeout: 15_000 });
-    // the live step line comes from the progress events / open tool calls (exact wording depends on them)
-    await expect(card.locator(".working__step")).not.toHaveText("");
-    console.log("step line:", await card.locator(".working__step").innerText());
+    // main's own label for what Claude is writing (the edit changes notes)
+    await expect(card.locator(".working__step")).toHaveText("Writing GM notes");
     // stepper, map, status bar
     await expect(page.locator(".step--busy")).toContainText("Plan v1 · revising");
     await expect(page.locator(".revisebar")).toBeVisible();
@@ -97,7 +89,7 @@ test("a revision in progress shows in the chat, stepper, map, status bar and Sto
     await expect(approve).toHaveAttribute("title", /revision finishes/);
     // the composer's stop button names itself
     const stop = page.getByRole("button", { name: "Stop (Esc)" });
-    await expect(stop).toContainText("Stop");
+    await expect(stop).toBeVisible();
     // the live region said so
     await expect(
       page.getByRole("status").filter({ hasText: "Slabyrinth is working on plan v1." }),

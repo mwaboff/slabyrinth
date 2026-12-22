@@ -99,9 +99,10 @@ export function chasmGeometry(
   meander: number,
   seed: number,
   clip: ChasmClip,
-  opts: { wander?: number; avoid?: ReadonlySet<string> } = {},
+  opts: { wander?: number; avoid?: ReadonlySet<string>; whole?: boolean } = {},
 ): ChasmGeometry {
-  const first = buildCourse(points, width, meander, seed, clip, opts.wander, 0);
+  const whole = opts.whole === true;
+  const first = buildCourse(points, width, meander, seed, clip, opts.wander, 0, whole);
   if (opts.wander === undefined || !opts.avoid || opts.avoid.size === 0) return first;
   // generator 3: the wander must not wash over what the plan placed by hand (a torch beside a bridge): try other
   // phases and the mirror image, and keep the first course that leaves those cells alone (else the one that hits least)
@@ -109,7 +110,7 @@ export function chasmGeometry(
   let best = first;
   let least = hits(first);
   for (let variant = 1; variant <= 9 && least > 0; variant++) {
-    const g = buildCourse(points, width, meander, seed, clip, opts.wander, variant);
+    const g = buildCourse(points, width, meander, seed, clip, opts.wander, variant, whole);
     const n = hits(g);
     if (n < least) {
       best = g;
@@ -127,6 +128,7 @@ function buildCourse(
   clip: ChasmClip,
   wander: number | undefined,
   variant: number,
+  whole: boolean,
 ): ChasmGeometry {
   const opts = { wander };
   const pts = points.map((p) => [p[0] + 0.5, p[1] + 0.5] as [number, number]);
@@ -359,26 +361,82 @@ function buildCourse(
     for (const k of dropped) cut.delete(k);
     for (const k of bumped) cut.add(k);
     // the crack stays one body: keep the largest 4-connected piece (a chamfer at a one-cell neck can orphan cells)
-    const left = new Set(cut);
-    let keep: string[] = [];
-    for (const start of left) {
-      if (!left.has(start)) continue;
-      left.delete(start);
-      const comp = [start];
-      for (let q = 0; q < comp.length; q++) {
-        const [x, y] = (comp[q] as string).split(",").map(Number) as [number, number];
-        for (const nk of [`${x + 1},${y}`, `${x - 1},${y}`, `${x},${y + 1}`, `${x},${y - 1}`])
-          if (left.delete(nk)) comp.push(nk);
+    if (!whole) {
+      const left = new Set(cut);
+      let keep: string[] = [];
+      for (const start of left) {
+        const comp = takeBody(start, left);
+        if (comp.length > keep.length) keep = comp;
       }
-      if (comp.length > keep.length) keep = comp;
+      cut.clear();
+      for (const k of keep) cut.add(k);
     }
-    cut.clear();
-    for (const k of keep) cut.add(k);
   }
+  if (whole) joinCourse(cut, samples, points, clip);
   const cells = [...cut]
     .map((k) => k.split(",").map(Number) as [number, number])
     .sort((a, b) => a[1] - b[1] || a[0] - b[0]);
   return { cells, samples, widths: halfL.map((l, k) => l + (halfR[k] as number)) };
+}
+
+/** Takes the cell `start` and all of `left` joined to it side by side out of `left`. */
+function takeBody(start: string, left: Set<string>): string[] {
+  left.delete(start);
+  const body = [start];
+  for (let q = 0; q < body.length; q++) {
+    const [x, y] = (body[q] as string).split(",").map(Number) as [number, number];
+    for (const nk of [`${x + 1},${y}`, `${x - 1},${y}`, `${x},${y + 1}`, `${x},${y - 1}`])
+      if (left.delete(nk)) body.push(nk);
+  }
+  return body;
+}
+
+/**
+ * Generator 9 (`courseWhole`): the course is cut from end to end, wherever it lies on the level. The cells its centre
+ * line runs through are cut, joined side by side (the banks alone leave gaps where the course is narrow and slants), an
+ * end drawn at the level's edge is carried on to it, and what is cut beside the course without touching it goes.
+ */
+function joinCourse(
+  cut: Set<string>,
+  course: readonly ChasmSample[],
+  points: readonly Vec2[],
+  clip: ChasmClip,
+): void {
+  /** Where the course's end `s`, drawn at `p`, leaves the level, if `p` lies at its edge (the clip is a cell wider). */
+  const edge = (s: ChasmSample | undefined, p: Vec2 | undefined): ChasmSample[] => {
+    if (!s || !p) return [];
+    if (p[0] <= clip.x0 + 1) return [{ ...s, x: clip.x0 + 0.5 }];
+    if (p[0] >= clip.x1 - 1) return [{ ...s, x: clip.x1 + 0.5 }];
+    if (p[1] <= clip.y0 + 1) return [{ ...s, y: clip.y0 + 0.5 }];
+    return p[1] >= clip.y1 - 1 ? [{ ...s, y: clip.y1 + 0.5 }] : [];
+  };
+  const samples = [...edge(course[0], points[0]), ...course, ...edge(course.at(-1), points.at(-1))];
+  const line: string[] = [];
+  const inside = (x: number, y: number): boolean =>
+    x >= clip.x0 && x <= clip.x1 && y >= clip.y0 && y <= clip.y1;
+  const add = (x: number, y: number): void => {
+    if (inside(x, y)) line.push(`${x},${y}`);
+  };
+  let [px, py] = [NaN, NaN];
+  samples.forEach((s, k) => {
+    // (samples lie half a cell apart, but for a kink of the line: the way between two is walked in half cells)
+    const from = samples[Math.max(0, k - 1)] as ChasmSample;
+    const n = Math.max(1, Math.ceil(2 * Math.max(Math.abs(s.x - from.x), Math.abs(s.y - from.y))));
+    for (let i = 1; i <= n; i++) {
+      const x = Math.floor(from.x + ((s.x - from.x) * i) / n);
+      const y = Math.floor(from.y + ((s.y - from.y) * i) / n);
+      if (x !== px && y !== py && !Number.isNaN(px)) {
+        if (cut.has(`${x},${py}`)) add(x, py);
+        else add(px, y);
+      }
+      add(x, y);
+      [px, py] = [x, y];
+    }
+  });
+  for (const k of line) cut.add(k);
+  const left = new Set(cut);
+  cut.clear();
+  for (const k of line) if (left.has(k)) for (const c of takeBody(k, left)) cut.add(c);
 }
 
 /** Sample at fraction `at` (0..1) of the course. */

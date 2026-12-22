@@ -96,8 +96,12 @@ export const saysOf =
   (i: number): PieceRole | null =>
     pieces[i]?.says ?? null;
 
-/** Plan facts with nothing planned but the object bodies a test names. */
-export function planOf(bodies: readonly string[] = [], passages: PlanPassage[] = []): PlanFacts {
+/** Plan facts with nothing planned but the object bodies, passages and assembly placements a test names. */
+export function planOf(
+  bodies: readonly string[] = [],
+  passages: PlanPassage[] = [],
+  heldAnyWay: readonly string[] = [],
+): PlanFacts {
   return {
     cells: [],
     passages,
@@ -109,6 +113,7 @@ export function planOf(bodies: readonly string[] = [], passages: PlanPassage[] =
     sunkByPlan: new Set(),
     spans: new Set(),
     bodies: new Set(bodies),
+    heldAnyWay: new Set(heldAnyWay),
     levelBase: [0],
     waterPlane: [-Infinity],
     cellAt: () => null,

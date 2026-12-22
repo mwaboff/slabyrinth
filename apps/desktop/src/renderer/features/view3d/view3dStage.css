@@ -109,27 +109,103 @@
 }
 
 .v3centre__t {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s8);
   font: var(--t-section);
   color: var(--ink);
 }
 
-.v3bar {
-  display: block;
-  width: 260px;
-  height: 4px;
+.v3centre .v3steps {
+  width: 240px;
+}
+
+.v3details {
+  font: var(--t-small);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.v3details summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.v3centre .v3details summary {
+  margin: 0 auto;
+}
+
+/* a load that takes longer than a moment: quick ones never flash a card */
+.v3centre--wait,
+.v3next--wait {
+  animation: v3-appear var(--dur-fast) 200ms both;
+}
+
+@keyframes v3-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/* the steps of a load: done, under way (it breathes), still to come */
+.v3steps {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: var(--s4);
+  width: 100%;
+}
+
+.v3steps > i {
+  height: 3px;
   border-radius: var(--r-pill);
   background: var(--surface-3);
   overflow: hidden;
 }
 
-.v3bar i {
+.v3steps > i::after {
+  content: "";
   display: block;
   height: 100%;
-  background: var(--ink-2);
-  transition: width var(--dur-fast);
+  background: var(--accent-fill);
+  opacity: 0;
+}
+
+.v3steps > .v3steps__done::after {
+  opacity: 1;
+}
+
+.v3steps > .v3steps__now::after {
+  opacity: 0.45;
+  animation: v3-breathe 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes v3-breathe {
+  from {
+    opacity: 0.15;
+  }
+  to {
+    opacity: 0.75;
+  }
+}
+
+/* the next version on its way (or not to be had), first of the lines over the map still shown */
+.v3next.v3notes__item {
+  gap: var(--s12);
+  padding: var(--s8) var(--s10);
+  border-radius: var(--r-8);
+}
+
+.v3next__txt {
+  display: grid;
+  gap: var(--s2);
+  min-width: 230px;
+}
+
+.v3next__t {
+  font: var(--t-ui-strong);
+  color: var(--ink);
+}
+
+.v3next .v3steps {
+  margin-top: var(--s4);
 }
 
 /* first-use hint */
@@ -363,6 +439,8 @@
   top: 34px;
   right: 0;
   width: 400px;
+  max-height: calc(100vh - 200px);
+  overflow: auto;
   padding: var(--s12) var(--s14);
   display: flex;
   flex-direction: column;
@@ -441,7 +519,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .v3bar i {
-    transition: none;
+  .v3steps > .v3steps__now::after {
+    animation: none;
   }
 }

@@ -237,6 +237,12 @@ p {
   color: var(--danger);
 }
 
+.btn--warn,
+.btn--warn:hover:not(:disabled) {
+  border-color: var(--warning);
+  color: var(--warning);
+}
+
 .btn--link {
   border: 0;
   padding: 0;
@@ -470,6 +476,36 @@ textarea::placeholder {
   outline: none;
 }
 
+.input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.input[aria-invalid="true"]:focus {
+  box-shadow: 0 0 0 3px var(--danger-tint);
+}
+
+/* a map's name being typed (ui/MapNameField.tsx), and under it why the map can't have the name */
+.mapname {
+  position: relative;
+  min-width: 0;
+}
+
+.mapname__problem {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s6);
+  margin: var(--s6) 0 0;
+  font: var(--t-small);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.mapname__problem > .icon {
+  flex: none;
+  color: var(--danger);
+  margin-top: 2px;
+}
+
 .textarea {
   border: var(--line-w) solid var(--line-strong);
   border-radius: var(--r-4);
@@ -666,8 +702,111 @@ textarea::placeholder {
   }
 }
 
+/* A line that moves while something goes on and nobody can know how far it is. The element gives its place and height;
+   only a transform is animated. */
+.runbar {
+  overflow: hidden;
+}
+
+.runbar::after {
+  content: "";
+  display: block;
+  width: 40%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, var(--accent-fill), transparent);
+  animation: runbar 1.4s linear infinite;
+}
+
+@keyframes runbar {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+/* The labyrinth walking itself (ui/MazeLoader.tsx): each line slides into its slot when its turn comes, stands, and
+   slides out at the far end. 16 steps of 0.12 s in, half a second whole, the same out. */
+.maze {
+  position: relative;
+  display: block;
+  flex: none;
+}
+
+.maze__box,
+.maze__tile,
+.maze__line,
+.maze__stone {
+  position: absolute;
+}
+
+.maze__box {
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.maze__tile {
+  background: var(--brand-tile);
+}
+
+.maze__line {
+  overflow: hidden;
+}
+
+/* the way not walked yet stays readable as the mark */
+.maze__line,
+.maze__stone {
+  background: color-mix(in srgb, var(--brand-ink) 20%, transparent);
+}
+
+.maze__line > i,
+.maze__stone > i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--brand-ink);
+  animation: maze-line 4.8s linear calc(var(--step) * 0.12s) infinite both;
+}
+
+.maze__stone > i {
+  animation-name: maze-stone;
+}
+
+@keyframes maze-line {
+  0% {
+    transform: translate(calc(var(--dx) * -101%), calc(var(--dy) * -101%));
+  }
+  2.5%,
+  50% {
+    transform: none;
+  }
+  52.5%,
+  100% {
+    transform: translate(calc(var(--dx) * 101%), calc(var(--dy) * 101%));
+  }
+}
+
+@keyframes maze-stone {
+  0%,
+  52.5%,
+  100% {
+    opacity: 0;
+  }
+  2.5%,
+  50% {
+    opacity: 1;
+  }
+}
+
 /* ───── reduced motion ───── */
 @media (prefers-reduced-motion: reduce) {
+  .maze__line > i,
+  .maze__stone > i {
+    animation: none;
+  }
+
   *,
   *::before,
   *::after {
@@ -681,5 +820,13 @@ textarea::placeholder {
     animation: none;
     border-top-color: var(--ink-2);
     border-right-color: var(--ink-2);
+  }
+
+  /* no movement, still plainly "in progress": a solid line */
+  .runbar::after {
+    width: 100%;
+    background: var(--accent-fill);
+    opacity: 0.6;
+    animation: none;
   }
 }

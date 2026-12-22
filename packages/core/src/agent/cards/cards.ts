@@ -1,6 +1,6 @@
 /**
- * The technique card set the working tools version (tools-1.14.0) serves, in the index's family order. When that
- * version is released its set is frozen with it (a later set goes in a file of its own, as the tool texts do).
+ * The technique card set, in the index's family order: released with tools-1.14.0 (0.7.0) and frozen with it. A later
+ * tools version's set is its revisions of this one (cardSets.ts, which says who is sent what).
  */
 import type { TechniqueCard } from "./card";
 import { COLOUR_CARDS } from "./colour";

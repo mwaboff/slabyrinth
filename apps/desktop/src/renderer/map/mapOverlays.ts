@@ -3,6 +3,7 @@
  * pulse, plan-check markers, rulers, and the shadow plate under the level. Pure drawing on a 2D context in CSS px.
  */
 import type { MapTheme, PlanDiff, ResolvedLevel } from "@slabyrinth/core";
+import { isBlocking } from "@slabyrinth/core/plan";
 import type { UiIssue } from "../../shared/resolveCore";
 import { cssVar } from "../app/theme";
 import { colLetters } from "../lib/format";
@@ -122,8 +123,8 @@ export function drawPulse(
 }
 
 /**
- * Plan-check markers: shape + glyph, not colour alone (error = solid triangle, warning = outlined triangle, note =
- * circled i, notes only while the Issues list is open).
+ * Plan-check markers: shape + glyph, not colour alone (problem = solid triangle, warning = outlined triangle, note =
+ * circled i, notes only while the Issues list is open). A problem is what the approve step calls one.
  */
 export function drawIssueMarkers(
   ctx: CanvasRenderingContext2D,
@@ -140,9 +141,8 @@ export function drawIssueMarkers(
     const x = view.ox + (is.cell[0] + 0.5) * scale;
     const y = view.oy + (is.cell[1] + 0.5) * scale;
     const r = Math.max(7, Math.min(11, scale * 0.38));
-    const col = cssVar(
-      is.severity === "error" ? "--danger-fill" : is.severity === "warning" ? "--warning" : "--info",
-    );
+    const problem = isBlocking(is, "approve");
+    const col = cssVar(problem ? "--danger-fill" : is.severity === "warning" ? "--warning" : "--info");
     ctx.save();
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -153,14 +153,14 @@ export function drawIssueMarkers(
       ctx.lineTo(x - r * 1.05, y + r * 0.8);
       ctx.closePath();
     }
-    ctx.fillStyle = is.severity === "error" ? col : cssVar("--surface");
+    ctx.fillStyle = problem ? col : cssVar("--surface");
     ctx.fill();
     ctx.strokeStyle = col;
     ctx.stroke();
     ctx.font = `700 ${Math.round(r * 1.1)}px ${theme.fontFamily}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillStyle = is.severity === "error" ? cssVar("--surface") : col;
+    ctx.fillStyle = problem ? cssVar("--surface") : col;
     ctx.fillText(is.severity === "info" ? "i" : "!", x, y + (is.severity === "info" ? 0 : r * 0.12));
     ctx.restore();
   }

@@ -48,7 +48,8 @@ export function newRun(prefix: string, steps: unknown[]): Run {
 }
 
 export function cleanRun(run: Run): void {
-  rmSync(run.dir, { recursive: true, force: true });
+  // the app may still be letting go of its folder
+  rmSync(run.dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
 
 export async function launch(
@@ -62,12 +63,10 @@ export async function launch(
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined) env[k] = v;
   delete env["ANTHROPIC_API_KEY"];
-  // SLAB_E2E_SOFTWARE_GL=1 (local runs only, never set by CI): draw with Chromium's software GL (SwiftShader), as
-  // CI's runners do, to reproduce GPU-dependent results on a machine with a real GPU
-  const gl =
-    process.env["SLAB_E2E_SOFTWARE_GL"] === "1"
-      ? ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
-      : [];
+  // SLAB_E2E_SOFTWARE_GL=1 (local runs only, never set by CI): draw as Chromium does without a usable graphics card,
+  // which CI's runners lack, to reproduce their results on a machine with one (naming SwiftShader instead, by
+  // --use-angle, is not the same: that has a timer for its frames, and this has none)
+  const gl = process.env["SLAB_E2E_SOFTWARE_GL"] === "1" ? ["--disable-gpu"] : [];
   const app = await electron.launch({
     args: [...gl, mainEntry],
     env: {
@@ -86,6 +85,18 @@ export async function launch(
   await expect(page.locator("html")).toHaveAttribute("data-slabyrinth-ready", "true");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   return { app, page };
+}
+
+/** The first-run setup, to an open workspace (a test key, no TaleSpire). */
+export async function finishSetup(page: Page): Promise<void> {
+  const setup = page.getByRole("dialog", { name: "Welcome to Slabyrinth" });
+  await setup.getByLabel("Anthropic API key").fill("sk-ant-e2e-test-0000000000000000");
+  await setup.getByRole("button", { name: "Check key" }).click();
+  await expect(setup.getByText(/Key works/)).toBeVisible({ timeout: 15_000 });
+  await setup.getByRole("button", { name: "Next" }).click();
+  await setup.getByRole("button", { name: "Continue without it" }).click({ timeout: 15_000 });
+  await setup.getByRole("button", { name: "Start mapping" }).click();
+  await expect(setup).toBeHidden();
 }
 
 export const unwrap = <T>(r: Result<T>): T => {

@@ -17,6 +17,7 @@ import {
   DP_1_4_0,
   DP_1_5_0,
   DP_1_6_0,
+  DP_1_7_0,
 } from "./designPrinciples.frozen";
 
 /**
@@ -25,11 +26,11 @@ import {
  * tools.frozen.v1_9_0.ts), tools-1.10.0 (0.4.0, tools.frozen.v1_10_0.ts) and tools-1.11.0 (0.5.0,
  * tools.frozen.v1_11_0.ts), tools-1.12.0 (0.6.0, tools.frozen.v1_12_0.ts) and tools-1.13.0 (0.6.1,
  * tools.frozen.v1_13_0.ts: tools-1.12.0 plus view_build_3d's `colour`, `offersColour`, opened without a generator,
- * owner 2026-12-02) and tools-1.14.0 (0.7.0 with generator 8, tools.frozen.v1_14_0.ts) are published and frozen. The
- * working TOOL_DEFINITIONS still equal tools-1.14.0; the next edit opens tools-1.15.0 with generator 9 (owner's
- * approval).
+ * owner 2026-12-02), tools-1.14.0 (0.7.0 with generator 8, tools.frozen.v1_14_0.ts) and tools-1.15.0 (0.8.0 with
+ * generator 9, tools.frozen.v1_15_0.ts) are published and frozen. The working TOOL_DEFINITIONS still equal
+ * tools-1.15.0; the next edit opens tools-1.16.0 with generator 10 (owner's approval).
  */
-export const TOOLS_VERSION = "tools-1.14.0";
+export const TOOLS_VERSION = "tools-1.15.0";
 
 const SP_1_0_0 = `You are the map designer inside Slabyrinth, a desktop app for tabletop game masters (GMs). Together with the GM you design battle maps (dungeons, caves, towers, towns, wilderness) that the app later builds in TaleSpire, a 3D virtual tabletop made of tiles and props on a 5-foot grid.
 
@@ -690,13 +691,40 @@ const SP_1_18_0_REVISIONS: ReadonlyArray<readonly [string, string]> = [
 /**
  * sp-1.18.0 (RELEASED in 0.7.0 with generator 8, frozen; opened 2026-12-08): sp-1.17.0 with the revisions above, dp
  * still dp-1.6.0 (the frozen copy inside it). Never touch it or anything it is built from (SP_1_18_0_REVISIONS,
- * BUILDING_FROM_PIECES and what sp-1.17.0 is built from). The working prompt still equals it; the next prompt is
- * sp-1.19.0, opened together with generator 9 (owner's approval). Principles go in designPrinciples.ts, how-to here,
- * field facts in tools.ts; say each thing once.
+ * BUILDING_FROM_PIECES and what sp-1.17.0 is built from). The next prompt, sp-1.19.0, is below.
  */
 const SP_1_18_0 = SP_1_18_0_REVISIONS.reduce((text, [from, to]) => revise(text, from, to), SP_1_17_0);
 
-export const SYSTEM_PROMPT_VERSION = "sp-1.18.0";
+/**
+ * sp-1.19.0 (RELEASED in 0.8.0 with generator 9, frozen; opened 2026-12-21): sp-1.18.0 with the revisions below:
+ * dp-1.7.0 (the frozen copy) for dp-1.6.0, how a room word with two meanings is read (gen/doubleWords.ts), a lifted
+ * assembly is meant to hang, and the lines on where people can go. Never touch it or anything it is built from
+ * (SP_1_19_0_REVISIONS and what sp-1.18.0 is built from). The working prompt still equals it; the next prompt is
+ * sp-1.20.0, opened together with generator 10 (owner's approval). Principles go in designPrinciples.ts, how-to here,
+ * field facts in tools.ts; say each thing once.
+ */
+const SP_1_19_0_REVISIONS: ReadonlyArray<readonly [string, string]> = [
+  [DP_1_6_0, DP_1_7_0],
+  [
+    "mark its parts apart when it is meant to hang free, or it is reported floating)",
+    "from generator 9 a lift says it is meant to hang; before, mark its parts apart too, or it is reported floating)",
+  ],
+  [
+    "Its cells are solid, lifted or not; other mounts and claims are not built yet. Keep it off doors, stair ends and road carriageways.",
+    "From generator 9 people walk wherever its pieces leave room, and what you set on a floor it lays, up to half a tile above the ground, stands on that floor; before, its cells are solid, lifted or not. Other mounts are not built yet. Keep the pieces that block the way off doors, stair ends and road carriageways.",
+  ],
+  [
+    "(open seams, floating, hidden pieces, flicker, size) over your reading of the picture.",
+    "(open seams, floating, hidden pieces, flicker, size) over your reading of the picture. When people are meant to go on, in or under it, read the People lines too and change it until they get there: they walk where the pieces leave room, and a door or a ladder needs a way (ways).",
+  ],
+  [
+    "A hall is a dining hall; a way through is a hallway,",
+    "Some of these words often name something else (hall, mess, bar, cells, vault, hold, ward, archive, audience, command): one is read so when it is the whole name (Bar; Cells only in a dungeon theme) or when the room's other words or the map back it (Prison cells, a hall in a castle). Otherwise (Entrance hall, Power cells) the room gets plain furniture: benches, a chest, a table, a light. Set purpose to say what such a room is. A hall read so is a dining hall; a way through is a hallway,",
+  ],
+];
+const SP_1_19_0 = SP_1_19_0_REVISIONS.reduce((text, [from, to]) => revise(text, from, to), SP_1_18_0);
+
+export const SYSTEM_PROMPT_VERSION = "sp-1.19.0";
 
 const PROMPTS: Readonly<Record<string, string>> = {
   "sp-1.0.0": SP_1_0_0,
@@ -718,6 +746,7 @@ const PROMPTS: Readonly<Record<string, string>> = {
   "sp-1.16.0": SP_1_16_0,
   "sp-1.17.0": SP_1_17_0,
   "sp-1.18.0": SP_1_18_0,
+  "sp-1.19.0": SP_1_19_0,
 };
 
 /** The system prompt text frozen under `version`, or null for an unknown version. */
@@ -726,7 +755,7 @@ export function systemPromptFor(version: string): string | null {
 }
 
 /** The current system prompt (for new conversations). */
-export const SYSTEM_PROMPT: string = SP_1_18_0;
+export const SYSTEM_PROMPT: string = SP_1_19_0;
 
 // ───────────────────────────── app context texts (§3.2 step 2, §3.6) ─────────────────────────────
 

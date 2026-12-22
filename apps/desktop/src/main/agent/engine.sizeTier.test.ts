@@ -75,17 +75,9 @@ describe("map size setting in the conversation", () => {
   });
 });
 
-describe("the time estimate at the experimental sizes", () => {
-  it("adds main's plan check and review per step, from the measured table", async () => {
-    const seconds = async (size: SizeTierId | undefined): Promise<number> => {
-      const { engine, host } = setup(size);
-      const selection = { ...host.conv().selection, effort: "low" as const };
-      return (await engine.estimate({ text: "widen the road", intent: "plan", selection })).seconds ?? 0;
-    };
-    const standard = await seconds(undefined);
-    const big = await seconds("large-1024");
-    // three steps of a plan turn, each about 16 s of checks and 8 s of review at 1024
-    expect(big).toBeGreaterThan(standard);
+describe("the seconds a step's checks add, which the map size note quotes", () => {
+  it("come from the measured table", () => {
+    // 16 s of checks and 8 s of review at 1024
     expect(checkSecondsPerStep("large-1024")).toBe(24);
     expect(checkSecondsPerStep("standard")).toBe(0);
   });

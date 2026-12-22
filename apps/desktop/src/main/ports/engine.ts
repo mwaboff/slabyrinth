@@ -132,6 +132,11 @@ export interface EngineHost {
    * available. Asked only for the tools that read it, so a slow first read never holds another tool.
    */
   getPieceIndex?(): Promise<PieceIndex | null>;
+  /**
+   * Generator 9: the pieces of the user's install a new plan remembers (MapPlan.relatives), as far as they are measured
+   * now; none without a catalog or with 3D off. Absent: none. Asked only for create_plan.
+   */
+  getRelatives?(): Promise<NonNullable<MapPlan["relatives"]>>;
   /** Palettes visible to the app (bundled + user). */
   getPalettes(): Palette[];
   /**
@@ -154,7 +159,6 @@ export interface ConversationEngine {
     toolMode: "native" | "json" | "none";
   };
   send(req: IpcRequests["chat:send"]["req"]): Promise<{ turnId: string }>;
-  estimate(req: IpcRequests["chat:estimate"]["req"]): Promise<IpcRequests["chat:estimate"]["res"]>;
   cancel(turnId: string): Promise<void>;
   retry(req: IpcRequests["chat:retry"]["req"]): Promise<{ turnId: string }>;
   /**

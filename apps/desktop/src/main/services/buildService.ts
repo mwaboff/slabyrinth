@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import * as path from "node:path";
 import type { ChunkOptions, CompileEstimate, ExportBundle, LevelId, MapPlan } from "@slabyrinth/core";
 import type { SizeTierId } from "@slabyrinth/core/plan";
+import { sanitizeFileName } from "../../shared/mapName";
 import type { BuildRecord } from "../../shared/project";
 import type { Logger } from "../logger";
 import { availabilityFromCatalog, type CompileInput } from "../ports/compile";
@@ -10,7 +11,7 @@ import { AppFailure } from "../util/errors";
 import type { CompileService } from "./compileService";
 import type { Dialogs } from "./dialogs";
 import type { PaletteService } from "./paletteService";
-import { sanitizeFileName, type ProjectService } from "./projectService";
+import type { ProjectService } from "./projectService";
 import type { SettingsStore } from "./settingsStore";
 import type { CatalogService } from "./talespire/catalogService";
 

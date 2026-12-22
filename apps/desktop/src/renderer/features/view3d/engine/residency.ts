@@ -2,7 +2,8 @@
  * Which meshes live on the GPU. Meshes are asked for lazily (only when a chunk near enough to show detail uses them),
  * nearest first, a few at a time; each arrival is admitted under a byte budget by evicting the least recently drawn
  * meshes that this frame does not need. A mesh that cannot fit stays a box ("detail limited") until room frees up. The
- * decoded geometry is never kept on the JS side after upload, so the JS heap does not grow with detail.
+ * decoded geometry is not kept on the JS side once its lighter copies are made, so the JS heap does not grow with
+ * detail.
  */
 
 export const MeshState = {
@@ -57,6 +58,11 @@ export class MeshResidency {
 
   get count(): number {
     return this.state.length;
+  }
+
+  /** The frame being planned wants a mesh that is not here yet (asked for, or about to be). */
+  get waiting(): boolean {
+    return this.inFlight > 0 || this.wantedCount > 0;
   }
 
   isResident(mesh: number): boolean {
@@ -160,6 +166,14 @@ export class MeshResidency {
     this.usedBytes += bytes;
     this.lastUsed[mesh] = frame;
     return { ok: true, evictedCount };
+  }
+
+  /** A resident mesh takes `bytes` more (its lighter copies), if the budget has room for them. */
+  grow(mesh: number, bytes: number): boolean {
+    if (!this.isResident(mesh) || this.usedBytes + bytes > this.budgetBytes) return false;
+    this.bytes[mesh] = (this.bytes[mesh] ?? 0) + bytes;
+    this.usedBytes += bytes;
+    return true;
   }
 
   /** Frees a resident mesh's bytes (the caller deletes its GPU buffers). */

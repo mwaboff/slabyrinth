@@ -8,7 +8,7 @@ import { useMap, ZOOM_STEPS } from "../stores/map";
 import { orderedLevels, useProject } from "../stores/project";
 import { useView3d } from "../stores/view3d";
 import { inTextField } from "../ui/dismiss";
-import { copyRoomKey, goHome, newProject, openProject, redo, run, undo } from "./actions";
+import { copyRoomKey, goHome, newProject, openApprove, openProject, redo, run, undo } from "./actions";
 import { toggleTheme } from "./theme";
 
 export interface Command {
@@ -227,10 +227,7 @@ export const COMMANDS: Command[] = [
     label: "Approve current version",
     keys: "Ctrl+Shift+A",
     enabled: () => inProject() && hasPlan() && useChat.getState().live === null,
-    run: () => {
-      useMap.getState().setTab("map");
-      useMap.getState().setApprove(true);
-    },
+    run: openApprove,
   },
   {
     id: "build",
@@ -275,6 +272,7 @@ export const EXTRA_KEYS: Array<[string, string]> = [
   ["/", "Focus composer"],
   ["Enter / Shift+Enter", "Send / new line"],
   ["Enter (while Claude works)", "Add to the queue"],
+  ["Ctrl+Enter (while Claude works)", "Stop the reply and send now"],
   ["Up (empty message box)", "Edit the last queued message"],
   ["Alt+Up / Alt+Down (queued message)", "Move it earlier / later"],
   ["Esc", "Stop · clear selection · close popover"],

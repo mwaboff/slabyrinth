@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { MapPlan, PlanIssue } from "../../../src/contracts/plan";
 import { applyChecked } from "../../../src/ops/gate";
-import { PLAYABILITY_CODES, planGate } from "../../../src/plan/gate";
+import { PLAYABILITY_CODES, approvalGate, planGate } from "../../../src/plan/gate";
 import { STRUCTURAL_RULES } from "../../fixtures/rules";
 
 const issue = (severity: PlanIssue["severity"], code: PlanIssue["code"]): PlanIssue => ({
@@ -50,6 +50,13 @@ describe("planGate: one rule for edit, approve and build", () => {
   it("approve still blocks an unreachable warning and an error", () => {
     expect(planGate([issue("warning", "unreachable")], "approve").blocking).toHaveLength(1);
     expect(planGate([issue("error", "unreachable")], "approve").blocking).toHaveLength(1);
+  });
+
+  it("a GM who accepts the problems is stopped only by what can't be built", () => {
+    expect(approvalGate(all, false).blocking).toEqual([structural, playError, unreachableWarning]);
+    const accepted = approvalGate(all, true);
+    expect(accepted.blocking).toEqual([structural]);
+    expect(accepted.checks.errors).toEqual([playError]);
   });
 
   it("approve is never more lenient than edit (every edit-blocking issue blocks approval)", () => {

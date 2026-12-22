@@ -2,13 +2,14 @@
  * Generator 8 (`tilesOnGrid`): the cave rock laid on the grid leaves no see-through slit in its wall, measured on the
  * pieces' drawn shapes as the game draws them (compile/realize/rockSight.ts: level lines of sight from the open floor
  * into the rock through the shared measured silhouettes, a corner's empty quadrant left empty), never on their boxes.
- * Every stored cave at its own seed: no face crossed at generator 8, and generator 7 as the game draws it is read the
- * same way (it has some: the reading looks where a slit would be).
+ * Every stored cave at its own seed: no face crossed at the newest generator but the listed ones, and generator 7 as the
+ * game draws it is read the same way (it has some: the reading looks where a slit would be).
  */
 import { describe, expect, it } from "vitest";
 import { realize } from "../../../src/compile";
 import { placementBox, WorldFrame } from "../../../src/compile/geometry";
 import { seeThroughFaces, type SightPiece } from "../../../src/compile/realize/rockSight";
+import { GENERATOR_VERSION, type GeneratorVersion } from "../../../src/contracts/plan";
 import { bundledPalettes } from "../../../src/palette";
 import { loadOrientation } from "../../../src/palette/load";
 import { resolvePlan } from "../../../src/resolve";
@@ -27,7 +28,7 @@ const CAVES: StoredPlan[] = [
 ];
 
 /** The face cells a line of sight crosses in `name` built at `generator`, its tiles where the game draws them. */
-function crossed(name: StoredPlan, generator: 7 | 8): string[] {
+function crossed(name: StoredPlan, generator: GeneratorVersion): string[] {
   const resolved = resolvePlan(loadPlan(name, { generator }), pal);
   const set = realize(resolved, pal);
   const o = loadOrientation().orientation;
@@ -52,8 +53,8 @@ function crossed(name: StoredPlan, generator: 7 | 8): string[] {
   return out;
 }
 
-describe("cave rock on the grid leaves no see-through slit (generator 8)", () => {
-  // the faces generator 8 still leaves crossed, each a line by a cell's edge between two pieces whose drawn shapes stop
+describe("cave rock on the grid leaves no see-through slit (the newest generator)", () => {
+  // the faces generators 8 and 9 still leave crossed, each a line by a cell's edge between two pieces whose drawn shapes stop
   // short of their boxes near their tops (two columns' rounded corners, or a column's and a mass piece's): what the
   // faces' columns cannot close; their joints need the closer's overlap (arrange/joints.ts rule 2b), not a column
   const KNOWN: Partial<Record<StoredPlan, readonly string[]>> = {
@@ -65,9 +66,9 @@ describe("cave rock on the grid leaves no see-through slit (generator 8)", () =>
   it.each(CAVES)(
     "%s: no face crossed but those listed, and fewer than generator 7 as the game draws it",
     (name) => {
-      const at8 = crossed(name, 8);
-      expect(at8.map((s) => s.split(" ").slice(0, 2).join(" "))).toEqual(KNOWN[name] ?? []);
-      if (at8.length > 0) expect(at8.length).toBeLessThan(crossed(name, 7).length);
+      const now = crossed(name, GENERATOR_VERSION);
+      expect(now.map((s) => s.split(" ").slice(0, 2).join(" "))).toEqual(KNOWN[name] ?? []);
+      if (now.length > 0) expect(now.length).toBeLessThan(crossed(name, 7).length);
     },
   );
 

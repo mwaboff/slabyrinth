@@ -1,13 +1,14 @@
 /**
  * Build tab (UX §9, adjusted by the 2026-11-18 export ruling): the common case is ONE slab with every level in
- * it — one prominent "Copy & open TaleSpire" button, a plain Copy, the size gauge and a short instruction.
+ * it — one prominent "Copy & open TaleSpire" button, a plain Copy and a short instruction. With the add-on connected
+ * "Send to TaleSpire" comes first instead. One gold button either way.
  * Only an oversized build shows the numbered slab checklist, the paste steps (talespire/pasteSteps.ts) and the paste guide.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./build.css";
 import { STEAM_LAUNCH_URL, type CompileDiagnostic, type ExportBundle, type MapPlan } from "@slabyrinth/core";
 import { outOfLineCause, outOfLineMessage, pastesOutOfLine } from "../../../shared/pasteRegister";
-import { SendToTaleSpire } from "../talespire/SendToTaleSpire";
+import { SendToTaleSpire, useSendLeads } from "../talespire/SendToTaleSpire";
 import { pasteSteps } from "../talespire/pasteSteps";
 import { Icon } from "../../ui/Icon";
 import { useDismiss } from "../../ui/dismiss";
@@ -22,11 +23,22 @@ import { drawLevel, mapThemeFor } from "../../map/render";
 import { contentViewBox } from "@slabyrinth/core/render";
 import { useAppliedTheme, cssVar } from "../../app/theme";
 import { clock, kb } from "../../lib/format";
-import { approve, run } from "../../app/actions";
-import { useTsBannerShown } from "../../app/tsBanner";
+import { counted, planCheck } from "../../lib/planCheck";
+import { run } from "../../app/actions";
 import { buildModel, levelsLabel, sizeState, type BuildModel, type SlabRow } from "./model";
 import { currentStep, nextSlab } from "./pasteMachine";
-import { IssueList, askToFix, issueWhere, showIssue, type ListItem } from "../stage/Issues";
+import { RebuildButton } from "../stage/ApprovePopover";
+import {
+  IssueList,
+  IssueRows,
+  askToFix,
+  issueItems,
+  issueWhere,
+  showIssue,
+  type ListItem,
+  type Locatable,
+} from "../stage/Issues";
+import { issueWords } from "../stage/issueWords";
 
 // ───────────── shared bits ─────────────
 
@@ -44,7 +56,45 @@ function usePlanAt(version: number | null): MapPlan | null {
   return fetched !== null && fetched.v === version ? fetched.plan : null;
 }
 
-/** Small drawing of the level(s) a slab covers, with the slab's region outlined in gold. */
+/**
+ * The GM approved this version with problems ("Approve anyway"): said once more, quietly, with the list. Worked out
+ * from the plan itself, so it is there after a restart too.
+ */
+function KnownProblems({ version }: { version: number }) {
+  const [open, setOpen] = useState(false);
+  const plan = usePlanAt(version);
+  const layers = useMap((s) => s.layers);
+  const { data } = useResolved(
+    plan,
+    version,
+    useMemo(() => displayOptions(layers), [layers]),
+  );
+  if (!plan || !data) return null;
+  const { problems } = planCheck(data.issues);
+  if (problems.length === 0) return null;
+  return (
+    <div className="build__known">
+      <p>
+        Approved with {counted(problems.length, "known problem")}.{" "}
+        <button
+          className="btn btn--link"
+          aria-expanded={open}
+          onClick={() => {
+            setOpen(!open);
+          }}
+        >
+          {open ? "Hide" : "Show"} {problems.length === 1 ? "it" : "them"}
+        </button>
+      </p>
+      {open && <IssueRows items={issueItems(plan, problems, "error", false)} />}
+    </div>
+  );
+}
+
+/**
+ * Small drawing of the level(s) a slab covers, with the slab's region outlined in gold. The level's notes (its labels,
+ * the water line) stay out: this small they are cut off or cover the map.
+ */
 function SlabPreview({
   plan,
   version,
@@ -71,8 +121,9 @@ function SlabPreview({
     if (!data) return;
     levelIds.forEach((id, i) => {
       const cv = refs.current[i];
-      const list = data.lists[id];
-      if (!cv || !list) return;
+      const whole = data.lists[id];
+      if (!cv || !whole) return;
+      const list = { ...whole, items: whole.items.filter((it) => it.style !== "label") };
       const w = cv.clientWidth;
       // fit to what is drawn on the level (a building on one edge of a big level, a narrow gorge), not its bounds;
       // very tall content is letterboxed instead of making a towering thumbnail
@@ -287,18 +338,22 @@ function CopyButtons({
   step,
   blocked = false,
   staleVersion = null,
+  second = false,
 }: {
   slab: SlabRow;
   primary: boolean;
   notFound: boolean;
   step: number | null;
+  /** The add-on sends the map, copying is the other way: one plain button that copies. */
+  second?: boolean;
   /** The build check found errors: copying stays possible but is marked (CLI --force). */
   blocked?: boolean;
   /** The plan has moved on since this build (the version it was built from): copying is still possible, never the main action. */
   staleVersion?: number | null;
 }) {
   const anyway = blocked || staleVersion !== null;
-  const gold = primary && !anyway;
+  const gold = primary && !anyway && !second;
+  const copyOnly = notFound || second;
   const copy = useBuild((s) => s.copy);
   const flash = useBuild((s) => s.flash);
   const over = sizeState(slab.sizeBytes, slab.limitBytes) === "over";
@@ -309,19 +364,19 @@ function CopyButtons({
         className={`btn ${primary ? "btn--lg" : "btn--sm"}${flashing ? " btn--success" : gold ? " btn--primary" : ""} copyopen`}
         disabled={over}
         title={
-          notFound
+          copyOnly
             ? "Copies this slab. Paste it in TaleSpire with Ctrl+V in build mode."
             : "Copies this slab, then brings TaleSpire to the front. Paste it there with Ctrl+V in build mode."
         }
-        onClick={() => void copy(slab.id, !notFound)}
+        onClick={() => void copy(slab.id, !copyOnly)}
       >
         {step !== null && <span className="cstep">{step}</span>}
-        {!primary && step === null && <Icon name={notFound ? "copy" : "play"} size="sm" />}
+        {!primary && step === null && <Icon name={copyOnly ? "copy" : "play"} size="sm" />}
         {flashing
           ? flash.opened
             ? "Copied ✓ · TaleSpire opened"
             : "Copied ✓"
-          : notFound
+          : copyOnly
             ? staleVersion !== null
               ? `Copy v${String(staleVersion)} anyway`
               : blocked
@@ -333,8 +388,8 @@ function CopyButtons({
                 ? "Copy & open anyway"
                 : "Copy & open TaleSpire"}
       </button>
-      {/* With no TaleSpire to bring forward the first button already only copies: one button, not two that do the same. */}
-      {!notFound && (
+      {/* Where the first button already only copies: one button, not two that do the same. */}
+      {!copyOnly && (
         <button
           className={`btn ${primary ? "btn--lg" : "btn--sm btn--ghost"}`}
           disabled={over}
@@ -351,28 +406,41 @@ function CopyButtons({
 
 // ───────────── build check (compiler verify diagnostics) ─────────────
 
+const toLoc = (d: CompileDiagnostic): Locatable => ({
+  message: d.message,
+  ...(d.levelId !== undefined ? { levelId: d.levelId } : {}),
+  ...(d.elementId !== undefined ? { elementId: d.elementId } : {}),
+  ...(d.cell ? { cell: d.cell } : {}),
+});
+
+/**
+ * What the build check found, a row each; notes that read the same on one level are one row with a count, for a large
+ * map has dozens of the same small repair.
+ */
 function diagItems(plan: MapPlan, diags: readonly CompileDiagnostic[]): ListItem[] {
-  return diags.map((d, n) => {
-    const loc = {
-      message: d.message,
-      ...(d.levelId !== undefined ? { levelId: d.levelId } : {}),
-      ...(d.elementId !== undefined ? { elementId: d.elementId } : {}),
-      ...(d.cell ? { cell: d.cell } : {}),
-    };
+  const words = issueWords(plan);
+  const rows = new Map<string, { d: CompileDiagnostic; message: string; n: number; same: number }>();
+  diags.forEach((d, k) => {
+    const message = words(d);
+    const key = d.severity === "info" ? `${d.levelId ?? ""}|${message}` : String(k);
+    const row = rows.get(key);
+    if (row) {
+      row.n += d.count ?? 1;
+      row.same++;
+    } else rows.set(key, { d, message, n: d.count ?? 1, same: 1 });
+  });
+  return [...rows].map(([key, { d, message, n, same }]) => {
+    const loc: Locatable =
+      same > 1 && d.levelId !== undefined ? { message: d.message, levelId: d.levelId } : toLoc(d);
     const where = [
       issueWhere(plan, loc),
-      d.count !== undefined && d.count > 1 ? `×${d.count}` : "",
-      d.assets && d.assets.length > 0 ? d.assets.join(", ") : "",
+      n > 1 ? `×${n}` : "",
+      same === 1 && d.assets && d.assets.length > 0 ? d.assets.join(", ") : "",
     ]
       .filter(Boolean)
       .join(" · ");
-    const it: ListItem = {
-      key: `${d.code}-${n}`,
-      severity: d.severity,
-      message: d.repaired !== undefined ? `Fixed automatically: ${d.message}` : d.message,
-      where,
-    };
-    if (d.repaired !== undefined) it.tag = d.repaired;
+    const it: ListItem = { key: `${d.code}-${key}`, severity: d.severity, message, where };
+    if (d.repaired !== undefined) it.tag = "Fixed automatically";
     if (d.levelId !== undefined || d.cell)
       it.onShow = () => {
         showIssue(plan, loc);
@@ -385,15 +453,19 @@ function diagItems(plan: MapPlan, diags: readonly CompileDiagnostic[]): ListItem
   });
 }
 
-const toLoc = (d: CompileDiagnostic) => ({
-  message: d.message,
-  ...(d.levelId !== undefined ? { levelId: d.levelId } : {}),
-  ...(d.elementId !== undefined ? { elementId: d.elementId } : {}),
-  ...(d.cell ? { cell: d.cell } : {}),
-});
-
-/** Errors: "this build is wrong" — shown above the copy button; the gold action becomes Ask Claude to fix. */
-function BuildErrors({ plan, diags }: { plan: MapPlan; diags: readonly CompileDiagnostic[] }) {
+/**
+ * Errors: "this build is wrong" — shown above the copy button; the gold action becomes Ask Claude to fix (unless the
+ * plan has moved past this build: then rebuilding is).
+ */
+function BuildErrors({
+  plan,
+  diags,
+  stale,
+}: {
+  plan: MapPlan;
+  diags: readonly CompileDiagnostic[];
+  stale: boolean;
+}) {
   const errors = diags.filter((d) => d.severity === "error");
   if (errors.length === 0) return null;
   return (
@@ -410,7 +482,7 @@ function BuildErrors({ plan, diags }: { plan: MapPlan; diags: readonly CompileDi
       />
       <div className="card-actions">
         <button
-          className="btn btn--primary"
+          className={`btn${stale ? "" : " btn--primary"}`}
           onClick={() => {
             askToFix(plan, errors.map(toLoc));
           }}
@@ -496,11 +568,14 @@ function SingleSlab({
   plan,
   diags,
   stale,
+  second,
 }: {
   model: BuildModel;
   plan: MapPlan;
   diags: readonly CompileDiagnostic[];
   stale: boolean;
+  /** The add-on sends the map: this is the other way. */
+  second: boolean;
 }) {
   const slab = model.slabs[0];
   const dispatch = useBuild((s) => s.dispatch);
@@ -512,19 +587,16 @@ function SingleSlab({
   const ordered = orderedLevels(plan);
   const ids = ordered.map((l) => l.id).filter((id) => slab.levelIds.includes(id));
   const multi = ids.length > 1;
-  const short = (id: string): string => levelShort(plan, id);
   return (
     <section className="slab1" aria-label="Your slab">
       <SlabPreview plan={plan} version={model.version} slab={null} levelIds={ids} wide />
       <div className="slab1__body">
-        <span className="eyebrow">
-          {multi ? `One slab · ${levelsLabel(ids, short, ordered.length)}` : "One slab"}
-        </span>
-        <h3 className="slab1__title">
-          {multi ? "The whole map, every level, in one slab" : "The whole map in one slab"}
-        </h3>
-        <SizeGauge bytes={slab.sizeBytes} limit={slab.limitBytes} />
-        <BuildErrors plan={plan} diags={diags} />
+        <h3 className="slab1__title">Copy your map</h3>
+        {/* it fits: its size says nothing more; only a slab too big to paste shows why it can't be copied */}
+        {sizeState(slab.sizeBytes, slab.limitBytes) === "over" && (
+          <SizeGauge bytes={slab.sizeBytes} limit={slab.limitBytes} />
+        )}
+        <BuildErrors plan={plan} diags={diags} stale={stale} />
         <CopyButtons
           slab={slab}
           primary
@@ -532,6 +604,7 @@ function SingleSlab({
           step={null}
           blocked={diags.some((d) => d.severity === "error")}
           staleVersion={stale ? model.version : null}
+          second={second}
         />
         <ol className="slab1__steps">
           <li>
@@ -1002,7 +1075,7 @@ export function BuildToolbar() {
       {levels > 1 && (
         <>
           <span className="toolbar__txt">
-            Levels: <b>{layout === "stacked" ? "Stacked · 2.5 tiles per storey" : "Side by side"}</b>
+            Levels: <b>{layout === "stacked" ? "Stacked" : "Side by side"}</b>
           </span>
           <span className="toolwrap">
             <button
@@ -1079,7 +1152,7 @@ export function BuildView() {
   const sync = useBuild((s) => s.syncFromSnapshot);
   const paste = useBuild((s) => s.paste);
   const catalog = useSettings((s) => s.catalog);
-  const tsBannerShown = useTsBannerShown();
+  const sendLeads = useSendLeads();
   const error = useBuild((s) => s.error);
   const rec = latestBuild(snap);
   const plan = usePlanAt(rec?.versionNumber ?? null);
@@ -1122,6 +1195,7 @@ export function BuildView() {
             <Icon name="hammer" />
             Build v{snap.approvedVersion} for TaleSpire
           </button>
+          <KnownProblems key={snap.approvedVersion} version={snap.approvedVersion} />
           <p className="muted">Building happens on this PC and doesn't use your API key.</p>
         </div>
       </div>
@@ -1142,6 +1216,16 @@ export function BuildView() {
   const showGuide = !model.single && guideOpen;
   const hasErrors = (diags ?? []).some((d) => d.severity === "error");
   const anyway = hasErrors ? " anyway" : "";
+  // the first of the two ways stands first and has the page's one gold button; the other is a plain one under it
+  const send = (
+    <SendToTaleSpire
+      buildId={rec.id}
+      multi={!model.single}
+      anchor={anchor}
+      emptyChunk={emptyChunk}
+      gold={sendLeads && !hasErrors && !stale}
+    />
+  );
   return (
     <div className={`buildview${showGuide ? " buildview--guide" : ""}`}>
       <div className="buildlist">
@@ -1159,6 +1243,7 @@ export function BuildView() {
             {levelsN} level{levelsN === 1 ? "" : "s"} ·{" "}
             {model.single ? "one slab" : `${model.slabs.length} slabs`} · built {clock(rec.createdAt)} on this
             PC
+            {/* (that TaleSpire wasn't found, and the way to it, is the status bar's to say) */}
             {rec.assetSource === "builtin"
               ? " · built-in asset set"
               : catalog
@@ -1166,6 +1251,7 @@ export function BuildView() {
                 : ""}
           </span>
         </div>
+        <KnownProblems key={rec.versionNumber} version={rec.versionNumber} />
         <BuildFailed version={snap.approvedVersion} solo={false} />
         {stale && (
           <div className="stale" role="status">
@@ -1182,24 +1268,7 @@ export function BuildView() {
             >
               Compare v{rec.versionNumber} → v{snap.head}
             </button>
-            <button
-              className="btn btn--sm btn--primary"
-              onClick={() =>
-                void approve(snap.head, true).then((gate) => {
-                  if (gate !== null)
-                    useApp.getState().toast({
-                      lead: `v${String(snap.head)} can't be approved yet.`,
-                      body:
-                        gate.blocking[0] ??
-                        "Open the plan and fix the problems it lists, then approve it again.",
-                      tone: "warn",
-                      ms: 6000,
-                    });
-                })
-              }
-            >
-              Approve v{snap.head} & rebuild
-            </button>
+            <RebuildButton snap={snap} primary />
           </div>
         )}
         {pastesOutOfLine(rec) && (
@@ -1211,20 +1280,6 @@ export function BuildView() {
                 Build again
               </button>
             )}
-          </div>
-        )}
-        {/* the app-wide banner says this and offers the same way out: not twice on one screen */}
-        {rec.assetSource === "builtin" && !tsBannerShown && (
-          <div className="build__note">
-            Built with the built-in asset set.{" "}
-            <button
-              className="btn btn--link"
-              onClick={() => {
-                useApp.getState().openSettings("talespire");
-              }}
-            >
-              Locate TaleSpire folder…
-            </button>
           </div>
         )}
         {rec.substitutions.length > 0 && (
@@ -1253,14 +1308,14 @@ export function BuildView() {
             </button>
           </div>
         )}
-        <SendToTaleSpire buildId={rec.id} multi={!model.single} anchor={anchor} emptyChunk={emptyChunk} />
+        {sendLeads && send}
         {!plan ? (
           <span className="spinner" role="status" aria-label={`Loading v${String(rec.versionNumber)}…`} />
         ) : model.single ? (
-          <SingleSlab model={model} plan={plan} diags={diags ?? []} stale={stale} />
+          <SingleSlab model={model} plan={plan} diags={diags ?? []} stale={stale} second={sendLeads} />
         ) : (
           <>
-            <BuildErrors plan={plan} diags={diags ?? []} />
+            <BuildErrors plan={plan} diags={diags ?? []} stale={stale} />
             <div className="getin">
               <div className="getin__txt">
                 <b>Too big for one slab, so it's in {model.slabs.length} slabs.</b> The paste guide copies
@@ -1268,7 +1323,7 @@ export function BuildView() {
                 Ctrl+V.
               </div>
               <button
-                className={`btn${guideOpen || hasErrors || stale ? "" : " btn--primary"}`}
+                className={`btn${guideOpen || hasErrors || stale || sendLeads ? "" : " btn--primary"}`}
                 onClick={() => {
                   const opening = !guideOpen;
                   setGuide(opening);
@@ -1287,9 +1342,11 @@ export function BuildView() {
                     : `Start paste guide${anyway}`}
               </button>
             </div>
+            {!sendLeads && send}
             <ChunkList model={model} plan={plan} anchor={anchor} />
           </>
         )}
+        {!sendLeads && plan && model.single && send}
         {plan && <BuildNotes plan={plan} diags={diags} summary={rec.diagnosticsSummary} />}
       </div>
       {showGuide && plan && (

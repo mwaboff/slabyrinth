@@ -4,7 +4,14 @@
  * Deterministic and cheap (one pass per measure over the cells); thresholds are data (review/thresholds.ts).
  * The principles it measures are the product text in agent/designPrinciples.ts.
  */
-import type { DesignBrief, FeatureType, MapPlan, Material, Vec2 } from "../contracts/plan";
+import {
+  BUILD_CONSTANTS,
+  type DesignBrief,
+  type FeatureType,
+  type MapPlan,
+  type Material,
+  type Vec2,
+} from "../contracts/plan";
 import { asOneBuild } from "../util/build";
 import {
   CELL,
@@ -17,6 +24,7 @@ import {
 } from "../contracts/resolved";
 import type { CompileDiagnostic, PaletteCatalog, PlacementSet } from "../contracts/compiler";
 import { generatorProfile, type GeneratorProfile } from "../plan/generator";
+import { palettesOf } from "../palette/relatives";
 import type { ResolvedVariant } from "../palette/resolve";
 import {
   CLIFF_CREST_ROLE,
@@ -40,7 +48,7 @@ import {
   partOfBuilding,
   vEdgeIndex,
 } from "../resolve/levelGrid";
-import { components, longestInnerStraight, outline, squareCorners } from "./metrics";
+import { builtThings, components, longestInnerStraight, outline, squareCorners, takenCells } from "./metrics";
 import { forEachMaskCell } from "../gen/mask";
 import {
   cliffRockKinds,
@@ -300,7 +308,7 @@ export function reviewDesign(
   palettes: PaletteCatalog,
   opts: ReviewOptions = {},
 ): DesignNote[] {
-  return asOneBuild(() => reviewAll(plan, resolved, palettes, opts));
+  return asOneBuild(() => reviewAll(plan, resolved, palettesOf(plan, palettes), opts));
 }
 
 function reviewAll(
@@ -672,7 +680,10 @@ function stackedLevels(c: Ctx): DesignNote[] {
   const r = c.resolved;
   if (!r || !c.gen.levelsJudgedTogether) return [];
   const out: DesignNote[] = [];
-  const need = (c.plan.levels.find((l) => l.id === c.L.id)?.wallHeight ?? 2) + 0.5 + LEVEL_AIR;
+  const wall = c.plan.levels.find((l) => l.id === c.L.id)?.wallHeight ?? BUILD_CONSTANTS.wallHeight;
+  // generator 9: the wall tops meet the floor above; air over them is a slit under it, not room to spare
+  const meets = c.gen.levelsMeetWalls;
+  const need = wall + 0.5 + (meets ? 0 : LEVEL_AIR);
   // (a level a composed object's site added holds that object's own storeys, a storey apart by design: generator 7)
   const ownLevel = (id: string): boolean => c.plan.levels.some((l) => l.id === id);
   for (const up of r.levels) {
@@ -692,13 +703,21 @@ function stackedLevels(c: Ctx): DesignNote[] {
       both < 0.2 * Math.max(1, Math.min(mine, up.cells.state.filter((s) => s === CELL.OPEN).length))
     )
       continue;
+    const gap = up.elevation - c.L.elevation;
     // one note per pair: on the lower level, once
     out.push({
       code: "levels_close",
       levelId: c.L.id,
       score: REVIEW.routes.weight * 1.2,
-      message: `${up.id} lies only ${up.elevation - c.L.elevation} tiles above ${c.L.id}; walls here stand ${need - 0.5 - LEVEL_AIR} tall on a 0.5 floor, so there is ${(up.elevation - c.L.elevation - need + LEVEL_AIR).toFixed(1)} of clear air under the floor above (players see wall tops touching it)`,
-      action: `space stacked levels at least ${need} apart (wall height + 0.5 floor + ${LEVEL_AIR} of air; 4 for the usual 2-tall dungeon walls); stairs lengthen by a cell per tile`,
+      ...(meets
+        ? {
+            message: `${up.id} lies only ${gap} tiles above ${c.L.id}; walls here stand ${wall} tall on a 0.5 floor, so they run ${(need - gap).toFixed(2)} into the floor above`,
+            action: `put ${up.id} ${need} above ${c.L.id}, where the wall tops meet the floor above; to go higher than that, raise ${c.L.id}'s wallHeight by as much, or an open slit shows all round under that floor`,
+          }
+        : {
+            message: `${up.id} lies only ${gap} tiles above ${c.L.id}; walls here stand ${wall} tall on a 0.5 floor, so there is ${(gap - need + LEVEL_AIR).toFixed(1)} of clear air under the floor above (players see wall tops touching it)`,
+            action: `space stacked levels at least ${need} apart (wall height + 0.5 floor + ${LEVEL_AIR} of air; 4 for the usual 2-tall dungeon walls); stairs lengthen by a cell per tile`,
+          }),
     });
   }
   return out.slice(0, 1);
@@ -866,14 +885,17 @@ function straight(c: Ctx): DesignNote[] {
           ? `give the water of "${area}" a bank that bends: an outline off the straight (a polygon or cells shape), or build that edge as a quay (an area of stone or planks along it)`
           : "make the channel meander (a chasm op with a water floor, or points that bend) and vary its width",
     });
+  // (water drawn along an edge is laid there now: it may be what was asked for)
+  const ifRiver = c.gen.waterAsDrawn
+    ? "fine for a shore or a moat that was asked for; if it is a river, "
+    : "";
   if (water.length >= 12 && onEdge / water.length > T.waterOnEdge)
     out.push({
       code: "water_on_edge",
       levelId: L.id,
       score: T.weight * 0.8 * over(onEdge / water.length, T.waterOnEdge),
       message: `${Math.round((onEdge / water.length) * 100)}% of the water hugs the board edge`,
-      action:
-        "run the water across the map from one edge to another, through the play space, instead of along the border",
+      action: `${ifRiver}run the water across the map from one edge to another, through the play space, instead of along the border`,
     });
   else if (water.length >= 12) {
     // a course that keeps to a strip along one edge, parallel to it, the whole way across
@@ -893,8 +915,7 @@ function straight(c: Ctx): DesignNote[] {
         levelId: L.id,
         score: T.weight * 0.8 * over(share, T.edgeBandShare),
         message: `the water keeps to a strip along the ${name} edge (${Math.round(share * 100)}% of it), parallel to the border`,
-        action:
-          "bring it through the play space: bend its points toward the middle of the map, entering on one edge and leaving on another",
+        action: `${ifRiver}bring it through the play space: bend its points toward the middle of the map, entering on one edge and leaving on another`,
       });
       break;
     }
@@ -1221,6 +1242,7 @@ function deadSpace(c: Ctx): DesignNote[] {
     for (let dy = 0; dy < f.size[1]; dy++)
       for (let dx = 0; dx < f.size[0]; dx++) mark(f.at[0] + dx, f.at[1] + dy);
   for (const st of L.structures ?? []) for (const [x, y] of st.cells) mark(x, y);
+  for (const [x, y] of builtCells(c)) mark(x, y);
   for (let i = 0; i < W * H; i++) {
     const f = L.cells.flags[i] as number;
     if (L.cells.state[i] !== CELL.OPEN || (f & (CELL_FLAG.PATH | CELL_FLAG.WATER | CELL_FLAG.LINK)) !== 0)
@@ -1583,6 +1605,7 @@ function blankLot(c: Ctx): DesignNote[] {
     for (let dy = 0; dy < f.size[1]; dy++)
       for (let dx = 0; dx < f.size[0]; dx++) mark(f.at[0] + dx, f.at[1] + dy);
   for (const st of L.structures ?? []) for (const [x, y] of st.cells) mark(x, y);
+  for (const [x, y] of builtCells(c)) mark(x, y);
   for (const rd of L.roads ?? []) {
     for (const [x, y] of rd.carriageway) mark(x, y);
     for (const [x, y] of rd.pavement) mark(x, y);
@@ -1680,6 +1703,21 @@ function focalLights(c: Ctx): DesignNote[] {
   return out.slice(0, 2);
 }
 
+/** The cells the level's placed assemblies take or lay a floor on (none before switch `reviewSeesBuilt`). */
+const builtCells = (c: Ctx): Vec2[] => (c.gen.reviewSeesBuilt ? builtThings(c.L).flatMap(takenCells) : []);
+
+/** Does an assembly the level places draw the eye: big or tall, and not one of many alike (REVIEW.focus)? */
+function builtFocal(L: ResolvedLevel): boolean {
+  const T = REVIEW.focus;
+  const built = builtThings(L);
+  return built.some(
+    (a) =>
+      built.filter((b) => b.assembly === a.assembly).length <= T.builtCopies &&
+      (a.cells.length >= T.builtCells ||
+        maxOf([0, ...a.pieces.map((p) => p.y + (p.snapshot?.size.y ?? 0))]) >= T.builtTall),
+  );
+}
+
 function focus(c: Ctx): DesignNote[] {
   const T = REVIEW.focus;
   const { L } = c;
@@ -1688,7 +1726,8 @@ function focus(c: Ctx): DesignNote[] {
   const focal =
     L.features.some((f) => FOCAL_FEATURES.has(f.type)) ||
     (L.structures ?? []).some((s) => s.kind === "enclosure") ||
-    L.areas.some((a) => a.kind === "courtyard");
+    L.areas.some((a) => a.kind === "courtyard") ||
+    (c.gen.assembliesAreFocal && builtFocal(L));
   if (c.walkCount >= T.minCellsForFocal && !focal)
     out.push({
       code: "no_focal_point",
@@ -2136,12 +2175,17 @@ function bareGround(c: Ctx): DesignNote[] {
         if (lx >= 0 && ly >= 0 && lx < W && ly < H) cover[ly * W + lx] = 1;
       }
   }
+  // switch `reviewSeesBuilt`: gravel on a level of other ground was laid (a track bed, a yard), it is not bare nature
+  const base = c.plan.levels.find((l) => l.id === planLevelOf(L.id))?.base;
+  const own = base?.type === "ground" ? base.material : undefined;
+  const laid = (m: string): boolean =>
+    c.gen.reviewSeesBuilt && m !== own && materialHas(m, (info) => info.laid);
   let natural = 0;
   let covered = 0;
   for (let i = 0; i < W * H; i++) {
     if (!c.walkable[i] || ((L.cells.flags[i] as number) & CELL_FLAG.PATH) !== 0) continue;
     const m = L.materials[(L.cells.material[i] ?? 1) - 1] ?? "";
-    if (!NATURAL_MATERIALS.has(m)) continue;
+    if (!NATURAL_MATERIALS.has(m) || laid(m)) continue;
     natural++;
     if (cover[i]) covered++;
   }

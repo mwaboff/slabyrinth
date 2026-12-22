@@ -1,50 +1,30 @@
 /** App header under the native window frame (UX §4; native frame per lead ruling): menu · mark/wordmark · project name · save state · stepper · cost · settings. */
 import { useRef, useState } from "react";
 import { Icon, Mark } from "../ui/Icon";
+import { MapNameField } from "../ui/MapNameField";
 import { useDismiss } from "../ui/dismiss";
 import { useApp } from "../stores/app";
 import { useProject, phaseOf, latestBuild } from "../stores/project";
 import { useSettings, shortModelName, EFFORT_LABEL } from "../stores/settings";
 import { useMap } from "../stores/map";
 import { useChat } from "../stores/chat";
-import { useRunPhase, verb } from "../features/chat/activity";
+import { useRunWord } from "../features/chat/activity";
 import { goHome, renameProject } from "./actions";
 import { AppMenu } from "./AppMenu";
-import { money, tokens, relativeTime } from "../lib/format";
+import { SPENDING_NOTE, allTokens, money, relativeTime, spentText } from "../lib/format";
+import { lastReplies } from "../stores/replies";
 import { UpdateChip } from "../features/updates/UpdateChip";
 
 export function ProjectName() {
   const name = useProject((s) => s.snap?.name ?? "");
   const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState(name);
-  // Set once Enter or Escape has ended the edit, so the blur that follows cannot save a second time.
-  const ended = useRef(false);
-  // Saves a changed, non-empty name (renameProject trims and caps it) and leaves edit mode.
-  const finish = (save: boolean) => {
-    ended.current = true;
-    setEditing(false);
-    if (!save) return;
-    const clean = value.trim();
-    if (clean === "" || clean === name) return;
-    void renameProject(value);
-  };
   if (editing)
     return (
-      <input
-        className="input projname__input"
-        aria-label="Map name"
-        value={value}
-        maxLength={60}
-        autoFocus
-        onChange={(e) => {
-          setValue(e.target.value);
-        }}
-        onBlur={() => {
-          if (!ended.current) finish(true);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") finish(true);
-          else if (e.key === "Escape") finish(false);
+      <MapNameField
+        name={name}
+        save={renameProject}
+        onDone={() => {
+          setEditing(false);
         }}
       />
     );
@@ -53,8 +33,6 @@ export function ProjectName() {
       className="projname__btn"
       title="Rename this map"
       onClick={() => {
-        ended.current = false;
-        setValue(name);
         setEditing(true);
       }}
     >
@@ -68,11 +46,9 @@ function Stepper() {
   const setTab = useMap((s) => s.setTab);
   const setBriefOpen = useApp((s) => s.setBriefOpen);
   const focus = useChat((s) => s.focusComposer);
-  const runPhaseNow = useRunPhase();
-  const newVersions = useChat((s) => s.live?.newVersions.length ?? 0);
+  const word = useRunWord(true);
   if (!snap) return null;
-  const working = runPhaseNow !== "idle";
-  const workingText = verb(runPhaseNow, snap.head, newVersions).toLowerCase();
+  const working = word !== null;
   const phase = phaseOf(snap);
   const build = latestBuild(snap);
   const briefDone = snap.head > 0;
@@ -141,7 +117,12 @@ function Stepper() {
             </span>
             <span>
               {s.label}
-              {s.current && working && <span className="step__live"> · {workingText}</span>}
+              {s.current && working && (
+                <>
+                  {" "}
+                  <span className="step__live">· {word.toLowerCase()}</span>
+                </>
+              )}
             </span>
             {s.done && <span className="sr-only">(done)</span>}
           </button>
@@ -151,7 +132,10 @@ function Stepper() {
   );
 }
 
-function CostMeter() {
+/** Spent with a model of no known price: never $0.00; the popover has the tokens. */
+const NOT_COUNTED = "Cost not counted";
+
+export function CostMeter() {
   const snap = useProject((s) => s.snap);
   const route = useApp((s) => s.route);
   const settings = useSettings((s) => s.settings);
@@ -172,18 +156,22 @@ function CostMeter() {
     snap?.conversation.selection.providerId ?? settings?.defaultSelection.providerId ?? "anthropic";
   const hasCost = providers.find((p) => p.id === providerId)?.hasCost ?? true;
   if (!hasCost) return <span className="tag">Local · no API cost</span>;
-  const allTime = settings?.spending.allTime.cost?.amount ?? 0;
-  if (route !== "workspace" || !snap) return <span className="cost">{money(allTime)} all time</span>;
+  // the all-time total as kept: main has already added the open map's replies to it (wiring/engine.ts addSpend)
+  const allTime = settings?.spending.allTime;
+  const allTimeText = allTime ? spentText(allTime.cost, allTime.usage) : money(0);
+  // (nothing is said until something was spent)
+  if (route !== "workspace" || !snap) {
+    if (!allTime || ((allTime.cost?.amount ?? 0) === 0 && allTokens(allTime.usage) === 0)) return null;
+    return <span className="cost">{allTime.cost ? `${allTimeText} all time` : NOT_COUNTED}</span>;
+  }
   const totals = snap.conversation.totals;
-  const amount = totals.cost?.amount ?? 0;
-  const tok = totals.usage.inputTokens + totals.usage.outputTokens + totals.usage.cacheReadTokens;
+  const amount = totals.cost?.amount ?? null;
   const limit = settings?.spending.perProjectWarnUsd ?? null;
-  const over = limit !== null && amount > limit;
-  const calls = snap.conversation.items
-    .filter((i) => i.type === "assistant" && snap.conversation.meta[i.id] !== undefined)
-    .slice(-5)
-    .reverse()
-    .map((i) => ({ id: i.id, at: i.createdAt, meta: snap.conversation.meta[i.id] }));
+  const over = limit !== null && amount !== null && amount > limit;
+  const replies = lastReplies(snap.conversation, 5);
+  // (a first reply that was stopped before it used anything has spent nothing either)
+  if ((amount ?? 0) === 0 && allTokens(totals.usage) === 0) return null;
+  const warnAt = (v: number | null | undefined): string => (typeof v === "number" ? money(v) : "off");
   return (
     <div style={{ position: "relative" }}>
       <button
@@ -191,52 +179,53 @@ function CostMeter() {
         className={`cost${over ? " cost--warn" : ""}`}
         aria-expanded={open}
         aria-haspopup="dialog"
-        title="Spend on this map (estimate)"
+        title="Spent on this map"
         onClick={() => {
           setOpen(!open);
         }}
       >
-        {money(amount)} · {over ? `over ${money(limit, 0)}` : tokens(tok)}
+        {amount === null && allTokens(totals.usage) > 0
+          ? NOT_COUNTED
+          : `${money(amount ?? 0)}${over ? ` · over ${money(limit, Number.isInteger(limit) ? 0 : 2)}` : ""}`}
       </button>
       {open && (
         <div ref={pop} className="popover costpop" role="dialog" aria-label="Spending">
           <span className="eyebrow">Spending</span>
           <div className="costpop__totals">
             <span>This map</span>
-            <b>{money(amount)}</b>
+            <b>{spentText(totals.cost, totals.usage)}</b>
             <span>All time</span>
-            <b>{money(allTime + amount)}</b>
+            <b>{allTimeText}</b>
           </div>
-          {calls.length > 0 && (
+          {replies.length > 0 && (
             <>
-              <span className="eyebrow">Last {calls.length} calls</span>
+              <span className="eyebrow">
+                {replies.length === 1 ? "Last reply" : `Last ${String(replies.length)} replies`}
+              </span>
               <ul className="costpop__calls">
-                {calls.map(({ id, at, meta }) =>
-                  meta ? (
-                    <li key={id}>
-                      <span>
-                        {shortModelName(meta.servedBy.modelId, models)}
-                        {meta.effortUsed
-                          ? ` · ${EFFORT_LABEL[meta.effortUsed] ?? meta.effortUsed}`
-                          : ""} · {relativeTime(at)}
-                      </span>
-                      <span>
-                        {tokens(meta.usage.inputTokens + meta.usage.outputTokens)} ·{" "}
-                        {meta.cost ? money(meta.cost.amount) : "—"}
-                      </span>
-                    </li>
-                  ) : null,
-                )}
+                {replies.map(({ id, at, meta, usage }) => (
+                  <li key={id}>
+                    <span>
+                      {shortModelName(meta.servedBy.modelId, models)}
+                      {meta.effortUsed ? ` · ${EFFORT_LABEL[meta.effortUsed] ?? meta.effortUsed}` : ""} ·{" "}
+                      {relativeTime(at)}
+                    </span>
+                    <span>
+                      {meta.cost
+                        ? money(meta.cost.amount)
+                        : allTokens(usage) > 0
+                          ? spentText(null, usage)
+                          : "cost not counted"}
+                    </span>
+                  </li>
+                ))}
               </ul>
             </>
           )}
+          <span className="costpop__note">{SPENDING_NOTE}</span>
           <span className="costpop__note">
-            Warnings at{" "}
-            {settings?.spending.perActionWarnUsd !== null && settings
-              ? money(settings.spending.perActionWarnUsd)
-              : "—"}{" "}
-            per action and {limit !== null ? money(limit) : "—"} per project. Estimates from token counts;
-            your Anthropic bill is authoritative.
+            Warnings: {warnAt(settings?.spending.perActionWarnUsd)} per request,{" "}
+            {warnAt(settings?.spending.perProjectWarnUsd)} per map.
           </span>
           <button
             className="btn btn--link"
@@ -258,9 +247,9 @@ export function TitleBar() {
   const setMenu = useApp((s) => s.setMenu);
   const offline = useApp((s) => s.banners.offline);
   const saveState = useProject((s) => s.saveState);
-  const hasProject = useProject((s) => s.snap !== null);
+  const projectId = useProject((s) => s.snap?.projectId ?? null);
   const menuBtn = useRef<HTMLButtonElement>(null);
-  const inWorkspace = route === "workspace" && hasProject;
+  const inWorkspace = route === "workspace" && projectId !== null;
   return (
     <header className="titlebar">
       <button
@@ -284,7 +273,7 @@ export function TitleBar() {
         disabled={route === "setup"}
       >
         <Mark />
-        Slabyrinth
+        <span className="brand__word">Slabyrinth</span>
       </button>
       {inWorkspace && (
         <>
@@ -292,9 +281,11 @@ export function TitleBar() {
             /
           </span>
           <div className="projname">
-            <ProjectName />
+            {/* (keyed: a name being typed is never taken along to the next map) */}
+            <ProjectName key={projectId} />
           </div>
-          <span className={`saved${saveState === "failed" ? " saved--failed" : ""}`} role="status">
+          {/* (no live region: it changes with every change of the map; a failure is announced by its banner) */}
+          <span className={`saved ${saveState === "failed" ? "saved--failed" : "saved--ok"}`}>
             {saveState === "saving" ? "Saving…" : saveState === "failed" ? "Couldn't save" : "Saved"}
           </span>
         </>

@@ -23,8 +23,6 @@ beforeEach(() => {
   setBridge({
     invoke: (channel: string, req: unknown) => {
       calls.push([channel, req]);
-      if (channel === "chat:estimate")
-        return Promise.resolve({ ok: false, error: { code: "x", message: "" } });
       // the queue asks main which map is open before each of its sends
       if (channel === "project:snapshot") return Promise.resolve({ ok: true, value: { projectId: "map-a" } });
       return Promise.resolve({ ok: true, value: { turnId: "sent" } });
@@ -138,6 +136,83 @@ describe("the composer while Claude is working", () => {
     const edit = screen.getByRole("textbox", { name: "Edit queued message 2" });
     expect(edit).toHaveFocus();
     expect(edit).toHaveValue("second");
+  });
+});
+
+describe("Send now", () => {
+  const now = () => screen.getByRole("button", { name: "Send now (Ctrl+Enter)" });
+  const chatCalls = () => calls.map((c) => c[0]).filter((c) => c.startsWith("chat:"));
+
+  it("is offered beside Stop and Queue while Claude works, says what it does, and asks nothing first", async () => {
+    render(<Composer />);
+    expect(screen.queryByRole("button", { name: /Send now/ })).toBeNull();
+    start();
+    expect(now()).toBeDisabled();
+    const box = screen.getByLabelText("Message Slabyrinth");
+    await userEvent.type(box, "smaller");
+    expect(now()).toHaveAttribute(
+      "title",
+      "Stop this reply and send your message now (Ctrl+Enter). Saved versions stay. A change Claude is still writing is not saved.",
+    );
+    await userEvent.click(now());
+    expect(chatCalls()).toEqual(["chat:cancel"]);
+    // until the stop is through: the words stay, nothing can be pressed twice
+    expect(now()).toHaveTextContent("Sending…");
+    expect(now()).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add to queue (Enter)" })).toBeDisabled();
+    expect(box).toHaveValue("smaller");
+    expect(box).toHaveAttribute("readonly");
+    expect(box).toHaveFocus();
+    expect(screen.getByText("Sending your message now.")).toBeInTheDocument();
+    finish("t1", "cancelled");
+    await waitFor(() => {
+      expect(sent()).toEqual(["smaller"]);
+    });
+    expect(box).toHaveValue("");
+    expect(box).not.toHaveAttribute("readonly");
+  });
+
+  it("is Ctrl+Enter; Enter alone still queues, and a full queue does not stand in the way", async () => {
+    render(<Composer />);
+    start();
+    const box = screen.getByLabelText("Message Slabyrinth");
+    await userEvent.type(box, "later{Enter}");
+    expect(texts()).toEqual(["later"]);
+    expect(chatCalls()).toEqual([]);
+    queued(...Array.from({ length: QUEUE_LIMIT - 1 }, (_, i) => `m${String(i)}`));
+    await userEvent.type(box, "smaller{Control>}{Enter}{/Control}");
+    expect(chatCalls()).toEqual(["chat:cancel"]);
+    expect(chat().queue).toHaveLength(QUEUE_LIMIT);
+  });
+
+  it("with nothing running Ctrl+Enter sends as Enter does", async () => {
+    render(<Composer />);
+    await userEvent.type(screen.getByLabelText("Message Slabyrinth"), "Draw it{Control>}{Enter}{/Control}");
+    expect(sent()).toEqual(["Draw it"]);
+  });
+
+  it("in a queued message's row: that one is on its way, the others keep their controls", async () => {
+    render(<Composer />);
+    start();
+    queued("first", "second");
+    const row = screen.getByRole("button", { name: "Send queued message 2 now" });
+    expect(row).toHaveAttribute(
+      "title",
+      expect.stringMatching(/^Stop this reply and send this message now\./),
+    );
+    await userEvent.click(row);
+    const [first, second] = screen.getAllByRole("listitem");
+    expect(second).toHaveTextContent("Sending…");
+    expect(within(second as HTMLElement).queryByRole("button")).toBeNull();
+    expect(within(first as HTMLElement).getByRole("button", { name: "Edit queued message 1" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Send queued message 1 now" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Clear queue" })).toBeDisabled();
+    expect(screen.getByLabelText("Message Slabyrinth")).toHaveFocus();
+    finish("t1", "cancelled");
+    await waitFor(() => {
+      expect(texts()).toEqual(["first"]);
+    });
+    expect(sent()).toEqual(["second"]);
   });
 });
 

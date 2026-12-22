@@ -9,14 +9,18 @@ import type { PlacementRole } from "@slabyrinth/core/contracts/compiler";
 import { BACKGROUND, COLOUR_CLASSES, type Box3, type ColourClass } from "@slabyrinth/scene3d";
 import {
   SceneSourceError,
+  targetKey,
+  type MeshGeometry,
   type SceneHeader,
   type SceneProgress,
   type SceneSource,
   type SceneTarget,
   type WireBox,
 } from "../sceneSource";
+import type { View3dDetail } from "../../../../shared/view3dDetail";
 import { NO_CELL } from "../../../../shared/view3dWire";
 import {
+  FRAMES_AHEAD,
   meshGpuBytes,
   NO_SELECTION,
   type FrameSample,
@@ -47,6 +51,8 @@ import { defaultFilters, filterMasks, type FilterMasks, type ViewFilters } from 
 import { basisInto, distanceToBox, farthestToBox, frustumInto, viewProjInto } from "./math";
 import { pickRay, rayPlaneY, rayThrough, type Ray } from "./pick";
 import { DEFAULT_BUDGETS, DrawList, PlanScratch, planFrame, type PlanBudgets } from "./plan";
+import { AutoDetail, budgetsFor, QUICK_MS } from "./detail";
+import { ShapeTable, shapeLevels } from "./simplify";
 import { MeshResidency, MeshState } from "./residency";
 import { ChunkState, SceneStore, type Chunk } from "./store";
 
@@ -82,10 +88,19 @@ export type View3dError =
   | { code: "init-failed"; message: string }
   | { code: "source"; sourceCode: SceneSourceError["code"]; message: string };
 
+/** A scene the source could not give, with its own sentence. */
+export type SceneFailure = Extract<View3dError, { code: "source" }>;
+
+/** The scene asked for in place of the one drawn: on its way (null before the source's first word), or not to be had. */
+export type NextScene =
+  { kind: "loading"; progress: SceneProgress | null } | { kind: "failed"; error: SceneFailure };
+
 export type View3dState =
   | { kind: "idle" }
+  /** The first scene is on its way: nothing is drawn yet. */
   | { kind: "loading"; progress: SceneProgress | null }
-  | { kind: "ready" }
+  /** Drawing. `next`: another scene was asked for; the one drawn stays, and can be moved, until that one is here. */
+  | { kind: "ready"; next?: NextScene }
   /** The GPU context was lost; drawing resumes when the browser restores it. */
   | { kind: "lost" }
   | { kind: "error"; error: View3dError };
@@ -116,8 +131,20 @@ export interface ViewStats {
   gpuBudgetBytes: number;
   /** Bytes of the loaded pieces' data held by the viewer (JS heap). */
   sceneBytes: number;
-  /** Detail was reduced to stay inside the budgets in the last frame. */
+  /** Parts were drawn as boxes to stay inside the budgets in the last frame. */
   limited: boolean;
+  /** How far the last frame let lighter copies be from the real shapes, pixels (0: real shapes only). */
+  errorPx: number;
+  /** The triangle budget of the last frame. */
+  maxTriangles: number;
+  /** The graphics card's time of the last frame it told of, ms (null: none yet). */
+  gpuMs: number | null;
+  /** How it tells (backend.ts timedBy; null: no graphics yet), and how many frames it has not finished. */
+  timedBy: "timer" | "fence" | null;
+  unfinished: number;
+  /** Automatic's step, and whether it has found the most this card can draw. */
+  step: number;
+  settled: boolean;
 }
 
 export interface View3dEvents {
@@ -162,11 +189,14 @@ export interface View3dApi {
   setHiddenRoles(roles: readonly PlacementRole[]): void;
   setCutHeight(y: number | null): void;
   setFade(on: boolean): void;
+  /** How much is drawn as real shapes (Settings, "3D detail"; Automatic until told): from the next frame on. */
+  setDetail(detail: View3dDetail): void;
   /**
-   * Shows the pieces in their own game colours (true) or by kind: the same target opened again in those colours and
-   * swapped in place, keeping the camera and the filters (the scene drawn stays until the new one is here).
+   * Shows another version, or the same one in the other colours, in place: the scene drawn stays, and can be moved,
+   * until the new one is here (state `next`). Asked again after it failed, it tries again; asked for the scene drawn,
+   * it stops what is on its way. The filters stay, and so does the camera while the map covers about the same ground.
    */
-  setColour(trueColour: boolean): void;
+  show(target: SceneTarget): void;
   /** The scene drawn is in the pieces' game colours (its header has `trueColour`). */
   readonly colour: boolean;
   getFilters(): Readonly<ViewFilters>;
@@ -184,6 +214,7 @@ export interface View3dApi {
 export interface EngineOptions {
   /** Total GPU budget (default 384 MB): meshes get 60%, chunk buffers 30%, the rest is for the targets. */
   gpuBudgetBytes?: number;
+  /** Fixed budgets over the detail's own (tests, measurements). */
   budgets?: Partial<PlanBudgets>;
   /** Packing time per frame, ms (default 8). */
   packMsPerFrame?: number;
@@ -202,6 +233,24 @@ const MIN_PX = 0.6;
 /** Chunk requests: ids per request and requests in flight. */
 const CHUNKS_PER_REQUEST = 64;
 const CHUNK_REQUESTS = 2;
+/** Meshes asked for at once (a map uses 23 to 111 shapes, about 2 MB in all). */
+const MESHES_IN_FLIGHT = 32;
+/** The step of a frame whose time is nothing to Automatic: at a chosen detail, or with something new. */
+const NO_STEP = -1;
+/**
+ * After a rest, a graphics card runs at a low clock (measured: up to ten times as slow, for up to 0.35 s of drawing):
+ * until it is awake only a quick frame says something, ms.
+ */
+const REST_MS = 200;
+const WAKE_MS = 400;
+/** How long after anything new Automatic asks for frames of its own, ms: a card may never tell what it can do. */
+const LOOK_MS = 3000;
+/**
+ * A card that is this long without finishing a frame, ms, is given the next one all the same; one that has never told
+ * of a finished frame, sooner, and from then on it is not waited for (a driver that does not tell).
+ */
+const STUCK_MS = 5000;
+const MUTE_MS = 1000;
 
 type Listeners = { [E in keyof View3dEvents]: Set<(v: View3dEvents[E]) => void> };
 
@@ -216,27 +265,59 @@ const EMPTY_BOX: Box3 = {
 
 /** Times one open may reopen its target in place because the source lost the scene (its worker restarted). */
 const MAX_RECOVERIES = 3;
-/** Scenes whose detail finished before their header arrived, remembered per open (a few at most). */
+/** Scenes whose detail finished, remembered per open (a few at most): the word can come before the scene's header. */
 const EARLY_DETAIL_KEPT = 4;
+/** A new scene waits at most this long for its pieces and their shapes before it is drawn as far as it is, ms. */
+const HOLD_MS = 800;
+
+/** Whether a part of this frame is drawn as blocks, or (simplified) a step up could show more of it in any way. */
+const hasBlocks = (l: DrawList): boolean => (l.lodChunks[1] ?? 0) + (l.lodChunks[2] ?? 0) > 0;
+const simplified = (l: DrawList): boolean => l.limited || hasBlocks(l) || l.errorPx > DEFAULT_BUDGETS.errorPx;
+
+/** Two scenes cover about the same ground: no side moved by more than 15% of the map. */
+function sameGround(a: WireBox | null, b: WireBox | null): boolean {
+  if (!a || !b) return false;
+  const size = Math.max(...a.max.map((v, i) => v - (a.min[i] ?? 0)), 1);
+  const near = (x: readonly number[], y: readonly number[]): boolean =>
+    x.every((v, i) => Math.abs(v - (y[i] ?? 0)) <= size * 0.15);
+  return near(a.min, b.min) && near(a.max, b.max);
+}
+
+const sceneFailure = (e: unknown): SceneFailure => ({
+  code: "source",
+  sourceCode: e instanceof SceneSourceError ? e.code : "failed",
+  message: e instanceof Error ? e.message : String(e),
+});
 
 /**
- * One open of a target. The scene drawn may be replaced in place (the detailed scene, or the same scene opened again
- * after the source lost it): one hand-over at a time (`swapping`), and the scene drawn is closed only once the new
- * header is in hand, so the view keeps drawing and fetching from it meanwhile.
+ * A scene being opened to replace the one drawn. "target": another version or other colours; "detail": the same scene
+ * once the game's shapes are read; "recover": the same scene again after the source lost it.
+ */
+interface HandOver {
+  why: "target" | "detail" | "recover";
+}
+
+/**
+ * One open of a source. The scene drawn may be replaced in place, by one hand-over at a time (a newer one takes the
+ * place of one on its way), and it is closed only once the new header is in hand, so the view keeps drawing and
+ * fetching from it meanwhile.
  */
 interface OpenScene {
   serial: number;
   source: SceneSource;
+  /** What was asked for last. */
   target: SceneTarget;
-  /** The scene drawn (null until the first header). */
+  /** The scene drawn (null until the first header) and the target it shows. */
   sceneId: string | null;
+  drawn: SceneTarget | null;
   offProgress: () => void;
-  /** A scene is being opened to replace the one drawn. */
-  swapping: boolean;
+  handOver: HandOver | null;
+  /** What became of the target asked for while another is drawn (undefined: it is the one drawn). */
+  next: NextScene | undefined;
   /** Pieces waiting for detail in the scene last swapped from: swap again only when fewer wait (∞ before any swap). */
   swapFrom: number;
-  /** Scenes whose "detail" completed before their header reached the viewer. */
-  earlyDetail: string[];
+  /** Scenes whose "detail" completed. */
+  detailDone: string[];
   recoveries: number;
 }
 
@@ -249,7 +330,7 @@ interface LoadedScene {
 export class View3dEngine implements View3dApi {
   private backend: RenderBackend | null;
   private readonly canvas: { clientWidth: number; clientHeight: number; getBoundingClientRect(): DOMRect };
-  private readonly opts: Required<Omit<EngineOptions, "budgets">> & { budgets: PlanBudgets };
+  private readonly opts: Required<Omit<EngineOptions, "budgets">> & Pick<EngineOptions, "budgets">;
   private readonly listeners: Listeners = {
     state: new Set(),
     progress: new Set(),
@@ -267,6 +348,25 @@ export class View3dEngine implements View3dApi {
   private loaded: LoadedScene | null = null;
   private store: SceneStore | null = null;
   private residency: MeshResidency | null = null;
+  private shapes: ShapeTable | null = null;
+  private detail: View3dDetail = "auto";
+  private auto = new AutoDetail();
+  /** Something went to the graphics card since the last frame: the next one takes that time too, and is not counted. */
+  private uploaded = false;
+  /** When the last frame was drawn, and when the first one after the last rest was asked for. */
+  private drawnAt = -Infinity;
+  private wokenAt = 0;
+  /** The graphics card has yet to catch up with the frames drawn. */
+  private behind = false;
+  /** How long a card with too many unfinished frames is waited for, ms. */
+  private patience = MUTE_MS;
+  /** Automatic is still finding out what the card can draw, and since when. */
+  private looking = false;
+  private lookingSince = 0;
+  /** The processor's time for the last frame, ms. */
+  private cpuMs = 0;
+  /** Shapes here without their lighter copies, which Automatic's first step does not draw. */
+  private readonly bare = new Map<number, MeshGeometry>();
   private chunks: ChunkCache | null = null;
   private filters: ViewFilters = defaultFilters();
   private masks: FilterMasks | null = null;
@@ -278,6 +378,9 @@ export class View3dEngine implements View3dApi {
   private limits: CameraLimits = limitsFor(EMPTY_BOX);
   private tween: Tween | null = null;
   private framed = false;
+  /** Until when a new scene's first picture may wait to be whole (0: it is on screen). */
+  private holdUntil = 0;
+  private holdTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly move = { forward: 0, right: 0, up: 0, fast: false, lastMs: -1 };
   // per-frame scratch (no allocation in the hot path)
   private readonly eye = { x: 0, y: 0, z: 0 };
@@ -287,7 +390,7 @@ export class View3dEngine implements View3dApi {
   private readonly bounds6 = new Float32Array(6);
   private readonly list = new DrawList();
   private readonly planScratch = new PlanScratch();
-  private readonly requests = new Int32Array(16);
+  private readonly requests = new Int32Array(MESHES_IN_FLIGHT);
   private readonly evicted = new Int32Array(256);
   private readonly ray: Ray = { ox: 0, oy: 0, oz: 0, dx: 0, dy: 0, dz: 1 };
   private readonly uniforms: FrameUniforms;
@@ -310,7 +413,7 @@ export class View3dEngine implements View3dApi {
     const raf = typeof requestAnimationFrame === "function";
     this.opts = {
       gpuBudgetBytes: opts.gpuBudgetBytes ?? 384 * 1024 * 1024,
-      budgets: { ...DEFAULT_BUDGETS, ...opts.budgets },
+      ...(opts.budgets ? { budgets: opts.budgets } : {}),
       packMsPerFrame: opts.packMsPerFrame ?? 8,
       background: opts.background ?? BACKGROUND,
       reducedMotion:
@@ -356,6 +459,8 @@ export class View3dEngine implements View3dApi {
       grid: { show: false, y: 0, minX: 0, maxX: 1, minZ: 0, maxZ: 1 },
       trueColour: false,
       classRgb: new Float32Array(48),
+      step: NO_STEP,
+      show: true,
     };
     this.lastStats = {
       frames: 0,
@@ -378,6 +483,13 @@ export class View3dEngine implements View3dApi {
       gpuBudgetBytes: this.opts.gpuBudgetBytes,
       sceneBytes: 0,
       limited: false,
+      errorPx: 0,
+      maxTriangles: 0,
+      gpuMs: null,
+      timedBy: null,
+      unfinished: 0,
+      step: 0,
+      settled: false,
     };
   }
 
@@ -409,6 +521,17 @@ export class View3dEngine implements View3dApi {
     return this.scene === s && s.serial === this.serial;
   }
 
+  /** Drawing: says so, with what became of the scene asked for in its place. */
+  private sayReady(): void {
+    const next = this.scene?.next;
+    this.setState(next ? { kind: "ready", next } : { kind: "ready" });
+  }
+
+  private setNext(s: OpenScene, next: NextScene | undefined): void {
+    s.next = next;
+    if (this._state.kind === "ready") this.sayReady();
+  }
+
   /** Opens the scene of a plan version or build from a source (closing any open one). */
   open(source: SceneSource, target: SceneTarget): void {
     this.close();
@@ -418,10 +541,12 @@ export class View3dEngine implements View3dApi {
       source,
       target,
       sceneId: null,
+      drawn: null,
       offProgress: () => undefined,
-      swapping: false,
+      handOver: null,
+      next: undefined,
       swapFrom: Infinity,
-      earlyDetail: [],
+      detailDone: [],
       recoveries: 0,
     };
     this.scene = s;
@@ -431,18 +556,18 @@ export class View3dEngine implements View3dApi {
     this.setState({ kind: "loading", progress: null });
     s.offProgress = source.onProgress((p) => {
       if (!this.live(s)) return;
+      // a scene can finish its detail before its header is here: kept for when it is
       const done = p.stage === "detail" && p.done >= p.total;
+      if (done) this.noteDetailDone(s, p.sceneId);
       // layout progress arrives before the header names the scene; detail progress names it
       if (s.sceneId !== null && p.sceneId !== s.sceneId) {
-        // a scene being handed over can finish its detail before its header is here: kept for when it is
-        if (done) this.noteEarlyDetail(s, p.sceneId);
+        if (p.stage === "layout" && s.handOver?.why === "target")
+          this.setNext(s, { kind: "loading", progress: p });
         return;
       }
       this.emit("progress", p);
       if (this._state.kind === "loading") this.setState({ kind: "loading", progress: p });
-      if (!done) return;
-      if (this.store?.header.sceneId === p.sceneId) this.maybeSwapToDetail(s);
-      else this.noteEarlyDetail(s, p.sceneId);
+      if (done) this.maybeSwapToDetail(s);
     });
     source.open(target).then(
       (h) => {
@@ -451,9 +576,10 @@ export class View3dEngine implements View3dApi {
           return;
         }
         s.sceneId = h.sceneId;
+        s.drawn = target;
+        // (ready is said with its first picture: see `held`)
         this.useHeader(h, true);
-        this.setState({ kind: "ready" });
-        this.afterHeader(s, h);
+        this.maybeSwapToDetail(s);
       },
       (e: unknown) => {
         if (!this.live(s)) return;
@@ -463,105 +589,154 @@ export class View3dEngine implements View3dApi {
   }
 
   private sourceFailed(e: unknown): void {
-    const code = e instanceof SceneSourceError ? e.code : "failed";
-    const message = e instanceof Error ? e.message : String(e);
-    this.setState({ kind: "error", error: { code: "source", sourceCode: code, message } });
+    this.setState({ kind: "error", error: sceneFailure(e) });
   }
 
-  private noteEarlyDetail(s: OpenScene, sceneId: string): void {
-    if (s.earlyDetail.includes(sceneId)) return;
-    s.earlyDetail.push(sceneId);
-    if (s.earlyDetail.length > EARLY_DETAIL_KEPT) s.earlyDetail.shift();
-  }
-
-  /** A header is in hand: its detail may already be done (the race of "detail" before the open's reply). */
-  private afterHeader(s: OpenScene, h: SceneHeader): void {
-    if (s.earlyDetail.includes(h.sceneId)) this.maybeSwapToDetail(s);
+  private noteDetailDone(s: OpenScene, sceneId: string): void {
+    if (s.detailDone.includes(sceneId)) return;
+    s.detailDone.push(sceneId);
+    if (s.detailDone.length > EARLY_DETAIL_KEPT) s.detailDone.shift();
   }
 
   /**
-   * The source has read the game's shapes: open again and replace the boxes scene, keeping the camera. Only while
-   * fewer pieces wait for detail than when the last swap started, so pieces that can never be read cannot make the
-   * view lay the map out again and again.
+   * The source has read the game's shapes for the scene drawn: open it again and replace the boxes scene, keeping the
+   * camera. Only while fewer pieces wait for detail than when the last swap started, so pieces that can never be read
+   * cannot make the view lay the map out again and again.
    */
   private maybeSwapToDetail(s: OpenScene): void {
-    const pending = this.store?.header.pendingDetail ?? 0;
-    if (s.swapping || pending <= 0 || pending >= s.swapFrom) return;
-    s.swapFrom = pending;
-    this.reopen(s, "detail");
+    const h = this.store?.header;
+    if (!h || !s.drawn || s.handOver || !s.detailDone.includes(h.sceneId)) return;
+    if (h.pendingDetail <= 0 || h.pendingDetail >= s.swapFrom) return;
+    s.swapFrom = h.pendingDetail;
+    this.handOver(s, s.drawn, "detail");
   }
 
   /** The source lost the scene drawn (its worker restarted): open the same target again in place. */
   private recover(s: OpenScene, e: unknown): void {
-    if (s.swapping) return; // a new scene is on its way
-    if (s.recoveries >= MAX_RECOVERIES) {
+    if (s.handOver) return; // a new scene is on its way
+    if (!s.drawn || s.recoveries >= MAX_RECOVERIES) {
       this.sourceFailed(e);
       return;
     }
     s.recoveries++;
-    this.reopen(s, "recover");
+    this.handOver(s, s.drawn, "recover");
   }
 
   /**
-   * Opens the target again and hands over to the new scene: the scene drawn stays drawn and served (the source keeps
-   * it until it is closed) until the new header is here; replies still on their way for it are then dropped.
+   * Opens a target and hands over to its scene: the scene drawn stays drawn and served (the source keeps it until it
+   * is closed) until the new header is here; replies still on their way for it are then dropped. A hand-over already
+   * on its way is given up: the source stops it for this one, and its answer is not used.
    */
-  private reopen(s: OpenScene, why: "detail" | "recover" | "colour"): void {
-    s.swapping = true;
-    const asked = s.target;
-    const stale = (): boolean => (s.target.colour === true) !== (asked.colour === true);
-    s.source.open(asked).then(
+  private handOver(s: OpenScene, target: SceneTarget, why: HandOver["why"]): void {
+    const mine: HandOver = { why };
+    s.handOver = mine;
+    const current = (): boolean => this.live(s) && s.handOver === mine;
+    if (why === "target") this.setNext(s, { kind: "loading", progress: null });
+    s.source.open(target).then(
       (h) => {
-        if (!this.live(s)) {
+        if (!current()) {
           s.source.close(h.sceneId);
           return;
         }
-        s.swapping = false;
-        if (stale()) {
-          // the colours were switched again meanwhile: this scene is in the old ones, open the new
-          s.source.close(h.sceneId);
-          this.reopen(s, "colour");
-          return;
-        }
+        s.handOver = null;
         const old = s.sceneId;
+        const ground = this.store?.header.bounds ?? null;
         this.freeScene();
         s.sceneId = h.sceneId;
-        this.useHeader(h, false);
+        s.drawn = target;
+        this.useHeader(h, why === "target" && !sameGround(ground, h.bounds));
         if (old !== null && old !== h.sceneId) s.source.close(old);
-        if (this._state.kind === "error" && this._state.error.code === "source")
-          this.setState({ kind: "ready" });
-        this.afterHeader(s, h);
+        if (this._state.kind === "error" && this._state.error.code === "source") this.sayReady();
+        this.maybeSwapToDetail(s);
       },
       (e: unknown) => {
-        if (!this.live(s)) return;
-        s.swapping = false;
-        if (stale()) {
-          this.reopen(s, "colour");
+        if (!current()) return;
+        s.handOver = null;
+        // what was asked for cannot be had (or was stopped): said over the scene drawn, which stays. A lost scene
+        // cannot be drawn on. No detailed scene: the boxes scene stays drawn and served
+        if (why === "target") {
+          this.setNext(s, { kind: "failed", error: sceneFailure(e) });
+          // (its shapes may have been read meanwhile, when there was no taking them)
+          this.maybeSwapToDetail(s);
+        } else if (why === "recover" && !(e instanceof SceneSourceError && e.code === "cancelled")) {
+          this.sourceFailed(e);
           return;
         }
-        // no detailed scene: the boxes scene stays drawn and served; a lost scene cannot be drawn on, and a scene in
-        // the other colours that cannot be had is said (the view would otherwise not be what was asked for)
-        // (a colour switch that was stopped is said too: the old scene would otherwise stay "switching" for good)
-        if (
-          why === "colour" ||
-          (why === "recover" && !(e instanceof SceneSourceError && e.code === "cancelled"))
-        )
-          this.sourceFailed(e);
         // chunks whose requests failed meanwhile are asked for again
-        else this.requestRender();
+        this.requestRender();
       },
     );
+  }
+
+  show(target: SceneTarget): void {
+    const s = this.scene;
+    if (!s) return;
+    const failed = this._state.kind === "error" || s.next?.kind === "failed";
+    if (targetKey(s.target) === targetKey(target) && !failed) return;
+    s.target = target;
+    // nothing drawn to hand over from
+    if (s.sceneId === null || this._state.kind === "error") {
+      this.open(s.source, target);
+      return;
+    }
+    s.recoveries = 0;
+    if (s.drawn && targetKey(s.drawn) === targetKey(target)) {
+      if (s.handOver?.why === "target") {
+        s.handOver = null;
+        s.source.cancel();
+      }
+      this.setNext(s, undefined);
+      this.maybeSwapToDetail(s);
+      return;
+    }
+    // another scene: its own detail may be pending
+    s.swapFrom = Infinity;
+    this.handOver(s, target, "target");
+  }
+
+  /**
+   * A new scene's first picture waits (at most HOLD_MS) until its pieces and their shapes are here and Automatic knows
+   * whether the card can do without blocks, so the map never blinks empty or turns to boxes for a moment: the canvas
+   * keeps the last picture meanwhile. Once it is drawn the view says it is ready.
+   */
+  private held(): boolean {
+    if (this.holdUntil === 0) return false;
+    const waiting = this.list.missing > 0 || this.list.incomplete || (this.residency?.waiting ?? false);
+    const blocks = this.looking && hasBlocks(this.list);
+    if ((waiting || blocks) && this.opts.now() < this.holdUntil) return true;
+    this.endHold();
+    const s = this.scene;
+    if (s?.next?.kind === "loading" && s.handOver?.why !== "target") s.next = undefined;
+    if (this._state.kind !== "error") this.sayReady();
+    return false;
+  }
+
+  private beginHold(): void {
+    this.endHold();
+    this.holdUntil = this.opts.now() + HOLD_MS;
+    // (a frame is due when the wait is over, should nothing else ask for one)
+    this.holdTimer = setTimeout(() => {
+      this.holdUntil = this.opts.now();
+      this.requestRender();
+    }, HOLD_MS);
+  }
+
+  private endHold(): void {
+    this.holdUntil = 0;
+    clearTimeout(this.holdTimer);
   }
 
   private useHeader(h: SceneHeader, frame: boolean): void {
     const store = new SceneStore(h);
     this.store = store;
     this.loaded = { sceneId: h.sceneId, chunkRequests: 0 };
+    this.beginHold();
     const total = this.opts.gpuBudgetBytes;
     this.residency = new MeshResidency(
       h.meshes.map((m) => m.box),
-      { budgetBytes: Math.floor(total * 0.6) },
+      { budgetBytes: Math.floor(total * 0.6), maxInFlight: MESHES_IN_FLIGHT },
     );
+    this.shapes = new ShapeTable(h.meshes.length);
     if (this.backend)
       this.chunks = new ChunkCache(store, this.backend, Math.floor(total * 0.3), this.opts.now);
     this.masks = filterMasks(store, this.filters);
@@ -597,16 +772,39 @@ export class View3dEngine implements View3dApi {
     this.requestRender();
   }
 
+  /** Deletes a mesh and its lighter copies. */
+  private deleteShapes(backend: RenderBackend, mesh: number): void {
+    this.bare.delete(mesh);
+    for (const handle of this.shapes?.handlesOf(mesh) ?? []) backend.deleteMesh(handle);
+  }
+
+  /** Makes the lighter copies of the shapes here (one without room for them is drawn as it is, however far). */
+  private makeCopies(backend: RenderBackend, residency: MeshResidency, shapes: ShapeTable): void {
+    for (const [mesh, geom] of this.bare) {
+      const levels = shapeLevels(geom);
+      const bytes = levels.reduce((sum, g) => sum + (g && g !== geom ? meshGpuBytes(g) : 0), 0);
+      if (residency.grow(mesh, bytes))
+        shapes.set(mesh, levels, (handle, g) => {
+          if (g !== geom) backend.uploadMesh(handle, g);
+        });
+    }
+    if (this.bare.size > 0) this.uploaded = true;
+    this.bare.clear();
+  }
+
   /** Frees the current scene's GPU buffers and data (not the source's scene). */
   private freeScene(): void {
     const backend = this.backend;
     const live = backend && !backend.isLost();
     if (live && this.residency)
       for (let m = 0; m < this.residency.count; m++)
-        if (this.residency.state[m] === MeshState.Resident) backend.deleteMesh(m);
+        if (this.residency.state[m] === MeshState.Resident) this.deleteShapes(backend, m);
     if (live) this.chunks?.dispose();
+    this.bare.clear();
+    this.endHold();
     this.chunks = null;
     this.residency = null;
+    this.shapes = null;
     this.store = null;
     this.loaded = null;
   }
@@ -619,7 +817,7 @@ export class View3dEngine implements View3dApi {
     if (s) {
       s.offProgress();
       if (s.sceneId !== null) s.source.close(s.sceneId);
-      if (s.sceneId === null || s.swapping) s.source.cancel();
+      if (s.sceneId === null || s.handOver) s.source.cancel();
     }
     this.freeScene();
     this._selection = null;
@@ -652,14 +850,18 @@ export class View3dEngine implements View3dApi {
   /** The GPU context was lost: every GPU object is gone. */
   contextLost(): void {
     this.residency?.reset();
+    this.bare.clear();
     this.chunks?.forget();
-    this.setState({ kind: "lost" });
+    // (a load that failed still did: its error stays, with the way to try again)
+    if (this._state.kind !== "error") this.setState({ kind: "lost" });
   }
 
   /** The context is back: draw again (meshes are asked for again as chunks need them). */
   contextRestored(): void {
     this.backend?.resize(this.width, this.height);
-    this.setState(this.store ? { kind: "ready" } : { kind: "idle" });
+    if (this._state.kind === "error") this.requestRender();
+    else if (this.store) this.sayReady();
+    else this.setState(this.scene ? { kind: "loading", progress: null } : { kind: "idle" });
     this.requestRender();
   }
 
@@ -680,6 +882,10 @@ export class View3dEngine implements View3dApi {
   /** Asks for one frame (several asks before it is drawn make one frame). */
   requestRender(): void {
     if (this.scheduled !== null || !this.backend) return;
+    // (from the asking, not from frame to frame: a slow card has its frames far apart too, but the next is asked for
+    // at once while the view moves)
+    const now = this.opts.now();
+    if (now - this.drawnAt > REST_MS && !this.behind) this.wokenAt = now;
     this.scheduled = this.opts.schedule((t) => {
       this.scheduled = null;
       this.renderFrame(t);
@@ -694,6 +900,24 @@ export class View3dEngine implements View3dApi {
     const chunks = this.chunks;
     if (!backend || backend.isLost()) return;
     const t0 = this.opts.now();
+    const awake = t0 - this.wokenAt >= WAKE_MS;
+    const unfinished = backend.frameTimes((step, ms) => {
+      this.patience = STUCK_MS;
+      if (ms === null) return;
+      this.lastStats.gpuMs = ms;
+      // (a frame is as slow as the slower of the two, the card or the processor)
+      const took = Math.max(ms, this.cpuMs);
+      if (awake || took <= QUICK_MS) this.auto.measured(step, took, this.list.triangles);
+    });
+    // frames drawn faster than the card finishes them would only queue up, each showing an older view
+    const full = unfinished >= FRAMES_AHEAD;
+    this.behind = full && t0 - this.drawnAt < this.patience;
+    if (full && !this.behind && this.patience < STUCK_MS) this.patience = 0;
+    this.lastStats.unfinished = unfinished;
+    if (this.behind) {
+      this.requestRender();
+      return;
+    }
     let again = false;
     if (this.tween) {
       if (tweenAt(this.tween, nowMs, this.view)) this.tween = null;
@@ -739,18 +963,21 @@ export class View3dEngine implements View3dApi {
     frustumInto(this.planes, this.viewProj);
     const pxK = this.height / (2 * Math.tan((FOV_DEG * Math.PI) / 360));
     const list = this.list;
-    if (store && residency && chunks && this.masks) {
+    const budgets = this.budgets();
+    if (store && residency && chunks && this.shapes && this.masks) {
+      if (budgets.maxErrorPx > 0) this.makeCopies(backend, residency, this.shapes);
       chunks.beginFrame(this.frame, t0 + this.opts.packMsPerFrame, this.masks, this.filterVersion);
       planFrame(
         {
           store,
           residency,
+          shapes: this.shapes,
           masks: this.masks,
           frame: this.frame,
           eye: this.eye,
           planes: this.planes,
           pxK,
-          budgets: this.opts.budgets,
+          budgets,
           buffers: chunks,
         },
         list,
@@ -765,14 +992,30 @@ export class View3dEngine implements View3dApi {
     u.fadeRadius = Math.max(2, this.view.distance * 0.18);
     if (this.masks) u.masks = this.masks;
     u.selected = this._selection ? this._selection.id : NO_SELECTION;
-    backend.draw(u, list);
+    if ((chunks?.packedThisFrame ?? 0) > 0) this.uploaded = true;
+    if (this.uploaded) this.lookingSince = t0;
+    const auto = this.detail === "auto";
+    u.step = auto && !this.uploaded ? this.auto.step : NO_STEP;
+    this.looking = auto && !this.auto.settled && simplified(list) && t0 - this.lookingSince < LOOK_MS;
+    this.lastStats.maxTriangles = budgets.maxTriangles;
+    const held = this.held();
+    // (not shown, a frame still wakes the card and tells Automatic about it)
+    u.show = !held;
+    if (!held || auto) {
+      backend.draw(u, list);
+      this.uploaded = false;
+      this.drawnAt = this.opts.now();
+    }
     if (store && list.missing > 0) this.fetchChunks(store);
     if (residency && this.scene?.sceneId) {
       residency.retryOverBudget();
       const n = residency.takeRequests(this.requests);
       if (n > 0) this.fetchMeshes(this.requests, n);
     }
+    if (again || this.looking) this.requestRender();
     const ms = this.opts.now() - t0;
+    this.cpuMs = ms;
+    if (held) return;
     if (this.firstFrameMs === null && list.instances > 0) this.firstFrameMs = this.opts.now() - this.openedAt;
     this.collectStats(ms);
     this.emit("frame", this.lastStats);
@@ -782,7 +1025,6 @@ export class View3dEngine implements View3dApi {
       this.wasLimited = limited;
       this.emit("limited", limited);
     }
-    if (again) this.requestRender();
   }
 
   /** Asks the source for the chunks this frame wanted and lacked, nearest first. */
@@ -829,7 +1071,7 @@ export class View3dEngine implements View3dApi {
     if (code === "cancelled") return;
     if (code === "not-found") this.recover(s, e);
     // during a hand-over the new scene is on its way: no error over a scene still drawing
-    else if (!s.swapping) this.sourceFailed(e);
+    else if (!s.handOver) this.sourceFailed(e);
   }
 
   /** Asks the source for meshes (one request for the batch); answers are admitted under the budget. */
@@ -858,8 +1100,11 @@ export class View3dEngine implements View3dApi {
             continue;
           }
           const a = residency.admit(m, meshGpuBytes(geom), this.frame, this.evicted);
-          for (let i = 0; i < a.evictedCount; i++) backend.deleteMesh(this.evicted[i] ?? 0);
-          if (a.ok) backend.uploadMesh(m, geom);
+          for (let i = 0; i < a.evictedCount; i++) this.deleteShapes(backend, this.evicted[i] ?? 0);
+          if (!a.ok) continue;
+          this.shapes?.set(m, [geom], (handle, g) => backend.uploadMesh(handle, g));
+          this.bare.set(m, geom);
+          this.uploaded = true;
         }
         // keys in `more` may be asked again; keys the source did not answer stay boxes
         const more = new Set(r.more);
@@ -910,11 +1155,14 @@ export class View3dEngine implements View3dApi {
     s.meshesInFlight = r ? r.inFlight : 0;
     s.gpuBytes = (r?.usedBytes ?? 0) + (this.chunks?.bytes ?? 0) + (this.backend?.framebufferBytes() ?? 0);
     s.limited = l.limited || (r?.limited ?? false);
+    s.errorPx = l.errorPx;
     s.sceneBytes = this.store?.loadedBytes ?? 0;
   }
 
   stats(): ViewStats {
-    return { ...this.lastStats, lodChunks: [...this.lastStats.lodChunks] };
+    const { step, settled } = this.auto;
+    const timedBy = this.backend?.timedBy() ?? null;
+    return { ...this.lastStats, lodChunks: [...this.lastStats.lodChunks], step, settled, timedBy };
   }
 
   sample(): FrameSample {
@@ -1090,22 +1338,20 @@ export class View3dEngine implements View3dApi {
     this.requestRender();
   }
 
-  setColour(trueColour: boolean): void {
-    const s = this.scene;
-    if (!s || (s.target.colour === true) === trueColour) return;
-    const next: SceneTarget = { ...s.target };
-    delete next.colour;
-    s.target = trueColour ? { ...next, colour: true } : next;
-    // the other colours are a new scene: its own detail may be pending (colours not read yet)
-    s.swapFrom = Infinity;
-    s.earlyDetail = [];
-    // nothing drawn yet: start over in the colours asked for (nothing has been framed)
-    if (s.sceneId === null) {
-      this.open(s.source, s.target);
-      return;
-    }
-    // a hand-over on its way finds the target changed and opens again in the colours asked for
-    if (!s.swapping) this.reopen(s, "colour");
+  setDetail(detail: View3dDetail): void {
+    if (detail === this.detail) return;
+    this.detail = detail;
+    this.auto = new AutoDetail();
+    this.lookingSince = this.opts.now();
+    // (the last picture stays while Automatic climbs, as for a new scene; one on its way brings its own wait)
+    if (detail === "auto" && this._state.kind === "ready" && !this.scene?.next) this.beginHold();
+    this.requestRender();
+  }
+
+  /** What a frame may draw now: the chosen detail's budgets, with the host's own over them. */
+  private budgets(): PlanBudgets {
+    const chosen = budgetsFor(this.detail, this.auto);
+    return this.opts.budgets ? { ...chosen, ...this.opts.budgets } : chosen;
   }
 
   get colour(): boolean {

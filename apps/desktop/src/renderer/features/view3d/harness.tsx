@@ -87,6 +87,7 @@ export async function mountColourProbe(): Promise<ColourProbe> {
   document.body.append(host);
   const ref = createRef<View3dApi | null>();
   let backend: RenderBackend | null = null;
+  let aimed = false;
   type Outcome = { state: ColourProbe["state"]; message: string };
   let drawn: (o: Outcome) => void = () => undefined;
   const settled = new Promise<Outcome>((r) => (drawn = r));
@@ -105,18 +106,19 @@ export async function mountColourProbe(): Promise<ColourProbe> {
           drawn({ state: s.error.code === "no-webgl2" ? "no-webgl2" : "error", message: s.error.message });
       }}
       onFrame={(st) => {
-        if (st.drawCalls > 0 && st.meshesResident >= 7) drawn({ state: "drawn", message: "" });
+        // straight down over the squares, close enough that every mesh is drawn as itself. Not on a frame before the
+        // scene is there: the engine frames the scene when it comes, over whatever camera was set
+        if (!ref.current?.header) return;
+        if (!aimed) {
+          aimed = true;
+          ref.current.setCamera(
+            { target: { x: 15, y: 0.5, z: 10 }, distance: 30, bearing: 0, elevation: 90 },
+            false,
+          );
+        } else if (st.drawCalls > 0 && st.meshesResident >= 7) drawn({ state: "drawn", message: "" });
       }}
     />,
   );
-  // straight down over the squares, close enough that every mesh is drawn as itself (once the scene is here)
-  let aimed = false;
-  const aim = setInterval(() => {
-    const a = ref.current;
-    if (aimed || !a || a.state.kind !== "ready") return;
-    aimed = true;
-    a.setCamera({ target: { x: 15, y: 0.5, z: 10 }, distance: 30, bearing: 0, elevation: 90 }, false);
-  }, 50);
   const outcome = await Promise.race([
     settled,
     new Promise<Outcome>((r) => {
@@ -126,7 +128,6 @@ export async function mountColourProbe(): Promise<ColourProbe> {
     }),
   ]);
   const ready = outcome.state;
-  clearInterval(aim);
   const empty: ProbeSquare = { coverage: 0, pixels: 0, mean: [0, 0, 0], nearest: [] };
   const L = (() => {
     const l = [-0.45, 0.8, -0.35];

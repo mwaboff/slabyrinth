@@ -246,6 +246,18 @@ describe("IPC conformance: main and the fake bridge answer alike", () => {
     expect(m2).toMatchObject({ approved: true, approvedVersion: 1, phase: "build" });
   });
 
+  it("plan:approve: a sealed room is approved when the GM accepts the problems", async () => {
+    const [m, f] = await onBoth(async (h) => {
+      const r = ok(await h.invoke("plan:approve", { version: 1, acceptProblems: true }));
+      const snap = ok(await h.invoke("project:snapshot", undefined));
+      const other = await h.invokeRaw("plan:approve", { version: 1, acceptProblems: false });
+      return { r, approvedVersion: snap.approvedVersion, other: other.ok };
+    }, SEALED);
+    expect(m).toEqual(f);
+    expect(m).toMatchObject({ r: { approved: true, blocking: [] }, approvedVersion: 1, other: false });
+    expect(m?.r.warnings.join(" ")).toContain("walled in");
+  });
+
   it("plan:approve: an unreachable warning alone blocks approval", async () => {
     const [m, f] = await onBoth(async (h) => {
       const r = ok(await h.invoke("plan:approve", { version: 1 }));
@@ -280,6 +292,56 @@ describe("IPC conformance: main and the fake bridge answer alike", () => {
       hasTone: false,
       bad: "validation",
       unknown: "validation",
+    });
+  });
+
+  it("project:rename, new maps and copies: a taken name is refused in the same words, and made names are free", async () => {
+    const [m, f] = await onBoth(async (h) => {
+      const first = ok(await h.invoke("project:new", {}));
+      const second = ok(await h.invoke("project:new", {}));
+      const refused = await h.invoke("project:rename", { name: "  untitled  MAP " });
+      const kept = ok(await h.invoke("project:snapshot", undefined)).name;
+      const empty = await h.invoke("project:rename", { name: "   " });
+      ok(await h.invoke("project:rename", { name: " Hall:  of Ash " }));
+      const hall = ok(await h.invoke("project:snapshot", undefined));
+      const copies: string[] = [];
+      for (let i = 0; i < 2; i++) {
+        const copy = ok(await h.invoke("project:duplicate", { path: hall.filePath ?? "" }));
+        const opened = ok(await h.invoke("project:open", { path: copy.path }));
+        copies.push(opened?.name ?? "", path.win32.basename(copy.path));
+      }
+      // the path it had before it was renamed: still this map's, until another map takes it
+      const before = second.filePath ?? "";
+      const byOldPath = [ok(await h.invoke("project:open", { path: before }))?.name];
+      const third = ok(await h.invoke("project:new", {}));
+      byOldPath.push(ok(await h.invoke("project:open", { path: before }))?.name);
+      return {
+        byOldPath,
+        made: [first.name, second.name, third.name],
+        refused: refused.ok ? "renamed" : refused.error,
+        kept,
+        empty: empty.ok ? "renamed" : empty.error,
+        renamed: [hall.name, path.win32.basename(hall.filePath ?? "")],
+        copies,
+      };
+    });
+    expect(m).toEqual(f);
+    expect(m).toEqual({
+      byOldPath: ["Hall: of Ash", "Untitled map 2"],
+      made: ["Untitled map", "Untitled map 2", "Untitled map 2"],
+      refused: {
+        code: "validation",
+        message: 'You already have a map called "Untitled map". Try another name.',
+      },
+      kept: "Untitled map 2",
+      empty: { code: "validation", message: "A map needs a name." },
+      renamed: ["Hall: of Ash", "Hall- of Ash.slabyrinth"],
+      copies: [
+        "Hall: of Ash (copy)",
+        "Hall- of Ash (copy).slabyrinth",
+        "Hall: of Ash (copy) 2",
+        "Hall- of Ash (copy) 2.slabyrinth",
+      ],
     });
   });
 

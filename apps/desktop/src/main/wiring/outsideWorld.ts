@@ -83,7 +83,13 @@ function inertWorld(userData: string, logger: Logger): OutsideWorld {
   // Safe mode only (e2e/smoke): lets a Playwright spec read `.last` via electronApp.evaluate.
   (globalThis as { __slabyrinthClipboard?: typeof memory }).__slabyrinthClipboard = memory;
   return {
-    dialogs: cancelAllDialogs,
+    dialogs: {
+      ...cancelAllDialogs,
+      choose: (o) => {
+        logger.info("safe mode: question answered by itself", { title: o.title });
+        return cancelAllDialogs.choose(o);
+      },
+    },
     clipboard: new ClipboardService(memory),
     openExternal: (url) => {
       logger.info("safe mode: openExternal suppressed", { scheme: url.split(":")[0] });
@@ -96,7 +102,7 @@ function inertWorld(userData: string, logger: Logger): OutsideWorld {
       await fsp.rename(file, path.join(dir, `${String(Date.now())}-${path.basename(file)}`));
     },
     showItemInFolder: () => undefined,
-    locator: inertLocator,
+    locator: { ...inertLocator, fs: testInstallFs(process.env["SLABYRINTH_TEST_INSTALL_DIR"]) },
     probe: inertProbe,
     hotkeys: memoryHotkeys(),
   };
@@ -143,7 +149,11 @@ const execFileP = (
   });
 
 function electronDialogs(getWindow: () => BrowserWindow | null): Dialogs {
-  const parent = (): BrowserWindow | undefined => getWindow() ?? undefined;
+  // (a question about the last save comes after the window is gone)
+  const parent = (): BrowserWindow | undefined => {
+    const w = getWindow();
+    return w === null || w.isDestroyed() ? undefined : w;
+  };
   return {
     async openFile(o) {
       const opts = {
@@ -157,7 +167,12 @@ function electronDialogs(getWindow: () => BrowserWindow | null): Dialogs {
       return r.canceled ? null : (r.filePaths[0] ?? null);
     },
     async saveFile(o) {
-      const opts = { title: o.title, defaultPath: o.defaultPath, filters: o.filters };
+      const opts = {
+        title: o.title,
+        defaultPath: o.defaultPath,
+        filters: o.filters,
+        properties: ["showOverwriteConfirmation" as const], // (Linux only asks when told to; the others always do)
+      };
       const w = parent();
       const r = w ? await dialog.showSaveDialog(w, opts) : await dialog.showSaveDialog(opts);
       return r.canceled || !r.filePath ? null : r.filePath;
@@ -187,6 +202,11 @@ function electronDialogs(getWindow: () => BrowserWindow | null): Dialogs {
       const r = w ? await dialog.showMessageBox(w, opts) : await dialog.showMessageBox(opts);
       return r.response === 0;
     },
+    async choose(o) {
+      const opts = { ...o, type: "warning" as const, defaultId: 0, cancelId: 0, noLink: true };
+      const w = parent();
+      return (w ? await dialog.showMessageBox(w, opts) : await dialog.showMessageBox(opts)).response;
+    },
   };
 }
 
@@ -203,6 +223,22 @@ const inertLocator: LocatorEnv = {
     listDir: () => Promise.resolve([]),
   },
 };
+
+/** Safe mode sees no file, or only those of the made-up TaleSpire install an e2e spec wrote and named. */
+function testInstallFs(install: string | undefined): LocatorEnv["fs"] {
+  if (install === undefined || install === "") return inertLocator.fs;
+  const real = nodeReadonlyFs;
+  const inside = (p: string): boolean => {
+    const rel = path.relative(install, p);
+    return !path.isAbsolute(rel) && rel.split(path.sep)[0] !== "..";
+  };
+  return {
+    stat: (p) => (inside(p) ? real.stat(p) : inertLocator.fs.stat(p)),
+    readFile: (p) => (inside(p) ? real.readFile(p) : disabled()),
+    readText: (p) => (inside(p) ? real.readText(p) : disabled()),
+    listDir: (p) => (inside(p) ? real.listDir(p) : inertLocator.fs.listDir(p)),
+  };
+}
 
 const inertProbe: ProcessProbe = {
   execFile: disabled,

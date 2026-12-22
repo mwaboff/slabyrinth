@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { MapPlan } from "../../../src/contracts/plan";
+import { GENERATOR_VERSIONS, type MapPlan } from "../../../src/contracts/plan";
 import {
   INVALID_JSON_KEY,
   PICTURE_BUDGET_CODE,
@@ -19,6 +19,7 @@ import {
   type ExecutorPorts,
 } from "../../../src/agent";
 import { loadPlan } from "../../fixtures";
+import { TWINS } from "../../fixtures/relatives";
 import { bundledPalettes } from "../../../src/palette";
 import { validatePlan } from "../../../src/plan";
 import { resolvePlan } from "../../../src/resolve";
@@ -82,6 +83,18 @@ describe("create_plan", () => {
     };
     expect(report).toMatchObject({ status: "applied", version: 1 });
     expect(report.added).toContain("front");
+  });
+
+  it("stamps the newest generator, whatever the model wrote", async () => {
+    for (const wrote of [{}, { generator: 1 }]) {
+      const out = await exec(ctx(null), "create_plan", {
+        replace: false,
+        summary: "First draft",
+        plan: { ...authored(loadPlan("two-rooms-door")), ...wrote },
+      });
+      expect(out.ok).toBe(true);
+      if (out.ok) expect(out.newPlan?.plan.generator).toBe(Math.max(...GENERATOR_VERSIONS));
+    }
   });
 
   it("fills omitted level lists and seed", async () => {
@@ -230,6 +243,53 @@ describe("create_plan", () => {
   });
 });
 
+describe("the pieces of the GM's install a new plan remembers", () => {
+  const id = "11111111-0000-4000-8000-000000000001";
+  const relatives = { [id]: TWINS[id] } as NonNullable<MapPlan["relatives"]>;
+  const draft = { replace: true, summary: "Draft", plan: authored(loadPlan("two-rooms-door")) };
+  const made = async (over: Partial<AgentToolContext>, plan: MapPlan | null = null): Promise<MapPlan> => {
+    const out = await exec(ctx(plan, plan ? 3 : 0, over), "create_plan", draft);
+    if (!out.ok || !out.newPlan) throw new Error(text(out));
+    return out.newPlan.plan;
+  };
+
+  it("are written by the app when the plan is made, and nothing when it has none", async () => {
+    expect((await made({ relatives })).relatives).toEqual(relatives);
+    expect(await made({ relatives: {} })).not.toHaveProperty("relatives");
+    expect(await made({})).not.toHaveProperty("relatives");
+  });
+
+  it("are never the model's to write", async () => {
+    const plan = { ...draft.plan, relatives };
+    const out = await exec(ctx(null, 0, { relatives }), "create_plan", { ...draft, plan });
+    expect(out.ok).toBe(false);
+    expect(text(out)).toContain("/plan/relatives");
+  });
+
+  it("stay through an edit, whatever the install has by then; a map started over takes that day's", async () => {
+    const plan = await made({ relatives });
+    const other = { [Object.keys(TWINS)[2] ?? ""]: Object.values(TWINS)[2] } as typeof relatives;
+    const edit = await exec(ctx(plan, 3, { relatives: other }), "edit_plan", {
+      baseVersion: 3,
+      summary: "A note",
+      ops: [{ op: "update", id: "front", set: { notes: "Dusty." } }],
+    });
+    expect(edit.ok && edit.newPlan?.plan.relatives).toEqual(relatives);
+    expect((await made({ relatives: other }, plan)).relatives).toEqual(other);
+  });
+
+  it("are not shown to the model, which would pay for them", async () => {
+    const plan = await made({ relatives: TWINS });
+    const shown = await exec(ctx(plan), "view_plan", { format: "json" });
+    expect(JSON.parse(text(shown))).toMatchObject({ plan: { title: plan.title } });
+    // (the outline falls back to the plan's JSON when there is no outline to give)
+    const bare = createToolExecutor({ ...defaultExecutorPorts, outline: null });
+    const fallback = await bare(ctx(plan), "view_plan", { format: "outline" });
+    expect(text(fallback)).toContain(plan.title);
+    for (const t of [text(shown), text(fallback)]) expect(t).not.toMatch(/relatives|11111111-/);
+  });
+});
+
 describe("edit_plan", () => {
   const plan = loadPlan("two-rooms-door");
 
@@ -332,7 +392,6 @@ describe("invalid and truncated input", () => {
     const out = await exec(ctx(loadPlan("single-room"), 3), "edit_plan", { baseVersion: 3, summary: "cut" });
     expect(out.ok).toBe(false);
     expect(text(out)).toContain('"path":"/ops"');
-    expect(text(out)).toContain('"path":"/changes"');
   });
 
   it("rejects unknown tools and wrong types for every tool", async () => {
@@ -514,6 +573,40 @@ describe("other tools", () => {
     expect(asked.at(-1)).toEqual({ colour: "true" });
   });
 
+  it("a close-up asks after the thing's likeness before its faults, and says what share of its space it fills (tools-1.15.0 on)", async () => {
+    const render3d = () =>
+      Promise.resolve({
+        png: new Uint8Array([137]),
+        captions: ["1. close"],
+        suggestions: "MEASURED: a fault",
+      });
+    const yard = loadPlan("assembly-ground", { generator: 9 });
+    const look = async (shot: string, toolsVersion: string) =>
+      (await exec(ctx(yard, 3, { render3d, toolsVersion }), "view_build_3d", { shots: [shot] })).content.map(
+        (c) => (c.type === "text" ? c.text : c.type),
+      );
+    const close = await look("close:shelter_west", TOOLS_VERSION);
+    expect(close.slice(1)).toEqual(["image", close[2], "MEASURED: a fault"]);
+    // its own cells of the level's, not both shelters'
+    const L = resolvePlan(yard, bundledPalettes()).levels[0];
+    const cells = L?.arrangements?.find((a) => a.id === "shelter_west")?.cells.length ?? 0;
+    expect(cells).toBeGreaterThan(0);
+    expect(close[2]).toMatch(
+      /^First its likeness, then the faults: would someone who had not read the request name this thing/,
+    );
+    expect(close[2]).toMatch(
+      new RegExp(` It takes ${String(cells)} of the \\d+ cells of .+ \\(\\d+ %\\)\\.$`),
+    );
+    // a design alone stands nowhere: no share
+    expect((await look("design:shelter", TOOLS_VERSION))[2]).toMatch(/would help most\?$/);
+    // a released version's result is what it was, and so is a view that is no close-up
+    expect((await look("close:shelter_west", "tools-1.14.0")).slice(1)).toEqual([
+      "image",
+      "MEASURED: a fault",
+    ]);
+    expect((await look("overview", TOOLS_VERSION)).slice(1)).toEqual(["image", "MEASURED: a fault"]);
+  });
+
   it("view_build_3d close-ups (tools-1.14.0 on): close: and design: reach the renderer in the game's colours; tools-1.13.0 still refuses them", async () => {
     const asked: unknown[] = [];
     const render3d = (req: unknown) => {
@@ -629,6 +722,24 @@ describe("other tools", () => {
     });
     const none = await exec(ctx(plan, 3, { estimate: () => null }), "compile_preview", {});
     expect(text(none)).toContain("unavailable");
+  });
+
+  it("compile_preview is not clean while the plan's own findings are open, as edit_plan says of the same version", async () => {
+    expect(JSON.parse(text(await exec(ctx(plan, 3), "compile_preview", {})))).toMatchObject({
+      checks: "clean: no build errors or warnings",
+    });
+    const shut = structuredClone(plan);
+    for (const l of shut.levels) l.openings = [];
+    const said = text(await exec(ctx(shut, 3), "view_plan", { format: "outline" }));
+    const [, errors, warnings] = /NOT CLEAN — (\d+) errors?, (\d+) warnings?/.exec(said) ?? [];
+    expect(Number(errors) + Number(warnings)).toBeGreaterThan(0);
+    const { checks } = JSON.parse(text(await exec(ctx(shut, 3), "compile_preview", {}))) as {
+      checks: string;
+    };
+    expect(checks).toContain(
+      `NOT CLEAN: no build errors or warnings, but the plan has ${errors ?? ""} error(s), ${warnings ?? ""} warning(s) open: `,
+    );
+    expect(checks).toMatch(/area_sealed ×\d \(\w+/);
   });
 
   it("list_catalog", async () => {

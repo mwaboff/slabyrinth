@@ -9,6 +9,7 @@ import {
   STEPS_RANGE,
 } from "../agentSettings";
 import type { AppSettings } from "../project";
+import { VIEW3D_DETAILS } from "../view3dDetail";
 import { costSchema, modelSelectionSchema, pathSchema, providerIdSchema, usageSchema } from "./common";
 
 /**
@@ -108,6 +109,8 @@ export const settingsSchema = z.object({
     mapThemeId: z.string().min(1).max(64),
     gridVisible: z.boolean(),
     onLaunch: z.enum(["home", "last_project"]),
+    // (a word this version does not know reads as Automatic, and the rest of the group is kept)
+    view3dDetail: z.enum(VIEW3D_DETAILS).optional().catch(undefined),
   }),
   suppressAssetWarning: z.boolean(),
   defaultSystem: defaultSystemSchema.nullable(),
@@ -161,6 +164,7 @@ export const settingsPatchSchema = z.strictObject({
       mapThemeId: z.string().min(1).max(64).optional(),
       gridVisible: z.boolean().optional(),
       onLaunch: z.enum(["home", "last_project"]).optional(),
+      view3dDetail: z.enum(VIEW3D_DETAILS).optional(),
     })
     .optional(),
   suppressAssetWarning: z.boolean().optional(),

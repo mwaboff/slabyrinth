@@ -387,7 +387,7 @@ export function ControlsButton() {
         }}
       >
         <Icon name="help" />
-        Controls
+        <span className="tool__label">Controls</span>
       </button>
       {open && (
         <div ref={card} className="popover v3help" role="dialog" aria-label="3D controls">

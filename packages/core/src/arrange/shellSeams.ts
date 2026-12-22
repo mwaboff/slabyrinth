@@ -5,8 +5,10 @@
  * model cannot follow from outside the helper: it refuses the part instead, saying where and why
  * (arrange/assembly.ts). Pieces and their measured shapes only.
  */
+import { contentCache } from "../util/build";
+import { canonicalJson } from "../util/canonical";
 import { partSlits, partView, surfaceGaps } from "./joints";
-import { drawnBox, poseOf } from "./jointsShape";
+import { drawnBox, poseOf, shapeOf } from "./jointsShape";
 import type { Placed } from "./piece";
 
 /** A seam this wide or more is open (the build's: compile/verify/joints.ts SEAMS.open; a test holds them equal). */
@@ -26,8 +28,18 @@ export interface OpenJoint {
   readonly pieces: readonly [string, string];
 }
 
+/** Readings by all that is read: a big shell takes half a second, and most edits of a map change none of its designs. */
+const READINGS = contentCache<readonly OpenJoint[]>(32);
+
 /** The open joints of a helper's pieces, read as the build reads them (see the header), widest first. */
-export function openJoints(laid: readonly Placed[]): OpenJoint[] {
+export function openJoints(laid: readonly Placed[]): readonly OpenJoint[] {
+  const used = new Map(laid.map((p) => [p.piece.variant.wanted, p]));
+  const facts = [...used.values()].map((p) => [p.piece.variant.uuid, p.piece.variant.geom, shapeOf(poseOf(p)) ?? null]); // prettier-ignore
+  const poses = laid.map((p) => [p.piece.variant.wanted, p.x, p.y, p.z, p.yaw, p.group ?? null]);
+  return READINGS(canonicalJson([[...used.keys()], facts, poses]), () => readJoints(laid));
+}
+
+function readJoints(laid: readonly Placed[]): OpenJoint[] {
   // (read as laid: the expander stores a helper's pieces to the hundredth of a tile, as the slab does. The readings
   // are not quite the same wherever a shell stands (a sampled station on a borderline joint can fall either side), so
   // it is read where it is laid and moved off its frame's origin each way, and is closed only where all agree)

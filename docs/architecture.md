@@ -28,7 +28,7 @@ The contracts pass a syntax check (Node type stripping). Nobody has run `tsc` on
 | Model edits | `create_plan` once; after that, a transactional batch of id-addressed ops via `edit_plan`. Every rejection returns structured, hinted errors and leaves the plan unchanged. |
 | Model's view of the plan | Append-only. Tool results carry a change report plus an ASCII view of the changed region. `view_plan` returns an outline, ASCII, or JSON on demand. `view_map_image` returns a PNG on demand (not by default). When the plan or brief changed out of band, an app context message carries the diff and a fresh outline. |
 | Agent loop | Manual streaming loop in the main process (`ConversationEngine`). It is provider-neutral and talks to a `ChatProvider`. v1 has one provider, Anthropic, using `@anthropic-ai/sdk`. |
-| Anthropic specifics (adapter only) | Adaptive thinking (`display: "summarized"`); `output_config.effort`; `fallbacks: "default"` (beta `server-side-fallback-2026-07-01`); `eager_input_streaming` on all client tools; frozen tools and system; 1 h breakpoint on the system prompt plus automatic 5 m tail caching; server-side compaction (beta); `drop_block` thinking binding (beta); refusal handling. |
+| Anthropic specifics (adapter only) | Adaptive thinking (`display: "titles"`, beta; `"summarized"` when the GM reads the reasoning); `output_config.effort`; `fallbacks: "default"` (beta `server-side-fallback-2026-07-01`); `eager_input_streaming` on all client tools; frozen tools and system; 1 h breakpoint on the system prompt plus automatic 5 m tail caching; server-side compaction (beta); `drop_block` thinking binding (beta); refusal handling. |
 | Model / effort | `{providerId, modelId, effort}` per conversation, chosen per message, persisted per project. A capability descriptor comes from the Models API merged with a bundled table. Changes take effect at turn boundaries only and are appended to the transcript as markers. There are no per-phase model presets. Smart effort works only through per-message effort. |
 | Compiler | validate → resolve → realize(palettes, orientation) → chunk (k-d split, measured by real gzip) → encode (v2, BigInt u64) → export bundle. Two global corner markers give every chunk the same bounding box. |
 | Assets | The compiler depends **only on palettes**. Palettes are committed, about 125 assets, and carry geometry. The full catalog comes from the user's install at runtime and is optional enrichment; it is never committed or bundled. |
@@ -256,7 +256,7 @@ All generators use **integer-lattice value noise and arithmetic only**: `+ − �
 
 ### 2.8 Validation
 
-Validation is a pure function `validatePlan(plan, ctx {checks, themes})` that returns `PlanIssue[]` with stable codes. **Errors** block (op batches are rejected, approval is blocked). **Warnings** don't block.
+Validation is a pure function `validatePlan(plan, ctx {checks, themes})` that returns `PlanIssue[]` with stable codes. **Errors** block (op batches are rejected, approval is blocked). **Warnings** don't block. The GM may approve a plan in spite of its playability problems (`plan:approve` with `acceptProblems`); an error that keeps the plan from being built blocks approval always (`plan/gate.ts` `approvalGate`).
 
 Errors:
 - Zod schema failures. Messages are rewritten for the model: path, expected value, and nearest valid enum value.
@@ -486,10 +486,11 @@ send(text, selection?, answers?, intent?):
      Update totals and modelSeen.
 ```
 
-**Plan locking.** UI geometry and text edits are refused with code `busy` while a turn runs. The UX already makes the map read-only during revisions.
+**Plan locking.** UI geometry and text edits are refused with code `busy` while a turn runs. The UX already makes the map read-only during revisions. The map's name is not part of the plan: `project:rename` works at any time.
 
 **Cancellation.** One `AbortController` per turn is passed as the request `signal`.
-- On abort, the step in flight is discarded from the API transcript. Streamed text is kept display-only, marked "Stopped" (UX §5.6), using `excludedFromContext`.
+- On abort, the step in flight is discarded from the API transcript. An assistant item always marks the place, display-only (`excludedFromContext`), shown as "Stopped" (UX §5.6): the text streamed so far, and a notice when a thought or a plan change was cut off.
+- The GM's next message then gets one `resumed` context item before it (`agent/stoppedReply.ts`): the GM stopped the reply, the text it had written (its last 2000 characters), what was cut off, the version the map is at. It is worked out from the conversation alone, so it also comes after a restart, never twice, and not after Retry.
 - Tools already executed in earlier steps stay applied, as versions. Their results are already in the transcript, so the history stays consistent, and the GM can undo.
 
 **Retries.**
@@ -600,22 +601,24 @@ Phases are **derived** from data, as the UX specifies: brief (no version), plan,
 
 | Model | Effort levels | Default effort | Thinking | Server fallbacks | Price in / out / cache read per MTok |
 |---|---|---|---|---|---|
-| `claude-opus-5-5` | low…max | **medium** | always (adaptive) | `"default"` | $4 / $20 / $0.20 |
-| `claude-fable-5-2` | low…max | high | always | `"default"` | $8 / $40 / $0.20 |
-| `claude-sonnet-5-5` (default for new projects, at medium; decisions.md 2026-11-29) | low…max | high | adaptive (cannot disable) | `"default"` | $2 / $10 / $0.10 |
 | `claude-haiku-5-5` | low…max | **medium** | adaptive | none (not offered) | $0.10 / $0.50 (≤100K prompt), $0.50 / $2.50 above |
+| `claude-sonnet-5-6` (Recommended; default for new projects, at medium; decisions.md 2026-12-21) | low…max | **medium** | always (adaptive) | `"default"` | $2 / $10 / $0.10 |
+| `claude-opus-5-6` | low…max | **medium** | always (adaptive) | `"default"` | $4 / $20 / $0.20 |
+| `claude-fable-5-2` | low…max | high | always | `"default"` | $8 / $40 / $0.20 |
+| `claude-sonnet-5-5` (earlier; "Other models") | low…max | high | adaptive (cannot disable) | `"default"` | $2 / $10 / $0.10 |
+| `claude-opus-5-5` (earlier; "Other models") | low…max | **medium** | always (adaptive) | `"default"` | $4 / $20 / $0.20 |
 
 - Cache writes: 1.25× (5 m) or 2× (1 h) of input.
-- Prices are an estimate as of 2026-11 (`Pricing.asOf`), and the UI says so.
+- Prices are Anthropic's published ones as of `Pricing.asOf`. `pricingOf` also knows models that are not in the picker's table (fallback targets, and newer ones found through the Models API).
 - Unknown new models from the API appear under "Other models". Their effort levels come from the capabilities tree, with default `high` if supported. They have no guidance.
 - Non-Anthropic models may have `effort.supported=false`. The UI then hides the effort control.
 
-**Selection and switching.** The selection is `{providerId, modelId, effort}` per conversation and is saved in the project. It applies to the **next** message; changes are refused while a turn runs. Each change appends a `marker` item and a system line ("Now using Opus · Thorough"). The safe behaviour:
+**Selection and switching.** The selection is `{providerId, modelId, effort}` per conversation and is saved in the project. It applies to the **next** message; changes are refused while a turn runs. Each change appends a `marker` item and a system line ("Now using Opus · High"). The safe behaviour:
 
-- **Effort change, same model.** The Anthropic adapter renders the marker as an effort-only `{role:"system", content:[], output_config:{effort}}` message (beta `mid-conversation-output-config-2026-07-01`) when the model supports it (Opus 5.5, Sonnet 5.5, Haiku 5.5, Fable 5.2). This keeps the prompt cache. Otherwise it changes the top-level `output_config.effort`, which invalidates the messages cache; the popover says "next message re-reads the conversation" with an estimated cost. If the effort is not valid for the model, it snaps to the model's default, as UX §5.8 specifies.
+- **Effort change, same model.** The Anthropic adapter renders the marker as an effort-only `{role:"system", content:[], output_config:{effort}}` message (beta `mid-conversation-output-config-2026-07-01`) when the model supports it (every model in the table above). This keeps the prompt cache. Otherwise it changes the top-level `output_config.effort`, which invalidates the messages cache; the popover says "next message re-reads the conversation". If the effort is not valid for the model, it snaps to the model's default, as UX §5.8 specifies.
 - **Model change.**
-  - Caches are per model, so the next request re-reads everything uncached. `describeSwitch` estimates that cost, and the popover shows it inline; there is no modal, per UX.
-  - Thinking blocks are passed back **unchanged**: Opus 5.5 blocks are readable only by Fable 5.1/5.2 and Mythos, so the API drops what the new model can't read (unbilled; `model_binding_mismatch`).
+  - Caches are per model, so the next request re-reads everything uncached. `describeSwitch` says so, and the popover shows it inline; there is no modal, per UX.
+  - Thinking blocks are passed back **unchanged**: a model reads only some other models' blocks (`readsThinkingFrom`, from Anthropic's table of model switches; e.g. 5.6 reads 5.5's, 5.5 does not read 5.6's), and the API drops what the new model can't read (unbilled; `model_binding_mismatch`).
   - The adapter never strips blocks itself.
   - Tools stay frozen, including `view_map_image`, as above.
 - **Provider change** (future). The new adapter renders only neutral parts and ignores other providers' `providerState`.
@@ -641,7 +644,17 @@ Phases are **derived** from data, as the UX specifies: brief (no version), plan,
 
 These events are for display only; the final input is validated as a whole.
 
-**Reasoning display.** The adapter sends `thinking: {type:"adaptive", display:"summarized"}`, fixed for all conversations. The UI shows non-empty `thinking` text collapsed when `showReasoning` is on. On Opus 5.5, notes between tool calls arrive as `thinking` blocks, so this also gives progress narration.
+**Thinking.** A request asks for one of two displays; it may change between requests (cache and signatures are the same).
+- `display: "titles"` (default, beta): the model streams short lines on what it is working on. They are its own text: made one plain line, cut to 120 characters, never read by the app and not kept with the reply.
+- `display: "summarized"` when `showReasoning` is on, or when the titles beta is refused. The 5.5 models stream the summary while they think; Opus 5.6 and Sonnet 5.6 send it when the thought is over, so it is also shown, collapsed, with the finished reply.
+- With the token-count beta a long thought also streams events without text. The app takes them as signs of life only.
+- All of these become the neutral event `thinking` (with a `title` when there is one). Main passes on the start of a thought at once, then at most four titles and one sign of life a second (`thinkingPace.ts`).
+
+**What the app says while a run goes on.** The newest event decides (`chatReducer.ts` `doing`): waiting for Claude, thinking, writing a call, the app carrying it out, writing the reply, or waiting to retry until a time. `features/chat/activity.ts` turns that into one short word (stepper, map badge, status bar) and one line (the chat card, and the card where the first map will be), so all places agree; a new place takes its words there. A run counts from the moment the message is sent. After 45 s without any event from Claude a second line says so; after 10 minutes it says that the connection was probably lost and what to do. There are no guesses about how long something will take. Tests of what the window shows during a run take main's own events in main's own order (`src/conformance/liveApp.ts`), not a list written by hand.
+
+While Claude thinks, and only then, the main line of both cards is a playful one (`features/chat/thinkingLines.ts`, a plain list to edit), with Claude's title, or "Thinking", under it. A new one comes every 5 s, in an order shuffled per run and taken from the run's clock, so events never restart it and both cards show the same. The rings of the mark turn with it; with reduced motion only the words change. Beside the line about a long silence the main line is the plain one again. A screen reader hears a run's start, "Claude is thinking" once, one short line per version, and the run's end; never a title or a playful line.
+
+**Versions during a run.** Main saves a version in the middle of a step and the message that made it only at the step's end, after every call and the app's 3D look. The chat shows a version's card when the version is saved: `features/chat/versions.ts` finds the versions whose `messageId` is in no message yet, whatever tool made them, and `AiTurn` (`Thread.tsx`) puts them where they will stand once it is. One component draws a reply while it is made and ever after, and its blocks are keyed by step, so a card stays the same element in the same place when its message arrives. What only comes with the message (the brief's note, the 3D look) stands below the cards. The working card is always the last thing in the reply.
 
 ### 3.10 Anthropic adapter details (all provider-specific behaviour lives here)
 
@@ -653,9 +666,11 @@ client.beta.messages.stream({
   betas: [ "server-side-fallback-2026-07-01"   (not for haiku-5-5),
            "thinking-binding-controls-2026-08-01",
            "compact-2026-01-12",
-           "mid-conversation-output-config-2026-07-01" (if markers are used) ],
-  fallbacks: "default"                          (Opus 5.5 / Fable 5.2 / Sonnet 5.5),
-  thinking: { type: "adaptive", display: "summarized",
+           "mid-conversation-output-config-2026-07-01" (if markers are used),
+           "thinking-display-titles-2026-12-01" (with display "titles"),
+           "thinking-token-count-2026-05-13" ],
+  fallbacks: "default"                          (not for haiku-5-5),
+  thinking: { type: "adaptive", display: "titles",   // "summarized": §3.9
               block_binding: { prefix_mismatch_behavior: "drop_block" } },   // "error" in CI/dev
   output_config: { effort },                     // only when no per-message marker mechanism applies
   context_management: { edits: [ { type: "compact_20260112" } ] },  // server-side compaction (§3.13)
@@ -666,7 +681,7 @@ client.beta.messages.stream({
 }, { signal })
 ```
 
-- **Beta feature flags.** Every beta feature is a flag in the adapter. A 400 that names an unknown beta or field disables that flag for the session and retries once, then logs it.
+- **Beta feature flags.** Every beta feature is a flag in the adapter. A 400 that names an unknown beta or field disables that flag for the session and retries once, then logs it. A 400 that nothing explains is tried once more without the two betas that only serve the display of thinking (some organizations get a 400 for those); if that gets through, they stay off for the session.
 - **Fallbacks.** `fallbacks: "default"` is on by default, as the skill requires. The settings and About pages tell the user that a declined request may be answered by another Claude model, and the per-message meta line shows `servedBy`. `fallback` content blocks stay in place in `providerState.raw`; replay rules follow the skill.
 - **Refusal.** The adapter checks `stop_reason` before reading content. `refusal` produces `StepResult.refusal {category, explanation}`. The partial output is discarded from context and its text shown display-only with "The plan wasn't changed" (UX 10.5). Tools from that step never run.
 - **Eager input streaming.** The adapter catches only the SDK's JSON parse error, never `Anthropic.APIError`, and re-issues the step (cap 2). If it holds the `tool_use` block, the engine validates the input with Zod; a failure produces an `INVALID_JSON` or schema-error `tool_result`.
@@ -699,9 +714,11 @@ Consecutive user-role entries (tool_results followed by user) merge into one API
 - When `usage.iterations` is present (fallback), each attempt is priced at its own model's rates, and `attempts[]` lists them.
 - Cost uses the descriptor `Pricing`, including Haiku's above-100K tier.
 - Totals are kept per conversation, per project, and all-time (in settings).
-- The UI says these figures are estimates and that the Anthropic bill is authoritative.
+- The UI says the figures are counted from each reply's tokens at Anthropic's published prices.
 
-**Pre-send estimate (`chat:estimate`).** The estimate is: the last prompt size, plus the new text's tokens (characters ÷ 4), priced at cache-read rates if the last request was under 5 min ago (otherwise write rates); plus the expected output by intent and effort, from the median of this user's past turns or a built-in table. It is rounded per UX.
+**No forecasts** (decisions.md 2026-12-21). The app shows only what was counted. A model with no known price (`pricingOf`) has no cost: its tokens are shown and the app says the cost isn't counted. A stopped or failed reply never sends its final token count, so it can be counted low.
+
+**Warnings**, both from counted spending: per map (the title-bar meter), and per request (`perActionWarnUsd`): the renderer adds up the usage events of one GM message, its "Keep going"s included, and warns once when the total passes the amount. It never stops the work.
 
 ### 3.11 Weak or no tool calling (provider-neutral degradation)
 
@@ -750,7 +767,7 @@ Nothing in the engine, IPC, settings, tools, or cost code assumes Anthropic. The
 The project file holds everything; see `project.ts`. On reopen:
 
 - The engine rebuilds API messages from the neutral items and providers' `raw` payloads deterministically. Same provider and model gives a byte-identical prefix, so preserved thinking stays valid.
-- The cache is cold after the TTL, which costs one cache write on the next turn. The estimate shows it.
+- The cache is cold after the TTL, which costs one cache write on the next turn.
 - A different API key or organization causes `organization_binding_mismatch` drops, which are tolerated through `drop_block`.
 - A different model follows §3.8; a different provider uses neutral rendering.
 - A pending `ask_questions` card is restored from `pendingQuestions`.
@@ -880,7 +897,9 @@ found) | scanned 2026-11-18. Current brief: {…compact JSON…}. Plan: none yet
 2. the role's `fallback` role;
 3. drop the placement with a warning (never a hard failure).
 
-The catalog also supplies names for unknown uuids and the search for `custom` features.
+The catalog also supplies names for unknown uuids, the search for `custom` features and, when it has them, 16 listed pieces that join `feature.*` roles (`palette/auto.ts`). No other piece of it joins a palette.
+
+**A plan's own pieces (generator 9).** `MapPlan.relatives` holds pieces of the GM's install that no bundled palette names, each with the palette piece it stands beside; the app writes them when the plan is made (scene3d `geom/relatives.ts` finds them among the measured pieces). `palettesOf(plan, palettes)` (`palette/relatives.ts`) gives the palettes with them joined. `resolvePlan`, the compile and estimate entry points, `reviewDesign` and `qualityOfBuild` call it themselves; code that calls `realize` or `verifyBuild` on its own passes `palettesOf`'s result.
 
 **Role vocabulary.** Roles are semantic:
 - `floor.<Material>`, `fill.<Material|default>`;
@@ -1083,7 +1102,7 @@ The full list is in `ipc.ts`. Summary:
 | providers / models | `providers:list`, `providers:check`, `models:list` |
 | project | `project:new`, `open`, `saveCopyAs`, `rename`, `duplicate`, `trash`, `revealInFolder`, `close`, `snapshot`, `list`, `importPlan`, `exportPlan` · events `project:changed`, `menu:command` |
 | plan / history | `plan:applyOps`, `undo`, `redo`, `restore`, `getVersion`, `diff`, `approve`, `editText`, `brief:update` · event `plan:changed` |
-| chat | `chat:send`, `estimate`, `cancel`, `retry`, `continue`, `selectAlternative`, `previewSwitch`, `setSelection`, `setEffort`, `newConversation` · event `chat:event` (turn/step lifecycle, deltas, tool calls, progress, brief updates, question cards, notices, usage, finish/fail) |
+| chat | `chat:send`, `cancel`, `retry`, `continue`, `selectAlternative`, `previewSwitch`, `setSelection`, `setEffort`, `newConversation` · event `chat:event` (turn/step lifecycle, deltas, tool calls, progress, brief updates, question cards, notices, usage, finish/fail) |
 | build / export | `compile:estimate`, `compile:run`, `compile:cancel`, `build:setPasted`, `build:saveChunk`, `export:savePng`, `export:roomKeyMarkdown`, `clipboard:writeText` · event `compile:progress` |
 | TaleSpire / assets | `catalog:status`, `catalog:refresh`, `talespire:locate`, `setPath`, `copyAndOpen`, `isRunning`, `openUrl` · events `catalog:changed`, `catalog:warning` |
 | palettes | `palettes:list`, `reload`, `openFolder` |
@@ -1104,7 +1123,7 @@ React 19 with Zustand stores:
 | Store | Contents |
 |---|---|
 | `projectStore` | Snapshot mirror; applies `plan:changed` and `project:changed` |
-| `chatStore` | Items, in-flight stream buffers per turn and step, question cards, estimates |
+| `chatStore` | Items, in-flight stream buffers per turn and step, question cards |
 | `mapStore` | Active level, zoom/pan, layers, selection, compare target, hover |
 | `buildStore` | Last bundle and records, pasted ticks, guide step |
 | `settingsStore`, `catalogStore` | Settings and catalog status |
@@ -1120,6 +1139,7 @@ The stores are derived from IPC only. The renderer never computes authoritative 
   1. Write `<file>.tmp-<pid>`, `fsync`, rename over the target (Windows `fs.rename` replaces atomically on the same volume).
   2. Keep one `<file>.bak`, the previous good copy, rotated before the rename.
   3. On open, if JSON parsing fails, offer the `.bak`.
+- **Names.** Two maps Home lists never get one name: `shared/mapName.ts` decides for renames, new maps, copies and the fake bridge. In the projects folder the file follows the map's name; it moves inside the write chain, so a save never brings the old file back, and never replaces another file. A file that can't be moved keeps its name and is saved there. Until the app closes, `project:open` with the old path finds the map (a list drawn before the rename). In the renderer, calls that open, create or close a map take turns (`switchProject`).
 - **Read compatibility.**
   - A gzip-magic file is decompressed transparently, for future zipped saves.
   - `formatVersion` greater than supported shows UX 10.12 "newer version".
@@ -1149,7 +1169,7 @@ The stores are derived from IPC only. The renderer never computes authoritative 
 | `logs/` | Rotating, 5 × 1 MB. Never contains keys; prompts only with debug logging on. |
 | `thumbs/` | Project thumbnails |
 | `meshes/` | The 3D piece cache: shapes of TaleSpire's pieces, read from the user's own install (read-only), kept on this machine only, never sent anywhere and never bundled with the app. At most 512 MB, least recently used dropped first; Settings can clear it (only this folder, when it holds nothing but its own files). 3D pictures sent to Claude leave the PC like any map picture. |
-| `pieces/` | The piece facts (generator 8): what the mesh reader measured of each piece it read (`facts.json`: drawn box, ends, slope, outline, shape class, colour family, front; `shapes.bin`: the coarse shape probes; `kits.json`: each family's kits, from the whole-catalog pass, family by family), keyed by asset id, mesh identity and collider, with a format version (scene3d `source/factsFile.ts`). A few MB for the whole catalog; kept on this machine only, never sent anywhere and never bundled. Nothing reads it to build. |
+| `pieces/` | The piece facts (generator 8): what the mesh reader measured of each piece it read (`facts.json`: drawn box, ends, slope, outline, shape class, colour family, front; `shapes.bin`: the coarse shape probes; `kits.json`: each family's kits, from the whole-catalog pass, family by family), keyed by asset id, mesh identity and collider, with a format version (scene3d `source/factsFile.ts`). The pass starts by itself after each catalogue check and reads only what is new or changed. A few MB for the whole catalog; kept on this machine only, never sent anywhere and never bundled. No build reads it: a new plan is given the pieces that stand beside a palette piece once, when it is made (`MapPlan.relatives`, §4.2). |
 
 ### 6.5 Security posture
 
@@ -1515,10 +1535,10 @@ This removes the clipboard step but not hand placement. Open questions: whether 
    4. drop with a warning.
 
    The build still always succeeds, and `ExportBundle.substitutions` feeds the UX warning row ("Dungeon Wall 03 → Dungeon Wall 01, 38 places"). A catalog-based "closest asset" can appear as a **suggestion** in Settings ▸ Asset library for the later palette editor.
-3. **UX "recommended mid-tier model (Sonnet)" vs the brief's default `claude-opus-5-5`.** Chosen: Opus 5.5 at medium, marked Recommended. Sonnet 5.5 is offered as the cheaper option. Needs a decision.
+3. **UX "recommended mid-tier model (Sonnet)" vs the brief's default (Opus).** Decided with the move to Claude 5.6 (`decisions.md`, 2026-12-21): Sonnet 5.6 at medium is the default and marked Recommended. Opus 5.6 is offered beside it.
 4. **UX §9.4 per-seam markers vs research's two global corner markers.** Chosen: corner markers, with the second raised to the top of the map (an extension; verify in game). Paste-guide copy must change.
 5. **UX §8.7 "JSON, optionally zipped".** Plain JSON in v1; the reader accepts gzip.
-6. **UX §5.6 "Stopping keeps streamed text".** Kept for display only and never sent back to the model.
+6. **UX §5.6 "Stopping keeps streamed text".** Kept for display and never replayed as a message; the app's note before the next message quotes it.
 7. **UX Smart effort.** Active only where per-message effort exists; a top-level flip would reset the cache each time.
 8. **Research suggests Node `zlib`.** fflate is used so core stays platform-neutral. Acceptance compares raw payload bytes.
 9. **`palette-draft.json` vocabulary.** It is kit-shaped (`wall_1`, `floor_2x2`, flat entries) rather than semantic roles. The import script maps it, and the gaps (materials, many features) are listed in WP3's report.
@@ -1540,7 +1560,7 @@ This removes the clipboard step but not hand placement. Open questions: whether 
 ## 11. Open questions (need a decision from you or the user)
 
 1. Should levels be stacked at real heights or placed side by side by default in TaleSpire? (UX Q1; it affects marker placement and the paste guide.)
-2. Should the default model be Opus 5.5 at medium (better plans, about 2× Sonnet's cost) or Sonnet 5.5?
+2. The default model: decided, Sonnet 5.6 at medium (section 10, item 3).
 3. Can the server-side beta features be enabled by default for users' own keys? These are refusal fallbacks to other Claude models, compaction, thinking binding, and per-message effort. The plan is "on, with automatic disable on 400".
 4. Spending warning defaults: the UX suggests $0.25 per action and $2 per project.
 5. How deep should GM notes go (UX Q2)? It affects prompt guidance and output cost.

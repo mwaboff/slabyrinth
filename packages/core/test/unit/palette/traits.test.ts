@@ -184,9 +184,11 @@ describe("the theme-wide pool", () => {
   });
 
   it("hides roles the generator does not see", () => {
-    const cat = catalogWith({ "feature.aa": { minGenerator: 9, variants: [variant(1, prop(2, 0.1, 0.2))] } });
+    const cat = catalogWith({
+      "feature.aa": { minGenerator: LATEST + 1, variants: [variant(1, prop(2, 0.1, 0.2))] },
+    });
     expect(traitPool(cat, "test_theme", { trait: "beam" }, LATEST).paletteId).toBe("generic");
-    expect(traitPool(cat, "test_theme", { trait: "beam" }, 9).paletteId).toBe("test_theme");
+    expect(traitPool(cat, "test_theme", { trait: "beam" }, LATEST + 1).paletteId).toBe("test_theme");
   });
 
   it("is a pure function of the palette data: role insertion order and a fresh catalog change nothing", () => {
@@ -253,7 +255,7 @@ describe("what each bundled theme offers per trait", () => {
     const width = 18;
     const cell = (s: string): string => s.padEnd(width);
     const lines = [
-      `generator ${LATEST}; borrowable pieces of each trait (risky roles left out, one per asset)`,
+      `the newest generator; borrowable pieces of each trait (risky roles left out, one per asset)`,
       "",
       cell("theme") + TRAIT_IDS.map(cell).join("").trimEnd(),
       ...pools.map(

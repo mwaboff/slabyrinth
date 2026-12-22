@@ -1,8 +1,9 @@
 /**
  * Plan issues (playability sense-check, decisions.md): a count chip by the level tabs, a compact list grouped by
  * severity, map markers (MapView), the same list in the approve popover, and "Ask Claude to fix", which drops a
- * pre-filled message into the composer (never sends silently). The message is shown verbatim; the AI hint never is.
- * IssueList is generic so the Build screen's notes (compiler diagnostics) use the same component.
+ * pre-filled message into the composer (never sends silently). The GM reads what was found in the app's own words
+ * (issueWords.ts); Claude gets core's message and hint. IssueList is generic so the Build screen's notes (compiler
+ * diagnostics) use the same component.
  */
 import { useRef, type ReactNode } from "react";
 import type { MapPlan } from "@slabyrinth/core";
@@ -12,7 +13,9 @@ import { emptySel, useMap, type Sel } from "../../stores/map";
 import { useChat } from "../../stores/chat";
 import { levelShort } from "../../stores/project";
 import { cellName } from "../../lib/format";
+import { countsText, planCheck } from "../../lib/planCheck";
 import type { UiIssue } from "../../../shared/resolveCore";
+import { issueWords } from "./issueWords";
 
 export type Severity = "error" | "warning" | "info";
 
@@ -45,7 +48,7 @@ function Row({ it }: { it: ListItem }) {
     <li className={`issue issue--${it.severity}`}>
       <SeverityMark s={it.severity} />
       <div className="issue__body">
-        {it.onShow ? (
+        {it.onShow && it.onFix ? (
           <button className="issue__msg" onClick={it.onShow} title="Show on the map">
             {it.message}
           </button>
@@ -68,13 +71,34 @@ function Row({ it }: { it: ListItem }) {
           Ask Claude to fix
         </button>
       )}
+      {it.onShow && !it.onFix && (
+        <button
+          className="btn btn--ghost btn--sm issue__fix"
+          onClick={it.onShow}
+          title="Show on the map"
+          aria-label={`Show on the map: ${it.message}`}
+        >
+          Show
+        </button>
+      )}
     </li>
+  );
+}
+
+/** The rows alone, for a place that has its own heading. */
+export function IssueRows({ items }: { items: readonly ListItem[] }) {
+  return (
+    <ul className="issuerows">
+      {items.map((it) => (
+        <Row key={it.key} it={it} />
+      ))}
+    </ul>
   );
 }
 
 export function IssueList({
   items,
-  labels = { error: "Must fix before approving", warning: "Worth a look", info: "Notes" },
+  labels = { error: "Problems", warning: "Worth a look", info: "Notes" },
   onFixAll,
   empty,
 }: {
@@ -95,11 +119,7 @@ export function IssueList({
           <h4 className="eyebrow issuelist__h">
             {labels.error} · {errors.length}
           </h4>
-          <ul>
-            {errors.map((it) => (
-              <Row key={it.key} it={it} />
-            ))}
-          </ul>
+          <IssueRows items={errors} />
         </section>
       )}
       {warnings.length > 0 && (
@@ -107,11 +127,7 @@ export function IssueList({
           <h4 className="eyebrow issuelist__h">
             {labels.warning} · {warnings.length}
           </h4>
-          <ul>
-            {warnings.map((it) => (
-              <Row key={it.key} it={it} />
-            ))}
-          </ul>
+          <IssueRows items={warnings} />
         </section>
       )}
       {infos.length > 0 && (
@@ -119,11 +135,7 @@ export function IssueList({
           <summary className="eyebrow">
             {labels.info} · {infos.length}
           </summary>
-          <ul>
-            {infos.map((it) => (
-              <Row key={it.key} it={it} />
-            ))}
-          </ul>
+          <IssueRows items={infos} />
         </details>
       )}
       {onFixAll && errors.length + warnings.length > 1 && (
@@ -152,7 +164,7 @@ function elementSel(plan: MapPlan, id: string | undefined): Sel {
   return s;
 }
 
-/** Anything with a GM-facing message and an optional location: plan issues and compiler diagnostics alike. */
+/** Anything with core's message and an optional location: plan issues and compiler diagnostics alike. */
 export type Locatable = Pick<UiIssue, "message" | "levelId" | "elementId"> & {
   cell?: readonly [number, number];
   /** AI-facing hint (end-of-turn summaries carry it): never shown, only passed on in the pre-filled request. */
@@ -183,7 +195,7 @@ export function showIssue(plan: MapPlan, i: Locatable): void {
   }
 }
 
-/** Drops a pre-filled request into the composer; the user reads it and sends it. */
+/** Drops a pre-filled request into the composer, in core's words with its hints; the user reads it and sends it. */
 export function askToFix(plan: MapPlan, issues: readonly Locatable[]): void {
   const chat = useChat.getState();
   const lines = issues.map(
@@ -211,19 +223,26 @@ export function askToFix(plan: MapPlan, issues: readonly Locatable[]): void {
   chat.focusComposer();
 }
 
-export function issueItems(plan: MapPlan, issues: readonly UiIssue[], withFix: boolean): ListItem[] {
+/** `severity`: what the plan check (lib/planCheck.ts) made of them, which is not always the issue's own. */
+export function issueItems(
+  plan: MapPlan,
+  issues: readonly UiIssue[],
+  severity: Severity,
+  withFix: boolean,
+): ListItem[] {
+  const words = issueWords(plan);
   return issues.map((i, n) => {
     const it: ListItem = {
-      key: `${i.code}-${i.elementId ?? ""}-${n}`,
-      severity: i.severity,
-      message: i.message,
+      key: `${severity}-${i.code}-${i.elementId ?? ""}-${n}`,
+      severity,
+      message: words(i),
       where: issueWhere(plan, i),
     };
     if (i.levelId !== undefined || i.elementId !== undefined)
       it.onShow = () => {
         showIssue(plan, i);
       };
-    if (withFix && i.severity !== "info")
+    if (withFix)
       it.onFix = () => {
         askToFix(plan, [i]);
       };
@@ -245,10 +264,10 @@ export function IssuesChip({ plan }: { plan: MapPlan }) {
     },
     btn,
   );
-  const errors = issues.filter((i) => i.severity === "error").length;
-  const warnings = issues.filter((i) => i.severity === "warning").length;
-  if (errors + warnings === 0) return null; // quiet when the map is clean
-  const actionable = issues.filter((i) => i.severity !== "info");
+  const check = planCheck(issues);
+  const counts = countsText(check);
+  if (counts === "") return null; // quiet when the map is clean
+  const errors = check.problems.length;
   return (
     <span className="toolwrap issueswrap">
       <button
@@ -262,12 +281,7 @@ export function IssuesChip({ plan }: { plan: MapPlan }) {
         }}
       >
         <SeverityMark s={errors > 0 ? "error" : "warning"} />
-        {[
-          errors > 0 ? `${errors} problem${errors === 1 ? "" : "s"}` : "",
-          warnings > 0 ? `${warnings} warning${warnings === 1 ? "" : "s"}` : "",
-        ]
-          .filter(Boolean)
-          .join(" · ")}
+        {counts}
       </button>
       {open && (
         <div ref={pop} className="popover issuespop" role="dialog" aria-label="Plan issues">
@@ -276,9 +290,13 @@ export function IssuesChip({ plan }: { plan: MapPlan }) {
             <span className="muted">Things the party would run into at the table.</span>
           </div>
           <IssueList
-            items={issueItems(plan, issues, true)}
+            items={[
+              ...issueItems(plan, check.problems, "error", true),
+              ...issueItems(plan, check.warnings, "warning", true),
+              ...issueItems(plan, check.notes, "info", false),
+            ]}
             onFixAll={() => {
-              askToFix(plan, actionable);
+              askToFix(plan, [...check.problems, ...check.warnings]);
             }}
           />
         </div>

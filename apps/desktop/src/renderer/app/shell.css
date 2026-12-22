@@ -1,19 +1,21 @@
 /* App frame: title bar, banners, toasts, dialogs. Tokens only. */
+/* Everything fits the smallest window (960x600, main/window.ts): the page itself never scrolls, its parts do. `clip`
+   and not `hidden`, which the browser would still scroll to bring a focused control into view. */
 .app {
   height: 100%;
-  min-width: 1280px;
-  min-height: 720px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: var(--h-titlebar) auto minmax(0, 1fr);
   background: var(--bg);
   position: relative;
-  overflow: hidden;
+  overflow: clip;
 }
 
 .app__body {
   min-height: 0;
   min-width: 0;
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   position: relative;
 }
 
@@ -76,6 +78,16 @@
   fill: none;
   stroke-linecap: butt;
   stroke-linejoin: miter;
+  /* a ring turns about the middle, when the mark is given turns */
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 0.9s cubic-bezier(0.6, 0, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mark__maze {
+    transform: none !important;
+  }
 }
 
 .mark__stone {
@@ -101,6 +113,7 @@
   border: 0;
   padding: var(--s2) var(--s6);
   border-radius: var(--r-4);
+  min-width: 0;
   max-width: 320px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -111,10 +124,27 @@
   background: var(--surface-2);
 }
 
-.projname__input {
+.projname .mapname {
+  width: 280px;
+}
+
+.projname .input {
   font: var(--t-project);
   height: 30px;
-  width: 280px;
+}
+
+/* hangs from the field over the page below, so the title bar stays as it is */
+.projname .mapname__problem {
+  position: absolute;
+  top: calc(100% + var(--s6));
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: var(--s8) var(--s10);
+  background: var(--surface-2);
+  border: var(--line-w) solid var(--line);
+  border-radius: var(--r-6);
+  box-shadow: var(--shadow-pop);
 }
 
 .saved {
@@ -127,11 +157,29 @@
   color: var(--danger);
 }
 
+/* A small window: the map's name and the steps keep their place; the word beside the mark, "Saved" ("Saving…") and the word of a
+   run (the chat and the map say it too) are for screen readers only. */
+@media (max-width: 1179px) {
+  .brand__word,
+  .saved--ok,
+  .step__live {
+    position: absolute;
+    width: 1px;
+    min-width: 0;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .titlebar {
+    gap: var(--s6);
+  }
+}
+
 .titlebar__center {
-  flex: 1;
+  flex: 1 0 auto;
   display: flex;
   justify-content: center;
-  min-width: 0;
 }
 
 .stepper {
@@ -203,7 +251,11 @@
   border-top-color: var(--on-accent);
 }
 
+/* as wide as its longest word, so the stepper stands still while the words change */
 .step__live {
+  display: inline-block;
+  min-width: 5em;
+  text-align: left;
   font-weight: 500;
   color: var(--ink-2);
 }
@@ -223,7 +275,7 @@
 }
 
 .cost {
-  font: 500 12.5px/18px var(--f-ui);
+  font: var(--t-small-m);
   color: var(--ink-2);
   border: 0;
   background: transparent;
@@ -438,6 +490,9 @@
 
 .dialog {
   width: 440px;
+  max-width: calc(100vw - var(--s32));
+  max-height: calc(100vh - var(--s48));
+  overflow: auto;
   background: var(--surface);
   border: var(--line-w) solid var(--line);
   border-radius: var(--r-10);

@@ -8,6 +8,7 @@ import { useApp } from "../../stores/app";
 import { useProject } from "../../stores/project";
 import { newProject, run } from "../../app/actions";
 import { pickTaleSpireFolder } from "../../app/folders";
+import { refusedWords } from "../../lib/refusedWords";
 import { Check, SystemPicker, UPDATE_CHECK_HELP } from "../settings/SettingsModal";
 import type { ProviderErrorInfo } from "../../../main/agent/provider/types";
 
@@ -25,9 +26,8 @@ export function keyErrorText(e: ProviderErrorInfo | null, fallback?: string): st
     return "Anthropic rejected that key. Check you copied all of it, or create a new one in the Console.";
   if (e.kind === "network" || e.kind === "timeout")
     return "Couldn't reach Anthropic. Check your connection and try again.";
-  if (e.kind === "permission")
-    return "The key is valid, but your account can't make requests right now (usually credit). Check the Anthropic Console.";
-  return e.message;
+  const refused = refusedWords(e);
+  return refused ? `${refused.title} ${refused.body}` : e.message;
 }
 
 export const UNREADABLE_KEY_TEXT =
@@ -198,7 +198,7 @@ type TsState =
   | { kind: "unreadable" }
   | { kind: "invalid"; reason: string };
 
-function TaleSpireStep({ onNext }: { onNext: () => void }) {
+export function TaleSpireStep({ onNext }: { onNext: () => void }) {
   const [st, setSt] = useState<TsState>({ kind: "scanning" });
   const cont = useRef<HTMLButtonElement>(null);
   const scan = (): void => {
@@ -291,7 +291,16 @@ function TaleSpireStep({ onNext }: { onNext: () => void }) {
           </button>
         )}
         <span className="setup__sp" />
-        <button ref={cont} className="btn btn--primary" disabled={st.kind === "scanning"} onClick={onNext}>
+        <button
+          ref={cont}
+          className="btn btn--primary"
+          disabled={st.kind === "scanning"}
+          onClick={() => {
+            // the banner has the same button: answered here, it doesn't ask again right after
+            if (st.kind !== "found") useApp.getState().dismissTsBanner();
+            onNext();
+          }}
+        >
           {st.kind === "found" ? "Next" : "Continue without it"}
         </button>
       </div>

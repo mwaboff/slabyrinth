@@ -7,6 +7,7 @@
 import { countPlanRooms } from "@slabyrinth/core";
 import type { DesignBrief, MapPlan, MapSelection, PlanOp } from "@slabyrinth/core";
 import type { ChatEvent, AppError, OutstandingIssues } from "../../../shared/ipc";
+import { retryNotice } from "../../../shared/retryNotice";
 import type { AssistantPart, ChatItem, ModelSelection, Usage } from "../../../main/agent/provider/types";
 
 export interface EngineHost {
@@ -89,6 +90,16 @@ export class FakeTurn {
       this.streamed += chunk;
       this.emit({ type: "text_delta", step, text: chunk });
       await this.wait(45);
+    }
+  }
+
+  /** A thought: it starts without a title, then names what it is working on. */
+  private async think(step: number, ...titles: string[]): Promise<void> {
+    this.emit({ type: "thinking", step });
+    await this.wait(700);
+    for (const title of titles) {
+      this.emit({ type: "thinking", step, title });
+      await this.wait(1100);
     }
   }
 
@@ -180,8 +191,11 @@ export class FakeTurn {
       });
     } catch (e) {
       if (e instanceof Cancelled) {
-        if (this.streamed.length > 0)
-          this.appendAssistant([{ type: "text", text: this.streamed }], "cancelled");
+        // (as main: the place is marked also when nothing had been written)
+        this.appendAssistant(
+          this.streamed === "" ? [] : [{ type: "text", text: this.streamed }],
+          "cancelled",
+        );
         this.host.finishMeta(r.turnId, this.items, this.started, this.usage, "stopped", this.versions);
         const outstanding = this.versions.length > 0 ? this.host.outstanding() : undefined;
         this.emit({
@@ -314,13 +328,13 @@ export class FakeTurn {
   private async createPlan(): Promise<void> {
     const sb = { providerId: this.req.model.providerId, modelId: this.req.model.modelId };
     this.emit({ type: "step_started", step: 0, servedBy: sb });
+    await this.think(0, "Deciding how the levels connect");
     const intro = "Drawing the first plan now. I'll number every room and write short GM notes as I go.";
     await this.streamText(0, intro);
     const call = nid("call");
     this.emit({ type: "tool_call_started", step: 0, callId: call, name: "create_plan" });
     const plan = this.host.pickPlan(`${this.req.text} ${JSON.stringify(this.host.brief())}`);
     const steps: Array<[Extract<ChatEvent, { type: "progress" }>["step"], string]> = [
-      ["reading_brief", "Reading the brief"],
       ...plan.levels.map((l, i): [Extract<ChatEvent, { type: "progress" }>["step"], string] => [
         "laying_out_level",
         `Laying out Level ${i + 1} · ${l.name}`,
@@ -387,6 +401,7 @@ export class FakeTurn {
     const targetId = this.req.selection?.areaIds[0];
     const target = areas.find((a) => a.id === targetId) ?? areas[0];
     if (!target) throw new Error("no rooms to edit");
+    await this.think(0, `Looking at ${target.name ?? "the room"}`);
     const intro = `On it — reworking ${target.name ?? "that room"} (room ${target.key ?? "?"}).`;
     await this.streamText(0, intro);
     const call = nid("call");
@@ -430,6 +445,7 @@ export class FakeTurn {
     });
     this.appendToolResult(call, "edit_plan", JSON.stringify({ status: "applied", version: v }));
     this.emit({ type: "step_started", step: 1, servedBy: sb });
+    await this.think(1);
     const outro = `Done. I folded that into the GM notes for ${circled(k)} ${target.name ?? ""} — have a look in the room key, and undo if it isn't what you meant.`;
     await this.streamText(1, outro);
     this.addUsage(22000, 1900);
@@ -471,8 +487,12 @@ export class FakeTurn {
       servedBy: { providerId: this.req.model.providerId, modelId: this.req.model.modelId },
     });
     await this.wait(900);
-    this.emit({ type: "notice", kind: "fallback", text: "Anthropic is busy — retrying in 12s." });
-    await this.wait(1200);
+    this.emit({
+      type: "notice",
+      kind: "retrying",
+      text: retryNotice({ why: "Anthropic is busy", seconds: 2 }),
+    });
+    await this.wait(2000);
     throw new FakeProviderFailure({
       code: "provider",
       message: "Anthropic is overloaded.",

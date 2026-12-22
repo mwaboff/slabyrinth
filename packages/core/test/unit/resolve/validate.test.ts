@@ -36,6 +36,26 @@ describe("geometry checks", () => {
     expect(is?.hint).toMatch(/nearest free spot is \[2,2\]/);
   });
 
+  it("the free spots named are apart from each other and from the plan's other features (generator 9)", () => {
+    const hints = (generator: 8 | 9): Array<string | undefined> => {
+      const p = loadPlan("single-room", { generator });
+      // two crates in the corner's rock, and a barrel standing on the free cell nearest to them
+      p.levels[0]?.features.push(
+        { id: "one", type: "crate", at: [0, 0] },
+        { id: "two", type: "crate", at: [0, 0] },
+        { id: "there", type: "barrel", at: [2, 2] },
+      );
+      const is = geometryChecks(p, bundledPalettes());
+      expect(is.find((i) => i.elementId === "there")).toBeUndefined();
+      return ["one", "two"].map((id) => is.find((i) => i.elementId === id)?.hint);
+    };
+    expect(hints(8)).toEqual(["nearest free spot is [2,2]", "nearest free spot is [2,2]"]);
+    const [one, two] = hints(9);
+    expect(one).toMatch(/^nearest free spot is \[/);
+    expect(two).toMatch(/^nearest free spot is \[/);
+    expect(new Set([one, two, "nearest free spot is [2,2]"]).size).toBe(3);
+  });
+
   it("two blocking features on one cell → feature_overlap", () => {
     const p = loadPlan("single-room");
     p.levels[0]?.features.push({ id: "dup", type: "crate", at: [8, 2] });
@@ -100,6 +120,28 @@ describe("geometry checks", () => {
     const c = codes(p);
     expect(c).toContainEqual(["error", "area_empty", "under"]);
     expect(c).toContainEqual(["warning", "area_disconnected", "cellar"]);
+  });
+
+  it("an area with no cells left names what covers it (generator 9): an enclosure round the whole level", () => {
+    const empty = (generator: 8 | 9) => {
+      const p = loadPlan("enclosure-gates-v1", { generator });
+      const level = p.levels[0];
+      if (!level) throw new Error("level");
+      level.areas = [{ id: "green", kind: "zone", shape: { type: "rect", x: 2, y: 2, w: 4, h: 4 } }];
+      level.structures = [{ id: "ring_wall", kind: "enclosure", shape: { type: "rect", ...level.bounds } }];
+      return geometryChecks(p, bundledPalettes()).find((i) => i.code === "area_empty");
+    };
+    expect(empty(9)).toMatchObject({
+      elementId: "green",
+      message: 'area "green" has no cells: "ring_wall" covers all of it',
+      hint: 'move or shrink "ring_wall", or put "green" beside it (what is written later takes the cells)',
+    });
+    // (as it was released)
+    expect(empty(8)).toMatchObject({
+      elementId: "green",
+      message: 'area "green" has no cells (its shape is empty, outside the level, or covered by later areas)',
+      hint: "move it, enlarge it, or reorder areas",
+    });
   });
 
   it("never throws on odd but structurally valid plans", () => {
