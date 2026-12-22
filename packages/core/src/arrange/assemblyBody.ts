@@ -11,6 +11,8 @@
  */
 import type { AssemblySweep } from "../contracts/plan";
 import { PLAN_LIMITS } from "../contracts/plan";
+import { contentCache } from "../util/build";
+import { canonicalJson } from "../util/canonical";
 import { maxOf, minOf, pushAll } from "../util/lists";
 import { overlapArea, turnedFootprint } from "../util/turn";
 import { lineOf, type AlongWay } from "./assemblyAlong";
@@ -46,8 +48,41 @@ interface Run {
   readonly skin: Measured | null;
 }
 
+/** What laying a body came to: its pieces, or why it is refused. */
+interface Body {
+  readonly laid: Placed[] | null;
+  readonly refused: ReadonlyArray<readonly [message: string, hint: string]>;
+  readonly notes: readonly string[];
+}
+/** Bodies by all that they are laid from: one takes seconds when it is big, and most calls of a session change none. */
+const BODIES = contentCache<Body>(64);
+
 /** The pieces of a `sweep` part; null when it is refused (c.refuse says why). */
 export function bodyPieces(
+  part: AssemblySweep,
+  pieces: readonly ArrangePiece[],
+  floorPieces: readonly ArrangePiece[],
+  c: CopyContext,
+  carried?: AlongWay["carried"],
+): Placed[] | null {
+  const facts = [...pieces, ...floorPieces].map((p) => [c.keyOf(p.variant.uuid), c.snaps.snapshotOf(p) ?? null]); // prettier-ignore
+  const drawn = (carried && lineOf(part, c)?.points.map((p) => carried.to(p))) ?? null;
+  const key = canonicalJson([{ ...part, note: undefined }, c.seed, c.label, facts, drawn]);
+  const { laid, refused, notes } = BODIES(key, () => {
+    const body = { refused: [] as Array<readonly [string, string]>, notes: [] as string[] };
+    const own: CopyContext = {
+      ...c,
+      refuse: (message, hint) => body.refused.push([message, hint]),
+      log: { problems: [], notes: body.notes, moves: [] },
+    };
+    return { ...body, laid: layBody(part, pieces, floorPieces, own, carried) };
+  });
+  for (const [message, hint] of refused) c.refuse(message, hint);
+  pushAll(c.log.notes, notes);
+  return laid;
+}
+
+function layBody(
   part: AssemblySweep,
   pieces: readonly ArrangePiece[],
   floorPieces: readonly ArrangePiece[],
@@ -368,7 +403,7 @@ function fewestIn(body: BodyField, m: Measured): number {
   const none = new Float32Array(g.nx * g.nz).fill(1);
   let below = none;
   for (let k = 0; k <= 24; k++) {
-    const v = k < 24 ? body.slice(body.bottom + (k + 0.5) * rise, g) : none;
+    const v = k < 24 ? body.slice(body.bottom + (k + 0.5) * rise, g, 0) : none;
     const inside = (c: number): boolean => (v[c] ?? 1) < 0;
     for (let c = 0; c < v.length; c++) {
       if (inside(c) !== (below[c] as number) < 0) level++;

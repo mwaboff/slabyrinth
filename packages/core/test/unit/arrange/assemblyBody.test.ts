@@ -9,6 +9,8 @@ import type { AssemblyPart, AssemblyPiece, AssemblySweep } from "../../../src/co
 import { expandAssembly, placedBox, type AssemblyExpansion, type Placed } from "../../../src/arrange";
 import { leaks, OPEN_SHARE } from "../../../src/arrange/bodyCheck";
 import { BodyField } from "../../../src/arrange/bodyField";
+import { xOf, zOf } from "../../../src/arrange/bodyRaster";
+import type { V3 } from "../../../src/arrange/curve";
 import { createPrng } from "../../../src/util/prng";
 
 const uuid = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -304,6 +306,52 @@ describe("what a body does not take is refused, with the way out", () => {
     const over = performance.now();
     expect(expand(sweep("bead", [[-60, 40, 0], [60, 40, 0]], 40)).problems).toHaveLength(1); // prettier-ignore
     expect(performance.now() - over).toBeLessThan(3000);
+  });
+
+  it("a body that did not change is not laid again, in another build or beside other parts; one that did is", () => {
+    const body = sweep("long", ball, 2.5);
+    // (each `expand` is a build of its own: laid once, the pieces' own facts are the very same objects)
+    const facts = (e: AssemblyExpansion) => e.pieces.map((p) => p.shell);
+    const first = expand(body);
+    const again = expand({ ...body, note: "words that move nothing" }, { piece: "huge", at: [20, 0, 0] });
+    expect(again.notes).toEqual(first.notes);
+    expect(first.pieces.every(({ shell }, i) => shell !== undefined && shell === facts(again)[i])).toBe(true);
+    expect(facts(expand({ ...body, radius: 2.4 }))[0]).not.toBe(facts(first)[0]);
+    // (the same words over a piece that was measured anew)
+    const wider = { ...PIECES.long, size: { ...PIECES.long.size, z: 0.6 } };
+    const { pieces } = expandAssembly("thing", {
+      assemblies: [{ id: "thing", name: "thing", pieces: { long: wider.id }, parts: [body] }],
+      pieces: { [wider.id]: wider },
+    });
+    expect(pieces[0]?.piece.variant.geom.size.z).toBe(0.6);
+    // (a refusal is told each time)
+    const refused = sweep("huge", ball, 1.2);
+    expect(expand(refused).problems).toEqual(expand(refused).problems);
+    expect(expand(refused).problems).toHaveLength(1);
+  });
+
+  it("a slice reads only the stretches near each point, and misses none", () => {
+    const field = (at: (t: number) => V3, parts: number, stretch: V3 = [1, 1, 1]): BodyField => {
+      const points = Array.from({ length: parts + 1 }, (_, i) => at(i / parts));
+      return new BodyField({ line: { points, closed: false }, radius: points.map(() => 1.4) }, stretch);
+    };
+    const straight = (t: number): V3 => [8 * t, 1 + 4 * t, 3 - 6 * t];
+    const [one, many] = [field(straight, 1), field(straight, 40)];
+    const wave = field((t) => [8 * t, 3 + Math.sin(7 * t), 3 * Math.cos(6 * t)], 40, [1, 0.7, 1.6]);
+    // (its outside corner is a ball, past the ends of both its stretches)
+    const corner = field((t) => [t > 0 ? 5 : 0, 2.5, t > 0.5 ? 5 : 0], 2);
+    // (off the round numbers of the path, so that no point lies just on a side)
+    const g = { x0: -4.03, z0: -7.07, q: 0.2, nx: 80, nz: 70 };
+    for (const y of [1.3, 2.2, 3, 3.7]) {
+      const inside = (v: Float32Array): number[] => [...v.keys()].filter((c) => (v[c] as number) < 0);
+      expect(inside(many.slice(y, g)), `straight at ${y}`).toEqual(inside(one.slice(y, g)));
+      for (const body of [wave, corner]) {
+        const all = inside(Float32Array.from({ length: g.nx * g.nz }, (_, c) => body.at(xOf(g, c), y, zOf(g, c)))); // prettier-ignore
+        expect(all.length, `at ${y}`).toBeGreaterThan(100);
+        expect(inside(body.slice(y, g)), `a slice at ${y}`).toEqual(all);
+        expect(inside(body.slice(y, g, 0)), `its sign alone at ${y}`).toEqual(all);
+      }
+    }
   });
 
   it("generator 8 has no such word", () => {

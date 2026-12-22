@@ -68,3 +68,21 @@ export function buildCache<V>(): (key: object, make: () => V) => V {
     return v;
   };
 }
+
+/**
+ * What follows from content alone, kept from one build to the next: the last `most` used. The key is the content, all
+ * of it that `make` reads, so nothing stale is ever found. For what takes long to work out; a value is shared by all who
+ * ask, and never changed.
+ */
+export function contentCache<V extends object>(most: number): (key: string, make: () => V) => V {
+  /** Last used last. */
+  const kept = new Map<string, V>();
+  return (key, make) => {
+    const v = kept.get(key) ?? make();
+    kept.delete(key);
+    kept.set(key, v);
+    const oldest = kept.keys().next();
+    if (kept.size > most && oldest.done !== true) kept.delete(oldest.value);
+    return v;
+  };
+}

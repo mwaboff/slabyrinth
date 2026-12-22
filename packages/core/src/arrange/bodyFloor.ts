@@ -51,12 +51,11 @@ export function floorIn(
   const g = gridOver(plan, CELL, 0.3);
   // (its foot too: a body narrows downwards)
   const slices = [y - 0.01, Math.max(body.bottom + 0.01, y - m.height)].flatMap((h) => [
-    whole.slice(h, g),
-    body.slice(h, g),
+    whole.slice(h, g, 0),
+    body.slice(h, g, 0),
   ]);
-  const out = slices.reduce((a, b) => a.map((v, c) => Math.max(v, b[c] as number)));
-  const depth = depthIn((c) => (out[c] as number) < 0, g);
-  const above = body.slice(y + 0.1, g);
+  const depth = depthIn((c) => slices.every((v) => (v[c] as number) < 0), g);
+  const above = body.slice(y + 0.1, g, 0);
   const wall = depthIn((c) => (above[c] as number) < 0, g);
   const holes = cuts.filter((cut) => {
     const from = Math.max(cut.lo[1], body.bottom);

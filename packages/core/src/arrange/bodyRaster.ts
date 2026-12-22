@@ -38,21 +38,25 @@ const STEPS = [
   [1, -2],
 ] as const;
 
-/** How far each cell that is inside lies from the nearest that is not (0 for those); two passes over the raster. */
+/**
+ * How far each cell that is inside lies from the nearest that is not (0 for those); two passes over the raster. It is
+ * padded: nothing inside lies within two cells of its edge.
+ */
 export function depthIn(inside: (c: number) => boolean, g: Grid): Float32Array {
   const d = new Float32Array(g.nx * g.nz);
   for (let c = 0; c < d.length; c++) d[c] = inside(c) ? 1e9 : 0;
-  const steps = STEPS.map(([i, j]) => ({ i, j, long: Math.hypot(i, j) * g.q }));
+  const by = STEPS.map(([i, j]) => i + j * g.nx);
+  const long = STEPS.map(([i, j]) => Math.hypot(i, j) * g.q);
   for (const way of [1, -1])
     for (let k = 0; k < d.length; k++) {
       const c = way === 1 ? k : d.length - 1 - k;
-      if (d[c] === 0) continue;
-      const [x, z] = [c % g.nx, Math.floor(c / g.nx)];
-      for (const s of steps) {
-        const [i, j] = [x + way * s.i, z + way * s.j];
-        const beside = i < 0 || i >= g.nx || j < 0 || j >= g.nz ? 0 : (d[j * g.nx + i] as number);
-        if (beside + s.long < (d[c] as number)) d[c] = beside + s.long;
+      let least = d[c] as number;
+      if (least === 0) continue;
+      for (let s = 0; s < by.length; s++) {
+        const beside = (d[c + way * (by[s] as number)] as number) + (long[s] as number);
+        if (beside < least) least = Math.fround(beside);
       }
+      d[c] = least;
     }
   return d;
 }
@@ -64,6 +68,13 @@ export function outlines(v: Float32Array, g: Grid): XZ[][] {
   for (let j = 0; j + 1 < g.nz; j++)
     for (let i = 0; i + 1 < g.nx; i++) {
       const c = j * g.nx + i;
+      const within = (v[c] as number) < 0;
+      if (
+        within === (v[c + 1] as number) < 0 &&
+        within === (v[c + g.nx] as number) < 0 &&
+        within === (v[c + 1 + g.nx] as number) < 0
+      )
+        continue;
       const corners = [c, c + 1, c + 1 + g.nx, c + g.nx];
       const sides = [2 * c, 2 * (c + 1) + 1, 2 * (c + g.nx), 2 * c + 1];
       const crossed = [0, 1, 2, 3].filter(
@@ -188,6 +199,16 @@ export function cutBetween(
 
 /** The cells a placed piece's drawn box stands on, `grow` past its sides (less than 0: short of them). */
 export function cellsUnder(p: Placed, g: Grid, grow = 0): number[] {
+  const out: number[] = [];
+  someUnder(p, g, grow, (c) => {
+    out.push(c);
+    return false;
+  });
+  return out;
+}
+
+/** Whether `is` holds for one of those cells: they are gone through until it does. */
+export function someUnder(p: Placed, g: Grid, grow: number, is: (c: number) => boolean): boolean {
   const { x, z, c, s, min, max } = solidOf({ pose: poseOf(p), name: "" });
   const far = Math.hypot(Math.max(-min[0], max[0]), Math.max(-min[1], max[1])) + Math.max(0, grow);
   /** Its two pairs of sides: a point (dx, dz) off its middle lies between a pair where dx * a + dz * b is lo..hi. */
@@ -195,7 +216,6 @@ export function cellsUnder(p: Placed, g: Grid, grow = 0): number[] {
     { a: c, b: -s, lo: min[0] - grow, hi: max[0] + grow },
     { a: s, b: c, lo: min[1] - grow, hi: max[1] + grow },
   ];
-  const out: number[] = [];
   const last = Math.min(g.nz - 1, Math.floor((z + far - g.z0) / g.q));
   for (let j = Math.max(0, Math.ceil((z - far - g.z0) / g.q)); j <= last; j++) {
     const dz = g.z0 + j * g.q - z;
@@ -210,7 +230,7 @@ export function cellsUnder(p: Placed, g: Grid, grow = 0): number[] {
     }
     const end = Math.min(g.nx - 1, Math.floor((x + to - g.x0) / g.q + 1e-6));
     for (let i = Math.max(0, Math.ceil((x + from - g.x0) / g.q - 1e-6)); i <= end; i++)
-      out.push(j * g.nx + i);
+      if (is(j * g.nx + i)) return true;
   }
-  return out;
+  return false;
 }

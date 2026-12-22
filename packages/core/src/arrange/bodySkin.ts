@@ -30,6 +30,7 @@ import {
   facets,
   gridOver,
   outlines,
+  someUnder,
   xOf,
   zOf,
   type Cut,
@@ -118,7 +119,7 @@ export function skinOf(
     const real = body === whole ? shape : body.slice(middle, g);
     const depth = depthIn((c) => (shape[c] as number) < 0, g);
     const [under, over] = [-reach, reach].map((d) => {
-      const v = whole.slice(middle + d, g);
+      const v = whole.slice(middle + d, g, 0);
       return depthIn((c) => (v[c] as number) < 0, g);
     }) as [Float32Array, Float32Array];
     const cut = cutBetween(cuts, g, y, y + m.height);
@@ -135,21 +136,23 @@ export function skinOf(
         closed[c] = 1;
         instead.add(f);
       }
-    const need = (c: number): boolean =>
-      (real[c] as number) < 0 &&
-      ((depth[c] as number) <= m.depth - lap / 2 ||
-        (under[c] as number) <= lap ||
-        (over[c] as number) <= lap) &&
-      closed[c] === 0 &&
-      !cut?.(c);
+    const needed = new Uint8Array(g.nx * g.nz);
     /** Where the body stops and its shape goes on, past an end without a skin; its cuts; and over a floor, off its edge. */
-    const shut = (c: number): boolean =>
-      ((shape[c] as number) < PAST && (real[c] as number) > Math.max(0, shape[c] as number) + 0.02) ||
-      cut?.(c) === true ||
-      ((floored[c] as number) > m.depth + INTO && !need(c));
-    const barred = (c: number): boolean => shut(c) || (shape[c] as number) > ASIDE;
+    const shut = new Uint8Array(g.nx * g.nz);
+    let deepest = 0;
+    for (let c = 0; c < needed.length; c++) {
+      const [deep, at, own] = [depth[c] as number, shape[c] as number, real[c] as number];
+      if (deep > deepest) deepest = deep;
+      const inCut = cut?.(c) === true;
+      const shows = deep <= m.depth - lap / 2 || (under[c] as number) <= lap || (over[c] as number) <= lap;
+      if (shows && own < 0 && closed[c] === 0 && !inCut) needed[c] = 1;
+      else if (inCut || (floored[c] as number) > m.depth + INTO) shut[c] = 1;
+      if (at < PAST && own > Math.max(0, at) + 0.02) shut[c] = 1;
+    }
+    const need = (c: number): boolean => needed[c] === 1;
+    const barred = (c: number): boolean => shut[c] === 1 || (shape[c] as number) > ASIDE;
     const covered = new Uint8Array(g.nx * g.nz);
-    const open = (c: number): boolean => covered[c] === 0 && need(c);
+    const open = (c: number): boolean => needed[c] === 1 && covered[c] === 0;
     const laid: Placed[] = [];
     const lay = (p: Placed): void => {
       laid.push(p);
@@ -161,33 +164,35 @@ export function skinOf(
       for (const p of pieces) if (!reach.includes(p)) lay(p);
       for (const p of reach) {
         const q = movedClear(p, barred, g, m);
-        if (q && cellsUnder(q, g).some(open)) lay(q);
+        if (q && someUnder(q, g, 0, open)) lay(q);
       }
     };
     /** The cells still to cover: a sliver along the body's own rim is none. */
     const gaps = (): number[] => {
       const thick = depthIn(open, g);
-      return [...covered.keys()].filter(
-        (c) => open(c) && ((thick[c] as number) > SLIVER || (depth[c] as number) > RIM),
-      );
+      const out: number[] = [];
+      for (let c = 0; c < thick.length; c++)
+        if ((thick[c] as number) > SLIVER || ((thick[c] as number) > 0 && (depth[c] as number) > RIM))
+          out.push(c);
+      return out;
     };
-    const deepest = maxOf([...depth]);
     for (let ring = 0; deepest >= NARROW * m.depth && ring < (stands ? 40 : 1); ring++) {
       const inset = ring * (m.depth - 0.8 * lap);
       if (ring > 0 && (inset >= deepest || gaps().length === 0)) break;
-      const loops = outlines(ring === 0 ? shape : depth.map((d) => inset - d), g);
-      for (const loop of loops) {
+      const inner = ring === 0 ? shape : new Float32Array(depth.length);
+      if (ring > 0) for (let c = 0; c < inner.length; c++) inner[c] = inset - (depth[c] as number);
+      for (const loop of outlines(inner, g)) {
         if (ring > 0 && roundOf(loop) < ROUND * m.length) continue;
         const at = facets(loop, Math.max(0.2, m.length - 2 * (m.overlap + m.endShort)));
         const sides = at.map((a, i): Stretch => ({ a, b: at[(i + 1) % at.length] as XZ, m }));
         const wanted = layOutline(sides, y, OUT, snaps, k + ring, true).filter((p) =>
-          cellsUnder(p, g).some(ring === 0 ? need : open),
+          someUnder(p, g, 0, ring === 0 ? need : open),
         );
         put(ring === 0 ? wanted : wanted.map((p) => ({ ...p, y: p.y - planeOffset(ring, 0) })));
       }
     }
     // the rest in rows, the way that takes fewest pieces
-    const free = (c: number): boolean => (shape[c] as number) < PAST && !shut(c);
+    const free = (c: number): boolean => shut[c] === 0 && (shape[c] as number) < PAST;
     const rest = gaps();
     put(fewestRows(rest, free, g, m, headings, y, snaps));
     count += laid.length;
@@ -204,7 +209,7 @@ const roundOf = (loop: readonly XZ[]): number =>
 
 /** Whether a placed piece reaches into what is kept shut. */
 export const reachesInto = (p: Placed, shut: (c: number) => boolean, g: Grid): boolean =>
-  cellsUnder(p, g, -0.02).some(shut);
+  someUnder(p, g, -0.02, shut);
 
 /**
  * A piece moved clear of what is kept shut, the shortest of 8 ways round it, at most its length. Null when nowhere is
@@ -297,10 +302,16 @@ function rows(
           count > 1 ? a : a + (b - a - m.length) * s,
           low + Math.min(0, high - low - m.depth) * t,
         );
-        const past = placed.reduce((n, p) => {
-          const under = cellsUnder(p, g);
-          return n + under.filter((c) => !free(c)).length + Math.max(0, area - under.length);
-        }, 0);
+        let past = 0;
+        for (const p of placed) {
+          let under = 0;
+          const more = someUnder(p, g, 0, (c) => {
+            under++;
+            if (!free(c)) past++;
+            return past >= least;
+          });
+          if (!more) past += Math.max(0, area - under);
+        }
         if (past < least) [least, best] = [past, placed];
       }
     pushAll(out, best);
