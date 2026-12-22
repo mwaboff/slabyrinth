@@ -184,8 +184,8 @@ export function assemblyPlanProblems(
 }
 
 /**
- * The words an assembly is written in, with where each stands: its own fields ("ways"), an operator's ("along smooth"),
- * and the forms one field takes ("along arc"). Plan/generator.ts VOCABULARY says which need a later generator.
+ * The words an assembly is written in, with where each stands: its own fields ("ways"), an operator ("sweep"), its fields
+ * ("along smooth") and the forms one takes ("along arc"). Plan/generator.ts VOCABULARY says which need a later generator.
  */
 export function wordsOf(a: Assembly, path: string): Array<{ word: string; path: string }> {
   const out = Object.keys(a).map((word) => ({ word, path: `${path}/${word}` }));
@@ -196,6 +196,7 @@ export function wordsOf(a: Assembly, path: string): Array<{ word: string; path: 
       const add = (word: string, field: string): void => {
         out.push({ word: `${p.op} ${word}`, path: `${at}/${field}` });
       };
+      out.push({ word: p.op, path: `${at}/op` });
       for (const field of Object.keys(p)) add(field, field);
       if ("piece" in p && Array.isArray(p.piece)) add("list of pieces", "piece");
       if ("path" in p && !Array.isArray(p.path)) add("arc", "path");

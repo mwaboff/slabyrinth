@@ -67,6 +67,7 @@ import {
   type ExpandLog,
 } from "./assemblyFrame";
 import { pushAll } from "../util/lists";
+import { bodyPieces } from "./assemblyBody";
 import { turnAbout, type V3 } from "./curve";
 import {
   bounds,
@@ -95,6 +96,8 @@ export interface AssemblyLibrary {
   readonly shapeHelpers?: boolean;
   /** Whether its generator chains lines at any slope (switch `slopeLines`; absent, it does). */
   readonly slopeLines?: boolean;
+  /** Whether its generator builds a `sweep` (switch `roundBodies`; absent, it does). */
+  readonly roundBodies?: boolean;
   readonly flickers?: { readonly sameOverlap: boolean; readonly sharedPlane: boolean };
 }
 
@@ -107,6 +110,7 @@ export const libraryOf = (
   kits: plan.kits ?? {},
   shapeHelpers: generatorProfile(plan).shapeHelpers,
   slopeLines: generatorProfile(plan).slopeLines,
+  roundBodies: generatorProfile(plan).roundBodies,
 });
 
 /**
@@ -320,6 +324,7 @@ function roleOf(part: AssemblyPart): GroupRole {
       return "member";
     case "revolve":
     case "loft":
+    case "sweep":
       return "surface";
     case "grid":
       return "rests";
@@ -332,7 +337,9 @@ function roleOf(part: AssemblyPart): GroupRole {
 const WRITTEN = new WeakSet<PieceGroup>();
 
 function groupOf(part: AssemblyPart, w: Where): PieceGroup {
-  const g: PieceGroup = { path: w.path, role: roleOf(part), ...(part.open === true ? { open: true } : {}) };
+  // (a body's seams are read from inside it, all at once, when it is laid: arrange/bodyCheck.ts)
+  const open = part.open === true || ("op" in part && part.op === "sweep");
+  const g: PieceGroup = { path: w.path, role: roleOf(part), ...(open ? { open } : {}) };
   if (part.role !== undefined || part.open === true) WRITTEN.add(g);
   return g;
 }
@@ -425,6 +432,18 @@ function layPart(
     });
     return laid === null ? null : turnsChecked(laid, no, w);
   }
+  if (part.op === "sweep") {
+    if (run.lib.roundBodies === false) {
+      no("sweep is not built yet", "for a round shape use revolve");
+      return null;
+    }
+    if (w.carried && part.stretch !== undefined) {
+      no("it is in a ring with axis, which turns its path but not its stretch", "leave stretch out");
+      return null;
+    }
+    const pieces = piecesOf(part.piece, w, run, no);
+    return pieces && bodyPieces(part, pieces, copyContext(part, w, run, label, no), w.carried);
+  }
   if (part.op === "ring" && part.axis !== undefined)
     return ringAboutLevel(part, part.axis, w, run, no, copyContext(part, w, run, label, no));
   const parts = partsOf(part.parts, w, run, false);
@@ -464,8 +483,9 @@ function layPart(
 
 /**
  * A `ring` with an axis (generator 9): copies round the level line through its centre, turning as an arc counts
- * (arrange/curve.ts turnAbout). A line's path is carried round and laid again there, the middle of its pieces on it; any
- * other part is laid once and its middle carried round, its pieces turned as written (none can tilt).
+ * (arrange/curve.ts turnAbout). The path of a line or a body is carried round and laid again there, a line's pieces with
+ * their middles on it; any other part is laid once and its middle carried round, its pieces turned as written (none can
+ * tilt).
  */
 function ringAboutLevel(
   part: AssemblyRing,
@@ -497,7 +517,7 @@ function ringAboutLevel(
       path: `${w.path}/parts/${i}`,
       detail: w.detail || inner.detail === true,
     };
-    const line = "op" in inner && inner.op === "along";
+    const line = "op" in inner && (inner.op === "along" || inner.op === "sweep");
     const once = line ? [] : partOf(inner, at, run);
     const b = bounds(once);
     const middle: V3 = [(b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2];

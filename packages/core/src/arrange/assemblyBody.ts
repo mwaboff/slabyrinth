@@ -1,0 +1,293 @@
+/**
+ * `sweep` (generator 9, switch `roundBodies`; arrange/assembly.ts): a round hollow body round a path in any direction,
+ * of props. Its shape is a field (bodyField.ts); what it is laid from changes along the path with its thickness:
+ *
+ *   about one piece thick   single pieces one after another (assemblyChain.ts), each as thick as the body there;
+ *   thicker                 a skin in level courses (bodySkin.ts) of the biggest piece of the list that suits: no longer,
+ *                           deeper or higher than lets it follow the shape.
+ *
+ * Where two stretches meet each reaches a little into the other. The whole is then looked at from inside (bodyCheck.ts)
+ * and refused while light gets in; the checks that compare neighbours skip it (its group is `open`).
+ */
+import type { AssemblySweep } from "../contracts/plan";
+import { PLAN_LIMITS } from "../contracts/plan";
+import { maxOf, minOf, pushAll } from "../util/lists";
+import { lineOf, type AlongWay } from "./assemblyAlong";
+import { chainAlong } from "./assemblyChain";
+import type { CopyContext } from "./assemblyCopies";
+import { num } from "./assemblyFrame";
+import { measured, type Measured } from "./assemblyShell";
+import { leaks, OPEN_SHARE } from "./bodyCheck";
+import { between, BodyField, goneOn, radiusAt, swelling, type Swelling } from "./bodyField";
+import { gridOver } from "./bodyRaster";
+import { headingsOf, skinOf } from "./bodySkin";
+import { placesAt, reached, type V3 } from "./curve";
+import type { ArrangePiece, Placed } from "./piece";
+
+const CAP = PLAN_LIMITS.piecesPerAssembly;
+/** A single piece may be this much thinner or thicker than the body it makes; where nothing else suits, `LOOSE` more. */
+const THIN = 0.72;
+const THICK = 1.4;
+const LOOSE = 1.15;
+/** An end thinner than every piece is laid of the thinnest, if that is no more than this thicker (tiles). */
+const TIP = 0.5;
+/** The path is read for its thickness every this much of its length (tiles), at most this many times. */
+const READ = 0.25;
+const READS = 400;
+/** Two stretches laid differently reach this far into each other (tiles). */
+const INTO = 0.15;
+
+/** A stretch of the path, from and to in tiles along it: a skin of one piece, or single pieces (null). */
+interface Run {
+  readonly from: number;
+  readonly to: number;
+  readonly skin: Measured | null;
+}
+
+/** The pieces of a `sweep` part; null when it is refused (c.refuse says why). */
+export function bodyPieces(
+  part: AssemblySweep,
+  pieces: readonly ArrangePiece[],
+  c: CopyContext,
+  carried?: AlongWay["carried"],
+): Placed[] | null {
+  const no = (message: string, hint: string): null => {
+    c.refuse(message, hint);
+    return null;
+  };
+  const tile = pieces.find((p) => p.measures.kind === "tile");
+  if (tile !== undefined)
+    return no(
+      `${c.keyOf(tile.variant.uuid)} is a tile: sweep lays props only`,
+      `Use a prop of the same shape (find_pieces like:${tile.variant.uuid.slice(0, 8)} kind:prop).`,
+    );
+  const drawn = lineOf(part, c);
+  if (drawn === null) return null;
+  const line = { points: drawn.points.map((p) => carried?.to(p) ?? p), closed: drawn.closed };
+  const total = reached(line).ends.at(-1) as number;
+  if (part.openEnds !== undefined && (line.closed || total < 1e-9))
+    return no(
+      `its path ${line.closed ? "is closed" : "is one point, a ball"} and has no ends to open`,
+      "leave openEnds out",
+    );
+  const stretch = part.stretch ?? [1, 1, 1];
+  const shape = swelling(line, part.radius, Array.isArray(part.path) ? part.path.length : null);
+  const listed = pieces.map((p) => measured(p, c.snaps));
+  const runs = runsOf(shape, stretch, listed, total);
+  if (!Array.isArray(runs)) {
+    const { across, band, flat, steep } = runs;
+    const wide = flat < 0.5 ? Math.min(across, band) : across;
+    const range = (size: number): string => `${num(size * THIN)} to ${num(size * THICK)}`;
+    const up =
+      steep < 0.1
+        ? `${range(band)} high`
+        : flat < 0.1
+          ? `${range(band)} long`
+          : `with ${num(steep)} of its length and ${num(flat)} of its height together ${range(band)} (pieces cannot tilt),`;
+    return no(
+      `at [${runs.at.map(num).join(", ")}] it is ${num(Math.min(across, band))} thick, and none of its pieces suits that`,
+      `list a piece ${range(across)} deep and ${up} to go one after another there, or one at most ${num(wide * 0.8)} long, ${num((wide * 2) / 3)} deep and ${num(flat < 0.5 ? wide : Math.min(wide, band))} high for a skin`,
+    );
+  }
+
+  const start = part.openEnds === "start" || part.openEnds === "both";
+  const end = part.openEnds === "end" || part.openEnds === "both";
+  const on = 2 + 2 * maxOf(listed.map((m) => Math.max(m.length, m.height)));
+  const long = goneOn(shape, start, end, on);
+  const [zero, far] = [start ? on : 0, reached(long.line).ends.at(-1) as number];
+  const out: Placed[] = [];
+  const said: string[] = [];
+  for (const [i, r] of runs.entries()) {
+    const joins = [
+      runs[i - 1] ?? (line.closed ? runs.at(-1) : undefined),
+      runs[i + 1] ?? (line.closed ? runs[0] : undefined),
+    ];
+    const alone = runs.length === 1;
+    const from = zero + Math.max(0, alone ? 0 : r.from - (joins[0] ? INTO : 0));
+    const to = zero + (alone ? total : Math.min(total, r.to + (joins[1] ? INTO : 0)));
+    // (open: the path's own end without a skin, or where another skin goes on)
+    const open = [r.from <= 0 && start, r.to >= total && end].map(
+      (own, k) => own || (!alone && joins[k]?.skin !== null && joins[k] !== undefined),
+    );
+    const mine = between(long, from, to);
+    if (r.skin === null) {
+      const laid = singles(mine, drawn.curved, stretch, pieces, c);
+      pushAll(out, laid);
+      said.push(`${countsOf(laid, c)} one after another`);
+      continue;
+    }
+    const body = new BodyField(mine, stretch);
+    const fewest = fewestIn(body, r.skin);
+    // (what overlaps, and what lies behind a step, comes to as many again and more)
+    if (fewest > CAP) return tooMany(c, 2 * fewest);
+    const whole = open.some(Boolean)
+      ? new BodyField(between(long, open[0] ? 0 : from, open[1] ? far : to), stretch)
+      : body;
+    const [a, b] = [mine.line.points[0] as V3, mine.line.points.at(-1) as V3];
+    const skin = skinOf(
+      {
+        body,
+        whole,
+        stands: Math.hypot(b[0] - a[0], b[2] - a[2]) <= Math.abs(b[1] - a[1]),
+        headings: headingsOf(mine.line.points),
+      },
+      r.skin,
+      CAP - out.length,
+      c.snaps,
+      `${c.seed}/${String(i)}`,
+    );
+    if (out.length + skin.takes > CAP) return tooMany(c, out.length + skin.takes);
+    pushAll(out, skin.pieces);
+    said.push(`${countsOf(skin.pieces, c)} in ${String(skin.courses)} courses`);
+  }
+  if (!c.open) {
+    const seen = leaks(line, new BodyField(shape, stretch), new BodyField(long, stretch), out);
+    if (seen.share > OPEN_SHARE && seen.at)
+      return no(
+        `its skin would not close: ${num(seen.share * 100)} % of the lines from one place inside get out, such as at [${seen.at.map(num).join(", ")}]`,
+        "use a smaller piece, a thicker body or a gentler bend there",
+      );
+  }
+  c.log.notes.push(`${c.label}: a body of ${said.join(", then ")}`);
+  return out;
+}
+
+function tooMany(c: CopyContext, count: number): null {
+  c.refuse(
+    `its skin takes about ${String(count)} pieces, over ${String(CAP)}`,
+    `use a piece that covers ${num((1.2 * count) / CAP)} times as much, or make the body ${num(Math.sqrt((1.2 * count) / CAP))} times smaller`,
+  );
+  return null;
+}
+
+/** "12 brick and 3 log". */
+function countsOf(laid: readonly Placed[], c: CopyContext): string {
+  const by = new Map<string, number>();
+  for (const p of laid) {
+    const key = c.keyOf(p.piece.variant.uuid);
+    by.set(key, (by.get(key) ?? 0) + 1);
+  }
+  return [...by].map(([key, n]) => `${String(n)} ${key}`).join(" and ");
+}
+
+/** Single pieces along a path, each about as thick as the body there, their middles on it; a kink is a corner of them. */
+function singles(
+  s: Swelling,
+  curved: boolean,
+  stretch: V3,
+  pieces: readonly ArrangePiece[],
+  c: CopyContext,
+): Placed[] {
+  const thick = (along: number): readonly [number, number] => {
+    const { across, band } = sectionAt(s, stretch, along - READ / 2, along + READ / 2);
+    return [across, band];
+  };
+  const corners = curved ? {} : { corners: [false, false] as const };
+  const { pieces: laid } = chainAlong(s.line, pieces, { middle: true, thick, ...corners }, c.snaps);
+  return laid.map((p) => ({ ...p, shell: { shell: `${c.seed}/line`, course: 0, kind: "course" as const } }));
+}
+
+/** A body at a place of its path, as a piece there is measured against it. */
+interface Section {
+  readonly at: V3;
+  /** How level and how upright the path runs there. */
+  readonly flat: number;
+  readonly steep: number;
+  /** How thick the body is over the ground across the path, and up; where it climbs, over the ground along it. */
+  readonly across: number;
+  readonly band: number;
+}
+
+function sectionAt(s: Swelling, stretch: V3, from: number, to: number): Section {
+  const total = reached(s.line).ends.at(-1) as number;
+  const [a, at, b] = placesAt(s.line, [Math.max(0, from), Math.max(0, Math.min(total, (from + to) / 2)), Math.min(total, to)]) as [V3, V3, V3]; // prettier-ignore
+  const run = Math.hypot(b[0] - a[0], b[2] - a[2]);
+  const all = Math.hypot(run, b[1] - a[1]);
+  const [flat, steep] = all > 0 ? [run / all, Math.abs(b[1] - a[1]) / all] : [1, 0];
+  const [x, z] = run > 1e-6 ? [(b[0] - a[0]) / run, (b[2] - a[2]) / run] : [1, 0];
+  const two = 2 * radiusAt(s, (from + to) / 2);
+  // (a body that is one point is as thin as its thinner way)
+  const over = (u: number, v: number): number =>
+    two * (all > 0 ? 1 / Math.hypot(u / stretch[0], v / stretch[2]) : Math.min(stretch[0], stretch[2]));
+  return { at, flat, steep, across: over(z, x), band: flat < 0.5 ? over(x, z) : two * stretch[1] };
+}
+
+/** How thick a line of a piece is up; where the line climbs, as much of its length counts (pieces cannot tilt). */
+const bandOf = (m: Measured, { flat, steep }: Section): number => m.length * steep + m.height * flat;
+
+/** What a path is laid from, stretch by stretch; or a place where nothing of the list suits. */
+function runsOf(s: Swelling, stretch: V3, listed: readonly Measured[], total: number): Run[] | Section {
+  const n = Math.max(1, Math.min(READS, Math.ceil(total / READ)));
+  const runs: Run[] = [];
+  for (let i = 0; i < n; i++) {
+    const [from, to] = [(total * i) / n, (total * (i + 1)) / n];
+    const here = sectionAt(s, stretch, from, to);
+    const [thick, broad] = [Math.min(here.across, here.band), Math.max(here.across, here.band)];
+    // how wide the body is over the ground, and how high (one that climbs: as high as it likes)
+    const [wide, high] = here.flat < 0.5 ? [thick, Infinity] : [here.across, here.band];
+    const sizes = listed.map((m) => [m.depth, bandOf(m, here)] as const);
+    const suit = (t: number, size: number, loose: number): boolean =>
+      t >= (THIN / loose) * size && t <= THICK * loose * size;
+    const single = (loose: number): boolean =>
+      sizes.some(([depth, band]) => suit(depth, here.across, loose) && suit(band, here.band, loose)) ||
+      // (an end thinner than every piece: the piece shows no more than this round it)
+      (broad <= THICK * thick &&
+        sizes.every(([depth, band]) => Math.min(depth, band) >= THIN * thick) &&
+        minOf(sizes.map(([depth, band]) => Math.max(depth, band))) <= thick + TIP);
+    const suits = (longest: number, highest: number): Measured | undefined =>
+      listed
+        .filter((m) => m.length <= longest && m.depth <= (wide * 2) / 3 && m.height <= highest)
+        .sort((x, y) => y.length * y.height - x.length * x.height)[0];
+    // (a body thin one way over the ground is one row of pieces: they may be as long as it is broad)
+    const slim = listed.find(
+      (m) => m.depth >= THIN * wide && m.depth <= 1.1 * wide && m.length <= 0.8 * broad,
+    );
+    const skin = single(1)
+      ? null
+      : (suits(0.65 * wide, 0.4 * high) ??
+        suits(0.8 * wide, 1.05 * high) ??
+        slim ??
+        (single(LOOSE) ? null : undefined));
+    if (skin === undefined) return here;
+    const last = runs.at(-1);
+    if (last && last.skin === skin) runs[runs.length - 1] = { ...last, to };
+    else runs.push({ from, to, skin });
+  }
+  // (a stretch too short to show, where the thickness wavers round a limit, goes with the one before)
+  return runs.reduce<Run[]>((out, r) => {
+    const last = out.at(-1);
+    if (last && (r.to - r.from < 2 * READ || last.skin === r.skin))
+      out[out.length - 1] = { ...last, to: r.to };
+    else out.push(r);
+    return out;
+  }, []);
+}
+
+/**
+ * The fewest pieces a skin can take, from a coarse look at the body: the faces round it by the most of them one piece
+ * covers, or its tops and bottoms likewise. What this refuses would be refused once laid.
+ */
+function fewestIn(body: BodyField, m: Measured): number {
+  const plan = body.plan(-Infinity, Infinity);
+  if (plan === null) return 0;
+  const q = Math.max(plan[2] - plan[0], plan[3] - plan[1]) / 40;
+  const g = gridOver(plan, q, q);
+  const rise = (body.top - body.bottom) / 24;
+  let [sides, level] = [0, 0];
+  const none = new Float32Array(g.nx * g.nz).fill(1);
+  let below = none;
+  for (let k = 0; k <= 24; k++) {
+    const v = k < 24 ? body.slice(body.bottom + (k + 0.5) * rise, g) : none;
+    const inside = (c: number): boolean => (v[c] ?? 1) < 0;
+    for (let c = 0; c < v.length; c++) {
+      if (inside(c) !== (below[c] as number) < 0) level++;
+      if (inside(c) !== inside(c + 1)) sides++;
+      if (inside(c) !== inside(c + g.nx)) sides++;
+    }
+    below = v;
+  }
+  // (steps along the grid are at most root 2 longer than the outline they follow)
+  return Math.ceil(
+    Math.max((sides * q * rise) / Math.SQRT2 / (m.length * m.height), (level * q * q) / (m.length * m.depth)),
+  );
+}

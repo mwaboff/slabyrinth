@@ -880,6 +880,10 @@ const SWITCHES = {
     9,
     "Where people can go on, in and under an assembly is measured from its pieces where it stands (arrange/assemblyWalk.ts), and told: a way it states that fails is a warning, a floor it states that nobody can stand on or reach is a note (verify_assembly_walk). A lifted placement is meant to hang: nothing under it is a note, not a warning. A design placed with `use` brings its floors along, so pieces standing on them stay where they are. Before, nothing was measured, a lift was a warning, and a used design's floors were forgotten.",
   ),
+  roundBodies: on(
+    9,
+    "An assembly's `sweep` is built: a round hollow body round a path in any direction (arrange/assemblyBody.ts), in level courses of the listed piece that suits its thickness, single pieces where it is about one thick, and refused when lines of sight from inside get out through its skin. Before, the word was unknown.",
+  ),
 } as const satisfies Record<string, SwitchDeclaration>;
 
 /** The name of a behaviour switch: a key of SWITCHES, so a misspelt `profile.name` is a compile error. */
@@ -965,6 +969,7 @@ const VOCABULARY: Readonly<Partial<Record<GeneratorVersion, VocabularyDeclaratio
       "along smooth",
       "along list of pieces",
       "along arc",
+      "sweep",
       "ways",
     ],
   },

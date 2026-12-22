@@ -2042,7 +2042,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
               type: "string",
               enum: ["surface", "member", "part", "rests", "apart"],
               description:
-                "What its pieces must do: surface (one closed face), member (one body end to end), part (touch the rest), rests (dressing resting on something), apart (stands free on purpose). Default from the operator: revolve, loft, a closed ring and stack with height are surfaces; along and run with length are members; grid rests; the rest are parts.",
+                "What its pieces must do: surface (one closed face), member (one body end to end), part (touch the rest), rests (dressing resting on something), apart (stands free on purpose). Default from the operator: revolve, loft, sweep, a closed ring and stack with height are surfaces; along and run with length are members; grid rests; the rest are parts.",
             },
             open: { type: "boolean" },
             note: { type: "string", maxLength: 200 },
@@ -2051,7 +2051,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
                 { $ref: "#/$defs/key" },
                 { type: "array", items: { $ref: "#/$defs/key" }, minItems: 1, maxItems: 4 },
               ],
-              description: "A key; along (generator 9) also takes a list of them.",
+              description: "A key; along and sweep (generator 9) also take a list of them.",
             },
             slope: {
               $ref: "#/$defs/key",
@@ -2078,9 +2078,21 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
             turn: { $ref: "#/$defs/turn" },
             op: {
               type: "string",
-              enum: ["run", "stack", "grid", "ring", "mirror", "group", "use", "along", "revolve", "loft"],
+              enum: [
+                "run",
+                "stack",
+                "grid",
+                "ring",
+                "mirror",
+                "group",
+                "use",
+                "along",
+                "revolve",
+                "loft",
+                "sweep",
+              ],
               description:
-                "run: copies moved by step [dx, dy, dz] each, count of them or filling length (the last flush). stack: copies up by rise (tiles), count or filling height. grid: counts [nx, nz] by step [dx, dz]. ring: copies of its parts about centre [x, z] (it takes no radius: the first copy stands where the parts put it), every (degrees, a multiple of 15) or count, face out, in, along or keep; closed raises the count until neighbours overlap; each copy turns to face out by default, so write the parts south of the centre. With axis x or z the ring goes round a level line instead, through centre [x, y, z]: every is any angle, face and closed are left out, an along in it has its path carried round and laid again there, any other part is moved round upright. mirror: the parts and a copy across x = line (axis x) or z = line (axis z), turned to point the reflected way (pieceAxis x for a piece that points east-west at turn 0). group: parts in their own frame, turned by turn and moved to at. use: another assembly, turned and moved, with its decks and ways. along: one line of pieces laid end to end on a path, each set on the previous one's real end with an overlap, ends flush: points ([x, z] at height y, or [x, y, z] where it rises, straight up too), smooth for one curve through them, closed to join the last to the first; or an arc. No piece tilts: where the path rises, level pieces are stepped so they still overlap, or slope (a piece whose own shape slopes) is used; list 2 to 4 pieces (a long one, an upright one, a short blocky one) and each place gets the one that makes the thinnest line there. The bottom of the pieces lies on a level path, their middle on an upright arc and in a ring with axis. sink pushes each end into what it meets. revolve: a round surface of one prop (piece, no parts), course on course: shape dome, bowl, cone or cylinder of radius and height (cone: topRadius), or profile [[radius, height], ...]; face out or in; cap a piece on top; band a piece over every course joint. loft: a closed outline built up in courses: outline {ns, we, corner} (a rounded rectangle) or {points, corner} (any polygon, corners rounded), courses (an inset per course, bottom first: growing leans the face in, shrinking leans it out), piece along every course (a tile only on sides running east-west or north-south), corner a prop, or a kit's curved tile one per corner, for the rounded corners, top a piece laid over the last course, band a piece over every course joint, corners included.",
+                "run: copies moved by step [dx, dy, dz] each, count of them or filling length (the last flush). stack: copies up by rise (tiles), count or filling height. grid: counts [nx, nz] by step [dx, dz]. ring: copies of its parts about centre [x, z] (it takes no radius: the first copy stands where the parts put it), every (degrees, a multiple of 15) or count, face out, in, along or keep; closed raises the count until neighbours overlap; each copy turns to face out by default, so write the parts south of the centre. With axis x or z the ring goes round a level line instead, through centre [x, y, z]: every is any angle, face and closed are left out, an along in it has its path carried round and laid again there, any other part is moved round upright. mirror: the parts and a copy across x = line (axis x) or z = line (axis z), turned to point the reflected way (pieceAxis x for a piece that points east-west at turn 0). group: parts in their own frame, turned by turn and moved to at. use: another assembly, turned and moved, with its decks and ways. along: one line of pieces laid end to end on a path, each set on the previous one's real end with an overlap, ends flush: points ([x, z] at height y, or [x, y, z] where it rises, straight up too), smooth for one curve through them, closed to join the last to the first; or an arc. No piece tilts: where the path rises, level pieces are stepped so they still overlap, or slope (a piece whose own shape slopes) is used; list 2 to 4 pieces (a long one, an upright one, a short blocky one) and each place gets the one that makes the thinnest line there. The bottom of the pieces lies on a level path, their middle on an upright arc and in a ring with axis. sink pushes each end into what it meets. revolve: a round surface of one prop (piece, no parts), course on course: shape dome, bowl, cone or cylinder of radius and height (cone: topRadius), or profile [[radius, height], ...]; face out or in; cap a piece on top; band a piece over every course joint. loft: a closed outline built up in courses: outline {ns, we, corner} (a rounded rectangle) or {points, corner} (any polygon, corners rounded), courses (an inset per course, bottom first: growing leans the face in, shrinking leans it out), piece along every course (a tile only on sides running east-west or north-south), corner a prop, or a kit's curved tile one per corner, for the rounded corners, top a piece laid over the last course, band a piece over every course joint, corners included. sweep (generator 9, props only): a round hollow body, its skin closed, round a path in any direction: thick or thin, swelling or tapering, straight or curved, lying, leaning or standing. path [x, y, z] points (one alone makes a ball) or an arc; radius from the path to the outside of the skin, or a list, one number at each point; stretch makes it flat or narrow one way; openEnds leaves an end without skin. The skin is one piece thick, inward: for an inside people use, take a narrow piece and a body at least 3.5 across. List pieces of one look, big to small: each place gets the biggest that suits, single pieces one after another where it is about one piece thick. A slanting thick body shows steps as high as the piece; a straight leaning shaft comes out cleaner as a run of flat courses.",
             },
             parts: { $ref: "#/$defs/parts" },
             step: {
@@ -2118,7 +2130,10 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
             },
             face: { type: "string", enum: ["out", "in", "along", "keep"] },
             closed: { type: "boolean" },
-            smooth: { type: "boolean", description: "along, generator 9: one curve through the points." },
+            smooth: {
+              type: "boolean",
+              description: "along, sweep, generator 9: one curve through the points.",
+            },
             axis: {
               type: "string",
               enum: ["x", "z"],
@@ -2132,9 +2147,10 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
                 {
                   type: "array",
                   items: { type: "array", items: { type: "number" }, minItems: 2, maxItems: 3 },
-                  minItems: 2,
+                  minItems: 1,
                   maxItems: 64,
-                  description: "[x, z] at height y, or [x, y, z] where it rises or falls.",
+                  description:
+                    "along, 2 or more: [x, z] at height y, or [x, y, z] where it rises or falls. sweep, 1 or more: [x, y, z].",
                 },
                 {
                   type: "object",
@@ -2155,7 +2171,29 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
             y: { type: "number" },
             base: { type: "number", description: "revolve, loft: the bottom's height (default 0)." },
             shape: { type: "string", enum: ["dome", "bowl", "cone", "cylinder"] },
-            radius: { type: "number", minimum: 0, maximum: 40, description: "Above 0." },
+            radius: {
+              oneOf: [
+                { type: "number", minimum: 0, maximum: 40 },
+                {
+                  type: "array",
+                  items: { type: "number", minimum: 0.1, maximum: 40 },
+                  minItems: 1,
+                  maxItems: 64,
+                },
+              ],
+              description:
+                "revolve: above 0. sweep: 0.1 or more; a list changes it along the path: as many numbers as points, one at each; any other count, and on an arc, spread evenly from start to end (a closed path comes back to the first).",
+            },
+            stretch: {
+              $ref: "#/$defs/xyz",
+              description:
+                "sweep: how many times as wide round the path along x, y and z, 0.2 to 5 each: [1, 0.4, 1] low, [1, 1, 0.2] thin from north to south.",
+            },
+            openEnds: {
+              type: "string",
+              enum: ["start", "end", "both"],
+              description: "sweep: ends without a skin (both are closed when left out).",
+            },
             topRadius: {
               type: "number",
               minimum: 0,

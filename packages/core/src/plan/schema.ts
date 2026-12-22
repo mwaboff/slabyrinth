@@ -694,6 +694,19 @@ export const AssemblyAlongSchema = z.strictObject({
   sink: z.number().min(0).max(2).exactOptional(),
   vary: AssemblyVarySchema.exactOptional(),
 });
+const sweepRadius = z.number().min(0.1).max(ASSEMBLY_BOUNDS.revolveRadius);
+const sweepStretch = z.number().min(0.2).max(5);
+export const AssemblySweepSchema = z.strictObject({
+  ...partCommon,
+  op: z.literal("sweep"),
+  piece: pieceOrList,
+  path: z.union([z.array(tiles3).min(1).max(ASSEMBLY_BOUNDS.pathPoints), AssemblyArcSchema]),
+  closed: z.boolean().exactOptional(),
+  smooth: z.boolean().exactOptional(),
+  radius: z.union([sweepRadius, z.array(sweepRadius).min(1).max(ASSEMBLY_BOUNDS.pathPoints)]),
+  stretch: z.tuple([sweepStretch, sweepStretch, sweepStretch]).readonly().exactOptional(),
+  openEnds: z.enum(["start", "end", "both"]).exactOptional(),
+});
 /** A revolve's radius (tiles, above 0; the signed tool schema's 40). */
 const revolveRadius = z.number().min(0).max(ASSEMBLY_BOUNDS.revolveRadius);
 export const AssemblyRevolveSchema = z.strictObject({
@@ -746,6 +759,7 @@ export const AssemblyPartSchema = z.union([
   AssemblyGroupSchema,
   AssemblyUseSchema,
   AssemblyAlongSchema,
+  AssemblySweepSchema,
   AssemblyRevolveSchema,
   AssemblyLoftSchema,
 ]);
