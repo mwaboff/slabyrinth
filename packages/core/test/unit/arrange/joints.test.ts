@@ -49,6 +49,12 @@ const pose = (p: Placed): Pose => ({
   z: p.z,
   yaw: p.yaw,
 });
+/** A pose as the pair reading takes it. */
+const asPlaced = (p: Pose) => ({
+  asset: p.asset,
+  geom: p.geom,
+  pose: { turn: p.yaw, at: { x: p.x, y: p.y, z: p.z } },
+});
 const grouped = (ps: Placed[], group: PieceGroup): Placed[] => ps.map((p) => ({ ...p, group }));
 /** Nothing beyond the parts carries anything (a thing hung in the air): every stage says what does. */
 const AIR: CarriedAt = () => false;
@@ -596,6 +602,45 @@ describe("a member placed by measure: seated whole or not at all, on the foot's 
     const rung = (x: number, z = 0.7): Placed => ({ piece: rail, x, y: 0, z, yaw: 90 });
     expect(ownLineBreaks([...rails, rung(0), rung(1.5)].map(pose))).toEqual([]);
     expect(ownLineBreaks([...rails, rung(0), rung(1.5, 3.2)].map(pose)).map((b) => b.j)).toEqual([5]);
+  });
+
+  it("read on its own line, the order a member is written in makes no difference", () => {
+    const beam = pieceOf(BEAM);
+    const at = (xs: number[], z = 0): Placed[] => xs.map((x) => ({ piece: beam, x, y: 0, z, yaw: 0 }));
+    const breaks = (ps: Placed[]) => ownLineBreaks(ps.map(pose)).map((b) => [b.i, b.j]);
+    expect(breaks(at([-1.9, 1.9, 0]))).toEqual([]);
+    expect(breaks(at([3.8, -1.9, 0, 1.9]))).toEqual([]);
+    // the middle never written: the two pieces either side of the hole, whatever their places in the list
+    expect(breaks(at([3.8, -3.8, 1.9, -1.9]))).toEqual([[2, 3]]);
+    // ... and a hole in one rail shows though rungs join its two halves to the other
+    const rung = (x: number): Placed => ({ piece: beam, x, y: 0, z: 0.9, yaw: 90 });
+    const rails = [...at([0, 5.7, 7.6, 1.9]), ...at([0, 1.9, 3.8, 5.7, 7.6], 1.8)];
+    expect(breaks([...rails, rung(0), rung(7.6)])).toEqual([[1, 3]]);
+    // a hole another kind of piece fills is none
+    const crate: Placed = { piece: pieceOf(CRATE), x: 1.35, y: 0, z: 0, yaw: 0 };
+    expect(breaks(at([0, 2.7]))).toEqual([[0, 1]]);
+    expect(breaks([...at([0, 2.7]), crate])).toEqual([]);
+  });
+
+  it("read on its own line, pieces no pair reading can measure still show the hole between them", () => {
+    const strand = pieceOf("054f9712-f4f0-4c51-b53c-287db9fcd08f"); // a loose strand 1.8 long, no side solid
+    const wide = 1.772;
+    const p = (x: number): Pose => pose({ piece: strand, x, y: 0, z: 0, yaw: 0 });
+    expect(measuredPairGap(asPlaced(p(0)), asPlaced(p(wide * 0.85)), 1).measured).toBe(false);
+    const whole = [0, 1, 2, 3, 4].map((k) => p(k * wide * 0.85));
+    expect(ownLineBreaks(whole)).toEqual([]);
+    expect(ownLineBreaks(whole.filter((_, k) => k !== 2)).map((b) => [b.i, b.j])).toEqual([[1, 2]]);
+  });
+
+  it("reads 1024 pieces written out of order in well under a second", () => {
+    const beam = pieceOf(BEAM);
+    const line = Array.from({ length: 1024 }, (_, k) =>
+      pose({ piece: beam, x: ((k * 7) % 1024) * 1.9, y: 0, z: 0, yaw: 0 }),
+    );
+    const start = performance.now();
+    expect(ownLineBreaks(line)).toEqual([]);
+    // (about 0.05 s; comparing every stretch with every other took 4 s)
+    expect(performance.now() - start).toBeLessThan(1000);
   });
 
   it("ends the last of 8 sections level with the first (no sag a joint)", () => {
