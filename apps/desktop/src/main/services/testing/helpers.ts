@@ -70,7 +70,13 @@ export interface ProjectRig {
 }
 
 export async function projectRig(
-  opts: { core?: PlanCorePort; lockEnv?: LockEnv; autosaveDelayMs?: number; dir?: string } = {},
+  opts: {
+    core?: PlanCorePort;
+    lockEnv?: LockEnv;
+    autosaveDelayMs?: number;
+    dir?: string;
+    moveFile?: (from: string, to: string) => Promise<void>;
+  } = {},
 ): Promise<ProjectRig> {
   const dir = opts.dir ?? (await tempDir("slab-proj-"));
   const logger = memoryLogger();
@@ -96,6 +102,7 @@ export async function projectRig(
     },
     showItemInFolder: () => undefined,
     ...(opts.lockEnv ? { lockEnv: opts.lockEnv } : {}),
+    ...(opts.moveFile ? { moveFile: opts.moveFile } : {}),
     autosaveDelayMs: opts.autosaveDelayMs ?? 20,
   });
   return { dir, settings, projects, emit, dialogs, logger, trashed };

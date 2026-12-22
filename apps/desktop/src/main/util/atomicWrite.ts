@@ -81,6 +81,10 @@ async function renameWithRetry(
   }
 }
 
+/** Moves a file, as patient as a write is with a file Windows holds open for a moment. Replaces a file at `to`. */
+export const moveFile = (from: string, to: string): Promise<void> =>
+  renameWithRetry(nodeAtomicFs, from, to, process.platform);
+
 async function writeWhole(
   fs: AtomicFs,
   file: string,

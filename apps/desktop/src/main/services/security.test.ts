@@ -294,11 +294,43 @@ describe("LOW 6/7/8: head moves, rename and lifecycle races", () => {
     expect(fs.existsSync(rig.projects.filePath as string)).toBe(true);
   });
 
-  it("rename is refused while a turn runs", async () => {
-    rig = await projectRig();
-    await rig.projects.create({ name: "Busy" });
+  it("rename works while a turn runs, and what the turn saves during the move lands in the new file", async () => {
+    let start: () => void = () => undefined;
+    let moving: () => void = () => undefined;
+    const held = new Promise<void>((r) => (start = r));
+    const reached = new Promise<void>((r) => (moving = r));
+    rig = await projectRig({
+      autosaveDelayMs: 1,
+      moveFile: async (from, to) => {
+        moving();
+        await held;
+        await fsp.rename(from, to);
+      },
+    });
+    const old = (await rig.projects.create({ name: "Before" })).filePath as string;
     rig.projects.setBusy({ turnId: "t" });
-    await expect(rig.projects.rename("Other")).rejects.toMatchObject({ code: "busy" });
+    const renaming = rig.projects.rename("After");
+    await reached;
+    // the run goes on while the file is on its way: a version, an autosave, the end of the turn
+    const commit = { plan: FIXTURE_PLAN, author: "ai", summary: "v", cause: { type: "create" } } as const;
+    rig.projects.commitVersion(commit);
+    await new Promise((r) => setTimeout(r, 20));
+    const saving = rig.projects.flush();
+    start();
+    await Promise.all([renaming, saving]);
+    rig.projects.commitVersion({ ...commit, cause: { type: "restore", from: 1 } });
+    // every other edit still waits for the run
+    expect(() => rig?.projects.undo()).toThrow(expect.objectContaining({ code: "busy" }) as Error);
+    rig.projects.setBusy(null);
+    await rig.projects.close({});
+
+    const now = path.join(path.dirname(old), "After.slabyrinth");
+    expect((await fsp.readdir(path.dirname(old))).sort()).toEqual([
+      "After.slabyrinth",
+      "After.slabyrinth.bak",
+    ]);
+    expect(rig.settings.get().projects.recent).toEqual([now]);
+    expect(await rig.projects.open({ path: now })).toMatchObject({ name: "After", head: 2 });
   });
 
   it("concurrent project:new calls never leak a lock", async () => {

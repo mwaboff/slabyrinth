@@ -107,7 +107,6 @@ export class FakeState {
   recent: string[];
   openId: string | null = null;
   turn: { id: string; t: FakeTurn } | null = null;
-  untitled = 0;
   lastUser: { text: string; selection?: IpcRequests["chat:send"]["req"]["selection"] } | null = null;
   tsRunning = false;
   hasKey: boolean;

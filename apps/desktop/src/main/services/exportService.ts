@@ -1,12 +1,13 @@
 import * as path from "node:path";
 import type { MapPlan, PngExportOptions } from "@slabyrinth/core";
 import type { IpcRequests } from "../../shared/ipc";
+import { sanitizeFileName } from "../../shared/mapName";
 import type { Logger } from "../logger";
 import { writeFileAtomic } from "../util/atomicWrite";
 import { AppFailure } from "../util/errors";
 import type { ClipboardService } from "./clipboardService";
 import type { Dialogs } from "./dialogs";
-import { sanitizeFileName, type ProjectService } from "./projectService";
+import type { ProjectService } from "./projectService";
 
 /**
  * ExportService (architecture §5.5): the renderer rasterizes PNGs (OffscreenCanvas) and hands the
