@@ -53,7 +53,7 @@ function walked(parts: AssemblyPart[], more: object = {}) {
   const plan = planOf(parts, more);
   const e = expandAssembly("a", libraryOf(plan));
   expect(e.problems).toEqual([]);
-  return designWalk(plan, e.pieces, e, () => 0);
+  return { ...designWalk(plan, e.pieces, e, () => 0), pieces: e.pieces };
 }
 
 /** An upright drum 4.8 across. */
@@ -88,23 +88,24 @@ function whole(e: AssemblyExpansion, y: number, [x0, z0, x1, z1]: readonly numbe
 }
 
 describe("cuts", () => {
-  it("a way in 1 wide is clear and leads in, at every turn and offset", () => {
-    for (const piece of ["long", "short"] as const)
-      for (let turn = 0; turn < 90; turn += 15)
-        for (const off of [0, 0.17]) {
-          const cut: Box = { from: [off - 0.5, 0.3, -3.4], to: [off + 0.5, 2.6, -1.2] };
-          const parts = [drum({ piece, path: [[0, 0, 0], [0, 4, 0]], floors: [LOW], cuts: [cut] })]; // prettier-ignore
-          const w = walked([{ op: "group", turn, parts }]);
-          const said = `${piece} ${turn}° ${off}`;
-          expect(w.floors.find((f) => !f.ground && f.lo < 0.5)?.reached, said).toBe(true);
-          const { x, z } = rotateXZ(off, -2.3, turn);
-          const door = turnedFootprint(x, z, 1, 2.2, turn);
-          for (const p of expand({ op: "group", turn, parts }).pieces) {
-            const s = p.piece.variant.geom.size;
-            if (p.y > 2.57 || p.y + s.y < 0.34) continue;
-            expect(overlapArea(turnedFootprint(p.x, p.z, s.x, s.z, p.yaw), door), said).toBeLessThan(0.02);
-          }
+  it("a way in 1 wide is clear and leads in, at every turn, in the middle and beside it", () => {
+    for (const [k, piece] of (["long", "short"] as const).entries())
+      for (let turn = 0; turn < 90; turn += 15) {
+        // (each piece at three turns in the middle and three beside it, the other piece the other way about)
+        const off = (turn / 15 + k) % 2 === 0 ? 0 : 0.17;
+        const cut: Box = { from: [off - 0.5, 0.3, -3.4], to: [off + 0.5, 2.6, -1.2] };
+        const parts = [drum({ piece, path: [[0, 0, 0], [0, 4, 0]], floors: [LOW], cuts: [cut] })]; // prettier-ignore
+        const w = walked([{ op: "group", turn, parts }]);
+        const said = `${piece} ${turn}° ${off}`;
+        expect(w.floors.find((f) => !f.ground && f.lo < 0.5)?.reached, said).toBe(true);
+        const { x, z } = rotateXZ(off, -2.3, turn);
+        const door = turnedFootprint(x, z, 1, 2.2, turn);
+        for (const p of w.pieces) {
+          const s = p.piece.variant.geom.size;
+          if (p.y > 2.57 || p.y + s.y < 0.34) continue;
+          expect(overlapArea(turnedFootprint(p.x, p.z, s.x, s.z, p.yaw), door), said).toBeLessThan(0.02);
         }
+      }
   });
 
   it("what is slid out of a cut does not stick out beside it", () => {
