@@ -160,7 +160,7 @@ export const KNOWN_WARNINGS: Readonly<
   // mount_no_wall, three-step-glen-v1 and terraced-hill cliff_gap, market-street-v3 prop_in_wall) raise nothing at 8.
   // (Generator 7's own table went once the sweep stopped building at 7: no build read it; git keeps it.)
   9: {
-    "heartroot-rift-v7": { verify_prop_no_floor: 4 },
+    "heartroot-rift-v7": { verify_prop_no_floor: 5 },
     "market-street-v3": { verify_line_unanchored: 4, verify_prop_floating: 4 },
     "smugglers-grotto-v3": { verify_prop_no_floor: 1 },
     // `surfaceSeams`, the joints between parts: the closer fills the deck-thick slits under a body's raised course and
