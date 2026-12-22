@@ -36,6 +36,14 @@ const plain = (v: PaletteVariant): boolean =>
 const NEW = "11111111-0000-4000-8000-000000000001";
 const RED: Rgb = [150, 60, 50];
 
+/** The ends of a box: each side reached along its whole width and height. */
+const whole = (x: number, y: number, z: number): PieceShape["ends"] => ({
+  N: { lo: 0, hi: y, across: [0, x] },
+  E: { lo: 0, hi: y, across: [0, z] },
+  S: { lo: 0, hi: y, across: [0, x] },
+  W: { lo: 0, hi: y, across: [0, z] },
+});
+
 function piece(
   uuid: string,
   name: string,
@@ -75,7 +83,7 @@ function piece(
     shape: {
       visible: { min: [0, 0, 0], max: [dx, dy, dz] },
       long: null,
-      ends: {} as PieceShape["ends"],
+      ends: whole(dx, dy, dz),
       outline: "area",
       shape: "block",
       area: 4,
@@ -161,6 +169,23 @@ describe("a new piece stands beside the palette piece it is a twin of", () => {
     ["another front", piece(NEW, "Test Floor 02", { shape: { front: { side: "N", confidence: 1 } } })],
     ["no colour read", piece(NEW, "Test Floor 02", { rgb: null })],
     ["a tile of another shade", piece(NEW, "Test Floor 02", { rgb: [185, 85, 70] })],
+    ["it gives light", piece(NEW, "Test Floor 02", { asset: { tags: ["stone", "Lights"] } })],
+    ["it plays an effect", piece(NEW, "Test Floor 02", { asset: { tags: ["smoke_effect"] } })],
+    ["it is a way through", piece(NEW, "Test Floor 02", { asset: { groupTag: "Hatch" } })],
+    ["another outline", piece(NEW, "Test Floor 02", { shape: { outline: "straight" } })],
+    ["a corner cut round", piece(NEW, "Test Floor 02", { shape: { rounded: "NE" } })],
+    [
+      "a corner cut straight",
+      piece(NEW, "Test Floor 02", {
+        shape: {
+          ends: {
+            ...whole(1, 0.5, 1),
+            N: { lo: 0, hi: 0.5, across: [0, 0.8] },
+            E: { lo: 0, hi: 0.5, across: [0.2, 1] },
+          },
+        },
+      }),
+    ],
   ];
   it.each(nameless)("not with %s", (_, other) => {
     expect(joins([tile, other])).toEqual({});
@@ -173,6 +198,21 @@ describe("a new piece stands beside the palette piece it is a twin of", () => {
     expect(joins([prop, box([1.3, 1, 1])])).toEqual({});
     expect(joins([prop, box([1, 1, 1], [70, 70, 150])])).toEqual({});
     expect(RELATIVE.tile.colour).toBeLessThan(RELATIVE.prop.colour);
+  });
+
+  it("whatever else its tags say, and a prop whose outline is of no class", () => {
+    const told = piece(NEW, "Test Floor 02", { asset: { tags: ["animation", "stone"] } });
+    expect(joins([tile, told])).toEqual({ [NEW]: TILE });
+    const box = (outline: PieceShape["outline"]): Piece =>
+      piece(NEW, "test_box_02", { tile: false, size: [1, 1, 1], shape: { outline } });
+    expect(joins([prop, box("other")])).toEqual({ [NEW]: PROP });
+    expect(joins([prop, box("straight")])).toEqual({});
+  });
+
+  it("not when a plan could not hold it", () => {
+    const thin = (uuid: string, name: string): Piece =>
+      piece(uuid, name, { tile: false, size: [1, 0.001, 1] });
+    expect(joins([thin(PROP, "test_box_01"), thin(NEW, "test_box_02")])).toEqual({});
   });
 
   it("not before it is measured", () => {

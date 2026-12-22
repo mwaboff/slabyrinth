@@ -4,11 +4,12 @@
  * palettes).
  *
  * A new piece is a relative of a bundled palette's piece when the two are one kind of thing made twice: the same name
- * but for its number, of one kit, stored and used alike, as large, of one measured shape, facing one way, and of a like
- * colour. How near they must be depends on how they are laid: tiles stand side by side in one floor or wall, so a
- * relative has the same collider, draws the same box and is of nearly the same colour (a paler tile reads as a patch, a
- * taller one as a step); props stand alone, so a quarter larger or another shade is only variety. What fails any test,
- * or is not measured yet, is left out: the piece search still finds it.
+ * but for its number, of one kit, stored and used alike (one that gives light, plays an effect or opens is another
+ * thing), as large, of one measured shape and outline, facing one way, and of a like colour. How near they must be
+ * depends on how they are laid: tiles stand side by side in one floor or wall, so a relative has the same collider,
+ * draws the same box, reaches as far on every side and is of nearly the same colour (a paler tile reads as a patch, a
+ * taller one as a step, a cut corner as a hole); props stand alone, so a quarter larger or another shade is only
+ * variety. What fails any test, or is not measured yet, is left out: the piece search still finds it.
  *
  * There is no list of exceptions. Pieces the code knows something about by sight (core gen/pieceFacts.ts: it gives
  * light, has a front, breaks a floor) have no relatives, since that cannot be assumed of another piece, and neither do
@@ -17,22 +18,27 @@
 import {
   JOINING_PIECES,
   MEASURED_SIZE_TOLERANCE,
+  RelativePieceSchema,
   UNSPECIFIED_LIMITS,
   bundledPalettes,
   pieceFacts,
+  pieceWordStem,
   takesRelatives,
   type CatalogAsset,
   type MapPlan,
   type Palette,
 } from "@slabyrinth/core";
 import { deltaE } from "./colourSpace";
-import { FRONT, type PieceShape } from "./pieceShape";
+import { FRONT, SHAPE_SIDES, type PieceShape } from "./pieceShape";
 
 type Relatives = NonNullable<MapPlan["relatives"]>;
 
 export const RELATIVE = {
-  /** Tiles: how far each side of the drawn box may differ (tiles), and the colours (CIE76 ΔE; 10 reads as another). */
-  tile: { drawn: 0.03, colour: 10 },
+  /**
+   * Tiles: how far each side of the drawn box may differ, and how far along and up each side the drawn shape reaches
+   * (tiles; worn stone wavers, a cut corner is more), and the colours (CIE76 ΔE; 10 reads as another).
+   */
+  tile: { drawn: 0.03, side: 0.1, colour: 10 },
   /** Props: how far each side of the collider and of the drawn box may differ, as a share, and the colours. */
   prop: { size: 0.25, colour: 20 },
 } as const;
@@ -73,17 +79,58 @@ const within = (a: Xyz, b: Xyz, by: (of: number) => number): boolean =>
 const sureFront = (s: PieceShape): string | null =>
   s.front && s.front.confidence >= FRONT.sure ? s.front.side : null;
 
+/**
+ * What the game's own words for a piece say it does: gives light, plays an effect, opens. (That it is animated says
+ * nothing: a wall with a turning fan is a wall.)
+ */
+const DOES: ReadonlyMap<string, string> = new Map(
+  Object.entries({
+    light: "light lamp lantern torch candle fire campfire bonfire fireplace glow glowing",
+    effect: "effect vfx fx smoke steam spark particle",
+    opens: "door gate hatch window shutter",
+  }).flatMap(([does, words]) => words.split(" ").map((w) => [w, does] as const)),
+);
+/** What the tags (and the group) of a piece say it does, in one word. */
+const does = (a: CatalogAsset): string =>
+  [
+    ...new Set(
+      [a.groupTag, ...a.tags]
+        .flatMap((t) => t.split(/[^A-Za-z]+/))
+        .flatMap((w) => DOES.get(pieceWordStem(w)) ?? []),
+    ),
+  ]
+    .sort()
+    .join();
+
+/** Two outlines seen from above are one, as far as they were read ("other": a prop's that is none of the classes). */
+const sameOutline = (a: PieceShape, b: PieceShape, tile: boolean): boolean =>
+  (a.outline === b.outline || (!tile && (a.outline === "other" || b.outline === "other"))) &&
+  a.inside === b.inside &&
+  a.rounded === b.rounded;
+
+/** Both shapes reach as far along and up each side. */
+const sameSides = (a: PieceShape, b: PieceShape): boolean =>
+  SHAPE_SIDES.every((s) => {
+    const [p, q] = [a.ends[s], b.ends[s]];
+    return (
+      within([p.lo, p.hi, 0], [q.lo, q.hi, 0], () => RELATIVE.tile.side) &&
+      within([...p.across, 0], [...q.across, 0], () => RELATIVE.tile.side)
+    );
+  });
+
 /** How far the new piece's colour is from the palette piece's when it is a relative of it; null when it is none. */
 function colourGap(a: CatalogAsset, sa: PieceShape, b: CatalogAsset, sb: PieceShape): number | null {
   if (a.packId !== b.packId || a.folder !== b.folder || a.kind !== b.kind) return null;
-  if (a.originAt !== b.originAt || a.interactable !== b.interactable) return null;
+  if (a.originAt !== b.originAt || a.interactable !== b.interactable || does(a) !== does(b)) return null;
   if (sa.shape !== sb.shape || sureFront(sa) !== sureFront(sb) || !sa.colour || !sb.colour) return null;
+  if (!sameOutline(sa, sb, b.originAt === "minCorner")) return null;
   const alike =
     b.originAt === "minCorner"
       ? within(xyz(a.size), xyz(b.size), () => MEASURED_SIZE_TOLERANCE) &&
         within(xyz(a.boundsCenter), xyz(b.boundsCenter), () => MEASURED_SIZE_TOLERANCE) &&
         within(sa.visible.min, sb.visible.min, () => RELATIVE.tile.drawn) &&
-        within(sa.visible.max, sb.visible.max, () => RELATIVE.tile.drawn)
+        within(sa.visible.max, sb.visible.max, () => RELATIVE.tile.drawn) &&
+        sameSides(sa, sb)
       : within(xyz(a.size), xyz(b.size), (of) => of * RELATIVE.prop.size) &&
         within(drawn(sa), drawn(sb), (of) => of * RELATIVE.prop.size);
   if (!alike) return null;
@@ -146,16 +193,15 @@ export function relativesOf(o: RelativesInput): Relatives {
         nearest = { of, gap };
     }
     if (nearest === null) continue;
-    found.push([
-      id,
-      {
-        of: nearest.of,
-        name: a.name.slice(0, 200),
-        size: { ...a.size },
-        originAt: a.originAt,
-        boundsCenter: { ...a.boundsCenter },
-      },
-    ]);
+    const relative = {
+      of: nearest.of,
+      name: a.name.slice(0, 200),
+      size: { ...a.size },
+      originAt: a.originAt,
+      boundsCenter: { ...a.boundsCenter },
+    };
+    // (only what a plan may hold: one piece beyond its bounds would have every new plan refused)
+    if (RelativePieceSchema.safeParse(relative).success) found.push([id, relative]);
   }
   found.sort(([p], [q]) => (p < q ? -1 : p > q ? 1 : 0));
   return Object.fromEntries(found.slice(0, UNSPECIFIED_LIMITS.relatives));
