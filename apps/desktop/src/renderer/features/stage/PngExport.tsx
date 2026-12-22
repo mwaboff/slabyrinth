@@ -145,7 +145,8 @@ export function PngExport({
   useEffect(() => {
     const cv = prev.current;
     if (!cv || !list) return;
-    const w = cv.clientWidth;
+    // (not shown in a low window: drawn at the popover's width all the same, for when it is made taller)
+    const w = cv.clientWidth || 338;
     const vb = list.viewBox;
     const scale = w / vb.w;
     const h = Math.round(vb.h * scale);

@@ -504,7 +504,7 @@ export function View3dStage({
 
   return (
     <>
-      <div className="toolbar" role="toolbar" aria-label="3D view">
+      <div className="toolbar v3tools" role="toolbar" aria-label="3D view">
         <div className="tgroup">
           <button
             className="tool"
@@ -513,7 +513,7 @@ export function View3dStage({
             onClick={() => api.current?.frameAll()}
           >
             <Icon name="fit" />
-            Frame all
+            <span className="tool__label">Frame all</span>
           </button>
           <button
             className="tool"
@@ -522,7 +522,7 @@ export function View3dStage({
             onClick={() => api.current?.topDown()}
           >
             <Icon name="topDown" />
-            Top-down
+            <span className="tool__label">Top-down</span>
           </button>
         </div>
         <span className="tsep" aria-hidden="true" />
@@ -539,7 +539,7 @@ export function View3dStage({
             }}
           >
             <Icon name="roof" />
-            Hide roofs
+            <span className="tool__label">Hide roofs</span>
           </button>
           {range && roofsHidden && <CutHeight range={range} disabled={!ready} />}
         </div>

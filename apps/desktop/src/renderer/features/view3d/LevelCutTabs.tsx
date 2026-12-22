@@ -20,7 +20,7 @@ export function LevelCutTabs({ plan }: { plan: MapPlan }) {
   const levels = orderedLevels(plan);
   const on = levels.some((l) => l.id === cut) ? cut : null;
   return (
-    <div role="tablist" aria-label="Levels shown in 3D" className="stagebar__group">
+    <div role="tablist" aria-label="Levels shown in 3D" className="stagebar__group stagebar__levels">
       {levels.length > 1 && (
         <button
           role="tab"

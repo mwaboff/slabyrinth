@@ -1,9 +1,46 @@
 /* Stage: tabs, toolbar, canvas, room key, history, status bar. */
 .stage {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: var(--h-stagebar) var(--h-toolbar) minmax(0, 1fr) var(--h-statusbar);
   min-width: 0;
   min-height: 0;
+}
+
+/* The three bars know their own width (the chat beside them can be wide, narrow or shut): when it is small, the tools
+   are icons alone, the levels not shown are their number, and the status bar keeps what is needed to go on. */
+.stagebar,
+.toolbar,
+.statusbar {
+  container: bar / inline-size;
+}
+
+@container bar (max-width: 1000px) {
+  /* (the 3D tools are few, and keep their words until the cut height or a close-up needs the room) */
+  .v3tools:has(.v3cut, .select) .tool__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+}
+
+@container bar (max-width: 740px) {
+  .toolbar:not(.v3tools) .tool__label,
+  .tab:not(.tab--on) > .tab__name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .statusbar__more,
+  .v3tools__what,
+  .v3tools__what + .tsep {
+    display: none;
+  }
 }
 
 .stagebar {
@@ -22,7 +59,29 @@
   display: flex;
   align-items: stretch;
   gap: var(--s2);
+  flex: none;
+}
+
+/* the levels give way to the rest: long names are cut, and a tower of many levels scrolls */
+.stagebar__levels {
+  flex: 0 1 auto;
   min-width: 0;
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+
+.stagebar__levels > .tab {
+  min-width: 46px;
+}
+
+.stagebar__levels > .tab:focus-visible {
+  outline-offset: -2px;
+}
+
+.tab__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .tab {
@@ -70,8 +129,10 @@
   color: var(--ink);
 }
 
-.tab--add {
+.stagebar__levels > .tab--add {
   padding: 0 var(--s8);
+  flex: none;
+  min-width: 0;
 }
 
 .levelrename {
@@ -721,6 +782,7 @@
   background-size: 24px 24px;
   min-height: 0;
   overflow: auto;
+  padding: var(--s16);
 }
 
 .empty::after {
@@ -750,6 +812,27 @@
   margin: var(--s14) 0 var(--s8);
   font: var(--t-page);
   letter-spacing: var(--tracking-name);
+}
+
+/* a low window: the card without its mark (the title bar has it), and closer together */
+@media (max-height: 719px) {
+  .empty__card {
+    padding: var(--s14) var(--s28);
+  }
+
+  .empty__card:not(.empty__card--run) > .mark {
+    display: none;
+  }
+
+  .empty__card .checklist {
+    margin-top: var(--s14);
+    padding-top: var(--s12);
+    gap: var(--s4);
+  }
+
+  .empty__card .empty__p {
+    margin-bottom: var(--s14) !important;
+  }
 }
 
 .empty__p {
@@ -850,6 +933,9 @@
   color: var(--ink-2);
   min-width: 0;
   white-space: nowrap;
+  /* (a bar that measures itself holds its popovers in: over what floats on the map) */
+  position: relative;
+  z-index: 8;
 }
 
 .statusbar__sp {
@@ -910,7 +996,8 @@
 }
 
 .approvepop {
-  width: 440px;
+  /* (of the status bar's width: part of the map stays in view beside it) */
+  width: min(440px, 62cqw);
   padding: var(--s14) var(--s16);
   white-space: normal;
   font: var(--t-ui);
@@ -931,7 +1018,7 @@
 
 /* only the lists scroll: what the plan has and the ways on are always in view */
 .approvepop__rows {
-  max-height: 40vh;
+  max-height: min(40vh, 100vh - 390px);
   overflow: auto;
   border-top: var(--line-w) solid var(--line);
   padding-right: var(--s4);
@@ -968,6 +1055,8 @@
   right: calc(var(--w-key) - var(--s10) + var(--s8));
   top: 34px;
   width: 372px;
+  max-height: calc(100vh - 250px);
+  overflow: auto;
   padding: var(--s14) var(--s16);
   display: grid;
   gap: var(--s12);
@@ -977,6 +1066,13 @@
 
 .stage:has(.content--keyless) .pngpop {
   right: calc(var(--w-key-rail) - var(--s10) + var(--s8));
+}
+
+/* no room for it beside an open room key */
+@container bar (max-width: 740px) {
+  .pngpop {
+    right: 0;
+  }
 }
 
 .pngpop__h {
@@ -1022,9 +1118,18 @@
 
 .pp-prev__cv {
   width: 100%;
+  max-height: calc(100vh - 610px);
+  object-fit: contain;
   display: block;
   border-radius: var(--r-3);
   box-shadow: 0 0 0 1px var(--line);
+}
+
+/* a low window has room for the choices, not for a picture of them */
+@media (max-height: 759px) {
+  .pp-prev__cv {
+    display: none;
+  }
 }
 
 .pp-f {
@@ -1105,6 +1210,19 @@
   max-height: 60vh;
   overflow: auto;
   padding: var(--s14) var(--s16);
+}
+
+/* where it would run out of the window under its chip, it hangs from the bar's end */
+@container bar (max-width: 1000px) {
+  .issueswrap {
+    position: static;
+  }
+
+  .issuespop {
+    top: 100%;
+    left: auto;
+    right: var(--s12);
+  }
 }
 
 .issuespop__h {

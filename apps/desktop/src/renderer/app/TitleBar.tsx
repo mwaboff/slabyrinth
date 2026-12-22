@@ -267,7 +267,7 @@ export function TitleBar() {
         disabled={route === "setup"}
       >
         <Mark />
-        Slabyrinth
+        <span className="brand__word">Slabyrinth</span>
       </button>
       {inWorkspace && (
         <>
@@ -278,7 +278,10 @@ export function TitleBar() {
             {/* (keyed: a name being typed is never taken along to the next map) */}
             <ProjectName key={projectId} />
           </div>
-          <span className={`saved${saveState === "failed" ? " saved--failed" : ""}`} role="status">
+          <span
+            className={`saved${saveState === "failed" ? " saved--failed" : saveState === "saved" ? " saved--ok" : ""}`}
+            role="status"
+          >
             {saveState === "saving" ? "Saving…" : saveState === "failed" ? "Couldn't save" : "Saved"}
           </span>
         </>

@@ -11,6 +11,7 @@
 }
 
 .buildlist {
+  container: buildlist / inline-size;
   min-width: 0;
   overflow: auto;
   padding: 18px 22px 28px;
@@ -119,6 +120,17 @@
   border-radius: var(--r-8);
   padding: var(--s20);
   align-items: start;
+}
+
+/* a narrow page: what to do first, the picture under it */
+@container buildlist (max-width: 640px) {
+  .slab1 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .slab1 .slabprev {
+    order: 1;
+  }
 }
 
 .slab1__body {
