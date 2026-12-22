@@ -4,14 +4,14 @@
  * RELEASED_GENERATOR (test/golden/newest/runs.ts) fails here until the row and the tools' frozen copy exist. Older
  * releases are pinned in tools.test.ts.
  *
- * The technique cards are one set, served to every version that offers `technique_cards`, and so a released
- * conversation reads them too: a change of a card, its order or its tags (they decide which cards a need picks) moves
- * every row. Keep the set as it is and serve a new one from a file of its own (agent/cards/cards.ts).
+ * The technique cards are pinned as the row's tools version is sent them (agent/cards/cardSets.ts `cardsFor`): a change
+ * of a released card, its order or its tags (they decide which cards a need picks) moves the row. Leave the set as it
+ * is and give the working tools version its own revisions there.
  */
 import { describe, expect, it } from "vitest";
 import {
   FROZEN_TOOLS,
-  TECHNIQUE_CARDS,
+  cardsFor,
   offersTool,
   serializeTools,
   systemPromptFor,
@@ -52,6 +52,8 @@ describe("the texts released with a generator are frozen", () => {
     );
     expect(h64hex(serializeTools(toolsForConversation(true, toolsVersion))), toolsVersion).toBe(toolsHash);
     expect(offersTool("technique_cards", toolsVersion)).toBe(true);
-    expect(h64hex(canonicalJson(TECHNIQUE_CARDS)), `the technique cards of ${toolsVersion}`).toBe(cards);
+    expect(h64hex(canonicalJson(cardsFor(toolsVersion))), `the technique cards of ${toolsVersion}`).toBe(
+      cards,
+    );
   });
 });

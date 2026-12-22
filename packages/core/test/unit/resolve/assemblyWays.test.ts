@@ -17,6 +17,7 @@ import { CELL_FLAG } from "../../../src/contracts/resolved";
 import { bundledPalettes } from "../../../src/palette";
 import { validatePlan } from "../../../src/plan";
 import { planRules, resolvePlan, WalkGraph } from "../../../src/resolve";
+import { loadPlan } from "../../fixtures";
 
 const palettes = bundledPalettes();
 const uuid = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -185,6 +186,44 @@ describe("the plan's walk through a placement with no claim", () => {
       expect(route(yard({ a: hut(1.2) }, [{ at, rot }]), [2, 2], at), `low door, turned ${rot}`).toBe(false);
     }
   });
+
+  it("stops at a wall made of copies end to end, and goes through where one is left out", () => {
+    const section = wall(-2, 2);
+    const along = [1, 5, 9, 13, 17];
+    for (const dz of [0, 0.25, 0.5]) {
+      const row = (xs: number[]) =>
+        xs.map((x) => ({ at: [x, 6] as Vec, assembly: "a", shift: [0, dz] as const }));
+      expect(route(yard({ a: section }, row(along)), NORTH, SOUTH), `whole, ${dz} on`).toBe(false);
+      expect(route(yard({ a: section }, row([1, 5, 13, 17])), NORTH, SOUTH), `a gap, ${dz} on`).toBe(true);
+      const down = along.slice(0, 4).map((y) => ({ at: [9, y] as Vec, assembly: "a", rot: 90 as const, shift: [dz, 0] as const })); // prettier-ignore
+      expect(route(yard({ a: section }, down), [2, 6], [15, 6]), `turned, ${dz} on`).toBe(false);
+    }
+  });
+
+  it("stops at a gap too narrow between two designs, not at a wider one, and uses a way beside a neighbour", () => {
+    for (const [gap, goes] of [
+      [0.4, false],
+      [1.2, true],
+    ] as const) {
+      // prettier-ignore
+      const [west, east] = [wall(-10, 0), wall(0, 10)];
+      const plan = yard({ a: west, b: east }, [
+        { at: [8, 6], shift: [0.5 - gap / 2, 0] },
+        { at: [9, 6], shift: [-0.5 + gap / 2, 0] },
+      ]);
+      expect(route(plan, NORTH, SOUTH), `${gap} wide`).toBe(goes);
+    }
+    const way = { from: [0, 0, -1] as [number, number, number], to: [0, 0, 1] as [number, number, number] };
+    const parts: AssemblyPart[] = [{ piece: "arch", at: [0, 0, 0] }];
+    const flanked = (gate: AssemblyPart[] | Partial<Assembly>): MapPlan =>
+      yard({ a: gate, b: wall(-10, -1.4), c: wall(1.4, 9.4) }, [
+        { at: [9, 6] },
+        { at: [9, 6] },
+        { at: [9, 6] },
+      ]);
+    expect(route(flanked(parts), NORTH, SOUTH)).toBe(false);
+    expect(route(flanked({ parts, ways: [way] }), NORTH, SOUTH)).toBe(true);
+  });
 });
 
 describe("what the plan sets on a floor a placement lays", () => {
@@ -268,5 +307,51 @@ describe("assembly_overlaps, measured", () => {
     ];
     expect(overlaps(yard({ a: arch }, [{ at: [9, 6], rot: 90 }], lane))).toEqual([]);
     expect(overlaps(yard({ a: hut(0) }, [{ at: [9, 6], claim: "none" }], lane))).toEqual([]);
+  });
+
+  /** A panel from the cell [9, 6]: its middle on the plan point (x, y), along x or (turned) along y. */
+  const rail = (x: number, y: number, turned = false): AssemblyPart[] => [
+    {
+      op: "group",
+      at: [x - 9.5, 0, 6.5 - y],
+      turn: turned ? 90 : 0,
+      parts: [{ piece: "panel", at: [0, 0, 0] }],
+    },
+  ];
+  it("a rail beside a road is not on it: at the kerb, on the pavement, round a shelter there; one across it is", () => {
+    // (the carriageway is rows 5 to 7, the pavement 4 and 8)
+    for (const y of [8, 8.1, 8.5, 5, 4.9])
+      expect(overlaps(yard({ a: rail(9, y) }, [{ at: [9, 6] }], lane)), `along ${y}`).toEqual([]);
+    // (its back to the road, its two sides away from it)
+    const shelter = [...rail(9, 8.2), ...rail(7.6, 9.7, true), ...rail(10.4, 9.7, true)];
+    expect(overlaps(yard({ a: shelter }, [{ at: [9, 6] }], lane))).toEqual([]);
+    for (const x of [9, 9.5])
+      expect(overlaps(yard({ a: rail(x, 6.5, true) }, [{ at: [9, 6] }], lane)), `across at ${x}`).toEqual(["a road's carriageway"]); // prettier-ignore
+  });
+
+  it("a rail along a stair is not on it, beside it or down its middle; one across its foot is", () => {
+    // (two steps at [9, 5] and [10, 5], climbed north)
+    const deck = {
+      terrain: [{ id: "deck", op: "platform", shape: { type: "rect", x: 6, y: 1, w: 8, h: 4 }, tiers: 1, rise: 1, material: "stone_tile", stairs: ["S"], edge: "clean" }], // prettier-ignore
+    };
+    for (const x of [9, 10, 11])
+      expect(overlaps(yard({ a: rail(x, 6.6, true) }, [{ at: [9, 6] }], deck)), `along ${x}`).toEqual([]);
+    expect(overlaps(yard({ a: rail(10, 6) }, [{ at: [9, 6] }], deck))).toEqual(["a stair or a link"]);
+  });
+
+  it("nor is one along the run of a link between levels; one across its foot is", () => {
+    // (the run goes north over [7, 6], [7, 5] and [7, 4] of the ground floor)
+    const found = (part: AssemblyPart[]): string[] => {
+      const { assemblies, pieces } = yard({ a: part }, []);
+      const plan = { ...loadPlan("multi-level-stairs"), generator: 9, assemblies, pieces } as MapPlan;
+      for (const l of plan.levels)
+        if (l.id === "ground") l.stamps = [{ id: "p0", assembly: "a", at: [6, 5], rot: 0 }];
+      return resolvePlan(plan, palettes)
+        .issues.filter((i) => i.code === "assembly_overlaps")
+        .map((i) => i.message.replace(/^.* stands over /, ""));
+    };
+    // (from the cell [6, 5]: 3 tiles west and 1 south of the frame of `rail`)
+    expect(found(rail(7 + 3, 5.5 + 1, true))).toEqual([]);
+    expect(found(rail(7.5 + 3, 7 + 1))).toEqual(["a stair or a link"]);
   });
 });
