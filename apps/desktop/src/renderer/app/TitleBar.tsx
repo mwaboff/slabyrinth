@@ -7,7 +7,7 @@ import { useProject, phaseOf, latestBuild } from "../stores/project";
 import { useSettings, shortModelName, EFFORT_LABEL } from "../stores/settings";
 import { useMap } from "../stores/map";
 import { useChat } from "../stores/chat";
-import { useRunPhase, verb } from "../features/chat/activity";
+import { useRunWord } from "../features/chat/activity";
 import { goHome, renameProject } from "./actions";
 import { AppMenu } from "./AppMenu";
 import { SPENDING_NOTE, allTokens, money, relativeTime, spentText, tokens } from "../lib/format";
@@ -69,11 +69,9 @@ function Stepper() {
   const setTab = useMap((s) => s.setTab);
   const setBriefOpen = useApp((s) => s.setBriefOpen);
   const focus = useChat((s) => s.focusComposer);
-  const runPhaseNow = useRunPhase();
-  const newVersions = useChat((s) => s.live?.newVersions.length ?? 0);
+  const word = useRunWord();
   if (!snap) return null;
-  const working = runPhaseNow !== "idle";
-  const workingText = verb(runPhaseNow, snap.head, newVersions).toLowerCase();
+  const working = word !== null;
   const phase = phaseOf(snap);
   const build = latestBuild(snap);
   const briefDone = snap.head > 0;
@@ -142,7 +140,7 @@ function Stepper() {
             </span>
             <span>
               {s.label}
-              {s.current && working && <span className="step__live"> · {workingText}</span>}
+              {s.current && working && <span className="step__live"> · {word.toLowerCase()}</span>}
             </span>
             {s.done && <span className="sr-only">(done)</span>}
           </button>

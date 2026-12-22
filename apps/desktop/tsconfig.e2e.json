@@ -14,6 +14,7 @@
     "playwright.uxpass.config.ts",
     "src/shared/**/*.ts",
     "src/main/agent/provider/types.ts",
+    "src/main/agent/testing/thoughts.ts",
     "src/main/logger.ts",
     "src/main/services/meshes/meshWords.ts",
     "src/main/services/talespire/link/linkServer.ts",

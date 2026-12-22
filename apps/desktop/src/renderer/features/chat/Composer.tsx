@@ -12,6 +12,8 @@ import { EffortControl, ModelList, capsOf, snapEffort } from "./ModelControls";
 import { findRoomByKey } from "../stage/selectRoom";
 import { QueueAnnouncer, QueueTray } from "./QueueTray";
 import { MeasuringLine } from "./MeasuringLine";
+import { StopButton } from "./WorkingCard";
+import { useRunPhase } from "./activity";
 import type { EffortLevel } from "../../../main/agent/provider/types";
 
 function ModelPopover({
@@ -137,8 +139,8 @@ export function Composer() {
   const refs = useChat((s) => s.refs);
   const addRef = useChat((s) => s.addRef);
   const removeRef = useChat((s) => s.removeRef);
-  const live = useChat((s) => s.live);
-  const inFlight = useChat((s) => s.inFlight);
+  // A turn is running (or one is on its way): what the GM sends now waits in the queue.
+  const busy = useRunPhase() !== "idle";
   const sel = useChat((s) => s.selection);
   const answers = useChat((s) => s.answers);
   const focusTick = useChat((s) => s.focusTick);
@@ -175,8 +177,6 @@ export function Composer() {
   const model = models.find((m) => m.modelId === sel?.modelId);
   const effortShown = model?.effort.supported === true && sel?.effort !== null && sel?.effort !== undefined;
   const picked = Object.keys(answers).length > 0;
-  // A turn is running (or one is on its way): what the GM sends now waits in the queue.
-  const busy = live !== null || inFlight;
   const queueFull = queue.length >= QUEUE_LIMIT;
   const canQueue = busy && hasKey && draft.trim() !== "" && !queueFull;
   const canSend = !busy && hasKey && (draft.trim() !== "" || picked);
@@ -261,7 +261,7 @@ export function Composer() {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
               void doSend();
-            } else if (e.key === "Escape" && live) {
+            } else if (e.key === "Escape" && busy) {
               e.preventDefault();
               void stop();
             } else if (e.key === "Backspace" && draft === "" && refs.length > 0) {
@@ -300,16 +300,11 @@ export function Composer() {
           ) : (
             <span className="hint" />
           )}
-          {live && (
-            <button
-              className="send send--stop"
-              aria-label="Stop (Esc)"
-              title="Stop the reply (Esc)"
-              onClick={() => void stop()}
-            >
+          {busy && (
+            <StopButton className="send send--stop" label="Stop (Esc)">
               <Icon name="stop" />
               <span className="send__label">Stop</span>
-            </button>
+            </StopButton>
           )}
           {busy ? (
             <button

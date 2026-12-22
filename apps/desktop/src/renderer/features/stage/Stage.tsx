@@ -24,7 +24,8 @@ import { BuildView, BuildToolbar } from "../build/BuildView";
 import { View3dStage } from "../view3d/View3dStage";
 import { LevelCutTabs } from "../view3d/LevelCutTabs";
 import { briefSummary } from "../chat/BriefCard";
-import { runPhase, useRunPhase, verb } from "../chat/activity";
+import { useRunPhase, useRunWord } from "../chat/activity";
+import { StopButton, WorkingStage } from "../chat/WorkingCard";
 import { AddonIndicator } from "../talespire/AddonParts";
 
 // ───────────── stage bar ─────────────
@@ -415,32 +416,20 @@ function MapToolbar({ plan, version }: { plan: MapPlan; version: number }) {
 
 function EmptyStage() {
   const snap = useProject((s) => s.snap);
-  const live = useChat((s) => s.live);
-  const stop = useChat((s) => s.stop);
+  const working = useRunPhase() !== "idle";
   if (!snap) return null;
   const b = snap.brief;
-  const drafting =
-    live !== null && (live.tools.some((t) => t.name === "create_plan") || live.progress !== null);
   const fp = b.footprint?.value;
   const lv = b.levels?.value;
   const [l1] = briefSummary(b);
   return (
     <div className="empty">
       <div className="empty__card">
-        <Mark size={44} />
-        {drafting ? (
-          <>
-            <h2>Drafting the plan</h2>
-            <p className="empty__p">{live.progress?.label ?? "Reading the brief"}…</p>
-            <div className="empty__bar" aria-hidden="true">
-              <i />
-            </div>
-            <button className="btn" onClick={() => void stop()}>
-              Stop
-            </button>
-          </>
+        {working ? (
+          <WorkingStage />
         ) : (
           <>
+            <Mark size={44} />
             <h2>No map yet</h2>
             <p className="empty__p">
               Chat on the left to settle the brief. When you're ready, I'll draw a plan here — every room
@@ -448,7 +437,7 @@ function EmptyStage() {
             </p>
             <button
               className="btn btn--primary btn--lg"
-              disabled={!b.mapType || live !== null}
+              disabled={!b.mapType}
               onClick={() => void sendPrepared("Draw the first plan from the brief.", "plan")}
             >
               Draw the first plan
@@ -509,14 +498,25 @@ function AssetChip() {
   );
 }
 
+/** What a run is doing, in the status bar. Not a live region: the announcer says when a run starts and ends. */
+function RunInBar() {
+  const word = useRunWord();
+  if (word === null) return null;
+  return (
+    <span className="statusbar__live">
+      <span className="spinner" aria-hidden="true" />
+      {word}…
+    </span>
+  );
+}
+
 function StatusBar({ plan }: { plan: MapPlan | null }) {
   const snap = useProject((s) => s.snap);
   const tab = useMap((s) => s.tab);
   const levelId = useMap((s) => s.levelId);
   const approveOpen = useMap((s) => s.approveOpen);
   const setApprove = useMap((s) => s.setApprove);
-  const live = useChat((s) => s.live);
-  const phase_ = runPhase(live);
+  const working = useRunPhase() !== "idle";
   const building = useBuild((s) => s.building);
   const approveBtn = useRef<HTMLButtonElement>(null);
   const [estChunks, setEstChunks] = useState<number | null>(null);
@@ -532,18 +532,19 @@ function StatusBar({ plan }: { plan: MapPlan | null }) {
   if (phase === "brief" || !plan) {
     return (
       <footer className="statusbar">
-        <span>Brief · nothing drawn yet</span>
+        {working ? <RunInBar /> : <span>Brief · nothing drawn yet</span>}
         <span className="statusbar__sp" />
         <AssetChip />
         <AddonIndicator />
-        <button
-          className="btn btn--primary"
-          disabled={!snap.brief.mapType || live !== null}
-          title={live !== null ? "Slabyrinth is working" : undefined}
-          onClick={() => void sendPrepared("Draw the first plan from the brief.", "plan")}
-        >
-          Draw the first plan
-        </button>
+        {!working && (
+          <button
+            className="btn btn--primary"
+            disabled={!snap.brief.mapType}
+            onClick={() => void sendPrepared("Draw the first plan from the brief.", "plan")}
+          >
+            Draw the first plan
+          </button>
+        )}
       </footer>
     );
   }
@@ -554,6 +555,7 @@ function StatusBar({ plan }: { plan: MapPlan | null }) {
     return (
       <footer className="statusbar">
         <span>Build of v{build?.versionNumber ?? snap.approvedVersion}</span>
+        <RunInBar />
         <span className="statusbar__sp" />
         <AssetChip />
         <AddonIndicator />
@@ -576,13 +578,10 @@ function StatusBar({ plan }: { plan: MapPlan | null }) {
       )}
       <span className="dotsep">·</span>
       <span>{roomCount(plan, levelId ?? undefined)} rooms</span>
-      {phase_ !== "idle" ? (
+      {working ? (
         <>
           <span className="dotsep">·</span>
-          <span className="statusbar__live" role="status">
-            <span className="spinner" aria-hidden="true" />
-            {verb(phase_, snap.head, live?.newVersions.length ?? 0)}…
-          </span>
+          <RunInBar />
         </>
       ) : (
         v && (
@@ -619,13 +618,11 @@ function StatusBar({ plan }: { plan: MapPlan | null }) {
           <button
             ref={approveBtn}
             className="btn btn--primary"
-            disabled={live !== null}
+            disabled={working}
             aria-haspopup="dialog"
             aria-expanded={approveOpen}
             title={
-              live !== null
-                ? "Available when the revision finishes"
-                : "Approve current version (Ctrl+Shift+A)"
+              working ? "Available when the revision finishes" : "Approve current version (Ctrl+Shift+A)"
             }
             onClick={() => {
               setApprove(!approveOpen);
@@ -698,6 +695,19 @@ function CompareChips({ diff }: { diff: PlanDiff }) {
   );
 }
 
+/** On the map while a run goes on (its own component: a new word must not redraw the map). */
+function RunBadge() {
+  const word = useRunWord();
+  if (word === null) return null;
+  return (
+    <div className="revising" title="The map will update when this finishes. You can keep looking around.">
+      <span className="spinner" aria-hidden="true" />
+      {word}…
+      <StopButton className="btn btn--sm btn--ghost" />
+    </div>
+  );
+}
+
 export function MapContent({ plan, version }: { plan: MapPlan; version: number }) {
   const layers = useMap((s) => s.layers);
   const levelId = useMap((s) => s.levelId);
@@ -708,11 +718,8 @@ export function MapContent({ plan, version }: { plan: MapPlan; version: number }
   const preview = useMap((s) => s.previewVersion);
   const setPreview = useMap((s) => s.preview);
   const snap = useProject((s) => s.snap);
-  // Derived booleans only: subscribing to the whole live turn would re-render (and redraw) on every token.
-  const runPhaseNow = useRunPhase();
-  const newVersions = useChat((s) => s.live?.newVersions.length ?? 0);
-  const revising = runPhaseNow !== "idle";
-  const stop = useChat((s) => s.stop);
+  // A derived boolean only: subscribing to the whole live turn would re-render (and redraw) on every token.
+  const working = useRunPhase() !== "idle";
   const [fetched, setFetched] = useState<{ v: number; plan: MapPlan } | null>(null);
   useEffect(() => {
     if (preview === null) return;
@@ -745,7 +752,7 @@ export function MapContent({ plan, version }: { plan: MapPlan; version: number }
   return (
     <div className={`content${keyCollapsed ? " content--keyless" : ""}`}>
       <div className="content__map">
-        {revising && <div className="revisebar" aria-hidden="true" />}
+        {working && <div className="revisebar runbar" aria-hidden="true" />}
         {preview !== null && pv && (
           <div className="oldbanner" role="status">
             <span>
@@ -765,18 +772,7 @@ export function MapContent({ plan, version }: { plan: MapPlan; version: number }
           </div>
         )}
         {compare && preview === null && <CompareChips diff={compare.diff} />}
-        {revising && (
-          <div
-            className="revising"
-            title="The map will update when this finishes. You can keep looking around."
-          >
-            <span className="spinner" aria-hidden="true" />
-            {verb(runPhaseNow, snap?.head ?? 0, newVersions)}…
-            <button className="btn btn--sm btn--ghost" title="Stop (Esc)" onClick={() => void stop()}>
-              Stop
-            </button>
-          </div>
-        )}
+        <RunBadge />
         {data && resolvedLevel && list ? (
           <MapView
             data={data}

@@ -37,6 +37,8 @@ interface ChatStore extends ChatState {
    * clicks and Enter key-repeat starting two turns (the live turn only exists once turn_started lands).
    */
   inFlight: boolean;
+  /** The GM pressed Stop and the turn has not ended yet (pressed before turn_started, it is passed on then). */
+  stopping: boolean;
   /** User-facing reason a Retry was refused (e.g. the map changed after that reply). */
   retryError: string | null;
   /**
@@ -166,6 +168,11 @@ function holdQueue(
   return { queueWait: wait, queueWaitDetail: detail };
 }
 
+/** A message is on its way to main from now on; the clock the GM sees starts here. */
+const sending = (): Pick<ChatStore, "inFlight" | "sentAt"> => ({ inFlight: true, sentAt: Date.now() });
+/** It started no turn. */
+const NOT_SENT = { inFlight: false, sentAt: null, stopping: false } as const;
+
 let inFlightTimer: ReturnType<typeof setTimeout> | null = null;
 /** If turn_started never arrives (lost event), release the guard so the user is not stuck. */
 function armInFlightTimeout(): void {
@@ -174,7 +181,7 @@ function armInFlightTimeout(): void {
     const st = useChat.getState();
     if (!st.inFlight || st.live !== null) return;
     useChat.setState({
-      inFlight: false,
+      ...NOT_SENT,
       ...(st.queue.length > 0 ? holdQueue("send_failed", LOST_START) : {}),
     });
   }, 15_000);
@@ -204,6 +211,14 @@ function warnOfSpend(warned: ChatStore["spendWarning"], cost: number): ChatStore
     ms: 8000,
   });
   return { limit, cost };
+}
+
+/** Asks main to stop the turn. "Stopping…" stays on screen until the turn's own end event. */
+async function cancelTurn(turnId: string): Promise<void> {
+  const r = await tryCall("chat:cancel", { turnId });
+  if (r.ok) return;
+  useChat.setState({ stopping: false });
+  useApp.getState().toast({ lead: "Couldn't stop.", body: r.error.message, tone: "error" });
 }
 
 function clearBusyRetry(): void {
@@ -289,6 +304,7 @@ export const useChat = create<ChatStore>((set, get) => ({
   answers: {},
   focusTick: 0,
   inFlight: false,
+  stopping: false,
   retryError: null,
   carried: null,
   spendWarning: null,
@@ -307,6 +323,7 @@ export const useChat = create<ChatStore>((set, get) => ({
       refs: [],
       draft: "",
       inFlight: false,
+      stopping: false,
       retryError: null,
       carried: null,
       spendWarning: null,
@@ -314,7 +331,8 @@ export const useChat = create<ChatStore>((set, get) => ({
       ...EMPTY_QUEUE,
     });
     if (busyTurn !== null) {
-      set({ live: chatReducer(base, { type: "turn_started", turnId: busyTurn, selection }).live });
+      const { live, heardAt } = chatReducer(base, { type: "turn_started", turnId: busyTurn, selection });
+      set({ live, heardAt });
     }
   },
   setMeta: (meta, items) => {
@@ -326,7 +344,13 @@ export const useChat = create<ChatStore>((set, get) => ({
   dispatch: (e) => {
     const before = get();
     const next = chatReducer(before, e);
-    if (next !== before) set({ items: next.items, live: next.live, last: next.last });
+    if (next !== before) {
+      const { items, live, last, sentAt, heardAt } = next;
+      set({ items, live, last, sentAt, heardAt });
+    }
+    // Stop was pressed while the message was still on its way: the turn it became is stopped now
+    if (e.type === "turn_started" && before.stopping) void cancelTurn(e.turnId);
+    if (before.live !== null && next.live === null) set({ stopping: false });
     // main reports what each step cost as it ends: the warning comes while the request runs
     if (e.type === "usage" && next !== before && next.live !== null) {
       const cost = addCosts(before.carried?.cost, next.live.turnCost);
@@ -395,10 +419,10 @@ export const useChat = create<ChatStore>((set, get) => ({
           answer: q.id in st.answers ? (st.answers[q.id] ?? null) : null,
         })),
       };
-    set({ inFlight: true, spendWarning: null });
+    set({ ...sending(), spendWarning: null });
     const r = await tryCall("chat:send", req);
     if (!r.ok) {
-      set({ inFlight: false });
+      set(NOT_SENT);
       if (r.error.code === "busy") return false; // a turn is already running: quiet, the draft stays
       // messages queued behind this one while it was on its way have no turn to follow: they wait for the GM
       if (opts.refs === undefined && get().queue.length > 0) set(holdQueue("send_failed", LOST_START));
@@ -475,12 +499,14 @@ export const useChat = create<ChatStore>((set, get) => ({
     return sendQueued();
   },
   stop: async () => {
-    const live = get().live;
-    if (live) await call("chat:cancel", { turnId: live.turnId });
+    const { live, inFlight, stopping } = get();
+    if (stopping || (live === null && !inFlight)) return;
+    set({ stopping: true });
+    if (live) await cancelTurn(live.turnId);
   },
   retry: async (selection) => {
     if (get().live || get().inFlight) return;
-    set({ inFlight: true, retryError: null, spendWarning: null });
+    set({ ...sending(), retryError: null, spendWarning: null });
     const r = await tryCall("chat:retry", selection ? { selection } : {});
     if (r.ok) {
       armInFlightTimeout();
@@ -495,7 +521,7 @@ export const useChat = create<ChatStore>((set, get) => ({
       }
       return;
     }
-    set({ inFlight: false });
+    set(NOT_SENT);
     if (r.error.code === "busy") return;
     // e.g. "You changed the map after this reply" — shown inline under the reply
     set({ retryError: r.error.message });
@@ -505,7 +531,7 @@ export const useChat = create<ChatStore>((set, get) => ({
     if (st.live || st.inFlight) return;
     const last = st.last;
     const atLimit = last?.stopReason === "revision_limit" || last?.stopReason === "assembly_limit";
-    set({ inFlight: true });
+    set(sending());
     const counts = atLimit ? await changeCounts(last.newVersions) : null;
     const carried =
       counts && last
@@ -523,7 +549,7 @@ export const useChat = create<ChatStore>((set, get) => ({
     if (r.ok) {
       armInFlightTimeout();
       set({ carried });
-    } else set({ inFlight: false });
+    } else set(NOT_SENT);
   },
   changeSelection: async (s) => {
     const r = await call("chat:setSelection", { selection: s });

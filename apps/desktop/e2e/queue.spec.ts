@@ -6,8 +6,8 @@
  *  (b) leaving the project sends nothing: the queued words are in that project's message box when the GM comes back.
  */
 import { existsSync, readFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
-import { cleanRun, launch, newRun, type Run } from "./helpers";
+import { expect, test } from "@playwright/test";
+import { cleanRun, finishSetup, launch, newRun, type Run } from "./helpers";
 
 const say = (text: string) => ({ type: "text", text });
 const usage = { inputTokens: 1000, outputTokens: 400, cacheReadTokens: 0, cacheWriteTokens: 0 };
@@ -30,17 +30,6 @@ const requests = (run: Run): number =>
         .split("\n")
         .filter((l) => l.trim() !== "").length
     : 0;
-
-async function finishSetup(page: Page): Promise<void> {
-  const setup = page.getByRole("dialog", { name: "Welcome to Slabyrinth" });
-  await setup.getByLabel("Anthropic API key").fill("sk-ant-e2e-test-0000000000000000");
-  await setup.getByRole("button", { name: "Check key" }).click();
-  await expect(setup.getByText(/Key works/)).toBeVisible({ timeout: 15_000 });
-  await setup.getByRole("button", { name: "Next" }).click();
-  await setup.getByRole("button", { name: "Continue without it" }).click({ timeout: 15_000 });
-  await setup.getByRole("button", { name: "Start mapping" }).click();
-  await expect(setup).toBeHidden();
-}
 
 let run: Run;
 test.afterEach(() => {

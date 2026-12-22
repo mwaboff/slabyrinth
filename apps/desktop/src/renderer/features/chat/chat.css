@@ -521,35 +521,6 @@
   white-space: pre-wrap;
 }
 
-.progress {
-  display: flex;
-  align-items: center;
-  gap: var(--s8);
-  flex-wrap: wrap;
-  font: var(--t-small);
-  color: var(--ink-2);
-  background: var(--surface-2);
-  border-radius: var(--r-6);
-  padding: var(--s8) var(--s12);
-}
-
-.progress__label {
-  flex: 1;
-  min-width: 0;
-  color: var(--ink);
-  font-weight: 500;
-}
-
-.progress__time {
-  color: var(--muted);
-}
-
-.progress__hint {
-  flex-basis: 100%;
-  color: var(--muted);
-  padding-left: 22px;
-}
-
 .reasoning summary {
   font: var(--t-small);
   color: var(--muted);
@@ -930,6 +901,13 @@
   overflow: hidden;
 }
 
+/* nothing heard for a long time: a calm second line, whole */
+.working__quiet {
+  font: var(--t-small);
+  color: var(--muted);
+  margin-top: var(--s2);
+}
+
 .working__time {
   font: var(--t-meta);
   color: var(--muted);
@@ -943,19 +921,6 @@
   right: 0;
   bottom: 0;
   height: 2px;
-  background: linear-gradient(90deg, transparent, var(--accent-fill), transparent);
-  background-size: 40% 100%;
-  background-repeat: no-repeat;
-  animation: working-sweep 1.4s linear infinite;
-}
-
-@keyframes working-sweep {
-  from {
-    background-position: -40% 0;
-  }
-  to {
-    background-position: 140% 0;
-  }
 }
 
 @keyframes working-pulse {
@@ -968,16 +933,9 @@
   }
 }
 
-/* reduced motion: no movement; the card is still plainly "in progress" (solid accent line under it) */
 @media (prefers-reduced-motion: reduce) {
   .working__mark {
     animation: none;
-  }
-
-  .working__bar {
-    animation: none;
-    background: var(--accent-fill);
-    opacity: 0.6;
   }
 }
 
