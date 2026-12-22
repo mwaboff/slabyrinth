@@ -14,7 +14,7 @@ import type { ChatMessageMeta } from "../../../shared/project";
 import type { ChatItem, ModelSelection, Usage } from "../../../main/agent/provider/types";
 import { Icon, Mark } from "../../ui/Icon";
 import { useDismiss } from "../../ui/dismiss";
-import { useChat } from "../../stores/chat";
+import { isBusy, useChat } from "../../stores/chat";
 import { answersFor, pendingQuestions, type Question, type TurnState } from "../../stores/chatReducer";
 import { useProject, latestBuild, type VersionRow } from "../../stores/project";
 import { EFFORT_LABEL, shortModelName, useSettings } from "../../stores/settings";
@@ -150,7 +150,7 @@ function QuestionCard({ callId, questions, live }: { callId: string; questions: 
   const answers = useChat((s) => s.answers);
   const pick = useChat((s) => s.pickAnswer);
   const send = useChat((s) => s.send);
-  const busy = useChat((s) => s.live !== null);
+  const busy = useChat(isBusy);
   const given = answersFor(items, callId);
   if (given !== null) {
     const text = questions.map((q) => {
@@ -406,7 +406,7 @@ function RetryMenu({ itemText }: { itemText: string }) {
   const models = useSettings((s) => s.models);
   const sel = useChat((s) => s.selection);
   const retry = useChat((s) => s.retry);
-  const busy = useChat((s) => s.live !== null || s.inFlight);
+  const busy = useChat(isBusy);
   const btn = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   useDismiss(
@@ -444,17 +444,19 @@ function RetryMenu({ itemText }: { itemText: string }) {
       >
         <Icon name="down" size="sm" />
       </button>
-      <button
-        className="btn btn--ghost btn--sm"
-        onClick={() =>
-          void run("clipboard:writeText", { text: itemText }, "Couldn't copy.", () => {
-            useApp.getState().toast({ lead: "Copied the reply." });
-          })
-        }
-      >
-        <Icon name="copy" size="sm" />
-        Copy text
-      </button>
+      {itemText !== "" && (
+        <button
+          className="btn btn--ghost btn--sm"
+          onClick={() =>
+            void run("clipboard:writeText", { text: itemText }, "Couldn't copy.", () => {
+              useApp.getState().toast({ lead: "Copied the reply." });
+            })
+          }
+        >
+          <Icon name="copy" size="sm" />
+          Copy text
+        </button>
+      )}
       {open && (
         <div ref={menu} className="menu msgtools__menu" role="menu">
           <div className="menu__head eyebrow">Retry with…</div>
@@ -862,7 +864,7 @@ export function Thread() {
   const live = useChat((s) => s.live);
   const working = useRunPhase() !== "idle";
   // how the last turn ended, until the next message is on its way
-  const last = useChat((s) => (s.inFlight ? null : s.last));
+  const last = useChat((s) => (isBusy(s) ? null : s.last));
   const models = useSettings((s) => s.models);
   const setDraft = useChat((s) => s.setDraft);
   const focus = useChat((s) => s.focusComposer);

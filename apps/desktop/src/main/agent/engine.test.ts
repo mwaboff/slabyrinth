@@ -514,7 +514,7 @@ describe("stop reasons and failures", () => {
     expect(finished(host)[0]?.stopReason).toBe("end_turn");
   });
 
-  it("a stop in the middle of a thought ends the turn with nothing kept", async () => {
+  it("a stop in the middle of a thought ends the turn with nothing of the thought kept", async () => {
     const { host, engine } = setup([{ kind: "hang", stream: thought("Counting the doors") }]);
     const { turnId } = await engine.send({ text: "x" });
     await vi.waitFor(() => {
@@ -522,7 +522,8 @@ describe("stop reasons and failures", () => {
     });
     await engine.cancel(turnId);
     expect(finished(host)[0]?.stopReason).toBe("cancelled");
-    expect(items(host).some((i) => i.type === "assistant")).toBe(false);
+    expect(items(host).at(-1)).toMatchObject({ type: "assistant", excludedFromContext: true });
+    expect(JSON.stringify(items(host))).not.toContain("Counting the doors");
   });
 
   it("tells the provider whether the GM reads the reasoning, beside its own options", async () => {

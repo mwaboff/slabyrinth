@@ -191,8 +191,11 @@ export class FakeTurn {
       });
     } catch (e) {
       if (e instanceof Cancelled) {
-        if (this.streamed.length > 0)
-          this.appendAssistant([{ type: "text", text: this.streamed }], "cancelled");
+        // (as main: the place is marked also when nothing had been written)
+        this.appendAssistant(
+          this.streamed === "" ? [] : [{ type: "text", text: this.streamed }],
+          "cancelled",
+        );
         this.host.finishMeta(r.turnId, this.items, this.started, this.usage, "stopped", this.versions);
         const outstanding = this.versions.length > 0 ? this.host.outstanding() : undefined;
         this.emit({

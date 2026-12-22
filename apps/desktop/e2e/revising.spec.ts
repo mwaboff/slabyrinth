@@ -1,6 +1,6 @@
 /**
  * A revision in progress is visible everywhere: working card in the chat, stepper, map badge and bar, status bar,
- * labelled Stop. The scripted provider holds the edit mid-turn (plan tool streamed, not applied) so the spec can
+ * Stop. The scripted provider holds the edit mid-turn (plan tool streamed, not applied) so the spec can
  * look at it. Screenshots (dark and light) go to docs/internal/ui-test/ (git-ignored), not docs/renders/.
  */
 import { mkdirSync } from "node:fs";
@@ -89,7 +89,7 @@ test("a revision in progress shows in the chat, stepper, map, status bar and Sto
     await expect(approve).toHaveAttribute("title", /revision finishes/);
     // the composer's stop button names itself
     const stop = page.getByRole("button", { name: "Stop (Esc)" });
-    await expect(stop).toContainText("Stop");
+    await expect(stop).toBeVisible();
     // the live region said so
     await expect(
       page.getByRole("status").filter({ hasText: "Slabyrinth is working on plan v1." }),

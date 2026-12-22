@@ -221,7 +221,7 @@ Four starter cards follow. Clicking one fills the composer without sending it:
 ### 5.6 Streaming, stop and retry
 
 - AI text streams in token by token. While a plan is being produced, a **progress row** sits under the message text: spinner, current step and elapsed time. Steps: "Reading the brief", "Laying out Level 1", "Placing doors and stairs", "Furnishing", "Writing GM notes", "Checking the plan". **[DEP: arch]** The app must emit step events; without them, show "Drafting the plan…" and the elapsed time.
-- The Send button becomes **Stop** in the same place, and Esc in the composer also stops. Stopping keeps any streamed text, labels the message "Stopped" and offers **Retry**. A partial plan is never applied.
+- While Claude works the Send button gives way to **Stop**, **Send now** and **Queue**, and Esc in the composer also stops. Stopping keeps any streamed text, labels the reply "Stopped" (with a quiet line when a thought or a plan change was cut off) and offers **Retry**. A partial plan is never applied. Claude is told with the GM's next message that its reply was stopped and what it had written.
 - Hover toolbar on every AI message: **Retry** (re-runs the turn; the earlier answer stays reachable through a "‹ 1/2 ›" switcher) and **Copy text**.
 - The user can keep typing during a generation, and what they send waits in the **queue** (§5.6a).
 - After 60s the progress row adds "Large plans can take up to 2 minutes."
@@ -232,6 +232,7 @@ While a turn runs, Enter (or the **Queue** button beside Stop) adds the message,
 
 - **One per turn, in order.** When the running reply **finishes cleanly**, the first queued message is sent; the next waits for that reply.
 - **Any other end pauses the queue**, says why, and offers **Resume queue** and **Clear queue**: the GM stopped the reply; the turn failed; Claude reached the changes-per-message limit; Claude asked a question (a queued message must not answer the card by accident); the reply was cut short or declined; the next message could not be sent. **The pause stays until the GM presses Resume queue** (or empties the queue): later replies, clean or not, do not lift it, and a message the GM sends directly while it is paused goes at once without restarting it. Resume with nothing running sends the first message now; during a reply it lifts the pause and the message goes when that reply finishes cleanly. (Whether a later clean reply should lift the pause by itself is an open question for the owner; it does not.)
+- **Send now** (the button, `Ctrl+Enter`, or the arrow in a queued message's row) stops the running reply and sends that one message as soon as the stop is through. Nothing is asked first; the tooltip says that saved versions stay and that a change still being written is not saved. It goes past the other queued messages and past a pause and changes neither: the others keep their order and follow its reply, a paused queue stays paused. Until the main process has taken the message it stays where it was, in the box or in its place in the queue, marked "Sending…", so a stop or a send that fails loses nothing and says why. The stopped reply stays in the chat, the new message comes under it, and the working card never goes away in between.
 - **Each queued message** can be edited in place (Enter saves, Esc cancels; saving it empty removes it; reference chips can be taken off while editing, and the text and chips change together on Save and not at all on Cancel), moved earlier or later (buttons, or `Alt+Up` / `Alt+Down`), and removed. `Up` in an empty composer opens the last one. A message that is open for editing is not sent until the edit ends. **One edit at a time**: opening another message saves the edit that was open, and so does collapsing the chat to its rail (the edit box is gone, and the first message must not stay held by an edit nobody can see). At most 10 wait at once.
 - **The queue belongs to its map.** It carries the id of the project it was made in, and before each queued send the app asks the main process which project is open: if it is not that one, nothing is sent. So a message can never go into a map opened a moment ago (the Open dialog closing just as a reply finished), whatever the window believes is open.
 - **Leaving sends nothing.** The queue lives in memory. Closing or switching the map, or quitting, sends none of it; the unsent words (queued messages in order, then the draft) are the map's saved draft and come back in the composer, and a toast says how many messages were not sent.
@@ -939,7 +940,8 @@ Title bar (menu → wordmark → project name → stepper → cost → model →
 | Keys | Action |
 |---|---|
 | `/` | Focus composer |
-| `Enter` / `Shift+Enter` (composer) | Send / new line |
+| `Enter` / `Shift+Enter` (composer) | Send (while Claude works: queue) / new line |
+| `Ctrl+Enter` (composer, while Claude works) | Send now: stop the reply and send this message |
 | `Esc` | Stop generation (composer) · clear selection · close popover · exit paste guide |
 | `Ctrl+Z` / `Ctrl+Y`, `Ctrl+Shift+Z` | Undo / redo plan version (outside text fields) |
 | `Ctrl+N` / `Ctrl+O` / `Ctrl+Shift+S` / `Ctrl+W` | New map / Open map / Save a copy as / Close map (to Home) |

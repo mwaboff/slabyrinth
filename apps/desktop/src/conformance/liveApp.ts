@@ -6,14 +6,15 @@
 import * as fsp from "node:fs/promises";
 import * as path from "node:path";
 import { flushSync } from "react-dom";
-import type { Render3dResult } from "@slabyrinth/core/agent";
 import type { IpcEvents, SlabyrinthApi } from "../shared/ipc";
 import { requestSchemas } from "../shared/schemas/ipc";
-import { SlabyrinthConversationEngine } from "../main/agent/engine";
+import { SlabyrinthConversationEngine, type EngineOptions } from "../main/agent/engine";
 import { DefaultProviderRegistry } from "../main/agent/provider/registry";
+import type { StepRequest } from "../main/agent/provider/types";
 import { ScriptedProvider, type ScriptedStep } from "../main/agent/testing/scriptedProvider";
 import { createHandlers, type HandlerServices } from "../main/ipc/handlers";
 import { createDispatcher } from "../main/ipc/router";
+import type { EngineHost } from "../main/ports/engine";
 import { BuildPalettes } from "../main/services/buildPalettes";
 import { PaletteService } from "../main/services/paletteService";
 import { projectRig } from "../main/services/testing/helpers";
@@ -31,15 +32,23 @@ export interface LiveApp {
   watch: (seen: (e: Sent) => void) => void;
   /** Sends a message from the composer and waits until the run is over. */
   run: (text: string) => Promise<void>;
+  /** Waits until the run that goes on is over, for a message sent another way. */
+  over: () => Promise<void>;
+  /** What the model was asked so far, a request a step. */
+  requests: readonly StepRequest[];
   /** The open map as another start of the window would find it. */
   reopen: () => void;
   close: () => Promise<void>;
 }
 
-/** `look`: the app's 3D picture of a first draft, as slow as the test makes it. */
+/**
+ * `look`: the app's 3D picture of a first draft, as slow as the test makes it. `sleep`: the wait before a request is
+ * sent again (none at all, unless the test wants to see it).
+ */
 export async function liveApp(
   steps: ScriptedStep[],
-  look: () => Promise<Render3dResult> = () => Promise.reject(new Error("no pictures in this test")),
+  look: NonNullable<EngineHost["render3d"]> = () => Promise.reject(new Error("no pictures in this test")),
+  sleep: NonNullable<EngineOptions["sleep"]> = () => Promise.resolve(),
 ): Promise<LiveApp> {
   // The run draws at its own pace, as in the app: no act() around it, which would hold every drawing to the end.
   const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -82,10 +91,11 @@ export async function liveApp(
     view3d: { render3d: look },
   } as unknown as EngineDeps);
   let n = 0;
+  const provider = new ScriptedProvider(steps);
   const engine = new SlabyrinthConversationEngine(host, {
-    registry: new DefaultProviderRegistry([new ScriptedProvider(steps)]),
+    registry: new DefaultProviderRegistry([provider]),
     newId: () => `id${String(++n)}`,
-    sleep: () => Promise.resolve(),
+    sleep,
     random32: () => 42,
   });
   rig.projects.setEngineHooks({
@@ -100,6 +110,8 @@ export async function liveApp(
     settings: rig.settings,
     logger: rig.logger,
     engine: () => engine,
+    // (the chat asks whether pieces are being measured: they are not)
+    meshes: { info: () => ({ state: "off", message: "" }) },
   } as unknown as HandlerServices;
   const dispatch = createDispatcher(createHandlers(services), requestSchemas, () => true, {
     ...rig.logger,
@@ -109,7 +121,11 @@ export async function liveApp(
     },
   });
   setBridge({
-    invoke: async (channel: string, req: unknown) => structuredClone(await dispatch(channel, "app://x", req)),
+    invoke: async (channel: string, req: unknown) => {
+      // as over IPC: main hears of it once it has done what it was at (an answer to its own event, say)
+      await Promise.resolve();
+      return structuredClone(await dispatch(channel, "app://x", req));
+    },
     on: (channel: string, l: (payload: unknown) => void) => {
       const set = listeners.get(channel) ?? new Set();
       listeners.set(channel, set.add(l));
@@ -126,18 +142,23 @@ export async function liveApp(
   };
   await rig.projects.create({ name: "Live" });
   open();
+  const over = async (): Promise<void> => {
+    await engine.whenIdle();
+    // the window reads the snapshot once more when a run ends
+    await useProject.getState().refresh();
+    flushSync(() => undefined);
+    if (wrong) throw wrong.found;
+  };
   return {
     watch: (seen) => {
       watcher = seen;
     },
     run: async (text) => {
       await useChat.getState().send({ text, intent: "auto" });
-      await engine.whenIdle();
-      // the window reads the snapshot once more when a run ends
-      await useProject.getState().refresh();
-      flushSync(() => undefined);
-      if (wrong) throw wrong.found;
+      await over();
     },
+    over,
+    requests: provider.requests,
     reopen: open,
     close: async () => {
       listeners.clear();
