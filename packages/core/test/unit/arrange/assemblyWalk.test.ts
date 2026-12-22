@@ -257,7 +257,7 @@ describe("what the review of this measure found", () => {
       expect(said[0]).toContain(f);
     expect(said[1]).toMatch(/^Also NOT reached: .*a floor at 12/);
     const open = peopleWords(walk([boards(3, 4, 4, -1.5, -1.5)]));
-    expect(open.at(-1)).toMatch(/^Also NOT reached: a floor at 3, 14(\.\d)? square tiles\.$/);
+    expect(open[0]).toMatch(/^Also NOT reached: a floor at 3, 14(\.\d)? square tiles\.$/);
   });
 
   it("people come from the ground there is: a low floor in a small room is reached", () => {
