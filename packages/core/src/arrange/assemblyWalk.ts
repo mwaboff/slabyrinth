@@ -122,7 +122,9 @@ function groundRound(space: WalkSpace, at: Places): number[] {
   };
   for (let cell = 0; cell < cells; cell++)
     if (SIDES.some(([di, dj]) => space.beside(cell, di, dj) < 0)) visit(cell);
-  for (const cell of queue) for (const [di, dj] of SIDES) visit(space.beside(cell, di, dj));
+  // (only where no ground lies at the lattice's edge: past a pit or a room's wall is no way in)
+  if (out.length === 0)
+    for (const cell of queue) for (const [di, dj] of SIDES) visit(space.beside(cell, di, dj));
   return out;
 }
 
@@ -330,9 +332,10 @@ function shutBy(
   return (f, spots) => {
     if (r.alone) return "there is no open ground round it for people to come from";
     // (most shut places stay shut whatever gives: one try with everything loose says so)
-    const loose = Object.fromEntries(
-      GIVES.map((g) => [g.key, g.values[g.values.length - 1]]),
-    ) as unknown as Limits;
+    const loose = {
+      ...(Object.fromEntries(GIVES.map((g) => [g.key, g.values[g.values.length - 1]])) as unknown as Limits),
+      ...(f.ground ? { step: HUMAN.step } : {}),
+    };
     const several = opens(f, loose);
     for (const g of several ? GIVES : []) {
       // (over what stands on the ground nobody steps: it shuts the ground in)
