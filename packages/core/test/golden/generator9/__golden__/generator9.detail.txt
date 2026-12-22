@@ -3356,13 +3356,13 @@ plans/example-a@9 l2 part floor:floor.cobble 32
 plans/example-a@9 l2 part floor:floor.rock 39
 plans/example-a@9 l2 part landing~room#0 1
 plans/example-a@9 l2 part landing~room#1 1
-plans/example-a@9 l1 pieces feature 76
-plans/example-a@9 l1 pieces fill 91
+plans/example-a@9 l1 pieces feature 85
+plans/example-a@9 l1 pieces fill 100
 plans/example-a@9 l1 pieces floor 95
 plans/example-a@9 l1 pieces opening 4
-plans/example-a@9 l1 pieces wall 148
+plans/example-a@9 l1 pieces wall 150
 plans/example-a@9 l1 pieces wall_post 27
-plans/example-a@9 l1 layer site 441
+plans/example-a@9 l1 layer site 461
 plans/example-a@9 l1 part c1~a 1
 plans/example-a@9 l1 part c1~b 1
 plans/example-a@9 l1 part c1~room#0 1
@@ -3376,13 +3376,35 @@ plans/example-a@9 l1 part guard~deadend#0 1
 plans/example-a@9 l1 part guard~deadend#1 1
 plans/example-a@9 l1 part hall~room#0 1
 plans/example-a@9 l1 part hall~room#1 1
+plans/example-a@9 l1 part hall~room#10 1
+plans/example-a@9 l1 part hall~room#11 1
+plans/example-a@9 l1 part hall~room#12 1
+plans/example-a@9 l1 part hall~room#13 1
+plans/example-a@9 l1 part hall~room#14 1
+plans/example-a@9 l1 part hall~room#15 1
+plans/example-a@9 l1 part hall~room#16 1
+plans/example-a@9 l1 part hall~room#17 1
+plans/example-a@9 l1 part hall~room#18 1
+plans/example-a@9 l1 part hall~room#19 1
 plans/example-a@9 l1 part hall~room#2 1
+plans/example-a@9 l1 part hall~room#20 1
+plans/example-a@9 l1 part hall~room#21 1
+plans/example-a@9 l1 part hall~room#22 1
+plans/example-a@9 l1 part hall~room#23 1
+plans/example-a@9 l1 part hall~room#24 1
+plans/example-a@9 l1 part hall~room#25 1
+plans/example-a@9 l1 part hall~room#26 1
+plans/example-a@9 l1 part hall~room#27 1
+plans/example-a@9 l1 part hall~room#28 1
+plans/example-a@9 l1 part hall~room#29 1
 plans/example-a@9 l1 part hall~room#3 1
+plans/example-a@9 l1 part hall~room#30 1
 plans/example-a@9 l1 part hall~room#4 1
 plans/example-a@9 l1 part hall~room#5 1
 plans/example-a@9 l1 part hall~room#6 1
 plans/example-a@9 l1 part hall~room#7 1
 plans/example-a@9 l1 part hall~room#8 1
+plans/example-a@9 l1 part hall~room#9 1
 plans/example-a@9 l1 part ossuary~room#0 1
 plans/example-a@9 l1 part ossuary~room#1 1
 plans/example-a@9 l1 part ossuary~room#2 1
@@ -3398,27 +3420,33 @@ plans/example-a@9 l2 feature shelf_line 6
 plans/example-a@9 l2 feature statue 1
 plans/example-a@9 l2 feature torch_wall 5
 plans/example-a@9 l1 feature armor_stand 1
+plans/example-a@9 l1 feature bench 9
 plans/example-a@9 l1 feature bones 1
 plans/example-a@9 l1 feature bunk_bed 3
-plans/example-a@9 l1 feature chest 2
-plans/example-a@9 l1 feature clutter 1
+plans/example-a@9 l1 feature candelabra 1
+plans/example-a@9 l1 feature chair 2
+plans/example-a@9 l1 feature chest 6
+plans/example-a@9 l1 feature clutter 11
 plans/example-a@9 l1 feature coffin 2
-plans/example-a@9 l1 feature debris 23
+plans/example-a@9 l1 feature debris 14
 plans/example-a@9 l1 feature pillar 8
 plans/example-a@9 l1 feature rubble 3
+plans/example-a@9 l1 feature rug 1
 plans/example-a@9 l1 feature sarcophagus 3
+plans/example-a@9 l1 feature shelf_line 3
 plans/example-a@9 l1 feature statue 1
-plans/example-a@9 l1 feature torch_wall 17
+plans/example-a@9 l1 feature table 1
+plans/example-a@9 l1 feature torch_wall 8
 plans/example-a@9 grid net tiles 0, parts 0, props 0, reseated 0, left 0, stranded 0, turned 0, columns 14
-plans/example-a@9 diag info footprint_mismatch 3
+plans/example-a@9 diag info footprint_mismatch 4
 plans/example-a@9 diag info role_missing 2
 plans/example-a@9 diag info secret_door_plug 1
+plans/example-a@9 diag info verify_props_overlap 1
 plans/example-a@9 diag info verify_water_level 1
 plans/example-a@9 review cave_floor_flat 1
 plans/example-a@9 review cave_mass_gaps 1
 plans/example-a@9 review cave_rock_uncovered 1
 plans/example-a@9 review floor_patchwork 1
-plans/example-a@9 review furniture_adrift 1
 plans/example-b g pieces feature 246
 plans/example-b g pieces fill 44
 plans/example-b g pieces floor 1225

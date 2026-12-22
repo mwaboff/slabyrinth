@@ -4,6 +4,7 @@
  * the resolver does not produce from a short plan (a hole over nothing, a broken rift), the resolved level is edited.
  */
 import { describe, expect, it } from "vitest";
+import { SYSTEM_PROMPT, serializeTools, TOOL_DEFINITIONS } from "../../../src/agent";
 import type { AssemblyPart, GeneratorVersion, Level, MapPlan, TerrainOp } from "../../../src/contracts/plan";
 import { CELL_FLAG, type ResolvedLevel, type ResolvedPlan } from "../../../src/contracts/resolved";
 import { isBandRock } from "../../../src/gen/catalog";
@@ -96,6 +97,13 @@ describe("review notes, one fixture each", () => {
       expect(note?.action).toContain(`put up ${String(meet)} above low`);
       expect(note?.action).toContain("raise low's wallHeight by as much");
     }
+  });
+
+  it("the working texts give the height the review asks for (2.5 over 2-tall walls), nowhere the old 4", () => {
+    const tools = serializeTools(TOOL_DEFINITIONS);
+    expect(tools).toContain("wall height + 0.5 (its floor) above it, 2.5 for the usual 2-tall walls");
+    expect(SYSTEM_PROMPT).toContain("each floor standing on the wall tops below it");
+    for (const text of [SYSTEM_PROMPT, tools]) expect(text).not.toMatch(/\b4 (tiles )?apart\b/);
   });
 
   it("no_focal_point at 9: an assembly big or tall enough to look at is a focal point, a small or repeated one is not", () => {

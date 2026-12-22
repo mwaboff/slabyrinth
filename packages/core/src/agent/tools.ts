@@ -247,7 +247,7 @@ const areaSchema: JsonSchema = {
       type: "string",
       enum: [...ROOM_PURPOSES],
       description:
-        "Generator 4: set it only when the name does not say what the room is for; it wins over the name, tags and notes. Generator 5: the name also picks kinds this list lacks (shop, stable, lounge or parlour, classroom, command, ward or infirmary); leave purpose off for those.",
+        "Generator 4: set it only when the name does not say what the room is for (its outline line says how it reads); it wins over the name, tags and notes. Generator 5: the name also picks kinds this list lacks (shop, stable, lounge or parlour, classroom, command, ward or infirmary); leave purpose off for those. Generator 9: a name with a word that often means something else (Entrance hall, Lower cells) and nothing in the map to back it settles no use: set purpose, or the room gets plain furniture.",
     },
     ...placeCharacter,
     railing: {
@@ -1275,7 +1275,7 @@ const levelSchema: JsonSchema = {
     elevation: {
       ...height,
       description:
-        "Base of the floor in tiles. For levels stacked over each other (a dungeon of rooms above rooms) space them 4 apart for the usual 2-tall walls (wall height + 0.5 floor + 1 of air), so a player sees clear air between the wall tops and the floor above; a level under another at 2.5 has walls touching the ceiling. A stairs link grows by a cell per tile, so 4 apart means a 4-cell run. Let the levels overlap in plan (a hall over a crypt, cells under a guard room) and join them with a floor_opening terrain op as well as stairs.",
+        "Base of the floor in tiles. A level stacked over another (a dungeon of rooms above rooms) stands on its wall tops: put it the lower level's wall height + 0.5 (its floor) above it, 2.5 for the usual 2-tall walls. For a taller storey raise the lower level's wallHeight too (4 above 3.5-tall walls): higher than its walls reach, the floor hangs over an open slit. A stairs link covers one cell per tile of rise (2.5 = 3 cells). Let the levels overlap in plan (a hall over a crypt, cells under a guard room) and join them with a floor_opening terrain op as well as stairs.",
     },
     wallHeight: height,
     bounds: rect,
@@ -2098,7 +2098,8 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
             vary: { $ref: "#/$defs/vary" },
             centre: {
               $ref: "#/$defs/xz",
-              description: "ring, revolve: left out, [0, 0], the assembly's origin.",
+              description:
+                "ring, revolve: left out, [0, 0], the origin of the frame the part is written in: the assembly's, or inside a group that moves its parts, that group's.",
             },
             every: { type: "integer", minimum: 15, maximum: 180, description: "Degrees, a multiple of 15." },
             face: { type: "string", enum: ["out", "in", "along", "keep"] },

@@ -866,7 +866,7 @@ const SWITCHES = {
   ),
   backedRoomWords: on(
     9,
-    "A word with two meanings (cells, hall, bar, bed ...: gen/doubleWords.ts) names what a room is for only in company: another word of that use in the room's name, tags or notes or in what the map says of itself, or a word of the place where it has that meaning; alone it is read as nothing. Before, the word alone decided: the cells of a comb became a gaol nobody keeps, with rubble on its floors.",
+    "A word with two meanings (cells, hall, bar, bed ...: gen/doubleWords.ts) names what a room is for only as the whole name or in company: another word of that use in the room's name, tags or notes or in what the map says of itself, or a word of the place where it has that meaning; otherwise the room is furnished plainly (the kind `common`). Before, the word alone decided: the cells of a comb became a gaol nobody keeps, with rubble on its floors.",
   ),
   keptRoomsSwept: on(
     9,
