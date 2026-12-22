@@ -78,6 +78,14 @@ export const PIECE_MATERIAL_WORDS = {
 } as const satisfies Record<string, readonly string[]>;
 export type PieceMaterialFamily = keyof typeof PIECE_MATERIAL_WORDS;
 
+const MATERIAL_OF: ReadonlyMap<string, PieceMaterialFamily> = new Map(
+  (Object.entries(PIECE_MATERIAL_WORDS) as Array<[PieceMaterialFamily, readonly string[]]>).flatMap(
+    ([family, ws]) => ws.map((w) => [w, family] as const),
+  ),
+);
+/** The material family a word (as pieceWordStem leaves it) speaks of: "brick" is stone. */
+export const pieceMaterialOf = (word: string): PieceMaterialFamily | undefined => MATERIAL_OF.get(word);
+
 /** One group of words that mean the same in a piece search, and the shapes such a piece usually has. */
 export interface PieceWordGroup {
   readonly words: readonly string[];
@@ -153,9 +161,10 @@ export const PIECE_WORD_GROUPS: readonly PieceWordGroup[] = [
   { words: ["bag", "sack", "pouch", "bundle"], shapes: ["organic", "pile"] },
 ];
 
-/** A word as the table spells it: lower case, its plural ending taken off. */
+/** A word as the table spells it: lower case, its plural ending taken off, "gray" as "grey". */
 export function pieceWordStem(word: string): string {
   const w = word.trim().toLowerCase();
+  if (w === "gray") return "grey";
   if (w.length > 4 && w.endsWith("ies")) return `${w.slice(0, -3)}y`;
   // boxes, benches, glasses lose "es"; cases, vases, bases only their "s"
   if (w.length > 4 && /(ch|sh|x|ss|zz)es$/.test(w)) return w.slice(0, -2);

@@ -1924,9 +1924,8 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
       "north-south) | shape, colour, front side. Write the id (its 8 or more hex digits) in write_assembly's pieces. A tile sits " +
       "on the game's grid (half a tile across, a quarter up) and turns only in quarter turns; a prop goes exactly where you " +
       "put it and turns in 15° steps. Nothing tilts or scales, so a slope or a curve must be in a piece's own shape: a kit's " +
-      "curved or sloped tiles, or props (like:<id> with kind prop finds a prop shaped like a tile). show draws up to 4 pieces alone with their footprint, anchor and front marked (one picture, counted as a " +
-      "close-up). When nothing matches you are told so, with the nearest pieces by your other filters. Aim for 8 searches or " +
-      "fewer per assembly.",
+      "curved or sloped tiles, or props (like:<id> with kind prop finds a prop shaped like a tile). When nothing matches you " +
+      "are told so, with the nearest pieces by your other filters. Aim for 8 searches or fewer per assembly.",
     inputSchema: {
       additionalProperties: false,
       properties: {
@@ -1962,7 +1961,11 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
           type: "string",
           maxLength: 80,
           description:
-            "What the piece should be good for (a rim, a joint cover, a cap, a support, a window).",
+            "What the piece should be good for (a rim, a joint cover, a cap, a support, a window), or the plain form its " +
+            "copies should make: a closed skin, smooth, light; a ball 2 across; a thin line; a flat round disc; a round " +
+            "column; a flat floor; a plain block. A form is found by measured shape, colour and size, not by name, and " +
+            "each hit then ends with what it is as that form and what else is on it. Patterns painted on a piece are " +
+            "not measured: look at one before you cover much with it.",
         },
         like: {
           type: "string",
@@ -1975,7 +1978,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
           maximum: 20,
           description: "12 hits per page; page 2 and on show the next 12.",
         },
-        show: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 4 },
+        // (show, the contract's pictures of single pieces, is offered again once the app draws them: PieceIndex.sheet)
       },
       required: [],
       type: "object",
