@@ -48,10 +48,12 @@ export function fileTrouble(err: unknown, writingTo?: string): string {
     case "ENOSPC":
     case "EDQUOT":
       return "The disk is full. Free some space, then try again.";
+    case "EROFS":
+      return `Slabyrinth isn't allowed to write to ${writingTo ?? "that file or folder"}.`;
+    // (Windows gives EPERM for both: a folder without the right to write, and a file another program holds)
     case "EPERM":
     case "EACCES":
-    case "EROFS":
-      return `Slabyrinth isn't allowed to ${writingTo === undefined ? "use that file or folder" : `write to ${writingTo}`}.`;
+      return `Slabyrinth can't ${writingTo === undefined ? "use that file or folder" : `write to ${writingTo}`}: it isn't allowed to, or another program is using the file.`;
     case "EBUSY":
       return "Another program is using the file. Try again in a moment.";
     // (a drive that is gone: no such folder, no such device, or no answer)

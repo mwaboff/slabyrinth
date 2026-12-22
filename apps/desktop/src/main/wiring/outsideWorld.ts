@@ -167,7 +167,12 @@ function electronDialogs(getWindow: () => BrowserWindow | null): Dialogs {
       return r.canceled ? null : (r.filePaths[0] ?? null);
     },
     async saveFile(o) {
-      const opts = { title: o.title, defaultPath: o.defaultPath, filters: o.filters };
+      const opts = {
+        title: o.title,
+        defaultPath: o.defaultPath,
+        filters: o.filters,
+        properties: ["showOverwriteConfirmation" as const], // (Linux only asks when told to; the others always do)
+      };
       const w = parent();
       const r = w ? await dialog.showSaveDialog(w, opts) : await dialog.showSaveDialog(opts);
       return r.canceled || !r.filePath ? null : r.filePath;

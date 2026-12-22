@@ -122,6 +122,8 @@ export interface EngineHooks {
 /** The file a map called `name` has in `folder`. */
 const projectFileFor = (folder: string, name: string): string =>
   path.join(folder, `${sanitizeFileName(name)}${PROJECT_EXT}`);
+/** What a map is called after its file. */
+const nameOfFile = (file: string): string => path.basename(file, PROJECT_EXT);
 
 export class ProjectService {
   private state: OpenState | null = null;
@@ -438,40 +440,35 @@ export class ProjectService {
    * it without its last changes. Nothing is lost without an answer, and the last one always ends it.
    */
   private async saveOrAsk(s: OpenState): Promise<void> {
-    const save = (): Promise<unknown> =>
-      this.flushPatiently(s).then(
+    /** Null once saved; else why not, naming the folder that was written to. */
+    const tried = (saving: Promise<void>, file: string): Promise<string | null> =>
+      saving.then(
         () => null,
-        (err: unknown) => err,
+        (err: unknown) => (err instanceof AppFailure ? err.message : fileTrouble(err, path.dirname(file))),
       );
-    let trouble = await save();
-    while (trouble !== null) {
+    let why = await tried(this.flushPatiently(s), s.filePath);
+    while (why !== null) {
       if (!this.mayAsk) {
         this.deps.logger.error("closed without its last changes: the system is shutting down", {
           file: s.filePath,
         });
         return;
       }
-      const why = fileTrouble(trouble, path.dirname(s.filePath));
-      const answer = await this.ask(() =>
-        this.deps.dialogs.choose({
-          title: "Map not saved",
-          message: `Your last changes to "${s.project.name}" aren't saved.`,
-          detail: `${why} If you close the map without saving, those changes are lost.`,
-          buttons: ["Try again", "Save somewhere else…", "Close without saving"],
-        }),
-      );
+      const question = {
+        title: "Map not saved",
+        message: `Your last changes to "${s.project.name}" aren't saved.`,
+        detail: `${why} If you close the map without saving, those changes are lost.`,
+        buttons: ["Try again", "Save somewhere else…", "Close without saving"],
+      };
+      const answer = await this.ask(() => this.deps.dialogs.choose(question));
       if (answer === 2) {
         this.deps.logger.warn("closed without its last changes: the GM chose so", { file: s.filePath });
         return;
       }
-      if (answer === 0) trouble = await save();
+      if (answer === 0) why = await tried(this.flushPatiently(s), s.filePath);
       else {
         const target = await this.askWhere(s);
-        if (target !== null)
-          trouble = await this.goOnIn(s, target).then(
-            () => null,
-            (err: unknown) => err,
-          );
+        if (target !== null) why = await tried(this.goOnIn(s, target), target);
       }
     }
   }
@@ -625,24 +622,51 @@ export class ProjectService {
   }
 
   /**
+   * Writes a map as the file the GM picked, and returns that file's lock: the one way in for every "save as". A file
+   * that is a map in use is refused, never written over: the open map, the one about to be opened or made (its lock is
+   * this process's own), and one that is open in another window or on another computer.
+   */
+  private async writeAs(target: string, project: ProjectFile): Promise<ProjectLock> {
+    const name = nameOfFile(target);
+    const inUse = (): AppFailure =>
+      new AppFailure(
+        "busy",
+        `"${name}" is open in Slabyrinth, here or on another computer. Choose another file.`,
+      );
+    if (this.state && samePath(target, this.state.filePath)) throw inUse();
+    const env = this.deps.lockEnv ?? defaultLockEnv();
+    const got = await ProjectLock.acquire(target, env, { own: "taken" });
+    if (!got.ok) throw inUse();
+    try {
+      await this.write(target, { ...project, name });
+    } catch (err) {
+      await got.lock.release();
+      throw err;
+    }
+    this.remember(target);
+    return got.lock;
+  }
+
+  /**
    * The open map goes on in `target`, with all it holds now and the name the GM gave that file: for a map whose own file
    * can't be written. That one stays as it was last saved.
    */
   private async goOnIn(s: OpenState, target: string): Promise<void> {
-    if (samePath(target, s.filePath)) return this.flushPatiently(s);
     const revision = s.revision;
-    const name = path.basename(target, PROJECT_EXT);
-    await orTimeOut(this.write(target, { ...s.project, name }), this.writeLimit());
+    const writing = this.writeAs(target, s.project);
+    const lock = await orTimeOut(writing, this.writeLimit()).catch((err: unknown) => {
+      // (a write that ends after all, when nobody waits for it any more, leaves a copy and no lock)
+      void writing.then((late) => late.release()).catch(() => undefined);
+      throw err;
+    });
     this.clearTimer();
+    void s.lock?.release();
+    s.lock = lock;
     s.writes = { tail: Promise.resolve() };
-    s.project.name = name;
+    s.project.name = nameOfFile(target);
     s.filePath = target;
     s.savedRevision = revision;
     s.failing = null;
-    this.remember(target);
-    void s.lock?.release();
-    const lock = await ProjectLock.acquire(target, this.deps.lockEnv ?? defaultLockEnv()).catch(() => null);
-    s.lock = lock?.ok === true ? lock.lock : null;
     this.deps.logger.info("project saved somewhere else", { file: target });
     await this.touchRecent(target);
     if (s.revision !== s.savedRevision) this.scheduleSave();
@@ -712,11 +736,11 @@ export class ProjectService {
       filters: [PROJECT_FILTER],
     });
     if (target === null) return null;
-    if (samePath(target, s.filePath))
-      throw new AppFailure("validation", "Choose a different file for the copy.");
-    const name = path.basename(target, PROJECT_EXT);
-    await writeFileAtomic(target, serializeProject({ ...s.project, name }));
-    return { path: this.remember(target) };
+    // (in turn with opening and closing: the map that is open then is the one it must not write over)
+    return this.lifecycle(async () => {
+      await (await this.writeAs(target, s.project)).release();
+      return { path: target };
+    });
   }
 
   /**
@@ -873,7 +897,7 @@ export class ProjectService {
   private async describe(file: string): Promise<ProjectListEntry> {
     const missing: ProjectListEntry = {
       path: file,
-      name: path.basename(file, PROJECT_EXT),
+      name: nameOfFile(file),
       updatedAt: "",
       exists: false,
       levels: 0,

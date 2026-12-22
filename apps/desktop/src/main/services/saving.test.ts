@@ -132,6 +132,87 @@ describe("leaving a map that can't be saved", () => {
     };
     return seen;
   };
+  /** The answer "Save somewhere else", and `place` picked then (null: cancelled). */
+  const to = (rig: ProjectRig, place: string | null) => () => {
+    rig.dialogs.next.saveFile = place;
+    return ELSEWHERE;
+  };
+  const inUse = (name: string): string =>
+    `"${name}" is open in Slabyrinth, here or on another computer. Choose another file.`;
+
+  it("the map that is about to be opened is never written over: another file has to be picked", async () => {
+    const { rig, disk, file, elsewhere } = await drawnOn("EPERM");
+    const coming = path.join(path.dirname(file), "Coming.slabyrinth");
+    await fsp.copyFile(file, coming);
+    disk.bad = file; // only the open map's own file fails
+    const seen = answer(rig, to(rig, coming), to(rig, elsewhere));
+    const opened = await rig.projects.open({ path: coming }, true);
+    expect(seen).toHaveLength(2);
+    expect(seen[1]?.detail).toContain(inUse("Coming"));
+    expect(opened).toMatchObject({ filePath: coming, head: 0 });
+    // the opened map's next save leaves the rescued changes alone
+    rig.projects.updateBrief({ tone: "grim" });
+    await rig.projects.flush();
+    expect(await headIn(elsewhere)).toBe(1);
+    expect(fs.existsSync(`${coming}.lock`)).toBe(true);
+  });
+
+  it("nor is the map that is about to be made, nor the open one", async () => {
+    const { rig, disk, file, elsewhere } = await drawnOn("EPERM");
+    const crypt = path.join(path.dirname(file), "Crypt.slabyrinth");
+    disk.bad = file;
+    const seen = answer(rig, to(rig, crypt), to(rig, file), to(rig, elsewhere));
+    const made = await rig.projects.create({ name: "Crypt" });
+    expect(seen.map((q) => q.detail).slice(1)).toEqual([
+      expect.stringContaining(inUse("Crypt")),
+      expect.stringContaining(inUse("Abbey")),
+    ]);
+    expect(made).toMatchObject({ filePath: crypt, head: 0 });
+    expect(await headIn(crypt)).toBe(0);
+    expect(await headIn(elsewhere)).toBe(1);
+  });
+
+  it("a map open on another computer is not written over, whichever way it is picked", async () => {
+    const { rig, disk, file, elsewhere, heard } = await drawnOn("EPERM");
+    const theirs = path.join(rig.dir, "Theirs.slabyrinth");
+    const lock = JSON.stringify({ app: "slabyrinth", pid: 1, host: "another-computer", at: "" });
+    await fsp.writeFile(theirs, "their map");
+    await fsp.writeFile(`${theirs}.lock`, lock);
+    // the banner's button
+    await vi.waitFor(() => {
+      expect(heard().length).toBeGreaterThan(1);
+    });
+    rig.dialogs.next.saveFile = theirs;
+    await expect(rig.projects.saveCopyAs()).rejects.toThrow(inUse("Theirs"));
+    expect(rig.projects.snapshot()).toMatchObject({ filePath: file, dirty: true });
+    // the question before the map is left
+    const seen = answer(rig, to(rig, theirs), to(rig, elsewhere));
+    await rig.projects.close({});
+    expect(seen[1]?.detail).toContain(inUse("Theirs"));
+    // a plain copy of a map that is saved
+    disk.code = null;
+    await rig.projects.open({ path: elsewhere }, true);
+    rig.dialogs.next.saveFile = theirs;
+    await expect(rig.projects.saveCopyAs()).rejects.toThrow(inUse("Theirs"));
+    rig.dialogs.next.saveFile = elsewhere;
+    await expect(rig.projects.saveCopyAs()).rejects.toThrow(inUse("Elsewhere"));
+    expect(await fsp.readFile(theirs, "utf8")).toBe("their map");
+    expect(await fsp.readFile(`${theirs}.lock`, "utf8")).toBe(lock);
+  });
+
+  it("when the other place fails too, it is that one that is named", async () => {
+    const { rig, disk, file } = await drawnOn("EPERM");
+    const other = path.join(rig.dir, "Other");
+    await fsp.mkdir(other);
+    disk.bad = rig.dir;
+    const there = to(rig, path.join(other, "Abbey.slabyrinth"));
+    const again = () => TRY;
+    const seen = answer(rig, there, again, () => DROP);
+    await rig.projects.close({});
+    const named = seen.map((q) => /write to (.+?): it isn't/.exec(q.detail)?.[1]);
+    expect(named).toEqual([path.dirname(file), other, path.dirname(file)]);
+    expect(fs.readdirSync(other)).toEqual([]); // no lock is left there
+  });
 
   it("asks, saying why; 'Try again' saves once the disk is well", async () => {
     const { rig, disk, file } = await drawnOn("EPERM");
@@ -147,7 +228,7 @@ describe("leaving a map that can't be saved", () => {
     expect(seen).toHaveLength(2);
     expect(seen[0]).toMatchObject({
       message: WHY,
-      detail: `Slabyrinth isn't allowed to write to ${path.dirname(file)}. If you close the map without saving, those changes are lost.`,
+      detail: `Slabyrinth can't write to ${path.dirname(file)}: it isn't allowed to, or another program is using the file. If you close the map without saving, those changes are lost.`,
       buttons: ["Try again", "Save somewhere else…", "Close without saving"],
     });
     expect(await headIn(file)).toBe(1);
@@ -156,12 +237,8 @@ describe("leaving a map that can't be saved", () => {
 
   it("'Save somewhere else' writes all of it there; a cancelled choice and a place as bad ask again", async () => {
     const { rig, file, elsewhere } = await drawnOn("ENOSPC");
-    const to = (place: string | null) => () => {
-      rig.dialogs.next.saveFile = place;
-      return ELSEWHERE;
-    };
     const sameFolder = path.join(path.dirname(file), "Same folder.slabyrinth");
-    const seen = answer(rig, to(null), to(sameFolder), to(elsewhere));
+    const seen = answer(rig, to(rig, null), to(rig, sameFolder), to(rig, elsewhere));
     await rig.projects.close({});
     expect(seen).toHaveLength(3);
     expect(seen[0]?.detail).toContain("The disk is full.");
@@ -236,7 +313,7 @@ describe("file commands on a folder that can't be written", () => {
   it("New map says so in plain words, and the open map stays open", async () => {
     const { rig, file } = await drawnOn("EPERM");
     expect(await plain(rig.projects.create({ name: "Crypt" }))).toBe(
-      "Slabyrinth isn't allowed to write to your maps folder. You can choose another folder in Settings › Maps & storage.",
+      "Slabyrinth can't write to your maps folder: it isn't allowed to, or another program is using the file. You can choose another folder in Settings › Maps & storage.",
     );
     expect(rig.projects.snapshot()).toMatchObject({ name: "Abbey", filePath: file, head: 1 });
     expect(fs.readdirSync(path.dirname(file)).filter((f) => f.startsWith("Crypt"))).toEqual([]);

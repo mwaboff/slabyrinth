@@ -82,7 +82,7 @@ test("a map that can't be saved is never called saved, and is saved once it can 
     // ── no new map there either, and the open one stays ──
     await page.keyboard.press("Control+N");
     // (the message, and the same for screen readers)
-    await expect(page.getByText(/isn't allowed to write to your maps folder/).last()).toBeVisible();
+    await expect(page.getByText(/can't write to your maps folder/).last()).toBeVisible();
     await expect(page.locator(".titlebar").getByRole("button", { name: "Untitled map" })).toBeVisible();
     expect(readdirSync(folder()).filter((f) => f.endsWith(".slabyrinth"))).toEqual([
       path.basename(mapFile()),

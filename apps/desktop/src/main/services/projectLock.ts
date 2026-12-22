@@ -46,10 +46,14 @@ export class ProjectLock {
     return lockPathFor(this.file);
   }
 
+  /**
+   * A lock of this very process counts as a leftover (it has one map open and asks before it opens the next). `own:
+   * "taken"` is for a file that will be written over: then that lock means a map in use, as any other's does.
+   */
   static async acquire(
     file: string,
     env: LockEnv = defaultLockEnv(),
-    opts: { force?: boolean } = {},
+    opts: { force?: boolean; own?: "taken" } = {},
   ): Promise<AcquireResult> {
     const info: LockInfo = { app: "slabyrinth", pid: env.pid, host: env.host, at: new Date().toISOString() };
     const lockFile = lockPathFor(file);
@@ -63,7 +67,8 @@ export class ProjectLock {
       const holder = await readLock(lockFile);
       const stale =
         holder === null ||
-        (holder.host === env.host && (holder.pid === env.pid || !env.isPidAlive(holder.pid))) ||
+        (holder.host === env.host &&
+          (holder.pid === env.pid ? opts.own !== "taken" : !env.isPidAlive(holder.pid))) ||
         opts.force === true;
       if (!stale) return { ok: false, holder };
       await fsp.unlink(lockFile).catch(() => undefined);
