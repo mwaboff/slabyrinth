@@ -74,6 +74,12 @@
   min-width: 46px;
 }
 
+/* (the picked level keeps its name) */
+.stagebar__levels > .tab--on {
+  flex: none;
+  max-width: 170px;
+}
+
 .stagebar__levels > .tab:focus-visible {
   outline-offset: -2px;
 }
@@ -129,10 +135,9 @@
   color: var(--ink);
 }
 
-.stagebar__levels > .tab--add {
+.tab--add {
   padding: 0 var(--s8);
   flex: none;
-  min-width: 0;
 }
 
 .levelrename {
