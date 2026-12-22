@@ -3,6 +3,13 @@
  * claude-api skill requires: subclasses are tested before their bases (OverloadedError before InternalServerError,
  * APIConnectionTimeoutError before APIConnectionError, every APIError subclass before APIError).
  * Messages shown to the user never contain the key; the API's own message is kept for "Details".
+ *
+ * What turns the account or the key down, so that no retry helps, is kind "permission", and the window tells the cases
+ * apart by the HTTP status (renderer/lib/refusedWords.ts). From Anthropic's docs, read 2026-12-22:
+ *  - https://platform.claude.com/docs/en/api/errors: 402 `billing_error`, 403 `permission_error`;
+ *  - https://platform.claude.com/docs/en/api/rate-limits "Spend limits": the tier's monthly cap is a 429
+ *    `rate_limit_error` with `error.details.error_code` "enforced_spend_limit_reached" and no retry-after; a limit the
+ *    user set is a 400 `invalid_request_error` whose message starts as in OWN_SPEND_LIMIT.
  */
 import {
   APIConnectionError,
@@ -60,24 +67,20 @@ function info(
 const PROMPT_TOO_LONG =
   /prompt is too long|context (window|length)|too many (input )?tokens|exceeds the (maximum )?context/i;
 
+/** (The docs give these two beginnings, and no error code; worded otherwise, it is shown in Anthropic's own words.) */
+const OWN_SPEND_LIMIT = /^You have reached your specified (workspace )?API usage limits/;
+const TIER_SPEND_CAP = "enforced_spend_limit_reached";
+
+const refused = (err: APIError, unsaid: string): ProviderErrorInfo =>
+  info("permission", false, err.apiMessage ?? unsaid, err);
+
 export function mapAnthropicError(err: unknown, aborted = false): ProviderErrorInfo {
   if (aborted || err instanceof APIUserAbortError) return info("cancelled", false, "Stopped.");
   if (err instanceof AuthenticationError) return info("auth", false, "Your API key was rejected.", err);
-  if (err instanceof PaymentRequiredError) {
-    return info(
-      "permission",
-      false,
-      "Your Anthropic account can't make requests right now. This usually means credit has run out.",
-      err,
-    );
-  }
+  if (err instanceof PaymentRequiredError)
+    return refused(err, "There's a billing problem with your Anthropic account.");
   if (err instanceof PermissionDeniedError)
-    return info(
-      "permission",
-      false,
-      `This key can't use that model or feature. ${err.apiMessage ?? ""}`.trim(),
-      err,
-    );
+    return refused(err, "Your API key doesn't have permission for this request.");
   if (err instanceof NotFoundError)
     return info(
       "not_found",
@@ -86,7 +89,9 @@ export function mapAnthropicError(err: unknown, aborted = false): ProviderErrorI
       err,
     );
   if (err instanceof RateLimitError) {
-    const i = info("rate_limit", true, "Anthropic is busy (rate limited).", err);
+    if (err.errorCode === TIER_SPEND_CAP)
+      return refused(err, "Your Anthropic account has reached its monthly spending cap.");
+    const i = info("rate_limit", true, err.apiMessage ?? "Too many requests in a short time.", err);
     const after = retryAfterMs(err.headers);
     if (after !== undefined) i.retryAfterMs = after;
     return i;
@@ -102,7 +107,7 @@ export function mapAnthropicError(err: unknown, aborted = false): ProviderErrorI
     const msg = err.apiMessage ?? err.message;
     if (PROMPT_TOO_LONG.test(msg))
       return info("context_overflow", false, "The conversation is too large for this model.", err);
-    return info("invalid_request", false, `The request was rejected: ${msg}`, err);
+    return info(OWN_SPEND_LIMIT.test(msg) ? "permission" : "invalid_request", false, msg, err);
   }
   if (err instanceof APIConnectionTimeoutError) return info("timeout", true, "The request timed out.");
   if (err instanceof APIConnectionError) return info("network", true, "Connection lost.");
@@ -111,7 +116,7 @@ export function mapAnthropicError(err: unknown, aborted = false): ProviderErrorI
     const status = typeof err.status === "number" ? err.status : 0;
     if (status === 529) return info("overloaded", true, "Anthropic is overloaded.", err);
     if (status >= 500) return info("server", true, "Anthropic had a server error.", err);
-    return info("invalid_request", false, `The request was rejected: ${err.apiMessage ?? err.message}`, err);
+    return info("invalid_request", false, err.apiMessage ?? err.message, err);
   }
   if (isToolJsonParseError(err))
     return info("malformed_output", false, "The model sent tool input that could not be parsed.");
@@ -137,27 +142,21 @@ function mapStreamError(err: APIError): ProviderErrorInfo {
     case "overloaded_error":
       return info("overloaded", true, "Anthropic is overloaded.", err);
     case "rate_limit_error":
-      return info("rate_limit", true, "Anthropic is busy (rate limited).", err);
+      return info("rate_limit", true, msg, err);
     case "api_error":
     case "timeout_error":
       return info("server", true, "Anthropic had a server error.", err);
     case "authentication_error":
       return info("auth", false, "Your API key was rejected.", err);
     case "billing_error":
-      return info(
-        "permission",
-        false,
-        "Your Anthropic account can't make requests right now. This usually means credit has run out.",
-        err,
-      );
     case "permission_error":
-      return info("permission", false, `This key can't use that model or feature. ${msg}`.trim(), err);
+      return info("permission", false, msg, err);
     case "not_found_error":
       return info("not_found", false, `The model isn't available on this key. ${msg}`.trim(), err);
     case "invalid_request_error":
       return PROMPT_TOO_LONG.test(msg)
         ? info("context_overflow", false, "The conversation is too large for this model.", err)
-        : info("invalid_request", false, `The request was rejected: ${msg}`, err);
+        : info("invalid_request", false, msg, err);
     default:
       return info("network", true, "The connection dropped while the reply was streaming.", err);
   }

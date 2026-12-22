@@ -924,7 +924,11 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
       const delay = info.retryAfterMs ?? BUSY_BACKOFF_MS[loop.busyRetries] ?? 30_000;
       loop.busyRetries++;
       const why =
-        info.kind === "network" || info.kind === "timeout" ? "Connection lost" : "Anthropic is busy";
+        info.kind === "network" || info.kind === "timeout"
+          ? "Connection lost"
+          : info.kind === "rate_limit"
+            ? "Too many requests in a short time"
+            : "Anthropic is busy";
       this.emit({
         type: "notice",
         turnId: t.turnId,
@@ -1759,7 +1763,7 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     // Any provider's message may carry upstream text: mask key-shaped strings before it reaches the renderer.
     const info: ProviderErrorInfo = { ...raw, message: redactString(raw.message) };
     const message =
-      afterRetries && (info.kind === "rate_limit" || info.kind === "overloaded")
+      afterRetries && info.kind === "overloaded"
         ? "Still busy. Try again in a minute, or switch model."
         : info.message;
     const error: AppError =
