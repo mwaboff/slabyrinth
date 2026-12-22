@@ -148,6 +148,32 @@ describe("Settings controls save through main's request schema", () => {
     expect(screen.getByRole("combobox", { name: "3D pictures per message" })).toBeDisabled();
   });
 
+  it("AI ▸ 3D detail: Automatic until chosen; a choice saves as one field and says what it draws", async () => {
+    setBridge(createFakeBridge({ speed: 0 }));
+    await useSettings.getState().load();
+    const before = await saved();
+    expect(before.ui.view3dDetail).toBeUndefined();
+    useApp.setState({ settingsOpen: "ai" });
+    render(<SettingsModal />);
+    const group = screen.getByRole("radiogroup", { name: "3D detail" });
+    expect(within(group).getByRole("radio", { checked: true })).toHaveTextContent("Automatic");
+    expect(screen.getByText(/If turning a map gets slow, it draws less by itself/)).toBeInTheDocument();
+    for (const [name, id, says] of [
+      ["Low", "low", /plain coloured blocks far away\. For weaker graphics cards/],
+      ["Medium", "medium", /lighter copies of them far away/],
+      ["High", "high", /in its real shape, near and far/],
+      ["Automatic", "auto", /draws smoothly/],
+    ] as const) {
+      await userEvent.click(within(group).getByRole("radio", { name }));
+      await waitFor(async () => {
+        expect((await saved()).ui).toEqual({ ...before.ui, view3dDetail: id });
+      });
+      expect(within(group).getByRole("radio", { checked: true })).toHaveTextContent(name);
+      expect(screen.getByText(says)).toBeInTheDocument();
+    }
+    expect((await saved()).agent).toEqual(before.agent);
+  });
+
   it("AI ▸ the generator-8 limits: Automatic shows what it derives; a value sticks; Automatic again unsets it", async () => {
     setBridge(createFakeBridge({ speed: 0 }));
     await useSettings.getState().load();

@@ -32,6 +32,7 @@ import { AddonSettings } from "../talespire/AddonSettings";
 import { MapSizeSetting } from "./MapSizeSetting";
 import { RevisionLimitSetting } from "./RevisionLimitSetting";
 import { TURN_LIMIT_ROWS, TurnLimitSetting } from "./TurnLimitSettings";
+import { View3dDetailSetting } from "./View3dDetailSetting";
 import { View3dSetting } from "./View3dSetting";
 import { useTaleSpireLink } from "../../stores/talespireLink";
 
@@ -288,6 +289,9 @@ function AiSection({ s }: { s: AppSettings }) {
       ))}
       <Row label="3D view">
         <View3dSetting s={s} />
+      </Row>
+      <Row label="3D detail">
+        <View3dDetailSetting s={s} />
       </Row>
       {TURN_LIMIT_ROWS.filter((r) => r.field !== "maxAssemblyRevisionsPerTurn").map((r) => (
         <Row key={r.field} label={r.label}>

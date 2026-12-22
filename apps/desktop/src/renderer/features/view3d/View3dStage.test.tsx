@@ -1,13 +1,14 @@
 /** The 3D tab against the fake main (real box scenes of the fixture plan): every state, every control, the readout. */
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { MapPlan } from "@slabyrinth/core";
 import { call, setBridge } from "../../bridge/client";
 import { createFakeBridge, type FakeScenario } from "../../bridge/fake/fakeBridge";
 import { useApp } from "../../stores/app";
 import { useChat } from "../../stores/chat";
 import { useMap } from "../../stores/map";
+import { useSettings } from "../../stores/settings";
 import { useView3d } from "../../stores/view3d";
 import { openProject } from "../../app/actions";
 import { COMMANDS, useShortcuts } from "../../app/commands";
@@ -402,6 +403,47 @@ describe("the 3D tab", () => {
       expect(bar).toHaveTextContent("v3 as TaleSpire will get it");
     });
     expect(status).not.toHaveTextContent("Building");
+  });
+
+  it("follows the 3D detail setting at once: Low draws far parts as blocks, and says so with the way back", async () => {
+    await openAbbey();
+    await useSettings.getState().load();
+    // (jsdom lays nothing out: how much of a tile can be made out needs a window's size)
+    const size = [
+      vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(1400),
+      vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(900),
+    ];
+    onTestFinished(() => {
+      for (const s of size) s.mockRestore();
+    });
+    const backend = fakeBackend();
+    // a town far larger than Low's distance, with real shapes
+    const { pieces, levels } = townPieces({ side: 256 });
+    const town = await assembleScene("build", pieces, levels, syntheticLookup, syntheticMeshSource());
+    const memory = memorySceneSource(new Map([["b", town]]));
+    const source: SceneSource = { ...memory, open: () => memory.open({ buildId: "b" }) };
+    render(<View3dStage plan={plan} version={1} source={source} createBackend={() => backend} />);
+    await ready(backend);
+    const status = screen.getByRole("status", { name: "3D view status" });
+    await waitFor(() => {
+      expect(viewer()?.stats().lodChunks[0]).toBeGreaterThan(0);
+    });
+    expect(viewer()?.stats().lodChunks.slice(1)).toEqual([0, 0]);
+    expect(status).not.toHaveTextContent("far parts");
+    await act(() => useSettings.getState().update({ ui: { view3dDetail: "low" } }));
+    await waitFor(() => {
+      expect(viewer()?.stats().lodChunks[0]).toBe(0);
+    });
+    await waitFor(() => {
+      expect(status).toHaveTextContent("3D detail is set to Low, so far parts are plain blocks.");
+    });
+    await userEvent.click(within(status).getByRole("button", { name: "Change in Settings" }));
+    expect(useApp.getState().settingsOpen).toBe("ai");
+    await act(() => useSettings.getState().update({ ui: { view3dDetail: "high" } }));
+    await waitFor(() => {
+      expect(viewer()?.stats().lodChunks.slice(1)).toEqual([0, 0]);
+    });
+    expect(status).not.toHaveTextContent("far parts");
   });
 
   it("without 3D on this PC shows a still picture, in plain words", async () => {

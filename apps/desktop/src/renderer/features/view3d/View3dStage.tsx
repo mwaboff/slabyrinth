@@ -12,10 +12,12 @@ import type { MapPlan } from "@slabyrinth/core";
 import type { ColourClass } from "@slabyrinth/scene3d";
 import type { View3dShot } from "../../../shared/ipc";
 import { VIEW3D_LIMITS } from "../../../shared/schemas/ipc";
+import { view3dDetail } from "../../../shared/view3dDetail";
 import { call, errorMessage, tryCall } from "../../bridge/client";
 import { useApp } from "../../stores/app";
 import { useMap } from "../../stores/map";
 import { levelShort, useProject } from "../../stores/project";
+import { useSettings } from "../../stores/settings";
 import { useView3d } from "../../stores/view3d";
 import { Icon, type IconName } from "../../ui/Icon";
 import { useTsBannerShown } from "../../app/Banners";
@@ -342,6 +344,7 @@ export function View3dStage({
   );
   const api = useRef<View3dApi | null>(null);
   const openSettings = useApp((s) => s.openSettings);
+  const detailChosen = useSettings((s) => view3dDetail(s.settings));
   const bannerShown = useTsBannerShown();
   const head = useProject((s) => s.snap?.head ?? version);
   const keyCollapsed = useMap((s) => s.keyCollapsed);
@@ -438,6 +441,17 @@ export function View3dStage({
     const c = switching && next?.kind === "failed" ? null : coloursNote(header, realColours);
     if (c) notes.push(c);
     if (header.limited !== null) notes.push({ id: "limited", text: header.limited });
+    else if (far && detailChosen === "low")
+      notes.push({
+        id: "far",
+        text: "3D detail is set to Low, so far parts are plain blocks.",
+        action: {
+          label: "Change in Settings",
+          run: () => {
+            openSettings("ai");
+          },
+        },
+      });
     else if (far) notes.push({ id: "far", text: "This map is very large, so far parts are simplified." });
   }
 
@@ -603,6 +617,7 @@ export function View3dStage({
               {...(createBackend ? { createBackend } : {})}
               source={source}
               target={target}
+              detail={detailChosen}
               label={`3D view of v${String(onScreen)}`}
               describedBy="v3-move"
               showError={false}
@@ -621,7 +636,7 @@ export function View3dStage({
               onFrame={(st) => {
                 // the version on screen is the one just drawn: a scene has its header before its first picture
                 setShown(api.current?.header?.version ?? null);
-                const f = st.limited || st.lodChunks[2] > 0;
+                const f = st.limited || st.lodChunks[1] > 0 || st.lodChunks[2] > 0;
                 setFar((x) => (x === f ? x : f));
                 const s = api.current?.classesSeen() ?? 0;
                 setSeen((x) => (x === s ? x : s));
