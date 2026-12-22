@@ -173,6 +173,7 @@ describe("Settings ▸ AI provider", () => {
       settings: {
         defaultSelection: { providerId: "anthropic", modelId: "claude-opus-5-5", effort: "medium" },
         smartEffort: true,
+        ui: { theme: "system", mapThemeId: "auto", gridVisible: true, onLaunch: "home" },
       } as unknown as AppSettings,
       providers: [
         {

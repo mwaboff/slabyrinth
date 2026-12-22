@@ -139,6 +139,24 @@ describe("SettingsStore", () => {
     expect(JSON.stringify(again.get())).not.toContain("x-featureFlags");
   });
 
+  it("3D detail: missing until chosen, kept, and a word it does not know reads as missing, nothing else lost", async () => {
+    const store = make();
+    expect("view3dDetail" in (await store.load()).ui).toBe(false);
+    for (const detail of ["low", "medium", "high", "auto"]) {
+      await store.update(settingsPatchSchema.parse({ ui: { view3dDetail: detail } }));
+      expect((await make().load()).ui.view3dDetail).toBe(detail);
+    }
+    expect(settingsPatchSchema.safeParse({ ui: { view3dDetail: "ultra" } }).success).toBe(false);
+    const base = defaultSettings(path.join(dir, "Projects"));
+    await fsp.writeFile(
+      file,
+      JSON.stringify({ ...base, ui: { ...base.ui, theme: "light", view3dDetail: "ultra" } }),
+    );
+    const s = await make().load();
+    expect(s.ui.view3dDetail).toBeUndefined();
+    expect(s.ui.theme).toBe("light");
+  });
+
   describe("the agent group (Changes per message, 3D pictures)", () => {
     it("a settings file from before the group loads unchanged, with the defaults filled in", async () => {
       const old = { ...defaultSettings(path.join(dir, "Projects")) } as Record<string, unknown>;

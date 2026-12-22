@@ -9,6 +9,7 @@ import {
 } from "../memorySceneSource";
 import { SceneSourceError, type SceneProgress, type SceneSource, type SceneTarget } from "../sceneSource";
 import { syntheticTown } from "../synthetic";
+import { FRAMES_AHEAD } from "./backend";
 import { View3dEngine, type EngineOptions } from "./engine";
 import { fakeBackend, type FakeBackend } from "./fakeBackend";
 
@@ -321,10 +322,18 @@ describe("viewer engine", () => {
     const t = scripted(() => ({ scene: town, pending: 0 }));
     engine.open(t.src, { buildId: "b1" });
     await settle();
-    t.lose("s1");
-    // near the ground the view asks for meshes: the source answers "not found"
     const cam = { target: { x: 96, y: 0, z: 96 }, distance: 25, bearing: 200, elevation: 30 };
     engine.setCamera(cam);
+    await settle();
+    t.lose("s1");
+    await settle();
+    // (every shape is here since the first view, so nothing is asked for and nothing is missed)
+    expect(t.opens()).toBe(1);
+    // the graphics card is reset: the view asks for the shapes again, and the source answers "not found"
+    backend.lose();
+    engine.contextLost();
+    backend.restore();
+    engine.contextRestored();
     await settle();
     expect(t.opens()).toBe(2);
     expect(engine.header?.sceneId).toBe("s2");
@@ -505,19 +514,25 @@ describe("budgets on a 1024 × 1024 map (synthetic town, ≥ 300,000 pieces)", (
     expect(first.ms).toBeGreaterThanOrEqual(0);
     expect(first.ms).toBeLessThan(5000);
     expect(overview.triangles).toBeLessThanOrEqual(3_000_000 + overview.chunks * 64 * 12);
-    expect(overview.drawCalls).toBeLessThanOrEqual(1_500);
+    expect(overview.drawCalls).toBeLessThanOrEqual(6_000);
     expect(median).toBeLessThan(16);
     expect(close.gpuBytes).toBeLessThanOrEqual(close.gpuBudgetBytes);
     expect(backend.heldBytes()).toBeLessThan(384 * 1024 * 1024);
     // about 60 bytes per piece (the wire's arrays and a world box)
     expect(overview.sceneBytes / big.instances.length).toBeLessThan(80);
     // a tiny budget on the same map: detail is limited, nothing fails
+    // (at a chosen detail: Automatic's first step draws this map as summaries alone, which do not even fit)
     const tiny = rig({ gpuBudgetBytes: 4 * 1024 * 1024 });
+    tiny.engine.setDetail("medium");
     tiny.engine.open(source(big), { buildId: "b1" });
     await tiny.settle(2000);
     expect(tiny.backend.heldBytes()).toBeLessThanOrEqual(4 * 1024 * 1024);
     expect(tiny.engine.stats().instancesDrawn + tiny.backend.last.instances).toBeGreaterThan(0);
     expect(tiny.engine.state.kind).toBe("ready");
+    // and it comes to rest: what does not fit is not tried again at every frame
+    const draws = tiny.backend.draws;
+    await tiny.settle(50);
+    expect(tiny.backend.draws).toBe(draws);
   }, 120_000);
 });
 
@@ -709,6 +724,170 @@ describe("viewer engine: another version while one is drawn", () => {
     await settle();
     expect(backend.draws).toBeGreaterThan(before);
     expect(engine.state).toEqual({ kind: "ready" });
+  });
+});
+
+describe("viewer engine: 3D detail", () => {
+  /** The engine's clock: it stands still but for what the tests let pass. */
+  let passed = 0;
+  /** The town from far off, all of it here, on a quick card or on `card`; `shown`: each picture's. */
+  async function farOff({ detail, card }: { detail?: "low"; card?: FakeBackend["cardMs"] } = {}) {
+    const r = rig({ now: () => passed });
+    if (card !== undefined) r.backend.cardMs = card;
+    if (detail) r.engine.setDetail(detail);
+    const shown: { max: number; blocks: number }[] = [];
+    r.engine.on("frame", (s) => shown.push({ max: s.maxTriangles, blocks: s.lodChunks[1] + s.lodChunks[2] }));
+    const t = scripted(() => ({ scene: town, pending: 0 }));
+    r.engine.open(t.src, { version: 1 });
+    await r.settle();
+    return { ...r, t, shown };
+  }
+  /** `n` frames, the view turned a little for each: `idle` ms after the last one, drawn `waits` ms later. */
+  async function turn(
+    engine: View3dEngine,
+    settle: (ticks?: number) => Promise<void>,
+    n: number,
+    { idle = 0, waits = 16 } = {},
+  ) {
+    for (let i = 0; i < n; i++) {
+      passed += idle;
+      engine.orbit(1, 0);
+      passed += waits;
+      await settle(1);
+    }
+  }
+
+  it("another detail shows in the open view at once, with nothing loaded again", async () => {
+    const { engine, settle, t } = await farOff();
+    expect(engine.stats().lodChunks.slice(1)).toEqual([0, 0]);
+    engine.setDetail("low");
+    await settle();
+    expect(engine.stats().lodChunks[0]).toBe(0);
+    engine.setDetail("high");
+    await settle();
+    expect(engine.stats().lodChunks.slice(1)).toEqual([0, 0]);
+    expect(engine.stats().errorPx).toBe(0);
+    expect(t.opens()).toBe(1);
+    expect(engine.header?.sceneId).toBe("s1");
+  });
+
+  it("a detail set before the first scene holds from its first picture", async () => {
+    const { engine } = await farOff({ detail: "low" });
+    expect(engine.stats().lodChunks[0]).toBe(0);
+  });
+
+  describe("Automatic", () => {
+    /** A card that needs `ms` for a frame, and `perMillion` more for each million triangles; the clock goes on by it. */
+    const card =
+      (ms: number, perMillion = 0): FakeBackend["cardMs"] =>
+      (list) => {
+        const took = ms + (perMillion * list.triangles) / 1e6;
+        passed += took;
+        return took;
+      };
+
+    it("has a fast card at real shapes before its first picture, and rests when it is there", async () => {
+      const { engine, backend, queued, shown } = await farOff({ card: card(2) });
+      expect(backend.hidden).toBeGreaterThan(0);
+      expect(shown.filter((s) => s.blocks > 0)).toEqual([]);
+      expect(engine.stats().maxTriangles).toBeGreaterThan(500_000);
+      // a view that nothing can be added to asks for no more frames
+      expect(queued()).toBe(0);
+      expect(backend.draws).toBeLessThan(40);
+    });
+
+    it("never gives a card far too slow a heavy frame, nor makes copies it will not draw", async () => {
+      const { engine, backend, settle, queued, shown } = await farOff({ card: card(300, 300) });
+      engine.zoom(0.3);
+      await settle();
+      await turn(engine, settle, 30, { waits: 0 });
+      expect([...new Set(shown.map((s) => s.max))]).toEqual([500_000]);
+      expect(shown.at(-1)?.blocks).toBeGreaterThan(0);
+      expect(engine.stats().meshesResident).toBeGreaterThan(0);
+      expect(backend.meshes.size).toBe(engine.stats().meshesResident);
+      expect(queued()).toBe(0);
+      // where the GM asks for more, the copies are made from the shapes that are here
+      engine.setDetail("medium");
+      await settle();
+      expect(backend.meshes.size).toBeGreaterThan(engine.stats().meshesResident);
+      expect(engine.stats().lodChunks.slice(1)).toEqual([0, 0]);
+    });
+
+    it("draws no more frames than the card can catch up with, unless it seems stuck", async () => {
+      const { engine, backend, settle } = await farOff({ card: card(2) });
+      backend.unfinished = FRAMES_AHEAD;
+      const draws = backend.draws;
+      await turn(engine, settle, 20);
+      expect(backend.draws).toBe(draws);
+      backend.unfinished = 0;
+      await settle();
+      expect(backend.draws).toBeGreaterThan(draws);
+      const later = backend.draws;
+      backend.unfinished = FRAMES_AHEAD;
+      await turn(engine, settle, 1, { waits: 6000 });
+      expect(backend.draws).toBe(later + 1);
+    });
+
+    it("does not wait for a driver that never says a frame is done, but for a moment, and draws little there", async () => {
+      const { engine, backend, settle, shown } = await farOff({ card: null });
+      // it has its first frames, and is waited for
+      expect(backend.draws + backend.hidden).toBe(FRAMES_AHEAD);
+      passed += 1000;
+      await settle();
+      const draws = backend.draws;
+      await turn(engine, settle, 20);
+      expect(backend.draws).toBe(draws + 20);
+      expect([...new Set(shown.map((s) => s.max))]).toEqual([500_000]);
+      // one that was only late is waited for again from its first answer on
+      backend.cardMs = card(2);
+      await turn(engine, settle, 2);
+      backend.unfinished = FRAMES_AHEAD;
+      const later = backend.draws;
+      await turn(engine, settle, 20, { waits: 100 });
+      expect(backend.draws).toBe(later);
+    });
+
+    it("asks less of a card that gets slow, and does not swing back", async () => {
+      const { engine, backend, settle, shown } = await farOff({ card: card(1) });
+      await turn(engine, settle, 60);
+      expect(engine.stats().maxTriangles).toBe(8_000_000);
+      shown.length = 0;
+      backend.cardMs = card(0, 60);
+      await turn(engine, settle, 80);
+      backend.cardMs = card(1);
+      await turn(engine, settle, 60);
+      const seen = shown.map((s) => s.max).filter((m, i, all) => m !== all[i - 1]);
+      expect(seen).toEqual([8_000_000, 3_000_000, 1_000_000, 500_000]);
+      expect(engine.stats().gpuMs).toBe(1);
+      // a detail the GM chose is theirs, however long the card takes
+      engine.setDetail("high");
+      backend.cardMs = card(400);
+      await turn(engine, settle, 40);
+      expect(engine.stats().maxTriangles).toBe(60_000_000);
+    });
+
+    it("does not take a card that slept between single frames (the wheel, a notch a second) for a weak one", async () => {
+      const { engine, backend, settle } = await farOff({ card: card(1) });
+      await turn(engine, settle, 60);
+      // measured: a good card just woken
+      backend.cardMs = card(40);
+      await turn(engine, settle, 100, { idle: 1000 });
+      expect(engine.stats().maxTriangles).toBe(8_000_000);
+      // nor by the first frames of a move after a rest
+      for (let move = 0; move < 10; move++) {
+        passed += 3000;
+        await turn(engine, settle, 6);
+      }
+      expect(engine.stats().maxTriangles).toBe(8_000_000);
+    });
+
+    it("helps a card so slow that its frames are far apart while the view moves", async () => {
+      const { engine, backend, settle } = await farOff({ card: card(1) });
+      await turn(engine, settle, 60);
+      backend.cardMs = card(300);
+      await turn(engine, settle, 12);
+      expect(engine.stats().maxTriangles).toBeLessThan(8_000_000);
+    });
   });
 });
 

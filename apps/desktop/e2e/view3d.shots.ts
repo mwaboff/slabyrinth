@@ -1,8 +1,8 @@
 /**
  * Pictures of the 3D tab while a version loads (for the first time, and in place of the one on screen), when a load is
- * stopped and when it fails, dark and light. A camera, not a test (like uxpass.shots.ts): run
- * `npm run capture:ux -w @slabyrinth/desktop -- view3d`. Output: docs/internal/v080/v1-shots/ (git-ignored). The real
- * engine and window with the scripted provider; main's answer to view3d:open is held here so the camera has time.
+ * stopped and when it fails, dark and light, and of the "3D detail" setting. A camera, not a test (like
+ * uxpass.shots.ts): run `npm run capture:ux -w @slabyrinth/desktop -- view3d`. Output: docs/internal/v080/v1-shots/
+ * and v3-shots/ (git-ignored). The real engine and window with the scripted provider; main's answer to view3d:open is held here so the camera has time.
  */
 import { mkdirSync, readFileSync } from "node:fs";
 import * as path from "node:path";
@@ -11,7 +11,8 @@ import { expect, test, type ElectronApplication, type Page } from "@playwright/t
 import { cleanRun, finishSetup, launch, newRun, type Run } from "./helpers";
 
 const outDir = fileURLToPath(new URL("../../../docs/internal/v080/v1-shots/", import.meta.url));
-mkdirSync(outDir, { recursive: true });
+const v3Dir = fileURLToPath(new URL("../../../docs/internal/v080/v3-shots/", import.meta.url));
+for (const dir of [outDir, v3Dir]) mkdirSync(dir, { recursive: true });
 
 const usage = { inputTokens: 1000, outputTokens: 400, cacheReadTokens: 0, cacheWriteTokens: 0 };
 const say = (text: string) => ({ kind: "reply", usage, parts: [{ type: "text", text }] });
@@ -35,14 +36,14 @@ const SIZES = [
   { name: "1280x720", width: 1280, height: 720 },
 ];
 
-async function shoot(page: Page, name: string): Promise<void> {
+async function shoot(page: Page, name: string, dir = outDir): Promise<void> {
   for (const theme of ["dark", "light"] as const) {
     await page.emulateMedia({ colorScheme: theme });
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     for (const size of SIZES) {
       await page.setViewportSize(size);
       await page.waitForTimeout(700);
-      await page.screenshot({ path: path.join(outDir, `${name}-${size.name}-${theme}.png`) });
+      await page.screenshot({ path: path.join(dir, `${name}-${size.name}-${theme}.png`) });
     }
   }
   await page.emulateMedia({ colorScheme: "dark" });
@@ -132,6 +133,27 @@ test("the 3D tab while a version loads", async () => {
     await strip.getByRole("button", { name: "Load v2" }).click();
     await expect(bar).toContainText("v2 as TaleSpire will get it", { timeout: 60_000 });
     await shoot(page, "7-v2");
+  } finally {
+    await app.close();
+  }
+});
+
+test("the 3D detail setting, each choice with what it says", async () => {
+  run = newRun("slabyrinth-view3d-shots-", []);
+  const { app, page } = await launch(run);
+  try {
+    await page.setViewportSize(SIZES[0] as { width: number; height: number });
+    await finishSetup(page);
+    await page.getByRole("button", { name: /^Settings/ }).click();
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    const detail = settings.getByRole("radiogroup", { name: "3D detail" });
+    await detail.scrollIntoViewIfNeeded();
+    await shoot(page, "setting-automatic", v3Dir);
+    for (const name of ["High", "Medium", "Low"]) {
+      await detail.getByRole("radio", { name }).click();
+      await expect(detail.getByRole("radio", { name })).toBeChecked();
+      await settings.screenshot({ path: path.join(v3Dir, `setting-${name.toLowerCase()}.png`) });
+    }
   } finally {
     await app.close();
   }

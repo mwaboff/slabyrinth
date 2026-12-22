@@ -31,9 +31,15 @@ export interface FrameUniforms {
   trueColour: boolean;
   /** 0..1 rgb of each header class, in order (16 × 3): what a surface whose true colour is not known shows. */
   classRgb: Float32Array;
+  /** Automatic detail's step the frame was planned at (detail.ts): told back with the frame's time. */
+  step: number;
+  /** False: the frame is drawn, and timed, but not shown; the canvas keeps the last picture shown. */
+  show: boolean;
 }
 
 export const NO_SELECTION = 0xffffffff;
+/** Frames the graphics card may have unfinished: no more is drawn until it has caught up. */
+export const FRAMES_AHEAD = 8;
 
 /** What a readback of the last frame found (tests and the e2e harness). */
 export interface FrameSample {
@@ -53,10 +59,18 @@ export interface RenderBackend {
   /** A GPU buffer holding the first `byteLength` bytes of `bytes`; returns a handle. */
   createInstanceBuffer(bytes: Uint8Array, byteLength: number): number;
   deleteInstanceBuffer(handle: number): void;
-  /** Uploads a mesh under its mesh-table index; returns the GPU bytes it took. */
-  uploadMesh(mesh: number, geom: MeshGeometry): number;
-  deleteMesh(mesh: number): void;
+  /** Uploads a shape under a handle (simplify.ts ShapeTable); returns the GPU bytes it took. */
+  uploadMesh(handle: number, geom: MeshGeometry): number;
+  deleteMesh(handle: number): void;
   draw(u: FrameUniforms, list: DrawList): void;
+  /**
+   * The graphics card's time of frames finished since the last call, ms (null: done, but how long it took is not
+   * known), each with the `step` it was drawn at (a time comes a few frames late). Returns how many are not finished
+   * yet, counted up to FRAMES_AHEAD.
+   */
+  frameTimes(each: (step: number, ms: number | null) => void): number;
+  /** How those times are had: from the card's timer, or only from when each frame was seen to be done. */
+  timedBy(): "timer" | "fence";
   /** Bytes of the offscreen targets (colour, id, depth). */
   framebufferBytes(): number;
   sample(): FrameSample;

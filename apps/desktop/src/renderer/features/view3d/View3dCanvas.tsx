@@ -6,6 +6,7 @@
  */
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { targetKey, type SceneProgress, type SceneSource, type SceneTarget } from "./sceneSource";
+import type { View3dDetail } from "../../../shared/view3dDetail";
 import type { RenderBackend } from "./engine/backend";
 import {
   View3dEngine,
@@ -28,6 +29,8 @@ export interface View3dCanvasProps {
   source: SceneSource;
   /** The plan version or build to show (another one, or other colours, replaces the scene drawn once it is here). */
   target: SceneTarget;
+  /** The "3D detail" setting (default Automatic); a change is drawn at once. */
+  detail?: View3dDetail;
   onProgress?: (p: SceneProgress) => void;
   onError?: (e: View3dError) => void;
   onState?: (s: View3dState) => void;
@@ -72,7 +75,7 @@ export function errorText(e: View3dError): string {
 }
 
 export function View3dCanvas(props: View3dCanvasProps): React.JSX.Element {
-  const { source, target, label, className, ref } = props;
+  const { source, target, detail = "auto", label, className, ref } = props;
   const key = targetKey(target);
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -154,6 +157,10 @@ export function View3dCanvas(props: View3dCanvasProps): React.JSX.Element {
     };
   }, [engine]);
 
+  // (before the first scene, so that is planned with it)
+  useEffect(() => {
+    engine?.setDetail(detail);
+  }, [engine, detail]);
   // the first scene of a source
   useEffect(() => {
     if (!engine || engine.state.kind === "error") return;

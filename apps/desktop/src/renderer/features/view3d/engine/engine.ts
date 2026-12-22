@@ -10,14 +10,17 @@ import { BACKGROUND, COLOUR_CLASSES, type Box3, type ColourClass } from "@slabyr
 import {
   SceneSourceError,
   targetKey,
+  type MeshGeometry,
   type SceneHeader,
   type SceneProgress,
   type SceneSource,
   type SceneTarget,
   type WireBox,
 } from "../sceneSource";
+import type { View3dDetail } from "../../../../shared/view3dDetail";
 import { NO_CELL } from "../../../../shared/view3dWire";
 import {
+  FRAMES_AHEAD,
   meshGpuBytes,
   NO_SELECTION,
   type FrameSample,
@@ -48,6 +51,8 @@ import { defaultFilters, filterMasks, type FilterMasks, type ViewFilters } from 
 import { basisInto, distanceToBox, farthestToBox, frustumInto, viewProjInto } from "./math";
 import { pickRay, rayPlaneY, rayThrough, type Ray } from "./pick";
 import { DEFAULT_BUDGETS, DrawList, PlanScratch, planFrame, type PlanBudgets } from "./plan";
+import { AutoDetail, budgetsFor, QUICK_MS } from "./detail";
+import { ShapeTable, shapeLevels } from "./simplify";
 import { MeshResidency, MeshState } from "./residency";
 import { ChunkState, SceneStore, type Chunk } from "./store";
 
@@ -126,8 +131,20 @@ export interface ViewStats {
   gpuBudgetBytes: number;
   /** Bytes of the loaded pieces' data held by the viewer (JS heap). */
   sceneBytes: number;
-  /** Detail was reduced to stay inside the budgets in the last frame. */
+  /** Parts were drawn as boxes to stay inside the budgets in the last frame. */
   limited: boolean;
+  /** How far the last frame let lighter copies be from the real shapes, pixels (0: real shapes only). */
+  errorPx: number;
+  /** The triangle budget of the last frame. */
+  maxTriangles: number;
+  /** The graphics card's time of the last frame it told of, ms (null: none yet). */
+  gpuMs: number | null;
+  /** How it tells (backend.ts timedBy; null: no graphics yet), and how many frames it has not finished. */
+  timedBy: "timer" | "fence" | null;
+  unfinished: number;
+  /** Automatic's step, and whether it has found the most this card can draw. */
+  step: number;
+  settled: boolean;
 }
 
 export interface View3dEvents {
@@ -172,6 +189,8 @@ export interface View3dApi {
   setHiddenRoles(roles: readonly PlacementRole[]): void;
   setCutHeight(y: number | null): void;
   setFade(on: boolean): void;
+  /** How much is drawn as real shapes (Settings, "3D detail"; Automatic until told): from the next frame on. */
+  setDetail(detail: View3dDetail): void;
   /**
    * Shows another version, or the same one in the other colours, in place: the scene drawn stays, and can be moved,
    * until the new one is here (state `next`). Asked again after it failed, it tries again; asked for the scene drawn,
@@ -195,6 +214,7 @@ export interface View3dApi {
 export interface EngineOptions {
   /** Total GPU budget (default 384 MB): meshes get 60%, chunk buffers 30%, the rest is for the targets. */
   gpuBudgetBytes?: number;
+  /** Fixed budgets over the detail's own (tests, measurements). */
   budgets?: Partial<PlanBudgets>;
   /** Packing time per frame, ms (default 8). */
   packMsPerFrame?: number;
@@ -215,6 +235,22 @@ const CHUNKS_PER_REQUEST = 64;
 const CHUNK_REQUESTS = 2;
 /** Meshes asked for at once (a map uses 23 to 111 shapes, about 2 MB in all). */
 const MESHES_IN_FLIGHT = 32;
+/** The step of a frame whose time is nothing to Automatic: at a chosen detail, or with something new. */
+const NO_STEP = -1;
+/**
+ * After a rest, a graphics card runs at a low clock (measured: up to ten times as slow, for up to 0.35 s of drawing):
+ * until it is awake only a quick frame says something, ms.
+ */
+const REST_MS = 200;
+const WAKE_MS = 400;
+/** How long after anything new Automatic asks for frames of its own, ms: a card may never tell what it can do. */
+const LOOK_MS = 3000;
+/**
+ * A card that is this long without finishing a frame, ms, is given the next one all the same; one that has never told
+ * of a finished frame, sooner, and from then on it is not waited for (a driver that does not tell).
+ */
+const STUCK_MS = 5000;
+const MUTE_MS = 1000;
 
 type Listeners = { [E in keyof View3dEvents]: Set<(v: View3dEvents[E]) => void> };
 
@@ -233,6 +269,10 @@ const MAX_RECOVERIES = 3;
 const EARLY_DETAIL_KEPT = 4;
 /** A new scene waits at most this long for its pieces and their shapes before it is drawn as far as it is, ms. */
 const HOLD_MS = 800;
+
+/** Whether a part of this frame is drawn as blocks, or (simplified) a step up could show more of it in any way. */
+const hasBlocks = (l: DrawList): boolean => (l.lodChunks[1] ?? 0) + (l.lodChunks[2] ?? 0) > 0;
+const simplified = (l: DrawList): boolean => l.limited || hasBlocks(l) || l.errorPx > DEFAULT_BUDGETS.errorPx;
 
 /** Two scenes cover about the same ground: no side moved by more than 15% of the map. */
 function sameGround(a: WireBox | null, b: WireBox | null): boolean {
@@ -290,7 +330,7 @@ interface LoadedScene {
 export class View3dEngine implements View3dApi {
   private backend: RenderBackend | null;
   private readonly canvas: { clientWidth: number; clientHeight: number; getBoundingClientRect(): DOMRect };
-  private readonly opts: Required<Omit<EngineOptions, "budgets">> & { budgets: PlanBudgets };
+  private readonly opts: Required<Omit<EngineOptions, "budgets">> & Pick<EngineOptions, "budgets">;
   private readonly listeners: Listeners = {
     state: new Set(),
     progress: new Set(),
@@ -308,6 +348,25 @@ export class View3dEngine implements View3dApi {
   private loaded: LoadedScene | null = null;
   private store: SceneStore | null = null;
   private residency: MeshResidency | null = null;
+  private shapes: ShapeTable | null = null;
+  private detail: View3dDetail = "auto";
+  private auto = new AutoDetail();
+  /** Something went to the graphics card since the last frame: the next one takes that time too, and is not counted. */
+  private uploaded = false;
+  /** When the last frame was drawn, and when the first one after the last rest was asked for. */
+  private drawnAt = -Infinity;
+  private wokenAt = 0;
+  /** The graphics card has yet to catch up with the frames drawn. */
+  private behind = false;
+  /** How long a card with too many unfinished frames is waited for, ms. */
+  private patience = MUTE_MS;
+  /** Automatic is still finding out what the card can draw, and since when. */
+  private looking = false;
+  private lookingSince = 0;
+  /** The processor's time for the last frame, ms. */
+  private cpuMs = 0;
+  /** Shapes here without their lighter copies, which Automatic's first step does not draw. */
+  private readonly bare = new Map<number, MeshGeometry>();
   private chunks: ChunkCache | null = null;
   private filters: ViewFilters = defaultFilters();
   private masks: FilterMasks | null = null;
@@ -354,7 +413,7 @@ export class View3dEngine implements View3dApi {
     const raf = typeof requestAnimationFrame === "function";
     this.opts = {
       gpuBudgetBytes: opts.gpuBudgetBytes ?? 384 * 1024 * 1024,
-      budgets: { ...DEFAULT_BUDGETS, ...opts.budgets },
+      ...(opts.budgets ? { budgets: opts.budgets } : {}),
       packMsPerFrame: opts.packMsPerFrame ?? 8,
       background: opts.background ?? BACKGROUND,
       reducedMotion:
@@ -400,6 +459,8 @@ export class View3dEngine implements View3dApi {
       grid: { show: false, y: 0, minX: 0, maxX: 1, minZ: 0, maxZ: 1 },
       trueColour: false,
       classRgb: new Float32Array(48),
+      step: NO_STEP,
+      show: true,
     };
     this.lastStats = {
       frames: 0,
@@ -422,6 +483,13 @@ export class View3dEngine implements View3dApi {
       gpuBudgetBytes: this.opts.gpuBudgetBytes,
       sceneBytes: 0,
       limited: false,
+      errorPx: 0,
+      maxTriangles: 0,
+      gpuMs: null,
+      timedBy: null,
+      unfinished: 0,
+      step: 0,
+      settled: false,
     };
   }
 
@@ -627,19 +695,30 @@ export class View3dEngine implements View3dApi {
   }
 
   /**
-   * A new scene's first picture waits (at most HOLD_MS) until its pieces and their shapes are here, so the map never
-   * blinks empty or turns to boxes for a moment: the canvas keeps the last picture meanwhile. Once it is drawn the
-   * view says it is ready.
+   * A new scene's first picture waits (at most HOLD_MS) until its pieces and their shapes are here and Automatic knows
+   * whether the card can do without blocks, so the map never blinks empty or turns to boxes for a moment: the canvas
+   * keeps the last picture meanwhile. Once it is drawn the view says it is ready.
    */
   private held(): boolean {
     if (this.holdUntil === 0) return false;
     const waiting = this.list.missing > 0 || this.list.incomplete || (this.residency?.waiting ?? false);
-    if (waiting && this.opts.now() < this.holdUntil) return true;
+    const blocks = this.looking && hasBlocks(this.list);
+    if ((waiting || blocks) && this.opts.now() < this.holdUntil) return true;
     this.endHold();
     const s = this.scene;
     if (s?.next?.kind === "loading" && s.handOver?.why !== "target") s.next = undefined;
     if (this._state.kind !== "error") this.sayReady();
     return false;
+  }
+
+  private beginHold(): void {
+    this.endHold();
+    this.holdUntil = this.opts.now() + HOLD_MS;
+    // (a frame is due when the wait is over, should nothing else ask for one)
+    this.holdTimer = setTimeout(() => {
+      this.holdUntil = this.opts.now();
+      this.requestRender();
+    }, HOLD_MS);
   }
 
   private endHold(): void {
@@ -651,17 +730,13 @@ export class View3dEngine implements View3dApi {
     const store = new SceneStore(h);
     this.store = store;
     this.loaded = { sceneId: h.sceneId, chunkRequests: 0 };
-    this.holdUntil = this.opts.now() + HOLD_MS;
-    // (a frame is due when the wait is over, should nothing else ask for one)
-    this.holdTimer = setTimeout(() => {
-      this.holdUntil = this.opts.now();
-      this.requestRender();
-    }, HOLD_MS);
+    this.beginHold();
     const total = this.opts.gpuBudgetBytes;
     this.residency = new MeshResidency(
       h.meshes.map((m) => m.box),
       { budgetBytes: Math.floor(total * 0.6), maxInFlight: MESHES_IN_FLIGHT },
     );
+    this.shapes = new ShapeTable(h.meshes.length);
     if (this.backend)
       this.chunks = new ChunkCache(store, this.backend, Math.floor(total * 0.3), this.opts.now);
     this.masks = filterMasks(store, this.filters);
@@ -697,17 +772,39 @@ export class View3dEngine implements View3dApi {
     this.requestRender();
   }
 
+  /** Deletes a mesh and its lighter copies. */
+  private deleteShapes(backend: RenderBackend, mesh: number): void {
+    this.bare.delete(mesh);
+    for (const handle of this.shapes?.handlesOf(mesh) ?? []) backend.deleteMesh(handle);
+  }
+
+  /** Makes the lighter copies of the shapes here (one without room for them is drawn as it is, however far). */
+  private makeCopies(backend: RenderBackend, residency: MeshResidency, shapes: ShapeTable): void {
+    for (const [mesh, geom] of this.bare) {
+      const levels = shapeLevels(geom);
+      const bytes = levels.reduce((sum, g) => sum + (g && g !== geom ? meshGpuBytes(g) : 0), 0);
+      if (residency.grow(mesh, bytes))
+        shapes.set(mesh, levels, (handle, g) => {
+          if (g !== geom) backend.uploadMesh(handle, g);
+        });
+    }
+    if (this.bare.size > 0) this.uploaded = true;
+    this.bare.clear();
+  }
+
   /** Frees the current scene's GPU buffers and data (not the source's scene). */
   private freeScene(): void {
     const backend = this.backend;
     const live = backend && !backend.isLost();
     if (live && this.residency)
       for (let m = 0; m < this.residency.count; m++)
-        if (this.residency.state[m] === MeshState.Resident) backend.deleteMesh(m);
+        if (this.residency.state[m] === MeshState.Resident) this.deleteShapes(backend, m);
     if (live) this.chunks?.dispose();
+    this.bare.clear();
     this.endHold();
     this.chunks = null;
     this.residency = null;
+    this.shapes = null;
     this.store = null;
     this.loaded = null;
   }
@@ -753,6 +850,7 @@ export class View3dEngine implements View3dApi {
   /** The GPU context was lost: every GPU object is gone. */
   contextLost(): void {
     this.residency?.reset();
+    this.bare.clear();
     this.chunks?.forget();
     // (a load that failed still did: its error stays, with the way to try again)
     if (this._state.kind !== "error") this.setState({ kind: "lost" });
@@ -784,6 +882,10 @@ export class View3dEngine implements View3dApi {
   /** Asks for one frame (several asks before it is drawn make one frame). */
   requestRender(): void {
     if (this.scheduled !== null || !this.backend) return;
+    // (from the asking, not from frame to frame: a slow card has its frames far apart too, but the next is asked for
+    // at once while the view moves)
+    const now = this.opts.now();
+    if (now - this.drawnAt > REST_MS && !this.behind) this.wokenAt = now;
     this.scheduled = this.opts.schedule((t) => {
       this.scheduled = null;
       this.renderFrame(t);
@@ -798,6 +900,24 @@ export class View3dEngine implements View3dApi {
     const chunks = this.chunks;
     if (!backend || backend.isLost()) return;
     const t0 = this.opts.now();
+    const awake = t0 - this.wokenAt >= WAKE_MS;
+    const unfinished = backend.frameTimes((step, ms) => {
+      this.patience = STUCK_MS;
+      if (ms === null) return;
+      this.lastStats.gpuMs = ms;
+      // (a frame is as slow as the slower of the two, the card or the processor)
+      const took = Math.max(ms, this.cpuMs);
+      if (awake || took <= QUICK_MS) this.auto.measured(step, took, this.list.triangles);
+    });
+    // frames drawn faster than the card finishes them would only queue up, each showing an older view
+    const full = unfinished >= FRAMES_AHEAD;
+    this.behind = full && t0 - this.drawnAt < this.patience;
+    if (full && !this.behind && this.patience < STUCK_MS) this.patience = 0;
+    this.lastStats.unfinished = unfinished;
+    if (this.behind) {
+      this.requestRender();
+      return;
+    }
     let again = false;
     if (this.tween) {
       if (tweenAt(this.tween, nowMs, this.view)) this.tween = null;
@@ -843,18 +963,21 @@ export class View3dEngine implements View3dApi {
     frustumInto(this.planes, this.viewProj);
     const pxK = this.height / (2 * Math.tan((FOV_DEG * Math.PI) / 360));
     const list = this.list;
-    if (store && residency && chunks && this.masks) {
+    const budgets = this.budgets();
+    if (store && residency && chunks && this.shapes && this.masks) {
+      if (budgets.maxErrorPx > 0) this.makeCopies(backend, residency, this.shapes);
       chunks.beginFrame(this.frame, t0 + this.opts.packMsPerFrame, this.masks, this.filterVersion);
       planFrame(
         {
           store,
           residency,
+          shapes: this.shapes,
           masks: this.masks,
           frame: this.frame,
           eye: this.eye,
           planes: this.planes,
           pxK,
-          budgets: this.opts.budgets,
+          budgets,
           buffers: chunks,
         },
         list,
@@ -869,17 +992,30 @@ export class View3dEngine implements View3dApi {
     u.fadeRadius = Math.max(2, this.view.distance * 0.18);
     if (this.masks) u.masks = this.masks;
     u.selected = this._selection ? this._selection.id : NO_SELECTION;
+    if ((chunks?.packedThisFrame ?? 0) > 0) this.uploaded = true;
+    if (this.uploaded) this.lookingSince = t0;
+    const auto = this.detail === "auto";
+    u.step = auto && !this.uploaded ? this.auto.step : NO_STEP;
+    this.looking = auto && !this.auto.settled && simplified(list) && t0 - this.lookingSince < LOOK_MS;
+    this.lastStats.maxTriangles = budgets.maxTriangles;
     const held = this.held();
-    if (!held) backend.draw(u, list);
+    // (not shown, a frame still wakes the card and tells Automatic about it)
+    u.show = !held;
+    if (!held || auto) {
+      backend.draw(u, list);
+      this.uploaded = false;
+      this.drawnAt = this.opts.now();
+    }
     if (store && list.missing > 0) this.fetchChunks(store);
     if (residency && this.scene?.sceneId) {
       residency.retryOverBudget();
       const n = residency.takeRequests(this.requests);
       if (n > 0) this.fetchMeshes(this.requests, n);
     }
-    if (again) this.requestRender();
-    if (held) return;
+    if (again || this.looking) this.requestRender();
     const ms = this.opts.now() - t0;
+    this.cpuMs = ms;
+    if (held) return;
     if (this.firstFrameMs === null && list.instances > 0) this.firstFrameMs = this.opts.now() - this.openedAt;
     this.collectStats(ms);
     this.emit("frame", this.lastStats);
@@ -964,8 +1100,11 @@ export class View3dEngine implements View3dApi {
             continue;
           }
           const a = residency.admit(m, meshGpuBytes(geom), this.frame, this.evicted);
-          for (let i = 0; i < a.evictedCount; i++) backend.deleteMesh(this.evicted[i] ?? 0);
-          if (a.ok) backend.uploadMesh(m, geom);
+          for (let i = 0; i < a.evictedCount; i++) this.deleteShapes(backend, this.evicted[i] ?? 0);
+          if (!a.ok) continue;
+          this.shapes?.set(m, [geom], (handle, g) => backend.uploadMesh(handle, g));
+          this.bare.set(m, geom);
+          this.uploaded = true;
         }
         // keys in `more` may be asked again; keys the source did not answer stay boxes
         const more = new Set(r.more);
@@ -1016,11 +1155,14 @@ export class View3dEngine implements View3dApi {
     s.meshesInFlight = r ? r.inFlight : 0;
     s.gpuBytes = (r?.usedBytes ?? 0) + (this.chunks?.bytes ?? 0) + (this.backend?.framebufferBytes() ?? 0);
     s.limited = l.limited || (r?.limited ?? false);
+    s.errorPx = l.errorPx;
     s.sceneBytes = this.store?.loadedBytes ?? 0;
   }
 
   stats(): ViewStats {
-    return { ...this.lastStats, lodChunks: [...this.lastStats.lodChunks] };
+    const { step, settled } = this.auto;
+    const timedBy = this.backend?.timedBy() ?? null;
+    return { ...this.lastStats, lodChunks: [...this.lastStats.lodChunks], step, settled, timedBy };
   }
 
   sample(): FrameSample {
@@ -1194,6 +1336,22 @@ export class View3dEngine implements View3dApi {
   setFade(on: boolean): void {
     this.filters = { ...this.filters, fade: on };
     this.requestRender();
+  }
+
+  setDetail(detail: View3dDetail): void {
+    if (detail === this.detail) return;
+    this.detail = detail;
+    this.auto = new AutoDetail();
+    this.lookingSince = this.opts.now();
+    // (the last picture stays while Automatic climbs, as for a new scene; one on its way brings its own wait)
+    if (detail === "auto" && this._state.kind === "ready" && !this.scene?.next) this.beginHold();
+    this.requestRender();
+  }
+
+  /** What a frame may draw now: the chosen detail's budgets, with the host's own over them. */
+  private budgets(): PlanBudgets {
+    const chosen = budgetsFor(this.detail, this.auto);
+    return this.opts.budgets ? { ...chosen, ...this.opts.budgets } : chosen;
   }
 
   get colour(): boolean {
