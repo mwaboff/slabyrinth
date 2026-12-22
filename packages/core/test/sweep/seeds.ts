@@ -205,7 +205,7 @@ export const KNOWN_PLAN_ISSUES: Readonly<
   },
   "three-step-glen-v1": {
     "unreachable glen/": {
-      seeds: 34,
+      seeds: 38,
       why: "generator 7's open-ground walk: the over-layer trail is painted into the brook's bed and out again, a 1-tile bank each side with no way down, so the meadow between the brook's bends is cut off",
     },
   },

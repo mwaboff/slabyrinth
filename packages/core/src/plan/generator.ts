@@ -908,6 +908,14 @@ const SWITCHES = {
     9,
     "Water drawn as a line that does not cross the map is laid where it is drawn, and does not wander off it: along the map's edges, with both ends on one edge, or a ring (resolve/water.ts crosses). A crossing river is laid as before, and a feature_moved note says where, when that is not where it was drawn. Before, every such line was taken for a river, its inner points were pushed a fifth of the map inland and it was carried on to the opposite edge, and nothing said so.",
   ),
+  courseWhole: on(
+    9,
+    "A chasm, rift or channel is cut from end to end (resolve/chasm.ts joinCourse): the cells its centre line runs through are cut and joined side by side, and only a stray cell beside it goes. Before, the chamfered corners of a narrow, slanting course cut it into pieces and only the largest was kept, so a stream two cells wide lost whole stretches, most often its ends, and nothing said so.",
+  ),
+  bridgeFindsBanks: on(
+    9,
+    "A chasm's bridge stands where there is floor beyond both its ends, the nearest such place to where it was asked for, at most 8 cells along the chasm (resolve/level/chasms.ts spanWithBanks), and the ragged outline of the map leaves those banks. Before, it was laid at the very place asked for, and ended over nothing where the chasm or stream ran along the map's edge.",
+  ),
   waterNamed: on(
     9,
     'What the walk says of water is true of water (resolve/playability.ts): an area of water that lies open to the ground but below its banks, like a channel an op cuts, is nobody\'s place (WalkGraph.channel), and a place or ground only water cuts off names that water and asks for a bridge (cutByWater). Before, such an area was "walled in", with an error, and a room a river ran through could not be reached, with no word of the river.',

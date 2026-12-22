@@ -10,7 +10,6 @@ import { bundledPalettes } from "../../../src/palette";
 import { checkPlayability, geometryChecks, resolvePlan } from "../../../src/resolve";
 import { reviewDesign } from "../../../src/review";
 import { riverCourse } from "../../../src/resolve/water";
-import { loadPlan } from "../../fixtures";
 
 const W = 40;
 const H = 30;
@@ -158,27 +157,74 @@ describe("water that does not cross the map (generator 9)", () => {
     expect(notes.find((n) => n.code === "water_on_edge")?.action).toMatch(/^fine for a shore/);
   });
 
-  it("a river that crosses the map is laid as before, and says so when that is not where it was drawn", () => {
+  it("a river that crosses the map says where its water really lies, when that is not where it was drawn", () => {
     const crossing: Points = [[0, 14], [15, 12], [28, 17], [39, 15]]; // prettier-ignore
     const bowed: Points = [[0, 14], [14, 28], [26, 27], [39, 14]]; // prettier-ignore
-    for (const points of [crossing, bowed])
-      expect(waterCells(meadow([channel(points)], 9))).toEqual(waterCells(meadow([channel(points)], 8)));
+    const short: Points = [[10, 14], [20, 15]]; // prettier-ignore
     expect(told(meadow([channel(crossing)], 9))).toEqual([]);
     expect(told(meadow([channel(bowed)], 8))).toEqual([]);
-    expect(told(meadow([channel(bowed)], 9))).toEqual([
-      `"water" is not laid as drawn: [14,28] is laid at [14,23], [26,27] is laid at [26,23], up to 5 cells away, as a river keeps off the map's edges between its ends.`,
-    ]);
-    const short: Points = [[10, 14], [20, 15]]; // prettier-ignore
-    expect(told(meadow([channel(short)], 9))).toEqual([
-      `"water" is not laid as drawn: it runs on to the edge at [0,14] and [39,15].`,
-    ]);
+    const cell = (m: RegExpMatchArray, k: number): string => `${m[k] ?? ""},${m[k + 1] ?? ""}`;
+    for (const seed of [1, 2, 3, 4, 5, 6])
+      for (const points of [bowed, short]) {
+        const p = { ...meadow([channel(points, { width: 2 })], 9), seed };
+        const [said = ""] = told(p);
+        const cells = waterCells(p);
+        const wet = new Set(cells.map(String));
+        const near = [...said.matchAll(/nearest \[(\d+),(\d+)\] is at \[(\d+),(\d+)\]/g)];
+        const onward = [...(/runs on past its drawn ends to (.*)/.exec(said)?.[1] ?? "").matchAll(/\[(\d+),(\d+)\]/g)]; // prettier-ignore
+        const missed = points.filter(
+          ([x, y]) => !cells.some((c) => Math.abs(c[0] - x) < 3 && Math.abs(c[1] - y) < 3),
+        );
+        expect(near.map((m) => cell(m, 1))).toEqual(missed.map(String));
+        expect(onward).toHaveLength(points === short ? 2 : 0);
+        for (const c of [...near.map((m) => cell(m, 3)), ...onward.map((m) => cell(m, 1))])
+          expect(wet.has(c), `${c} of: ${said}`).toBe(true);
+      }
     // (told whole in the edit's result, where other notes are a code and an id)
     const info = geometryChecks(meadow([channel(bowed)], 9), bundledPalettes());
     const line = checksLine({ errors: [], warnings: [], info });
-    expect(line).toMatch(
-      /^CHECKS: clean .*\[14,28\] is laid at \[14,23\].*Water along an edge stays as drawn/,
-    );
+    expect(line).toMatch(/^CHECKS: clean .*nearest \[14,28\] is at .*Water along an edge stays as drawn/);
     expect(line).not.toContain("feature_moved");
+  });
+
+  it("a stream is water from end to end, however narrow and slanting, with no stray cell", () => {
+    const pieces = (p: MapPlan): number[] => {
+      const left = new Set(waterCells(p).map(([x, y]) => y * W + x));
+      const sizes: number[] = [];
+      for (const start of left) {
+        left.delete(start);
+        const body = [start];
+        for (const i of body)
+          for (const j of [i % W > 0 ? i - 1 : -1, i % W < W - 1 ? i + 1 : -1, i - W, i + W])
+            if (left.delete(j)) body.push(j);
+        sizes.push(body.length);
+      }
+      return sizes;
+    };
+    const courses: Points[] = [[[0, 8], [20, 19], [39, 10]], [[8, 0], [30, 29]], [[0, 27], [39, 27]], [[8, 9], [15, 14]]]; // prettier-ignore
+    for (const points of courses)
+      for (const width of [1, 2, 3])
+        for (const seed of [1, 2, 3, 4, 5]) {
+          const p = { ...meadow([channel(points, { width, id: "stream" })], 9), seed };
+          expect(pieces(p)).toHaveLength(1);
+          const cells = waterCells(p);
+          const [a, z] = [points[0], points.at(-1)] as [[number, number], [number, number]];
+          for (const [x, y] of [a, z])
+            expect(Math.min(...cells.map((c) => Math.hypot(c[0] - x, c[1] - y)))).toBeLessThan(3);
+          if (a[0] === 0) expect(new Set(cells.map(([x]) => x)).size).toBe(W);
+        }
+  });
+
+  it("a bridge over a stream along the map's edge stands on both banks, near where it was asked for", () => {
+    let one = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const over = { width: 3, floor: "water_shallow" as const, bridges: [{ at: 0.5 }] };
+      const p = { ...meadow([channel([[0, 26], [39, 26]], over)], 9), seed }; // prettier-ignore
+      if (geometryChecks(p, bundledPalettes()).some((i) => i.code === "bridge_unanchored")) one++;
+      const deck = resolvePlan(p, bundledPalettes()).levels[0]?.bridges?.[0]?.cells ?? [];
+      expect(Math.min(...deck.map(([x]) => Math.abs(x - 19.5)))).toBeLessThan(10);
+    }
+    expect(one).toBe(0);
   });
 });
 
@@ -229,11 +275,23 @@ describe("what the walk says of water (generator 9)", () => {
     expect(shut.join()).not.toMatch(/cuts it off/);
   });
 
-  it("a deck down in the water at the map's edge is not where people come onto the map", () => {
-    // (a seed of the plan whose brook runs along the ragged south edge: its bridge there has no bank to stand on)
-    const p = { ...loadPlan("hillside-v5", { generator: 9 }), seed: 2323661502 };
-    const resolved = resolvePlan(p, bundledPalettes());
-    expect(resolved.levels[0]?.bridges?.find((b) => b.id === "brook~b1")?.deck).toBe(-4);
-    expect(checkPlayability(p, resolved).filter((i) => /cuts it off/.test(i.message))).toEqual([]);
+  it("a cliff with water at its foot is a cliff: only water a bridge would cross is named", () => {
+    const hill: TerrainOp = { id: "hill", op: "platform", shape: { type: "rect", x: 10, y: 4, w: 20, h: 12 }, rise: 2, tiers: 1, edge: "clean" }; // prettier-ignore
+    const brook = channel([[0, 17], [20, 17], [39, 17]], { meander: 0 }); // prettier-ignore
+    const p = meadow([hill, brook], 9);
+    Object.assign(p.levels[0] ?? {}, { features: [{ id: "statue", type: "statue", at: [20, 8] }] });
+    expect(asked(p, [], []).join()).toMatch(/: the 2-tile rise between .* has no way up\. It holds "statue"/);
+    // the same brook round level ground does cut it off, and a bridge where it is named mends that
+    const moat = channel([[8, 2], [31, 2], [31, 18], [8, 18], [8, 2]], { meander: 0 }); // prettier-ignore
+    const flat = meadow([moat], 9);
+    Object.assign(flat.levels[0] ?? {}, { features: [{ id: "statue", type: "statue", at: [20, 8] }] });
+    const at = /the water of "water" cuts it off at (\d+),(\d+)/.exec(asked(flat, [], []).join());
+    const [x, y] = [Number(at?.[1]), Number(at?.[2])];
+    const across = [{ x: x - 3, y, w: 7, h: 1 }, { x, y: y - 3, w: 1, h: 7 }]; // prettier-ignore
+    const left = across.map((r): string[] => {
+      const bridge: Area = { id: "b", kind: "bridge", shape: { type: "rect", ...r }, floor: "bridge_wood" };
+      return asked(flat, [bridge], []).filter((s) => s.startsWith("unreachable"));
+    });
+    expect(left).toContainEqual([]);
   });
 });

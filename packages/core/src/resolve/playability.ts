@@ -27,7 +27,7 @@ import { isPassage, isSecret } from "../gen/openingKinds";
 import { OPPOSITE, SIDES, SIDE_STEP as DIRS } from "../gen/gridGeometry";
 import { sideEdgeIndex, storeyBuildingAt } from "./levelGrid";
 import { entryLevelId, linkKindInfo } from "../plan/links";
-import { generatorProfile, type GeneratorProfile } from "../plan/generator";
+import { generatorProfile } from "../plan/generator";
 import { inStoreyWords, isSiteGround, storeyNames } from "../objects/siteIds";
 import { materialHas } from "./materials";
 import { minOf } from "../util/lists";
@@ -979,9 +979,9 @@ function floorOf(l: ResolvedLevel, ai: number): string | undefined {
 }
 
 /**
- * The water that alone cuts cells off from the reached ground (generator 9, `waterNamed`): were it level with its banks,
- * people would come to them. Named at the first of it on the shortest way there; null when something else is in the way
- * too.
+ * The water that alone cuts cells off from the reached ground (generator 9, `waterNamed`): with a bridge straight over
+ * it, from bank to bank a walkable step apart, people would come to them. Named where the first such bridge from the
+ * reached ground starts; null when something else is in the way too (a cliff with a brook at its foot).
  */
 function cutByWater(
   { g, plan, at }: PlayCtx,
@@ -991,28 +991,39 @@ function cutByWater(
   mode: WalkMode,
 ): { readonly cuts: string; readonly fix: string; readonly cell: Vec2 } | null {
   if (!generatorProfile(plan).waterNamed) return null;
-  const m: WalkMode = { ...mode, ignoreFeatures: true, levelWater: true };
-  const from = new Map<number, number>(cells.map((i) => [i, -1]));
+  const m: WalkMode = { ...mode, ignoreFeatures: true };
+  const over: WalkMode = { ...m, levelWater: true };
+  const { flags, height } = d.l.cells;
+  // per cell come to: the water of the last bridge on the way there (-1: none yet), the one nearest the reached ground
+  const bridged = new Map<number, number>(cells.map((i) => [i, -1]));
   const queue = [...cells];
   for (let k = 0; k < queue.length; k++) {
     const i = queue[k] as number;
+    let c = bridged.get(i) as number;
     if (reached[i] === 1) {
-      // (back along the way: the water nearest the reached ground)
-      for (let c = i; c >= 0; c = from.get(c) as number) {
-        if (((d.l.cells.flags[c] as number) & CELL_FLAG.WATER) === 0) continue;
-        const cell = g.xy(d, c);
-        return {
-          cell,
-          cuts: `${waterName(d, c, cell)} cuts it off at ${at(cell)}`,
-          fix: "bridge the water there (an area of kind bridge between its banks, or bridges on the chasm), or lay the water elsewhere",
-        };
-      }
-      return null;
+      if (c < 0) return null;
+      const cell = g.xy(d, c);
+      return {
+        cell,
+        cuts: `${waterName(d, c, cell)} cuts it off at ${at(cell)}`,
+        fix: "bridge the water there (an area of kind bridge between its banks, or bridges on the chasm), or lay the water elsewhere",
+      };
     }
     for (const s of SIDES) {
-      const [j, pass] = g.step(d, i, s, m);
-      if (!pass || from.has(j) || !g.walkable(d, j, m)) continue;
-      from.set(j, i);
+      c = bridged.get(i) as number;
+      let [j, pass] = g.step(d, i, s, m);
+      if (!pass) {
+        let wet = -1;
+        [j, pass] = g.step(d, i, s, over);
+        while (pass && ((flags[j] as number) & CELL_FLAG.WATER) !== 0) {
+          wet = j;
+          [j, pass] = g.step(d, j, s, over);
+        }
+        pass &&= wet >= 0 && Math.abs((height[i] as number) - (height[j] as number)) <= MAX_STEP_QUARTERS;
+        c = wet;
+      }
+      if (!pass || bridged.has(j) || !g.walkable(d, j, m)) continue;
+      bridged.set(j, c);
       queue.push(j);
     }
   }
@@ -1086,7 +1097,7 @@ function openGround(d: LevelData, i: number, m: WalkMode): boolean {
  * void of a natural outline) that a path reaches; where no path reaches the edge, the edge's lowest dry ground (within a
  * walkable step of it), the ground the map sits in. A terrace that meets the board edge higher up is not a way in.
  */
-function groundEntries(d: LevelData, m: WalkMode, profile: GeneratorProfile): number[] {
+function groundEntries(d: LevelData, m: WalkMode): number[] {
   const edge: number[] = [];
   const { w, h } = d;
   for (let i = 0; i < w * h; i++) {
@@ -1108,11 +1119,8 @@ function groundEntries(d: LevelData, m: WalkMode, profile: GeneratorProfile): nu
   const flag = (i: number, f: number): boolean => ((d.l.cells.flags[i] as number) & f) !== 0;
   const paths = edge.filter((i) => flag(i, CELL_FLAG.PATH) && !flag(i, CELL_FLAG.WATER));
   if (paths.length > 0) return paths;
-  // dry land: a brook or a river leaving the board is no way in (its bed lies under its banks); generator 9 (`waterNamed`):
-  // nor is a deck over it, where there is land
-  const unwet = edge.filter((i) => !flag(i, CELL_FLAG.WATER));
-  const land = profile.waterNamed ? unwet.filter((i) => !flag(i, CELL_FLAG.BRIDGE)) : unwet;
-  const dry = land.length > 0 ? land : unwet;
+  // dry land: a brook or a river leaving the board is no way in (its bed lies under its banks)
+  const dry = edge.filter((i) => !flag(i, CELL_FLAG.WATER));
   const low = minOf(dry.map((i) => d.l.cells.height[i] as number));
   return dry.filter((i) => (d.l.cells.height[i] as number) <= low + MAX_STEP_QUARTERS);
 }
@@ -1141,7 +1149,7 @@ function checkGroundReach(ctx: PlayCtx): void {
   // plan's starts count on its other levels only
   // (a level whose board edge holds no open ground keeps the plan's own starts)
   const planStarts = g.starts(entryLevelId(plan));
-  const edges = new Map(ground.map((d) => [d.li, groundEntries(d, mode, generatorProfile(plan))]));
+  const edges = new Map(ground.map((d) => [d.li, groundEntries(d, mode)]));
   const starts = planStarts.filter(([li]) => (edges.get(li)?.length ?? 0) === 0);
   for (const [li, cells] of edges) for (const i of cells) starts.push([li, i]);
   const reached = g.flood(starts, mode);
