@@ -1074,7 +1074,7 @@ export function BuildToolbar() {
       {levels > 1 && (
         <>
           <span className="toolbar__txt">
-            Levels: <b>{layout === "stacked" ? "Stacked · 2.5 tiles per storey" : "Side by side"}</b>
+            Levels: <b>{layout === "stacked" ? "Stacked" : "Side by side"}</b>
           </span>
           <span className="toolwrap">
             <button

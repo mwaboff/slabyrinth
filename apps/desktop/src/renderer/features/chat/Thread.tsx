@@ -153,6 +153,31 @@ function UnseenNote({ names }: { names: readonly string[] }) {
   );
 }
 
+/** A reply that reached the longest one reply can be (stop reason max_tokens): Continue asks for the rest of it. */
+function CutOffCard() {
+  const inFlight = useChat((s) => s.inFlight);
+  return (
+    <div className="msg-ai">
+      <span aria-hidden="true" />
+      <div className="card limitcard" role="status" aria-label="Claude's reply was cut off">
+        <div className="upd__h">
+          <Icon name="info" className="limitcard__icon" />
+          <span className="upd__t">Claude's reply got too long and was cut off.</span>
+        </div>
+        <div className="card-actions">
+          <button
+            className="btn btn--sm"
+            disabled={inFlight}
+            onClick={() => void useChat.getState().continueTurn()}
+          >
+            Continue
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function QuestionCard({ callId, questions, live }: { callId: string; questions: Question[]; live: boolean }) {
   const items = useChat((s) => s.items);
   const answers = useChat((s) => s.answers);
@@ -1034,6 +1059,7 @@ export function Thread() {
       {last?.outstanding && <OutstandingSummary o={last.outstanding} />}
       {last?.status === "failed" && <ErrorCard turn={last} />}
       {last?.unseen && <UnseenNote names={last.unseen} />}
+      {last?.stopReason === "max_tokens" && last.canContinue && <CutOffCard />}
       {(last?.stopReason === "revision_limit" || last?.stopReason === "assembly_limit") && (
         <RevisionLimitCard key={last.turnId} turn={last} />
       )}

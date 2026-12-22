@@ -349,6 +349,15 @@ describe("the options bar", () => {
     expect(screen.queryByText(/Copy as/)).toBeNull();
   });
 
+  it("says how the levels lie in a word; the storey's height is in the Change menu", async () => {
+    useProject.setState({ snap: twoLevels });
+    useSettings.setState({ settings: { talespire: { levelLayout: "stacked" } } as never });
+    render(<BuildToolbar />);
+    expect(screen.getByRole("toolbar").querySelector(".toolbar__txt")?.textContent).toBe("Levels: Stacked");
+    await userEvent.click(screen.getByRole("button", { name: /Change/ }));
+    expect(screen.getByRole("menuitemradio", { name: "Stacked · 2.5 tiles per storey" })).toBeChecked();
+  });
+
   it("asks before changing the layout when a slab is ticked as pasted", async () => {
     const update = vi.fn(() => Promise.resolve());
     useProject.setState({ snap: { ...twoLevels, builds: [record(1, true)] } as unknown as ProjectSnapshot });

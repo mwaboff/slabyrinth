@@ -343,7 +343,7 @@
   background: var(--surface-2);
   border: 0;
   border-radius: var(--r-6);
-  font: 400 12.5px/18px var(--f-ui);
+  font: var(--t-small);
   color: var(--ink-2);
   padding: var(--s10) var(--s12);
   text-align: left;

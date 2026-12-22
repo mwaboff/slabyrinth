@@ -129,7 +129,7 @@ A step gets a check when it is complete: Brief ✓ once a plan exists, Plan ✓ 
 3. **Project name**, after a slash: click to rename inline, also while Claude works (Enter or leaving the field saves, Esc cancels, max 60 chars). A name another map has keeps the field open, with one line under it: "You already have a map called "The Drowned Abbey". Try another name." The ▾ opens the File menu items that relate to the project.
 4. **Save state** in muted text: "Saved" · "Saving…" · "Couldn't save" (danger, with a fix link).
 5. **Phase stepper**, centred (§2.1).
-6. **Cost meter**: `$0.38 · 41k tok`. Click for a popover with the project total, session total and all-time total, the last 5 calls (action, model, in/out tokens, cost), a link to the Anthropic Console usage page, and the warning thresholds. When the project passes its warning threshold (default $2.00), the meter turns warning-coloured and its text changes to "$2.14 · over $2", so it doesn't rely on colour alone.
+6. **Cost meter**: `$0.38`. Click for a popover with the project total, session total and all-time total, the last 5 calls (action, model, in/out tokens, cost), a link to the Anthropic Console usage page, and the warning thresholds. When the project passes its warning threshold (default $2.00), the meter turns warning-coloured and its text changes to "$2.14 · over $2", so it doesn't rely on colour alone.
 7. (No model chip here: model and effort live next to the composer, where they take effect. See §5.8.)
 8. (No theme toggle here: the theme follows the system by default; Dark, Light and Match system are in Settings ▸ Appearance, and the command palette has "Switch theme".)
 9. **Settings** gear (`Ctrl+,`).
@@ -250,7 +250,7 @@ While a turn runs, Enter (or the **Queue** button beside Stop) adds the message,
 
 **Placement: both.** A quick switch sits next to the composer, because that's where the choice takes effect: it applies to the *next* message. The defaults for new projects live in Settings ▸ AI provider (§8.4). The current choice is **saved per project**, so a big dungeon project can stay on a stronger model while quick encounter maps use a cheaper one.
 
-**The pill** (composer footer, left): `[◆ Sonnet · Balanced ▾]`. Model short name, then the effort name. Click it, or press `Ctrl+M`, to open the popover. Tooltip: "Model and effort for your next message".
+**The pill** (composer footer, left): `[◆ Sonnet · Medium ▾]`. Model short name, then the effort name. Click it, or press `Ctrl+M`, to open the popover. Tooltip: "Model and effort for your next message".
 
 **The popover** (360px wide, opens upward from the pill):
 
@@ -262,9 +262,8 @@ While a turn runs, Enter (or the **Queue** button beside Stop) adds the message,
 │ ( ) Opus      Best layouts and notes       $$$$ ⚡           │
 │                                                              │
 │ EFFORT  How hard Claude thinks before answering              │
-│ [ Quick | Balanced | Thorough | Extra | Max ]                │
-│   Balanced: good for most edits. Thorough is worth it for a  │
-│   first plan or a big multi-level change.                    │
+│ [ Low | Medium | High | xHigh | Max ]                        │
+│   Good for most edits.                                       │
 │                                                              │
 │ Next plan on this setting ≈ $0.06 · about 40 s               │
 │ Provider: Anthropic · Change default in Settings             │
@@ -272,24 +271,24 @@ While a turn runs, Enter (or the **Queue** button beside Stop) adds the message,
 ```
 
 - **Model rows**: name (Fraunces 15px), a plain-language line, a **relative cost** in `$` glyphs (1–4, from the pricing table) and a **relative speed** in ⚡ glyphs (1–3). Each glyph group carries text for screen readers ("cost: low", "speed: fast"). A small "Recommended" tag marks the app's default. Rows come from the provider's model list, filtered to models the app supports; unknown new models appear under "Other models ▸" with "No guidance yet".
-- **Effort** is a segmented control with plain names. The API value only shows in the tooltip:
+- **Effort** is a segmented control with the names Anthropic uses, and one line on what the chosen one is for:
 
   | UI label | API value | One-line explanation (shown when selected) |
   |---|---|---|
-  | Quick | `low` | Fastest and cheapest. Fine for small tweaks and chat. |
-  | Balanced | `medium` | Good for most edits. |
-  | Thorough | `high` | Worth it for a first plan or a big multi-level change. |
-  | Extra | `xhigh` | Slower. For large, intricate maps. |
+  | Low | `low` | Fastest and cheapest. Fine for small tweaks and chat. |
+  | Medium | `medium` | Good for most edits. |
+  | High | `high` | Worth it for a first plan or a big multi-level change. |
+  | xHigh | `xhigh` | Slower. For large, intricate maps. |
   | Max | `max` | Slowest and most expensive. Use when nothing else gets it right. |
 
-  Levels the selected model doesn't support are **hidden**, not disabled, so the control only offers what's real. If the current effort isn't available on a newly picked model, it snaps to that model's default, and the popover says so in a line: "Opus doesn't offer Quick — using Balanced."
-- **Defaults** (overridable in Settings): model = the recommended mid-tier model; effort = that model's API default if there is one, otherwise Balanced. **Smart effort** (Settings, on by default): plain chat turns (brief questions, answers with no plan change) use at most Balanced, whatever is selected, and the pill reads "Thorough for plans". The point is that you don't pay Thorough prices for "sounds good, go ahead". It's explained in the popover footer when active: "Chat-only replies use Balanced to save cost."
+  Levels the selected model doesn't support are **hidden**, not disabled, so the control only offers what's real. If the current effort isn't available on a newly picked model, it snaps to that model's default, and the popover says so in a line: "Opus doesn't offer Low — using Medium."
+- **Defaults** (overridable in Settings): model = the recommended mid-tier model; effort = that model's API default if there is one, otherwise Medium. **Smart effort** (Settings, on by default): plain chat turns (brief questions, answers with no plan change) use at most Medium, whatever is selected, and the pill reads "High for plans". The point is that you don't pay High prices for "sounds good, go ahead". It's explained in the popover footer when active: "Chat-only replies use Medium to save cost."
 - **Trade-off hint**, the line at the bottom of the popover and the composer hint: "≈ $0.06 · about 40 s". It's computed from model pricing × (current context tokens + expected output for the likely action, i.e. a plan vs a chat reply) × an effort multiplier. The multiplier is learned from this user's own past turns (median per model/effort), falling back to a built-in table. Ranges are rounded (`< $0.01`, `$0.02`, `$0.05`, `$0.10`, …; `~10 s`, `~30 s`, `~1 min`, `1–2 min`) so they never look falsely precise. Tooltip: "Estimate based on your recent turns. Actual cost appears on each reply."
-- **Changing mid-conversation**: it takes effect on the next message. Nothing is re-run. A system line is posted in the thread: "Now using Opus · Thorough". Every AI message's meta line (muted, 11px, under the message) records what produced it: "Sonnet · Balanced · 14 s · $0.03". The hover **Retry** button has a split menu: **Retry with… ▸** (model/effort list), so you can re-run one disappointing turn on a stronger setting without changing the project default.
+- **Changing mid-conversation**: it takes effect on the next message. Nothing is re-run. A system line is posted in the thread: "Now using Opus · High". Every AI message's meta line (muted, under the message) records what produced it: "Sonnet · Medium · 14 s · $0.03". The hover **Retry** button has a split menu: **Retry with… ▸** (model/effort list), so you can re-run one disappointing turn on a stronger setting without changing the project default.
 - **Keyboard**: `Ctrl+M` opens the popover; arrow keys move within a group; `Tab` moves between the Model and Effort groups; `Enter` or `Esc` closes it (the choice applies immediately; there is no confirm).
 
 **When the provider has no models, cost or effort** (local providers, §8.4): every element degrades by **disappearing or switching to a neutral statement**, never by showing a disabled control:
-- No effort support: the Effort group and the "· Balanced" part of the pill are not rendered.
+- No effort support: the Effort group and the "· Medium" part of the pill are not rendered.
 - No cost: `$` glyphs, the cost part of hints, the title-bar cost meter and spend warnings are hidden. The title-bar meter is replaced by a neutral chip, "Local · no API cost". The hint shows time only ("about 1 min"); if there isn't enough history to estimate time, the hint is omitted.
 - No speed data: ⚡ glyphs are hidden.
 - Model list fetched at runtime: rows show the server's model ids with no guidance line, plus a **Refresh** button.
@@ -551,8 +550,8 @@ The section opens with a **provider picker**: a row of selectable cards. v1 has 
 │                                                                            │
 │ CONNECTION   API key  [sk-ant-…a1B2      👁] [Replace] [Remove]  ✓ Works   │
 │ DEFAULT MODEL      (●) Sonnet  ( ) Opus  ( ) Haiku   [rows as in §5.8]      │
-│ DEFAULT EFFORT     [ Quick | Balanced | Thorough | Extra | Max ]            │
-│ [✓] Smart effort — use Balanced for chat-only replies                       │
+│ DEFAULT EFFORT     [ Low | Medium | High | xHigh | Max ]                    │
+│ [✓] Smart effort — use Medium for chat-only replies                         │
 │ New projects start with these. Each project remembers its own choice.       │
 └────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -828,7 +827,7 @@ Errors tied to a chat turn use the **Error card** (danger left rule, icon, title
 | 10.15d | PNG export fails (disk, permissions) | Toast | **Couldn't save the image.** Choose another folder and try again. | [Export again…] |
 | 10.16 | Secure storage unavailable (Linux) | Settings | §8.3 | |
 | 10.17 | Saved model no longer offered (retired or unavailable to this key) | Pill shows warning outline; card on next send | **Sonnet 4.x is no longer available on your key.** Pick another model to continue; your project is unchanged. | [Choose model] |
-| 10.18 | Effort rejected by the API for this model | Silent fallback + system line | "Opus didn't accept Max effort — used Extra instead." | — |
+| 10.18 | Effort rejected by the API for this model | Silent fallback + system line | "Opus didn't accept Max effort — used xHigh instead." | — |
 | 10.19 | (Later) Local server not reachable | Card | **Can't reach LM Studio at localhost:1234.** Start the server in LM Studio, or switch provider. | [Retry] [Open AI settings] |
 
 ---

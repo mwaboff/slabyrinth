@@ -33,10 +33,7 @@ export function money(usd: number, digits = 2): string {
   return `$${usd.toFixed(digits)}`;
 }
 
-export function tokens(n: number): string {
-  if (n < 1000) return `${n} tok`;
-  return `${Math.round(n / 1000)}k tok`;
-}
+const tokens = (n: number): string => `${n < 1000 ? String(n) : `${String(Math.round(n / 1000))}k`} tokens`;
 
 /** Every token of a usage record, however it was priced. */
 export function allTokens(u: Usage): number {

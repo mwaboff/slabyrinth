@@ -110,6 +110,7 @@ test("built pieces: their own limit and card, Keep going on that budget, and the
     const settings = page.getByRole("dialog", { name: "Settings" });
     const built = settings.getByRole("combobox", { name: "Changes to built pieces per message" });
     await expect(built.locator("option").first()).toHaveText("Automatic (16)");
+    await settings.getByText("Advanced", { exact: true }).click();
     await expect(
       settings.getByRole("combobox", { name: "Close-ups per message" }).locator("option").first(),
     ).toHaveText("Automatic (12)");
