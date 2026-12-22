@@ -36,7 +36,10 @@ export class BuildPalettes {
   /** The current palettes as plain data, for the renderer; its `key` changes whenever they do. */
   data(): ResolvePalettesData {
     const entry = this.entry();
-    entry.data ??= resolvePalettesData(entry.palettes);
+    entry.data ??= resolvePalettesData(
+      entry.palettes,
+      entry.catalog?.assets.map((a) => a.uuid),
+    );
     return entry.data;
   }
 

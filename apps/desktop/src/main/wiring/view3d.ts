@@ -50,6 +50,7 @@ export function startView3d(d: {
     enabled: () => agentSettings(d.settings.get()).view3d,
     spawn: () => new Worker(meshUrl, { resourceLimits: { maxOldGenerationSizeMb: MESH_HEAP_MB } }),
     busy: () => d.building() || view3d.busy,
+    joined: (measured) => pieces.joined(measured),
     emit: d.emit,
     logger: d.logger.child("meshes"),
   });

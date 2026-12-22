@@ -286,10 +286,13 @@ function layFloorTile(pass: FloorPass, c: LevelCell, lx: number, ly: number): bo
 /**
  * Generator 5 (`wholeFloorEdges`): the role without its ragged pieces (gen/pieceFacts.ts), when it has whole ones; a
  * role of ragged pieces only keeps them. Generator 6 (`measuredFloorCover`): also without the pieces whose measured
- * top leaves a hole in their cells (palette/topCover.ts: a rounded-corner tile's open wedge), whatever their name.
+ * top leaves a hole in their cells (palette/topCover.ts: a rounded-corner tile's open wedge), whatever their name (a
+ * plan's relative as the piece it stands beside).
  */
 function wholePieces(res: RoleResolution, measured: boolean): RoleResolution {
-  const whole = res.variants.filter((v) => !ragged(v.name) && !(measured && leavesFloorHole(v.uuid, v.geom)));
+  const whole = res.variants.filter(
+    (v) => !ragged(v.name) && !(measured && leavesFloorHole(v.relativeOf ?? v.uuid, v.geom)),
+  );
   return whole.length === res.variants.length || whole.length === 0 ? res : { ...res, variants: whole };
 }
 

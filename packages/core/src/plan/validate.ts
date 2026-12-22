@@ -121,10 +121,13 @@ export function validatePlan(input: unknown, ctx: ValidateContext): ValidationRe
  */
 const ASSEMBLY_FIELDS = ["assemblies", "pieces", "kits"] as const;
 
-function checkSize(input: unknown): PlanIssue | null {
+function checkSize(whole: unknown): PlanIssue | null {
   // JSON.stringify returns undefined for these; Zod reports the type error.
-  if (input === undefined || typeof input === "function" || typeof input === "symbol") return null;
-  const record = typeof input === "object" && input !== null && !Array.isArray(input);
+  if (whole === undefined || typeof whole === "function" || typeof whole === "symbol") return null;
+  const record = typeof whole === "object" && whole !== null && !Array.isArray(whole);
+  // the relatives (generator 9) are the app's, held by their own count (plan/schema.ts): they never use up the space
+  // the author has, so an edit is never refused for them
+  const input: unknown = record && "relatives" in whole ? { ...whole, relatives: undefined } : whole;
   const fields = record ? (input as Record<string, unknown>) : {};
   const apart = ASSEMBLY_FIELDS.filter((f) => fields[f] !== undefined);
   if (apart.length > 0) {

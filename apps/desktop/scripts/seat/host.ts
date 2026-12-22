@@ -169,7 +169,16 @@ export class SeatHost implements EngineHost {
   }
 
   /** The piece index over the user's catalog and the seat's facts, as the app's host gives it (PieceIndexStore). */
-  getPieceIndex = async (): Promise<PieceIndex | null> => {
+  getPieceIndex = async (): Promise<PieceIndex | null> => (await this.pieceStore())?.index() ?? null;
+
+  /** What a new plan remembers of the install, as the app's host gives it; none with 3D off or without an install. */
+  getRelatives = async (): Promise<NonNullable<MapPlan["relatives"]>> =>
+    this.world.config.installPath === null || !agentSettings(this.settings).view3d
+      ? {}
+      : ((await (await this.pieceStore())?.relatives()) ?? {});
+
+  /** The store over the seat's facts, brought up to date first; null without a catalog. */
+  private async pieceStore(): Promise<PieceIndexStore | null> {
     if (this.world.catalog === null) return null;
     if (!this.measured) {
       await this.measurePieces();
@@ -184,8 +193,8 @@ export class SeatHost implements EngineHost {
         logger: this.logger.child("pieces"),
       });
     }
-    return this.pieces.index();
-  };
+    return this.pieces;
+  }
 
   // ───────────── the model's 3D pictures ─────────────
 

@@ -37,6 +37,8 @@ const META_FIELDS = [
   "assemblies",
   "pieces",
   "kits",
+  // generator 9: a map started over remembers the pieces of that day
+  "relatives",
 ] as const;
 const LEVEL_FIELDS = [
   "name",

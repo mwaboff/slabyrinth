@@ -32,6 +32,8 @@ export const GENERIC_THEME = "generic";
 export interface ResolvePalettes {
   palettes: PaletteCatalog["palettes"];
   availability: Pick<AssetAvailability, "status" | "name">;
+  /** The pieces a plan's own relatives added to the palettes, each with the piece it stands beside (relatives.ts). */
+  relatives?: ReadonlyMap<string, string>;
 }
 
 export interface ResolvedVariant {
@@ -39,6 +41,8 @@ export interface ResolvedVariant {
   uuid: string;
   /** uuid the palette asked for. */
   wanted: string;
+  /** For a piece only the plan knows (palette/relatives.ts): the palette piece it is a relative of. */
+  relativeOf?: string;
   substituted: boolean;
   geom: PaletteVariant["geom"];
   name: string | undefined;
@@ -155,9 +159,11 @@ export function usableVariants(
     if (uuid === null) continue;
     const geom = variantGeomFor(v, uuid) ?? v.geom;
     const fp = v.footprint ?? def.footprint ?? footprintFromGeom(geom);
+    const relativeOf = cat.relatives?.get(v.asset.toLowerCase());
     out.push({
       uuid: uuid.toLowerCase(),
       wanted: v.asset.toLowerCase(),
+      ...(relativeOf !== undefined ? { relativeOf } : {}),
       substituted: uuid.toLowerCase() !== v.asset.toLowerCase(),
       geom,
       name: v.name,

@@ -33,7 +33,7 @@ export interface EngineDeps {
   /** The scene worker's 3D pictures for the model (absent: no 3D pictures). */
   view3d?: Pick<View3dService, "render3d" | "checkAssembly">;
   /** The piece index find_pieces reads (absent: the tool says the catalog is not available). */
-  pieces?: Pick<PieceIndexStore, "index">;
+  pieces?: Pick<PieceIndexStore, "index" | "relatives">;
 }
 
 export interface StartedEngine {
@@ -138,7 +138,7 @@ export function engineHost(d: EngineDeps): EngineHost {
     getSettings: () => settings.get(),
     estimateCompile: (plan, levels, signal) => build.estimate(plan, levels, signal),
     getAssetCatalog: () => catalog.current(),
-    ...(pieces ? { getPieceIndex: () => pieces.index() } : {}),
+    ...(pieces ? { getPieceIndex: () => pieces.index(), getRelatives: () => pieces.relatives() } : {}),
     getPalettes: () => palettes.palettes(),
     getBuildPalettes: () => buildPalettes.current(),
     flush: () => projects.flush(),

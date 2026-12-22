@@ -1528,6 +1528,14 @@ export interface MapPlan {
    * Each holds only the fits and surfaces of pieces the plan's assemblies use.
    */
   kits?: Record<string, KitSnapshot>;
+  /** Generator 9: pieces of the GM's install that no bundled palette names, each laid beside a relative one does. */
+  relatives?: Record<string, {
+    of: string;                                  // the palette piece whose entries it copies
+    name: string;
+    size: { x: number; y: number; z: number };
+    originAt: "minCorner" | "center" | "other";
+    boundsCenter: { x: number; y: number; z: number };
+  }>;
   notes?: string;          // ≤ 4000
 }
 

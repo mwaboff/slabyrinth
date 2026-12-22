@@ -19,6 +19,7 @@ import {
   type ExecutorPorts,
 } from "../../../src/agent";
 import { loadPlan } from "../../fixtures";
+import { TWINS } from "../../fixtures/relatives";
 import { bundledPalettes } from "../../../src/palette";
 import { validatePlan } from "../../../src/plan";
 import { resolvePlan } from "../../../src/resolve";
@@ -239,6 +240,53 @@ describe("create_plan", () => {
     expect(t).toContain("/plan/levels/0/areas/0/id");
     expect(t).toContain("hint");
     expect(t).toContain("there is still no plan");
+  });
+});
+
+describe("the pieces of the GM's install a new plan remembers", () => {
+  const id = "11111111-0000-4000-8000-000000000001";
+  const relatives = { [id]: TWINS[id] } as NonNullable<MapPlan["relatives"]>;
+  const draft = { replace: true, summary: "Draft", plan: authored(loadPlan("two-rooms-door")) };
+  const made = async (over: Partial<AgentToolContext>, plan: MapPlan | null = null): Promise<MapPlan> => {
+    const out = await exec(ctx(plan, plan ? 3 : 0, over), "create_plan", draft);
+    if (!out.ok || !out.newPlan) throw new Error(text(out));
+    return out.newPlan.plan;
+  };
+
+  it("are written by the app when the plan is made, and nothing when it has none", async () => {
+    expect((await made({ relatives })).relatives).toEqual(relatives);
+    expect(await made({ relatives: {} })).not.toHaveProperty("relatives");
+    expect(await made({})).not.toHaveProperty("relatives");
+  });
+
+  it("are never the model's to write", async () => {
+    const plan = { ...draft.plan, relatives };
+    const out = await exec(ctx(null, 0, { relatives }), "create_plan", { ...draft, plan });
+    expect(out.ok).toBe(false);
+    expect(text(out)).toContain("/plan/relatives");
+  });
+
+  it("stay through an edit, whatever the install has by then; a map started over takes that day's", async () => {
+    const plan = await made({ relatives });
+    const other = { [Object.keys(TWINS)[2] ?? ""]: Object.values(TWINS)[2] } as typeof relatives;
+    const edit = await exec(ctx(plan, 3, { relatives: other }), "edit_plan", {
+      baseVersion: 3,
+      summary: "A note",
+      ops: [{ op: "update", id: "front", set: { notes: "Dusty." } }],
+    });
+    expect(edit.ok && edit.newPlan?.plan.relatives).toEqual(relatives);
+    expect((await made({ relatives: other }, plan)).relatives).toEqual(other);
+  });
+
+  it("are not shown to the model, which would pay for them", async () => {
+    const plan = await made({ relatives: TWINS });
+    const shown = await exec(ctx(plan), "view_plan", { format: "json" });
+    expect(JSON.parse(text(shown))).toMatchObject({ plan: { title: plan.title } });
+    // (the outline falls back to the plan's JSON when there is no outline to give)
+    const bare = createToolExecutor({ ...defaultExecutorPorts, outline: null });
+    const fallback = await bare(ctx(plan), "view_plan", { format: "outline" });
+    expect(text(fallback)).toContain(plan.title);
+    for (const t of [text(shown), text(fallback)]) expect(t).not.toMatch(/relatives|11111111-/);
   });
 });
 

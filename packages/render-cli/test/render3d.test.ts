@@ -6,10 +6,11 @@ import { EventEmitter } from "node:events";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { degreesToRot, encode, toScaled } from "@slabyrinth/core";
+import { bundledPalettes, degreesToRot, encode, toScaled, type MapPlan } from "@slabyrinth/core";
+import { pieceLookup } from "@slabyrinth/scene3d";
 import { afterAll, describe, expect, it } from "vitest";
 import { USAGE, runRender } from "../src/index";
-import { FIXTURE_DIRS } from "../src/inputs";
+import { FIXTURE_DIRS, buildPlan } from "../src/inputs";
 import { parseIntent } from "../src/intent";
 import {
   runJobsInWorkers,
@@ -79,6 +80,26 @@ describe("render 3d", () => {
     const r = await run(["3d"]);
     expect(r.code).toBe(2);
     expect(r.err).toContain(USAGE.split("\n")[0]);
+  });
+
+  it("builds a plan with the pieces it remembers of an install (MapPlan.relatives)", () => {
+    const file = join(FIXTURE_DIRS[0] ?? "", "stated-character-v1.json");
+    const plan = { ...(JSON.parse(readFileSync(file, "utf8")) as MapPlan), generator: 9 as const };
+    // an invented twin of every floor piece
+    const palettes = bundledPalettes();
+    const floors = Object.values(palettes.palettes).flatMap((p) =>
+      Object.entries(p.roles).flatMap(([role, d]) => (role.startsWith("floor.") ? d.variants : [])),
+    );
+    plan.relatives = Object.fromEntries(
+      floors.map(({ asset, geom: { size, originAt, boundsCenter } }, i) => [
+        `11111111-0000-4000-8000-${String(i).padStart(12, "0")}`,
+        { of: asset, name: `Twin ${String(i)}`, size, originAt, boundsCenter },
+      ]),
+    );
+    const built = buildPlan(plan, palettes);
+    const twin = built.set.levels.flatMap((l) => l.placements).find((p) => p.asset.startsWith("11111111-"));
+    // drawn by its own name and size where no catalog knows it
+    expect(pieceLookup(built.palettes.palettes, null).info(twin?.asset ?? "").name).toMatch(/^Twin /);
   });
 
   it("draws a fixture as boxes and writes what each picture shows", async () => {

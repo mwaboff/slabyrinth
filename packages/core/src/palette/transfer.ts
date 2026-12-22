@@ -4,8 +4,9 @@
  * asset catalog.
  *
  * The data keeps exactly what role resolution reads (palette/resolve.ts): the merged palettes, and the game status
- * and name of every asset they name (preferred and alternates). `resolvePalettesFromData` therefore gives the same
- * role resolutions, and so the same resolved plans, as the catalog the data was taken from.
+ * and name of every asset they name (preferred and alternates) and of the game's other pieces, which a plan may
+ * remember (palette/relatives.ts). `resolvePalettesFromData` therefore gives the same role resolutions, and so the
+ * same resolved plans, as the catalog the data was taken from.
  */
 import type { AssetAvailability } from "../contracts/compiler";
 import { canonicalJson } from "../util/canonical";
@@ -19,12 +20,18 @@ export interface ResolvePalettesData {
   /** Content hash of the data: equal keys, equal palettes (a cache key for resolved plans). */
   key: string;
   palettes: ResolvePalettes["palettes"];
-  /** By lower-case uuid: every asset a palette names, with its game status and name (null: no catalog says). */
+  /**
+   * By lower-case uuid: every asset a palette names, with its game status and name (null: no catalog says), and with a
+   * scanned catalog every other piece of it: one that is not listed then is missing.
+   */
   assets: Record<string, { status: AssetStatus; name: string | null }>;
 }
 
-/** The data of `palettes`; structured-clone and JSON safe. */
-export function resolvePalettesData(palettes: ResolvePalettes): ResolvePalettesData {
+/** The data of `palettes`; structured-clone and JSON safe. `catalog`: the ids of the scanned catalog's pieces. */
+export function resolvePalettesData(
+  palettes: ResolvePalettes,
+  catalog: Iterable<string> = [],
+): ResolvePalettesData {
   const assets: ResolvePalettesData["assets"] = dict();
   const add = (uuid: string): void => {
     const u = uuid.toLowerCase();
@@ -37,6 +44,7 @@ export function resolvePalettesData(palettes: ResolvePalettes): ResolvePalettesD
         add(v.asset);
         for (const alt of v.alternates ?? []) add(alt);
       }
+  for (const uuid of catalog) add(uuid);
   const key = h64hex(canonicalJson({ palettes: palettes.palettes, assets }));
   return { key, palettes: palettes.palettes, assets };
 }
@@ -44,10 +52,15 @@ export function resolvePalettesData(palettes: ResolvePalettes): ResolvePalettesD
 /** Palettes to resolve against from their data (the inverse of `resolvePalettesData` for role resolution). */
 export function resolvePalettesFromData(data: ResolvePalettesData): ResolvePalettes {
   const asset = (uuid: string) => own(data.assets, uuid.toLowerCase());
+  // (a scanned catalog says something of every asset it was asked about)
+  const unlisted: AssetStatus = Object.values(data.assets).some((a) => a.status !== null) ? "missing" : null;
   return {
     palettes: data.palettes,
     availability: {
-      status: (uuid) => asset(uuid)?.status ?? null,
+      status: (uuid) => {
+        const a = asset(uuid);
+        return a ? a.status : unlisted;
+      },
       name: (uuid) => asset(uuid)?.name ?? null,
     },
   };

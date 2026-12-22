@@ -120,12 +120,13 @@ function floorPieces(roles: PlanRoles, theme: ThemeId, material: string): readon
 /**
  * How thick the floor of `material` in `theme` is at least, drawn: the thinnest measured piece of its floor role (any of
  * them may be the one realize lays), undefined when the role has none or any of them is not measured (no constant
- * stands in for a piece's size).
+ * stands in for a piece's size). A plan's relative is read as the piece it stands beside: they were matched by their
+ * drawn boxes, on one collider (palette/relatives.ts).
  */
 export function thinnestDrawnFloor(roles: PlanRoles, theme: ThemeId, material: string): number | undefined {
   const vs = floorPieces(roles, theme, material);
   const hs = vs.map((v) => {
-    const s = measuredShape(v.wanted, v.geom);
+    const s = measuredShape(v.relativeOf ?? v.wanted, v.geom);
     return s ? s.visible[4] - s.visible[1] : undefined;
   });
   return hs.length === 0 || hs.some((h) => h === undefined) ? undefined : minOf(hs.map((h) => h ?? 0));

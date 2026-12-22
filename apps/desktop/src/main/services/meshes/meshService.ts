@@ -37,6 +37,8 @@ export interface MeshServiceDeps {
   readIdleMs?: number;
   /** The app is at work the user waits for (a build, a 3D scene): a background pass starts no unit meanwhile. */
   busy?: () => boolean;
+  /** How many of the pieces a facts pass just measured new maps use by themselves (PieceIndexStore.joined). */
+  joined?: (measured: ReadonlySet<string>) => Promise<number>;
 }
 
 export type { FactsProgress } from "./meshWords";
@@ -235,11 +237,12 @@ export class MeshService {
           return "stopped";
       }
       if (gen !== this.generation) return "stopped";
-      const planned = plan.groups.flat().map((id) => this.said.get(id.toLowerCase()));
-      const pieces = planned.filter((s) => s === "known").length;
-      const unread = planned.filter((s) => s === "cannot").length;
-      const failed = this.failures !== failures || pieces + unread < planned.length;
-      this.ended = failed ? "failed" : { pieces, unread };
+      const planned = plan.groups.flat().map((id) => id.toLowerCase());
+      const known = new Set(planned.filter((id) => this.said.get(id) === "known"));
+      const unread = planned.filter((id) => this.said.get(id) === "cannot").length;
+      const failed = this.failures !== failures || known.size + unread < planned.length;
+      const joined = failed ? 0 : ((await this.deps.joined?.(known)) ?? 0);
+      this.ended = failed ? "failed" : { pieces: known.size, joined, unread };
       return failed ? "failed" : "done";
     } finally {
       this.facts = null;
