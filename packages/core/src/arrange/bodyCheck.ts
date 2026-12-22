@@ -5,13 +5,13 @@
  */
 import type { BodyField } from "./bodyField";
 import type { Cut } from "./bodyRaster";
-import { placesAt, reached, type Line, type V3 } from "./curve";
+import { distance, placesAt, reached, type Line, type V3 } from "./curve";
 import { poseOf } from "./jointsShape";
 import type { Placed } from "./piece";
 import { lineMeets, solidOf, type Solid } from "./walkSpace";
 
-/** Pieces beside a cut end up to this far from it (tiles). */
-const EDGE = 0.15;
+/** A cut or an open end may come out this much wider, where a piece beside it was left out; more is a hole (tiles). */
+const EDGE = 0.5;
 /** The share of the lines from one place that may get out (grazing ones between two pieces a hair apart). */
 export const OPEN_SHARE = 0.004;
 const RAYS = 960;
@@ -29,25 +29,36 @@ const WAYS = Array.from({ length: RAYS }, (_, i): V3 => {
   return [Math.cos(a) * r, y, Math.sin(a) * r];
 });
 
+/** Where a body is meant to be open. */
+export interface Openings {
+  readonly cuts: readonly Cut[];
+  /** How high a course of its skin is: a cut takes whole courses. */
+  readonly course: number;
+  /** Its ends without a skin: where, the point of the path before it, and how far the body reaches round it. */
+  readonly ends: ReadonlyArray<{ readonly at: V3; readonly from: V3; readonly round: number }>;
+}
+
 /** The share of the lines that get out of a body through its skin at its worst place, and a point where one does. */
 export function leaks(
   line: Line,
   body: BodyField,
   whole: BodyField,
   pieces: readonly Placed[],
-  cuts: readonly Cut[],
-  deep: number,
+  { cuts, course, ends }: Openings,
 ): { share: number; at: V3 | null } {
   const boxes = pieces.map((p) => solidOf({ pose: poseOf(p), name: "" }));
-  /** Out through a cut: in the skin, no further from the cut than its ragged edge, a piece's course up or down. */
-  const throughCut = (p: V3): boolean =>
-    body.at(...p) > -deep &&
+  /** Whether a line that leaves the body here does so by an opening, or by its ragged edge. */
+  const meant = (p: V3): boolean =>
     cuts.some((b) =>
-      [0, 1, 2].every((k) => {
-        const by = k === 1 ? deep : EDGE;
-        return (p[k] as number) > (b.lo[k] as number) - by && (p[k] as number) < (b.hi[k] as number) + by;
+      ([0, 1, 2] as const).every((k) => {
+        const by = k === 1 ? course : EDGE;
+        return p[k] > b.lo[k] - by && p[k] < b.hi[k] + by;
       }),
-    );
+    ) ||
+    ends.some(({ at, from, round }) => {
+      const past = (k: 0 | 1 | 2): number => (p[k] - at[k]) * (at[k] - from[k]);
+      return distance(p, at) < round && past(0) + past(1) + past(2) > -EDGE * distance(at, from);
+    });
   const total = reached(line).ends.at(-1) as number;
   const lead = line.closed ? 0 : Math.min(2 * APART, total / 2);
   const n = Math.min(PLACES, Math.ceil((total - 2 * lead) / APART));
@@ -66,12 +77,9 @@ export function leaks(
     for (const d of WAYS) {
       if (boxes.some((b) => lineMeets(o, d, b))) continue;
       const p: [number, number, number] = [...o];
-      let open = false;
-      while (!open && whole.at(...p) < 0 && body.at(...p) < 0.02) {
+      while (whole.at(...p) < 0 && body.at(...p) < 0.02)
         for (const k of [0, 1, 2] as const) p[k] += d[k] * 0.05;
-        open = throughCut(p);
-      }
-      if (open || whole.at(...p) < 0) continue;
+      if (whole.at(...p) < 0 || meant(p)) continue;
       out++;
       first ??= p;
     }

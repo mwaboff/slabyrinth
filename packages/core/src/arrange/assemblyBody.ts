@@ -186,7 +186,15 @@ export function bodyPieces(
   if (!c.open) {
     // (a floor closes the body only where it lies in place of its skin)
     const closing = [...instead].flatMap((f) => f.pieces);
-    const seen = leaks(line, body, whole, [...out, ...closing], cuts, thickest(skins));
+    const [p, wide] = [line.points, 1.5 * maxOf([...stretch])];
+    const seen = leaks(line, body, whole, [...out, ...closing], {
+      cuts,
+      course: maxOf([0, ...skins.map((s) => s.height)]),
+      ends: [
+        ...(start ? [{ at: p[0] as V3, from: p[1] as V3, round: wide * radiusAt(shape, 0) }] : []),
+        ...(end ? [{ at: p.at(-1) as V3, from: p.at(-2) as V3, round: wide * radiusAt(shape, total) }] : []),
+      ],
+    });
     if (seen.share > OPEN_SHARE && seen.at)
       return no(
         `its skin would not close: ${num(seen.share * 100)} % of the lines from one place inside get out, such as at [${seen.at.map(num).join(", ")}]`,

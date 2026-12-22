@@ -28,6 +28,7 @@ const PIECES = {
   tall: snap(6, "tall", 1.05, 1, 0.5),
   thin: snap(7, "thin", 0.5, 0.06, 0.35),
   girder: snap(8, "girder", 3.4, 0.3, 0.3),
+  wide: snap(9, "wide", 1.98, 1, 0.43),
 };
 type Sweep = Partial<AssemblySweep>;
 type Box = NonNullable<AssemblySweep["cuts"]>[number];
@@ -276,6 +277,12 @@ describe("what is refused, with the way out", () => {
       drum({ path: [[0, 2, 0]], radius: 2, floors: [{ y: 0.6, piece: "girder" }] }),
       /no girder fits in its floor at 0.6: it is 3.4 long/,
       /use a shorter piece for that floor/,
+    ],
+    [
+      "a door that would come out far wider: long pieces in a small body",
+      drum({ piece: "wide", path: [[0, 0, 0], [0, 3.6, 0]], radius: 1.8, floors: [LOW], cuts: [south(0.3, 2.6)] }), // prettier-ignore
+      /its skin would not close: .* % of the lines from one place inside get out/,
+      /use a smaller piece/,
     ],
     [
       "a tile for a floor",
