@@ -22,53 +22,82 @@ function run(
   return steps;
 }
 
-describe("automatic detail", () => {
-  it("starts at 3 million triangles; a fast card goes up to 8, once", () => {
-    expect(new AutoDetail().budgets.maxTriangles).toBe(3_000_000);
+/** Automatic on a card that had no trouble with a light view: at the most detail. */
+function atItsBest(): AutoDetail {
+  const auto = new AutoDetail();
+  run(1, 32, 0.1, auto);
+  expect(auto.step).toBe(3);
+  return auto;
+}
+
+describe("automatic detail: finding out what a card can draw", () => {
+  it("starts with little, and a fast card is at 8 million triangles within half a second", () => {
     const auto = new AutoDetail();
-    expect(run(0.5, 500, Infinity, auto)).toEqual([2, 3]);
+    // blocks from where a tile is small, and no lighter copies, which would have to be made first
+    expect(auto.budgets).toMatchObject({ maxTriangles: 500_000, maxDrawCalls: 1_500, maxErrorPx: 0 });
+    expect(run(0.5, 24, Infinity, auto)).toEqual([0, 1, 2, 3]);
     expect(auto.budgets.maxTriangles).toBe(8_000_000);
+    expect(auto.settled).toBe(false);
+    run(0.5, 8, Infinity, auto);
+    expect(auto.settled).toBe(true);
   });
 
-  it("a slow card steps down until its frames are quick, and stays", () => {
+  it("goes up as far as its frames stay quick, then back one and no further", () => {
     const auto = new AutoDetail();
-    // 30 ms at 3 million, 10 at one
-    expect(run(10, 2000, Infinity, auto)).toEqual([2, 1]);
+    // 10 ms at one million, 30 at three
+    expect(run(10, 2000, Infinity, auto)).toEqual([0, 1, 2, 1]);
     expect(auto.budgets.maxTriangles).toBe(1_000_000);
-    // one that is slower still ends at the least there is
-    const slower = new AutoDetail();
-    expect(run(40, 2000, Infinity, slower)).toEqual([2, 1, 0]);
-    // at both, what is near keeps its shape: the far pieces become blocks first
-    for (const b of [auto.budgets, slower.budgets]) expect(b.maxErrorPx).toBeLessThanOrEqual(4);
-    expect(new AutoDetail().budgets.maxErrorPx).toBeGreaterThan(4);
+    expect(auto.settled).toBe(true);
+    // what is near keeps its shape there: the far pieces become blocks first
+    expect(auto.budgets.maxErrorPx).toBe(4);
   });
 
-  it("a very slow card is helped after a few frames, not after sixteen", () => {
-    expect(run(100, 3)).toEqual([2, 1]);
+  it("a card far too slow (drawing in software) is known after three frames, and never gets a heavier one", () => {
+    const auto = new AutoDetail();
+    expect(run(600, 3, Infinity, auto)).toEqual([0]);
+    expect(auto.settled).toBe(true);
+    expect(run(600, 2000, Infinity, auto)).toEqual([0]);
   });
 
-  it("a good card that was idle is not taken for a weak one: its first frames are slow, and mean nothing", () => {
+  it("a card that was asleep is not taken for a weak one: its first frames are slow, and mean nothing", () => {
     const auto = new AutoDetail();
     // measured: 30 ms a frame until the card's clock is up, then 7
-    for (let i = 0; i < 200; i++) auto.measured(auto.step, i % 100 < 11 ? 30 : 7, 3e6);
-    expect(auto.step).toBe(2);
+    for (let i = 0; i < 100; i++) auto.measured(auto.step, i < 11 ? 30 : 7, 5e5);
+    expect(auto.step).toBe(3);
   });
 
-  it("a card that is slow from the pixels keeps its shapes: a step down that does not help is taken back, once", () => {
+  it("a card whose time goes on the pixels gets its shapes: more triangles make its frames no slower", () => {
     const auto = new AutoDetail();
-    expect(run(1, 5000, Infinity, auto, 30)).toEqual([2, 1, 2]);
-    // where the first step helps and the second does not, the first stays
-    expect(run(20, 5000, Infinity, new AutoDetail(), 60)).toEqual([2, 1, 0, 1]);
+    expect(run(0.5, 5000, Infinity, auto, 30)).toEqual([0, 1, 2, 3]);
+    expect(auto.settled).toBe(true);
+  });
+});
+
+describe("automatic detail: a view heavier than the ones before", () => {
+  it("goes down until the frames are quick, and stays", () => {
+    // 20 ms at eight million, 7.5 at three
+    expect(run(2.5, 2000, Infinity, atItsBest())).toEqual([3, 2]);
+    expect(run(25, 2000, Infinity, atItsBest())).toEqual([3, 2, 1, 0]);
+  });
+
+  it("helps a very slow card after a few frames, not after sixteen", () => {
+    expect(run(100, 3, Infinity, atItsBest())).toEqual([3, 2]);
+  });
+
+  it("takes a step down that does not help back, once: the pixels take the time", () => {
+    expect(run(1, 5000, Infinity, atItsBest(), 60)).toEqual([3, 2, 3]);
+    // where the first steps help and the last does not, only that one is taken back
+    expect(run(10, 5000, Infinity, atItsBest(), 60)).toEqual([3, 2, 1, 0, 1]);
   });
 
   it("a step down that had next to nothing to leave out says nothing about the card: it goes on", () => {
     // 1.1 million in view, 27 ms: 25 at one million, 12 at half a million
-    expect(run(25, 5000, 1.1)).toEqual([2, 1, 0]);
+    expect(run(25, 5000, 1.1, atItsBest())).toEqual([3, 2, 1, 0]);
   });
 
   it("a view turned from full parts to empty ones is not taken for fewer triangles that did not help", () => {
     // 20 ms a million; after the first step down, the last frame before each decision looks past the map
-    const auto = new AutoDetail();
+    const auto = atItsBest();
     for (let i = 1; i <= 2000; i++) {
       const drawn = Math.min(i > 16 && i % 16 === 0 ? 0.2 : 1.2, auto.budgets.maxTriangles / 1e6);
       auto.measured(auto.step, drawn * 20, drawn * 1e6);
@@ -77,28 +106,25 @@ describe("automatic detail", () => {
   });
 
   it("fewer triangles that did not help a light view are tried again for one with far more, and only then", () => {
-    const auto = new AutoDetail();
-    expect(run(5, 2000, 2, auto, 25)).toEqual([2, 1, 2]);
+    const auto = atItsBest();
+    expect(run(5, 2000, 2, auto, 25)).toEqual([3, 2, 1, 2]);
     expect(run(5, 2000, 2.2, auto, 25)).toEqual([2]);
     expect(run(20, 2000, 3, auto, 5)).toEqual([2, 1]);
   });
 
   it("does not swing: a detail that was too slow is not gone back to, however quick the frames get", () => {
-    const auto = new AutoDetail();
-    // a light view, so up it goes; then a heavy one, too slow at 8 million; then a light one again
-    run(2.5, 200, 1, auto);
-    expect(auto.step).toBe(3);
+    const auto = atItsBest();
     run(2.5, 200, Infinity, auto);
     expect(auto.step).toBe(2);
     expect(run(2.5, 2000, 0.1, auto)).toEqual([2]);
   });
 
   it("one slow frame among quick ones changes nothing, nor does a late time from another step", () => {
-    const auto = new AutoDetail();
-    for (let i = 0; i < 160; i++) auto.measured(2, i % 16 === 0 ? 90 : 5, 3e6);
-    expect(auto.step).toBe(2);
-    for (let i = 0; i < 50; i++) auto.measured(3, 500, 3e6);
-    expect(auto.step).toBe(2);
+    const auto = atItsBest();
+    for (let i = 0; i < 160; i++) auto.measured(3, i % 8 === 0 ? 90 : 5, 3e6);
+    expect(auto.step).toBe(3);
+    for (let i = 0; i < 50; i++) auto.measured(2, 500, 3e6);
+    expect(auto.step).toBe(3);
   });
 });
 
