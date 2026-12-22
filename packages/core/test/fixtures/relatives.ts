@@ -5,6 +5,7 @@
 import type { CatalogAsset, PaletteVariant } from "../../src/contracts/compiler";
 import type { MapPlan } from "../../src/contracts/plan";
 import { bundledPalettes, palettePieces, takesRelatives } from "../../src/palette";
+import { RelativePieceSchema } from "../../src/plan";
 
 type Relatives = NonNullable<MapPlan["relatives"]>;
 
@@ -19,10 +20,12 @@ export const TWINS: Relatives = {};
   const done = new Set<string>();
   for (const { role, v } of PALETTE_ENTRIES) {
     if (!takesRelatives(role) || (v.parts ?? []).length > 0 || done.has(v.asset)) continue;
-    const id = `11111111-0000-4000-8000-${String(done.size).padStart(12, "0")}`;
-    done.add(v.asset);
     const { size, originAt, boundsCenter } = v.geom;
-    TWINS[id] = { of: v.asset, name: `Twin ${String(done.size)}`, size, originAt, boundsCenter };
+    const twin = { of: v.asset, name: `Twin ${String(done.size + 1)}`, size, originAt, boundsCenter };
+    // (a decal has next to no height: a plan cannot remember one)
+    if (!RelativePieceSchema.safeParse(twin).success) continue;
+    TWINS[`11111111-0000-4000-8000-${String(done.size).padStart(12, "0")}`] = twin;
+    done.add(v.asset);
   }
 }
 export const isTwin = (id: string): boolean => Object.hasOwn(TWINS, id.toLowerCase());

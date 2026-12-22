@@ -15,7 +15,7 @@ import {
   resolvePalettesFromData,
   takesRelatives,
 } from "../../../src/palette";
-import { validatePlan } from "../../../src/plan";
+import { parsePlan, validatePlan } from "../../../src/plan";
 import { reviewDesign } from "../../../src/review";
 import { qualityOfBuild } from "../../../src/review/qualityMap";
 import { planRules, resolvePlan } from "../../../src/resolve";
@@ -146,6 +146,33 @@ describe("a plan that remembers pieces builds with them", () => {
       const plan = loadPlan("cave", { generator });
       expect(errors(plan)).toEqual([]);
       expect(errors(withTwins(plan)).join(), `generator ${String(generator)}`).toMatch(/relatives/);
+    }
+  });
+
+  // a map file from anywhere may say anything of a piece, and the build fills runs and heights by its size: a plan with
+  // one of these ran out of memory or threw
+  const crafted: Array<[side: "size" | "boundsCenter", values: readonly number[]]> = [
+    ["size", [1e300, 1e9, 1e6, 17, 0.001, 1e-6, 0, -1]],
+    ["boundsCenter", [1e300, 1e6, 17, -17, -1e6]],
+  ];
+  const withPiece = (side: "size" | "boundsCenter", axis: "x" | "y" | "z", value: number): MapPlan => {
+    const [id = "", twin] = Object.entries(TWINS)[0] ?? [];
+    if (!twin) throw new Error("no twin");
+    return {
+      ...loadPlan("cave", { generator: 9 }),
+      relatives: { [id]: { ...twin, [side]: { ...twin[side], [axis]: value } } },
+    };
+  };
+  it.each(crafted)("is refused when a piece's %s is none a piece has", (side, values) => {
+    for (const axis of ["x", "y", "z"] as const) {
+      for (const value of values) {
+        const plan = withPiece(side, axis, value);
+        expect(parsePlan(plan).ok, `${axis} ${String(value)}`).toBe(false);
+        expect(validatePlan(plan, planRules(bundledPalettes())).ok).toBe(false);
+      }
+      // the game's own reach 8 tiles, and centres 4
+      for (const value of side === "size" ? [0.03, 8, 16] : [-16, -4, 0, 4, 16])
+        expect(parsePlan(withPiece(side, axis, value)).ok, `${axis} ${String(value)}`).toBe(true);
     }
   });
 });
