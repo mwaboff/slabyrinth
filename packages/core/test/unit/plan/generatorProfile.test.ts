@@ -400,7 +400,7 @@ describe("generator profiles", () => {
   });
 
   it("VOCABULARY_SINCE names the first generator whose profile understands the word", () => {
-    for (const kind of ["featureTypes", "levelFields", "areaFields", "planFields"] as const)
+    for (const kind of ["featureTypes", "levelFields", "areaFields", "planFields", "assemblyWords"] as const)
       for (const [word, since] of Object.entries(VOCABULARY_SINCE[kind]))
         for (const v of GENERATOR_VERSIONS)
           expect(GENERATOR_PROFILES[v].vocabulary[kind]?.has(word) ?? false, `${kind} ${word} at ${v}`).toBe(
@@ -411,10 +411,20 @@ describe("generator profiles", () => {
       levelFields: { roomDress: 4, objects: 7 },
       areaFields: { purpose: 4 },
       planFields: { assemblies: 8, pieces: 8, kits: 8 },
+      assemblyWords: {
+        "ring axis": 9,
+        "ring centre of 3": 9,
+        "along smooth": 9,
+        "along list of pieces": 9,
+        "along arc": 9,
+      },
     });
-    // the plan-field kind is absent from the released profiles (their shape is pinned above), present from 8
-    for (const v of [1, 2, 3, 4, 5, 6, 7] as const)
-      expect("planFields" in GENERATOR_PROFILES[v].vocabulary, `generator ${v}`).toBe(false);
+    // a later kind is absent from the profiles released before it (their shape is pinned above): the plan fields until
+    // 8, the assembly words until 9
+    for (const v of GENERATOR_VERSIONS) {
+      expect("planFields" in GENERATOR_PROFILES[v].vocabulary, `generator ${v}`).toBe(v >= 8);
+      expect("assemblyWords" in GENERATOR_PROFILES[v].vocabulary, `generator ${v}`).toBe(v >= 9);
+    }
   });
 
   it("a feature type's palette role appears in the same generator as the word (minGenerator matches the profile)", () => {

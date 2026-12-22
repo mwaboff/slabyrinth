@@ -4,7 +4,7 @@
  * before the word existed (their schema did not know it), so released plans validate exactly as they did when shipped.
  */
 import { describe, expect, it } from "vitest";
-import { GENERATOR_VERSIONS, type MapPlan } from "../../../src/contracts/plan";
+import { GENERATOR_VERSIONS, type Assembly, type MapPlan } from "../../../src/contracts/plan";
 import { STRUCTURE_ONLY, VOCABULARY_SINCE, validatePlan } from "../../../src/plan";
 import { loadPlan } from "../../fixtures";
 
@@ -18,8 +18,39 @@ function planWith(generator: number, use: (level: Level, plan: MapPlan) => void)
   return plan;
 }
 
-/** Every vocabulary kind, with one way a plan uses a word of it and the path validation names. */
-const USES: Record<string, { word: string; use: (level: Level, plan: MapPlan) => void; path: string }> = {
+/** An assembly whose one line, inside a group, is written with `more`. */
+const curve = (more: object): Assembly => ({
+  id: "line",
+  name: "line",
+  pieces: { log: "00000000-0000-4000-8000-000000000001" },
+  parts: [
+    {
+      op: "group",
+      at: [0, 0, 0],
+      parts: [
+        {
+          op: "along",
+          piece: "log",
+          path: [
+            [0, 0],
+            [2, 1],
+            [4, 0],
+          ],
+          ...more,
+        },
+      ],
+    },
+  ],
+});
+
+/**
+ * Every vocabulary kind, with one way a plan uses a word of it and the path validation names; `from`: the first
+ * generator that knows what the word stands in (an earlier one refuses that whole).
+ */
+const USES: Record<
+  string,
+  { word: string; use: (level: Level, plan: MapPlan) => void; path: string; from?: number }
+> = {
   "plan field": {
     word: "assemblies",
     use: (_, p) => {
@@ -51,6 +82,22 @@ const USES: Record<string, { word: string; use: (level: Level, plan: MapPlan) =>
     },
     path: "/levels/0/areas/0/purpose",
   },
+  "a field of an assembly's part": {
+    word: "along smooth",
+    use: (_, p) => {
+      p.assemblies = [curve({ smooth: true })];
+    },
+    path: "/assemblies/0/parts/0/parts/0/smooth",
+    from: 8,
+  },
+  "a form of an assembly's field": {
+    word: "along arc",
+    use: (_, p) => {
+      p.assemblies = [curve({ path: { centre: [0, 0, 0], radius: 2, axis: "z" } })];
+    },
+    path: "/assemblies/0/parts/0/parts/0/path",
+    from: 8,
+  },
 };
 
 const refusals = (plan: MapPlan): Array<{ severity: string; code: string; path: string | undefined }> =>
@@ -68,11 +115,11 @@ describe("vocabulary of a later generator", () => {
       ).toBe(true);
   });
 
-  for (const [name, { word, use, path }] of Object.entries(USES)) {
+  for (const [name, { word, use, path, from = 1 }] of Object.entries(USES)) {
     const kinds = Object.values(VOCABULARY_SINCE) as Array<Readonly<Record<string, number>>>;
     const since = kinds.map((k) => k[word]).find((v) => v !== undefined) ?? 4;
     it(`${name}: refused below its generator, code schema`, () => {
-      for (const g of GENERATOR_VERSIONS.filter((v) => v < since)) {
+      for (const g of GENERATOR_VERSIONS.filter((v) => v >= from && v < since)) {
         const plan = planWith(g, use);
         const at = path.replace("FEATURE", String((plan.levels[0] as Level).features.length - 1));
         expect(validatePlan(plan, STRUCTURE_ONLY).ok, `generator ${g}`).toBe(false);

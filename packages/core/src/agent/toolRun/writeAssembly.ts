@@ -217,7 +217,7 @@ function keysNamed(parts: readonly AssemblyPart[]): Set<string> {
   const out = new Set<string>();
   const walk = (ps: readonly AssemblyPart[]): void => {
     for (const p of ps) {
-      if ("piece" in p) out.add(p.piece);
+      if ("piece" in p) for (const k of [p.piece].flat()) out.add(k);
       if ("op" in p && p.op === "along" && p.slope !== undefined) out.add(p.slope);
       if ("op" in p && p.op === "revolve") for (const k of [p.cap, p.band]) if (k !== undefined) out.add(k);
       if ("op" in p && p.op === "loft")

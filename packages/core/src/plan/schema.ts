@@ -487,8 +487,9 @@ export const ASSEMBLY_BOUNDS = {
   turn: 720,
   /** Copies one run, stack or ring makes; copies along one axis of a grid. */
   copies: 1024,
-  /** Points of an along path. */
+  /** Points of an along path; the pieces it may choose from (the contract's 4). */
   pathPoints: 64,
+  pieceList: 4,
   /** A revolve's radius and top radius (the signed tool schema's 40); its profile's points (its 24). */
   revolveRadius: 40,
   profilePoints: 24,
@@ -629,7 +630,8 @@ export const AssemblyGridSchema = z.strictObject({
 export const AssemblyRingSchema = z.strictObject({
   ...partCommon,
   op: z.literal("ring"),
-  centre: tilesXZ,
+  centre: z.union([tilesXZ, tiles3]),
+  axis: z.enum(["x", "z"]).exactOptional(),
   count: copies.exactOptional(),
   every: z.number().gt(0).max(360).exactOptional(),
   face: z.enum(["out", "in", "along", "keep"]).exactOptional(),
@@ -664,17 +666,30 @@ export const AssemblyUseSchema = z.strictObject({
   at: tiles3.exactOptional(),
   turn: turn.exactOptional(),
 });
+/** One piece, or the pieces to choose from at each place (generator 9). */
+const pieceOrList = z.union([pieceKey, z.array(pieceKey).min(1).max(ASSEMBLY_BOUNDS.pieceList)]);
+export const AssemblyArcSchema = z.strictObject({
+  centre: tiles3,
+  radius: z.number().gt(0).max(ASSEMBLY_BOUNDS.coord),
+  axis: z.enum(["x", "y", "z"]),
+  from: turn.exactOptional(),
+  to: turn.exactOptional(),
+});
 export const AssemblyAlongSchema = z.strictObject({
   ...partCommon,
   op: z.literal("along"),
-  piece: pieceKey,
+  piece: pieceOrList,
   slope: pieceKey.exactOptional(),
-  path: z
-    .array(z.union([tilesXZ, tiles3]))
-    .min(2)
-    .max(ASSEMBLY_BOUNDS.pathPoints),
+  path: z.union([
+    z
+      .array(z.union([tilesXZ, tiles3]))
+      .min(2)
+      .max(ASSEMBLY_BOUNDS.pathPoints),
+    AssemblyArcSchema,
+  ]),
   y: frame.exactOptional(),
   closed: z.boolean().exactOptional(),
+  smooth: z.boolean().exactOptional(),
   face: z.enum(["out", "in", "along"]).exactOptional(),
   sink: z.number().min(0).max(2).exactOptional(),
   vary: AssemblyVarySchema.exactOptional(),

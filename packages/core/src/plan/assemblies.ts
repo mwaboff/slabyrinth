@@ -5,7 +5,15 @@
  * (a part's keys, turns and limits, a tile turned off a quarter turn) is arrange/assembly.ts's, reported through the
  * resolver's checks.
  */
-import type { AssemblyPart, ElementId, MapPlan, PlanIssueCode, Severity, Vec2 } from "../contracts/plan";
+import type {
+  Assembly,
+  AssemblyPart,
+  ElementId,
+  MapPlan,
+  PlanIssueCode,
+  Severity,
+  Vec2,
+} from "../contracts/plan";
 import { pushAll } from "../util/lists";
 import { listForHint, nearest } from "../util/strings";
 import { KIND_LABEL, freeId, type ElementLocation } from "./elements";
@@ -172,6 +180,30 @@ export function assemblyPlanProblems(
       elementId: a.id,
     });
   });
+  return out;
+}
+
+/**
+ * The words an assembly is written in, with where each stands: an operator's field ("along smooth"), and the forms one
+ * field takes ("along arc"). Plan/generator.ts VOCABULARY says which need a later generator.
+ */
+export function wordsOf(a: Assembly, path: string): Array<{ word: string; path: string }> {
+  const out: Array<{ word: string; path: string }> = [];
+  const walk = (parts: readonly AssemblyPart[], base: string): void => {
+    parts.forEach((p, i) => {
+      if (!("op" in p)) return;
+      const at = `${base}/parts/${i}`;
+      const add = (word: string, field: string): void => {
+        out.push({ word: `${p.op} ${word}`, path: `${at}/${field}` });
+      };
+      for (const field of Object.keys(p)) add(field, field);
+      if ("piece" in p && Array.isArray(p.piece)) add("list of pieces", "piece");
+      if ("path" in p && !Array.isArray(p.path)) add("arc", "path");
+      if (p.op === "ring" && p.centre.length === 3) add("centre of 3", "centre");
+      if ("parts" in p) walk(p.parts, at);
+    });
+  };
+  walk(a.parts, path);
   return out;
 }
 
