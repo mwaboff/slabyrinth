@@ -90,6 +90,8 @@ describe("before the first map", () => {
     expect(useChat.getState().live).toBeNull();
     expect(screen.queryByRole("heading", { name: "No map yet" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Draw the first plan" })).toBeNull();
+    // the keyboard is not left on a button that is gone
+    expect(screen.getByRole("textbox", { name: "Message Slabyrinth" })).toHaveFocus();
     const line = "Waiting for Claude";
     // (the stepper has no room for who is waited for, and "waiting" alone would read as waiting for the GM)
     expect(said()).toEqual({ stepper: "· working", bar: `${line}…`, chat: line, stage: line });

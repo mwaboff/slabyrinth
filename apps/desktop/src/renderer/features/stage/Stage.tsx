@@ -415,6 +415,12 @@ function MapToolbar({ plan, version }: { plan: MapPlan; version: number }) {
 
 // ───────────── empty / generating ─────────────
 
+/** The button that asks for it goes with the press, so the keyboard moves on to the message box. */
+function drawFirstPlan(): void {
+  useChat.getState().focusComposer();
+  void sendPrepared("Draw the first plan from the brief.", "plan");
+}
+
 function EmptyStage() {
   const snap = useProject((s) => s.snap);
   const working = useRunPhase() !== "idle";
@@ -436,11 +442,7 @@ function EmptyStage() {
               Chat on the left to settle the brief. When you're ready, I'll draw a plan here — every room
               numbered, with notes for you.
             </p>
-            <button
-              className="btn btn--primary btn--lg"
-              disabled={!b.mapType}
-              onClick={() => void sendPrepared("Draw the first plan from the brief.", "plan")}
-            >
+            <button className="btn btn--primary btn--lg" disabled={!b.mapType} onClick={drawFirstPlan}>
               Draw the first plan
             </button>
             {!b.mapType && <div className="empty__need">Tell me what kind of place it is first.</div>}
@@ -538,11 +540,7 @@ function StatusBar({ plan }: { plan: MapPlan | null }) {
         <AssetChip />
         <AddonIndicator />
         {!working && (
-          <button
-            className="btn btn--primary"
-            disabled={!snap.brief.mapType}
-            onClick={() => void sendPrepared("Draw the first plan from the brief.", "plan")}
-          >
+          <button className="btn btn--primary" disabled={!snap.brief.mapType} onClick={drawFirstPlan}>
             Draw the first plan
           </button>
         )}

@@ -156,13 +156,17 @@ export function CostMeter() {
   // the all-time total as kept: main has already added the open map's replies to it (wiring/engine.ts addSpend)
   const allTime = settings?.spending.allTime;
   const allTimeText = allTime ? spentText(allTime.cost, allTime.usage) : money(0);
-  if (route !== "workspace" || !snap)
-    return <span className="cost">{allTime?.cost ? `${allTimeText} all time` : allTimeText}</span>;
+  // (nothing is said until something was spent)
+  if (route !== "workspace" || !snap) {
+    if (!allTime || ((allTime.cost?.amount ?? 0) === 0 && allTokens(allTime.usage) === 0)) return null;
+    return <span className="cost">{allTime.cost ? `${allTimeText} all time` : allTimeText}</span>;
+  }
   const totals = snap.conversation.totals;
   const amount = totals.cost?.amount ?? null;
   const limit = settings?.spending.perProjectWarnUsd ?? null;
   const over = limit !== null && amount !== null && amount > limit;
   const replies = lastReplies(snap.conversation, 5);
+  if (replies.length === 0 && (amount ?? 0) === 0 && allTokens(totals.usage) === 0) return null;
   const warnAt = (v: number | null | undefined): string => (typeof v === "number" ? money(v) : "off");
   return (
     <div style={{ position: "relative" }}>
