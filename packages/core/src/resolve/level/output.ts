@@ -16,9 +16,21 @@ import { cliffRuns } from "../cliffs";
 import { traceRings } from "../trace";
 import { settleWallHeights } from "../wallSettle";
 import { roughWallTops } from "../wallTops";
-import type { EdgeArrays } from "./grid";
+import type { AreaInfo, EdgeArrays } from "./grid";
 import type { ResolveLevelState } from "./state";
 import { type WaterSurface, waterSurface } from "./waterSurface";
+
+/** The areas (a building's and an enclosure's too) that hold the cells of another's shape, those with most of them first. */
+function coveredBy({ grid: work }: ResolveLevelState, info: AreaInfo): string[] {
+  const held = new Map<string, number>();
+  const path = `/levels/${work.li}/areas/${info.index}`;
+  for (const i of work.shapeCells(info.area.shape, "area", path, info.area.id)) {
+    const id = work.areas[work.shownRegionAt(i) - 1]?.area.id;
+    if (id !== undefined && id !== info.area.id) held.set(id, (held.get(id) ?? 0) + 1);
+  }
+  const most = [...held].sort((a, b) => b[1] - a[1]);
+  return most.slice(0, 3).map(([id]) => id);
+}
 
 export function toResolved(s: ResolveLevelState): ResolvedLevel {
   const work = s.grid;
@@ -97,18 +109,23 @@ export function toResolved(s: ResolveLevelState): ResolvedLevel {
       : (dispCells[info.index] as number[]);
     const openCells = cells.filter((i) => work.state[i] === CELL.OPEN);
     if (cells.length === 0) {
+      const over = info.isRoute ? [] : coveredBy(s, info);
       work.issue(
         "error",
         "area_empty",
         info.isRoute
           ? `corridor "${info.area.id}" has no cells: its endpoints already touch or every cell on its path belongs to another area`
-          : `area "${info.area.id}" has no cells (its shape is empty, outside the level, or covered by later areas)`,
+          : over.length > 0
+            ? `area "${info.area.id}" has no cells: ${over.map((id) => `"${id}"`).join(" and ")} ${over.length > 1 ? "cover" : "covers"} all of it`
+            : `area "${info.area.id}" has no cells (its shape is empty or outside the level)`,
         {
           path: `/levels/${work.li}/areas/${info.index}`,
           elementId: info.area.id,
           hint: info.isRoute
             ? "remove the route and add an opening between the two areas"
-            : "move it, enlarge it, or reorder areas",
+            : over.length > 0
+              ? `move or shrink ${over.map((id) => `"${id}"`).join(" and ")}, or put "${info.area.id}" beside it (what is written later takes the cells)`
+              : "move it or enlarge it",
         },
       );
     }
