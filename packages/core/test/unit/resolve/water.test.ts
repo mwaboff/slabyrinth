@@ -10,6 +10,7 @@ import { bundledPalettes } from "../../../src/palette";
 import { checkPlayability, geometryChecks, resolvePlan } from "../../../src/resolve";
 import { reviewDesign } from "../../../src/review";
 import { riverCourse } from "../../../src/resolve/water";
+import { loadPlan } from "../../fixtures";
 
 const W = 40;
 const H = 30;
@@ -226,5 +227,13 @@ describe("what the walk says of water (generator 9)", () => {
     const shut = asked(meadow([river, road], 9), [hall, far], [door]);
     expect(shut.join()).toMatch(/area_sealed/);
     expect(shut.join()).not.toMatch(/cuts it off/);
+  });
+
+  it("a deck down in the water at the map's edge is not where people come onto the map", () => {
+    // (a seed of the plan whose brook runs along the ragged south edge: its bridge there has no bank to stand on)
+    const p = { ...loadPlan("hillside-v5", { generator: 9 }), seed: 2323661502 };
+    const resolved = resolvePlan(p, bundledPalettes());
+    expect(resolved.levels[0]?.bridges?.find((b) => b.id === "brook~b1")?.deck).toBe(-4);
+    expect(checkPlayability(p, resolved).filter((i) => /cuts it off/.test(i.message))).toEqual([]);
   });
 });

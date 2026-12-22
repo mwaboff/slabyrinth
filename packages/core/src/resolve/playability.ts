@@ -27,7 +27,7 @@ import { isPassage, isSecret } from "../gen/openingKinds";
 import { OPPOSITE, SIDES, SIDE_STEP as DIRS } from "../gen/gridGeometry";
 import { sideEdgeIndex, storeyBuildingAt } from "./levelGrid";
 import { entryLevelId, linkKindInfo } from "../plan/links";
-import { generatorProfile } from "../plan/generator";
+import { generatorProfile, type GeneratorProfile } from "../plan/generator";
 import { inStoreyWords, isSiteGround, storeyNames } from "../objects/siteIds";
 import { materialHas } from "./materials";
 import { minOf } from "../util/lists";
@@ -1086,7 +1086,7 @@ function openGround(d: LevelData, i: number, m: WalkMode): boolean {
  * void of a natural outline) that a path reaches; where no path reaches the edge, the edge's lowest dry ground (within a
  * walkable step of it), the ground the map sits in. A terrace that meets the board edge higher up is not a way in.
  */
-function groundEntries(d: LevelData, m: WalkMode): number[] {
+function groundEntries(d: LevelData, m: WalkMode, profile: GeneratorProfile): number[] {
   const edge: number[] = [];
   const { w, h } = d;
   for (let i = 0; i < w * h; i++) {
@@ -1108,8 +1108,11 @@ function groundEntries(d: LevelData, m: WalkMode): number[] {
   const flag = (i: number, f: number): boolean => ((d.l.cells.flags[i] as number) & f) !== 0;
   const paths = edge.filter((i) => flag(i, CELL_FLAG.PATH) && !flag(i, CELL_FLAG.WATER));
   if (paths.length > 0) return paths;
-  // dry land: a brook or a river leaving the board is no way in (its bed lies under its banks)
-  const dry = edge.filter((i) => !flag(i, CELL_FLAG.WATER));
+  // dry land: a brook or a river leaving the board is no way in (its bed lies under its banks); generator 9 (`waterNamed`):
+  // nor is a deck over it, where there is land
+  const unwet = edge.filter((i) => !flag(i, CELL_FLAG.WATER));
+  const land = profile.waterNamed ? unwet.filter((i) => !flag(i, CELL_FLAG.BRIDGE)) : unwet;
+  const dry = land.length > 0 ? land : unwet;
   const low = minOf(dry.map((i) => d.l.cells.height[i] as number));
   return dry.filter((i) => (d.l.cells.height[i] as number) <= low + MAX_STEP_QUARTERS);
 }
@@ -1138,7 +1141,7 @@ function checkGroundReach(ctx: PlayCtx): void {
   // plan's starts count on its other levels only
   // (a level whose board edge holds no open ground keeps the plan's own starts)
   const planStarts = g.starts(entryLevelId(plan));
-  const edges = new Map(ground.map((d) => [d.li, groundEntries(d, mode)]));
+  const edges = new Map(ground.map((d) => [d.li, groundEntries(d, mode, generatorProfile(plan))]));
   const starts = planStarts.filter(([li]) => (edges.get(li)?.length ?? 0) === 0);
   for (const [li, cells] of edges) for (const i of cells) starts.push([li, i]);
   const reached = g.flood(starts, mode);

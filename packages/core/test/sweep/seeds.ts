@@ -211,7 +211,7 @@ export const KNOWN_PLAN_ISSUES: Readonly<
   },
   "dressed-forest-v4": {
     "unreachable g/": {
-      seeds: 5,
+      seeds: 2,
       why: "generator 7's open-ground walk: for a few seeds a piece of ground holding 9 of the path's cells sits a 1-tile rise from the rest (near 23,21) and the path's crossing there gets no way up (cause not yet read: backlog)",
     },
   },
@@ -230,10 +230,6 @@ export const KNOWN_PLAN_ISSUES: Readonly<
     "unreachable hill/stone1": {
       seeds: 51,
       why: "generator 7's open-ground walk: the standing stone stands on a 3-tile knob of the plateau's ragged rim with no stairs, path or ramp up it",
-    },
-    "unreachable hill/": {
-      seeds: 24,
-      why: "generator 7's open-ground walk: the trail runs along a 1-tile rise of the rough ground instead of over it (a path along a rise gets no way up), so a strip of it is cut off",
     },
     "area_sealed hill/tower": {
       seeds: 1,
