@@ -36,6 +36,8 @@ export interface PlanBudgets {
   boxPx: number;
   /** How far a lighter copy's corners may be from the shape's, in pixels, while the triangles fit (0: no copies). */
   errorPx: number;
+  /** ... and how far while they do not: past it the farthest chunks draw boxes instead. */
+  maxErrorPx: number;
   /** A chunk smaller than this on screen (pixels across its box) is not drawn. */
   cullPx: number;
 }
@@ -47,13 +49,13 @@ export const DEFAULT_BUDGETS: PlanBudgets = {
   shapesWithin: Infinity,
   boxPx: 1.25,
   errorPx: 1,
+  maxErrorPx: 40,
   cullPx: 1,
 };
 
-/** The allowed error grows by this factor at a time, from SOME_ERROR_PX, and no further than MAX_ERROR_PX. */
+/** The allowed error grows by this factor at a time, from SOME_ERROR_PX. */
 const EASE = 1.35;
 const SOME_ERROR_PX = 0.5;
-const MAX_ERROR_PX = 40;
 /** The error shrinks again only into this share of the budget, so a shape does not swap to and fro while turning. */
 const ROOM = 0.8;
 
@@ -222,9 +224,10 @@ function allowedError(p: PlanInput, s: PlanScratch, v: number, last: number): nu
     }
     return true;
   };
-  let error = Math.max(budgets.errorPx, last);
-  while (error < MAX_ERROR_PX && !fits(error, budgets.maxTriangles))
-    error = Math.min(MAX_ERROR_PX, Math.max(SOME_ERROR_PX, error * EASE));
+  const most = budgets.maxErrorPx;
+  let error = Math.min(most, Math.max(budgets.errorPx, last));
+  while (error < most && !fits(error, budgets.maxTriangles))
+    error = Math.min(most, Math.max(SOME_ERROR_PX, error * EASE));
   while (error > budgets.errorPx) {
     const less = error / EASE;
     const next = less < Math.max(SOME_ERROR_PX, budgets.errorPx) ? budgets.errorPx : less;

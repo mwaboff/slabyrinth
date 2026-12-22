@@ -34,6 +34,13 @@ describe("automatic detail", () => {
     expect(run(100, 3)).toEqual([2, 1]);
   });
 
+  it("a good card that was idle is not taken for a weak one: its first frames are slow, and mean nothing", () => {
+    const auto = new AutoDetail();
+    // measured: 30 ms a frame until the card's clock is up, then 7
+    for (let i = 0; i < 200; i++) auto.measured(auto.step, i % 100 < 11 ? 30 : 7);
+    expect(auto.step).toBe(2);
+  });
+
   it("does not swing: a detail that was too slow is not gone back to, however quick the frames get", () => {
     const auto = new AutoDetail();
     // a light view, so up it goes; then a heavy one, too slow at 8 million; then a light one again
@@ -60,6 +67,6 @@ describe("the chosen details", () => {
     expect(budgetsFor("auto", auto).maxTriangles).toBe(500_000);
     expect(budgetsFor("high", auto)).toMatchObject({ errorPx: 0, shapesWithin: Infinity });
     expect(budgetsFor("medium", auto)).toMatchObject({ maxTriangles: 8_000_000, shapesWithin: Infinity });
-    expect(budgetsFor("low", auto).shapesWithin).toBeLessThan(200);
+    expect(budgetsFor("low", auto)).toMatchObject({ shapesWithin: 64, maxErrorPx: 2 });
   });
 });

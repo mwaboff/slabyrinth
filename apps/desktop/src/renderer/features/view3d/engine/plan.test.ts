@@ -243,7 +243,13 @@ describe("maps with a real map's triangles", () => {
     const lowClose = plan(s, close, 4, budgetsFor("low", auto));
     expect(lowClose.lodChunks[0]).toBeGreaterThan(0);
     expect(lowClose.boxes).toBeGreaterThan(0);
-    expect(lowClose.triangles).toBeLessThanOrEqual(1_000_000);
+    // what is near stays real, whatever the budget: the blocks come nearer, the shapes do not get coarser
+    const tight = plan(s, close, 5, { ...budgetsFor("low", auto), maxTriangles: 600_000 });
+    expect(tight.errorPx).toBeLessThanOrEqual(2);
+    expect(levelsDrawn(s, tight)[0]).toBe(0);
+    expect(tight.lodChunks[0]).toBeLessThan(lowClose.lodChunks[0] ?? 0);
+    // (the coarsest blocks are drawn whatever the budget, so that no part of a map vanishes: at most 64 a chunk)
+    expect(tight.triangles).toBeLessThanOrEqual(600_000 + (tight.lodChunks[2] ?? 0) * 64 * 12);
   });
 });
 

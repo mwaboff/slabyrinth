@@ -227,7 +227,7 @@ const CHUNKS_PER_REQUEST = 64;
 const CHUNK_REQUESTS = 2;
 /** Meshes asked for at once (a map uses 23 to 111 shapes, about 2 MB in all). */
 const MESHES_IN_FLIGHT = 32;
-/** The step of a frame drawn at a chosen detail: its time is nothing to Automatic. */
+/** The step of a frame whose time is nothing to Automatic: at a chosen detail, or the first with something new. */
 const NO_STEP = -1;
 
 type Listeners = { [E in keyof View3dEvents]: Set<(v: View3dEvents[E]) => void> };
@@ -325,6 +325,8 @@ export class View3dEngine implements View3dApi {
   private shapes: ShapeTable | null = null;
   private detail: View3dDetail = "auto";
   private auto = new AutoDetail();
+  /** Something went to the graphics card since the last frame: the next one takes that time too, and is not counted. */
+  private uploaded = false;
   private chunks: ChunkCache | null = null;
   private filters: ViewFilters = defaultFilters();
   private masks: FilterMasks | null = null;
@@ -904,10 +906,14 @@ export class View3dEngine implements View3dApi {
     u.fadeRadius = Math.max(2, this.view.distance * 0.18);
     if (this.masks) u.masks = this.masks;
     u.selected = this._selection ? this._selection.id : NO_SELECTION;
-    u.step = this.detail === "auto" ? this.auto.step : NO_STEP;
+    if ((chunks?.packedThisFrame ?? 0) > 0) this.uploaded = true;
+    u.step = this.detail === "auto" && !this.uploaded ? this.auto.step : NO_STEP;
     this.lastStats.maxTriangles = budgets.maxTriangles;
     const held = this.held();
-    if (!held) backend.draw(u, list);
+    if (!held) {
+      backend.draw(u, list);
+      this.uploaded = false;
+    }
     if (store && list.missing > 0) this.fetchChunks(store);
     if (residency && this.scene?.sceneId) {
       residency.retryOverBudget();
@@ -1004,7 +1010,9 @@ export class View3dEngine implements View3dApi {
           const bytes = levels.reduce((sum, g) => sum + (g ? meshGpuBytes(g) : 0), 0);
           const a = residency.admit(m, bytes, this.frame, this.evicted);
           for (let i = 0; i < a.evictedCount; i++) this.deleteShapes(backend, this.evicted[i] ?? 0);
-          if (a.ok) this.shapes?.set(m, levels, (handle, g) => backend.uploadMesh(handle, g));
+          if (!a.ok) continue;
+          this.shapes?.set(m, levels, (handle, g) => backend.uploadMesh(handle, g));
+          this.uploaded = true;
         }
         // keys in `more` may be asked again; keys the source did not answer stay boxes
         const more = new Set(r.more);

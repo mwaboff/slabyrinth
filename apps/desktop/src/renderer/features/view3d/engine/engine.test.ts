@@ -526,6 +526,10 @@ describe("budgets on a 1024 × 1024 map (synthetic town, ≥ 300,000 pieces)", (
     expect(tiny.backend.heldBytes()).toBeLessThanOrEqual(4 * 1024 * 1024);
     expect(tiny.engine.stats().instancesDrawn + tiny.backend.last.instances).toBeGreaterThan(0);
     expect(tiny.engine.state.kind).toBe("ready");
+    // and it comes to rest: what does not fit is not tried again at every frame
+    const draws = tiny.backend.draws;
+    await tiny.settle(50);
+    expect(tiny.backend.draws).toBe(draws);
   }, 120_000);
 });
 

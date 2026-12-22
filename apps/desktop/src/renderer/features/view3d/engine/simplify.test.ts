@@ -36,41 +36,49 @@ const extent = (g: MeshGeometry): number[] =>
   });
 
 describe("lighter copies of a shape", () => {
-  it("are lighter the coarser they are, and keep the shape's extent within a cell and its corners' colours", () => {
+  it("are lighter the coarser they are, and keep the shape's extent and, about, its colours", () => {
     const shape = ball(16);
-    const colours = new Map(
-      Array.from({ length: shape.positions.length / 3 }, (_, i) => [
-        [...shape.positions.slice(i * 3, i * 3 + 3)].join(),
-        [...(shape.colour ?? []).slice(i * 4, i * 4 + 4)],
-      ]),
-    );
     let before = shape.indices.length;
     for (const cell of LOD_CELLS) {
       const copy = simplifyMesh(shape, cell);
       expect(copy.indices.length).toBeGreaterThan(0);
       expect(copy.indices.length).toBeLessThanOrEqual(before);
       before = copy.indices.length;
-      extent(copy).forEach((v, i) => {
-        expect(Math.abs(v - (extent(shape)[i] ?? 0))).toBeLessThanOrEqual(cell);
-      });
-      // every corner is one of the shape's, in that corner's colour
+      expect(extent(copy)).toEqual(extent(shape));
       const n = copy.positions.length / 3;
-      expect(copy.colour).toHaveLength(n * 4);
-      for (let i = 0; i < n; i++)
-        expect([...(copy.colour ?? []).slice(i * 4, i * 4 + 4)]).toEqual(
-          colours.get([...copy.positions.slice(i * 3, i * 3 + 3)].join()),
-        );
       expect(Math.max(...copy.indices)).toBeLessThan(n);
+      // the ball's red is its height: a copy's corner has the red of a height at most a cell away
+      expect(copy.colour).toHaveLength(n * 4);
+      for (let i = 0; i < n; i++) {
+        const [red = 0, green, blue, opacity] = (copy.colour ?? []).slice(i * 4, i * 4 + 4);
+        expect(Math.abs(red / 255 - (copy.positions[i * 3 + 1] ?? 0))).toBeLessThanOrEqual(cell);
+        expect([green, blue, opacity]).toEqual([10, 20, 255]);
+      }
     }
     expect(before).toBeLessThan(shape.indices.length / 10);
   });
 
-  it("a thin tile keeps its outline and both its sides at every cell, so tiles still meet", () => {
-    // a 1 x 0.1 x 1 slab whose top is cut into 8 x 8 squares
+  it("a corner whose colour is not known neither dims nor thins the others of its cell", () => {
+    const flat: MeshGeometry = {
+      key: "flat",
+      positions: Float32Array.from([0, 0, 0, 0.1, 0, 0, 2, 0, 0, 2, 0, 2]),
+      indices: Uint16Array.from([0, 2, 3, 1, 2, 3]),
+      colour: Uint8Array.from([200, 100, 50, 255, 9, 9, 9, 0, 0, 0, 0, 0, 80, 80, 80, 128]),
+    };
+    const copy = simplifyMesh(flat, 1);
+    const at = [...copy.positions].findIndex((v, i) => i % 3 === 0 && v === 0) / 3;
+    expect([...(copy.colour ?? [])].slice(at * 4, at * 4 + 4)).toEqual([200, 100, 50, 255]);
+    // one with no known corner stays unknown: drawn in the colour of its kind
+    expect([...(copy.colour ?? [])].filter((_, i) => i % 4 === 3).sort()).toEqual([0, 128, 255]);
+  });
+
+  it("a cobbled tile keeps its outline and both its sides, and its top stays level", () => {
+    // a 1 x 0.1 x 1 slab cut into 8 x 8 squares, every other corner of its top a groove
     const positions: number[] = [];
     const indices: number[] = [];
     for (const y of [0, 0.1])
-      for (let z = 0; z <= 8; z++) for (let x = 0; x <= 8; x++) positions.push(x / 8, y, z / 8);
+      for (let z = 0; z <= 8; z++)
+        for (let x = 0; x <= 8; x++) positions.push(x / 8, y > 0 && (x + z) % 2 === 1 ? 0.07 : y, z / 8);
     for (const side of [0, 81])
       for (let z = 0; z < 8; z++)
         for (let x = 0; x < 8; x++) {
@@ -83,6 +91,10 @@ describe("lighter copies of a shape", () => {
       indices: Uint16Array.from(indices),
     };
     for (const cell of LOD_CELLS) expect(extent(simplifyMesh(tile, cell))).toEqual(extent(tile));
+    for (const cell of LOD_CELLS.slice(1)) {
+      const heights = [...simplifyMesh(tile, cell).positions].filter((_, i) => i % 3 === 1);
+      expect(new Set(heights.map((y) => y.toFixed(3)))).toEqual(new Set(["0.000", "0.100"]));
+    }
     expect(simplifyMesh(tile, 1).indices.length / 3).toBe(4);
   });
 

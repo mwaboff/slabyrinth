@@ -1,8 +1,9 @@
 /**
- * Lighter copies of a piece's shape, for pieces far away. The corners in one cell of a grid become one of them, and
- * the triangles that collapse or repeat are dropped, so no corner moves by more than a cell, which the planner keeps
- * at about a pixel (plan.ts). The corner kept is the one farthest from the shape's middle, so a tile keeps its outline
- * and still meets its neighbours, and each keeps its own colour.
+ * Lighter copies of a piece's shape, for pieces far away. The corners in one cell of a grid become one, and the
+ * triangles that collapse or repeat are dropped, so no corner moves by more than a cell, which the planner keeps at
+ * about a pixel (plan.ts). The one corner takes, along each axis, the place of the cell's corner farthest from the
+ * shape's middle: a tile keeps its outline and still meets its neighbours, and a cobbled floor stays level, its
+ * grooves filled, where any one of the corners would leave it crumpled. Its colour is the mean of theirs.
  */
 import type { MeshGeometry } from "../sceneSource";
 
@@ -32,32 +33,37 @@ function middle(p: Float32Array, axis: number): number {
 export function simplifyMesh(geom: MeshGeometry, cell: number): MeshGeometry {
   const { positions: p, indices, colour } = geom;
   const n = Math.floor(p.length / 3);
-  const mx = middle(p, 0);
-  const my = middle(p, 1);
-  const mz = middle(p, 2);
+  const mid = [middle(p, 0), middle(p, 1), middle(p, 2)] as const;
   // cells are counted from the middle outwards: a shape thinner than a cell keeps its two sides apart
-  const at = (d: number): number => Math.floor(d / cell) + RADIX / 2;
+  const at = (v: number, axis: 0 | 1 | 2): number => Math.floor((v - mid[axis]) / cell) + RADIX / 2;
   const cells = new Map<number, number>();
   const to = new Uint32Array(n);
-  const kept: number[] = [];
-  const reach: number[] = [];
+  const place: number[] = [];
+  /** Per cell: red, green, blue and opacity summed over the corners whose colour is known, and how many those are. */
+  const tint: number[] = [];
   for (let i = 0; i < n; i++) {
-    const dx = (p[i * 3] ?? 0) - mx;
-    const dy = (p[i * 3 + 1] ?? 0) - my;
-    const dz = (p[i * 3 + 2] ?? 0) - mz;
-    const key = keyOf(at(dx), at(dy), at(dz));
-    const far = Math.abs(dx) + Math.abs(dy) + Math.abs(dz);
+    const x = p[i * 3] ?? 0;
+    const y = p[i * 3 + 1] ?? 0;
+    const z = p[i * 3 + 2] ?? 0;
+    const key = keyOf(at(x, 0), at(y, 1), at(z, 2));
     let c = cells.get(key);
     if (c === undefined) {
-      c = kept.length;
+      c = cells.size;
       cells.set(key, c);
-      kept.push(i);
-      reach.push(far);
-    } else if (far > (reach[c] ?? 0)) {
-      kept[c] = i;
-      reach[c] = far;
-    }
+      place.push(x, y, z);
+      tint.push(0, 0, 0, 0, 0);
+    } else
+      for (let k = 0; k < 3; k++) {
+        const v = p[i * 3 + k] ?? 0;
+        const m = mid[k] ?? 0;
+        if (Math.abs(v - m) > Math.abs((place[c * 3 + k] ?? 0) - m)) place[c * 3 + k] = v;
+      }
     to[i] = c;
+    // (opacity 0 says that a corner's colour is not known: it is drawn in the colour of its kind)
+    if (colour && (colour[i * 4 + 3] ?? 0) > 0) {
+      for (let k = 0; k < 4; k++) tint[c * 5 + k] = (tint[c * 5 + k] ?? 0) + (colour[i * 4 + k] ?? 0);
+      tint[c * 5 + 4] = (tint[c * 5 + 4] ?? 0) + 1;
+    }
   }
   const seen = new Set<number>();
   const out: number[] = [];
@@ -73,14 +79,13 @@ export function simplifyMesh(geom: MeshGeometry, cell: number): MeshGeometry {
     seen.add(key);
     out.push(a, b, c);
   }
-  const positions = new Float32Array(kept.length * 3);
-  const colours = colour ? new Uint8Array(kept.length * 4) : null;
-  kept.forEach((i, c) => {
-    positions.set(p.subarray(i * 3, i * 3 + 3), c * 3);
-    if (colours && colour) colours.set(colour.subarray(i * 4, i * 4 + 4), c * 4);
+  const copy = { key: geom.key, positions: Float32Array.from(place), indices: Uint32Array.from(out) };
+  if (!colour) return copy;
+  const mean = new Uint8Array(cells.size * 4).map((_, i) => {
+    const c = Math.floor(i / 4) * 5;
+    return Math.round((tint[c + (i % 4)] ?? 0) / Math.max(1, tint[c + 4] ?? 0));
   });
-  const copy = { key: geom.key, positions, indices: Uint32Array.from(out) };
-  return colours ? { ...copy, colour: colours } : copy;
+  return { ...copy, colour: mean };
 }
 
 /** A shape's levels: itself, then a copy per cell of LOD_CELLS, null where the level before is as good. */

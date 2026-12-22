@@ -33,6 +33,8 @@ export class ChunkCache implements ChunkBuffers {
   private readonly scratch = new PackScratch();
   bytes = 0;
   private frame = 0;
+  /** The frame that found no room for a chunk: the farther ones are not tried (nearest come first). */
+  private fullAt = -1;
   private deadline = Infinity;
   private masks: FilterMasks | null = null;
   private filterVersion = 0;
@@ -60,8 +62,12 @@ export class ChunkCache implements ChunkBuffers {
     return this.packedThisFrame > 0 && this.now() > this.deadline;
   }
 
-  /** Frees least recently drawn buffers (not drawn this frame) until `need` more bytes fit. */
-  private makeRoom(need: number): boolean {
+  /**
+   * Frees least recently drawn buffers (not drawn this frame) until `need` more bytes fit. Summaries make way for
+   * summaries only (`all`): a chunk that does not fit is drawn as its summary, so the two would push each other out
+   * at every frame, and the view would never come to rest.
+   */
+  private makeRoom(need: number, all: boolean): boolean {
     while (this.bytes + need > this.budgetBytes) {
       let victim = -1;
       let isSum = false;
@@ -74,7 +80,7 @@ export class ChunkCache implements ChunkBuffers {
           isSum = false;
         }
       }
-      for (let i = 0; i < this.sum.length; i++) {
+      for (let i = 0; all && i < this.sum.length; i++) {
         const r = this.sum[i];
         if (r && r.lastUsed < this.frame && r.lastUsed < oldest) {
           oldest = r.lastUsed;
@@ -111,10 +117,14 @@ export class ChunkCache implements ChunkBuffers {
       r.lastUsed = this.frame;
       return r;
     }
+    if (this.fullAt === this.frame) return "budget";
     if (this.outOfTime()) return "later";
     const need = chunk.count * INSTANCE_STRIDE;
     if (r) this.dropInstances(chunk.index);
-    if (!this.makeRoom(need)) return "budget";
+    if (!this.makeRoom(need, false)) {
+      this.fullAt = this.frame;
+      return "budget";
+    }
     const groups: PackedGroups = packChunk(this.store, chunk, this.scratch);
     const buffer = this.backend.createInstanceBuffer(this.scratch.bytes, need);
     const rec: InstRec = {
@@ -151,7 +161,7 @@ export class ChunkCache implements ChunkBuffers {
     let records = 0;
     for (const c of list) records += packSummary(this.store, c, this.masks, this.scratch, records);
     const need = Math.max(records, 1) * INSTANCE_STRIDE;
-    if (!this.makeRoom(need)) return "budget";
+    if (!this.makeRoom(need, true)) return "budget";
     const buffer = this.backend.createInstanceBuffer(this.scratch.bytes, need);
     const rec: SumRec = {
       buffer,
