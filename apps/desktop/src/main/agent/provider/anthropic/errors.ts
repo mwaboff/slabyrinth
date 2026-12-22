@@ -71,16 +71,24 @@ const PROMPT_TOO_LONG =
 const OWN_SPEND_LIMIT = /^You have reached your specified (workspace )?API usage limits/;
 const TIER_SPEND_CAP = "enforced_spend_limit_reached";
 
-const refused = (err: APIError, unsaid: string): ProviderErrorInfo =>
-  info("permission", false, err.apiMessage ?? unsaid, err);
+/**
+ * Turned down, in Anthropic's own words. An answer without them (no JSON: a proxy's page, say) may not be Anthropic's
+ * at all: it gets our words and no `httpStatus`, by which the window knows whose words it shows (refusedWords.ts).
+ */
+const refused = (err: APIError, kind: "permission" | "invalid_request"): ProviderErrorInfo =>
+  err.apiMessage !== null
+    ? info(kind, false, err.apiMessage, err)
+    : info(
+        "invalid_request",
+        false,
+        `The answer gave no reason${typeof err.status === "number" ? ` (HTTP ${String(err.status)})` : ""}. A proxy, VPN or security program between you and Anthropic may have blocked the request. Check your connection, then try again.`,
+      );
 
 export function mapAnthropicError(err: unknown, aborted = false): ProviderErrorInfo {
   if (aborted || err instanceof APIUserAbortError) return info("cancelled", false, "Stopped.");
   if (err instanceof AuthenticationError) return info("auth", false, "Your API key was rejected.", err);
-  if (err instanceof PaymentRequiredError)
-    return refused(err, "There's a billing problem with your Anthropic account.");
-  if (err instanceof PermissionDeniedError)
-    return refused(err, "Your API key doesn't have permission for this request.");
+  if (err instanceof PaymentRequiredError || err instanceof PermissionDeniedError)
+    return refused(err, "permission");
   if (err instanceof NotFoundError)
     return info(
       "not_found",
@@ -89,9 +97,8 @@ export function mapAnthropicError(err: unknown, aborted = false): ProviderErrorI
       err,
     );
   if (err instanceof RateLimitError) {
-    if (err.errorCode === TIER_SPEND_CAP)
-      return refused(err, "Your Anthropic account has reached its monthly spending cap.");
-    const i = info("rate_limit", true, err.apiMessage ?? "Too many requests in a short time.", err);
+    if (err.errorCode === TIER_SPEND_CAP) return refused(err, "permission");
+    const i = info("rate_limit", true, err.apiMessage ?? "Too much in a short time.", err);
     const after = retryAfterMs(err.headers);
     if (after !== undefined) i.retryAfterMs = after;
     return i;
@@ -107,7 +114,7 @@ export function mapAnthropicError(err: unknown, aborted = false): ProviderErrorI
     const msg = err.apiMessage ?? err.message;
     if (PROMPT_TOO_LONG.test(msg))
       return info("context_overflow", false, "The conversation is too large for this model.", err);
-    return info(OWN_SPEND_LIMIT.test(msg) ? "permission" : "invalid_request", false, msg, err);
+    return refused(err, OWN_SPEND_LIMIT.test(msg) ? "permission" : "invalid_request");
   }
   if (err instanceof APIConnectionTimeoutError) return info("timeout", true, "The request timed out.");
   if (err instanceof APIConnectionError) return info("network", true, "Connection lost.");
@@ -116,7 +123,7 @@ export function mapAnthropicError(err: unknown, aborted = false): ProviderErrorI
     const status = typeof err.status === "number" ? err.status : 0;
     if (status === 529) return info("overloaded", true, "Anthropic is overloaded.", err);
     if (status >= 500) return info("server", true, "Anthropic had a server error.", err);
-    return info("invalid_request", false, err.apiMessage ?? err.message, err);
+    return refused(err as APIError, "invalid_request");
   }
   if (isToolJsonParseError(err))
     return info("malformed_output", false, "The model sent tool input that could not be parsed.");
@@ -150,13 +157,13 @@ function mapStreamError(err: APIError): ProviderErrorInfo {
       return info("auth", false, "Your API key was rejected.", err);
     case "billing_error":
     case "permission_error":
-      return info("permission", false, msg, err);
+      return refused(err, "permission");
     case "not_found_error":
       return info("not_found", false, `The model isn't available on this key. ${msg}`.trim(), err);
     case "invalid_request_error":
       return PROMPT_TOO_LONG.test(msg)
         ? info("context_overflow", false, "The conversation is too large for this model.", err)
-        : info("invalid_request", false, msg, err);
+        : refused(err, "invalid_request");
     default:
       return info("network", true, "The connection dropped while the reply was streaming.", err);
   }

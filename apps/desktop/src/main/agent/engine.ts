@@ -927,7 +927,7 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
         info.kind === "network" || info.kind === "timeout"
           ? "Connection lost"
           : info.kind === "rate_limit"
-            ? "Too many requests in a short time"
+            ? "Too much in a short time" // (requests or tokens)
             : "Anthropic is busy";
       this.emit({
         type: "notice",

@@ -16,14 +16,19 @@ afterEach(async () => {
   app = null;
 });
 
-/** The card after `status` with this error, asked `times` (more than one: main tries again by itself). */
+/**
+ * The card after `status` with this error (null: a page instead of Anthropic's JSON), asked `times` (more than one: main
+ * tries again by itself).
+ */
 async function card(
   status: number,
-  error: { type: string; message: string; details?: { error_code: string } },
+  error: { type: string; message: string; details?: { error_code: string } } | null,
   times = 1,
 ): Promise<{ text: string; buttons: string[] }> {
   const info = mapAnthropicError(
-    APIError.generate(status, { type: "error", error }, undefined, new Headers()),
+    error === null
+      ? APIError.generate(status, undefined, "<html>Forbidden</html>", new Headers())
+      : APIError.generate(status, { type: "error", error }, undefined, new Headers()),
   );
   app = await liveApp(Array.from({ length: times }, () => ({ kind: "error" as const, info })));
   render(<Thread />);
@@ -74,9 +79,21 @@ describe("a request Anthropic turns down", () => {
     expect(c.text).toContain('Anthropic refused the request.Anthropic says: "Something <b>new</b>."');
   });
 
-  it("too many requests in a short time passes by itself, and is said so when it doesn't", async () => {
-    const c = await card(429, { type: "rate_limit_error", message: "Slow down." }, 4);
-    expect(c.text).toContain("Your Anthropic account sent too many requests in a short time.");
+  it("a refusal without a word from Anthropic (a proxy's page) is not called Anthropic's, nor the key's fault", async () => {
+    const c = await card(403, null);
+    expect(c.text).toContain(
+      "The request was refused.The answer gave no reason (HTTP 403). A proxy, VPN or security program between you and Anthropic may have blocked the request. Check your connection, then try again.",
+    );
+    expect(c.text).not.toMatch(/Anthropic says|API key|<html>/);
+  });
+
+  it("too much in a short time (requests or tokens) passes by itself, and is said so when it doesn't", async () => {
+    const c = await card(
+      429,
+      { type: "rate_limit_error", message: "This would exceed your input tokens per minute." },
+      4,
+    );
+    expect(c.text).toContain("Your Anthropic account sent too much in a short time.");
     expect(c.text).toContain("Try again in a minute, or switch model.");
   });
 });

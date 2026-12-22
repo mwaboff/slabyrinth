@@ -683,6 +683,17 @@ describe("error mapping (most specific first)", () => {
         message: "Something new.",
       });
     });
+
+    it.each([400, 402, 403])("a page without Anthropic's words (%i) has ours, and no status", (status) => {
+      const got = mapAnthropicError(
+        APIError.generate(status, undefined, "<html>Blocked</html>", new Headers()),
+      );
+      expect(got).toEqual({
+        kind: "invalid_request",
+        retryable: false,
+        message: expect.stringContaining(`gave no reason (HTTP ${String(status)}). A proxy`) as unknown,
+      });
+    });
   });
 
   it("prices 1-hour cache writes at their rate when the reply fails or is re-issued", async () => {

@@ -45,11 +45,18 @@ describe("what is said when Anthropic turns a request down", () => {
 
   it("a case it doesn't know is said in Anthropic's own words, cut when they are long", () => {
     const own = { title: "Anthropic refused the request.", body: 'Anthropic says: "Something new."' };
-    expect(refusedWords(refusal(undefined, "Something new."))).toEqual(own);
+    expect(refusedWords(refusal(451, "Something new."))).toEqual(own);
     expect(
       refusedWords({ kind: "invalid_request", retryable: false, httpStatus: 400, message: "Something new." }),
     ).toEqual(own);
-    expect(refusedWords(refusal(undefined, "x".repeat(5000)))?.body.length).toBeLessThan(400);
+    expect(refusedWords(refusal(451, "x".repeat(5000)))?.body.length).toBeLessThan(400);
+  });
+
+  it("words without a status may be ours: they are not called Anthropic's", () => {
+    expect(refusedWords(refusal(undefined, "The answer gave no reason."))).toEqual({
+      title: "The request was refused.",
+      body: "The answer gave no reason.",
+    });
   });
 
   it("other failures are not refusals", () => {

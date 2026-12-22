@@ -313,9 +313,7 @@ function errorCopy(
   if (k === "rate_limit" || k === "overloaded")
     return {
       title:
-        k === "overloaded"
-          ? "Anthropic is busy."
-          : "Your Anthropic account sent too many requests in a short time.",
+        k === "overloaded" ? "Anthropic is busy." : "Your Anthropic account sent too much in a short time.",
       body: "Try again in a minute, or switch model.",
       actions: ["retry", "switch"],
     };

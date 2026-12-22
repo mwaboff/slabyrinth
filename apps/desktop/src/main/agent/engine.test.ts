@@ -452,10 +452,7 @@ describe("stop reasons and failures", () => {
         .eventsOf("notice")
         .filter((n) => n.kind === "retrying")
         .map((n) => n.text),
-    ).toEqual([
-      "Too many requests in a short time — retrying in 1s.",
-      "Anthropic is busy — retrying in 12s.",
-    ]);
+    ).toEqual(["Too much in a short time — retrying in 1s.", "Anthropic is busy — retrying in 12s."]);
     expect(finished(host)[0]?.stopReason).toBe("end_turn");
   });
 

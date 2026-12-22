@@ -3,7 +3,7 @@
  * the reason and the seconds back to count them down; both live here so the words can't drift apart.
  */
 export interface RetryWait {
-  /** "Connection lost", "Anthropic is busy" or "Too many requests in a short time". */
+  /** "Connection lost", "Anthropic is busy" or "Too much in a short time". */
   why: string;
   seconds: number;
 }
