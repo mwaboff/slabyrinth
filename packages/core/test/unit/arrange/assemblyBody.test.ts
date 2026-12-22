@@ -12,6 +12,7 @@ import { BodyField } from "../../../src/arrange/bodyField";
 import { xOf, zOf } from "../../../src/arrange/bodyRaster";
 import type { V3 } from "../../../src/arrange/curve";
 import { createPrng } from "../../../src/util/prng";
+import { overlapArea, turnedFootprint } from "../../../src/util/turn";
 
 const uuid = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 function snap(n: number, x: number, y: number, z: number, kind: "tile" | "prop" = "prop"): AssemblyPiece {
@@ -35,6 +36,7 @@ const PIECES = {
   panel: snap(8, 2, 0.68, 0.18),
   log: snap(9, 1.06, 0.29, 0.29),
   beam: snap(10, 2, 0.64, 0.64),
+  block: snap(11, 2, 2, 1),
 };
 type Key = keyof typeof PIECES;
 type Path = AssemblySweep["path"];
@@ -177,7 +179,7 @@ describe("a body's skin", () => {
     const line = { points: path, closed: false };
     const body = new BodyField({ line, radius: [1.5, 1.5] }, [1, 1, 1]);
     const { pieces } = expand(sweep("long", path, 1.5));
-    const shut = { cuts: [], course: 0, ends: [] };
+    const shut = { cuts: [], deep: 0.45, low: -Infinity, course: 0, ends: [] };
     expect(leaks(line, body, body, pieces, shut).share).toBeLessThan(OPEN_SHARE);
     for (const x of [-5, -0.4, 0.13, 3.3]) {
       const holed = pieces.filter((p) => p.z > -1 || Math.hypot(p.x - x, p.y + 0.25 - 2) > 0.7);
@@ -230,6 +232,52 @@ describe("a body's skin", () => {
     expect(low.every((p) => p.piece.variant.uuid === PIECES.long.id)).toBe(true);
     expect(high.every((p) => p.piece.variant.uuid === PIECES.bead.id)).toBe(true);
     expect(horn.notes.join()).toMatch(/a body of \d+ long in \d+ courses, then .*bead one after another/);
+  });
+
+  it("a smaller piece in the list does not make a body dearer", () => {
+    const lying: Path = [[-5, 1.4, 0], [5, 1.4, 0]]; // prettier-ignore
+    const alone = expand(sweep("block", lying, 1.4));
+    expect(alone.problems).toEqual([]);
+    expect(expand(sweep(["block", "short", "long"], lying, 1.4)).pieces).toHaveLength(alone.pieces.length);
+    // (a small body, where finer pieces cost little, still gets the shape they give)
+    expect(count(expand(sweep(["block", "long"], [[0, 1.5, 0]], 1.5)), "long")).toBeGreaterThan(0);
+  });
+});
+
+describe("what a body says of itself", () => {
+  const lying: Path = [[-4, 2.6, 0], [4, 2.6, 0]]; // prettier-ignore
+  const floors = [{ y: 0.8, piece: "plank" }];
+
+  it("how thick its skin is, the room inside, and the piece of the design that would leave more", () => {
+    const e = expand(sweep("block", lying, 2.6, { openEnds: "start", floors }));
+    expect(e.problems).toEqual([]);
+    const said = /its skin is 1 thick; clear over its floor at 0\.8: ([\d.]+) wide, ([\d.]+) high; panel, 0\.18 thick, would leave 1\.64 more/.exec(e.notes.join()); // prettier-ignore
+    const [wide, high] = [Number(said?.[1]), Number(said?.[2])];
+    // (nothing stands in that room: a box half as long as it is wide, off its floor)
+    const at = turnedFootprint(0, 0, wide / 2, wide - 0.1, 0);
+    const inside = e.pieces.filter((p) => {
+      const s = p.piece.variant.geom.size;
+      return p.y < 1.8 && p.y + s.y > 1.8 && overlapArea(turnedFootprint(p.x, p.z, s.x, s.z, p.yaw), at) > 0;
+    });
+    expect(inside).toEqual([]);
+    expect(wide).toBeGreaterThan(1);
+    expect(wide).toBeLessThan(5.2 - 2);
+    expect(high).toBeGreaterThan(2);
+    expect(high).toBeLessThan(4.7 - 1.5);
+    // (one nobody is to get into says no more than its thickness)
+    expect(expand(sweep("long", lying, 2.6)).notes.join()).toMatch(/its skin is 0\.45 thick$/);
+  });
+
+  it("over half of a design's pieces, and too many, name the piece of the design it would take fewer of", () => {
+    const dear = expand(sweep("short", [[0, 3, 0]], 3)); // prettier-ignore
+    expect(dear.pieces.length).toBeGreaterThan(512);
+    expect(dear.notes[0]).toMatch(/; of cube it would take about 4\d\d$/);
+    expect(dear.notes[1]).toMatch(/takes \d+ of the 1024 pieces a design may have: larger pieces or fewer/);
+    const refused = expand(sweep("short", [[0, 5, 0]], 5)); // prettier-ignore
+    expect(refused.problems[0]?.hint).toMatch(/; of beam it would take about 3\d\d$/);
+    // (and any other part)
+    const grid = expand({ op: "grid", step: [1, 1], counts: [30, 20], parts: [{ piece: "cube", at: [0, 0, 0] }] }); // prettier-ignore
+    expect(grid.notes.join()).toMatch(/takes 600 of the 1024 pieces/);
   });
 });
 

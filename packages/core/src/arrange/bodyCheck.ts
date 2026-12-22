@@ -3,12 +3,13 @@
  * the share that gets out at the worst place, and where. One that leaves past an end without a skin is no hole, and a
  * place in a piece has nothing open round it. Boxes, not meshes: a piece with holes of its own reads as whole.
  */
+import { minOf } from "../util/lists";
 import type { BodyField } from "./bodyField";
 import type { Cut } from "./bodyRaster";
 import { distance, placesAt, reached, type Line, type V3 } from "./curve";
 import { poseOf } from "./jointsShape";
 import type { Placed } from "./piece";
-import { lineMeets, solidOf, type Solid } from "./walkSpace";
+import { lineMeets, lineReaches, solidOf, type Solid } from "./walkSpace";
 
 /** A cut or an open end may come out this much wider, where a piece beside it was left out; more is a hole (tiles). */
 const EDGE = 0.5;
@@ -48,6 +49,41 @@ export const within = (p: V3, { lo, hi }: Cut, side: number, up: number): boolea
     const by = k === 1 ? up : side;
     return p[k] > lo[k] - by && p[k] < hi[k] + by;
   });
+
+/** Half the ways over the ground, evenly: each is looked along both ways. */
+const ACROSS = Array.from({ length: 12 }, (_, i): V3 => {
+  const a = (i * Math.PI) / 12;
+  return [Math.cos(a), 0, Math.sin(a)];
+});
+
+/**
+ * The room a body's pieces leave at its widest place along its path: the narrowest way across there, breast high over
+ * a floor (at the path without one), and how high it is over that floor. Infinity: open.
+ */
+export function roomIn(
+  line: Line,
+  pieces: readonly Placed[],
+  floor: number | null,
+): { wide: number; high: number } {
+  const boxes = pieces.map((p) => solidOf({ pose: poseOf(p), name: "" }));
+  const free = (o: V3, d: V3): number => minOf(boxes.map((b) => lineReaches(o, d, b)));
+  const back = ([x, y, z]: V3): V3 => [-x, -y, -z];
+  const total = reached(line).ends.at(-1) as number;
+  const n = Math.min(40, Math.ceil(total / 0.5));
+  let most = { wide: 0, high: 0 };
+  for (const [x, at, z] of placesAt(
+    line,
+    Array.from({ length: n + 1 }, (_, i) => (total * i) / Math.max(1, n)),
+  )) {
+    const eye = floor === null ? at : floor + 1;
+    const wide = minOf(ACROSS.map((d) => free([x, eye, z], d) + free([x, eye, z], back(d))));
+    if (wide <= most.wide) continue;
+    // (off the floor: its pieces' tops lie a hair apart)
+    const under = floor === null ? free([x, at, z], [0, -1, 0]) : 0.1;
+    most = { wide, high: under + free([x, floor === null ? at : floor + 0.1, z], [0, 1, 0]) };
+  }
+  return most;
+}
 
 /** The share of the lines that get out of a body through its skin at its worst place, and a point where one does. */
 export function leaks(

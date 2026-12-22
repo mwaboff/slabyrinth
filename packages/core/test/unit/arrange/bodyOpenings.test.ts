@@ -195,13 +195,14 @@ describe("floors", () => {
   });
 
   it("a way in at a floor's height leads onto it: no piece of the skin stands across its edge", () => {
-    const lying: Sweep = { path: [[-4, 2.4, 0], [4, 2.4, 0]], floors: [{ y: 0.5, piece: "board" }] }; // prettier-ignore
+    const floors = [{ y: 0.5, piece: "board" }];
+    const lying: Sweep = { path: [[-4, 2.4, 0], [4, 2.4, 0]], floors }; // prettier-ignore
     const door: Box = { from: [-0.8, 0.5, -3.4], to: [0.8, 2.8, -1.2] };
     for (const piece of ["tall", "wide"] as const)
       for (const [name, body] of [
         ["in its side", drum({ ...lying, piece, cuts: [door] })],
         ["at its open end", drum({ ...lying, piece, openEnds: "start" })],
-        ["in one that stands, half a piece up", drum({ piece, floors: lying.floors, cuts: [door] })],
+        ["in one that stands, half a piece up", drum({ piece, floors, cuts: [door] })],
       ] satisfies Array<[string, AssemblySweep]>) {
         const [floor] = walked([body]).decks;
         expect(floor?.stands, `${piece} ${name}`).toBeGreaterThan(0.9);

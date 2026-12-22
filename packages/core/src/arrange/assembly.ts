@@ -67,7 +67,7 @@ import {
   type ExpandLog,
 } from "./assemblyFrame";
 import { pushAll } from "../util/lists";
-import { bodyPieces } from "./assemblyBody";
+import { bodyPieces, HALF } from "./assemblyBody";
 import { turnAbout, type V3 } from "./curve";
 import {
   bounds,
@@ -308,6 +308,10 @@ function partsOf(parts: readonly AssemblyPart[], w: Where, run: Run, top: boolea
         "use fewer copies, larger pieces, or split it into designs placed apart",
       );
     }
+    if (top && laid.length > HALF)
+      run.log.notes.push(
+        `${labelOf(part, at)} takes ${laid.length} of the ${CAP} pieces a design may have: larger pieces or fewer copies there leave more for the rest`,
+      );
   }
   return run.over ? [] : out;
 }
@@ -454,7 +458,11 @@ function layPart(
     const pieces = piecesOf(part.piece, w, run, no);
     const floors = piecesOf((part.floors ?? []).map((f) => f.piece), w, run, no); // prettier-ignore
     if (pieces === null || floors === null) return null;
-    return bodyPieces(part, pieces, floors, copyContext(part, w, run, label, no), w.carried);
+    const design = Object.values(w.assembly.pieces).flatMap((id) => {
+      const snap = run.lib.pieces[id];
+      return snap?.kind === "prop" ? [run.snaps.piece(snap)] : [];
+    });
+    return bodyPieces(part, pieces, floors, design, copyContext(part, w, run, label, no), w.carried);
   }
   if (part.op === "ring" && part.axis !== undefined)
     return ringAboutLevel(part, part.axis, w, run, no, copyContext(part, w, run, label, no));
