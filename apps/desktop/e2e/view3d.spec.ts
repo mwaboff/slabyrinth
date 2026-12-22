@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { cleanRun, launch, newRun, type Run } from "./helpers";
+import { cleanRun, finishSetup, launch, newRun, type Run } from "./helpers";
 
 /**
  * The 3D viewer engine in the real (hidden) window: mounted by the test build's hook on a synthetic town of more than
@@ -322,26 +322,21 @@ const fixture = JSON.parse(
 const MINE: Record<string, unknown> = { ...fixture };
 for (const k of ["schema", "generator", "id"]) Reflect.deleteProperty(MINE, k);
 
-const TAB_STEPS = [
-  {
-    kind: "reply",
-    usage,
-    parts: [
-      {
-        type: "tool_call",
-        callId: "tc",
-        name: "create_plan",
-        input: {
-          replace: false,
-          summary: "First draft",
-          changes: ["A street over the workings"],
-          plan: MINE,
-        },
-      },
-    ],
-  },
-  { kind: "reply", usage, parts: [{ type: "text", text: "First take on the mining camp." }] },
-];
+const draftOf = (callId: string, replace: boolean, plan: Record<string, unknown>) => ({
+  kind: "reply",
+  usage,
+  parts: [
+    {
+      type: "tool_call",
+      callId,
+      name: "create_plan",
+      input: { replace, summary: "First draft", changes: ["A street over the workings"], plan },
+    },
+  ],
+});
+const saying = (text: string) => ({ kind: "reply", usage, parts: [{ type: "text", text }] });
+
+const TAB_STEPS = [draftOf("tc", false, MINE), saying("First take on the mining camp.")];
 
 /** Where the tab's screenshots go (git-ignored): SLAB_UI_SHOTS, else this checkout's docs/internal/renders/ui. */
 const uiShots =
@@ -581,6 +576,67 @@ test("the 3D tab: what it is, how to move, the colour key, a clicked piece, roof
     await status.getByRole("button", { name: "Show everything" }).click();
     await page.waitForTimeout(400);
     await shoot(page, "surface-boxes-notice.png");
+  } finally {
+    await app.close();
+    cleanRun(tabRun);
+  }
+});
+
+test("a new version while the 3D tab is open: the map on screen stays until the new one is in", async () => {
+  test.setTimeout(180_000);
+  const tabRun = newRun("slabyrinth-view3d-next-", [
+    ...TAB_STEPS,
+    draftOf("tc2", true, { ...MINE, seed: 4242 }),
+    saying("Another take on it."),
+  ]);
+  const { app, page } = await launch(tabRun);
+  try {
+    await page.setViewportSize({ width: 1600, height: 960 });
+    await finishSetup(page);
+    const composer = page.getByLabel("Message Slabyrinth");
+    await composer.fill("A mining camp over its workings");
+    await composer.press("Enter");
+    await expect(page.getByRole("button", { name: /Approve plan v1/ })).toBeVisible({ timeout: 30_000 });
+    await page.getByRole("tablist", { name: "Stage" }).getByRole("tab").nth(1).click();
+    await expect.poll(async () => (await probe(page)).mode, { timeout: 60_000 }).toMatch(/^(ready|still)$/);
+    if ((await probe(page)).mode === "still") {
+      console.log("view3d next version e2e: WebGL2 unavailable in the test window; nothing to hand over");
+      return;
+    }
+    await expect.poll(async () => (await probe(page)).drawn, { timeout: 30_000 }).toBeGreaterThan(1000);
+    // every state of the tab from here on: what the header names, the strip, and whether the tools work
+    await page.evaluate(() => {
+      const w = window as unknown as { __seen: string[]; __slabyrinthView3dTab?: { state: string } };
+      w.__seen = [];
+      const look = (): void => {
+        const text = (q: string): string => document.querySelector(q)?.textContent ?? "";
+        const now = [
+          w.__slabyrinthView3dTab?.state ?? "",
+          /v\d/.exec(text(".v3tools__what"))?.[0] ?? "",
+          /Building the 3D view of v\d/.exec(text(".v3next"))?.[0] ?? "",
+          document.querySelector<HTMLButtonElement>('[aria-label="3D view"] .tool')?.disabled === true
+            ? "tools off"
+            : "tools on",
+        ].join("|");
+        if (w.__seen.at(-1) !== now) w.__seen.push(now);
+      };
+      new MutationObserver(look).observe(document.body, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+        attributes: true,
+      });
+    });
+    await composer.fill("Again");
+    await composer.press("Enter");
+    const bar = page.getByRole("toolbar", { name: "3D view" });
+    await expect(bar).toContainText("v2 as TaleSpire will get it", { timeout: 60_000 });
+    const seen = await page.evaluate(() => (window as unknown as { __seen: string[] }).__seen);
+    // v1 named and usable under the strip, then v2: never a dead tab in between
+    expect(seen).toContain("ready|v1|Building the 3D view of v2|tools on");
+    expect(seen.at(-1)).toBe("ready|v2||tools on");
+    expect(seen.filter((s) => !s.startsWith("ready|") || s.endsWith("tools off"))).toEqual([]);
+    await expect.poll(async () => (await probe(page)).drawn, { timeout: 30_000 }).toBeGreaterThan(1000);
   } finally {
     await app.close();
     cleanRun(tabRun);

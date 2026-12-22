@@ -887,7 +887,12 @@ export function Stage() {
           <EmptyStage />
         </>
       ) : tab === "3d" ? (
-        <View3dStage plan={plan} version={previewVersion ?? snap?.head ?? 0} />
+        // (it keeps the map drawn while another version loads, and two maps can have the same version number)
+        <View3dStage
+          key={`3d:${snap?.projectId ?? ""}`}
+          plan={plan}
+          version={previewVersion ?? snap?.head ?? 0}
+        />
       ) : (
         <>
           <MapToolbar plan={plan} version={snap?.head ?? 0} />
