@@ -32,18 +32,15 @@ export function useRunPhase(): RunPhase {
   return useChat((s) => runPhase(s.live, s.inFlight));
 }
 
-/** Plan version numbers a run is moving between: the version it started from and the one it will leave. */
-export function versionSpan(head: number, newVersions: number): { from: number; to: number } {
-  const from = Math.max(0, head - newVersions);
-  return { from, to: newVersions > 0 ? head : from + 1 };
-}
-
-/** What the run is for, e.g. "Revising plan v3 → v4": the title above the line that says what happens now. */
-export function headline(phase: RunPhase, head: number, newVersions: number): string {
-  if (phase === "writing") {
-    const { from, to } = versionSpan(head, newVersions);
-    return from === 0 ? "Drawing the first plan" : `Revising plan v${from} → v${to}`;
-  }
+/**
+ * What the run is for, e.g. "Revising plan v3 → v4": the title above the line that says what happens now. `from` is the
+ * version it started from; each version it makes moves `head` on, before the call that made it has ended.
+ */
+export function headline(phase: RunPhase, from: number, head: number): string {
+  if (phase === "writing")
+    return from === 0
+      ? "Drawing the first plan"
+      : `Revising plan v${from} → v${head > from ? head : from + 1}`;
   return head > 0 ? `Working on plan v${head}` : "Working on your request";
 }
 
@@ -67,8 +64,10 @@ const PLAN_LINE: Record<string, string> = {
 };
 
 export interface RunWords {
-  /** For the small places: the map badge, the status bar, and the stepper, which has room for its first word. */
+  /** For the small places: the map badge, the status bar and the stepper. */
   word: string;
+  /** For the stepper, which has room for one word, where `word` is longer. */
+  short?: string;
   /** For the cards. */
   line: string;
 }
@@ -79,7 +78,7 @@ export function describe(doing: Doing, first: boolean, now: number, stopping = f
   switch (doing.kind) {
     case "waiting":
       // (never just "Waiting": it would read as waiting for the GM)
-      return { word: "Waiting for Claude", line: "Waiting for Claude" };
+      return { word: "Waiting for Claude", short: "Working", line: "Waiting for Claude" };
     case "thinking":
       return { word: "Thinking", line: doing.title ?? "Thinking" };
     case "reply":
@@ -110,6 +109,12 @@ export function describe(doing: Doing, first: boolean, now: number, stopping = f
 export const QUIET_MS = 45_000;
 
 /**
+ * After this long it is no thought any more: the connection was probably lost (a computer that slept hears nothing of
+ * that). 10 minutes is how long Anthropic's own client waits for an answer before it gives up.
+ */
+export const LOST_MS = 10 * 60_000;
+
+/**
  * The calm second line when nothing has come from Claude since `heardAt` for a long time, or null. It goes with the next
  * event. While the app itself works, or waits to ask again, silence says nothing about Claude.
  */
@@ -120,6 +125,12 @@ export function quietLine(doing: Doing, heardAt: number, now: number): string | 
   // in steps: the clock beside it counts the seconds, this line stays calm
   const seconds = Math.floor(silentMs / 5000) * 5;
   const minutes = Math.floor(seconds / 60);
+  if (silentMs >= LOST_MS) {
+    const hours = Math.floor(minutes / 60);
+    const long =
+      hours === 0 ? `over ${minutes} minutes` : hours === 1 ? "over an hour" : `over ${hours} hours`;
+    return `Nothing from Claude for ${long}. The connection was probably lost: stop, then send your message again.`;
+  }
   const time =
     minutes === 0 ? `${seconds}\u00a0s` : minutes === 1 ? "over a minute" : `over ${minutes} minutes`;
   const why = doing.kind === "thinking" ? "Long thoughts can do that" : "Claude may be busy";
@@ -138,8 +149,6 @@ function playfulLine(run: number, turn: number): string {
 }
 
 const SENT: Doing = { kind: "waiting" };
-const isFirst = (head: number, live: TurnState | null): boolean =>
-  versionSpan(head, live?.newVersions.length ?? 0).from === 0;
 
 /** Everything a card shows of the run, as it stands at `now` (words only: unchanged words are no re-render). */
 export interface RunView extends RunWords {
@@ -164,10 +173,10 @@ export function runView(s: ChatNow, head: number, now: number): RunView | null {
   // heard from: next to "Quiet for 50 s" the main line is the plain one.
   const playful = doing.kind === "thinking" && !s.stopping && quiet === null;
   const turn = playful ? Math.floor(elapsedMs / PLAYFUL_MS) : null;
+  const from = s.live?.startHead ?? head;
   return {
-    ...describe(doing, isFirst(head, s.live), now, s.stopping),
-    title:
-      turn === null ? headline(phase, head, s.live?.newVersions.length ?? 0) : playfulLine(startedAt, turn),
+    ...describe(doing, from === 0, now, s.stopping),
+    title: turn === null ? headline(phase, from, head) : playfulLine(startedAt, turn),
     turn,
     quiet,
     // whole seconds that have passed (duration() rounds)
@@ -175,10 +184,13 @@ export function runView(s: ChatNow, head: number, now: number): RunView | null {
   };
 }
 
-/** The one word for the small places, or null when nothing runs. It never depends on the clock. */
-export function useRunWord(): string | null {
+/** The word for the small places (`short`: for the stepper), or null when nothing runs. It never depends on the clock. */
+export function useRunWord(short = false): string | null {
   const head = useProject((s) => s.snap?.head ?? 0);
-  return useChat((s) => runView(s, head, 0)?.word ?? null);
+  return useChat((s) => {
+    const v = runView(s, head, 0);
+    return (short ? v?.short : undefined) ?? v?.word ?? null;
+  });
 }
 
 /** Text for the polite live region: said when a run starts and when it ends. */

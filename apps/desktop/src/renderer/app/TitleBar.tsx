@@ -69,7 +69,7 @@ function Stepper() {
   const setTab = useMap((s) => s.setTab);
   const setBriefOpen = useApp((s) => s.setBriefOpen);
   const focus = useChat((s) => s.focusComposer);
-  const word = useRunWord();
+  const word = useRunWord(true);
   if (!snap) return null;
   const working = word !== null;
   const phase = phaseOf(snap);
@@ -143,7 +143,7 @@ function Stepper() {
               {s.current && working && (
                 <>
                   {" "}
-                  <span className="step__live">· {word.split(" ")[0]?.toLowerCase()}</span>
+                  <span className="step__live">· {word.toLowerCase()}</span>
                 </>
               )}
             </span>

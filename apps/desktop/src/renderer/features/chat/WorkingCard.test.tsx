@@ -11,7 +11,7 @@ import { setBridge } from "../../bridge/client";
 import { useChat } from "../../stores/chat";
 import { useProject } from "../../stores/project";
 import { RunAnnouncer, WorkingCard } from "./WorkingCard";
-import { PLAYFUL_MS, QUIET_MS, headline, runAnnouncement, runView, versionSpan } from "./activity";
+import { LOST_MS, PLAYFUL_MS, QUIET_MS, headline, runAnnouncement, runView } from "./activity";
 import { THINKING_LINES } from "./thinkingLines";
 
 const sel = { providerId: "anthropic", modelId: "m", effort: null };
@@ -372,6 +372,25 @@ describe("a long silence", () => {
     expect(quiet()).toMatch(/^Quiet for over 2 minutes\./);
   });
 
+  it("is no thought any more after ten minutes, or a night's sleep: it says what to do", () => {
+    const lost = (how: string): string =>
+      `Nothing from Claude for ${how}. The connection was probably lost: stop, then send your message again.`;
+    play(started, thinking("Counting the doors"));
+    vi.advanceTimersByTime(LOST_MS - 1000);
+    expect(quiet()).toBe(
+      "Quiet for over 9 minutes. Long thoughts can do that; you can keep waiting or stop.",
+    );
+    vi.advanceTimersByTime(1000);
+    expect(quiet()).toBe(lost("over 10 minutes"));
+    vi.advanceTimersByTime(50 * 60_000);
+    expect(quiet()).toBe(lost("over an hour"));
+    vi.advanceTimersByTime(7 * 60 * 60_000);
+    expect(quiet()).toBe(lost("over 8 hours"));
+    // it was only slow: the line goes as any other
+    play(thinking());
+    expect(quiet()).toBeNull();
+  });
+
   it("is never blamed on Claude while the app works, waits to retry or stops", () => {
     play(started, call("compile_preview"), usage);
     vi.advanceTimersByTime(90_000);
@@ -425,13 +444,14 @@ describe("re-rendering", () => {
 
 describe("headline and announcer", () => {
   it("names the versions a run moves between", () => {
-    expect(headline("working", 3, 0)).toBe("Working on plan v3");
+    expect(headline("working", 3, 3)).toBe("Working on plan v3");
     expect(headline("working", 0, 0)).toBe("Working on your request");
-    expect(headline("writing", 3, 0)).toBe("Revising plan v3 → v4");
+    expect(headline("writing", 3, 3)).toBe("Revising plan v3 → v4");
     // the new version has already landed: head moved to 4
-    expect(headline("writing", 4, 1)).toBe("Revising plan v3 → v4");
+    expect(headline("writing", 3, 4)).toBe("Revising plan v3 → v4");
     expect(headline("writing", 0, 0)).toBe("Drawing the first plan");
-    expect(versionSpan(4, 1)).toEqual({ from: 3, to: 4 });
+    // (in main's own order: src/conformance/run.conformance.test.tsx)
+    expect(headline("writing", 0, 1)).toBe("Drawing the first plan");
   });
 
   it("words the start and how the run ended", () => {
