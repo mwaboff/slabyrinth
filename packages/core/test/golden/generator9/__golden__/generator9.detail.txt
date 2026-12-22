@@ -18,7 +18,6 @@ plans/assembly-ground@9 review bare_ground 1
 plans/assembly-ground@9 review board_rectangular 1
 plans/assembly-ground@9 review dead_space 1
 plans/assembly-ground@9 review flat_map 1
-plans/assembly-ground@9 review no_focal_point 1
 plans/assembly-ground@9 review no_relief 1
 plans/building-rooms-street-v1 g pieces feature 402
 plans/building-rooms-street-v1 g pieces fill 48
@@ -3357,13 +3356,13 @@ plans/example-a@9 l2 part floor:floor.cobble 32
 plans/example-a@9 l2 part floor:floor.rock 39
 plans/example-a@9 l2 part landing~room#0 1
 plans/example-a@9 l2 part landing~room#1 1
-plans/example-a@9 l1 pieces feature 89
-plans/example-a@9 l1 pieces fill 100
+plans/example-a@9 l1 pieces feature 76
+plans/example-a@9 l1 pieces fill 91
 plans/example-a@9 l1 pieces floor 95
 plans/example-a@9 l1 pieces opening 4
-plans/example-a@9 l1 pieces wall 150
+plans/example-a@9 l1 pieces wall 148
 plans/example-a@9 l1 pieces wall_post 27
-plans/example-a@9 l1 layer site 465
+plans/example-a@9 l1 layer site 441
 plans/example-a@9 l1 part c1~a 1
 plans/example-a@9 l1 part c1~b 1
 plans/example-a@9 l1 part c1~room#0 1
@@ -3377,40 +3376,13 @@ plans/example-a@9 l1 part guard~deadend#0 1
 plans/example-a@9 l1 part guard~deadend#1 1
 plans/example-a@9 l1 part hall~room#0 1
 plans/example-a@9 l1 part hall~room#1 1
-plans/example-a@9 l1 part hall~room#10 1
-plans/example-a@9 l1 part hall~room#11 1
-plans/example-a@9 l1 part hall~room#12 1
-plans/example-a@9 l1 part hall~room#13 1
-plans/example-a@9 l1 part hall~room#14 1
-plans/example-a@9 l1 part hall~room#15 1
-plans/example-a@9 l1 part hall~room#16 1
-plans/example-a@9 l1 part hall~room#17 1
-plans/example-a@9 l1 part hall~room#18 1
-plans/example-a@9 l1 part hall~room#19 1
 plans/example-a@9 l1 part hall~room#2 1
-plans/example-a@9 l1 part hall~room#20 1
-plans/example-a@9 l1 part hall~room#21 1
-plans/example-a@9 l1 part hall~room#22 1
-plans/example-a@9 l1 part hall~room#23 1
-plans/example-a@9 l1 part hall~room#24 1
-plans/example-a@9 l1 part hall~room#25 1
-plans/example-a@9 l1 part hall~room#26 1
-plans/example-a@9 l1 part hall~room#27 1
-plans/example-a@9 l1 part hall~room#28 1
-plans/example-a@9 l1 part hall~room#29 1
 plans/example-a@9 l1 part hall~room#3 1
-plans/example-a@9 l1 part hall~room#30 1
-plans/example-a@9 l1 part hall~room#31 1
-plans/example-a@9 l1 part hall~room#32 1
-plans/example-a@9 l1 part hall~room#33 1
-plans/example-a@9 l1 part hall~room#34 1
-plans/example-a@9 l1 part hall~room#35 1
 plans/example-a@9 l1 part hall~room#4 1
 plans/example-a@9 l1 part hall~room#5 1
 plans/example-a@9 l1 part hall~room#6 1
 plans/example-a@9 l1 part hall~room#7 1
 plans/example-a@9 l1 part hall~room#8 1
-plans/example-a@9 l1 part hall~room#9 1
 plans/example-a@9 l1 part ossuary~room#0 1
 plans/example-a@9 l1 part ossuary~room#1 1
 plans/example-a@9 l1 part ossuary~room#2 1
@@ -3426,36 +3398,27 @@ plans/example-a@9 l2 feature shelf_line 6
 plans/example-a@9 l2 feature statue 1
 plans/example-a@9 l2 feature torch_wall 5
 plans/example-a@9 l1 feature armor_stand 1
-plans/example-a@9 l1 feature barrel 2
-plans/example-a@9 l1 feature bench 7
 plans/example-a@9 l1 feature bones 1
-plans/example-a@9 l1 feature brazier 1
 plans/example-a@9 l1 feature bunk_bed 3
-plans/example-a@9 l1 feature candles 1
-plans/example-a@9 l1 feature chair 4
-plans/example-a@9 l1 feature chest 3
-plans/example-a@9 l1 feature clutter 12
+plans/example-a@9 l1 feature chest 2
+plans/example-a@9 l1 feature clutter 1
 plans/example-a@9 l1 feature coffin 2
-plans/example-a@9 l1 feature debris 14
+plans/example-a@9 l1 feature debris 23
 plans/example-a@9 l1 feature pillar 8
 plans/example-a@9 l1 feature rubble 3
-plans/example-a@9 l1 feature rug 1
 plans/example-a@9 l1 feature sarcophagus 3
-plans/example-a@9 l1 feature shelf_line 6
 plans/example-a@9 l1 feature statue 1
-plans/example-a@9 l1 feature table 2
-plans/example-a@9 l1 feature torch_wall 8
+plans/example-a@9 l1 feature torch_wall 17
 plans/example-a@9 grid net tiles 0, parts 0, props 0, reseated 0, left 0, stranded 0, turned 0, columns 14
-plans/example-a@9 diag info footprint_mismatch 4
+plans/example-a@9 diag info footprint_mismatch 3
 plans/example-a@9 diag info role_missing 2
 plans/example-a@9 diag info secret_door_plug 1
-plans/example-a@9 diag info verify_props_overlap 1
 plans/example-a@9 diag info verify_water_level 1
 plans/example-a@9 review cave_floor_flat 1
 plans/example-a@9 review cave_mass_gaps 1
 plans/example-a@9 review cave_rock_uncovered 1
 plans/example-a@9 review floor_patchwork 1
-plans/example-a@9 review levels_close 1
+plans/example-a@9 review furniture_adrift 1
 plans/example-b g pieces feature 246
 plans/example-b g pieces fill 44
 plans/example-b g pieces floor 1225
@@ -8337,7 +8300,6 @@ plans/multi-level-stairs@9 roof feature custom 1
 plans/multi-level-stairs@9 diag info footprint_mismatch 2
 plans/multi-level-stairs@9 diag warning custom_unresolved 1
 plans/multi-level-stairs@9 review brief_not_met 1
-plans/multi-level-stairs@9 review levels_close 2
 plans/multi-level-stairs@9 review pieces_substituted 1
 plans/night-market-v1 g pieces feature 360
 plans/night-market-v1 g pieces fill 336
@@ -10428,7 +10390,7 @@ plans/shape-helpers-yard@9 review board_rectangular 1
 plans/shape-helpers-yard@9 review brief_not_met 1
 plans/shape-helpers-yard@9 review dead_space 1
 plans/shape-helpers-yard@9 review flat_map 1
-plans/shape-helpers-yard@9 review no_focal_point 1
+plans/shape-helpers-yard@9 review no_relief 1
 plans/single-room l1 pieces feature 5
 plans/single-room l1 pieces floor 12
 plans/single-room l1 pieces wall 14
@@ -14034,7 +13996,7 @@ plans/upper-rooms-city-v1 diag info verify_prop_nudged 20
 plans/upper-rooms-city-v1 diag info verify_props_overlap 1
 plans/upper-rooms-city-v1 review blank_lot 1
 plans/upper-rooms-city-v1 review no_relief 1
-plans/upper-rooms-city-v1@9 g pieces feature 200
+plans/upper-rooms-city-v1@9 g pieces feature 199
 plans/upper-rooms-city-v1@9 g pieces fill 616
 plans/upper-rooms-city-v1@9 g pieces floor 1099
 plans/upper-rooms-city-v1@9 g pieces link 6
@@ -14042,7 +14004,7 @@ plans/upper-rooms-city-v1@9 g pieces opening 40
 plans/upper-rooms-city-v1@9 g pieces wall 235
 plans/upper-rooms-city-v1@9 g pieces wall_post 90
 plans/upper-rooms-city-v1@9 g layer roof 432
-plans/upper-rooms-city-v1@9 g layer site 1661
+plans/upper-rooms-city-v1@9 g layer site 1660
 plans/upper-rooms-city-v1@9 g layer storey:0 193
 plans/upper-rooms-city-v1@9 g part clock~ceiling 13
 plans/upper-rooms-city-v1@9 g part clock~door0 1
@@ -14161,7 +14123,6 @@ plans/upper-rooms-city-v1@9 g part floor:floor.cobble 91
 plans/upper-rooms-city-v1@9 g part floor:floor.flagstone 431
 plans/upper-rooms-city-v1@9 g part floor:floor.stone_tile 290
 plans/upper-rooms-city-v1@9 g part jambPosts@face:B:counting:main:0:out:S:16:19:op:counting~door0 2
-plans/upper-rooms-city-v1@9 g part layeredGround@zone:counting~room0#3,1 1
 plans/upper-rooms-city-v1@9 g part tenement~door0 1
 plans/upper-rooms-city-v1@9 g part tenement~inner0 1
 plans/upper-rooms-city-v1@9 g part tenement~inner1 1
@@ -16789,7 +16750,7 @@ plans/upper-storeys-styles-v1 diag info verify_prop_nudged 3
 plans/upper-storeys-styles-v1 review blank_lot 1
 plans/upper-storeys-styles-v1 review no_relief 1
 plans/upper-storeys-styles-v1 review pieces_substituted 1
-plans/upper-storeys-styles-v1@9 g pieces feature 344
+plans/upper-storeys-styles-v1@9 g pieces feature 341
 plans/upper-storeys-styles-v1@9 g pieces fill 632
 plans/upper-storeys-styles-v1@9 g pieces floor 1101
 plans/upper-storeys-styles-v1@9 g pieces link 8
@@ -16797,7 +16758,7 @@ plans/upper-storeys-styles-v1@9 g pieces opening 36
 plans/upper-storeys-styles-v1@9 g pieces wall 194
 plans/upper-storeys-styles-v1@9 g pieces wall_post 58
 plans/upper-storeys-styles-v1@9 g layer roof 334
-plans/upper-storeys-styles-v1@9 g layer site 1876
+plans/upper-storeys-styles-v1@9 g layer site 1873
 plans/upper-storeys-styles-v1@9 g layer storey:0 163
 plans/upper-storeys-styles-v1@9 g part courtyard~door0 1
 plans/upper-storeys-styles-v1@9 g part courtyard~inner1 1
@@ -16892,8 +16853,6 @@ plans/upper-storeys-styles-v1@9 g part floor:floor.cobble 73
 plans/upper-storeys-styles-v1@9 g part floor:floor.flagstone 529
 plans/upper-storeys-styles-v1@9 g part floor:floor.stone_tile 262
 plans/upper-storeys-styles-v1@9 g part jambPosts@face:B:flat:main:0:out:S:10:13:op:flat~door0 1
-plans/upper-storeys-styles-v1@9 g part layeredGround@zone:office~room0#1,0 2
-plans/upper-storeys-styles-v1@9 g part layeredGround@zone:office~room0#1,1 1
 plans/upper-storeys-styles-v1@9 g part office~door0 2
 plans/upper-storeys-styles-v1@9 g part office~inner0 1
 plans/upper-storeys-styles-v1@9 g part office~light 1

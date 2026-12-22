@@ -29,6 +29,7 @@ import { CELL, CELL_FLAG } from "../contracts/resolved";
 import { LIGHT_FEATURES, featureInfo } from "../gen/catalog";
 import { SIDES, SIDE_STEP } from "../gen/gridGeometry";
 import { LevelGrid } from "../resolve/levelGrid";
+import { mapWords } from "../gen/doubleWords";
 import { type RoomClass, type RoomKind, classifyRoom, furnishedPurpose } from "../gen/roomPurpose";
 import { roomTargets } from "../gen/roomTraits";
 import { generatorProfile } from "../plan/generator";
@@ -205,10 +206,15 @@ export function interiorNotes(
     const byId = new Map<string, Area>(
       (plan.levels.find((l) => l.id === levelId)?.areas ?? []).map((a) => [a.id, a]),
     );
+    const level = plan.levels.find((l) => l.id === levelId);
+    const about = gen.backedRoomWords && level ? mapWords(plan, level) : undefined;
     return (a: ResolvedArea): RoomClass => {
-      const kind = classifyRoom(byId.get(a.id) ?? a, {
+      const own = byId.get(a.id);
+      const kind = classifyRoom(own ?? a, {
         kinds: gen.roomKinds,
         stated: gen.statedCharacter,
+        // (a room the plan did not write is the generator's, named by its use)
+        about: own ? about : undefined,
       }).kind;
       return { ...resolvedRoomClass(a), ...(kind !== undefined ? { kind } : {}) };
     };

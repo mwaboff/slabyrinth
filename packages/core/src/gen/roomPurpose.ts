@@ -26,10 +26,12 @@
  *
  * Words are matched whole: a text is split into runs of the letters a-z (lower-cased), and each run is looked up in
  * the word lists below; every word names at most one purpose (checked when this module loads), so the order of the
- * purposes never decides a match. Plurals and spellings are listed as words of their own.
+ * purposes never decides a match. Plurals and spellings are listed as words of their own. From generator 9 a word that
+ * is as often something else ("cells", "hall", "bar") is read only in company (gen/doubleWords.ts).
  */
 import type { Material, PlaceCondition, RoomPurpose } from "../contracts/plan";
 import type { FloorFamily } from "../contracts/resolved";
+import { lexiconInCompany, type MapWords, wordsOf } from "./doubleWords";
 
 export type { RoomPurpose } from "../contracts/plan";
 
@@ -558,9 +560,6 @@ const KIND_OF_WORD: ReadonlyMap<string, Reading> = (() => {
 /** How much of the notes is read for a use (their opening, where a GM says what the room is). */
 const NOTES_READ = 160;
 
-/** The whole words of a text, lower-cased: runs of the letters a-z. */
-const wordsOf = (text: string): string[] => text.toLowerCase().match(/[a-z]+/g) ?? [];
-
 /** The whole words in the first `n` characters of a text (a word the limit cuts through is left out). */
 function leadingWords(text: string, n: number): string[] {
   const words = wordsOf(text.slice(0, n));
@@ -631,9 +630,23 @@ export interface RoomClass {
  * the purpose is then a new kind's host, and the result carries the kind. `stated` (generator 5, switch
  * `statedCharacter`): a stated condition is the room's state of wreckage in place of its words: ruined is wrecked (a
  * ruin, abandoned, as "Ruined kitchen" is), any other value is not ("Collapsed hall" stated intact is restored).
+ * `about` (generator 9, switch `backedRoomWords`; what the map says of itself): a word with two meanings is read only
+ * in company (gen/doubleWords.ts); under a stated purpose it still names the kind of room that lives in it.
  */
-export function classifyRoom(area: RoomWords, opts: { kinds?: boolean; stated?: boolean } = {}): RoomClass {
-  const lexicon = opts.kinds === true ? KIND_OF_WORD : PURPOSE_OF_WORD;
+export function classifyRoom(
+  area: RoomWords,
+  opts: { kinds?: boolean; stated?: boolean; about?: MapWords | undefined } = {},
+): RoomClass {
+  const every = opts.kinds === true ? KIND_OF_WORD : PURPOSE_OF_WORD;
+  const lexicon =
+    opts.about === undefined || area.purpose !== undefined
+      ? every
+      : lexiconInCompany(
+          every,
+          opts.about,
+          wordsOf([area.name, ...(area.tags ?? [])].join(" ")),
+          wordsOf(area.notes ?? ""),
+        );
   const phrases = [area.name ?? "", ...(area.tags ?? [])].map((t) => readPhrase(t, lexicon));
   const neglect = phrases.some((ph) => ph.neglect);
   const wrecked =

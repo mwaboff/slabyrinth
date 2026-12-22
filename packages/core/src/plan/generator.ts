@@ -860,6 +860,10 @@ const SWITCHES = {
     9,
     "A height op over a cave's floor that finds the height it sets is not said to change nothing (resolve/level/caves.ts withdrawHeldFloors): it keeps that floor flat and its walls as drawn. Before, the no_effect warning said to remove it, and without it the cave's own shelves rose back over the floor and half buried the walls.",
   ),
+  backedRoomWords: on(
+    9,
+    "A word with two meanings (cells, hall, bar, bed ...: gen/doubleWords.ts) names what a room is for only in company: another word of that use in the room's name, tags or notes or in what the map says of itself, or a word of the place where it has that meaning; alone it is read as nothing. Before, the word alone decided: the cells of a comb became a gaol nobody keeps, with rubble on its floors.",
+  ),
   keptRoomsSwept: on(
     9,
     "A kept-up room is swept: a room or corridor with no wear on a built floor takes no ground cover, and one the plan states intact (itself, or the place around it when its own words say nothing: resolve/character.ts statedIntact) has no wear, no rubble at its walls and no remains, whatever its theme's finish or its kind. `roomDress: false` keeps ground cover and wall-foot rubble out of the level's rooms too. Before, a polished hall stated intact on a level that asked for no dressing was strewn with pebbles, rubble and bones.",
