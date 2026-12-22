@@ -31,7 +31,8 @@ function ModelPopover({
   const changeEffort = useChat((s) => s.changeEffort);
   const busy = useChat((s) => s.live !== null);
   const [snapped, setSnapped] = useState<EffortLevel | null>(null);
-  const [switchNote, setSwitchNote] = useState<string | null>(null);
+  /** What the switch just made means for the conversation, every point of it. */
+  const [switchNotes, setSwitchNotes] = useState<readonly string[]>([]);
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(true, [ref, anchor], onClose, anchor);
   useEffect(() => {
@@ -47,8 +48,11 @@ function ModelPopover({
     setSnapped(s.snapped ? sel.effort : null);
     const next = { providerId: m.providerId, modelId: m.modelId, effort: s.effort };
     try {
-      const impact = m.modelId !== sel.modelId ? await call("chat:previewSwitch", { selection: next }) : null;
-      setSwitchNote(impact?.messages[0] ?? null);
+      // (before the first reply there is nothing a switch could lose)
+      const matters =
+        m.modelId !== sel.modelId && useChat.getState().items.some((i) => i.type === "assistant");
+      const impact = matters ? await call("chat:previewSwitch", { selection: next }) : null;
+      setSwitchNotes(impact?.messages ?? []);
       await changeSelection(next);
     } catch (e) {
       useApp.getState().toast({ lead: "Couldn't switch model.", body: errorMessage(e), tone: "error" });
@@ -63,7 +67,11 @@ function ModelPopover({
     >
       <h4 className="eyebrow modelpop__h">Model</h4>
       <ModelList models={models} value={sel.modelId} caps={caps} onPick={(m) => void pick(m)} />
-      {switchNote !== null && <p className="modelpop__note">{switchNote}</p>}
+      {switchNotes.map((note) => (
+        <p key={note} className="modelpop__note">
+          {note}
+        </p>
+      ))}
       {model?.effort.supported === true && (
         <div className="modelpop__effort">
           <div className="modelpop__effh">

@@ -61,7 +61,10 @@ export function chatHandlers(s: FakeState): HandlerGroup<ChatChannels> {
             cacheReset: true,
             reasoningDropped: true,
             estimatedExtraCost: 0.03,
-            messages: ["The next message re-reads the conversation without the cache."],
+            messages: [
+              "The next message re-reads the conversation without the cache.",
+              "The new model sees the conversation, but not the reasoning behind earlier replies.",
+            ],
           };
     },
     "chat:setSelection": ({ selection }) => {

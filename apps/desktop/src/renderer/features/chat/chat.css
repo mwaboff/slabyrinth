@@ -1042,6 +1042,10 @@
   padding: var(--s10) var(--s14) 0;
 }
 
+.modelpop__note + .modelpop__note {
+  padding-top: var(--s4);
+}
+
 /* model list + effort (shared with Settings) */
 .mlist {
   display: flex;

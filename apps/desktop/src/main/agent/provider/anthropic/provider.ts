@@ -440,9 +440,7 @@ export class AnthropicProvider implements ChatProvider {
       // no dollar figure in the words: the app shows only what was counted
       const messages = ["The next message re-reads the conversation without the cache."];
       if (reasoningDropped)
-        messages.push(
-          "Earlier hidden reasoning isn't carried over to the new model; the conversation itself is.",
-        );
+        messages.push("The new model sees the conversation, but not the reasoning behind earlier replies.");
       return {
         cacheReset: true,
         reasoningDropped,

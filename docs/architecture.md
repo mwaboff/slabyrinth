@@ -1519,7 +1519,7 @@ This removes the clipboard step but not hand placement. Open questions: whether 
    4. drop with a warning.
 
    The build still always succeeds, and `ExportBundle.substitutions` feeds the UX warning row ("Dungeon Wall 03 → Dungeon Wall 01, 38 places"). A catalog-based "closest asset" can appear as a **suggestion** in Settings ▸ Asset library for the later palette editor.
-3. **UX "recommended mid-tier model (Sonnet)" vs the brief's default `claude-opus-5-5`.** Chosen: Opus 5.5 at medium, marked Recommended. Sonnet 5.5 is offered as the cheaper option. Needs a decision.
+3. **UX "recommended mid-tier model (Sonnet)" vs the brief's default (Opus).** Decided with the move to Claude 5.6 (`decisions.md`, 2026-12-21): Sonnet 5.6 at medium is the default and marked Recommended. Opus 5.6 is offered beside it.
 4. **UX §9.4 per-seam markers vs research's two global corner markers.** Chosen: corner markers, with the second raised to the top of the map (an extension; verify in game). Paste-guide copy must change.
 5. **UX §8.7 "JSON, optionally zipped".** Plain JSON in v1; the reader accepts gzip.
 6. **UX §5.6 "Stopping keeps streamed text".** Kept for display only and never sent back to the model.
@@ -1544,7 +1544,7 @@ This removes the clipboard step but not hand placement. Open questions: whether 
 ## 11. Open questions (need a decision from you or the user)
 
 1. Should levels be stacked at real heights or placed side by side by default in TaleSpire? (UX Q1; it affects marker placement and the paste guide.)
-2. Should the default model be Opus 5.5 at medium (better plans, about 2× Sonnet's cost) or Sonnet 5.5?
+2. The default model: decided, Sonnet 5.6 at medium (section 10, item 3).
 3. Can the server-side beta features be enabled by default for users' own keys? These are refusal fallbacks to other Claude models, compaction, thinking binding, and per-message effort. The plan is "on, with automatic disable on 400".
 4. Spending warning defaults: the UX suggests $0.25 per action and $2 per project.
 5. How deep should GM notes go (UX Q2)? It affects prompt guidance and output cost.

@@ -71,9 +71,10 @@ export function ModelList({
 }) {
   const { curated, other } = buildModelSections(models);
   const [showOther, setShowOther] = useState(false);
-  // A selected "other" model keeps its row visible even while the section is collapsed.
-  const otherOpen = showOther || other.some((m) => m.modelId === value);
-  const usable = [...curated, ...(otherOpen ? other : [])];
+  // Closed, the section hides every other model but the selected one, whose row stays with the ones above.
+  const kept = showOther ? [] : other.filter((m) => m.modelId === value);
+  const hidden = other.length - kept.length;
+  const usable = [...curated, ...kept, ...(showOther ? other : [])];
   const onKey = (e: KeyboardEvent<HTMLDivElement>): void => {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     e.preventDefault();
@@ -119,21 +120,20 @@ export function ModelList({
   return (
     <div className="mlist" role="radiogroup" aria-label={ariaLabel} onKeyDown={onKey}>
       {curated.map(row)}
-      {other.length > 0 && (
-        <>
-          <button
-            type="button"
-            className="mlist__other eyebrow"
-            aria-expanded={otherOpen}
-            onClick={() => {
-              setShowOther(!otherOpen);
-            }}
-          >
-            {otherOpen ? "Hide other models" : `Show other models (${other.length})`}
-          </button>
-          {otherOpen && other.map(row)}
-        </>
+      {kept.map(row)}
+      {hidden > 0 && (
+        <button
+          type="button"
+          className="mlist__other eyebrow"
+          aria-expanded={showOther}
+          onClick={() => {
+            setShowOther(!showOther);
+          }}
+        >
+          {showOther ? "Hide other models" : `Show other models (${hidden})`}
+        </button>
       )}
+      {showOther && other.map(row)}
     </div>
   );
 }
