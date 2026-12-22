@@ -75,6 +75,7 @@ export async function projectRig(
     lockEnv?: LockEnv;
     autosaveDelayMs?: number;
     dir?: string;
+    writeFile?: (file: string, data: string) => Promise<void>;
     moveFile?: (from: string, to: string) => Promise<void>;
   } = {},
 ): Promise<ProjectRig> {
@@ -102,6 +103,7 @@ export async function projectRig(
     },
     showItemInFolder: () => undefined,
     ...(opts.lockEnv ? { lockEnv: opts.lockEnv } : {}),
+    ...(opts.writeFile ? { writeFile: opts.writeFile } : {}),
     ...(opts.moveFile ? { moveFile: opts.moveFile } : {}),
     autosaveDelayMs: opts.autosaveDelayMs ?? 20,
   });

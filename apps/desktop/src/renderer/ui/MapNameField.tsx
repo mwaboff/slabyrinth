@@ -5,6 +5,11 @@ import { Icon } from "./Icon";
 /** The longest name the field takes. */
 const NAME_MAX = 60;
 
+/** On a card at the window's edge the reason would come up out of sight. */
+const intoView = (el: HTMLElement | null): void => {
+  el?.scrollIntoView({ block: "nearest" });
+};
+
 /**
  * The field a map's name is typed in (title bar, Home's cards). Enter, or leaving the field, saves the name; Escape,
  * and a name left empty or unchanged, keep the old one. A name the map can't have leaves the field open with what was
@@ -74,7 +79,7 @@ export function MapNameField({
         }}
       />
       {problem !== null && (
-        <p id={problemId} className="mapname__problem" role="alert">
+        <p ref={intoView} id={problemId} className="mapname__problem" role="alert">
           <Icon name="error" size="sm" />
           <span>{problem}</span>
         </p>

@@ -12,6 +12,7 @@ import { createDispatcher } from "../ipc/router";
 import { requestSchemas } from "../../shared/schemas/ipc";
 import { settingsPatchSchema } from "../../shared/schemas/settings";
 import { memoryLogger } from "../logger";
+import { writeFileAtomic } from "../util/atomicWrite";
 import { checkLocalPath } from "../util/safePath";
 import { SettingsStore } from "./settingsStore";
 import { projectRig, scriptedDialogs, tempDir, type ProjectRig } from "./testing/helpers";
@@ -294,31 +295,33 @@ describe("LOW 6/7/8: head moves, rename and lifecycle races", () => {
     expect(fs.existsSync(rig.projects.filePath as string)).toBe(true);
   });
 
-  it("rename works while a turn runs, and what the turn saves during the move lands in the new file", async () => {
-    let start: () => void = () => undefined;
-    let moving: () => void = () => undefined;
-    const held = new Promise<void>((r) => (start = r));
-    const reached = new Promise<void>((r) => (moving = r));
+  it("rename works while a turn runs, and a save it catches half-way never brings the old file back", async () => {
+    let writing: (() => void) | null = null;
+    let finish: () => void = () => undefined;
+    const held = new Promise<void>((r) => (finish = r));
     rig = await projectRig({
       autosaveDelayMs: 1,
-      moveFile: async (from, to) => {
-        moving();
-        await held;
-        await fsp.rename(from, to);
+      writeFile: async (file, data) => {
+        if (writing) {
+          writing();
+          await held;
+        }
+        await writeFileAtomic(file, data, { backup: true });
       },
     });
     const old = (await rig.projects.create({ name: "Before" })).filePath as string;
     rig.projects.setBusy({ turnId: "t" });
-    const renaming = rig.projects.rename("After");
-    await reached;
-    // the run goes on while the file is on its way: a version, an autosave, the end of the turn
     const commit = { plan: FIXTURE_PLAN, author: "ai", summary: "v", cause: { type: "create" } } as const;
+    const halfWay = new Promise<void>((r) => (writing = r));
     rig.projects.commitVersion(commit);
-    await new Promise((r) => setTimeout(r, 20));
-    const saving = rig.projects.flush();
-    start();
-    await Promise.all([renaming, saving]);
+    await halfWay; // the version's autosave is writing the old file
+    const renaming = rig.projects.rename("After");
     rig.projects.commitVersion({ ...commit, cause: { type: "restore", from: 1 } });
+    await new Promise((r) => setTimeout(r, 50)); // time for a move that did not wait for the save
+    expect(rig.projects.snapshot().name).toBe("After"); // the name does not wait
+    writing = null;
+    finish();
+    await renaming;
     // every other edit still waits for the run
     expect(() => rig?.projects.undo()).toThrow(expect.objectContaining({ code: "busy" }) as Error);
     rig.projects.setBusy(null);

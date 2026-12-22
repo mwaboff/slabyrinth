@@ -10,6 +10,7 @@ Release notes, which the app shows under "What's new" when it offers that update
 ### Changed
 
 - The model list offers Claude Sonnet 5.6 and Claude Opus 5.6 in place of 5.5, at the same prices, from the cheapest to the most expensive, with Sonnet marked Recommended. On a new install, new maps start on Sonnet 5.6 at Medium effort. If you already use Slabyrinth, your default model in Settings stays as it is, and maps you already have keep their model; Sonnet 5.5 and Opus 5.5 are under "Show other models".
+- You can rename a map at any time, also while Claude works. If another map has the name, the field says so and keeps what you typed. New maps and copies get a name of their own ("Untitled map 2").
 
 ## [0.7.0] - 2026-12-15
 
