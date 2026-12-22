@@ -13,7 +13,11 @@ export interface FakeBackend extends RenderBackend {
   colourUploads: number;
   /** How long the card says a frame took, ms (null, the default: it does not tell). */
   cardMs: ((list: DrawList) => number) | null;
-  /** The last frame's draw calls by kind (mesh, box, summary) and instances drawn. */
+  /** Frames the card has not finished yet, for a card that tells. */
+  unfinished: number;
+  /** Frames drawn but not shown. */
+  hidden: number;
+  /** The last shown frame's draw calls by kind (mesh, box, summary) and instances drawn. */
   last: {
     calls: number;
     meshCalls: number;
@@ -42,6 +46,8 @@ export function fakeBackend(): FakeBackend {
     draws: 0,
     colourUploads: 0,
     cardMs: null,
+    unfinished: 0,
+    hidden: 0,
     last: { calls: 0, meshCalls: 0, boxCalls: 0, instances: 0, uniforms: null },
     isLost: () => lost,
     resize(w, h) {
@@ -66,6 +72,11 @@ export function fakeBackend(): FakeBackend {
       meshes.delete(mesh);
     },
     draw(u: FrameUniforms, list: DrawList) {
+      if (b.cardMs) times.push({ step: u.step, ms: b.cardMs(list) });
+      if (!u.show) {
+        b.hidden++;
+        return;
+      }
       b.draws++;
       let meshCalls = 0;
       let instances = 0;
@@ -74,10 +85,10 @@ export function fakeBackend(): FakeBackend {
         instances += list.count[i] ?? 0;
       }
       b.last = { calls: list.n, meshCalls, boxCalls: list.n - meshCalls, instances, uniforms: u };
-      if (b.cardMs) times.push({ step: u.step, ms: b.cardMs(list) });
     },
     frameTimes(each) {
       for (const t of times.splice(0)) each(t.step, t.ms);
+      return b.cardMs ? b.unfinished : null;
     },
     framebufferBytes: () => width * height * 12,
     sample(): FrameSample {
