@@ -456,7 +456,7 @@ export function declaredSurfaceSeams(input: CheckInput): { findings: Finding[]; 
   return { findings, pairs };
 }
 
-const BREAKS = new WeakMap<SceneSpace, { findings: Finding[]; pairs: Set<string> }>();
+const BREAKS = new WeakMap<SceneSpace, ReturnType<typeof declaredMemberBreaks>>();
 
 /** How near two readings of a spaced run must agree (tiles): its steps' lengths, and how far off its line they lie. */
 const SPACED_TOLERANCE = 0.05;
@@ -567,14 +567,23 @@ const LAID_ON = 0.4;
  * (the section's length, at least `memberReach`) that does not touch the section and is not reached from it through
  * `memberDetour` touching pieces of the group. And the group must be one connected whole: each further component is
  * broken off at its nearest piece. One fault per broken joint; the pairs, for the shape-only reading.
+ *
+ * A member of an assembly held by contact in any direction (PlanFacts.heldAnyWay, generator 9) is read on the line it
+ * was laid along, as core reads it (arrange/joints.ts ownLineBreaks): an end that meets nothing stops short only of the
+ * section laid next to its own, never of one its line comes past again; `lines` has the member of each such piece.
  */
-export function declaredMemberBreaks(input: CheckInput): { findings: Finding[]; pairs: Set<string> } {
+export function declaredMemberBreaks(input: CheckInput): {
+  findings: Finding[];
+  pairs: Set<string>;
+  lines: Map<number, DeclaredGroup>;
+} {
   const memo = BREAKS.get(input.space);
   if (memo) return memo;
   const { scene, space } = input;
   const js = jointSpaceOf(space);
   const findings: Finding[] = [];
   const pairs = new Set<string>();
+  const lines = new Map<number, DeclaredGroup>();
   const report = (g: DeclaredGroup, s: number, o: number, gap: number, why: string): void => {
     const key = pairKey(s, o);
     const A = scene.instances[s];
@@ -630,7 +639,8 @@ export function declaredMemberBreaks(input: CheckInput): { findings: Finding[]; 
     // design, read once for the shape-only reading; a space of two steps or more is a section missing, said once. Each
     // section's ends must still meet what they are fixed to: an end that meets nothing, with a piece outside the run
     // standing within reach of it (the rail a rung stops short of), is broken there
-    const spaced = spacedRun(js, g.pieces);
+    const ownLine = input.plan?.heldAnyWay.has(scene.instances[g.pieces[0] ?? -1]?.elementId ?? "") === true;
+    const spaced = ownLine ? null : spacedRun(js, g.pieces);
     if (spaced) {
       for (const [i, j, steps] of spaced) {
         if (steps === 1) pairs.add(pairKey(i, j));
@@ -664,6 +674,13 @@ export function declaredMemberBreaks(input: CheckInput): { findings: Finding[]; 
       continue;
     }
     const inGroup = new Set(g.pieces);
+    if (ownLine) for (const i of g.pieces) lines.set(i, g);
+    /** Where a piece is in the order its line was laid. */
+    const order = new Map(g.pieces.map((i, k) => [i, k]));
+    const nextLaid = (i: number, j: number): boolean => {
+      const apart = Math.abs((order.get(i) ?? 0) - (order.get(j) ?? 0));
+      return apart === 1 || apart === g.pieces.length - 1;
+    };
     const near = new Map<number, number[]>();
     for (const i of g.pieces) {
       const inst = scene.instances[i];
@@ -703,7 +720,7 @@ export function declaredMemberBreaks(input: CheckInput): { findings: Finding[]; 
         let best = -1;
         let bestGap = Infinity;
         for (const j of space.overlapping(grownBox({ min: e, max: e }, reach))) {
-          if (!inGroup.has(j) || close.has(j)) continue;
+          if (!inGroup.has(j) || close.has(j) || (ownLine && !nextLaid(s, j))) continue;
           // like with like (core arrange/joints.ts memberBreaks): only a section laid on in line with this one is what
           // its end should meet; a rung beside a rung, or a rail across a rung's end, is joined by contact (the
           // connected-whole reading below)
@@ -741,7 +758,7 @@ export function declaredMemberBreaks(input: CheckInput): { findings: Finding[]; 
       for (const i of c) linked.add(i);
     }
   }
-  const out = { findings, pairs };
+  const out = { findings, pairs, lines };
   BREAKS.set(input.space, out);
   return out;
 }
