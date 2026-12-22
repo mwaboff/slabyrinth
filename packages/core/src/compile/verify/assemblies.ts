@@ -8,8 +8,10 @@
  *                             support slack, of each other) that reaches neither the placement's ground (where its
  *                             mount puts its base, below any lift; an air mount has none, and its largest group holds
  *                             itself) nor a piece of another element: one per group, its pieces, part and height above
- *                             what is under it (a group that would stand on its ground but for the placement's lift names the lift). A group made
- *                             only of `apart` parts is meant to stand or hang free and is not reported;
+ *                             what is under it (a group that would stand on its ground but for the placement's lift names the lift:
+ *                             from generator 9 a note, since a lift says it is meant to hang). A group made only of `apart`
+ *                             parts is meant to stand or hang free and is not reported;
+ *   verify_assembly_walk      generator 9 (compile/verify/assemblyWalk.ts): a stated way that fails, a floor nobody reaches;
  *   verify_assembly_flicker   (info) pairs of the placement's pieces with large faces in one plane: two tops, or two
  *                             sides facing the same way (parallel turns only), closer than `COPLANAR.gap` over at least
  *                             `COPLANAR.area` of face both measured shapes hold, exposed (no third piece's envelope
