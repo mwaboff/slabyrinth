@@ -35,6 +35,12 @@ function snap(n: number, name: string, x: number, y: number, z: number, low?: "S
     like: ["block", "grey"],
   };
 }
+/** A piece as measured round and uneven: its ends lie low and at a slope, its middle high over both. */
+function lumpOf(p: AssemblyPiece): AssemblyPiece {
+  if (!p.ends) return p;
+  const low = (hi: number) => ({ lo: 0, hi, across: [-0.5, 0.5] }) as const;
+  return { ...p, ends: { ...p.ends, S: low(0.2), N: low(0.75), slope: 0.4 } };
+}
 const PIECES = {
   board: snap(1, "board", 1, 0.2, 1),
   sheet: snap(2, "sheet", 1.6, 2.6, 0.03),
@@ -44,17 +50,26 @@ const PIECES = {
   rungs: snap(6, "rungs", 0.6, 2, 0.1),
   step: snap(7, "step", 1, 1, 1, "S"),
   stepw: snap(8, "west step", 1, 1, 1, "W"),
+  panel: snap(9, "panel", 1, 3, 0.3),
+  leaning: snap(10, "leaning ladder", 0.5, 2, 0.76),
+  lump: lumpOf(snap(11, "lump", 1.4, 1.7, 1.4)),
+  side: snap(12, "side", 4, 2.8, 0.2),
+  plate: snap(13, "plate", 4, 0.2, 4),
 };
 type Extra = Partial<Pick<Assembly, "decks" | "ways">>;
 
-function walk(parts: AssemblyPart[], more: Extra = {}, base = 0, others: Assembly[] = []): WalkResult {
+function planOf(parts: AssemblyPart[], more: Extra = {}, others: Assembly[] = []): MapPlan {
   const pieces = Object.fromEntries(Object.entries(PIECES).map(([k, p]) => [k, p.id]));
-  const plan = {
+  return {
     generator: 9,
     levels: [],
     assemblies: [{ id: "a", name: "a", pieces, parts, ...more }, ...others.map((o) => ({ ...o, pieces }))],
     pieces: Object.fromEntries(Object.values(PIECES).map((p) => [p.id, p])),
   } as unknown as MapPlan;
+}
+
+function walk(parts: AssemblyPart[], more: Extra = {}, base = 0, others: Assembly[] = []): WalkResult {
+  const plan = planOf(parts, more, others);
   const e = expandAssembly("a", libraryOf(plan));
   expect(e.problems).toEqual([]);
   return designWalk(plan, e.pieces, e, () => -base);
@@ -170,6 +185,80 @@ describe("floors", () => {
   });
 });
 
+describe("what the review of this measure found", () => {
+  it("a ring of tall lumps whose ends slope is closed, not a ramp", () => {
+    const w = walk([{ op: "ring", centre: [0, 0], count: 12, parts: [{ piece: "lump", at: [0, 0, -2.4] }] }]);
+    expect(inside(w)).toBe(false);
+    expect(w.floors.some((f) => !f.ground && f.reached)).toBe(false);
+  });
+
+  it("a gap in the floor is the reason, with its width, not that nothing leads up", () => {
+    for (const gap of [0.2, 0.4, 0.7]) {
+      const flight: AssemblyPart = {
+        op: "run",
+        step: [0, 0.5, 0.5],
+        count: 6,
+        parts: [{ piece: "board", at: [0, 0.3, -3 - gap] }],
+      };
+      const w = walk([boards(3, 4, 4, -1.5, 0.5), flight], {
+        decks: [{ x0: -2, z0: 0, x1: 2, z1: 4, y: 3 }],
+      });
+      const why = floorAt(w, 3)?.why ?? "";
+      const said = Number(/^there is a gap of about (\d\.\d) in the floor on the way/.exec(why)?.[1]);
+      expect(Math.abs(said - gap), `${gap}: ${why}`).toBeLessThan(0.15);
+    }
+  });
+
+  it("every unreached floor is told: those inside first, open ones by name", () => {
+    /** Three storeys of boards in a closed shaft, a flat roof over it, a way to the first of them only. */
+    const w = walk(
+      [
+        ...[0, 3, 6, 9].flatMap((y): AssemblyPart[] => [
+          { op: "group", at: [0, y, 0], parts: yard("panel", 2.5) },
+        ]),
+        ...[3, 6, 9, 12].map((y) => boards(y, 5, 5, -2, -2)),
+      ],
+      {},
+    );
+    const said = peopleWords(w);
+    expect(said).toHaveLength(4);
+    for (const s of said) expect(s).toMatch(/NOT reached/);
+    expect(said.at(-1)).toMatch(/^Also NOT reached: .*a floor at 12/);
+    const open = peopleWords(walk([boards(3, 4, 4, -1.5, -1.5)]));
+    expect(open.at(-1)).toMatch(/^Also NOT reached: a floor at 3, 14(\.\d)? square tiles\.$/);
+  });
+
+  it("people come from the ground there is: a low floor in a small room is reached", () => {
+    const e = expandAssembly("a", libraryOf(planOf([boards(0.25, 4, 4, -1.5, -1.5)])));
+    for (const half of [2.4, 3, 3.5]) {
+      const room = (x: number, z: number): number | null =>
+        Math.max(Math.abs(x), Math.abs(z)) < half ? 0 : null;
+      const w = designWalk(planOf([]), e.pieces, e, room);
+      expect(floorAt(w, 0.25)?.reached, String(half)).toBe(true);
+    }
+    const none = designWalk(planOf([]), e.pieces, e, () => null);
+    expect(floorAt(none, 0.25)?.why).toMatch(/no open ground round it/);
+  });
+
+  it("a block of many shut rooms is told in a few seconds", () => {
+    const rooms: AssemblyPart = {
+      op: "stack",
+      rise: 3,
+      count: 5,
+      parts: [
+        { op: "grid", step: [4, 4], counts: [5, 6], parts: [{ piece: "side", at: [2, 0.2, 0] }] },
+        { op: "grid", step: [4, 4], counts: [6, 5], parts: [{ piece: "side", at: [0, 0.2, 2], turn: 90 }] },
+        { op: "grid", step: [4, 4], counts: [5, 5], parts: [{ piece: "plate", at: [2, 0, 2] }] },
+      ],
+    };
+    const start = performance.now();
+    const said = peopleWords(walk([rooms]));
+    // (0.6 s alone; 20 s when every shut floor's reason was worked out)
+    expect(performance.now() - start).toBeLessThan(6000);
+    expect(said.at(-1)).toMatch(/and \d+ more\.$/);
+  });
+});
+
 describe("ways", () => {
   const through: Way[] = [{ from: [0, 0, -3.6], to: [0, 0, -1.4] }];
   const shut = (extra: AssemblyPart[], gap = 1): WalkResult =>
@@ -245,12 +334,13 @@ describe("ways", () => {
               rise: 1.9,
               count: n,
               role: "member",
-              parts: [{ piece: "rungs", at: [0, 0, 1.3] }],
+              parts: [{ piece: "rungs", at: [0.6, 0, 1.3] }],
             } satisfies AssemblyPart as AssemblyPart,
           ]
         : []),
     ];
-    const up: Way[] = [{ from: [0, 0, 0.9], to: [0, 4, -0.8] }];
+    // (written to end across the hole: people step off beside the ladder and walk round)
+    const up: Way[] = [{ from: [0.6, 0, 0.9], to: [0, 4, -0.8] }];
     const verdict = (parts: AssemblyPart[]) => walk(parts, { ways: up }).ways[0]?.verdict;
 
     it("up a ladder through a hole, naming what is held", () => {
@@ -265,6 +355,44 @@ describe("ways", () => {
       });
       expect(verdict(loft(0))?.why).toMatch(/nothing to hold between 0 and/);
       expect(verdict(loft(1))?.why).toMatch(/nothing to hold between [12]\.\d+ and (3\.\d+|4)/);
+    });
+
+    /** A platform at 3 with its edge at z = 0, and a ladder of two sections `off` clear of it, written `foot` before it. */
+    const beside = (piece: string, off: number, foot: number, turn = 0) =>
+      walk(
+        [
+          {
+            op: "group",
+            turn,
+            parts: [
+              boards(3, 4, 4, -1.5, 0.5),
+              { op: "stack", rise: 1.95, count: 2, role: "member", parts: [{ piece, at: [0, 0, -off] }] },
+            ],
+          },
+        ],
+        turn === 0
+          ? { ways: [{ from: [0, 0, -off - foot], to: [0, 3, 0.6] }] }
+          : { ways: [{ from: [-off - foot, 0, 0], to: [0.6, 3, 0] }] },
+      ).ways[0]?.verdict;
+    it("holds on a thin ladder and on a leaning one as deep as it is wide, from in front of it or at it", () => {
+      for (const turn of [0, 90])
+        for (const foot of [0, 0.3, 0.6]) {
+          expect(beside("rungs", 0.15, foot, turn), `${foot} ${turn}`).toMatchObject({ ok: true });
+          expect(beside("leaning", 0.45, foot, turn), `${foot} ${turn}`).toMatchObject({ ok: true });
+        }
+    });
+    it("fails where the ladder stands clear of the floor, saying the gap", () => {
+      for (const off of [0.8, 1.2, 2, 3])
+        expect(beside("rungs", off, 0.6 * Math.min(1, off))?.why, String(off)).toMatch(
+          /^there is a gap of (0\.7|1\.1|1\.9|2\.9)\d? between the top of rungs and the floor there$/,
+        );
+    });
+    it("does not go through the wall it holds on to", () => {
+      const w = walk([...yard("panel", 2), boards(1, 4, 4, -1.5, -1.5)], {
+        ways: [{ from: [0.3, 0, -2.8], to: [0.3, 1, -1.2] }],
+      });
+      expect(w.ways[0]?.verdict).toMatchObject({ ok: false });
+      expect(w.ways[0]?.verdict.why).toMatch(/^panel stands between its (foot|top) and the floor there$/);
     });
   });
 });

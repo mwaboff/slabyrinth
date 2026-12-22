@@ -26,8 +26,15 @@ export interface Limits {
   readonly step: number;
   readonly headroom: number;
   readonly radius: number;
+  /** Lattice points from one place to the next: 2 goes over the slit between two boards. */
+  readonly leap: number;
 }
-export const HUMAN: Limits = { step: WALK.step + WALK.slack, headroom: WALK.headroom, radius: WALK.radius };
+export const HUMAN: Limits = {
+  step: WALK.step + WALK.slack,
+  headroom: WALK.headroom,
+  radius: WALK.radius,
+  leap: 2,
+};
 
 export interface WalkPiece {
   readonly pose: Pose;
@@ -52,8 +59,9 @@ export interface Solid {
   readonly topAt: (x: number, z: number) => number;
 }
 
-/** A ramp rises at most this for each tile along (steeper, it is a face to climb). */
+/** A ramp rises at most this for each tile along (steeper, it is a face to climb), and nothing of it stands further over its high end than this. */
 const RAMP = 1.25;
+const PROUD = 0.3;
 
 export function solidOf({ pose, name }: WalkPiece): Solid {
   const shape = shapeOf(pose);
@@ -69,7 +77,8 @@ export function solidOf({ pose, name }: WalkPiece): Solid {
     const [from, to] = axis === "x" ? [v[0], v[3]] : [v[2], v[5]];
     const [a, b] = axis === "x" ? [W[1], E[1]] : [S[1], N[1]];
     const long = to - from;
-    if (Math.abs(b - a) > 0.15 && Math.abs(b - a) <= RAMP * long)
+    // (a piece that ends higher than its slope does is no ramp: a boulder, a rail with one low post)
+    if (Math.abs(b - a) > 0.15 && Math.abs(b - a) <= RAMP * long && v[4] - Math.max(a, b) <= PROUD)
       topAt = (x, z) => pose.y + a + ((b - a) * ((axis === "x" ? x : z) - from)) / long;
   }
   return {
@@ -222,6 +231,11 @@ export class WalkSpace {
     const i = (cell % this.nx) + di;
     const j = Math.floor(cell / this.nx) + dj;
     return i < 0 || j < 0 || i >= this.nx || j >= this.nz ? -1 : j * this.nx + i;
+  }
+
+  /** Does something stand in a figure's way at a cell, its feet at `y`? */
+  barred(cell: number, y: number, l: Limits): boolean {
+    return this.columns[this.column(cell)]?.near.some((n) => inWay(n.solid, n, y, l)) === true;
   }
 
   /** Is there a floor (a top or the ground) at a cell within a step of `y`? */

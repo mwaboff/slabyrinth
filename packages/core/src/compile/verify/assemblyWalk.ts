@@ -72,22 +72,46 @@ export function walkFindings(name: string, r: WalkResult): PieceFinding[] {
 
 const percent = (share: number): string => `${String(Math.round(share * 100))} %`;
 
-/** Where people can go, a sentence each: its largest floors, then the ways that hold and what they rest on. */
+/**
+ * Where people can go, a sentence each: the floors meant for them that they do not reach, then its largest floors, then
+ * the ways that hold and what they rest on. The unreached floors there is no room for share one last sentence: what the
+ * model is not told of, it takes to be well.
+ */
 export function peopleWords(r: WalkResult): string[] {
   const ways = r.ways
     .filter((w) => w.verdict.ok)
     .map(({ way, verdict }) => `The way from ${point(way.from)} to ${point(way.to)} holds: ${verdict.why}.`);
-  const floors = r.floors.slice(0, PEOPLE_SHOWN - Math.min(ways.length, 2)).map(floorWords);
-  return [...floors, ...ways].slice(0, PEOPLE_SHOWN);
+  const meant = r.floors.filter((f) => f.meant === true);
+  const floors = [...meant, ...r.floors.filter((f) => f.reached)];
+  const shut = r.floors.filter((f) => !f.reached);
+  const room = PEOPLE_SHOWN - Math.min(ways.length, 2);
+  // (a sentence is kept for the rest, where there is a rest)
+  const told = floors.slice(0, shut.length > Math.min(meant.length, room) ? room - 1 : room);
+  const rest = shut.filter((f) => !told.includes(f));
+  return [
+    ...told.map((f) => `${upper(floorName(f))}, ${sizeOf(f)}: ${reachedWords(f)}.`),
+    ...(rest.length > 0 ? [`Also NOT reached: ${listed(rest)}.`] : []),
+    ...ways,
+  ].slice(0, PEOPLE_SHOWN);
 }
 
-function floorWords(f: WalkFloor): string {
-  const what = f.ground
-    ? f.reached && !f.byWay
-      ? "The ground under it"
-      : "The ground inside it"
-    : `${f.covered ? "A floor inside" : "A floor"} ${f.hi - f.lo < 0.3 ? `at ${String(round2(f.hi))}` : `from ${String(round2(f.lo))} up to ${String(round2(f.hi))}`}`;
-  const size = `${String(Math.round(f.area * 10) / 10)} square tiles`;
-  if (!f.reached) return `${what}, ${size}: NOT reached, ${f.why ?? "and why is not known"}.`;
-  return `${what}, ${size}: reached${f.byWay ? " by a way" : ""}.`;
+const reachedWords = (f: WalkFloor): string =>
+  f.reached ? `reached${f.byWay ? " by a way" : ""}` : `NOT reached, ${f.why ?? "and why is not known"}`;
+const upper = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+const sizeOf = (f: WalkFloor): string => `${String(Math.round(f.area * 10) / 10)} square tiles`;
+
+function floorName(f: WalkFloor): string {
+  if (f.ground) return f.reached && !f.byWay ? "the ground under it" : "the ground inside it";
+  const high =
+    f.hi - f.lo < 0.3
+      ? `at ${String(round2(f.hi))}`
+      : `from ${String(round2(f.lo))} up to ${String(round2(f.hi))}`;
+  return `a floor ${f.covered ? "inside " : ""}${high}`;
+}
+
+/** Up to three floors by name, and how many more. */
+function listed(floors: readonly WalkFloor[]): string {
+  const more = floors.length - 3;
+  const names = floors.slice(0, 3).map((f) => `${floorName(f)}, ${sizeOf(f)}`);
+  return `${names.join("; ")}${more > 0 ? `; and ${String(more)} more` : ""}`;
 }
