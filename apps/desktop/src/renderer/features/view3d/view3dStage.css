@@ -117,6 +117,21 @@
   width: 240px;
 }
 
+.v3details {
+  font: var(--t-small);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.v3details summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.v3centre .v3details summary {
+  margin: 0 auto;
+}
+
 /* a load that takes longer than a moment: quick ones never flash a card */
 .v3centre--wait,
 .v3next--wait {

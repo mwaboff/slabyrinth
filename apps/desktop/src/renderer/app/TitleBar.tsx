@@ -11,7 +11,7 @@ import { useChat } from "../stores/chat";
 import { useRunWord } from "../features/chat/activity";
 import { goHome, renameProject } from "./actions";
 import { AppMenu } from "./AppMenu";
-import { SPENDING_NOTE, allTokens, money, relativeTime, spentText, tokens } from "../lib/format";
+import { SPENDING_NOTE, allTokens, money, relativeTime, spentText } from "../lib/format";
 import { lastReplies } from "../stores/replies";
 import { UpdateChip } from "../features/updates/UpdateChip";
 
@@ -132,6 +132,9 @@ function Stepper() {
   );
 }
 
+/** Spent with a model of no known price: never $0.00; the popover has the tokens. */
+const NOT_COUNTED = "Cost not counted";
+
 export function CostMeter() {
   const snap = useProject((s) => s.snap);
   const route = useApp((s) => s.route);
@@ -159,14 +162,15 @@ export function CostMeter() {
   // (nothing is said until something was spent)
   if (route !== "workspace" || !snap) {
     if (!allTime || ((allTime.cost?.amount ?? 0) === 0 && allTokens(allTime.usage) === 0)) return null;
-    return <span className="cost">{allTime.cost ? `${allTimeText} all time` : allTimeText}</span>;
+    return <span className="cost">{allTime.cost ? `${allTimeText} all time` : NOT_COUNTED}</span>;
   }
   const totals = snap.conversation.totals;
   const amount = totals.cost?.amount ?? null;
   const limit = settings?.spending.perProjectWarnUsd ?? null;
   const over = limit !== null && amount !== null && amount > limit;
   const replies = lastReplies(snap.conversation, 5);
-  if (replies.length === 0 && (amount ?? 0) === 0 && allTokens(totals.usage) === 0) return null;
+  // (a first reply that was stopped before it used anything has spent nothing either)
+  if ((amount ?? 0) === 0 && allTokens(totals.usage) === 0) return null;
   const warnAt = (v: number | null | undefined): string => (typeof v === "number" ? money(v) : "off");
   return (
     <div style={{ position: "relative" }}>
@@ -181,10 +185,8 @@ export function CostMeter() {
         }}
       >
         {amount === null && allTokens(totals.usage) > 0
-          ? spentText(null, totals.usage)
-          : `${money(amount ?? 0)} · ${
-              over ? `over ${money(limit, Number.isInteger(limit) ? 0 : 2)}` : tokens(allTokens(totals.usage))
-            }`}
+          ? NOT_COUNTED
+          : `${money(amount ?? 0)}${over ? ` · over ${money(limit, Number.isInteger(limit) ? 0 : 2)}` : ""}`}
       </button>
       {open && (
         <div ref={pop} className="popover costpop" role="dialog" aria-label="Spending">
@@ -210,7 +212,7 @@ export function CostMeter() {
                     </span>
                     <span>
                       {meta.cost
-                        ? `${tokens(allTokens(usage))} · ${money(meta.cost.amount)}`
+                        ? money(meta.cost.amount)
                         : allTokens(usage) > 0
                           ? spentText(null, usage)
                           : "cost not counted"}

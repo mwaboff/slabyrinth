@@ -246,6 +246,20 @@ function toastNotSent(m: OutgoingMessage, reason: string): void {
   });
 }
 
+/** Says that the reply ended because its map was left (Home, another map, a map file opened from outside). */
+function toastStoppedByLeaving(versions: number): void {
+  const name = useProject.getState().snap?.name ?? "the last map";
+  useApp.getState().toast({
+    lead: `Claude's reply on "${name}" was stopped, because you left that map.`,
+    body:
+      versions > 0
+        ? "The versions it had saved are kept."
+        : "It hadn't changed the map yet. Go back and send your message again.",
+    tone: "warn",
+    ms: 8000,
+  });
+}
+
 /** Asks main to stop the turn. "Stopping…" stays on screen until the turn's own end event. */
 async function cancelTurn(turnId: string): Promise<void> {
   const r = await tryCall("chat:cancel", { turnId });
@@ -432,7 +446,12 @@ export const useChat = create<ChatStore>((set, get) => ({
     }
     // Stop was pressed while the message was still on its way: the turn it became is stopped now
     if (e.type === "turn_started" && before.stopping) void cancelTurn(e.turnId);
-    if (before.live !== null && next.live === null) set({ stopping: false });
+    if (before.live !== null && next.live === null) {
+      // stopped, and not by the GM: main stops the reply of a map it closes
+      if (e.type === "turn_finished" && e.stopReason === "cancelled" && !before.stopping)
+        toastStoppedByLeaving(before.live.newVersions.length);
+      set({ stopping: false });
+    }
     // main reports what each step cost as it ends: the warning comes while the request runs
     if (e.type === "usage" && next !== before && next.live !== null) {
       const cost = addCosts(before.carried?.cost, next.live.turnCost);

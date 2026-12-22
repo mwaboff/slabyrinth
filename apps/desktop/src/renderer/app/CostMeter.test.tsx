@@ -68,18 +68,23 @@ describe("the title bar's spending", () => {
     expect(pop).toHaveTextContent("All time$4.12");
   });
 
-  it("shows the tokens and says so when a model's price is unknown, never $0", async () => {
+  it("is the money alone, with no count of tokens", () => {
+    show(usd(0.4), used(20_000, 2000), usd(4.12));
+    expect(screen.getByRole("button").textContent).toBe("$0.40");
+  });
+
+  it("says so when a model's price is unknown, never $0, with the tokens in the popover", async () => {
     show(null, used(20_000, 2000), null);
-    expect(screen.getByRole("button")).toHaveTextContent("22k tok · cost not counted");
+    expect(screen.getByRole("button").textContent).toBe("Cost not counted");
     const pop = await open();
     expect(pop).not.toHaveTextContent("$0.00");
     // this map, all time, and the reply
-    expect(within(pop).getAllByText("22k tok · cost not counted")).toHaveLength(3);
+    expect(within(pop).getAllByText("22k tokens · cost not counted")).toHaveLength(3);
   });
 
   it("says the same on the home screen", () => {
     show(null, used(20_000, 2000), null, "home");
-    expect(screen.getByText("22k tok · cost not counted")).toBeInTheDocument();
+    expect(screen.getByText("Cost not counted")).toBeInTheDocument();
   });
 
   it("says nothing on a new install, at home and in a new map", () => {
@@ -104,13 +109,25 @@ describe("the title bar's spending", () => {
 
   it("never shows $0.00 for a reply with no known price, even one saved without its tokens", async () => {
     // a reply stopped before this version kept no tokens
-    show(null, used(0, 0), null);
+    show(null, used(20_000, 2000), null);
+    const snap = useProject.getState().snap;
+    const reply = snap?.conversation.meta.a1;
+    if (!snap || !reply) throw new Error("no reply");
+    const meta = { a1: { ...reply, usage: used(0, 0) } };
+    act(() => {
+      useProject.setState({ snap: { ...snap, conversation: { ...snap.conversation, meta } } });
+    });
     const row = within(await open()).getByRole("listitem");
     expect(row).toHaveTextContent("cost not counted");
     expect(row).not.toHaveTextContent("$0.00");
   });
 
-  it("lists one line per reply: every step's tokens, and the turn's cost once", async () => {
+  it("says nothing on a map whose first reply was stopped before it used anything", () => {
+    show(null, used(0, 0), null);
+    expect(document.body.textContent).toBe("");
+  });
+
+  it("lists one line per reply, with the turn's cost once", async () => {
     const step = (id: string, cost: number) => ({
       item: { type: "assistant", id, turnId: "t1", createdAt: new Date().toISOString() },
       meta: {
@@ -137,7 +154,7 @@ describe("the title bar's spending", () => {
     });
     const pop = await open();
     expect(within(pop).getAllByRole("listitem")).toHaveLength(1);
-    expect(within(pop).getByRole("listitem")).toHaveTextContent("22k tok · $0.30");
+    expect(within(pop).getByRole("listitem")).toHaveTextContent(/\$0\.30$/);
   });
 
   it("warns past the map's amount, naming an amount under a dollar as it is", () => {

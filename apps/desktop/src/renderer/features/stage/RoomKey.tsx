@@ -7,6 +7,7 @@ import { emptySel, useMap } from "../../stores/map";
 import { useProject } from "../../stores/project";
 import { useChat } from "../../stores/chat";
 import { ftSize } from "../../lib/format";
+import { counted } from "../../lib/planCheck";
 import { editRoomText, copyRoomKey } from "../../app/actions";
 import { roomExits } from "../../map/exits";
 import { drawSwatch, legendFor, mapThemeFor } from "../../map/render";
@@ -233,7 +234,7 @@ export function RoomKey({
     <aside className="key" aria-label="Room key">
       <div className="key__h">
         <h3>
-          Room key<small>{`${short} · ${areas.length} rooms`}</small>
+          Room key<small>{`${short} · ${counted(areas.length, "room")}`}</small>
         </h3>
         <button
           className="iconbtn iconbtn--sm"

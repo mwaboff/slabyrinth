@@ -244,7 +244,11 @@ test("install from the light, the build page turns Send on when the add-on conne
     for (const [name, a, l] of states) {
       await emit(app, "addon:changed", { ...a, prompt: { show: false, reason: null } });
       await emit(app, "link:changed", l);
-      await expect(light).toHaveAttribute("data-state", /./);
+      // (no TaleSpire: the bar says so once, and an add-on folder that isn't there is the same news)
+      if (name === "notfound") {
+        await expect(light).toHaveCount(0);
+        await expect(page.locator(".statusbar").getByText("TaleSpire not found")).toHaveCount(1);
+      } else await expect(light).toHaveAttribute("data-state", /./);
       await page.waitForTimeout(100);
       await shot(page, `state-${name}-dark.png`);
     }

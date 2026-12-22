@@ -33,6 +33,7 @@ import { unsavedVersions, versionsTook, type VersionTook } from "./versions";
 import { WorkingCard } from "./WorkingCard";
 import { useRunPhase } from "./activity";
 import { RebuildButton } from "../stage/ApprovePopover";
+import { issueWords } from "../stage/issueWords";
 import { selectRoom } from "../stage/selectRoom";
 import {
   IssueList,
@@ -66,7 +67,8 @@ function metaLine(
 /**
  * End-of-turn summary (ChatEvent turn_finished/turn_failed .outstandingIssues): what the plan check still finds
  * after a turn that changed the plan. Hidden once the head moves past that version or the current head is clean.
- * Messages are shown verbatim; hints only travel inside the pre-filled "Ask Claude to fix" request.
+ * Shown in the app's own words (stage/issueWords.ts); core's messages and hints travel inside the pre-filled "Ask Claude
+ * to fix" request.
  */
 function OutstandingSummary({ o }: { o: OutstandingIssues }) {
   const snap = useProject((s) => s.snap);
@@ -87,12 +89,13 @@ function OutstandingSummary({ o }: { o: OutstandingIssues }) {
     if (i.hint !== undefined) l.hint = i.hint;
     return l;
   });
+  const words = issueWords(plan);
   const items: ListItem[] = o.items.map((i, k) => {
     const loc = locs[k] as Locatable;
     const it: ListItem = {
       key: `${i.code}-${k}`,
       severity: listed.problems.includes(i) ? "error" : i.severity,
-      message: i.message,
+      message: words(i),
       where: issueWhere(plan, loc),
     };
     if (i.levelId !== undefined || i.cell)
@@ -146,6 +149,31 @@ function UnseenNote({ names }: { names: readonly string[] }) {
   return (
     <div className="sys" role="status">
       Claude did not look at the last change to {namesWord(names)}.
+    </div>
+  );
+}
+
+/** A reply that reached the longest one reply can be (stop reason max_tokens): Continue asks for the rest of it. */
+function CutOffCard() {
+  const inFlight = useChat((s) => s.inFlight);
+  return (
+    <div className="msg-ai">
+      <span aria-hidden="true" />
+      <div className="card limitcard" role="status" aria-label="Claude's reply was cut off">
+        <div className="upd__h">
+          <Icon name="info" className="limitcard__icon" />
+          <span className="upd__t">Claude's reply got too long and was cut off.</span>
+        </div>
+        <div className="card-actions">
+          <button
+            className="btn btn--sm"
+            disabled={inFlight}
+            onClick={() => void useChat.getState().continueTurn()}
+          >
+            Continue
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -1031,6 +1059,7 @@ export function Thread() {
       {last?.outstanding && <OutstandingSummary o={last.outstanding} />}
       {last?.status === "failed" && <ErrorCard turn={last} />}
       {last?.unseen && <UnseenNote names={last.unseen} />}
+      {last?.stopReason === "max_tokens" && last.canContinue && <CutOffCard />}
       {(last?.stopReason === "revision_limit" || last?.stopReason === "assembly_limit") && (
         <RevisionLimitCard key={last.turnId} turn={last} />
       )}

@@ -275,7 +275,7 @@
 }
 
 .cost {
-  font: 500 12.5px/18px var(--f-ui);
+  font: var(--t-small-m);
   color: var(--ink-2);
   border: 0;
   background: transparent;

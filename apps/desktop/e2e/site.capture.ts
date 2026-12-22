@@ -226,8 +226,8 @@ async function shotWebp(page: Page, cdp: CDPSession, name: string, width = 2000)
 
 /**
  * Launch hidden at 1440×900 CSS px with 2x pixels, walk the first-run setup (no real key: the scripted
- * provider accepts any) and hide the "TaleSpire wasn't found" banner (e2e runs never look for the game).
- * Setup leaves an empty untitled map open.
+ * provider accepts any). Its "Continue without it" also keeps the "TaleSpire wasn't found" banner away (e2e runs never
+ * look for the game). Setup leaves an empty untitled map open.
  */
 async function prepare(run: Run): Promise<{ app: ElectronApplication; page: Page; cdp: CDPSession }> {
   const { app, page } = await launchHiDpi(run);
@@ -248,7 +248,6 @@ async function prepare(run: Run): Promise<{ app: ElectronApplication; page: Page
   await setup.getByRole("radio", { name: "Daggerheart" }).click();
   await setup.getByRole("button", { name: "Start mapping" }).click();
   await expect(setup).toBeHidden();
-  await page.getByRole("button", { name: "Continue without it" }).click();
   return { app, page, cdp };
 }
 

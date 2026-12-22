@@ -6,10 +6,11 @@
  *  (b) "Send now" stops the reply and sends the typed message, or a queued one out of turn; the rest of the queue goes
  *      on after the new reply.
  *  (c) leaving the project sends nothing: the queued words are in that project's message box when the GM comes back.
+ *  (d) leaving it while Claude works stops the reply, and the app says so.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { cleanRun, finishSetup, launch, newRun, type Run } from "./helpers";
+import { cleanRun, finishSetup, invoke, launch, newRun, unwrap, type Run } from "./helpers";
 
 const say = (text: string) => ({ type: "text", text });
 const usage = { inputTokens: 1000, outputTokens: 400, cacheReadTokens: 0, cacheWriteTokens: 0 };
@@ -209,6 +210,48 @@ test("Send now: Ctrl+Enter interrupts Claude with the typed message, a row's but
       "Light the braziers",
       "Add a balcony",
     ]);
+  } finally {
+    await app.close();
+  }
+});
+
+test("a map left while Claude works: the app says that the reply was stopped", async () => {
+  test.setTimeout(120_000);
+  run = newRun("slabyrinth-e2e-left-", [{ kind: "hang" }, { kind: "hang" }]);
+  const { app, page } = await launch(run);
+  try {
+    await finishSetup(page);
+    const ask = async (text: string): Promise<string> => {
+      await page.getByLabel("Message Slabyrinth").fill(text);
+      await page.getByLabel("Message Slabyrinth").press("Enter");
+      await expect(page.getByRole("button", { name: "Stop (Esc)" })).toBeVisible();
+      const { filePath } = unwrap(await invoke(page, "project:snapshot", undefined));
+      if (filePath === null) throw new Error("no map file");
+      return filePath;
+    };
+    const told = page.getByText(/^Claude's reply on ".+" was stopped, because you left that map\.$/);
+
+    // ── by going Home ──
+    const first = await ask("A crypt under a ruined abbey");
+    await page.getByRole("button", { name: /^Slabyrinth$/ }).click();
+    await expect(told).toHaveText(`Claude's reply on "Untitled map" was stopped, because you left that map.`);
+    // (nothing was used, so nothing is said of money)
+    await page.getByRole("button", { name: /Continue/ }).click();
+    await expect(page.getByText("Stopped", { exact: true })).toBeVisible();
+    await expect(page.getByTitle("Spent on this map")).toHaveCount(0);
+    await expect(told).toHaveCount(0, { timeout: 15_000 });
+
+    // ── by another map's file, double-clicked ──
+    await page.keyboard.press("Control+n");
+    await expect(page.getByText("Stopped", { exact: true })).toHaveCount(0);
+    const second = await ask("A tower");
+    expect(second).not.toBe(first);
+    await app.evaluate(({ app: main }, f) => {
+      main.emit("second-instance", {}, ["slabyrinth.exe", f], "");
+    }, first);
+    await expect(page.getByText("A crypt under a ruined abbey")).toBeVisible();
+    await expect(told).toHaveCount(1);
+    await expect(told).not.toContainText(`"Untitled map"`);
   } finally {
     await app.close();
   }

@@ -218,6 +218,29 @@ describe("Settings controls save through main's request schema", () => {
     });
   });
 
+  it("AI ▸ Advanced: closed at first, with the two limits nobody needs and Claude's reasoning", async () => {
+    setBridge(createFakeBridge({ speed: 0 }));
+    await useSettings.getState().load();
+    useApp.setState({ settingsOpen: "ai" });
+    render(<SettingsModal />);
+    const part = screen.getByText("Advanced").closest("details") as HTMLElement;
+    expect(part).not.toHaveAttribute("open");
+    await userEvent.click(screen.getByText("Advanced"));
+    expect(part).toHaveAttribute("open");
+    expect(
+      within(part)
+        .getAllByRole("combobox")
+        .map((c) => c.getAttribute("aria-label")),
+    ).toEqual(["Close-ups per message", "Steps per message"]);
+    const reasoning = within(part).getByRole("checkbox", { name: /^Show Claude's reasoning/ });
+    expect(reasoning).not.toBeChecked();
+    await userEvent.click(reasoning);
+    await waitFor(async () => {
+      expect((await saved()).showReasoning).toBe(true);
+    });
+    expect(reasoning).toBeChecked();
+  });
+
   it("the agent group has no main-owned field: a patch spread from the stored group is saved", async () => {
     setBridge(createFakeBridge({ speed: 0 }));
     await useSettings.getState().load();

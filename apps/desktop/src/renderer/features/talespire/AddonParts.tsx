@@ -5,7 +5,7 @@
 import "./talespire.css";
 import { Icon } from "../../ui/Icon";
 import { useApp } from "../../stores/app";
-import { useTsBannerShown } from "../../app/tsBanner";
+import { useTsNotFound } from "../../app/tsBanner";
 import { useTaleSpireLink, type LinkAction } from "../../stores/talespireLink";
 import {
   OPEN_SYMBIOTES_DIRECTORY_HINT,
@@ -30,18 +30,20 @@ export function useAddonSummary(): AddonSummary {
   return addonSummary(addon, link);
 }
 
-/** The status bar's light and label; opens the add-on dialog. Changes are announced politely. */
+/**
+ * The status bar's light and label; opens the add-on dialog. Changes are announced politely. Without TaleSpire its
+ * add-on folder is missing too: that is one piece of news, and the asset item beside this one says it.
+ */
 export function AddonIndicator() {
   const sum = useAddonSummary();
   const open = useTaleSpireLink((s) => s.openDialog);
   // the dialog announces the state itself while it is open
   const dialogOpen = useTaleSpireLink((s) => s.dialogOpen);
-  // TaleSpire itself wasn't found and the banner says so: its add-on folder being missing is the same news, said quietly
-  const quiet = useTsBannerShown() && sum.key === "not_found";
+  if (useTsNotFound() && sum.key === "not_found") return null;
   return (
     <>
       <button
-        className={`tsind tsind--${sum.light}${quiet ? " tsind--quiet" : ""}`}
+        className={`tsind tsind--${sum.light}`}
         title={`${sum.detail} Click for the TaleSpire add-on.`}
         aria-label={`TaleSpire add-on: ${sum.label}`}
         aria-haspopup="dialog"
@@ -94,8 +96,11 @@ export function confirmUninstall(): void {
   });
 }
 
-/** The main button for the add-on's state: Install, Update now, Reinstall, Choose folder… or Open folder. */
-export function PrimaryButton({ size = "sm" }: { size?: "sm" | "md" }) {
+/**
+ * The main button for the add-on's state: Install, Update now, Reinstall, Choose folder… or Open folder.
+ * `gold: false` where the page has another main action.
+ */
+export function PrimaryButton({ size = "sm", gold = true }: { size?: "sm" | "md"; gold?: boolean }) {
   const addon = useTaleSpireLink((s) => s.addon);
   const link = useTaleSpireLink((s) => s.link);
   const busy = useTaleSpireLink((s) => s.busy);
@@ -108,7 +113,7 @@ export function PrimaryButton({ size = "sm" }: { size?: "sm" | "md" }) {
     (act.kind === "open_folder" && busy === "openFolder");
   return (
     <button
-      className={`btn btn--primary${size === "sm" ? " btn--sm" : ""}`}
+      className={`btn${gold ? " btn--primary" : ""}${size === "sm" ? " btn--sm" : ""}`}
       disabled={busy !== null}
       onClick={() => {
         if (act.kind === "install") void st.install();
@@ -116,7 +121,7 @@ export function PrimaryButton({ size = "sm" }: { size?: "sm" | "md" }) {
         else void st.openFolder("installed");
       }}
     >
-      {running && <span className="spinner spinner--on-accent" aria-hidden="true" />}
+      {running && <span className={`spinner${gold ? " spinner--on-accent" : ""}`} aria-hidden="true" />}
       {running
         ? act.kind === "install"
           ? `${act.label === "Install" ? "Installing" : act.label === "Update now" ? "Updating" : "Reinstalling"}…`

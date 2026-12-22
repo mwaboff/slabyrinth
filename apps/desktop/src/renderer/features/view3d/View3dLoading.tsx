@@ -81,17 +81,28 @@ export function LoadingCard({
   );
 }
 
+/** What the program itself said about a failure ("worker exited with code 1"): for a report, not for the first read. */
+function Details({ message }: { message: string }) {
+  return (
+    <details className="v3details">
+      <summary>Details</summary>
+      {message}
+    </details>
+  );
+}
+
 /** There is nothing to look at, and why. */
 export function ProblemCard({ error, onRetry }: { error: SceneFailure; onRetry: () => void }) {
   const stopped = error.sourceCode === "cancelled";
+  const failed = error.sourceCode === "failed";
   return (
     <CentreCard>
       {stopped ? (
         <span className="v3centre__t">3D view stopped</span>
-      ) : error.sourceCode === "failed" ? (
+      ) : failed ? (
         <>
           <span className="v3centre__t">The 3D view couldn&apos;t be loaded</span>
-          <span>{error.message} Your map is fine.</span>
+          <span>Your map is fine, and you can still build it.</span>
         </>
       ) : (
         <span>{errorText(error)}</span>
@@ -102,6 +113,7 @@ export function ProblemCard({ error, onRetry }: { error: SceneFailure; onRetry: 
           {stopped ? "Load it again" : "Try again"}
         </button>
       )}
+      {failed && <Details message={error.message} />}
     </CentreCard>
   );
 }
@@ -142,16 +154,13 @@ export function NextStrip({
     : stopped
       ? `Stopped loading v${String(version)}`
       : `v${String(version)} couldn't be loaded in 3D`;
-  const words = [
-    ...(stopped ? [] : [next.error.message]),
-    ...(colours ? [] : [`This is still v${String(shown)}.`]),
-  ].join(" ");
   return (
     <li className="v3notes__item v3next">
       <Icon name={stopped ? "info" : "warn"} size="sm" className="v3notes__icon" />
       <span className="v3next__txt">
         <span className="v3next__t">{title}</span>
-        {words !== "" && <span>{words}</span>}
+        {!colours && <span>This is still v{shown}.</span>}
+        {!stopped && <Details message={next.error.message} />}
       </span>
       <button className="btn btn--sm" onClick={onRetry}>
         {stopped && !colours ? `Load v${String(version)}` : "Try again"}

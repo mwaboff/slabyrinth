@@ -293,11 +293,23 @@ function AiSection({ s }: { s: AppSettings }) {
       <Row label="3D detail">
         <View3dDetailSetting s={s} />
       </Row>
-      {TURN_LIMIT_ROWS.filter((r) => r.field !== "maxAssemblyRevisionsPerTurn").map((r) => (
-        <Row key={r.field} label={r.label}>
-          <TurnLimitSetting s={s} row={r} />
+      {/* nobody needs these to make a map: how Claude works inside one message */}
+      <details className="sadv">
+        <summary>Advanced</summary>
+        {TURN_LIMIT_ROWS.filter((r) => r.field !== "maxAssemblyRevisionsPerTurn").map((r) => (
+          <Row key={r.field} label={r.label}>
+            <TurnLimitSetting s={s} row={r} />
+          </Row>
+        ))}
+        <Row label="Reasoning">
+          <Check
+            on={s.showReasoning}
+            onChange={(v) => void update({ showReasoning: v })}
+            label="Show Claude's reasoning"
+            help="From the next message on, each reply has a summary of what Claude was thinking, closed until you open it."
+          />
         </Row>
-      ))}
+      </details>
     </>
   );
 }

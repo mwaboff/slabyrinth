@@ -1,8 +1,9 @@
 /**
  * Plan issues (playability sense-check, decisions.md): a count chip by the level tabs, a compact list grouped by
  * severity, map markers (MapView), the same list in the approve popover, and "Ask Claude to fix", which drops a
- * pre-filled message into the composer (never sends silently). The message is shown verbatim; the AI hint never is.
- * IssueList is generic so the Build screen's notes (compiler diagnostics) use the same component.
+ * pre-filled message into the composer (never sends silently). The GM reads what was found in the app's own words
+ * (issueWords.ts); Claude gets core's message and hint. IssueList is generic so the Build screen's notes (compiler
+ * diagnostics) use the same component.
  */
 import { useRef, type ReactNode } from "react";
 import type { MapPlan } from "@slabyrinth/core";
@@ -14,6 +15,7 @@ import { levelShort } from "../../stores/project";
 import { cellName } from "../../lib/format";
 import { countsText, planCheck } from "../../lib/planCheck";
 import type { UiIssue } from "../../../shared/resolveCore";
+import { issueWords } from "./issueWords";
 
 export type Severity = "error" | "warning" | "info";
 
@@ -162,7 +164,7 @@ function elementSel(plan: MapPlan, id: string | undefined): Sel {
   return s;
 }
 
-/** Anything with a GM-facing message and an optional location: plan issues and compiler diagnostics alike. */
+/** Anything with core's message and an optional location: plan issues and compiler diagnostics alike. */
 export type Locatable = Pick<UiIssue, "message" | "levelId" | "elementId"> & {
   cell?: readonly [number, number];
   /** AI-facing hint (end-of-turn summaries carry it): never shown, only passed on in the pre-filled request. */
@@ -193,7 +195,7 @@ export function showIssue(plan: MapPlan, i: Locatable): void {
   }
 }
 
-/** Drops a pre-filled request into the composer; the user reads it and sends it. */
+/** Drops a pre-filled request into the composer, in core's words with its hints; the user reads it and sends it. */
 export function askToFix(plan: MapPlan, issues: readonly Locatable[]): void {
   const chat = useChat.getState();
   const lines = issues.map(
@@ -228,11 +230,12 @@ export function issueItems(
   severity: Severity,
   withFix: boolean,
 ): ListItem[] {
+  const words = issueWords(plan);
   return issues.map((i, n) => {
     const it: ListItem = {
       key: `${severity}-${i.code}-${i.elementId ?? ""}-${n}`,
       severity,
-      message: i.message,
+      message: words(i),
       where: issueWhere(plan, i),
     };
     if (i.levelId !== undefined || i.elementId !== undefined)

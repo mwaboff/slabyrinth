@@ -4,6 +4,7 @@ import { useMap } from "../../stores/map";
 import { useProject, versionCosts, type VersionRow } from "../../stores/project";
 import { useChat } from "../../stores/chat";
 import { money, relativeTime } from "../../lib/format";
+import { counted } from "../../lib/planCheck";
 import { redo, restoreVersion, undo } from "../../app/actions";
 import { withRefs } from "../chat/RichText";
 import type { ProjectSnapshot } from "../../../shared/ipc";
@@ -68,7 +69,7 @@ export function HistoryPanel() {
     <aside className="key history" aria-label="Version history">
       <div className="key__h">
         <h3>
-          History<small>{rows.length} versions</small>
+          History<small>{counted(rows.length, "version")}</small>
         </h3>
         <button
           className="iconbtn iconbtn--sm"

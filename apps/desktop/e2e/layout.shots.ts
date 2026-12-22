@@ -8,6 +8,7 @@ import { mkdirSync } from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
+import { fakeLinkStatus } from "../src/renderer/bridge/fake/talespireLink";
 import { approveSteps } from "./approveScript";
 import { cleanRun, finishSetup, launch, newRun, type Run } from "./helpers";
 import { UI_STEPS } from "./uiScript";
@@ -24,13 +25,15 @@ const SIZES = [
 ];
 const LARGE = { width: 1440, height: 900 };
 
-async function shoot(page: Page, name: string): Promise<void> {
+/** `at`: done again at every size (a page scrolled to its end is not at its end in another size). */
+async function shoot(page: Page, name: string, at?: () => Promise<void>): Promise<void> {
   for (const theme of ["dark", "light"] as const) {
     await page.emulateMedia({ colorScheme: theme });
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     for (const size of SIZES) {
       await page.setViewportSize(size);
       await page.waitForTimeout(350);
+      await at?.();
       await page.screenshot({ path: path.join(outDir, `${name}-${size.name}-${theme}.png`) });
     }
   }
@@ -89,14 +92,32 @@ test("setup, an empty map, the plan, 3D, the build, Home", async () => {
     await expect(page.getByRole("heading", { name: "Built from v2" })).toBeVisible({ timeout: 60_000 });
     await page.waitForTimeout(1500);
     await shoot(page, "build");
+    await shoot(page, "build-bottom", () =>
+      page.locator(".buildlist").evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+      }),
+    );
+    // the same page with the add-on connected (its status sent as main's own event)
     await page.locator(".buildlist").evaluate((el) => {
-      el.scrollTop = el.scrollHeight;
+      el.scrollTop = 0;
     });
-    await shoot(page, "build-bottom");
+    await app.evaluate(
+      ({ BrowserWindow }, status) => {
+        BrowserWindow.getAllWindows()[0]?.webContents.send("link:changed", status);
+      },
+      fakeLinkStatus({ helper: "connected" }),
+    );
+    await expect(page.locator(".tssend .btn--primary")).toBeVisible();
+    await shoot(page, "build-connected");
 
     await page.getByRole("button", { name: /^Settings/ }).click();
-    await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    await expect(settings).toBeVisible();
     await shoot(page, "settings");
+    await settings.getByText("Advanced", { exact: true }).click();
+    await shoot(page, "settings-advanced", () =>
+      settings.getByText("Show Claude's reasoning").scrollIntoViewIfNeeded(),
+    );
     await page.keyboard.press("Escape");
 
     // (the card's picture is drawn once the plan has stood still for a moment)

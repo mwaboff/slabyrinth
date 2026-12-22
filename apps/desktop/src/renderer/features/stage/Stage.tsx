@@ -15,6 +15,7 @@ import { call, tryCall } from "../../bridge/client";
 import { useResolved, type Resolved } from "../../map/resolveClient";
 import { MapView } from "../../map/MapView";
 import { relativeTime, slabEstimate, sqSize } from "../../lib/format";
+import { counted } from "../../lib/planCheck";
 import { editRoomText, restoreVersion, run, sendPrepared } from "../../app/actions";
 import { RoomKey } from "./RoomKey";
 import { ApprovePopover } from "./ApprovePopover";
@@ -27,6 +28,7 @@ import { LevelCutTabs } from "../view3d/LevelCutTabs";
 import { briefSummary } from "../chat/BriefCard";
 import { useRunPhase, useRunWord } from "../chat/activity";
 import { StopButton, WorkingStage } from "../chat/WorkingCard";
+import { useTsNotFound } from "../../app/tsBanner";
 import { AddonIndicator } from "../talespire/AddonParts";
 
 // ───────────── stage bar ─────────────
@@ -65,7 +67,7 @@ function LevelTab({ id, plan, on }: { id: string; plan: MapPlan; on: boolean }) 
       role="tab"
       aria-selected={on}
       className={`tab${on ? " tab--on" : ""}`}
-      title={`${short} ${l.name} · ${sqSize(l.bounds.w, l.bounds.h)} · ${roomCount(plan, id)} rooms — double-click to rename`}
+      title={`${short} ${l.name} · ${sqSize(l.bounds.w, l.bounds.h)} · ${counted(roomCount(plan, id), "room")} — double-click to rename`}
       onClick={() => {
         setLevel(id);
       }}
@@ -481,15 +483,18 @@ function EmptyStage() {
 function AssetChip() {
   const catalog = useSettings((s) => s.catalog);
   const busy = useSettings((s) => s.catalogBusy);
+  const notFound = useTsNotFound();
   if (!catalog) return null;
   const builtin = catalog.usingBuiltInOnly;
   return (
     <button
       className={`assetchip${builtin ? " assetchip--warn" : ""}`}
       title={
-        builtin
-          ? "TaleSpire not found — using the built-in asset set. Click to locate it."
-          : "Asset library: read from your TaleSpire install"
+        notFound
+          ? "Slabyrinth uses its built-in asset set. Click to locate TaleSpire."
+          : builtin
+            ? "TaleSpire's assets couldn't be read, so Slabyrinth uses its built-in asset set. Click to see why."
+            : "Asset library: read from your TaleSpire install"
       }
       onClick={() => {
         useApp.getState().openSettings("talespire");
@@ -498,9 +503,11 @@ function AssetChip() {
       {busy ? <span className="spinner" /> : <i aria-hidden="true" />}
       {busy
         ? "Updating assets…"
-        : builtin
-          ? "Built-in assets"
-          : `Assets · ${catalog.assets.toLocaleString()}${catalog.generatedAt !== null ? ` · ${relativeTime(catalog.generatedAt).replace(" ago", "")}` : ""}`}
+        : notFound
+          ? "TaleSpire not found"
+          : builtin
+            ? "Built-in assets"
+            : `Assets · ${catalog.assets.toLocaleString()}${catalog.generatedAt !== null ? ` · ${relativeTime(catalog.generatedAt).replace(" ago", "")}` : ""}`}
     </button>
   );
 }
@@ -583,7 +590,7 @@ function StatusBar({ plan }: { plan: MapPlan | null }) {
         </span>
       )}
       <span className="dotsep">·</span>
-      <span>{roomCount(plan, levelId ?? undefined)} rooms</span>
+      <span>{counted(roomCount(plan, levelId ?? undefined), "room")}</span>
       {working ? (
         <>
           <span className="dotsep">·</span>
@@ -604,7 +611,7 @@ function StatusBar({ plan }: { plan: MapPlan | null }) {
       <AssetChip />
       <AddonIndicator />
       <span className="muted statusbar__shrink statusbar__more">
-        {plan.levels.length} level{plan.levels.length === 1 ? "" : "s"}
+        {counted(plan.levels.length, "level")}
         {estChunks !== null ? ` · ${slabEstimate(estChunks)}` : ""}
       </span>
       {approvedHead ? (

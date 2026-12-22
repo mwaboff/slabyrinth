@@ -85,11 +85,6 @@
   font-weight: 500;
 }
 
-.tsind.tsind--quiet .tsind__label {
-  color: var(--ink-2);
-  font-weight: 400;
-}
-
 /* ───── shared rows ───── */
 .tsnow {
   display: flex;
@@ -433,6 +428,31 @@
 
 .tssend[data-state="ready"] {
   border-color: var(--accent);
+}
+
+/* no add-on yet: a quiet row under the copy card, its words on the left and its button on the right */
+.tssend--quiet {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--s4) var(--s16);
+  align-items: center;
+  background: none;
+}
+
+.tssend--quiet .tssend__head h3 {
+  font: var(--t-ui-strong);
+}
+
+.tssend--quiet .tssend__state {
+  grid-column: 1;
+  font: var(--t-ui);
+}
+
+.tssend--quiet .tsbtns {
+  grid-area: 1 / 2 / span 2;
+}
+
+.tssend--quiet .tserr {
+  grid-column: 1 / -1;
 }
 
 .tssend__head {
