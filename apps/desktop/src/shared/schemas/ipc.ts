@@ -218,7 +218,7 @@ export const requestSchemas: RequestSchemas = {
   "plan:restore": z.strictObject({ version: version.min(1) }),
   "plan:getVersion": z.strictObject({ version: version.min(1) }),
   "plan:diff": z.strictObject({ from: version, to: version.min(1) }),
-  "plan:approve": z.strictObject({ version: version.min(1) }),
+  "plan:approve": z.strictObject({ version: version.min(1), acceptProblems: z.literal(true).optional() }),
   "plan:editText": z.strictObject({ id, set: z.record(z.string().max(32), z.string().max(4000).nullable()) }),
 
   // the values update_brief accepts, or null to clear (core BriefPatchSchema; main checks again in the service)

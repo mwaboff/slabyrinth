@@ -59,8 +59,10 @@ interface MapState {
   approveOpen: boolean;
   /** Plan-check issues of the head version (validatePlan, computed in resolve.worker). */
   issues: UiIssue[];
+  /** The version they are of: behind the head while a new one is being checked. */
+  issuesOf: number | null;
   issuesOpen: boolean;
-  setIssues: (i: UiIssue[]) => void;
+  setIssues: (i: UiIssue[], of: number | null) => void;
   setIssuesOpen: (open: boolean) => void;
   setTab: (t: StageTab) => void;
   setLevel: (id: string) => void;
@@ -109,6 +111,7 @@ const initial = {
   pngOpen: false,
   approveOpen: false,
   issues: [] as UiIssue[],
+  issuesOf: null,
   issuesOpen: false,
 };
 
@@ -190,8 +193,8 @@ export const useMap = create<MapState>((set, get) => ({
   setApprove: (approveOpen) => {
     set({ approveOpen });
   },
-  setIssues: (issues) => {
-    set({ issues });
+  setIssues: (issues, issuesOf) => {
+    set({ issues, issuesOf });
   },
   setIssuesOpen: (issuesOpen) => {
     set({ issuesOpen });

@@ -1,12 +1,12 @@
 /** The fake main's plan channels: the GM's edits, undo/redo/restore, versions and diffs, approval, the brief. */
 import {
   applyChecked,
+  approvalGate,
   approve as approveHistory,
   commitVersion,
   diffPlans,
   parseBriefPatch,
   patchBrief,
-  planGate,
   redo as redoHistory,
   restore as restoreHistory,
   supersedeHead,
@@ -97,14 +97,14 @@ export function planHandlers(s: FakeState): HandlerGroup<PlanChannels> {
       if (!b) return fail("not_found", `No version v${to}.`);
       return diffPlans(s.planAt(p, from), b);
     },
-    "plan:approve": ({ version }) => {
+    "plan:approve": ({ version, acceptProblems }) => {
       const p = s.open();
       const plan = s.planAt(p, version);
       if (!plan) return fail("not_found", `No version v${version}.`);
       // main's rule (ProjectService.approve): core's approval gate
-      const gate = planGate(validatePlan(plan, rules()).issues, "approve");
+      const gate = approvalGate(validatePlan(plan, rules()).issues, acceptProblems ?? false);
       const blocking = gate.blocking.map((i) => i.message);
-      const warnings = gate.checks.warnings.map((i) => i.message);
+      const warnings = [...gate.checks.errors, ...gate.checks.warnings].map((i) => i.message);
       if (blocking.length > 0) return { approved: false, blocking, warnings };
       const r = approveHistory(p.history, version);
       if (!r.ok) return fail("not_found", r.error.message);

@@ -61,7 +61,7 @@ export function subscribeEvents(): void {
       useMap.getState().preview(null);
       if (e.plan === null) {
         // e.g. Retry of the turn that drew the first plan: back to the brief, nothing to check or compare
-        useMap.getState().setIssues([]);
+        useMap.getState().setIssues([], null);
         useMap.getState().setCompare({ on: false, against: null });
         useMap.getState().setTab("map");
       }

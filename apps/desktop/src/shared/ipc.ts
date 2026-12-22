@@ -138,8 +138,8 @@ export interface IpcRequests {
   "plan:restore": { req: { version: number }; res: { head: number } };
   "plan:getVersion": { req: { version: number }; res: MapPlan };
   "plan:diff": { req: { from: number; to: number }; res: PlanDiff };
-  /** Local, instant pre-approval checks (UX §7.5): blocking issues prevent approval. */
-  "plan:approve": { req: { version: number }; res: { approved: boolean; blocking: string[]; warnings: string[] } };
+  /** Local, instant pre-approval checks (UX §7.5): blocking issues prevent approval; with acceptProblems (the GM's "Approve anyway") only those that can't be built. */
+  "plan:approve": { req: { version: number; acceptProblems?: true }; res: { approved: boolean; blocking: string[]; warnings: string[] } };
   /** Direct text edits (names, notes, readAloud, encounter) — merged into one version per element within 2 min. */
   "plan:editText": { req: { id: string; set: Record<string, string | null> }; res: { head: number } };
 

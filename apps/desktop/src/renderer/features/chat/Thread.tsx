@@ -22,7 +22,8 @@ import { useMap } from "../../stores/map";
 import { useApp } from "../../stores/app";
 import { allTokens, duration, money, relativeTime, spentText } from "../../lib/format";
 import { lastReplies } from "../../stores/replies";
-import { approve, run } from "../../app/actions";
+import { countsText, planCheck } from "../../lib/planCheck";
+import { openApprove, run } from "../../app/actions";
 import { RichText, withRefs } from "./RichText";
 import { STARTERS } from "./starters";
 import { Look3dRow, look3dOf } from "./Look3dRow";
@@ -31,6 +32,7 @@ import { VersionCard } from "./VersionCard";
 import { unsavedVersions, versionsTook, type VersionTook } from "./versions";
 import { WorkingCard } from "./WorkingCard";
 import { useRunPhase } from "./activity";
+import { RebuildButton } from "../stage/ApprovePopover";
 import { selectRoom } from "../stage/selectRoom";
 import {
   IssueList,
@@ -69,10 +71,14 @@ function metaLine(
 function OutstandingSummary({ o }: { o: OutstandingIssues }) {
   const snap = useProject((s) => s.snap);
   const headIssues = useMap((s) => s.issues);
-  if (!snap?.plan || snap.head !== o.version) return null;
-  if (!headIssues.some((i) => i.severity !== "info")) return null;
+  const checked = useMap((s) => s.issuesOf === o.version);
+  if (!snap?.plan || snap.head !== o.version || !checked) return null;
+  // the counts are the plan check's, as everywhere; the turn's own list adds the hints for Claude
+  const now = planCheck(headIssues);
+  const counts = countsText(now);
+  if (counts === "") return null;
   const plan = snap.plan;
-  const n = o.errors + o.warnings;
+  const listed = planCheck(o.items);
   const locs = o.items.map((i) => {
     const l: Locatable = { message: i.message };
     if (i.levelId !== undefined) l.levelId = i.levelId;
@@ -85,7 +91,7 @@ function OutstandingSummary({ o }: { o: OutstandingIssues }) {
     const loc = locs[k] as Locatable;
     const it: ListItem = {
       key: `${i.code}-${k}`,
-      severity: i.severity,
+      severity: listed.problems.includes(i) ? "error" : i.severity,
       message: i.message,
       where: issueWhere(plan, loc),
     };
@@ -103,13 +109,12 @@ function OutstandingSummary({ o }: { o: OutstandingIssues }) {
       <span aria-hidden="true" />
       <div className="card outstanding" role="status">
         <div className="upd__h">
-          <SeverityMark s={o.errors > 0 ? "error" : "warning"} />
+          <SeverityMark s={now.problems.length > 0 ? "error" : "warning"} />
           <span className="upd__t">
-            {n} issue{n === 1 ? "" : "s"} remain{n === 1 ? "s" : ""} in v{o.version}
-            {o.errors > 0 ? ` · ${o.errors} must be fixed before approving` : ""}
+            Still in v{o.version}: {counts}
           </span>
         </div>
-        <IssueList items={items} labels={{ error: "Problems", warning: "Warnings", info: "Notes" }} />
+        <IssueList items={items} />
         <div className="card-actions">
           <button
             className="btn btn--sm"
@@ -118,7 +123,7 @@ function OutstandingSummary({ o }: { o: OutstandingIssues }) {
             }}
           >
             <Icon name="at" size="sm" />
-            Ask Claude to fix {n === 1 ? "it" : "these"}
+            Ask Claude to fix {items.length === 1 ? "it" : "these"}
           </button>
         </div>
       </div>
@@ -792,11 +797,7 @@ function RecapCard() {
     );
   } else if (build && snap.head !== build.versionNumber) {
     text = `Plan changed after the last build (v${build.versionNumber} → v${snap.head}).`;
-    actions = (
-      <button className="btn btn--sm" onClick={() => void approve(snap.head, true)}>
-        Approve v{snap.head} & rebuild
-      </button>
-    );
+    actions = <RebuildButton snap={snap} />;
   } else {
     text = (
       <>
@@ -817,13 +818,7 @@ function RecapCard() {
           Show the map
         </button>
         {snap.approvedVersion !== snap.head && (
-          <button
-            className="btn btn--sm"
-            onClick={() => {
-              useMap.getState().setTab("map");
-              useMap.getState().setApprove(true);
-            }}
-          >
+          <button className="btn btn--sm" onClick={openApprove}>
             Approve v{snap.head}
           </button>
         )}

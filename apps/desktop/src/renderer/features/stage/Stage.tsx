@@ -631,7 +631,7 @@ function StatusBar({ plan }: { plan: MapPlan | null }) {
             Approve plan v{snap.head}
             <Icon name="right" />
           </button>
-          {approveOpen && <ApprovePopover version={snap.head} anchor={approveBtn} />}
+          {approveOpen && <ApprovePopover key={snap.head} version={snap.head} anchor={approveBtn} />}
         </span>
       )}
     </footer>
@@ -708,6 +708,27 @@ function RunBadge() {
   );
 }
 
+/**
+ * Keeps the plan check on the head version whatever is on the stage (an old version, 3D, the build), for everything
+ * that speaks of it: the chip, the map's markers, the approve step, the chat. Costs nothing on the map, which shows
+ * the same resolve.
+ */
+function HeadCheck({ plan, version }: { plan: MapPlan; version: number }) {
+  const layers = useMap((s) => s.layers);
+  const setIssues = useMap((s) => s.setIssues);
+  const { data, error } = useResolved(
+    plan,
+    version,
+    useMemo(() => displayOptions(layers), [layers]),
+  );
+  useEffect(() => {
+    if (data?.version === version) setIssues(data.issues, version);
+    // (a plan that can't be drawn: main's own check answers at approval)
+    else if (error !== null) setIssues([], version);
+  }, [data, error, version, setIssues]);
+  return null;
+}
+
 export function MapContent({ plan, version }: { plan: MapPlan; version: number }) {
   const layers = useMap((s) => s.layers);
   const levelId = useMap((s) => s.levelId);
@@ -734,11 +755,6 @@ export function MapContent({ plan, version }: { plan: MapPlan; version: number }
   const { data, error } = useResolved(shownPlan, shownVersion, opts);
   const shortOf = useCallback((id: string) => levelShort(shownPlan, id), [shownPlan]);
   const planLevelIds = useMemo(() => new Set(shownPlan.levels.map((l) => l.id)), [shownPlan]);
-  const setIssues = useMap((s) => s.setIssues);
-  // The Issues chip, map markers and approve step describe the head version, never an old preview.
-  useEffect(() => {
-    if (preview === null && data) setIssues(data.issues);
-  }, [data, preview, setIssues]);
   const compare = useCompare();
   const levels = orderedLevels(shownPlan);
   useEffect(() => {
@@ -840,6 +856,7 @@ export function Stage() {
   }, []);
   return (
     <main className="stage" aria-label="Stage">
+      {plan !== null && <HeadCheck key={snap?.projectId} plan={plan} version={snap?.head ?? 0} />}
       <StageBar plan={plan} />
       {tab === "build" && snap?.approvedVersion !== null ? (
         <>

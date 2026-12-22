@@ -145,13 +145,24 @@ export async function restoreVersion(v: number): Promise<void> {
   }
 }
 
+/** Opens the approve popover. It speaks of what is on the map, so the map comes with it. */
+export function openApprove(): void {
+  useMap.getState().setTab("map");
+  useMap.getState().setApprove(true);
+}
+
+/**
+ * Approves (and builds) a version. `acceptProblems`: the GM has seen its problems and goes on. Resolves to what main
+ * refused it for, or null when there is nothing to say.
+ */
 export async function approve(
   version: number,
   andBuild: boolean,
-): Promise<{ blocking: string[]; warnings: string[] } | null> {
+  acceptProblems: boolean,
+): Promise<string[] | null> {
   try {
-    const r = await call("plan:approve", { version });
-    if (!r.approved) return { blocking: r.blocking, warnings: r.warnings };
+    const r = await call("plan:approve", { version, ...(acceptProblems ? { acceptProblems } : {}) });
+    if (!r.approved) return r.blocking;
     await useProject.getState().refresh();
     useMap.getState().setApprove(false);
     if (andBuild) {

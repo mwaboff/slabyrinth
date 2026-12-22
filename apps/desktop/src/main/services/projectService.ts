@@ -2,6 +2,7 @@ import * as fsp from "node:fs/promises";
 import * as path from "node:path";
 import { randomUUID } from "node:crypto";
 import {
+  approvalGate,
   approve as approveHistory,
   parseBriefPatch,
   parsePlan,
@@ -895,14 +896,17 @@ export class ProjectService {
     return this.deps.core.diffPlans(from === 0 ? null : this.getPlan(from), after);
   }
 
-  /** UX §7.5: what blocks approval is core's `planGate(issues, "approve")`. */
-  approve(version: number): { approved: boolean; blocking: string[]; warnings: string[] } {
+  /** UX §7.5: what blocks approval is core's `approvalGate`; `acceptProblems` is the GM's "Approve anyway". */
+  approve(
+    version: number,
+    acceptProblems = false,
+  ): { approved: boolean; blocking: string[]; warnings: string[] } {
     this.ensureNotBusy();
     const plan = this.getPlan(version);
     if (!plan) throw new AppFailure("not_found", `Version ${String(version)} doesn't exist.`);
-    const gate = planGate(this.deps.core.validatePlan(plan), "approve");
+    const gate = approvalGate(this.deps.core.validatePlan(plan), acceptProblems);
     const blocking = gate.blocking.map((i) => i.message);
-    const warnings = gate.checks.warnings.map((i) => i.message);
+    const warnings = [...gate.checks.errors, ...gate.checks.warnings].map((i) => i.message);
     if (blocking.length > 0) return { approved: false, blocking, warnings };
     const r = approveHistory(this.require().project.history, version);
     if (!r.ok) throw new AppFailure("not_found", `Version ${String(version)} doesn't exist.`);

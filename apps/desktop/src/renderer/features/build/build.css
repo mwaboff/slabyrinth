@@ -70,6 +70,16 @@
   color: var(--muted);
 }
 
+.build__known {
+  font: var(--t-small);
+  color: var(--muted);
+  max-width: 640px;
+}
+
+.build__known p {
+  margin: 0;
+}
+
 .stale,
 .build__note {
   display: flex;
