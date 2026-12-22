@@ -17,7 +17,6 @@ import {
   briefHash,
   createProgressTracker,
   createToolExecutor,
-  defaultExecutorPorts,
   sessionStartText,
   briefLine,
   systemPromptFor,
@@ -83,6 +82,7 @@ import {
   piecesLabel,
   trimStalePictures,
 } from "./pictures";
+import { resolveOncePorts } from "./resolveOnce";
 import { SIZE_TIER_PREFIX, sizeTierText, withSizeTier } from "./sizeTierText";
 import { stoppedParts, stoppedReplyNote, type Writing } from "./stoppedReply";
 import { ThinkingPace } from "./thinkingPace";
@@ -332,13 +332,15 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
           host.logger.debug(m, d);
         },
       });
+    // (the tools and the check at the end of a turn share the ports, so they share what is worked out of a plan)
+    const ports = opts.executorPorts ?? resolveOncePorts();
     this.execute =
       opts.executor ??
-      createToolExecutor(opts.executorPorts, (what, err) => {
+      createToolExecutor(ports, (what, err) => {
         host.logger.warn(what, { error: err });
       });
-    const vp = opts.executorPorts?.validatePlan ?? defaultExecutorPorts.validatePlan;
-    this.validate = (p) => vp(p, { palettes: host.getBuildPalettes(), sizeTier: this.sizeTier() });
+    this.validate = (p) =>
+      ports.validatePlan(p, { palettes: host.getBuildPalettes(), sizeTier: this.sizeTier() });
     this.newId = opts.newId ?? randomUUID;
     this.now = opts.now ?? (() => new Date());
     this.sleep = opts.sleep ?? defaultSleep;
