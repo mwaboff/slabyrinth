@@ -292,19 +292,40 @@ describe("a part or an edit the schema refuses names what is wrong", () => {
   const write = (over: Record<string, unknown>) => exec(ctx(bare(), 3), "write_assembly", writeInput(over));
 
   it("a ring written as a revolve and a revolve written as a ring are answered with the part that was meant", async () => {
-    const ring = await write({ parts: [{ op: "ring", piece: "crate", radius: 3, count: 6 }] });
-    expect(ring.ok).toBe(false);
-    const meant = '{"op":"ring","count":6,"parts":[{"piece":"crate","at":[3,0,0]}]}';
-    expect(text(ring)).toContain(JSON.stringify(meant).slice(1, -1));
-    // the answer, sent as it stands, builds
-    const again = await write({ parts: [JSON.parse(meant) as unknown] });
-    expect(again.ok, text(again)).toBe(true);
+    const ringIn = (answer: string): string =>
+      /write (\{\\"op\\":\\"ring\\".*?\]\}): the first/.exec(answer)?.[1] ?? "";
+    for (const [sent, meant] of [
+      [
+        { radius: 3, count: 6 },
+        { centre: [0, 0], count: 6, parts: [{ piece: "crate", at: [3, 0, 0] }] },
+      ],
+      // all the call said is in the answer: where the ring stands, how far apart its copies are, how high, which way
+      [
+        { radius: 3, every: 30, centre: [4, 2], y: 1.5, face: "in", turn: 45 },
+        { centre: [4, 2], every: 30, face: "in", parts: [{ piece: "crate", at: [7, 1.5, 2], turn: 45 }] },
+      ],
+      [
+        { radius: 1.5, at: [2, 1, -1] },
+        { centre: [2, -1], count: 8, parts: [{ piece: "crate", at: [3.5, 1, -1] }] },
+      ],
+    ]) {
+      const ring = await write({ parts: [{ op: "ring", piece: "crate", ...sent }] });
+      expect(ring.ok).toBe(false);
+      expect(text(ring)).toContain("ring copies the parts inside it and takes no piece or radius of its own");
+      const answer = JSON.parse(ringIn(text(ring)).replaceAll('\\"', '"')) as unknown;
+      expect(answer).toEqual({ op: "ring", ...meant });
+      // the answer, sent as it stands, builds
+      const again = await write({ parts: [answer] });
+      expect(again.ok, text(again)).toBe(true);
+    }
 
     const copies = [{ piece: "crate", at: [3, 0, 0] }];
-    const revolve = await write({ parts: [{ op: "revolve", count: 6, parts: copies }] });
+    const revolve = await write({ parts: [{ op: "revolve", every: 45, centre: [1, 0], parts: copies }] });
     expect(revolve.ok).toBe(false);
     expect(text(revolve)).toContain("revolve builds a round surface from one piece and takes no parts");
-    expect(text(revolve)).toContain('\\"op\\":\\"ring\\"');
+    expect(ringIn(text(revolve)).replaceAll('\\"', '"')).toBe(
+      '{"op":"ring","centre":[1,0],"every":45,"parts":[<the same parts>]}',
+    );
   });
 
   it("revolve and loft are written (shapeHelpers): a field missing is named, a revolve of a tile refused naming the part", async () => {

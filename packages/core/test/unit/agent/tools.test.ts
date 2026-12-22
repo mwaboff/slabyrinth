@@ -44,9 +44,10 @@ describe("working tool list (published versions are pinned by hash below)", () =
     // generator 7's sp-1.16.0, dp-1.6.0, tools-1.12.0 were released in 0.6.0; sp-1.17.0 and tools-1.13.0, opened
     // without a generator (owner 2026-12-02: the 3D pictures' colour option only), were released in 0.6.1, dp
     // unchanged. Generator 8 (owner 2026-12-08) opened sp-1.18.0 and tools-1.14.0, dp unchanged; released in 0.7.0.
-    // Generator 9 opened sp-1.19.0 and tools-1.15.0, dp unchanged; they started equal to the released texts.
+    // Generator 9 opened sp-1.19.0 and tools-1.15.0, which started equal to the released texts, and dp-1.7.0 (stacked
+    // levels stand on the walls below, not 4 apart).
     expect(SYSTEM_PROMPT_VERSION).toBe("sp-1.19.0");
-    expect(DESIGN_PRINCIPLES_VERSION).toBe("dp-1.6.0");
+    expect(DESIGN_PRINCIPLES_VERSION).toBe("dp-1.7.0");
     expect(TOOLS_VERSION).toBe("tools-1.15.0");
   });
 

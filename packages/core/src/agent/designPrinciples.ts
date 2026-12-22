@@ -3,21 +3,18 @@
  * (imported by agent/prompt.ts). General and theme-neutral; examples are short. Paired with the automatic design
  * review (review/), which measures several of these on each build and reports them as advice.
  *
- * This is the WORKING text. It still equals dp-1.6.0, released in 0.6.0 inside sp-1.16.0 (generator 7) and frozen
- * as DP_1_6_0 in designPrinciples.frozen.ts with dp-1.0.0 to dp-1.5.0; sp-1.16.0 is built from that frozen copy, so
- * an edit here reaches no released prompt. sp-1.17.0 (released in 0.6.1 without a generator, for the 3D pictures'
- * colour option), sp-1.18.0 (released in 0.7.0 with generator 8) and sp-1.19.0 (the working prompt, opened with
- * generator 9) are built from SP_1_16_0, which embeds the frozen DP_1_6_0, so an edit here reaches no prompt by
- * itself. The next edit opens dp-1.7.0: bump DESIGN_PRINCIPLES_VERSION, and wire it into the working prompt explicitly
- * (a revision [DP_1_6_0, DESIGN_PRINCIPLES] in SP_1_19_0_REVISIONS, as earlier versions did); freeze a copy when it
- * ships.
+ * This is the WORKING text, dp-1.7.0, opened with generator 9 (unreleased, free to edit until release). It is dp-1.6.0
+ * with one change: stacked levels stand on each other's walls, not a set 4 tiles apart. dp-1.0.0 to dp-1.6.0 are
+ * frozen in designPrinciples.frozen.ts, and every released prompt (through sp-1.18.0) is built from those copies, so an
+ * edit here reaches the working prompt only (the revision [DP_1_6_0, DESIGN_PRINCIPLES] of SP_1_19_0_REVISIONS in
+ * agent/prompt.ts). When it ships: freeze a copy there, build sp-1.19.0 from it, and the next edit opens dp-1.8.0.
  */
-export const DESIGN_PRINCIPLES_VERSION = "dp-1.6.0";
+export const DESIGN_PRINCIPLES_VERSION = "dp-1.7.0";
 
 export const DESIGN_PRINCIPLES = `## What makes a good map
 Judge every draft by these.
 - Honour the brief. Everything named in the request is present and every adjective is visibly true (a ruined tower is broken and tall). What cannot be built, say plainly; never swap it for something plain.
-- Depth. Use several height levels. One or two bold changes (a cliff, a raised hall, a sunken pit) beat many small steps. Give the map one tall landmark that reads from across it. Stack built levels so they interlock (rooms over rooms, 4 tiles apart for 2-tall walls, a floor_opening to look down), and break a big hall up with pillars, a dais or a change of floor.
+- Depth. Use several height levels. One or two bold changes (a cliff, a raised hall, a sunken pit) beat many small steps. Give the map one tall landmark that reads from across it. Stack built levels so they interlock (rooms over rooms, each floor standing on the wall tops below it, a floor_opening to look down), and break a big hall up with pillars, a dais or a change of floor.
 - Cliffs are rock, not walls. Shape a hill as two or three terraces 2–3 tiles apart, not many one-tile steps. The rock band carries the contour; a route up it is a diagonal rock ramp or stairs. Natural maps keep a ragged border. Growth follows the rock: roots over lips, bushes in the crest, trees just behind it.
 - Hierarchy. One primary focal feature, a few secondary ones, everything else supporting it. Never spread interest evenly.
 - Cause and effect. Things answer their surroundings: ground changes under trees and along trails, growth follows water, clutter gathers against walls and around whatever makes it, wear shows where people walk.

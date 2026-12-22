@@ -8,6 +8,10 @@
  *                 bend, are inside one box or the next all the way, whatever the slope, the bend and the 15° turns;
  *   the ends      flush: the steps are all shortened by one share, so the last piece ends where the line does (a closed
  *                 line: meets the first);
+ *   corners       (`corners`, a path of straight stretches) a piece longer than it is tall comes near a corner or an end
+ *                 before its own end does: it slides back along its stretch to end there, half its depth past a corner,
+ *                 so the line is cut off upright and its pieces do not cross like sticks. The steeper the stretch the
+ *                 less of it they slide over, so a steep line keeps its slant;
  *   the height    the bottom of a level piece lies on the line, as a level path's does; the steeper the line the nearer
  *                 its middle, so an upright one starts and ends flush too (`middle`: the middle everywhere).
  *
@@ -17,7 +21,7 @@ import { minOf } from "../util/lists";
 import { rotateXZ, turnBasis } from "../util/turn";
 import { drawnSpan, type SnapshotPieces } from "./assemblyFrame";
 import { measured, PROUD, type Measured } from "./assemblyShell";
-import { evenly, type Line, type V3 } from "./curve";
+import { distance, evenly, type Line, type V3 } from "./curve";
 import { JOINT } from "./jointsShape";
 import { headingOf } from "./path";
 import { lengthwise, snapYaw, type ArrangePiece, type Placed } from "./piece";
@@ -31,8 +35,12 @@ const AROUND = 0.15;
 const ALIKE = 0.1;
 /** A line this near to upright has no heading of its own (its level share). */
 const UPRIGHT = 0.05;
+/** Two stretches that turn by less than this (degrees; half a piece's own turn) go straight on: no corner. */
+const STRAIGHT = 7.5;
 
 export interface ChainStyle {
+  /** The line is straight stretches, not a curve; whether each of its two ends is a corner too (the path goes on). */
+  readonly corners?: readonly [start: boolean, end: boolean];
   /** The middle of the pieces on the line, instead of the bottom of level ones. */
   readonly middle?: boolean;
   /** The heading of a line that has none (straight up); default east. */
@@ -61,6 +69,55 @@ function linkOf(piece: ArrangePiece, snaps: SnapshotPieces): Link {
   };
 }
 
+/** One straight stretch: its ends, how far along the line it goes, and what is at each end (straight on: no end). */
+interface Leg {
+  readonly a: V3;
+  readonly b: V3;
+  readonly to: number;
+  readonly ends: ReadonlyArray<"end" | "corner" | "straight">;
+}
+
+function legsOf(line: Line, inner: readonly [boolean, boolean]): Leg[] {
+  const p = line.closed ? [...line.points, line.points[0] as V3] : line.points;
+  const way = (i: number): V3 => {
+    const [a, b] = [p[i] as V3, p[i + 1] as V3];
+    const l = distance(a, b) || 1;
+    return [(b[0] - a[0]) / l, (b[1] - a[1]) / l, (b[2] - a[2]) / l];
+  };
+  const count = p.length - 1;
+  const at = (i: number): Leg["ends"][number] => {
+    if (!line.closed && (i === 0 || i === count)) return inner[i === 0 ? 0 : 1] ? "corner" : "end";
+    const [u, v] = [way((i - 1 + count) % count), way(i % count)];
+    const cos = u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+    return cos > Math.cos((STRAIGHT * Math.PI) / 180) ? "straight" : "corner";
+  };
+  let to = 0;
+  return Array.from({ length: count }, (_, i) => {
+    const [a, b] = [p[i] as V3, p[i + 1] as V3];
+    to += distance(a, b);
+    return { a, b, to, ends: [at(i), at(i + 1)] };
+  });
+}
+
+/**
+ * How far a piece slides to end where its stretch does, or `half` its depth past a corner: its middle is `u` along the
+ * stretch (`run` long from above) and it reaches `reach` either way.
+ */
+function slideOf(leg: Leg, u: number, run: number, flat: number, reach: number, half: number): number {
+  const [from = 0, to = 0] = leg.ends.map((e) =>
+    e === "straight" ? 0 : Math.max(0, Math.min(reach - (e === "corner" ? half : 0), (run / 2) * flat)),
+  );
+  return Math.max(from, Math.min(run - to, u)) - u;
+}
+
+/** The piece of a list a level line is laid from, by the chain's own rule. */
+export const levelPiece = (pieces: readonly ArrangePiece[], snaps: SnapshotPieces): ArrangePiece =>
+  thinnest(
+    pieces.map((p) => linkOf(p, snaps)),
+    1,
+    0,
+  ).m.piece;
+
 /** A chain laid: its pieces in order, and how thick the line is at each. */
 export interface Chain {
   readonly pieces: Placed[];
@@ -82,15 +139,21 @@ export function chainAlong(
   /** A place's own number (a closed line goes on past its end). */
   const own = (i: number): number => (line.closed ? ((i % n) + n) % n : Math.max(0, Math.min(n, i)));
 
-  // each place: which piece, its turn, and the middle of its box
+  // each place: its stretch, which piece, its turn, the middle of its box and how far that slid along the stretch
+  const legs = style.corners ? legsOf(line, style.corners) : [];
+  const legAt: number[] = [];
   const link: Link[] = [];
   const heading: number[] = [];
   const middle: V3[] = [];
+  const slid: number[] = [];
   const thick: number[] = [];
   let last = style.heading;
   for (let i = 0; i <= n; i++) {
-    const a = at[own(i - near)] as V3;
-    const b = at[own(i + near)] as V3;
+    let on = legAt[i - 1] ?? 0;
+    while (on < legs.length - 1 && (legs[on] as Leg).to < i * read - 1e-9) on++;
+    legAt.push(on);
+    const leg = legs[on];
+    const [a, b] = leg ? [leg.a, leg.b] : [at[own(i - near)] as V3, at[own(i + near)] as V3];
     const run = Math.hypot(b[0] - a[0], b[2] - a[2]);
     const all = Math.hypot(run, b[1] - a[1]) || 1;
     const [flat, steep] = [run / all, Math.abs(b[1] - a[1]) / all];
@@ -105,17 +168,29 @@ export function chainAlong(
     thick.push(bandOf(l, flat, steep));
     const p = at[i] as V3;
     const upright = Math.min(1, (l.m.length * steep) / Math.max(1e-9, l.m.height * flat));
-    middle.push([p[0], p[1] + (style.middle === true ? 0 : (l.m.height / 2) * (1 - upright)), p[2]]);
+    const half = l.m.depth / 2;
+    const turn = snapYaw(last ?? 0);
+    const off = (last ?? 0) - turn;
+    // (turned off the stretch, a piece holds the line's whole width a corner's share short of its own end)
+    const reach = l.m.length / 2 - half * Math.abs(Math.sin((off * Math.PI) / 180));
+    const u = Math.hypot(p[0] - a[0], p[2] - a[2]);
+    const slide = leg && flat > UPRIGHT ? slideOf(leg, u, run, flat, reach, half) : 0;
+    slid.push(slide);
+    // (along the stretch, and across its own 15° turn no further than keeps the line at this place in its box)
+    const { x, z } = rotateXZ(slide, 0, off);
+    const by = rotateXZ(x, Math.max(-half, Math.min(half, z)), turn);
+    const up = style.middle === true ? 0 : (l.m.height / 2) * (1 - upright);
+    middle.push([p[0] + by.x, p[1] + up, p[2] + by.z]);
   }
 
   /** Is the line at `j` (and its side at a bend's outside) in the box of the piece at `i`? */
   const holds = (i: number, j: number): boolean => {
     const { m } = link[i] as Link;
-    const [p, q] = [middle[i] as V3, middle[own(j)] as V3];
-    if (Math.abs(q[1] - p[1]) > m.height / 2 + 1e-6) return false;
+    const [p, q] = [middle[i] as V3, at[own(j)] as V3];
+    if (Math.abs((middle[own(j)] as V3)[1] - p[1]) > m.height / 2 + 1e-6) return false;
     const { c, s } = turnBasis(snapYaw(heading[i] as number));
     const inside = (x: number, z: number): boolean =>
-      Math.abs(x * c - z * s) <= m.length / 2 + 1e-6 && Math.abs(x * s + z * c) <= m.depth / 2 + JOINT.touch;
+      Math.abs(x * c - z * s) <= m.length / 2 + 1e-6 && Math.abs(x * s + z * c) <= m.depth / 2 + 1e-6;
     const [x, z] = [q[0] - p[0], q[2] - p[2]];
     const side = rotateXZ(0, m.depth / 2, heading[own(j)] as number);
     return inside(x, z) && (inside(x + side.x, z + side.z) || inside(x - side.x, z - side.z));
@@ -172,13 +247,16 @@ export function chainAlong(
   const laid = places.map((s, k): Placed => {
     const i = Math.min(n, Math.floor(s));
     const l = link[i] as Link;
-    const [p, q] = [middle[i] as V3, middle[Math.min(n, i + 1)] as V3];
+    // (between two places of one stretch: a corner is no place between the two it joins)
+    const after = legAt[i + 1] === legAt[i] ? i + 1 : i;
+    const [p, q] = [middle[i] as V3, middle[after] as V3];
     const mixed = (j: 0 | 1 | 2): number => p[j] + (q[j] - p[j]) * (s - i);
     const turn = snapYaw(heading[i] as number);
     // (an odd last one of a closed line stands off both the first and the one before it)
     const proud =
       line.closed && k > 0 && k === places.length - 1 && k % 2 === 0 ? 2 * PROUD : (k % 2) * PROUD;
-    const off = rotateXZ(-l.mid.x, proud - l.mid.z, turn);
+    // (those that slid end in one plane: every other one a hair short of it)
+    const off = rotateXZ(Math.sign(slid[i] as number) * proud - l.mid.x, proud - l.mid.z, turn);
     return {
       piece: l.m.piece,
       x: mixed(0) + off.x,
@@ -193,11 +271,15 @@ export function chainAlong(
 /** How thick a line a piece makes at a slope (the line's level and its upright share): none can tilt along it. */
 const bandOf = ({ m }: Link, flat: number, steep: number): number => m.length * steep + m.height * flat;
 
-/** The piece that makes the thinnest line at a slope; of those alike, the one that reaches furthest. */
+/**
+ * The piece that makes the thinnest line at a slope; of those alike, the one that reaches furthest (as far: by its id,
+ * so the order of a list says nothing).
+ */
 function thinnest(links: readonly Link[], flat: number, steep: number): Link {
   const step = ({ m }: Link): number => Math.min(m.length / flat, m.height / steep);
+  const id = ({ m }: Link): string => m.piece.variant.uuid;
   const least = minOf(links.map((l) => bandOf(l, flat, steep)));
   return links
     .filter((l) => bandOf(l, flat, steep) <= least + ALIKE)
-    .reduce((best, l) => (step(l) > step(best) ? l : best));
+    .reduce((best, l) => (step(l) > step(best) || (step(l) === step(best) && id(l) < id(best)) ? l : best));
 }

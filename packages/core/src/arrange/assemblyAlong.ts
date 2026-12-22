@@ -22,7 +22,7 @@ import { maxOf, minOf, pushAll } from "../util/lists";
 import { TILE_STEP_ACROSS, TILE_STEP_UP } from "../util/tileGrid";
 import { rotateXZ } from "../util/turn";
 import { run } from "./along";
-import { chainAlong, type Chain } from "./assemblyChain";
+import { chainAlong, levelPiece, type Chain } from "./assemblyChain";
 import { varied, type CopyContext } from "./assemblyCopies";
 import { colliderExtent, drawnExtent, jointOverlap, modulesIn, num } from "./assemblyFrame";
 import { arcLine, distance, drawnOut, smoothLine, type Line, type V3 as Point } from "./curve";
@@ -73,7 +73,7 @@ export function alongPieces(
     c.refuse("it gives a list of pieces and a slope piece", "leave slope out, or give one piece");
     return null;
   }
-  const module = lengthwise(piece);
+  const module = lengthwise(pieces.length > 1 ? levelPiece(pieces, c.snaps) : piece);
   const len = colliderExtent(module, [1, 0, 0]);
   const reach = drawnExtent(module, [1, 0, 0], c.snaps);
   const overlap = tile ? 0 : jointOverlap(module, [1, 0, 0], c.snaps);
@@ -99,10 +99,10 @@ export function alongPieces(
     curved || (way.slopes && !tile && !flat(s) && !onSlope(s, slope, c));
   if (!closed) sinkEnds(stretches, part.sink, tile !== undefined, overlap, chained);
   // refused before a piece is made when the path would take more than an assembly may hold
-  const estimate = minOf(pieces.map((p) => piecesAlong(stretches, p, c, chained)));
+  const estimate = way.slopes ? fewestAlong(stretches, pieces, slope, c) : piecesAlong(stretches, piece, c);
   if (estimate > PLAN_LIMITS.piecesPerAssembly) {
     c.refuse(
-      `its path takes about ${estimate} pieces, over ${PLAN_LIMITS.piecesPerAssembly}`,
+      `its path takes ${way.slopes ? "at least" : "about"} ${estimate} pieces, over ${PLAN_LIMITS.piecesPerAssembly}`,
       "use a longer piece, or a shorter path",
     );
     return null;
@@ -124,14 +124,11 @@ export function alongPieces(
     if (r.how === "chain") {
       const points = [(r.of[0] as Stretch).a, ...r.of.map((s) => s.b)];
       // (an end inside the path reaches into the run beside it, as an outer one sinks into what it meets)
+      const inner = [r.first > 0 || closed, r.first + r.of.length < stretches.length || closed] as const;
       const line: Line =
         whole && closed
           ? { points: points.slice(0, -1), closed }
-          : drawnOut(
-              { points, closed: false },
-              r.first > 0 || closed ? overlap : 0,
-              r.first + r.of.length < stretches.length || closed ? overlap : 0,
-            );
+          : drawnOut({ points, closed: false }, inner[0] ? overlap : 0, inner[1] ? overlap : 0);
       const heading =
         beside && level(beside.a, beside.b) > 1e-9
           ? headingOf(beside.b[0] - beside.a[0], beside.b[2] - beside.a[2])
@@ -139,7 +136,7 @@ export function alongPieces(
       const chain = chainAlong(
         line,
         pieces,
-        { middle, ...(heading !== undefined ? { heading } : {}) },
+        { middle, ...(curved ? {} : { corners: inner }), ...(heading !== undefined ? { heading } : {}) },
         c.snaps,
       );
       laid = chain.pieces;
@@ -200,13 +197,34 @@ function lineOf(part: AssemblyAlong, c: CopyContext): (Line & { curved: boolean;
   return { ...(curved ? smoothLine(line) : line), curved, upright: false };
 }
 
-/** About how many pieces a path takes of one piece (an upper reading, for the limit). */
-function piecesAlong(
+/**
+ * The fewest pieces a path can take of those it may be laid from, were none to overlap the next: what is refused before
+ * a piece is made would be refused once laid (arrange/assembly.ts counts what is).
+ */
+function fewestAlong(
   stretches: readonly Stretch[],
-  piece: ArrangePiece,
+  pieces: readonly ArrangePiece[],
+  slope: ArrangePiece | undefined,
   c: CopyContext,
-  chained: (s: Stretch) => boolean,
 ): number {
+  const sizeOf = (p: ArrangePiece): { long: number; tall: number } => {
+    const m = lengthwise(p);
+    const most = (d: Point): number =>
+      Math.max(1e-3, colliderExtent(m, [...d]), drawnExtent(m, [...d], c.snaps));
+    return { long: most([1, 0, 0]), tall: most([0, 1, 0]) };
+  };
+  const sizes = pieces.map(sizeOf);
+  const own = slope && sizeOf(slope);
+  const sum = stretches.reduce((sum, s) => {
+    const h = level(s.a, s.b);
+    if (own && onSlope(s, slope, c)) return sum + h / own.long;
+    return sum + minOf(sizes.map((z) => Math.max(h / z.long, Math.abs(s.b[1] - s.a[1]) / z.tall)));
+  }, 0);
+  return Math.ceil(sum);
+}
+
+/** About how many pieces a path takes of one piece before generator 9 (an upper reading, for the limit). */
+function piecesAlong(stretches: readonly Stretch[], piece: ArrangePiece, c: CopyContext): number {
   const module = lengthwise(piece);
   const tile = piece.measures.kind === "tile";
   const overlap = tile ? 0 : jointOverlap(module, [1, 0, 0], c.snaps);
@@ -215,12 +233,10 @@ function piecesAlong(
     Math.min(colliderExtent(module, [1, 0, 0]), drawnExtent(module, [1, 0, 0], c.snaps)) - overlap,
   );
   const rise = Math.max(1e-3, colliderExtent(module, [0, 1, 0]) - (tile ? TILE_STEP_UP : overlap));
-  const sum = stretches.reduce((sum, s) => {
-    const across = level(s.a, s.b) / reach;
-    const up = Math.abs(s.b[1] - s.a[1]) / rise;
-    return sum + (chained(s) ? Math.max(across, up) : Math.max(Math.ceil(across), Math.ceil(up)) + 2);
+  return stretches.reduce((sum, s) => {
+    const across = Math.ceil(level(s.a, s.b) / reach);
+    return sum + Math.max(across, Math.ceil(Math.abs(s.b[1] - s.a[1]) / rise)) + 2;
   }, 0);
-  return Math.ceil(sum);
 }
 
 /** A line this many times as thick as its piece is across is said to be thick for it. */

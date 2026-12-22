@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import type { AssemblyPart, AssemblyPiece } from "../../../src/contracts/plan";
 import { expandAssembly, placedBox, type AssemblyExpansion, type Placed } from "../../../src/arrange";
-import { overlapArea, turnedFootprint } from "../../../src/util/turn";
+import { overlapArea, rotateXZ, turnedFootprint } from "../../../src/util/turn";
 
 const uuid = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 function snap(n: number, x: number, y: number, z: number, kind: "tile" | "prop" = "prop"): AssemblyPiece {
@@ -26,6 +26,7 @@ const PIECES = {
   lump: snap(3, 0.5, 0.42, 0.4),
   slab: snap(4, 1, 0.26, 1.02),
   tile: snap(5, 1, 1, 1, "tile"),
+  floor: snap(6, 1, 0.25, 1, "tile"),
 };
 type Key = keyof typeof PIECES;
 const PROPS: readonly Key[] = ["beam", "post", "lump", "slab"];
@@ -144,6 +145,51 @@ describe("a line at any slope", () => {
   });
 });
 
+describe("corners of a rising path", () => {
+  /** How far the ends of the pieces lie from the path, seen from above. */
+  const past = (
+    pieces: readonly Placed[],
+    path: ReadonlyArray<readonly number[]>,
+    closed: boolean,
+  ): number => {
+    const off = (x: number, z: number): number =>
+      Math.min(
+        ...path.slice(0, closed ? undefined : -1).map(([ax = 0, , az = 0], i) => {
+          const [bx = 0, , bz = 0] = path[(i + 1) % path.length] ?? [];
+          const [dx, dz] = [bx - ax, bz - az];
+          const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+          return Math.hypot(x - ax - t * dx, z - az - t * dz);
+        }),
+      );
+    return Math.max(
+      ...pieces.flatMap((p) => {
+        const half = p.piece.variant.geom.size.x / 2;
+        const end = rotateXZ(half, 0, p.yaw);
+        return [off(p.x + end.x, p.z + end.z), off(p.x - end.x, p.z - end.z)];
+      }),
+    );
+  };
+  it.each<[string, Array<[number, number, number]>, boolean]>([
+    ["a quarter turn", [[0, 1, 0], [5, 1.6, 0], [5, 2.2, 4]], false], // prettier-ignore
+    ["back on itself", [[0, 1, 0], [5, 2.5, 0], [1.5, 4, 3.5]], false], // prettier-ignore
+    ["round and closed", [[-2, 0, -2], [2, 0.6, -2], [2, 1.2, 2], [-2, 0.6, 2]], true], // prettier-ignore
+    ["level, then rising", [[0, 1, 0], [4, 1, 0], [4, 2.4, 4]], false], // prettier-ignore
+  ])("%s: a long piece ends at the corner, at most half its depth past it", (_, path, closed) => {
+    const e = expand(along("beam", path, { sink: 0, ...(closed ? { closed } : {}) }));
+    expect(past(e.pieces, path, closed)).toBeLessThan(0.07 + 0.08);
+    expect(apart(e.pieces, closed)).toEqual([]);
+  });
+});
+
+describe("the early count refuses only what could not be laid", () => {
+  it("a quarter-high tile going 2 up, and a list whose pieces share the path", () => {
+    expect(expand(along("floor", [[0.5, 0, 0.5], [0.5, 2, 0.5]])).pieces).toHaveLength(8); // prettier-ignore
+    const e = expand(along(["post", "beam"], [[0, 0, 0], [0, 200, 0], [250, 200, 0]])); // prettier-ignore
+    expect(e.problems).toEqual([]);
+    expect(e.pieces.length).toBeLessThan(300);
+  });
+});
+
 describe("a list of pieces", () => {
   it("each place gets the one that makes the thinnest line at the slope there", () => {
     const list: Key[] = ["beam", "post", "lump"];
@@ -171,6 +217,29 @@ describe("a list of pieces", () => {
     const hoop = expand(along(list, { centre: [0, 5, 0], radius: 5, axis: "z" }));
     expect(new Set(hoop.pieces.map(key))).toEqual(new Set(list));
     expect(apart(hoop.pieces, true)).toEqual([]);
+  });
+
+  it("the order of the list says nothing, on level stretches too", () => {
+    const laid = (list: Key[], path: Parameters<typeof along>[1]) =>
+      expand(along(list, path)).pieces.map((p) => [key(p), p.x, p.y, p.z, p.yaw]);
+    const paths: Array<Parameters<typeof along>[1]> = [
+      [
+        [0, 0],
+        [6, 0],
+      ],
+      [
+        [0, 0, 0],
+        [6, 0, 0],
+        [6, 5, 0],
+        [0, 5, 0],
+      ],
+      { centre: [0, 5, 0], radius: 4, axis: "z" },
+    ];
+    for (const path of paths)
+      expect(laid(["post", "lump", "beam"], path)).toEqual(laid(["beam", "post", "lump"], path));
+    expect(new Set(laid(["post", "beam"], paths[0] as (typeof paths)[number]).map(([k]) => k))).toEqual(
+      new Set(["beam"]),
+    );
   });
 
   it("the result says what the line is made of, and when its piece makes it thick", () => {
@@ -315,8 +384,9 @@ describe("what a line does not take is refused, with the way out", () => {
         [0, 0],
         [250, 0],
         [250, 250],
+        [0, 250],
       ]),
-      /about \d+ pieces, over 1024/,
+      /at least 1501 pieces, over 1024/,
     ],
     [
       "a level ring's centre of two numbers",

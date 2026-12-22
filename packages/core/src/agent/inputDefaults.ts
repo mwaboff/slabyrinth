@@ -2,8 +2,8 @@
  * Plan content a tool call may leave out because it has one obvious value, filled in before the plan's own schema
  * checks the call: a stored plan always states it. (A tool envelope's own defaults stand in its schema, inputs.ts.)
  *   - a placement's `rot`: 0, as the assembly was drawn (create_plan's stamps, edit_plan's add);
- *   - the `centre` of a ring or a revolve: [0, 0], the assembly's own origin, [0, 0, 0] for a ring with an axis
- *     (write_assembly's parts and added parts).
+ *   - the `centre` of a ring or a revolve: [0, 0] ([0, 0, 0] for a ring with an axis), the origin of the frame it is
+ *     written in, the assembly's own or that of the group round it (write_assembly's parts and added parts).
  */
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);

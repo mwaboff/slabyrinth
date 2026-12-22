@@ -32,8 +32,8 @@ in the same PR and say why.
 
 - Generators 1–8 and the released prompt, principles and tool texts (`agent/*.frozen*.ts`, the versions marked
   released in `agent/prompt.ts`, through sp-1.18.0, dp-1.6.0 and tools-1.14.0) are byte-frozen; their builds are
-  never regenerated. Generator 9 is open, with the working texts sp-1.19.0 and tools-1.15.0 (dp stays 1.6.0; the first
-  edit of the principles opens dp-1.7.0). Opening or releasing one: CONTRIBUTING.md "Opening and releasing a
+  never regenerated. Generator 9 is open, with the working texts sp-1.19.0, dp-1.7.0 and
+  tools-1.15.0. Opening or releasing one: CONTRIBUTING.md "Opening and releasing a
   generator"; the owner approves that contract change. (When generator 9 is released, this line moves on to 10.)
 - A behaviour difference between generators is a new switch in `plan/generator.ts` `SWITCHES`, read where it differs.
 - While a generator is open, a change to its golden is deliberate: commit it with one line of reason per changed plan.
