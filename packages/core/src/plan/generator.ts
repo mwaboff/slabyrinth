@@ -860,6 +860,10 @@ const SWITCHES = {
     9,
     "The review counts what the plan builds and lays itself: an assembly's cells are used ground (blank_lot, dead_space: review/review.ts builtCells), a place of assemblies alone is not told that it stands whole (review/brief.ts), and gravel laid on a level of other ground is a made bed, not bare natural ground (bare_ground). Before, a yard with a great built thing in it was a blank lot, and a track bed was told to grow bushes.",
   ),
+  crowdingNamed: on(
+    9,
+    "What takes the room is named: an area_empty names the areas that hold the area's cells (resolve/level/output.ts coveredBy), and a design is told of a part that takes over half the pieces it may have (arrange/assembly.ts partsOf). Before, an area with no cells was told that it may be empty, outside the level or covered, and a design heard of its pieces only when it had too many.",
+  ),
   heldFloorsCount: on(
     9,
     "A height op over a cave's floor that finds the height it sets is not said to change nothing (resolve/level/caves.ts withdrawHeldFloors): it keeps that floor flat and its walls as drawn. Before, the no_effect warning said to remove it, and without it the cave's own shelves rose back over the floor and half buried the walls.",

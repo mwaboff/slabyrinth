@@ -100,6 +100,8 @@ export interface AssemblyLibrary {
   readonly roundBodies?: boolean;
   /** Whether a sweep's cuts and floors are built (switch `bodyOpenings`; absent, they are). */
   readonly bodyOpenings?: boolean;
+  /** Whether a part of more than half the pieces a design may have is told of (switch `crowdingNamed`; absent, it is). */
+  readonly crowdingNamed?: boolean;
   readonly flickers?: { readonly sameOverlap: boolean; readonly sharedPlane: boolean };
 }
 
@@ -114,6 +116,7 @@ export const libraryOf = (
   slopeLines: generatorProfile(plan).slopeLines,
   roundBodies: generatorProfile(plan).roundBodies,
   bodyOpenings: generatorProfile(plan).bodyOpenings,
+  crowdingNamed: generatorProfile(plan).crowdingNamed,
 });
 
 /**
@@ -308,7 +311,7 @@ function partsOf(parts: readonly AssemblyPart[], w: Where, run: Run, top: boolea
         "use fewer copies, larger pieces, or split it into designs placed apart",
       );
     }
-    if (top && laid.length > HALF)
+    if (top && laid.length > HALF && run.lib.crowdingNamed !== false)
       run.log.notes.push(
         `${labelOf(part, at)} takes ${laid.length} of the ${CAP} pieces a design may have: larger pieces or fewer copies there leave more for the rest`,
       );

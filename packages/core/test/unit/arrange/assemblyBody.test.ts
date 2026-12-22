@@ -6,7 +6,13 @@
  */
 import { describe, expect, it } from "vitest";
 import type { AssemblyPart, AssemblyPiece, AssemblySweep } from "../../../src/contracts/plan";
-import { expandAssembly, placedBox, type AssemblyExpansion, type Placed } from "../../../src/arrange";
+import {
+  expandAssembly,
+  libraryOf,
+  placedBox,
+  type AssemblyExpansion,
+  type Placed,
+} from "../../../src/arrange";
 import { leaks, OPEN_SHARE } from "../../../src/arrange/bodyCheck";
 import { BodyField } from "../../../src/arrange/bodyField";
 import { xOf, zOf } from "../../../src/arrange/bodyRaster";
@@ -271,13 +277,72 @@ describe("what a body says of itself", () => {
   it("over half of a design's pieces, and too many, name the piece of the design it would take fewer of", () => {
     const dear = expand(sweep("short", [[0, 3, 0]], 3)); // prettier-ignore
     expect(dear.pieces.length).toBeGreaterThan(512);
-    expect(dear.notes[0]).toMatch(/; of cube it would take about 4\d\d$/);
+    expect(dear.notes[0]).toMatch(/; of long it would take about 4\d\d$/);
     expect(dear.notes[1]).toMatch(/takes \d+ of the 1024 pieces a design may have: larger pieces or fewer/);
     const refused = expand(sweep("short", [[0, 5, 0]], 5)); // prettier-ignore
-    expect(refused.problems[0]?.hint).toMatch(/; of beam it would take about 3\d\d$/);
+    expect(refused.problems[0]?.hint).toMatch(/; of beam it would take about 4\d\d$/);
+    // (and so it does)
+    for (const [piece, r] of [
+      ["long", 3],
+      ["beam", 5],
+    ] as const) {
+      // prettier-ignore
+      const laid = expand(sweep(piece, [[0, r, 0]], r)).pieces.length;
+      expect(laid, piece).toBeGreaterThan(300);
+      expect(laid, piece).toBeLessThan(512);
+    }
     // (and any other part)
     const grid = expand({ op: "grid", step: [1, 1], counts: [30, 20], parts: [{ piece: "cube", at: [0, 0, 0] }] }); // prettier-ignore
     expect(grid.notes.join()).toMatch(/takes 600 of the 1024 pieces/);
+  });
+
+  it("a design of an older generator is not told how many of its pieces a part takes", () => {
+    const parts: AssemblyPart[] = [{ op: "grid", step: [1, 1], counts: [30, 20], parts: [{ piece: "cube", at: [0, 0, 0] }] }]; // prettier-ignore
+    const notes = (generator: 8 | 9): readonly string[] =>
+      expandAssembly(
+        "thing",
+        libraryOf({
+          generator,
+          assemblies: [{ id: "thing", name: "thing", pieces: { cube: PIECES.cube.id }, parts }],
+          pieces: { [PIECES.cube.id]: PIECES.cube },
+        }),
+      ).notes;
+    expect(notes(9).join()).toMatch(/takes 600 of the 1024 pieces/);
+    expect(notes(8).join()).not.toContain("of the 1024 pieces");
+  });
+
+  it("a big piece whose rounded ends and low sides leave little of it to cover with is not named", () => {
+    const end = (wide: number) => ({ across: [-wide / 2, wide / 2] as [number, number], lo: 0, hi: 0.35 });
+    const ends = { E: end(0.3), W: end(0.3), N: end(0.5), S: end(0.5) };
+    const lump: AssemblyPiece = { ...snap(12, 1.4, 0.7, 0.9), ends };
+    const of = (piece: string): AssemblyExpansion =>
+      expandAssembly("thing", {
+        assemblies: [
+          {
+            id: "thing",
+            name: "thing",
+            pieces: { short: PIECES.short.id, lump: lump.id },
+            parts: [{ op: "sweep", piece, path: [[0, 3, 0]], radius: 3 }],
+          },
+        ],
+        pieces: { [PIECES.short.id]: PIECES.short, [lump.id]: lump },
+      });
+    expect(of("lump").problems[0]?.message).toMatch(/takes about \d{4} pieces, over 1024/);
+    expect(of("short").pieces.length).toBeGreaterThan(512);
+    expect(of("short").notes[0]).not.toContain("lump");
+  });
+
+  it("the room in one with open ends is that of its inside, not of its mouth, at every turn", () => {
+    for (const openEnds of ["start", "both"] as const)
+      for (const turn of [0, 20, 45]) {
+        const [x, z] = [3.3 * Math.cos((turn * Math.PI) / 180), 3.3 * Math.sin((turn * Math.PI) / 180)];
+        const tube = sweep("long", [[-x, 2.4, -z], [x, 2.4, z]], 2.4, { openEnds, floors }); // prettier-ignore
+        const said = /over its floor at 0\.8: ([\d.]+) wide, ([\d.]+) high/.exec(expand(tube).notes.join());
+        // (4.8 across, less two skins 0.45 thick)
+        expect(Number(said?.[1]), `${openEnds} ${turn}`).toBeGreaterThan(3.3);
+        expect(Number(said?.[1]), `${openEnds} ${turn}`).toBeLessThan(3.9);
+        expect(Number(said?.[2]), `${openEnds} ${turn}`).toBeGreaterThan(3);
+      }
   });
 });
 
@@ -339,6 +404,12 @@ describe("what a body does not take is refused, with the way out", () => {
     expect(e.problems).toMatchObject([
       { message: expect.stringMatching(message) as string, hint: expect.stringMatching(hint) as string },
     ]);
+  });
+
+  it("one that fits is not refused for a guess: most of a drum's pieces lie in its top and bottom", () => {
+    const drum = expand(sweep("plank", [[0, 0, 0], [0, 4, 0]], 3.4)); // prettier-ignore
+    expect(drum.problems).toEqual([]);
+    expect(drum.pieces.length).toBeGreaterThan(600);
   });
 
   it("in good time: the biggest that is laid, and one far too big", () => {

@@ -17,6 +17,7 @@ import {
   courseOverlap,
   courseStep,
   layOutline,
+  rowStep,
   type FaceSide,
   type Measured,
   type Stretch,
@@ -108,7 +109,8 @@ export function skinOf(
   const order = Array.from({ length: courses }, (_, k) => k);
   order.sort((a, b) => ((a * GOLDEN) % 1) - ((b * GOLDEN) % 1));
   for (const k of order) {
-    if (count > most || (done >= 4 && taken() > 1.5 * most))
+    // (a guess: a body whose top and bottom take most of its pieces has come to well over half as many as it said)
+    if (count > most || (done >= 4 && taken() > 2 * most))
       return { pieces: [], courses, low, takes: taken() };
     done++;
     const { y, middle, reach } = rows[k] as Course;
@@ -322,7 +324,7 @@ function rows(
     const run = band.slice(from, to);
     const [a, b] = [(run[0] as typeof seed).u - rim, (run.at(-1) as typeof seed).u + rim];
     const [low, high] = [seed.v - rim, maxOf(run.map((p) => p.v)) + rim];
-    const step = Math.max(m.length - m.overlap - m.endShort, m.length / 2);
+    const step = rowStep(m);
     const count = b - a <= m.length ? 1 : Math.ceil((b - a - m.length) / step - 1e-9) + 1;
     /** A row starting `s` along and `t` across. */
     const lay = (s: number, t: number): Placed[] =>

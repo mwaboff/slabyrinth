@@ -122,16 +122,26 @@ describe("geometry checks", () => {
     expect(c).toContainEqual(["warning", "area_disconnected", "cellar"]);
   });
 
-  it("an area with no cells left names what covers it: an enclosure round the whole level", () => {
-    const p = loadPlan("enclosure-gates-v1");
-    const level = p.levels[0];
-    if (!level) throw new Error("level");
-    level.areas = [{ id: "green", kind: "zone", shape: { type: "rect", x: 2, y: 2, w: 4, h: 4 } }];
-    level.structures = [{ id: "ring_wall", kind: "enclosure", shape: { type: "rect", ...level.bounds } }];
-    const issue = geometryChecks(p, bundledPalettes()).find((i) => i.code === "area_empty");
-    expect(issue).toMatchObject({ elementId: "green" });
-    expect(issue?.message).toBe('area "green" has no cells: "ring_wall" covers all of it');
-    expect(issue?.hint).toContain('move or shrink "ring_wall"');
+  it("an area with no cells left names what covers it (generator 9): an enclosure round the whole level", () => {
+    const empty = (generator: 8 | 9) => {
+      const p = loadPlan("enclosure-gates-v1", { generator });
+      const level = p.levels[0];
+      if (!level) throw new Error("level");
+      level.areas = [{ id: "green", kind: "zone", shape: { type: "rect", x: 2, y: 2, w: 4, h: 4 } }];
+      level.structures = [{ id: "ring_wall", kind: "enclosure", shape: { type: "rect", ...level.bounds } }];
+      return geometryChecks(p, bundledPalettes()).find((i) => i.code === "area_empty");
+    };
+    expect(empty(9)).toMatchObject({
+      elementId: "green",
+      message: 'area "green" has no cells: "ring_wall" covers all of it',
+      hint: 'move or shrink "ring_wall", or put "green" beside it (what is written later takes the cells)',
+    });
+    // (as it was released)
+    expect(empty(8)).toMatchObject({
+      elementId: "green",
+      message: 'area "green" has no cells (its shape is empty, outside the level, or covered by later areas)',
+      hint: "move it, enlarge it, or reorder areas",
+    });
   });
 
   it("never throws on odd but structurally valid plans", () => {
