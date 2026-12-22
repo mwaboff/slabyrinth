@@ -61,7 +61,7 @@ export function ApprovePopover({
   };
   const summary = (
     <p>
-      {counted(plan.levels.length, "level")} · {roomCount(plan)} rooms ·{" "}
+      {counted(plan.levels.length, "level")} · {counted(roomCount(plan), "room")} ·{" "}
       {est === null ? "estimating the slab size…" : slabEstimate(est)}.
     </p>
   );

@@ -474,4 +474,33 @@ describe("ProjectService: plan history", () => {
     rig.projects.editText({ id: "tomb", set: { notes: "bad" } });
     expect(rig.projects.approve(2)).toMatchObject({ approved: false, blocking: ["Room 2 can't be reached"] });
   });
+
+  it("a GM who accepts the problems approves a plan the party can't walk through, never one that can't be built", async () => {
+    const sealed = { severity: "error", code: "area_sealed", message: "The vault is walled in." } as const;
+    const broken = { severity: "error", code: "ref_unknown", message: "A door leads to no room." } as const;
+    rig = await projectRig({
+      core: corePort({
+        validate: (p) => (p.levels[0]?.areas.some((a) => a.notes === "broken") ? [sealed, broken] : [sealed]),
+      }),
+    });
+    await rig.projects.create({ name: "Vault" });
+    rig.projects.commitVersion({
+      plan: FIXTURE_PLAN,
+      author: "ai",
+      summary: "v1",
+      cause: { type: "create" },
+    });
+    expect(rig.projects.approve(1).approved).toBe(false);
+    expect(rig.projects.approve(1, true)).toEqual({
+      approved: true,
+      blocking: [],
+      warnings: [sealed.message],
+    });
+    const plan = structuredClone(FIXTURE_PLAN);
+    const room = plan.levels[0]?.areas[0];
+    if (room) room.notes = "broken";
+    rig.projects.commitVersion({ plan, author: "ai", summary: "v2", cause: { type: "create" } });
+    expect(rig.projects.approve(2, true)).toMatchObject({ approved: false, blocking: [broken.message] });
+    expect(rig.projects.snapshot().approvedVersion).toBe(1);
+  });
 });

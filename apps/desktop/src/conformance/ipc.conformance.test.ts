@@ -246,6 +246,18 @@ describe("IPC conformance: main and the fake bridge answer alike", () => {
     expect(m2).toMatchObject({ approved: true, approvedVersion: 1, phase: "build" });
   });
 
+  it("plan:approve: a sealed room is approved when the GM accepts the problems", async () => {
+    const [m, f] = await onBoth(async (h) => {
+      const r = ok(await h.invoke("plan:approve", { version: 1, acceptProblems: true }));
+      const snap = ok(await h.invoke("project:snapshot", undefined));
+      const other = await h.invokeRaw("plan:approve", { version: 1, acceptProblems: false });
+      return { r, approvedVersion: snap.approvedVersion, other: other.ok };
+    }, SEALED);
+    expect(m).toEqual(f);
+    expect(m).toMatchObject({ r: { approved: true, blocking: [] }, approvedVersion: 1, other: false });
+    expect(m?.r.warnings.join(" ")).toContain("walled in");
+  });
+
   it("plan:approve: an unreachable warning alone blocks approval", async () => {
     const [m, f] = await onBoth(async (h) => {
       const r = ok(await h.invoke("plan:approve", { version: 1 }));
