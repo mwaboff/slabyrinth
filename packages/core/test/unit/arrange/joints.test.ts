@@ -10,6 +10,7 @@ import {
   JOINT,
   closeJoints,
   memberBreaks,
+  ownLineBreaks,
   noJointReport,
   partSlits,
   partView,
@@ -548,6 +549,7 @@ describe("a member placed by measure: seated whole or not at all, on the foot's 
       expect(seated, asset).toEqual(laid);
       expect(report.offAxis, asset).toBe(1);
       expect(memberBreaks(seated.map(pose), true).length, asset).toBeGreaterThan(0);
+      expect(ownLineBreaks(seated.map(pose)).length, asset).toBe(7);
     }
   });
 
@@ -560,6 +562,40 @@ describe("a member placed by measure: seated whole or not at all, on the foot's 
       expect(report.offAxis, asset).toBe(1);
       expect(memberBreaks(seated.map(pose), true).length, asset).toBeGreaterThan(0);
     }
+  });
+
+  it("read on its own line, a bent or rising run is whole, and a piece taken out of it is one break where it was", () => {
+    for (const [asset, step] of [
+      [BEAM, 1.9],
+      [CRATE, 0.7],
+      [BARREL, 0.5],
+    ] as const) {
+      const piece = pieceOf(asset);
+      // five pieces east, then four north, the first of them from the last one's middle; and nine stepping up
+      const bent = Array.from({ length: 9 }, (_, k) =>
+        k < 5
+          ? { piece, x: k * step, y: 0, z: 0, yaw: 0 }
+          : { piece, x: 4 * step, y: 0, z: (k - 4.5) * step, yaw: 90 },
+      );
+      const rising = Array.from({ length: 9 }, (_, k) => ({ piece, x: k * step, y: k * 0.1, z: 0, yaw: 0 }));
+      for (const [way, laid] of Object.entries({ bent, rising })) {
+        const read = (ps: Placed[]) => ownLineBreaks(ps.map(pose)).map((b) => [b.i, b.j, b.fault]);
+        expect(read(laid), `${piece.variant.name ?? asset}, ${way}`).toEqual([]);
+        for (const out of [2, 6])
+          expect(
+            read(laid.filter((_, k) => k !== out)),
+            `${piece.variant.name ?? asset}, ${way}, ${String(out)}`,
+          ).toEqual([[out - 1, out, "apart"]]);
+      }
+    }
+  });
+
+  it("read on its own line, two rails joined by rungs laid after them are whole; a rung off both is a break", () => {
+    const rail = pieceOf(THIN_BEAM);
+    const rails = [0, 1.4].flatMap((z) => [0, 1.9].map((x): Placed => ({ piece: rail, x, y: 0, z, yaw: 0 })));
+    const rung = (x: number, z = 0.7): Placed => ({ piece: rail, x, y: 0, z, yaw: 90 });
+    expect(ownLineBreaks([...rails, rung(0), rung(1.5)].map(pose))).toEqual([]);
+    expect(ownLineBreaks([...rails, rung(0), rung(1.5, 3.2)].map(pose)).map((b) => b.j)).toEqual([5]);
   });
 
   it("ends the last of 8 sections level with the first (no sag a joint)", () => {

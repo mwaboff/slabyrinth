@@ -840,6 +840,10 @@ const SWITCHES = {
   ),
 
   // ── generator 9 (open) ──
+  memberOwnLine: on(
+    9,
+    "An assembly's member is read on the line its pieces were laid along, bent, turned or rising (arrange/joints.ts ownLineBreaks): two sections with a gap between their ends, or a piece touching none of the rest, is verify_member_broken, and it may be held anywhere along it. Before, every member had to be one straight line, so a bent path, a rising one, a path off the 15 degree turns and a run of blocky pieces were all reported as broken.",
+  ),
 } as const satisfies Record<string, SwitchDeclaration>;
 
 /** The name of a behaviour switch: a key of SWITCHES, so a misspelt `profile.name` is a compile error. */

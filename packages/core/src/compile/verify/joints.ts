@@ -25,6 +25,7 @@
 import type { CompileDiagnosticCode, Placement } from "../../contracts/compiler";
 import {
   memberBreaks,
+  ownLineBreaks,
   partSlits,
   partView,
   surfaceGaps,
@@ -35,6 +36,7 @@ import { drawnBox } from "../../arrange/jointsShape";
 import { MEMBER } from "../../arrange/member";
 import type { PieceGroup } from "../../arrange/piece";
 import { measuredPairGap } from "../../palette/pieceShape";
+import type { GeneratorProfile } from "../../plan/generator";
 import { LevelAnchors } from "../../resolve/anchors";
 import { KeepClear } from "../../resolve/recipes/keepClear";
 import { maxOf, minOf } from "../../util/lists";
@@ -216,19 +218,26 @@ export function checkJoints(
     for (const f of partFindings(el, {
       surfaceSeams: profile.surfaceSeams,
       partsConnected: profile.partsConnected,
-      // (an assembly's member is one line of sections: a piece the closer would not seat on it is reported)
-      oneLine: ctx.arrangementOf(el.levelId, el.name)?.assembly !== undefined,
+      line:
+        ctx.arrangementOf(el.levelId, el.name)?.assembly !== undefined ? assemblyLine(profile) : "contact",
       ...(clearOn ? { clearOn } : {}),
     }))
       add(el, f);
 }
 
+/**
+ * The line a member's pieces are read on (arrange/joints.ts): `contact`, none, sections joined by contact are whole (a
+ * maker's rungs and rails); `straight`, one straight line (an assembly's member at generator 8); `own`, the line its
+ * pieces were laid along, bent, turned or rising (`memberOwnLine`).
+ */
+type MemberLine = "contact" | "straight" | "own";
+
 /** Which of the readings run, and how a thing's members and holes are read. */
 export interface PartReadings {
   readonly surfaceSeams: boolean;
   readonly partsConnected: boolean;
-  /** Its members are one line of sections each (an assembly's). */
-  readonly oneLine: boolean;
+  /** The line its members are read on (an assembly's: assemblyLine). */
+  readonly line: MemberLine;
   /** Where the plan keeps a way through, on the pieces' levels (absent: nowhere). */
   readonly clearOn?: (levels: ReadonlySet<string>) => KeptClear;
 }
@@ -286,22 +295,22 @@ export function partFindings(el: CheckedThing, o: PartReadings): PieceFinding[] 
     }
     // (a member a maker laid is reported as any other: what the closer could not close is said, never hidden)
     if (g.role === "member" && o.partsConnected && !g.open) {
-      const chain = chainOrder(items);
-      const breaks = memberBreaks(
-        chain.map((it) => it.pose),
-        o.oneLine,
-      );
+      const chain = memberChain(items, o.line);
+      const poses = chain.map((it) => it.pose);
+      const breaks = o.line === "own" ? ownLineBreaks(poses) : memberBreaks(poses, o.line === "straight");
       const worst = breaks.reduce<(typeof breaks)[number] | null>(
         (w, b) => (!w || b.gap > w.gap ? b : w),
         null,
       );
-      // its foot on what holds it: some other piece of its element within reach of the first section's box
+      // its foot on what holds it: some other piece of its element within reach of the first section's box (on a line of
+      // its own it may be held anywhere along it)
       const foot = chain[0];
       const others = all.filter((it) => !items.includes(it));
+      const feet = o.line === "own" ? chain : chain.slice(0, 1);
       const held =
         !foot ||
         others.length === 0 ||
-        others.some((it) => boxDistance(it.box, foot.box) <= MEMBER.footReach);
+        others.some((it) => feet.some((f) => boxDistance(it.box, f.box) <= MEMBER.footReach));
       if (worst || !held) {
         const what = !worst
           ? `stands off what holds it at its foot`
@@ -419,8 +428,16 @@ export const memberWords = (path: string, element: string, what: string): string
 export const detachedWords = (n: number, element: string, path: string, gap: number): string =>
   `${String(n)} pieces of ${element} (${path}) touch nothing else, ${gap.toFixed(2)} from the rest`;
 
+/** The line an assembly's members are read on: the line they were laid along (`memberOwnLine`), else one straight one. */
+export const assemblyLine = (profile: Pick<GeneratorProfile, "memberOwnLine">): MemberLine =>
+  profile.memberOwnLine ? "own" : "straight";
+
+/** A member's pieces in the order they are read and numbered: as laid on a line of their own, else `chainOrder`. */
+export const memberChain = <P extends CheckedPiece>(items: readonly P[], line: MemberLine): P[] =>
+  line === "own" ? [...items] : chainOrder(items);
+
 /** A member's pieces in chain order: along the axis its pieces spread most on, then up. */
-export function chainOrder<P extends CheckedPiece>(items: readonly P[]): P[] {
+function chainOrder<P extends CheckedPiece>(items: readonly P[]): P[] {
   const xs = items.map((it) => it.pose.x);
   const zs = items.map((it) => it.pose.z);
   const span = (v: number[]): number => maxOf(v) - minOf(v);

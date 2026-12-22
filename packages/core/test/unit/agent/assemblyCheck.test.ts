@@ -87,6 +87,54 @@ describe("checkAssemblyOnProbes", () => {
     expect(checkAssemblyOnProbes(p, "shelter")?.findings.some((f) => f.code === "scale")).toBe(false);
   });
 
+  it("a path that bends, rises or runs at a slant is one member at 9, and a gap in a turned run is still broken", () => {
+    const broken = (generator: 8 | 9, part: AssemblyPart): boolean => {
+      const p = loadPlan("assembly-ground", { generator });
+      shelter(p).parts = [part];
+      return (checkAssemblyOnProbes(p, "shelter")?.findings ?? []).some((f) => f.code === "member_broken");
+    };
+    const path = (piece: string, points: Extract<AssemblyPart, { op: "along" }>["path"]): AssemblyPart => ({
+      op: "along",
+      piece,
+      path: points,
+    });
+    // (written piece by piece: a run closes its own gaps)
+    const turned = (piece: string, xs: readonly number[], turn: number): AssemblyPart => ({
+      op: "group",
+      turn,
+      parts: [{ op: "group", role: "member", parts: xs.map((x) => ({ piece, at: [x, 0, 1] as const })) }],
+    });
+    for (const [piece, step] of [
+      ["beam", 1.9],
+      ["crate", 0.7],
+    ] as const) {
+      for (const [name, part] of Object.entries({
+        bend: path(piece, [
+          [-3, -2],
+          [3, -2],
+          [3, 2],
+        ]),
+        rise: path(piece, [
+          [-3, 0, -2],
+          [3, 3, -2],
+        ]),
+        slant: path(piece, [
+          [-3, -2],
+          [3, 1],
+        ]),
+      })) {
+        expect(broken(8, part), `${piece} ${name} at 8`).toBe(true);
+        expect(broken(9, part), `${piece} ${name} at 9`).toBe(false);
+      }
+      for (const turn of [0, 30, 90, 210]) {
+        const whole = [0, 1, 1.5, 2.5].map((k) => k * step);
+        const open = [0, 1, 2.5, 3.5].map((k) => k * step);
+        expect(broken(9, turned(piece, whole, turn)), `${piece} turned ${String(turn)}`).toBe(false);
+        expect(broken(9, turned(piece, open, turn)), `${piece} open, ${String(turn)}`).toBe(true);
+      }
+    }
+  });
+
   it("a plan without the design has nothing to check", () => {
     expect(checkAssemblyOnProbes(fixture(), "nowhere")).toBeNull();
   });
