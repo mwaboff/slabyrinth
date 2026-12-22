@@ -452,7 +452,7 @@ export function View3dStage({
           },
         },
       });
-    else if (far) notes.push({ id: "far", text: "This map is very large, so far parts are simplified." });
+    else if (far) notes.push({ id: "far", text: "Far parts are simplified to keep the 3D view smooth." });
   }
 
   // what is hidden right now, in one line with one way back

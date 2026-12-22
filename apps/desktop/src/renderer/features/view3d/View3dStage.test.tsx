@@ -429,7 +429,7 @@ describe("the 3D tab", () => {
       expect(viewer()?.stats().lodChunks[0]).toBeGreaterThan(0);
     });
     expect(viewer()?.stats().lodChunks.slice(1)).toEqual([0, 0]);
-    expect(status).not.toHaveTextContent("far parts");
+    expect(status).not.toHaveTextContent(/far parts/i);
     await act(() => useSettings.getState().update({ ui: { view3dDetail: "low" } }));
     await waitFor(() => {
       expect(viewer()?.stats().lodChunks[0]).toBe(0);
@@ -439,11 +439,18 @@ describe("the 3D tab", () => {
     });
     await userEvent.click(within(status).getByRole("button", { name: "Change in Settings" }));
     expect(useApp.getState().settingsOpen).toBe("ai");
+    // Automatic on a card that is far too slow draws blocks too, on a map of any size: it says so without a cause
+    backend.cardMs = () => 200;
+    await act(() => useSettings.getState().update({ ui: { view3dDetail: "auto" } }));
+    await waitFor(() => {
+      viewer()?.orbit(1, 0);
+      expect(status).toHaveTextContent("Far parts are simplified to keep the 3D view smooth.");
+    });
     await act(() => useSettings.getState().update({ ui: { view3dDetail: "high" } }));
     await waitFor(() => {
       expect(viewer()?.stats().lodChunks.slice(1)).toEqual([0, 0]);
     });
-    expect(status).not.toHaveTextContent("far parts");
+    expect(status).not.toHaveTextContent(/far parts/i);
   });
 
   it("without 3D on this PC shows a still picture, in plain words", async () => {
