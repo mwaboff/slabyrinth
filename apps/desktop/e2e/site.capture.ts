@@ -1,7 +1,8 @@
 /**
  * The landing page's pictures (site/) and preview shots of the page itself. NOT part of `npm run test:e2e`
  * (playwright.config.ts only matches *.spec.ts); run with `npm run capture:site` from the repo root (it builds the
- * capture's own bundle first: scripts/site-capture/). One test alone: `npm run capture:site -- -g carnival`.
+ * capture's own bundle first: scripts/site-capture/). One test alone:
+ * `npm run capture:site -w @slabyrinth/desktop -- -g carnival`.
  *
  * Same safety as the e2e specs: hidden window, throwaway settings and maps, scripted provider instead of Anthropic (no
  * network, no API cost), memory clipboard, no launch of the game. One difference: the 3D view shows the pieces' real
