@@ -912,6 +912,10 @@ const SWITCHES = {
     9,
     'What the walk says of water is true of water (resolve/playability.ts): an area of water that lies open to the ground but below its banks, like a channel an op cuts, is nobody\'s place (WalkGraph.channel), and a place or ground only water cuts off names that water and asks for a bridge (cutByWater). Before, such an area was "walled in", with an error, and a room a river ran through could not be reached, with no word of the river.',
   ),
+  dressingHasPiece: on(
+    9,
+    "Generated dressing is only what can be built (resolve/level/features.ts addGenerated): where its cell's theme has no piece for it (a cliff's rocks where the cliff runs on into a built theme), it is built in the first of the level's themes that has one, and left out when none has. Before, it was dropped by the build, with a warning no edit of the plan could answer.",
+  ),
 } as const satisfies Record<string, SwitchDeclaration>;
 
 /** The name of a behaviour switch: a key of SWITCHES, so a misspelt `profile.name` is a compile error. */
