@@ -525,6 +525,40 @@ describe("other tools", () => {
     expect(asked.at(-1)).toEqual({ colour: "true" });
   });
 
+  it("a close-up asks after the thing's likeness before its faults, and says what share of its space it fills (tools-1.15.0 on)", async () => {
+    const render3d = () =>
+      Promise.resolve({
+        png: new Uint8Array([137]),
+        captions: ["1. close"],
+        suggestions: "MEASURED: a fault",
+      });
+    const yard = loadPlan("assembly-ground", { generator: 9 });
+    const look = async (shot: string, toolsVersion: string) =>
+      (await exec(ctx(yard, 3, { render3d, toolsVersion }), "view_build_3d", { shots: [shot] })).content.map(
+        (c) => (c.type === "text" ? c.text : c.type),
+      );
+    const close = await look("close:shelter_west", TOOLS_VERSION);
+    expect(close.slice(1)).toEqual(["image", close[2], "MEASURED: a fault"]);
+    // its own cells of the level's, not both shelters'
+    const L = resolvePlan(yard, bundledPalettes()).levels[0];
+    const cells = L?.arrangements?.find((a) => a.id === "shelter_west")?.cells.length ?? 0;
+    expect(cells).toBeGreaterThan(0);
+    expect(close[2]).toMatch(
+      /^First its likeness, then the faults: would someone who had not read the request name this thing/,
+    );
+    expect(close[2]).toMatch(
+      new RegExp(` It takes ${String(cells)} of the \\d+ cells of .+ \\(\\d+ %\\)\\.$`),
+    );
+    // a design alone stands nowhere: no share
+    expect((await look("design:shelter", TOOLS_VERSION))[2]).toMatch(/would help most\?$/);
+    // a released version's result is what it was, and so is a view that is no close-up
+    expect((await look("close:shelter_west", "tools-1.14.0")).slice(1)).toEqual([
+      "image",
+      "MEASURED: a fault",
+    ]);
+    expect((await look("overview", TOOLS_VERSION)).slice(1)).toEqual(["image", "MEASURED: a fault"]);
+  });
+
   it("view_build_3d close-ups (tools-1.14.0 on): close: and design: reach the renderer in the game's colours; tools-1.13.0 still refuses them", async () => {
     const asked: unknown[] = [];
     const render3d = (req: unknown) => {

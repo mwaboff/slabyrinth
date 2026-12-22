@@ -47,7 +47,7 @@ import {
   partOfBuilding,
   vEdgeIndex,
 } from "../resolve/levelGrid";
-import { builtThings, components, longestInnerStraight, outline, squareCorners } from "./metrics";
+import { builtThings, components, longestInnerStraight, outline, squareCorners, takenCells } from "./metrics";
 import { forEachMaskCell } from "../gen/mask";
 import {
   cliffRockKinds,
@@ -1701,10 +1701,7 @@ function focalLights(c: Ctx): DesignNote[] {
 }
 
 /** The cells the level's placed assemblies take or lay a floor on (none before switch `reviewSeesBuilt`). */
-const builtCells = (c: Ctx): Vec2[] =>
-  c.gen.reviewSeesBuilt
-    ? builtThings(c.L).flatMap((a) => [...a.cells, ...(a.walk?.floors ?? []).map((f) => f.at)])
-    : [];
+const builtCells = (c: Ctx): Vec2[] => (c.gen.reviewSeesBuilt ? builtThings(c.L).flatMap(takenCells) : []);
 
 /** Does an assembly the level places draw the eye: big or tall, and not one of many alike (REVIEW.focus)? */
 function builtFocal(L: ResolvedLevel): boolean {

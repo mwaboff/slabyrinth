@@ -2,7 +2,9 @@
  * Shape metrics measured on resolved cells (design review and organic-terrain tests):
  * the longest straight outline segment, square corners, and how much of its bounding box a cell set fills.
  */
-import type { ResolvedArrangement, ResolvedLevel } from "../contracts/resolved";
+import type { Vec2 } from "../contracts/plan";
+import { CELL, type ResolvedArea, type ResolvedArrangement, type ResolvedLevel } from "../contracts/resolved";
+import { cellIndex } from "../resolve/levelGrid";
 import { traceRings } from "../resolve/trace";
 import { maxOf, minOf } from "../util/lists";
 
@@ -11,6 +13,33 @@ export type CellSet = ReadonlyArray<readonly [number, number]>;
 /** The assemblies a level places: what the plan builds itself, of single pieces. */
 export const builtThings = (L: ResolvedLevel): ResolvedArrangement[] =>
   (L.arrangements ?? []).filter((a) => a.assembly !== undefined);
+
+/** The cells a placed assembly takes or lays a floor on (a cell may come twice). */
+export const takenCells = (a: ResolvedArrangement): Vec2[] => [
+  ...a.cells,
+  ...(a.walk?.floors ?? []).map((f) => f.at),
+];
+
+/**
+ * How much of the space it stands in a placed assembly fills, in cells: of the area most of it is in, or of the level's
+ * open ground when that is none (`area` null). Null when it takes no cell of the level.
+ */
+export function shareOfSpace(
+  L: ResolvedLevel,
+  a: ResolvedArrangement,
+): { area: ResolvedArea | null; taken: number; of: number } | null {
+  // (cells by area index, 0: in no area; open ones only)
+  const by = new Map<number, number>();
+  const open = (i: number): boolean => L.cells.state[i] === CELL.OPEN;
+  const on = new Set(takenCells(a).map(([x, y]) => cellIndex(L.bounds, x - L.bounds.x, y - L.bounds.y)));
+  for (const i of on)
+    if (i >= 0 && open(i)) by.set(L.cells.area[i] ?? 0, (by.get(L.cells.area[i] ?? 0) ?? 0) + 1);
+  const [most] = [...by].sort((p, q) => q[1] - p[1]);
+  if (most === undefined) return null;
+  const [index, taken] = most;
+  const of = L.cells.area.filter((v, i) => v === index && open(i)).length;
+  return { area: L.areas.find((r) => r.id === L.areaIds[index - 1]) ?? null, taken, of };
+}
 
 /** Outline rings of a cell set as vertex lists with collinear points merged. */
 export function outline(cells: CellSet): Array<Array<[number, number]>> {
