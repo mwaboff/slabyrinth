@@ -50,6 +50,15 @@ test("a sealed vault is approved anyway, built, and remembered", async () => {
     // ── after a restart it is worked out again ──
     await app.close();
     ({ app, page } = await launch(run));
+    // (a computer without a key store, as Linux in CI, has forgotten the test key: give it again and start the page anew)
+    unwrap(
+      await invoke(page, "secrets:setApiKey", {
+        providerId: "anthropic",
+        apiKey: "sk-ant-e2e-test-0000000000000000",
+        storage: "memory_only",
+      }),
+    );
+    await page.reload();
     const home = page.getByRole("region", { name: "Continue" });
     await home.getByRole("button", { name: /Continue/ }).click();
     await page.getByRole("tab", { name: "Build", exact: true }).click();
