@@ -608,11 +608,12 @@ TaleSpire updates often and adds tiles and props, so the asset library is a visi
 - Install not found: a **non-blocking warning banner** under the title bar on the first launch of each session (never a modal):
   > ⚠ **TaleSpire wasn't found.** Using Slabyrinth's built-in asset set, so the newest tiles and props aren't available. You can still create and export maps. [Locate TaleSpire folder…] [Continue without it]
 
-  "Continue without it" dismisses the banner for this session. A checkbox in the banner, "Don't remind me", stops it appearing at all.
+  "Continue without it" dismisses the banner for this session; the same button in the first-run setup counts as this answer. A checkbox in the banner, "Don't remind me", stops it appearing at all.
 
 **Quiet indicator** (status bar, right side, in every project state): a small chip.
 - Normal: `▣ Assets · 4,854 · today` (muted). Click opens Asset library.
-- Built-in set: `▣ Built-in assets` with a warning dot. Tooltip: "TaleSpire not found — using the built-in asset set. Click to locate it."
+- No TaleSpire: `▣ TaleSpire not found` with a warning dot; it opens the TaleSpire settings page. The add-on's own light says nothing then: its missing folder is the same news.
+- TaleSpire found but its assets can't be read: `▣ Built-in assets` with a warning dot.
 - Scanning: `▣ Updating assets…` with a spinner.
 
 **When a theme references an asset that no longer exists** (renamed or removed by a game update): the build **still succeeds**, using a substitute (the closest asset with the same role and footprint, or the built-in fallback). The build result shows a warning row, never an error:
@@ -695,7 +696,8 @@ Variants: brief only ("We were settling the brief. Next step: draw the first pla
 
 - Nothing approved: "Approve a plan to build it for TaleSpire." [Go to plan].
 - Approved but not built: an explainer (§12.3) and **Build v7 for TaleSpire**.
-- TaleSpire not found: Build still works with the built-in asset set. The build header says "Built with the built-in asset set · [Locate TaleSpire folder…]".
+- TaleSpire not found: Build still works with the built-in asset set. The line under the build's title says "built-in asset set"; the way to TaleSpire is in the status bar.
+- **One gold button.** Everything in one slab: "Copy your map" with the gold copy button first, and the add-on as a quiet row under it. With the add-on connected, "Send to TaleSpire" is first and gold, and the copy is one plain button.
 - Building: overall progress, then a row per level: "L1 Upper Crypts — placing tiles · 2,314 assets" → "Splitting into chunks · 3" → "✓ Ready". [Cancel]. "Building happens on this PC and doesn't use your API key."
 
 ### 9.2 Build result: the paste checklist

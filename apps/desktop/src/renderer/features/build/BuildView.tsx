@@ -1,6 +1,7 @@
 /**
  * Build tab (UX §9, adjusted by the 2026-11-18 export ruling): the common case is ONE slab with every level in
- * it — one prominent "Copy & open TaleSpire" button, a plain Copy, the size gauge and a short instruction.
+ * it — one prominent "Copy & open TaleSpire" button, a plain Copy and a short instruction. With the add-on connected
+ * "Send to TaleSpire" comes first instead. One gold button either way.
  * Only an oversized build shows the numbered slab checklist, the paste steps (talespire/pasteSteps.ts) and the paste guide.
  */
 import { useEffect, useMemo, useRef, useState } from "react";

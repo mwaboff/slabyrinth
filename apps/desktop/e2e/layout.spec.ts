@@ -54,6 +54,9 @@ test("everything is in reach in the smallest window, and the map stays whole", a
   try {
     await page.setViewportSize(SMALLEST);
     await finishSetup(page);
+    // the page started anew: the setup's answer about TaleSpire was for that time, so the banner takes its room too
+    await page.reload();
+    await expect(page.getByText("TaleSpire wasn't found.")).toBeVisible({ timeout: 15_000 });
     const composer = page.getByLabel("Message Slabyrinth");
     await expect(composer).toBeInViewport({ ratio: 1 });
     expect(await outOfReach(page)).toEqual([]);
