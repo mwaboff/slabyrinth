@@ -81,6 +81,7 @@ import {
   piecesLabel,
   trimStalePictures,
 } from "./pictures";
+import { notRun, refusedAfter } from "./afterRefused";
 import { resolveOncePorts } from "./resolveOnce";
 import { SIZE_TIER_PREFIX, sizeTierText, withSizeTier } from "./sizeTierText";
 import { stoppedParts, stoppedReplyNote, type Writing } from "./stoppedReply";
@@ -1415,6 +1416,8 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     const results: ToolResultsItem["results"] = [];
     let awaitUser = false;
     let pending: { callId: string } | null = null;
+    /** The step's last change of the map, when it was refused. */
+    let refused: string | null = null;
     for (const call of toolCalls(assistant)) {
       if (signal.aborted) {
         results.push({
@@ -1425,18 +1428,17 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
         });
         continue;
       }
-      if (call.name === "ask_questions" && pending !== null) {
-        // One question card at a time: a second ask_questions in the same step is answered at once.
+      // One question card at a time: a second ask_questions in the same step is answered at once.
+      const unrun =
+        call.name === "ask_questions" && pending !== null
+          ? "Not shown: only one question card at a time. Ask everything in one ask_questions call; the GM is answering the first card."
+          : notRun(call.name, call.input, refused, this.project().history.head);
+      if (unrun !== null) {
         results.push({
           callId: call.callId,
           name: call.name,
           isError: true,
-          content: [
-            {
-              type: "text",
-              text: "Not shown: only one question card at a time. Ask everything in one ask_questions call; the GM is answering the first card.",
-            },
-          ],
+          content: [{ type: "text", text: unrun }],
         });
         this.emit({
           type: "tool_call_finished",
@@ -1478,6 +1480,7 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
           errors: [{ code: "unavailable", message: "tool failed" }],
         };
       }
+      refused = refusedAfter(refused, call.name, outcome.ok);
       let summary = outcome.ok ? "done" : "rejected";
       let newVersion: number | undefined;
       // what the call showed or changed of one assembly (the result's last line says its close-ups left)
