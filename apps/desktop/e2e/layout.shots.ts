@@ -131,15 +131,18 @@ test("a plan with problems: the approve popover, and Show", async () => {
     const pop = page.getByRole("dialog", { name: "Approve v1" });
     await expect(pop.getByRole("heading")).toHaveText(/problem/);
     await shoot(page, "approve");
-    for (const size of SIZES) {
-      await page.setViewportSize(size);
-      await page.waitForTimeout(300);
-      await pop
-        .getByRole("button", { name: /Show on the map/ })
-        .nth(3)
-        .click();
-      await page.waitForTimeout(400);
-      await page.screenshot({ path: path.join(outDir, `approve-show-${size.name}-dark.png`) });
+    for (const theme of ["dark", "light"] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      for (const size of SIZES) {
+        await page.setViewportSize(size);
+        await page.waitForTimeout(300);
+        await pop
+          .getByRole("button", { name: /Show on the map/ })
+          .nth(3)
+          .click();
+        await page.waitForTimeout(400);
+        await page.screenshot({ path: path.join(outDir, `approve-show-${size.name}-${theme}.png`) });
+      }
     }
   } finally {
     await app.close();

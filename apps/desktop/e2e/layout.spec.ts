@@ -139,7 +139,7 @@ test("Home shows the map on its card, and a double-clicked file opens", async ()
   const saved = () =>
     JSON.parse(readFileSync(file(), "utf8")) as { thumbnail?: { pngBase64: string; version: number } };
 
-  let legendPicture = "";
+  let legendPicture: string;
   {
     const { app, page } = await launch(run);
     try {
