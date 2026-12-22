@@ -672,6 +672,21 @@ describe("model and effort switching", () => {
     });
     expect(impact.cacheReset).toBe(true);
   });
+
+  it("previewSwitch compares with the model that answered last, not with what was picked since", async () => {
+    const { engine, host } = setup([{ kind: "reply", parts: [say("hello")] }]);
+    await engine.send({ text: "hi", intent: "chat" });
+    await engine.whenIdle();
+    const answered = host.conv().selection;
+    const other = { ...answered, modelId: "claude-fable-5-2" };
+    expect(await engine.previewSwitch(other)).toMatchObject({ cacheReset: true, reasoningDropped: true });
+    await engine.setSelection(other);
+    // there and back with nothing sent: nothing is lost
+    expect(await engine.previewSwitch(answered)).toMatchObject({
+      cacheReset: false,
+      reasoningDropped: false,
+    });
+  });
 });
 
 describe("context, retry and resume", () => {
