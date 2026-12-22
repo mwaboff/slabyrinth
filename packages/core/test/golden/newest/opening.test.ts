@@ -6,9 +6,9 @@
  * reviews, every detail line and every quality line; the resolved hash differs only by the recorded generator, shown by
  * resolving both and dropping `hash` and `generator`.
  *
- * It runs only while the opening holds (the two profiles differ in nothing but their version). The change that first
- * starts a switch, a tuning or a word in the newest generator makes it skip itself: from then on the golden alone says
- * what that generator builds. Leave it in place: it runs again when the next generator opens.
+ * It runs only while the opening holds (the two profiles differ in nothing but their version, and no palette role starts
+ * at the newest). The change that first starts a switch, a tuning, a word or a palette role (`minGenerator`) in the
+ * newest generator makes it skip itself: from then on the golden alone says what that generator builds. Leave it in place: it runs again when the next generator opens.
  */
 import { describe, expect, it } from "vitest";
 import { GENERATOR_VERSION, type GeneratorVersion } from "../../../src/contracts/plan";
@@ -29,7 +29,11 @@ const OPENING = ((): boolean => {
     value instanceof Set ? [...(value as Set<string>)].sort() : value;
   const profile = (v: GeneratorVersion): string =>
     JSON.stringify({ ...GENERATOR_PROFILES[v], version: 0 }, same);
-  return profile(NEWEST) === profile(BEFORE);
+  // a palette role that starts at the newest generator is behaviour of its own too (palette/resolve.ts)
+  const ownRole = Object.values(loadPalettes().palettes).some((p) =>
+    Object.values(p.roles).some((r) => r.minGenerator === NEWEST),
+  );
+  return profile(NEWEST) === profile(BEFORE) && !ownRole;
 })();
 
 const GOLDEN = readGolden();

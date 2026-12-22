@@ -50,7 +50,8 @@ owner approves the contract change. To open generator N+1:
 7. The frozen-output paragraph of `CLAUDE.md` and a row in `docs/decisions.md`.
 
 To release it: set `RELEASED_GENERATOR` (`test/golden/newest/runs.ts`); generate the tools' frozen copy, add it to
-`FROZEN_TOOLS` (`agent/serialize.ts`), and pin it and the prompt by hash in `tools.test.ts` (the principles too when they
+`FROZEN_TOOLS` (`agent/serialize.ts`), and pin it, the prompt and the technique cards by hash in a row of
+`test/unit/agent/releasedTexts.test.ts`, which fails until it is there (the principles in `tools.test.ts` when they
 moved); add its lists to `test/unit/plan/generatorProfile.test.ts` and the palettes it sees to
 `test/unit/palette/released.test.ts`; mark it released in the contract's version list (owner), `plan/generator.ts`,
 `agent/prompt.ts`, `CLAUDE.md` and `docs/decisions.md`.
