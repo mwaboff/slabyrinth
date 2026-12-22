@@ -11,7 +11,7 @@
  */
 import type { AssemblySweep } from "../contracts/plan";
 import { PLAN_LIMITS } from "../contracts/plan";
-import { minOf, pushAll } from "../util/lists";
+import { maxOf, minOf, pushAll } from "../util/lists";
 import { lineOf, type AlongWay } from "./assemblyAlong";
 import { chainAlong } from "./assemblyChain";
 import type { CopyContext } from "./assemblyCopies";
@@ -29,6 +29,8 @@ const CAP = PLAN_LIMITS.piecesPerAssembly;
 const THIN = 0.72;
 const THICK = 1.4;
 const LOOSE = 1.15;
+/** An end thinner than every piece is laid of the thinnest, if that is no more than this thicker (tiles). */
+const TIP = 0.5;
 /** The path is read for its thickness every this much of its length (tiles), at most this many times. */
 const READ = 0.25;
 const READS = 400;
@@ -81,7 +83,7 @@ export function bodyPieces(
 
   const start = part.openEnds === "start" || part.openEnds === "both";
   const end = part.openEnds === "end" || part.openEnds === "both";
-  const on = 2 + 2 * Math.max(...listed.map((m) => Math.max(m.length, m.height)));
+  const on = 2 + 2 * maxOf(listed.map((m) => Math.max(m.length, m.height)));
   const long = goneOn(shape, start, end, on);
   const [zero, far] = [start ? on : 0, reached(long.line).ends.at(-1) as number];
   const out: Placed[] = [];
@@ -193,7 +195,8 @@ function runsOf(
     const bands = listed.map((m) => Math.max(m.depth, m.length * steep + m.height * flat));
     const single = (loose: number): boolean =>
       bands.some((t) => t >= (THIN / loose) * broad && t <= THICK * loose * thick) ||
-      (broad <= THICK * thick && bands.every((t) => t >= THIN * thick));
+      // (an end thinner than every piece: the piece shows no more than this round it)
+      (broad <= THICK * thick && bands.every((t) => t >= THIN * thick) && minOf(bands) <= thick + TIP);
     const suits = (longest: number, highest: number): Measured | undefined =>
       listed
         .filter((m) => m.length <= longest && m.depth <= (wide * 2) / 3 && m.height <= highest)

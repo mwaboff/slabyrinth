@@ -4,7 +4,12 @@
  * before the word existed (their schema did not know it), so released plans validate exactly as they did when shipped.
  */
 import { describe, expect, it } from "vitest";
-import { GENERATOR_VERSIONS, type Assembly, type MapPlan } from "../../../src/contracts/plan";
+import {
+  GENERATOR_VERSIONS,
+  type Assembly,
+  type AssemblyPart,
+  type MapPlan,
+} from "../../../src/contracts/plan";
 import { STRUCTURE_ONLY, VOCABULARY_SINCE, validatePlan } from "../../../src/plan";
 import { loadPlan } from "../../fixtures";
 
@@ -96,6 +101,15 @@ const USES: Record<
       p.assemblies = [curve({ path: { centre: [0, 0, 0], radius: 2, axis: "z" } })];
     },
     path: "/assemblies/0/parts/0/parts/0/path",
+    from: 8,
+  },
+  "an operator of an assembly": {
+    word: "sweep",
+    use: (_, p) => {
+      const body: AssemblyPart = { op: "sweep", piece: "log", path: [[0, 3, 0]], radius: 2 };
+      p.assemblies = [{ ...curve({}), parts: [body] }];
+    },
+    path: "/assemblies/0/parts/0/op",
     from: 8,
   },
   "a field of an assembly": {

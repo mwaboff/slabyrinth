@@ -13,6 +13,9 @@ export interface Swelling {
   readonly radius: readonly number[];
 }
 
+/** Two stretches of a path reach this far into each other (tiles): the plane they meet in lies inside the body. */
+const SEAM = 0.05;
+
 /** One stretch of the path: `d` along it divided by `stretch`, `real` its direction as it lies. */
 interface Leg {
   readonly a: V3;
@@ -100,7 +103,11 @@ export class BodyField {
     const long = Math.sqrt(g.long2);
     const along =
       g.first || g.last ? (x - g.a[0]) * g.real[0] + (y - g.a[1]) * g.real[1] + (z - g.a[2]) * g.real[2] : 0;
-    const cut = Math.max(round, g.first ? -along : -t * long, g.last ? along - g.long : (t - 1) * long);
+    const cut = Math.max(
+      round,
+      g.first ? -along : -t * long - SEAM,
+      g.last ? along - g.long : (t - 1) * long - SEAM,
+    );
     const o = t <= 1 || g.last ? undefined : (this.legs[i + 1] ?? this.legs[0]);
     if (!o) return cut;
     const [qx, qy, qz] = [(x - o.a[0]) / s[0], (y - o.a[1]) / s[1], (z - o.a[2]) / s[2]];
