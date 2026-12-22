@@ -229,6 +229,28 @@ describe("floating and sunk", () => {
     expect(f.map((x) => x.pieces.map((p) => p.name))).toEqual([["beam"]]);
   });
 
+  it("a ground tile laid at the box top of uneven ground stands on it; with a snap step of air and more it floats", () => {
+    // (the rock's box reaches 0.5, its mesh `air` less)
+    const laid = (air: number): Scene => {
+      const s = sceneOf([
+        {
+          name: "rock",
+          min: [0, 0, 0],
+          max: [1, 0.5 - air, 1],
+          role: "fill",
+          cls: "terrain",
+          element: "fill",
+        },
+        { name: "grass", min: [0, 0.5, 0], max: [1, 1, 1], role: "floor", cls: "floor", element: "floor" },
+      ]);
+      const rock = s.instances[0] as SceneInstance;
+      const aabb = { min: rock.aabb.min, max: { ...rock.aabb.max, y: 0.5 } };
+      return { ...s, instances: [{ ...rock, aabb }, ...s.instances.slice(1)] };
+    };
+    expect(codes(laid(0.13), null, "floating")).toEqual([]);
+    expect(codes(laid(0.4), null, "floating").map((x) => x.pieces[0]?.name)).toEqual(["grass"]);
+  });
+
   it("names the box top a prop stands on when it is above the piece's real surface", () => {
     // a bench whose box reaches 1.5 (a back board) with its work surface at 1.0, and a jug at the box top
     const bad = sceneOf([

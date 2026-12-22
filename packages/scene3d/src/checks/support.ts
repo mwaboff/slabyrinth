@@ -124,6 +124,17 @@ export function support(input: CheckInput): Support {
           restsOn[i]?.add(h.index);
         }
       }
+    // a ground tile is laid on the box of the ground under it, whose real top may be uneven (rock): it stands there
+    // unless a snap step of air or more shows between them
+    const bed = scene.instances[under[i] ?? -1];
+    if (
+      bed &&
+      groundPiece(inst) &&
+      groundPiece(bed) &&
+      Math.abs(bottom - bed.aabb.max.y) <= T.touch &&
+      bottom - (below[i] ?? -Infinity) <= T.flushStep
+    )
+      rests.add(under[i] ?? -1);
     // what runs up through its middle carries it too (a crown on its trunk, a shade on its post): a piece whose
     // lowest points are its rim sits on what its centre line meets within its height
     const cx = (inst.aabb.min.x + inst.aabb.max.x) / 2;
