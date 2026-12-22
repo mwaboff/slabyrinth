@@ -36,7 +36,6 @@ export {
 } from "./schema";
 export type { ParseResult } from "./schema";
 export { BUNDLED_ORIENTATION, BUNDLED_PALETTES } from "./bundled";
-export { featureRoleFits, withAutoVariants } from "./auto";
 export { createPaletteView, paletteView } from "./view";
 /** The alignment pillar's role (the app asks whether a split build's slabs carry it: shared/pasteRegister.ts). */
 export { MARKER_ROLE, roleFamily } from "./roles";

@@ -70,15 +70,7 @@ export type {
   PieceShapeWord,
   PieceWordGroup,
 } from "./pieceWords";
-export {
-  ROLE_RULES,
-  autoVariantsFor,
-  classifyAsset,
-  footprintOf,
-  searchCatalog,
-  sizeClass,
-  variantFromCatalog,
-} from "./classify";
+export { ROLE_RULES, classifyAsset, footprintOf, searchCatalog, sizeClass } from "./classify";
 export type { CatalogHit, CatalogQuery, Classification, RoleRule, SizeClass } from "./classify";
 
 import type { CatalogSource } from "../contracts/compiler";

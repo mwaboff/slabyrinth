@@ -132,30 +132,25 @@ export function loadPalettes(
     availability?: AssetAvailability;
     bundled?: readonly unknown[];
     /**
-     * The scanned catalog: assets a game update added join the roles they classify into as low-weight extra
-     * variants (palette/auto.ts). Curated entries stay authoritative.
+     * The scanned catalog: the listed pieces it has join their roles as low-weight extra variants (palette/auto.ts).
+     * No other piece of it does.
      */
     catalog?: readonly CatalogAsset[];
   } = {},
-): PaletteCatalog & { issues: PaletteLoadIssue[]; autoVariants: number } {
+): PaletteCatalog & { issues: PaletteLoadIssue[] } {
   const merged = mergePalettes(opts.bundled ?? BUNDLED_PALETTES, opts.user ?? []);
-  const auto = opts.catalog
-    ? withAutoVariants(merged.palettes, opts.catalog)
-    : { palettes: merged.palettes, added: 0 };
   return {
-    palettes: auto.palettes,
+    palettes: opts.catalog ? withAutoVariants(merged.palettes, opts.catalog) : merged.palettes,
     availability: opts.availability ?? NULL_AVAILABILITY,
     issues: merged.issues,
-    autoVariants: auto.added,
   };
 }
 
 /**
  * The palettes a build compiles with: the bundled palettes, the user's palette files and, with the game's scanned
- * asset catalog, what it says of each asset (availability: present, missing, deprecated; names) and the assets a game
- * update added, joined to the roles they classify into as low-weight extra variants (palette/auto.ts). Without a
- * catalog every asset counts as present. Every caller that builds from a catalog goes through here (the app's compile
- * worker and main process, the CLI), so they resolve a plan alike.
+ * asset catalog, what it says of each asset (availability: present, missing, deprecated; names) and the few listed
+ * pieces no palette names (palette/auto.ts). Without a catalog every asset counts as present. Every caller that builds
+ * from a catalog goes through here (the app's compile worker and main process, the CLI), so they resolve a plan alike.
  */
 export function buildPaletteCatalog(
   user: ReadonlyArray<{ source: string; data: unknown }>,
