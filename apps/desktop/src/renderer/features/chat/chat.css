@@ -725,18 +725,22 @@
   color: var(--muted);
 }
 
-.send--stop {
+/* while Claude works: Enter queues, so the queue button is the filled one */
+.send--stop,
+.send--now {
   background: var(--surface-3);
   color: var(--ink);
   border: var(--line-w) solid var(--line-strong);
 }
 
-.send--stop:hover {
+.send--stop:hover:not(:disabled),
+.send--now:hover:not(:disabled) {
   background: var(--surface-2);
 }
 
-/* the stop and queue buttons name themselves: icon plus word */
+/* these three name themselves: icon plus word */
 .send--stop,
+.send--now,
 .send--queue {
   width: auto;
   display: inline-flex;
@@ -864,6 +868,18 @@
 
 .qitem__tools .iconbtn:disabled {
   opacity: 0.35;
+}
+
+.qitem__sending {
+  font: var(--t-small);
+  line-height: 22px;
+  color: var(--muted);
+  padding-right: var(--s6);
+}
+
+/* the message is on its way; its words stay in the box until they are through */
+.ctext:read-only {
+  color: var(--muted);
 }
 
 .qitem__edit {

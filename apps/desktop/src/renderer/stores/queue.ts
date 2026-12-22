@@ -4,7 +4,8 @@
  *
  * The rule: a queued message is sent only when the reply before it finished cleanly. Any other end (stopped, failed,
  * the changes-per-message limit, a question card, a reply cut short or declined) pauses the queue, and it stays
- * paused until the GM resumes it or empties it.
+ * paused until the GM resumes it or empties it. "Send now" is the exception: that one message goes past the others and
+ * past a pause, and changes neither.
  */
 import type { ChatEvent } from "../../shared/ipc";
 
@@ -22,6 +23,14 @@ export interface QueuedMessage {
   text: string;
   refs: ComposerRef[];
 }
+
+/** A message about to be sent, and the project it was written in. */
+export interface OutgoingMessage extends QueuedMessage {
+  projectId: string | null;
+}
+
+/** The id an outgoing message has when it is the composer's own, not a queued one. */
+export const DRAFT = "draft";
 
 /** The most messages that can wait at once (a typing accident should not line up an afternoon of paid turns). */
 export const QUEUE_LIMIT = 10;

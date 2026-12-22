@@ -275,6 +275,7 @@ export const EXTRA_KEYS: Array<[string, string]> = [
   ["/", "Focus composer"],
   ["Enter / Shift+Enter", "Send / new line"],
   ["Enter (while Claude works)", "Add to the queue"],
+  ["Ctrl+Enter (while Claude works)", "Stop the reply and send now"],
   ["Up (empty message box)", "Edit the last queued message"],
   ["Alt+Up / Alt+Down (queued message)", "Move it earlier / later"],
   ["Esc", "Stop · clear selection · close popover"],

@@ -159,7 +159,8 @@ describe("a version's card", () => {
   it("stays when the GM stops the run after the first of two", async () => {
     await play([reply(draft), reply(rename(1, "the Hog's Head"), rename(2, "the Boar"))], undefined, {
       at: (m) => {
-        if (m.event === "plan:changed" && m.head === 2) void useChat.getState().stop();
+        // Claude has written both calls, and main is at the first when the stop reaches it
+        if (m.event === "usage" && m.head === 1) void useChat.getState().stop();
       },
     });
     expect(numbers()).toEqual(["v1", "v2"]);

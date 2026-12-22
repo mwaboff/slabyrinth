@@ -6,7 +6,7 @@
  */
 import { h64hex } from "@slabyrinth/core";
 import { duration } from "../../lib/format";
-import { useChat } from "../../stores/chat";
+import { isBusy, useChat } from "../../stores/chat";
 import type { Doing, TurnState } from "../../stores/chatReducer";
 import { useProject } from "../../stores/project";
 import { THINKING_LINES } from "./thinkingLines";
@@ -19,17 +19,17 @@ const PLAN_TOOLS: ReadonlySet<string> = new Set(["create_plan", "edit_plan", "wr
 
 type ChatNow = Pick<
   ReturnType<typeof useChat.getState>,
-  "live" | "inFlight" | "sentAt" | "stopping" | "heardAt"
+  "live" | "inFlight" | "urgent" | "sentAt" | "stopping" | "heardAt"
 >;
 
-/** `sent`: a message is on its way to main and has no turn yet; that is a run too. */
+/** `sent`: a message is on its way to main and has no turn yet (isBusy without a live turn); that is a run too. */
 export function runPhase(live: TurnState | null, sent = false): RunPhase {
   if (live === null) return sent ? "working" : "idle";
   return live.tools.some((t) => PLAN_TOOLS.has(t.name)) ? "writing" : "working";
 }
 
 export function useRunPhase(): RunPhase {
-  return useChat((s) => runPhase(s.live, s.inFlight));
+  return useChat((s) => runPhase(s.live, isBusy(s)));
 }
 
 /**
@@ -162,7 +162,7 @@ export interface RunView extends RunWords {
 }
 
 export function runView(s: ChatNow, head: number, now: number): RunView | null {
-  const phase = runPhase(s.live, s.inFlight);
+  const phase = runPhase(s.live, isBusy(s));
   if (phase === "idle") return null;
   const doing = s.live?.doing ?? SENT;
   const startedAt = s.live?.startedAt ?? s.sentAt ?? now;

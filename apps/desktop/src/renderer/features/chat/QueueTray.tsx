@@ -7,8 +7,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../../ui/Icon";
 import { errorMessage } from "../../bridge/client";
 import { useApp } from "../../stores/app";
-import { useChat } from "../../stores/chat";
+import { isBusy, useChat } from "../../stores/chat";
 import type { ComposerRef, QueueWait, QueuedMessage } from "../../stores/queue";
+
+/** What "Send now" does to the reply that runs, said on its buttons (nothing is asked first). */
+export const KEPT = "Saved versions stay. A change Claude is still writing is not saved.";
+/** On the button and the row of the message that is going. */
+export const SENDING = "Sending…";
 
 /**
  * Why the queue paused. The pause outlasts the reply that caused it, so each reason says what happened then
@@ -191,6 +196,9 @@ function QueueRow({
 }) {
   const edit = useChat((s) => (s.queueEdit?.id === m.id ? s.queueEdit : null));
   const editing = edit !== null;
+  const busy = useChat(isBusy);
+  /** The id of the message that goes now, if one does. */
+  const urgent = useChat((s) => s.urgent?.id ?? null);
   const n = index + 1;
   const chat = useChat.getState;
 
@@ -246,8 +254,22 @@ function QueueRow({
           </>
         )}
       </div>
-      {!editing && (
+      {urgent === m.id && <span className="qitem__sending">{SENDING}</span>}
+      {!editing && urgent !== m.id && (
         <div className="qitem__tools">
+          <button
+            className="iconbtn iconbtn--sm"
+            aria-label={`Send queued message ${String(n)} now`}
+            title={busy ? `Stop this reply and send this message now. ${KEPT}` : "Send this message now"}
+            disabled={urgent !== null}
+            onClick={() => {
+              void chat().sendNow(m.id);
+              // (this row goes away with its message)
+              chat().focusComposer();
+            }}
+          >
+            <Icon name="send" size="sm" />
+          </button>
           {count > 1 && (
             <>
               <button
@@ -305,7 +327,8 @@ function QueueRow({
 
 export function QueueTray() {
   const queue = useChat((s) => s.queue);
-  const running = useChat((s) => s.live !== null || s.inFlight);
+  const running = useChat(isBusy);
+  const urgent = useChat((s) => s.urgent !== null);
   const wait = useChat((s) => s.queueWait);
   const detail = useChat((s) => s.queueWaitDetail);
   const editing = useChat((s) => s.queueEdit?.id ?? null);
@@ -372,6 +395,7 @@ export function QueueTray() {
           <button
             className="btn btn--sm btn--ghost"
             title="Remove every queued message"
+            disabled={urgent}
             onClick={() => {
               useChat.getState().clearQueue();
               useChat.getState().focusComposer();
@@ -399,22 +423,24 @@ export function QueueTray() {
 }
 
 /**
- * Says what happened to the queue to a screen reader: a message added, one sent or removed, the queue pausing and why.
- * Always mounted, so the live region exists before its first message.
+ * Says what happened to the queue to a screen reader: a message added, one sent or removed, the queue pausing and why,
+ * and "Send now" on its way. Always mounted, so the live region exists before its first message.
  */
 export function QueueAnnouncer() {
   const count = useChat((s) => s.queue.length);
   const wait = useChat((s) => s.queueWait);
+  const urgent = useChat((s) => s.urgent !== null);
   const [text, setText] = useState("");
-  const prev = useRef({ count, wait });
+  const prev = useRef({ count, wait, urgent });
   useEffect(() => {
     const was = prev.current;
-    prev.current = { count, wait };
-    if (wait !== null && wait !== was.wait && count > 0) setText(`Queue paused. ${pausedText(wait)}`);
+    prev.current = { count, wait, urgent };
+    if (urgent && !was.urgent) setText("Sending your message now.");
+    else if (wait !== null && wait !== was.wait && count > 0) setText(`Queue paused. ${pausedText(wait)}`);
     else if (wait === null && was.wait !== null && count > 0) setText("Queue resumed.");
     else if (count > was.count) setText(`Added to the queue. ${queuedCount(count)}.`);
     else if (count < was.count) setText(count === 0 ? "The queue is empty." : `${queuedCount(count)}.`);
-  }, [count, wait]);
+  }, [count, wait, urgent]);
   return (
     <span className="sr-only" role="status" aria-live="polite">
       {text}

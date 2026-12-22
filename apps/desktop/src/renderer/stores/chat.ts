@@ -12,12 +12,14 @@ import { onProjectSwitch, useProject } from "./project";
 import { useSettings } from "./settings";
 import { money } from "../lib/format";
 import {
+  DRAFT,
   editQueued,
   enqueue,
   moveQueued,
   removeQueued,
   turnEnd,
   type ComposerRef,
+  type OutgoingMessage,
   type QueueWait,
   type QueuedMessage,
 } from "./queue";
@@ -75,6 +77,12 @@ interface ChatStore extends ChatState {
    * One at a time: opening another saves this one first, and so does collapsing the chat (the edit box goes away).
    */
   queueEdit: { id: string; text: string; refs: ComposerRef[] } | null;
+  /**
+   * The message of "Send now" (id DRAFT: the composer's), from the press until main has taken it: it goes as soon as
+   * nothing runs. Until then it also stays where it was, in the box or in its place in the queue, so a stop or a send
+   * that fails loses nothing.
+   */
+  urgent: OutgoingMessage | null;
   hydrate: (
     items: ChatItem[],
     meta: Record<string, ChatMessageMeta>,
@@ -120,6 +128,11 @@ interface ChatStore extends ChatState {
    * during a reply it goes when that reply finishes cleanly.
    */
   resumeQueue: () => Promise<void>;
+  /**
+   * Stops the running reply and sends this queued message, or without an id the composer's, as soon as the stop is
+   * through. The other queued messages keep their order and their pause. One at a time: until it is sent, nothing else.
+   */
+  sendNow: (id?: string) => Promise<void>;
   stop: () => Promise<void>;
   retry: (selection?: ModelSelection) => Promise<void>;
   /** Continue; allowance = the new turn's limit of `budget` ("Keep going" on a limit card). */
@@ -145,6 +158,13 @@ export function refsToSelection(refs: readonly ComposerRef[]): MapSelection | un
   }
   return sel;
 }
+
+/** A turn runs, or the message that starts one is on its way. */
+const running = (s: Pick<ChatStore, "live" | "inFlight">): boolean => s.live !== null || s.inFlight;
+
+/** The same for the GM: between the reply "Send now" stopped and the one it starts, the work goes on. */
+export const isBusy = (s: Pick<ChatStore, "live" | "inFlight" | "urgent">): boolean =>
+  running(s) || s.urgent !== null;
 
 /** The queue's side state when nothing is left in it. */
 const EMPTY_QUEUE = {
@@ -215,12 +235,25 @@ function warnOfSpend(warned: ChatStore["spendWarning"], cost: number): ChatStore
   return { limit, cost };
 }
 
+/** Says why a "Send now" didn't go, and where its message is. */
+function toastNotSent(m: OutgoingMessage, reason: string): void {
+  const where = m.id === DRAFT ? "box" : "queue";
+  useApp.getState().toast({
+    lead: "Couldn't send it now.",
+    body: `${reason} Your message is still in the ${where}.`,
+    tone: "error",
+    ms: 6000,
+  });
+}
+
 /** Asks main to stop the turn. "Stopping…" stays on screen until the turn's own end event. */
 async function cancelTurn(turnId: string): Promise<void> {
   const r = await tryCall("chat:cancel", { turnId });
   if (r.ok) return;
-  useChat.setState({ stopping: false });
-  useApp.getState().toast({ lead: "Couldn't stop.", body: r.error.message, tone: "error" });
+  const { urgent } = useChat.getState();
+  useChat.setState({ stopping: false, urgent: null });
+  if (urgent) toastNotSent(urgent, r.error.message);
+  else useApp.getState().toast({ lead: "Couldn't stop.", body: r.error.message, tone: "error" });
 }
 
 function clearBusyRetry(): void {
@@ -229,29 +262,61 @@ function clearBusyRetry(): void {
   busyTries = 0;
 }
 
-/** The first queued message, if it may go now as far as this window knows. */
-function readyToSend(): QueuedMessage | null {
+/** The message that may go now, as far as this window knows: that of "Send now", else the first queued one. */
+function readyToSend(): OutgoingMessage | null {
   const st = useChat.getState();
+  if (running(st) || switching > 0) return null;
+  if (st.urgent !== null) return st.urgent;
   const head = st.queue[0];
-  if (head === undefined || st.live !== null || st.inFlight) return null;
-  if (head.id === st.queueEdit?.id || st.queueWait !== null || switching > 0) return null;
-  return head;
+  if (head === undefined || head.id === st.queueEdit?.id || st.queueWait !== null) return null;
+  return { ...head, projectId: st.queueProjectId };
+}
+
+/** `m` could not go: it is where it was, the queue waits for the GM, and the GM is told why. */
+function notSent(m: OutgoingMessage, reason: string): void {
+  const { queue, urgent } = useChat.getState();
+  useChat.setState({
+    ...(urgent?.id === m.id ? { urgent: null } : {}),
+    ...(queue.length > 0 ? holdQueue("send_failed", m.id === DRAFT ? LOST_START : reason) : {}),
+  });
+  // (the paused queue says it for a queued message)
+  if (m.id === DRAFT) toastNotSent(m, reason);
+}
+
+/**
+ * Main has `m`: it leaves the place it was in. (Asked when its turn starts and when main's answer comes, whichever is
+ * first; the second time nothing is left to do.)
+ */
+function taken(m: OutgoingMessage): Partial<ChatStore> {
+  const st = useChat.getState();
+  const queue = removeQueued(st.queue, m.id);
+  return {
+    queue,
+    ...(queue.length === 0 ? EMPTY_QUEUE : {}),
+    ...(st.urgent?.id === m.id ? { urgent: null } : {}),
+    // (something else put into the box meanwhile stays there)
+    ...(m.id === DRAFT && st.draft.trim() === m.text
+      ? { draft: "", refs: st.refs.filter((r) => !m.refs.includes(r)) }
+      : {}),
+  };
 }
 
 /** A queued send is asking main which project is open (one at a time). */
 let confirming = false;
+/** The message `sendQueued` is handing to main. */
+let handing: OutgoingMessage | null = null;
 
 /**
- * Sends the first queued message, when it may go: nothing is running, the queue is not paused, the message is not
- * open for editing, the open project is not changing, and the project main holds is the one the queue was made in.
- * Every queued send goes through here (after a clean reply, when an edit ends or changes, on Resume, after a switch
- * that came to nothing), so that last check covers them all: a switch of project that this window has not caught up
- * with yet (the Open dialog closed on another map a moment ago) can never get this map's messages.
+ * Sends the next message, when it may go: nothing is running, the open project is not changing, and the project main
+ * holds is the one the message was written in; and for a queued one that is not "Send now", the queue is not paused and
+ * the message not open for editing. Every send but the composer's own goes through here (after a clean reply, when an
+ * edit ends or changes, on Resume, after a switch that came to nothing, "Send now"), so the check of the project covers
+ * them all: a switch of project that this window has not caught up with yet (the Open dialog closed on another map a
+ * moment ago) can never get this map's messages.
  */
 async function sendQueued(): Promise<void> {
   if (confirming || readyToSend() === null) return;
   const gen = generation;
-  const madeIn = useChat.getState().queueProjectId;
   confirming = true;
   let open: string | null;
   try {
@@ -262,31 +327,34 @@ async function sendQueued(): Promise<void> {
   }
   // another project was hydrated meanwhile: its state is not this queue's to touch
   if (gen !== generation) return;
-  if (madeIn === null || open !== madeIn) {
-    useChat.setState(holdQueue("send_failed", OTHER_MAP));
-    return;
-  }
   // the wait was a round trip: look again at what may go (the GM may have paused, edited, reordered or sent meanwhile)
   const head = readyToSend();
   if (head === null) return;
+  if (head.projectId === null || open !== head.projectId) {
+    notSent(head, OTHER_MAP);
+    return;
+  }
   let sent: boolean;
+  handing = head;
   try {
     sent = await useChat.getState().send({ text: head.text, refs: head.refs });
   } catch (e) {
-    if (gen === generation) useChat.setState(holdQueue("send_failed", errorMessage(e)));
+    if (gen === generation) notSent(head, errorMessage(e));
     return;
+  } finally {
+    // (a turn that was over before main's answer came may have sent the next one off already)
+    if (handing === head) handing = null;
   }
   if (gen !== generation) return;
   if (sent) {
     busyTries = 0;
-    const queue = removeQueued(useChat.getState().queue, head.id);
-    useChat.setState(queue.length === 0 ? { queue, ...EMPTY_QUEUE } : { queue });
+    useChat.setState(taken(head));
     return;
   }
   // "busy": main has not let go of the turn that just ended. Try again shortly, then give the GM the control.
   if (busyTries >= BUSY_RETRIES) {
     busyTries = 0;
-    useChat.setState(holdQueue("send_failed", STILL_BUSY));
+    notSent(head, STILL_BUSY);
     return;
   }
   busyTries += 1;
@@ -312,6 +380,7 @@ export const useChat = create<ChatStore>((set, get) => ({
   spendWarning: null,
   queue: [],
   ...EMPTY_QUEUE,
+  urgent: null,
   hydrate: (items, meta, selection, busyTurn) => {
     const base = emptyChat(items);
     generation += 1;
@@ -331,6 +400,7 @@ export const useChat = create<ChatStore>((set, get) => ({
       spendWarning: null,
       queue: [],
       ...EMPTY_QUEUE,
+      urgent: null,
     });
     if (busyTurn !== null) {
       const { live, heardAt } = chatReducer(
@@ -364,14 +434,22 @@ export const useChat = create<ChatStore>((set, get) => ({
       if (cost !== null) set({ spendWarning: warnOfSpend(before.spendWarning, cost.amount) });
     }
     // a paused queue stays paused through new turns: only Resume (or emptying it) lifts the pause
-    if (e.type === "turn_started") set({ selection: e.selection, inFlight: false, retryError: null });
+    if (e.type === "turn_started")
+      set({
+        selection: e.selection,
+        inFlight: false,
+        retryError: null,
+        ...(handing ? taken(handing) : {}),
+      });
     // The running turn just ended: a clean end sends the next queued message (unless the queue is paused), any other
-    // end pauses the queue with its reason.
+    // end pauses the queue with its reason. With "Send now" on its way the end means nothing to the queue: that
+    // message goes, and the queue follows its reply.
     if (
       (e.type === "turn_finished" || e.type === "turn_failed") &&
       before.live !== null &&
       next.live === null &&
-      get().queue.length > 0
+      get().queue.length > 0 &&
+      get().urgent === null
     ) {
       const end = turnEnd(e, pendingQuestions(next.items) !== null);
       if (end === "clean") void sendQueued();
@@ -436,16 +514,13 @@ export const useChat = create<ChatStore>((set, get) => ({
       throw new BridgeError(r.error);
     }
     armInFlightTimeout();
-    set({
-      draft: opts.text === undefined ? "" : st.draft,
-      refs: opts.text === undefined ? [] : st.refs,
-      answers: {},
-      carried: null,
-    });
+    // (a prepared text leaves the box alone, with what the GM typed while it was on its way)
+    set({ ...(opts.text === undefined ? { draft: "", refs: [] } : {}), answers: {}, carried: null });
     return true;
   },
   enqueueDraft: () => {
     const st = get();
+    if (st.urgent?.id === DRAFT) return false; // it is going already
     const queue = enqueue(st.queue, st.draft, st.refs);
     if (queue === null) return false;
     // the queue is this project's from its first message on
@@ -474,11 +549,11 @@ export const useChat = create<ChatStore>((set, get) => ({
   },
   clearQueue: () => {
     clearBusyRetry();
-    set({ queue: [], ...EMPTY_QUEUE });
+    set({ queue: [], ...EMPTY_QUEUE, urgent: null });
   },
   openQueueEdit: (id) => {
     const open = get().queueEdit;
-    if (open?.id === id) return;
+    if (open?.id === id || get().urgent?.id === id) return;
     // one edit at a time: the one already open is saved, not thrown away
     let queue = get().queue;
     if (open) queue = editQueued(queue, open.id, open.text, open.refs);
@@ -505,6 +580,21 @@ export const useChat = create<ChatStore>((set, get) => ({
     set({ queueWait: null, queueWaitDetail: null });
     return sendQueued();
   },
+  sendNow: async (id = DRAFT) => {
+    const st = get();
+    const draft = { id: DRAFT, text: st.draft.trim(), refs: st.refs };
+    const m = id === DRAFT ? draft : st.queue.find((x) => x.id === id);
+    if (st.urgent !== null || m === undefined || m.text === "") return;
+    const openProject = useProject.getState().snap?.projectId ?? null;
+    // the GM had pressed Stop itself already: that pauses the others, as ever
+    const stopped = st.stopping && st.queue.length > 0 && st.queueWait === null;
+    set({
+      urgent: { ...m, projectId: id === DRAFT ? openProject : st.queueProjectId },
+      ...(stopped ? holdQueue("stopped") : {}),
+    });
+    clearBusyRetry();
+    await (running(st) ? get().stop() : sendQueued());
+  },
   stop: async () => {
     const { live, inFlight, stopping } = get();
     if (stopping || (live === null && !inFlight)) return;
@@ -512,7 +602,7 @@ export const useChat = create<ChatStore>((set, get) => ({
     if (live) await cancelTurn(live.turnId);
   },
   retry: async (selection) => {
-    if (get().live || get().inFlight) return;
+    if (isBusy(get())) return;
     set({ ...sending(), retryError: null, spendWarning: null });
     const r = await tryCall("chat:retry", selection ? { selection } : {});
     if (r.ok) {
@@ -535,7 +625,7 @@ export const useChat = create<ChatStore>((set, get) => ({
   },
   continueTurn: async (allowance, budget) => {
     const st = get();
-    if (st.live || st.inFlight) return;
+    if (isBusy(st)) return;
     const last = st.last;
     const atLimit = last?.stopReason === "revision_limit" || last?.stopReason === "assembly_limit";
     set(sending());
@@ -567,6 +657,12 @@ export const useChat = create<ChatStore>((set, get) => ({
     set({ selection: r.selection });
   },
 }));
+
+// "Send now" goes the moment nothing runs, however that came about: the reply stopped, ended by itself just then, or
+// never began. (Not when its own send ran into a busy main: that is tried again in a moment.)
+useChat.subscribe((s, prev) => {
+  if (s.urgent !== null && s.urgent !== handing && running(prev) && !running(s)) void sendQueued();
+});
 
 // The edit box lives in the chat pane. When the pane collapses to its rail the box is gone, so the open edit is saved:
 // the first message must never stay held by an edit nobody can see.

@@ -3,14 +3,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../../ui/Icon";
 import { useDismiss } from "../../ui/dismiss";
 import { useChat } from "../../stores/chat";
-import { QUEUE_LIMIT, unsentText } from "../../stores/queue";
+import { DRAFT, QUEUE_LIMIT, unsentText } from "../../stores/queue";
 import { phaseOf, useProject } from "../../stores/project";
 import { EFFORT_LABEL, shortModelName, useSettings } from "../../stores/settings";
 import { useApp } from "../../stores/app";
 import { call, errorMessage } from "../../bridge/client";
 import { EffortControl, ModelList, capsOf, snapEffort } from "./ModelControls";
 import { findRoomByKey } from "../stage/selectRoom";
-import { QueueAnnouncer, QueueTray } from "./QueueTray";
+import { KEPT, QueueAnnouncer, QueueTray, SENDING } from "./QueueTray";
 import { MeasuringLine } from "./MeasuringLine";
 import { StopButton } from "./WorkingCard";
 import { useRunPhase } from "./activity";
@@ -152,6 +152,7 @@ export function Composer() {
   const sel = useChat((s) => s.selection);
   const answers = useChat((s) => s.answers);
   const focusTick = useChat((s) => s.focusTick);
+  const focusComposer = useChat((s) => s.focusComposer);
   const send = useChat((s) => s.send);
   const stop = useChat((s) => s.stop);
   const queue = useChat((s) => s.queue);
@@ -186,8 +187,16 @@ export function Composer() {
   const effortShown = model?.effort.supported === true && sel?.effort !== null && sel?.effort !== undefined;
   const picked = Object.keys(answers).length > 0;
   const queueFull = queue.length >= QUEUE_LIMIT;
-  const canQueue = busy && hasKey && draft.trim() !== "" && !queueFull;
+  const urgent = useChat((s) => s.urgent?.id ?? null);
+  /** "Send now" was pressed: the box keeps the words until they are through. */
+  const going = urgent === DRAFT;
+  const canSendNow = busy && hasKey && draft.trim() !== "" && urgent === null;
+  const canQueue = busy && hasKey && draft.trim() !== "" && !queueFull && !going;
   const canSend = !busy && hasKey && (draft.trim() !== "" || picked);
+
+  const doSendNow = (): void => {
+    if (canSendNow) void useChat.getState().sendNow();
+  };
 
   const doSend = async (): Promise<void> => {
     if (busy ? !canQueue : !canSend) return;
@@ -259,6 +268,7 @@ export function Composer() {
           rows={2}
           value={draft}
           disabled={!hasKey}
+          readOnly={going}
           placeholder={
             !hasKey ? "Add your API key to start chatting." : busy ? PLACEHOLDER_BUSY : PLACEHOLDER[phase]
           }
@@ -268,7 +278,8 @@ export function Composer() {
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
-              void doSend();
+              if (busy && (e.ctrlKey || e.metaKey)) doSendNow();
+              else void doSend();
             } else if (e.key === "Escape" && busy) {
               e.preventDefault();
               void stop();
@@ -313,6 +324,21 @@ export function Composer() {
               <Icon name="stop" />
               <span className="send__label">Stop</span>
             </StopButton>
+          )}
+          {busy && (
+            <button
+              className="send send--now"
+              aria-label="Send now (Ctrl+Enter)"
+              title={`Stop this reply and send your message now (Ctrl+Enter). ${KEPT}`}
+              disabled={!canSendNow}
+              onClick={() => {
+                doSendNow();
+                focusComposer();
+              }}
+            >
+              <Icon name="send" />
+              <span className="send__label">{going ? SENDING : "Send now"}</span>
+            </button>
           )}
           {busy ? (
             <button

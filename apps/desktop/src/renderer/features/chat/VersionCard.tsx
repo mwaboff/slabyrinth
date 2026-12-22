@@ -7,7 +7,7 @@ import { useEffect, useId, useState } from "react";
 import type { PlanDiff } from "@slabyrinth/core";
 import { tryCall } from "../../bridge/client";
 import { duration, money } from "../../lib/format";
-import { useChat } from "../../stores/chat";
+import { isBusy, useChat } from "../../stores/chat";
 import { useMap } from "../../stores/map";
 import { useProject, type VersionRow } from "../../stores/project";
 import { undo } from "../../app/actions";
@@ -48,7 +48,7 @@ function roomsText({ added, changed, removed }: PlanDiff["areas"]): string {
 function VersionMore({ v }: { v: VersionRow }) {
   const snap = useProject((s) => s.snap);
   // (undo waits for Claude: main refuses it during a run)
-  const busy = useChat((s) => s.live !== null || s.inFlight);
+  const busy = useChat(isBusy);
   const diff = useDiff(v.parentNumber, v.number, snap?.projectId ?? "");
   if (!snap) return null;
   const latest = snap.versions.at(-1)?.number === v.number && snap.head === v.number;
