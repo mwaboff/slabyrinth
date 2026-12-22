@@ -27,7 +27,7 @@ import { NEIGHBOURS4, OPPOSITE, SIDE_STEP, SIDES } from "../../gen/gridGeometry"
 import { isPassage } from "../../gen/openingKinds";
 import { showsDecay } from "../../gen/roomTraits";
 import { MATERIAL_INFO } from "../materials";
-import { characterWear, elementCharacter } from "../character";
+import { characterWear, elementCharacter, statedIntact } from "../character";
 import type { LevelGrid } from "../levelGrid";
 import { ZONE, type ZoneAnchor, type ZoneDoor } from "./types";
 
@@ -45,6 +45,8 @@ export function zoneAnchors(
   L: ResolvedLevel,
   g: LevelGrid,
   generatedLink?: (x: number, y: number) => boolean,
+  /** Generator 9 (`keptRoomsSwept`): a place the plan states intact has no wear and shows no decay. */
+  keptRoomsSwept = false,
 ): ZoneAnchor[] {
   const n = g.w * g.h;
   const bits = new Uint8Array(n);
@@ -65,6 +67,7 @@ export function zoneAnchors(
     if (!area) continue;
     const z = roomZones(L, g, area, a, cells, bits, score, edge, generatedLink);
     if (!z) continue;
+    const intact = keptRoomsSwept && statedIntact((id) => elementCharacter(L, id), area.id);
     out.push({
       kind: "zone",
       key: `zone:${area.id}`,
@@ -85,12 +88,15 @@ export function zoneAnchors(
       longAxis: z.longAxis,
       indoor: area.kind === "room" || area.kind === "corridor",
       natural: z.natural,
-      wear: Math.max(
-        area.abandoned === true || area.purpose === "ruin" ? 2 : area.finish === "rough" ? 1 : 0,
-        // generator 5 (characterCascade): as worn as its character, whichever is worse (layered ground's wear)
-        characterWear(elementCharacter(L, area.id)),
-      ) as 0 | 1 | 2,
+      wear: intact
+        ? 0
+        : (Math.max(
+            area.abandoned === true || area.purpose === "ruin" ? 2 : area.finish === "rough" ? 1 : 0,
+            // generator 5 (characterCascade): as worn as its character, whichever is worse (layered ground's wear)
+            characterWear(elementCharacter(L, area.id)),
+          ) as 0 | 1 | 2),
       decay: showsDecay({
+        statedIntact: intact,
         room: area.kind === "room",
         purpose: area.purpose,
         kind: area.roomKind ?? area.purpose,

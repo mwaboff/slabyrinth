@@ -1308,7 +1308,10 @@ export function showsDecay(p: {
   readonly kind?: string | undefined;
   readonly abandoned?: boolean | undefined;
   readonly condition?: CharacterCondition | undefined;
+  /** Generator 9 (`keptRoomsSwept`): the plan states it, or the place around it, intact: that wins over all of these. */
+  readonly statedIntact?: boolean | undefined;
 }): boolean {
+  if (p.statedIntact === true) return false;
   const purpose = p.purpose as RoomPurpose | undefined;
   if (!p.room || !furnishedPurpose(purpose) || p.abandoned === true) return true;
   const kind = p.kind ?? purpose;

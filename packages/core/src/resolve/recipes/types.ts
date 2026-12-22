@@ -62,6 +62,8 @@ export interface RecipeCtx {
   readonly roles: PlanRoles;
   /** The plan's generator: a recipe reads the switches of the behaviour it changes where it differs. */
   readonly profile: GeneratorProfile;
+  /** Does the generator dress this level's rooms (the plan's `roomDress`)? */
+  readonly roomDress: boolean;
 }
 
 /** What `compose` is told besides the anchor and its pieces. */

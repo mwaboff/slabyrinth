@@ -540,6 +540,21 @@ export function elementCharacter(
   return level.character?.[id] ?? null;
 }
 
+/**
+ * Does the plan state that a subject is kept up (generator 9, `keptRoomsSwept`)? The nearest statement decides, its own
+ * condition or that of the place around it (`parent`); a subject whose own words say how it is kept is not asked about
+ * the place. `get`: characterAt during resolve, elementCharacter after it.
+ */
+export function statedIntact(get: (id: string) => ResolvedCharacter | null, id: string): boolean {
+  let c = get(id);
+  while (c !== null) {
+    if (c.sources.condition === "stated") return c.condition === "intact";
+    if (c.sources.condition === "words" || c.parent === undefined) return false;
+    c = get(c.parent);
+  }
+  return false;
+}
+
 /** An axis value as its index on its scale (light 0 dark .. 4 flooded; condition 0 intact .. 3; wealth 0 poor .. 3). */
 export const lightIndex = (c: ResolvedCharacter): LightLevel =>
   CHARACTER_LIGHTS.indexOf(c.light) as LightLevel;
