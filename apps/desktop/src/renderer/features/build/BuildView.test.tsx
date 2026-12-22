@@ -25,6 +25,7 @@ vi.mock("../../map/resolveClient", () => ({ useResolved: () => resolved }));
 
 const plan = {
   levels: [{ id: "l1", name: "Crypt", areas: [] }],
+  links: [],
 } as unknown as MapPlan;
 
 function chunk(id: string, step: number, pasted = false) {
