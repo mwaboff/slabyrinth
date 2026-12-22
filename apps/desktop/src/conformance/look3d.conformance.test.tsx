@@ -98,6 +98,25 @@ describe("what Claude looked at in 3D, in the chat", () => {
     );
   });
 
+  it("several places with one name are counted, never said as one place seen from several sides", async () => {
+    const plan = await loadPlan("upper-storeys-v1");
+    for (const s of plan.levels[0]?.structures ?? []) delete s.name;
+    const town = await looks(plan);
+    expect(await town("front:inn", "front:merchant", "front:keep", "front:watch")).toBe(
+      "Claude looked at the map in 3D: four buildings.",
+    );
+    expect(await town("front:inn", "interior:merchant")).toBe(
+      "Claude looked at the map in 3D: two buildings.",
+    );
+    expect(await town("front:inn", "interior:inn")).toBe(
+      "Claude looked at the map in 3D: the building from outside and inside.",
+    );
+    const yard = await looks(await loadPlan("assembly-ground"));
+    expect(await yard("front:shelter_west", "front:shelter_east")).toBe(
+      "Claude looked at the map in 3D: the Brick-backed shelter in two places.",
+    );
+  });
+
   it("the spots the review points at, and what changed last", async () => {
     const before = await loadPlan("keep-dungeon-v8");
     const plan = structuredClone(before);
@@ -118,7 +137,7 @@ describe("what Claude looked at in 3D, in the chat", () => {
     expect(said).toEqual({
       // (one design, placed twice)
       "assembly-ground":
-        "Claude looked at the map in 3D: the whole map, the Brick-backed shelter from two sides and one spot that may need work.",
+        "Claude looked at the map in 3D: the whole map, the Brick-backed shelter in two places and one spot that may need work.",
       // (the pieces of the walls are a view of their own, "wall.cave_rock", which has no name)
       cave: "Claude looked at the whole map in 3D.",
       "inn-interior-v1":
