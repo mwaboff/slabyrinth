@@ -79,7 +79,7 @@ export async function projectRig(
     lockEnv?: LockEnv;
     autosaveDelayMs?: number;
     retryMs?: number;
-    writeLimitMs?: number;
+    stepLimitMs?: number;
     dir?: string;
     writeFile?: (file: string, data: string) => Promise<void>;
     moveFile?: (from: string, to: string) => Promise<void>;
@@ -116,7 +116,7 @@ export async function projectRig(
     ...(opts.writeFile ? { writeFile: opts.writeFile } : {}),
     ...(opts.moveFile ? { moveFile: opts.moveFile } : {}),
     ...(opts.retryMs !== undefined ? { retryMs: opts.retryMs } : {}),
-    ...(opts.writeLimitMs !== undefined ? { writeLimitMs: opts.writeLimitMs } : {}),
+    ...(opts.stepLimitMs !== undefined ? { stepLimitMs: opts.stepLimitMs } : {}),
     autosaveDelayMs: opts.autosaveDelayMs ?? 20,
   });
   return { dir, settings, projects, emit, dialogs, logger, trashed };

@@ -4,6 +4,7 @@
  */
 import * as fs from "node:fs";
 import * as fsp from "node:fs/promises";
+import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { IpcEvents } from "../../shared/ipc";
@@ -21,33 +22,49 @@ afterEach(async () => {
 
 const trouble = (code: string): Error => Object.assign(new Error(`${code}: made by the test`), { code });
 
-/** A disk that refuses writes under `bad` while `code` is set; `times` of them only, when given. */
+/**
+ * A disk that refuses writes (and moves) under `bad` while `code` is set; `times` of them only, when given. With
+ * "hangs" they don't answer, and are done late: when the drive is `back`.
+ */
 function badDisk() {
+  let answerAll = (): void => undefined;
+  const answers = new Promise<void>((r) => (answerAll = r));
+  const guard = async (file: string): Promise<void> => {
+    if (disk.code === null || !file.startsWith(disk.bad) || disk.times <= 0) return;
+    disk.times -= 1;
+    disk.tried.push(Date.now());
+    if (disk.code !== "hangs") throw trouble(disk.code);
+    await answers;
+  };
   const disk = {
     code: null as string | null,
     times: Infinity,
     bad: "",
     tried: [] as number[],
+    back: (): void => {
+      disk.code = null;
+      answerAll();
+    },
     write: async (file: string, data: string): Promise<void> => {
-      if (disk.code !== null && file.startsWith(disk.bad) && disk.times > 0) {
-        disk.times -= 1;
-        disk.tried.push(Date.now());
-        if (disk.code === "hangs") return new Promise(() => undefined);
-        throw trouble(disk.code);
-      }
+      await guard(file);
       await fsp.writeFile(file, data);
+    },
+    move: async (from: string, to: string): Promise<void> => {
+      await guard(from);
+      await fsp.rename(from, to);
     },
   };
   return disk;
 }
 
 /** An open map with a version drawn since the disk went bad. */
-async function drawnOn(code: string, opts: { times?: number; retryMs?: number; writeLimitMs?: number } = {}) {
+async function drawnOn(code: string, opts: { times?: number; retryMs?: number; stepLimitMs?: number } = {}) {
   const disk = badDisk();
   const rig = await projectRig({
     writeFile: disk.write,
+    moveFile: disk.move,
     retryMs: opts.retryMs ?? RETRY,
-    ...(opts.writeLimitMs === undefined ? {} : { writeLimitMs: opts.writeLimitMs }),
+    ...(opts.stepLimitMs === undefined ? {} : { stepLimitMs: opts.stepLimitMs }),
     autosaveDelayMs: 5,
   });
   rigs.push(rig);
@@ -280,10 +297,25 @@ describe("leaving a map that can't be saved", () => {
   });
 
   it("a drive that never answers is asked about as well, and can be left", async () => {
-    const { rig } = await drawnOn("hangs", { writeLimitMs: 60 });
+    const { rig } = await drawnOn("hangs", { stepLimitMs: 60 });
     const seen = answer(rig, () => DROP);
     await rig.projects.close({});
     expect(seen[0]?.detail).toContain("Slabyrinth can't reach");
+  });
+
+  it("New map on a drive that hangs ends, and so does the quit behind it: it asks, and the changes are rescued", async () => {
+    const { rig, disk, file, elsewhere } = await drawnOn("hangs", { stepLimitMs: 100 });
+    const begun = Date.now();
+    const making = rig.projects.create({ name: "Crypt" }).catch((e: unknown) => (e as Error).message);
+    const seen = answer(rig, to(rig, elsewhere));
+    expect(await rig.projects.close({})).toEqual({ closed: true });
+    expect(await making).toMatch(/^Slabyrinth can't reach your maps folder\. /);
+    expect(seen).toHaveLength(1);
+    expect(await headIn(elsewhere)).toBe(1);
+    // one time limit for the drive, not one for each step
+    expect(Date.now() - begun).toBeLessThan(1000);
+    expect(disk.tried).toHaveLength(1);
+    expect(await headIn(file)).toBe(0);
   });
 
   it("asks nothing once the system is shutting down, and the quit's time limit knows of a question", async () => {
@@ -347,6 +379,99 @@ describe("file commands on a folder that can't be written", () => {
     rig.projects.updateBrief({ tone: "grim" });
     await rig.projects.flush();
     expect(await fsp.readFile(elsewhere, "utf8")).toContain("grim");
+  });
+
+  it("a copy on a drive that hangs fails after its time, and the queue goes on", async () => {
+    const { rig, disk, elsewhere, file } = await drawnOn("hangs", { times: 0, stepLimitMs: 60 });
+    await rig.projects.flush();
+    disk.bad = path.join(rig.dir, "Gone");
+    disk.times = Infinity;
+    await fsp.mkdir(disk.bad);
+    rig.dialogs.next.saveFile = path.join(disk.bad, "Copy.slabyrinth");
+    expect(await plain(rig.projects.saveCopyAs())).toMatch(/^Not written within/);
+    rig.dialogs.next.saveFile = elsewhere;
+    expect(await rig.projects.saveCopyAs()).toEqual({ path: elsewhere });
+    await rig.projects.close({});
+    expect(await rig.projects.open({ path: file }, true)).toMatchObject({ head: 1 });
+  });
+
+  it("a write that comes back late never lands on a newer one, nor where the map has moved to", async () => {
+    const { rig, disk, file, heard, elsewhere } = await drawnOn("hangs", { stepLimitMs: 60 });
+    await vi.waitFor(() => {
+      expect(heard().length).toBeGreaterThan(1); // told, though the write never answered
+    });
+    rig.projects.updateBrief({ tone: "newer" });
+    await rig.projects.flush().catch(() => undefined);
+    expect(disk.tried).toHaveLength(1); // no second write is begun beside the one that hangs
+    disk.back();
+    await vi.waitFor(() => {
+      expect(heard().at(-1)).toBe(false);
+    });
+    expect(await fsp.readFile(file, "utf8")).toContain("newer");
+
+    // again, and the map goes on somewhere else while the write hangs
+    const second = await drawnOn("hangs", { stepLimitMs: 60 });
+    await vi.waitFor(() => {
+      expect(second.heard().length).toBeGreaterThan(1);
+    });
+    second.rig.dialogs.next.saveFile = second.elsewhere;
+    await second.rig.projects.saveCopyAs();
+    second.rig.projects.updateBrief({ tone: "newest" });
+    await second.rig.projects.flush();
+    second.disk.back();
+    await vi.waitFor(async () => {
+      expect(await headIn(second.file)).toBe(1); // the late one, in the old place
+    });
+    expect(await fsp.readFile(second.elsewhere, "utf8")).toContain("newest");
+    expect(second.rig.projects.snapshot()).toMatchObject({ filePath: second.elsewhere, dirty: false });
+    expect(elsewhere).not.toBe(second.elsewhere);
+  });
+
+  it("a rename whose move comes back late is undone: the map and its file keep their name", async () => {
+    const { rig, disk, file } = await drawnOn("hangs", { times: 0, stepLimitMs: 60 });
+    await rig.projects.flush();
+    disk.times = 1;
+    expect(await plain(rig.projects.rename("Crypt"))).toMatch(
+      /^The new name couldn't be saved\. Slabyrinth can't reach /,
+    );
+    disk.back();
+    rig.projects.updateBrief({ tone: "grim" });
+    await vi.waitFor(() => rig.projects.flush());
+    expect(rig.projects.snapshot()).toMatchObject({ name: "Abbey", filePath: file, dirty: false });
+    expect(fs.readdirSync(path.dirname(file)).filter((f) => f.endsWith(".slabyrinth"))).toEqual([
+      "Abbey.slabyrinth",
+    ]);
+    expect(await fsp.readFile(file, "utf8")).toContain("grim");
+  });
+
+  it("a map saved under another extension gets the map's added, so it opens again", async () => {
+    const { rig } = await drawnOn("EPERM", { times: 0 });
+    const typed = path.join(rig.dir, "Rescue.txt");
+    const real = `${typed}.slabyrinth`;
+    rig.dialogs.next.saveFile = typed;
+    expect(await rig.projects.saveCopyAs()).toEqual({ path: real });
+    expect(await rig.projects.open({ path: real })).toMatchObject({ filePath: real, head: 1 });
+    await rig.projects.close({});
+
+    // it is there now: the question is about the real name, which the save dialog didn't know
+    await rig.projects.create({ name: "Other" });
+    expect(await rig.projects.saveCopyAs()).toBeNull();
+    expect(rig.dialogs.asked.at(-1)).toBe("confirm:Save a copy as");
+    expect(await headIn(real)).toBe(1);
+    // and so is the check whether that map is in use
+    rig.dialogs.next.confirm = true;
+    await fsp.writeFile(`${real}.lock`, JSON.stringify({ app: "slabyrinth", pid: 1, host: "other", at: "" }));
+    expect(await plain(rig.projects.saveCopyAs())).toContain('"Rescue.txt" is open in Slabyrinth');
+    expect(await headIn(real)).toBe(1);
+  });
+
+  it("a lock file of our own that couldn't be removed is no map in use", async () => {
+    const { rig, elsewhere } = await drawnOn("EPERM", { times: 0 });
+    const left = { app: "slabyrinth", pid: process.pid, host: os.hostname(), at: "2026-12-22T10:00:00.000Z" };
+    await fsp.writeFile(`${elsewhere}.lock`, JSON.stringify(left));
+    rig.dialogs.next.saveFile = elsewhere;
+    expect(await rig.projects.saveCopyAs()).toEqual({ path: elsewhere });
+    expect(await headIn(elsewhere)).toBe(1);
   });
 
   it("the list and a copy of the open map don't fail with its save", async () => {

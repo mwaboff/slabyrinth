@@ -1,3 +1,5 @@
+import { pathKey } from "./safePath";
+
 /**
  * Every outbound wait in main (a provider call, a compile worker request) has a deadline and can be stopped: one
  * mechanism, so nothing can hang a turn or the Stop button. `withDeadline` gives a signal that aborts when the caller's
@@ -49,6 +51,42 @@ export async function orTimeOut<T>(p: Promise<T>, ms: number): Promise<T> {
     return await Promise.race([p, late]);
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/**
+ * File steps that someone waits for: each ends within `limitMs` (`orTimeOut`), on a drive that is gone too. The steps in
+ * one folder take turns, so one that comes back late has landed before the next begins there, and never overwrites a
+ * newer one. A folder that doesn't answer holds up its one step: the next ones there wait for no more than what is left
+ * of that step's time, so they fail at once until it answers again, and other folders go on.
+ * (Never take a step inside a step: it would wait for itself.)
+ */
+export class FileSteps {
+  private readonly going = new Map<string, { done: Promise<void>; since: number }>();
+
+  constructor(readonly limitMs: number) {}
+
+  /** `undo` takes back what was done after all, when the caller was already told that it failed. */
+  async take<T>(folder: string, step: () => Promise<T>, undo?: (late: T) => Promise<unknown>): Promise<T> {
+    const key = pathKey(folder);
+    for (let g = this.going.get(key); g; g = this.going.get(key))
+      await orTimeOut(g.done, Math.max(0, g.since + this.limitMs - Date.now()));
+    let late = false;
+    const work = step();
+    const done = work
+      .then((r) => (late ? undo?.(r) : undefined))
+      .then(
+        () => undefined,
+        () => undefined,
+      );
+    this.going.set(key, { done, since: Date.now() });
+    void done.then(() => this.going.delete(key));
+    try {
+      return await orTimeOut(work, this.limitMs);
+    } catch (err) {
+      late = true;
+      throw err;
+    }
   }
 }
 

@@ -20,7 +20,7 @@ import type { Logger } from "../logger";
 import type { PlanCorePort } from "../ports/core";
 import type { CommitVersionInput } from "../ports/engine";
 import { moveFile, nodeAtomicFs, writeFileAtomic } from "../util/atomicWrite";
-import { orTimeOut } from "../util/deadline";
+import { FileSteps, orTimeOut } from "../util/deadline";
 import { checkLocalPath, pathKey } from "../util/safePath";
 import { AppFailure, fileTrouble, isFileError, isNodeError } from "../util/errors";
 import { mapPart } from "./cardPicture";
@@ -41,7 +41,7 @@ import {
   versionSummary,
   type ConversationDefaults,
 } from "./projectFile";
-import { ProjectLock, defaultLockEnv, type LockEnv } from "./projectLock";
+import { ProjectLock, defaultLockEnv, type AcquireResult, type LockEnv } from "./projectLock";
 import type { SettingsStore } from "./settingsStore";
 
 /**
@@ -59,8 +59,8 @@ const PLAN_FILE_MAX_BYTES = 16 * 1024 * 1024;
 /** The pause after a save that failed; each further one doubles it, up to the longest. */
 const RETRY_MS = 2000;
 const RETRY_LONGEST_MS = 60_000;
-/** How long someone who waits (closing, a rename) waits for a write: a drive that is gone may never answer. */
-const WRITE_LIMIT_MS = 8000;
+/** How long one file step may take (a drive that is gone may never answer): less than half of a quit's SAVE_LIMIT_MS. */
+const STEP_LIMIT_MS = 8000;
 
 export interface ProjectServiceDeps {
   settings: SettingsStore;
@@ -75,9 +75,9 @@ export interface ProjectServiceDeps {
   cropPng: (pngBase64: string, part: { width: number; height: number }) => string;
   lockEnv?: LockEnv;
   autosaveDelayMs?: number;
-  /** For tests: RETRY_MS and WRITE_LIMIT_MS. */
+  /** For tests: RETRY_MS and STEP_LIMIT_MS. */
   retryMs?: number;
-  writeLimitMs?: number;
+  stepLimitMs?: number;
   /** Injected for crash tests; default writeFileAtomic with `.bak` rotation. */
   writeFile?: (file: string, data: string) => Promise<void>;
   /** Injected for tests of a file that can't be moved, or moves slowly; default moveFile. */
@@ -174,7 +174,12 @@ export class ProjectService {
     return p;
   }
 
-  constructor(private readonly deps: ProjectServiceDeps) {}
+  /** Every step on a map's file is taken here: nothing in the queue below waits for a drive without a limit. */
+  private readonly files: FileSteps;
+
+  constructor(private readonly deps: ProjectServiceDeps) {
+    this.files = new FileSteps(deps.stepLimitMs ?? STEP_LIMIT_MS);
+  }
 
   setEngineHooks(hooks: EngineHooks | null): void {
     this.hooks = hooks;
@@ -218,7 +223,7 @@ export class ProjectService {
     });
     await this.closeInner({});
     this.state = this.openState(project, file, lock);
-    await this.touchRecent(file);
+    await this.recent("touchRecent", file);
     this.deps.logger.info("project created", { file, projectId: project.id });
     this.hooks?.onOpened();
     this.emitChanged();
@@ -231,7 +236,7 @@ export class ProjectService {
   ): Promise<{ project: ProjectFile; file: string; lock: ProjectLock }> {
     const settings = this.deps.settings.get();
     const folder = this.projectsFolder();
-    await fsp.mkdir(folder, { recursive: true });
+    await this.files.take(folder, () => fsp.mkdir(folder, { recursive: true }));
     const name = await this.freeName(folder, tidyName(req.name ?? "") || "Untitled map");
     const selection = req.selection ?? settings.defaultSelection;
     const project = newProjectFile({
@@ -244,12 +249,12 @@ export class ProjectService {
     if (settings.defaultSystem !== null)
       project.brief.system = { value: settings.defaultSystem.system, source: "user" };
     const file = projectFileFor(folder, name);
-    const got = await ProjectLock.acquire(file, this.deps.lockEnv ?? defaultLockEnv());
+    const got = await this.lock(file);
     if (!got.ok) throw new AppFailure("busy", "That project file is in use by another Slabyrinth window.");
     try {
       await this.write(file, project);
     } catch (err) {
-      await got.lock.release();
+      await this.unlock(got.lock);
       throw err;
     }
     this.remember(file);
@@ -257,8 +262,26 @@ export class ProjectService {
   }
 
   /** (A settings file that can't be written, which the store logs, never keeps a map from being opened or saved.) */
-  private async touchRecent(file: string): Promise<void> {
-    await this.deps.settings.touchRecent(file).catch(() => undefined);
+  private async recent(what: "touchRecent" | "removeRecent", file: string): Promise<void> {
+    await orTimeOut(this.deps.settings[what](file), this.files.limitMs).catch(() => undefined);
+  }
+
+  /** One file step on a map's file, in its folder's turn and with a time limit: nothing here waits for a drive without. */
+  private step<T>(file: string, step: () => Promise<T>, undo?: (late: T) => Promise<unknown>): Promise<T> {
+    return this.files.take(path.dirname(file), step, undo);
+  }
+
+  private lock(file: string, opts?: Parameters<typeof ProjectLock.acquire>[2]): Promise<AcquireResult> {
+    return this.step(
+      file,
+      () => ProjectLock.acquire(file, this.deps.lockEnv ?? defaultLockEnv(), opts),
+      async (late) => (late.ok ? late.lock.release() : undefined),
+    );
+  }
+
+  private async unlock(lock: ProjectLock | null): Promise<void> {
+    lock?.leave();
+    if (lock) await this.step(lock.path, () => lock.release()).catch(() => undefined);
   }
 
   /**
@@ -286,7 +309,7 @@ export class ProjectService {
     }
     file = path.resolve(file);
     for (let to = this.movedTo.get(pathKey(file)); to !== undefined; to = this.movedTo.get(pathKey(file))) {
-      if (await nodeAtomicFs.exists(file)) break; // another map has the old name now
+      if (await this.exists(file)) break; // another map has the old name now
       file = to;
     }
     if (this.state && samePath(this.state.filePath, file)) return this.snapshot();
@@ -295,10 +318,9 @@ export class ProjectService {
     if (loaded === null) return null;
 
     // (its lock first: when it can't be had, the map that is open stays open)
-    const env = this.deps.lockEnv ?? defaultLockEnv();
-    let lock = await ProjectLock.acquire(file, env);
+    let lock = await this.lock(file);
     if (!lock.ok) {
-      const other = lock.holder.host !== env.host;
+      const other = lock.holder.host !== (this.deps.lockEnv ?? defaultLockEnv()).host;
       const go = await this.deps.dialogs.confirm({
         title: "Project in use",
         message: other
@@ -309,7 +331,7 @@ export class ProjectService {
         cancelLabel: "Cancel",
       });
       if (!go) throw new AppFailure("busy", "That map is open somewhere else.");
-      lock = await ProjectLock.acquire(file, env, { force: true });
+      lock = await this.lock(file, { force: true });
       if (!lock.ok) throw new AppFailure("busy", "That map is open somewhere else.");
     }
     await this.closeInner({});
@@ -318,12 +340,13 @@ export class ProjectService {
     if (loaded.migratedFrom !== null || loaded.dirty) {
       this.state.revision = 1; // write the upgraded/recovered file back
       if (loaded.migratedFrom !== null) {
-        await fsp.copyFile(file, `${file}.v${String(loaded.migratedFrom)}.bak`).catch(() => undefined);
+        const before = `${file}.v${String(loaded.migratedFrom)}.bak`;
+        await this.step(file, () => fsp.copyFile(file, before)).catch(() => undefined);
       }
       this.scheduleSave();
     }
     this.verifyHead();
-    await this.touchRecent(file);
+    await this.recent("touchRecent", file);
     this.deps.logger.info("project opened", {
       file,
       projectId: loaded.project.id,
@@ -339,10 +362,10 @@ export class ProjectService {
   ): Promise<{ project: ProjectFile; migratedFrom: number | null; dirty: boolean } | null> {
     let bytes: Buffer;
     try {
-      bytes = await readProjectBytes(file);
+      bytes = await this.step(file, () => readProjectBytes(file));
     } catch (err) {
       if (isNodeError(err) && err.code === "ENOENT") {
-        await this.deps.settings.removeRecent(file).catch(() => undefined);
+        await this.recent("removeRecent", file);
         throw new AppFailure("not_found", "That map file no longer exists.");
       }
       throw err;
@@ -357,7 +380,7 @@ export class ProjectService {
     const bak = `${file}.bak`;
     let bakBytes: Buffer | null;
     try {
-      bakBytes = await readProjectBytes(bak);
+      bakBytes = await this.step(bak, () => readProjectBytes(bak));
     } catch {
       bakBytes = null;
     }
@@ -371,7 +394,7 @@ export class ProjectService {
       cancelLabel: "Cancel",
     });
     if (!useBak) return null;
-    await fsp.copyFile(file, `${file}.damaged`).catch(() => undefined);
+    await this.step(file, () => fsp.copyFile(file, `${file}.damaged`)).catch(() => undefined);
     this.deps.logger.warn("project recovered from .bak", { file });
     return { project: bakOutcome.project, migratedFrom: bakOutcome.migratedFrom, dirty: true };
   }
@@ -420,16 +443,14 @@ export class ProjectService {
   private async closeInner(req: { discardUnsaved?: boolean | undefined }): Promise<{ closed: boolean }> {
     const s = this.state;
     if (!s) return { closed: true };
-    // (a drive that doesn't answer may hold up the engine's save, the last write or the lock, never the closing)
-    const limit = this.writeLimit();
     if (this.hooks)
-      await orTimeOut(this.hooks.onClosing(), limit).catch((err: unknown) => {
+      await orTimeOut(this.hooks.onClosing(), this.files.limitMs).catch((err: unknown) => {
         this.deps.logger.warn("engine onClosing failed", { error: err });
       });
     if (req.discardUnsaved !== true) await this.saveOrAsk(s);
     this.clearTimer();
-    await orTimeOut(s.writes.tail, limit).catch(() => undefined);
-    if (s.lock) await orTimeOut(s.lock.release(), limit).catch(() => undefined);
+    await s.writes.tail.catch(() => undefined);
+    await this.unlock(s.lock);
     this.state = null;
     this.deps.logger.info("project closed", { file: s.filePath });
     return { closed: true };
@@ -467,21 +488,40 @@ export class ProjectService {
       }
       if (answer === 0) why = await tried(this.flushPatiently(s), s.filePath);
       else {
-        const target = await this.askWhere(s);
+        const target = await this.askElsewhere(s);
         if (target !== null) why = await tried(this.goOnIn(s, target), target);
       }
     }
   }
 
   /** Where a map whose own file can't be written goes on. (No folder is named: its own is the one that fails.) */
-  private askWhere(s: OpenState): Promise<string | null> {
-    return this.ask(() =>
-      this.deps.dialogs.saveFile({
-        title: "Save the map somewhere else",
-        defaultPath: `${sanitizeFileName(s.project.name)}${PROJECT_EXT}`,
-        filters: [PROJECT_FILTER],
-      }),
-    );
+  private askElsewhere(s: OpenState): Promise<string | null> {
+    return this.askWhere("Save the map somewhere else", `${sanitizeFileName(s.project.name)}${PROJECT_EXT}`);
+  }
+
+  /**
+   * The file a map is to be saved as. It always ends in the map extension, without which it would be listed but never
+   * open again: a name typed with another one gets it added, and the question about a file that is already there, which
+   * the dialog asked for the typed name, is asked for the real one.
+   */
+  private askWhere(title: string, defaultPath: string): Promise<string | null> {
+    return this.ask(async () => {
+      const typed = await this.deps.dialogs.saveFile({ title, defaultPath, filters: [PROJECT_FILTER] });
+      if (typed === null || typed.toLowerCase().endsWith(PROJECT_EXT)) return typed;
+      const file = `${typed}${PROJECT_EXT}`;
+      if (!(await this.exists(file).catch(() => false))) return file;
+      const replace = await this.deps.dialogs.confirm({
+        title,
+        message: `"${path.basename(file)}" already exists. Replace it?`,
+        okLabel: "Replace",
+        cancelLabel: "Cancel",
+      });
+      return replace ? file : null;
+    });
+  }
+
+  private exists(file: string): Promise<boolean> {
+    return this.step(file, () => nodeAtomicFs.exists(file));
   }
 
   /** Shows a question, and keeps when it was last on screen (`askedAt`). */
@@ -562,11 +602,12 @@ export class ProjectService {
     const run = async (): Promise<void> => {
       if (!current() || s.revision === s.savedRevision) return;
       const revision = s.revision;
+      const begun = Date.now();
       s.project.appVersion = this.deps.appVersion;
       try {
         await this.write(s.filePath, s.project);
       } catch (err) {
-        if (current()) this.saveFailed(s);
+        if (current()) this.saveFailed(s, begun);
         throw err;
       }
       if (!current()) return;
@@ -582,22 +623,20 @@ export class ProjectService {
 
   private write(file: string, project: ProjectFile): Promise<void> {
     const write = this.deps.writeFile ?? ((f: string, d: string) => writeFileAtomic(f, d, { backup: true }));
-    return write(file, serializeProject(project));
-  }
-
-  private writeLimit(): number {
-    return this.deps.writeLimitMs ?? WRITE_LIMIT_MS;
+    const data = serializeProject(project);
+    return this.step(file, () => write(file, data));
   }
 
   /**
-   * A save failed: it is tried again after a pause (sooner when the map changes). The first failure alone is not told:
-   * OneDrive or a virus scanner may hold the file for a moment, and the map only stays "Saving…" then. A later one is
-   * told to the window by the same "project:changed" again, still dirty (stores/project.ts reads it).
+   * A save that was `begun` then failed: it is tried again after a pause (sooner when the map changes). The first
+   * failure alone is not told, unless it took long: OneDrive or a virus scanner may hold the file for a moment, and the
+   * map only stays "Saving…" then. A later one is told to the window by the same "project:changed" again, still dirty
+   * (stores/project.ts reads it).
    */
-  private saveFailed(s: OpenState): void {
+  private saveFailed(s: OpenState, begun: number): void {
     const now = Date.now();
     const first = this.deps.retryMs ?? RETRY_MS;
-    const f = (s.failing ??= { since: now, times: 0, told: false });
+    const f = (s.failing ??= { since: begun, times: 0, told: false });
     f.times += 1;
     if (now - f.since >= first / 2) {
       f.told = true;
@@ -611,7 +650,7 @@ export class ProjectService {
   private async flushPatiently(s: OpenState): Promise<void> {
     for (;;) {
       try {
-        await orTimeOut(this.flush(), this.writeLimit());
+        await this.flush();
         return;
       } catch (err) {
         // (`saveFailed` tells of it once it lasts)
@@ -634,13 +673,12 @@ export class ProjectService {
         `"${name}" is open in Slabyrinth, here or on another computer. Choose another file.`,
       );
     if (this.state && samePath(target, this.state.filePath)) throw inUse();
-    const env = this.deps.lockEnv ?? defaultLockEnv();
-    const got = await ProjectLock.acquire(target, env, { own: "taken" });
+    const got = await this.lock(target, { own: "taken" });
     if (!got.ok) throw inUse();
     try {
       await this.write(target, { ...project, name });
     } catch (err) {
-      await got.lock.release();
+      await this.unlock(got.lock);
       throw err;
     }
     this.remember(target);
@@ -653,14 +691,9 @@ export class ProjectService {
    */
   private async goOnIn(s: OpenState, target: string): Promise<void> {
     const revision = s.revision;
-    const writing = this.writeAs(target, s.project);
-    const lock = await orTimeOut(writing, this.writeLimit()).catch((err: unknown) => {
-      // (a write that ends after all, when nobody waits for it any more, leaves a copy and no lock)
-      void writing.then((late) => late.release()).catch(() => undefined);
-      throw err;
-    });
+    const lock = await this.writeAs(target, s.project);
     this.clearTimer();
-    void s.lock?.release();
+    void this.unlock(s.lock);
     s.lock = lock;
     s.writes = { tail: Promise.resolve() };
     s.project.name = nameOfFile(target);
@@ -668,7 +701,7 @@ export class ProjectService {
     s.savedRevision = revision;
     s.failing = null;
     this.deps.logger.info("project saved somewhere else", { file: target });
-    await this.touchRecent(target);
+    await this.recent("touchRecent", target);
     if (s.revision !== s.savedRevision) this.scheduleSave();
     this.emitChanged();
   }
@@ -707,8 +740,7 @@ export class ProjectService {
     const names = await this.mapNames();
     return firstFreeName(
       wanted,
-      async (name) =>
-        nameProblem(name, names) === null && !(await nodeAtomicFs.exists(projectFileFor(folder, name))),
+      async (name) => nameProblem(name, names) === null && !(await this.exists(projectFileFor(folder, name))),
     );
   }
 
@@ -721,7 +753,7 @@ export class ProjectService {
   async saveCopyAs(): Promise<{ path: string } | null> {
     const s = this.require();
     if (s.failing?.told === true) {
-      const place = await this.askWhere(s);
+      const place = await this.askElsewhere(s);
       if (place === null) return null;
       return this.lifecycle(async () => {
         if (this.state !== s) throw new AppFailure("no_project", "That map isn't open any more.");
@@ -730,15 +762,12 @@ export class ProjectService {
       });
     }
     const folder = path.dirname(s.filePath);
-    const target = await this.deps.dialogs.saveFile({
-      title: "Save a copy as",
-      defaultPath: projectFileFor(folder, await this.freeName(folder, `${s.project.name} copy`)),
-      filters: [PROJECT_FILTER],
-    });
+    const free = projectFileFor(folder, await this.freeName(folder, `${s.project.name} copy`));
+    const target = await this.askWhere("Save a copy as", free);
     if (target === null) return null;
     // (in turn with opening and closing: the map that is open then is the one it must not write over)
     return this.lifecycle(async () => {
-      await (await this.writeAs(target, s.project)).release();
+      await this.unlock(await this.writeAs(target, s.project));
       return { path: target };
     });
   }
@@ -799,16 +828,20 @@ export class ProjectService {
     if (!samePath(folder, this.projectsFolder()) || samePath(target, old)) return;
     const move = this.deps.moveFile ?? moveFile;
     const run = async (): Promise<void> => {
-      await move(old, target);
+      await this.step(
+        old,
+        () => move(old, target),
+        () => move(target, old),
+      );
       s.filePath = target;
       this.remember(target);
       this.movedTo.set(pathKey(old), target);
       this.listCache.delete(old);
       // (replaces a .bak whose map is gone, as this map's next save would)
-      await nodeAtomicFs.rename(`${old}.bak`, `${target}.bak`).catch(() => undefined);
-      await s.lock?.moveTo(target);
-      await this.deps.settings.removeRecent(old).catch(() => undefined);
-      await this.touchRecent(target);
+      await this.step(old, () => nodeAtomicFs.rename(`${old}.bak`, `${target}.bak`)).catch(() => undefined);
+      await this.step(old, async () => s.lock?.moveTo(target));
+      await this.recent("removeRecent", old);
+      await this.recent("touchRecent", target);
     };
     s.writes.tail = s.writes.tail
       .catch(() => undefined)
@@ -820,8 +853,7 @@ export class ProjectService {
           error: err,
         });
       });
-    // (behind a write that never ends it goes on by itself: `flushPatiently` says so after it)
-    await orTimeOut(s.writes.tail, this.writeLimit()).catch(() => undefined);
+    await s.writes.tail;
   }
 
   async duplicate(file: string): Promise<{ path: string }> {
@@ -834,7 +866,8 @@ export class ProjectService {
     if (this.state && samePath(this.state.filePath, src)) {
       project = structuredClone(this.state.project);
     } else {
-      const outcome = parseProject(await readProjectBytes(src), (j) => this.deps.core.migrateProject(j));
+      const bytes = await this.step(src, () => readProjectBytes(src));
+      const outcome = parseProject(bytes, (j) => this.deps.core.migrateProject(j));
       if (!outcome.ok) throw new AppFailure("validation", outcome.message);
       project = outcome.project;
     }
@@ -845,7 +878,7 @@ export class ProjectService {
     project.createdAt = now;
     project.updatedAt = now;
     const target = projectFileFor(folder, project.name);
-    await writeFileAtomic(target, serializeProject(project));
+    await this.step(target, () => writeFileAtomic(target, serializeProject(project)));
     return { path: this.remember(target) };
   }
 
@@ -854,9 +887,9 @@ export class ProjectService {
     const target = this.acceptProjectPath(file);
     return this.lifecycle(async () => {
       if (this.state && samePath(this.state.filePath, target)) await this.closeInner({});
-      await this.deps.trashItem(target);
-      await fsp.unlink(`${target}.bak`).catch(() => undefined);
-      await this.deps.settings.removeRecent(target).catch(() => undefined);
+      await this.step(target, () => this.deps.trashItem(target));
+      await this.step(target, () => fsp.unlink(`${target}.bak`)).catch(() => undefined);
+      await this.recent("removeRecent", target);
       this.listCache.delete(target);
       this.knownPaths.delete(pathKey(target));
     });
@@ -875,19 +908,20 @@ export class ProjectService {
       if (!seen.has(key)) seen.set(key, p);
     };
     for (const p of settings.projects.recent) add(path.resolve(p));
-    try {
-      for (const name of await fsp.readdir(settings.projects.folder)) {
-        if (name.toLowerCase().endsWith(PROJECT_EXT)) add(path.join(settings.projects.folder, name));
-      }
-    } catch {
-      // folder not created yet
-    }
+    // (every folder is asked at once: where one doesn't answer, that is one time limit, and its maps fail at once after)
+    const { folder } = settings.projects;
+    const others = new Set([...seen.values()].map((p) => path.dirname(p)));
+    const answers = [...others].map((f) => this.files.take(f, () => fsp.access(f)).catch(() => undefined));
+    // (none: the folder is not created yet)
+    const names = await this.files.take(folder, () => fsp.readdir(folder)).catch(() => []);
+    await Promise.all(answers);
+    for (const name of names) if (name.toLowerCase().endsWith(PROJECT_EXT)) add(path.join(folder, name));
     return [...seen.values()];
   }
 
   async list(): Promise<ProjectListEntry[]> {
     // (a save that fails has its own message; the list is of what is on disk)
-    if (this.state) await orTimeOut(this.flush(), this.writeLimit()).catch(() => undefined);
+    if (this.state) await this.flush().catch(() => undefined);
     const out: ProjectListEntry[] = [];
     for (const p of await this.listedPaths()) out.push(await this.describe(this.remember(p)));
     out.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0));
@@ -906,7 +940,7 @@ export class ProjectService {
     };
     let st;
     try {
-      st = await fsp.stat(file);
+      st = await this.step(file, () => fsp.stat(file));
     } catch {
       return missing;
     }
@@ -917,9 +951,11 @@ export class ProjectService {
     const unreadable: ProjectListEntry = { ...missing, exists: true, updatedAt: st.mtime.toISOString() };
     let outcome: ReturnType<typeof parseProject>;
     try {
-      outcome = parseProject(await readProjectBytes(file), (j) => this.deps.core.migrateProject(j));
+      const bytes = await this.step(file, () => readProjectBytes(file));
+      outcome = parseProject(bytes, (j) => this.deps.core.migrateProject(j));
     } catch (err) {
       this.deps.logger.warn("project unreadable in list", { file, error: err });
+      if (isFileError(err)) return unreadable; // (it may be read the next time)
       this.listCache.set(file, { mtimeMs: st.mtimeMs, size: st.size, entry: unreadable });
       return unreadable;
     }
@@ -995,7 +1031,7 @@ export class ProjectService {
       });
       this.commitVersion({ plan, author: "user", summary: "Imported plan", cause: { type: "create" } });
       // (the map is open either way: a save that fails is tried again, and told as any other)
-      await orTimeOut(this.flush(), this.writeLimit()).catch(() => undefined);
+      await this.flush().catch(() => undefined);
       return this.snapshot();
     });
   }
