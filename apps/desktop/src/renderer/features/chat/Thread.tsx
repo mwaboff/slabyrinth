@@ -33,6 +33,7 @@ import { unsavedVersions, versionsTook, type VersionTook } from "./versions";
 import { WorkingCard } from "./WorkingCard";
 import { useRunPhase } from "./activity";
 import { RebuildButton } from "../stage/ApprovePopover";
+import { issueWords } from "../stage/issueWords";
 import { selectRoom } from "../stage/selectRoom";
 import {
   IssueList,
@@ -66,7 +67,8 @@ function metaLine(
 /**
  * End-of-turn summary (ChatEvent turn_finished/turn_failed .outstandingIssues): what the plan check still finds
  * after a turn that changed the plan. Hidden once the head moves past that version or the current head is clean.
- * Messages are shown verbatim; hints only travel inside the pre-filled "Ask Claude to fix" request.
+ * Shown in the app's own words (stage/issueWords.ts); core's messages and hints travel inside the pre-filled "Ask Claude
+ * to fix" request.
  */
 function OutstandingSummary({ o }: { o: OutstandingIssues }) {
   const snap = useProject((s) => s.snap);
@@ -87,12 +89,13 @@ function OutstandingSummary({ o }: { o: OutstandingIssues }) {
     if (i.hint !== undefined) l.hint = i.hint;
     return l;
   });
+  const words = issueWords(plan);
   const items: ListItem[] = o.items.map((i, k) => {
     const loc = locs[k] as Locatable;
     const it: ListItem = {
       key: `${i.code}-${k}`,
       severity: listed.problems.includes(i) ? "error" : i.severity,
-      message: i.message,
+      message: words(i),
       where: issueWhere(plan, loc),
     };
     if (i.levelId !== undefined || i.cell)

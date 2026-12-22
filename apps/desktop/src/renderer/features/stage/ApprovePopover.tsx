@@ -1,7 +1,8 @@
 /**
  * The approve popover (UX §7.5): what the plan check found, and the ways on. A plan with problems can be fixed first
  * or approved as it is; one that can't be built can only be fixed. What is a problem is core's answer (`planCheck`),
- * the same main gives, and main has the last word: what it refuses is listed here in its own words.
+ * the same main gives, and main has the last word: what it refuses is listed here, in its own words where the check
+ * here did not find it.
  */
 import { useEffect, useRef, useState } from "react";
 import type { ProjectSnapshot } from "../../../shared/ipc";
@@ -15,6 +16,7 @@ import { counted, planCheck } from "../../lib/planCheck";
 import { approve, openApprove } from "../../app/actions";
 import { useRunPhase } from "../chat/activity";
 import { IssueRows, askToFix, issueItems, type ListItem } from "./Issues";
+import { issueWords } from "./issueWords";
 
 export function ApprovePopover({
   version,
@@ -47,9 +49,14 @@ export function ApprovePopover({
   if (!snap?.plan) return null;
   const plan = snap.plan;
   const check = planCheck(issues);
+  const words = issueWords(plan);
   const problems: ListItem[] =
     refused !== null
-      ? refused.messages.map((message, n) => ({ key: `main-${String(n)}`, severity: "error", message }))
+      ? refused.messages.map((message, n) => ({
+          key: `main-${String(n)}`,
+          severity: "error",
+          message: words(issues.find((i) => i.message === message) ?? { message }),
+        }))
       : issueItems(plan, check.problems, "error", false);
   const warnings = issueItems(plan, check.warnings, "warning", false);
   const buildable = refused?.buildable ?? check.buildable;

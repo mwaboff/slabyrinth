@@ -12,6 +12,7 @@ import { useMap } from "../../stores/map";
 import { useProject } from "../../stores/project";
 import { ApprovePopover, RebuildButton } from "./ApprovePopover";
 import { IssuesChip } from "./Issues";
+import { issueWords } from "./issueWords";
 
 const plan = {
   levels: [
@@ -38,6 +39,8 @@ const cutOff: UiIssue = { severity: "warning", code: "unreachable", message: "Os
 const smaller: UiIssue = { severity: "warning", code: "feature_overlap", message: "Two crates overlap." };
 const note: UiIssue = { severity: "info", code: "unreachable", message: "The harbour is water." };
 const broken: UiIssue = { severity: "error", code: "ref_unknown", message: "A door leads to no room." };
+/** The sentence on screen for a finding. */
+const said = issueWords(plan);
 
 let approvals: unknown[];
 /** What main answers to plan:approve, in order (the last one repeats). */
@@ -86,7 +89,7 @@ describe("the approve popover", () => {
   it("only smaller notes: ready, with what there is to know", async () => {
     show([smaller, note]);
     expect(screen.getByRole("heading")).toHaveTextContent("v1 is ready. 1 thing to know.");
-    expect(screen.getByText(smaller.message)).toBeVisible();
+    expect(screen.getByText(said(smaller))).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Approve only" }));
     expect(approvals).toEqual([{ version: 1 }]);
   });
@@ -120,10 +123,10 @@ describe("the approve popover", () => {
     expect(screen.getByText("This can't be built until it's fixed.")).toBeInTheDocument();
     expect(button("Approve anyway and build")).toBeNull();
     expect(button("Ask Claude to fix these")).toBeEnabled();
-    expect(screen.getAllByRole("listitem")[0]).toHaveTextContent(broken.message);
+    expect(screen.getAllByRole("listitem")[0]).toHaveTextContent(said(broken));
   });
 
-  it("whatever main's gate stops is on screen with its message, and nothing else counts as a problem", () => {
+  it("whatever main's gate stops is on screen with its sentence, and nothing else counts as a problem", () => {
     const codes: UiIssue["code"][] = ["unreachable", "area_sealed", "opening_blocked", "feature_overlap"];
     for (const severity of ["error", "warning", "info"] as const)
       for (const code of codes) {
@@ -131,7 +134,7 @@ describe("the approve popover", () => {
         const view = show([issue]);
         const stops = planGate([issue], "approve").blocking.length > 0;
         expect(button("Approve & build") === null).toBe(stops);
-        if (stops) expect(screen.getByText(issue.message)).toBeVisible();
+        if (stops) expect(screen.getByText(said(issue))).toBeVisible();
         view.unmount();
       }
   });
