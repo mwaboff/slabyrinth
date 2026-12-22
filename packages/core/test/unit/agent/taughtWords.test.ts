@@ -98,7 +98,7 @@ describe("the room words the prompt teaches name the kinds it says", () => {
     for (const w of doubted) expect([w, DOUBLE_WORDS.has(w)]).toEqual([w, true]);
     const read = (name: string, title = "Untitled") => {
       const said = new Set(wordsOf(title));
-      const about = { subject: said, names: said, rooms: new Set(wordsOf(name)) };
+      const about = { subject: said, names: said, rooms: new Set(wordsOf(name)), wholeRooms: new Set([]) };
       return classifyRoom({ name }, { kinds: true, about }).kind;
     };
     expect(["Bar", "Cells", "Prison cells"].map((n) => read(n))).toEqual(["tavern", "prison", "prison"]);

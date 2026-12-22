@@ -61,6 +61,8 @@ describe("a room word with two meanings (generator 9)", () => {
     // the same word again, in the room's notes or the summary, is no second word
     expect(read(9, { names: ["Honey cells"], notes: "Each cell is sealed with wax." })).toEqual(["common"]);
     expect(read(9, { names: ["Honey cells"], summary: "Bees fill the cells." })).toEqual(["common"]);
+    // ... nor does a gaol elsewhere on the map make one of every cell
+    expect(read(9, { names: ["Fuel cells", "Brig"] })).toEqual(["common", "prison!"]);
   });
 
   it("a room no use is found for is furnished plainly, not left bare, and nothing in it says a trade or neglect", () => {
@@ -116,7 +118,7 @@ describe("a room word with two meanings (generator 9)", () => {
       { summary: "Where the sheriff keeps his prisoners.", names },
       { names, notes: "Two convicts wait here." },
       { names: [...names, "Guard post"] },
-      { names: [...names, "Dungeon"] },
+      { names: [...names, "Cell A"] },
       { names: ["Lower dungeon cells"] },
       { names: ["Lower prison cells"] },
     ])

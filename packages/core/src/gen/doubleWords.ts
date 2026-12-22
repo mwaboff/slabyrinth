@@ -4,8 +4,9 @@
  * iron. Such a word names a room when it is the whole name ("Bar", "The Vault", "Cells A": nobody calls a room so for
  * another reason), or in company:
  *   - another word of the same use in the room's own name, tags or notes ("Old dungeon cells"), or a word of that use in
- *     what the map says of itself: any in its title, the level's name, the buildings on it and the rooms named by such
- *     words alone; one that has no second meaning in its summary and the level's notes too;
+ *     what the map says of itself: any in its title, the level's name and the buildings on it, and in its summary and the
+ *     level's notes one that has no second meaning;
+ *   - or the same word as the whole name of another room ("Lower cells" beside "Cells");
  *   - or a word of the place where it has that meaning (`company` below) in any of those, or in another room's name;
  *   - or a word beside it in its own name that makes the pair a name ("Great hall": `beside`).
  * Otherwise what the room is for stays open, and it is furnished plainly (gen/roomPurpose.ts, the kind `common`); the
@@ -49,7 +50,7 @@ const ROWS: ReadonlyArray<readonly [words: string, company: string, beside?: str
   ["vault vaults bank", "gold silver coin coins money jewels lock locks locked safe teller"],
   ["sanctuary", "god gods goddess holy sacred priest priests pilgrim pilgrims worship"],
   ["landing landings", "step steps upstairs upper floor storey"],
-  ["ward wards", "sick patient patients nurse doctor healer healers wounded asylum surgery"],
+  ["ward wards", "sick patient patients nurse doctor healer healers medical wounded asylum surgery"],
   ["hold holds", "ship boat barge vessel deck hull crates"],
   [
     "command",
@@ -76,18 +77,24 @@ export const DOUBLE_WORDS: ReadonlyMap<string, Company> = new Map(
   ),
 );
 
+/** A word without its plural s: "cells" beside "cell" is no second word. */
+const stem = (w: string): string => w.replace(/s$/, "");
+
 /** The words of a name made of nothing but words with two meanings ("The Mess", "Cells A", "Bank vault"), else none. */
 function wholeName(name: string | undefined): string[] {
   const words = wordsOf(name ?? "").filter((w) => w.length > 1 && w !== "the");
   return words.every((w) => DOUBLE_WORDS.has(w)) ? words : [];
 }
 
-/** What a map says of itself: the words of its subject, those of its names, and those of its rooms' names. */
+/** What a map says of itself, in words. */
 export interface MapWords {
+  /** Its title and summary, the level's name and notes, the buildings on it. */
   readonly subject: ReadonlySet<string>;
-  /** The title, the level's and its buildings' names, and the rooms named by words with two meanings alone. */
+  /** The names among those: the title, the level's and its buildings' names. */
   readonly names: ReadonlySet<string>;
+  /** Its rooms' names, and (without a plural s) the words of those that are whole names (`wholeName`). */
   readonly rooms: ReadonlySet<string>;
+  readonly wholeRooms: ReadonlySet<string>;
 }
 
 export function mapWords(plan: MapPlan, level: Level): MapWords {
@@ -100,13 +107,11 @@ export function mapWords(plan: MapPlan, level: Level): MapWords {
   ]);
   return {
     subject: new Set([...names, ...words([plan.summary, level.notes])]),
-    names: new Set([...names, ...level.areas.flatMap((a) => wholeName(a.name))]),
+    names: new Set(names),
     rooms: new Set(words(level.areas.map((a) => a.name))),
+    wholeRooms: new Set(level.areas.flatMap((a) => wholeName(a.name).map(stem))),
   };
 }
-
-/** A word without its plural s: "cells" beside "cell" is no second word. */
-const stem = (w: string): string => w.replace(/s$/, "");
 
 /**
  * A room lexicon as one room of a map reads it: a word with two meanings is in it only where it is trusted (see the
@@ -130,6 +135,7 @@ export function lexiconInCompany<R>(
     const use = lexicon.get(w);
     const backed =
       trusted.has(w) ||
+      about.wholeRooms.has(stem(w)) ||
       uses.has(use) ||
       own.some((o) => lexicon.get(o) === use && stem(o) !== stem(w)) ||
       [...company].some((c) => around.has(c) || about.rooms.has(c)) ||
