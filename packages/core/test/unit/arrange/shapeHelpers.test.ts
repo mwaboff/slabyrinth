@@ -42,7 +42,7 @@ import { TILE_STEP_ACROSS, TILE_STEP_UP } from "../../../src/util/tileGrid";
 import { turnedHalfExtents } from "../../../src/util/turn";
 import { maxOf } from "../../../src/util/lists";
 import { paletteSnapshot } from "../../../src/agent/toolRun/writeAssembly";
-import { OPEN_SEAM, type OpenJoint } from "../../../src/arrange/shellSeams";
+import { OPEN_SEAM, openJoints, type OpenJoint } from "../../../src/arrange/shellSeams";
 import { openJointWords } from "../../../src/arrange/assembly";
 import { SEAMS } from "../../../src/compile/verify/joints";
 import { loadPlan } from "../../fixtures";
@@ -292,6 +292,22 @@ describe("seeded faults are found by the same reading", () => {
     const moved = [...(r0 ?? []), ...(r1 ?? []).map((q) => ({ ...q, y: q.y + 0.3 })), ...(r2 ?? [])];
     expect(roundSight(moved, moved, [0, 0], 3.5, [], 1).level.length).toBeGreaterThan(0);
   }, 60_000);
+
+  it("a shell that nothing changed is not read again; with its courses moved, or its piece's size changed, it is", () => {
+    const drum = cylinder().e.pieces;
+    const closed = openJoints(drum);
+    expect(closed).toEqual([]);
+    expect(openJoints(cylinder().e.pieces)).toBe(closed);
+    const [, , r2] = ringsOf(drum);
+    const lifted = drum.map((q) => (r2?.includes(q) ? { ...q, y: q.y + 0.4 } : q));
+    expect(openJoints(lifted)).not.toEqual([]);
+    const wider = drum.map((q) => {
+      const { geom } = q.piece.variant;
+      const variant = { ...q.piece.variant, geom: { ...geom, size: { ...geom.size, x: geom.size.x + 1 } } };
+      return { ...q, piece: { ...q.piece, variant } };
+    });
+    expect(openJoints(wider)).not.toBe(closed);
+  });
 
   it("the courses laid without the helper's overlap (each on the box top of the one under it) open slits", () => {
     const { e, lib } = cylinder();

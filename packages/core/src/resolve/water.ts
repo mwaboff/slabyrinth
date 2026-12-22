@@ -1,7 +1,7 @@
 /**
  * Rivers and brooks (generator 2): a water course enters on one board edge and leaves on another, and its inner
  * points keep off the border so it runs through the play space instead of along it. Ponds, lakes and springs (by
- * the op's id) are left as drawn.
+ * the op's id) are left as drawn, and so is, from generator 9, water that does not cross the map (`crosses`).
  */
 import type { Side, Vec2 } from "../contracts/plan";
 import { OPPOSITE } from "../gen/gridGeometry";
@@ -40,15 +40,50 @@ function snap(p: P, side: Side, b: Box): P {
   return side === "N" ? [cx, b.y0] : side === "S" ? [cx, b.y1] : side === "W" ? [b.x0, cy] : [b.x1, cy];
 }
 
+/** How far a crossing river keeps off the edges W and E, N and S: a fifth of the map, at least the channel and a bank. */
+export function riverMargins(box: Box, width: number): { x: number; y: number } {
+  const off = (side: number): number => Math.max(Math.ceil(width) + 2, Math.round(side * 0.2));
+  return { x: off(box.x1 - box.x0 + 1), y: off(box.y1 - box.y0 + 1) };
+}
+
+/** Water runs along the edges when this share of its course does, or more. */
+const ALONG_EDGES = 0.4;
+
+/**
+ * Whether a course is a river's that crosses the map, as `riverCourse` takes every one to be. It does not when both its
+ * ends lie on one edge (a bay, a loop round a place), when it closes on itself (a ring of water), or when much of it
+ * runs along the map's edges, round a corner too: a stretch no further from an edge than a river's margin, and going
+ * along it more than away from it.
+ */
+export function crosses(points: readonly Vec2[], box: Box, width: number): boolean {
+  const [first, last] = [points[0], points.at(-1)];
+  if (!first || !last || points.length < 2) return true;
+  const side = onEdge([...first], box);
+  if (side !== null && side === onEdge([...last], box)) return false;
+  // (square roots, as the channel's geometry: the same on every engine)
+  const long = (dx: number, dy: number): number => Math.sqrt(dx * dx + dy * dy);
+  if (points.length > 3 && long(last[0] - first[0], last[1] - first[1]) <= width) return false;
+  const margin = riverMargins(box, width);
+  let [all, along] = [0, 0];
+  for (let i = 1; i < points.length; i++) {
+    const [a, b] = [points[i - 1] as Vec2, points[i] as Vec2];
+    const [dx, dy] = [Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])];
+    const near = (k: 0 | 1, lo: number, hi: number, m: number): boolean =>
+      Math.max(a[k], b[k]) <= lo + m || Math.min(a[k], b[k]) >= hi - m;
+    const beside = dx > dy ? near(1, box.y0, box.y1, margin.y) : near(0, box.x0, box.x1, margin.x);
+    all += long(dx, dy);
+    if (beside) along += long(dx, dy);
+  }
+  return along < ALONG_EDGES * all;
+}
+
 /**
  * A river's course: ends extended to the board edges (two different edges), inner points held `margin` cells off
  * every edge. Returns the points unchanged when they already do both.
  */
 export function riverCourse(points: readonly Vec2[], box: Box, width: number): Vec2[] {
   if (points.length < 2) return points.map((p) => [p[0], p[1]] as P);
-  // a fifth of the map from each edge (at least the channel and a bank): a river crosses the play space
-  const marginX = Math.max(Math.ceil(width) + 2, Math.round((box.x1 - box.x0 + 1) * 0.2));
-  const marginY = Math.max(Math.ceil(width) + 2, Math.round((box.y1 - box.y0 + 1) * 0.2));
+  const { x: marginX, y: marginY } = riverMargins(box, width);
   const pts = points.map((p) => [p[0], p[1]] as P);
   const first = pts[0] as P;
   const last = pts[pts.length - 1] as P;

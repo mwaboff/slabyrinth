@@ -160,7 +160,7 @@ export const KNOWN_WARNINGS: Readonly<
   // mount_no_wall, three-step-glen-v1 and terraced-hill cliff_gap, market-street-v3 prop_in_wall) raise nothing at 8.
   // (Generator 7's own table went once the sweep stopped building at 7: no build read it; git keeps it.)
   9: {
-    "heartroot-rift-v7": { verify_prop_no_floor: 4 },
+    "heartroot-rift-v7": { verify_prop_no_floor: 5 },
     "market-street-v3": { verify_line_unanchored: 4, verify_prop_floating: 4 },
     "smugglers-grotto-v3": { verify_prop_no_floor: 1 },
     // `surfaceSeams`, the joints between parts: the closer fills the deck-thick slits under a body's raised course and
@@ -205,13 +205,13 @@ export const KNOWN_PLAN_ISSUES: Readonly<
   },
   "three-step-glen-v1": {
     "unreachable glen/": {
-      seeds: 34,
+      seeds: 38,
       why: "generator 7's open-ground walk: the over-layer trail is painted into the brook's bed and out again, a 1-tile bank each side with no way down, so the meadow between the brook's bends is cut off",
     },
   },
   "dressed-forest-v4": {
     "unreachable g/": {
-      seeds: 5,
+      seeds: 2,
       why: "generator 7's open-ground walk: for a few seeds a piece of ground holding 9 of the path's cells sits a 1-tile rise from the rest (near 23,21) and the path's crossing there gets no way up (cause not yet read: backlog)",
     },
   },
@@ -230,10 +230,6 @@ export const KNOWN_PLAN_ISSUES: Readonly<
     "unreachable hill/stone1": {
       seeds: 51,
       why: "generator 7's open-ground walk: the standing stone stands on a 3-tile knob of the plateau's ragged rim with no stairs, path or ramp up it",
-    },
-    "unreachable hill/": {
-      seeds: 24,
-      why: "generator 7's open-ground walk: the trail runs along a 1-tile rise of the rough ground instead of over it (a path along a rise gets no way up), so a strip of it is cut off",
     },
     "area_sealed hill/tower": {
       seeds: 1,

@@ -2,14 +2,21 @@
 import type { CompileDiagnostic, CompileEstimate, CustomPieceReport } from "../../contracts/compiler";
 import { generatorProfile } from "../../plan/generator";
 import { estimateInPlanWords } from "../../resolve";
+import { planGate } from "../../plan/gate";
 import { designReviewText, substitutionNotes } from "../../review";
+import { isClean, summariseInfo, type CheckResults } from "../checks";
 import { validateToolInput } from "../inputs";
 import { offersTool } from "../serialize";
 import type { ToolOutcome } from "../tools";
+import type { ToolRunCtx } from "./context";
 import type { AgentToolContext } from "./ports";
 import { fail, noPlan, textResult, unavailable, unknownLevel } from "./results";
 
-export async function runCompilePreview(ctx: AgentToolContext, input: unknown): Promise<ToolOutcome> {
+export async function runCompilePreview(
+  r: ToolRunCtx,
+  ctx: AgentToolContext,
+  input: unknown,
+): Promise<ToolOutcome> {
   const v = validateToolInput("compile_preview", input);
   if (!v.ok) return fail("compile_preview", ctx.head, v.errors);
   const plan = ctx.plan;
@@ -37,7 +44,28 @@ export async function runCompilePreview(ctx: AgentToolContext, input: unknown): 
   const sub = generatorProfile(plan).designReview ? designReviewText(substitutionNotes(est.diagnostics)) : "";
   // the other route beside the custom lines: only where assemblies are built and this conversation can write one
   const piecesRoute = generatorProfile(plan).assemblies && offersTool("write_assembly", ctx.toolsVersion);
-  return textResult(compilePreviewText(ctx.head, est, { piecesRoute }) + (sub ? `\n${sub}` : ""));
+  // (what edit_plan calls "NOT CLEAN" is not clean here either)
+  const { checks } = planGate(r.issuesOf(plan, ctx), "edit");
+  return textResult(compilePreviewText(ctx.head, est, { piecesRoute, checks }) + (sub ? `\n${sub}` : ""));
+}
+
+const counted = (errors: number, warnings: number): string => `${errors} error(s), ${warnings} warning(s)`;
+
+/** Is the build clean, and the plan it is built from? The plan's own open findings are named, with where they are. */
+function previewChecks(errors: number, warnings: number, plan: CheckResults | undefined): string {
+  const open = plan === undefined || isClean(plan) ? null : plan;
+  const built = errors + warnings > 0;
+  if (!built && open === null) return "clean: no build errors or warnings";
+  const fix = "fix them with edit_plan (or tell the GM why one is intended)";
+  return [
+    `NOT CLEAN: ${built ? counted(errors, warnings) : "no build errors or warnings"}`,
+    ...(open !== null
+      ? [
+          `, ${built ? "and" : "but"} the plan has ${counted(open.errors.length, open.warnings.length)} open: ${summariseInfo([...open.errors, ...open.warnings])}`,
+        ]
+      : []),
+    `; ${fix}, then run compile_preview again`,
+  ].join("");
 }
 
 /** compile_preview's line after the custom-piece lines when the conversation can build from pieces (`piecesRoute`). */
@@ -50,12 +78,12 @@ export const PREVIEW_CAPS = { error: 40, warning: 25, repaired: 10 } as const;
 /**
  * compile_preview result: build size plus the build-level checks (verify stage), errors first, each with the
  * fields the model needs to act (hint, cell, side, elementIds, assets). Info notes and automatic repairs are
- * summarised. A "checks" line says whether the build is clean.
+ * summarised. A "checks" line says whether the build is clean, and the plan (`checks`: its open findings).
  */
 export function compilePreviewText(
   version: number,
   est: CompileEstimate,
-  opts: { piecesRoute?: boolean } = {},
+  opts: { piecesRoute?: boolean; checks?: CheckResults } = {},
 ): string {
   const rank = { error: 0, warning: 1, info: 2 } as const;
   const diags = [...est.diagnostics].sort((a, b) => rank[a.severity] - rank[b.severity]);
@@ -80,10 +108,7 @@ export function compilePreviewText(
   for (const n of notes) noteCounts.set(n.code, (noteCounts.get(n.code) ?? 0) + (n.count ?? 1));
   const out: Record<string, unknown> = {
     version,
-    checks:
-      errors.length === 0 && warnings.length === 0
-        ? "clean: no build errors or warnings"
-        : `NOT CLEAN: ${errors.length} error(s), ${warnings.length} warning(s); fix them with edit_plan (or tell the GM why one is intended), then run compile_preview again`,
+    checks: previewChecks(errors.length, warnings.length, opts.checks),
     build:
       est.estimatedChunks <= 1
         ? "one slab for the whole map (every level), pasted once"

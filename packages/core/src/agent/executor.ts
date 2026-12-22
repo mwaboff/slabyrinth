@@ -66,7 +66,7 @@ const TOOL_RUNS: Record<ToolName, ToolRun> = {
   view_plan: runViewPlan,
   view_map_image: (_r, ctx, input) => runViewMapImage(ctx, input),
   view_build_3d: runViewBuild3d,
-  compile_preview: (_r, ctx, input) => runCompilePreview(ctx, input),
+  compile_preview: runCompilePreview,
   list_catalog: (_r, ctx, input) => runListCatalog(ctx, input),
   find_pieces: runFindPieces,
   write_assembly: runWriteAssembly,
