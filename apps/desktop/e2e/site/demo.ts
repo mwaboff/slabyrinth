@@ -1,8 +1,11 @@
 /**
  * The maps the landing page shows (../site.capture.ts) and the replies that make them again in the app: a carnival
- * Claude Sonnet built from one sentence of a GM (carnival.json, as it left it), and three of our own fixture plans.
- * Never a user's map, never a community design. The replies use no tokens, so the app has no spending to show; Claude
- * thinks about as long as such a step takes, so the times on the cards promise nothing it can't do.
+ * Claude Sonnet built from one sentence of a GM, and three of our own fixture plans. Never a user's map, never a
+ * community design. The replies use no tokens, so the app has no spending to show.
+ *
+ * Times: only the versions picture shows any, and it plays the carnival's recorded session (carnival-session.json) step
+ * by step, each as long as it took Claude then. The other maps are made at once from their plans, so no picture may show
+ * how long that took.
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -37,6 +40,32 @@ export const CARNIVAL_NAME = "The Last Night Carnival";
 export const CARNIVAL_ASK =
   "An abandoned carnival at night with a big ferris wheel in the middle that the party has to climb. A few tents and stalls around it.";
 
+/**
+ * The first six steps of that session (Sonnet 5.6, Medium, 2026-12-22), word for word: what Claude called, and the
+ * seconds from the step before to this one. The first version came after 167 s (its first draft was refused), the next
+ * three in one step after 61 s more.
+ */
+const session = read("./carnival-session.json") as unknown as Array<{
+  seconds: number;
+  calls: Array<{ tool: string; input: Json }>;
+}>;
+/** A script's plan names its seed; the app chose this one then. */
+const seeded = (input: Json): Json =>
+  input["plan"] === undefined ? input : { ...input, plan: { ...(input["plan"] as Json), seed: 157364553 } };
+export const SESSION_VERSIONS = 4;
+/** What Claude was at next, 36 s long (the session kept no thoughts: these are the words of the version it became). */
+export const SESSION_NEXT = "Adding tents, overgrowth and clutter";
+export const SESSION_STEPS = [
+  ...session.map((s, i) =>
+    reply(
+      thought(s.seconds * 1000),
+      ...s.calls.map((c, k) => call(`s${String(i)}_${String(k)}`, c.tool, seeded(c.input))),
+    ),
+  ),
+  reply(thought(SESSION_NEXT, 36_300), say("(the picture is taken before this)")),
+];
+
+/** The carnival as the session left it, after fourteen versions. */
 const carnival = read("./carnival.json") as Json & {
   levels: Array<Json & { id: string; stamps: Array<{ id: string }> }>;
   assemblies: Array<{ id: string; pieces: Record<string, string> }>;
@@ -51,11 +80,10 @@ const design = (version: number, id: string) => {
     pieces: Object.entries(d.pieces).map(([key, piece]) => ({ key, id: piece })),
   });
 };
-const place = (version: number, ids: string[], summary: string, changes: string[]) =>
+const place = (version: number, ids: string[], summary: string) =>
   call(`v${String(version)}`, "edit_plan", {
     baseVersion: version - 1,
     summary,
-    changes,
     ops: carnival.levels.flatMap((l) =>
       l.stamps
         .filter((s) => ids.includes(s.id))
@@ -63,46 +91,23 @@ const place = (version: number, ids: string[], summary: string, changes: string[
     ),
   });
 
-/** What Claude thinks about after the third version, long enough for a picture of a run that goes on. */
-export const CARNIVAL_THOUGHT = "Choosing canvas for the tents";
-/** The carnival, as five versions: the ground, the wheel, its place, the tent, its three places. */
+/** The finished map, made at once: the ground, the wheel, its place, the tent, its three places. */
 export const CARNIVAL_STEPS = [
   reply(
-    thought("Laying out the midway", 38_000),
-    say("I'll lay out the fairground first, then build the wheel piece by piece."),
+    thought(),
     call("v1", "create_plan", {
       replace: false,
       summary: "The abandoned fairground",
-      changes: [
-        "A midway from the south gate, between game stalls and food stalls",
-        "The ringmaster's stage at the far end",
-      ],
       plan: { ...authored(carnival), levels: carnival.levels.map((l) => ({ ...l, stamps: [] })) },
     }),
   ),
-  reply(thought("Working out the rim and the spokes", 55_000), design(2, "ferris")),
-  reply(
-    thought(8000),
-    place(3, ["wheel"], "The wheel stands in the middle", [
-      "Ladders up to the low cars and the axle",
-      "More ladders on to the high cars",
-    ]),
-  ),
-  reply(thought(CARNIVAL_THOUGHT, 45_000), design(4, "marquee")),
-  reply(
-    thought(8000),
-    place(5, ["tent_a", "tent_b", "tent_c"], "Three torn tents around it", [
-      "Two in a row on the west side, one in the east",
-    ]),
-  ),
-  reply(
-    thought(2000),
-    say(
-      "Your carnival is ready. The wheel has turned for the last time, but the party can climb it: ladders lead to the low cars, up to the axle and on to the high cars.",
-    ),
-  ),
+  reply(thought(), design(2, "ferris")),
+  reply(thought(), place(3, ["wheel"], "Place the ferris wheel")),
+  reply(thought(), design(4, "marquee")),
+  reply(thought(), place(5, ["tent_a", "tent_b", "tent_c"], "Place the tents")),
+  reply(thought(), say("The carnival is ready to build.")),
   // (the app may ask once more, about a design nobody has looked at)
-  reply(thought(2000), say("Tell me if you want more light, or something waiting in the tents.")),
+  reply(thought(), say("I looked at it again and found nothing to fix.")),
 ];
 
 // ───────────── our own maps ─────────────
@@ -140,7 +145,7 @@ export const fixtureSteps = (m: FixtureMap) => {
   const levels = (plan["levels"] as Array<{ name: string }>).map((l) => l.name);
   return [
     reply(
-      thought("Fitting the levels together", 42_000),
+      thought(),
       call("v1", "create_plan", {
         replace: false,
         summary: "First draft",
@@ -148,7 +153,7 @@ export const fixtureSteps = (m: FixtureMap) => {
         plan: authored(plan),
       }),
     ),
-    reply(thought(2000), say(m.answer)),
+    reply(thought(), say(m.answer)),
   ];
 };
 

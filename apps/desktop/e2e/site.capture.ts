@@ -32,12 +32,14 @@ import {
   CARNIVAL_ASK,
   CARNIVAL_NAME,
   CARNIVAL_STEPS,
-  CARNIVAL_THOUGHT,
   FERRY,
   fixtureSteps,
   KEEP,
   MARKET,
   MEASURE_STEPS,
+  SESSION_NEXT,
+  SESSION_STEPS,
+  SESSION_VERSIONS,
   type FixtureMap,
 } from "./site/demo";
 
@@ -135,6 +137,14 @@ async function ask(page: Page, name: string, text: string): Promise<void> {
   await composer.fill(text);
   await composer.press("Enter");
 }
+/** Takes the times off a chat whose map was made at once (demo.ts): they would promise a speed no real map has. */
+async function hideTimes(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    for (const e of document.querySelectorAll<HTMLElement>(".upd__m, .msg-ai .meta"))
+      e.style.display = "none";
+  });
+  await expect(page.locator(".upd__m:visible, .meta:visible")).toHaveCount(0);
+}
 /** Version `n` is there and Claude has nothing more to say. */
 async function done(page: Page, n: number): Promise<void> {
   await expect(page.getByRole("button", { name: new RegExp(`Approve plan v${String(n)}`) })).toBeEnabled({
@@ -169,11 +179,6 @@ async function shoot(s: Shoot, name: string, width: number, clip?: Clip): Promis
   await page.mouse.move(0, 0); // nothing hovered
   await page.evaluate(() => {
     (document.activeElement as HTMLElement | null)?.blur(); // no focus rings in frame
-    // the replies used nothing: the app says so in money, and the page shows no money
-    for (const m of document.querySelectorAll(".meta"))
-      for (const t of m.childNodes)
-        if (t.nodeType === Node.TEXT_NODE && t.nodeValue !== null)
-          t.nodeValue = t.nodeValue.replace(/ · \$0\.00$/, "");
   });
   const { data: png } = await cdp.send("Page.captureScreenshot", {
     format: "png",
@@ -290,15 +295,15 @@ test("the game's pieces are read and measured (minutes, the first time)", async 
   });
 });
 
-test("the carnival: a run that goes on, the 3D view, the build", async () => {
+test("versions as they come: the carnival's recorded session, at its own pace", async () => {
   test.setTimeout(30 * 60_000);
-  await withApp(CARNIVAL_STEPS, async (s) => {
+  await withApp(SESSION_STEPS, async (s) => {
     const { page } = s;
-    // tall enough for the whole conversation so far: the request, three versions, and Claude at the next one
+    // tall enough for the whole conversation so far: the request, the versions, and Claude at the next one
     await size(s, { width: 1440, height: 1240 });
     await ask(page, CARNIVAL_NAME, CARNIVAL_ASK);
-    await expect(page.locator(".upd")).toHaveCount(3, { timeout: 300_000 });
-    await expect(page.locator(".working")).toContainText(CARNIVAL_THOUGHT, { timeout: 60_000 });
+    await expect(page.locator(".upd")).toHaveCount(SESSION_VERSIONS, { timeout: 600_000 });
+    await expect(page.locator(".working")).toContainText(SESSION_NEXT, { timeout: 60_000 });
     await page.waitForTimeout(1500);
     const chat = await boxOf(page.getByRole("complementary", { name: "Chat", exact: true }));
     const first = await boxOf(page.locator(".msg-user").first());
@@ -310,8 +315,14 @@ test("the carnival: a run that goes on, the 3D view, the build", async () => {
       width: chat.width,
       height: last.y + last.height + 20 - y,
     });
-    await size(s, WINDOW);
+  });
+});
 
+test("the carnival: the 3D view, the build", async () => {
+  test.setTimeout(30 * 60_000);
+  await withApp(CARNIVAL_STEPS, async (s) => {
+    const { page } = s;
+    await ask(page, CARNIVAL_NAME, CARNIVAL_ASK);
     await done(page, 5);
     await open3d(page);
     // (the top left stays empty: the page lays the request over it)
@@ -341,6 +352,7 @@ test(`the plan with the chat: ${KEEP.name}`, async () => {
     await page.getByRole("button", { name: /Show room key/ }).click();
     await page.getByRole("button", { name: "Fit level (0)" }).click();
     await page.waitForTimeout(800);
+    await hideTimes(page);
     await shootBoth(s, "plan", 2000);
     const map = await boxOf(page.getByRole("application", { name: /^Map of / }));
     await shootBoth(s, "plan-phone", 780, middle(map, 1));

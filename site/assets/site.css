@@ -600,6 +600,12 @@ figcaption {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+/* the menu goes before it would touch the name beside it */
+@media (max-width: 760px) {
+  .top__nav a:not(:last-of-type) {
+    display: none;
+  }
+}
 @media (max-width: 600px) {
   :root {
     --gutter: 20px;
@@ -607,9 +613,6 @@ figcaption {
   }
   body {
     font-size: 16px;
-  }
-  .top__nav a:not(:last-of-type) {
-    display: none;
   }
   .lede {
     font-size: 18px;

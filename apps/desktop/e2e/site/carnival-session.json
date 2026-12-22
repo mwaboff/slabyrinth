@@ -1,0 +1,955 @@
+[
+  {
+    "seconds": 80.3,
+    "calls": [
+      {
+        "tool": "update_brief",
+        "input": {
+          "set": {
+            "mapType": "abandoned carnival with a climbable ferris wheel",
+            "tone": "eerie, abandoned, night",
+            "mustInclude": [
+              "big ferris wheel in the middle that the party climbs",
+              "a few tents",
+              "stalls around it"
+            ],
+            "footprint": { "preset": "medium", "widthSq": 40, "heightSq": 36 },
+            "levels": { "count": 1, "names": ["Fairground"] },
+            "theme": "outdoor"
+          }
+        }
+      },
+      { "tool": "list_catalog", "input": { "what": "features", "theme": "outdoor" } },
+      { "tool": "find_pieces", "input": {} },
+      {
+        "tool": "technique_cards",
+        "input": {
+          "ids": [
+            "shape.round-in-upright-plane",
+            "scale.storey-and-floor-heights",
+            "detail.lines-end-on-hardware"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "seconds": 6.1,
+    "calls": [
+      { "tool": "find_pieces", "input": { "words": "ladder" } },
+      { "tool": "find_pieces", "input": { "words": "pipe", "kind": "prop", "shape": "long" } },
+      { "tool": "find_pieces", "input": { "words": "beam", "kind": "prop" } },
+      {
+        "tool": "find_pieces",
+        "input": { "words": "plank floor platform", "kind": "prop", "shape": "flat" }
+      },
+      { "tool": "find_pieces", "input": { "words": "railing fence", "kind": "prop" } },
+      { "tool": "find_pieces", "input": { "words": "tent" } }
+    ]
+  },
+  {
+    "seconds": 15.5,
+    "calls": [
+      {
+        "tool": "find_pieces",
+        "input": {
+          "words": "wood floor",
+          "kind": "tile",
+          "size": { "max": [2.1, 0.55, 2.1] },
+          "colour": "wood"
+        }
+      },
+      {
+        "tool": "find_pieces",
+        "input": { "words": "lantern hanging light", "kind": "prop", "size": { "max": [0.8, 1.2, 0.8] } }
+      },
+      {
+        "tool": "find_pieces",
+        "input": { "kind": "prop", "shape": "block", "size": { "about": [0.25, 0.25, 0.25] } }
+      },
+      {
+        "tool": "find_pieces",
+        "input": { "words": "wheel gear disc", "kind": "prop", "shape": "upright_round" }
+      },
+      { "tool": "find_pieces", "input": { "words": "wheel", "kind": "prop" } }
+    ]
+  },
+  {
+    "seconds": 58.4,
+    "calls": [
+      {
+        "tool": "create_plan",
+        "input": {
+          "summary": "Abandoned night carnival: fairground, stalls, ticket stage, mud pit",
+          "plan": {
+            "title": "The Last Night Carnival",
+            "kind": "outdoor",
+            "theme": "outdoor",
+            "links": [],
+            "summary": "An abandoned fairground at night around a great ferris wheel.",
+            "levels": [
+              {
+                "id": "fair",
+                "name": "Abandoned fairground",
+                "elevation": 0,
+                "light": "dim",
+                "condition": "ramshackle",
+                "bounds": { "x": 0, "y": 0, "w": 42, "h": 38 },
+                "base": { "type": "ground", "material": "dirt" },
+                "outline": "rect",
+                "notes": "Night. Abandoned carnival, eerie. Set TaleSpire board lighting to night or late dusk.",
+                "terrain": [
+                  {
+                    "id": "weeds",
+                    "op": "noise",
+                    "layer": "under",
+                    "material": "grass",
+                    "coverage": 0.35,
+                    "shape": { "type": "rect", "x": 0, "y": 0, "w": 42, "h": 38 }
+                  },
+                  {
+                    "id": "midway",
+                    "op": "path",
+                    "layer": "under",
+                    "material": "gravel",
+                    "width": 3,
+                    "connect": [
+                      [20, 37],
+                      [21, 29],
+                      [21, 21]
+                    ]
+                  },
+                  {
+                    "id": "ring",
+                    "op": "path",
+                    "layer": "under",
+                    "material": "gravel",
+                    "width": 2,
+                    "connect": [
+                      [21, 23],
+                      [10, 21],
+                      [8, 14],
+                      [13, 9],
+                      [28, 9],
+                      [33, 14],
+                      [32, 21],
+                      [21, 23]
+                    ]
+                  },
+                  {
+                    "id": "stage",
+                    "op": "platform",
+                    "shape": { "type": "rect", "x": 15, "y": 1, "w": 12, "h": 7 },
+                    "tiers": 2,
+                    "rise": 0.5,
+                    "inset": 1,
+                    "edge": "clean",
+                    "material": "wood_plank",
+                    "topMaterial": "wood_plank",
+                    "stairs": ["S"]
+                  },
+                  {
+                    "id": "mudpit",
+                    "op": "platform",
+                    "shape": { "type": "blob", "cx": 6, "cy": 31, "r": 4, "seed": 3 },
+                    "tiers": 1,
+                    "rise": -1,
+                    "edge": "ragged",
+                    "material": "mud",
+                    "topMaterial": "mud"
+                  },
+                  {
+                    "id": "mound",
+                    "op": "platform",
+                    "shape": { "type": "blob", "cx": 37, "cy": 4, "r": 4, "seed": 7 },
+                    "tiers": 2,
+                    "rise": 1,
+                    "material": "grass",
+                    "topMaterial": "grass"
+                  },
+                  { "id": "moundsteps", "op": "stairs", "from": [31, 6], "to": [36, 4], "width": 2 },
+                  {
+                    "id": "wild",
+                    "op": "uneven",
+                    "amount": 0.25,
+                    "shape": { "type": "rect", "x": 0, "y": 0, "w": 42, "h": 38 },
+                    "exclude": [
+                      { "type": "rect", "x": 6, "y": 7, "w": 30, "h": 28 },
+                      { "type": "rect", "x": 13, "y": 0, "w": 16, "h": 10 }
+                    ]
+                  }
+                ],
+                "areas": [
+                  {
+                    "id": "wheel_yard",
+                    "kind": "zone",
+                    "name": "The Great Wheel",
+                    "key": "1",
+                    "shape": { "type": "rect", "x": 12, "y": 12, "w": 18, "h": 10 },
+                    "notes": "The wheel no longer turns. Climb: ladders up to the low cars, a long ladder to the axle walk, then ladders to the high cars. Rusted and creaking."
+                  },
+                  {
+                    "id": "stalls_west",
+                    "kind": "zone",
+                    "name": "Game stalls",
+                    "key": "2",
+                    "shape": { "type": "rect", "x": 3, "y": 23, "w": 14, "h": 9 },
+                    "notes": "Rotting prizes, a broken shooting gallery."
+                  },
+                  {
+                    "id": "stalls_east",
+                    "kind": "zone",
+                    "name": "Food stalls",
+                    "key": "3",
+                    "shape": { "type": "rect", "x": 25, "y": 23, "w": 14, "h": 9 },
+                    "notes": "Spoiled goods under torn canvas."
+                  },
+                  {
+                    "id": "tent_row",
+                    "kind": "zone",
+                    "name": "Tent row",
+                    "key": "4",
+                    "shape": { "type": "rect", "x": 1, "y": 3, "w": 12, "h": 16 },
+                    "notes": "Performers' tents, slashed open."
+                  },
+                  {
+                    "id": "east_tents",
+                    "kind": "zone",
+                    "name": "Fortune teller's tents",
+                    "key": "5",
+                    "shape": { "type": "rect", "x": 31, "y": 9, "w": 10, "h": 12 },
+                    "notes": "A candle still burns in one."
+                  },
+                  {
+                    "id": "stage_zone",
+                    "kind": "zone",
+                    "name": "Ringmaster's stage",
+                    "key": "6",
+                    "shape": { "type": "rect", "x": 15, "y": 1, "w": 12, "h": 7 },
+                    "notes": "A warped stage where the ringmaster once called the crowd."
+                  },
+                  {
+                    "id": "gate_zone",
+                    "kind": "zone",
+                    "name": "Entry gate",
+                    "key": "7",
+                    "shape": { "type": "rect", "x": 17, "y": 32, "w": 8, "h": 5 },
+                    "notes": "The only gap in the fence."
+                  }
+                ],
+                "stalls": [
+                  {
+                    "id": "games",
+                    "area": { "x": 4, "y": 23, "w": 13, "h": 8 },
+                    "goods": ["weapons", "magic", "empty", "potions"],
+                    "seed": 2
+                  },
+                  {
+                    "id": "food",
+                    "area": { "x": 25, "y": 23, "w": 13, "h": 8 },
+                    "goods": ["fruit", "bread", "spices", "empty"],
+                    "seed": 5
+                  }
+                ],
+                "structures": [
+                  {
+                    "id": "fence",
+                    "kind": "enclosure",
+                    "shape": { "type": "rect", "x": 1, "y": 1, "w": 40, "h": 35 },
+                    "wall": "fence"
+                  }
+                ],
+                "features": [
+                  { "id": "gatepost_w", "type": "lantern", "at": [18, 33] },
+                  { "id": "gatepost_e", "type": "lantern", "at": [23, 33] },
+                  { "id": "sign", "type": "signpost", "at": [24, 32] },
+                  { "id": "cart1", "type": "wagon", "at": [3, 21] },
+                  { "id": "cart2", "type": "cart", "at": [37, 31], "rot": 90 },
+                  { "id": "fire", "type": "campfire", "at": [35, 17] },
+                  { "id": "candle", "type": "candles", "at": [36, 13] },
+                  { "id": "stagelamp", "type": "lantern", "at": [17, 5] },
+                  { "id": "throne", "type": "chair", "at": [21, 3] },
+                  { "id": "crate1", "type": "crate", "at": [25, 2] },
+                  { "id": "barrel1", "type": "barrel", "at": [24, 2] },
+                  { "id": "debris1", "type": "debris", "at": [14, 27] },
+                  { "id": "debris2", "type": "debris", "at": [28, 20] },
+                  { "id": "bones1", "type": "bones", "at": [6, 30] },
+                  { "id": "barrel2", "type": "barrel", "at": [11, 22] },
+                  { "id": "crate2", "type": "crate", "at": [30, 22] },
+                  { "id": "mob1", "type": "spawn_point", "at": [10, 11], "variant": "minion" },
+                  { "id": "mob2", "type": "spawn_point", "at": [35, 26], "variant": "minion" },
+                  {
+                    "id": "boss",
+                    "type": "spawn_point",
+                    "at": [21, 5],
+                    "variant": "boss",
+                    "label": "The Ringmaster"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "seconds": 7.1,
+    "calls": [
+      {
+        "tool": "create_plan",
+        "input": {
+          "summary": "Abandoned night carnival: fairground, stalls, ticket stage, mud pit",
+          "plan": {
+            "title": "The Last Night Carnival",
+            "kind": "outdoor",
+            "theme": "outdoor",
+            "links": [],
+            "summary": "An abandoned fairground at night around a great ferris wheel.",
+            "levels": [
+              {
+                "id": "fair",
+                "name": "Abandoned fairground",
+                "elevation": 0,
+                "light": "dim",
+                "condition": "ramshackle",
+                "bounds": { "x": 0, "y": 0, "w": 42, "h": 38 },
+                "base": { "type": "ground", "material": "dirt" },
+                "outline": "rect",
+                "notes": "Night. Abandoned carnival, eerie. Set TaleSpire board lighting to night or late dusk.",
+                "terrain": [
+                  {
+                    "id": "weeds",
+                    "op": "noise",
+                    "layer": "under",
+                    "material": "grass",
+                    "coverage": 0.35,
+                    "shape": { "type": "rect", "x": 0, "y": 0, "w": 42, "h": 38 }
+                  },
+                  {
+                    "id": "midway",
+                    "op": "path",
+                    "layer": "under",
+                    "material": "gravel",
+                    "width": 3,
+                    "connect": [
+                      [20, 37],
+                      [21, 29],
+                      [21, 21]
+                    ]
+                  },
+                  {
+                    "id": "ring",
+                    "op": "path",
+                    "layer": "under",
+                    "material": "gravel",
+                    "width": 2,
+                    "connect": [
+                      [21, 23],
+                      [10, 21],
+                      [8, 14],
+                      [13, 9],
+                      [28, 9],
+                      [33, 14],
+                      [32, 21],
+                      [21, 23]
+                    ]
+                  },
+                  {
+                    "id": "stage",
+                    "op": "platform",
+                    "shape": { "type": "rect", "x": 15, "y": 1, "w": 12, "h": 7 },
+                    "tiers": 2,
+                    "rise": 0.5,
+                    "inset": 1,
+                    "edge": "clean",
+                    "material": "wood_plank",
+                    "topMaterial": "wood_plank",
+                    "stairs": ["S"]
+                  },
+                  {
+                    "id": "mudpit",
+                    "op": "platform",
+                    "shape": { "type": "blob", "cx": 6, "cy": 31, "r": 4, "seed": 3 },
+                    "tiers": 1,
+                    "rise": -1,
+                    "edge": "ragged",
+                    "material": "mud",
+                    "topMaterial": "mud"
+                  },
+                  {
+                    "id": "mound",
+                    "op": "platform",
+                    "shape": { "type": "blob", "cx": 37, "cy": 4, "r": 4, "seed": 7 },
+                    "tiers": 2,
+                    "rise": 1,
+                    "material": "grass",
+                    "topMaterial": "grass"
+                  },
+                  { "id": "moundsteps", "op": "stairs", "from": [31, 6], "to": [36, 4], "width": 2 },
+                  {
+                    "id": "wild",
+                    "op": "uneven",
+                    "amount": 0.25,
+                    "shape": { "type": "rect", "x": 0, "y": 0, "w": 42, "h": 38 },
+                    "exclude": [
+                      { "type": "rect", "x": 6, "y": 7, "w": 30, "h": 28 },
+                      { "type": "rect", "x": 13, "y": 0, "w": 16, "h": 10 }
+                    ]
+                  }
+                ],
+                "areas": [
+                  {
+                    "id": "wheel_yard",
+                    "kind": "zone",
+                    "name": "The Great Wheel",
+                    "key": "1",
+                    "shape": { "type": "rect", "x": 12, "y": 12, "w": 18, "h": 10 },
+                    "notes": "The wheel no longer turns. Climb: ladders up to the low cars, a long ladder to the axle walk, then ladders to the high cars. Rusted and creaking."
+                  },
+                  {
+                    "id": "stalls_west",
+                    "kind": "zone",
+                    "name": "Game stalls",
+                    "key": "2",
+                    "shape": { "type": "rect", "x": 3, "y": 23, "w": 14, "h": 9 },
+                    "notes": "Rotting prizes, a broken shooting gallery."
+                  },
+                  {
+                    "id": "stalls_east",
+                    "kind": "zone",
+                    "name": "Food stalls",
+                    "key": "3",
+                    "shape": { "type": "rect", "x": 25, "y": 23, "w": 14, "h": 9 },
+                    "notes": "Spoiled goods under torn canvas."
+                  },
+                  {
+                    "id": "tent_row",
+                    "kind": "zone",
+                    "name": "Tent row",
+                    "key": "4",
+                    "shape": { "type": "rect", "x": 1, "y": 3, "w": 12, "h": 16 },
+                    "notes": "Performers' tents, slashed open."
+                  },
+                  {
+                    "id": "east_tents",
+                    "kind": "zone",
+                    "name": "Fortune teller's tents",
+                    "key": "5",
+                    "shape": { "type": "rect", "x": 31, "y": 9, "w": 10, "h": 12 },
+                    "notes": "A candle still burns in one."
+                  },
+                  {
+                    "id": "stage_zone",
+                    "kind": "zone",
+                    "name": "Ringmaster's stage",
+                    "key": "6",
+                    "shape": { "type": "rect", "x": 15, "y": 1, "w": 12, "h": 7 },
+                    "notes": "A warped stage where the ringmaster once called the crowd."
+                  },
+                  {
+                    "id": "gate_zone",
+                    "kind": "zone",
+                    "name": "Entry gate",
+                    "key": "7",
+                    "shape": { "type": "rect", "x": 17, "y": 32, "w": 8, "h": 5 },
+                    "notes": "The only gap in the fence."
+                  }
+                ],
+                "stalls": [
+                  {
+                    "id": "games",
+                    "area": { "x": 4, "y": 23, "w": 13, "h": 8 },
+                    "goods": ["weapons", "magic", "empty", "potions"],
+                    "seed": 2
+                  },
+                  {
+                    "id": "food",
+                    "area": { "x": 25, "y": 23, "w": 13, "h": 8 },
+                    "goods": ["fruit", "bread", "spices", "empty"],
+                    "seed": 5
+                  }
+                ],
+                "walls": [
+                  {
+                    "id": "fence_w",
+                    "op": "add",
+                    "style": "fence",
+                    "points": [
+                      [19, 36],
+                      [1, 36],
+                      [1, 1],
+                      [13, 1]
+                    ]
+                  },
+                  {
+                    "id": "fence_e",
+                    "op": "add",
+                    "style": "fence",
+                    "points": [
+                      [29, 1],
+                      [41, 1],
+                      [41, 36],
+                      [23, 36]
+                    ]
+                  }
+                ],
+                "features": [
+                  { "id": "gatepost_w", "type": "lantern", "at": [18, 33] },
+                  { "id": "gatepost_e", "type": "lantern", "at": [23, 33] },
+                  { "id": "sign", "type": "signpost", "at": [24, 32] },
+                  { "id": "cart1", "type": "wagon", "at": [3, 21] },
+                  { "id": "cart2", "type": "cart", "at": [37, 31], "rot": 90 },
+                  { "id": "fire", "type": "campfire", "at": [35, 17] },
+                  { "id": "candle", "type": "candles", "at": [36, 13] },
+                  { "id": "stagelamp", "type": "lantern", "at": [17, 5] },
+                  { "id": "throne", "type": "chair", "at": [21, 3] },
+                  { "id": "crate1", "type": "crate", "at": [25, 2] },
+                  { "id": "barrel1", "type": "barrel", "at": [24, 2] },
+                  { "id": "debris1", "type": "debris", "at": [14, 27] },
+                  { "id": "debris2", "type": "debris", "at": [28, 20] },
+                  { "id": "bones1", "type": "bones", "at": [6, 30] },
+                  { "id": "barrel2", "type": "barrel", "at": [11, 22] },
+                  { "id": "crate2", "type": "crate", "at": [30, 22] },
+                  { "id": "mob1", "type": "spawn_point", "at": [10, 11], "variant": "minion" },
+                  { "id": "mob2", "type": "spawn_point", "at": [35, 26], "variant": "minion" },
+                  {
+                    "id": "boss",
+                    "type": "spawn_point",
+                    "at": [21, 5],
+                    "variant": "boss",
+                    "label": "The Ringmaster"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "seconds": 61.5,
+    "calls": [
+      {
+        "tool": "edit_plan",
+        "input": {
+          "baseVersion": 1,
+          "summary": "Simplify stage, pit and mound",
+          "ops": [
+            { "op": "update", "id": "stage", "set": { "tiers": 1, "rise": 0.5 } },
+            { "op": "update", "id": "mudpit", "set": { "rise": -0.5 } },
+            {
+              "op": "update",
+              "id": "mound",
+              "set": { "tiers": 1, "shape": { "type": "blob", "cx": 36, "cy": 5, "r": 4, "seed": 7 } }
+            },
+            { "op": "update", "id": "moundsteps", "set": { "from": [29, 5], "to": [35, 5] } }
+          ]
+        }
+      },
+      {
+        "tool": "write_assembly",
+        "input": {
+          "baseVersion": 2,
+          "id": "ferris",
+          "name": "Abandoned ferris wheel",
+          "meant": { "we": 15, "ns": 4, "tall": 16 },
+          "pieces": [
+            { "key": "floor2", "id": "6e8cee0f" },
+            { "key": "floor1", "id": "db9902bc" },
+            { "key": "post", "id": "bd5d5bfd" },
+            { "key": "beam2", "id": "09cbc9b9" },
+            { "key": "beam1", "id": "63962b30" },
+            { "key": "stub", "id": "48d9e31f" },
+            { "key": "rail", "id": "fd4a70b2" },
+            { "key": "roofa", "id": "68fd6b0a" },
+            { "key": "roofb", "id": "5a66f159" },
+            { "key": "lamp", "id": "2f622eea" },
+            { "key": "ladder", "id": "8b4e8bfe" },
+            { "key": "hubwheel", "id": "492c0e46" }
+          ],
+          "parts": [
+            {
+              "op": "mirror",
+              "id": "faces",
+              "axis": "z",
+              "line": 0,
+              "parts": [
+                {
+                  "op": "along",
+                  "id": "rim",
+                  "piece": ["beam1", "post", "stub"],
+                  "path": { "centre": [0, 9, -1.25], "radius": 6.5, "axis": "z" }
+                },
+                {
+                  "op": "along",
+                  "id": "spoke0",
+                  "piece": ["beam2", "post", "beam1"],
+                  "path": [
+                    [0, 9, -1.25],
+                    [0, 2.5, -1.25]
+                  ]
+                },
+                {
+                  "op": "along",
+                  "id": "spoke1",
+                  "piece": ["beam2", "post", "beam1"],
+                  "path": [
+                    [0, 9, -1.25],
+                    [4.6, 4.4, -1.25]
+                  ]
+                },
+                {
+                  "op": "along",
+                  "id": "spoke2",
+                  "piece": ["beam2", "post", "beam1"],
+                  "path": [
+                    [0, 9, -1.25],
+                    [6.5, 9, -1.25]
+                  ]
+                },
+                {
+                  "op": "along",
+                  "id": "spoke3",
+                  "piece": ["beam2", "post", "beam1"],
+                  "path": [
+                    [0, 9, -1.25],
+                    [4.6, 13.6, -1.25]
+                  ]
+                },
+                {
+                  "op": "along",
+                  "id": "spoke4",
+                  "piece": ["beam2", "post", "beam1"],
+                  "path": [
+                    [0, 9, -1.25],
+                    [0, 15.5, -1.25]
+                  ]
+                },
+                {
+                  "op": "along",
+                  "id": "spoke5",
+                  "piece": ["beam2", "post", "beam1"],
+                  "path": [
+                    [0, 9, -1.25],
+                    [-4.6, 13.6, -1.25]
+                  ]
+                },
+                {
+                  "op": "along",
+                  "id": "spoke6",
+                  "piece": ["beam2", "post", "beam1"],
+                  "path": [
+                    [0, 9, -1.25],
+                    [-6.5, 9, -1.25]
+                  ]
+                },
+                {
+                  "op": "along",
+                  "id": "spoke7",
+                  "piece": ["beam2", "post", "beam1"],
+                  "path": [
+                    [0, 9, -1.25],
+                    [-4.6, 4.4, -1.25]
+                  ]
+                },
+                {
+                  "op": "along",
+                  "id": "leg_r",
+                  "piece": ["beam2", "post", "beam1"],
+                  "path": [
+                    [4, 0, -2],
+                    [0, 9, -2]
+                  ]
+                },
+                {
+                  "op": "along",
+                  "id": "leg_l",
+                  "piece": ["beam2", "post", "beam1"],
+                  "path": [
+                    [-4, 0, -2],
+                    [0, 9, -2]
+                  ]
+                },
+                { "piece": "hubwheel", "id": "hubw", "at": [0, 8.5, -2.1], "turn": 90 }
+              ]
+            },
+            {
+              "op": "along",
+              "id": "axle_hub",
+              "piece": ["beam2", "post", "beam1"],
+              "path": [
+                [0, 9, -2],
+                [0, 9, 2]
+              ]
+            },
+            {
+              "op": "along",
+              "id": "axle0",
+              "piece": ["beam2", "beam1"],
+              "path": [
+                [0, 2.5, -1.25],
+                [0, 2.5, 1.25]
+              ]
+            },
+            {
+              "op": "along",
+              "id": "axle1",
+              "piece": ["beam2", "beam1"],
+              "path": [
+                [4.6, 4.4, -1.25],
+                [4.6, 4.4, 1.25]
+              ]
+            },
+            {
+              "op": "along",
+              "id": "axle2",
+              "piece": ["beam2", "beam1"],
+              "path": [
+                [6.5, 9, -1.25],
+                [6.5, 9, 1.25]
+              ]
+            },
+            {
+              "op": "along",
+              "id": "axle3",
+              "piece": ["beam2", "beam1"],
+              "path": [
+                [4.6, 13.6, -1.25],
+                [4.6, 13.6, 1.25]
+              ]
+            },
+            {
+              "op": "along",
+              "id": "axle4",
+              "piece": ["beam2", "beam1"],
+              "path": [
+                [0, 15.5, -1.25],
+                [0, 15.5, 1.25]
+              ]
+            },
+            {
+              "op": "along",
+              "id": "axle5",
+              "piece": ["beam2", "beam1"],
+              "path": [
+                [-4.6, 13.6, -1.25],
+                [-4.6, 13.6, 1.25]
+              ]
+            },
+            {
+              "op": "along",
+              "id": "axle6",
+              "piece": ["beam2", "beam1"],
+              "path": [
+                [-6.5, 9, -1.25],
+                [-6.5, 9, 1.25]
+              ]
+            },
+            {
+              "op": "along",
+              "id": "axle7",
+              "piece": ["beam2", "beam1"],
+              "path": [
+                [-4.6, 4.4, -1.25],
+                [-4.6, 4.4, 1.25]
+              ]
+            },
+            {
+              "op": "run",
+              "id": "walk",
+              "step": [1, 0, 0],
+              "count": 11,
+              "parts": [{ "piece": "floor1", "at": [-5, 6.25, 0] }]
+            },
+            {
+              "op": "along",
+              "id": "brace_r",
+              "piece": ["beam2", "beam1"],
+              "path": [
+                [1, 6.1, -2],
+                [1, 6.1, 2]
+              ]
+            },
+            {
+              "op": "along",
+              "id": "brace_l",
+              "piece": ["beam2", "beam1"],
+              "path": [
+                [-1, 6.1, -2],
+                [-1, 6.1, 2]
+              ]
+            },
+            {
+              "op": "group",
+              "id": "car_bottom",
+              "at": [0, 0.5, 0],
+              "parts": [
+                { "piece": "floor2", "at": [0, -0.5, 0] },
+                { "piece": "post", "at": [-0.85, 0, -0.85] },
+                { "piece": "post", "at": [0.85, 0, -0.85] },
+                { "piece": "post", "at": [-0.85, 0, 0.85] },
+                { "piece": "post", "at": [0.85, 0, 0.85] },
+                { "piece": "rail", "at": [-0.45, 0, 0.9] },
+                { "piece": "rail", "at": [0.45, 0, 0.9] },
+                { "piece": "roofa", "at": [0, 2, 0] },
+                { "piece": "lamp", "at": [0.6, 0, 0.55] }
+              ]
+            },
+            {
+              "op": "group",
+              "id": "car_top",
+              "at": [0, 13.25, 0],
+              "parts": [
+                { "piece": "floor2", "at": [0, -0.5, 0] },
+                { "piece": "post", "at": [-0.85, 0, -0.85] },
+                { "piece": "post", "at": [0.85, 0, -0.85] },
+                { "piece": "post", "at": [-0.85, 0, 0.85] },
+                { "piece": "post", "at": [0.85, 0, 0.85] },
+                { "piece": "rail", "at": [-0.45, 0, -0.9] },
+                { "piece": "rail", "at": [0.45, 0, -0.9] },
+                { "piece": "rail", "at": [-0.45, 0, 0.9] },
+                { "piece": "rail", "at": [0.45, 0, 0.9] },
+                { "piece": "roofb", "at": [0, 2, 0] },
+                { "piece": "lamp", "at": [0.6, 0, 0.55] }
+              ]
+            },
+            {
+              "op": "mirror",
+              "id": "sides",
+              "axis": "x",
+              "line": 0,
+              "parts": [
+                {
+                  "op": "group",
+                  "id": "car_low",
+                  "at": [4.5, 2.25, 0],
+                  "parts": [
+                    { "piece": "floor2", "at": [0, -0.5, 0] },
+                    { "piece": "post", "at": [-0.85, 0, -0.85] },
+                    { "piece": "post", "at": [0.85, 0, -0.85] },
+                    { "piece": "post", "at": [-0.85, 0, 0.85] },
+                    { "piece": "post", "at": [0.85, 0, 0.85] },
+                    { "piece": "rail", "at": [-0.45, 0, -0.9] },
+                    { "piece": "rail", "at": [0.45, 0, -0.9] },
+                    { "piece": "rail", "at": [-0.45, 0, 0.9] },
+                    { "piece": "rail", "at": [0.45, 0, 0.9] },
+                    { "piece": "roofb", "at": [0, 2, 0] }
+                  ]
+                },
+                {
+                  "op": "group",
+                  "id": "car_side",
+                  "at": [6.5, 6.75, 0],
+                  "parts": [
+                    { "piece": "floor2", "at": [0, -0.5, 0] },
+                    { "piece": "post", "at": [-0.85, 0, -0.85] },
+                    { "piece": "post", "at": [0.85, 0, -0.85] },
+                    { "piece": "post", "at": [-0.85, 0, 0.85] },
+                    { "piece": "post", "at": [0.85, 0, 0.85] },
+                    { "piece": "rail", "at": [-0.45, 0, -0.9] },
+                    { "piece": "rail", "at": [0.45, 0, -0.9] },
+                    { "piece": "rail", "at": [-0.45, 0, 0.9] },
+                    { "piece": "rail", "at": [0.45, 0, 0.9] },
+                    { "piece": "roofa", "at": [0, 2, 0] },
+                    { "piece": "lamp", "at": [0.6, 0, 0.55] }
+                  ]
+                },
+                {
+                  "op": "group",
+                  "id": "car_high",
+                  "at": [4.5, 11.25, 0],
+                  "parts": [
+                    { "piece": "floor2", "at": [0, -0.5, 0] },
+                    { "piece": "post", "at": [-0.85, 0, -0.85] },
+                    { "piece": "post", "at": [0.85, 0, -0.85] },
+                    { "piece": "post", "at": [-0.85, 0, 0.85] },
+                    { "piece": "post", "at": [0.85, 0, 0.85] },
+                    { "piece": "rail", "at": [-0.45, 0, -0.9] },
+                    { "piece": "rail", "at": [0.45, 0, -0.9] },
+                    { "piece": "rail", "at": [-0.45, 0, 0.9] },
+                    { "piece": "rail", "at": [0.45, 0, 0.9] },
+                    { "piece": "roofa", "at": [0, 2, 0] }
+                  ]
+                },
+                {
+                  "op": "along",
+                  "id": "lad_low",
+                  "piece": "ladder",
+                  "path": [
+                    [3.25, 0, 0],
+                    [3.25, 2.25, 0]
+                  ]
+                },
+                {
+                  "op": "along",
+                  "id": "lad_high",
+                  "piece": "ladder",
+                  "path": [
+                    [3.25, 6.75, 0],
+                    [3.25, 11.25, 0]
+                  ]
+                }
+              ]
+            },
+            {
+              "op": "along",
+              "id": "lad_mast",
+              "piece": "ladder",
+              "path": [
+                [1.75, 0, -0.75],
+                [1.75, 6.75, -0.75]
+              ]
+            },
+            {
+              "op": "along",
+              "id": "lad_top",
+              "piece": "ladder",
+              "path": [
+                [-1.25, 6.75, 0],
+                [-1.25, 13.25, 0]
+              ]
+            }
+          ],
+          "decks": [
+            { "x0": -5.5, "x1": 5.5, "z0": -0.5, "z1": 0.5, "y": 6.75 },
+            { "x0": 3.5, "x1": 5.5, "z0": -1, "z1": 1, "y": 2.25 },
+            { "x0": -5.5, "x1": -3.5, "z0": -1, "z1": 1, "y": 2.25 },
+            { "x0": 5.5, "x1": 7.5, "z0": -1, "z1": 1, "y": 6.75 },
+            { "x0": -7.5, "x1": -5.5, "z0": -1, "z1": 1, "y": 6.75 },
+            { "x0": 3.5, "x1": 5.5, "z0": -1, "z1": 1, "y": 11.25 },
+            { "x0": -5.5, "x1": -3.5, "z0": -1, "z1": 1, "y": 11.25 },
+            { "x0": -1, "x1": 1, "z0": -1, "z1": 1, "y": 13.25 }
+          ],
+          "ways": [
+            { "from": [2.75, 0, 0], "to": [4, 2.25, 0] },
+            { "from": [-2.75, 0, 0], "to": [-4, 2.25, 0] },
+            { "from": [1.75, 0, -1.5], "to": [1.75, 6.75, 0] },
+            { "from": [2.75, 6.75, 0], "to": [4, 11.25, 0] },
+            { "from": [-2.75, 6.75, 0], "to": [-4, 11.25, 0] },
+            { "from": [-1.75, 6.75, 0], "to": [-0.5, 13.25, 0] }
+          ]
+        }
+      },
+      {
+        "tool": "edit_plan",
+        "input": {
+          "baseVersion": 3,
+          "summary": "Place the ferris wheel",
+          "ops": [
+            {
+              "op": "add",
+              "element": {
+                "kind": "stamp",
+                "level": "fair",
+                "value": { "id": "wheel", "assembly": "ferris", "at": [21, 17], "name": "The Great Wheel" }
+              }
+            }
+          ]
+        }
+      },
+      { "tool": "view_build_3d", "input": { "shots": ["close:wheel"] } }
+    ]
+  }
+]
