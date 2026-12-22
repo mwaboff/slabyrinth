@@ -54,10 +54,10 @@ test.afterEach(() => {
   cleanRun(run);
 });
 
-/** The line on the chat's card and the words of the stepper and the status bar. */
-async function says(page: Page, line: string | RegExp, word: string): Promise<void> {
+/** The line on the chat's card and the words of the stepper (`short`, where the word is too long for it) and status bar. */
+async function says(page: Page, line: string | RegExp, word: string, short = word): Promise<void> {
   await expect(page.locator(".working__step")).toHaveText(line, { timeout: 15_000 });
-  await expect(page.locator(".step__live")).toHaveText(`· ${word.split(" ")[0]?.toLowerCase() ?? ""}`);
+  await expect(page.locator(".step__live")).toHaveText(`· ${short.toLowerCase()}`);
   await expect(page.locator(".statusbar__live")).toHaveText(`${word}…`);
 }
 
@@ -92,7 +92,7 @@ test("a thought shows everywhere, from the first moment to Stop", async () => {
 
     // ── before the first map ──
     const stage = page.locator(".empty__card");
-    await says(page, "Waiting for Claude", "Waiting for Claude");
+    await says(page, "Waiting for Claude", "Waiting for Claude", "Working");
     await expect(stage).toContainText("Waiting for Claude");
     await expect(page.getByRole("heading", { name: "No map yet" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Draw the first plan" })).toHaveCount(0);
