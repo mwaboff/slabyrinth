@@ -97,6 +97,8 @@ const CORNER = 48;
 const BEND = 0.28;
 /** An outline is straight between two corners when it leaves the line between them by no more than this. */
 const STRAIGHT = 0.05;
+/** A piece that reaches no further than this into a cut only touches it (tiles). */
+const TOUCH = 0.02;
 /** A prop turns in steps of this (degrees). */
 const TURN = 15;
 
@@ -159,6 +161,29 @@ export function facets(loop: readonly XZ[], long: number): XZ[] {
     });
     return tries.reduce((best, t) => (t.cost < best.cost - 1e-6 ? t : best)).at;
   });
+}
+
+/** A box cut out of a body: its lowest and highest corner. */
+export interface Cut {
+  readonly lo: V3;
+  readonly hi: V3;
+}
+
+/** Whether a cell lies in a cut that reaches between two heights (none does: undefined). */
+export function cutBetween(
+  cuts: readonly Cut[],
+  g: Grid,
+  y0: number,
+  y1: number,
+): ((c: number) => boolean) | undefined {
+  // (a hair short: a piece may touch a cut)
+  const here = cuts.filter((b) => b.lo[1] < y1 - TOUCH && b.hi[1] > y0 + TOUCH);
+  if (here.length === 0) return undefined;
+  return (c) => {
+    const [x, z] = [xOf(g, c), zOf(g, c)];
+    // (a cell round it too: a piece is read by its cells)
+    return here.some((b) => Math.max(b.lo[0] - x, x - b.hi[0], b.lo[2] - z, z - b.hi[2]) <= g.q);
+  };
 }
 
 /** The cells a placed piece's drawn box stands on, `grow` past its sides (less than 0: short of them). */

@@ -86,7 +86,9 @@ function spread(
         if (next < 0) break;
         const spots = spotsAt(space, at, next, y, l.step);
         for (const k of spots) if (enter(k)) queue.push(k);
-        ends ||= spots.length > 0 || (l.leap > HUMAN.leap && space.barred(next, y, l));
+        // (what is higher than a step is in the way of a leap, however high a step is tried)
+        ends ||=
+          spots.length > 0 || (l.leap > HUMAN.leap && space.barred(next, y, { ...l, step: HUMAN.step }));
       }
     }
   }
@@ -315,6 +317,9 @@ const GIVES = [
   },
 ] as const;
 
+/** What may give a little, all at once. */
+const SOME: Limits = { headroom: 1.5, radius: 0.2, step: 1, leap: 6 };
+
 /** Why a floor is not reached: the least that lets people through, else the one piece that shuts it, else how it lies. */
 function shutBy(
   space: WalkSpace,
@@ -353,7 +358,8 @@ function shutBy(
     const door = closingPiece(space, r, f, spots);
     if (door !== null)
       return `"${door}" closes the way; if it opens or has an opening, state a way through it (ways)`;
-    if (several)
+    // (each a little: with all of them at their loosest a figure climbs the joints of a wall)
+    if (several && opens(f, { ...SOME, step: f.ground ? HUMAN.step : SOME.step }))
       return "more than one thing stops people on the way: a gap, a step, too little headroom or width";
     const under = space.ground(f.at[0], f.at[2]);
     return !f.ground && !f.covered && (under === null || f.lo - under > HUMAN.step)

@@ -490,6 +490,9 @@ export const ASSEMBLY_BOUNDS = {
   /** Points of an along path; the pieces it may choose from (the contract's 4). */
   pathPoints: 64,
   pieceList: 4,
+  /** A sweep's cuts and floors (the contract's 8 and 4). */
+  cuts: 8,
+  floors: 4,
   /** A revolve's radius and top radius (the signed tool schema's 40); its profile's points (its 24). */
   revolveRadius: 40,
   profilePoints: 24,
@@ -706,6 +709,14 @@ export const AssemblySweepSchema = z.strictObject({
   radius: z.union([sweepRadius, z.array(sweepRadius).min(1).max(ASSEMBLY_BOUNDS.pathPoints)]),
   stretch: z.tuple([sweepStretch, sweepStretch, sweepStretch]).readonly().exactOptional(),
   openEnds: z.enum(["start", "end", "both"]).exactOptional(),
+  cuts: z
+    .array(z.strictObject({ from: tiles3, to: tiles3 }))
+    .max(ASSEMBLY_BOUNDS.cuts)
+    .exactOptional(),
+  floors: z
+    .array(z.strictObject({ y: frame, piece: pieceKey }))
+    .max(ASSEMBLY_BOUNDS.floors)
+    .exactOptional(),
 });
 /** A revolve's radius (tiles, above 0; the signed tool schema's 40). */
 const revolveRadius = z.number().min(0).max(ASSEMBLY_BOUNDS.revolveRadius);

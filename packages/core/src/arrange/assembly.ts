@@ -98,6 +98,8 @@ export interface AssemblyLibrary {
   readonly slopeLines?: boolean;
   /** Whether its generator builds a `sweep` (switch `roundBodies`; absent, it does). */
   readonly roundBodies?: boolean;
+  /** Whether a sweep's cuts and floors are built (switch `bodyOpenings`; absent, they are). */
+  readonly bodyOpenings?: boolean;
   readonly flickers?: { readonly sameOverlap: boolean; readonly sharedPlane: boolean };
 }
 
@@ -111,6 +113,7 @@ export const libraryOf = (
   shapeHelpers: generatorProfile(plan).shapeHelpers,
   slopeLines: generatorProfile(plan).slopeLines,
   roundBodies: generatorProfile(plan).roundBodies,
+  bodyOpenings: generatorProfile(plan).bodyOpenings,
 });
 
 /**
@@ -437,12 +440,21 @@ function layPart(
       no("sweep is not built yet", "for a round shape use revolve");
       return null;
     }
-    if (w.carried && part.stretch !== undefined) {
-      no("it is in a ring with axis, which turns its path but not its stretch", "leave stretch out");
+    const boxes = (["cuts", "floors"] as const).filter((k) => part[k] !== undefined);
+    if (run.lib.bodyOpenings === false && boxes.length > 0) {
+      no(`${boxes.join(" and ")} in a sweep are not built yet`, `leave ${boxes.join(" and ")} out`);
+      return null;
+    }
+    const fixed = [...(part.stretch === undefined ? [] : ["stretch"]), ...boxes];
+    if (w.carried && fixed.length > 0) {
+      const names = fixed.join(" and ");
+      no(`it is in a ring with axis, which turns its path but not its ${names}`, `leave ${names} out`);
       return null;
     }
     const pieces = piecesOf(part.piece, w, run, no);
-    return pieces && bodyPieces(part, pieces, copyContext(part, w, run, label, no), w.carried);
+    const floors = piecesOf((part.floors ?? []).map((f) => f.piece), w, run, no); // prettier-ignore
+    if (pieces === null || floors === null) return null;
+    return bodyPieces(part, pieces, floors, copyContext(part, w, run, label, no), w.carried);
   }
   if (part.op === "ring" && part.axis !== undefined)
     return ringAboutLevel(part, part.axis, w, run, no, copyContext(part, w, run, label, no));

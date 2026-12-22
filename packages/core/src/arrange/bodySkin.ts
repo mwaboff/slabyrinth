@@ -7,8 +7,8 @@
  *                 in a body that stands, ring inside ring while the skin is wider there than one piece;
  *   the rest      a top, a bottom, a step deeper than the piece, a slice too narrow for two sides: rows of the piece,
  *                 turned the way that takes fewest, each run flush with both its ends;
- *   kept open     past an end without a skin (shaped as if the body went on) no piece reaches: one that would slides out
- *                 of it along itself by at most half its length, or is left out and the rows close what it leaves.
+ *   kept open     into a cut and past an end without a skin (shaped as if the body went on) no piece reaches: one that
+ *                 would slides out of it along itself, or is left out where that closes nothing.
  */
 import { rotateXZ } from "../util/turn";
 import { maxOf, pushAll } from "../util/lists";
@@ -22,7 +22,18 @@ import {
   type Stretch,
 } from "./assemblyShell";
 import type { BodyField } from "./bodyField";
-import { cellsUnder, depthIn, facets, gridOver, outlines, xOf, zOf, type Grid } from "./bodyRaster";
+import {
+  cellsUnder,
+  cutBetween,
+  depthIn,
+  facets,
+  gridOver,
+  outlines,
+  xOf,
+  zOf,
+  type Cut,
+  type Grid,
+} from "./bodyRaster";
 import { planeOffset, PROUD } from "./fused";
 import { headingOf } from "./path";
 import { lengthwise, snapYaw, type Placed, type XZ } from "./piece";
@@ -47,6 +58,8 @@ export interface SkinShape {
   readonly stands: boolean;
   /** The ways its rows may run (degrees, 0..165). */
   readonly headings: readonly number[];
+  /** Boxes no piece reaches into. */
+  readonly cuts: readonly Cut[];
 }
 
 export interface Skin {
@@ -56,7 +69,7 @@ export interface Skin {
 
 /** The skin of a body; its pieces stop a course past `most`. */
 export function skinOf(
-  { body, whole, stands, headings }: SkinShape,
+  { body, whole, stands, headings, cuts }: SkinShape,
   m: Measured,
   most: number,
   snaps: SnapshotPieces,
@@ -81,21 +94,30 @@ export function skinOf(
       const v = whole.slice(middle + d, g);
       return depthIn((c) => (v[c] as number) < 0, g);
     }) as [Float32Array, Float32Array];
+    const cut = cutBetween(cuts, g, y, y + m.height);
     const need = (c: number): boolean =>
       (real[c] as number) < 0 &&
       ((depth[c] as number) <= m.depth - lap / 2 ||
         (under[c] as number) <= lap ||
-        (over[c] as number) <= lap);
-    /** Where the body stops and its shape goes on: past an end without a skin. */
+        (over[c] as number) <= lap) &&
+      !cut?.(c);
+    /** Where the body stops and its shape goes on, past an end without a skin; and its cuts. */
     const shut = (c: number): boolean =>
-      (shape[c] as number) < PAST && (real[c] as number) > Math.max(0, shape[c] as number) + 0.02;
+      ((shape[c] as number) < PAST && (real[c] as number) > Math.max(0, shape[c] as number) + 0.02) ||
+      cut?.(c) === true;
     const covered = new Uint8Array(g.nx * g.nz);
     const open = (c: number): boolean => covered[c] === 0 && need(c);
     const laid: Placed[] = [];
+    const lay = (p: Placed): void => {
+      laid.push(p);
+      for (const c of cellsUnder(p, g, 0.01)) covered[c] = 1;
+    };
     const put = (pieces: readonly Placed[]): void => {
-      for (const p of body === whole ? pieces : pieces.flatMap((p) => keptOut(p, shut, g, m))) {
-        laid.push(p);
-        for (const c of cellsUnder(p, g, 0.01)) covered[c] = 1;
+      const reach = pieces.filter((p) => (body !== whole || cut) && reachesInto(p, shut, g));
+      for (const p of pieces) if (!reach.includes(p)) lay(p);
+      for (const p of reach) {
+        const q = movedClear(p, shut, g, m, 2);
+        if (q && cellsUnder(q, g).some(open)) lay(q);
       }
     };
     /** The cells still to cover: a sliver along the body's own rim is none. */
@@ -142,18 +164,30 @@ const roundOf = (loop: readonly XZ[]): number =>
     return sum + Math.hypot(b[0] - a[0], b[1] - a[1]);
   }, 0);
 
-/** A piece clear of what is kept shut: as it is, slid along itself the shortest way (at most half its length), or none. */
-function keptOut(p: Placed, shut: (c: number) => boolean, g: Grid, m: Measured): Placed[] {
-  const into = (q: Placed): boolean => cellsUnder(q, g, -0.02).some(shut);
-  if (!into(p)) return [p];
-  const along = rotateXZ(1, 0, p.yaw - (lengthwise(m.piece)[0] as Placed).yaw);
-  for (let d = 0.03; d <= m.length / 2; d += 0.03)
-    for (const by of [d, -d]) {
+/** Whether a placed piece reaches into what is kept shut. */
+export const reachesInto = (p: Placed, shut: (c: number) => boolean, g: Grid): boolean =>
+  cellsUnder(p, g, -0.02).some(shut);
+
+/**
+ * A piece moved clear of what is kept shut, the shortest way, at most its length: along itself (`ways` 2), or any of 8
+ * ways round (a floor's). Null when nowhere is clear.
+ */
+export function movedClear(
+  p: Placed,
+  shut: (c: number) => boolean,
+  g: Grid,
+  m: Measured,
+  ways: 2 | 8,
+): Placed | null {
+  const yaw = p.yaw - (lengthwise(m.piece)[0] as Placed).yaw;
+  const to = Array.from({ length: ways }, (_, k) => rotateXZ(1, 0, yaw + (360 * k) / ways));
+  for (let d = 0.03; d <= m.length; d += 0.03)
+    for (const { x, z } of to) {
       // (a hair lower, off the plane of the neighbours it now overlaps)
-      const q = { ...p, x: p.x + along.x * by, y: p.y - PROUD / 2, z: p.z + along.z * by };
-      if (!into(q)) return [q];
+      const q = { ...p, x: p.x + x * d, y: p.y - PROUD / 2, z: p.z + z * d };
+      if (!reachesInto(q, shut, g)) return q;
     }
-  return [];
+  return null;
 }
 
 /**
@@ -161,7 +195,7 @@ function keptOut(p: Placed, shut: (c: number) => boolean, g: Grid, m: Measured):
  * of them it finds, flush with both its ends; a piece with room to spare stands where least of it is not `free`. All a
  * hair under the outline's pieces, on four planes (arrange/fused.ts).
  */
-function rows(
+export function rows(
   gaps: readonly number[],
   free: (c: number) => boolean,
   g: Grid,

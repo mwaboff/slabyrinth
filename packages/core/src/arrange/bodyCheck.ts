@@ -4,6 +4,7 @@
  * with holes of its own reads as whole.
  */
 import type { BodyField } from "./bodyField";
+import type { Cut } from "./bodyRaster";
 import { evenly, type Line, type V3 } from "./curve";
 import { poseOf } from "./jointsShape";
 import type { Placed } from "./piece";
@@ -11,6 +12,8 @@ import { solidOf, type Solid } from "./walkSpace";
 
 /** The share of lines that may get out (a grazing one between two pieces a hair apart) before a skin counts as open. */
 export const OPEN_SHARE = 0.005;
+/** Pieces beside a cut end up to this far from it (tiles). */
+const EDGE = 0.15;
 const RAYS = 240;
 const PLACES = 24;
 
@@ -50,8 +53,19 @@ export function leaks(
   body: BodyField,
   whole: BodyField,
   pieces: readonly Placed[],
+  cuts: readonly Cut[],
+  deep: number,
 ): { share: number; at: V3 | null } {
   const boxes = pieces.map((p) => solidOf({ pose: poseOf(p), name: "" }));
+  /** Out through a cut: in the skin, no further from the cut than its ragged edge, a piece's course up or down. */
+  const throughCut = (p: V3): boolean =>
+    body.at(...p) > -deep &&
+    cuts.some((b) =>
+      [0, 1, 2].every((k) => {
+        const by = k === 1 ? deep : EDGE;
+        return (p[k] as number) > (b.lo[k] as number) - by && (p[k] as number) < (b.hi[k] as number) + by;
+      }),
+    );
   const { at } = evenly(line, (l) => 2 * Math.max(1, Math.min(PLACES, Math.ceil(l))));
   let [all, out] = [0, 0];
   let first: V3 | null = null;
@@ -61,9 +75,12 @@ export function leaks(
       all++;
       if (boxes.some((b) => meets(o, d, b))) continue;
       const p: [number, number, number] = [...o];
-      while (whole.at(...p) < 0 && body.at(...p) < 0.02)
+      let open = false;
+      while (!open && whole.at(...p) < 0 && body.at(...p) < 0.02) {
         for (const k of [0, 1, 2] as const) p[k] += d[k] * 0.05;
-      if (whole.at(...p) < 0) continue;
+        open = throughCut(p);
+      }
+      if (open || whole.at(...p) < 0) continue;
       out++;
       first ??= p;
     }
