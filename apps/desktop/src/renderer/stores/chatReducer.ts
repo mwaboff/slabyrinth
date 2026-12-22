@@ -41,6 +41,8 @@ export interface TurnState {
   selection: ModelSelection | null;
   /** When the GM sent the message (or, for a turn joined late, when it was joined). */
   startedAt: number;
+  /** When main began it (or when it was joined): what a version took counts from there, as a saved reply's time does. */
+  begunAt: number;
   /** The plan version it started from (0: no plan yet). Nobody else changes the plan while a turn runs. */
   startHead: number;
   step: number;
@@ -94,11 +96,18 @@ export const emptyChat = (items: ChatItem[] = []): ChatState => ({
 const WAITING: Doing = { kind: "waiting" };
 const REPLY: Doing = { kind: "reply" };
 
-function newTurn(turnId: string, selection: ModelSelection | null, now: number, head: number): TurnState {
+function newTurn(
+  turnId: string,
+  selection: ModelSelection | null,
+  sentAt: number | null,
+  now: number,
+  head: number,
+): TurnState {
   return {
     turnId,
     selection,
-    startedAt: now,
+    startedAt: sentAt ?? now,
+    begunAt: now,
     startHead: head,
     step: 0,
     servedBy: null,
@@ -140,7 +149,7 @@ function appRuns(tools: readonly LiveTool[]): Doing {
 /** `head`: the plan version the window is at, which a turn that starts now starts from. */
 export function chatReducer(state: ChatState, e: ChatEvent, now: number = Date.now(), head = 0): ChatState {
   if (e.type === "turn_started") {
-    const live = newTurn(e.turnId, e.selection, state.sentAt ?? now, head);
+    const live = newTurn(e.turnId, e.selection, state.sentAt, now, head);
     return { ...state, live, last: null, sentAt: null, heardAt: now };
   }
   const live = state.live;

@@ -2,49 +2,12 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render } from "@testing-library/react";
 import type { Render3dResult } from "@slabyrinth/core/agent";
-import { call, say, type ScriptedStep } from "../main/agent/testing/scriptedProvider";
+import { say, type ScriptedStep } from "../main/agent/testing/scriptedProvider";
 import { WorkingCard } from "../renderer/features/chat/WorkingCard";
 import { useProject } from "../renderer/stores/project";
+import { draft, rename } from "./innScript";
 import { liveApp, type LiveApp } from "./liveApp";
 
-const INN = {
-  title: "Roadside Inn",
-  kind: "building",
-  theme: "stone_dungeon",
-  seed: 7,
-  levels: [
-    {
-      id: "l1",
-      name: "Ground",
-      elevation: 0,
-      bounds: { x: 0, y: 0, w: 16, h: 10 },
-      base: { type: "solid" },
-      areas: [
-        { id: "tap", kind: "room", name: "Taproom", shape: { type: "rect", x: 1, y: 1, w: 6, h: 5 } },
-        { id: "kitchen", kind: "room", name: "Kitchen", shape: { type: "rect", x: 7, y: 1, w: 6, h: 5 } },
-      ],
-      openings: [{ id: "d1", kind: "door", between: ["tap", "kitchen"] }],
-      features: [],
-    },
-  ],
-  links: [],
-};
-const draft = call(
-  "create_plan",
-  { replace: false, summary: "Inn", changes: ["Two rooms"], plan: INN },
-  "c1",
-);
-const rename = (baseVersion: number, name: string, callId: string) =>
-  call(
-    "edit_plan",
-    {
-      baseVersion,
-      summary: `Renamed to ${name}`,
-      changes: [`The taproom is now ${name}`],
-      ops: [{ op: "update", id: "tap", set: { name } }],
-    },
-    callId,
-  );
 const PICTURE: Render3dResult = { png: new Uint8Array([1]), captions: ["Overview"], suggestions: "" };
 
 let app: LiveApp | null = null;
@@ -80,9 +43,9 @@ describe("the run's title", () => {
   it("draws the first plan until the run is over: also while the app looks at the version just saved", async () => {
     const steps: ScriptedStep[] = [
       { kind: "reply", parts: [draft] },
-      { kind: "reply", parts: [rename(1, "the Hog's Head", "e1"), rename(2, "the Boar", "e2")] },
+      { kind: "reply", parts: [rename(1, "the Hog's Head"), rename(2, "the Boar")] },
       { kind: "reply", parts: [say("An inn.")] },
-      { kind: "reply", parts: [rename(3, "the Stag", "e3")] },
+      { kind: "reply", parts: [rename(3, "the Stag")] },
       { kind: "reply", parts: [say("Renamed.")] },
     ];
     const [first, second] = await titles(steps, "An inn", "Call it the Stag");

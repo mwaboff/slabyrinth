@@ -27,7 +27,7 @@ import { useProject } from "../renderer/stores/project";
 type Sent = { [C in keyof IpcEvents]: { channel: C; payload: IpcEvents[C] } }[keyof IpcEvents];
 
 export interface LiveApp {
-  /** Called after the window has drawn an event: what is on screen at that moment. */
+  /** Called after the window has drawn an event: what is on screen at that moment. What it throws, `run` throws. */
   watch: (seen: (e: Sent) => void) => void;
   /** Sends a message from the composer and waits until the run is over. */
   run: (text: string) => Promise<void>;
@@ -46,6 +46,7 @@ export async function liveApp(
   env.IS_REACT_ACT_ENVIRONMENT = false;
   const listeners = new Map<string, Set<(payload: unknown) => void>>();
   let watcher: (e: Sent) => void = () => undefined;
+  let wrong: { found: unknown } | null = null;
   const rig = await projectRig({
     window: (channel, payload) => {
       // as over IPC: the window gets a copy
@@ -53,7 +54,12 @@ export async function liveApp(
       flushSync(() => {
         for (const l of listeners.get(channel) ?? []) l(copy);
       });
-      watcher({ channel, payload } as Sent);
+      // what the test finds wrong is the test's, not main's: main would take it for a failure of its own and go on
+      try {
+        watcher({ channel, payload } as Sent);
+      } catch (e) {
+        wrong ??= { found: e };
+      }
     },
   });
   const palettes = new PaletteService({
@@ -130,6 +136,7 @@ export async function liveApp(
       // the window reads the snapshot once more when a run ends
       await useProject.getState().refresh();
       flushSync(() => undefined);
+      if (wrong) throw wrong.found;
     },
     reopen: open,
     close: async () => {

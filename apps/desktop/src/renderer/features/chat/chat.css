@@ -198,7 +198,9 @@
 /* ───── thread ───── */
 .thread {
   overflow: auto;
-  padding: 18px var(--s16) var(--s14);
+  /* the scrollbar (10px, base.css) has its place in the padding: no line breaks anew when the chat outgrows its pane */
+  scrollbar-gutter: stable;
+  padding: 18px calc(var(--s16) - 10px) var(--s14) var(--s16);
   display: flex;
   flex-direction: column;
   gap: var(--s20);
@@ -264,11 +266,15 @@
   color: var(--muted);
 }
 
-.caret {
+/* the caret of words that still come in: in their last line and without a width of its own, so the lines are the same
+   (and what stands below does not move) when it goes */
+.msg-ai__text--live > p:last-child::after,
+.msg-ai__text--live > :is(ul, ol):last-child > li:last-child::after {
+  content: "";
   display: inline-block;
   width: 7px;
   height: 15px;
-  margin-left: 2px;
+  margin: 0 -9px 0 2px;
   vertical-align: -2px;
   background: var(--ink-2);
   animation: blink 1s steps(2) infinite;
@@ -365,6 +371,42 @@
 
 .upd {
   font-family: var(--f-ui);
+}
+
+/* a version Claude has just made comes in once, where it stays */
+.upd--new {
+  animation: upd-in 0.3s ease-out;
+}
+
+@keyframes upd-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .upd--new {
+    animation: none;
+  }
+}
+
+/* a version whose title says it all: one line, and several of them read as a list */
+.upd--line {
+  padding-block: var(--s8);
+  padding-right: var(--s8);
+}
+
+.upd--line + .upd--line {
+  margin-top: calc(var(--s6) * -1);
+}
+
+.upd--line .upd__t {
+  font-weight: 500;
+}
+
+.upd--line .card-actions {
+  margin-bottom: var(--s4);
 }
 
 .upd__h {
