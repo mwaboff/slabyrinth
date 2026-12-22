@@ -140,7 +140,12 @@ function Stepper() {
             </span>
             <span>
               {s.label}
-              {s.current && working && <span className="step__live"> · {word.toLowerCase()}</span>}
+              {s.current && working && (
+                <>
+                  {" "}
+                  <span className="step__live">· {word.split(" ")[0]?.toLowerCase()}</span>
+                </>
+              )}
             </span>
             {s.done && <span className="sr-only">(done)</span>}
           </button>

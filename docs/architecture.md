@@ -28,7 +28,7 @@ The contracts pass a syntax check (Node type stripping). Nobody has run `tsc` on
 | Model edits | `create_plan` once; after that, a transactional batch of id-addressed ops via `edit_plan`. Every rejection returns structured, hinted errors and leaves the plan unchanged. |
 | Model's view of the plan | Append-only. Tool results carry a change report plus an ASCII view of the changed region. `view_plan` returns an outline, ASCII, or JSON on demand. `view_map_image` returns a PNG on demand (not by default). When the plan or brief changed out of band, an app context message carries the diff and a fresh outline. |
 | Agent loop | Manual streaming loop in the main process (`ConversationEngine`). It is provider-neutral and talks to a `ChatProvider`. v1 has one provider, Anthropic, using `@anthropic-ai/sdk`. |
-| Anthropic specifics (adapter only) | Adaptive thinking (`display: "summarized"`); `output_config.effort`; `fallbacks: "default"` (beta `server-side-fallback-2026-07-01`); `eager_input_streaming` on all client tools; frozen tools and system; 1 h breakpoint on the system prompt plus automatic 5 m tail caching; server-side compaction (beta); `drop_block` thinking binding (beta); refusal handling. |
+| Anthropic specifics (adapter only) | Adaptive thinking (`display: "titles"`, beta; `"summarized"` when the GM reads the reasoning); `output_config.effort`; `fallbacks: "default"` (beta `server-side-fallback-2026-07-01`); `eager_input_streaming` on all client tools; frozen tools and system; 1 h breakpoint on the system prompt plus automatic 5 m tail caching; server-side compaction (beta); `drop_block` thinking binding (beta); refusal handling. |
 | Model / effort | `{providerId, modelId, effort}` per conversation, chosen per message, persisted per project. A capability descriptor comes from the Models API merged with a bundled table. Changes take effect at turn boundaries only and are appended to the transcript as markers. There are no per-phase model presets. Smart effort works only through per-message effort. |
 | Compiler | validate → resolve → realize(palettes, orientation) → chunk (k-d split, measured by real gzip) → encode (v2, BigInt u64) → export bundle. Two global corner markers give every chunk the same bounding box. |
 | Assets | The compiler depends **only on palettes**. Palettes are committed, about 125 assets, and carry geometry. The full catalog comes from the user's install at runtime and is optional enrichment; it is never committed or bundled. |
@@ -643,7 +643,13 @@ Phases are **derived** from data, as the UX specifies: brief (no version), plan,
 
 These events are for display only; the final input is validated as a whole.
 
-**Reasoning display.** The adapter sends `thinking: {type:"adaptive", display:"summarized"}`, fixed for all conversations. The UI shows non-empty `thinking` text collapsed when `showReasoning` is on. On Opus 5.5, notes between tool calls arrive as `thinking` blocks, so this also gives progress narration.
+**Thinking.** A request asks for one of two displays; it may change between requests (cache and signatures are the same).
+- `display: "titles"` (default, beta): the model streams short lines on what it is working on. They are its own text: made one plain line, cut to 120 characters, never read by the app and not kept with the reply.
+- `display: "summarized"` when `showReasoning` is on, or when the titles beta is refused. The 5.5 models stream the summary while they think; Opus 5.6 and Sonnet 5.6 send it when the thought is over, so it is also shown, collapsed, with the finished reply.
+- With the token-count beta a long thought also streams events without text. The app takes them as signs of life only.
+- All of these become the neutral event `thinking` (with a `title` when there is one). Main passes on the start of a thought at once, then at most four titles and one sign of life a second (`thinkingPace.ts`).
+
+**What the app says while a run goes on.** The newest event decides (`chatReducer.ts` `doing`): waiting for Claude, thinking, writing a call, the app carrying it out, writing the reply, or waiting to retry until a time. `features/chat/activity.ts` turns that into one short word (stepper, map badge, status bar) and one line (the chat card, and the card where the first map will be), so all places agree; a new place takes its words there. A run counts from the moment the message is sent. After 45 s without any event from Claude a second line says so; there are no guesses about how long something will take. Titles are never announced to a screen reader, only a run's start and end.
 
 ### 3.10 Anthropic adapter details (all provider-specific behaviour lives here)
 
@@ -655,9 +661,11 @@ client.beta.messages.stream({
   betas: [ "server-side-fallback-2026-07-01"   (not for haiku-5-5),
            "thinking-binding-controls-2026-08-01",
            "compact-2026-01-12",
-           "mid-conversation-output-config-2026-07-01" (if markers are used) ],
+           "mid-conversation-output-config-2026-07-01" (if markers are used),
+           "thinking-display-titles-2026-12-01" (with display "titles"),
+           "thinking-token-count-2026-05-13" ],
   fallbacks: "default"                          (not for haiku-5-5),
-  thinking: { type: "adaptive", display: "summarized",
+  thinking: { type: "adaptive", display: "titles",   // "summarized": §3.9
               block_binding: { prefix_mismatch_behavior: "drop_block" } },   // "error" in CI/dev
   output_config: { effort },                     // only when no per-message marker mechanism applies
   context_management: { edits: [ { type: "compact_20260112" } ] },  // server-side compaction (§3.13)

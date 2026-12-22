@@ -203,7 +203,10 @@
   border-top-color: var(--on-accent);
 }
 
+/* as wide as its longest word, so the stepper stands still while the words change */
 .step__live {
+  display: inline-block;
+  min-width: 5em;
   font-weight: 500;
   color: var(--ink-2);
 }

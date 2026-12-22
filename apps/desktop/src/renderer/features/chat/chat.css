@@ -865,8 +865,9 @@
   position: relative;
   overflow: hidden;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--s10);
+  gap: var(--s6) var(--s10);
   min-height: 56px;
   background: var(--surface-2);
   border: var(--line-w) solid var(--line);
@@ -901,11 +902,12 @@
   overflow: hidden;
 }
 
-/* nothing heard for a long time: a calm second line, whole */
+/* nothing heard for a long time: a calm line in a row of its own, under the words above it (past the mark) */
 .working__quiet {
+  flex-basis: 100%;
+  padding-left: calc(22px + var(--s10));
   font: var(--t-small);
   color: var(--muted);
-  margin-top: var(--s2);
 }
 
 .working__time {

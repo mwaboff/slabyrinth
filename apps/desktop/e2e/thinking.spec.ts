@@ -56,7 +56,7 @@ test.afterEach(() => {
 /** The line on the chat's card and the words of the stepper and the status bar. */
 async function says(page: Page, line: string | RegExp, word: string): Promise<void> {
   await expect(page.locator(".working__step")).toHaveText(line, { timeout: 15_000 });
-  await expect(page.locator(".step__live")).toHaveText(`· ${word.toLowerCase()}`);
+  await expect(page.locator(".step__live")).toHaveText(`· ${word.split(" ")[0]?.toLowerCase() ?? ""}`);
   await expect(page.locator(".statusbar__live")).toHaveText(`${word}…`);
 }
 
@@ -72,7 +72,7 @@ test("a thought shows everywhere, from the first moment to Stop", async () => {
 
     // ── before the first map ──
     const stage = page.locator(".empty__card");
-    await says(page, "Waiting for Claude", "Waiting");
+    await says(page, "Waiting for Claude", "Waiting for Claude");
     await expect(stage).toContainText("Waiting for Claude");
     await expect(page.getByRole("heading", { name: "No map yet" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Draw the first plan" })).toHaveCount(0);
@@ -90,6 +90,7 @@ test("a thought shows everywhere, from the first moment to Stop", async () => {
     await composer.fill("Write notes for the guardroom");
     await composer.press("Enter");
     await says(page, "Thinking: Reading the notes again", "Thinking");
+    // (the change is in: the run went from v1 to v2 and still goes on)
     await expect(page.locator(".working__title")).toHaveText("Revising plan v1 → v2");
     await says(page, /^Connection lost\. Trying again in [1-4] s$/, "Retrying");
     await expect(page.getByText(/retrying in/)).toHaveCount(0);

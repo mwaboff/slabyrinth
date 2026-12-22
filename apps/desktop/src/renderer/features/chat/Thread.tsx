@@ -1,5 +1,14 @@
 /** Chat thread (UX §5.2–5.6): messages, question cards, plan update cards, build card, system lines, live stream, errors. */
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react";
 import type { PlanDiff } from "@slabyrinth/core";
 import type { AppError, OutstandingIssues, ProjectSnapshot } from "../../../shared/ipc";
 import type { ChatMessageMeta } from "../../../shared/project";
@@ -837,9 +846,9 @@ function Reasoning({ text }: { text: string }) {
 }
 
 /** The run at the end of the thread. `turn` is null while the message is still on its way. */
-function LiveTurn({ turn }: { turn: TurnState | null }) {
+function LiveTurn({ turn, ref }: { turn: TurnState | null; ref: Ref<HTMLDivElement> }) {
   return (
-    <div className="msg-ai" aria-busy="true">
+    <div ref={ref} className="msg-ai" aria-busy="true">
       <Mark size={24} className="avatar" />
       <div className="msg-ai__body">
         {turn && <Reasoning text={turn.reasoning} />}
@@ -877,6 +886,7 @@ export function Thread() {
   const setDraft = useChat((s) => s.setDraft);
   const focus = useChat((s) => s.focusComposer);
   const ref = useRef<HTMLDivElement>(null);
+  const liveEl = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   // The recap sits at the session boundary: after the items that existed when the project was opened.
   // (Thread mounts once per opened project, so this is computed at open time.)
@@ -905,6 +915,20 @@ export function Thread() {
     const el = ref.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
   });
+  // The run's card grows by itself (a longer title, the quiet line) and the pane changes with the window: whoever was
+  // at the end stays there.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      if (stick.current) el.scrollTop = el.scrollHeight;
+    });
+    ro.observe(el);
+    if (working && liveEl.current) ro.observe(liveEl.current);
+    return () => {
+      ro.disconnect();
+    };
+  }, [working]);
   const onScroll = (): void => {
     const el = ref.current;
     if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
@@ -991,7 +1015,7 @@ export function Thread() {
           )}
         </Fragment>
       ))}
-      {working && <LiveTurn turn={live} />}
+      {working && <LiveTurn ref={liveEl} turn={live} />}
       {last?.outstanding && <OutstandingSummary o={last.outstanding} />}
       {last?.status === "failed" && <ErrorCard turn={last} />}
       {last?.unseen && <UnseenNote names={last.unseen} />}

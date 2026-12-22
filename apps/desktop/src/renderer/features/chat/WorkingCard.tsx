@@ -62,12 +62,12 @@ export function WorkingCard() {
         <div className="working__step" title={run.line}>
           {run.line}
         </div>
-        {run.quiet !== null && <div className="working__quiet">{run.quiet}</div>}
       </div>
       <span className="working__time" aria-label={`Running for ${run.elapsed}`}>
         {run.elapsed}
       </span>
       <StopButton className="btn btn--sm" />
+      {run.quiet !== null && <div className="working__quiet">{run.quiet}</div>}
       <span className="working__bar runbar" aria-hidden="true" />
     </div>
   );

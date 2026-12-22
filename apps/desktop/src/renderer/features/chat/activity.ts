@@ -48,7 +48,7 @@ export function headline(phase: RunPhase, head: number, newVersions: number): st
 /** Claude's calls that change nothing on the map: the word, and the line while it is written and carried out. */
 const TOOL_WORDS: Record<string, readonly [word: string, line: string]> = {
   update_brief: ["Writing", "Updating the brief"],
-  ask_questions: ["Writing", "Writing a question for you"],
+  ask_questions: ["Asking", "Writing a question for you"],
   view_plan: ["Looking", "Reading the plan"],
   view_map_image: ["Looking", "Looking at the map"],
   view_build_3d: ["Looking", "Looking at the map in 3D"],
@@ -65,7 +65,7 @@ const PLAN_LINE: Record<string, string> = {
 };
 
 export interface RunWords {
-  /** For the small places: the stepper, the map badge, the status bar. */
+  /** For the small places: the map badge, the status bar, and the stepper, which has room for its first word. */
   word: string;
   /** For the cards. */
   line: string;
@@ -76,17 +76,19 @@ export function describe(doing: Doing, first: boolean, now: number, stopping = f
   if (stopping) return { word: "Stopping", line: "Stopping…" };
   switch (doing.kind) {
     case "waiting":
-      return { word: "Waiting", line: "Waiting for Claude" };
+      // (never just "Waiting": it would read as waiting for the GM)
+      return { word: "Waiting for Claude", line: "Waiting for Claude" };
     case "thinking":
       return {
         word: "Thinking",
         line: doing.title === null ? "Claude is thinking" : `Thinking: ${doing.title}`,
       };
     case "reply":
-      return { word: "Writing", line: "Claude is writing a reply" };
+      return { word: "Replying", line: "Claude is writing a reply" };
     case "retrying": {
       const seconds = Math.ceil((doing.until - now) / 1000);
-      const when = seconds > 0 ? `in ${duration(seconds * 1000)}` : "now";
+      // (a number and its unit stay on one line)
+      const when = seconds > 0 ? `in ${duration(seconds * 1000).replace(" ", "\u00a0")}` : "now";
       return { word: "Retrying", line: `${doing.why}. Trying again ${when}` };
     }
     case "tool": {
@@ -119,7 +121,8 @@ export function quietLine(doing: Doing, heardAt: number, now: number): string | 
   // in steps: the clock beside it counts the seconds, this line stays calm
   const seconds = Math.floor(silentMs / 5000) * 5;
   const minutes = Math.floor(seconds / 60);
-  const time = minutes === 0 ? `${seconds} s` : minutes === 1 ? "over a minute" : `over ${minutes} minutes`;
+  const time =
+    minutes === 0 ? `${seconds}\u00a0s` : minutes === 1 ? "over a minute" : `over ${minutes} minutes`;
   const why = doing.kind === "thinking" ? "Long thoughts can do that" : "Claude may be busy";
   return `Quiet for ${time}. ${why}; you can keep waiting or stop.`;
 }

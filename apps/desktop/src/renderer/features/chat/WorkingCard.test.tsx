@@ -71,7 +71,7 @@ afterEach(() => {
 
 describe("what the run is doing, from its newest event", () => {
   it.each<[string, Body[], string, string]>([
-    ["sent, nothing back yet", [started, step()], "Waiting", "Waiting for Claude"],
+    ["sent, nothing back yet", [started, step()], "Waiting for Claude", "Waiting for Claude"],
     ["a thought without a title", [started, step(), thinking()], "Thinking", "Claude is thinking"],
     [
       "a thought with titles: the latest",
@@ -118,7 +118,7 @@ describe("what the run is doing, from its newest event", () => {
         { type: "progress", step: "checking", label: "Checking the plan" },
         done("edit_plan"),
       ],
-      "Waiting",
+      "Waiting for Claude",
       "Waiting for Claude",
     ],
     [
@@ -144,7 +144,7 @@ describe("what the run is doing, from its newest event", () => {
     [
       "writing the reply",
       [started, thinking("Summing up"), { type: "text_delta", step: 0, text: "Done." }],
-      "Writing",
+      "Replying",
       "Claude is writing a reply",
     ],
     ["a call this app has no words for", [started, call("something_new")], "Working", "Working"],
@@ -165,9 +165,9 @@ describe("what the run is doing, from its newest event", () => {
       kind: "retrying",
       text: retryNotice({ why: "Connection lost", seconds: 4 }),
     });
-    expect(view()).toMatchObject({ word: "Retrying", line: "Connection lost. Trying again in 4 s" });
+    expect(view()).toMatchObject({ word: "Retrying", line: "Connection lost. Trying again in 4\u00a0s" });
     vi.advanceTimersByTime(1500);
-    expect(view()?.line).toBe("Connection lost. Trying again in 3 s");
+    expect(view()?.line).toBe("Connection lost. Trying again in 3\u00a0s");
     vi.advanceTimersByTime(3000);
     expect(view()?.line).toBe("Connection lost. Trying again now");
     // the countdown is on the card alone: no line under it that goes on saying "in 4s"

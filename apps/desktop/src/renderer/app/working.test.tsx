@@ -90,7 +90,7 @@ describe("before the first map", () => {
     expect(screen.queryByRole("heading", { name: "No map yet" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Draw the first plan" })).toBeNull();
     const line = "Waiting for Claude";
-    expect(said()).toEqual({ stepper: " · waiting", bar: "Waiting…", chat: line, stage: line });
+    expect(said()).toEqual({ stepper: "· waiting", bar: `${line}…`, chat: line, stage: line });
     await act(async () => {
       await Promise.resolve();
     });
@@ -101,21 +101,21 @@ describe("before the first map", () => {
       { type: "thinking", turnId: "t1", step: 0, title: "Deciding how the levels connect" },
     );
     const thinking = "Thinking: Deciding how the levels connect";
-    expect(said()).toEqual({ stepper: " · thinking", bar: "Thinking…", chat: thinking, stage: thinking });
+    expect(said()).toEqual({ stepper: "· thinking", bar: "Thinking…", chat: thinking, stage: thinking });
 
     play(
       { type: "tool_call_started", turnId: "t1", step: 0, callId: "c1", name: "create_plan" },
       { type: "progress", turnId: "t1", step: "laying_out_level", label: "Laying out Level 1 · Crypt" },
     );
     const level = "Laying out Level 1 · Crypt";
-    expect(said()).toEqual({ stepper: " · drawing", bar: "Drawing…", chat: level, stage: level });
+    expect(said()).toEqual({ stepper: "· drawing", bar: "Drawing…", chat: level, stage: level });
     expect(screen.getByRole("heading", { name: "Drawing the first plan" })).toBeInTheDocument();
 
     // Stop on the stage's own card says so in all of them
     const card = document.querySelector<HTMLElement>(".empty__card");
     fireEvent.click(within(card as HTMLElement).getByRole("button", { name: "Stop" }));
     const stopping = "Stopping…";
-    expect(said()).toEqual({ stepper: " · stopping", bar: stopping, chat: stopping, stage: stopping });
+    expect(said()).toEqual({ stepper: "· stopping", bar: stopping, chat: stopping, stage: stopping });
     for (const b of screen.getAllByRole("button", { name: /^Stop/ })) expect(b).toBeDisabled();
   });
 
