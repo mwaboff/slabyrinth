@@ -133,6 +133,7 @@ function planOf(p: Partial<PlanFacts>): PlanFacts {
     sunkByPlan: new Set(),
     spans: new Set(),
     bodies: new Set(),
+    heldAnyWay: new Set(),
     levelBase: [0],
     waterPlane: [-Infinity],
     cellAt: (li, x, z) =>

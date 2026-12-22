@@ -844,6 +844,10 @@ const SWITCHES = {
     9,
     "An assembly's member is read on the line its pieces were laid along, bent, turned or rising (arrange/joints.ts ownLineBreaks): two sections with a gap between their ends, or a piece touching none of the rest, is verify_member_broken, and it may be held anywhere along it. Before, every member had to be one straight line, so a bent path, a rising one, a path off the 15 degree turns and a run of blocky pieces were all reported as broken.",
   ),
+  assemblyHeldAnyWay: on(
+    9,
+    "The 3D check holds a piece of an assembly by whatever its real surface touches, in any direction (scene3d checks/support.ts), the rule and the slack the build's own check reads by (compile/verify/assemblies.ts floatingGroups). Before, the 3D check held a loose piece only from below, so an arm fixed to a post's side was said to float in the close-up and to stand in the build.",
+  ),
 } as const satisfies Record<string, SwitchDeclaration>;
 
 /** The name of a behaviour switch: a key of SWITCHES, so a misspelt `profile.name` is a compile error. */
