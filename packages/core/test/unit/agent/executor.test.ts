@@ -724,6 +724,24 @@ describe("other tools", () => {
     expect(text(none)).toContain("unavailable");
   });
 
+  it("compile_preview is not clean while the plan's own findings are open, as edit_plan says of the same version", async () => {
+    expect(JSON.parse(text(await exec(ctx(plan, 3), "compile_preview", {})))).toMatchObject({
+      checks: "clean: no build errors or warnings",
+    });
+    const shut = structuredClone(plan);
+    for (const l of shut.levels) l.openings = [];
+    const said = text(await exec(ctx(shut, 3), "view_plan", { format: "outline" }));
+    const [, errors, warnings] = /NOT CLEAN — (\d+) errors?, (\d+) warnings?/.exec(said) ?? [];
+    expect(Number(errors) + Number(warnings)).toBeGreaterThan(0);
+    const { checks } = JSON.parse(text(await exec(ctx(shut, 3), "compile_preview", {}))) as {
+      checks: string;
+    };
+    expect(checks).toContain(
+      `NOT CLEAN: no build errors or warnings, but the plan has ${errors ?? ""} error(s), ${warnings ?? ""} warning(s) open: `,
+    );
+    expect(checks).toMatch(/area_sealed ×\d \(\w+/);
+  });
+
   it("list_catalog", async () => {
     expect(text(await exec(ctx(null), "list_catalog", { what: "themes" }))).toContain("stone_dungeon");
     expect(

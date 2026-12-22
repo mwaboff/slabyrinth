@@ -130,6 +130,35 @@ describe("the names in a sentence", () => {
       );
   });
 
+  it("call water water, not a chasm, and say how far a river lies from where it was planned", () => {
+    const river = (points: Array<[number, number]>): MapPlan => {
+      const p = JSON.parse(glen) as MapPlan;
+      const l = level(p);
+      Object.assign(p, { generator: 9, levels: [l], links: [] });
+      Object.assign(l, {
+        areas: [],
+        openings: [],
+        features: [],
+        structures: [],
+        stamps: [],
+        lines: [],
+        stalls: [],
+      });
+      l.bounds = { x: 0, y: 0, w: 40, h: 30 };
+      l.terrain = [{ id: "s", op: "chasm", points, width: 3, depth: 1, floor: "water_deep", meander: 0 }];
+      return p;
+    };
+    const bowed = river([[0, 14], [14, 29], [26, 29], [39, 14]]); // prettier-ignore
+    expect(lines(bowed)).toContain(
+      "The river runs up to 5 tiles from where it was planned, because it winds and keeps off the edges of the map.",
+    );
+    expect(lines(river([[10, 14], [28, 15]]))).toContain(
+      "The river runs on to the edge of the map, past where it was planned to end.",
+    ); // prettier-ignore
+    const words = issueWords(bowed)({ code: "no_effect", message: 'chasm "s" cut nothing', elementId: "s" });
+    expect(words).toBe("The water didn't change anything on the map.");
+  });
+
   it("leave no id, code or cell number in what a real plan is told", () => {
     const broken = plan((x) => {
       const l = level(x);

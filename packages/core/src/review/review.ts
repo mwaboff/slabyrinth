@@ -885,14 +885,17 @@ function straight(c: Ctx): DesignNote[] {
           ? `give the water of "${area}" a bank that bends: an outline off the straight (a polygon or cells shape), or build that edge as a quay (an area of stone or planks along it)`
           : "make the channel meander (a chasm op with a water floor, or points that bend) and vary its width",
     });
+  // (water drawn along an edge is laid there now: it may be what was asked for)
+  const ifRiver = c.gen.waterAsDrawn
+    ? "fine for a shore or a moat that was asked for; if it is a river, "
+    : "";
   if (water.length >= 12 && onEdge / water.length > T.waterOnEdge)
     out.push({
       code: "water_on_edge",
       levelId: L.id,
       score: T.weight * 0.8 * over(onEdge / water.length, T.waterOnEdge),
       message: `${Math.round((onEdge / water.length) * 100)}% of the water hugs the board edge`,
-      action:
-        "run the water across the map from one edge to another, through the play space, instead of along the border",
+      action: `${ifRiver}run the water across the map from one edge to another, through the play space, instead of along the border`,
     });
   else if (water.length >= 12) {
     // a course that keeps to a strip along one edge, parallel to it, the whole way across
@@ -912,8 +915,7 @@ function straight(c: Ctx): DesignNote[] {
         levelId: L.id,
         score: T.weight * 0.8 * over(share, T.edgeBandShare),
         message: `the water keeps to a strip along the ${name} edge (${Math.round(share * 100)}% of it), parallel to the border`,
-        action:
-          "bring it through the play space: bend its points toward the middle of the map, entering on one edge and leaving on another",
+        action: `${ifRiver}bring it through the play space: bend its points toward the middle of the map, entering on one edge and leaving on another`,
       });
       break;
     }

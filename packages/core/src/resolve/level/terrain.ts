@@ -18,8 +18,7 @@ import { elementSeed, subSeed } from "../../util/hash";
 import { isNaturalGround, isWater } from "../materials";
 import { organicTiers } from "../organic";
 import { trailCells } from "../trail";
-import { STILL_WATER, riverCourse } from "../water";
-import { type ChasmRecords, applyChasm, boardBox, keepOffHighGround } from "./chasms";
+import { type ChasmRecords, applyChasm, tellMoved, waterCourse } from "./chasms";
 import { type FloorOpeningRecords, applyFloorOpening } from "./floorOpenings";
 import type { ReadOnly, ResolveGrid } from "./grid";
 import { type PathRecords, stepPathSpurs, stepPavements } from "./paths";
@@ -306,11 +305,7 @@ function applyTerrain(
         !road &&
         (op.style ?? (isNaturalGround(op.material) || wetPath ? "natural" : "straight")) === "natural";
       const drawn = op.points ?? connectPoints(work, op.connect ?? [], path, op.id, !natural0);
-      // a river or brook crosses the map: from one board edge to another, off the border in between
-      const base =
-        work.profile.riverCourses && wetPath && op.points !== undefined && !STILL_WATER.test(op.id)
-          ? keepOffHighGround(work, drawn, riverCourse(drawn, boardBox(work), op.width))
-          : drawn;
+      const base = wetPath && op.points !== undefined ? waterCourse(work, op, drawn).course : drawn;
       const natural = natural0;
       // a straight road never wobbles: jitter only for paths that do not ask for straight
       const straightOnly = road || (work.profile.naturalPaths && op.style === "straight");
@@ -342,6 +337,7 @@ function applyTerrain(
       }
       if (op.kerb === true && !road)
         paths.pendingKerbs.push({ cells: new Set(touched), material: op.material, seed, anchors, natural });
+      if (wetPath) tellMoved(work, op, drawn, base, touched, path);
       paths.drawn.push({ op, cells: touched.slice() });
       break;
     }
@@ -464,9 +460,14 @@ const OUTLINE = {
  * Generator 2, open-air natural levels: the board gets a ragged, rounded outline (about 80–90% of its rectangle,
  * stepping in 2-cell blocks) with a strip of low ground about 2 cells wide inside it, so a rise never meets the
  * board edge. Cells outside become void. Paths, water, areas, structures and explicit features keep their cells,
- * so roads and rivers still reach the true edge. Built-up levels (buildings or roads) keep their rectangle.
+ * so roads and rivers still reach the true edge, and the banks a chasm's bridge stands on are kept (generator 9).
+ * Built-up levels (buildings or roads) keep their rectangle.
  */
-export function stepOutline(work: ResolveGrid, paths: ReadOnly<PathRecords>): void {
+export function stepOutline(
+  work: ResolveGrid,
+  paths: ReadOnly<PathRecords>,
+  chasms: ReadOnly<ChasmRecords>,
+): void {
   const base = work.level.base;
   if (!work.profile.naturalLevelOutline || base.type !== "ground" || work.level.outline === "rect") return;
   if (!isNaturalGround(base.material)) return;
@@ -481,7 +482,7 @@ export function stepOutline(work: ResolveGrid, paths: ReadOnly<PathRecords>): vo
   const keep = (i: number): boolean => {
     const f = work.flags[i] as number;
     if ((f & (CELL_FLAG.PATH | CELL_FLAG.WATER | CELL_FLAG.BRIDGE | CELL_FLAG.LINK)) !== 0) return true;
-    if (work.ownerAt(i) !== undefined || work.objectAt(i) !== null) return true;
+    if (work.ownerAt(i) !== undefined || work.objectAt(i) !== null || chasms.landings.has(i)) return true;
     return work.structs?.reservedCell(i) === true;
   };
   // the plan's own features keep their cells too

@@ -8395,13 +8395,13 @@ plans/old-stones-glade-v6 review competing_focals 1
 plans/old-stones-glade-v6 review flat_map 1
 plans/old-stones-glade-v6 review rows_or_even_scatter 1
 plans/old-stones-glade-v6 review straight_natural 2
-plans/old-stones-glade-v6@9 g pieces feature 498
-plans/old-stones-glade-v6@9 g pieces fill 246
-plans/old-stones-glade-v6@9 g pieces floor 497
+plans/old-stones-glade-v6@9 g pieces feature 549
+plans/old-stones-glade-v6@9 g pieces fill 276
+plans/old-stones-glade-v6@9 g pieces floor 527
 plans/old-stones-glade-v6@9 g pieces ledge 49
-plans/old-stones-glade-v6@9 g layer site 1290
-plans/old-stones-glade-v6@9 g part floor:floor.dirt 112
-plans/old-stones-glade-v6@9 g part floor:floor.grass 329
+plans/old-stones-glade-v6@9 g layer site 1401
+plans/old-stones-glade-v6@9 g part floor:floor.dirt 125
+plans/old-stones-glade-v6@9 g part floor:floor.grass 326
 plans/old-stones-glade-v6@9 g part g~bands1#0 1
 plans/old-stones-glade-v6@9 g part g~bands1#1 1
 plans/old-stones-glade-v6@9 g part g~bands1#10 1
@@ -8438,8 +8438,37 @@ plans/old-stones-glade-v6@9 g part g~bands1#38 1
 plans/old-stones-glade-v6@9 g part g~bands1#39 1
 plans/old-stones-glade-v6@9 g part g~bands1#4 1
 plans/old-stones-glade-v6@9 g part g~bands1#40 1
+plans/old-stones-glade-v6@9 g part g~bands1#41 1
+plans/old-stones-glade-v6@9 g part g~bands1#42 1
+plans/old-stones-glade-v6@9 g part g~bands1#43 1
+plans/old-stones-glade-v6@9 g part g~bands1#44 1
+plans/old-stones-glade-v6@9 g part g~bands1#45 1
+plans/old-stones-glade-v6@9 g part g~bands1#46 1
+plans/old-stones-glade-v6@9 g part g~bands1#47 1
+plans/old-stones-glade-v6@9 g part g~bands1#48 1
+plans/old-stones-glade-v6@9 g part g~bands1#49 1
 plans/old-stones-glade-v6@9 g part g~bands1#5 1
+plans/old-stones-glade-v6@9 g part g~bands1#50 1
+plans/old-stones-glade-v6@9 g part g~bands1#51 1
+plans/old-stones-glade-v6@9 g part g~bands1#52 1
+plans/old-stones-glade-v6@9 g part g~bands1#53 1
+plans/old-stones-glade-v6@9 g part g~bands1#54 1
+plans/old-stones-glade-v6@9 g part g~bands1#55 1
+plans/old-stones-glade-v6@9 g part g~bands1#56 1
+plans/old-stones-glade-v6@9 g part g~bands1#57 1
+plans/old-stones-glade-v6@9 g part g~bands1#58 1
+plans/old-stones-glade-v6@9 g part g~bands1#59 1
 plans/old-stones-glade-v6@9 g part g~bands1#6 1
+plans/old-stones-glade-v6@9 g part g~bands1#60 1
+plans/old-stones-glade-v6@9 g part g~bands1#61 1
+plans/old-stones-glade-v6@9 g part g~bands1#62 1
+plans/old-stones-glade-v6@9 g part g~bands1#63 1
+plans/old-stones-glade-v6@9 g part g~bands1#64 1
+plans/old-stones-glade-v6@9 g part g~bands1#65 1
+plans/old-stones-glade-v6@9 g part g~bands1#66 1
+plans/old-stones-glade-v6@9 g part g~bands1#67 1
+plans/old-stones-glade-v6@9 g part g~bands1#68 1
+plans/old-stones-glade-v6@9 g part g~bands1#69 1
 plans/old-stones-glade-v6@9 g part g~bands1#7 1
 plans/old-stones-glade-v6@9 g part g~bands1#8 1
 plans/old-stones-glade-v6@9 g part g~bands1#9 1
@@ -8494,41 +8523,41 @@ plans/old-stones-glade-v6@9 g part g~bands3#31 1
 plans/old-stones-glade-v6@9 g part g~bands3#32 1
 plans/old-stones-glade-v6@9 g part g~bands3#33 1
 plans/old-stones-glade-v6@9 g part g~bands3#34 1
+plans/old-stones-glade-v6@9 g part g~bands3#35 1
 plans/old-stones-glade-v6@9 g part g~bands3#4 1
 plans/old-stones-glade-v6@9 g part g~bands3#5 1
 plans/old-stones-glade-v6@9 g part g~bands3#6 1
 plans/old-stones-glade-v6@9 g part g~bands3#7 1
 plans/old-stones-glade-v6@9 g part g~bands3#8 1
 plans/old-stones-glade-v6@9 g part g~bands3#9 1
-plans/old-stones-glade-v6@9 g part g~bands4#0 1
-plans/old-stones-glade-v6@9 g part g~bands4#1 1
-plans/old-stones-glade-v6@9 g part g~bands4#2 1
-plans/old-stones-glade-v6@9 g part g~bands4#3 1
-plans/old-stones-glade-v6@9 g part g~bands4#4 1
-plans/old-stones-glade-v6@9 g part g~bands4#5 1
 plans/old-stones-glade-v6@9 g feature accent_light 1
 plans/old-stones-glade-v6@9 g feature bones 1
 plans/old-stones-glade-v6@9 g feature candles 3
-plans/old-stones-glade-v6@9 g feature cliff_crest 81
-plans/old-stones-glade-v6@9 g feature cluster_tall 69
-plans/old-stones-glade-v6@9 g feature edge_dressing 14
+plans/old-stones-glade-v6@9 g feature cliff_crest 82
+plans/old-stones-glade-v6@9 g feature cluster_tall 64
+plans/old-stones-glade-v6@9 g feature debris 1
+plans/old-stones-glade-v6@9 g feature edge_dressing 26
 plans/old-stones-glade-v6@9 g feature fire_pit 1
-plans/old-stones-glade-v6@9 g feature formation 6
-plans/old-stones-glade-v6@9 g feature ground_cover 54
+plans/old-stones-glade-v6@9 g feature formation 4
+plans/old-stones-glade-v6@9 g feature ground_cover 42
 plans/old-stones-glade-v6@9 g feature landmark 1
 plans/old-stones-glade-v6@9 g feature log 1
-plans/old-stones-glade-v6@9 g feature monolith 4
-plans/old-stones-glade-v6@9 g feature reeds 17
-plans/old-stones-glade-v6@9 g feature root 3
-plans/old-stones-glade-v6@9 g feature skull_pile 3
-plans/old-stones-glade-v6@9 g feature small_detail 21
-plans/old-stones-glade-v6@9 g feature stump 1
-plans/old-stones-glade-v6@9 g feature undergrowth 79
+plans/old-stones-glade-v6@9 g feature monolith 1
+plans/old-stones-glade-v6@9 g feature reeds 50
+plans/old-stones-glade-v6@9 g feature rock 1
+plans/old-stones-glade-v6@9 g feature root 5
+plans/old-stones-glade-v6@9 g feature sack 1
+plans/old-stones-glade-v6@9 g feature skull_pile 2
+plans/old-stones-glade-v6@9 g feature small_detail 20
+plans/old-stones-glade-v6@9 g feature stump 2
+plans/old-stones-glade-v6@9 g feature torch_floor 1
+plans/old-stones-glade-v6@9 g feature undergrowth 81
 plans/old-stones-glade-v6@9 diag info footprint_mismatch 7
 plans/old-stones-glade-v6@9 diag info verify_props_overlap 1
 plans/old-stones-glade-v6@9 diag info verify_water_level 1
 plans/old-stones-glade-v6@9 review flat_map 1
-plans/old-stones-glade-v6@9 review rows_or_even_scatter 1
+plans/old-stones-glade-v6@9 review rows_or_even_scatter 2
+plans/old-stones-glade-v6@9 review straight_natural 3
 plans/outdoor-scatter g pieces feature 99
 plans/outdoor-scatter g pieces floor 495
 plans/outdoor-scatter g pieces opening 1
@@ -11931,16 +11960,16 @@ plans/three-step-glen-v1 review board_edge_bare 1
 plans/three-step-glen-v1 review landmark_against_wall 1
 plans/three-step-glen-v1 review rows_or_even_scatter 2
 plans/three-step-glen-v1 review straight_natural 1
-plans/three-step-glen-v1@9 glen pieces feature 350
-plans/three-step-glen-v1@9 glen pieces fill 373
-plans/three-step-glen-v1@9 glen pieces floor 596
-plans/three-step-glen-v1@9 glen pieces ledge 224
-plans/three-step-glen-v1@9 glen pieces link 5
-plans/three-step-glen-v1@9 glen pieces wall 3
-plans/three-step-glen-v1@9 glen layer site 1551
-plans/three-step-glen-v1@9 glen part floor:floor.bridge_wood 2
+plans/three-step-glen-v1@9 glen pieces feature 336
+plans/three-step-glen-v1@9 glen pieces fill 375
+plans/three-step-glen-v1@9 glen pieces floor 600
+plans/three-step-glen-v1@9 glen pieces ledge 222
+plans/three-step-glen-v1@9 glen pieces link 4
+plans/three-step-glen-v1@9 glen pieces wall 4
+plans/three-step-glen-v1@9 glen layer site 1541
+plans/three-step-glen-v1@9 glen part floor:floor.bridge_wood 3
 plans/three-step-glen-v1@9 glen part floor:floor.dirt 98
-plans/three-step-glen-v1@9 glen part floor:floor.grass 219
+plans/three-step-glen-v1@9 glen part floor:floor.grass 221
 plans/three-step-glen-v1@9 glen part floor:floor.rock 117
 plans/three-step-glen-v1@9 glen part floor:floor.water_shallow 2
 plans/three-step-glen-v1@9 glen part glen~bands1#0 1
@@ -12040,8 +12069,6 @@ plans/three-step-glen-v1@9 glen part glen~bands3#24 1
 plans/three-step-glen-v1@9 glen part glen~bands3#25 1
 plans/three-step-glen-v1@9 glen part glen~bands3#26 1
 plans/three-step-glen-v1@9 glen part glen~bands3#27 1
-plans/three-step-glen-v1@9 glen part glen~bands3#28 1
-plans/three-step-glen-v1@9 glen part glen~bands3#29 1
 plans/three-step-glen-v1@9 glen part glen~bands3#3 1
 plans/three-step-glen-v1@9 glen part glen~bands3#4 1
 plans/three-step-glen-v1@9 glen part glen~bands3#5 1
@@ -12053,6 +12080,9 @@ plans/three-step-glen-v1@9 glen part glen~bands4#0 1
 plans/three-step-glen-v1@9 glen part glen~bands4#1 1
 plans/three-step-glen-v1@9 glen part glen~bands4#10 1
 plans/three-step-glen-v1@9 glen part glen~bands4#11 1
+plans/three-step-glen-v1@9 glen part glen~bands4#12 1
+plans/three-step-glen-v1@9 glen part glen~bands4#13 1
+plans/three-step-glen-v1@9 glen part glen~bands4#14 1
 plans/three-step-glen-v1@9 glen part glen~bands4#2 1
 plans/three-step-glen-v1@9 glen part glen~bands4#3 1
 plans/three-step-glen-v1@9 glen part glen~bands4#4 1
@@ -12062,19 +12092,19 @@ plans/three-step-glen-v1@9 glen part glen~bands4#7 1
 plans/three-step-glen-v1@9 glen part glen~bands4#8 1
 plans/three-step-glen-v1@9 glen part glen~bands4#9 1
 plans/three-step-glen-v1@9 glen feature accent_light 1
-plans/three-step-glen-v1@9 glen feature cliff_crest 28
+plans/three-step-glen-v1@9 glen feature cliff_crest 29
 plans/three-step-glen-v1@9 glen feature cliff_face 40
-plans/three-step-glen-v1@9 glen feature cluster_tall 37
+plans/three-step-glen-v1@9 glen feature cluster_tall 35
 plans/three-step-glen-v1@9 glen feature dead_tree 1
-plans/three-step-glen-v1@9 glen feature edge_dressing 22
-plans/three-step-glen-v1@9 glen feature formation 2
-plans/three-step-glen-v1@9 glen feature ground_cover 32
+plans/three-step-glen-v1@9 glen feature edge_dressing 21
+plans/three-step-glen-v1@9 glen feature formation 1
+plans/three-step-glen-v1@9 glen feature ground_cover 39
 plans/three-step-glen-v1@9 glen feature landmark 1
-plans/three-step-glen-v1@9 glen feature reeds 47
-plans/three-step-glen-v1@9 glen feature root 15
-plans/three-step-glen-v1@9 glen feature small_detail 8
-plans/three-step-glen-v1@9 glen feature undergrowth 52
-plans/three-step-glen-v1@9 diag info footprint_mismatch 9
+plans/three-step-glen-v1@9 glen feature reeds 48
+plans/three-step-glen-v1@9 glen feature root 14
+plans/three-step-glen-v1@9 glen feature small_detail 12
+plans/three-step-glen-v1@9 glen feature undergrowth 45
+plans/three-step-glen-v1@9 diag info footprint_mismatch 8
 plans/three-step-glen-v1@9 diag info verify_props_overlap 1
 plans/three-step-glen-v1@9 diag info verify_water_level 1
 plans/three-step-glen-v1@9 review bare_ground 1
@@ -22147,13 +22177,13 @@ gen/dressed-forest-v4 review competing_focals 1
 gen/dressed-forest-v4 review flat_map 1
 gen/dressed-forest-v4 review rows_or_even_scatter 1
 gen/dressed-forest-v4 review straight_natural 1
-gen/dressed-forest-v4@9 g pieces feature 557
-gen/dressed-forest-v4@9 g pieces fill 246
-gen/dressed-forest-v4@9 g pieces floor 472
+gen/dressed-forest-v4@9 g pieces feature 537
+gen/dressed-forest-v4@9 g pieces fill 276
+gen/dressed-forest-v4@9 g pieces floor 505
 gen/dressed-forest-v4@9 g pieces ledge 47
-gen/dressed-forest-v4@9 g layer site 1322
-gen/dressed-forest-v4@9 g part floor:floor.dirt 95
-gen/dressed-forest-v4@9 g part floor:floor.grass 321
+gen/dressed-forest-v4@9 g layer site 1365
+gen/dressed-forest-v4@9 g part floor:floor.dirt 109
+gen/dressed-forest-v4@9 g part floor:floor.grass 320
 gen/dressed-forest-v4@9 g part g~bands1#0 1
 gen/dressed-forest-v4@9 g part g~bands1#1 1
 gen/dressed-forest-v4@9 g part g~bands1#10 1
@@ -22222,8 +22252,30 @@ gen/dressed-forest-v4@9 g part g~bands1#67 1
 gen/dressed-forest-v4@9 g part g~bands1#68 1
 gen/dressed-forest-v4@9 g part g~bands1#69 1
 gen/dressed-forest-v4@9 g part g~bands1#7 1
+gen/dressed-forest-v4@9 g part g~bands1#70 1
+gen/dressed-forest-v4@9 g part g~bands1#71 1
+gen/dressed-forest-v4@9 g part g~bands1#72 1
+gen/dressed-forest-v4@9 g part g~bands1#73 1
+gen/dressed-forest-v4@9 g part g~bands1#74 1
+gen/dressed-forest-v4@9 g part g~bands1#75 1
+gen/dressed-forest-v4@9 g part g~bands1#76 1
+gen/dressed-forest-v4@9 g part g~bands1#77 1
+gen/dressed-forest-v4@9 g part g~bands1#78 1
+gen/dressed-forest-v4@9 g part g~bands1#79 1
 gen/dressed-forest-v4@9 g part g~bands1#8 1
+gen/dressed-forest-v4@9 g part g~bands1#80 1
+gen/dressed-forest-v4@9 g part g~bands1#81 1
+gen/dressed-forest-v4@9 g part g~bands1#82 1
+gen/dressed-forest-v4@9 g part g~bands1#83 1
+gen/dressed-forest-v4@9 g part g~bands1#84 1
+gen/dressed-forest-v4@9 g part g~bands1#85 1
+gen/dressed-forest-v4@9 g part g~bands1#86 1
+gen/dressed-forest-v4@9 g part g~bands1#87 1
+gen/dressed-forest-v4@9 g part g~bands1#88 1
+gen/dressed-forest-v4@9 g part g~bands1#89 1
 gen/dressed-forest-v4@9 g part g~bands1#9 1
+gen/dressed-forest-v4@9 g part g~bands1#90 1
+gen/dressed-forest-v4@9 g part g~bands1#91 1
 gen/dressed-forest-v4@9 g part g~bands2#0 1
 gen/dressed-forest-v4@9 g part g~bands2#1 1
 gen/dressed-forest-v4@9 g part g~bands2#10 1
@@ -22266,42 +22318,34 @@ gen/dressed-forest-v4@9 g part g~bands3#6 1
 gen/dressed-forest-v4@9 g part g~bands3#7 1
 gen/dressed-forest-v4@9 g part g~bands3#8 1
 gen/dressed-forest-v4@9 g part g~bands3#9 1
-gen/dressed-forest-v4@9 g part g~bands4#0 1
-gen/dressed-forest-v4@9 g part g~bands4#1 1
-gen/dressed-forest-v4@9 g part g~bands4#2 1
-gen/dressed-forest-v4@9 g part g~bands4#3 1
-gen/dressed-forest-v4@9 g part g~bands4#4 1
-gen/dressed-forest-v4@9 g part g~bands4#5 1
-gen/dressed-forest-v4@9 g part g~bands4#6 1
-gen/dressed-forest-v4@9 g part g~bands4#7 1
-gen/dressed-forest-v4@9 g part g~bands4#8 1
 gen/dressed-forest-v4@9 g feature accent_light 1
 gen/dressed-forest-v4@9 g feature bones 1
-gen/dressed-forest-v4@9 g feature candles 3
-gen/dressed-forest-v4@9 g feature chest 1
-gen/dressed-forest-v4@9 g feature cliff_crest 93
-gen/dressed-forest-v4@9 g feature cluster_tall 82
-gen/dressed-forest-v4@9 g feature dead_tree 1
-gen/dressed-forest-v4@9 g feature edge_dressing 23
+gen/dressed-forest-v4@9 g feature cave_in 1
+gen/dressed-forest-v4@9 g feature cliff_crest 87
+gen/dressed-forest-v4@9 g feature cluster_tall 77
+gen/dressed-forest-v4@9 g feature debris 1
+gen/dressed-forest-v4@9 g feature edge_dressing 30
 gen/dressed-forest-v4@9 g feature fire_pit 1
-gen/dressed-forest-v4@9 g feature formation 15
-gen/dressed-forest-v4@9 g feature ground_cover 53
+gen/dressed-forest-v4@9 g feature formation 9
+gen/dressed-forest-v4@9 g feature ground_cover 45
 gen/dressed-forest-v4@9 g feature landmark 1
-gen/dressed-forest-v4@9 g feature log 1
-gen/dressed-forest-v4@9 g feature reeds 24
-gen/dressed-forest-v4@9 g feature root 4
-gen/dressed-forest-v4@9 g feature sack 2
+gen/dressed-forest-v4@9 g feature log 2
+gen/dressed-forest-v4@9 g feature reeds 41
+gen/dressed-forest-v4@9 g feature root 6
+gen/dressed-forest-v4@9 g feature rubble 1
+gen/dressed-forest-v4@9 g feature sack 1
 gen/dressed-forest-v4@9 g feature skull_pile 1
-gen/dressed-forest-v4@9 g feature small_detail 25
-gen/dressed-forest-v4@9 g feature standing_stone 2
-gen/dressed-forest-v4@9 g feature undergrowth 95
-gen/dressed-forest-v4@9 diag info footprint_mismatch 8
+gen/dressed-forest-v4@9 g feature small_detail 18
+gen/dressed-forest-v4@9 g feature stump 2
+gen/dressed-forest-v4@9 g feature undergrowth 84
+gen/dressed-forest-v4@9 diag info footprint_mismatch 9
 gen/dressed-forest-v4@9 diag info role_missing 1
 gen/dressed-forest-v4@9 diag info verify_props_overlap 1
 gen/dressed-forest-v4@9 diag info verify_water_level 1
 gen/dressed-forest-v4@9 review flat_map 1
-gen/dressed-forest-v4@9 review focal_unlit 1
 gen/dressed-forest-v4@9 review rows_or_even_scatter 2
+gen/dressed-forest-v4@9 review straight_natural 2
+gen/dressed-forest-v4@9 review water_on_edge 1
 gen/hillside-v5 hill pieces feature 209
 gen/hillside-v5 hill pieces fill 243
 gen/hillside-v5 hill pieces floor 469
@@ -22340,18 +22384,18 @@ gen/hillside-v5 review cliff_even_spacing 1
 gen/hillside-v5 review cliff_unclad 1
 gen/hillside-v5 review cliff_unclad_low 1
 gen/hillside-v5 review straight_natural 1
-gen/hillside-v5@9 hill pieces feature 227
-gen/hillside-v5@9 hill pieces fill 264
-gen/hillside-v5@9 hill pieces floor 379
+gen/hillside-v5@9 hill pieces feature 213
+gen/hillside-v5@9 hill pieces fill 236
+gen/hillside-v5@9 hill pieces floor 372
 gen/hillside-v5@9 hill pieces ledge 53
 gen/hillside-v5@9 hill pieces link 9
-gen/hillside-v5@9 hill pieces wall 29
-gen/hillside-v5@9 hill layer site 961
-gen/hillside-v5@9 hill part floor:floor.bridge_wood 11
+gen/hillside-v5@9 hill pieces wall 30
+gen/hillside-v5@9 hill layer site 913
+gen/hillside-v5@9 hill part floor:floor.bridge_wood 12
 gen/hillside-v5@9 hill part floor:floor.dirt 40
-gen/hillside-v5@9 hill part floor:floor.grass 226
+gen/hillside-v5@9 hill part floor:floor.grass 218
 gen/hillside-v5@9 hill part floor:floor.rock 36
-gen/hillside-v5@9 hill part floor:floor.water_shallow 1
+gen/hillside-v5@9 hill part floor:floor.water_shallow 2
 gen/hillside-v5@9 hill part floor:floor.wood_plank 6
 gen/hillside-v5@9 hill part hill~bands0#0 1
 gen/hillside-v5@9 hill part hill~bands0#1 1
@@ -22416,7 +22460,18 @@ gen/hillside-v5@9 hill part hill~bands3#12 1
 gen/hillside-v5@9 hill part hill~bands3#13 1
 gen/hillside-v5@9 hill part hill~bands3#14 1
 gen/hillside-v5@9 hill part hill~bands3#15 1
+gen/hillside-v5@9 hill part hill~bands3#16 1
+gen/hillside-v5@9 hill part hill~bands3#17 1
+gen/hillside-v5@9 hill part hill~bands3#18 1
+gen/hillside-v5@9 hill part hill~bands3#19 1
 gen/hillside-v5@9 hill part hill~bands3#2 1
+gen/hillside-v5@9 hill part hill~bands3#20 1
+gen/hillside-v5@9 hill part hill~bands3#21 1
+gen/hillside-v5@9 hill part hill~bands3#22 1
+gen/hillside-v5@9 hill part hill~bands3#23 1
+gen/hillside-v5@9 hill part hill~bands3#24 1
+gen/hillside-v5@9 hill part hill~bands3#25 1
+gen/hillside-v5@9 hill part hill~bands3#26 1
 gen/hillside-v5@9 hill part hill~bands3#3 1
 gen/hillside-v5@9 hill part hill~bands3#4 1
 gen/hillside-v5@9 hill part hill~bands3#5 1
@@ -22424,30 +22479,29 @@ gen/hillside-v5@9 hill part hill~bands3#6 1
 gen/hillside-v5@9 hill part hill~bands3#7 1
 gen/hillside-v5@9 hill part hill~bands3#8 1
 gen/hillside-v5@9 hill part hill~bands3#9 1
-gen/hillside-v5@9 hill feature accent_light 1
 gen/hillside-v5@9 hill feature campfire 1
-gen/hillside-v5@9 hill feature cliff_crest 34
+gen/hillside-v5@9 hill feature cliff_crest 32
 gen/hillside-v5@9 hill feature cliff_face 25
-gen/hillside-v5@9 hill feature cluster_tall 16
+gen/hillside-v5@9 hill feature cluster_tall 11
 gen/hillside-v5@9 hill feature dead_tree 1
-gen/hillside-v5@9 hill feature edge_dressing 9
-gen/hillside-v5@9 hill feature formation 2
-gen/hillside-v5@9 hill feature ground_cover 6
+gen/hillside-v5@9 hill feature edge_dressing 15
+gen/hillside-v5@9 hill feature formation 3
+gen/hillside-v5@9 hill feature ground_cover 8
 gen/hillside-v5@9 hill feature landmark 1
-gen/hillside-v5@9 hill feature reeds 16
+gen/hillside-v5@9 hill feature reeds 22
 gen/hillside-v5@9 hill feature root 8
 gen/hillside-v5@9 hill feature signpost 1
-gen/hillside-v5@9 hill feature small_detail 6
+gen/hillside-v5@9 hill feature small_detail 7
 gen/hillside-v5@9 hill feature standing_stone 1
 gen/hillside-v5@9 hill feature torch_floor 1
-gen/hillside-v5@9 hill feature undergrowth 25
+gen/hillside-v5@9 hill feature undergrowth 23
 gen/hillside-v5@9 diag info footprint_mismatch 8
 gen/hillside-v5@9 diag info verify_props_overlap 1
 gen/hillside-v5@9 diag info verify_water_level 1
 gen/hillside-v5@9 review bare_ground 1
+gen/hillside-v5@9 review board_edge_bare 1
 gen/hillside-v5@9 review focal_unlit 2
-gen/hillside-v5@9 review rift_broken 1
-gen/hillside-v5@9 review rise_timid 1
+gen/hillside-v5@9 review straight_natural 1
 gen/hillside-v5@9 review water_on_edge 1
 gen/sea-grotto l1 pieces feature 187
 gen/sea-grotto l1 pieces fill 238
@@ -22648,15 +22702,15 @@ gen/terraced-hill diag info verify_props_overlap 1
 gen/terraced-hill diag info verify_water_level 1
 gen/terraced-hill review rows_or_even_scatter 2
 gen/terraced-hill review straight_natural 1
-gen/terraced-hill@9 hill pieces feature 542
-gen/terraced-hill@9 hill pieces fill 124
-gen/terraced-hill@9 hill pieces floor 512
-gen/terraced-hill@9 hill pieces ledge 122
+gen/terraced-hill@9 hill pieces feature 536
+gen/terraced-hill@9 hill pieces fill 148
+gen/terraced-hill@9 hill pieces floor 530
+gen/terraced-hill@9 hill pieces ledge 121
 gen/terraced-hill@9 hill pieces link 4
-gen/terraced-hill@9 hill layer site 1304
+gen/terraced-hill@9 hill layer site 1339
 gen/terraced-hill@9 hill part floor:floor.dirt 64
-gen/terraced-hill@9 hill part floor:floor.grass 295
-gen/terraced-hill@9 hill part floor:floor.rock 116
+gen/terraced-hill@9 hill part floor:floor.grass 307
+gen/terraced-hill@9 hill part floor:floor.rock 113
 gen/terraced-hill@9 hill part hill~bands1#0 1
 gen/terraced-hill@9 hill part hill~bands1#1 1
 gen/terraced-hill@9 hill part hill~bands1#10 1
@@ -22698,6 +22752,8 @@ gen/terraced-hill@9 hill part hill~bands2#22 1
 gen/terraced-hill@9 hill part hill~bands2#23 1
 gen/terraced-hill@9 hill part hill~bands2#24 1
 gen/terraced-hill@9 hill part hill~bands2#25 1
+gen/terraced-hill@9 hill part hill~bands2#26 1
+gen/terraced-hill@9 hill part hill~bands2#27 1
 gen/terraced-hill@9 hill part hill~bands2#3 1
 gen/terraced-hill@9 hill part hill~bands2#4 1
 gen/terraced-hill@9 hill part hill~bands2#5 1
@@ -22716,6 +22772,7 @@ gen/terraced-hill@9 hill part hill~bands4#5 1
 gen/terraced-hill@9 hill part hill~bands4#6 1
 gen/terraced-hill@9 hill part hill~bands4#7 1
 gen/terraced-hill@9 hill part hill~bands4#8 1
+gen/terraced-hill@9 hill part hill~bands4#9 1
 gen/terraced-hill@9 hill part hill~bands5#0 1
 gen/terraced-hill@9 hill part hill~bands5#1 1
 gen/terraced-hill@9 hill part hill~bands5#10 1
@@ -22750,7 +22807,19 @@ gen/terraced-hill@9 hill part hill~bands6#23 1
 gen/terraced-hill@9 hill part hill~bands6#24 1
 gen/terraced-hill@9 hill part hill~bands6#25 1
 gen/terraced-hill@9 hill part hill~bands6#26 1
+gen/terraced-hill@9 hill part hill~bands6#27 1
+gen/terraced-hill@9 hill part hill~bands6#28 1
+gen/terraced-hill@9 hill part hill~bands6#29 1
 gen/terraced-hill@9 hill part hill~bands6#3 1
+gen/terraced-hill@9 hill part hill~bands6#30 1
+gen/terraced-hill@9 hill part hill~bands6#31 1
+gen/terraced-hill@9 hill part hill~bands6#32 1
+gen/terraced-hill@9 hill part hill~bands6#33 1
+gen/terraced-hill@9 hill part hill~bands6#34 1
+gen/terraced-hill@9 hill part hill~bands6#35 1
+gen/terraced-hill@9 hill part hill~bands6#36 1
+gen/terraced-hill@9 hill part hill~bands6#37 1
+gen/terraced-hill@9 hill part hill~bands6#38 1
 gen/terraced-hill@9 hill part hill~bands6#4 1
 gen/terraced-hill@9 hill part hill~bands6#5 1
 gen/terraced-hill@9 hill part hill~bands6#6 1
@@ -22758,21 +22827,21 @@ gen/terraced-hill@9 hill part hill~bands6#7 1
 gen/terraced-hill@9 hill part hill~bands6#8 1
 gen/terraced-hill@9 hill part hill~bands6#9 1
 gen/terraced-hill@9 hill feature accent_light 2
-gen/terraced-hill@9 hill feature cliff_crest 29
-gen/terraced-hill@9 hill feature cliff_face 53
-gen/terraced-hill@9 hill feature cluster_tall 98
+gen/terraced-hill@9 hill feature cliff_crest 34
+gen/terraced-hill@9 hill feature cliff_face 56
+gen/terraced-hill@9 hill feature cluster_tall 82
 gen/terraced-hill@9 hill feature edge_dressing 11
-gen/terraced-hill@9 hill feature formation 4
-gen/terraced-hill@9 hill feature ground_cover 52
+gen/terraced-hill@9 hill feature formation 2
+gen/terraced-hill@9 hill feature ground_cover 38
 gen/terraced-hill@9 hill feature landmark 2
-gen/terraced-hill@9 hill feature reeds 13
-gen/terraced-hill@9 hill feature root 4
-gen/terraced-hill@9 hill feature small_detail 7
+gen/terraced-hill@9 hill feature reeds 26
+gen/terraced-hill@9 hill feature root 7
+gen/terraced-hill@9 hill feature small_detail 13
 gen/terraced-hill@9 hill feature undergrowth 76
 gen/terraced-hill@9 diag info footprint_mismatch 8
 gen/terraced-hill@9 diag info verify_props_overlap 1
 gen/terraced-hill@9 diag info verify_water_level 1
-gen/terraced-hill@9 review cliff_straight 1
 gen/terraced-hill@9 review focal_unlit 2
-gen/terraced-hill@9 review rows_or_even_scatter 2
+gen/terraced-hill@9 review rows_or_even_scatter 1
 gen/terraced-hill@9 review straight_natural 1
+gen/terraced-hill@9 review water_on_edge 1
