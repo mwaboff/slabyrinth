@@ -27,9 +27,10 @@ export type MeshWorkerResponse =
   | { type: "measuring"; id: number; done: number; total: number }
   /**
    * `measured`: pieces whose facts were measured in this read (the others' were there for their mesh); `kits`: families
-   * whose kits were (absent when no families were given).
+   * whose kits were (absent when no families were given); `known`, `cannot`: the asked pieces that have facts now, and
+   * those that cannot have any (factsStore.ts FactsUpdate; the rest could not be tried).
    */
-  | { type: "measured"; id: number; measured: number; kits?: number }
+  | { type: "measured"; id: number; measured: number; kits?: number; known: string[]; cannot: string[] }
   /** plan: the pieces to read, by bundle in path order, and the families whose kits to measure again. */
   | { type: "plan"; id: number; groups: string[][]; families: string[] }
   | { type: "error"; id: number; message: string };

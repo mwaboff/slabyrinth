@@ -900,6 +900,10 @@ const SWITCHES = {
     9,
     'A placed assembly with no claim takes the space its pieces take, measured where it stands (arrange/walkCells.ts): people go wherever they leave room, the cells nobody can stand in are kept from other things, what the plan sets on its floor stands on it, and assembly_overlaps speaks of the ways it blocks and of pieces that run through each other. `claim: "none"` is built: decoration that blocks nothing. Before, every placement was solid over all its cells and "none" was refused.',
   ),
+  relativesJoin: on(
+    9,
+    "The pieces a plan remembers of the GM's install (MapPlan.relatives, written by the app when the plan is made) join the palette roles of the piece each is a relative of, at half its weight (palette/relatives.ts palettesOf), wherever that plan is resolved, built, checked, drawn or reviewed. Before, a piece no palette names was only for assemblies.",
+  ),
 } as const satisfies Record<string, SwitchDeclaration>;
 
 /** The name of a behaviour switch: a key of SWITCHES, so a misspelt `profile.name` is a compile error. */
@@ -979,6 +983,7 @@ const VOCABULARY: Readonly<Partial<Record<GeneratorVersion, VocabularyDeclaratio
     featureTypes: [],
     levelFields: [],
     areaFields: [],
+    planFields: ["relatives"],
     assemblyWords: [
       "ring axis",
       "ring centre of 3",

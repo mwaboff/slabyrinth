@@ -899,6 +899,8 @@ found) | scanned 2026-11-18. Current brief: {…compact JSON…}. Plan: none yet
 
 The catalog also supplies names for unknown uuids, the search for `custom` features and, when it has them, 16 listed pieces that join `feature.*` roles (`palette/auto.ts`). No other piece of it joins a palette.
 
+**A plan's own pieces (generator 9).** `MapPlan.relatives` holds pieces of the GM's install that no bundled palette names, each with the palette piece it stands beside; the app writes them when the plan is made (scene3d `geom/relatives.ts` finds them among the measured pieces). `palettesOf(plan, palettes)` (`palette/relatives.ts`) gives the palettes with them joined. `resolvePlan`, the compile and estimate entry points, `reviewDesign` and `qualityOfBuild` call it themselves; code that calls `realize` or `verifyBuild` on its own passes `palettesOf`'s result.
+
 **Role vocabulary.** Roles are semantic:
 - `floor.<Material>`, `fill.<Material|default>`;
 - `wall.<WallStyle>`, `wall_post.<WallStyle>`;
@@ -1167,7 +1169,7 @@ The stores are derived from IPC only. The renderer never computes authoritative 
 | `logs/` | Rotating, 5 × 1 MB. Never contains keys; prompts only with debug logging on. |
 | `thumbs/` | Project thumbnails |
 | `meshes/` | The 3D piece cache: shapes of TaleSpire's pieces, read from the user's own install (read-only), kept on this machine only, never sent anywhere and never bundled with the app. At most 512 MB, least recently used dropped first; Settings can clear it (only this folder, when it holds nothing but its own files). 3D pictures sent to Claude leave the PC like any map picture. |
-| `pieces/` | The piece facts (generator 8): what the mesh reader measured of each piece it read (`facts.json`: drawn box, ends, slope, outline, shape class, colour family, front; `shapes.bin`: the coarse shape probes; `kits.json`: each family's kits, from the whole-catalog pass, family by family), keyed by asset id, mesh identity and collider, with a format version (scene3d `source/factsFile.ts`). A few MB for the whole catalog; kept on this machine only, never sent anywhere and never bundled. Nothing reads it to build. |
+| `pieces/` | The piece facts (generator 8): what the mesh reader measured of each piece it read (`facts.json`: drawn box, ends, slope, outline, shape class, colour family, front; `shapes.bin`: the coarse shape probes; `kits.json`: each family's kits, from the whole-catalog pass, family by family), keyed by asset id, mesh identity and collider, with a format version (scene3d `source/factsFile.ts`). The pass starts by itself after each catalogue check and reads only what is new or changed. A few MB for the whole catalog; kept on this machine only, never sent anywhere and never bundled. No build reads it: a new plan is given the pieces that stand beside a palette piece once, when it is made (`MapPlan.relatives`, §4.2). |
 
 ### 6.5 Security posture
 

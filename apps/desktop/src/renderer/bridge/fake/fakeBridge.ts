@@ -111,6 +111,7 @@ export function createFakeBridge(opts: FakeOptions = {}): SlabyrinthApi & {
     }, STARTUP_WARNING_MS * s.speed);
   }
   const measure = (p: FakeMeasuring | null): void => {
+    s.measured = p === null;
     s.measuring = p;
     s.emit("meshes:status", { read: 0, boxes: 0, extracting: p !== null, bytes: 0 });
   };
@@ -158,9 +159,9 @@ export function createFakeBridge(opts: FakeOptions = {}): SlabyrinthApi & {
   };
 }
 
-/** The "measuring" scenario's pass: starting, then reading and measuring a few parts, a step each MEASURE_STEP_MS. */
+/** The "measuring" scenario's pass: reading, then measuring a few parts, a step each MEASURE_STEP_MS. */
 async function runMeasuringPass(s: FakeState, measure: (p: FakeMeasuring | null) => void): Promise<void> {
-  const steps: FakeMeasuring[] = [{ phase: "reading", unit: 0, units: 0 }];
+  const steps: FakeMeasuring[] = [];
   for (let i = 1; i <= 12; i++) steps.push({ phase: "reading", unit: i, units: 12 });
   for (let i = 1; i <= 6; i++) steps.push({ phase: "measuring", unit: i, units: 6 });
   await s.sleep(STARTUP_WARNING_MS);

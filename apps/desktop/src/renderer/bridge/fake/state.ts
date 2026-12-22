@@ -121,6 +121,8 @@ export class FakeState {
   link: LinkStatus;
   /** The measuring pass in progress ("meshes:info" says so while it is set), or null. */
   measuring: FakeMeasuring | null = null;
+  /** A measuring pass has ended: the pieces are read and measured. */
+  measured = false;
 
   constructor(opts: FakeOptions) {
     const scenario = opts.scenario ?? {};

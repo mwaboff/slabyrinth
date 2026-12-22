@@ -23,6 +23,7 @@ import { capWaterUnderOtherFloors } from "./level/waterSurface";
 import { planObjectSpecs, resolvePlanObjects } from "./objects";
 import { ResolveLevelState } from "./level/state";
 import { type ThemeDefaults, themeDefaults as themeDefaultsOf } from "./themes";
+import { palettesOf } from "../palette/relatives";
 import type { ResolvePalettes } from "../palette/resolve";
 import { resolveView } from "../palette/view";
 
@@ -64,15 +65,17 @@ export interface ResolveOptions {
  * Resolves `plan` against `palettes`: the palettes it is compiled with (bundled, user files, game availability), so
  * the 2D preview, the agent's views and checks, and the build all describe the same map. What the resolver asks of
  * them (piece sizes, room pieces, covered-stall forms, floor tile sizes) depends on the plan's generator
- * (palette/view.ts `resolveView`). A caller that means the bundled palettes alone passes `bundledPalettes()`. One build
- * (util/build.ts asOneBuild: what it keeps as scratch is released when it ends).
+ * (palette/view.ts `resolveView`). A caller that means the bundled palettes alone passes `bundledPalettes()`. The pieces
+ * the plan remembers join them here (palette/relatives.ts `palettesOf`); a caller that builds the resolved plan itself
+ * asks `palettesOf` for the same ones. One build (util/build.ts asOneBuild: what it keeps as scratch is released when
+ * it ends).
  */
 export function resolvePlan(
   plan: MapPlan,
   palettes: ResolvePalettes,
   opts: ResolveOptions = {},
 ): ResolvedPlan {
-  return asOneBuild(() => resolveAll(plan, palettes, opts));
+  return asOneBuild(() => resolveAll(plan, palettesOf(plan, palettes), opts));
 }
 
 function resolveAll(plan: MapPlan, palettes: ResolvePalettes, opts: ResolveOptions): ResolvedPlan {

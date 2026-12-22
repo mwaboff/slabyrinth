@@ -298,7 +298,9 @@ export async function openRunner(
   ): Promise<{ built: Built; scene: Scene; plan: ReturnType<typeof variant> }> => {
     const plan = variant(input.plan, o);
     const built = buildPlan(plan, palettes, input.objects);
-    const scene = await sceneFromBuild(built.resolved, built.set, lookup, meshes.source, sceneOpts);
+    // (a plan that remembers pieces no palette names: this PC's catalog may not have them)
+    const pieces = built.palettes === palettes ? lookup : pieceLookup(built.palettes.palettes, catalog);
+    const scene = await sceneFromBuild(built.resolved, built.set, pieces, meshes.source, sceneOpts);
     return { built, scene, plan };
   };
 

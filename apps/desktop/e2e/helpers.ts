@@ -63,12 +63,10 @@ export async function launch(
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined) env[k] = v;
   delete env["ANTHROPIC_API_KEY"];
-  // SLAB_E2E_SOFTWARE_GL=1 (local runs only, never set by CI): draw with Chromium's software GL (SwiftShader), as
-  // CI's runners do, to reproduce GPU-dependent results on a machine with a real GPU
-  const gl =
-    process.env["SLAB_E2E_SOFTWARE_GL"] === "1"
-      ? ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
-      : [];
+  // SLAB_E2E_SOFTWARE_GL=1 (local runs only, never set by CI): draw as Chromium does without a usable graphics card,
+  // which CI's runners lack, to reproduce their results on a machine with one (naming SwiftShader instead, by
+  // --use-angle, is not the same: that has a timer for its frames, and this has none)
+  const gl = process.env["SLAB_E2E_SOFTWARE_GL"] === "1" ? ["--disable-gpu"] : [];
   const app = await electron.launch({
     args: [...gl, mainEntry],
     env: {

@@ -11,6 +11,7 @@ import type {
   ResolvedPlan,
 } from "@slabyrinth/core";
 import { realize } from "@slabyrinth/core/compile";
+import { palettesOf } from "@slabyrinth/core/palette";
 import { resolvePlan } from "@slabyrinth/core/resolve";
 import { pieceLookup, sceneFromBuild, type MeshSource, type Scene } from "@slabyrinth/scene3d";
 
@@ -23,7 +24,7 @@ export interface PlanScene {
 
 export async function sceneOfPlan(
   plan: MapPlan,
-  palettes: PaletteCatalog,
+  base: PaletteCatalog,
   catalog: AssetCatalog | null,
   source: MeshSource,
   orientation?: OrientationCalibration,
@@ -33,6 +34,8 @@ export async function sceneOfPlan(
   colour?: boolean,
 ): Promise<PlanScene> {
   step?.(0, 3);
+  // (the pieces the plan remembers are in the build's palettes, and named in the scene)
+  const palettes = palettesOf(plan, base);
   const resolved = resolvePlan(plan, palettes);
   step?.(1, 3);
   const set = realize(resolved, palettes, orientation ? { orientation } : {});

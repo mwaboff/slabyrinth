@@ -3,6 +3,7 @@
  * subscribe to main's events, and pick the first route. A project may already be open from a file
  * association, so project:snapshot is asked first (WP5 note).
  */
+import { agentSettings } from "../../shared/agentSettings";
 import type { SlabyrinthApi } from "../../shared/ipc";
 import { call, on, send, setBridge, tryCall } from "../bridge/client";
 import { answerImageRequest } from "../../shared/imageRequests";
@@ -11,6 +12,7 @@ import { resolveAsync } from "../map/resolveClient";
 import { useApp } from "../stores/app";
 import { useChat } from "../stores/chat";
 import { useMap } from "../stores/map";
+import { followPieces } from "../stores/pieces";
 import { switchProject, useProject } from "../stores/project";
 import { useSettings } from "../stores/settings";
 import { useBuild } from "../stores/build";
@@ -87,10 +89,16 @@ export function subscribeEvents(): void {
     }),
     on("catalog:changed", (r) => {
       void useSettings.getState().refreshCatalog();
+      const { settings } = useSettings.getState();
+      const pieces = (n: number): string => `${n.toLocaleString()} ${n === 1 ? "piece" : "pieces"}`;
       if (r.added > 0 || r.removed.length > 0)
         useApp.getState().toast({
-          lead: `TaleSpire was updated — ${r.added} new assets found.`,
-          body: "The asset library is up to date.",
+          lead: `TaleSpire was updated: ${r.added > 0 ? pieces(r.added) : pieces(r.removed.length)} ${r.added > 0 ? "added" : "removed"}.`,
+          // main measures them after the check (never with 3D off)
+          body:
+            r.added > 0 && settings !== null && agentSettings(settings).view3d
+              ? "Slabyrinth measures the new ones in the background."
+              : "The asset library is up to date.",
           action: {
             label: "View",
             run: () => {
@@ -99,6 +107,7 @@ export function subscribeEvents(): void {
           },
         });
     }),
+    followPieces(),
     on("compile:progress", (p) => {
       useBuild.getState().setProgress(p);
     }),

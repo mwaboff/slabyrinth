@@ -82,6 +82,19 @@ export function runCreatePlan(r: ToolRunCtx, ctx: AgentToolContext, input: unkno
       })),
     );
   }
+  // the pieces of the GM's install are the app's to write, once, with the generator: a map started over is a new map
+  if ("relatives" in v.value.plan) {
+    return fail("create_plan", ctx.head, [
+      {
+        code: "invalid_value",
+        path: "/plan/relatives",
+        msg: "relatives are not written in create_plan",
+        hint: "leave the field out: the app fills it in",
+      },
+    ]);
+  }
+  const remembered =
+    ctx.relatives !== undefined && Object.keys(ctx.relatives).length > 0 ? { relatives: ctx.relatives } : {};
   const kept =
     ctx.plan?.assemblies !== undefined && ctx.plan.assemblies.length > 0
       ? {
@@ -92,6 +105,7 @@ export function runCreatePlan(r: ToolRunCtx, ctx: AgentToolContext, input: unkno
       : {};
   const candidate = {
     ...completeAuthoredPlan(v.value.plan, ctx.newPlanId(), ctx.newSeed()),
+    ...remembered,
     ...kept,
   };
   const first = planGate(r.validateFor(ctx, candidate).issues, "edit");

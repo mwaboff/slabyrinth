@@ -17,8 +17,8 @@ export interface MeasuringLine {
 
 /** Main's facts-pass sentence starts so; a scene's own reading ("Reading TaleSpire's pieces") is the 3D tab's. */
 const PASS = /^Measuring TaleSpire's pieces\b/;
-/** "…: starting." or "…: reading, part 3 of 40." / "…: measuring, part 2 of 9." */
-const WHERE = /:\s*(starting|(?:reading|measuring), part \d+ of \d+)\./;
+/** "…: reading, part 3 of 40." / "…: measuring, part 2 of 9." */
+const WHERE = /:\s*((?:reading|measuring), part \d+ of \d+)\./;
 
 /** The line for this cache state, or null when no measuring pass runs. */
 export function measuringLine(
@@ -34,9 +34,4 @@ export function measuringLine(
     rest: ["Turning 3D off in Settings stops it.", "Once per game update."],
     full,
   };
-}
-
-/** Same line, same words: no re-render for a push that changed nothing the GM sees. */
-export function sameLine(a: MeasuringLine | null, b: MeasuringLine | null): boolean {
-  return a === b || (a !== null && b !== null && a.full === b.full);
 }

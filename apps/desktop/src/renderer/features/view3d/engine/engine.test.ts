@@ -521,7 +521,9 @@ describe("budgets on a 1024 × 1024 map (synthetic town, ≥ 300,000 pieces)", (
     // about 60 bytes per piece (the wire's arrays and a world box)
     expect(overview.sceneBytes / big.instances.length).toBeLessThan(80);
     // a tiny budget on the same map: detail is limited, nothing fails
+    // (at a chosen detail: Automatic's first step draws this map as summaries alone, which do not even fit)
     const tiny = rig({ gpuBudgetBytes: 4 * 1024 * 1024 });
+    tiny.engine.setDetail("medium");
     tiny.engine.open(source(big), { buildId: "b1" });
     await tiny.settle(2000);
     expect(tiny.backend.heldBytes()).toBeLessThanOrEqual(4 * 1024 * 1024);
@@ -728,10 +730,10 @@ describe("viewer engine: another version while one is drawn", () => {
 describe("viewer engine: 3D detail", () => {
   /** The engine's clock: it stands still but for what the tests let pass. */
   let passed = 0;
-  /** The town from far off, all of it here, on a card that tells its times (`card`) or not; `shown`: each picture's. */
-  async function farOff({ detail, card = null }: { detail?: "low"; card?: FakeBackend["cardMs"] } = {}) {
+  /** The town from far off, all of it here, on a quick card or on `card`; `shown`: each picture's. */
+  async function farOff({ detail, card }: { detail?: "low"; card?: FakeBackend["cardMs"] } = {}) {
     const r = rig({ now: () => passed });
-    r.backend.cardMs = card;
+    if (card !== undefined) r.backend.cardMs = card;
     if (detail) r.engine.setDetail(detail);
     const shown: { max: number; blocks: number }[] = [];
     r.engine.on("frame", (s) => shown.push({ max: s.maxTriangles, blocks: s.lodChunks[1] + s.lodChunks[2] }));
@@ -826,9 +828,23 @@ describe("viewer engine: 3D detail", () => {
       expect(backend.draws).toBe(later + 1);
     });
 
-    it("draws the usual detail on a card that does not tell its times", async () => {
-      const { shown } = await farOff();
-      expect(shown[0]).toEqual({ max: 3_000_000, blocks: 0 });
+    it("does not wait for a driver that never says a frame is done, but for a moment, and draws little there", async () => {
+      const { engine, backend, settle, shown } = await farOff({ card: null });
+      // it has its first frames, and is waited for
+      expect(backend.draws + backend.hidden).toBe(FRAMES_AHEAD);
+      passed += 1000;
+      await settle();
+      const draws = backend.draws;
+      await turn(engine, settle, 20);
+      expect(backend.draws).toBe(draws + 20);
+      expect([...new Set(shown.map((s) => s.max))]).toEqual([500_000]);
+      // one that was only late is waited for again from its first answer on
+      backend.cardMs = card(2);
+      await turn(engine, settle, 2);
+      backend.unfinished = FRAMES_AHEAD;
+      const later = backend.draws;
+      await turn(engine, settle, 20, { waits: 100 });
+      expect(backend.draws).toBe(later);
     });
 
     it("asks less of a card that gets slow, and does not swing back", async () => {

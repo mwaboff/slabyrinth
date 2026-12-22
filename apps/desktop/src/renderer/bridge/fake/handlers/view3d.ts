@@ -42,8 +42,13 @@ const MESSAGES: Readonly<Record<MeshCacheInfo["state"], string>> = {
 
 /** Main's sentence for its measuring pass (main/services/meshes/meshWords.ts), word for word. */
 export function measuringMessage(p: FakeMeasuring): string {
-  return `Measuring TaleSpire's pieces for Claude's piece search (once after each game update): ${p.units === 0 ? "starting" : `${p.phase}, part ${String(p.unit)} of ${String(p.units)}`}. Turning 3D off in Settings stops it.`;
+  return `Measuring TaleSpire's pieces for Claude's piece search (once after each game update): ${p.phase}, part ${String(p.unit)} of ${String(p.units)}. Turning 3D off in Settings stops it.`;
 }
+
+/** How many pieces the fake's measuring pass measures, how many new maps use, and main's sentences when it has. */
+export const FAKE_MEASURED = 41;
+export const FAKE_JOINED = 6;
+export const MEASURED_MESSAGE = `Measured ${String(FAKE_MEASURED)} new or changed pieces. Claude can now find them by their shape and colour, and ${String(FAKE_JOINED)} of them join the themes of new maps.`;
 
 /** Why a piece is a box in each state (the "reading" scenario: before and after its version's shapes are read). */
 function boxReason(state: MeshCacheInfo["state"], read: boolean): FallbackReason {
@@ -75,14 +80,15 @@ export function view3dHandlers(s: FakeState): HandlerGroup<View3dChannels> {
         limitBytes: 512 * 1024 * 1024,
         message: measuringMessage(m),
       };
+    const now = s.measured || (state === "reading" && read.size > 0) ? "ready" : state;
     return {
-      state: state === "reading" && read.size > 0 ? "ready" : state,
+      state: now,
       read: 0,
       boxes: 0,
-      extracting: state === "reading" && read.size === 0,
+      extracting: now === "reading",
       bytes: 0,
       limitBytes: 512 * 1024 * 1024,
-      message: MESSAGES[state === "reading" && read.size > 0 ? "ready" : state],
+      message: `${s.measured ? `${MEASURED_MESSAGE} ` : ""}${MESSAGES[now]}`,
     };
   };
   const sceneOf = (sceneId: string): FakeScene =>
