@@ -532,7 +532,7 @@ A modal (760×560) with left navigation: **AI provider** (provider, key, model a
 
 ### 8.3 API key and storage
 
-- Same field and states as Setup Step 1, plus [Replace key] and [Remove key].
+- Same field and states as Setup Step 1, plus [Replace] and [Remove]. Remove asks first: "Remove your key from this computer? You'll need to paste it again to keep mapping. [Keep it] [Remove key]".
 - The key is stored with **OS secure storage** (Electron `safeStorage`: DPAPI on Windows, libsecret/kwallet on Linux) **[DEP: arch]**. Trust copy, always shown:
   > Your key is encrypted with your system's secure storage and is only ever sent to api.anthropic.com. It is never written into project files.
 - Linux without a keyring: "No system keyring found, so your key would be stored with weak protection. [Store anyway] [Don't store — ask each session]".

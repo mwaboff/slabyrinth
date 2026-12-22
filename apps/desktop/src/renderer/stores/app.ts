@@ -18,6 +18,8 @@ export interface ConfirmRequest {
   title: string;
   body: string;
   confirm: string;
+  /** The button that changes nothing ("Cancel"). */
+  cancel?: string;
   danger?: boolean;
   onConfirm: () => void;
 }

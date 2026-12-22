@@ -128,6 +128,21 @@ function AiSection({ s }: { s: AppSettings }) {
       },
     );
   }, [sec?.hasKey, s.defaultSelection.providerId]);
+  const askRemoveKey = (providerId: string): void => {
+    useApp.getState().askConfirm({
+      title: "Remove your key from this computer?",
+      body: "You'll need to paste it again to keep mapping.",
+      confirm: "Remove key",
+      cancel: "Keep it",
+      danger: true,
+      onConfirm: () => {
+        void run("secrets:clearApiKey", { providerId }, "Couldn't remove the key.", () => {
+          void refreshSecrets();
+          setCheck(null);
+        });
+      },
+    });
+  };
   return (
     <>
       <h3>AI provider</h3>
@@ -187,17 +202,9 @@ function AiSection({ s }: { s: AppSettings }) {
                 </button>
                 <button
                   className="btn btn--sm btn--ghost"
-                  onClick={() =>
-                    void run(
-                      "secrets:clearApiKey",
-                      { providerId: active.id },
-                      "Couldn't remove the key.",
-                      () => {
-                        void refreshSecrets();
-                        setCheck(null);
-                      },
-                    )
-                  }
+                  onClick={() => {
+                    askRemoveKey(active.id);
+                  }}
                 >
                   Remove
                 </button>
@@ -217,17 +224,9 @@ function AiSection({ s }: { s: AppSettings }) {
               {sec?.unreadable === true && (
                 <button
                   className="btn btn--sm btn--ghost"
-                  onClick={() =>
-                    void run(
-                      "secrets:clearApiKey",
-                      { providerId: active.id },
-                      "Couldn't remove the key.",
-                      () => {
-                        void refreshSecrets();
-                        setCheck(null);
-                      },
-                    )
-                  }
+                  onClick={() => {
+                    askRemoveKey(active.id);
+                  }}
                 >
                   Remove saved key
                 </button>

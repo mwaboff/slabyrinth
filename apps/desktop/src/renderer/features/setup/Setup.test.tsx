@@ -7,6 +7,7 @@ import type { ProviderInfo } from "../../../main/agent/provider/types";
 import { setBridge } from "../../bridge/client";
 import { useApp } from "../../stores/app";
 import { useSettings } from "../../stores/settings";
+import { ConfirmDialog } from "../../app/ConfirmDialog";
 import { SettingsModal } from "../settings/SettingsModal";
 import {
   ApiKeyField,
@@ -157,7 +158,7 @@ describe("ApiKeyField", () => {
 });
 
 describe("Settings ▸ AI provider", () => {
-  it("offers 'Remove saved key' when the saved key is unreadable", async () => {
+  it("offers 'Remove saved key' when the saved key is unreadable, and asks before it goes", async () => {
     let status: Status = { anthropic: { hasKey: false, backend: "os", hint: null, unreadable: true } };
     const calls = stubBridge((channel) => {
       if (channel === "secrets:clearApiKey") {
@@ -186,9 +187,15 @@ describe("Settings ▸ AI provider", () => {
       models: [],
       secrets: status,
     });
-    render(<SettingsModal />);
+    render(
+      <>
+        <SettingsModal />
+        <ConfirmDialog />
+      </>,
+    );
     expect(screen.getByText(UNREADABLE_KEY_TEXT)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Remove saved key" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove key" }));
     expect(calls).toContainEqual(["secrets:clearApiKey", { providerId: "anthropic" }]);
     await waitFor(() => {
       expect(screen.queryByText(UNREADABLE_KEY_TEXT)).toBeNull();

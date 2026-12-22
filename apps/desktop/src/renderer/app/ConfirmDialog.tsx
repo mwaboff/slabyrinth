@@ -32,7 +32,7 @@ export function ConfirmDialog() {
         <p id="confirm-body">{c.body}</p>
         <div className="dialog__actions">
           <button className="btn" onClick={close}>
-            Cancel
+            {c.cancel ?? "Cancel"}
           </button>
           <button
             ref={ok}

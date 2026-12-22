@@ -139,11 +139,59 @@ test("seven problems", async () => {
   const { app, page } = await drawn(7, 2);
   try {
     await shoot(page, "3-seven-problems");
+    await page.getByRole("button", { name: /Show on the map: Room 24/ }).click();
+    await shoot(page, "3b-one-shown");
     await page.getByText(/smaller notes/).click();
     await shoot(page, "4-notes-open");
     await page.keyboard.press("Escape");
     await page.locator(".issuechip").click();
     await shoot(page, "9-plan-check");
+  } finally {
+    await app.close();
+  }
+});
+
+test("stopped, compared, built, and the key", async () => {
+  const usage = { inputTokens: 9000, outputTokens: 400, cacheReadTokens: 0, cacheWriteTokens: 0 };
+  const half = "I'll pull the east wall out by two squares and";
+  run = newRun("slabyrinth-approve-shots-", [
+    ...approveSteps(0, 0),
+    { kind: "hang", usage, stream: [{ type: "text_delta", text: half }] },
+  ]);
+  const { app, page } = await launch(run);
+  try {
+    await page.setViewportSize(SIZES[0] as { width: number; height: number });
+    await finishSetup(page);
+    await page.waitForTimeout(1000);
+    const composer = page.getByLabel("Message Slabyrinth");
+    for (const [text, answer] of [
+      ["A crypt under a ruined abbey", "The vault is walled in on purpose"],
+      ["Write notes for the guardroom", "Added notes for the guardroom."],
+      ["Make the hall bigger", half],
+    ] as const) {
+      await composer.fill(text);
+      await composer.press("Enter");
+      await expect(page.getByText(answer)).toBeVisible({ timeout: 60_000 });
+      if (answer !== half) await expect(page.locator(".working")).toHaveCount(0, { timeout: 60_000 });
+    }
+    await page.getByRole("button", { name: "Stop (Esc)" }).click();
+    await expect(page.getByText(/A partial plan is never applied/)).toBeVisible();
+    await page.mouse.move(900, 5);
+    await shoot(page, "11-stopped");
+    await page.getByRole("button", { name: "Compare with v1" }).click();
+    await expect(page.getByRole("button", { name: "Stop comparing" })).toBeVisible();
+    await shoot(page, "12-comparing");
+    await page.getByRole("button", { name: "Stop comparing" }).click();
+    await page.getByRole("button", { name: "Approve plan v2" }).click();
+    await page.getByRole("button", { name: "Approve & build" }).click();
+    await expect(page.getByRole("heading", { name: "Built from v2" })).toBeVisible({ timeout: 90_000 });
+    await page.mouse.move(900, 5);
+    await shoot(page, "13-stopped-then-built");
+    await page.keyboard.press("Control+,");
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    await settings.getByRole("button", { name: "Remove", exact: true }).click();
+    await expect(page.getByRole("alertdialog")).toBeVisible();
+    await shoot(page, "14-remove-key");
   } finally {
     await app.close();
   }

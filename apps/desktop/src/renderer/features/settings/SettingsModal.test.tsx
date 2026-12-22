@@ -6,6 +6,7 @@ import type { AppSettings } from "../../../shared/project";
 import { agentSettings } from "../../../shared/agentSettings";
 import { bridge, setBridge } from "../../bridge/client";
 import { createFakeBridge } from "../../bridge/fake/fakeBridge";
+import { ConfirmDialog } from "../../app/ConfirmDialog";
 import { useApp } from "../../stores/app";
 import { useSettings } from "../../stores/settings";
 import { SettingsModal, THIRD_PARTY_NOTICES_URL } from "./SettingsModal";
@@ -54,6 +55,37 @@ describe("Settings controls save through main's request schema", () => {
     const after = await saved();
     expect(after.spending).toEqual({ ...before.spending, perActionWarnUsd: 3 });
     expect(after.projects).toEqual({ ...before.projects, folder: "D:\\Maps" });
+  });
+
+  it("AI ▸ Remove takes the key away only after a second click", async () => {
+    setBridge(createFakeBridge({ speed: 0 }));
+    await useSettings.getState().load();
+    useApp.setState({ settingsOpen: "ai" });
+    render(
+      <>
+        <SettingsModal />
+        <ConfirmDialog />
+      </>,
+    );
+    const hasKey = async (): Promise<boolean | undefined> => {
+      const r = await bridge().invoke("secrets:status", undefined);
+      return r.ok ? r.value["anthropic"].hasKey : undefined;
+    };
+    const ask = async (): Promise<HTMLElement> => {
+      await userEvent.click(screen.getByRole("button", { name: "Remove" }));
+      return screen.getByRole("alertdialog", { name: "Remove your key from this computer?" });
+    };
+    const first = await ask();
+    expect(first).toHaveTextContent("You'll need to paste it again to keep mapping.");
+    await userEvent.click(within(first).getByRole("button", { name: "Keep it" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(await hasKey()).toBe(true);
+
+    await userEvent.click(within(await ask()).getByRole("button", { name: "Remove key" }));
+    await waitFor(async () => {
+      expect(await hasKey()).toBe(false);
+    });
+    expect(await screen.findByText("Not set up")).toBeInTheDocument();
   });
 
   it("AI ▸ Map changes per message sticks, and the rest of the group stays", async () => {
