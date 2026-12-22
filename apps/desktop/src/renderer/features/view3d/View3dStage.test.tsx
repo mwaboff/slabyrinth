@@ -295,6 +295,9 @@ describe("the 3D tab", () => {
     expect(alert).toHaveTextContent("The 3D view couldn't be loaded");
     expect(alert).toHaveTextContent("The 3D view didn't answer in time. Your map is fine.");
     expect(within(alert).getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    const bar = screen.getByRole("toolbar", { name: "3D view" });
+    expect(bar).toHaveTextContent("v4 isn't loaded");
+    expect(bar).not.toHaveTextContent("as TaleSpire will get it");
   });
 
   it("another version: the map on screen stays, named and usable, under a strip, until the new one is in", async () => {
@@ -350,6 +353,55 @@ describe("the 3D tab", () => {
     });
     expect(status).not.toHaveTextContent("v3");
     expect(held.asked).toEqual([3, 4, 4, 4]);
+  });
+
+  it("names the version drawn, also when another is asked for before a new one's first picture", async () => {
+    await openAbbey();
+    const held = await heldSource();
+    let holding = false;
+    let waiting = 0;
+    // v4's pieces do not come: its header is here, and its first picture waits for them for a moment
+    const slow: SceneSource = {
+      ...held.source,
+      chunks: (id, ids) => {
+        if (!holding) return held.source.chunks(id, ids);
+        waiting++;
+        return new Promise(() => undefined);
+      },
+    };
+    const backend = fakeBackend();
+    const at = (version: number) => (
+      <View3dStage plan={plan} version={version} source={slow} createBackend={() => backend} />
+    );
+    const { rerender } = render(at(3));
+    held.release();
+    await ready(backend);
+    const bar = screen.getByRole("toolbar", { name: "3D view" });
+    const status = screen.getByRole("status", { name: "3D view status" });
+
+    holding = true;
+    rerender(at(4));
+    held.release();
+    await waitFor(() => {
+      expect(waiting).toBeGreaterThan(0);
+    });
+    expect(bar).toHaveTextContent("v3 (an older version)");
+    rerender(at(3));
+    await waitFor(
+      () => {
+        expect(screen.getByRole("application", { name: "3D view of v4" })).toBeInTheDocument();
+      },
+      { timeout: 5000 },
+    );
+    expect(bar).toHaveTextContent("v4");
+    expect(bar).not.toHaveTextContent("v3");
+    expect(status).toHaveTextContent("Building the 3D view of v3");
+    holding = false;
+    held.release();
+    await waitFor(() => {
+      expect(bar).toHaveTextContent("v3 as TaleSpire will get it");
+    });
+    expect(status).not.toHaveTextContent("Building");
   });
 
   it("without 3D on this PC shows a still picture, in plain words", async () => {

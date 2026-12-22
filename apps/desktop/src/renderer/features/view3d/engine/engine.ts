@@ -586,8 +586,11 @@ export class View3dEngine implements View3dApi {
         s.handOver = null;
         // what was asked for cannot be had (or was stopped): said over the scene drawn, which stays. A lost scene
         // cannot be drawn on. No detailed scene: the boxes scene stays drawn and served
-        if (why === "target") this.setNext(s, { kind: "failed", error: sceneFailure(e) });
-        else if (why === "recover" && !(e instanceof SceneSourceError && e.code === "cancelled")) {
+        if (why === "target") {
+          this.setNext(s, { kind: "failed", error: sceneFailure(e) });
+          // (its shapes may have been read meanwhile, when there was no taking them)
+          this.maybeSwapToDetail(s);
+        } else if (why === "recover" && !(e instanceof SceneSourceError && e.code === "cancelled")) {
           this.sourceFailed(e);
           return;
         }
@@ -751,13 +754,15 @@ export class View3dEngine implements View3dApi {
   contextLost(): void {
     this.residency?.reset();
     this.chunks?.forget();
-    this.setState({ kind: "lost" });
+    // (a load that failed still did: its error stays, with the way to try again)
+    if (this._state.kind !== "error") this.setState({ kind: "lost" });
   }
 
   /** The context is back: draw again (meshes are asked for again as chunks need them). */
   contextRestored(): void {
     this.backend?.resize(this.width, this.height);
-    if (this.store) this.sayReady();
+    if (this._state.kind === "error") this.requestRender();
+    else if (this.store) this.sayReady();
     else this.setState(this.scene ? { kind: "loading", progress: null } : { kind: "idle" });
     this.requestRender();
   }
