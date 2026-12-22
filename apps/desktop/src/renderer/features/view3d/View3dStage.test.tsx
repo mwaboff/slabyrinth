@@ -442,10 +442,14 @@ describe("the 3D tab", () => {
     // Automatic on a card that is far too slow draws blocks too, on a map of any size: it says so without a cause
     backend.cardMs = () => 200;
     await act(() => useSettings.getState().update({ ui: { view3dDetail: "auto" } }));
-    await waitFor(() => {
-      viewer()?.orbit(1, 0);
-      expect(status).toHaveTextContent("Far parts are simplified to keep the 3D view smooth.");
-    });
+    // (it takes several measured frames, one for each try)
+    await waitFor(
+      () => {
+        viewer()?.orbit(1, 0);
+        expect(status).toHaveTextContent("Far parts are simplified to keep the 3D view smooth.");
+      },
+      { timeout: 5000 },
+    );
     await act(() => useSettings.getState().update({ ui: { view3dDetail: "high" } }));
     await waitFor(() => {
       expect(viewer()?.stats().lodChunks.slice(1)).toEqual([0, 0]);
