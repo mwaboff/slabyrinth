@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ProjectSnapshot } from "../../shared/ipc";
 import type { AppSettings } from "../../shared/project";
@@ -80,6 +80,26 @@ describe("the title bar's spending", () => {
   it("says the same on the home screen", () => {
     show(null, used(20_000, 2000), null, "home");
     expect(screen.getByText("22k tok · cost not counted")).toBeInTheDocument();
+  });
+
+  it("says nothing on a new install, at home and in a new map", () => {
+    show(null, used(0, 0), null, "home");
+    expect(document.body.textContent).toBe("");
+    cleanup();
+    show(usd(0), used(0, 0), usd(0), "home");
+    expect(document.body.textContent).toBe("");
+    cleanup();
+    show(null, used(0, 0), null);
+    const snap = useProject.getState().snap;
+    act(() => {
+      useProject.setState({
+        snap: {
+          ...snap,
+          conversation: { ...snap?.conversation, items: [], meta: {} },
+        } as unknown as ProjectSnapshot,
+      });
+    });
+    expect(document.body.textContent).toBe("");
   });
 
   it("never shows $0.00 for a reply with no known price, even one saved without its tokens", async () => {

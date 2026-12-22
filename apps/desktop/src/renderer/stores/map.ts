@@ -39,6 +39,7 @@ interface MapState {
   /** Pixel offset of cell (0,0) in canvas CSS px. */
   pan: [number, number];
   fitTick: number;
+  /** The view is the whole level as fitted: it goes on being that when the map's space changes. */
   fitted: boolean;
   tool: "select" | "pan";
   layers: Layers;
@@ -66,9 +67,9 @@ interface MapState {
   setIssuesOpen: (open: boolean) => void;
   setTab: (t: StageTab) => void;
   setLevel: (id: string) => void;
-  setView: (zoom: number, pan: [number, number]) => void;
+  /** `fitted`: this is the fit of the whole level (any other view was chosen by hand, and stays). */
+  setView: (zoom: number, pan: [number, number], fitted?: boolean) => void;
   requestFit: () => void;
-  markFitted: () => void;
   setTool: (t: "select" | "pan") => void;
   toggleLayer: (k: keyof Layers) => void;
   select: (s: Sel) => void;
@@ -124,14 +125,11 @@ export const useMap = create<MapState>((set, get) => ({
     if (levelId === get().levelId) return;
     set({ levelId, sel: emptySel(), hover: null, fitTick: get().fitTick + 1, editRoomId: null });
   },
-  setView: (zoom, pan) => {
-    set({ zoom: Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom)), pan });
+  setView: (zoom, pan, fitted = false) => {
+    set({ zoom: Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom)), pan, fitted });
   },
   requestFit: () => {
     set({ fitTick: get().fitTick + 1 });
-  },
-  markFitted: () => {
-    set({ fitted: true });
   },
   setTool: (tool) => {
     set({ tool });

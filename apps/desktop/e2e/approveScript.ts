@@ -75,6 +75,38 @@ const CLEAN = {
   links: [],
 };
 
+/** A tower: the cell above, once on each of `levels` levels. */
+function tower(levels: number): object {
+  const [ground] = CLEAN.levels;
+  if (!ground) throw new Error("the plan has no level");
+  return {
+    ...CLEAN,
+    title: "Hermit's Tower",
+    levels: Array.from({ length: levels }, (_, n) => ({
+      ...ground,
+      id: `l${String(n + 1)}`,
+      name: `Tower Storey ${String(n + 1)}`,
+      elevation: n * 2.5,
+      areas: ground.areas.map((a) => ({ ...a, id: `cell_${String(n)}`, key: String(n + 1) })),
+      openings: n === 0 ? [{ id: "d1", kind: "door", between: ["cell_0", "@outside"] }] : [],
+    })),
+  };
+}
+
+/** Claude draws a tower of so many levels and says so. */
+export const towerSteps = (levels: number) => [
+  reply(
+    call("draft", "create_plan", {
+      replace: false,
+      summary: "First draft",
+      changes: [`${String(levels)} levels`],
+      plan: tower(levels),
+    }),
+  ),
+  reply(say("A tower, one cell on each level.")),
+  reply(say("The upper cells have no way in yet.")),
+];
+
 /** Claude draws the plan above and says so. */
 export const cleanSteps = [
   reply(

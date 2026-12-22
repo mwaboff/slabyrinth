@@ -1,5 +1,5 @@
 /** Two-pane workspace (UX §3.2): chat pane (360–520 px, resizable, collapsible) + stage. */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import "./workspace.css";
 import { ChatPane } from "../chat/ChatPane";
 import { Stage } from "../stage/Stage";
@@ -35,8 +35,8 @@ export function Workspace() {
 
   return (
     <div
-      className="workspace"
-      style={{ gridTemplateColumns: `${collapsed ? "var(--w-chat-rail)" : `${width}px`} minmax(0, 1fr)` }}
+      className={`workspace${collapsed ? " workspace--rail" : ""}`}
+      style={{ "--chat": `${width}px` } as CSSProperties}
     >
       <ChatPane />
       {!collapsed && (
@@ -49,7 +49,6 @@ export function Workspace() {
           aria-valuemax={MAX}
           aria-valuenow={width}
           tabIndex={0}
-          style={{ left: width - 3 }}
           onPointerDown={(e) => {
             drag.current = { x: e.clientX, w: width };
             e.currentTarget.setPointerCapture(e.pointerId);

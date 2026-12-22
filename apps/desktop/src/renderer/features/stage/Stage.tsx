@@ -4,6 +4,7 @@ import "./stage.css";
 import type { MapPlan, PlanDiff } from "@slabyrinth/core";
 import { Icon, Mark } from "../../ui/Icon";
 import { useDismiss } from "../../ui/dismiss";
+import { LevelRow } from "../../ui/LevelRow";
 import { displayOptions, useMap, type Layers } from "../../stores/map";
 import { latestBuild, levelShort, orderedLevels, phaseOf, roomCount, useProject } from "../../stores/project";
 import { useChat } from "../../stores/chat";
@@ -136,10 +137,13 @@ function StageBar({ plan }: { plan: MapPlan | null }) {
       ) : tab === "3d" ? (
         <LevelCutTabs plan={plan} />
       ) : (
-        <div role="tablist" aria-label="Levels" className="stagebar__group">
-          {levels.map((l) => (
-            <LevelTab key={l.id} id={l.id} plan={plan} on={l.id === levelId} />
-          ))}
+        <>
+          <LevelRow label="Levels" on={levelId}>
+            {levels.map((l) => (
+              <LevelTab key={l.id} id={l.id} plan={plan} on={l.id === levelId} />
+            ))}
+          </LevelRow>
+          {/* beside the row, not in it: a tower's levels scroll, this stays */}
           {tab === "map" && (
             <button
               className="tab tab--add"
@@ -155,7 +159,7 @@ function StageBar({ plan }: { plan: MapPlan | null }) {
               <Icon name="plus" />
             </button>
           )}
-        </div>
+        </>
       )}
       {plan !== null && tab === "map" && <IssuesChip plan={plan} />}
     </div>
@@ -193,12 +197,13 @@ function LayersMenu() {
         className="tool"
         aria-haspopup="menu"
         aria-expanded={open}
+        title="Layers"
         onClick={() => {
           setOpen(!open);
         }}
       >
         <Icon name="layers" />
-        Layers
+        <span className="tool__label">Layers</span>
         <Icon name="down" size="xs" />
       </button>
       {open && (
@@ -248,13 +253,13 @@ function CompareControl() {
       <button
         className={`tool${compare.on ? " tool--on" : ""}`}
         aria-pressed={compare.on}
-        title="Compare (C)"
+        title={`Compare with v${String(against)} (C)`}
         onClick={() => {
           setCompare({ on: !compare.on, against });
         }}
       >
         <Icon name="compare" />
-        Compare v{against}
+        <span className="tool__label">Compare v{against}</span>
       </button>
       <button
         ref={btn}
@@ -388,7 +393,7 @@ function MapToolbar({ plan, version }: { plan: MapPlan; version: number }) {
           }}
         >
           <Icon name="history" />
-          History · {versions}
+          <span className="tool__label">History · {versions}</span>
         </button>
         <span className="tsep" />
         <span className="toolwrap">
@@ -403,7 +408,7 @@ function MapToolbar({ plan, version }: { plan: MapPlan; version: number }) {
             }}
           >
             <Icon name="image" />
-            Export PNG
+            <span className="tool__label">Export PNG</span>
           </button>
           {pngOpen && <PngExport anchor={pngBtn} plan={plan} version={version} />}
         </span>
@@ -413,6 +418,12 @@ function MapToolbar({ plan, version }: { plan: MapPlan; version: number }) {
 }
 
 // ───────────── empty / generating ─────────────
+
+/** The button that asks for it goes with the press, so the keyboard moves on to the message box. */
+function drawFirstPlan(): void {
+  useChat.getState().focusComposer();
+  void sendPrepared("Draw the first plan from the brief.", "plan");
+}
 
 function EmptyStage() {
   const snap = useProject((s) => s.snap);
@@ -424,7 +435,7 @@ function EmptyStage() {
   const [l1] = briefSummary(b);
   return (
     <div className="empty">
-      <div className="empty__card">
+      <div className={`empty__card${working ? " empty__card--run" : ""}`}>
         {working ? (
           <WorkingStage />
         ) : (
@@ -435,11 +446,7 @@ function EmptyStage() {
               Chat on the left to settle the brief. When you're ready, I'll draw a plan here — every room
               numbered, with notes for you.
             </p>
-            <button
-              className="btn btn--primary btn--lg"
-              disabled={!b.mapType}
-              onClick={() => void sendPrepared("Draw the first plan from the brief.", "plan")}
-            >
+            <button className="btn btn--primary btn--lg" disabled={!b.mapType} onClick={drawFirstPlan}>
               Draw the first plan
             </button>
             {!b.mapType && <div className="empty__need">Tell me what kind of place it is first.</div>}
@@ -537,11 +544,7 @@ function StatusBar({ plan }: { plan: MapPlan | null }) {
         <AssetChip />
         <AddonIndicator />
         {!working && (
-          <button
-            className="btn btn--primary"
-            disabled={!snap.brief.mapType}
-            onClick={() => void sendPrepared("Draw the first plan from the brief.", "plan")}
-          >
+          <button className="btn btn--primary" disabled={!snap.brief.mapType} onClick={drawFirstPlan}>
             Draw the first plan
           </button>
         )}
@@ -574,7 +577,10 @@ function StatusBar({ plan }: { plan: MapPlan | null }) {
   return (
     <footer className="statusbar">
       {level && (
-        <span className="statusbar__strong">{`${levelShort(plan, level.id)} · ${sqSize(level.bounds.w, level.bounds.h)}`}</span>
+        <span className="statusbar__strong">
+          {levelShort(plan, level.id)}
+          <span className="statusbar__more"> · {sqSize(level.bounds.w, level.bounds.h)}</span>
+        </span>
       )}
       <span className="dotsep">·</span>
       <span>{roomCount(plan, levelId ?? undefined)} rooms</span>
@@ -586,8 +592,8 @@ function StatusBar({ plan }: { plan: MapPlan | null }) {
       ) : (
         v && (
           <>
-            <span className="dotsep">·</span>
-            <span className="statusbar__shrink">
+            <span className="dotsep statusbar__more">·</span>
+            <span className="statusbar__shrink statusbar__more">
               v{v.number} by {v.author === "ai" ? "Slabyrinth" : v.author === "user" ? "you" : "restore"} ·{" "}
               {relativeTime(v.createdAt)}
             </span>
@@ -597,7 +603,7 @@ function StatusBar({ plan }: { plan: MapPlan | null }) {
       <span className="statusbar__sp" />
       <AssetChip />
       <AddonIndicator />
-      <span className="muted statusbar__shrink">
+      <span className="muted statusbar__shrink statusbar__more">
         {plan.levels.length} level{plan.levels.length === 1 ? "" : "s"}
         {estChunks !== null ? ` · ${slabEstimate(estChunks)}` : ""}
       </span>

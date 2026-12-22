@@ -69,6 +69,7 @@ export function ApprovePopover({
     <div
       ref={ref}
       className="popover approvepop"
+      data-over-map=""
       role="dialog"
       tabIndex={-1}
       aria-label={`Approve v${String(version)}`}

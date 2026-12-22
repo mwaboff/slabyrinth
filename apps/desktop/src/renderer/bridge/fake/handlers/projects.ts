@@ -45,6 +45,7 @@ export function projectHandlers(s: FakeState): HandlerGroup<ProjectChannels> {
       s.projects.set(p.id, p);
       s.openId = p.id;
       s.touch(p);
+      s.emit("project:changed", { dirty: false, filePath: p.path, name: p.name });
       return s.snapshot(p);
     },
     "project:open": ({ path }) => {
@@ -56,6 +57,7 @@ export function projectHandlers(s: FakeState): HandlerGroup<ProjectChannels> {
         return fail("not_found", "That file isn't a Slabyrinth project.");
       }
       s.openId = p.id;
+      s.emit("project:changed", { dirty: false, filePath: p.path, name: p.name });
       return s.snapshot(p);
     },
     // (the save dialog's answer is the file name it suggests)

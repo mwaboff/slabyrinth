@@ -18,6 +18,15 @@ afterEach(async () => {
 const read = async (f: string): Promise<Record<string, unknown>> =>
   JSON.parse(await fsp.readFile(f, "utf8")) as Record<string, unknown>;
 
+/** The start of a PNG (base64): all of it that says how large it is. */
+const pngHead = (width: number, height: number): string => {
+  const b = Buffer.alloc(33);
+  b.write("\x89PNG\r\n\x1a\n\0\0\0\rIHDR", "latin1");
+  b.writeUInt32BE(width, 16);
+  b.writeUInt32BE(height, 20);
+  return b.toString("base64");
+};
+
 describe("ProjectService: files", () => {
   it("creates a project file in the projects folder, locks it, and lists it as recent", async () => {
     rig = await projectRig();
@@ -280,6 +289,37 @@ describe("ProjectService: files", () => {
     await rig.projects.trash(dup.path);
     expect(rig.trashed).toEqual([dup.path]);
     expect((await rig.projects.list()).map((e) => e.name)).toEqual(["Beta: the sequel?"]);
+  });
+
+  it("lists a map with the picture of the map alone: the legend an older version kept under it is cut off", async () => {
+    rig = await projectRig();
+    const { projects } = rig;
+    await projects.create({ name: "Pictured" });
+    projects.commitVersion({
+      plan: FIXTURE_PLAN,
+      author: "ai",
+      summary: "v1",
+      cause: { type: "create" },
+    });
+    const level = FIXTURE_PLAN.levels[0];
+    if (!level) throw new Error("the fixture has no level");
+    const listed = async (width: number, height: number, version = 1) => {
+      const png = pngHead(width, height);
+      projects.setThumbnail(level.id, version, png);
+      return [png, (await projects.list())[0]?.thumbnailPng] as const;
+    };
+    // 10 px a square, with half a square around the level
+    const [w, h] = [(level.bounds.w + 1) * 10, (level.bounds.h + 1) * 10];
+    const [alone, shown] = await listed(w, h);
+    expect(shown).toBe(alone);
+    const [withLegend, cut] = await listed(w, h + 324);
+    expect(cut).toBe(`${withLegend}@${String(w)}x${String(h)}`);
+    // a picture of another version may be of a level that had another size
+    const [older, asIs] = await listed(w, h + 324, 7);
+    expect(asIs).toBe(older);
+    // not a PNG at all
+    projects.setThumbnail(level.id, 1, "AAAA");
+    expect((await projects.list())[0]?.thumbnailPng).toBe("AAAA");
   });
 
   it("saveCopyAs / exportPlan / importPlan go through the dialogs", async () => {

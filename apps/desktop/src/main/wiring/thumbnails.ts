@@ -1,11 +1,10 @@
 /** Home-screen thumbnails, drawn through the image bridge (best effort, once plan changes settle). */
+import { CARD_PX } from "../../shared/imageRequests";
 import type { ImageBridge } from "../services/imageBridge";
 import type { ProjectService } from "../services/projectService";
 
 /** Quiet time after the last plan change before the thumbnail is redrawn. */
 const THUMBNAIL_SETTLE_MS = 3000;
-/** Largest side of a thumbnail, in pixels. */
-const THUMBNAIL_MAX_PX = 320;
 
 /** What runs after each plan change: schedules a redraw of the open project's thumbnail. */
 export function thumbnailRefresher(projects: ProjectService, imageBridge: ImageBridge): () => void {
@@ -21,7 +20,7 @@ export function thumbnailRefresher(projects: ProjectService, imageBridge: ImageB
           level: target.levelId,
           showIds: false,
           planVersion: target.version,
-          maxPx: THUMBNAIL_MAX_PX,
+          maxPx: CARD_PX,
         })
         .then((png) => {
           if (projects.getProject()?.id === projectId)
