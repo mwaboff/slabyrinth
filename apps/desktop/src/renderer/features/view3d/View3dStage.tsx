@@ -558,6 +558,8 @@ export function View3dStage({
         <span className="toolbar__txt v3tools__what">
           {state.kind === "loading" && !noGl ? (
             <>Loading v{version}…</>
+          ) : state.kind === "error" && shown === null && !noGl ? (
+            <>v{version} isn&apos;t loaded</>
           ) : (
             <>
               <b>v{onScreen}</b>
@@ -607,9 +609,6 @@ export function View3dStage({
               onState={(s) => {
                 setState(s);
                 if (s.kind === "loading") setShown(null);
-                // (a scene on its way has its header before its first picture)
-                else if (s.kind === "ready" && s.next?.kind !== "loading")
-                  setShown(api.current?.header?.version ?? null);
                 if (s.kind === "error" && (s.error.code === "no-webgl2" || s.error.code === "init-failed"))
                   setNoGl(true);
               }}
@@ -620,6 +619,8 @@ export function View3dStage({
               onDetail={setDetail}
               onPick={setPick}
               onFrame={(st) => {
+                // the version on screen is the one just drawn: a scene has its header before its first picture
+                setShown(api.current?.header?.version ?? null);
                 const f = st.limited || st.lodChunks[2] > 0;
                 setFar((x) => (x === f ? x : f));
                 const s = api.current?.classesSeen() ?? 0;

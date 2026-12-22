@@ -350,6 +350,27 @@ describe("viewer engine", () => {
     expect(backend.last.instances).toBeGreaterThan(0);
   });
 
+  it("a first load that failed still says so after the GPU context was lost, and can be tried again", async () => {
+    const { engine, backend, settle } = rig();
+    const t = scripted(() => ({ scene: town, pending: 0 }));
+    t.laying(true);
+    engine.open(t.src, { version: 1 });
+    t.laid(new SceneSourceError("failed", "The 3D view didn't answer in time."));
+    await settle();
+    expect(engine.state.kind).toBe("error");
+    backend.lose();
+    engine.contextLost();
+    backend.restore();
+    engine.contextRestored();
+    await settle();
+    expect(engine.state.kind).toBe("error");
+    t.laying(false);
+    engine.show({ version: 1 });
+    await settle();
+    expect(engine.state).toEqual({ kind: "ready" });
+    expect(backend.last.instances).toBeGreaterThan(0);
+  });
+
   it("degrades instead of failing when the GPU budget is tiny", async () => {
     const { engine, backend, settle } = rig({ gpuBudgetBytes: 256 * 1024 });
     const limited: boolean[] = [];
@@ -618,6 +639,31 @@ describe("viewer engine: another version while one is drawn", () => {
       await settle();
       expect(engine.header?.sceneId).toBe("s3");
       expect(engine.state).toEqual({ kind: "ready" });
+    }
+  });
+
+  it("shapes read while another version was on its way are taken when that one is stopped or fails", async () => {
+    for (const failure of [
+      new SceneSourceError("cancelled", "Stopped."),
+      new SceneSourceError("failed", "The 3D view didn't answer in time."),
+    ]) {
+      const { engine, settle } = rig();
+      const t = scripted((n) => (n === 0 ? { scene: townBoxes, pending: 100 } : { scene: town, pending: 0 }));
+      engine.open(t.src, { version: 1 });
+      await settle();
+      t.laying(true);
+      engine.show({ version: 2 });
+      t.detail("s1");
+      await settle();
+      expect(t.opens()).toBe(2);
+      t.laying(false);
+      t.laid(failure);
+      await settle();
+      // v1 again, with its shapes; what became of v2 is still said
+      expect(t.asked.map((x) => x.version)).toEqual([1, 2, 1]);
+      expect(engine.header?.sceneId).toBe("s3");
+      expect(engine.header?.pendingDetail).toBe(0);
+      expect(engine.state).toMatchObject({ kind: "ready", next: { kind: "failed" } });
     }
   });
 
