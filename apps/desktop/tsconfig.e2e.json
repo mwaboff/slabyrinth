@@ -22,7 +22,8 @@
     "src/main/services/talespire/link/protocol.ts",
     "src/main/services/talespire/link/wsLite.ts",
     "src/main/services/talespire/link/testing/*.ts",
-    "src/renderer/bridge/fake/talespireLink.ts"
+    "src/renderer/bridge/fake/talespireLink.ts",
+    "src/renderer/features/chat/thinkingLines.ts"
   ],
   "references": [{ "path": "../../packages/core" }, { "path": "../../packages/scene3d" }]
 }

@@ -11,7 +11,8 @@ import { setBridge } from "../../bridge/client";
 import { useChat } from "../../stores/chat";
 import { useProject } from "../../stores/project";
 import { RunAnnouncer, WorkingCard } from "./WorkingCard";
-import { QUIET_MS, headline, runAnnouncement, runView, versionSpan } from "./activity";
+import { PLAYFUL_MS, QUIET_MS, headline, runAnnouncement, runView, versionSpan } from "./activity";
+import { THINKING_LINES } from "./thinkingLines";
 
 const sel = { providerId: "anthropic", modelId: "m", effort: null };
 const T0 = 1_000_000;
@@ -72,30 +73,30 @@ afterEach(() => {
 describe("what the run is doing, from its newest event", () => {
   it.each<[string, Body[], string, string]>([
     ["sent, nothing back yet", [started, step()], "Waiting for Claude", "Waiting for Claude"],
-    ["a thought without a title", [started, step(), thinking()], "Thinking", "Claude is thinking"],
+    ["a thought without a title", [started, step(), thinking()], "Thinking", "Thinking"],
     [
       "a thought with titles: the latest",
       [started, thinking(), thinking("Counting the doors"), thinking("Placing the stair")],
       "Thinking",
-      "Thinking: Placing the stair",
+      "Placing the stair",
     ],
     [
       "a sign of life keeps the title",
       [started, thinking("Counting the doors"), thinking()],
       "Thinking",
-      "Thinking: Counting the doors",
+      "Counting the doors",
     ],
     [
       "a new thought does not carry an old title",
       [started, thinking("Counting the doors"), call("view_plan"), done("view_plan"), step(1), thinking()],
       "Thinking",
-      "Claude is thinking",
+      "Thinking",
     ],
     [
       "a summary that streams is thinking too",
       [started, step(), { type: "reasoning_delta", step: 0, text: "First the stair" }],
       "Thinking",
-      "Claude is thinking",
+      "Thinking",
     ],
     ["writing a plan change", [started, call("edit_plan")], "Revising", "Writing the changes to the plan"],
     [
@@ -132,7 +133,7 @@ describe("what the run is doing, from its newest event", () => {
         thinking(),
       ],
       "Thinking",
-      "Claude is thinking",
+      "Thinking",
     ],
     ["looking at the map", [started, call("view_map_image")], "Looking", "Looking at the map"],
     [
@@ -187,9 +188,90 @@ describe("what the run is doing, from its newest event", () => {
         play(started, thinking(title));
       });
       const line = document.querySelector(".working__step");
-      expect(line?.textContent).toBe(`Thinking: ${title}`);
+      expect(line?.textContent).toBe(title);
       expect(line?.children).toHaveLength(0);
     }
+  });
+});
+
+describe("the playful line while Claude thinks", () => {
+  const playful = (): string | null => {
+    const v = view();
+    return v !== null && v.turn !== null ? v.title : null;
+  };
+
+  it("changes every few seconds, goes through all of them before one comes back, and is another order next time", () => {
+    const round = (): string[] => {
+      const lines: string[] = [];
+      for (let i = 0; i < THINKING_LINES.length; i++) {
+        play(thinking());
+        const line = playful() ?? "";
+        vi.advanceTimersByTime(PLAYFUL_MS - 1);
+        expect(playful()).toBe(line);
+        vi.advanceTimersByTime(1);
+        expect(playful()).not.toBe(line);
+        lines.push(line);
+      }
+      return lines;
+    };
+    play(started, step(), thinking());
+    const first = round();
+    expect(new Set(first)).toEqual(new Set(THINKING_LINES));
+    play(ended("end_turn"));
+    vi.advanceTimersByTime(1234);
+    play(started, step(), thinking());
+    const second = round();
+    expect(new Set(second)).toEqual(new Set(THINKING_LINES));
+    expect(second).not.toEqual(first);
+  });
+
+  it("is not restarted by titles, signs of life, or another call in between", () => {
+    play(started, step(), thinking());
+    vi.advanceTimersByTime(PLAYFUL_MS + 100);
+    const line = playful();
+    play(thinking("Counting the doors"), thinking(), call("view_plan"));
+    expect(playful()).toBeNull();
+    play(done("view_plan"), step(1), thinking());
+    expect(playful()).toBe(line);
+  });
+
+  it("is for thinking alone: every other state, a long silence and Stop have the plain line", () => {
+    const plain = "Working on plan v3";
+    play(started, step());
+    expect(view()).toMatchObject({ title: plain, turn: null });
+    play(thinking());
+    expect(THINKING_LINES).toContain(view()?.title);
+    vi.advanceTimersByTime(QUIET_MS);
+    expect(view()).toMatchObject({ title: plain, turn: null, line: "Thinking" });
+    play(thinking());
+    expect(THINKING_LINES).toContain(view()?.title);
+    for (const e of [call("view_map_image"), { type: "text_delta", step: 0, text: "Done." } as const]) {
+      play(e);
+      expect(view()).toMatchObject({ title: plain, turn: null });
+    }
+    play(thinking(), call("edit_plan"));
+    expect(view()?.title).toBe("Revising plan v3 → v4");
+    play(thinking());
+    void useChat.getState().stop();
+    expect(view()?.turn).toBeNull();
+  });
+
+  it("is for the eye: a screen reader finds what it stands for, and the old line leaves as the new one comes", () => {
+    render(<WorkingCard />);
+    act(() => {
+      play(started, step(), thinking("Counting the doors"));
+    });
+    const shown = (): string[] => [...document.querySelectorAll(".playful > *")].map((e) => e.textContent);
+    const before = shown();
+    expect(before).toHaveLength(1);
+    act(() => {
+      vi.advanceTimersByTime(PLAYFUL_MS);
+    });
+    expect(shown()).toHaveLength(2);
+    expect(shown()[0]).toBe(before[0]);
+    expect(document.querySelector(".playful")).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByText("Claude is thinking")).toHaveClass("sr-only");
+    expect(screen.getByText("Counting the doors")).toBeInTheDocument();
   });
 });
 
@@ -274,7 +356,7 @@ describe("a long silence", () => {
       screen.getByText("Quiet for 50 s. Long thoughts can do that; you can keep waiting or stop."),
     ).toBeInTheDocument();
     // the line above it still says what is true
-    expect(screen.getByText("Thinking: Counting the doors")).toBeInTheDocument();
+    expect(screen.getByText("Counting the doors")).toBeInTheDocument();
     act(() => {
       play(thinking());
       vi.advanceTimersByTime(1000);
@@ -360,7 +442,7 @@ describe("headline and announcer", () => {
     expect(runAnnouncement("idle", null, 4, false)).toBe("");
   });
 
-  it("speaks at the start and the end of a run only: titles are never announced", () => {
+  it("speaks at the start, at the first thought and at the end: never a title, never a playful line", () => {
     render(
       <>
         <RunAnnouncer />
@@ -370,14 +452,27 @@ describe("headline and announcer", () => {
     const region = screen.getByRole("status");
     expect(region).toHaveAttribute("aria-live", "polite");
     expect(region).toHaveTextContent("");
+    const spoken: string[] = [];
+    const heard = new MutationObserver(() => spoken.push(region.textContent));
+    heard.observe(region, { childList: true, characterData: true, subtree: true });
     act(() => {
-      play(started, thinking("Counting the doors"));
+      play(started);
     });
     expect(region).toHaveTextContent("Slabyrinth is working on plan v3.");
     act(() => {
-      play(thinking("Placing the stair"));
+      play(thinking("Counting the doors"));
     });
-    expect(region).toHaveTextContent("Slabyrinth is working on plan v3.");
+    expect(region).toHaveTextContent("Claude is thinking.");
+    heard.takeRecords();
+    act(() => {
+      vi.advanceTimersByTime(3 * PLAYFUL_MS);
+      play(thinking("Placing the stair"), call("view_plan"), done("view_plan"));
+    });
+    act(() => {
+      play(step(1), thinking());
+    });
+    expect(heard.takeRecords()).toEqual([]);
+    heard.disconnect();
     act(() => {
       play(ended("cancelled"));
     });

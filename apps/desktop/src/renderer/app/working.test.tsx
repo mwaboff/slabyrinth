@@ -9,6 +9,7 @@ import type { ChatEvent, ProjectSnapshot, SlabyrinthApi } from "../../shared/ipc
 import { setBridge } from "../bridge/client";
 import { Stage } from "../features/stage/Stage";
 import { ChatPane } from "../features/chat/ChatPane";
+import { THINKING_LINES } from "../features/chat/thinkingLines";
 import { useApp } from "../stores/app";
 import { useChat } from "../stores/chat";
 import { useProject } from "../stores/project";
@@ -100,8 +101,13 @@ describe("before the first map", () => {
       { type: "step_started", turnId: "t1", step: 0, servedBy: sel },
       { type: "thinking", turnId: "t1", step: 0, title: "Deciding how the levels connect" },
     );
-    const thinking = "Thinking: Deciding how the levels connect";
+    const thinking = "Deciding how the levels connect";
     expect(said()).toEqual({ stepper: "· thinking", bar: "Thinking…", chat: thinking, stage: thinking });
+    // over it a playful line, the same one on both cards
+    const playful = [...document.querySelectorAll(".playful__in")].map((e) => e.textContent);
+    expect(playful).toHaveLength(2);
+    expect(playful[0]).toBe(playful[1]);
+    expect(THINKING_LINES).toContain(playful[0]);
 
     play(
       { type: "tool_call_started", turnId: "t1", step: 0, callId: "c1", name: "create_plan" },
@@ -121,13 +127,13 @@ describe("before the first map", () => {
 
   it("tells a screen reader that a run began, and leaves its changing words out of every live region", () => {
     show();
-    play(
-      { type: "turn_started", turnId: "t1", selection: sel },
-      { type: "thinking", turnId: "t1", step: 0, title: "Counting the doors" },
-    );
-    const regions = screen.getAllByRole("status").map((r) => r.textContent);
-    expect(regions).toContain("Slabyrinth is working.");
-    expect(regions.join(" ")).not.toMatch(/Counting|Thinking/);
+    const regions = () => screen.getAllByRole("status").map((r) => r.textContent);
+    play({ type: "turn_started", turnId: "t1", selection: sel });
+    expect(regions()).toContain("Slabyrinth is working.");
+    play({ type: "thinking", turnId: "t1", step: 0, title: "Counting the doors" });
+    expect(regions()).toContain("Claude is thinking.");
+    expect(regions().join(" ")).not.toMatch(/Counting|Thinking/);
+    for (const line of THINKING_LINES) expect(regions().join(" ")).not.toContain(line);
   });
 });
 

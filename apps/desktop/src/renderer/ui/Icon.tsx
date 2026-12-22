@@ -192,14 +192,18 @@ function ringPath({ half, gap }: MarkRing): string {
     : `M${String(a)} ${String(g1)}V${String(a)}H${String(b)}V${String(b)}H${String(a)}V${String(g2)}`;
 }
 
-const MARK_RINGS = MARK.rings.map(ringPath).join("");
+const MARK_RINGS = MARK.rings.map(ringPath);
+/** Quarter turns of each ring at a `turn`: the inner two take turns, one each way; the outer one is the wall. */
+const ringQuarters = (turn: number): readonly number[] => [0, Math.ceil(turn / 2), -Math.floor(turn / 2)];
 const MARK_STONE = { at: mu(-MARK.centreHalf), size: mu(MARK.centreHalf) - mu(-MARK.centreHalf) };
 
 /**
  * The Slabyrinth logo, the same mark as the website and the app icon (geometry: shared/brandMark.ts):
  * a dark tile with a gold labyrinth. Colours come from --brand-tile / --brand-ink.
+ * With `turn`, a ring of the labyrinth makes a quarter turn each time the number goes up (not with reduced motion).
  */
-export function Mark({ size = 22, className }: { size?: number; className?: string }) {
+export function Mark({ size = 22, className, turn }: { size?: number; className?: string; turn?: number }) {
+  const quarters = turn === undefined ? null : ringQuarters(turn);
   return (
     <svg
       className={["mark", className ?? ""].join(" ")}
@@ -210,7 +214,15 @@ export function Mark({ size = 22, className }: { size?: number; className?: stri
       focusable="false"
     >
       <rect className="mark__tile" width="100" height="100" rx={mu(MARK.tileRadius) - 50} />
-      <path className="mark__maze" d={MARK_RINGS} strokeWidth={MARK.ringHalfWidth * 100} />
+      {MARK_RINGS.map((d, i) => (
+        <path
+          key={d}
+          className="mark__maze"
+          d={d}
+          strokeWidth={MARK.ringHalfWidth * 100}
+          style={quarters ? { transform: `rotate(${(quarters[i] ?? 0) * 90}deg)` } : undefined}
+        />
+      ))}
       <rect
         className="mark__stone"
         x={MARK_STONE.at}

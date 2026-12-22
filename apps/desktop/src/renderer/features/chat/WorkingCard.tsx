@@ -51,22 +51,64 @@ export function StopButton({
   );
 }
 
+/** A playful line that gives way softly to the next: the old one fades out, then the new one in, in the same place. */
+function PlayfulLine({ line }: { line: string }) {
+  const [shown, setShown] = useState<{ line: string; before: string | null }>({ line, before: null });
+  if (shown.line !== line) setShown({ line, before: shown.line });
+  return (
+    <span className="playful" aria-hidden="true">
+      {shown.before !== null && (
+        <span key={shown.before} className="playful__out">
+          {shown.before}
+        </span>
+      )}
+      <span key={shown.line} className="playful__in">
+        {shown.line}
+      </span>
+    </span>
+  );
+}
+
+/** What the playful lines stand for: they are for the eye, a screen reader gets this instead. */
+const THINKING = "Claude is thinking";
+
+/** The card's main line. */
+function RunTitle({ run }: { run: RunView }) {
+  if (run.turn === null) return run.title;
+  return (
+    <>
+      <span className="sr-only">{THINKING}</span>
+      <PlayfulLine line={run.title} />
+    </>
+  );
+}
+
+/** The labyrinth: it breathes while something goes on, and while Claude thinks it rearranges itself line by line. */
+function RunMark({ run, size }: { run: RunView; size: number }) {
+  // (two marks, not one that changes: it would spin all its turns back when the thought ends)
+  return run.turn === null ? (
+    <Mark key="still" size={size} className="working__mark" />
+  ) : (
+    <Mark key="turning" size={size} turn={run.turn} />
+  );
+}
+
 export function WorkingCard() {
   const run = useRunView();
   if (run === null) return null;
   return (
     <div className="working">
-      <Mark size={22} className="working__mark" />
-      <div className="working__body">
-        <div className="working__title">{run.title}</div>
-        <div className="working__step" title={run.line}>
-          {run.line}
-        </div>
+      <RunMark run={run} size={22} />
+      <div className="working__title">
+        <RunTitle run={run} />
       </div>
       <span className="working__time" aria-label={`Running for ${run.elapsed}`}>
         {run.elapsed}
       </span>
       <StopButton className="btn btn--sm" />
+      <div className="working__step" title={run.line}>
+        {run.line}
+      </div>
       {run.quiet !== null && <div className="working__quiet">{run.quiet}</div>}
       <span className="working__bar runbar" aria-hidden="true" />
     </div>
@@ -79,8 +121,10 @@ export function WorkingStage() {
   if (run === null) return null;
   return (
     <>
-      <Mark size={44} className="working__mark" />
-      <h2>{run.title}</h2>
+      <RunMark run={run} size={44} />
+      <h2 className="empty__title">
+        <RunTitle run={run} />
+      </h2>
       <p className="empty__p empty__now" title={run.line}>
         {run.line}
       </p>
@@ -96,20 +140,32 @@ export function WorkingStage() {
   );
 }
 
-/** Says "working" when a run starts and how it ended when it stops. Always mounted, so the region exists first. */
+/**
+ * Says "working" when a run starts, "Claude is thinking" at its first thought, and how it ended when it stops. Always
+ * mounted, so the region exists first.
+ */
 export function RunAnnouncer() {
   const phase = useRunPhase();
+  const thinking = useChat((s) => s.live?.doing.kind === "thinking");
   const status = useChat((s) => s.last?.status ?? null);
   const head = useProject((s) => s.snap?.head ?? 0);
   const [text, setText] = useState("");
   const wasBusy = useRef(false);
+  const saidThinking = useRef(false);
   useEffect(() => {
     const busy = phase !== "idle";
-    if (busy && !wasBusy.current) setText(runAnnouncement(phase, null, head, true));
-    else if (!busy && wasBusy.current)
+    if (busy && !wasBusy.current) {
+      saidThinking.current = false;
+      setText(runAnnouncement(phase, null, head, true));
+    } else if (!busy && wasBusy.current)
       setText(runAnnouncement("idle", status === null ? null : { status }, head, true));
     wasBusy.current = busy;
   }, [phase, status, head]);
+  useEffect(() => {
+    if (!thinking || saidThinking.current) return;
+    saidThinking.current = true;
+    setText(`${THINKING}.`);
+  }, [thinking]);
   return (
     <span className="sr-only" role="status" aria-live="polite">
       {text}

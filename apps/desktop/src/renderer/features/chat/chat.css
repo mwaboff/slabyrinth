@@ -860,15 +860,15 @@
   color: var(--warning);
 }
 
-/* working card: the live "what is it doing" line at the end of the thread */
+/* working card, at the end of the thread: the main line with clock and Stop, and what happens now in a row of its own
+   under it. Both are one line whatever they say, so the card stands still while they change. */
 .working {
   position: relative;
   overflow: hidden;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--s6) var(--s10);
-  min-height: 56px;
+  gap: var(--s2) var(--s10);
   background: var(--surface-2);
   border: var(--line-w) solid var(--line);
   border-radius: var(--r-6);
@@ -880,12 +880,9 @@
   animation: working-pulse 1.8s ease-in-out infinite;
 }
 
-.working__body {
+.working__title {
   flex: 1;
   min-width: 0;
-}
-
-.working__title {
   font: var(--t-ui-strong);
   color: var(--ink);
   overflow: hidden;
@@ -893,21 +890,60 @@
   white-space: nowrap;
 }
 
-.working__step {
-  font: var(--t-small);
-  color: var(--ink-2);
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-}
-
-/* nothing heard for a long time: a calm line in a row of its own, under the words above it (past the mark) */
+/* (rows of their own, under the main line: past the mark) */
+.working__step,
 .working__quiet {
   flex-basis: 100%;
+  min-width: 0;
   padding-left: calc(22px + var(--s10));
   font: var(--t-small);
+}
+
+.working__step {
+  color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* nothing heard for a long time: a calm line, whole */
+.working__quiet {
   color: var(--muted);
+}
+
+/* the playful lines while Claude thinks: old and new in one place, the new one coming when the old one has gone */
+.playful {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.playful > span {
+  grid-area: 1 / 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.playful__in {
+  animation: playful-in 0.5s ease-out 0.25s both;
+}
+
+.playful__out {
+  animation: playful-out 0.25s ease-in both;
+}
+
+@keyframes playful-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+@keyframes playful-out {
+  to {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
 }
 
 .working__time {
@@ -936,8 +972,14 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .working__mark {
+  .working__mark,
+  .playful__in {
     animation: none;
+  }
+
+  /* the words still change, at once */
+  .playful__out {
+    display: none;
   }
 }
 

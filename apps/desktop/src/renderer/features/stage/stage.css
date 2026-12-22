@@ -755,10 +755,22 @@
   margin-top: var(--s10);
 }
 
+/* a run's main line: one row at a size every one of them fits in */
+.empty__card .empty__title {
+  width: 100%;
+  font: var(--t-panel-l);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* what the run is doing: room for two lines always, so the card stands still while the words change */
 .empty__now {
   width: 100%;
   height: 2lh;
+  /* (room for the whole "…" of a cut line) */
+  padding: 0 var(--s4);
+  text-wrap: balance;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -769,6 +781,7 @@
 .empty__quiet {
   font: var(--t-small);
   color: var(--muted);
+  text-wrap: balance;
   margin: calc(var(--s10) * -1) 0 var(--s16);
 }
 

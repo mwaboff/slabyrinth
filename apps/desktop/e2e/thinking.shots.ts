@@ -1,12 +1,13 @@
 /**
  * Pictures of every state a run can show, at two window sizes, dark and light: the chat card, the card where the first
- * map will be, the stepper, the map badge and the status bar. A camera, not a test (like uxpass.shots.ts): run
+ * map will be, the stepper, the map badge and the status bar; and strips of the playful lines (cycle-*: several in a
+ * row; change-*: one giving way to the next). A camera, not a test (like uxpass.shots.ts): run
  * `npm run capture:ux -w @slabyrinth/desktop -- thinking`. Output: docs/internal/v080/p2a-shots/ (git-ignored).
  *
  * The app is the real one with the scripted provider; the run's events are sent to its window by hand, so each state
  * stands still for the camera. (e2e/thinking.spec.ts plays the same states through the real engine.)
  */
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { BrowserWindow } from "electron";
@@ -94,6 +95,66 @@ async function shoot(page: Page, name: string): Promise<void> {
   }
 }
 
+/** Several pictures in one, `cols` in a row, `zoom` times as big. (Drawn by the window: no picture library needed.) */
+async function strip(page: Page, name: string, shots: Buffer[], cols: number, zoom = 1): Promise<void> {
+  const png = await page.evaluate(
+    async ({ data, cols, zoom }) => {
+      const bytes = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const all = await Promise.all(data.map((d) => createImageBitmap(new Blob([bytes(d)]))));
+      const gap = 12;
+      const w = Math.max(...all.map((i) => i.width)) * zoom + gap;
+      const h = Math.max(...all.map((i) => i.height)) * zoom + gap;
+      const canvas = document.createElement("canvas");
+      canvas.width = w * cols + gap;
+      canvas.height = h * Math.ceil(all.length / cols) + gap;
+      const g = canvas.getContext("2d");
+      if (!g) throw new Error("no 2d context");
+      g.fillStyle = "#808080";
+      g.fillRect(0, 0, canvas.width, canvas.height);
+      all.forEach((img, i) => {
+        const at = [gap + (i % cols) * w, gap + Math.floor(i / cols) * h] as const;
+        g.drawImage(img, at[0], at[1], img.width * zoom, img.height * zoom);
+      });
+      return canvas.toDataURL("image/png").split(",")[1] ?? "";
+    },
+    { data: shots.map((s) => s.toString("base64")), cols, zoom },
+  );
+  writeFileSync(path.join(outDir, `${name}.png`), Buffer.from(png, "base64"));
+}
+
+/** The playful line now on the card, and a wait for the next one. */
+const playful = (page: Page, card: string) => page.locator(`${card} .playful__in`);
+async function nextLine(page: Page, card: string): Promise<void> {
+  const now = await playful(page, card).textContent();
+  await expect(playful(page, card)).not.toHaveText(now ?? "", { timeout: 8000 });
+}
+
+/** One change of the line, moment by moment: its animations are held and set to each time. */
+async function change(page: Page, card: string): Promise<Buffer[]> {
+  const clip = await page.locator(card).boundingBox();
+  if (!clip) throw new Error(`no ${card}`);
+  await nextLine(page, card);
+  const hold = (at: number) =>
+    page.evaluate(
+      ({ card, at }) => {
+        for (const a of document.getAnimations()) {
+          const el = (a.effect as KeyframeEffect | null)?.target;
+          if (!el?.closest(card) || !el.closest(".playful, .mark")) continue;
+          a.pause();
+          a.currentTime = at;
+        }
+      },
+      { card, at },
+    );
+  const shots: Buffer[] = [];
+  for (const at of [0, 150, 300, 450, 600, 900]) {
+    await hold(at);
+    // (the window's own picture of the place: a locator's waits for the card to stand still first)
+    shots.push(await page.screenshot({ clip }));
+  }
+  return shots;
+}
+
 let run: Run;
 test.afterEach(() => {
   cleanRun(run);
@@ -128,6 +189,44 @@ test("before the first map", async () => {
     await shoot(page, "first-8-quiet");
     await page.locator(".empty__card").getByRole("button", { name: "Stop" }).click();
     await shoot(page, "first-9-stopping");
+  } finally {
+    await app.close();
+  }
+});
+
+test("the playful lines", async () => {
+  run = newRun("slabyrinth-think-shots-", []);
+  const { app, page } = await launch(run);
+  try {
+    await page.setViewportSize(SIZES[0] as { width: number; height: number });
+    await finishSetup(page);
+    await page.waitForTimeout(2000);
+    await send(app, page, ...started("A crypt under a ruined abbey, half flooded"), step(0));
+    for (const theme of ["dark", "light"] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      const chat: Buffer[] = [];
+      const stage: Buffer[] = [];
+      for (let i = 0; i < 8; i++) {
+        // the first half without a title, the second half with one
+        await send(app, page, ...(i === 0 ? [tool("view_plan")] : []));
+        await send(app, page, i < 4 ? thinking() : thinking("Deciding how the levels connect"));
+        await page.waitForTimeout(1200);
+        for (const [card, shots] of [
+          [".working", chat],
+          [".empty__card", stage],
+        ] as const) {
+          const clip = await page.locator(card).boundingBox();
+          if (clip) shots.push(await page.screenshot({ clip }));
+        }
+        await nextLine(page, ".working");
+      }
+      await strip(page, `cycle-chat-${theme}`, chat, 2);
+      await strip(page, `cycle-stage-${theme}`, stage, 4);
+      await send(app, page, thinking("Deciding how the levels connect"));
+      await strip(page, `change-chat-${theme}`, await change(page, ".working"), 2, 2);
+      await send(app, page, thinking("Deciding how the levels connect"));
+      await strip(page, `change-stage-${theme}`, await change(page, ".empty__card"), 3);
+    }
   } finally {
     await app.close();
   }

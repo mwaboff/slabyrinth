@@ -4,10 +4,12 @@
  * turns the newest event (chatReducer `doing`) into one short word and one line. The hooks return primitives, so a
  * streamed token or a sign of life never re-renders their callers.
  */
+import { h64hex } from "@slabyrinth/core";
 import { duration } from "../../lib/format";
 import { useChat } from "../../stores/chat";
 import type { Doing, TurnState } from "../../stores/chatReducer";
 import { useProject } from "../../stores/project";
+import { THINKING_LINES } from "./thinkingLines";
 
 /** "idle": no run. "working": one is going and has not started writing a plan. "writing": it has. */
 export type RunPhase = "idle" | "working" | "writing";
@@ -79,10 +81,7 @@ export function describe(doing: Doing, first: boolean, now: number, stopping = f
       // (never just "Waiting": it would read as waiting for the GM)
       return { word: "Waiting for Claude", line: "Waiting for Claude" };
     case "thinking":
-      return {
-        word: "Thinking",
-        line: doing.title === null ? "Claude is thinking" : `Thinking: ${doing.title}`,
-      };
+      return { word: "Thinking", line: doing.title ?? "Thinking" };
     case "reply":
       return { word: "Replying", line: "Claude is writing a reply" };
     case "retrying": {
@@ -127,13 +126,27 @@ export function quietLine(doing: Doing, heardAt: number, now: number): string | 
   return `Quiet for ${time}. ${why}; you can keep waiting or stop.`;
 }
 
+/** While Claude thinks, a new playful line this often. */
+export const PLAYFUL_MS = 5000;
+
+/** The playful line of a run at its `turn`: every run has an order of its own and goes round in it. */
+function playfulLine(run: number, turn: number): string {
+  const shuffled = THINKING_LINES.map((line) => ({ line, at: h64hex(`${run}:${line}`) })).sort((a, b) =>
+    a.at < b.at ? -1 : 1,
+  );
+  return shuffled[turn % shuffled.length]?.line ?? "Thinking…";
+}
+
 const SENT: Doing = { kind: "waiting" };
 const isFirst = (head: number, live: TurnState | null): boolean =>
   versionSpan(head, live?.newVersions.length ?? 0).from === 0;
 
 /** Everything a card shows of the run, as it stands at `now` (words only: unchanged words are no re-render). */
 export interface RunView extends RunWords {
+  /** The main line, over `line`: what the run is for, or a playful line while Claude thinks. */
   title: string;
+  /** While `title` is a playful line, its number in the run (the mark turns with it); else null. */
+  turn: number | null;
   quiet: string | null;
   /** Since the GM sent the message. */
   elapsed: string;
@@ -145,12 +158,20 @@ export function runView(s: ChatNow, head: number, now: number): RunView | null {
   const doing = s.live?.doing ?? SENT;
   const startedAt = s.live?.startedAt ?? s.sentAt ?? now;
   const heardAt = s.live ? s.heardAt : startedAt;
+  const elapsedMs = Math.max(0, now - startedAt);
+  const quiet = s.stopping ? null : quietLine(doing, heardAt, now);
+  // From the clock, so no event restarts the cycle and both cards show the same line. It is play only while Claude is
+  // heard from: next to "Quiet for 50 s" the main line is the plain one.
+  const playful = doing.kind === "thinking" && !s.stopping && quiet === null;
+  const turn = playful ? Math.floor(elapsedMs / PLAYFUL_MS) : null;
   return {
     ...describe(doing, isFirst(head, s.live), now, s.stopping),
-    title: headline(phase, head, s.live?.newVersions.length ?? 0),
-    quiet: s.stopping ? null : quietLine(doing, heardAt, now),
+    title:
+      turn === null ? headline(phase, head, s.live?.newVersions.length ?? 0) : playfulLine(startedAt, turn),
+    turn,
+    quiet,
     // whole seconds that have passed (duration() rounds)
-    elapsed: duration(Math.floor(Math.max(0, now - startedAt) / 1000) * 1000),
+    elapsed: duration(Math.floor(elapsedMs / 1000) * 1000),
   };
 }
 
