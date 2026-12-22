@@ -39,6 +39,7 @@ Release notes, which the app shows under "What's new" when it offers that update
 - A reply that was cut off can be continued with one button.
 - Leaving a map while Claude works says what was saved, and removing your API key asks first.
 - Double-clicking a map file opens it when Slabyrinth is already running.
+- In the 3D view, a part of a large map no longer goes missing when you look at it from far away.
 
 ## [0.7.0] - 2026-12-15
 
