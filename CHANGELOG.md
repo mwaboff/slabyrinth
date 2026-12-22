@@ -7,6 +7,8 @@ Release notes, which the app shows under "What's new" when it offers that update
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-22
+
 ### Added
 
 - **Round and slanting builds.** Claude can now build wheels, balls, hollow logs, round huts, arches and rising rails in any direction, from the game's own pieces.
@@ -317,7 +319,8 @@ The first release.
   version exists, and links to its release page. You can turn the check off in Settings ▸ About.
 - Windows installer and portable build, Linux AppImage. The builds are not code-signed yet.
 
-[Unreleased]: https://github.com/mwaboff/slabyrinth/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/mwaboff/slabyrinth/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/mwaboff/slabyrinth/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/mwaboff/slabyrinth/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/mwaboff/slabyrinth/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/mwaboff/slabyrinth/compare/v0.5.0...v0.6.0
