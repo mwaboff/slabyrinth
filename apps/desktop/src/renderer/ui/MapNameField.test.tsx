@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useApp } from "../stores/app";
 import { MapNameField } from "./MapNameField";
 
 const OLD = "Hearthfather Fight";
@@ -56,6 +57,51 @@ describe("MapNameField", () => {
       expect(onDone, typed).toHaveBeenCalledTimes(1);
       cleanup();
     }
+  });
+
+  it("a name longer than the field takes, or untidy, is only changed by typing", async () => {
+    for (const old of [`${"The endless stair ".repeat(4)}(copy)`, "Old  Mill"]) {
+      const save = vi.fn(() => Promise.resolve(null));
+      const onDone = vi.fn();
+      render(<MapNameField name={old} save={save} onDone={onDone} />);
+      const input = screen.getByRole("textbox", { name: "Map name" });
+      await userEvent.click(input);
+      await userEvent.click(document.body);
+      expect(save, old).not.toHaveBeenCalled();
+      expect(onDone, old).toHaveBeenCalledTimes(1);
+      cleanup();
+    }
+  });
+
+  it("a refusal is still told when the field is gone, or goes; one the GM has dealt with is not", async () => {
+    const toasts = () => useApp.getState().toasts.map((t) => [t.lead, t.body]);
+    const told = [`"${OLD}" keeps its name.`, TAKEN];
+    // the field goes while the name is asked for
+    let answer: (v: string | null) => void = () => undefined;
+    const asked = openField();
+    asked.save.mockReset().mockReturnValue(new Promise((r) => (answer = r)));
+    await retype(asked.input, "Ash Crown{Enter}");
+    cleanup();
+    expect(toasts()).toEqual([]);
+    answer(TAKEN);
+    await vi.waitFor(() => {
+      expect(toasts()).toEqual([told]);
+    });
+    // the field goes with the reason under it
+    useApp.setState({ toasts: [] });
+    const refused = openField(TAKEN);
+    await retype(refused.input, "Ash Crown{Enter}");
+    await screen.findByRole("alert");
+    cleanup();
+    expect(toasts()).toEqual([told]);
+    // Escape after the reason: nothing left to tell
+    useApp.setState({ toasts: [] });
+    const dropped = openField(TAKEN);
+    await retype(dropped.input, "Ash Crown{Enter}");
+    await screen.findByRole("alert");
+    await userEvent.keyboard("{Escape}");
+    cleanup();
+    expect(toasts()).toEqual([]);
   });
 
   it("a taken name leaves the field open with what was typed and says why, until the GM types on", async () => {

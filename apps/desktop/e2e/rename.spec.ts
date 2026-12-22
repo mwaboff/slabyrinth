@@ -125,8 +125,16 @@ test("a map is renamed in the middle of a run; a taken name is refused in the fi
     await expect(page.locator(".titlebar .brand")).toBeInViewport({ ratio: 1 });
     await field(page).press("Escape");
     await expect(page.locator(".pcard__name")).toHaveText(["Flooded Crypt", "The Drowned Abbey"]);
+    // ── a name typed on one card and left for another map: it is saved, and the other map is open in main too ──
+    await page.getByRole("group", { name: /^The Drowned Abbey/ }).focus();
+    await page.keyboard.press("F2");
+    await field(page).fill("The Sunken Abbey");
     await cont.getByRole("button", { name: /Continue/ }).click();
     await expect(page.getByRole("button", { name: /Approve plan v1/ })).toBeVisible({ timeout: 30_000 });
+    await typeName(page, "Flooded Crypt", "Dry Crypt");
+    await field(page).press("Enter");
+    await page.locator(".titlebar").getByRole("button", { name: "Dry Crypt", exact: true }).waitFor();
+    expect(maps()).toEqual(["Dry Crypt.slabyrinth", "The Sunken Abbey.slabyrinth"]);
   } finally {
     await app.close();
   }

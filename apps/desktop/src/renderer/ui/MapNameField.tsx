@@ -1,8 +1,9 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { tidyName } from "../../shared/mapName";
+import { useApp } from "../stores/app";
 import { Icon } from "./Icon";
 
-/** The longest name the field takes. */
+/** The longest name that can be typed. */
 const NAME_MAX = 60;
 
 /**
@@ -15,6 +16,11 @@ function intoView(el: HTMLElement | null): void {
   if (!el || !page) return;
   const edge = Math.min(page.getBoundingClientRect().bottom, window.innerHeight);
   page.scrollTop += Math.max(0, el.getBoundingClientRect().bottom - edge);
+}
+
+/** The reason, for a field that is gone: the GM opened another map while the name was asked for or after it was refused. */
+function tellRefusal(name: string, refusal: string): void {
+  useApp.getState().toast({ lead: `"${name}" keeps its name.`, body: refusal, tone: "warn", ms: 8000 });
 }
 
 /**
@@ -37,28 +43,48 @@ export function MapNameField({
   const [saving, setSaving] = useState(false);
   // One save at a time, and none once the field is done: Enter and the blur that follows it are one.
   const settled = useRef(false);
+  // A refused name never goes away in silence: the reason on show, and whether the field is still there to show one.
+  const field = useRef({ of: name, refusal: null as string | null, gone: false });
+  useEffect(() => {
+    const f = field.current;
+    f.gone = false;
+    return () => {
+      f.gone = true;
+      if (f.refusal !== null) tellRefusal(f.of, f.refusal);
+    };
+  }, []);
+  const show = (refusal: string | null) => {
+    field.current.refusal = refusal;
+    setProblem(refusal);
+  };
   const problemId = useId();
   const close = () => {
     settled.current = true;
+    show(null);
     onDone();
   };
   const finish = async () => {
-    const wanted = tidyName(value).slice(0, NAME_MAX);
-    if (wanted === "" || wanted === name) {
+    const wanted = tidyName(value);
+    // (an old name may be longer than the field takes, or untidy: only what the GM typed changes it)
+    if (value === name || wanted === "" || wanted === name) {
       close();
       return;
     }
     settled.current = true;
-    setProblem(null);
+    show(null);
     setSaving(true);
     const refused = await save(wanted);
     if (refused === null) {
       onDone();
       return;
     }
+    if (field.current.gone) {
+      tellRefusal(name, refused);
+      return;
+    }
     settled.current = false;
     setSaving(false);
-    setProblem(refused);
+    show(refused);
   };
   return (
     <div className="mapname">
@@ -73,7 +99,7 @@ export function MapNameField({
         autoFocus
         onChange={(e) => {
           setValue(e.target.value);
-          setProblem(null);
+          show(null);
         }}
         onBlur={() => {
           // (what is under the field already says why this name can't be had)

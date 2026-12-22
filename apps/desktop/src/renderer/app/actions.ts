@@ -189,6 +189,9 @@ export async function renameProject(name: string): Promise<string | null> {
 export async function renameClosedProject(path: string, name: string): Promise<string | null> {
   try {
     return await switchProject(async () => {
+      // the name was left for the Open dialog, and the GM picked a map there: that one stays open
+      if ((await tryCall("project:snapshot", undefined)).ok)
+        return "Another map was opened first. Rename this one from the home screen.";
       // (null: its file is damaged and the GM turned the backup down)
       if ((await call("project:open", { path })) === null) return null;
       try {

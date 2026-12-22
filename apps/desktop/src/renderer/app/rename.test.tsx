@@ -3,7 +3,7 @@
  * conformance/ipc.conformance.test.ts): in the title bar, also while Claude works, and on a card of the home screen.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { setBridge } from "../bridge/client";
 import { createFakeBridge } from "../bridge/fake/fakeBridge";
@@ -11,7 +11,7 @@ import { Home } from "../features/projects/Home";
 import { useApp } from "../stores/app";
 import { useProject } from "../stores/project";
 import { TitleBar } from "./TitleBar";
-import { newProject, openProject } from "./actions";
+import { newProject, openProject, renameClosedProject } from "./actions";
 import { subscribeEvents } from "./boot";
 
 const ABBEY = "The Drowned Abbey";
@@ -96,5 +96,82 @@ describe("renaming on the home screen", () => {
       expect(screen.queryByRole("textbox", { name: "Map name" })).toBeNull();
     });
     expect(names()).not.toContain(ABBEY);
+  });
+
+  /** Types `name` on the abbey's card and clicks the card of `next` before main has answered anything. */
+  async function renameAndOpen(name: string, next: string): Promise<void> {
+    connect(0);
+    slowly(fake);
+    render(<Home />);
+    (await screen.findByRole("group", { name: new RegExp(`^${ABBEY}`) })).focus();
+    await userEvent.keyboard("{F2}");
+    await userEvent.clear(field());
+    await userEvent.type(field(), name);
+    const card = screen.getByRole("group", { name: new RegExp(`^${next}`) });
+    await userEvent.click(card.querySelector(".pcard__open") as Element);
+    await waitFor(() => {
+      expect(useApp.getState().route).toBe("workspace");
+    });
+    cleanup(); // (the app shows the workspace instead)
+  }
+  /** Main answers after a moment, as it does when it has files to read and write. */
+  function slowly(bridge: ReturnType<typeof createFakeBridge>): void {
+    setBridge({
+      ...bridge,
+      invoke: async (channel, req) => {
+        await new Promise((r) => setTimeout(r, 5));
+        return bridge.invoke(channel, req);
+      },
+    });
+  }
+  const openInMain = async (): Promise<unknown> => {
+    const r = await fake.invoke("project:snapshot", undefined);
+    return r.ok ? r.value.name : r.error.code;
+  };
+
+  it("opening another map at once keeps the new name, and the other map is the open one", async () => {
+    await renameAndOpen("The Sunken Abbey", TOWER);
+    expect(names()).toContain("The Sunken Abbey");
+    expect(useProject.getState().snap?.name).toBe(TOWER);
+    expect(await openInMain()).toBe(TOWER);
+    expect(useApp.getState().toasts).toEqual([]);
+  });
+
+  it("opening the renamed map itself at once opens it, under its new name", async () => {
+    await renameAndOpen("The Sunken Abbey", ABBEY);
+    expect(useProject.getState().snap?.name).toBe("The Sunken Abbey");
+    expect(await openInMain()).toBe("The Sunken Abbey");
+    expect(useApp.getState().toasts).toEqual([]);
+  });
+
+  it("a name that is refused after the GM went on to another map is not dropped in silence", async () => {
+    await renameAndOpen(TOWER, TOWER);
+    expect(await openInMain()).toBe(TOWER);
+    expect(names()).toContain(ABBEY);
+    expect(useApp.getState().toasts).toMatchObject([
+      { lead: `"${ABBEY}" keeps its name.`, body: taken(TOWER) },
+    ]);
+  });
+
+  it("a map the GM is picking in the Open dialog stays open when a card's name is left for the dialog", async () => {
+    connect(0);
+    let pick: () => void = () => undefined;
+    const picked = new Promise<void>((r) => (pick = r));
+    const tower = [...fake.projects.values()].find((p) => p.name === TOWER)?.path ?? "";
+    setBridge({
+      ...fake,
+      invoke: async (channel, req) => {
+        const dialog = channel === "project:open" && (req as { path?: string }).path === undefined;
+        if (dialog) await picked;
+        return fake.invoke(channel, dialog ? { path: tower } : req);
+      },
+    });
+    const opening = openProject();
+    const renaming = renameClosedProject(abbey(), "The Sunken Abbey");
+    pick();
+    await opening;
+    expect(await renaming).toBe("Another map was opened first. Rename this one from the home screen.");
+    expect(await openInMain()).toBe(TOWER);
+    expect(names()).toContain(ABBEY);
   });
 });

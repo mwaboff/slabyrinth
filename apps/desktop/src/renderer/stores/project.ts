@@ -58,16 +58,25 @@ function flushUi(snapProjectId: string | null): void {
   sendUiState({ ui: payload });
 }
 
+/** The switch asked for last (settled when `switching` is 0). */
+let lastSwitch: Promise<unknown> = Promise.resolve();
+
 /**
  * Every call that opens, creates or closes a project goes through here: the pending view state of the project being
- * left is sent first (it is that project's), and no view state is sent until the switch is done.
+ * left is sent first (it is that project's), and no view state is sent until the switch is done. Switches take turns:
+ * one may be several calls (a rename on the home screen opens its map, renames it and closes it), and the close must
+ * not land on a map opened meanwhile.
  */
 export async function switchProject<T>(go: () => Promise<T>): Promise<T> {
   flushUi(useProject.getState().snap?.projectId ?? null);
+  const before = switching > 0 ? lastSwitch : null;
   switching++;
   for (const l of switchListeners) l("begin");
   try {
-    return await go();
+    // (with none in flight it starts at once: a request made right after it must not overtake it)
+    const mine = before ? before.then(go, go) : go();
+    lastSwitch = mine;
+    return await mine;
   } finally {
     switching--;
     for (const l of switchListeners) l("end");
