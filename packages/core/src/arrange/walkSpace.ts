@@ -104,6 +104,28 @@ export function seen(b: Solid, x: number, z: number): { away: number; top: numbe
   return { away: Math.hypot(u - cu, v - cv), top: b.topAt(cu, cv) };
 }
 
+/** Does a line from `o` along `d` meet a solid's box (or start in it)? With no way at all: is `o` in it? */
+export function lineMeets(o: V3, d: V3, b: Solid): boolean {
+  const [x, z] = [o[0] - b.x, o[2] - b.z];
+  const from = [x * b.c - z * b.s, o[1], x * b.s + z * b.c];
+  const way = [d[0] * b.c - d[2] * b.s, d[1], d[0] * b.s + d[2] * b.c];
+  const lo = [b.min[0], b.lo, b.min[1]];
+  const hi = [b.max[0], b.hi, b.max[1]];
+  let [near, far] = [0, Infinity];
+  for (let k = 0; k < 3; k++) {
+    const [p, v, l, h] = [from[k], way[k], lo[k], hi[k]] as [number, number, number, number];
+    if (Math.abs(v) < 1e-12) {
+      if (p < l || p > h) return false;
+      continue;
+    }
+    const [s, t] = [(l - p) / v, (h - p) / v];
+    near = Math.max(near, Math.min(s, t));
+    far = Math.min(far, Math.max(s, t));
+    if (near > far) return false;
+  }
+  return true;
+}
+
 /** Does a solid, seen so from a point, stand in the way of a figure there with its feet at `y`? */
 export const inWay = (b: Solid, at: { away: number; top: number }, y: number, l: Limits): boolean =>
   at.away <= l.radius && at.top > y + l.step && b.lo < y + l.headroom - 0.01;

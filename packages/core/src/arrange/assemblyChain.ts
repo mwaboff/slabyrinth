@@ -47,8 +47,8 @@ export interface ChainStyle {
   readonly middle?: boolean;
   /** The heading of a line that has none (straight up); default east. */
   readonly heading?: number;
-  /** How thick the line should be this far along it (tiles), instead of as thin as the pieces allow. */
-  readonly thick?: (along: number) => number;
+  /** How thick the line should be this far along it (tiles): over the ground across it, and the other way (its band). */
+  readonly thick?: (along: number) => readonly [across: number, band: number];
 }
 
 /** A prop as a chain lays it: its measures, the overlap a joint of it needs, and its drawn middle off its centre. */
@@ -303,12 +303,17 @@ const bandOf = ({ m }: Link, flat: number, steep: number): number => m.length * 
  * The piece that makes the thinnest line at a slope (or the line nearest to `want` thick, both ways across); of those
  * alike, the one that reaches furthest (as far: by its id, so the order of a list says nothing).
  */
-function thinnest(links: readonly Link[], flat: number, steep: number, want?: number): Link {
+function thinnest(
+  links: readonly Link[],
+  flat: number,
+  steep: number,
+  want?: readonly [across: number, band: number],
+): Link {
   const step = ({ m }: Link): number => Math.min(m.length / flat, m.height / steep);
   const id = ({ m }: Link): string => m.piece.variant.uuid;
   const miss = (l: Link): number => {
     const band = bandOf(l, flat, steep);
-    return want === undefined ? band : Math.max(Math.abs(band - want), Math.abs(l.m.depth - want));
+    return want === undefined ? band : Math.max(Math.abs(l.m.depth - want[0]), Math.abs(band - want[1]));
   };
   const least = minOf(links.map(miss));
   return links

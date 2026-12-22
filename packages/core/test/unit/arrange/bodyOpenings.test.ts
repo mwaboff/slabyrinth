@@ -25,6 +25,9 @@ const PIECES = {
   board: snap(3, "board", 1, 0.25, 1),
   rungs: snap(4, "rungs", 0.6, 2, 0.1),
   tile: snap(5, "tile", 1, 1, 1, "tile"),
+  tall: snap(6, "tall", 1.05, 1, 0.5),
+  thin: snap(7, "thin", 0.5, 0.06, 0.35),
+  girder: snap(8, "girder", 3.4, 0.3, 0.3),
 };
 type Sweep = Partial<AssemblySweep>;
 type Box = NonNullable<AssemblySweep["cuts"]>[number];
@@ -103,6 +106,19 @@ describe("cuts", () => {
         }
   });
 
+  it("what is slid out of a cut does not stick out beside it", () => {
+    for (const piece of ["long", "tall"] as const)
+      for (let turn = 0; turn < 90; turn += 15) {
+        const { pieces, problems } = expand({ op: "group", turn, parts: [drum({ piece, cuts: [south(0.3, 2.6)] })] }); // prettier-ignore
+        expect(problems, `${piece} ${turn}°`).toEqual([]);
+        for (const p of pieces) {
+          const { x, z } = p.piece.variant.geom.size;
+          for (const [cx, cz] of turnedFootprint(p.x, p.z, x, z, p.yaw))
+            expect(Math.hypot(cx, cz), `${piece} ${turn}°`).toBeLessThan(2.4 + 0.35);
+        }
+      }
+  });
+
   it("only a cut opens the skin: the rest stays closed, and one that opens nothing is refused", () => {
     expect(expand(drum({ cuts: [south(1, 2)] })).problems).toEqual([]);
     for (const cut of [
@@ -143,6 +159,23 @@ describe("floors", () => {
     // (none of the drum's boards shows outside it)
     for (const p of expand(drum({ floors: [LOW, HIGH] })).pieces.filter(isBoard))
       for (const [x, z] of turnedFootprint(p.x, p.z, 1, 1, p.yaw)) expect(Math.hypot(x, z)).toBeLessThan(2.5);
+  });
+
+  it("takes the place of the bottom skin it lies in, however high that skin's pieces are", () => {
+    for (const [name, path, radius, piece, y] of [
+      ["one that lies", [[-4, 2, 0], [4, 2, 0]], 2, "long", 0.25], // prettier-ignore
+      ["a ball", [[0, 3, 0]], 3, "tall", 0.6],
+      ["a ball of long pieces", [[0, 3, 0]], 3, "long", 0.4],
+    ] satisfies Array<[string, AssemblySweep["path"], number, string, number]>) {
+      const e = expand({ op: "sweep", piece, path, radius, floors: [{ y, piece: "thin" }] });
+      expect(e.problems, name).toEqual([]);
+      const over = e.pieces.filter((p) => p.y < y + 0.5 && p.y + p.piece.variant.geom.size.y > y + 0.05);
+      const middle = turnedFootprint(0, 0, 0.7, 0.7, 0);
+      for (const p of over) {
+        const { x, z } = p.piece.variant.geom.size;
+        expect(overlapArea(turnedFootprint(p.x, p.z, x, z, p.yaw), middle), name).toBeLessThan(1e-3);
+      }
+    }
   });
 
   /** The contract's rule, each case with whether the low floor and the high one stay whole where the cut stands. */
@@ -209,6 +242,9 @@ describe("floors", () => {
       expect(inside).toHaveLength(floors.length);
       for (const f of inside) expect(f).toMatchObject({ reached: false, why: "it is closed all round" });
     }
+    // (a window is an opening, if none to go through)
+    for (const [y0, y1] of [[0.9, 1.7], [1.2, 2]] as const) // prettier-ignore
+      expect(walked([drum({ floors: [LOW], cuts: [south(y0, y1, 0.8)] })]).floors.find((f) => f.covered && !f.ground)?.why).toMatch(/^more than one thing stops people/); // prettier-ignore
   });
 
   it("turns, moves and mirrors with its body", () => {
@@ -234,6 +270,12 @@ describe("what is refused, with the way out", () => {
       drum({ floors: [{ y: 9, piece: "board" }] }),
       /its floor at 9 lies outside it/,
       /between 0 and 7/,
+    ],
+    [
+      "a floor of a piece longer than the body is wide there",
+      drum({ path: [[0, 2, 0]], radius: 2, floors: [{ y: 0.6, piece: "girder" }] }),
+      /no girder fits in its floor at 0.6: it is 3.4 long/,
+      /use a shorter piece for that floor/,
     ],
     [
       "a tile for a floor",
