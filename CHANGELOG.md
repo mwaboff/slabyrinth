@@ -11,6 +11,7 @@ Release notes, which the app shows under "What's new" when it offers that update
 
 - The model list offers Claude Sonnet 5.6 and Claude Opus 5.6 in place of 5.5, at the same prices, from the cheapest to the most expensive, with Sonnet marked Recommended. On a new install, new maps start on Sonnet 5.6 at Medium effort. If you already use Slabyrinth, your default model in Settings stays as it is, and maps you already have keep their model; Sonnet 5.5 and Opus 5.5 are under "Show other models".
 - The 3D view no longer looks frozen when the map changes. The version on screen stays, named above it and free to turn and look inside, while a small card says that the new one is being built and which step it is at, with Stop. If a version can't be loaded you keep the one you have, and can try again.
+- **Large maps in the 3D view are drawn with their real pieces, not as coloured blocks.** Pieces far away are lighter copies of their shapes. The new setting "3D detail" (Settings › AI) says how much is drawn: Automatic goes by what your graphics card can draw smoothly, and you can choose High, Medium or Low instead. An open 3D tab changes at once.
 - The window stands still for about half as long while Claude changes a map: the app works each new version out once, not once for every check.
 - You can rename a map at any time, also while Claude works. If another map has the name, the field says so and keeps what you typed. New maps and copies get a name of their own ("Untitled map 2").
 

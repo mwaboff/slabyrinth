@@ -27,7 +27,11 @@ describe("automatic detail", () => {
     expect(run(10, 2000, Infinity, auto)).toEqual([2, 1]);
     expect(auto.budgets.maxTriangles).toBe(1_000_000);
     // one that is slower still ends at the least there is
-    expect(run(40, 2000)).toEqual([2, 1, 0]);
+    const slower = new AutoDetail();
+    expect(run(40, 2000, Infinity, slower)).toEqual([2, 1, 0]);
+    // at both, what is near keeps its shape: the far pieces become blocks first
+    for (const b of [auto.budgets, slower.budgets]) expect(b.maxErrorPx).toBeLessThanOrEqual(4);
+    expect(new AutoDetail().budgets.maxErrorPx).toBeGreaterThan(4);
   });
 
   it("a very slow card is helped after a few frames, not after sixteen", () => {

@@ -178,6 +178,8 @@ export class PlanScratch {
   idx = new Int32Array(0);
   /** The buffers' answer for each chunk in view, nearest first (null: none asked for). */
   gpu: (ReturnType<ChunkBuffers["instances"]> | null)[] = [];
+  /** The least triangles that the chunks behind each one take without a summary, nearest first. */
+  behind = new Float64Array(0);
   ensure(n: number): void {
     if (this.keys.length >= n) return;
     const c = Math.max(n, this.keys.length * 2, 64);
@@ -185,6 +187,7 @@ export class PlanScratch {
     this.lod = new Uint8Array(c);
     this.dist = new Float32Array(c);
     this.idx = new Int32Array(c);
+    this.behind = new Float64Array(c);
   }
 }
 
@@ -280,6 +283,17 @@ export function planFrame(p: PlanInput, out: DrawList, s: PlanScratch): void {
     s.gpu[k] = c?.state === ChunkState.Loaded && (s.lod[slot] ?? 2) < 2 ? p.buffers.instances(c) : null;
   }
   out.errorPx = allowedError(p, s, v, out.errorPx);
+  let behind = 0;
+  for (let k = v - 1; k >= 0; k--) {
+    s.behind[k] = behind;
+    const slot = (keys[k] ?? 0) % SLOTS;
+    const gpu = s.gpu[k];
+    if (!gpu || gpu === "later" || gpu === "budget") continue;
+    const boxes = gpu.records * BOX_TRIANGLES;
+    const level = levelFor(pixelsPerTile(s.dist[slot] ?? 0, p.pxK), out.errorPx);
+    behind +=
+      s.lod[slot] === 0 ? Math.min(boxes, chunkTriangles(gpu.groups, level, p.shapes, residency)) : boxes;
+  }
   for (let k = 0; k < v; k++) {
     const slot = (keys[k] ?? 0) % SLOTS;
     const c = chunks[s.idx[slot] ?? 0];
@@ -308,7 +322,10 @@ export function planFrame(p: PlanInput, out: DrawList, s: PlanScratch): void {
       const level = levelFor(pixelsPerTile(d, p.pxK), out.errorPx);
       const tris = chunkTriangles(g, level, p.shapes, residency);
       const calls = g.groups + (g.boxOnlyEnd > 0 ? 1 : 0);
-      if (out.triangles + tris > budgets.maxTriangles || out.n + calls > budgets.maxDrawCalls) {
+      // near shapes leave the chunks behind them a box a piece (as far as half the budget goes): a summary close by
+      // stands taller than the walls round it
+      const kept = Math.min(s.behind[k] ?? 0, budgets.maxTriangles / 2);
+      if (out.triangles + tris + kept > budgets.maxTriangles || out.n + calls > budgets.maxDrawCalls) {
         out.limited = true;
         lod = 1;
       } else {

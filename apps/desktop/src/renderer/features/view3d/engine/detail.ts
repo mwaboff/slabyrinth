@@ -5,10 +5,13 @@
 import type { View3dDetail } from "../../../../shared/view3dDetail";
 import { DEFAULT_BUDGETS, type PlanBudgets } from "./plan";
 
-/** Automatic's budgets, least first: a card that is too slow at one goes to the one before it. */
+/**
+ * Automatic's budgets, least first: a card that is too slow at one goes to the one before it. At the two for weak
+ * cards the farthest pieces become blocks before the near ones lose their shape (a floor close by looks crumpled).
+ */
 const AUTO: readonly PlanBudgets[] = [
-  { ...DEFAULT_BUDGETS, maxTriangles: 500_000, maxDrawCalls: 1_500 },
-  { ...DEFAULT_BUDGETS, maxTriangles: 1_000_000, maxDrawCalls: 3_000 },
+  { ...DEFAULT_BUDGETS, maxTriangles: 500_000, maxDrawCalls: 1_500, maxErrorPx: 4 },
+  { ...DEFAULT_BUDGETS, maxTriangles: 1_000_000, maxDrawCalls: 3_000, maxErrorPx: 4 },
   DEFAULT_BUDGETS,
   { ...DEFAULT_BUDGETS, maxTriangles: 8_000_000 },
 ];

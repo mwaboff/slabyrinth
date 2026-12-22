@@ -248,8 +248,10 @@ describe("maps with a real map's triangles", () => {
     expect(tight.errorPx).toBeLessThanOrEqual(2);
     expect(levelsDrawn(s, tight)[0]).toBe(0);
     expect(tight.lodChunks[0]).toBeLessThan(lowClose.lodChunks[0] ?? 0);
-    // (the coarsest blocks are drawn whatever the budget, so that no part of a map vanishes: at most 64 a chunk)
-    expect(tight.triangles).toBeLessThanOrEqual(600_000 + (tight.lodChunks[2] ?? 0) * 64 * 12);
+    // and they leave what is behind them its boxes: no summary, whose blocks are larger than any piece
+    expect(tight.lodChunks[1]).toBeGreaterThan(0);
+    expect(tight.lodChunks[2]).toBe(0);
+    expect(tight.triangles).toBeLessThanOrEqual(600_000);
   });
 });
 
