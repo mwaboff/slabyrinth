@@ -28,7 +28,7 @@ The contracts pass a syntax check (Node type stripping). Nobody has run `tsc` on
 | Model edits | `create_plan` once; after that, a transactional batch of id-addressed ops via `edit_plan`. Every rejection returns structured, hinted errors and leaves the plan unchanged. |
 | Model's view of the plan | Append-only. Tool results carry a change report plus an ASCII view of the changed region. `view_plan` returns an outline, ASCII, or JSON on demand. `view_map_image` returns a PNG on demand (not by default). When the plan or brief changed out of band, an app context message carries the diff and a fresh outline. |
 | Agent loop | Manual streaming loop in the main process (`ConversationEngine`). It is provider-neutral and talks to a `ChatProvider`. v1 has one provider, Anthropic, using `@anthropic-ai/sdk`. |
-| Anthropic specifics (adapter only) | Adaptive thinking (`display: "summarized"`); `output_config.effort`; `fallbacks: "default"` (beta `server-side-fallback-2026-07-01`); `eager_input_streaming` on all client tools; frozen tools and system; 1 h breakpoint on the system prompt plus automatic 5 m tail caching; server-side compaction (beta); `drop_block` thinking binding (beta); refusal handling. |
+| Anthropic specifics (adapter only) | Adaptive thinking (`display: "titles"`, beta; `"summarized"` when the GM reads the reasoning); `output_config.effort`; `fallbacks: "default"` (beta `server-side-fallback-2026-07-01`); `eager_input_streaming` on all client tools; frozen tools and system; 1 h breakpoint on the system prompt plus automatic 5 m tail caching; server-side compaction (beta); `drop_block` thinking binding (beta); refusal handling. |
 | Model / effort | `{providerId, modelId, effort}` per conversation, chosen per message, persisted per project. A capability descriptor comes from the Models API merged with a bundled table. Changes take effect at turn boundaries only and are appended to the transcript as markers. There are no per-phase model presets. Smart effort works only through per-message effort. |
 | Compiler | validate → resolve → realize(palettes, orientation) → chunk (k-d split, measured by real gzip) → encode (v2, BigInt u64) → export bundle. Two global corner markers give every chunk the same bounding box. |
 | Assets | The compiler depends **only on palettes**. Palettes are committed, about 125 assets, and carry geometry. The full catalog comes from the user's install at runtime and is optional enrichment; it is never committed or bundled. |
@@ -643,7 +643,15 @@ Phases are **derived** from data, as the UX specifies: brief (no version), plan,
 
 These events are for display only; the final input is validated as a whole.
 
-**Reasoning display.** The adapter sends `thinking: {type:"adaptive", display:"summarized"}`, fixed for all conversations. The UI shows non-empty `thinking` text collapsed when `showReasoning` is on. On Opus 5.5, notes between tool calls arrive as `thinking` blocks, so this also gives progress narration.
+**Thinking.** A request asks for one of two displays; it may change between requests (cache and signatures are the same).
+- `display: "titles"` (default, beta): the model streams short lines on what it is working on. They are its own text: made one plain line, cut to 120 characters, never read by the app and not kept with the reply.
+- `display: "summarized"` when `showReasoning` is on, or when the titles beta is refused. The 5.5 models stream the summary while they think; Opus 5.6 and Sonnet 5.6 send it when the thought is over, so it is also shown, collapsed, with the finished reply.
+- With the token-count beta a long thought also streams events without text. The app takes them as signs of life only.
+- All of these become the neutral event `thinking` (with a `title` when there is one). Main passes on the start of a thought at once, then at most four titles and one sign of life a second (`thinkingPace.ts`).
+
+**What the app says while a run goes on.** The newest event decides (`chatReducer.ts` `doing`): waiting for Claude, thinking, writing a call, the app carrying it out, writing the reply, or waiting to retry until a time. `features/chat/activity.ts` turns that into one short word (stepper, map badge, status bar) and one line (the chat card, and the card where the first map will be), so all places agree; a new place takes its words there. A run counts from the moment the message is sent. After 45 s without any event from Claude a second line says so; after 10 minutes it says that the connection was probably lost and what to do. There are no guesses about how long something will take. Tests of what the window shows during a run take main's own events in main's own order (`src/conformance/liveApp.ts`), not a list written by hand.
+
+While Claude thinks, and only then, the main line of both cards is a playful one (`features/chat/thinkingLines.ts`, a plain list to edit), with Claude's title, or "Thinking", under it. A new one comes every 5 s, in an order shuffled per run and taken from the run's clock, so events never restart it and both cards show the same. The rings of the mark turn with it; with reduced motion only the words change. Beside the line about a long silence the main line is the plain one again. A screen reader hears a run's start, "Claude is thinking" once, and its end; never a title or a playful line.
 
 ### 3.10 Anthropic adapter details (all provider-specific behaviour lives here)
 
@@ -655,9 +663,11 @@ client.beta.messages.stream({
   betas: [ "server-side-fallback-2026-07-01"   (not for haiku-5-5),
            "thinking-binding-controls-2026-08-01",
            "compact-2026-01-12",
-           "mid-conversation-output-config-2026-07-01" (if markers are used) ],
+           "mid-conversation-output-config-2026-07-01" (if markers are used),
+           "thinking-display-titles-2026-12-01" (with display "titles"),
+           "thinking-token-count-2026-05-13" ],
   fallbacks: "default"                          (not for haiku-5-5),
-  thinking: { type: "adaptive", display: "summarized",
+  thinking: { type: "adaptive", display: "titles",   // "summarized": §3.9
               block_binding: { prefix_mismatch_behavior: "drop_block" } },   // "error" in CI/dev
   output_config: { effort },                     // only when no per-message marker mechanism applies
   context_management: { edits: [ { type: "compact_20260112" } ] },  // server-side compaction (§3.13)
@@ -668,7 +678,7 @@ client.beta.messages.stream({
 }, { signal })
 ```
 
-- **Beta feature flags.** Every beta feature is a flag in the adapter. A 400 that names an unknown beta or field disables that flag for the session and retries once, then logs it.
+- **Beta feature flags.** Every beta feature is a flag in the adapter. A 400 that names an unknown beta or field disables that flag for the session and retries once, then logs it. A 400 that nothing explains is tried once more without the two betas that only serve the display of thinking (some organizations get a 400 for those); if that gets through, they stay off for the session.
 - **Fallbacks.** `fallbacks: "default"` is on by default, as the skill requires. The settings and About pages tell the user that a declined request may be answered by another Claude model, and the per-message meta line shows `servedBy`. `fallback` content blocks stay in place in `providerState.raw`; replay rules follow the skill.
 - **Refusal.** The adapter checks `stop_reason` before reading content. `refusal` produces `StepResult.refusal {category, explanation}`. The partial output is discarded from context and its text shown display-only with "The plan wasn't changed" (UX 10.5). Tools from that step never run.
 - **Eager input streaming.** The adapter catches only the SDK's JSON parse error, never `Anthropic.APIError`, and re-issues the step (cap 2). If it holds the `tool_use` block, the engine validates the input with Zod; a failure produces an `INVALID_JSON` or schema-error `tool_result`.
@@ -1519,7 +1529,7 @@ This removes the clipboard step but not hand placement. Open questions: whether 
    4. drop with a warning.
 
    The build still always succeeds, and `ExportBundle.substitutions` feeds the UX warning row ("Dungeon Wall 03 → Dungeon Wall 01, 38 places"). A catalog-based "closest asset" can appear as a **suggestion** in Settings ▸ Asset library for the later palette editor.
-3. **UX "recommended mid-tier model (Sonnet)" vs the brief's default `claude-opus-5-5`.** Chosen: Opus 5.5 at medium, marked Recommended. Sonnet 5.5 is offered as the cheaper option. Needs a decision.
+3. **UX "recommended mid-tier model (Sonnet)" vs the brief's default (Opus).** Decided with the move to Claude 5.6 (`decisions.md`, 2026-12-21): Sonnet 5.6 at medium is the default and marked Recommended. Opus 5.6 is offered beside it.
 4. **UX §9.4 per-seam markers vs research's two global corner markers.** Chosen: corner markers, with the second raised to the top of the map (an extension; verify in game). Paste-guide copy must change.
 5. **UX §8.7 "JSON, optionally zipped".** Plain JSON in v1; the reader accepts gzip.
 6. **UX §5.6 "Stopping keeps streamed text".** Kept for display only and never sent back to the model.
@@ -1544,7 +1554,7 @@ This removes the clipboard step but not hand placement. Open questions: whether 
 ## 11. Open questions (need a decision from you or the user)
 
 1. Should levels be stacked at real heights or placed side by side by default in TaleSpire? (UX Q1; it affects marker placement and the paste guide.)
-2. Should the default model be Opus 5.5 at medium (better plans, about 2× Sonnet's cost) or Sonnet 5.5?
+2. The default model: decided, Sonnet 5.6 at medium (section 10, item 3).
 3. Can the server-side beta features be enabled by default for users' own keys? These are refusal fallbacks to other Claude models, compaction, thinking binding, and per-message effort. The plan is "on, with automatic disable on 400".
 4. Spending warning defaults: the UX suggests $0.25 per action and $2 per project.
 5. How deep should GM notes go (UX Q2)? It affects prompt guidance and output cost.

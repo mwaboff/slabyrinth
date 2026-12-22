@@ -240,6 +240,8 @@ export type StepEvent =
   | { type: "started"; servedBy: { providerId: ProviderId; modelId: string } }
   | { type: "text_delta"; text: string }
   | { type: "reasoning_delta"; text: string }
+  /** Claude is thinking: sent when a thought starts and while it goes on. title: a short line on what it is working on, when the model gives one. */
+  | { type: "thinking"; title?: string }
   | { type: "tool_call_start"; callId: string; name: string }
   | { type: "tool_call_delta"; callId: string; partialJson: string }
   | { type: "tool_call_end"; callId: string }

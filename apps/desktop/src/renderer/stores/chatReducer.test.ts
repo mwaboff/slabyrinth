@@ -48,7 +48,12 @@ describe("chatReducer", () => {
       { type: "progress", turnId: "t1", step: "laying_out_level", label: "Laying out Level 1" },
     ]);
     expect(s.live?.tools[0]).toMatchObject({ callId: "c1", bytes: 2048, done: false });
-    expect(s.live?.progress?.label).toBe("Laying out Level 1");
+    expect(s.live?.doing).toEqual({
+      kind: "tool",
+      name: "create_plan",
+      by: "claude",
+      label: "Laying out Level 1",
+    });
     const s2 = chatReducer(s, {
       type: "tool_call_finished",
       turnId: "t1",
@@ -60,7 +65,7 @@ describe("chatReducer", () => {
     });
     expect(s2.live?.tools[0]).toMatchObject({ done: true, ok: true, newVersion: 1 });
     expect(s2.live?.newVersions).toEqual([1]);
-    expect(s2.live?.progress).toBeNull();
+    expect(s2.live?.doing).toEqual({ kind: "waiting" });
   });
 
   it("ignores events for a stale turn", () => {
@@ -106,10 +111,11 @@ describe("chatReducer", () => {
         callId: "q1",
         questions: [{ id: "tier", text: "Party tier?", default: "Tier 2", options: ["Tier 1", "Tier 2"] }],
       },
-      { type: "notice", turnId: "t1", kind: "retrying", text: "retrying in 12s" },
+      // (a retry that names no wait: there is nothing to count down, so it stays as a line)
+      { type: "notice", turnId: "t1", kind: "retrying", text: "Trying again in smaller pieces." },
     ]);
     expect(s.live?.questions?.callId).toBe("q1");
-    expect(s.live?.notices).toEqual([{ kind: "retrying", text: "retrying in 12s" }]);
+    expect(s.live?.notices).toEqual([{ kind: "retrying", text: "Trying again in smaller pieces." }]);
   });
 
   it("does not duplicate items appended twice (snapshot + event)", () => {

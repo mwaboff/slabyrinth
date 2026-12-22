@@ -64,12 +64,14 @@ export default defineConfig({
       },
       {
         plugins: [react()],
+        // as above, for the conformance tests that put main behind the window
+        define: { __SLABYRINTH_TEST_BUILD__: "true" },
         test: {
           name: "desktop-renderer",
           root: "./apps/desktop",
           environment: "jsdom",
           testTimeout: TEST_TIMEOUT_MS,
-          include: ["src/renderer/**/*.test.{ts,tsx}"],
+          include: ["src/renderer/**/*.test.{ts,tsx}", "src/conformance/**/*.test.tsx"],
           setupFiles: ["./src/renderer/test/setup.ts"],
           css: true,
         },

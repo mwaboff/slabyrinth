@@ -1,5 +1,14 @@
 /** Chat thread (UX §5.2–5.6): messages, question cards, plan update cards, build card, system lines, live stream, errors. */
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react";
 import type { PlanDiff } from "@slabyrinth/core";
 import type { AppError, OutstandingIssues, ProjectSnapshot } from "../../../shared/ipc";
 import type { ChatMessageMeta } from "../../../shared/project";
@@ -21,6 +30,7 @@ import { STARTERS } from "./starters";
 import { Look3dRow, look3dOf } from "./Look3dRow";
 import { RevisionLimitCard } from "./RevisionLimitCard";
 import { WorkingCard } from "./WorkingCard";
+import { useRunPhase } from "./activity";
 import { selectRoom } from "../stage/selectRoom";
 import {
   IssueList,
@@ -656,6 +666,8 @@ function AiMessage({
             <RichText text={p.text} />
           </div>,
         );
+      } else if (p.type === "reasoning") {
+        blocks.push(<Reasoning key={key} text={p.text} />);
       } else if (p.type === "tool_call" && p.name === "ask_questions") {
         const qs = (p.input as { questions?: Question[] } | null)?.questions ?? [];
         blocks.push(
@@ -821,30 +833,37 @@ function RecapCard() {
   );
 }
 
-function LiveTurn({ turn }: { turn: TurnState }) {
-  const showReasoning = useSettings((s) => s.settings?.showReasoning ?? false);
+/** What Claude shows of its reasoning, for a GM who asked to read it (closed until opened). */
+function Reasoning({ text }: { text: string }) {
+  const show = useSettings((s) => s.settings?.showReasoning ?? false);
+  if (!show || text.trim() === "") return null;
   return (
-    <div className="msg-ai" aria-busy="true">
+    <details className="reasoning">
+      <summary>Claude's reasoning</summary>
+      <p>{text}</p>
+    </details>
+  );
+}
+
+/** The run at the end of the thread. `turn` is null while the message is still on its way. */
+function LiveTurn({ turn, ref }: { turn: TurnState | null; ref: Ref<HTMLDivElement> }) {
+  return (
+    <div ref={ref} className="msg-ai" aria-busy="true">
       <Mark size={24} className="avatar" />
       <div className="msg-ai__body">
-        {showReasoning && turn.reasoning !== "" && (
-          <details className="reasoning">
-            <summary>Thinking…</summary>
-            <p>{turn.reasoning}</p>
-          </details>
-        )}
-        {turn.text !== "" && (
+        {turn && <Reasoning text={turn.reasoning} />}
+        {turn && turn.text !== "" && (
           <div className="msg-ai__text">
             <RichText text={turn.text} />
             <span className="caret" aria-hidden="true" />
           </div>
         )}
-        {turn.questions ? (
+        {turn?.questions ? (
           <QuestionCard callId={turn.questions.callId} questions={turn.questions.questions} live />
         ) : (
-          <WorkingCard turn={turn} />
+          <WorkingCard />
         )}
-        {turn.notices.map((n, i) => (
+        {turn?.notices.map((n, i) => (
           <div key={i} className="notice">
             {n.text}
           </div>
@@ -860,11 +879,14 @@ export function Thread() {
   const snap = useProject((s) => s.snap);
   const items = useChat((s) => s.items);
   const live = useChat((s) => s.live);
-  const last = useChat((s) => s.last);
+  const working = useRunPhase() !== "idle";
+  // how the last turn ended, until the next message is on its way
+  const last = useChat((s) => (s.inFlight ? null : s.last));
   const models = useSettings((s) => s.models);
   const setDraft = useChat((s) => s.setDraft);
   const focus = useChat((s) => s.focusComposer);
   const ref = useRef<HTMLDivElement>(null);
+  const liveEl = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   // The recap sits at the session boundary: after the items that existed when the project was opened.
   // (Thread mounts once per opened project, so this is computed at open time.)
@@ -893,6 +915,20 @@ export function Thread() {
     const el = ref.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
   });
+  // The run's card grows by itself (a longer title, the quiet line) and the pane changes with the window: whoever was
+  // at the end stays there.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      if (stick.current) el.scrollTop = el.scrollHeight;
+    });
+    ro.observe(el);
+    if (working && liveEl.current) ro.observe(liveEl.current);
+    return () => {
+      ro.disconnect();
+    };
+  }, [working]);
   const onScroll = (): void => {
     const el = ref.current;
     if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
@@ -913,7 +949,7 @@ export function Thread() {
       aria-live="off"
       onScroll={onScroll}
     >
-      {!hasUser && live === null && (
+      {!hasUser && !working && (
         <>
           <div className="msg-ai">
             <Mark size={24} className="avatar" />
@@ -979,7 +1015,7 @@ export function Thread() {
           )}
         </Fragment>
       ))}
-      {live && <LiveTurn turn={live} />}
+      {working && <LiveTurn ref={liveEl} turn={live} />}
       {last?.outstanding && <OutstandingSummary o={last.outstanding} />}
       {last?.status === "failed" && <ErrorCard turn={last} />}
       {last?.unseen && <UnseenNote names={last.unseen} />}

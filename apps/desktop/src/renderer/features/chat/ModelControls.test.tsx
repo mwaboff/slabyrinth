@@ -92,7 +92,7 @@ describe("ModelList", () => {
     expect(onPick).toHaveBeenLastCalledWith(expect.objectContaining({ modelId: "local-qwen" }));
   });
 
-  it("keeps the selected other model visible while collapsed", () => {
+  it("keeps the selected other model visible while collapsed, with no button when nothing else is hidden", () => {
     render(
       <ModelList
         models={[opus, noEffort]}
@@ -102,6 +102,29 @@ describe("ModelList", () => {
       />,
     );
     expect(screen.getByRole("radio", { name: /qwen2.5-32b/ })).toHaveAttribute("aria-checked", "true");
+    expect(screen.queryByRole("button", { name: /other models/ })).toBeNull();
+  });
+
+  it("Hide other models hides them while one of them is selected, and keeps that one", async () => {
+    render(
+      <ModelList
+        models={FAKE_MODELS}
+        value="claude-opus-5-5"
+        onPick={() => undefined}
+        caps={{ hasSpeed: true }}
+      />,
+    );
+    const others = () =>
+      screen
+        .getAllByRole("radio")
+        .map((r) => r.getAttribute("data-model"))
+        .filter((id) => id?.endsWith("5-5") && id !== "claude-haiku-5-5");
+    expect(others()).toEqual(["claude-opus-5-5"]);
+    await userEvent.click(screen.getByRole("button", { name: "Show other models (1)" }));
+    expect(others()).toEqual(["claude-opus-5-5", "claude-sonnet-5-5"]);
+    await userEvent.click(screen.getByRole("button", { name: "Hide other models" }));
+    expect(others()).toEqual(["claude-opus-5-5"]);
+    expect(screen.getByRole("radio", { name: /Opus 5\.5/ })).toHaveAttribute("aria-checked", "true");
   });
 
   it("picks with the mouse and with arrow keys", async () => {

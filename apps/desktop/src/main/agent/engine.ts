@@ -66,6 +66,7 @@ import { outlineView } from "@slabyrinth/core/text";
 import type { AppError, ChatEvent, IpcRequests } from "../../shared/ipc";
 import type { ChatMessageMeta, Conversation, ProjectFile } from "../../shared/project";
 import { CLOSE_UPS_PER_ASSEMBLY, agentSettings, turnLimits } from "../../shared/agentSettings";
+import { retryNotice } from "../../shared/retryNotice";
 import { activeSizeTier } from "../../shared/sizeTier";
 import { redactString } from "../logger";
 import { EnginePortError, type ConversationEngine, type EngineHost } from "../ports/engine";
@@ -83,6 +84,7 @@ import {
   trimStalePictures,
 } from "./pictures";
 import { SIZE_TIER_PREFIX, sizeTierText, withSizeTier } from "./sizeTierText";
+import { ThinkingPace } from "./thinkingPace";
 import { createDefaultRegistry } from "./provider/registry";
 import { EFFORT_LEVELS } from "./provider/types";
 import type {
@@ -390,11 +392,13 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     if (provider.info.needsKey && (key === null || key.length === 0)) {
       throw new EnginePortError({ code: "no_api_key", message: "Add your Anthropic API key to start." });
     }
-    const ps = this.host.getSettings().providers[id];
+    const settings = this.host.getSettings();
+    const ps = settings.providers[id];
     const cfg: Parameters<ChatProvider["configure"]>[0] = {};
     if (key !== null) cfg.apiKey = key;
     if (ps?.baseUrl !== undefined) cfg.baseUrl = ps.baseUrl;
-    if (ps?.options !== undefined) cfg.options = ps.options;
+    // whether the GM reads the reasoning decides what a provider asks its model to show of a thought
+    cfg.options = { ...ps?.options, showReasoning: settings.showReasoning };
     provider.configure(cfg);
     return provider;
   }
@@ -628,7 +632,6 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
       provider,
       descriptor,
       initialItems: items,
-      intent,
       ...(allowance !== undefined ? { allowance } : {}),
       ...(budget !== undefined ? { budget } : {}),
     });
@@ -749,7 +752,6 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     provider: ChatProvider;
     descriptor: ModelDescriptor | undefined;
     initialItems: ChatItem[];
-    intent: "chat" | "plan";
     /** The turn's limit of `budget`'s versions when it is not the settings value ("Keep going"). */
     allowance?: number;
     budget?: "map" | "assembly";
@@ -759,13 +761,6 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     this.host.setBusy({ turnId: args.turnId });
     this.emit({ type: "turn_started", turnId: args.turnId, selection: args.selection });
     this.append(args.conversationId, args.turnId, args.initialItems);
-    if (args.intent === "plan")
-      this.emit({
-        type: "progress",
-        turnId: args.turnId,
-        step: "reading_brief",
-        label: PROGRESS_LABELS.reading_brief,
-      });
     const conv = this.project().conversations.find((c) => c.id === args.conversationId);
     const told = tellsBudgets(conv?.toolsVersion);
     const limits = turnLimits(this.host.getSettings());
@@ -919,13 +914,13 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     if (info && isRetryableKind(info.kind) && loop.busyRetries < BUSY_BACKOFF_MS.length) {
       const delay = info.retryAfterMs ?? BUSY_BACKOFF_MS[loop.busyRetries] ?? 30_000;
       loop.busyRetries++;
-      const what =
+      const why =
         info.kind === "network" || info.kind === "timeout" ? "Connection lost" : "Anthropic is busy";
       this.emit({
         type: "notice",
         turnId: t.turnId,
         kind: "retrying",
-        text: `${what} — retrying in ${Math.round(delay / 1000)}s.`,
+        text: retryNotice({ why, seconds: Math.round(delay / 1000) }),
       });
       try {
         await this.sleep(delay, signal);
@@ -1072,13 +1067,21 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     let spent: Usage = ZERO_USAGE;
     const trackers = new Map<string, ProgressTracker>();
     const bytes = new Map<string, number>();
+    const pace = new ThinkingPace();
     const onEvent = (e: StepEvent): void => {
       switch (e.type) {
         case "started":
           text = "";
+          pace.ended();
           this.emit({ type: "step_started", turnId: t.turnId, step, servedBy: e.servedBy });
           break;
+        case "thinking": {
+          const send = pace.next(e.title, performance.now());
+          if (send !== null) this.emit({ type: "thinking", turnId: t.turnId, step, ...send });
+          break;
+        }
         case "text_delta":
+          pace.ended();
           text += e.text;
           this.emit({ type: "text_delta", turnId: t.turnId, step, text: e.text });
           break;
@@ -1086,6 +1089,7 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
           this.emit({ type: "reasoning_delta", turnId: t.turnId, step, text: e.text });
           break;
         case "tool_call_start": {
+          pace.ended();
           this.emit({ type: "tool_call_started", turnId: t.turnId, step, callId: e.callId, name: e.name });
           const tracker = createProgressTracker(e.name);
           if (tracker) trackers.set(e.callId, tracker);
@@ -1867,7 +1871,6 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
         provider,
         descriptor,
         initialItems: items,
-        intent: "plan",
       });
     });
   }
@@ -1917,11 +1920,20 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     const d =
       this.cachedDescriptor(selection) ?? (await this.descriptor(selection, provider).catch(() => undefined));
     const snapped = { ...selection, effort: snapEffort(selection.effort, d) };
-    const last = [...conv.items]
-      .reverse()
-      .find((i): i is AssistantItem => i.type === "assistant" && i.usage !== undefined);
-    const tokens = last?.usage ? promptTokens(last.usage) + last.usage.outputTokens : 0;
-    const impact = provider.describeSwitch(conv.selection, snapped, tokens);
+    const replies = conv.items.filter((i): i is AssistantItem => i.type === "assistant").reverse();
+    const usage = replies.find((i) => i.usage !== undefined)?.usage;
+    const tokens = usage ? promptTokens(usage) + usage.outputTokens : 0;
+    // The cache and the reasoning are those of the model that was asked last, whatever was picked since: going there
+    // and back with nothing sent loses nothing.
+    const last = replies[0];
+    const from: ModelSelection = last
+      ? {
+          providerId: last.servedBy.providerId,
+          modelId: last.providerState?.modelId ?? last.servedBy.modelId,
+          effort: conv.meta[last.id]?.effortUsed ?? snapped.effort,
+        }
+      : conv.selection;
+    const impact = provider.describeSwitch(from, snapped, tokens);
     if (selection.effort !== null && snapped.effort !== selection.effort && d) {
       return {
         ...impact,

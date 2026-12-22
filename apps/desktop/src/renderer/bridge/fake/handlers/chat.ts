@@ -54,14 +54,20 @@ export function chatHandlers(s: FakeState): HandlerGroup<ChatChannels> {
     "chat:continue": () => startTurn(s.open(), { text: "Continue." }, true),
     "chat:previewSwitch": ({ selection }) => {
       const p = s.open();
-      const sameModel = selection.modelId === p.conversation.selection.modelId;
+      // as main: what is lost depends on the model of the last reply, not on what was picked since
+      const last = p.conversation.items.filter((i) => i.type === "assistant").at(-1);
+      const from = last ? last.servedBy.modelId : p.conversation.selection.modelId;
+      const sameModel = selection.modelId === from;
       return sameModel
         ? { cacheReset: false, reasoningDropped: false, estimatedExtraCost: 0, messages: [] }
         : {
             cacheReset: true,
             reasoningDropped: true,
             estimatedExtraCost: 0.03,
-            messages: ["The next message re-reads the conversation without the cache."],
+            messages: [
+              "The next message re-reads the conversation without the cache.",
+              "The new model sees the conversation, but not the reasoning behind earlier replies.",
+            ],
           };
     },
     "chat:setSelection": ({ selection }) => {

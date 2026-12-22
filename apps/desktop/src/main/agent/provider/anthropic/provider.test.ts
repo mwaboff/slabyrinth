@@ -11,10 +11,12 @@ import type { StepEvent, StepRequest } from "../types";
 import {
   AnthropicProvider,
   accountUsage,
+  plainTitle,
   withEarlierAttempts,
   type AnthropicClientLike,
   type StreamLike,
 } from "./provider";
+import { BETA_SPECS } from "./betas";
 import { mapAnthropicError } from "./errors";
 
 // ───────────── mocked SDK stream ─────────────
@@ -74,6 +76,21 @@ function toolEvents(index: number, id: string, name: string, chunks: string[]): 
   ];
 }
 
+/** One thinking block, one delta per text (titles or a summary; "" is an event that only carries an estimate). */
+function thoughtEvents(...texts: string[]): BetaRawMessageStreamEvent[] {
+  return [
+    ev({ type: "content_block_start", index: 0, content_block: { type: "thinking", thinking: "" } }),
+    ...texts.map((thinking) =>
+      ev({
+        type: "content_block_delta",
+        index: 0,
+        delta: { type: "thinking_delta", thinking, estimated_tokens: 40 },
+      }),
+    ),
+    ev({ type: "content_block_stop", index: 0 }),
+  ];
+}
+
 class MockClient implements AnthropicClientLike {
   readonly params: BetaMessageStreamParams[] = [];
   constructor(
@@ -115,14 +132,14 @@ class MockClient implements AnthropicClientLike {
   }
 }
 
-function provider(client: MockClient): AnthropicProvider {
+function provider(client: MockClient, options: Record<string, unknown> = {}): AnthropicProvider {
   let n = 0;
   const p = new AnthropicProvider({
     createClient: () => client,
     newId: () => `item${++n}`,
     now: () => new Date(0),
   });
-  p.configure({ apiKey: "sk-test" });
+  p.configure({ apiKey: "sk-test", options });
   return p;
 }
 
@@ -150,6 +167,28 @@ async function run(
   return { events, result };
 }
 
+describe("plainTitle", () => {
+  it.each([
+    ["Placing the stair.\n", "Placing the stair"],
+    ["  Two\n lines\tand   spaces ", "Two lines and spaces"],
+    // markup is Claude's text, shown as it is
+    ["**Bold** <b>tag</b> [link](https://example.com)", "**Bold** <b>tag</b> [link](https://example.com)"],
+    ["Die Treppe zur Krypta prüfen", "Die Treppe zur Krypta prüfen"],
+    ["階段の位置を確認しています", "階段の位置を確認しています"],
+    // marks that would turn the direction of the app's own words beside it
+    ["\u202Eabc\u2069 d", "abc d"],
+  ])("%j", (raw, line) => {
+    expect(plainTitle(raw)).toBe(line);
+  });
+
+  it("is null when there is no text, and cuts a very long one without breaking a character", () => {
+    expect(plainTitle(" \n")).toBeNull();
+    const long = plainTitle("🏰".repeat(300)) ?? "";
+    expect(Array.from(long)).toHaveLength(121);
+    expect(long.endsWith("🏰…")).toBe(true);
+  });
+});
+
 describe("AnthropicProvider.runStep (mocked SDK stream)", () => {
   it("streams text and normalizes a finished turn with verbatim providerState", async () => {
     const content = [
@@ -157,7 +196,7 @@ describe("AnthropicProvider.runStep (mocked SDK stream)", () => {
       { type: "text", text: "Hello GM", citations: null },
     ];
     const client = new MockClient([{ events: textEvents("Hello GM"), final: message(content, "end_turn") }]);
-    const { events, result } = await run(provider(client));
+    const { events, result } = await run(provider(client, { showReasoning: true }));
     expect(events[0]).toEqual({
       type: "started",
       servedBy: { providerId: "anthropic", modelId: "claude-opus-5-5" },
@@ -292,11 +331,145 @@ describe("AnthropicProvider.runStep (mocked SDK stream)", () => {
     expect(p.flags.disabledList()).toEqual(["compaction", "fallbacks"]);
   });
 
-  it("a 400 that names no beta is an invalid_request error (not retried)", async () => {
-    const client = new MockClient([{ error: apiError(400, "messages: roles must alternate") }]);
-    await expect(run(provider(client))).rejects.toMatchObject({
+  // ── thinking: titles, signs of life, the summary ──
+
+  it("titles: a thought's start, each title as one plain line, and an event without text as a sign of life", async () => {
+    const raw = [{ type: "thinking", thinking: "Counting the doors.\nPlacing the stair.\n", signature: "s" }];
+    const client = new MockClient([
+      {
+        events: thoughtEvents("Counting the doors.\n", "", "Placing the stair.\n"),
+        final: message(raw, "end_turn"),
+      },
+    ]);
+    const { events, result } = await run(provider(client));
+    expect(client.params[0]?.thinking).toMatchObject({ display: "titles" });
+    expect(events.some((e) => e.type === "reasoning_delta")).toBe(false);
+    expect(events.filter((e) => e.type === "thinking")).toEqual([
+      { type: "thinking" },
+      { type: "thinking", title: "Counting the doors" },
+      { type: "thinking" },
+      { type: "thinking", title: "Placing the stair" },
+    ]);
+    // titles are not reasoning to read later; what goes back to the API is untouched
+    expect(result.assistant?.parts).toEqual([]);
+    expect(result.assistant?.providerState?.raw).toEqual(raw);
+  });
+
+  it("a redacted thought says it goes on too", async () => {
+    const client = new MockClient([
+      {
+        events: [
+          ev({
+            type: "content_block_start",
+            index: 0,
+            content_block: { type: "redacted_thinking", data: "x" },
+          }),
+          ev({ type: "content_block_stop", index: 0 }),
+        ],
+        final: message([{ type: "redacted_thinking", data: "x" }], "end_turn"),
+      },
+    ]);
+    expect((await run(provider(client))).events).toContainEqual({ type: "thinking" });
+  });
+
+  it.each([
+    ["streamed while Claude thinks (5.5)", ["First the ", "stair."], ["First the ", "stair."]],
+    ["whole after silent signs of life (5.6)", ["", "", "First the stair."], ["First the stair."]],
+  ])("show reasoning: a summary %s", async (_name, deltas, shown) => {
+    const text = deltas.join("");
+    const client = new MockClient([
+      {
+        events: thoughtEvents(...deltas),
+        final: message([{ type: "thinking", thinking: text, signature: "s" }], "end_turn"),
+      },
+    ]);
+    const { events, result } = await run(provider(client, { showReasoning: true }));
+    expect(client.params[0]?.thinking).toMatchObject({ display: "summarized" });
+    expect(events.filter((e) => e.type === "reasoning_delta").map((e) => e.text)).toEqual(shown);
+    expect(events.filter((e) => e.type === "thinking")).toEqual(
+      ["start", ...deltas.filter((d) => d === "")].map(() => ({ type: "thinking" })),
+    );
+    expect(result.assistant?.parts).toEqual([{ type: "reasoning", text }]);
+  });
+
+  it.each([
+    "Unexpected value(s) `thinking-display-titles-2026-12-01` for the `anthropic-beta` header.",
+    "thinking.adaptive.display: Input should be 'summarized', 'omitted' or 'updates'",
+  ])("titles refused (%s): the same step goes out again asking for the summary, as before", async (why) => {
+    const client = new MockClient([
+      { error: apiError(400, why) },
+      { events: thoughtEvents("First the stair."), final: message([], "end_turn") },
+      { events: [], final: message([], "end_turn") },
+    ]);
+    const p = provider(client);
+    const { events } = await run(p);
+    expect(client.params[1]?.thinking).toMatchObject({ type: "adaptive", display: "summarized" });
+    expect(client.params[1]?.betas).not.toContain("thinking-display-titles-2026-12-01");
+    expect(events).toContainEqual({ type: "reasoning_delta", text: "First the stair." });
+    expect(p.flags.disabledList()).toEqual(["thinkingTitles"]);
+    // and it stays off: the next step doesn't pay for the refusal again
+    await run(p);
+    expect(client.params[2]?.thinking).toMatchObject({ display: "summarized" });
+  });
+
+  it("the token estimate refused: titles go on without it", async () => {
+    const client = new MockClient([
+      { error: apiError(400, "Unexpected value(s) `thinking-token-count-2026-05-13` for the header.") },
+      { events: [], final: message([], "end_turn") },
+    ]);
+    const p = provider(client);
+    await run(p);
+    expect(client.params[1]?.thinking).toMatchObject({ display: "titles" });
+    expect(p.flags.disabledList()).toEqual(["thinkingCount"]);
+  });
+
+  it("every beta refused, one after the other: the plain request is still sent", async () => {
+    const client = new MockClient([
+      ...BETA_SPECS.map((s) => ({ error: apiError(400, `Unexpected value(s) \`${s.header}\`.`) })),
+      { events: [], final: message([], "end_turn") },
+    ]);
+    const { result } = await run(provider(client));
+    expect(result.stopReason).toBe("end_turn");
+    expect(client.params.at(-1)?.betas).toBeUndefined();
+  });
+
+  // Some organizations (HIPAA-ready ones) get a 400 for the titles, with words we don't know.
+  it("a 400 that names no beta: once more without the thinking display, and the session stays without it", async () => {
+    const client = new MockClient([
+      { error: apiError(400, "This feature is not available for your organization.") },
+      { events: thoughtEvents("First the stair."), final: message([], "end_turn") },
+      { events: [], final: message([], "end_turn") },
+    ]);
+    const p = provider(client);
+    const { result } = await run(p);
+    expect(result.stopReason).toBe("end_turn");
+    expect(client.params[0]?.thinking).toMatchObject({ display: "titles" });
+    // as 0.7.0 asked: thinking, its summary, and every other beta
+    expect(client.params[1]?.thinking).toMatchObject({ type: "adaptive", display: "summarized" });
+    const display = ["thinking-display-titles-2026-12-01", "thinking-token-count-2026-05-13"];
+    expect(client.params[1]?.betas).toEqual(client.params[0]?.betas?.filter((b) => !display.includes(b)));
+    await run(p);
+    expect(client.params).toHaveLength(3);
+    expect(client.params[2]?.thinking).toMatchObject({ display: "summarized" });
+  });
+
+  it("a 400 that has another cause: one extra try, its own error, and the titles stay on", async () => {
+    const refused = { error: apiError(400, "messages: roles must alternate") };
+    const client = new MockClient([refused, refused, { events: [], final: message([], "end_turn") }]);
+    const p = provider(client);
+    await expect(run(p)).rejects.toMatchObject({
       info: { kind: "invalid_request", retryable: false, httpStatus: 400 },
     });
+    expect(client.params).toHaveLength(2);
+    expect(p.flags.disabledList()).toEqual([]);
+    await run(p);
+    expect(client.params[2]?.thinking).toMatchObject({ display: "titles" });
+  });
+
+  it("a 400 that says why (the prompt is too long) gets no extra try", async () => {
+    const client = new MockClient([{ error: apiError(400, "prompt is too long: 1200000 tokens > 1000000") }]);
+    await expect(run(provider(client))).rejects.toMatchObject({ info: { kind: "context_overflow" } });
+    expect(client.params).toHaveLength(1);
   });
 
   it("history-check 400: strips thinking once and retries", async () => {

@@ -5,9 +5,10 @@
     "noEmit": true,
     "rootDir": ".",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
     "types": ["node", "vite/client"]
   },
-  "include": ["src/conformance/**/*.ts"],
+  "include": ["src/conformance/**/*.ts", "src/conformance/**/*.tsx", "src/main/buildFlags.d.ts"],
   "references": [
     { "path": "../../packages/core" },
     { "path": "../../packages/core/tsconfig.test.json" },

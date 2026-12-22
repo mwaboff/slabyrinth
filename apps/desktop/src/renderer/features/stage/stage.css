@@ -362,27 +362,6 @@
   top: 0;
   height: 2px;
   z-index: 5;
-  background: linear-gradient(90deg, transparent, var(--accent-fill), transparent);
-  background-size: 40% 100%;
-  background-repeat: no-repeat;
-  animation: sweep 1.4s linear infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .revisebar {
-    animation: none;
-    background: var(--accent-fill);
-    opacity: 0.6;
-  }
-}
-
-@keyframes sweep {
-  from {
-    background-position: -40% 0;
-  }
-  to {
-    background-position: 140% 0;
-  }
 }
 
 /* room key */
@@ -776,30 +755,48 @@
   margin-top: var(--s10);
 }
 
+/* a run's main line: one row at a size every one of them fits in */
+.empty__card .empty__title {
+  width: 100%;
+  font: var(--t-panel-l);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* what the run is doing: room for two lines always, so the card stands still while the words change */
+.empty__now {
+  width: 100%;
+  height: 2lh;
+  /* (room for the whole "…" of a cut line) */
+  padding: 0 var(--s4);
+  text-wrap: balance;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.empty__quiet {
+  font: var(--t-small);
+  color: var(--muted);
+  text-wrap: balance;
+  margin: calc(var(--s10) * -1) 0 var(--s16);
+}
+
 .empty__bar {
   width: 100%;
   height: 4px;
   border-radius: 2px;
   background: var(--surface-3);
-  overflow: hidden;
   margin-bottom: var(--s16);
 }
 
-.empty__bar i {
-  display: block;
-  height: 100%;
-  width: 40%;
-  background: var(--accent-fill);
-  animation: indeterminate 1.6s var(--ease) infinite;
-}
-
-@keyframes indeterminate {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: translateX(250%);
-  }
+.empty__run {
+  display: flex;
+  align-items: center;
+  gap: var(--s12);
 }
 
 .checklist {

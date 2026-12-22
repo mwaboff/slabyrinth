@@ -76,6 +76,16 @@
   fill: none;
   stroke-linecap: butt;
   stroke-linejoin: miter;
+  /* a ring turns about the middle, when the mark is given turns */
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 0.9s cubic-bezier(0.6, 0, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mark__maze {
+    transform: none !important;
+  }
 }
 
 .mark__stone {
@@ -203,7 +213,11 @@
   border-top-color: var(--on-accent);
 }
 
+/* as wide as its longest word, so the stepper stands still while the words change */
 .step__live {
+  display: inline-block;
+  min-width: 5em;
+  text-align: left;
   font-weight: 500;
   color: var(--ink-2);
 }

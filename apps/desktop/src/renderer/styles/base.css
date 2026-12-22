@@ -666,6 +666,30 @@ textarea::placeholder {
   }
 }
 
+/* A line that moves while something goes on and nobody can know how far it is. The element gives its place and height;
+   only a transform is animated. */
+.runbar {
+  overflow: hidden;
+}
+
+.runbar::after {
+  content: "";
+  display: block;
+  width: 40%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, var(--accent-fill), transparent);
+  animation: runbar 1.4s linear infinite;
+}
+
+@keyframes runbar {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
 /* ───── reduced motion ───── */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -681,5 +705,13 @@ textarea::placeholder {
     animation: none;
     border-top-color: var(--ink-2);
     border-right-color: var(--ink-2);
+  }
+
+  /* no movement, still plainly "in progress": a solid line */
+  .runbar::after {
+    width: 100%;
+    background: var(--accent-fill);
+    opacity: 0.6;
+    animation: none;
   }
 }

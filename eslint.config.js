@@ -796,7 +796,7 @@ export default tseslint.config(
   {
     // The conformance tests' project is checked on its own (`tsc -p`, not composite), so no tsconfig.json references
     // it for the project service to find: name it.
-    files: ["apps/desktop/src/conformance/**/*.ts"],
+    files: ["apps/desktop/src/conformance/**/*.{ts,tsx}"],
     languageOptions: {
       parserOptions: {
         projectService: false,

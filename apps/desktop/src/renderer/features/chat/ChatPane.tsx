@@ -3,6 +3,7 @@ import "./chat.css";
 import { Icon, Mark } from "../../ui/Icon";
 import { useApp } from "../../stores/app";
 import { useChat } from "../../stores/chat";
+import { useRunPhase } from "./activity";
 import { BriefCard } from "./BriefCard";
 import { Thread } from "./Thread";
 import { Composer, useSaveUnsent } from "./Composer";
@@ -13,7 +14,7 @@ import { MeasuringLine } from "./MeasuringLine";
 export function ChatPane() {
   const collapsed = useApp((s) => s.chatCollapsed);
   const toggle = useApp((s) => s.toggleChat);
-  const busy = useChat((s) => s.live !== null);
+  const busy = useRunPhase() !== "idle";
   const queued = useChat((s) => s.queue.length);
   const paused = useChat((s) => s.queueWait !== null);
   useSaveUnsent();

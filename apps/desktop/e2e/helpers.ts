@@ -88,6 +88,18 @@ export async function launch(
   return { app, page };
 }
 
+/** The first-run setup, to an open workspace (a test key, no TaleSpire). */
+export async function finishSetup(page: Page): Promise<void> {
+  const setup = page.getByRole("dialog", { name: "Welcome to Slabyrinth" });
+  await setup.getByLabel("Anthropic API key").fill("sk-ant-e2e-test-0000000000000000");
+  await setup.getByRole("button", { name: "Check key" }).click();
+  await expect(setup.getByText(/Key works/)).toBeVisible({ timeout: 15_000 });
+  await setup.getByRole("button", { name: "Next" }).click();
+  await setup.getByRole("button", { name: "Continue without it" }).click({ timeout: 15_000 });
+  await setup.getByRole("button", { name: "Start mapping" }).click();
+  await expect(setup).toBeHidden();
+}
+
 export const unwrap = <T>(r: Result<T>): T => {
   if (!r.ok) throw new Error(`${r.error.code}: ${r.error.message}`);
   return r.value;
