@@ -629,6 +629,73 @@ describe("error mapping (most specific first)", () => {
   ])("%i → %s", (status, kind) => {
     expect(mapAnthropicError(apiError(status, "x")).kind).toBe(kind);
   });
+
+  // the shapes of platform.claude.com/docs/en/api/errors and /rate-limits "Spend limits", with made-up dates
+  describe("what the account or the key is turned down for is no busy moment and no mystery", () => {
+    const CAP =
+      "You have reached your API usage limits: the monthly limit of your tier. You will regain access on 2027-01-01 at 00:00 UTC.";
+    const body = (type: string, message: string, error_code?: string): object => ({
+      type: "error",
+      error: { type, message, ...(error_code === undefined ? {} : { details: { error_code } }) },
+    });
+    const of = (status: number, b: object): ReturnType<typeof mapAnthropicError> =>
+      mapAnthropicError(APIError.generate(status, b, undefined, new Headers()));
+
+    it("the tier's monthly cap (429) is not retried, and keeps Anthropic's words", () => {
+      expect(of(429, body("rate_limit_error", CAP, "enforced_spend_limit_reached"))).toEqual({
+        kind: "permission",
+        retryable: false,
+        httpStatus: 429,
+        message: CAP,
+      });
+      // any other 429 passes by itself
+      expect(of(429, body("rate_limit_error", "Slow down.", "ramp_limit_exceeded"))).toMatchObject({
+        kind: "rate_limit",
+        retryable: true,
+        message: "Slow down.",
+      });
+    });
+
+    it.each([
+      "You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC.",
+      "You have reached your specified workspace API usage limits. You will regain access on 2027-01-01 at 00:00 UTC.",
+    ])("a limit the user set (400): %s", (message) => {
+      expect(of(400, body("invalid_request_error", message))).toEqual({
+        kind: "permission",
+        retryable: false,
+        httpStatus: 400,
+        message,
+      });
+    });
+
+    it("billing (402), no permission (403) and an unknown refusal (400) keep Anthropic's words", () => {
+      expect(of(402, body("billing_error", "Pay up."))).toMatchObject({
+        kind: "permission",
+        message: "Pay up.",
+      });
+      expect(of(403, body("permission_error", "Not this model."))).toMatchObject({
+        kind: "permission",
+        httpStatus: 403,
+        message: "Not this model.",
+      });
+      expect(of(400, body("invalid_request_error", "Something new."))).toMatchObject({
+        kind: "invalid_request",
+        message: "Something new.",
+      });
+    });
+
+    it.each([400, 402, 403])("a page without Anthropic's words (%i) has ours, and no status", (status) => {
+      const got = mapAnthropicError(
+        APIError.generate(status, undefined, "<html>Blocked</html>", new Headers()),
+      );
+      expect(got).toEqual({
+        kind: "invalid_request",
+        retryable: false,
+        message: expect.stringContaining(`gave no reason (HTTP ${String(status)}). A proxy`) as unknown,
+      });
+    });
+  });
+
   it("prices 1-hour cache writes at their rate when the reply fails or is re-issued", async () => {
     const begin = ev({
       type: "message_start",

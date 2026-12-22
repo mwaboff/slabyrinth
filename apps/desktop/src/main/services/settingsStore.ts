@@ -9,6 +9,7 @@ import { DEFAULT_MODEL_ID } from "../agent/provider/anthropic/models";
 import type { Cost, Usage } from "../agent/provider/types";
 import type { Logger } from "../logger";
 import { writeFileAtomic } from "../util/atomicWrite";
+import { AppFailure, fileTrouble, isFileError } from "../util/errors";
 
 /**
  * SettingsStore: userData/settings.json, schema "slabyrinth/settings@1" (architecture §6.4).
@@ -124,7 +125,15 @@ export class SettingsStore {
 
   /** Renderer-facing update (already validated with settingsPatchSchema). */
   async update(patch: SettingsPatch): Promise<AppSettings> {
-    return this.updateInternal((s) => applySettingsPatch(s, patch));
+    try {
+      return await this.updateInternal((s) => applySettingsPatch(s, patch));
+    } catch (err) {
+      if (!isFileError(err)) throw err;
+      throw new AppFailure(
+        "io",
+        `The setting holds until you close Slabyrinth, but it couldn't be saved. ${fileTrouble(err, "its settings file")}`,
+      );
+    }
   }
 
   /** Main-side update of any field (recent projects, lastScanAt, spend totals, installPath). */
@@ -132,8 +141,13 @@ export class SettingsStore {
     const next = mutate(structuredClone(this.settings));
     const parsed = stripKeyedBaseUrls(settingsSchema.parse(next) as AppSettings);
     this.settings = parsed;
-    await this.persist();
+    // (what can't be written still holds until the app closes: everyone hears of it, and the caller that it won't last)
+    const unwritten = await this.persist().then(
+      () => null,
+      (err: unknown) => ({ err }),
+    );
     for (const l of this.listeners) l(this.get());
+    if (unwritten) throw unwritten.err;
     return this.get();
   }
 

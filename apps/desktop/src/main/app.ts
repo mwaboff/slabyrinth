@@ -202,6 +202,13 @@ export async function createAppServices(ctx: AppContext): Promise<AppServices> {
       win.on("focus", () => {
         void talespireLink.recheck();
       });
+      // Windows shuts down or signs out: write what is left at once, and ask nothing that would hold it up
+      win.on("query-session-end", () => {
+        void projects.flush().catch(() => undefined);
+      });
+      win.on("session-end", () => {
+        projects.stopAsking();
+      });
     },
     // the final save first; every other step has a time limit (wiring/shutdown.ts)
     shutdown: () =>
@@ -222,6 +229,7 @@ export async function createAppServices(ctx: AppContext): Promise<AppServices> {
           },
         ],
         save: () => projects.close({}),
+        askedAt: () => projects.askedAt,
         releaseLock: () => {
           projects.releaseLockSync(fs.unlinkSync);
         },

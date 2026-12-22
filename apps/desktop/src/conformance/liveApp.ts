@@ -17,7 +17,7 @@ import { createDispatcher } from "../main/ipc/router";
 import type { EngineHost } from "../main/ports/engine";
 import { BuildPalettes } from "../main/services/buildPalettes";
 import { PaletteService } from "../main/services/paletteService";
-import { projectRig } from "../main/services/testing/helpers";
+import { projectRig, type ScriptedDialogs } from "../main/services/testing/helpers";
 import { engineHost, type EngineDeps } from "../main/wiring/engine";
 import { openSnapshot } from "../renderer/app/actions";
 import { subscribeEvents } from "../renderer/app/boot";
@@ -34,6 +34,10 @@ export interface LiveApp {
   run: (text: string) => Promise<void>;
   /** Waits until the run that goes on is over, for a message sent another way. */
   over: () => Promise<void>;
+  /** What main's own dialogs answer. */
+  dialogs: ScriptedDialogs;
+  /** The test's own folder. */
+  dir: string;
   /** What the model was asked so far, a request a step. */
   requests: readonly StepRequest[];
   /** The open map as another start of the window would find it. */
@@ -43,12 +47,13 @@ export interface LiveApp {
 
 /**
  * `look`: the app's 3D picture of a first draft, as slow as the test makes it. `sleep`: the wait before a request is
- * sent again (none at all, unless the test wants to see it).
+ * sent again (none at all, unless the test wants to see it). `disk`: how maps are written, for a disk that fails.
  */
 export async function liveApp(
   steps: ScriptedStep[],
   look: NonNullable<EngineHost["render3d"]> = () => Promise.reject(new Error("no pictures in this test")),
   sleep: NonNullable<EngineOptions["sleep"]> = () => Promise.resolve(),
+  disk: Pick<NonNullable<Parameters<typeof projectRig>[0]>, "writeFile" | "retryMs"> = {},
 ): Promise<LiveApp> {
   // The run draws at its own pace, as in the app: no act() around it, which would hold every drawing to the end.
   const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -57,6 +62,7 @@ export async function liveApp(
   let watcher: (e: Sent) => void = () => undefined;
   let wrong: { found: unknown } | null = null;
   const rig = await projectRig({
+    ...disk,
     window: (channel, payload) => {
       // as over IPC: the window gets a copy
       const copy: unknown = structuredClone(payload);
@@ -158,6 +164,8 @@ export async function liveApp(
       await over();
     },
     over,
+    dialogs: rig.dialogs,
+    dir: rig.dir,
     requests: provider.requests,
     reopen: open,
     close: async () => {

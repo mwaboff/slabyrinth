@@ -14,7 +14,10 @@ export type PasteGuideResume = NonNullable<ProjectFile["pasteGuide"]>;
 interface ProjectState {
   snap: ProjectSnapshot | null;
   list: ProjectListEntry[] | null;
+  /** "failed": main has tried more than once, and goes on trying. */
   saveState: "saved" | "saving" | "failed";
+  /** What main said last about the open map's file. */
+  heard: IpcEvents["project:changed"] | null;
   /** Resume state from the snapshot (ProjectFile.ui / pasteGuide). */
   resume: { ui: UiResume | null; pasteGuide: PasteGuideResume | null };
   /** The head before the last plan:changed (for "changed rooms pulse"). */
@@ -107,11 +110,14 @@ export const useProject = create<ProjectState>((set, get) => ({
   snap: null,
   list: null,
   saveState: "saved",
+  heard: null,
   resume: { ui: null, pasteGuide: null },
   prevHead: 0,
   setSnapshot: (snap) => {
     set({
       snap,
+      saveState: snap?.dirty === true ? "saving" : "saved",
+      heard: snap && { dirty: snap.dirty, filePath: snap.filePath, name: snap.name },
       prevHead: snap?.head ?? 0,
       resume: { ui: snap?.ui ?? null, pasteGuide: snap?.pasteGuide ?? null },
     });
@@ -141,9 +147,16 @@ export const useProject = create<ProjectState>((set, get) => ({
     void get().refresh();
   },
   applyProjectChanged: (e) => {
-    const snap = get().snap;
+    const { snap, heard, saveState } = get();
     if (!snap) return;
-    set({ snap: { ...snap, name: e.name, filePath: e.filePath, dirty: e.dirty } });
+    // Main says each thing once. The same again, still dirty, is its word for a save that goes on failing
+    // (projectService.ts saveFailed); it stands until a save goes well.
+    const again = heard?.dirty === true && heard.name === e.name && heard.filePath === e.filePath;
+    set({
+      heard: e,
+      saveState: !e.dirty ? "saved" : again || saveState === "failed" ? "failed" : "saving",
+      snap: { ...snap, name: e.name, filePath: e.filePath, dirty: e.dirty },
+    });
   },
   setBrief: (brief) => {
     const snap = get().snap;

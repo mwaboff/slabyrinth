@@ -165,6 +165,16 @@ export async function writeFileAtomic(
   }
 }
 
+/** Rejects with the file system's error when `dir` (made if it is missing) takes no files. */
+export async function tryFolder(dir: string): Promise<void> {
+  await fsp.mkdir(dir, { recursive: true });
+  tmpCounter += 1;
+  // (named as a temp file of a write: `cleanupTempFiles` takes it away if this is cut off)
+  const probe = path.join(dir, `slabyrinth.tmp-${String(process.pid)}-${String(tmpCounter)}`);
+  await fsp.writeFile(probe, "", { flag: "wx" });
+  await fsp.unlink(probe);
+}
+
 /** Removes stale `<file>.tmp-*` leftovers of interrupted writes in a folder (best effort). */
 export async function cleanupTempFiles(dir: string, olderThanMs = 60_000): Promise<number> {
   let removed = 0;

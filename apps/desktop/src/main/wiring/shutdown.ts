@@ -20,6 +20,11 @@ export interface ShutdownPlan {
   halt: Array<() => void>;
   /** The final save and the project lock's release. */
   save: () => Promise<unknown>;
+  /**
+   * When a question about the save was last on screen (now, while it is; 0: never). The save's time limit starts anew
+   * after it: the time a person takes to answer is not the save's, and what they chose may need all of it.
+   */
+  askedAt?: () => number;
   /** After a save that failed or ran out of time: release the project lock without waiting. */
   releaseLock: () => void;
   /** Everything else, in order. */
@@ -47,6 +52,18 @@ async function within(p: Promise<unknown>, ms: number): Promise<"done" | "timeou
   }
 }
 
+async function finalSave(plan: ShutdownPlan): Promise<"done" | "timeout" | { error: unknown }> {
+  const limit = plan.saveLimitMs ?? SAVE_LIMIT_MS;
+  const save = Promise.resolve().then(plan.save);
+  let left = limit;
+  for (;;) {
+    const r = await within(save, left);
+    if (r !== "timeout") return r;
+    left = limit - (Date.now() - (plan.askedAt?.() ?? 0));
+    if (left <= 0) return r;
+  }
+}
+
 export async function runShutdown(plan: ShutdownPlan): Promise<void> {
   for (const halt of plan.halt)
     try {
@@ -54,7 +71,7 @@ export async function runShutdown(plan: ShutdownPlan): Promise<void> {
     } catch (error) {
       plan.logger.warn("shutdown: stopping work failed", { error });
     }
-  const save = await within(Promise.resolve().then(plan.save), plan.saveLimitMs ?? SAVE_LIMIT_MS);
+  const save = await finalSave(plan);
   if (save !== "done") {
     if (save === "timeout") plan.logger.error("final save did not finish in time");
     else plan.logger.error("final save failed", { error: save.error });
