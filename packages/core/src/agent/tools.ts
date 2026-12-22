@@ -2080,7 +2080,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
               type: "string",
               enum: ["run", "stack", "grid", "ring", "mirror", "group", "use", "along", "revolve", "loft"],
               description:
-                "run: copies moved by step [dx, dy, dz] each, count of them or filling length (the last flush). stack: copies up by rise (tiles), count or filling height. grid: counts [nx, nz] by step [dx, dz]. ring: copies of its parts about centre [x, z] (it takes no radius: the first copy stands where the parts put it), every (degrees, a multiple of 15) or count, face out, in, along or keep; closed raises the count until neighbours overlap; each copy turns to face out by default, so write the parts south of the centre. With axis x or z the ring goes round a level line instead, through centre [x, y, z]: every is any angle, face and closed are left out, an along in it has its path carried round and laid again there, any other part is moved round upright. mirror: the parts and a copy across x = line (axis x) or z = line (axis z), turned to point the reflected way (pieceAxis x for a piece that points east-west at turn 0). group: parts in their own frame, turned by turn and moved to at. use: another assembly, turned and moved. along: one line of pieces laid end to end on a path, each set on the previous one's real end with an overlap, ends flush: points ([x, z] at height y, or [x, y, z] where it rises, straight up too), smooth for one curve through them, closed to join the last to the first; or an arc. No piece tilts: where the path rises, level pieces are stepped so they still overlap, or slope (a piece whose own shape slopes) is used; list 2 to 4 pieces (a long one, an upright one, a short blocky one) and each place gets the one that makes the thinnest line there. The bottom of the pieces lies on a level path, their middle on an upright arc and in a ring with axis. sink pushes each end into what it meets. revolve: a round surface of one prop (piece, no parts), course on course: shape dome, bowl, cone or cylinder of radius and height (cone: topRadius), or profile [[radius, height], ...]; face out or in; cap a piece on top; band a piece over every course joint. loft: a closed outline built up in courses: outline {ns, we, corner} (a rounded rectangle) or {points, corner} (any polygon, corners rounded), courses (an inset per course, bottom first: growing leans the face in, shrinking leans it out), piece along every course (a tile only on sides running east-west or north-south), corner a prop, or a kit's curved tile one per corner, for the rounded corners, top a piece laid over the last course, band a piece over every course joint, corners included.",
+                "run: copies moved by step [dx, dy, dz] each, count of them or filling length (the last flush). stack: copies up by rise (tiles), count or filling height. grid: counts [nx, nz] by step [dx, dz]. ring: copies of its parts about centre [x, z] (it takes no radius: the first copy stands where the parts put it), every (degrees, a multiple of 15) or count, face out, in, along or keep; closed raises the count until neighbours overlap; each copy turns to face out by default, so write the parts south of the centre. With axis x or z the ring goes round a level line instead, through centre [x, y, z]: every is any angle, face and closed are left out, an along in it has its path carried round and laid again there, any other part is moved round upright. mirror: the parts and a copy across x = line (axis x) or z = line (axis z), turned to point the reflected way (pieceAxis x for a piece that points east-west at turn 0). group: parts in their own frame, turned by turn and moved to at. use: another assembly, turned and moved, with its decks and ways. along: one line of pieces laid end to end on a path, each set on the previous one's real end with an overlap, ends flush: points ([x, z] at height y, or [x, y, z] where it rises, straight up too), smooth for one curve through them, closed to join the last to the first; or an arc. No piece tilts: where the path rises, level pieces are stepped so they still overlap, or slope (a piece whose own shape slopes) is used; list 2 to 4 pieces (a long one, an upright one, a short blocky one) and each place gets the one that makes the thinnest line there. The bottom of the pieces lies on a level path, their middle on an upright arc and in a ring with axis. sink pushes each end into what it meets. revolve: a round surface of one prop (piece, no parts), course on course: shape dome, bowl, cone or cylinder of radius and height (cone: topRadius), or profile [[radius, height], ...]; face out or in; cap a piece on top; band a piece over every course joint. loft: a closed outline built up in courses: outline {ns, we, corner} (a rounded rectangle) or {points, corner} (any polygon, corners rounded), courses (an inset per course, bottom first: growing leans the face in, shrinking leans it out), piece along every course (a tile only on sides running east-west or north-south), corner a prop, or a kit's curved tile one per corner, for the rounded corners, top a piece laid over the last course, band a piece over every course joint, corners included.",
             },
             parts: { $ref: "#/$defs/parts" },
             step: {
@@ -2250,7 +2250,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
           type: "array",
           maxItems: 8,
           description:
-            "Its floors in its frame, the tops other pieces stand on (a platform, a cart bed, a vehicle's deck): x0 < x1, z0 < z1, y the floor's top. Pieces standing at that height stay where they are, and a joint piece may sink into the floor's own pieces; walking on them is not built yet.",
+            "Its floors in its frame, the tops other pieces stand on (a platform, a cart bed, a vehicle's deck): x0 < x1, z0 < z1, y the floor's top. Pieces standing at that height stay where they are, and a joint piece may sink into the floor's own pieces. The result (generator 9) says whether people can stand on it and get there.",
           items: {
             type: "object",
             additionalProperties: false,
@@ -2262,6 +2262,18 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
               y: { type: "number" },
             },
             required: ["x0", "z0", "x1", "z1", "y"],
+          },
+        },
+        ways: {
+          type: "array",
+          maxItems: 8,
+          description:
+            "Generator 9: where people go through a piece that opens or has an opening (a door, a one-piece arch, a gate), and where they climb. Pieces are measured as boxes, so without a way those stay shut; people walk everywhere the pieces leave room without one (0.8 wide, 2 high, steps of 0.5). from and to are where people stand on either side, y the floor there; for a climb, beside what they hold at its foot and the floor at its top. The result says if each holds, and through or by which pieces.",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            properties: { from: { $ref: "#/$defs/xyz" }, to: { $ref: "#/$defs/xyz" } },
+            required: ["from", "to"],
           },
         },
         notes: { type: "string", maxLength: 1000 },

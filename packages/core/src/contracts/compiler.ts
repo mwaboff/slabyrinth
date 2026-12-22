@@ -591,7 +591,8 @@ export type CompileDiagnosticCode =
   | "verify_cliff_gap"           // warning: a natural cliff edge left to the rock band has no rock in front and no face behind
   | "verify_stall_uncovered"     // warning (generator 4): a covered stall the palette cannot build (a part is missing); a table stands on its footprint
   | "verify_arrangement_cap"    // warning (generator 5): a level's arrangement instances place more pieces than the per-level cap
-  | "verify_assembly_floating"   // warning (generator 8): a group of an assembly's pieces with nothing under it (measured ends and probes)
+  | "verify_assembly_floating"   // warning (generator 8): a group of an assembly's pieces with nothing under it (measured ends and probes); info with a lift (generator 9)
+  | "verify_assembly_walk"       // generator 9: warning: a `way` of an assembly that fails, or a sweep's floor nobody can reach; info: a deck nobody can stand on or reach; each says why
   | "verify_assembly_piece_missing" // warning: an assembly's piece is not in the user's catalog; it was dropped
   | "verify_assembly_cap"        // warning: the map's assembly pieces exceed PLAN_LIMITS.assemblyPiecesPerMap; detail thinned
   | "verify_surface_open"        // warning: an open seam of 0.1 tile or more on a declared or detected surface (any element built at generator 8)

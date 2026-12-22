@@ -876,6 +876,10 @@ const SWITCHES = {
     9,
     "An assembly's line of props is laid at any slope (arrange/assemblyChain.ts): a stretch straight up is built, and each piece of a rising stretch stands as far along as still overlaps the one before, on the written line. Before, an upright stretch was refused, and a rising one took a piece for every step up and every length along, more than its line needs.",
   ),
+  assemblyWalk: on(
+    9,
+    "Where people can go on, in and under an assembly is measured from its pieces where it stands (arrange/assemblyWalk.ts), and told: a way it states that fails is a warning, a floor it states that nobody can stand on or reach is a note (verify_assembly_walk). A lifted placement is meant to hang: nothing under it is a note, not a warning. A design placed with `use` brings its floors along, so pieces standing on them stay where they are. Before, nothing was measured, a lift was a warning, and a used design's floors were forgotten.",
+  ),
 } as const satisfies Record<string, SwitchDeclaration>;
 
 /** The name of a behaviour switch: a key of SWITCHES, so a misspelt `profile.name` is a compile error. */
@@ -955,7 +959,14 @@ const VOCABULARY: Readonly<Partial<Record<GeneratorVersion, VocabularyDeclaratio
     featureTypes: [],
     levelFields: [],
     areaFields: [],
-    assemblyWords: ["ring axis", "ring centre of 3", "along smooth", "along list of pieces", "along arc"],
+    assemblyWords: [
+      "ring axis",
+      "ring centre of 3",
+      "along smooth",
+      "along list of pieces",
+      "along arc",
+      "ways",
+    ],
   },
 };
 

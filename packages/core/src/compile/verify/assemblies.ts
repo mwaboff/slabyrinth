@@ -45,7 +45,8 @@ import {
   type ShellPlace,
 } from "../../arrange/piece";
 import { withPlanMeasures } from "../../palette/planMeasures";
-import { designPieces } from "../../resolve/level/assemblies";
+import { planPointOf as framePointOf } from "../../arrange/instance";
+import { designFloors, designPieces } from "../../resolve/level/assemblies";
 import type { MeasuredShape } from "../../palette/measured";
 import { measuredInside, measuredPairWithin, measuredSilhouette } from "../../palette/pieceShape";
 import { silhouetteBox } from "../../palette/silhouette";
@@ -55,6 +56,7 @@ import { COPLANAR_RULE, SUPPORT_SLACK } from "../../util/sharedChecks";
 import { restsOn } from "../../util/sunk";
 import { TILE_GRID_ASSUMED } from "../../util/tileGrid";
 import { overlapArea, rotateXZ, turnedHalfExtents, type PlanPoint } from "../../util/turn";
+import { designWalk, WALK_CODE, walkFindings } from "./assemblyWalk";
 import type { VerifiedSet, VerifyCtx } from "./context";
 import { planPointOf } from "./placements";
 import {
@@ -77,6 +79,7 @@ export const ASSEMBLY_CHECK_CODES = [
   "verify_assembly_floating",
   "verify_assembly_flicker",
   GROUND_CODE,
+  WALK_CODE,
 ] as const satisfies readonly CompileDiagnosticCode[];
 
 export const FLOAT = {
@@ -1012,6 +1015,8 @@ export interface FindingsOf {
   /** The design's pieces as resolve lays them, each with its path section (laidDesign). */
   readonly laid?: readonly Placed[];
   readonly lift?: number;
+  /** A lifted placement is meant to hang (switch `assemblyWalk`): nothing under it is a note. */
+  readonly liftHangs?: boolean;
 }
 
 /** An assembly placement's findings, as `floatingGroups` and `flickerPairs` read it, on one thing named `name`. */
@@ -1040,7 +1045,7 @@ export function assemblyFindings(
     const whole = n === pieces.length && lifted;
     const counted = floatingWords(name, n, of.design, f.path, f.above);
     out.push({
-      severity: "warning",
+      severity: lifted && of.liftHangs === true ? "info" : "warning",
       code: "verify_assembly_floating",
       count: n,
       message: whole
@@ -1049,7 +1054,9 @@ export function assemblyFindings(
           ? `${counted}: its lift is ${String(lift)}`
           : counted,
       hint: lifted
-        ? "Lower the placement's lift until it stands on what is under it; mark its parts apart if it flies or hangs free on purpose."
+        ? of.liftHangs === true
+          ? "Leave it if it is meant to hang there; else lower the placement's lift until it stands on what is under it."
+          : "Lower the placement's lift until it stands on what is under it; mark its parts apart if it flies or hangs free on purpose."
         : "Rest the part on what is below or sink it into it; mark it apart if it hangs free on purpose.",
       path: f.path,
       at: f.at,
@@ -1157,6 +1164,24 @@ export function checkAssemblies(
       grid?.cell(x, y).floor === true ? grid.top(x, y) : null;
     const floorAt = (at: readonly [number, number] | undefined): number | null =>
       at === undefined ? null : floorTop(at[0], at[1]);
+    /** What is wrong with the ways and floors its design states, over the floors it stands on (generator 9). */
+    const walkOver = (
+      id: string,
+      laid: readonly Placed[] | undefined,
+      inst: ReturnType<VerifyCtx["arrangementOf"]>,
+    ): PieceFinding[] => {
+      const plan = ctx.opts.plan;
+      if (!profile.assemblyWalk || !plan || !laid || inst?.assembly === undefined || inst.mount === "air")
+        return [];
+      const own = designFloors(plan, inst.assembly);
+      if (own.decks.length + own.ways.length === 0) return [];
+      const ground = (x: number, z: number): number | null => {
+        const [px, py] = framePointOf(inst.at, inst.turn, x, z);
+        const top = floorTop(Math.floor(px), Math.floor(py));
+        return top === null ? null : top - inst.base;
+      };
+      return walkFindings(id, designWalk(plan, laid, own, ground));
+    };
     for (const p of lv.placements) {
       const info = placed?.get(p);
       if (!info) continue;
@@ -1239,7 +1264,8 @@ export function checkAssemblies(
         ...(design ? { design } : {}),
         ...(laid ? { laid } : {}),
         lift,
-      }))
+        liftHangs: profile.assemblyWalk,
+      }).concat(walkOver(id, laid, inst)))
         report.add({
           severity: f.severity,
           code: f.code,

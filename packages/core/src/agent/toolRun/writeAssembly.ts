@@ -153,6 +153,7 @@ export async function runWriteAssembly(
     parts,
     ...((q.meant ?? existing?.meant) ? { meant: q.meant ?? existing?.meant ?? {} } : {}),
     ...((q.decks ?? existing?.decks) ? { decks: q.decks ?? existing?.decks ?? [] } : {}),
+    ...((q.ways ?? existing?.ways) ? { ways: q.ways ?? existing?.ways ?? [] } : {}),
     ...((q.notes ?? existing?.notes) ? { notes: q.notes ?? existing?.notes ?? "" } : {}),
   };
   const designs = [...(plan.assemblies ?? []).filter((a) => a.id !== q.id), assembly];
@@ -438,6 +439,7 @@ async function header(ctx: AgentToolContext, plan: MapPlan, a: Assembly, version
     lines.push(
       `Tiles moved to the game's grid: ${moved}${largest ? ` (largest ${n2(largest.d)} at ${largest.part})` : ""}${origins.join("")}.`,
     );
+  for (const p of report?.people ?? []) lines.push(`People: ${p}`);
   // (a finding on the whole design, as scale is, is at the design)
   for (const f of (report?.findings ?? []).slice(0, FINDINGS_SHOWN))
     lines.push(

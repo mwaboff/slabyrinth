@@ -68,8 +68,17 @@ import {
 } from "./assemblyFrame";
 import { pushAll } from "../util/lists";
 import { turnAbout, type V3 } from "./curve";
-import { bounds, snapYaw, type ArrangePiece, type GroupRole, type PieceGroup, type Placed } from "./piece";
-import { transform } from "./transform";
+import {
+  bounds,
+  snapYaw,
+  type ArrangePiece,
+  type Carried,
+  type Deck,
+  type GroupRole,
+  type PieceGroup,
+  type Placed,
+} from "./piece";
+import { carriedBy, transform } from "./transform";
 
 export type { AssemblyProblem, ExpandLog, TileMove } from "./assemblyFrame";
 
@@ -100,8 +109,11 @@ export const libraryOf = (
   slopeLines: generatorProfile(plan).slopeLines,
 });
 
-/** An assembly expanded: its pieces in its own frame, and what the expander refused, changed and moved. */
-export interface AssemblyExpansion extends ExpandLog {
+/**
+ * An assembly expanded: its pieces in its own frame, its floors and ways with those of the designs it uses, and what the
+ * expander refused, changed and moved.
+ */
+export interface AssemblyExpansion extends ExpandLog, Carried {
   readonly pieces: readonly Placed[];
 }
 
@@ -191,7 +203,7 @@ function expanded(id: string, lib: AssemblyLibrary): Expanded {
       message: `no assembly "${id}"`,
       hint: "name one of the plan's assemblies",
     });
-    return { ...run.log, pieces: [], deepest: [id] };
+    return { ...run.log, pieces: [], decks: [], ways: [], deepest: [id] };
   }
   memo.busy.push(id);
   checkWritten(assembly, run);
@@ -199,11 +211,32 @@ function expanded(id: string, lib: AssemblyLibrary): Expanded {
   memo.busy.pop();
   const result: Expanded = {
     ...run.log,
-    pieces: run.log.problems.length > 0 ? [] : pieces,
+    pieces: run.log.problems.length > 0 ? [] : pieces.map(putDown),
+    decks: [
+      ...(assembly.decks ?? []).map(({ x0, z0, x1, z1, y }): Deck => ({
+        corners: [
+          [x0, z0],
+          [x1, z0],
+          [x1, z1],
+          [x0, z1],
+        ],
+        y,
+      })),
+      ...pieces.flatMap((p) => p.carries?.decks ?? []),
+    ],
+    ways: [...(assembly.ways ?? []), ...pieces.flatMap((p) => p.carries?.ways ?? [])],
     deepest: run.deepest,
   };
   memo.done.set(id, result);
   return result;
+}
+
+/** A piece without what it carried (it is the design's now). */
+function putDown(p: Placed): Placed {
+  if (!p.carries) return p;
+  const bare = { ...p };
+  delete bare.carries;
+  return bare;
 }
 
 function refuse(run: Run, a: Assembly, path: string, message: string, hint: string): void {
@@ -767,11 +800,12 @@ function mirrored(
   const pieceAxis = part.pieceAxis ?? part.axis;
   // reflecting x turns a piece's own x to 180 - yaw and its own z to -yaw; reflecting z the other way round
   const flip = (yaw: number): number => snapYaw((part.axis === pieceAxis ? 180 : 0) - yaw);
-  const copy = child.map((p) =>
-    part.axis === "x"
-      ? { ...p, x: 2 * part.line - p.x, yaw: flip(p.yaw) }
-      : { ...p, z: 2 * part.line - p.z, yaw: flip(p.yaw) },
-  );
+  const over = ([x, y, z]: V3): V3 =>
+    part.axis === "x" ? [2 * part.line - x, y, z] : [x, y, 2 * part.line - z];
+  const copy = child.map((p) => {
+    const [x, y, z] = over([p.x, p.y, p.z]);
+    return { ...p, x, y, z, yaw: flip(p.yaw), ...carriedBy(p, over) };
+  });
   return [...copyOf(child, 0), ...copyOf(copy, 1)];
 }
 
@@ -833,7 +867,7 @@ function usePart(
     }
     return to;
   };
-  const laid = own.pieces.map((p) => ({
+  const laid: Placed[] = own.pieces.map((p) => ({
     ...p,
     ...(p.group ? { group: regroup(p.group) } : {}),
     // (a path the used design laid is this use's own: another use of it lays another)
@@ -842,6 +876,9 @@ function usePart(
     ...(p.shell ? { shell: { ...p.shell, shell: `${w.path}/${inner.id}:${p.shell.shell}` } } : {}),
     ...(w.detail ? { tier: 3 } : {}),
   }));
+  // (its floors and ways come along on one of its pieces)
+  if (laid[0] && own.decks.length + own.ways.length > 0)
+    laid[0] = { ...laid[0], carries: { decks: own.decks, ways: own.ways } };
   const [dx, dy, dz] = part.at ?? [0, 0, 0];
   // (a tile of the used design is named by its key there)
   return turnsChecked(transform(laid, { turn, dx, dy, dz }), no, { ...w, assembly: inner });

@@ -766,6 +766,10 @@ export const AssemblySchema = z.strictObject({
     .array(z.strictObject({ x0: frame, z0: frame, x1: frame, z1: frame, y: frame }))
     .max(8)
     .exactOptional(),
+  ways: z
+    .array(z.strictObject({ from: tiles3, to: tiles3 }))
+    .max(8)
+    .exactOptional(),
   notes: text(UNSPECIFIED_LIMITS.elementNotes).exactOptional(),
 });
 

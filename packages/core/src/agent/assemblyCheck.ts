@@ -8,8 +8,10 @@
  *                                       switches run them;
  *   floating, flicker                   compile/verify/assemblies.ts (its base the frame's ground, none when every
  *                                       placement of it is mounted in the air);
- *   scale                               its size against `meant`, off by more than SCALE_SHARE on an axis.
- * What only meshes tell (hidden pieces, a clash with what it stands in, headroom) is the scene worker's. A finding's
+ *   scale                               its size against `meant`, off by more than SCALE_SHARE on an axis;
+ *   walk, and `people`                  compile/verify/assemblyWalk.ts: the ways and floors it states, and where people
+ *                                       can go on it (generator 9; the same on meshes).
+ * What only meshes tell (hidden pieces, a clash with what it stands in) is the scene worker's. A finding's
  * point is in the design's frame (tiles: x east, y up, z north, its origin on the ground at the middle of its
  * footprint); its part is the id of the part it is on (the nearest written one above it), else that part's pointer.
  * Worst first: by the review's weight of its kind (review/thresholds.ts: open seams, broken members, detached parts,
@@ -47,9 +49,10 @@ import {
   type CheckedThing,
   type PieceFinding,
 } from "../compile/verify/joints";
+import { designWalk, peopleWords, walkFindings } from "../compile/verify/assemblyWalk";
 import { withPlanMeasures } from "../palette/planMeasures";
 import { generatorProfile } from "../plan/generator";
-import { designPieces } from "../resolve/level/assemblies";
+import { designFloors, designPieces } from "../resolve/level/assemblies";
 import { asOneBuild } from "../util/build";
 import { maxOf, minOf } from "../util/lists";
 import { turnedHalfExtents } from "../util/turn";
@@ -85,8 +88,8 @@ const RANK: readonly Finding["code"][] = [
   "detached",
   "floating",
   "clash",
+  "walk",
   "scale",
-  "headroom",
   "flicker",
   "hidden",
 ];
@@ -103,16 +106,45 @@ interface RawFinding {
 }
 
 /**
- * The report of a design's findings, worst first (by RANK, then the larger), with its size and scale. A part that
- * floats is said once, as floating: floating subsumes "touches nothing else" (detached) for the same part.
+ * How far above the ground design `id` hangs where it is first placed (a lift, a mount on a wall): where people come
+ * to it from. 0 when it is not placed; null when every placement is in the air, where nobody walks up to it.
+ */
+function hangsAt(plan: MapPlan, id: ElementId): number | null {
+  const stamps = plan.levels.flatMap((l) => (l.stamps ?? []).filter((s) => s.assembly === id));
+  const first = stamps.find((s) => s.on?.to !== "air");
+  if (!first) return stamps.length === 0 ? 0 : null;
+  return (first.lift ?? 0) + (first.on?.to === "face" ? (first.on.height ?? 0) : 0);
+}
+
+/**
+ * The report of a design's findings, worst first (by RANK, then the larger), with its size and scale, and from
+ * generator 9 where people can go on it when it hangs `drop` over the ground (measured on its pieces' boxes, whatever
+ * measured the findings). A part that floats is said once, as floating: floating subsumes "touches nothing else"
+ * (detached) for the same part.
  */
 function reportOf(
+  plan: MapPlan,
   design: Assembly,
   placed: readonly Placed[],
   measuredOn: AssemblyCheckReport["measuredOn"],
-  found: readonly RawFinding[],
+  told: readonly RawFinding[],
+  drop: number | null,
 ): AssemblyCheckReport {
   const size = sizeOf(placed);
+  const walk =
+    generatorProfile(plan).assemblyWalk && drop !== null
+      ? designWalk(plan, placed, designFloors(plan, design.id), () => -drop)
+      : null;
+  const found = told.concat(
+    (walk ? walkFindings(design.id, walk) : []).map((f) => ({
+      code: "walk" as const,
+      path: f.path,
+      at: f.at,
+      text: f.message,
+      count: f.count,
+    })),
+  );
+  const people = walk ? peopleWords(walk) : [];
   const floats = new Set(found.filter((f) => f.code === "floating").map((f) => f.path));
   const findings = found
     .filter((f) => !(f.code === "detached" && floats.has(f.path)))
@@ -140,6 +172,7 @@ function reportOf(
     pieces: placed.length,
     size,
     findings: findings.map(({ code, part, at, text }) => ({ code, part, at, text })),
+    ...(people.length > 0 ? { people } : {}),
   };
 }
 
@@ -200,7 +233,7 @@ function probesReport(plan: MapPlan, id: ElementId): AssemblyCheckReport | null 
       const code = CODE_OF.find(([c]) => c === f.code)?.[1];
       return code === undefined ? [] : [{ code, path: f.path, at: f.at, text: f.message, count: f.count }];
     });
-    return reportOf(design, placed, "probes", raw);
+    return reportOf(plan, design, placed, "probes", raw, hangsAt(plan, id));
   });
 }
 
@@ -257,6 +290,8 @@ export interface DesignAlone {
   plan: MapPlan;
   assembly: ElementId;
   placement: ElementId;
+  /** How far above the ground it hangs in the map it is from (`hangsAt`; alone, it stands on the ground). */
+  hangsAt: number | null;
 }
 
 /** Open ground round a design alone, tiles each side. */
@@ -318,7 +353,7 @@ function aloneOf(plan: MapPlan, id: ElementId): DesignAlone | null {
     ...(plan.pieces ? { pieces: plan.pieces } : {}),
     ...(plan.kits ? { kits: plan.kits } : {}),
   };
-  return { plan: alone, assembly: id, placement: ALONE_PLACEMENT };
+  return { plan: alone, assembly: id, placement: ALONE_PLACEMENT, hangsAt: hangsAt(plan, id) };
 }
 
 /** What the scene worker measured on the meshes of a design alone, its pieces by index in the alone build's placements. */
@@ -537,7 +572,7 @@ function meshesReport(
         text: flicker.message,
         count: flicker.count,
       });
-    return reportOf(design, placed, "meshes", raw);
+    return reportOf(alone.plan, design, placed, "meshes", raw, alone.hangsAt);
   });
 }
 

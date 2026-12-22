@@ -266,6 +266,7 @@ const WriteAssemblySchema = z.strictObject({
     .max(40)
     .optional(),
   decks: AssemblySchema.shape.decks.unwrap().optional(),
+  ways: AssemblySchema.shape.ways.unwrap().optional(),
   notes: z.string().max(1000).optional(),
 });
 

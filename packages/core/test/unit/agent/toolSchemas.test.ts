@@ -116,7 +116,11 @@ const KNOWN_UNSHOWN = [
   "view_map_image.level: minLength enforced 1, shown nothing",
   "compile_preview.levels: maxItems enforced 8, shown nothing",
   // write_assembly (tools-1.14.0, the signed §3.3 text): the plan's own limits on a deck and a name, and the parts list
-  // shown through its $ref (this comparison does not follow one)
+  // and a way's points shown through their $ref (this comparison does not follow one)
+  ...["from", "to"].flatMap((k) => [
+    `write_assembly.ways[].${k}: maxItems enforced 3, shown nothing`,
+    `write_assembly.ways[].${k}: minItems enforced 3, shown nothing`,
+  ]),
   "write_assembly.baseVersion: minimum enforced 0, shown nothing",
   ...["x0", "x1", "y", "z0", "z1"].flatMap((k) => [
     `write_assembly.decks[].${k}: maximum enforced 256, shown nothing`,

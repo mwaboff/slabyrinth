@@ -29,7 +29,7 @@ import {
  * working TOOL_DEFINITIONS are tools-1.15.0, opened with generator 9 as a copy of tools-1.14.0 (unreleased, free to
  * edit until release). Changed so far: replace, changes, a placement's rot and a part's centre may be left out;
  * write_assembly states its limits on written parts and pieces, and says what a ring and a revolve each take; lines at
- * any slope, arcs, smooth curves, a list of pieces for a line, rings about a level line.
+ * any slope, arcs, smooth curves, a list of pieces for a line, rings about a level line; the ways people go.
  */
 export const TOOLS_VERSION = "tools-1.15.0";
 
@@ -697,11 +697,20 @@ const SP_1_18_0_REVISIONS: ReadonlyArray<readonly [string, string]> = [
 const SP_1_18_0 = SP_1_18_0_REVISIONS.reduce((text, [from, to]) => revise(text, from, to), SP_1_17_0);
 
 /**
- * sp-1.19.0 (WORKING, opened with generator 9; unreleased): sp-1.18.0 with the revisions below, none yet, so it is byte
- * for byte sp-1.18.0 and dp is still dp-1.6.0 (the frozen copy inside it). Principles go in designPrinciples.ts,
- * how-to here, field facts in tools.ts; say each thing once.
+ * sp-1.19.0 (WORKING, opened with generator 9; unreleased): sp-1.18.0 with the revisions below (a lifted assembly is
+ * meant to hang; the lines on where people can go); dp is still dp-1.6.0 (the frozen copy inside it). Principles go in
+ * designPrinciples.ts, how-to here, field facts in tools.ts; say each thing once.
  */
-const SP_1_19_0_REVISIONS: ReadonlyArray<readonly [string, string]> = [];
+const SP_1_19_0_REVISIONS: ReadonlyArray<readonly [string, string]> = [
+  [
+    "mark its parts apart when it is meant to hang free, or it is reported floating)",
+    "from generator 9 a lift says it is meant to hang; before, mark its parts apart too, or it is reported floating)",
+  ],
+  [
+    "(open seams, floating, hidden pieces, flicker, size) over your reading of the picture.",
+    "(open seams, floating, hidden pieces, flicker, size) over your reading of the picture. When people are meant to go on, in or under it, read the People lines too and change it until they get there: they walk where the pieces leave room, and a door or a ladder needs a way (ways).",
+  ],
+];
 const SP_1_19_0 = SP_1_19_0_REVISIONS.reduce((text, [from, to]) => revise(text, from, to), SP_1_18_0);
 
 export const SYSTEM_PROMPT_VERSION = "sp-1.19.0";
