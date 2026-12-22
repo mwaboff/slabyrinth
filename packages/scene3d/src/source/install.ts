@@ -228,9 +228,14 @@ export function installMeshSource(o: InstallSourceOptions): InstallMeshSource {
   async function load(uuids: readonly string[]): Promise<ReadonlyMap<string, MeshLookup>> {
     const idx = await index();
     const out = new Map<string, MeshLookup>();
-    const box = (uuid: string, reason: FallbackReason, detail?: string): void => {
+    const box = (uuid: string, reason: FallbackReason, detail?: string, passing = false): void => {
       stats.failed++;
-      out.set(uuid, detail === undefined ? { kind: "box", reason } : { kind: "box", reason, detail });
+      out.set(uuid, {
+        kind: "box",
+        reason,
+        ...(detail !== undefined ? { detail } : {}),
+        ...(passing ? { passing: true } : {}),
+      });
     };
     const keyOf = keyer();
     // 1. index, bundles present, source key, cache
@@ -373,7 +378,7 @@ export function installMeshSource(o: InstallSourceOptions): InstallMeshSource {
         // recorded under the key a mesh would have had: the next run, cache-only or not, answers it without the bundle
         if (o.cache && failure.lasting && recordedFailure(failure.reason))
           await o.cache.write(t.path, encodeFailureFile(failure, t.key));
-        box(t.uuid, failure.reason, failure.detail);
+        box(t.uuid, failure.reason, failure.detail, !failure.lasting);
         continue;
       }
       const mesh: MeshData = { positions: Float32Array.from(positions), indices: Uint32Array.from(indices) };

@@ -17,14 +17,15 @@ import { FACTS_FILE, KITS_FILE } from "./factsStore";
  * it plans from the index and the facts folder which pieces are new, unmeasured or changed by a game update, and reads
  * only those, each bundle unpacked once, 3D reads going first); the index answers at once with what is measured so far
  * (the digest says how much), and later asks see the rest. One pass at a time, none while nothing can be read (3D off,
- * no install). A pass that ends "done" or "unchanged" is not run again for that catalog (a game update or a new scan
- * gives a new catalog, planned at the next ask with no wait); one that was stopped or failed is tried again by a later
- * ask, no sooner than RETRY_MS after it ended, the wait doubling each time up to RETRY_MAX_MS; a new app start begins
- * afresh. Nothing here writes a file.
+ * no install). A pass that ends "done" or "unchanged" is not run again for that catalog; one that was stopped or failed
+ * is tried again by a later ask, no sooner than RETRY_MS after it ended, the wait doubling each time up to
+ * RETRY_MAX_MS; a new app start begins afresh. A game update or a new scan gives a new catalog, planned with no wait.
+ * Nothing here writes a file.
  *
- * The same pass starts by itself after a catalogue check (`measureNew`), so new pieces are measured before anyone asks.
- * While nobody has asked it runs in the background (it gives way to everything else the app does); an ask makes it go
- * at full speed. One the user stopped (3D off, Clear) does not start by itself again before the next app start.
+ * The same pass starts by itself after a catalogue check (`measureNew`), so new pieces are measured before anyone asks;
+ * an update found while a pass runs is measured when that pass has ended. While nobody has asked it runs in the
+ * background (it gives way to everything else the app does); an ask makes it go at full speed. One the user stopped (3D
+ * off, Clear) does not start by itself again for that catalog; the next update, with 3D on, does.
  */
 export interface PieceIndexStoreDeps {
   /** The facts folder (userData/pieces). */
@@ -92,19 +93,23 @@ export class PieceIndexStore {
   private measuring = false;
   /** The catalog the last finished pass left nothing to do for. */
   private upToDate: AssetCatalog | null = null;
-  /** No new pass before this time (ms); the wait the next unfinished pass sets. */
+  /** The catalog the last pass left unfinished: no new pass for it before this time (ms), and the next wait. */
+  private unfinished: AssetCatalog | null = null;
   private notBefore = 0;
   private wait = RETRY_MS;
   /** The index was asked for: the pass that runs, or the next one, has someone waiting for it. */
   private asked = false;
-  /** A pass was stopped since the app started: none starts by itself any more. */
-  private stopped = false;
+  /** The catalog a pass was stopped for: none starts by itself for it any more. */
+  private stopped: AssetCatalog | null = null;
   /** The last pass started (settled when it has ended and its outcome is recorded). */
   private pass: Promise<void> = Promise.resolve();
 
-  /** Resolves when the pass running now, if any, has ended. */
-  settled(): Promise<void> {
-    return this.pass;
+  /** Resolves when the pass running now, if any, has ended (and one an update found meanwhile started after it). */
+  async settled(): Promise<void> {
+    for (let last: Promise<void> | null = null; last !== this.pass;) {
+      last = this.pass;
+      await last;
+    }
   }
 
   constructor(private readonly deps: PieceIndexStoreDeps) {}
@@ -136,23 +141,27 @@ export class PieceIndexStore {
     return b.index;
   }
 
-  /** After a catalogue check: measures what is new or changed by itself, unless a pass was stopped in this app start. */
+  /**
+   * After a catalogue check: measures what is new or changed by itself, unless a pass for this catalog was stopped (one
+   * that runs now looks again when it ends).
+   */
   async measureNew(): Promise<void> {
     const catalog = this.deps.catalog();
-    if (catalog === null || this.stopped || this.measuring) return;
+    if (catalog === null || this.stopped === catalog || this.measuring) return;
     this.asked = false;
     await this.startMeasuring(catalog);
   }
 
   /**
    * Starts a pass over the catalog (the pass itself finds what is unmeasured or changed, piece by piece), unless one
-   * runs, nothing can be read (3D off, no install), the last unfinished one is too recent, or a pass already finished
-   * for this catalog (a game update or a new scan gives a new one).
+   * runs, nothing can be read (3D off, no install), the last unfinished one for this catalog is too recent, or a pass
+   * already finished for it (a game update or a new scan gives a new one).
    */
   private async startMeasuring(catalog: AssetCatalog): Promise<void> {
     const measure = this.deps.measure;
     const now = this.deps.now ?? Date.now;
-    if (!measure || this.measuring || this.upToDate === catalog || now() < this.notBefore) return;
+    if (!measure || this.measuring || this.upToDate === catalog) return;
+    if (this.unfinished === catalog && now() < this.notBefore) return;
     // claimed before the wait, so two asks at once never start two passes
     this.measuring = true;
     if (this.deps.available && !(await this.deps.available())) {
@@ -166,18 +175,19 @@ export class PieceIndexStore {
         });
         return "failed";
       })
-      .then((result) => {
+      .then(async (result) => {
         this.measuring = false;
-        if (result === "stopped") this.stopped = true;
         if (result === "done" || result === "unchanged") {
-          // finished for this catalog: a game update (a new catalog) is planned again at the next ask, with no wait
           this.upToDate = catalog;
-          this.notBefore = 0;
           this.wait = RETRY_MS;
         } else {
+          this.unfinished = catalog;
           this.notBefore = now() + this.wait;
           this.wait = Math.min(this.wait * 2, RETRY_MAX_MS);
         }
+        // (a stopped pass starts nothing: 3D was turned off, the pieces cleared, or the app is quitting)
+        if (result === "stopped") this.stopped = catalog;
+        else if (this.deps.catalog() !== catalog) await this.measureNew();
       });
   }
 }
