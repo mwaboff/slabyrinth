@@ -31,6 +31,7 @@ import {
   PULSE_REDUCED_MS,
   pulseAlpha,
 } from "./mapOverlays";
+import { freePart } from "./freePart";
 import type { Resolved } from "./resolveClient";
 import { planLevelFor, roomA11yLabel, roomExits } from "./exits";
 
@@ -178,17 +179,21 @@ export const MapView = memo(function MapView({
       ),
     );
     const s = z * PX_PER_CELL;
-    setView(z, [(size.w - b.w * s) / 2 - b.x * s, (size.h - b.h * s) / 2 - b.y * s]);
+    setView(z, [(size.w - b.w * s) / 2 - b.x * s, (size.h - b.h * s) / 2 - b.y * s], true);
   }, [level, size.w, size.h, setView]);
 
-  // fit on first show, on level change, on fit requests and when the level's bounds change
-  const boundsKey = level
-    ? `${level.id}:${level.bounds.x},${level.bounds.y},${level.bounds.w},${level.bounds.h}`
+  // fit on first show, on level change, on fit requests, when the level's bounds change, and when the map's space
+  // changes (a window resized, a panel opened) for as long as the GM has not moved the view by hand
+  const fitKey = level
+    ? `${level.id}:${level.bounds.x},${level.bounds.y},${level.bounds.w},${level.bounds.h}:${String(fitTick)}`
     : "";
+  const fittedFor = useRef("");
   useEffect(() => {
+    if (size.w === 0 || (fittedFor.current === fitKey && !useMap.getState().fitted)) return;
+    fittedFor.current = fitKey;
     fit();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [boundsKey, fitTick, size.w > 0]);
+  }, [fitKey, size.w, size.h]);
 
   const zoomAt = useCallback(
     (z: number, cx: number, cy: number) => {
@@ -219,9 +224,21 @@ export const MapView = memo(function MapView({
     };
     window.addEventListener("slab:zoom", onZoom);
     window.addEventListener("slab:fit", onFit);
+    // in the middle of what is in view: an open popover may stand over part of the map
     const onRevealCell = (e: Event): void => {
       const [cx, cy] = (e as CustomEvent<[number, number]>).detail;
-      setView(zoom, [size.w / 2 - (cx + 0.5) * scale, size.h / 2 - (cy + 0.5) * scale]);
+      const map = wrap.current?.getBoundingClientRect();
+      const over = document.querySelector("[data-over-map]")?.getBoundingClientRect();
+      const free =
+        map && over
+          ? freePart(size.w, size.h, {
+              x: over.left - map.left,
+              y: over.top - map.top,
+              w: over.width,
+              h: over.height,
+            })
+          : { x: 0, y: 0, ...size };
+      setView(zoom, [free.x + free.w / 2 - (cx + 0.5) * scale, free.y + free.h / 2 - (cy + 0.5) * scale]);
     };
     window.addEventListener("slab:reveal", onReveal);
     window.addEventListener("slab:revealCell", onRevealCell);
@@ -452,7 +469,15 @@ export const MapView = memo(function MapView({
     : selFeature
       ? { x: selFeature.at[0] + selFeature.size[0] / 2, y: selFeature.at[1] }
       : null;
-  const barLeft = anchor ? Math.max(170, Math.min(size.w - 170, view.ox + anchor.x * scale)) : 0;
+  // (the bar is as wide as the room's name makes it, and stays on the map whole)
+  const bar = useRef<HTMLDivElement>(null);
+  const [barW, setBarW] = useState(0);
+  const barFor = selArea?.id ?? selFeature?.id;
+  useLayoutEffect(() => {
+    setBarW(bar.current?.offsetWidth ?? 0);
+  }, [barFor, readOnly]);
+  const half = barW / 2 + 8;
+  const barLeft = anchor ? Math.max(half, Math.min(size.w - half, view.ox + anchor.x * scale)) : 0;
   const barTop = anchor ? Math.max(52, view.oy + anchor.y * scale - 10) : 0;
   const inArea =
     selFeature?.area !== undefined ? level?.areas.find((a) => a.id === selFeature.area) : undefined;
@@ -514,7 +539,13 @@ export const MapView = memo(function MapView({
         {announce}
       </span>
       {anchor && (selArea || selFeature) && !readOnly && (
-        <div className="selbar" role="toolbar" aria-label="Selection" style={{ left: barLeft, top: barTop }}>
+        <div
+          ref={bar}
+          className="selbar"
+          role="toolbar"
+          aria-label="Selection"
+          style={{ left: barLeft, top: barTop }}
+        >
           <span className="selbar__t">
             {selArea ? (
               <>
