@@ -1,16 +1,20 @@
 /**
  * The chat's measuring line in the real window, through the real preload: main's `meshes:info` handler answers as it
- * does while the measuring pass runs (the test window has no TaleSpire install, so the pass itself can't run here),
- * and main pushes `meshes:status` at each step. The line shows on the composer's rule, follows the parts, moves nothing
- * in the chat, and goes when the pass ends. Screenshots for the owner under docs/internal/renders/gen8-measuring-line/.
+ * does while the measuring pass runs, and main pushes `meshes:status` at each step. The line shows on the composer's
+ * rule, follows the parts, moves nothing in the chat, and goes when the pass ends. Screenshots for the owner under
+ * docs/internal/renders/gen8-measuring-line/.
+ *
+ * And the pass itself over a made-up install on disk (a pack of cubes written by this file, nothing from the game): it
+ * runs by itself at start and after a game update, and not at all when nothing changed.
  */
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import { cratePrefab, serializedFile, unityFsBundle } from "../../../packages/scene3d/test/synthetic/unity";
 import { measuringWords, type FactsProgress } from "../src/main/services/meshes/meshWords";
 import type { MeshCacheInfo } from "../src/shared/ipc";
-import { cleanRun, invoke, launch, newRun, type Run } from "./helpers";
+import { cleanRun, invoke, launch, newRun, unwrap, type Run } from "./helpers";
 import { UI_PLAN } from "./uiScript";
 
 const outDir = fileURLToPath(new URL("../../../docs/internal/renders/gen8-measuring-line/", import.meta.url));
@@ -137,6 +141,99 @@ test("the measuring line shows on the chat while the pass runs and goes when it 
     });
     await expect(line).toHaveCount(0);
     expect(await chat.locator(".thread").boundingBox()).toEqual(wide);
+  } finally {
+    await app.close();
+  }
+});
+
+/** A made-up TaleSpire install with `n` pieces, each a cube in a bundle of its own; again with more: a game update. */
+function writeInstall(install: string, n: number): void {
+  const pack = path.join(install, "Taleweaver", "00000000-0000-4000-8000-00000000aaaa");
+  mkdirSync(path.join(pack, "Assets"), { recursive: true });
+  const pieces = Array.from({ length: n }, (_, i) => `cube${String(i)}`);
+  for (const name of pieces) {
+    const bundle = path.join(pack, "Assets", name);
+    if (existsSync(bundle)) continue;
+    writeFileSync(
+      bundle,
+      unityFsBundle([{ path: "CAB-1", data: serializedFile(cratePrefab(name, [0, 0, 0])) }]),
+    );
+  }
+  const prop = (name: string, i: number) => ({
+    Id: `aaaaaaaa-0000-4000-8000-${String(i).padStart(12, "0")}`,
+    Name: name,
+    Assets: [
+      {
+        LoaderData: { BundleId: name, AssetName: name },
+        Position: { x: 0, y: 0, z: 0 },
+        Rotation: { x: 0, y: 0, z: 0, w: 1 },
+        Scale: { x: 1, y: 1, z: 1 },
+      },
+    ],
+    ColliderBoundsBound: { m_Center: { x: 0.5, y: 0.5, z: 0.5 }, m_Extent: { x: 0.5, y: 0.5, z: 0.5 } },
+  });
+  writeFileSync(
+    path.join(pack, "index.json"),
+    JSON.stringify({ Name: "Made up", Tiles: [], Props: pieces.map(prop) }),
+  );
+}
+
+test("new pieces are measured by themselves, at start and after a game update, and only then", async () => {
+  test.setTimeout(120_000);
+  const install = path.join(run.dir, "TaleSpire");
+  writeInstall(install, 6);
+  mkdirSync(run.userData, { recursive: true });
+  writeFileSync(
+    path.join(run.userData, "settings.json"),
+    JSON.stringify({
+      schema: "slabyrinth/settings@1",
+      setupCompleted: true,
+      talespire: { installPath: install },
+    }),
+  );
+  const facts = (): string => readFileSync(path.join(run.userData, "pieces", "facts.json"), "utf8");
+  const message = async (page: Page): Promise<string> =>
+    unwrap(await invoke(page, "meshes:info", undefined)).message;
+
+  let { app, page } = await launch(run, { SLABYRINTH_TEST_INSTALL_DIR: install });
+  try {
+    // the first start: nobody asked for anything
+    await expect
+      .poll(() => message(page), { timeout: 60_000 })
+      .toMatch(/^Measured 6 new or changed pieces\. /);
+    expect(facts().match(/aaaaaaaa-/g)).toHaveLength(6);
+    await page.getByRole("button", { name: /^Settings/ }).click();
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    await settings.getByRole("button", { name: "TaleSpire & assets" }).click();
+    const status = settings.getByTestId("pieces-status");
+    await expect(status).toContainText("Measured 6 new or changed pieces.");
+
+    // a game update while the app runs
+    writeInstall(install, 10);
+    await settings.getByRole("button", { name: "Refresh asset library" }).click();
+    await expect(page.getByText("TaleSpire was updated: 4 pieces added.").last()).toBeVisible();
+    await expect(status).toContainText("Measuring TaleSpire's pieces", { timeout: 15_000 });
+    await expect(status).toContainText("Measured 4 new or changed pieces.", { timeout: 60_000 });
+    await expect(page.locator(".toast", { hasText: "Measured 4 new or changed pieces." })).toBeVisible();
+    mkdirSync(outDir, { recursive: true });
+    await page.screenshot({ path: path.join(outDir, "settings.png"), animations: "disabled" });
+    expect(facts().match(/aaaaaaaa-/g)).toHaveLength(10);
+  } finally {
+    await app.close();
+  }
+
+  // the next start, with the same game: nothing is read or said
+  const before = facts();
+  ({ app, page } = await launch(run, { SLABYRINTH_TEST_INSTALL_DIR: install }));
+  try {
+    await expect
+      .poll(async () => unwrap(await invoke(page, "catalog:status", undefined)).state)
+      .toBe("fresh");
+    for (let i = 0; i < 10; i++) {
+      expect(await message(page)).toBe("10 pieces read from TaleSpire. Kept on this PC only.");
+      await page.waitForTimeout(200);
+    }
+    expect(facts()).toBe(before);
   } finally {
     await app.close();
   }

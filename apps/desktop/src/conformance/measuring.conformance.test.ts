@@ -1,15 +1,14 @@
 /**
- * The measuring pass's sentence: the renderer's fake says it word for word as main does, and the chat's measuring line
- * recognises main's own words (an edit of main's sentence that the line no longer reads fails here, not in the GM's
- * chat, where the line would silently stop showing).
+ * The measuring pass's sentences: the renderer's fake says them word for word as main does, and the chat's measuring
+ * line recognises main's own words (an edit of main's sentence that the line no longer reads fails here, not in the
+ * GM's chat, where the line would silently stop showing).
  */
 import { describe, expect, it } from "vitest";
-import { measuringWords } from "../main/services/meshes/meshWords";
-import { measuringMessage } from "../renderer/bridge/fake/handlers/view3d";
+import { measuredWords, measuringWords } from "../main/services/meshes/meshWords";
+import { FAKE_MEASURED, MEASURED_MESSAGE, measuringMessage } from "../renderer/bridge/fake/handlers/view3d";
 import { measuringLine } from "../renderer/features/chat/measuring";
 
 const steps = [
-  { phase: "reading", unit: 0, units: 0 },
   { phase: "reading", unit: 3, units: 40 },
   { phase: "measuring", unit: 9, units: 9 },
 ] as const;
@@ -20,8 +19,23 @@ describe("the measuring pass's sentence", () => {
       const said = measuringWords({ ...p });
       expect(measuringMessage({ ...p })).toBe(said);
       expect(measuringLine({ state: "reading", message: said })?.lead).toBe(
-        `Measuring TaleSpire's pieces: ${p.units === 0 ? "starting" : `${p.phase}, part ${String(p.unit)} of ${String(p.units)}`}.`,
+        `Measuring TaleSpire's pieces: ${p.phase}, part ${String(p.unit)} of ${String(p.units)}.`,
       );
     }
+    expect(MEASURED_MESSAGE).toBe(measuredWords({ pieces: FAKE_MEASURED, unread: 0 }));
+  });
+
+  it("says how the pass ended in two sentences, which the window's toast shows as its lead and its body", () => {
+    const ends = [0, 1, 1200].flatMap((pieces) => [0, 1, 1200].map((unread) => ({ pieces, unread })));
+    for (const end of ["failed" as const, ...ends.filter((e) => e.pieces + e.unread > 0)])
+      expect(measuredWords(end).split(/(?<=\.) /)).toHaveLength(2);
+    // the toast tells a failure by its first word
+    expect(measuredWords("failed")).toMatch(/^Couldn't /);
+    expect(measuredWords({ pieces: 1200, unread: 1 })).toBe(
+      "Measured 1,200 new or changed pieces. Claude can now find them by their shape and colour; 1 more could not be read.",
+    );
+    expect(measuredWords({ pieces: 0, unread: 1 })).toBe(
+      "1 new or changed piece could not be read. Claude can find it only by name and size.",
+    );
   });
 });

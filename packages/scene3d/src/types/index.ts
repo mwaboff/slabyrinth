@@ -80,11 +80,12 @@ export type FallbackReason =
 /**
  * What a mesh source answers for one asset: its mesh (and the collider the game places it by), or why not.
  * `coloursPending`: asked for colours from the cache only, the mesh is cached but its colours are not read yet (a host
- * reads them in the background, as it does a shape not read yet).
+ * reads them in the background, as it does a shape not read yet). `passing`: its file could not be opened this time
+ * (locked, mid-update): nothing is known of the piece, and the next read may well have it.
  */
 export type MeshLookup =
   | { kind: "mesh"; mesh: MeshData; geom?: PieceGeom; coloursPending?: true }
-  | { kind: "box"; reason: FallbackReason; detail?: string };
+  | { kind: "box"; reason: FallbackReason; detail?: string; passing?: true };
 
 /**
  * The port that supplies game meshes. The CLI reads the install from Node; the app reads it in its main process;

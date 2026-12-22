@@ -3,8 +3,8 @@ import type { Logger } from "../../logger";
 import { AppFailure } from "../../util/errors";
 import type { MeshWorkerRequest, MeshWorkerResponse } from "../../workers/meshProtocol";
 import type { EmitEvent } from "../events";
-import { cacheStats, clearMeshCache, type ClearResult } from "./diskCache";
-import { measuringWords, type FactsProgress } from "./meshWords";
+import { cacheStats, clearMeshCache, type CacheStats, type ClearResult } from "./diskCache";
+import { measuredWords, measuringWords, type FactsEnd, type FactsProgress } from "./meshWords";
 import type { WorkerPort } from "./workerPort";
 
 /**
@@ -35,6 +35,8 @@ export interface MeshServiceDeps {
   logger: Logger;
   /** How long a reader may go without progress before it is stopped (default READ_IDLE_MS). */
   readIdleMs?: number;
+  /** The app is at work the user waits for (a build, a 3D scene): a background pass starts no unit meanwhile. */
+  busy?: () => boolean;
 }
 
 export type { FactsProgress } from "./meshWords";
@@ -70,6 +72,12 @@ export function familyUnits(
  */
 export const READ_IDLE_MS = 120_000;
 
+/** A background pass looks this often whether it may go on, and rests at most this long after a unit. */
+const GIVE_WAY_MS = 100;
+const REST_MAX_MS = 10_000;
+/** While a pass runs the cache is counted at most this often (it takes a look at each of its thousands of files). */
+const COUNT_MS = 10_000;
+
 const WORDS = {
   off: "3D is turned off in Settings, so every piece shows as a box of its real size and nothing is read from TaleSpire.",
   noInstall:
@@ -96,10 +104,16 @@ export class MeshService {
     this.limitBytes = deps.limitBytes ?? MESH_CACHE_LIMIT_BYTES;
   }
 
-  /** Where the facts pass is (measureFamilies), or null when none runs. */
+  /** Where the facts pass is (measureFamilies), or null when none runs or it has found nothing to do so far. */
   private facts: FactsProgress | null = null;
+  /** How the last pass that had something to do ended; null before one has. */
+  private ended: FactsEnd | null = null;
+  /** The cache's last count and when it was taken. */
+  private counted: { at: number; stats: Promise<CacheStats> } | null = null;
   /** Reads (or bundle groupings) that failed so far: a pass that saw one more ends "failed". */
   private failures = 0;
+  /** What the readers said of each piece since the last facts pass began: it has facts now, or cannot have any. */
+  private said = new Map<string, "known" | "cannot">();
 
   /** Reading, for a scene or for the facts pass (which counts as reading between its families too). */
   get extracting(): boolean {
@@ -162,46 +176,71 @@ export class MeshService {
    *     alone), each unit measuring its pieces and kits and writing the facts files once, without the facts and kits of
    *     pieces and families the catalog no longer has.
    * Ends "stopped" when reading is cancelled (Read again, Clear, quitting) or 3D is turned off or not found, "failed"
-   * when the plan or a unit's reader failed (its families stay out of date), else "done". `progress` hears at the start
-   * of every unit.
+   * when the plan or a unit's reader failed (its families stay out of date) or a planned piece was neither measured nor
+   * found unmeasurable (its bundle was locked, the install went away), else "done". Counted by what the readers said of
+   * each piece, never by what was planned. `progress` hears at the start of every unit; nothing is said while planning,
+   * so a start with nothing new says nothing.
+   *
+   * While `background` holds (nobody waits for the pass) it gives way: after each unit it rests as long as the unit
+   * took, and no unit starts while the app is `busy`.
    */
   async measureFamilies(
     families: Readonly<Record<string, readonly string[]>>,
     progress?: (p: FactsProgress) => void,
+    background: () => boolean = () => false,
   ): Promise<"done" | "unchanged" | "stopped" | "failed"> {
     if (this.deps.factsDir === undefined) return "done";
     const gen = this.generation;
     const failures = this.failures;
     const stopped = (): boolean => gen !== this.generation || !this.deps.enabled();
-    const tell = (p: FactsProgress): void => {
+    let worked = 0;
+    /** One unit: said, then done once it may start; false when the pass was stopped before it. */
+    const unit = async (p: FactsProgress, job: () => Promise<void>): Promise<boolean> => {
       this.facts = p;
       progress?.(p);
       void this.announce();
+      const rested = Date.now() + Math.min(worked, REST_MAX_MS);
+      while (background() && !stopped() && (Date.now() < rested || this.deps.busy?.() === true))
+        await new Promise((r) => setTimeout(r, GIVE_WAY_MS));
+      if (stopped()) return false;
+      const began = Date.now();
+      await job();
+      worked = Date.now() - began;
+      return true;
     };
-    // reading from the start (while the pieces are grouped by bundle): units 0 of 0 until then
-    this.facts = { phase: "reading", unit: 0, units: 0 };
-    void this.announce();
     try {
       const all = [...new Set(Object.values(families).flat())].sort();
       const keep = { ids: all, families: Object.keys(families).sort() };
       const plan = await this.plan(all, families);
-      if (plan === null) return this.failures !== failures ? "failed" : "stopped";
+      if (plan === null) {
+        if (this.failures === failures) return "stopped";
+        this.ended = "failed";
+        return "failed";
+      }
       if (plan.groups.length === 0 && plan.families.length === 0) return "unchanged";
+      this.said.clear();
       for (const [i, group] of plan.groups.entries()) {
-        if (stopped()) return "stopped";
-        tell({ phase: "reading", unit: i + 1, units: plan.groups.length });
-        void this.queue(group, undefined, undefined, false);
-        await this.tail;
+        const read = async (): Promise<void> => {
+          void this.queue(group, undefined, undefined, false);
+          await this.tail;
+        };
+        if (!(await unit({ phase: "reading", unit: i + 1, units: plan.groups.length }, read)))
+          return "stopped";
       }
       const out = Object.fromEntries(plan.families.map((f) => [f, [...(families[f] ?? [])]]));
       const units = familyUnits(out, MEASURE_UNIT);
-      for (const [i, unit] of units.entries()) {
-        if (stopped()) return "stopped";
-        tell({ phase: "measuring", unit: i + 1, units: units.length });
-        await this.measureCatalog(unit, undefined, keep);
+      for (const [i, some] of units.entries()) {
+        const measure = (): Promise<void> => this.measureCatalog(some, undefined, keep);
+        if (!(await unit({ phase: "measuring", unit: i + 1, units: units.length }, measure)))
+          return "stopped";
       }
       if (gen !== this.generation) return "stopped";
-      return this.failures === failures ? "done" : "failed";
+      const planned = plan.groups.flat().map((id) => this.said.get(id.toLowerCase()));
+      const pieces = planned.filter((s) => s === "known").length;
+      const unread = planned.filter((s) => s === "cannot").length;
+      const failed = this.failures !== failures || pieces + unread < planned.length;
+      this.ended = failed ? "failed" : { pieces, unread };
+      return failed ? "failed" : "done";
     } finally {
       this.facts = null;
       void this.announce();
@@ -374,7 +413,10 @@ export class MeshService {
           this.deps.logger.info("pieces' facts measured", {
             measured: r.measured,
             ...(r.kits !== undefined ? { kits: r.kits } : {}),
+            ...(r.cannot.length > 0 ? { cannot: r.cannot.length } : {}),
           });
+          for (const uuid of r.known) this.said.set(uuid, "known");
+          for (const uuid of r.cannot) this.said.set(uuid, "cannot");
           finish(resolve);
         } else
           finish(() => {
@@ -412,8 +454,15 @@ export class MeshService {
     this.running?.stop();
   }
 
+  /** The cache's count: taken now, or while a pass runs the last one for up to COUNT_MS. */
+  private count(): Promise<CacheStats> {
+    if (this.facts === null || this.counted === null || Date.now() - this.counted.at > COUNT_MS)
+      this.counted = { at: Date.now(), stats: cacheStats(this.deps.cacheDir) };
+    return this.counted.stats;
+  }
+
   async info(): Promise<MeshCacheInfo> {
-    const stats = await cacheStats(this.deps.cacheDir);
+    const stats = await this.count();
     const where = await this.sceneMeshes();
     const state: MeshCacheInfo["state"] =
       where.mode === "boxes"
@@ -432,7 +481,7 @@ export class MeshService {
             ? this.facts !== null
               ? WORDS.measuring(this.facts)
               : WORDS.reading
-            : `${String(stats.files)} pieces read from TaleSpire${this.lastBoxes > 0 ? `; ${String(this.lastBoxes)} shown as boxes in the last 3D view` : ""}. Kept on this PC only.`;
+            : `${this.ended !== null ? `${measuredWords(this.ended)} ` : ""}${String(stats.files)} pieces read from TaleSpire${this.lastBoxes > 0 ? `; ${String(this.lastBoxes)} shown as boxes in the last 3D view` : ""}. Kept on this PC only.`;
     return {
       state,
       read: stats.files,
@@ -446,7 +495,7 @@ export class MeshService {
 
   private async announce(): Promise<void> {
     try {
-      const stats = await cacheStats(this.deps.cacheDir);
+      const stats = await this.count();
       this.deps.emit("meshes:status", {
         read: stats.files,
         boxes: this.lastBoxes,
@@ -473,6 +522,7 @@ export class MeshService {
       throw new AppFailure("validation", r.reason);
     }
     this.deps.logger.info("piece cache cleared", { removed: r.removed });
+    this.counted = null;
     await this.announce();
     return this.info();
   }

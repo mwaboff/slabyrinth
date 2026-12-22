@@ -6,6 +6,7 @@ import "../chat/chat.css";
 import { Icon } from "../../ui/Icon";
 import { useApp, type SettingsSection } from "../../stores/app";
 import { EFFORT_LABEL, useSettings } from "../../stores/settings";
+import { usePieces } from "../../stores/pieces";
 import { useProject } from "../../stores/project";
 import { call, errorMessage } from "../../bridge/client";
 import { run } from "../../app/actions";
@@ -390,6 +391,7 @@ type Palette = IpcRequests["palettes:list"]["res"][number];
 
 function TaleSpireSection({ s }: { s: AppSettings }) {
   const catalog = useSettings((x) => x.catalog);
+  const pieces = usePieces((x) => x.info);
   const busy = useSettings((x) => x.catalogBusy);
   const update = useSettings((x) => x.update);
   const [report, setReport] = useState<string | null>(null);
@@ -459,6 +461,12 @@ function TaleSpireSection({ s }: { s: AppSettings }) {
               ? ` · scanned ${relativeTime(catalog.generatedAt)}`
               : ""}
           </dd>
+          {pieces !== null && (
+            <>
+              <dt>Pieces</dt>
+              <dd data-testid="pieces-status">{pieces.message}</dd>
+            </>
+          )}
           <dt />
           <dd>
             <button className="btn btn--sm" disabled={busy || builtin} onClick={() => void refresh()}>
