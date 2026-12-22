@@ -33,9 +33,13 @@ export interface FrameUniforms {
   classRgb: Float32Array;
   /** Automatic detail's step the frame was planned at (detail.ts): told back with the frame's time. */
   step: number;
+  /** False: the frame is drawn, and timed, but not shown; the canvas keeps the last picture shown. */
+  show: boolean;
 }
 
 export const NO_SELECTION = 0xffffffff;
+/** Frames the graphics card may have unfinished: no more is drawn until it has caught up. */
+export const FRAMES_AHEAD = 8;
 
 /** What a readback of the last frame found (tests and the e2e harness). */
 export interface FrameSample {
@@ -61,9 +65,9 @@ export interface RenderBackend {
   draw(u: FrameUniforms, list: DrawList): void;
   /**
    * The graphics card's time of frames finished since the last call, ms, each with the `step` it was drawn at (a time
-   * comes a few frames late). Never calls back where the card's driver does not tell.
+   * comes a few frames late). Returns how many are not finished yet, or null where the card's driver does not tell.
    */
-  frameTimes(each: (step: number, ms: number) => void): void;
+  frameTimes(each: (step: number, ms: number) => void): number | null;
   /** Bytes of the offscreen targets (colour, id, depth). */
   framebufferBytes(): number;
   sample(): FrameSample;

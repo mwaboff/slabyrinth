@@ -6,7 +6,13 @@
  */
 import { cuboid } from "@slabyrinth/scene3d";
 import type { MeshGeometry } from "../sceneSource";
-import { meshGpuBytes, type FrameSample, type FrameUniforms, type RenderBackend } from "../engine/backend";
+import {
+  FRAMES_AHEAD,
+  meshGpuBytes,
+  type FrameSample,
+  type FrameUniforms,
+  type RenderBackend,
+} from "../engine/backend";
 import { DRAW_MESH, type DrawList } from "../engine/plan";
 import { INSTANCE_STRIDE, OFF_COLOUR, OFF_FLAGS, OFF_ID, OFF_MAX, OFF_MIN, OFF_PLACE } from "../engine/pack";
 import { COMPOSITE_FS, COMPOSITE_VS, GRID_FS, GRID_VS, PIECE_FS, PIECE_VS } from "./shaders";
@@ -77,8 +83,6 @@ interface TimerExt {
   /** The card was interrupted (its clock changed, another program took over): times on their way mean nothing. */
   readonly GPU_DISJOINT_EXT: number;
 }
-/** Frames being timed at once: a time comes a few frames late, and one that never comes must not pile up. */
-const TIMED_AT_ONCE = 4;
 
 interface Target {
   fbo: WebGLFramebuffer;
@@ -357,7 +361,7 @@ export function createGlBackend(canvas: HTMLCanvasElement, handlers: GlBackendHa
     draw(u: FrameUniforms, list: DrawList): void {
       if (lost || !target) return;
       const P = programs;
-      const timed = timer && timing.length < TIMED_AT_ONCE ? timer.TIME_ELAPSED_EXT : null;
+      const timed = timer && timing.length < FRAMES_AHEAD ? timer.TIME_ELAPSED_EXT : null;
       if (timed !== null) {
         const query = gl.createQuery();
         gl.beginQuery(timed, query);
@@ -426,24 +430,30 @@ export function createGlBackend(canvas: HTMLCanvasElement, handlers: GlBackendHa
         }
       }
       gl.bindVertexArray(null);
-      // composite with outlines
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.viewport(0, 0, width, height);
-      gl.disable(gl.DEPTH_TEST);
-      gl.useProgram(P.composite);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, target.colour);
-      gl.uniform1i(P.u.cColour, 0);
-      gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, target.id);
-      gl.uniform1i(P.u.cId, 1);
-      gl.bindVertexArray(emptyVao);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.bindVertexArray(null);
+      // (the time stops here: drawing to the canvas can wait for the screen's next refresh)
       if (timed !== null) gl.endQuery(timed);
+      if (u.show) {
+        // composite with outlines
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, width, height);
+        gl.disable(gl.DEPTH_TEST);
+        gl.useProgram(P.composite);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, target.colour);
+        gl.uniform1i(P.u.cColour, 0);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, target.id);
+        gl.uniform1i(P.u.cId, 1);
+        gl.bindVertexArray(emptyVao);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.bindVertexArray(null);
+      }
+      // sent off now: a timer's end left in the queue until the next frame counts the pause between them as drawing
+      gl.flush();
     },
-    frameTimes(each): void {
-      if (lost || !timer || timing.length === 0) return;
+    frameTimes(each): number | null {
+      if (lost || !timer) return null;
+      if (timing.length === 0) return 0;
       const disturbed = gl.getParameter(timer.GPU_DISJOINT_EXT) as boolean;
       while (timing[0] && gl.getQueryParameter(timing[0].query, gl.QUERY_RESULT_AVAILABLE)) {
         const { query, step } = timing[0];
@@ -451,6 +461,7 @@ export function createGlBackend(canvas: HTMLCanvasElement, handlers: GlBackendHa
         if (!disturbed) each(step, (gl.getQueryParameter(query, gl.QUERY_RESULT) as number) / 1e6);
         gl.deleteQuery(query);
       }
+      return timing.length;
     },
     framebufferBytes: () => (target ? target.width * target.height * 12 : 0),
     sample(): FrameSample {
