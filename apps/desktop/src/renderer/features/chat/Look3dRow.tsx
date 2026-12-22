@@ -1,21 +1,23 @@
 /**
  * The quiet line in the chat when Claude looked at the map in 3D (its view_build_3d call, or the app's one look after
- * the first draft): "Claude looked at the map in 3D: the whole map, tap from the S", and "Show picture" opens the very
- * picture Claude got, from the tool result the chat already holds (no IPC). Once a newer version is built the picture
- * is no longer kept in the conversation; the line stays and says so.
+ * the first draft): "Claude looked at the Old ferris wheel up close, from three sides", and "Show picture" opens the
+ * very picture Claude got, from the tool result the chat already holds (no IPC). Once a newer version is built the
+ * picture is no longer kept in the conversation; the line stays and says so.
  *
  * It reads the result as core's view3dTool writes it: a text block starting "3D PICTURE of plan vN" whose next lines
- * are the numbered captions, and the image after it (Look3dRow.test.ts holds the two together).
+ * are the numbered captions (lookWords.ts says them), and the image after it (Look3dRow.test.tsx holds the two together).
  */
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { ChatItem } from "../../../main/agent/provider/types";
+import { useProject } from "../../stores/project";
+import { lookWords } from "./lookWords";
 
 type ToolResult = Extract<ChatItem, { type: "tool_results" }>["results"][number];
 
 export interface Look3d {
   version: number;
-  /** Short words per view, in the sheet's order. */
-  views: string[];
+  /** Core's caption per view, without its number, in the sheet's order: written for the model, never shown as it is. */
+  captions: string[];
   /** The picture (base64 PNG), or null when it is no longer kept. */
   png: string | null;
   /** Set when the app's look could not be made: why, in plain words (core view3dTool's no-look line). */
@@ -25,16 +27,6 @@ export interface Look3d {
 const HEADER = /^3D PICTURE of plan v(\d+)\b/;
 const NO_LOOK = /^NO 3D PICTURE of plan v(\d+): (.*?)\.?$/;
 
-/** "The whole map from the south-west (boxes: 79)" → "the whole map from the south-west". */
-export function viewWords(caption: string): string {
-  const s = caption
-    .replace(/^\d+\.\s*/, "")
-    .replace(/ \(.*$/, "")
-    .replace(/: (roofs|levels|everything)\b.*$/, "")
-    .trim();
-  return s.length > 0 ? s.charAt(0).toLowerCase() + s.slice(1) : s;
-}
-
 /** The 3D look in a tool result, or null when it has none. */
 export function look3dOf(result: ToolResult | undefined): Look3d | null {
   if (!result) return null;
@@ -43,23 +35,26 @@ export function look3dOf(result: ToolResult | undefined): Look3d | null {
   if (at < 0 || head?.type !== "text") {
     for (const c of result.content) {
       const m = c.type === "text" ? NO_LOOK.exec(c.text.split("\n")[0] ?? "") : null;
-      if (m) return { version: Number(m[1]), views: [], png: null, missing: m[2] ?? "" };
+      if (m) return { version: Number(m[1]), captions: [], png: null, missing: m[2] ?? "" };
     }
     return null;
   }
-  const [first = "", ...captions] = head.text.split("\n");
+  const [first = "", ...lines] = head.text.split("\n");
   const version = Number(HEADER.exec(first)?.[1] ?? 0);
   const image = result.content.slice(at + 1).find((c) => c.type === "image");
   return {
     version,
-    views: captions.filter((c) => /^\d+\./.test(c)).map(viewWords),
+    captions: lines.flatMap((c) => /^\d+\.\s*(.+)$/.exec(c)?.[1] ?? []),
     png: image?.type === "image" ? image.dataBase64 : null,
   };
 }
 
 export function Look3dRow({ look }: { look: Look3d }) {
   const [open, setOpen] = useState(false);
-  const what = look.views.length > 0 ? `: ${look.views.join(", ")}` : "";
+  const plan = useProject((s) => s.snap?.plan ?? null);
+  // (the thread reads the result anew each time it draws: the same captions are the same sentence)
+  const captions = look.captions.join("\n");
+  const said = useMemo(() => lookWords(captions.split("\n"), plan), [captions, plan]);
   if (look.missing !== undefined)
     return (
       <div className="look3d">
@@ -71,7 +66,7 @@ export function Look3dRow({ look }: { look: Look3d }) {
   return (
     <div className="look3d">
       <p className="look3d__line">
-        Claude looked at the map in 3D{what}.{" "}
+        {said}.{" "}
         {look.png !== null ? (
           <button
             className="btn btn--link"
@@ -90,7 +85,7 @@ export function Look3dRow({ look }: { look: Look3d }) {
         <img
           className="look3d__img"
           src={`data:image/png;base64,${look.png}`}
-          alt={`What Claude saw in 3D of v${String(look.version)}${what}`}
+          alt={`The picture Claude got of v${String(look.version)}. ${said}.`}
         />
       )}
     </div>
