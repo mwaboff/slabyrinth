@@ -307,22 +307,17 @@ export function Composer() {
               }}
             >
               <span className="pill__diamond" aria-hidden="true" />
-              {shortModelName(sel.modelId, models)}
-              {effortShown && <span className="pill__eff">· {EFFORT_LABEL[sel.effort ?? ""]}</span>}
+              <span className="pill__name">{shortModelName(sel.modelId, models)}</span>
+              {/* (while Claude works its room goes to the three buttons) */}
+              {effortShown && !busy && <span className="pill__eff">· {EFFORT_LABEL[sel.effort ?? ""]}</span>}
               <Icon name="down" size="xs" />
             </button>
           )}
-          {busy && queueFull ? (
-            <span className="hint hint--warn" title="Remove a queued message, or wait for one to be sent.">
-              The queue is full.
-            </span>
-          ) : (
-            <span className="hint" />
-          )}
+          <span className="cfoot__gap" />
+          {/* (the working card above says "Stop" in words) */}
           {busy && (
             <StopButton className="send send--stop" label="Stop (Esc)">
               <Icon name="stop" />
-              <span className="send__label">Stop</span>
             </StopButton>
           )}
           {busy && (

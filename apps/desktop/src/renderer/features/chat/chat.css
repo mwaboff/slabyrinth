@@ -661,6 +661,7 @@
   font: 600 12.5px/1 var(--f-ui);
   color: var(--ink);
   white-space: nowrap;
+  min-width: 0;
 }
 
 .pill:hover,
@@ -690,18 +691,16 @@
   color: var(--muted);
 }
 
-.hint {
-  font: var(--t-meta);
-  color: var(--muted);
-  flex: 1;
+/* a long model name gives way to the buttons */
+.pill__name {
   min-width: 0;
-  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  line-height: 1.4;
 }
 
-.hint--warn {
-  color: var(--warning);
+.cfoot__gap {
+  flex: 1;
 }
 
 .send {
@@ -738,8 +737,7 @@
   background: var(--surface-2);
 }
 
-/* these three name themselves: icon plus word */
-.send--stop,
+/* these two name themselves: icon plus word */
 .send--now,
 .send--queue {
   width: auto;
@@ -810,6 +808,10 @@
 .queue--paused .queue__text {
   font: var(--t-small);
   color: var(--ink-2);
+}
+
+.queue .queue__text--full {
+  color: var(--warning);
 }
 
 .queue__list {

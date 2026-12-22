@@ -8,7 +8,7 @@ import { Icon } from "../../ui/Icon";
 import { errorMessage } from "../../bridge/client";
 import { useApp } from "../../stores/app";
 import { isBusy, useChat } from "../../stores/chat";
-import type { ComposerRef, QueueWait, QueuedMessage } from "../../stores/queue";
+import { QUEUE_LIMIT, type ComposerRef, type QueueWait, type QueuedMessage } from "../../stores/queue";
 
 /** What "Send now" does to the reply that runs, said on its buttons (nothing is asked first). */
 export const KEPT = "Saved versions stay. A change Claude is still writing is not saved.";
@@ -375,6 +375,9 @@ export function QueueTray() {
             {status.paused && <Icon name="warn" size="sm" />}
             {status.title}
           </span>
+          {queue.length >= QUEUE_LIMIT && (
+            <span className="queue__text queue__text--full">The queue is full.</span>
+          )}
           <span className="queue__text">{status.text}</span>
         </div>
         <div className="queue__acts">
