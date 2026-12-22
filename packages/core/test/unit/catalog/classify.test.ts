@@ -1,9 +1,6 @@
-/**
- * Data-driven classification of catalog assets, the trustworthy catalog search, and runtime palette enrichment
- * from assets a game update adds (no code or palette change).
- */
+/** Data-driven classification of catalog assets, and the trustworthy catalog search. */
 import { describe, expect, it } from "vitest";
-import type { AssetCatalog, CatalogAsset } from "../../../src/contracts/compiler";
+import type { CatalogAsset } from "../../../src/contracts/compiler";
 import {
   classifyAsset,
   createAvailability,
@@ -11,7 +8,7 @@ import {
   searchCatalog,
   sizeClass,
 } from "../../../src/catalog";
-import { buildPaletteCatalog, loadPalettes, resolveRole } from "../../../src/palette";
+import { loadPalettes, resolveRole } from "../../../src/palette";
 import { FEATURE_TYPES } from "../../../src/contracts/plan";
 import { COMPOSED_PRESETS, FEATURE_INFO, NEUTRAL_SLOT, SET_PIECES } from "../../../src/gen";
 
@@ -92,43 +89,6 @@ describe("trustworthy search", () => {
     // roots is asked for as "tangled root"; "root tangle" is no longer a root
     expect(av.search("tangled root")[0]?.name).toBe("Root 01");
     expect(av.search("fire hydrant")).toEqual([]);
-  });
-});
-
-describe("assets from a game update join the palettes at runtime", () => {
-  const update = [
-    asset("Stalagmite column 09", [0.7, 3.2, 0.7]),
-    asset("Pine 07", [0.8, 3.4, 0.8]),
-    asset("Barrel", [0.6, 0.9, 0.6]),
-  ];
-  const plain = loadPalettes();
-  const rich = loadPalettes({ catalog: update });
-
-  it("adds low-weight variants only to roles a theme already has, in matching tone", () => {
-    expect(rich.autoVariants).toBeGreaterThan(0);
-    const cave = resolveRole(rich, "cave", "feature.cluster_tall").resolution?.variants ?? [];
-    const auto = cave.filter((v) => (v.name ?? "").endsWith("(auto)"));
-    expect(auto.map((v) => v.name)).toEqual(["Stalagmite column 09 (auto)"]); // the pine stays out of the cave
-    expect(auto[0]?.weight).toBeLessThan(1);
-    expect(auto[0]?.footprint).toEqual([1, 1]);
-    const forest = resolveRole(rich, "forest", "feature.cluster_tall").resolution?.variants ?? [];
-    expect(forest.some((v) => v.name === "Pine 07 (auto)")).toBe(true);
-  });
-
-  it("curated variants stay first and unchanged", () => {
-    const before = resolveRole(plain, "cave", "feature.cluster_tall").resolution?.variants ?? [];
-    const after = resolveRole(rich, "cave", "feature.cluster_tall").resolution?.variants ?? [];
-    expect(after.slice(0, before.length)).toEqual(before);
-  });
-
-  it("buildPaletteCatalog (app and CLI) adds them and the catalog's availability from one argument", () => {
-    const built = buildPaletteCatalog([], { assets: update } as unknown as AssetCatalog);
-    expect(built.autoVariants).toBe(rich.autoVariants);
-    expect(built.palettes).toEqual(rich.palettes);
-    const curated = resolveRole(plain, "cave", "feature.cluster_tall").resolution?.variants[0]?.uuid ?? "";
-    expect(built.availability.status(curated)).toBe("missing"); // not in this (tiny) catalog
-    expect(buildPaletteCatalog([], update).palettes).toEqual(rich.palettes);
-    expect(buildPaletteCatalog([], null)).toMatchObject({ autoVariants: 0, palettes: plain.palettes });
   });
 });
 

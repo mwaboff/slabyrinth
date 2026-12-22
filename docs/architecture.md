@@ -884,7 +884,7 @@ found) | scanned 2026-11-18. Current brief: {…compact JSON…}. Plan: none yet
 2. the role's `fallback` role;
 3. drop the placement with a warning (never a hard failure).
 
-The catalog also supplies names for unknown uuids and the search for `custom` features.
+The catalog also supplies names for unknown uuids, the search for `custom` features and, when it has them, 16 listed pieces that join `feature.*` roles (`palette/auto.ts`). No other piece of it joins a palette.
 
 **Role vocabulary.** Roles are semantic:
 - `floor.<Material>`, `fill.<Material|default>`;
