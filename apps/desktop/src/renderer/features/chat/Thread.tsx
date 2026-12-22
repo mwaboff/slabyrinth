@@ -9,6 +9,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
+import type { DesignBrief } from "@slabyrinth/core";
 import type { AppError, OutstandingIssues, ProjectSnapshot } from "../../../shared/ipc";
 import type { ChatMessageMeta } from "../../../shared/project";
 import type { ChatItem, ModelSelection, Usage } from "../../../main/agent/provider/types";
@@ -636,7 +637,7 @@ const NO_VERSIONS: readonly VersionRow[] = [];
 /** Calls whose result may hold a 3D picture (the app's one look after a first draft rides on the plan's result). */
 const LOOKS = new Set(["create_plan", "edit_plan", "view_build_3d"]);
 
-const BRIEF_FIELD: Record<string, string> = {
+const BRIEF_FIELD: Partial<Record<string, string>> = {
   mapType: "Map type",
   system: "Game",
   party: "Party",
@@ -646,7 +647,7 @@ const BRIEF_FIELD: Record<string, string> = {
   mustInclude: "Must include",
   avoid: "Avoid",
   theme: "Theme",
-};
+} satisfies Record<keyof DesignBrief, string>;
 
 /**
  * One reply of Claude's, while it is being made and ever after: the steps that are saved, then the step that goes on
@@ -721,7 +722,7 @@ function AiTurn({
       if (look) blocks.push(<Look3dRow key={key} look={look} />);
     } else if (p.name === "update_brief") {
       const set = (p.input as { set?: Record<string, unknown> } | null)?.set ?? {};
-      const names = Object.keys(set).map((k) => BRIEF_FIELD[k] ?? k);
+      const names = Object.keys(set).flatMap((k) => BRIEF_FIELD[k] ?? []);
       if (names.length > 0)
         blocks.push(
           <div key={key} className="briefnote">

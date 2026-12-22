@@ -33,7 +33,7 @@ function sourceFiles(dir: string): string[] {
 /** Package names imported by shipped source (bare specifiers; node:, electron and workspace packages excluded). */
 function importedPackages(): Set<string> {
   const found = new Set<string>();
-  const spec = /(?:\bfrom\s+|\bimport\s*\(\s*|\bimport\s+|@import\s+)["']([^"']+)["']/g;
+  const spec = /(?:\bfrom\s+|\bimport\s*\(\s*|\bimport\s+|@import\s+)["']([^"'\s]+)["']/g;
   for (const dir of SHIPPED_SOURCES) {
     for (const file of sourceFiles(dir)) {
       for (const m of readFileSync(file, "utf8").matchAll(spec)) {
