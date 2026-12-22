@@ -255,9 +255,11 @@ export function interiorNotes(
       cell: (bare[0] as RoomStat).cell,
       elementIds: bare.slice(0, 6).map((r) => r.id),
       message: `${bare.length} of ${rooms.length} rooms read bare (${gen.reviewByKind ? `under half the props per 10 floor tiles their kind holds, at most ${T.bareDensity}` : `under ${T.bareDensity} props per 10 floor tiles`}) while other rooms are dressed: ${names(bare)}`,
-      action: gen.roomRecipes
-        ? "name each room for what it is (Kitchen, Guard room, Library, Store room, Bedroom, Armoury, Shrine, Washroom) so the generator dresses it, or give it a dress op with the matching preset; keep a crypt or cells sparse on purpose"
-        : "give each bare room a dress op with the preset of its purpose, or furnish it with features along its walls; keep a crypt or cells sparse on purpose",
+      action: gen.backedRoomWords
+        ? "where a room's name does not settle its use (its outline line says how it reads), set its purpose; where it does, give the room open floor along its walls, or features of its own; keep a crypt or cells sparse on purpose"
+        : gen.roomRecipes
+          ? "name each room for what it is (Kitchen, Guard room, Library, Store room, Bedroom, Armoury, Shrine, Washroom) so the generator dresses it, or give it a dress op with the matching preset; keep a crypt or cells sparse on purpose"
+          : "give each bare room a dress op with the preset of its purpose, or furnish it with features along its walls; keep a crypt or cells sparse on purpose",
     });
 
   // alike: copies of one room (same size class, floor and furniture)

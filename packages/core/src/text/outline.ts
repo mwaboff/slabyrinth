@@ -91,7 +91,10 @@ function roomReading(a: Area, ra: ResolvedArea): string {
         ? "reads as no purpose"
         : ""
       : a.purpose === undefined
-        ? `reads as ${ra.purpose}`
+        ? // (generator 9: its words leave the use open, gen/doubleWords.ts)
+          ra.roomKind === "common"
+          ? "reads as no one use, furnished plainly"
+          : `reads as ${ra.purpose}`
         : "";
   return [read, ra.abandoned === true ? "abandoned" : ""].filter((s) => s !== "").join(", ");
 }

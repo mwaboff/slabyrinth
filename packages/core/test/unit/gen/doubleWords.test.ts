@@ -1,14 +1,16 @@
 /**
- * Generator 9 (`backedRoomWords`): a room word with two meanings is read only in company (gen/doubleWords.ts). Alone it
- * names nothing, so nothing is furnished, darkened or littered for a use the map never had; in company it reads as
- * before, and a word with one meaning always does.
+ * Generator 9 (`backedRoomWords`): a room word with two meanings is read only as the whole name or in company
+ * (gen/doubleWords.ts), where it reads as before. Elsewhere it names no use, so nothing is furnished, darkened or
+ * littered for one the map never had: the room gets plain furniture. A word with one meaning is always read.
  */
 import { describe, expect, it } from "vitest";
 import type { Area, GeneratorVersion, MapPlan } from "../../../src/contracts/plan";
+import { LIGHT_FEATURES } from "../../../src/gen/catalog";
 import { DOUBLE_WORDS } from "../../../src/gen/doubleWords";
 import { classifyRoom } from "../../../src/gen/roomPurpose";
 import { bundledPalettes } from "../../../src/palette";
 import { resolvePlan } from "../../../src/resolve";
+import { reviewDesign } from "../../../src/review";
 import { dungeonPlan } from "../../fixtures/planBuilder";
 
 const pal = bundledPalettes();
@@ -44,27 +46,81 @@ const plan = (generator: GeneratorVersion, c: Case): MapPlan => {
   return p;
 };
 
-/** The purpose of each room, "" for none, with a "!" on an abandoned one. */
+/** What each room is furnished as, "" for nothing, with a "!" on an abandoned one. */
 const read = (generator: GeneratorVersion, c: Case): string[] =>
   (resolvePlan(plan(generator, c), pal).levels[0]?.areas ?? []).map(
-    (a) => `${a.purpose ?? ""}${a.abandoned === true ? "!" : ""}`,
+    (a) => `${a.roomKind ?? a.purpose ?? ""}${a.abandoned === true ? "!" : ""}`,
   );
 
 describe("a room word with two meanings (generator 9)", () => {
-  it("alone it names nothing, where generator 8 read a use into it", () => {
-    const comb: Case = { title: "The Great Hive", names: ["Honey cells", "Brood cells", "River bed"] };
+  const comb: Case = { title: "The Great Hive", names: ["Honey cells", "Brood cells", "River bed"] };
+
+  it("in a name that says something else it names no use, where generator 8 read one into it", () => {
     expect(read(8, comb)).toEqual(["prison!", "prison!", "bedroom"]);
-    expect(read(9, comb)).toEqual(["", "", ""]);
+    expect(read(9, comb)).toEqual(["common", "common", "common"]);
+    // the same word again, in the room's notes or the summary, is no second word
+    expect(read(9, { names: ["Honey cells"], notes: "Each cell is sealed with wax." })).toEqual(["common"]);
+    expect(read(9, { names: ["Honey cells"], summary: "Bees fill the cells." })).toEqual(["common"]);
+    // ... nor does a gaol elsewhere on the map make one of every cell
+    expect(read(9, { names: ["Fuel cells", "Brig"] })).toEqual(["common", "prison!"]);
   });
 
-  it("the map's subject, the room's notes, another room's name or a word of one meaning beside it back it", () => {
-    const cells = ["Cells"];
+  it("a room no use is found for is furnished plainly, not left bare, and nothing in it says a trade or neglect", () => {
+    const p = plan(9, { ...comb, names: [...comb.names, "Kitchen"] });
+    const resolved = resolvePlan(p, pal);
+    for (const id of ["r0", "r1", "r2"]) {
+      const types = (resolved.levels[0]?.features ?? []).filter((f) => f.area === id).map((f) => f.type);
+      expect(types, id).toEqual(expect.arrayContaining(["bench", "rug"]));
+      expect(types.length, id).toBeGreaterThan(12);
+      expect(
+        types.some((t) => LIGHT_FEATURES.has(t)),
+        id,
+      ).toBe(true);
+      for (const t of ["debris", "bed", "bar_counter", "altar"]) expect(types, id).not.toContain(t);
+    }
+    expect(reviewDesign(p, resolved, pal, { limit: 99 }).map((n) => n.code)).not.toContain("room_bare");
+    expect(read(9, { names: ["Abandoned long hall", "Ruined long hall"] })).toEqual(["common!", "ruin!"]);
+  });
+
+  it("it is trusted as the whole name, whatever the map says of itself", () => {
+    for (const [name, kind] of [
+      ["Bar", "tavern"],
+      ["The Vault", "treasury"],
+      ["Cells A", "prison!"],
+      ["Dungeon cells", "prison!"],
+      ["Bank vault", "treasury"],
+      ["Mess", "dining"],
+    ] as const)
+      expect(read(9, { names: [name] }), name).toEqual([kind]);
+  });
+
+  it("a deck and a bank named by such words are furnished as generator 8 furnishes them", () => {
     for (const c of [
-      { title: "The city prison", names: cells },
-      { summary: "Where the sheriff keeps his prisoners.", names: cells },
-      { names: cells, notes: "Two convicts wait here." },
-      { names: ["Cells", "Guard post"] },
-      { names: ["Prison cells"] },
+      {
+        title: "Starship Meridian",
+        names: ["Command", "Brig", "Cabin", "Mess", "Bar", "Hold", "Kitchen", "Galley"],
+      },
+      {
+        title: "Corner bank",
+        summary: "A bank and the bar next door",
+        names: ["Bank", "Bank vault", "Bar", "Archive", "Landing", "Office", "Ward"],
+      },
+    ])
+      expect(read(9, c), c.title).toEqual(read(8, c));
+  });
+
+  it("the map's names and subject, the room's notes, another room or a second word of its use back it", () => {
+    const names = ["Lower cells"];
+    expect(read(9, { names })).toEqual(["common"]);
+    for (const c of [
+      { title: "The Sunken Dungeon", names },
+      { title: "The city prison", names },
+      { summary: "Where the sheriff keeps his prisoners.", names },
+      { names, notes: "Two convicts wait here." },
+      { names: [...names, "Guard post"] },
+      { names: [...names, "Cell A"] },
+      { names: ["Lower dungeon cells"] },
+      { names: ["Lower prison cells"] },
     ])
       expect(read(9, c)[0], JSON.stringify(c)).toBe("prison!");
   });

@@ -18,6 +18,14 @@ describe("outline: room reading", () => {
     expect(areaLine(text, "kitchen")).toMatch(/ -> reads as kitchen$/);
   });
 
+  it("a room whose words leave its use open says so, not the purpose that hosts its plain furniture (generator 9)", () => {
+    const plan = { ...loadPlan("purpose-lineup-v1"), generator: 9 as const };
+    const kitchen = plan.levels.flatMap((l) => l.areas).find((a) => a.id === "kitchen");
+    if (!kitchen) throw new Error("the fixture has no kitchen");
+    kitchen.name = "River bed";
+    expect(areaLine(outline(plan), "kitchen")).toMatch(/ -> reads as no one use, furnished plainly$/);
+  });
+
   it("a stated purpose is a parameter; an abandoned room says so", () => {
     expect(areaLine(text, "antechamber")).toContain(" purpose=shrine ");
     expect(areaLine(text, "antechamber")).not.toContain("reads as");
