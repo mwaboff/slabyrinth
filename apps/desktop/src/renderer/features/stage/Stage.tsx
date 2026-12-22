@@ -728,6 +728,7 @@ function RunBadge() {
 function HeadCheck({ plan, version }: { plan: MapPlan; version: number }) {
   const layers = useMap((s) => s.layers);
   const setIssues = useMap((s) => s.setIssues);
+  const issuesOf = useMap((s) => s.issuesOf);
   const { data, error } = useResolved(
     plan,
     version,
@@ -737,7 +738,8 @@ function HeadCheck({ plan, version }: { plan: MapPlan; version: number }) {
     if (data?.version === version) setIssues(data.issues, version);
     // (a plan that can't be drawn: main's own check answers at approval)
     else if (error !== null) setIssues([], version);
-  }, [data, error, version, setIssues]);
+    // (`issuesOf`: the open map opened again forgets the check, and its plan is the same as before)
+  }, [data, error, version, issuesOf, setIssues]);
   return null;
 }
 
@@ -873,7 +875,8 @@ export function Stage() {
       {tab === "build" && snap?.approvedVersion !== null ? (
         <>
           <BuildToolbar />
-          <BuildView />
+          {/* (it holds the built version's plan, and two maps can be built from the same version number) */}
+          <BuildView key={snap?.projectId} />
         </>
       ) : phase === "brief" || !plan ? (
         <>
