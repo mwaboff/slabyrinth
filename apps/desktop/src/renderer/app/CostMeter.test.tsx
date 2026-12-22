@@ -109,10 +109,22 @@ describe("the title bar's spending", () => {
 
   it("never shows $0.00 for a reply with no known price, even one saved without its tokens", async () => {
     // a reply stopped before this version kept no tokens
-    show(null, used(0, 0), null);
+    show(null, used(20_000, 2000), null);
+    const snap = useProject.getState().snap;
+    const reply = snap?.conversation.meta.a1;
+    if (!snap || !reply) throw new Error("no reply");
+    const meta = { a1: { ...reply, usage: used(0, 0) } };
+    act(() => {
+      useProject.setState({ snap: { ...snap, conversation: { ...snap.conversation, meta } } });
+    });
     const row = within(await open()).getByRole("listitem");
     expect(row).toHaveTextContent("cost not counted");
     expect(row).not.toHaveTextContent("$0.00");
+  });
+
+  it("says nothing on a map whose first reply was stopped before it used anything", () => {
+    show(null, used(0, 0), null);
+    expect(document.body.textContent).toBe("");
   });
 
   it("lists one line per reply, with the turn's cost once", async () => {

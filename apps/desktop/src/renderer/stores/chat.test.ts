@@ -1,9 +1,11 @@
 /** chatStore guards: one turn at a time from the renderer, quiet "busy", per-project reset, retry refusal. */
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Result, SlabyrinthApi } from "../../shared/ipc";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ProjectSnapshot, Result, SlabyrinthApi } from "../../shared/ipc";
 import type { ChatItem } from "../../main/agent/provider/types";
 import { setBridge } from "../bridge/client";
+import { useApp } from "./app";
 import { useChat } from "./chat";
+import { useProject } from "./project";
 
 const sel = { providerId: "anthropic", modelId: "claude-opus-5-5", effort: "medium" as const };
 let invoke: ReturnType<typeof vi.fn>;
@@ -31,6 +33,49 @@ beforeEach(() => {
 });
 
 const sends = (): number => invoke.mock.calls.filter((c) => c[0] === "chat:send").length;
+
+describe("a reply that was stopped", () => {
+  const stopped = {
+    type: "turn_finished",
+    turnId: "t1",
+    stopReason: "cancelled",
+    canContinue: false,
+    canRetry: true,
+  } as const;
+  const toasts = () => useApp.getState().toasts.map((t) => [t.lead, t.body]);
+  beforeEach(() => {
+    useApp.setState({ toasts: [] });
+    useProject.setState({ snap: { name: "The Drowned Abbey", head: 0 } as unknown as ProjectSnapshot });
+    useChat.getState().dispatch({ type: "turn_started", turnId: "t1", selection: sel });
+  });
+  afterEach(() => {
+    useApp.setState({ toasts: [] });
+    useProject.setState({ snap: null });
+  });
+
+  it("because its map was left is told of, with what is kept", () => {
+    useChat.getState().dispatch(stopped);
+    expect(toasts()).toEqual([
+      [
+        `Claude's reply on "The Drowned Abbey" was stopped, because you left that map.`,
+        "It hadn't changed the map yet. Go back and send your message again.",
+      ],
+    ]);
+  });
+
+  it("with versions saved says that they are kept", () => {
+    useChat.setState((s) => (s.live ? { live: { ...s.live, newVersions: [1, 2] } } : {}));
+    useChat.getState().dispatch(stopped);
+    expect(toasts().map(([, body]) => body)).toEqual(["The versions it had saved are kept."]);
+  });
+
+  it("by the GM's Stop is no news", async () => {
+    next = { ok: true, value: undefined };
+    await useChat.getState().stop();
+    useChat.getState().dispatch(stopped);
+    expect(toasts()).toEqual([]);
+  });
+});
 
 describe("chat store", () => {
   it("a double click (or Enter key-repeat) sends one message only", async () => {

@@ -169,7 +169,8 @@ export function CostMeter() {
   const limit = settings?.spending.perProjectWarnUsd ?? null;
   const over = limit !== null && amount !== null && amount > limit;
   const replies = lastReplies(snap.conversation, 5);
-  if (replies.length === 0 && (amount ?? 0) === 0 && allTokens(totals.usage) === 0) return null;
+  // (a first reply that was stopped before it used anything has spent nothing either)
+  if ((amount ?? 0) === 0 && allTokens(totals.usage) === 0) return null;
   const warnAt = (v: number | null | undefined): string => (typeof v === "number" ? money(v) : "off");
   return (
     <div style={{ position: "relative" }}>
