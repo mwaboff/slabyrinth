@@ -71,6 +71,15 @@ interface Programs {
   };
 }
 
+/** EXT_disjoint_timer_query_webgl2, as far as it is used (the DOM's types leave it out). */
+interface TimerExt {
+  readonly TIME_ELAPSED_EXT: number;
+  /** The card was interrupted (its clock changed, another program took over): times on their way mean nothing. */
+  readonly GPU_DISJOINT_EXT: number;
+}
+/** Frames being timed at once: a time comes a few frames late, and one that never comes must not pile up. */
+const TIMED_AT_ONCE = 4;
+
 interface Target {
   fbo: WebGLFramebuffer;
   colour: WebGLTexture;
@@ -132,6 +141,8 @@ export function createGlBackend(canvas: HTMLCanvasElement, handlers: GlBackendHa
   const meshes = new Map<number, MeshRec>();
   const buffers = new Map<number, WebGLBuffer>();
   let nextHandle = 1;
+  let timer: TimerExt | null = null;
+  let timing: { query: WebGLQuery; step: number }[] = [];
 
   function setupInstanceAttribs(): void {
     for (let loc = 1; loc <= 6; loc++) {
@@ -194,6 +205,7 @@ export function createGlBackend(canvas: HTMLCanvasElement, handlers: GlBackendHa
     gl.vertexAttrib4f(SURFACE_LOC, 0, 0, 0, 0);
     gl.disable(gl.CULL_FACE);
     gl.disable(gl.BLEND);
+    timer = gl.getExtension("EXT_disjoint_timer_query_webgl2") as TimerExt | null;
     target = null;
     makeTarget();
   }
@@ -237,6 +249,7 @@ export function createGlBackend(canvas: HTMLCanvasElement, handlers: GlBackendHa
     lost = true;
     meshes.clear();
     buffers.clear();
+    timing = [];
     target = null;
     handlers.onLost();
   }
@@ -344,6 +357,12 @@ export function createGlBackend(canvas: HTMLCanvasElement, handlers: GlBackendHa
     draw(u: FrameUniforms, list: DrawList): void {
       if (lost || !target) return;
       const P = programs;
+      const timed = timer && timing.length < TIMED_AT_ONCE ? timer.TIME_ELAPSED_EXT : null;
+      if (timed !== null) {
+        const query = gl.createQuery();
+        gl.beginQuery(timed, query);
+        timing.push({ query, step: u.step });
+      }
       gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
       gl.drawBuffers(drawBuffers);
       gl.viewport(0, 0, width, height);
@@ -421,6 +440,17 @@ export function createGlBackend(canvas: HTMLCanvasElement, handlers: GlBackendHa
       gl.bindVertexArray(emptyVao);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.bindVertexArray(null);
+      if (timed !== null) gl.endQuery(timed);
+    },
+    frameTimes(each): void {
+      if (lost || !timer || timing.length === 0) return;
+      const disturbed = gl.getParameter(timer.GPU_DISJOINT_EXT) as boolean;
+      while (timing[0] && gl.getQueryParameter(timing[0].query, gl.QUERY_RESULT_AVAILABLE)) {
+        const { query, step } = timing[0];
+        timing.shift();
+        if (!disturbed) each(step, (gl.getQueryParameter(query, gl.QUERY_RESULT) as number) / 1e6);
+        gl.deleteQuery(query);
+      }
     },
     framebufferBytes: () => (target ? target.width * target.height * 12 : 0),
     sample(): FrameSample {
@@ -468,6 +498,7 @@ export function createGlBackend(canvas: HTMLCanvasElement, handlers: GlBackendHa
           gl.deleteTexture(target.id);
           gl.deleteRenderbuffer(target.depth);
         }
+        for (const t of timing) gl.deleteQuery(t.query);
         gl.deleteProgram(programs.piece);
         gl.deleteProgram(programs.grid);
         gl.deleteProgram(programs.composite);

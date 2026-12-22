@@ -1,0 +1,121 @@
+/** Lighter copies of a shape: fewer triangles, the same outline and colours, no corner moved by more than a cell. */
+import { describe, expect, it } from "vitest";
+import type { MeshGeometry } from "../sceneSource";
+import { LOD_CELLS, ShapeTable, shapeLevels, simplifyMesh } from "./simplify";
+
+/** A ball of radius `r` round (r, r, r), each corner coloured by its height. */
+function ball(rings: number, r = 0.5): MeshGeometry {
+  const positions: number[] = [];
+  const colour: number[] = [];
+  const indices: number[] = [];
+  const row = rings * 2 + 1;
+  for (let i = 0; i <= rings; i++)
+    for (let j = 0; j < row; j++) {
+      const up = (Math.PI * i) / rings;
+      const round = (2 * Math.PI * j) / (row - 1);
+      const y = r - r * Math.cos(up);
+      positions.push(r + r * Math.sin(up) * Math.cos(round), y, r + r * Math.sin(up) * Math.sin(round));
+      colour.push(Math.round((y / (2 * r)) * 255), 10, 20, 255);
+      if (i < rings && j < row - 1) {
+        const a = i * row + j;
+        indices.push(a, a + row, a + 1, a + 1, a + row, a + row + 1);
+      }
+    }
+  return {
+    key: "ball",
+    positions: Float32Array.from(positions),
+    indices: Uint16Array.from(indices),
+    colour: Uint8Array.from(colour),
+  };
+}
+
+const extent = (g: MeshGeometry): number[] =>
+  [0, 1, 2].flatMap((k) => {
+    const v = [...g.positions].filter((_, i) => i % 3 === k);
+    return [Math.min(...v), Math.max(...v)];
+  });
+
+describe("lighter copies of a shape", () => {
+  it("are lighter the coarser they are, and keep the shape's extent within a cell and its corners' colours", () => {
+    const shape = ball(16);
+    const colours = new Map(
+      Array.from({ length: shape.positions.length / 3 }, (_, i) => [
+        [...shape.positions.slice(i * 3, i * 3 + 3)].join(),
+        [...(shape.colour ?? []).slice(i * 4, i * 4 + 4)],
+      ]),
+    );
+    let before = shape.indices.length;
+    for (const cell of LOD_CELLS) {
+      const copy = simplifyMesh(shape, cell);
+      expect(copy.indices.length).toBeGreaterThan(0);
+      expect(copy.indices.length).toBeLessThanOrEqual(before);
+      before = copy.indices.length;
+      extent(copy).forEach((v, i) => {
+        expect(Math.abs(v - (extent(shape)[i] ?? 0))).toBeLessThanOrEqual(cell);
+      });
+      // every corner is one of the shape's, in that corner's colour
+      const n = copy.positions.length / 3;
+      expect(copy.colour).toHaveLength(n * 4);
+      for (let i = 0; i < n; i++)
+        expect([...(copy.colour ?? []).slice(i * 4, i * 4 + 4)]).toEqual(
+          colours.get([...copy.positions.slice(i * 3, i * 3 + 3)].join()),
+        );
+      expect(Math.max(...copy.indices)).toBeLessThan(n);
+    }
+    expect(before).toBeLessThan(shape.indices.length / 10);
+  });
+
+  it("a thin tile keeps its outline and both its sides at every cell, so tiles still meet", () => {
+    // a 1 x 0.1 x 1 slab whose top is cut into 8 x 8 squares
+    const positions: number[] = [];
+    const indices: number[] = [];
+    for (const y of [0, 0.1])
+      for (let z = 0; z <= 8; z++) for (let x = 0; x <= 8; x++) positions.push(x / 8, y, z / 8);
+    for (const side of [0, 81])
+      for (let z = 0; z < 8; z++)
+        for (let x = 0; x < 8; x++) {
+          const a = side + z * 9 + x;
+          indices.push(a, a + 1, a + 9, a + 1, a + 10, a + 9);
+        }
+    const tile = {
+      key: "tile",
+      positions: Float32Array.from(positions),
+      indices: Uint16Array.from(indices),
+    };
+    for (const cell of LOD_CELLS) expect(extent(simplifyMesh(tile, cell))).toEqual(extent(tile));
+    expect(simplifyMesh(tile, 1).indices.length / 3).toBe(4);
+  });
+
+  it("a shape that is light already gets no copies: every level draws it", () => {
+    const crate: MeshGeometry = {
+      key: "crate",
+      positions: Float32Array.from([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 1]),
+      indices: Uint16Array.from([0, 1, 2, 0, 2, 3]),
+    };
+    const levels = shapeLevels(crate);
+    expect(levels).toEqual([crate, null, null, null, null]);
+    const table = new ShapeTable(3);
+    const uploaded: number[] = [];
+    table.set(1, levels, (handle) => uploaded.push(handle));
+    expect(uploaded).toEqual([1]);
+    for (let level = 0; level <= LOD_CELLS.length; level++) {
+      expect(table.handle(level, 1)).toBe(1);
+      expect(table.triangles(level, 1)).toBe(2);
+    }
+  });
+
+  it("the table draws each level's own copy, and names every handle to free", () => {
+    const table = new ShapeTable(3);
+    const uploaded = new Map<number, number>();
+    table.set(2, shapeLevels(ball(16)), (handle, g) => uploaded.set(handle, g.indices.length / 3));
+    expect(uploaded.size).toBeGreaterThan(2);
+    let before = Infinity;
+    for (let level = 0; level <= LOD_CELLS.length; level++) {
+      const tris = table.triangles(level, 2);
+      expect(tris).toBe(uploaded.get(table.handle(level, 2)));
+      expect(tris).toBeLessThanOrEqual(before);
+      before = tris;
+    }
+    for (const handle of uploaded.keys()) expect(table.handlesOf(2)).toContain(handle);
+  });
+});

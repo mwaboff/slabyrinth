@@ -11,6 +11,8 @@ export interface FakeBackend extends RenderBackend {
   draws: number;
   /** Meshes uploaded with per-vertex colours (real colours), over the backend's life. */
   colourUploads: number;
+  /** How long the card says a frame took, ms (null, the default: it does not tell). */
+  cardMs: ((list: DrawList) => number) | null;
   /** The last frame's draw calls by kind (mesh, box, summary) and instances drawn. */
   last: {
     calls: number;
@@ -32,12 +34,14 @@ export function fakeBackend(): FakeBackend {
   let next = 1;
   const meshes = new Map<number, number>();
   const buffers = new Map<number, number>();
+  const times: { step: number; ms: number }[] = [];
   const b: FakeBackend = {
     label: "fake",
     meshes,
     buffers,
     draws: 0,
     colourUploads: 0,
+    cardMs: null,
     last: { calls: 0, meshCalls: 0, boxCalls: 0, instances: 0, uniforms: null },
     isLost: () => lost,
     resize(w, h) {
@@ -70,6 +74,10 @@ export function fakeBackend(): FakeBackend {
         instances += list.count[i] ?? 0;
       }
       b.last = { calls: list.n, meshCalls, boxCalls: list.n - meshCalls, instances, uniforms: u };
+      if (b.cardMs) times.push({ step: u.step, ms: b.cardMs(list) });
+    },
+    frameTimes(each) {
+      for (const t of times.splice(0)) each(t.step, t.ms);
     },
     framebufferBytes: () => width * height * 12,
     sample(): FrameSample {

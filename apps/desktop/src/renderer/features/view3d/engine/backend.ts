@@ -31,6 +31,8 @@ export interface FrameUniforms {
   trueColour: boolean;
   /** 0..1 rgb of each header class, in order (16 × 3): what a surface whose true colour is not known shows. */
   classRgb: Float32Array;
+  /** Automatic detail's step the frame was planned at (detail.ts): told back with the frame's time. */
+  step: number;
 }
 
 export const NO_SELECTION = 0xffffffff;
@@ -53,10 +55,15 @@ export interface RenderBackend {
   /** A GPU buffer holding the first `byteLength` bytes of `bytes`; returns a handle. */
   createInstanceBuffer(bytes: Uint8Array, byteLength: number): number;
   deleteInstanceBuffer(handle: number): void;
-  /** Uploads a mesh under its mesh-table index; returns the GPU bytes it took. */
-  uploadMesh(mesh: number, geom: MeshGeometry): number;
-  deleteMesh(mesh: number): void;
+  /** Uploads a shape under a handle (simplify.ts ShapeTable); returns the GPU bytes it took. */
+  uploadMesh(handle: number, geom: MeshGeometry): number;
+  deleteMesh(handle: number): void;
   draw(u: FrameUniforms, list: DrawList): void;
+  /**
+   * The graphics card's time of frames finished since the last call, ms, each with the `step` it was drawn at (a time
+   * comes a few frames late). Never calls back where the card's driver does not tell.
+   */
+  frameTimes(each: (step: number, ms: number) => void): void;
   /** Bytes of the offscreen targets (colour, id, depth). */
   framebufferBytes(): number;
   sample(): FrameSample;

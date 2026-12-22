@@ -16,6 +16,7 @@ import {
   type SceneTarget,
   type WireBox,
 } from "../sceneSource";
+import type { View3dDetail } from "../../../../shared/view3dDetail";
 import { NO_CELL } from "../../../../shared/view3dWire";
 import {
   meshGpuBytes,
@@ -47,7 +48,9 @@ import { ChunkCache } from "./chunkCache";
 import { defaultFilters, filterMasks, type FilterMasks, type ViewFilters } from "./filters";
 import { basisInto, distanceToBox, farthestToBox, frustumInto, viewProjInto } from "./math";
 import { pickRay, rayPlaneY, rayThrough, type Ray } from "./pick";
-import { DEFAULT_BUDGETS, DrawList, PlanScratch, planFrame, type PlanBudgets } from "./plan";
+import { DrawList, PlanScratch, planFrame, type PlanBudgets } from "./plan";
+import { AutoDetail, budgetsFor } from "./detail";
+import { ShapeTable, shapeLevels } from "./simplify";
 import { MeshResidency, MeshState } from "./residency";
 import { ChunkState, SceneStore, type Chunk } from "./store";
 
@@ -126,8 +129,14 @@ export interface ViewStats {
   gpuBudgetBytes: number;
   /** Bytes of the loaded pieces' data held by the viewer (JS heap). */
   sceneBytes: number;
-  /** Detail was reduced to stay inside the budgets in the last frame. */
+  /** Parts were drawn as boxes to stay inside the budgets in the last frame. */
   limited: boolean;
+  /** How far the last frame let lighter copies be from the real shapes, pixels (0: real shapes only). */
+  errorPx: number;
+  /** The triangle budget of the last frame. */
+  maxTriangles: number;
+  /** The graphics card's time of the last frame it told of, ms (null: none yet, or the driver does not tell). */
+  gpuMs: number | null;
 }
 
 export interface View3dEvents {
@@ -172,6 +181,8 @@ export interface View3dApi {
   setHiddenRoles(roles: readonly PlacementRole[]): void;
   setCutHeight(y: number | null): void;
   setFade(on: boolean): void;
+  /** How much is drawn as real shapes (Settings, "3D detail"; Automatic until told): from the next frame on. */
+  setDetail(detail: View3dDetail): void;
   /**
    * Shows another version, or the same one in the other colours, in place: the scene drawn stays, and can be moved,
    * until the new one is here (state `next`). Asked again after it failed, it tries again; asked for the scene drawn,
@@ -195,6 +206,7 @@ export interface View3dApi {
 export interface EngineOptions {
   /** Total GPU budget (default 384 MB): meshes get 60%, chunk buffers 30%, the rest is for the targets. */
   gpuBudgetBytes?: number;
+  /** Fixed budgets over the detail's own (tests, measurements). */
   budgets?: Partial<PlanBudgets>;
   /** Packing time per frame, ms (default 8). */
   packMsPerFrame?: number;
@@ -215,6 +227,8 @@ const CHUNKS_PER_REQUEST = 64;
 const CHUNK_REQUESTS = 2;
 /** Meshes asked for at once (a map uses 23 to 111 shapes, about 2 MB in all). */
 const MESHES_IN_FLIGHT = 32;
+/** The step of a frame drawn at a chosen detail: its time is nothing to Automatic. */
+const NO_STEP = -1;
 
 type Listeners = { [E in keyof View3dEvents]: Set<(v: View3dEvents[E]) => void> };
 
@@ -290,7 +304,7 @@ interface LoadedScene {
 export class View3dEngine implements View3dApi {
   private backend: RenderBackend | null;
   private readonly canvas: { clientWidth: number; clientHeight: number; getBoundingClientRect(): DOMRect };
-  private readonly opts: Required<Omit<EngineOptions, "budgets">> & { budgets: PlanBudgets };
+  private readonly opts: Required<Omit<EngineOptions, "budgets">> & Pick<EngineOptions, "budgets">;
   private readonly listeners: Listeners = {
     state: new Set(),
     progress: new Set(),
@@ -308,6 +322,9 @@ export class View3dEngine implements View3dApi {
   private loaded: LoadedScene | null = null;
   private store: SceneStore | null = null;
   private residency: MeshResidency | null = null;
+  private shapes: ShapeTable | null = null;
+  private detail: View3dDetail = "auto";
+  private auto = new AutoDetail();
   private chunks: ChunkCache | null = null;
   private filters: ViewFilters = defaultFilters();
   private masks: FilterMasks | null = null;
@@ -354,7 +371,7 @@ export class View3dEngine implements View3dApi {
     const raf = typeof requestAnimationFrame === "function";
     this.opts = {
       gpuBudgetBytes: opts.gpuBudgetBytes ?? 384 * 1024 * 1024,
-      budgets: { ...DEFAULT_BUDGETS, ...opts.budgets },
+      ...(opts.budgets ? { budgets: opts.budgets } : {}),
       packMsPerFrame: opts.packMsPerFrame ?? 8,
       background: opts.background ?? BACKGROUND,
       reducedMotion:
@@ -400,6 +417,7 @@ export class View3dEngine implements View3dApi {
       grid: { show: false, y: 0, minX: 0, maxX: 1, minZ: 0, maxZ: 1 },
       trueColour: false,
       classRgb: new Float32Array(48),
+      step: NO_STEP,
     };
     this.lastStats = {
       frames: 0,
@@ -422,6 +440,9 @@ export class View3dEngine implements View3dApi {
       gpuBudgetBytes: this.opts.gpuBudgetBytes,
       sceneBytes: 0,
       limited: false,
+      errorPx: 0,
+      maxTriangles: 0,
+      gpuMs: null,
     };
   }
 
@@ -662,6 +683,7 @@ export class View3dEngine implements View3dApi {
       h.meshes.map((m) => m.box),
       { budgetBytes: Math.floor(total * 0.6), maxInFlight: MESHES_IN_FLIGHT },
     );
+    this.shapes = new ShapeTable(h.meshes.length);
     if (this.backend)
       this.chunks = new ChunkCache(store, this.backend, Math.floor(total * 0.3), this.opts.now);
     this.masks = filterMasks(store, this.filters);
@@ -697,17 +719,23 @@ export class View3dEngine implements View3dApi {
     this.requestRender();
   }
 
+  /** Deletes a mesh and its lighter copies. */
+  private deleteShapes(backend: RenderBackend, mesh: number): void {
+    for (const handle of this.shapes?.handlesOf(mesh) ?? []) backend.deleteMesh(handle);
+  }
+
   /** Frees the current scene's GPU buffers and data (not the source's scene). */
   private freeScene(): void {
     const backend = this.backend;
     const live = backend && !backend.isLost();
     if (live && this.residency)
       for (let m = 0; m < this.residency.count; m++)
-        if (this.residency.state[m] === MeshState.Resident) backend.deleteMesh(m);
+        if (this.residency.state[m] === MeshState.Resident) this.deleteShapes(backend, m);
     if (live) this.chunks?.dispose();
     this.endHold();
     this.chunks = null;
     this.residency = null;
+    this.shapes = null;
     this.store = null;
     this.loaded = null;
   }
@@ -843,18 +871,25 @@ export class View3dEngine implements View3dApi {
     frustumInto(this.planes, this.viewProj);
     const pxK = this.height / (2 * Math.tan((FOV_DEG * Math.PI) / 360));
     const list = this.list;
-    if (store && residency && chunks && this.masks) {
+    backend.frameTimes((step, ms) => {
+      this.lastStats.gpuMs = ms;
+      // (a frame is as slow as the slower of the two, the card or the processor)
+      this.auto.measured(step, Math.max(ms, this.lastStats.frameMs));
+    });
+    const budgets = this.budgets();
+    if (store && residency && chunks && this.shapes && this.masks) {
       chunks.beginFrame(this.frame, t0 + this.opts.packMsPerFrame, this.masks, this.filterVersion);
       planFrame(
         {
           store,
           residency,
+          shapes: this.shapes,
           masks: this.masks,
           frame: this.frame,
           eye: this.eye,
           planes: this.planes,
           pxK,
-          budgets: this.opts.budgets,
+          budgets,
           buffers: chunks,
         },
         list,
@@ -869,6 +904,8 @@ export class View3dEngine implements View3dApi {
     u.fadeRadius = Math.max(2, this.view.distance * 0.18);
     if (this.masks) u.masks = this.masks;
     u.selected = this._selection ? this._selection.id : NO_SELECTION;
+    u.step = this.detail === "auto" ? this.auto.step : NO_STEP;
+    this.lastStats.maxTriangles = budgets.maxTriangles;
     const held = this.held();
     if (!held) backend.draw(u, list);
     if (store && list.missing > 0) this.fetchChunks(store);
@@ -963,9 +1000,11 @@ export class View3dEngine implements View3dApi {
             residency.failed(m, true);
             continue;
           }
-          const a = residency.admit(m, meshGpuBytes(geom), this.frame, this.evicted);
-          for (let i = 0; i < a.evictedCount; i++) backend.deleteMesh(this.evicted[i] ?? 0);
-          if (a.ok) backend.uploadMesh(m, geom);
+          const levels = shapeLevels(geom);
+          const bytes = levels.reduce((sum, g) => sum + (g ? meshGpuBytes(g) : 0), 0);
+          const a = residency.admit(m, bytes, this.frame, this.evicted);
+          for (let i = 0; i < a.evictedCount; i++) this.deleteShapes(backend, this.evicted[i] ?? 0);
+          if (a.ok) this.shapes?.set(m, levels, (handle, g) => backend.uploadMesh(handle, g));
         }
         // keys in `more` may be asked again; keys the source did not answer stay boxes
         const more = new Set(r.more);
@@ -1016,6 +1055,7 @@ export class View3dEngine implements View3dApi {
     s.meshesInFlight = r ? r.inFlight : 0;
     s.gpuBytes = (r?.usedBytes ?? 0) + (this.chunks?.bytes ?? 0) + (this.backend?.framebufferBytes() ?? 0);
     s.limited = l.limited || (r?.limited ?? false);
+    s.errorPx = l.errorPx;
     s.sceneBytes = this.store?.loadedBytes ?? 0;
   }
 
@@ -1194,6 +1234,19 @@ export class View3dEngine implements View3dApi {
   setFade(on: boolean): void {
     this.filters = { ...this.filters, fade: on };
     this.requestRender();
+  }
+
+  setDetail(detail: View3dDetail): void {
+    if (detail === this.detail) return;
+    this.detail = detail;
+    this.auto = new AutoDetail();
+    this.requestRender();
+  }
+
+  /** What a frame may draw now: the chosen detail's budgets, with the host's own over them. */
+  private budgets(): PlanBudgets {
+    const chosen = budgetsFor(this.detail, this.auto);
+    return this.opts.budgets ? { ...chosen, ...this.opts.budgets } : chosen;
   }
 
   get colour(): boolean {

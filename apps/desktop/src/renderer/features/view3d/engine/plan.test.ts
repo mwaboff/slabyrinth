@@ -1,8 +1,9 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Scene } from "@slabyrinth/scene3d";
 import { packScene } from "../memorySceneSource";
+import type { MeshGeometry } from "../sceneSource";
 import { syntheticTown } from "../synthetic";
-import { FOV_DEG, eyeOf } from "./camera";
+import { FOV_DEG, eyeOf, frameView } from "./camera";
 import { ChunkCache } from "./chunkCache";
 import { fakeBackend } from "./fakeBackend";
 import { defaultFilters, filterMasks, type ViewFilters } from "./filters";
@@ -15,10 +16,13 @@ import {
   DrawList,
   PlanScratch,
   chooseLod,
+  levelFor,
   planFrame,
   type PlanBudgets,
 } from "./plan";
-import { MeshResidency } from "./residency";
+import { AutoDetail, budgetsFor } from "./detail";
+import { MeshResidency, MeshState } from "./residency";
+import { ShapeTable, shapeLevels } from "./simplify";
 import { ChunkState, SceneStore } from "./store";
 
 let scene: Scene;
@@ -26,7 +30,14 @@ beforeAll(async () => {
   scene = await syntheticTown({ side: 128 });
 });
 
-function setup(load = true): { store: SceneStore; residency: MeshResidency; cache: ChunkCache } {
+interface Rig {
+  store: SceneStore;
+  residency: MeshResidency;
+  shapes: ShapeTable;
+  cache: ChunkCache;
+}
+
+function setup(load = true): Rig {
   const { header, chunks } = packScene(scene, "s", "b");
   const store = new SceneStore(header);
   if (load) for (const c of chunks.values()) store.load(c);
@@ -35,7 +46,48 @@ function setup(load = true): { store: SceneStore; residency: MeshResidency; cach
     { budgetBytes: 1e9 },
   );
   const cache = new ChunkCache(store, fakeBackend(), 1e9, () => 0);
-  return { store, residency, cache };
+  return { store, residency, shapes: new ShapeTable(header.meshes.length), cache };
+}
+
+/** A round shape of 484 triangles: the game's pieces have about 470 on our maps. */
+function roundShape(key: string): MeshGeometry {
+  const rings = 11;
+  const row = rings * 2 + 1;
+  const positions: number[] = [];
+  const indices: number[] = [];
+  for (let i = 0; i <= rings; i++)
+    for (let j = 0; j < row; j++) {
+      const up = (Math.PI * i) / rings;
+      const round = (Math.PI * j) / rings;
+      positions.push(
+        0.5 + 0.5 * Math.sin(up) * Math.cos(round),
+        0.5 - 0.5 * Math.cos(up),
+        0.5 + 0.5 * Math.sin(up) * Math.sin(round),
+      );
+      if (i < rings && j < row - 1) {
+        const a = i * row + j;
+        indices.push(a, a + row, a + 1, a + 1, a + row, a + row + 1);
+      }
+    }
+  return { key, positions: Float32Array.from(positions), indices: Uint16Array.from(indices) };
+}
+
+/** The town with a real map's triangles: every piece a round shape, all of them on the GPU with their copies. */
+async function realDensity(side: number): Promise<Rig> {
+  const { header: h, chunks } = packScene(await syntheticTown({ side }), "s", "b");
+  const header = { ...h, meshes: h.meshes.map((m) => ({ ...m, box: false })) };
+  const store = new SceneStore(header);
+  for (const c of chunks.values()) store.load(c);
+  const residency = new MeshResidency(
+    header.meshes.map(() => false),
+    { budgetBytes: 1e9 },
+  );
+  const shapes = new ShapeTable(header.meshes.length);
+  header.meshes.forEach((m, i) => {
+    residency.state[i] = MeshState.Resident;
+    shapes.set(i, shapeLevels(roundShape(m.key)), () => undefined);
+  });
+  return { store, residency, shapes, cache: new ChunkCache(store, fakeBackend(), 1e9, () => 0) };
 }
 
 interface Cam {
@@ -45,11 +97,12 @@ interface Cam {
 }
 
 function plan(
-  s: ReturnType<typeof setup>,
+  s: Rig,
   cam: Cam,
   frame = 1,
   budgets: Partial<PlanBudgets> = {},
   filters: ViewFilters = defaultFilters(),
+  list = new DrawList(),
 ): DrawList {
   const eye = eyeOf(cam.view, { x: 0, y: 0, z: 0 });
   const b = new Float64Array(9);
@@ -61,11 +114,11 @@ function plan(
   frustumInto(planes, m);
   const masks = filterMasks(s.store, filters);
   s.cache.beginFrame(frame, Infinity, masks, 1);
-  const list = new DrawList();
   planFrame(
     {
       store: s.store,
       residency: s.residency,
+      shapes: s.shapes,
       masks,
       frame,
       eye,
@@ -86,12 +139,133 @@ const overview: Cam = {
   aspect: 16 / 9,
 };
 
+/** The whole map in view, as a map is first shown. */
+function firstView(s: Rig): Cam {
+  const { bounds } = s.store.header;
+  if (!bounds) throw new Error("the town has pieces");
+  const [x0, y0, z0] = bounds.min;
+  const [x1, y1, z1] = bounds.max;
+  const box = { min: { x: x0, y: y0, z: z0 }, max: { x: x1, y: y1, z: z1 } };
+  const view = frameView(box, 225, 35, 14 / 9, { ...overview.view, target: { x: 0, y: 0, z: 0 } });
+  return { view, height: 900, aspect: 14 / 9 };
+}
+
+/** The copy each chunk of a frame took, nearest chunk first. */
+function levelsDrawn(s: Rig, list: DrawList): number[] {
+  const out: number[] = [];
+  let buffer = -1;
+  for (let i = 0; i < list.n; i++) {
+    if (list.kind[i] !== DRAW_MESH || list.buffer[i] === buffer) continue;
+    buffer = list.buffer[i] ?? -1;
+    // (every mesh here has a copy of its own at every level it needs one: the handle says which)
+    out.push(Math.floor((list.mesh[i] ?? 0) / s.shapes.meshes));
+  }
+  return out;
+}
+
+describe("maps with a real map's triangles", () => {
+  it.each([
+    [256, 28_000],
+    [416, 73_000],
+  ])(
+    "a %i-tile town of about %i pieces is all shapes in its first view, inside the triangle budget",
+    async (side, pieces) => {
+      const s = await realDensity(side);
+      expect(s.store.n).toBeGreaterThan(pieces * 0.95);
+      const list = plan(s, firstView(s));
+      expect(list.instances).toBe(s.store.n);
+      expect([...list.lodChunks].slice(1)).toEqual([0, 0]);
+      expect(list.boxes).toBe(0);
+      expect(list.limited).toBe(false);
+      expect(list.triangles).toBeLessThanOrEqual(DEFAULT_BUDGETS.maxTriangles);
+      // (the shapes themselves would be ten times as many)
+      expect(s.store.n * 484).toBeGreaterThan(DEFAULT_BUDGETS.maxTriangles * 4);
+    },
+  );
+
+  it("over the budget the farthest ease off first: a chunk is never finer than a nearer one", async () => {
+    const s = await realDensity(256);
+    const low: Cam = {
+      view: { target: { x: 128, y: 0, z: 128 }, distance: 60, bearing: 225, elevation: 20 },
+      height: 900,
+      aspect: 14 / 9,
+    };
+    const list = plan(s, low);
+    const levels = levelsDrawn(s, list);
+    expect(levels[0]).toBe(0);
+    expect(levels.at(-1)).toBeGreaterThan(1);
+    expect(levels).toEqual([...levels].sort((a, b) => a - b));
+    expect(list.limited).toBe(false);
+    expect(list.triangles).toBeLessThanOrEqual(DEFAULT_BUDGETS.maxTriangles);
+  });
+
+  it("the allowed error has an end: what still does not fit falls back from the far end", async () => {
+    const s = await realDensity(256);
+    const list = plan(s, firstView(s), 1, { maxTriangles: 200_000 });
+    expect(list.errorPx).toBeLessThanOrEqual(40);
+    expect(list.limited).toBe(true);
+    expect(list.lodChunks[0]).toBeGreaterThan(0);
+    expect((list.lodChunks[1] ?? 0) + (list.lodChunks[2] ?? 0)).toBeGreaterThan(0);
+  });
+
+  it("shapes do not swap to and fro while the view moves a little back and forth", async () => {
+    const s = await realDensity(256);
+    const cam = firstView(s);
+    const list = new DrawList();
+    const errors = new Set<number>();
+    for (let frame = 1; frame <= 40; frame++) {
+      const distance = cam.view.distance * (frame % 2 === 0 ? 0.6 : 0.62);
+      plan(s, { ...cam, view: { ...cam.view, distance } }, frame, {}, defaultFilters(), list);
+      if (frame > 4) errors.add(list.errorPx);
+    }
+    expect(errors.size).toBe(1);
+    // back to a light view, the shapes come back in full
+    const near = { ...cam, view: { ...cam.view, distance: 12, elevation: 80 } };
+    plan(s, near, 41, {}, defaultFilters(), list);
+    expect(list.errorPx).toBe(DEFAULT_BUDGETS.errorPx);
+  });
+
+  it("High draws the shapes themselves everywhere, Medium copies far away, Low blocks far away", async () => {
+    const s = await realDensity(256);
+    const cam = firstView(s);
+    const auto = new AutoDetail();
+    const high = plan(s, cam, 1, budgetsFor("high", auto));
+    expect(high.triangles).toBe(s.store.n * 484);
+    expect(levelsDrawn(s, high).every((l) => l === 0)).toBe(true);
+    const medium = plan(s, cam, 2, budgetsFor("medium", auto));
+    expect(medium.boxes).toBe(0);
+    expect(levelsDrawn(s, medium).at(-1)).toBeGreaterThan(0);
+    expect(medium.triangles).toBeLessThan(high.triangles / 2);
+    // from far off Low has blocks only; close to the ground, shapes near and blocks behind them
+    const low = plan(s, cam, 3, budgetsFor("low", auto));
+    expect(low.lodChunks[0]).toBe(0);
+    const close = { ...cam, view: { ...cam.view, distance: 60 } };
+    const lowClose = plan(s, close, 4, budgetsFor("low", auto));
+    expect(lowClose.lodChunks[0]).toBeGreaterThan(0);
+    expect(lowClose.boxes).toBeGreaterThan(0);
+    expect(lowClose.triangles).toBeLessThanOrEqual(1_000_000);
+  });
+});
+
 describe("frame planner", () => {
-  it("chooses detail by the pixels a tile covers", () => {
+  it("draws shapes for as long as a tile can be made out, or as far as the detail says", () => {
     const pxK = 900 / (2 * Math.tan((45 * Math.PI) / 360));
     expect(chooseLod(10, pxK, DEFAULT_BUDGETS)).toBe(0);
-    expect(chooseLod(300, pxK, DEFAULT_BUDGETS)).toBe(1);
-    expect(chooseLod(2000, pxK, DEFAULT_BUDGETS)).toBe(2);
+    expect(chooseLod(1500, pxK, DEFAULT_BUDGETS)).toBe(0);
+    expect(chooseLod(4000, pxK, DEFAULT_BUDGETS)).toBe(2);
+    const near = { ...DEFAULT_BUDGETS, shapesWithin: 96 };
+    expect(chooseLod(90, pxK, near)).toBe(0);
+    expect(chooseLod(100, pxK, near)).toBe(1);
+    expect(chooseLod(1500, pxK, near)).toBe(2);
+  });
+
+  it("takes the lightest copy that is off by no more than the allowed error", () => {
+    expect(levelFor(100, 1)).toBe(0);
+    expect(levelFor(8, 1)).toBe(1);
+    expect(levelFor(1, 1)).toBe(4);
+    expect(levelFor(8, 4)).toBe(3);
+    // no error allowed: the shapes themselves, however far
+    expect(levelFor(0.6, 0)).toBe(0);
   });
 
   it("draws every chunk in view, one draw per mesh per chunk", () => {
