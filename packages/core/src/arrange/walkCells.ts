@@ -4,8 +4,9 @@
  * cell (cx, cy) holds x cx..cx+1 and z -cy-1..-cy. It speaks of the ground and of floors no more than a step above it.
  */
 import type { Vec2 } from "../contracts/plan";
+import { maxOf, minOf } from "../util/lists";
 import { reachedWith, spread } from "./assemblyWalk";
-import { HUMAN, WALK, WalkSpace, type Ground, type WalkPiece } from "./walkSpace";
+import { HUMAN, solidOf, WALK, WalkSpace, type Ground, type Solid, type WalkPiece } from "./walkSpace";
 import { WAY, type Way } from "./walkWays";
 
 export interface CellWalk {
@@ -17,9 +18,76 @@ export interface CellWalk {
   readonly floors: Array<{ at: Vec2; y: number }>;
 }
 
+/** A built thing where it stands, with its walk measured with nothing beside it, if that is known. */
+export interface Standing {
+  readonly pieces: readonly WalkPiece[];
+  readonly ways: readonly Way[];
+  readonly alone?: CellWalk | undefined;
+}
+
 /** The points of the walk's lattice in a cell; it is open where people can stand at `STAND` of them or more. */
 const POINTS = Math.round(1 / WALK.grid) ** 2;
 const STAND = 3;
+
+/** A cell and the eight round it. */
+const round = ([x, y]: Readonly<Vec2>): string[] =>
+  [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => `${x + dx},${y + dy}`));
+
+/** The cells a piece's box reaches into. */
+function reached({ x, z, c, s, min, max }: Solid): Vec2[] {
+  const corners = [min[0], max[0]].flatMap((u) =>
+    [min[1], max[1]].map((v) => [x + u * c + v * s, z - u * s + v * c]),
+  );
+  const [xs, ys] = [corners.map(([px = 0]) => px), corners.map(([, pz = 0]) => -pz)];
+  const out: Vec2[] = [];
+  for (let cy = Math.floor(minOf(ys)); cy < maxOf(ys); cy++)
+    for (let cx = Math.floor(minOf(xs)); cx < maxOf(xs); cx++) out.push([cx, cy]);
+  return out;
+}
+
+/**
+ * The walk of each of some things: those with pieces in the same or in neighbouring cells are measured as one, since a
+ * wall may be made of several and a gap too narrow lie between two. Each is told the cells its own pieces reach into
+ * and those round them.
+ */
+export function cellWalks(things: readonly Standing[], ground: Ground): CellWalk[] {
+  const cells = things.map(
+    ({ pieces }) => new Map(pieces.flatMap((p) => reached(solidOf(p))).map((c) => [String(c), c] as const)),
+  );
+  const first = things.map((_, k) => k);
+  const groupOf = (k: number): number => {
+    const up = first[k] ?? k;
+    return up === k ? k : groupOf(up);
+  };
+  const owner = new Map<string, number>();
+  for (const [k, mine] of cells.entries()) {
+    for (const c of mine.values())
+      for (const n of round(c)) {
+        const other = owner.get(n);
+        if (other !== undefined) first[groupOf(k)] = groupOf(other);
+      }
+    for (const c of mine.keys()) owner.set(c, k);
+  }
+  const groups = new Map<number, Standing[]>();
+  for (const [k, t] of things.entries()) groups.set(groupOf(k), [...(groups.get(groupOf(k)) ?? []), t]);
+  const walks = new Map<number, CellWalk>();
+  for (const [g, all] of groups)
+    walks.set(
+      g,
+      (all.length === 1 ? all[0]?.alone : undefined) ??
+        cellWalk(all.flatMap((t) => t.pieces), all.flatMap((t) => t.ways), ground), // prettier-ignore
+    );
+  return cells.map((mine, k) => {
+    const near = new Set([...mine.values()].flatMap(round));
+    const here = ({ at }: { at: Vec2 }): boolean => near.has(String(at));
+    const { blocked, walls, floors } = walks.get(groupOf(k)) ?? { blocked: [], walls: [], floors: [] };
+    return {
+      blocked: blocked.filter((at) => here({ at })),
+      walls: walls.filter(here),
+      floors: floors.filter(here),
+    };
+  });
+}
 
 export function cellWalk(pieces: readonly WalkPiece[], ways: readonly Way[], ground: Ground): CellWalk {
   const space = new WalkSpace(
