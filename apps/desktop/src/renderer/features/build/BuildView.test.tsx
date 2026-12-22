@@ -8,6 +8,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { MapPlan } from "@slabyrinth/core";
 import type { ProjectSnapshot, SlabyrinthApi } from "../../../shared/ipc";
+import type { UiIssue } from "../../../shared/resolveCore";
 import { setBridge } from "../../bridge/client";
 import { useApp } from "../../stores/app";
 import { useBuild } from "../../stores/build";
@@ -16,9 +17,9 @@ import { useProject } from "../../stores/project";
 import { useSettings } from "../../stores/settings";
 import { BuildToolbar, BuildView } from "./BuildView";
 
-vi.mock("../../map/resolveClient", () => ({
-  useResolved: () => ({ data: null }),
-}));
+/** What the resolve worker answers (null: not yet). */
+const resolved = vi.hoisted((): { data: { issues: UiIssue[]; lists: object } | null } => ({ data: null }));
+vi.mock("../../map/resolveClient", () => ({ useResolved: () => resolved }));
 
 const plan = {
   levels: [{ id: "l1", name: "Crypt", areas: [] }],
@@ -90,6 +91,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  resolved.data = null;
   useBuild.getState().reset();
   useSettings.setState({ settings: null });
   useProject.setState({ snap: null });
@@ -141,6 +143,33 @@ describe("a build that failed", () => {
     useProject.setState({ snap: snapshot({ builds: [record(1)] }) });
     render(<BuildView />);
     expect(screen.queryByText("The build didn't finish.")).toBeNull();
+  });
+});
+
+describe("a plan that was approved with problems", () => {
+  const sealed: UiIssue = { severity: "error", code: "area_sealed", message: "The vault is walled in." };
+  const smaller: UiIssue = { severity: "warning", code: "feature_overlap", message: "Two crates overlap." };
+
+  it("says so on its build, quietly, and lists them on request", async () => {
+    resolved.data = { issues: [smaller, sealed], lists: {} };
+    useProject.setState({ snap: snapshot({ builds: [record(1)] }) });
+    render(<BuildView />);
+    expect(screen.getByText(/Approved with 1 known problem\./)).toBeInTheDocument();
+    expect(screen.queryByText(sealed.message)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Show it" }));
+    expect(screen.getByText(sealed.message)).toBeInTheDocument();
+    expect(screen.queryByText(smaller.message)).toBeNull();
+  });
+
+  it("says so before it is built too, and nothing for a plan without problems", () => {
+    resolved.data = { issues: [sealed, { ...sealed, message: "So is the tomb." }], lists: {} };
+    useProject.setState({ snap: snapshot({}) });
+    const view = render(<BuildView />);
+    expect(screen.getByText(/Approved with 2 known problems\./)).toBeInTheDocument();
+    view.unmount();
+    resolved.data = { issues: [smaller], lists: {} };
+    render(<BuildView />);
+    expect(screen.queryByText(/known problem/)).toBeNull();
   });
 });
 

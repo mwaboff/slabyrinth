@@ -60,11 +60,12 @@ export function subscribeEvents(): void {
       useProject.getState().applyPlanChanged(e);
       useMap.getState().preview(null);
       if (e.plan === null) {
-        // e.g. Retry of the turn that drew the first plan: back to the brief, nothing to check or compare
-        useMap.getState().setIssues([]);
-        useMap.getState().setCompare({ on: false, against: null });
+        // e.g. Retry of the turn that drew the first plan: back to the brief, nothing to check
+        useMap.getState().setIssues([], null);
         useMap.getState().setTab("map");
       }
+      // a comparison was asked for with the version that was on the map
+      if (e.head !== before) useMap.getState().setCompare({ on: false, against: null });
       if (before > 0 && e.head > 0 && e.head !== before) {
         void tryCall("plan:diff", { from: before, to: e.head }).then((r) => {
           if (r.ok) useMap.getState().pulseRooms([...r.value.areas.added, ...r.value.areas.changed]);

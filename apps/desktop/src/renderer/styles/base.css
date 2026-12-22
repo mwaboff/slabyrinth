@@ -237,6 +237,12 @@ p {
   color: var(--danger);
 }
 
+.btn--warn,
+.btn--warn:hover:not(:disabled) {
+  border-color: var(--warning);
+  color: var(--warning);
+}
+
 .btn--link {
   border: 0;
   padding: 0;

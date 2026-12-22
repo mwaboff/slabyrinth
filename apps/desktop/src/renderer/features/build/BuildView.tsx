@@ -22,11 +22,21 @@ import { drawLevel, mapThemeFor } from "../../map/render";
 import { contentViewBox } from "@slabyrinth/core/render";
 import { useAppliedTheme, cssVar } from "../../app/theme";
 import { clock, kb } from "../../lib/format";
-import { approve, run } from "../../app/actions";
+import { counted, planCheck } from "../../lib/planCheck";
+import { run } from "../../app/actions";
 import { useTsBannerShown } from "../../app/tsBanner";
 import { buildModel, levelsLabel, sizeState, type BuildModel, type SlabRow } from "./model";
 import { currentStep, nextSlab } from "./pasteMachine";
-import { IssueList, askToFix, issueWhere, showIssue, type ListItem } from "../stage/Issues";
+import { RebuildButton } from "../stage/ApprovePopover";
+import {
+  IssueList,
+  IssueRows,
+  askToFix,
+  issueItems,
+  issueWhere,
+  showIssue,
+  type ListItem,
+} from "../stage/Issues";
 
 // ───────────── shared bits ─────────────
 
@@ -42,6 +52,41 @@ function usePlanAt(version: number | null): MapPlan | null {
   }, [version, atHead]);
   if (atHead) return snap.plan;
   return fetched !== null && fetched.v === version ? fetched.plan : null;
+}
+
+/**
+ * The GM approved this version with problems ("Approve anyway"): said once more, quietly, with the list. Worked out
+ * from the plan itself, so it is there after a restart too.
+ */
+function KnownProblems({ version }: { version: number }) {
+  const [open, setOpen] = useState(false);
+  const plan = usePlanAt(version);
+  const layers = useMap((s) => s.layers);
+  const { data } = useResolved(
+    plan,
+    version,
+    useMemo(() => displayOptions(layers), [layers]),
+  );
+  if (!plan || !data) return null;
+  const { problems } = planCheck(data.issues);
+  if (problems.length === 0) return null;
+  return (
+    <div className="build__known">
+      <p>
+        Approved with {counted(problems.length, "known problem")}.{" "}
+        <button
+          className="btn btn--link"
+          aria-expanded={open}
+          onClick={() => {
+            setOpen(!open);
+          }}
+        >
+          {open ? "Hide" : "Show"} {problems.length === 1 ? "it" : "them"}
+        </button>
+      </p>
+      {open && <IssueRows items={issueItems(plan, problems, "error", false)} />}
+    </div>
+  );
 }
 
 /** Small drawing of the level(s) a slab covers, with the slab's region outlined in gold. */
@@ -1122,6 +1167,7 @@ export function BuildView() {
             <Icon name="hammer" />
             Build v{snap.approvedVersion} for TaleSpire
           </button>
+          <KnownProblems key={snap.approvedVersion} version={snap.approvedVersion} />
           <p className="muted">Building happens on this PC and doesn't use your API key.</p>
         </div>
       </div>
@@ -1166,6 +1212,7 @@ export function BuildView() {
                 : ""}
           </span>
         </div>
+        <KnownProblems key={rec.versionNumber} version={rec.versionNumber} />
         <BuildFailed version={snap.approvedVersion} solo={false} />
         {stale && (
           <div className="stale" role="status">
@@ -1182,24 +1229,7 @@ export function BuildView() {
             >
               Compare v{rec.versionNumber} → v{snap.head}
             </button>
-            <button
-              className="btn btn--sm btn--primary"
-              onClick={() =>
-                void approve(snap.head, true).then((gate) => {
-                  if (gate !== null)
-                    useApp.getState().toast({
-                      lead: `v${String(snap.head)} can't be approved yet.`,
-                      body:
-                        gate.blocking[0] ??
-                        "Open the plan and fix the problems it lists, then approve it again.",
-                      tone: "warn",
-                      ms: 6000,
-                    });
-                })
-              }
-            >
-              Approve v{snap.head} & rebuild
-            </button>
+            <RebuildButton snap={snap} primary />
           </div>
         )}
         {pastesOutOfLine(rec) && (

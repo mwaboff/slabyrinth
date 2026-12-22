@@ -221,7 +221,7 @@ Four starter cards follow. Clicking one fills the composer without sending it:
 ### 5.6 Streaming, stop and retry
 
 - AI text streams in token by token. While a plan is being produced, a **progress row** sits under the message text: spinner, current step and elapsed time. Steps: "Reading the brief", "Laying out Level 1", "Placing doors and stairs", "Furnishing", "Writing GM notes", "Checking the plan". **[DEP: arch]** The app must emit step events; without them, show "Drafting the plan…" and the elapsed time.
-- While Claude works the Send button gives way to **Stop**, **Send now** and **Queue**, and Esc in the composer also stops. Stopping keeps any streamed text, labels the reply "Stopped" (with a quiet line when a thought or a plan change was cut off) and offers **Retry**. A partial plan is never applied. Claude is told with the GM's next message that its reply was stopped and what it had written.
+- While Claude works the Send button gives way to **Stop**, **Send now** and **Queue**, and Esc in the composer also stops. Stopping keeps any streamed text, labels the reply "Stopped" (with a quiet line when a thought or a plan change was cut off) and offers **Retry** there, at the reply itself, for as long as it is the newest one; nothing about it stands at the end of the chat. A partial plan is never applied. Claude is told with the GM's next message that its reply was stopped and what it had written.
 - Hover toolbar on every AI message: **Retry** (re-runs the turn; the earlier answer stays reachable through a "‹ 1/2 ›" switcher) and **Copy text**.
 - The user can keep typing during a generation, and what they send waits in the **queue** (§5.6a).
 - After 60s the progress row adds "Large plans can take up to 2 minutes."
@@ -449,7 +449,8 @@ An **Export PNG** button sits in the map toolbar (and in File ▸ Export map as 
 ### 7.3 Compare
 
 - The **Compare** toolbar toggle compares with the previous version by default; a dropdown picks any version.
-- MVP: room-level compare. A room counts as added, changed or removed by its id, and "changed" covers its shape, openings, features or notes. It's drawn as in §2.3, with a chip row ("1 added · 2 changed · 0 removed") that cycles through the rooms when clicked.
+- MVP: room-level compare. A room counts as added, changed or removed by its id, and "changed" covers its shape, openings, features or notes. It's drawn as in §2.3, with a chip row ("1 added · 2 changed · 0 removed") that cycles through the rooms when clicked and has a button to stop comparing.
+- Compare turns itself off when another version comes onto the map (a new one, Undo, Redo, Restore).
 - v1.1: a square-level overlay (hatched green for added floor, dashed red for removed) and a side-by-side split.
 
 ### 7.4 Branching
@@ -466,12 +467,23 @@ There's no branching in the MVP or v1.1. To try a wild alternative and keep the 
   > [Approve & build] [Approve only] [Cancel]
 - Only one version holds the **Approved** badge at a time; approving another version moves it.
 - "Approve & build" is the default (Enter). It switches to Build and starts the build.
-- **Pre-approval checks** are local and instant. **Blocking** problems (stairs that link nowhere, unreachable rooms, a level beyond the hard size limit) are listed with "Ask Slabyrinth to fix", which sends a prepared message. **Warnings** (a dead-end corridor, a room with no notes) can be approved anyway, and **notes** (info, such as a harbour's water nobody walks) never block. Whatever blocks is always listed with its message; the approve buttons are never disabled without a visible reason.
+- **Pre-approval checks** are local and instant. What they found decides what the popover says and offers:
+
+  | The plan has | Text | Buttons |
+  |---|---|---|
+  | nothing, or only notes (info, such as a harbour's water nobody walks) | as above | Approve & build, Approve only, Cancel |
+  | only warnings (a dead-end corridor, a scatter that placed nothing) | "v7 is ready. 3 things to know." and the list | the same |
+  | problems (rooms the party can't reach, a room walled in, a blocked stair) | "v7 has 7 problems. The party can't get everywhere as drawn. Fix this first, or build it anyway if you meant it that way." and the list, with "4 smaller notes" to open | Ask Claude to fix these (default), Approve anyway and build, Cancel |
+  | something that can't be built (a door to a room that isn't there) | "This can't be built until it's fixed." and the list | Ask Claude to fix these, Cancel |
+
+  Only the lists scroll; the buttons are always in view. "Ask Claude to fix" writes a message into the box and sends nothing. No second question follows "Approve anyway and build": the list is the warning.
+- **Every count of problems and warnings is the same one** (core's `approvalGate` through `lib/planCheck.ts`): the chip by the level tabs, the popover, the card after a reply, the build page, and which markers on the map are solid.
+- After "Approve anyway" the build page says quietly "Approved with 7 known problems. Show them". It is worked out from the approved plan, so it is there after a restart too.
 
 ### 7.6 Changing the plan after building
 
 - Chat stays fully usable, and new versions are created as usual. The approved/built version keeps its badges.
-- The Build tab shows the **stale banner**: "This build is from v7. The plan is now v9. [Compare v7 → v9] [Approve v9 & rebuild]".
+- The Build tab shows the **stale banner**: "This build is from v7. The plan is now v9. [Compare v7 → v9] [Approve v9 & rebuild]". "Approve v9 & rebuild" opens the popover of §7.5, at the map.
 - After a rebuild, chunks whose content hash changed are badged **Changed** and the others **Unchanged**; Unchanged chunks keep their "Pasted" tick. Message: §12.4. MVP has the badges; a paste guide mode for "only changed chunks" is v1.1.
 
 ---
@@ -520,7 +532,7 @@ A modal (760×560) with left navigation: **AI provider** (provider, key, model a
 
 ### 8.3 API key and storage
 
-- Same field and states as Setup Step 1, plus [Replace key] and [Remove key].
+- Same field and states as Setup Step 1, plus [Replace] and [Remove]. Remove asks first: "Remove your key from this computer? You'll need to paste it again to keep mapping. [Keep it] [Remove key]".
 - The key is stored with **OS secure storage** (Electron `safeStorage`: DPAPI on Windows, libsecret/kwallet on Linux) **[DEP: arch]**. Trust copy, always shown:
   > Your key is encrypted with your system's secure storage and is only ever sent to api.anthropic.com. It is never written into project files.
 - Linux without a keyring: "No system keyring found, so your key would be stored with weak protection. [Store anyway] [Don't store — ask each session]".

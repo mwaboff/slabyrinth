@@ -631,7 +631,7 @@ function StatusBar({ plan }: { plan: MapPlan | null }) {
             Approve plan v{snap.head}
             <Icon name="right" />
           </button>
-          {approveOpen && <ApprovePopover version={snap.head} anchor={approveBtn} />}
+          {approveOpen && <ApprovePopover key={snap.head} version={snap.head} anchor={approveBtn} />}
         </span>
       )}
     </footer>
@@ -677,21 +677,33 @@ function CompareChips({ diff }: { diff: PlanDiff }) {
   const ids = [...diff.areas.added, ...diff.areas.changed];
   const [i, setI] = useState(0);
   return (
-    <button
-      className="comparechip"
-      title="Cycle through the changed rooms"
-      onClick={() => {
-        const id = ids[i % Math.max(1, ids.length)];
-        if (id !== undefined) {
-          select({ areaIds: [id], featureIds: [], openingIds: [], linkIds: [] });
-          window.dispatchEvent(new CustomEvent("slab:reveal", { detail: id }));
-        }
-        setI(i + 1);
-      }}
-    >
-      {diff.areas.added.length} added · {diff.areas.changed.length} changed · {diff.areas.removed.length}{" "}
-      removed
-    </button>
+    <div className="comparechip">
+      <button
+        className="comparechip__next"
+        title="Cycle through the changed rooms"
+        onClick={() => {
+          const id = ids[i % Math.max(1, ids.length)];
+          if (id !== undefined) {
+            select({ areaIds: [id], featureIds: [], openingIds: [], linkIds: [] });
+            window.dispatchEvent(new CustomEvent("slab:reveal", { detail: id }));
+          }
+          setI(i + 1);
+        }}
+      >
+        {diff.areas.added.length} added · {diff.areas.changed.length} changed · {diff.areas.removed.length}{" "}
+        removed
+      </button>
+      <button
+        className="iconbtn iconbtn--sm"
+        aria-label="Stop comparing"
+        title="Stop comparing (C)"
+        onClick={() => {
+          useMap.getState().setCompare({ on: false });
+        }}
+      >
+        <Icon name="x" size="sm" />
+      </button>
+    </div>
   );
 }
 
@@ -706,6 +718,29 @@ function RunBadge() {
       <StopButton className="btn btn--sm btn--ghost" />
     </div>
   );
+}
+
+/**
+ * Keeps the plan check on the head version whatever is on the stage (an old version, 3D, the build), for everything
+ * that speaks of it: the chip, the map's markers, the approve step, the chat. Costs nothing on the map, which shows
+ * the same resolve.
+ */
+function HeadCheck({ plan, version }: { plan: MapPlan; version: number }) {
+  const layers = useMap((s) => s.layers);
+  const setIssues = useMap((s) => s.setIssues);
+  const issuesOf = useMap((s) => s.issuesOf);
+  const { data, error } = useResolved(
+    plan,
+    version,
+    useMemo(() => displayOptions(layers), [layers]),
+  );
+  useEffect(() => {
+    if (data?.version === version) setIssues(data.issues, version);
+    // (a plan that can't be drawn: main's own check answers at approval)
+    else if (error !== null) setIssues([], version);
+    // (`issuesOf`: the open map opened again forgets the check, and its plan is the same as before)
+  }, [data, error, version, issuesOf, setIssues]);
+  return null;
 }
 
 export function MapContent({ plan, version }: { plan: MapPlan; version: number }) {
@@ -734,11 +769,6 @@ export function MapContent({ plan, version }: { plan: MapPlan; version: number }
   const { data, error } = useResolved(shownPlan, shownVersion, opts);
   const shortOf = useCallback((id: string) => levelShort(shownPlan, id), [shownPlan]);
   const planLevelIds = useMemo(() => new Set(shownPlan.levels.map((l) => l.id)), [shownPlan]);
-  const setIssues = useMap((s) => s.setIssues);
-  // The Issues chip, map markers and approve step describe the head version, never an old preview.
-  useEffect(() => {
-    if (preview === null && data) setIssues(data.issues);
-  }, [data, preview, setIssues]);
   const compare = useCompare();
   const levels = orderedLevels(shownPlan);
   useEffect(() => {
@@ -840,11 +870,13 @@ export function Stage() {
   }, []);
   return (
     <main className="stage" aria-label="Stage">
+      {plan !== null && <HeadCheck key={snap?.projectId} plan={plan} version={snap?.head ?? 0} />}
       <StageBar plan={plan} />
       {tab === "build" && snap?.approvedVersion !== null ? (
         <>
           <BuildToolbar />
-          <BuildView />
+          {/* (it holds the built version's plan, and two maps can be built from the same version number) */}
+          <BuildView key={snap?.projectId} />
         </>
       ) : phase === "brief" || !plan ? (
         <>

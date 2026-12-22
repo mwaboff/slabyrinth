@@ -135,7 +135,7 @@ test("the real UI: setup → brief → plan → map → edit → history → app
       // ── 5. Approve → build → copy → pasted ──
       await page.getByRole("button", { name: /Approve plan v2/ }).click();
       const approve = page.getByRole("dialog", { name: "Approve v2" });
-      await expect(approve.getByText("These warnings can be approved anyway.")).toBeVisible();
+      await expect(approve.getByRole("heading")).toHaveText(/^v2 is ready\. \d+ things? to know\.$/);
       await approve.getByRole("button", { name: "Approve & build" }).click();
       await expect(page.getByRole("heading", { name: "Built from v2" })).toBeVisible({ timeout: 60_000 });
       await expect(page.getByText(/The whole map, every level, in one slab/)).toBeVisible();

@@ -336,8 +336,17 @@
 }
 
 .comparechip {
-  padding: var(--s4) var(--s12);
+  gap: var(--s4);
+  padding: 0 var(--s4) 0 0;
+}
+
+.comparechip__next {
+  padding: var(--s6) var(--s4) var(--s6) var(--s12);
+  border: 0;
+  background: none;
+  color: inherit;
   font: var(--t-small-m);
+  cursor: pointer;
 }
 
 .revising {
@@ -901,7 +910,7 @@
 }
 
 .approvepop {
-  width: 360px;
+  width: 440px;
   padding: var(--s14) var(--s16);
   white-space: normal;
   font: var(--t-ui);
@@ -910,21 +919,43 @@
   gap: var(--s6);
 }
 
+.approvepop:focus {
+  outline: none;
+}
+
 .approvepop h3 {
   margin: 0;
   font: var(--t-section);
   color: var(--ink);
 }
 
-.approvepop__issues {
-  background: var(--danger-tint);
-  border-radius: var(--r-6);
-  padding: var(--s8) var(--s10);
+/* only the lists scroll: what the plan has and the ways on are always in view */
+.approvepop__rows {
+  max-height: 40vh;
+  overflow: auto;
+  border-top: var(--line-w) solid var(--line);
+  padding-right: var(--s4);
 }
 
-.approvepop__issues ul {
-  margin: var(--s4) 0 var(--s8);
-  padding-left: 18px;
+.approvepop:has(.approvepop__more[open]) .approvepop__rows {
+  max-height: 22vh;
+}
+
+.approvepop__more summary {
+  cursor: pointer;
+  width: max-content;
+  margin-left: auto;
+  color: var(--ink-2);
+}
+
+.approvepop__more[open] summary {
+  margin-bottom: var(--s6);
+}
+
+.approvepop__acts {
+  margin-top: 0;
+  padding-top: var(--s10);
+  border-top: var(--line-w) solid var(--line);
 }
 
 /* PNG popover */
@@ -1093,7 +1124,7 @@
   gap: var(--s10);
 }
 
-.issuelist ul {
+.issuerows {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -1166,22 +1197,4 @@ button.issue__msg:hover {
 
 .issue__fix {
   margin-top: -3px;
-}
-
-.approvepop {
-  width: 420px;
-  max-height: 70vh;
-  overflow: auto;
-}
-
-.approvepop__list {
-  border-top: var(--line-w) solid var(--line);
-  padding-top: var(--s8);
-  display: grid;
-  gap: var(--s8);
-}
-
-.approvepop__block {
-  color: var(--danger);
-  font-weight: 600;
 }

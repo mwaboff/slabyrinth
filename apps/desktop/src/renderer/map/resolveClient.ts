@@ -235,6 +235,8 @@ export async function resolveAsync(
 
 export interface Resolved extends ResolveResult {
   key: string;
+  /** The version this is, which may not be the one asked for any more. */
+  version: number;
 }
 
 /** React hook: the resolved plan for (plan, version, options); keeps the previous result while the next one computes. */
@@ -255,7 +257,7 @@ export function useResolved(
     let alive = true;
     resolveAsync(plan, version, options).then(
       (r) => {
-        if (alive) setState({ data: { ...r, key }, error: null });
+        if (alive) setState({ data: { ...r, key, version }, error: null });
       },
       (e: unknown) => {
         if (alive) setState((s) => ({ data: s.data, error: e instanceof Error ? e.message : String(e) }));

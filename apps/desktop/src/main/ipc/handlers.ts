@@ -156,7 +156,7 @@ export function createHandlers(s: HandlerServices): Handlers {
     "plan:restore": (req) => s.projects.restore(req.version),
     "plan:getVersion": (req) => s.projects.getVersion(req.version),
     "plan:diff": (req) => s.projects.diff(req.from, req.to),
-    "plan:approve": (req) => s.projects.approve(req.version),
+    "plan:approve": (req) => s.projects.approve(req.version, req.acceptProblems),
     "plan:editText": (req) => s.projects.editText(req),
     "brief:update": (req) => s.projects.updateBrief(req.set),
 

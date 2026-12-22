@@ -256,7 +256,7 @@ All generators use **integer-lattice value noise and arithmetic only**: `+ âˆ’ Ã
 
 ### 2.8 Validation
 
-Validation is a pure function `validatePlan(plan, ctx {checks, themes})` that returns `PlanIssue[]` with stable codes. **Errors** block (op batches are rejected, approval is blocked). **Warnings** don't block.
+Validation is a pure function `validatePlan(plan, ctx {checks, themes})` that returns `PlanIssue[]` with stable codes. **Errors** block (op batches are rejected, approval is blocked). **Warnings** don't block. The GM may approve a plan in spite of its playability problems (`plan:approve` with `acceptProblems`); an error that keeps the plan from being built blocks approval always (`plan/gate.ts` `approvalGate`).
 
 Errors:
 - Zod schema failures. Messages are rewritten for the model: path, expected value, and nearest valid enum value.
