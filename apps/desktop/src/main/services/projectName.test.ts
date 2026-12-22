@@ -7,6 +7,7 @@ import * as fs from "node:fs";
 import * as fsp from "node:fs/promises";
 import * as path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { moveFile } from "../util/atomicWrite";
 import { projectRig, type ProjectRig } from "./testing/helpers";
 
 let rig: ProjectRig;
@@ -213,7 +214,7 @@ describe("the file of a renamed map", () => {
       moveFile: (from, to) =>
         from.includes("Held")
           ? Promise.reject(Object.assign(new Error("in use"), { code: "EPERM" }))
-          : fsp.rename(from, to),
+          : moveFile(from, to),
     });
     await rig.projects.create({ name: "Held" });
     await rig.projects.rename("Free");
@@ -221,5 +222,25 @@ describe("the file of a renamed map", () => {
     await rig.projects.rename("Held"); // free as a name, but the other map's file still has it
     expect(rig.projects.snapshot()).toMatchObject({ name: "Held", filePath: mapFile("Mine") });
     expect((await rig.projects.list()).map((m) => m.name).sort()).toEqual(["Free", "Held"]);
+  });
+
+  it("is found by its old path too, for a list drawn before the rename, until another map has that name", async () => {
+    rig = await projectRig();
+    await rig.projects.create({ name: "One" });
+    await rig.projects.rename("Two");
+    await rig.projects.rename("Three");
+    await rig.projects.close({});
+    expect(await rig.projects.open({ path: mapFile("One") })).toMatchObject({
+      name: "Three",
+      filePath: mapFile("Three"),
+    });
+    await rig.projects.create({ name: "One" });
+    await rig.projects.close({});
+    expect((await rig.projects.open({ path: mapFile("One") }))?.name).toBe("One");
+    // back and forth: the old path is the map's own again
+    await rig.projects.open({ path: mapFile("Three") });
+    await rig.projects.rename("Two");
+    await rig.projects.close({});
+    expect((await rig.projects.open({ path: mapFile("Three") }))?.filePath).toBe(mapFile("Two"));
   });
 });

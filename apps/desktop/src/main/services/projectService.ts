@@ -112,6 +112,8 @@ export class ProjectService {
   private rendererProjectId: string | null = null;
   /** Project paths main has handed to the renderer (list, recents, dialogs, create/duplicate results). */
   private readonly knownPaths = new Set<string>();
+  /** Where a rename took a map's file, by its old path: a list drawn before the rename still opens the map. */
+  private readonly movedTo = new Map<string, string>();
   /**
    * open/new/close/rename/duplicate/trash/import run one at a time: a lock is never replaced without release(), and no
    * two maps are given the same free name.
@@ -230,6 +232,10 @@ export class ProjectService {
       file = picked;
     }
     file = path.resolve(file);
+    for (let to = this.movedTo.get(pathKey(file)); to !== undefined; to = this.movedTo.get(pathKey(file))) {
+      if (await nodeAtomicFs.exists(file)) break; // another map has the old name now
+      file = to;
+    }
     if (this.state && samePath(this.state.filePath, file)) return this.snapshot();
 
     const loaded = await this.readForOpen(file);
@@ -527,12 +533,14 @@ export class ProjectService {
     if (!samePath(folder, this.projectsFolder()) || samePath(target, old)) return;
     const move = this.deps.moveFile ?? moveFile;
     const run = async (): Promise<void> => {
-      if (await nodeAtomicFs.exists(target)) return;
       await move(old, target);
       s.filePath = target;
       this.remember(target);
+      this.movedTo.delete(pathKey(target));
+      this.movedTo.set(pathKey(old), target);
       this.listCache.delete(old);
-      await move(`${old}.bak`, `${target}.bak`).catch(() => undefined);
+      // (replaces a .bak whose map is gone, as this map's next save would)
+      await nodeAtomicFs.rename(`${old}.bak`, `${target}.bak`).catch(() => undefined);
       await s.lock?.moveTo(target);
       await this.deps.settings.removeRecent(old);
       await this.deps.settings.touchRecent(target);

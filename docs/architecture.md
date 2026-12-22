@@ -1134,7 +1134,7 @@ The stores are derived from IPC only. The renderer never computes authoritative 
   1. Write `<file>.tmp-<pid>`, `fsync`, rename over the target (Windows `fs.rename` replaces atomically on the same volume).
   2. Keep one `<file>.bak`, the previous good copy, rotated before the rename.
   3. On open, if JSON parsing fails, offer the `.bak`.
-- **Names.** Two maps Home lists never get one name: `shared/mapName.ts` decides for renames, new maps, copies and the fake bridge. In the projects folder the file follows the map's name; it moves inside the write chain, so a save never brings the old file back. A file that can't be moved keeps its name and is saved there.
+- **Names.** Two maps Home lists never get one name: `shared/mapName.ts` decides for renames, new maps, copies and the fake bridge. In the projects folder the file follows the map's name; it moves inside the write chain, so a save never brings the old file back, and never replaces another file. A file that can't be moved keeps its name and is saved there. Until the app closes, `project:open` with the old path finds the map (a list drawn before the rename). In the renderer, calls that open, create or close a map take turns (`switchProject`).
 - **Read compatibility.**
   - A gzip-magic file is decompressed transparently, for future zipped saves.
   - `formatVersion` greater than supported shows UX 10.12 "newer version".

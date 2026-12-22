@@ -48,7 +48,9 @@ export function projectHandlers(s: FakeState): HandlerGroup<ProjectChannels> {
       return s.snapshot(p);
     },
     "project:open": ({ path }) => {
-      const p = byPath(path);
+      let file = path;
+      while (file !== undefined && !byPath(file) && s.movedTo.has(file)) file = s.movedTo.get(file);
+      const p = byPath(file);
       if (!p) {
         if (path === undefined) return null; // dialog cancelled
         return fail("not_found", "That file isn't a Slabyrinth project.");
@@ -66,6 +68,8 @@ export function projectHandlers(s: FakeState): HandlerGroup<ProjectChannels> {
       const oldPath = p.path;
       p.name = clean;
       p.path = fakePath(clean);
+      s.movedTo.delete(p.path);
+      if (p.path !== oldPath) s.movedTo.set(oldPath, p.path);
       s.recent = s.recent.map((x) => (x === oldPath ? p.path : x));
       s.emit("project:changed", { dirty: false, filePath: p.path, name: clean });
     },

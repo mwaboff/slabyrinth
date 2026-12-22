@@ -298,8 +298,13 @@ describe("IPC conformance: main and the fake bridge answer alike", () => {
         const opened = ok(await h.invoke("project:open", { path: copy.path }));
         copies.push(opened?.name ?? "", path.win32.basename(copy.path));
       }
+      // the path it had before it was renamed: still this map's, until another map takes it
+      const before = second.filePath ?? "";
+      const byOldPath = [ok(await h.invoke("project:open", { path: before }))?.name];
       const third = ok(await h.invoke("project:new", {}));
+      byOldPath.push(ok(await h.invoke("project:open", { path: before }))?.name);
       return {
+        byOldPath,
         made: [first.name, second.name, third.name],
         refused: refused.ok ? "renamed" : refused.error,
         kept,
@@ -310,6 +315,7 @@ describe("IPC conformance: main and the fake bridge answer alike", () => {
     });
     expect(m).toEqual(f);
     expect(m).toEqual({
+      byOldPath: ["Hall: of Ash", "Untitled map 2"],
       made: ["Untitled map", "Untitled map 2", "Untitled map 2"],
       refused: {
         code: "validation",
