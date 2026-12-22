@@ -16,7 +16,6 @@ plans/assembly-ground@9 yard layer site 166
 plans/assembly-ground@9 yard part floor:floor.grass 54
 plans/assembly-ground@9 review bare_ground 1
 plans/assembly-ground@9 review board_rectangular 1
-plans/assembly-ground@9 review dead_space 1
 plans/assembly-ground@9 review flat_map 1
 plans/assembly-ground@9 review no_relief 1
 plans/building-rooms-street-v1 g pieces feature 402
@@ -8600,7 +8599,6 @@ plans/overlapping-shelters-v1@9 yard part floor:floor.grass 80
 plans/overlapping-shelters-v1@9 diag info role_missing 1
 plans/overlapping-shelters-v1@9 diag info verify_duplicate_removed 1
 plans/overlapping-shelters-v1@9 review bare_ground 1
-plans/overlapping-shelters-v1@9 review dead_space 1
 plans/overlapping-shelters-v1@9 review flat_map 1
 plans/overlapping-shelters-v1@9 review no_focal_point 1
 plans/purpose-lineup-v1 l1 pieces feature 156
@@ -10445,8 +10443,6 @@ plans/shape-helpers-yard@9 court layer site 482
 plans/shape-helpers-yard@9 court part floor:floor.grass 78
 plans/shape-helpers-yard@9 review bare_ground 1
 plans/shape-helpers-yard@9 review board_rectangular 1
-plans/shape-helpers-yard@9 review brief_not_met 1
-plans/shape-helpers-yard@9 review dead_space 1
 plans/shape-helpers-yard@9 review flat_map 1
 plans/shape-helpers-yard@9 review no_relief 1
 plans/single-room l1 pieces feature 5

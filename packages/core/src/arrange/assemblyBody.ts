@@ -11,14 +11,16 @@
  */
 import type { AssemblySweep } from "../contracts/plan";
 import { PLAN_LIMITS } from "../contracts/plan";
+import { contentCache } from "../util/build";
+import { canonicalJson } from "../util/canonical";
 import { maxOf, minOf, pushAll } from "../util/lists";
 import { overlapArea, turnedFootprint } from "../util/turn";
 import { lineOf, type AlongWay } from "./assemblyAlong";
 import { chainAlong } from "./assemblyChain";
 import type { CopyContext } from "./assemblyCopies";
 import { num } from "./assemblyFrame";
-import { measured, type Measured } from "./assemblyShell";
-import { leaks, OPEN_SHARE } from "./bodyCheck";
+import { courseStep, measured, rowStep, type Measured } from "./assemblyShell";
+import { leaks, OPEN_SHARE, roomIn, within } from "./bodyCheck";
 import { between, BodyField, goneOn, radiusAt, swelling, type Swelling } from "./bodyField";
 import { floorIn, type BodyFloor } from "./bodyFloor";
 import { gridOver, type Cut } from "./bodyRaster";
@@ -27,6 +29,8 @@ import { placesAt, reached, type V3 } from "./curve";
 import { placedBox, type ArrangePiece, type Placed } from "./piece";
 
 const CAP = PLAN_LIMITS.piecesPerAssembly;
+/** A part of more pieces than this leaves the rest of its design thin: a bigger piece of the design is named. */
+export const HALF = CAP / 2;
 /** A single piece may be this much thinner or thicker than the body it makes; where nothing else suits, `LOOSE` more. */
 const THIN = 0.72;
 const THICK = 1.4;
@@ -36,6 +40,8 @@ const TIP = 0.5;
 /** The path is read for its thickness every this much of its length (tiles), at most this many times. */
 const READ = 0.25;
 const READS = 400;
+/** A skin that needs at least this many pieces is not laid of fine ones where bigger do (about twice as many are laid). */
+const FEW = 64;
 /** Two stretches laid differently reach this far into each other (tiles). */
 const INTO = 0.15;
 
@@ -46,12 +52,83 @@ interface Run {
   readonly skin: Measured | null;
 }
 
-/** The pieces of a `sweep` part; null when it is refused (c.refuse says why). */
+/** What laying a body came to: its pieces, or why it is refused. */
+interface Body {
+  readonly laid: Placed[] | null;
+  readonly refused: ReadonlyArray<readonly [message: string, hint: string]>;
+  readonly notes: readonly string[];
+  /** What another piece of the design is held against (none: refused before a skin was laid). */
+  readonly skin?: Laid;
+}
+
+/** What a body's skin came to. */
+interface Laid {
+  /** How many pieces it takes: about, where it is refused as too many. */
+  readonly takes: number;
+  /** How thick it is, and how wide its inside is where people are to get in (null: they are not). */
+  readonly thick: number;
+  readonly wide: number | null;
+  readonly uses: readonly Measured[];
+  /** About how many of one other piece would do instead; null where that does not suit. */
+  readonly instead: (m: Measured) => number | null;
+}
+/** Bodies by all that they are laid from: one takes seconds when it is big, and most calls of a session change none. */
+const BODIES = contentCache<Body>(64);
+
+/** The pieces of a `sweep` part; null when it is refused (c.refuse says why). `design`: every prop of its design. */
 export function bodyPieces(
   part: AssemblySweep,
   pieces: readonly ArrangePiece[],
   floorPieces: readonly ArrangePiece[],
+  design: readonly ArrangePiece[],
   c: CopyContext,
+  carried?: AlongWay["carried"],
+): Placed[] | null {
+  const facts = [...pieces, ...floorPieces].map((p) => [c.keyOf(p.variant.uuid), c.snaps.snapshotOf(p) ?? null]); // prettier-ignore
+  const drawn = (carried && lineOf(part, c)?.points.map((p) => carried.to(p))) ?? null;
+  const key = canonicalJson([{ ...part, note: undefined }, c.seed, c.label, facts, drawn]);
+  const { laid, refused, notes, skin } = BODIES(key, () => {
+    const body = { refused: [] as Array<readonly [string, string]>, notes: [] as string[] };
+    let skin: Laid | undefined;
+    const own: CopyContext = {
+      ...c,
+      refuse: (message, hint) => body.refused.push([message, hint]),
+      log: { problems: [], notes: body.notes, moves: [] },
+    };
+    const laid = layBody(part, pieces, floorPieces, own, (s) => (skin = s), carried);
+    return { ...body, laid, ...(skin ? { skin } : {}) };
+  });
+  const better = skin ? betterOf(skin, design, c) : "";
+  for (const [message, hint] of refused) c.refuse(message, `${hint}${better}`);
+  pushAll(c.log.notes, notes.map((n) => `${n}${better}`)); // prettier-ignore
+  return laid;
+}
+
+/** Another piece of the design that would do better: far fewer of it, or a thinner one where the inside is narrow. */
+function betterOf(skin: Laid, design: readonly ArrangePiece[], c: CopyContext): string {
+  const others = design.flatMap((p) => {
+    const m = measured(p, c.snaps);
+    const takes = skin.uses.some((u) => u.piece.variant.uuid === p.variant.uuid) ? null : skin.instead(m);
+    return takes === null || takes > HALF ? [] : [{ m, takes, more: 2 * (skin.thick - m.depth) }];
+  });
+  const name = (m: Measured): string => c.keyOf(m.piece.variant.uuid);
+  if (skin.takes > HALF) {
+    // (the finest of those: it follows the shape best)
+    const [fewer] = others.filter((o) => o.takes < skin.takes / 2).sort((a, b) => b.takes - a.takes);
+    return fewer ? `; of ${name(fewer.m)} it would take about ${String(fewer.takes)}` : "";
+  }
+  const [thinnest] = others.sort((a, b) => b.more - a.more);
+  return thinnest && skin.wide !== null && thinnest.more > Math.max(0.2, 0.15 * skin.wide)
+    ? `; ${name(thinnest.m)}, ${num(thinnest.m.depth)} thick, would leave ${num(thinnest.more)} more, for about ${String(thinnest.takes)} pieces`
+    : "";
+}
+
+function layBody(
+  part: AssemblySweep,
+  pieces: readonly ArrangePiece[],
+  floorPieces: readonly ArrangePiece[],
+  c: CopyContext,
+  say: (skin: Laid) => void,
   carried?: AlongWay["carried"],
 ): Placed[] | null {
   const no = (message: string, hint: string): null => {
@@ -80,7 +157,7 @@ export function bodyPieces(
   });
   const shape = swelling(line, part.radius, Array.isArray(part.path) ? part.path.length : null);
   const listed = pieces.map((p) => measured(p, c.snaps));
-  const runs = runsOf(shape, stretch, listed, total);
+  const runs = laidFrom(shape, stretch, listed, total);
   if (!Array.isArray(runs)) {
     const { across, band, flat, steep } = runs;
     const wide = flat < 0.5 ? Math.min(across, band) : across;
@@ -104,6 +181,15 @@ export function bodyPieces(
   const [zero, far] = [start ? on : 0, reached(long.line).ends.at(-1) as number];
   const [body, whole] = [new BodyField(shape, stretch), new BodyField(long, stretch)];
   const skins = runs.flatMap((r) => r.skin ?? []);
+  const thick = Math.max(0, maxOf(skins.map((s) => s.depth)));
+  const instead = (m: Measured): number | null => {
+    const alone = laidFrom(shape, stretch, [m], total);
+    return Array.isArray(alone) && alone.every((r) => r.skin) ? 2 * fewestOf(shape, stretch, alone) : null;
+  };
+  const many = (takes: number): null => {
+    say({ takes, thick, wide: null, uses: skins, instead });
+    return tooMany(c, takes);
+  };
   const floors: BodyFloor[] = [];
   for (const [i, { y }] of (part.floors ?? []).entries()) {
     const floorPiece = floorPieces[i] as ArrangePiece;
@@ -114,7 +200,7 @@ export function bodyPieces(
     if (laid === null)
       return no(
         `its floor at ${num(y)} lies outside it, or where it is too narrow for one`,
-        `put the top of a floor between ${num(body.bottom)} and ${num(body.top)}, where the body is wide`,
+        `put the top of a floor between ${num(body.bottom)} and ${num(body.top)}, where the body is well over ${num(2 * thick)} wide: its skin is ${num(thick)} thick on each side`,
       );
     if (laid.pieces.length === 0)
       return no(
@@ -123,7 +209,8 @@ export function bodyPieces(
       );
     floors.push(laid);
   }
-  const instead = new Set<BodyFloor>();
+  const ways = cuts.map((cut) => through(cut, body, thick));
+  let low = -Infinity;
   const out: Placed[] = [];
   const said: string[] = [];
   for (const [i, r] of runs.entries()) {
@@ -148,8 +235,8 @@ export function bodyPieces(
     }
     const own = new BodyField(mine, stretch);
     const fewest = fewestIn(own, r.skin);
-    // (what overlaps, and what lies behind a step, comes to as many again and more)
-    if (fewest > CAP) return tooMany(c, 2 * fewest);
+    // (well over the limit before it is laid: a guess refuses nothing that may fit)
+    if (fewest > 1.5 * CAP) return many(2 * fewest);
     const [a, b] = [mine.line.points[0] as V3, mine.line.points.at(-1) as V3];
     const skin = skinOf(
       {
@@ -159,7 +246,7 @@ export function bodyPieces(
           : own,
         stands: Math.hypot(b[0] - a[0], b[2] - a[2]) <= Math.abs(b[1] - a[1]),
         headings: headingsOf(mine.line.points),
-        cuts,
+        cuts: ways,
         floors,
       },
       r.skin,
@@ -167,10 +254,11 @@ export function bodyPieces(
       c.snaps,
       `${c.seed}/${String(i)}`,
     );
-    if (out.length + skin.takes > CAP) return tooMany(c, out.length + skin.takes);
+    if (out.length + skin.takes > CAP) return many(out.length + skin.takes);
     pushAll(out, skin.pieces);
-    for (const f of skin.instead) instead.add(f);
-    said.push(`${countsOf(skin.pieces, c)} in ${String(skin.courses)} courses`);
+    low = Math.max(low, skin.low);
+    // (a short stretch that its neighbours reach over needs none)
+    if (skin.pieces.length > 0) said.push(`${countsOf(skin.pieces, c)} in ${String(skin.courses)} courses`);
   }
   for (const f of floors) said.push(`${countsOf(f.pieces, c)} in a floor at ${num(f.y)}`);
   const idle = cuts.findIndex(
@@ -185,23 +273,51 @@ export function bodyPieces(
   }
   if (!c.open) {
     // (a floor closes the body only where it lies in place of its skin)
-    const closing = [...instead].flatMap((f) => f.pieces);
+    const closing = floors.filter((f) => f.y <= low).flatMap((f) => f.pieces);
     const [p, wide] = [line.points, 1.5 * maxOf([...stretch])];
     const seen = leaks(line, body, whole, [...out, ...closing], {
-      cuts,
-      course: maxOf([0, ...skins.map((s) => s.height)]),
+      cuts: ways,
+      deep: thick,
+      low,
+      course: Math.max(0, maxOf(skins.map((s) => s.height))),
       ends: [
         ...(start ? [{ at: p[0] as V3, from: p[1] as V3, round: wide * radiusAt(shape, 0) }] : []),
         ...(end ? [{ at: p.at(-1) as V3, from: p.at(-2) as V3, round: wide * radiusAt(shape, total) }] : []),
       ],
     });
-    if (seen.share > OPEN_SHARE && seen.at)
+    if (seen.share > OPEN_SHARE && seen.at) {
+      const at = seen.at;
+      const long = maxOf(skins.map((s) => s.length));
+      const cut = cuts.findIndex((b) => within(at, b, long, long)) + 1;
+      const [where, hint] =
+        at[1] < low
+          ? [
+              ", between its lowest floor and its skin",
+              "put that floor a little higher, or use a smaller piece",
+            ]
+          : cut > 0
+            ? [
+                `, beside its cut ${String(cut)}: a piece ${num(long)} long finds no room there and would reach into the cut`,
+                `use a piece at most ${num(long / 2)} long, or a smaller cut or a wider body there`,
+              ]
+            : ["", "use a smaller piece, a thicker body or a gentler bend there"];
       return no(
-        `its skin would not close: ${num(seen.share * 100)} % of the lines from one place inside get out, such as at [${seen.at.map(num).join(", ")}]`,
-        "use a smaller piece, a thicker body or a gentler bend there",
+        `its skin would not close: ${num(seen.share * 100)} % of the lines from one place inside get out, such as at [${at.map(num).join(", ")}]${where}`,
+        hint,
       );
+    }
   }
-  c.log.notes.push(`${c.label}: a body of ${said.join(", then ")}`);
+  const all = [...out, ...floors.flatMap((f) => f.pieces)];
+  if (all.length > CAP) return many(all.length);
+  // (the inside, where people are to get in)
+  const heights = floors.length > 0 ? floors.map((f) => f.y) : cuts.length > 0 || start || end ? [null] : [];
+  const rooms = skins.length > 0 ? heights.map((y) => ({ y, ...roomIn(line, all, y) })) : [];
+  const skinned = skins.length > 0 ? [`its skin is ${num(thick)} thick`] : [];
+  c.log.notes.push(
+    [`${c.label}: a body of ${said.join(", then ")}`, ...skinned, ...rooms.map(roomWords)].join("; "),
+  );
+  const wide = rooms.length > 0 ? minOf(rooms.map((r) => r.wide)) : null;
+  say({ takes: all.length, thick, wide, uses: skins, instead });
   const laid = floors.flatMap((f, i) =>
     f.pieces.map((p, k): Placed => ({
       ...p,
@@ -209,7 +325,15 @@ export function bodyPieces(
       ...(k === 0 ? { carries: { decks: [f.deck], ways: [] } } : {}),
     })),
   );
-  return out.length + laid.length > CAP ? tooMany(c, out.length + laid.length) : [...out, ...laid];
+  return [...out, ...laid];
+}
+
+/** "clear over its floor at 0.5: 3.2 wide, 4.1 high". */
+function roomWords({ y, wide, high }: { y: number | null; wide: number; high: number }): string {
+  const size = (v: number): string => (v === Infinity ? "open" : num(v));
+  const room =
+    wide > 0 ? `${size(wide)} wide, ${size(high)} high` : "none along its path, its pieces fill it";
+  return `clear ${y === null ? "inside" : `over its floor at ${num(y)}`}: ${room}`;
 }
 
 /** How thick a body's skins are at most, at its flanks or its top (0: it has none). */
@@ -231,6 +355,39 @@ function opens(cut: Cut, body: BodyField, skins: readonly Measured[]): boolean {
       }),
     ),
   );
+}
+
+/**
+ * A cut that ends inside a skin `deep` thick, made to go through it: else a strip of the wall stands behind a door. Its
+ * innermost side is moved in to where the skin behind the thinnest place on it ends.
+ */
+function through({ lo, hi }: Cut, body: BodyField, deep: number): Cut {
+  const middle = lo.map((v, k) => (v + (hi[k] as number)) / 2);
+  const at = (k: number, v: number, rest: readonly number[] = middle): V3 =>
+    [0, 1, 2].map((i) => (i === k ? v : (rest[i] as number))) as unknown as V3;
+  const sides = [0, 1, 2].flatMap((k) => [
+    { k, out: -1, v: hi[k] as number },
+    { k, out: 1, v: lo[k] as number },
+  ]);
+  const [inner] = sides.sort((a, b) => body.at(...at(a.k, a.v)) - body.at(...at(b.k, b.v)));
+  if (inner === undefined || body.at(...at(inner.k, inner.v)) >= 0) return { lo, hi };
+  const { k, out, v } = inner;
+  /** From a place on that side back out through the skin: what is missing of its thickness. */
+  const missing = (rest: readonly number[]): number => {
+    if (body.at(...at(k, v, rest)) >= 0) return 0;
+    let far = 0;
+    while (far < deep && body.at(...at(k, v + out * far, rest)) < 0) far += 0.05;
+    return Math.max(0, deep - far);
+  };
+  const spread = [0.02, 0.5, 0.98];
+  const places = spread.flatMap((a) =>
+    spread.map((b) =>
+      [a, b, k === 0 ? a : b].map((t, i) => (1 - t) * (lo[i] as number) + t * (hi[i] as number)),
+    ),
+  );
+  const by = maxOf(places.map(missing));
+  const moved = v - out * (by > 0 ? by + 0.05 : 0);
+  return out < 0 ? { lo, hi: at(k, moved, hi) } : { lo: at(k, moved, lo), hi };
 }
 
 function tooMany(c: CopyContext, count: number): null {
@@ -306,8 +463,35 @@ function sectionAt(s: Swelling, stretch: V3, from: number, to: number): Section 
 /** How thick a line of a piece is up; where the line climbs, as much of its length counts (pieces cannot tilt). */
 const bandOf = (m: Measured, { flat, steep }: Section): number => m.length * steep + m.height * flat;
 
-/** What a path is laid from, stretch by stretch; or a place where nothing of the list suits. */
-function runsOf(s: Swelling, stretch: V3, listed: readonly Measured[], total: number): Run[] | Section {
+/**
+ * What a path is laid from, stretch by stretch, or a place where nothing of the list suits. Pieces fine enough to
+ * follow the shape well, while that takes few or not much more than the biggest that suit: else a small piece listed
+ * for a thin end would make all of it dearer.
+ */
+function laidFrom(s: Swelling, stretch: V3, listed: readonly Measured[], total: number): Run[] | Section {
+  const fine = runsOf(s, stretch, listed, total, true);
+  const big = runsOf(s, stretch, listed, total, false);
+  if (!Array.isArray(fine) || !Array.isArray(big)) return fine;
+  const same = fine.every(({ skin }, i) => skin === big[i]?.skin);
+  const cost = (runs: readonly Run[]): number => fewestOf(s, stretch, runs);
+  return same || cost(fine) <= Math.max(FEW, 2 * cost(big)) ? fine : big;
+}
+
+/** The fewest pieces the skins of a path can take. */
+const fewestOf = (s: Swelling, stretch: V3, runs: readonly Run[]): number =>
+  runs.reduce(
+    (sum, r) => sum + (r.skin ? fewestIn(new BodyField(between(s, r.from, r.to), stretch), r.skin) : 0),
+    0,
+  );
+
+/** What a path is laid from, of pieces that follow the shape well where some do (`fine`), or of the biggest that suit. */
+function runsOf(
+  s: Swelling,
+  stretch: V3,
+  listed: readonly Measured[],
+  total: number,
+  fine: boolean,
+): Run[] | Section {
   const n = Math.max(1, Math.min(READS, Math.ceil(total / READ)));
   const runs: Run[] = [];
   for (let i = 0; i < n; i++) {
@@ -335,7 +519,7 @@ function runsOf(s: Swelling, stretch: V3, listed: readonly Measured[], total: nu
     );
     const skin = single(1)
       ? null
-      : (suits(0.65 * wide, 0.4 * high) ??
+      : ((fine ? suits(0.65 * wide, 0.4 * high) : undefined) ??
         suits(0.8 * wide, 1.05 * high) ??
         slim ??
         (single(LOOSE) ? null : undefined));
@@ -355,8 +539,9 @@ function runsOf(s: Swelling, stretch: V3, listed: readonly Measured[], total: nu
 }
 
 /**
- * The fewest pieces a skin can take, from a coarse look at the body: the faces round it by the most of them one piece
- * covers, or its tops and bottoms likewise. What this refuses would be refused once laid.
+ * The fewest pieces a skin can take, from a coarse look at the body: the faces round it by what one piece adds to them
+ * beside and over the others, or its tops and bottoms likewise. (Its cuts and its open ends, which need none, are
+ * counted with them; most skins take about twice as many.)
  */
 function fewestIn(body: BodyField, m: Measured): number {
   const plan = body.plan(-Infinity, Infinity);
@@ -368,7 +553,7 @@ function fewestIn(body: BodyField, m: Measured): number {
   const none = new Float32Array(g.nx * g.nz).fill(1);
   let below = none;
   for (let k = 0; k <= 24; k++) {
-    const v = k < 24 ? body.slice(body.bottom + (k + 0.5) * rise, g) : none;
+    const v = k < 24 ? body.slice(body.bottom + (k + 0.5) * rise, g, 0) : none;
     const inside = (c: number): boolean => (v[c] ?? 1) < 0;
     for (let c = 0; c < v.length; c++) {
       if (inside(c) !== (below[c] as number) < 0) level++;
@@ -378,7 +563,6 @@ function fewestIn(body: BodyField, m: Measured): number {
     below = v;
   }
   // (steps along the grid are at most root 2 longer than the outline they follow)
-  return Math.ceil(
-    Math.max((sides * q * rise) / Math.SQRT2 / (m.length * m.height), (level * q * q) / (m.length * m.depth)),
-  );
+  const round = (sides * q * rise) / Math.SQRT2 / courseStep(m);
+  return Math.ceil(Math.max(round, (level * q * q) / m.depth) / rowStep(m));
 }

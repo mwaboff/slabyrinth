@@ -284,6 +284,24 @@ function unionByOp(
   return inner.message.startsWith(at) ? inner : { ...inner, message: `${at}: ${inner.message}` };
 }
 
+/**
+ * The fields an assembly part has that its form does not, where the one at `path` is missing: most often that one under
+ * another name ('; "pieces" is no field there: did you mean "piece"?').
+ */
+function misnamed(root: unknown, rootSchema: z.ZodType, path: readonly Key[]): string {
+  const at = path.slice(0, -1);
+  const [part, form] = [valueAt(root, at), schemaAt(rootSchema, root, at)];
+  if (!path.includes("parts") || !isRecord(part) || !(form instanceof z.ZodObject)) return "";
+  const known = Object.keys(form.shape);
+  const strays = Object.keys(part).filter((k) => !known.includes(k));
+  return strays
+    .map((k) => {
+      const near = nearest(k, known) ?? (strays.length === 1 ? String(path.at(-1)) : undefined);
+      return `; "${k}" is no field there${near === undefined ? "" : `: did you mean "${near}"?`}`;
+    })
+    .join("");
+}
+
 /** Maps one Zod issue to a PlanIssue. `root` is the raw input; `rootSchema` the schema it was parsed with. */
 export function zodIssueToPlanIssue(
   issue: z.core.$ZodIssue,
@@ -319,7 +337,7 @@ export function zodIssueToPlanIssue(
     case "invalid_type": {
       if (actual === undefined) {
         message = `required field "${String(last)}" is missing`;
-        hint = `add "${String(last)}" (${issue.expected})`;
+        hint = `add "${String(last)}" (${issue.expected})${misnamed(root, rootSchema, path)}`;
       } else {
         message = `expected ${issue.expected} at ${pointer}, got ${describe(actual)}`;
         hint = issue.expected === "int" ? "use a whole number" : `use a value of type ${issue.expected}`;
@@ -409,11 +427,10 @@ export function zodIssueToPlanIssue(
       } else if (last === "from" || last === "to") {
         message = `route endpoint at ${pointer} must be an area id or a [x, y] cell, got ${describe(actual)}`;
         hint = 'use an area id like "hall" or a cell like [4, 7]';
-      } else if (actual === undefined && last === "outline" && path.includes("parts")) {
-        // (a loft's outline, an assembly part's union of forms, absent: missing, as any required field; only there,
-        // so no other message, and none a released generator gives, changes)
-        message = `required field "${last}" is missing`;
-        hint = `add "${last}"`;
+      } else if (actual === undefined && path.includes("parts")) {
+        // (a field of an assembly part that takes several forms, absent: missing, as any required field)
+        message = `required field "${String(last)}" is missing`;
+        hint = `add "${String(last)}"${misnamed(root, rootSchema, path)}`;
       } else {
         const named = unionByOp(issue, actual, root, rootSchema, path, pointer);
         if (named) return { ...named, ...(ids.elementId !== undefined ? { elementId: ids.elementId } : {}) };

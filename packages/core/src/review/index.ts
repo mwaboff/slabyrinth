@@ -44,9 +44,11 @@ export { BRIEF_WORDS, briefCheckLine, briefNotes, briefWords } from "./brief";
 export { NATURAL_FEATURES, NATURAL_MATERIALS, REVIEW } from "./thresholds";
 export {
   boxFill,
+  builtThings,
   components,
   longestInnerStraight,
   longestStraight,
   outline,
+  shareOfSpace,
   squareCorners,
 } from "./metrics";

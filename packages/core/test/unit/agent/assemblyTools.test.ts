@@ -421,6 +421,18 @@ describe("an operator part is judged as that operator, and a field on the wrong 
     expect(t).not.toMatch(/\\"(\w+)\\" → did you mean \\"\1\\"/);
   };
 
+  it("a field under a wrong name is named, with the one that was meant", async () => {
+    const points = [0, 3].map((x) => [x, 0, 0]);
+    const line = await write([{ op: "along", pieces: "brick", points }]);
+    expect(line.ok).toBe(false);
+    expect(text(line)).toContain('the along part at /parts/0: required field \\"piece\\" is missing');
+    expect(text(line)).toContain('\\"pieces\\" is no field there: did you mean \\"piece\\"?');
+    expect(text(line)).toContain('\\"points\\" is no field there');
+    expect(text(line)).not.toContain("does not match any allowed form");
+    const at = await write([{ piece: "brick", pos: [0, 0, 0] }]);
+    expect(text(at)).toContain('\\"pos\\" is no field there: did you mean \\"at\\"?');
+  });
+
   it("a stack written with a piece of its own is refused as a stack, never with the piece form's fields", async () => {
     const out = await write([{ op: "stack", piece: "brick", at: [0, 0, 1], rise: 1, count: 3 }]);
     expect(out.ok).toBe(false);

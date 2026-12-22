@@ -15,6 +15,8 @@ export interface Swelling {
 
 /** Two stretches of a path reach this far into each other (tiles): the plane they meet in lies inside the body. */
 const SEAM = 0.05;
+/** A stretch brings the field to 0.02 no further from its box than this: 0.02 and a seam, times the widest stretch, 5. */
+const NEAR = 0.4;
 
 /** One stretch of the path: `d` along it divided by `stretch`, `real` its direction as it lies. */
 interface Leg {
@@ -85,33 +87,65 @@ export class BodyField {
     this.top = reach(1);
   }
 
+  /** The field at a point; no less than it is there where that is over 0.02 (Infinity: nothing of the body is near). */
   at(x: number, y: number, z: number): number {
     let best = Infinity;
-    for (let i = 0; i < this.legs.length; i++) best = Math.min(best, this.leg(i, x, y, z));
+    for (let i = 0; i < this.legs.length; i++) {
+      const { lo, hi } = this.legs[i] as Leg;
+      const past = Math.max(lo[0] - x, x - hi[0], lo[1] - y, y - hi[1], lo[2] - z, z - hi[2]);
+      if (past < NEAR) best = Math.min(best, this.leg(i, x, y, z, best));
+    }
     return best;
   }
 
-  private leg(i: number, x: number, y: number, z: number): number {
+  /** The field of one leg at a point; where it is no lower than `best`, any number that is not either. */
+  private leg(i: number, x: number, y: number, z: number, best: number): number {
     const g = this.legs[i] as Leg;
     const s = this.stretch;
     const [px, py, pz] = [(x - g.a[0]) / s[0], (y - g.a[1]) / s[1], (z - g.a[2]) / s[2]];
     if (g.long2 === 0) return Math.hypot(px, py, pz) - g.ra;
     const t = (px * g.d[0] + py * g.d[1] + pz * g.d[2]) / g.long2;
-    const radius = g.ra + (g.rb - g.ra) * Math.max(0, Math.min(1, t));
-    const round = Math.hypot(px - g.d[0] * t, py - g.d[1] * t, pz - g.d[2] * t) - radius;
     // (the path's own ends are cut square to it as it lies; at a bend the next stretch takes over)
     const long = Math.sqrt(g.long2);
     const along =
       g.first || g.last ? (x - g.a[0]) * g.real[0] + (y - g.a[1]) * g.real[1] + (z - g.a[2]) * g.real[2] : 0;
-    const cut = Math.max(
-      round,
+    const past = Math.max(
       g.first ? -along : -t * long - SEAM,
       g.last ? along - g.long : (t - 1) * long - SEAM,
     );
-    const o = t <= 1 || g.last ? undefined : (this.legs[i + 1] ?? this.legs[0]);
-    if (!o) return cut;
-    const [qx, qy, qz] = [(x - o.a[0]) / s[0], (y - o.a[1]) / s[1], (z - o.a[2]) / s[2]];
-    return qx * o.d[0] + qy * o.d[1] + qz * o.d[2] < 0 ? Math.min(cut, Math.hypot(qx, qy, qz) - g.rb) : cut;
+    let bend = Infinity;
+    if (t > 1 && !g.last) {
+      const o = (this.legs[i + 1] ?? this.legs[0]) as Leg;
+      const [qx, qy, qz] = [(x - o.a[0]) / s[0], (y - o.a[1]) / s[1], (z - o.a[2]) / s[2]];
+      if (qx * o.d[0] + qy * o.d[1] + qz * o.d[2] < 0) bend = Math.hypot(qx, qy, qz) - g.rb;
+    }
+    if (past >= best) return bend;
+    const radius = g.ra + (g.rb - g.ra) * Math.max(0, Math.min(1, t));
+    const round = Math.hypot(px - g.d[0] * t, py - g.d[1] * t, pz - g.d[2] * t) - radius;
+    return Math.min(bend, Math.max(round, past));
+  }
+
+  /**
+   * Where along x, at a height and a z, a leg can bring the field under `most`: between its ends, less than that past
+   * each, or in the wedge of the bend after it. (On a smooth path a leg is far shorter than it is thick, and its box
+   * holds many others.)
+   */
+  private along(i: number, y: number, z: number, most: number): readonly [number, number] {
+    const g = this.legs[i] as Leg;
+    if (g.long2 === 0) return [-Infinity, Infinity];
+    /** Where a point is further than `least` along `n` from `o` (`way` -1: less far). */
+    const past = (o: V3, n: V3, least: number, way: 1 | -1): readonly [number, number] => {
+      const more = least - n[1] * (y - o[1]) - n[2] * (z - o[2]);
+      if (n[0] === 0) return way * more < 0 ? [-Infinity, Infinity] : [Infinity, -Infinity];
+      return way * n[0] > 0 ? [o[0] + more / n[0], Infinity] : [-Infinity, o[0] + more / n[0]];
+    };
+    const slope = (of: Leg): V3 => each((k) => of.d[k] / this.stretch[k]);
+    const over = (most + SEAM) * Math.sqrt(g.long2);
+    const o = (this.legs[i + 1] ?? this.legs[0]) as Leg;
+    const from = g.first ? past(g.a, g.real, -most, 1) : past(g.a, slope(g), -over, 1);
+    const to = g.last ? past(g.a, g.real, g.long + most, -1) : past(g.a, slope(g), g.long2 + over, -1);
+    const bend = g.last ? to : past(o.a, slope(o), 0, -1);
+    return [Math.max(from[0], Math.min(to[0], bend[0])), Math.min(from[1], Math.max(to[1], bend[1]))];
   }
 
   /** The box in plan of what the body has between two heights: [x0, z0, x1, z1]; null where it has nothing. */
@@ -128,19 +162,24 @@ export class BodyField {
     return box;
   }
 
-  /** The field over a level slice (1 where nothing of the body is near). */
-  slice(y: number, g: Grid): Float32Array<ArrayBuffer> {
-    const out = new Float32Array(g.nx * g.nz).fill(1);
+  /** The field over a level slice, up to `most`; with 0, only where it is below that is told, not by how much. */
+  slice(y: number, g: Grid, most: 0 | 1 = 1): Float32Array<ArrayBuffer> {
+    const out = new Float32Array(g.nx * g.nz).fill(most);
     this.legs.forEach((l, k) => {
       if (y < l.lo[1] || y > l.hi[1]) return;
       const from = (v: number, o: number): number => Math.max(0, Math.floor((v - o) / g.q) - 2);
       const to = (v: number, o: number, n: number): number => Math.min(n - 1, Math.ceil((v - o) / g.q) + 2);
-      const [i0, i1] = [from(l.lo[0], g.x0), to(l.hi[0], g.x0, g.nx)];
-      for (let j = from(l.lo[2], g.z0); j <= to(l.hi[2], g.z0, g.nz); j++)
-        for (let i = i0; i <= i1; i++) {
+      for (let j = from(l.lo[2], g.z0); j <= to(l.hi[2], g.z0, g.nz); j++) {
+        const z = g.z0 + j * g.q;
+        const [x0, x1] = this.along(k, y, z, most);
+        const last = to(Math.min(x1, l.hi[0]), g.x0, g.nx);
+        for (let i = from(Math.max(x0, l.lo[0]), g.x0); i <= last; i++) {
           const c = j * g.nx + i;
-          out[c] = Math.min(out[c] as number, this.leg(k, g.x0 + i * g.q, y, g.z0 + j * g.q));
+          const best = out[c] as number;
+          if (most === 0 && best < 0) continue;
+          out[c] = Math.min(best, this.leg(k, g.x0 + i * g.q, y, z, best));
         }
+      }
     });
     return out;
   }

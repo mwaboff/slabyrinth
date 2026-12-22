@@ -130,6 +130,9 @@ const KNOWN_UNSHOWN = [
   "write_assembly.parts: maxItems enforced 160, shown nothing",
   "write_assembly.parts: minItems enforced 1, shown nothing",
   "write_assembly.pieces[].id: maxLength enforced 64, shown nothing",
+  // find_pieces show (the contract's pictures of single pieces): taken, but not offered while no app draws them
+  // (PieceIndex.sheet), as every call for one was answered "not available here"
+  "find_pieces: properties colour,kind,like,page,shape,show,size,theme,use,words vs shown colour,kind,like,page,shape,size,theme,use,words",
 ];
 
 describe("tool input schemas: what is enforced is what the model is shown", () => {
