@@ -53,6 +53,8 @@ const NARROW = 0.65;
 const PAST = 0.05;
 /** A piece slid clear of a cut or a floor stands no further out of the body than this. */
 const ASIDE = 0.25;
+/** A floor no higher than this over the body's bottom, about as much as it is thick, takes that bottom's place. */
+const BASE = 0.35;
 /** A floor and the skin reach this far into each other, off the skin's inner face. */
 export const INTO = 0.12;
 /** A piece of the skin with its top closer than this under a floor's top would show through it. */
@@ -109,8 +111,7 @@ export function skinOf(
     if (count > most || (done >= 4 && taken() > 1.5 * most))
       return { pieces: [], courses, low, takes: taken() };
     done++;
-    const { y, reach } = rows[k] as Course;
-    const middle = y + m.height / 2;
+    const { y, middle, reach } = rows[k] as Course;
     const plan = whole.plan(middle - reach, middle + reach);
     if (plan === null) continue;
     const g = gridOver(plan, cell, 0.3);
@@ -205,16 +206,20 @@ export function skinOf(
   return { pieces: by.flat(), courses, low, takes: count };
 }
 
-/** A course of a skin: how high it stands, and how far from its middle it covers tops and bottoms: to the next's. */
+/**
+ * A course of a skin: how high it stands, the height it follows the body at (its middle, or that of a place less high
+ * than it), and how far from there it covers tops and bottoms: to the next course's.
+ */
 interface Course {
   readonly y: number;
+  readonly middle: number;
   readonly reach: number;
 }
 
 /**
  * The courses from a body's bottom to its top, evenly. A floor starts them anew from its top, and those under it end a
- * hair below that: what stood across it would be a sill in every way in. (Where that leaves less than half a piece's
- * height under the lowest floor, the floor is the bottom.)
+ * hair below that: what stood across it would be a sill in every way in. (Pieces too high to stand under the lowest
+ * floor reach below the body, into its ground; a floor within `BASE` of the bottom is the bottom.)
  */
 function coursesOf(body: BodyField, floors: readonly BodyFloor[], m: Measured): Course[] {
   const inside = floors.map((f) => f.y).filter((y) => y > body.bottom + PROUD && y < body.top - PROUD);
@@ -223,15 +228,17 @@ function coursesOf(body: BodyField, floors: readonly BodyFloor[], m: Measured): 
   return [...tops.map((y) => y - 2 * PROUD), body.top].flatMap((to, i) => {
     const [tall, low] = [to - from, from];
     from = to - courseOverlap(m.height);
-    if (i === 0 && tops.length > 0 && tall < m.height / 2) return [];
+    if (i === 0 && tops.length > 0 && tall < BASE) return [];
     const count = Math.max(1, Math.ceil((tall - m.height) / courseStep(m) - 1e-6) + 1);
     const pitch = count > 1 ? (tall - m.height) / (count - 1) : m.height;
     // (one that is higher than its place ends where that does, or shares it out where there is no floor)
     const only = low + (tall - m.height) / (tops.length > 0 ? 1 : 2);
-    return Array.from({ length: count }, (_, k) => ({
-      y: count > 1 ? low + k * pitch : only,
-      reach: Math.max(pitch, m.height / 2),
-    }));
+    const reach = Math.max(pitch, m.height / 2);
+    if (count === 1) return [{ y: only, middle: low + tall / 2, reach }];
+    return Array.from({ length: count }, (_, k): Course => {
+      const y = low + k * pitch;
+      return { y, middle: y + m.height / 2, reach };
+    });
   });
 }
 
