@@ -30,11 +30,11 @@ in the same PR and say why.
 
 ## Frozen output
 
-- Generators 1–8 and the released prompt, principles and tool texts (`agent/*.frozen*.ts`, the versions marked
-  released in `agent/prompt.ts`, through sp-1.18.0, dp-1.6.0 and tools-1.14.0) are byte-frozen; their builds are
-  never regenerated. Generator 9 is open, with the working texts sp-1.19.0, dp-1.7.0 and
-  tools-1.15.0. Opening or releasing one: CONTRIBUTING.md "Opening and releasing a
-  generator"; the owner approves that contract change. (When generator 9 is released, this line moves on to 10.)
+- Generators 1–9 and the released prompt, principles and tool texts (`agent/*.frozen*.ts`, the versions marked
+  released in `agent/prompt.ts`, through sp-1.19.0, dp-1.7.0 and tools-1.15.0) are byte-frozen; their builds are
+  never regenerated. No generator is open; the working texts still equal the released ones. The next behaviour or text
+  change first opens generator 10 with sp-1.20.0 and tools-1.16.0 (dp-1.8.0 if the principles change). Opening or
+  releasing one: CONTRIBUTING.md "Opening and releasing a generator"; the owner approves that contract change.
 - A behaviour difference between generators is a new switch in `plan/generator.ts` `SWITCHES`, read where it differs.
 - While a generator is open, a change to its golden is deliberate: commit it with one line of reason per changed plan.
 

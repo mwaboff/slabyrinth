@@ -46,7 +46,8 @@ export const PLAN_SCHEMA = "slabyrinth/plan@1" as const;
  *     pieces placed on their measured shapes with every joint closed and every part connected, every tile stored
  *     on the game's grid, furnished rooms on the upper storeys of buildings, reached by ladders. Released in
  *     0.7.0 and frozen since (test/golden/generator8 pins it).
- *  9: opened after 0.7.0; builds exactly as 8 until its first switch. Open.
+ *  9: opened after 0.7.0; builds exactly as 8 until its first switch. Released in 0.8.0 and frozen since
+ *     (test/golden/generator9 pins it).
  *  What each version does is its profile in plan/generator.ts (`generatorProfile(plan)`): new behaviour is a named
  *  switch, off in the released profiles and on from the open generator; code reads the switch, never the number.
  */

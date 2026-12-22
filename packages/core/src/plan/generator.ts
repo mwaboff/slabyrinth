@@ -13,10 +13,11 @@ import { GENERATOR_VERSIONS, type GeneratorVersion } from "../contracts/plan";
  *   - VOCABULARY: plan words a generator understands beyond the base set.
  *
  * A switch is on in its first generator and in every later one, by construction, so the SWITCHES table read top to
- * bottom is the changelog of the generators. Generators 1 to 8 are released: what they turn on is frozen, and so is
- * their output (test/golden/generator2 to generator8). Generator 9 is open: new behaviour is a new switch that starts
- * in it. A later generator never switches an old behaviour off: it adds a new switch for the new behaviour, and the
- * code reads the new one first. How a generator is opened and released: CONTRIBUTING.md.
+ * bottom is the changelog of the generators. Generators 1 to 9 are released: what they turn on is frozen, and so is
+ * their output (test/golden/generator2 to generator9). None is open after 0.8.0: the next behaviour change first opens
+ * generator 10, and its switches start there. A later generator never switches an old behaviour off: it adds a new
+ * switch for the new behaviour, and the code reads the new one first. How a generator is opened and released:
+ * CONTRIBUTING.md.
  *
  * Palette roles carry their own first generator (`minGenerator` in the palette data, palette/resolve.ts): palettes
  * are data, generated and user-written, so they name a version rather than a switch. A test keeps the roles of the
@@ -839,7 +840,7 @@ const SWITCHES = {
     "A building whose plan states its storeys (a count, or a list) has that many storeys when its style draws a design for it (a lone wing with no roof or volumes of its own): the design is drawn with the stated count, and a design that still comes out with another (its massing adds or drops a storey) is not taken, so the building is built from the style's own profile, as one with a roof or volumes is (resolve/structure.ts drawDesigns). Before, a drawn design chose its own count and the plan's was ignored (a three-storey inn could come out with two, a four-storey wizard's tower with eight).",
   ),
 
-  // ── generator 9 (open) ──
+  // ── generator 9 (released in 0.8.0) ──
   memberOwnLine: on(
     9,
     "An assembly's member is read on the line its pieces were laid along, bent, turned or rising (arrange/joints.ts ownLineBreaks): two sections with a gap between their ends, or a piece touching none of the rest, is verify_member_broken, and it may be held anywhere along it. Before, every member had to be one straight line, so a bent path, a rising one, a path off the 15 degree turns and a run of blocky pieces were all reported as broken.",
