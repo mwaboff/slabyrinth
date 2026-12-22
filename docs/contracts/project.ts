@@ -201,8 +201,14 @@ export interface AppSettings {
     addonPromptDismissed?: string;
   };
   projects: { folder: string; recent: string[] };   // folder default: Documents/Slabyrinth; recent ≤ 10 absolute paths
-  /** App theme. Default "system" (owner, 2026-11-22); map theme follows unless overridden. */
-  ui: { theme: "dark" | "light" | "system"; mapThemeId: string | "auto"; gridVisible: boolean; onLaunch: "home" | "last_project" };
+  /**
+   * App theme. Default "system" (owner, 2026-11-22); map theme follows unless overridden.
+   * view3dDetail: how much of a map the 3D tab draws as real shapes (owner, 2026-12-21). Absent = "auto".
+   */
+  ui: {
+    theme: "dark" | "light" | "system"; mapThemeId: string | "auto"; gridVisible: boolean; onLaunch: "home" | "last_project";
+    view3dDetail?: "auto" | "high" | "medium" | "low";
+  };
   /** Built-in-asset-set banner: "Don't remind me". */
   suppressAssetWarning: boolean;
   /**
