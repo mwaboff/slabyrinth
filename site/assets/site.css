@@ -229,6 +229,16 @@ h3 {
   white-space: nowrap;
 }
 
+/* no last line of a single word */
+p {
+  text-wrap: pretty;
+}
+.lede,
+.step p,
+.facts dd {
+  text-wrap: balance;
+}
+
 /* pictures: one frame and one caption style for all of them */
 .shot {
   display: block;
@@ -370,17 +380,15 @@ figcaption {
 .hero {
   padding: 72px 0 var(--part);
 }
+/* the headline has the whole width, so that it stands on one line, or on two with a sentence each */
 .hero h1 {
-  font-size: clamp(36px, 4.7vw, 58px);
+  grid-column: 1 / -1;
+  margin-bottom: 32px;
+  font-size: clamp(26px, 4.4vw, 58px);
   line-height: 1.12;
-}
-.hero h1 span {
-  display: block;
-  margin-top: 0.12em;
 }
 .lede {
   max-width: 34em;
-  margin-bottom: 28px;
   font-size: 20px;
   line-height: 1.6;
   color: var(--ink-2);
@@ -434,11 +442,15 @@ figcaption {
 }
 
 /* how it works: numbered like the rooms on the app's maps, since the order matters */
+.how {
+  padding-bottom: var(--part);
+}
 .steps {
   list-style: none;
   counter-reset: step;
   display: grid;
   grid-template-columns: var(--cols);
+  grid-template-rows: auto 1fr;
   column-gap: var(--col-gap);
   margin-top: 56px;
 }
@@ -477,8 +489,11 @@ figcaption {
   grid-template-columns: subgrid;
 }
 .step--watch {
-  /* the chat stands beside the first two steps: it shows both */
+  /* the chat stands beside the first two steps: step 1 at its message, step 2 where its versions begin */
   display: contents;
+}
+.step--say {
+  min-height: 232px;
 }
 .step--watch .step__text {
   grid-column: 1;
@@ -495,19 +510,23 @@ figcaption {
 .step--look h3 {
   align-self: start;
 }
+.step--paste {
+  align-items: center;
+}
 .step--look figure {
   grid-column: 1 / -1;
   margin-top: 40px;
 }
 
-/* the rest, in short */
-.more {
-  padding: var(--part) 0;
+/* what you need */
+.know {
+  padding: 88px 0;
+  background: var(--bg-2);
 }
 .facts {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 40px 56px;
+  grid-template-columns: var(--cols);
+  gap: 28px var(--col-gap);
   margin-top: 44px;
 }
 .facts dt {
@@ -519,14 +538,6 @@ figcaption {
   margin-top: 6px;
   font-size: 16px;
   color: var(--ink-2);
-}
-.know {
-  padding: 88px 0;
-  background: var(--bg-2);
-}
-.know .facts {
-  grid-template-columns: var(--cols);
-  gap: 40px var(--col-gap);
 }
 
 /* download */
@@ -575,6 +586,17 @@ figcaption {
   .final__in {
     row-gap: 24px;
   }
+  .hero h1 {
+    margin-bottom: 0;
+    font-size: clamp(26px, 7.8vw, 58px);
+  }
+  .hero h1 span {
+    display: block;
+    margin-top: 0.12em;
+  }
+  .step--say {
+    min-height: 0;
+  }
   .exhibit {
     margin-top: 48px;
   }
@@ -595,9 +617,6 @@ figcaption {
   }
   .step figure {
     margin-top: 28px;
-  }
-  .facts {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 /* the menu goes before it would touch the name beside it */
@@ -620,14 +639,10 @@ figcaption {
   .btn {
     width: 100%;
   }
-  .places,
-  .facts {
+  .places {
     grid-template-columns: minmax(0, 1fr);
   }
   .places figure:first-child {
     grid-row: auto;
-  }
-  .facts {
-    gap: 28px;
   }
 }
