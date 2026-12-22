@@ -904,6 +904,14 @@ const SWITCHES = {
     9,
     "The pieces a plan remembers of the GM's install (MapPlan.relatives, written by the app when the plan is made) join the palette roles of the piece each is a relative of, at half its weight (palette/relatives.ts palettesOf), wherever that plan is resolved, built, checked, drawn or reviewed. Before, a piece no palette names was only for assemblies.",
   ),
+  waterAsDrawn: on(
+    9,
+    "Water drawn as a line that does not cross the map is laid where it is drawn, and does not wander off it: along the map's edges, with both ends on one edge, or a ring (resolve/water.ts crosses). A crossing river is laid as before, and a feature_moved note says where, when that is not where it was drawn. Before, every such line was taken for a river, its inner points were pushed a fifth of the map inland and it was carried on to the opposite edge, and nothing said so.",
+  ),
+  waterNamed: on(
+    9,
+    'What the walk says of water is true of water (resolve/playability.ts): an area of water that lies open to the ground but below its banks, like a channel an op cuts, is nobody\'s place (WalkGraph.channel), and a place or ground only water cuts off names that water and asks for a bridge (cutByWater). Before, such an area was "walled in", with an error, and a room a river ran through could not be reached, with no word of the river.',
+  ),
 } as const satisfies Record<string, SwitchDeclaration>;
 
 /** The name of a behaviour switch: a key of SWITCHES, so a misspelt `profile.name` is a compile error. */

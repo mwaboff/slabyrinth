@@ -17,7 +17,8 @@ import { elementSeed, subSeed } from "../../util/hash";
 import { type ChasmGeometry, type ChasmSample, chasmGeometry, chasmSampleAt } from "../chasm";
 import { type ChannelCell, type ReachPlan, planReaches } from "../falls";
 import { materialOrdinal } from "../materials";
-import { STILL_WATER, riverCourse } from "../water";
+import { maxOf } from "../../util/lists";
+import { STILL_WATER, crosses, riverCourse, riverMargins } from "../water";
 import type { BridgeRequest } from "./bridges";
 import type { ResolveGrid } from "./grid";
 
@@ -44,25 +45,97 @@ const POOL_MAX_BANK_Q = 4;
  * A river's inner points are drawn off the border, but never onto higher ground than the plan put them on (a brook at
  * the foot of a terrace stays at its foot): a moved point that would climb goes back where it was drawn.
  */
-export function keepOffHighGround(work: ResolveGrid, drawn: readonly Vec2[], course: Vec2[]): Vec2[] {
+function keepOffHighGround(work: ResolveGrid, drawn: readonly Vec2[], course: Vec2[]): Vec2[] {
   const hAt = (p: Vec2): number => {
     const i = work.idx(Math.round(p[0]), Math.round(p[1]));
     return i < 0 ? 0 : (work.height[i] as number);
   };
-  const key = (p: Vec2): string => `${p[0]},${p[1]}`;
-  const original = new Set(drawn.map(key));
-  // inner points line up with the drawn points (extensions are only added at the ends)
-  const offset = course.length > drawn.length && !original.has(key(course[0] as Vec2)) ? 1 : 0;
+  const original = new Set(drawn.map(cellKey));
+  const offset = startAdded(drawn, course);
   return course.map((p, k) => {
     const d = drawn[k - offset];
-    if (!d || original.has(key(p))) return p;
+    if (!d || original.has(cellKey(p))) return p;
     return hAt(p) > hAt(d) ? ([d[0], d[1]] as Vec2) : p;
   });
 }
 
+const cellKey = (p: Vec2): string => `${p[0]},${p[1]}`;
+
+/** How many points a course has before the first drawn one (1 or 0): the others line up, as only its ends are added to. */
+const startAdded = (drawn: readonly Vec2[], course: readonly Vec2[]): number =>
+  course.length > drawn.length && !drawn.some((d) => cellKey(d) === cellKey(course[0] as Vec2)) ? 1 : 0;
+
 /** The level's cells as a box (inclusive), for courses that run to the board edge. */
-export function boardBox(work: ResolveGrid): { x0: number; y0: number; x1: number; y1: number } {
-  return { x0: work.bx, y0: work.by, x1: work.bx + work.w - 1, y1: work.by + work.h - 1 };
+const boardBox = (work: ResolveGrid): { x0: number; y0: number; x1: number; y1: number } => ({
+  x0: work.bx,
+  y0: work.by,
+  x1: work.bx + work.w - 1,
+  y1: work.by + work.h - 1,
+});
+
+/** A course laid this many cells or more from where it was drawn is told of. */
+const MOVED = 2;
+/** A told course names this many of its moved points. */
+const MOVED_NAMED = 4;
+
+/**
+ * The course water drawn as a line is laid on: a river's crosses the map from one board edge to another, off the border
+ * in between (generator 2; still water keeps its course). Generator 9 (`waterAsDrawn`): one that does not cross the map
+ * is laid as drawn (`asDrawn`: nor does it wander), and one laid elsewhere than drawn says where.
+ */
+export function waterCourse(
+  work: ResolveGrid,
+  op: { readonly id: string; readonly width: number },
+  drawn: readonly Vec2[],
+  path: string,
+): { readonly course: readonly Vec2[]; readonly asDrawn: boolean } {
+  if (!work.profile.riverCourses || STILL_WATER.test(op.id)) return { course: drawn, asDrawn: false };
+  const box = boardBox(work);
+  const told = work.profile.waterAsDrawn;
+  if (told && !crosses(drawn, box, op.width)) return { course: drawn, asDrawn: true };
+  const course = keepOffHighGround(work, drawn, riverCourse(drawn, box, op.width));
+  if (told) tellMoved(work, op, drawn, course, path);
+  return { course, asDrawn: false };
+}
+
+function tellMoved(
+  work: ResolveGrid,
+  op: { readonly id: string; readonly width: number },
+  drawn: readonly Vec2[],
+  course: readonly Vec2[],
+  path: string,
+): void {
+  const far = (a: Vec2, b: Vec2): number => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]));
+  const words = (p: Vec2): string => `[${cellKey(p)}]`;
+  const offset = startAdded(drawn, course);
+  const moved = drawn
+    .map((from, k) => ({ from, to: course[k + offset] as Vec2 }))
+    .filter(({ from, to }) => far(from, to) >= MOVED);
+  const [head, tail] = [course[0] as Vec2, course.at(-1) as Vec2];
+  const added = [
+    ...(offset > 0 && far(head, drawn[0] as Vec2) >= MOVED ? [head] : []),
+    ...(course.length > drawn.length + offset && far(tail, drawn.at(-1) as Vec2) >= MOVED ? [tail] : []),
+  ];
+  const cell = moved[0]?.to ?? added[0];
+  if (cell === undefined) return;
+  const { x, y } = riverMargins(boardBox(work), op.width);
+  const within = x === y ? String(x) : `${String(x)} (W, E) or ${String(y)} (N, S)`;
+  const named = moved.slice(0, MOVED_NAMED).map(({ from, to }) => `${words(from)} is laid at ${words(to)}`);
+  const rest = moved.length > MOVED_NAMED ? ` and ${String(moved.length - MOVED_NAMED)} more` : "";
+  const says = [
+    ...(moved.length > 0
+      ? [
+          `${named.join(", ")}${rest}, up to ${String(maxOf(moved.map((m) => far(m.from, m.to))))} cells away, as a river keeps off the map's edges between its ends`,
+        ]
+      : []),
+    ...(added.length > 0 ? [`it runs on to the edge at ${added.map(words).join(" and ")}`] : []),
+  ];
+  work.issue("info", "feature_moved", `"${op.id}" is not laid as drawn: ${says.join("; ")}.`, {
+    path,
+    elementId: op.id,
+    cell,
+    hint: `Fine for a river that crosses the map. Water along an edge stays as drawn when its points keep within ${within} cells of that edge, or when both its ends lie on one edge${added.length > 0 ? "; water that ends inside the map does with pond or lake in its id" : ""}.`,
+  });
 }
 
 /**
@@ -78,11 +151,9 @@ export function applyChasm(
   const seed = elementSeed(work.plan.seed, op.id, op.seed);
   const clip = work.rasterClip();
   const wet0 = op.floor === "water_shallow" || op.floor === "water_deep";
-  // a river channel crosses the map from one board edge to another (generator 2; still water keeps its course)
-  const course =
-    work.profile.riverCourses && wet0 && !STILL_WATER.test(op.id)
-      ? keepOffHighGround(work, op.points, riverCourse(op.points, boardBox(work), op.width))
-      : op.points;
+  const { course, asDrawn } = wet0
+    ? waterCourse(work, op, op.points, path)
+    : { course: op.points, asDrawn: false };
   const wander = work.profile.wanderingChannels;
   // generator 3: a long rift, chasm or river strays visibly from the line between its ends (a fifth of its length)
   const geo = chasmGeometry(
@@ -97,7 +168,7 @@ export function applyChasm(
       y1: clip.y1,
     },
     wander && op.meander !== 0 && !STILL_WATER.test(op.id)
-      ? { wander: WANDER_SHARE, avoid: explicitFeatureCells(work) }
+      ? { wander: asDrawn ? 0 : WANDER_SHARE, avoid: explicitFeatureCells(work) }
       : {},
   );
   const wet = op.floor === "water_shallow" || op.floor === "water_deep";

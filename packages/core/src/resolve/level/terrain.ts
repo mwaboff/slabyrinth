@@ -18,8 +18,7 @@ import { elementSeed, subSeed } from "../../util/hash";
 import { isNaturalGround, isWater } from "../materials";
 import { organicTiers } from "../organic";
 import { trailCells } from "../trail";
-import { STILL_WATER, riverCourse } from "../water";
-import { type ChasmRecords, applyChasm, boardBox, keepOffHighGround } from "./chasms";
+import { type ChasmRecords, applyChasm, waterCourse } from "./chasms";
 import { type FloorOpeningRecords, applyFloorOpening } from "./floorOpenings";
 import type { ReadOnly, ResolveGrid } from "./grid";
 import { type PathRecords, stepPathSpurs, stepPavements } from "./paths";
@@ -306,11 +305,7 @@ function applyTerrain(
         !road &&
         (op.style ?? (isNaturalGround(op.material) || wetPath ? "natural" : "straight")) === "natural";
       const drawn = op.points ?? connectPoints(work, op.connect ?? [], path, op.id, !natural0);
-      // a river or brook crosses the map: from one board edge to another, off the border in between
-      const base =
-        work.profile.riverCourses && wetPath && op.points !== undefined && !STILL_WATER.test(op.id)
-          ? keepOffHighGround(work, drawn, riverCourse(drawn, boardBox(work), op.width))
-          : drawn;
+      const base = wetPath && op.points !== undefined ? waterCourse(work, op, drawn, path).course : drawn;
       const natural = natural0;
       // a straight road never wobbles: jitter only for paths that do not ask for straight
       const straightOnly = road || (work.profile.naturalPaths && op.style === "straight");

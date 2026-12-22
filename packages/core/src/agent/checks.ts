@@ -26,8 +26,12 @@ const plural = (n: number, w: string): string => `${n} ${w}${n === 1 ? "" : "s"}
 
 /** The one line that says whether the plan is clean, and what to do if not. */
 export function checksLine(c: CheckResults): string {
-  const said = summariseInfo(c.info);
-  const notes = said !== "" ? ` Notes (info, no action needed unless unintended): ${said}.` : "";
+  const [counted, whole] = [c.info.filter((i) => !toldWhole(i)), c.info.filter(toldWhole)];
+  const said = summariseInfo(counted);
+  const notes = [
+    ...(said !== "" ? [` Notes (info, no action needed unless unintended): ${said}.`] : []),
+    ...whole.map((i) => ` ${i.message}${i.hint === undefined ? "" : ` ${i.hint}`}`),
+  ].join("");
   if (isClean(c)) return `CHECKS: clean — no playability errors or warnings.${notes}`;
   return (
     `CHECKS: NOT CLEAN — ${plural(c.errors.length, "error")}, ${plural(c.warnings.length, "warning")} (listed above with hints). ` +
@@ -35,6 +39,10 @@ export function checksLine(c: CheckResults): string {
     `tell the GM about anything you leave on purpose.${notes}`
   );
 }
+
+/** Ground laid elsewhere than drawn (a terrain op: generator 9's rivers): its code and id alone would not say where. */
+const toldWhole = (i: PlanIssue): boolean =>
+  i.code === "feature_moved" && i.path?.includes("/terrain/") === true;
 
 /** Info codes the plan outline carries where they belong (text/outline.ts), so the checks line leaves them out. */
 const IN_OUTLINE: ReadonlySet<string> = new Set(["object_part_made"]);
