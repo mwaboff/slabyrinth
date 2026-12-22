@@ -28,14 +28,25 @@ afterEach(async () => {
   for (const d of dirs.splice(0)) await fsp.rm(d, { recursive: true, force: true });
 });
 
-/** `breaks`: the kind of job (kindOf) the reader fails. */
-async function rig(n: number, o: { unreadable?: number; available?: boolean; breaks?: string } = {}) {
+/** `breaks`: the kind of job (kindOf) the reader fails; `corrupt`: the bundle (b<k>) no reader can unpack. */
+async function rig(
+  n: number,
+  o: { unreadable?: number; available?: boolean; breaks?: string; corrupt?: number } = {},
+) {
   const root = await tempDir("slab-pieces-");
   dirs.push(root);
   const ids = Array.from({ length: n }, (_, i) => uuid(i + 1));
   const synth = syntheticInstall(ids);
+  /** Bundles another program holds open now (their names). */
+  const locked = new Set<string>();
+  const fs: typeof synth.fs = {
+    ...synth.fs,
+    readFile: (p) =>
+      locked.has(path.basename(p)) ? Promise.reject(new Error(`EBUSY ${p}`)) : synth.fs.readFile(p),
+  };
   // piece `unreadable` (its prefab is p<k>) cannot be read from its bundle
   const extract: BundleExtractor = (bytes, names, opts) => {
+    if (o.corrupt !== undefined && bytes[0] === o.corrupt) throw new Error("not a bundle");
     const got = synth.extract(bytes, names, opts);
     if (o.unreadable !== undefined) got.set(`p${String(o.unreadable)}`, new Error("cannot decode"));
     return got;
@@ -48,15 +59,16 @@ async function rig(n: number, o: { unreadable?: number; available?: boolean; bre
   let onPost: (m: MeshWorkerRequest) => void = () => undefined;
   let enabled = true;
   let busy = false;
+  let installed = true;
   /** Every "meshes:status" the window got: was the service reading or measuring? */
   const pushed: boolean[] = [];
   const meshes = new MeshService({
     cacheDir,
     factsDir,
-    installPath: () => Promise.resolve(SYNTH_INSTALL),
+    installPath: () => Promise.resolve(installed ? SYNTH_INSTALL : null),
     enabled: () => enabled,
     spawn: () => {
-      const handle = createMeshHandler({ fs: synth.fs, extract });
+      const handle = createMeshHandler({ fs, extract });
       return inProcessPort<MeshWorkerRequest, MeshWorkerResponse>((msg, post) => {
         posted.push(msg);
         onPost(msg);
@@ -113,6 +125,15 @@ async function rig(n: number, o: { unreadable?: number; available?: boolean; bre
     setBusy: (on: boolean) => {
       busy = on;
     },
+    setInstalled: (on: boolean) => {
+      installed = on;
+    },
+    locked,
+    /** The pieces that have facts on disk now. */
+    measured: async () =>
+      Object.keys(
+        decodeFactsFile(await fsp.readFile(path.join(factsDir, FACTS_FILE), "utf8").catch(() => "")),
+      ),
     pushed,
     advance: (ms: number) => {
       clock += ms;
@@ -382,22 +403,118 @@ describe("measuring by itself after a catalogue check", () => {
     expect((at[1] ?? 0) - (at[0] ?? 0)).toBeGreaterThanOrEqual(590);
   });
 
-  it("once stopped it does not start by itself again, not even for a new catalogue; an ask still does", async () => {
-    const r = await rig(2);
-    r.setBusy(true);
+  it("once stopped it does not start by itself again for that catalogue; an ask and the next update do", async () => {
+    for (const next of ["ask", "update"] as const) {
+      const r = await rig(2);
+      r.setBusy(true);
+      await r.store.measureNew();
+      await aWhile();
+      r.setEnabled(false); // 3D turned off while it waits
+      await r.store.settled();
+      expect(r.posted.map(kindOf)).toEqual(["plan"]);
+      r.setEnabled(true);
+      r.setBusy(false);
+      r.advance(RETRY_MS);
+      await r.store.measureNew();
+      expect(r.asked).toHaveLength(1);
+      if (next === "ask") await r.store.index();
+      else {
+        // the window says these are being measured: 3D is on
+        r.setCatalog({ ...r.catalog });
+        await r.store.measureNew();
+      }
+      await r.store.settled();
+      expect(await r.measured(), next).toHaveLength(2);
+    }
+  });
+
+  /** The catalogue without its last pieces: the game before an update that added them. */
+  const before = (c: AssetCatalog, n: number): AssetCatalog => ({ ...c, assets: c.assets.slice(0, n) });
+
+  it("measures an update found while a pass runs as soon as that pass has ended", async () => {
+    const r = await rig(120);
+    r.setCatalog(before(r.catalog, 50));
+    r.onPost((m) => {
+      if (kindOf(m) !== "read 50" || r.asked.length > 1) return;
+      r.setCatalog(r.catalog);
+      void r.store.measureNew();
+    });
     await r.store.measureNew();
-    await aWhile();
-    r.setEnabled(false); // 3D turned off while it waits
     await r.store.settled();
-    expect(r.posted.map(kindOf)).toEqual(["plan"]);
-    r.setEnabled(true);
-    r.setBusy(false);
-    r.advance(RETRY_MS);
+    expect(r.asked).toHaveLength(2);
+    expect(await r.measured()).toHaveLength(120);
+  });
+
+  it("measures an update at once after a pass that failed: the wait is the failed catalogue's", async () => {
+    const r = await rig(120, { breaks: "read 50" });
+    r.setCatalog(before(r.catalog, 50));
+    await r.store.measureNew();
+    await r.store.settled();
+    await r.store.measureNew(); // the same catalogue: too soon
+    expect(r.asked).toHaveLength(1);
+    r.setCatalog(r.catalog);
+    await r.store.measureNew();
+    expect(r.asked).toHaveLength(2);
+  });
+
+  it("does not follow a stopped pass with another, whatever was found meanwhile (the app may be quitting)", async () => {
+    const r = await rig(120);
+    r.setCatalog(before(r.catalog, 50));
+    r.onPost((m) => {
+      if (kindOf(m) !== "read 50") return;
+      r.setCatalog(r.catalog);
+      r.meshes.cancel();
+    });
+    await r.store.measureNew();
+    await r.store.settled();
+    expect(r.asked).toHaveLength(1);
+  });
+
+  it("counts what was measured, says what cannot be, and does not try that again", async () => {
+    const r = await rig(100, { corrupt: 1 });
+    await r.store.measureNew();
+    await r.store.settled();
+    expect(await r.measured()).toHaveLength(50);
+    expect((await r.meshes.info()).message).toMatch(
+      /^Measured 50 new or changed pieces\. Claude can now find them by their shape and colour; 50 more could not be read\. /,
+    );
     r.setCatalog({ ...r.catalog });
     await r.store.measureNew();
-    expect(r.asked).toHaveLength(1);
+    await r.store.settled();
+    expect(r.posted.filter((m) => kindOf(m).startsWith("read"))).toHaveLength(2);
+  });
+
+  it("an install that goes away during a pass is a failed pass, tried again", async () => {
+    const r = await rig(150);
+    r.onPost((m) => {
+      if (kindOf(m) === "plan") r.setInstalled(false);
+    });
+    await r.store.measureNew();
+    await r.store.settled();
+    r.onPost(() => undefined);
+    r.setInstalled(true);
+    expect(await r.measured()).toEqual([]);
+    expect((await r.meshes.info()).message).toMatch(/^Couldn't measure all of TaleSpire's pieces\. /);
+    r.advance(RETRY_MS);
     await r.store.index();
-    expect(r.asked).toHaveLength(2);
+    await r.store.settled();
+    expect(await r.measured()).toHaveLength(150);
+  });
+
+  it("reads a bundle that was only locked again, and says until then that not all is measured", async () => {
+    const r = await rig(100);
+    r.locked.add("b1");
+    await r.store.measureNew();
+    await r.store.settled();
+    expect(await r.measured()).toHaveLength(50);
+    expect((await r.meshes.info()).message).toMatch(/^Couldn't measure all of TaleSpire's pieces\. /);
+    r.locked.clear();
+    r.advance(RETRY_MS);
+    await r.store.index();
+    await r.store.settled();
+    expect(await r.measured()).toHaveLength(100);
+    // only what was missing
+    expect((await r.meshes.info()).message).toMatch(/^Measured 50 new or changed pieces\. /);
   });
 
   it("says in plain words when it could not measure, and that maps still build", async () => {

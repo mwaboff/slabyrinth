@@ -92,6 +92,8 @@ export function createMeshHandler(
           id: msg.id,
           measured: facts.measured,
           ...(facts.kits !== undefined ? { kits: facts.kits } : {}),
+          known: facts.known,
+          cannot: facts.cannot,
         });
       }
     } catch (err) {

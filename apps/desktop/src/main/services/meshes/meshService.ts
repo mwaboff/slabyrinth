@@ -112,6 +112,8 @@ export class MeshService {
   private counted: { at: number; stats: Promise<CacheStats> } | null = null;
   /** Reads (or bundle groupings) that failed so far: a pass that saw one more ends "failed". */
   private failures = 0;
+  /** What the readers said of each piece since the last facts pass began: it has facts now, or cannot have any. */
+  private said = new Map<string, "known" | "cannot">();
 
   /** Reading, for a scene or for the facts pass (which counts as reading between its families too). */
   get extracting(): boolean {
@@ -174,8 +176,10 @@ export class MeshService {
    *     alone), each unit measuring its pieces and kits and writing the facts files once, without the facts and kits of
    *     pieces and families the catalog no longer has.
    * Ends "stopped" when reading is cancelled (Read again, Clear, quitting) or 3D is turned off or not found, "failed"
-   * when the plan or a unit's reader failed (its families stay out of date), else "done". `progress` hears at the start
-   * of every unit; nothing is said while planning, so a start with nothing new says nothing.
+   * when the plan or a unit's reader failed (its families stay out of date) or a planned piece was neither measured nor
+   * found unmeasurable (its bundle was locked, the install went away), else "done". Counted by what the readers said of
+   * each piece, never by what was planned. `progress` hears at the start of every unit; nothing is said while planning,
+   * so a start with nothing new says nothing.
    *
    * While `background` holds (nobody waits for the pass) it gives way: after each unit it rests as long as the unit
    * took, and no unit starts while the app is `busy`.
@@ -214,6 +218,7 @@ export class MeshService {
         return "failed";
       }
       if (plan.groups.length === 0 && plan.families.length === 0) return "unchanged";
+      this.said.clear();
       for (const [i, group] of plan.groups.entries()) {
         const read = async (): Promise<void> => {
           void this.queue(group, undefined, undefined, false);
@@ -230,8 +235,11 @@ export class MeshService {
           return "stopped";
       }
       if (gen !== this.generation) return "stopped";
-      const failed = this.failures !== failures;
-      this.ended = failed ? "failed" : { pieces: plan.groups.flat().length };
+      const planned = plan.groups.flat().map((id) => this.said.get(id.toLowerCase()));
+      const pieces = planned.filter((s) => s === "known").length;
+      const unread = planned.filter((s) => s === "cannot").length;
+      const failed = this.failures !== failures || pieces + unread < planned.length;
+      this.ended = failed ? "failed" : { pieces, unread };
       return failed ? "failed" : "done";
     } finally {
       this.facts = null;
@@ -405,7 +413,10 @@ export class MeshService {
           this.deps.logger.info("pieces' facts measured", {
             measured: r.measured,
             ...(r.kits !== undefined ? { kits: r.kits } : {}),
+            ...(r.cannot.length > 0 ? { cannot: r.cannot.length } : {}),
           });
+          for (const uuid of r.known) this.said.set(uuid, "known");
+          for (const uuid of r.cannot) this.said.set(uuid, "cannot");
           finish(resolve);
         } else
           finish(() => {
