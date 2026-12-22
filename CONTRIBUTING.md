@@ -49,12 +49,16 @@ owner approves the contract change. To open generator N+1:
 6. `KNOWN_WARNINGS` in `test/sweep/seeds.ts`: rename its key to N+1.
 7. The frozen-output paragraph of `CLAUDE.md` and a row in `docs/decisions.md`.
 
-To release it: set `RELEASED_GENERATOR` (`test/golden/newest/runs.ts`); generate the tools' frozen copy, add it to
-`FROZEN_TOOLS` (`agent/serialize.ts`), and pin it, the prompt and the technique cards by hash in a row of
-`test/unit/agent/releasedTexts.test.ts`, which fails until it is there (the principles in `tools.test.ts` when they
-moved); add its lists to `test/unit/plan/generatorProfile.test.ts` and the palettes it sees to
-`test/unit/palette/released.test.ts`; mark it released in the contract's version list (owner), `plan/generator.ts`,
-`agent/prompt.ts`, `CLAUDE.md` and `docs/decisions.md`.
+To release it: fold every switch that `refines` one of the same generator into it; set `RELEASED_GENERATOR`
+(`test/golden/newest/runs.ts`); generate the tools' frozen copy (`TOOL_DEFINITIONS` as it stands, through Prettier), add
+it to `FROZEN_TOOLS` (`agent/serialize.ts`), and pin it, the prompt and the technique cards by hash in a row of
+`test/unit/agent/releasedTexts.test.ts`, which fails until it is there; when the principles moved, freeze a copy in
+`agent/designPrinciples.frozen.ts`, build the prompt from that copy instead of the working text (or a later edit would
+move the released prompt) and pin it in `tools.test.ts`; add its lists to `test/unit/plan/generatorProfile.test.ts` and
+the palettes it sees (`test/fixtures/released-palettes-<version>.json`) to `test/unit/palette/released.test.ts`; mark it
+released in the contract's version list and its core copy (owner), `plan/generator.ts`, `agent/prompt.ts`,
+`agent/designPrinciples.ts`, `agent/cards/cardSets.ts`, `CLAUDE.md` and `docs/decisions.md`. No text hash and no golden
+file moves by it.
 
 ## Dependencies
 

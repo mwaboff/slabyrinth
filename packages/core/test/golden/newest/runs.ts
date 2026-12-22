@@ -19,7 +19,7 @@ import {
  * the test reports as frozen and the update script refuses to rewrite. While a generator is open it is the one before
  * GENERATOR_VERSION; releasing the open one sets it to that number.
  */
-export const RELEASED_GENERATOR: GeneratorVersion = 8;
+export const RELEASED_GENERATOR: GeneratorVersion = 9;
 
 /**
  * The golden (one hash line per run), its readable sidecar (`detail`: what each run built, one fact per line, each
