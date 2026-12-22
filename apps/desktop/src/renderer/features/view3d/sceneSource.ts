@@ -31,12 +31,13 @@ export interface SceneTarget {
   colour?: boolean;
 }
 
-/**
- * A stable key of what a target shows (for effects and logs). The colour is not part of it: the same scene in the
- * other colours is swapped in place (View3dApi.setColour), keeping the camera.
- */
+/** A stable key of what a target shows: two targets with one key are the same picture (version or build, and colours). */
 export const targetKey = (t: SceneTarget): string =>
-  t.buildId !== undefined ? `build:${t.buildId}` : t.version !== undefined ? `v${String(t.version)}` : "head";
+  (t.buildId !== undefined
+    ? `build:${t.buildId}`
+    : t.version !== undefined
+      ? `v${String(t.version)}`
+      : "head") + (t.colour === true ? ":colour" : "");
 
 /** failed: anything else, with the source's own plain sentence as the message. */
 export type SceneSourceErrorCode = "not-found" | "cancelled" | "no-plan" | "failed";

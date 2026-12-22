@@ -26,7 +26,7 @@ export const MAX_DPR = 1.5;
 
 export interface View3dCanvasProps {
   source: SceneSource;
-  /** The plan version or build to show (opened again when it changes; a change of colour alone is swapped in place). */
+  /** The plan version or build to show (another one, or other colours, replaces the scene drawn once it is here). */
   target: SceneTarget;
   onProgress?: (p: SceneProgress) => void;
   onError?: (e: View3dError) => void;
@@ -154,19 +154,19 @@ export function View3dCanvas(props: View3dCanvasProps): React.JSX.Element {
     };
   }, [engine]);
 
-  // the scene (opened again when the target's key changes, not on every new target object)
+  // the first scene of a source
   useEffect(() => {
     if (!engine || engine.state.kind === "error") return;
     engine.open(source, latest.current.target);
     return () => {
       engine.close();
     };
-  }, [engine, source, key]);
-  // the colours: the same scene swapped in place (the camera stays); an open above already asked for these
-  const colour = target.colour === true;
+  }, [engine, source]);
+  // another version, or the other colours: handed over in place, the map drawn stays up meanwhile (what is already
+  // asked for is not asked again, nor on every new target object)
   useEffect(() => {
-    engine?.setColour(colour);
-  }, [engine, colour]);
+    engine?.show(latest.current.target);
+  }, [engine, key]);
 
   useImperativeHandle(ref, () => engine as View3dApi, [engine]);
 

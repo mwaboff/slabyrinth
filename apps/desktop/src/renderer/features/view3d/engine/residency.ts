@@ -59,6 +59,11 @@ export class MeshResidency {
     return this.state.length;
   }
 
+  /** The frame being planned wants a mesh that is not here yet (asked for, or about to be). */
+  get waiting(): boolean {
+    return this.inFlight > 0 || this.wantedCount > 0;
+  }
+
   isResident(mesh: number): boolean {
     return this.state[mesh] === MeshState.Resident;
   }

@@ -7,7 +7,7 @@ import {
   type MemorySourceOptions,
   type PackedScene,
 } from "../memorySceneSource";
-import { SceneSourceError, type SceneProgress, type SceneSource } from "../sceneSource";
+import { SceneSourceError, type SceneProgress, type SceneSource, type SceneTarget } from "../sceneSource";
 import { syntheticTown } from "../synthetic";
 import { View3dEngine, type EngineOptions } from "./engine";
 import { fakeBackend, type FakeBackend } from "./fakeBackend";
@@ -60,16 +60,22 @@ const source = (b: MemoryBuild, o?: MemorySourceOptions): SceneSource =>
 
 /**
  * A source scripted step by step, keeping every scene until it is closed (as main does): `scene(n)` says what the
- * n-th open lays out and how many pieces wait for detail; chunk replies can be held; detail and lost scenes are sent
- * by hand.
+ * n-th open lays out and how many pieces wait for detail; chunk replies can be held, and layouts (`laying(true)`: an
+ * open waits until `laid()`, or fails with `laid(error)`; a newer open or a cancel stops it, as in main); layout
+ * steps, detail and lost scenes are sent by hand.
  */
 function scripted(scene: (n: number) => { scene: Scene; pending: number; detailBeforeReply?: boolean }): {
   src: SceneSource;
   opens: () => number;
+  asked: SceneTarget[];
+  cancels: () => number;
   held: () => number;
   closed: string[];
   hold: (on: boolean) => void;
   release: () => void;
+  laying: (on: boolean) => void;
+  laid: (error?: SceneSourceError) => void;
+  layoutStep: (done: number) => void;
   detail: (sceneId: string) => void;
   lose: (sceneId: string) => void;
 } {
@@ -77,8 +83,17 @@ function scripted(scene: (n: number) => { scene: Scene; pending: number; detailB
   const listeners = new Set<(p: SceneProgress) => void>();
   const held: Array<() => void> = [];
   const closed: string[] = [];
+  const asked: SceneTarget[] = [];
   let n = 0;
   let holding = false;
+  let layingOn = false;
+  let cancels = 0;
+  let layout: ((error?: SceneSourceError) => void) | null = null;
+  const laid = (error?: SceneSourceError): void => {
+    const end = layout;
+    layout = null;
+    end?.(error);
+  };
   const detail = (sceneId: string): void => {
     for (const fn of listeners) fn({ sceneId, stage: "detail", done: 1, total: 1 });
   };
@@ -101,11 +116,24 @@ function scripted(scene: (n: number) => { scene: Scene; pending: number; detailB
   };
   const src: SceneSource = {
     label: "scripted",
-    open: () => {
+    open: (target) => {
       const k = n++;
       const sceneId = `s${String(k + 1)}`;
       const what = scene(k);
       const p = packScene(what.scene, sceneId, "b1", what.pending);
+      asked.push(target);
+      laid(new SceneSourceError("cancelled", "Stopped."));
+      if (layingOn)
+        return new Promise((resolve, reject) => {
+          layout = (error) => {
+            if (error) {
+              reject(error);
+              return;
+            }
+            scenes.set(sceneId, p);
+            resolve(p.header);
+          };
+        });
       scenes.set(sceneId, p);
       if (what.detailBeforeReply === true) detail(sceneId);
       return new Promise((r) =>
@@ -124,7 +152,10 @@ function scripted(scene: (n: number) => { scene: Scene; pending: number; detailB
         const s = get(sceneId);
         return { meshes: keys.flatMap((k) => s.meshes.get(k) ?? []), more: [] };
       }),
-    cancel: () => undefined,
+    cancel: () => {
+      cancels++;
+      laid(new SceneSourceError("cancelled", "Stopped."));
+    },
     close: (sceneId) => {
       closed.push(sceneId);
       scenes.delete(sceneId);
@@ -137,8 +168,17 @@ function scripted(scene: (n: number) => { scene: Scene; pending: number; detailB
   return {
     src,
     opens: () => n,
+    asked,
+    cancels: () => cancels,
     held: () => held.length,
     closed,
+    laying: (on) => {
+      layingOn = on;
+    },
+    laid,
+    layoutStep: (done) => {
+      for (const fn of listeners) fn({ sceneId: `s${String(n)}`, stage: "layout", done, total: 3 });
+    },
     hold: (on) => {
       holding = on;
     },
@@ -487,6 +527,145 @@ function inColour(s: Scene): Scene {
   return { ...s, meshes, colourMode: "true" };
 }
 
+describe("viewer engine: another version while one is drawn", () => {
+  const cam = { target: { x: 96, y: 0, z: 96 }, distance: 25, bearing: 200, elevation: 30 };
+  const near = (a: { bearing: number; distance: number }, b: typeof cam): boolean =>
+    Math.abs(a.bearing - b.bearing) < 1e-6 && Math.abs(a.distance - b.distance) < 1e-6;
+
+  /** v1 on screen, the camera close to the ground, and v2 asked for and still being laid out. */
+  async function v2OnItsWay(second: Scene = town) {
+    const r = rig();
+    const t = scripted((n) => ({ scene: n === 0 ? town : second, pending: 0 }));
+    r.engine.open(t.src, { version: 1 });
+    await r.settle();
+    expect(r.engine.state).toEqual({ kind: "ready" });
+    r.engine.setCamera(cam);
+    await r.settle();
+    t.laying(true);
+    r.engine.show({ version: 2 });
+    return { ...r, t };
+  }
+
+  it("the map drawn stays, turns and says how far the next one is, until that one is here", async () => {
+    const { engine, backend, settle, t } = await v2OnItsWay();
+    expect(engine.state).toEqual({ kind: "ready", next: { kind: "loading", progress: null } });
+    t.layoutStep(1);
+    expect(engine.state).toMatchObject({ kind: "ready", next: { kind: "loading", progress: { done: 1 } } });
+    const draws = backend.draws;
+    engine.orbit(15, 0);
+    await settle();
+    expect(backend.draws).toBeGreaterThan(draws);
+    expect(backend.last.instances).toBeGreaterThan(0);
+    expect(engine.header?.sceneId).toBe("s1");
+    expect(t.closed).toEqual([]);
+
+    t.laid();
+    await settle();
+    expect(engine.header?.sceneId).toBe("s2");
+    expect(engine.state).toEqual({ kind: "ready" });
+    expect(t.closed).toEqual(["s1"]);
+    // about the same ground: the camera stays where the GM turned it
+    expect(near(engine.getCamera(), { ...cam, bearing: 215 })).toBe(true);
+  });
+
+  it("a map on other ground is framed anew", async () => {
+    const { engine, settle, t } = await v2OnItsWay(await syntheticTown({ side: 64 }));
+    t.laid();
+    await settle();
+    expect(engine.header?.sceneId).toBe("s2");
+    expect(near(engine.getCamera(), cam)).toBe(false);
+    expect(engine.getCamera().target.x).toBeLessThan(64);
+  });
+
+  it("a third version asked for meanwhile wins: the second never shows", async () => {
+    const { engine, settle, t } = await v2OnItsWay();
+    const headers: string[] = [];
+    engine.on("header", (h) => headers.push(h.sceneId));
+    engine.show({ version: 3 });
+    await settle();
+    expect(t.asked.map((x) => x.version)).toEqual([1, 2, 3]);
+    expect(engine.state).toMatchObject({ kind: "ready", next: { kind: "loading" } });
+    t.laid();
+    await settle();
+    expect(headers).toEqual(["s3"]);
+    expect(engine.state).toEqual({ kind: "ready" });
+  });
+
+  it("a load that fails or is stopped leaves the map drawn, and asked again it tries again", async () => {
+    for (const failure of [
+      new SceneSourceError("cancelled", "Stopped."),
+      new SceneSourceError("failed", "This map is too big to show in 3D on this PC."),
+    ]) {
+      const { engine, backend, settle, t } = await v2OnItsWay();
+      t.laid(failure);
+      await settle();
+      expect(engine.state).toEqual({
+        kind: "ready",
+        next: {
+          kind: "failed",
+          error: { code: "source", sourceCode: failure.code, message: failure.message },
+        },
+      });
+      const draws = backend.draws;
+      engine.orbit(15, 0);
+      await settle();
+      expect(backend.draws).toBeGreaterThan(draws);
+      expect(engine.header?.sceneId).toBe("s1");
+      expect(t.closed).toEqual([]);
+
+      t.laying(false);
+      engine.show({ version: 2 });
+      await settle();
+      expect(engine.header?.sceneId).toBe("s3");
+      expect(engine.state).toEqual({ kind: "ready" });
+    }
+  });
+
+  it("back to the version drawn: what was on its way is stopped, nothing is laid out again", async () => {
+    const { engine, settle, t } = await v2OnItsWay();
+    engine.show({ version: 1 });
+    await settle();
+    expect(t.cancels()).toBe(1);
+    expect(t.opens()).toBe(2);
+    expect(engine.header?.sceneId).toBe("s1");
+    expect(engine.state).toEqual({ kind: "ready" });
+  });
+
+  it("a new scene's first picture waits for its pieces, but not for ever", async () => {
+    let now = 0;
+    const { engine, backend, settle } = rig({ now: () => now });
+    const t = scripted(() => ({ scene: town, pending: 0 }));
+    engine.open(t.src, { version: 1 });
+    await settle();
+    const whole = backend.last.instances;
+    const draws = backend.draws;
+    t.hold(true);
+    engine.show({ version: 2 });
+    await settle();
+    // the header is here, its pieces are not: the last picture stays, and the view still says "loading"
+    expect(engine.header?.sceneId).toBe("s2");
+    expect(backend.draws).toBe(draws);
+    expect(engine.state).toMatchObject({ kind: "ready", next: { kind: "loading" } });
+    t.release();
+    t.hold(false);
+    await settle();
+    expect(backend.draws).toBeGreaterThan(draws);
+    expect(backend.last.instances).toBe(whole);
+    expect(engine.state).toEqual({ kind: "ready" });
+
+    // pieces that do not come: after a moment the view draws what it has
+    t.hold(true);
+    engine.show({ version: 3 });
+    await settle();
+    const before = backend.draws;
+    now += 5000;
+    engine.orbit(1, 0);
+    await settle();
+    expect(backend.draws).toBeGreaterThan(before);
+    expect(engine.state).toEqual({ kind: "ready" });
+  });
+});
+
 describe("viewer engine colours: a switch that cannot finish", () => {
   it("a colour switch that is stopped or fails says so instead of switching for good", async () => {
     for (const failure of [
@@ -503,14 +682,16 @@ describe("viewer engine colours: a switch that cannot finish", () => {
       engine.open(src, { buildId: "b1" });
       await settle();
       expect(engine.state.kind).toBe("ready");
-      engine.setColour(true);
+      engine.show({ buildId: "b1", colour: true });
       await settle();
       expect(opens).toBe(2);
-      // the busy "switching" state ends: the view says what happened (and offers Try again on the tab)
+      // the busy "switching" state ends: the view says what happened (and offers Try again on the tab), and the
+      // scene in the old colours stays
       expect(engine.state).toMatchObject({
-        kind: "error",
-        error: { code: "source", sourceCode: failure.code },
+        kind: "ready",
+        next: { kind: "failed", error: { code: "source", sourceCode: failure.code } },
       });
+      expect(engine.colour).toBe(false);
     }
   });
 });
@@ -543,8 +724,9 @@ describe("viewer engine colours", () => {
     );
 
     const uploads = backend.colourUploads;
-    engine.setColour(false);
-    engine.setColour(false); // the same again: nothing
+    const real = { buildId: "b1", colour: true };
+    engine.show({ buildId: "b1" });
+    engine.show({ buildId: "b1" }); // the same again: nothing
     await settle();
     expect(asked).toEqual([true, false]);
     expect(headers).toEqual([true, false]);
@@ -555,9 +737,9 @@ describe("viewer engine colours", () => {
     expect(engine.getCamera()).toEqual(cam);
 
     // switched twice while the first switch is on its way: ends in the colours asked last
-    engine.setColour(true);
-    engine.setColour(false);
-    engine.setColour(true);
+    engine.show(real);
+    engine.show({ buildId: "b1" });
+    engine.show(real);
     await settle();
     expect(engine.colour).toBe(true);
     expect(headers.at(-1)).toBe(true);
