@@ -231,10 +231,10 @@ const line = (s: Shape): Fit => {
       : axis === "x"
         ? (s.across.N + s.across.S) / 2
         : (s.across.E + s.across.W) / 2;
-  // (a round section has pi/4 of its box's surface, a square one all of it: both are plain)
-  const own = s.surface === undefined || s.surface > 1 ? 1 : Math.max(CYLINDER, s.surface);
+  // (less surface than its box is a round line, or one thinner than a fitting at its end: as good a line)
+  const bare = s.surface !== undefined && s.surface <= 1 ? 1 : plain(s, 1);
   return {
-    fit: straight * plain(s, own) * clamp((long / thick - 1.5) / 4),
+    fit: straight * bare * clamp((long / thick - 1.5) / 4),
     said: `a line ${fmt(long)} long, ${fmt(thick)} thick, ${axis === "y" ? "upright" : "level"}${s.surface !== undefined && s.surface > 1.2 ? "; with trim or parts" : ""}`,
   };
 };

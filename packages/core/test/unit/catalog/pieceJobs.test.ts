@@ -144,7 +144,9 @@ describe("pieces found by the form their copies make", () => {
     const thick: Made = { name: "Item T", size: [2, 0.4, 0.4] };
     // (it touches each long side at one end only)
     const slants: Made = { name: "Thin line", size: [2, 0.4, 0.4], across: 0.1, up: 0.1 };
-    expect(names([thick, slants, rod, board], "a thin line")).toEqual(["Item R", "Item T"]);
+    // (thinner than the fitting at its end: far less surface than its box, and the better line)
+    const wire: Made = { name: "Item Q", size: [2, 0.08, 0.08], area: 0.4 * boxArea([2, 0.08, 0.08]) };
+    expect(names([thick, slants, rod, board, wire], "a thin line")).toEqual(["Item Q", "Item R", "Item T"]);
     expect(hits([rod], "a thin line")[0]).toMatch(/\| a line 2 long, 0\.1 thick, level$/);
   });
 
