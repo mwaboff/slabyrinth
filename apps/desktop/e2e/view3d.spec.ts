@@ -455,28 +455,18 @@ test("the 3D tab: what it is, how to move, the colour key, a clicked piece, roof
     await expect(status).toContainText("plain box of its real size");
     await shoot(page, "surface-normal.png");
 
-    // the colours: real colours by default (main was asked for them); with boxes only, by kind and said so
+    // the colours: main was asked for real ones (the default), but boxes have none: the switch shows what is drawn, by
+    // kind, and the same note says so (switching itself: View3dStage.test.tsx, with a scene that has both)
     const colours = bar.getByRole("radiogroup", { name: "Piece colours" });
     const real = colours.getByRole("radio", { name: "Real colours" });
     const byKind = colours.getByRole("radio", { name: "By kind" });
-    await expect(real).toHaveAttribute("aria-checked", "true");
-    await expect(byKind).toHaveAttribute("aria-checked", "false");
     await expect.poll(() => drawnInColour(page), { timeout: 30_000 }).toBe(true);
-    await expect(status).toContainText("Real colours need TaleSpire's own pieces");
-    await shootColours(page, "real-colours-default.png");
-    await byKind.click();
     await expect(byKind).toHaveAttribute("aria-checked", "true");
-    await expect.poll(() => drawnInColour(page), { timeout: 30_000 }).toBe(false);
+    await expect(real).toHaveAttribute("aria-checked", "false");
+    await expect(real).toBeDisabled();
+    await expect(status).toContainText("coloured by kind");
     await expect(status).not.toContainText("Real colours");
-    await expect.poll(async () => (await probe(page)).drawn, { timeout: 30_000 }).toBeGreaterThan(1000);
     await shootColours(page, "by-kind.png");
-    // the arrow keys move the choice back
-    await byKind.focus();
-    await page.keyboard.press("ArrowLeft");
-    await expect(real).toHaveAttribute("aria-checked", "true");
-    await expect(real).toBeFocused();
-    await expect.poll(() => drawnInColour(page), { timeout: 30_000 }).toBe(true);
-    await expect.poll(async () => (await probe(page)).drawn, { timeout: 30_000 }).toBeGreaterThan(1000);
     // at the app's narrowest layout (the shell's min-width, 1280 px; a narrower window scrolls the whole app), the
     // chat open, the toolbar keeps every control inside it and on screen
     await page.setViewportSize({ width: 1280, height: 720 });

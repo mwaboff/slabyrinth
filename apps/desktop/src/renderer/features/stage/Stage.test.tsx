@@ -10,9 +10,12 @@ import { openProject } from "../../app/actions";
 import { subscribeEvents } from "../../app/boot";
 import { call, setBridge } from "../../bridge/client";
 import { createFakeBridge } from "../../bridge/fake/fakeBridge";
+import { fakeAddonStatus, fakeLinkStatus } from "../../bridge/fake/talespireLink";
 import { useApp } from "../../stores/app";
 import { useMap } from "../../stores/map";
 import { useProject } from "../../stores/project";
+import { useSettings } from "../../stores/settings";
+import { useTaleSpireLink } from "../../stores/talespireLink";
 import { Stage } from "./Stage";
 
 // (jsdom has no canvas to paint on)
@@ -51,6 +54,55 @@ describe("a map opened again while it is open", () => {
     await open("The Drowned Abbey");
     expect(screen.queryByRole("dialog", { name: "Approve v4" })).toBeNull();
     expect(await ways()).toEqual(first);
+  });
+});
+
+describe("the status bar", () => {
+  const bar = () => within(document.querySelector<HTMLElement>(".statusbar") as HTMLElement);
+  afterEach(() => {
+    useTaleSpireLink.setState({ addon: null, link: null });
+    useSettings.setState({ catalog: null });
+  });
+  const catalog = (state: "no_install" | "error") => {
+    useSettings.setState({
+      catalog: { state, usingBuiltInOnly: true, generatedAt: null, assets: 0, lastReport: null },
+    });
+  };
+
+  it("says that TaleSpire wasn't found in one item, which opens its settings page", async () => {
+    await open("The Drowned Abbey");
+    catalog("no_install");
+    useTaleSpireLink.setState({
+      addon: fakeAddonStatus("not_found"),
+      link: fakeLinkStatus({ helper: "none" }),
+    });
+    render(<Stage />);
+    expect(bar().queryByText("Built-in assets")).toBeNull();
+    expect(bar().queryByText("Add-on folder not found")).toBeNull();
+    await userEvent.click(bar().getByRole("button", { name: "TaleSpire not found" }));
+    expect(useApp.getState().settingsOpen).toBe("talespire");
+    act(() => {
+      useApp.getState().closeSettings();
+    });
+    // TaleSpire is there but one of the two can't be read: each is news of its own
+    act(() => {
+      catalog("error");
+    });
+    expect(bar().getByRole("button", { name: "Built-in assets" })).toBeInTheDocument();
+    expect(bar().getByText("Add-on folder not found")).toBeInTheDocument();
+  });
+
+  it("counts one room as one room", async () => {
+    await open("The Drowned Abbey");
+    const snap = useProject.getState().snap;
+    const plan = structuredClone(snap?.plan);
+    const level = plan?.levels[0];
+    if (!snap || !plan || !level) throw new Error("no plan");
+    level.areas = level.areas.filter((a) => a.kind === "room").slice(0, 1);
+    useProject.setState({ snap: { ...snap, plan } });
+    useMap.getState().setLevel(level.id);
+    render(<Stage />);
+    expect(bar().getByText("1 room")).toBeInTheDocument();
   });
 });
 

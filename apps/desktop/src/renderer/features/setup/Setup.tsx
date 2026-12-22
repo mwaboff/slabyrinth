@@ -198,7 +198,7 @@ type TsState =
   | { kind: "unreadable" }
   | { kind: "invalid"; reason: string };
 
-function TaleSpireStep({ onNext }: { onNext: () => void }) {
+export function TaleSpireStep({ onNext }: { onNext: () => void }) {
   const [st, setSt] = useState<TsState>({ kind: "scanning" });
   const cont = useRef<HTMLButtonElement>(null);
   const scan = (): void => {
@@ -291,7 +291,16 @@ function TaleSpireStep({ onNext }: { onNext: () => void }) {
           </button>
         )}
         <span className="setup__sp" />
-        <button ref={cont} className="btn btn--primary" disabled={st.kind === "scanning"} onClick={onNext}>
+        <button
+          ref={cont}
+          className="btn btn--primary"
+          disabled={st.kind === "scanning"}
+          onClick={() => {
+            // the banner has the same button: answered here, it doesn't ask again right after
+            if (st.kind !== "found") useApp.getState().dismissTsBanner();
+            onNext();
+          }}
+        >
           {st.kind === "found" ? "Next" : "Continue without it"}
         </button>
       </div>

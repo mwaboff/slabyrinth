@@ -10,6 +10,7 @@ import { useMap, emptySel, PX_PER_CELL, MIN_ZOOM, MAX_ZOOM, type Sel } from "../
 import { useChat } from "../stores/chat";
 import { cssVar, useAppliedTheme } from "../app/theme";
 import { colLetters, ftSize } from "../lib/format";
+import { counted } from "../lib/planCheck";
 import {
   drawLevel,
   drawOverlay,
@@ -519,7 +520,7 @@ export const MapView = memo(function MapView({
         className="canvas__surface"
         role="application"
         aria-roledescription="map"
-        aria-label={`Map of ${levelShort(levelId)}, ${levelName}, ${rooms.length} rooms. Tab cycles rooms once one is selected; R references it in chat.`}
+        aria-label={`Map of ${levelShort(levelId)}, ${levelName}, ${counted(rooms.length, "room")}. Tab cycles rooms once one is selected; R references it in chat.`}
         tabIndex={0}
         style={{ cursor }}
         onPointerDown={onPointerDown}

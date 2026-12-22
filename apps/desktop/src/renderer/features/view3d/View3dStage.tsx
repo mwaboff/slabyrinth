@@ -48,6 +48,11 @@ export interface Note {
   action?: { label: string; run: () => void };
 }
 
+/** Nothing of this scene can be in the game's own colours: it is boxes only, or none of its colours could be read. */
+export const onlyByKind = (h: SceneHeader): boolean =>
+  h.pendingDetail === 0 &&
+  (h.boxes.pieces >= h.counts.instances || (h.trueColour?.fallbackPieces ?? 0) >= h.counts.instances);
+
 /**
  * Why pieces are boxes, in plain words with what to do (from the scene's own reasons). When the app's banner already
  * says TaleSpire wasn't found, the note only says what that means here, with no second "locate" button.
@@ -72,10 +77,13 @@ export function boxesNote(
     };
   if (reasons.has("no-install"))
     return bannerShown
-      ? { id: "no-install", text: "Every piece is a plain box of its real size until TaleSpire is found." }
+      ? {
+          id: "no-install",
+          text: "Every piece is a plain box of its real size, coloured by kind, until TaleSpire is found.",
+        }
       : {
           id: "no-install",
-          text: "Every piece is a plain box of its real size: TaleSpire wasn't found on this PC.",
+          text: "TaleSpire wasn't found, so every piece is a plain box of its real size, coloured by kind.",
           action: {
             label: "Locate TaleSpire…",
             run: () => {
@@ -98,6 +106,9 @@ export function boxesNote(
  * choice; the header says which colours the scene drawn is in (they differ while the other scene is on its way).
  */
 export function coloursNote(h: SceneHeader, realColours: boolean): Note | null {
+  const pieces = h.counts.instances;
+  // every piece a box: the boxes note says why, and a box has no colours to change
+  if (h.boxes.pieces >= pieces) return null;
   const drawnReal = h.trueColour !== undefined && h.trueColour !== null;
   if (drawnReal !== realColours)
     return {
@@ -107,15 +118,6 @@ export function coloursNote(h: SceneHeader, realColours: boolean): Note | null {
     };
   const tc = h.trueColour;
   if (!tc || tc.fallbackPieces === 0) return null;
-  const pieces = h.counts.instances;
-  // every piece a box: the boxes note says why; this says what it means for the colours
-  if (h.boxes.pieces >= pieces)
-    return h.pendingDetail > 0
-      ? null
-      : {
-          id: "colours",
-          text: "Real colours need TaleSpire's own pieces, so every piece shows its colour by kind for now.",
-        };
   if (h.pendingDetail > 0)
     return {
       id: "colours",
@@ -134,12 +136,19 @@ export function coloursNote(h: SceneHeader, realColours: boolean): Note | null {
  * The colours the pieces are drawn in: two choices side by side (a radio group, as the app's other segmented choices:
  * Tab reaches the chosen one, the arrow keys move between them, Home and End to the first and last). No letter key: C
  * is the Map's Compare.
+ *
+ * `none`: the map on screen has no real colours to show (onlyByKind). The switch then shows what is drawn, by kind, and
+ * the other choice is off; the GM's own choice is kept for the next map that has them.
  */
-function ColoursSwitch({ disabled }: { disabled: boolean }) {
-  const real = useView3d((s) => s.realColours);
+function ColoursSwitch({ disabled, none }: { disabled: boolean; none: boolean }) {
+  const real = useView3d((s) => s.realColours) && !none;
   const set = useView3d((s) => s.setRealColours);
   const choices = [
-    { real: true, label: "Real colours", title: "The pieces' own colours from the game" },
+    {
+      real: true,
+      label: "Real colours",
+      title: none ? "There are no real colours to show right now" : "The pieces' own colours from the game",
+    },
     { real: false, label: "By kind", title: "One plain colour per kind of piece: walls, floors, doors…" },
   ] as const;
   return (
@@ -150,6 +159,7 @@ function ColoursSwitch({ disabled }: { disabled: boolean }) {
       onKeyDown={(e) => {
         // a radio group's keys (WAI-ARIA): the arrows move to the other choice (two choices: they wrap), Home to the
         // first, End to the last
+        if (none) return;
         let next: boolean;
         if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) next = !real;
         else if (e.key === "Home") next = true;
@@ -167,10 +177,10 @@ function ColoursSwitch({ disabled }: { disabled: boolean }) {
           data-real={String(c.real)}
           aria-checked={real === c.real}
           tabIndex={real === c.real ? 0 : -1}
-          disabled={disabled}
+          disabled={disabled || (none && c.real)}
           title={c.title}
           onClick={() => {
-            set(c.real);
+            if (!none) set(c.real);
           }}
         >
           {c.label}
@@ -496,11 +506,8 @@ export function View3dStage({
   const showKey = !noGl;
   // the panels describe the colours of the scene drawn, which follow the choice once its scene is here; a scene of
   // boxes only (no TaleSpire, 3D pieces off) has no real colours to show and is drawn by kind
-  const drawnReal =
-    header !== null &&
-    header.trueColour !== undefined &&
-    header.trueColour !== null &&
-    header.boxes.pieces < header.counts.instances;
+  const none = header !== null && onlyByKind(header);
+  const drawnReal = header !== null && header.trueColour != null && !allBoxes && !none;
 
   return (
     <>
@@ -544,7 +551,7 @@ export function View3dStage({
           {range && roofsHidden && <CutHeight range={range} disabled={!ready} />}
         </div>
         <span className="tsep" aria-hidden="true" />
-        <ColoursSwitch disabled={state.kind === "error" && !noGl} />
+        <ColoursSwitch disabled={state.kind === "error" && !noGl} none={none} />
         {closeUps.length > 0 && (
           <>
             <span className="tsep" aria-hidden="true" />

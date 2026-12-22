@@ -63,6 +63,9 @@ test("the real UI: setup → brief → plan → map → edit → history → app
       await setup.getByRole("radio", { name: "Daggerheart" }).click();
       await setup.getByRole("button", { name: "Start mapping" }).click();
       await expect(setup).toBeHidden();
+      // that TaleSpire wasn't found was answered in the setup: from now on the status bar says it, once
+      await expect(page.getByRole("button", { name: "TaleSpire not found" })).toBeVisible();
+      await expect(page.getByText(/TaleSpire wasn't found|Add-on folder not found/)).toHaveCount(0);
 
       // Setup lands in a new map; go to Home and back in through the Continue card.
       await expect(page.getByLabel("Message Slabyrinth")).toBeVisible();
@@ -112,9 +115,13 @@ test("the real UI: setup → brief → plan → map → edit → history → app
       await expect(chip).toBeVisible();
       await chip.click();
       const issues = page.getByRole("dialog", { name: "Plan issues" });
-      await expect(issues.getByText(/bookshelf "shelf_mid" stands in the middle of the floor/)).toBeVisible();
+      // in the app's words: the thing and its square as the map names them, no id of the plan
+      await expect(
+        issues.getByText(/^The bookshelf stands in the middle of the floor at [A-Z]+\d+/),
+      ).toBeVisible();
+      await expect(issues).not.toContainText("shelf_mid");
       await shot(page, "real-04-issues.png");
-      await issues.getByRole("button", { name: /bookshelf "shelf_mid"/ }).click(); // shows it on the map
+      await issues.getByRole("button", { name: /The bookshelf stands in the middle/ }).click(); // shows it on the map
       await expect(issues).toBeHidden();
 
       // ── 4. An edit through the composer ──
@@ -138,7 +145,7 @@ test("the real UI: setup → brief → plan → map → edit → history → app
       await expect(approve.getByRole("heading")).toHaveText(/^v2 is ready\. \d+ things? to know\.$/);
       await approve.getByRole("button", { name: "Approve & build" }).click();
       await expect(page.getByRole("heading", { name: "Built from v2" })).toBeVisible({ timeout: 60_000 });
-      await expect(page.getByText(/The whole map, every level, in one slab/)).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Copy your map" })).toBeVisible();
       await shot(page, "real-05-build.png");
 
       // TaleSpire isn't found in the test run, so there is one copy button (no second one that does the same)

@@ -193,7 +193,7 @@ describe("Send to TaleSpire", () => {
     });
     const send = vi.fn(() => Promise.resolve(true));
     useTaleSpireLink.setState({ send });
-    render(<SendToTaleSpire buildId="b1" multi={false} anchor={null} emptyChunk={false} />);
+    render(<SendToTaleSpire buildId="b1" multi={false} anchor={null} emptyChunk={false} gold />);
     expect(screen.getByText(/Open the Slabyrinth panel in TaleSpire/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Send to TaleSpire" })).toBeDisabled();
     act(() => {
@@ -217,6 +217,7 @@ describe("Send to TaleSpire", () => {
         multi
         anchor={{ side: "south", clearanceCells: 4, farMarkerCells: 31 }}
         emptyChunk={false}
+        gold
       />,
     );
     expect(screen.getByRole("progressbar", { name: "Slabs placed" })).toHaveAttribute("aria-valuenow", "1");
@@ -237,7 +238,7 @@ describe("Send to TaleSpire", () => {
         .getState()
         .setLink({ ...link, send: { ...link.send, state: "sending", buildId: "b1" } });
     });
-    render(<SendToTaleSpire buildId="b1" multi={false} anchor={null} emptyChunk={false} />);
+    render(<SendToTaleSpire buildId="b1" multi={false} anchor={null} emptyChunk={false} gold />);
     expect(screen.getByRole("button", { name: "Sending…" })).toBeDisabled();
     await userEvent.click(screen.getByRole("button", { name: "Stop" }));
     // main still says sending (no deadline yet): the panel lets go of it anyway
@@ -279,7 +280,7 @@ describe("Send to TaleSpire", () => {
       link: fakeLinkStatus({ helper: "none" }),
     });
     const { unmount } = render(
-      <SendToTaleSpire buildId="b1" multi={false} anchor={null} emptyChunk={false} />,
+      <SendToTaleSpire buildId="b1" multi={false} anchor={null} emptyChunk={false} gold />,
     );
     await userEvent.click(screen.getByRole("button", { name: "Set up the TaleSpire add-on" }));
     expect(useTaleSpireLink.getState().dialogOpen).toBe(true);
@@ -288,7 +289,7 @@ describe("Send to TaleSpire", () => {
       addon: fakeAddonStatus("installed"),
       link: fakeLinkStatus({ helper: "connected" }),
     });
-    render(<SendToTaleSpire buildId="b1" multi={false} anchor={null} emptyChunk />);
+    render(<SendToTaleSpire buildId="b1" multi={false} anchor={null} emptyChunk gold />);
     expect(screen.getByText(/TaleSpire crashes on an empty slab/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Send to TaleSpire" })).toBeDisabled();
   });
