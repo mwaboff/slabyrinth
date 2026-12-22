@@ -139,7 +139,8 @@ export async function liveApp(
       env.IS_REACT_ACT_ENVIRONMENT = true;
       useChat.getState().hydrate([], {}, { providerId: "anthropic", modelId: "m", effort: null }, null);
       useProject.setState({ snap: null });
-      await fsp.rm(rig.dir, { recursive: true, force: true });
+      // main may still be saving its settings into the folder
+      await fsp.rm(rig.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     },
   };
 }
