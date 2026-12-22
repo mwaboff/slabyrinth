@@ -4,8 +4,8 @@
  * (AgentToolContext.cardsSent, which the engine reads from the conversation's earlier results) is named, not sent
  * again. An unknown id, or neither need nor ids, is a rejection, which sends no card.
  */
-import { TECHNIQUE_CARDS } from "../cards/cards";
 import { cardText } from "../cards/card";
+import { cardsFor } from "../cards/cardSets";
 import { pickCards } from "../cards/select";
 import { validateToolInput } from "../inputs";
 import type { ToolOutcome } from "../tools";
@@ -23,7 +23,7 @@ export function runTechniqueCards(ctx: AgentToolContext, input: unknown): ToolOu
     return fail(TOOL, ctx.head, [
       { code: "invalid_input", msg: "give need (a few words) or ids from the index", hint: INDEX_HINT },
     ]);
-  const pick = pickCards(TECHNIQUE_CARDS, { need, ids }, ctx.cardsSent ?? new Set());
+  const pick = pickCards(cardsFor(ctx.toolsVersion), { need, ids }, ctx.cardsSent ?? new Set());
   if (pick.unknown.length > 0)
     return fail(
       TOOL,
