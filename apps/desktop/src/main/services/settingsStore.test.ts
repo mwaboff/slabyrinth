@@ -27,7 +27,7 @@ describe("SettingsStore", () => {
     expect(s.ui.onLaunch).toBe("home");
     expect(s.defaultSelection).toEqual({
       providerId: "anthropic",
-      modelId: "claude-sonnet-5-5",
+      modelId: "claude-sonnet-5-6",
       effort: "medium",
     });
     expect(s.spending.perActionWarnUsd).toBe(1);
@@ -35,12 +35,15 @@ describe("SettingsStore", () => {
     expect(s.projects.folder).toBe(path.join(dir, "Projects"));
   });
 
-  it("a default model saved by an earlier version (or chosen by the user) stays as it is", async () => {
-    const base = defaultSettings(path.join(dir, "Projects"));
-    const saved = { providerId: "anthropic", modelId: "claude-opus-5-5", effort: "high" } as const;
-    await fsp.writeFile(file, JSON.stringify({ ...base, defaultSelection: saved }));
-    expect((await make().load()).defaultSelection).toEqual(saved);
-  });
+  it.each(["claude-sonnet-5-5", "claude-opus-5-5"])(
+    "a default model saved by an earlier version (or chosen by the user) stays as it is: %s",
+    async (modelId) => {
+      const base = defaultSettings(path.join(dir, "Projects"));
+      const saved = { providerId: "anthropic", modelId, effort: "high" } as const;
+      await fsp.writeFile(file, JSON.stringify({ ...base, defaultSelection: saved }));
+      expect((await make().load()).defaultSelection).toEqual(saved);
+    },
+  );
 
   it("merges nested patches, persists, and notifies", async () => {
     const store = make();

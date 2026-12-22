@@ -334,7 +334,7 @@ describe("stop reasons and failures", () => {
 
   describe("a stopped reply", () => {
     const streamed = { inputTokens: 10_000, outputTokens: 100, cacheReadTokens: 0, cacheWriteTokens: 0 };
-    const stop = async (step: ScriptedStep, modelId = "claude-sonnet-5-5") => {
+    const stop = async (step: ScriptedStep, modelId = "claude-sonnet-5-6") => {
       const { host, engine } = setup([step]);
       await engine.setSelection({ providerId: "anthropic", modelId, effort: null });
       const { turnId } = await engine.send({ text: "draw" });
@@ -352,9 +352,15 @@ describe("stop reasons and failures", () => {
       expect(meta?.usage).toEqual(streamed);
     });
 
-    it("is priced for a model the model list doesn't name", async () => {
-      const { host } = await stop({ kind: "hang", usage: streamed }, "claude-opus-5-6");
-      expect(host.conv().totals.cost?.amount).toBeCloseTo((10_000 * 4 + 100 * 20) / 1e6, 9);
+    // the 5.5 ids: what a map saved by an earlier version names
+    it.each([
+      ["claude-opus-5-6", 4, 20],
+      ["claude-opus-5-5", 4, 20],
+      ["claude-sonnet-5-5", 2, 10],
+    ])("keeps %s and prices it from the model list", async (modelId, input, output) => {
+      const { host } = await stop({ kind: "hang", usage: streamed }, modelId);
+      expect(host.conv().selection.modelId).toBe(modelId);
+      expect(host.conv().totals.cost?.amount).toBeCloseTo((10_000 * input + 100 * output) / 1e6, 9);
     });
 
     it("takes the adapter's price of what had streamed", async () => {

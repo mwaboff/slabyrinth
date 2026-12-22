@@ -5,7 +5,7 @@ import type { ModelDescriptor } from "../../../main/agent/provider/types";
 import { FAKE_MODELS } from "../../bridge/fake/models";
 import { EffortControl, ModelList, capsOf, effortLevels, snapEffort } from "./ModelControls";
 
-const opus = FAKE_MODELS.find((m) => m.modelId === "claude-opus-5-5") as ModelDescriptor;
+const opus = FAKE_MODELS.find((m) => m.modelId === "claude-opus-5-6") as ModelDescriptor;
 const limited: ModelDescriptor = {
   ...opus,
   modelId: "claude-limited",
@@ -28,24 +28,42 @@ describe("ModelList", () => {
     render(
       <ModelList
         models={FAKE_MODELS}
-        value="claude-opus-5-5"
+        value="claude-sonnet-5-6"
         onPick={() => undefined}
         caps={{ hasSpeed: true }}
       />,
     );
-    const opusRow = screen.getByRole("radio", { name: /Opus/ });
-    expect(opusRow).toHaveAttribute("aria-checked", "true");
-    expect(within(opusRow).getByText("Recommended")).toBeInTheDocument();
-    expect(within(opusRow).getByRole("img", { name: "Speed: medium" })).toBeInTheDocument();
+    const row = screen.getByRole("radio", { name: /Sonnet/ });
+    expect(row).toHaveAttribute("aria-checked", "true");
+    expect(within(row).getByText("Recommended")).toBeInTheDocument();
+    expect(screen.getAllByText("Recommended")).toHaveLength(1);
+    expect(within(row).getByRole("img", { name: "Speed: medium" })).toBeInTheDocument();
     expect(screen.queryByRole("img", { name: /Cost/ })).toBeNull();
-    expect(opusRow).not.toHaveTextContent("$");
+    expect(row).not.toHaveTextContent("$");
+  });
+
+  it("orders the models cheapest to dearest, the earlier ones under Other models by their full name", async () => {
+    const names = () => screen.getAllByRole("radio").map((r) => r.getAttribute("data-model"));
+    render(
+      <ModelList
+        models={FAKE_MODELS}
+        value="claude-sonnet-5-6"
+        onPick={() => undefined}
+        caps={{ hasSpeed: true }}
+      />,
+    );
+    const curated = ["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6", "claude-fable-5-2"];
+    expect(names()).toEqual(curated);
+    await userEvent.click(screen.getByRole("button", { name: "Show other models (2)" }));
+    expect(names()).toEqual([...curated, "claude-opus-5-5", "claude-sonnet-5-5"]);
+    expect(screen.getByRole("radio", { name: /Sonnet 5\.5/ })).toBeInTheDocument();
   });
 
   it("hides the speed when the provider has none (not applicable, never disabled)", () => {
     render(
       <ModelList
         models={FAKE_MODELS}
-        value="claude-opus-5-5"
+        value="claude-opus-5-6"
         onPick={() => undefined}
         caps={capsOf({ hasSpeedGuidance: false })}
       />,
@@ -58,7 +76,7 @@ describe("ModelList", () => {
     render(
       <ModelList
         models={[opus, noEffort]}
-        value="claude-opus-5-5"
+        value="claude-opus-5-6"
         onPick={onPick}
         caps={{ hasSpeed: true }}
       />,
@@ -89,7 +107,7 @@ describe("ModelList", () => {
   it("picks with the mouse and with arrow keys", async () => {
     const onPick = vi.fn();
     render(
-      <ModelList models={FAKE_MODELS} value="claude-opus-5-5" onPick={onPick} caps={{ hasSpeed: true }} />,
+      <ModelList models={FAKE_MODELS} value="claude-opus-5-6" onPick={onPick} caps={{ hasSpeed: true }} />,
     );
     await userEvent.click(screen.getByRole("radio", { name: /Haiku/ }));
     expect(onPick).toHaveBeenLastCalledWith(expect.objectContaining({ modelId: "claude-haiku-5-5" }));

@@ -600,10 +600,12 @@ Phases are **derived** from data, as the UX specifies: brief (no version), plan,
 
 | Model | Effort levels | Default effort | Thinking | Server fallbacks | Price in / out / cache read per MTok |
 |---|---|---|---|---|---|
-| `claude-opus-5-5` | low…max | **medium** | always (adaptive) | `"default"` | $4 / $20 / $0.20 |
-| `claude-fable-5-2` | low…max | high | always | `"default"` | $8 / $40 / $0.20 |
-| `claude-sonnet-5-5` (default for new projects, at medium; decisions.md 2026-11-29) | low…max | high | adaptive (cannot disable) | `"default"` | $2 / $10 / $0.10 |
 | `claude-haiku-5-5` | low…max | **medium** | adaptive | none (not offered) | $0.10 / $0.50 (≤100K prompt), $0.50 / $2.50 above |
+| `claude-sonnet-5-6` (Recommended; default for new projects, at medium; decisions.md 2026-12-21) | low…max | **medium** | always (adaptive) | `"default"` | $2 / $10 / $0.10 |
+| `claude-opus-5-6` | low…max | **medium** | always (adaptive) | `"default"` | $4 / $20 / $0.20 |
+| `claude-fable-5-2` | low…max | high | always | `"default"` | $8 / $40 / $0.20 |
+| `claude-sonnet-5-5` (earlier; "Other models") | low…max | high | adaptive (cannot disable) | `"default"` | $2 / $10 / $0.10 |
+| `claude-opus-5-5` (earlier; "Other models") | low…max | **medium** | always (adaptive) | `"default"` | $4 / $20 / $0.20 |
 
 - Cache writes: 1.25× (5 m) or 2× (1 h) of input.
 - Prices are Anthropic's published ones as of `Pricing.asOf`. `pricingOf` also knows models that are not in the picker's table (fallback targets, and newer ones found through the Models API).
@@ -612,10 +614,10 @@ Phases are **derived** from data, as the UX specifies: brief (no version), plan,
 
 **Selection and switching.** The selection is `{providerId, modelId, effort}` per conversation and is saved in the project. It applies to the **next** message; changes are refused while a turn runs. Each change appends a `marker` item and a system line ("Now using Opus · High"). The safe behaviour:
 
-- **Effort change, same model.** The Anthropic adapter renders the marker as an effort-only `{role:"system", content:[], output_config:{effort}}` message (beta `mid-conversation-output-config-2026-07-01`) when the model supports it (Opus 5.5, Sonnet 5.5, Haiku 5.5, Fable 5.2). This keeps the prompt cache. Otherwise it changes the top-level `output_config.effort`, which invalidates the messages cache; the popover says "next message re-reads the conversation". If the effort is not valid for the model, it snaps to the model's default, as UX §5.8 specifies.
+- **Effort change, same model.** The Anthropic adapter renders the marker as an effort-only `{role:"system", content:[], output_config:{effort}}` message (beta `mid-conversation-output-config-2026-07-01`) when the model supports it (every model in the table above). This keeps the prompt cache. Otherwise it changes the top-level `output_config.effort`, which invalidates the messages cache; the popover says "next message re-reads the conversation". If the effort is not valid for the model, it snaps to the model's default, as UX §5.8 specifies.
 - **Model change.**
   - Caches are per model, so the next request re-reads everything uncached. `describeSwitch` says so, and the popover shows it inline; there is no modal, per UX.
-  - Thinking blocks are passed back **unchanged**: Opus 5.5 blocks are readable only by Fable 5.1/5.2 and Mythos, so the API drops what the new model can't read (unbilled; `model_binding_mismatch`).
+  - Thinking blocks are passed back **unchanged**: a model reads only some other models' blocks (`readsThinkingFrom`, from Anthropic's table of model switches; e.g. 5.6 reads 5.5's, 5.5 does not read 5.6's), and the API drops what the new model can't read (unbilled; `model_binding_mismatch`).
   - The adapter never strips blocks itself.
   - Tools stay frozen, including `view_map_image`, as above.
 - **Provider change** (future). The new adapter renders only neutral parts and ignores other providers' `providerState`.
@@ -654,7 +656,7 @@ client.beta.messages.stream({
            "thinking-binding-controls-2026-08-01",
            "compact-2026-01-12",
            "mid-conversation-output-config-2026-07-01" (if markers are used) ],
-  fallbacks: "default"                          (Opus 5.5 / Fable 5.2 / Sonnet 5.5),
+  fallbacks: "default"                          (not for haiku-5-5),
   thinking: { type: "adaptive", display: "summarized",
               block_binding: { prefix_mismatch_behavior: "drop_block" } },   // "error" in CI/dev
   output_config: { effort },                     // only when no per-message marker mechanism applies

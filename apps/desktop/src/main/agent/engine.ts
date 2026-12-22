@@ -72,7 +72,6 @@ import { EnginePortError, type ConversationEngine, type EngineHost } from "../po
 import { DEADLINES, withDeadline } from "../util/deadline";
 import { ZERO_USAGE, addCost, addUsage, costOf, promptTokens } from "./cost";
 import { ProviderFailure, errorInfo, isRetryableKind } from "./provider/errors";
-import { pricingOf } from "./provider/anthropic/models";
 import {
   CACHE_COLD_MS,
   PIECES_WAIT_MS,
@@ -910,7 +909,7 @@ export class SlabyrinthConversationEngine implements ConversationEngine {
     const spent = sink.spent();
     if (promptTokens(spent) + spent.outputTokens > 0) {
       const priced = err instanceof ProviderFailure ? err.spentCost : undefined;
-      this.account(t, spent, priced === undefined ? costOf(spent, pricingOf(t.selection.modelId)) : priced);
+      this.account(t, spent, priced === undefined ? costOf(spent, t.descriptor?.pricing ?? null) : priced);
     }
     const info = errorInfo(err);
     if (signal.aborted || info?.kind === "cancelled") {
