@@ -113,6 +113,19 @@ test("five versions in one run: each comes as it is made, once, and stays where 
     expect(first.behind).toBeLessThan(2);
     await expect(chat.getByRole("button", { name: "Undo" })).toHaveCount(1);
     await expect(chat.getByRole("alert")).toHaveCount(0);
+
+    // comparing with an older one: its strip closes, and it goes by itself when another version is on the map
+    const strip = page.locator(".comparechip");
+    const compare = chat.getByRole("button", { name: "Compare with v4" });
+    await compare.click();
+    await expect(strip).toHaveText(/added · .* changed · .* removed/);
+    await strip.getByRole("button", { name: "Stop comparing" }).click();
+    await expect(strip).toHaveCount(0);
+    await compare.click();
+    await expect(strip).toBeVisible();
+    await chat.getByRole("button", { name: "Undo" }).click();
+    await expect(page.locator(".toast", { hasText: "Undid that change · back to v4" })).toBeVisible();
+    await expect(strip).toHaveCount(0);
   } finally {
     await app.close();
   }

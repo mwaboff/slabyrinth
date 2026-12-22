@@ -336,8 +336,17 @@
 }
 
 .comparechip {
-  padding: var(--s4) var(--s12);
+  gap: var(--s4);
+  padding: 0 var(--s4) 0 0;
+}
+
+.comparechip__next {
+  padding: var(--s6) var(--s4) var(--s6) var(--s12);
+  border: 0;
+  background: none;
+  color: inherit;
   font: var(--t-small-m);
+  cursor: pointer;
 }
 
 .revising {

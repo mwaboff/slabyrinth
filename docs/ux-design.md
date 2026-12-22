@@ -221,7 +221,7 @@ Four starter cards follow. Clicking one fills the composer without sending it:
 ### 5.6 Streaming, stop and retry
 
 - AI text streams in token by token. While a plan is being produced, a **progress row** sits under the message text: spinner, current step and elapsed time. Steps: "Reading the brief", "Laying out Level 1", "Placing doors and stairs", "Furnishing", "Writing GM notes", "Checking the plan". **[DEP: arch]** The app must emit step events; without them, show "Drafting the plan…" and the elapsed time.
-- While Claude works the Send button gives way to **Stop**, **Send now** and **Queue**, and Esc in the composer also stops. Stopping keeps any streamed text, labels the reply "Stopped" (with a quiet line when a thought or a plan change was cut off) and offers **Retry**. A partial plan is never applied. Claude is told with the GM's next message that its reply was stopped and what it had written.
+- While Claude works the Send button gives way to **Stop**, **Send now** and **Queue**, and Esc in the composer also stops. Stopping keeps any streamed text, labels the reply "Stopped" (with a quiet line when a thought or a plan change was cut off) and offers **Retry** there, at the reply itself, for as long as it is the newest one; nothing about it stands at the end of the chat. A partial plan is never applied. Claude is told with the GM's next message that its reply was stopped and what it had written.
 - Hover toolbar on every AI message: **Retry** (re-runs the turn; the earlier answer stays reachable through a "‹ 1/2 ›" switcher) and **Copy text**.
 - The user can keep typing during a generation, and what they send waits in the **queue** (§5.6a).
 - After 60s the progress row adds "Large plans can take up to 2 minutes."
@@ -449,7 +449,8 @@ An **Export PNG** button sits in the map toolbar (and in File ▸ Export map as 
 ### 7.3 Compare
 
 - The **Compare** toolbar toggle compares with the previous version by default; a dropdown picks any version.
-- MVP: room-level compare. A room counts as added, changed or removed by its id, and "changed" covers its shape, openings, features or notes. It's drawn as in §2.3, with a chip row ("1 added · 2 changed · 0 removed") that cycles through the rooms when clicked.
+- MVP: room-level compare. A room counts as added, changed or removed by its id, and "changed" covers its shape, openings, features or notes. It's drawn as in §2.3, with a chip row ("1 added · 2 changed · 0 removed") that cycles through the rooms when clicked and has a button to stop comparing.
+- Compare turns itself off when another version comes onto the map (a new one, Undo, Redo, Restore).
 - v1.1: a square-level overlay (hatched green for added floor, dashed red for removed) and a side-by-side split.
 
 ### 7.4 Branching

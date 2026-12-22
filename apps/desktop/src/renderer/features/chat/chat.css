@@ -586,7 +586,8 @@
 }
 
 .msg-ai:hover .msgtools,
-.msgtools:focus-within {
+.msgtools:focus-within,
+.msgtools--offered {
   opacity: 1;
 }
 

@@ -406,7 +406,8 @@ function ErrorCard({ turn }: { turn: TurnState }) {
   );
 }
 
-function RetryMenu({ itemText }: { itemText: string }) {
+/** `offered`: always in view, not only under the pointer (a reply that was stopped). */
+function RetryMenu({ itemText, offered }: { itemText: string; offered: boolean }) {
   const [open, setOpen] = useState(false);
   const models = useSettings((s) => s.models);
   const sel = useChat((s) => s.selection);
@@ -431,7 +432,7 @@ function RetryMenu({ itemText }: { itemText: string }) {
     ).map((effort) => ({ providerId: m.providerId, modelId: m.modelId, effort })),
   );
   return (
-    <span className="msgtools">
+    <span className={`msgtools${offered ? " msgtools--offered" : ""}`}>
       <button className="btn btn--ghost btn--sm" disabled={busy} onClick={() => void retry()}>
         <Icon name="retry" size="sm" />
         Retry
@@ -650,6 +651,7 @@ function AiTurn({
   const last = items.at(-1);
   const m = last ? meta[last.id] : undefined;
   const stopped = items.some((i) => i.stopReason === "cancelled") || m?.status === "stopped";
+  const canRetry = isLastTurn && items.length > 0 && live === null && lastTurn?.canRetry !== false;
   const pq = pendingQuestions(allItems);
   const blocks: ReactNode[] = [];
   const texts: string[] = [];
@@ -743,13 +745,12 @@ function AiTurn({
         {(line !== null || stopped) && (
           <div className="meta">
             {stopped && <span className="meta__stopped">Stopped</span>}
-            {stopped && line !== null && " · "}
+            {stopped && canRetry && ". A partial plan is never applied."}
+            {stopped && line !== null && (canRetry ? " " : " · ")}
             {line}
           </div>
         )}
-        {isLastTurn && items.length > 0 && live === null && lastTurn?.canRetry !== false && (
-          <RetryMenu itemText={texts.join("\n\n")} />
-        )}
+        {canRetry && <RetryMenu itemText={texts.join("\n\n")} offered={stopped} />}
       </div>
     </div>
   );
@@ -1044,14 +1045,6 @@ export function Thread() {
         <p className="notice retrynote" role="status">
           {retryError}
         </p>
-      )}
-      {last?.status === "stopped" && last.canRetry && (
-        <div className="sys">
-          Stopped. A partial plan is never applied.{" "}
-          <button className="btn btn--link" onClick={() => void useChat.getState().retry()}>
-            Retry
-          </button>
-        </div>
       )}
     </div>
   );

@@ -677,21 +677,33 @@ function CompareChips({ diff }: { diff: PlanDiff }) {
   const ids = [...diff.areas.added, ...diff.areas.changed];
   const [i, setI] = useState(0);
   return (
-    <button
-      className="comparechip"
-      title="Cycle through the changed rooms"
-      onClick={() => {
-        const id = ids[i % Math.max(1, ids.length)];
-        if (id !== undefined) {
-          select({ areaIds: [id], featureIds: [], openingIds: [], linkIds: [] });
-          window.dispatchEvent(new CustomEvent("slab:reveal", { detail: id }));
-        }
-        setI(i + 1);
-      }}
-    >
-      {diff.areas.added.length} added · {diff.areas.changed.length} changed · {diff.areas.removed.length}{" "}
-      removed
-    </button>
+    <div className="comparechip">
+      <button
+        className="comparechip__next"
+        title="Cycle through the changed rooms"
+        onClick={() => {
+          const id = ids[i % Math.max(1, ids.length)];
+          if (id !== undefined) {
+            select({ areaIds: [id], featureIds: [], openingIds: [], linkIds: [] });
+            window.dispatchEvent(new CustomEvent("slab:reveal", { detail: id }));
+          }
+          setI(i + 1);
+        }}
+      >
+        {diff.areas.added.length} added · {diff.areas.changed.length} changed · {diff.areas.removed.length}{" "}
+        removed
+      </button>
+      <button
+        className="iconbtn iconbtn--sm"
+        aria-label="Stop comparing"
+        title="Stop comparing (C)"
+        onClick={() => {
+          useMap.getState().setCompare({ on: false });
+        }}
+      >
+        <Icon name="x" size="sm" />
+      </button>
+    </div>
   );
 }
 
