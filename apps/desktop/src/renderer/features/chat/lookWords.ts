@@ -39,11 +39,17 @@ const count = (n: number): string => COUNT[n] ?? String(n);
 const list = (parts: readonly string[]): string =>
   parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1) ?? ""}`;
 
-/** "from outside and inside", "from the south", "from two sides": how a place was seen (undefined: inside). */
+/** "from outside and inside", "from the south": how one place was seen (undefined: inside; it has one front). */
 function seenFrom(sides: ReadonlySet<string | undefined>): string {
   const [first] = sides;
   if (sides.has(undefined)) return sides.size > 1 ? "from outside and inside" : "from inside";
-  return sides.size > 1 ? `from ${count(sides.size)} sides` : `from the ${first ?? ""}`;
+  return `from the ${first ?? ""}`;
+}
+
+/** Several places with one name: "four buildings" where that is the app's word for them, else "Guest room in two places". */
+function several(name: string, n: number): string {
+  const word = /^the (building|yard|room|corridor|cave|courtyard|zone)$/.exec(name)?.[1];
+  return word === undefined ? `${name} in ${count(n)} places` : `${count(n)} ${word}s`;
 }
 
 /** The sentence for the pictures under `captions` (without its full stop), with names from `plan`, the open map's. */
@@ -54,11 +60,11 @@ export function lookWords(captions: readonly string[], plan: MapPlan | null): st
     plan === null ? undefined : (names ??= namer(plan))(id)?.name;
 
   const near = views.flatMap((v) => (v.kind === "close" ? [v] : []));
+  const one = new Set(near.map((v) => v.id)).size === 1;
   // (a close-up's sheet ends with what was measured, which begins with the design's name as it was then)
-  const measured =
-    new Set(near.map((v) => v.id)).size === 1
-      ? captions.flatMap((c) => /^Measured: (.+): \d+ pieces\b/.exec(c)?.[1] ?? [])[0]
-      : undefined;
+  const measured = one
+    ? captions.flatMap((c) => /^Measured: (.+): \d+ pieces\b/.exec(c)?.[1] ?? [])[0]
+    : undefined;
   const designs = new Set(
     near.map(({ id, design }) => {
       const own = measured ?? (design ? plan?.assemblies?.find((a) => a.id === id)?.name : undefined);
@@ -66,20 +72,26 @@ export function lookWords(captions: readonly string[], plan: MapPlan | null): st
     }),
   );
   if (near.length > 0 && near.length === views.length) {
-    const sides = designs.size === 1 && near.length > 1 ? `, from ${count(near.length)} sides` : "";
+    const sides = one && near.length > 1 ? `, from ${count(near.length)} sides` : "";
     return `Claude looked at ${list([...designs])} up close${sides}`;
   }
 
   const parts = new Set<string>();
-  const places = new Map<string, Set<string | undefined>>();
+  /** By name, then by id (two buildings can have one name): the sides each was seen from. */
+  const places = new Map<string, Map<string, Set<string | undefined>>>();
   if (views.some((v) => v.kind === "map")) parts.add("the whole map");
   for (const v of views) {
     if (v.kind === "level") parts.add(v.name);
     if (v.kind !== "place") continue;
     const name = nameOf(v.id);
-    if (name !== undefined) places.set(name, (places.get(name) ?? new Set()).add(v.side));
+    if (name === undefined) continue;
+    const ids = places.get(name) ?? new Map<string, Set<string | undefined>>();
+    places.set(name, ids.set(v.id, (ids.get(v.id) ?? new Set()).add(v.side)));
   }
-  for (const [name, sides] of places) parts.add(`${name} ${seenFrom(sides)}`);
+  for (const [name, ids] of places) {
+    const [sides] = ids.values();
+    parts.add(ids.size === 1 && sides ? `${name} ${seenFrom(sides)}` : several(name, ids.size));
+  }
   for (const name of designs) parts.add(`${name} up close`);
   const spots = views.filter((v) => v.kind === "spot").length;
   if (spots > 0) parts.add(`${count(spots)} ${spots === 1 ? "spot" : "spots"} that may need work`);

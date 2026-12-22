@@ -137,6 +137,10 @@ describe("the sentence", () => {
     expect(lookWords(two, plan)).toBe(
       "Claude looked at the Brick-backed shelter and one of its designs up close",
     );
+    // (one design, two placements: not one thing from six sides)
+    expect(lookWords([...closeUp("close:shelter_west"), ...closeUp("close:shelter_east")], plan)).toBe(
+      "Claude looked at the Brick-backed shelter up close",
+    );
     expect(
       lookWords(
         ["The whole map from the south-west", ...closeUp("design:shelter"), "Inside shelter_east: x"],
