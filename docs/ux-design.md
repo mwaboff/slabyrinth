@@ -126,7 +126,7 @@ A step gets a check when it is complete: Brief ✓ once a plan exists, Plan ✓ 
 
 1. **☰ App menu** (§3.1).
 2. **Mark + wordmark**: the Slabyrinth mark (§11.7) and "Slabyrinth" in Fraunces 600 15px. Clicking goes to **Home** (§8.9).
-3. **Project name**, after a slash: click to rename inline (Enter saves, Esc cancels, max 60 chars). The ▾ opens the File menu items that relate to the project.
+3. **Project name**, after a slash: click to rename inline, also while Claude works (Enter or leaving the field saves, Esc cancels, max 60 chars). A name another map has keeps the field open, with one line under it: "You already have a map called "The Drowned Abbey". Try another name." The ▾ opens the File menu items that relate to the project.
 4. **Save state** in muted text: "Saved" · "Saving…" · "Couldn't save" (danger, with a fix link).
 5. **Phase stepper**, centred (§2.1).
 6. **Cost meter**: `$0.38 · 41k tok`. Click for a popover with the project total, session total and all-time total, the last 5 calls (action, model, in/out tokens, cost), a link to the Anthropic Console usage page, and the warning thresholds. When the project passes its warning threshold (default $2.00), the meter turns warning-coloured and its text changes to "$2.14 · over $2", so it doesn't rely on colour alone.
@@ -619,7 +619,8 @@ The same notice appears once in Settings ▸ Asset library ("2 theme assets are 
 ### 8.7 Projects and storage
 
 - **Projects are files.** Each project is one `.slabyrinth` file (JSON, optionally zipped **[DEP: arch]**) in the projects folder, by default `Documents\Slabyrinth` on Windows and `~/Documents/Slabyrinth` on Linux; the folder can be changed. The file holds the brief, the chat transcript, every plan version, approvals and build metadata. It never holds the API key, and the slabs are not stored because they're recompiled.
-- **Autosave** writes atomically (temp file + rename) on every change. There is no Save command. "Save a copy as…" uses the native save dialog.
+- **Autosave** writes atomically (temp file + rename) on every change. There is no Save command. "Save a copy as…" uses the native save dialog; the copy is called what its file is called.
+- **No two maps get one name.** Case, spaces and characters a file name can't hold don't make a name different. New maps and copies are numbered: "Untitled map 2", "The Drowned Abbey (copy) 2".
 - **Home** (§8.9) is the project browser. `Ctrl+O` opens the native open dialog filtered to `*.slabyrinth`, for files outside the projects folder.
 - **Delete** moves the file to the OS recycle bin/trash (`shell.trashItem`). Confirm: "Move 'The Drowned Abbey' to the Recycle Bin? You can restore it from there." [Move to Recycle Bin] [Cancel].
 - Opening a file with a newer schema: "This project was made with a newer version of Slabyrinth. Update the app to open it." Opening an invalid file: "That file isn't a Slabyrinth project."

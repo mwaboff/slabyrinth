@@ -81,6 +81,23 @@ async function renameWithRetry(
   }
 }
 
+/**
+ * Moves a file, as patient as a write is with a file Windows holds open for a moment. Never replaces a file (EEXIST):
+ * it looks before every try, so one that turns up at `to` while it waits is safe too.
+ */
+export function moveFile(
+  from: string,
+  to: string,
+  fs: AtomicFs = nodeAtomicFs,
+  platform: NodeJS.Platform = process.platform,
+): Promise<void> {
+  const rename = async (a: string, b: string): Promise<void> => {
+    if (await fs.exists(b)) throw Object.assign(new Error(`A file is already at ${b}`), { code: "EEXIST" });
+    await fs.rename(a, b);
+  };
+  return renameWithRetry({ ...fs, rename }, from, to, platform);
+}
+
 async function writeWhole(
   fs: AtomicFs,
   file: string,

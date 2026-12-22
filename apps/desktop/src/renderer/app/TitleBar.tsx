@@ -1,6 +1,7 @@
 /** App header under the native window frame (UX §4; native frame per lead ruling): menu · mark/wordmark · project name · save state · stepper · cost · settings. */
 import { useRef, useState } from "react";
 import { Icon, Mark } from "../ui/Icon";
+import { MapNameField } from "../ui/MapNameField";
 import { useDismiss } from "../ui/dismiss";
 import { useApp } from "../stores/app";
 import { useProject, phaseOf, latestBuild } from "../stores/project";
@@ -17,35 +18,13 @@ import { UpdateChip } from "../features/updates/UpdateChip";
 export function ProjectName() {
   const name = useProject((s) => s.snap?.name ?? "");
   const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState(name);
-  // Set once Enter or Escape has ended the edit, so the blur that follows cannot save a second time.
-  const ended = useRef(false);
-  // Saves a changed, non-empty name (renameProject trims and caps it) and leaves edit mode.
-  const finish = (save: boolean) => {
-    ended.current = true;
-    setEditing(false);
-    if (!save) return;
-    const clean = value.trim();
-    if (clean === "" || clean === name) return;
-    void renameProject(value);
-  };
   if (editing)
     return (
-      <input
-        className="input projname__input"
-        aria-label="Map name"
-        value={value}
-        maxLength={60}
-        autoFocus
-        onChange={(e) => {
-          setValue(e.target.value);
-        }}
-        onBlur={() => {
-          if (!ended.current) finish(true);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") finish(true);
-          else if (e.key === "Escape") finish(false);
+      <MapNameField
+        name={name}
+        save={renameProject}
+        onDone={() => {
+          setEditing(false);
         }}
       />
     );
@@ -54,8 +33,6 @@ export function ProjectName() {
       className="projname__btn"
       title="Rename this map"
       onClick={() => {
-        ended.current = false;
-        setValue(name);
         setEditing(true);
       }}
     >
@@ -264,9 +241,9 @@ export function TitleBar() {
   const setMenu = useApp((s) => s.setMenu);
   const offline = useApp((s) => s.banners.offline);
   const saveState = useProject((s) => s.saveState);
-  const hasProject = useProject((s) => s.snap !== null);
+  const projectId = useProject((s) => s.snap?.projectId ?? null);
   const menuBtn = useRef<HTMLButtonElement>(null);
-  const inWorkspace = route === "workspace" && hasProject;
+  const inWorkspace = route === "workspace" && projectId !== null;
   return (
     <header className="titlebar">
       <button
@@ -298,7 +275,8 @@ export function TitleBar() {
             /
           </span>
           <div className="projname">
-            <ProjectName />
+            {/* (keyed: a name being typed is never taken along to the next map) */}
+            <ProjectName key={projectId} />
           </div>
           <span className={`saved${saveState === "failed" ? " saved--failed" : ""}`} role="status">
             {saveState === "saving" ? "Saving…" : saveState === "failed" ? "Couldn't save" : "Saved"}

@@ -176,15 +176,32 @@ export async function editRoomText(id: string, set: Record<string, string | null
   }
 }
 
-export async function renameProject(name: string): Promise<void> {
-  const clean = name.trim().slice(0, 60);
-  if (clean === "") return;
+/**
+ * Renames the open map (its new name arrives with project:changed). Resolves to what stands in the way, for the name
+ * field to say, or null once the map has the name.
+ */
+export async function renameProject(name: string): Promise<string | null> {
+  const r = await tryCall("project:rename", { name });
+  return r.ok ? null : r.error.message;
+}
+
+/** The same for a map that isn't open: main renames the open map, so this one is opened for as long as it takes. */
+export async function renameClosedProject(path: string, name: string): Promise<string | null> {
   try {
-    await call("project:rename", { name: clean });
-    const snap = useProject.getState().snap;
-    if (snap) useProject.getState().setSnapshot({ ...snap, name: clean });
+    return await switchProject(async () => {
+      // the name was left for the Open dialog, and the GM picked a map there: that one stays open
+      if ((await tryCall("project:snapshot", undefined)).ok)
+        return "Another map was opened first. Rename this one from the home screen.";
+      // (null: its file is damaged and the GM turned the backup down)
+      if ((await call("project:open", { path })) === null) return null;
+      try {
+        return await renameProject(name);
+      } finally {
+        await call("project:close", {});
+      }
+    });
   } catch (e) {
-    fail("Couldn't rename the project.", e);
+    return errorMessage(e);
   }
 }
 

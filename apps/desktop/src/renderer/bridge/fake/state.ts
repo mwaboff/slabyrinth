@@ -104,10 +104,11 @@ export class FakeState {
   readonly speed: number;
   readonly listeners = new Map<string, Set<(p: unknown) => void>>();
   readonly projects = new Map<string, FakeProject>();
+  /** Where a rename took a map's file, by its old path. */
+  readonly movedTo = new Map<string, string>();
   recent: string[];
   openId: string | null = null;
   turn: { id: string; t: FakeTurn } | null = null;
-  untitled = 0;
   lastUser: { text: string; selection?: IpcRequests["chat:send"]["req"]["selection"] } | null = null;
   tsRunning = false;
   hasKey: boolean;

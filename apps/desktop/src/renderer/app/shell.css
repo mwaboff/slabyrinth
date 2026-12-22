@@ -121,10 +121,27 @@
   background: var(--surface-2);
 }
 
-.projname__input {
+.projname .mapname {
+  width: 280px;
+}
+
+.projname .input {
   font: var(--t-project);
   height: 30px;
-  width: 280px;
+}
+
+/* hangs from the field over the page below, so the title bar stays as it is */
+.projname .mapname__problem {
+  position: absolute;
+  top: calc(100% + var(--s6));
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: var(--s8) var(--s10);
+  background: var(--surface-2);
+  border: var(--line-w) solid var(--line);
+  border-radius: var(--r-6);
+  box-shadow: var(--shadow-pop);
 }
 
 .saved {

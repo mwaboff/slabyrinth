@@ -7,6 +7,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import type { Render3dResult } from "@slabyrinth/core/agent";
 import { defaultSettings } from "../main/agent/testing/memoryHost";
 import { say, type ScriptedStep } from "../main/agent/testing/scriptedProvider";
+import { renameProject } from "../renderer/app/actions";
 import { Thread } from "../renderer/features/chat/Thread";
 import { RunAnnouncer } from "../renderer/features/chat/WorkingCard";
 import { useChat } from "../renderer/stores/chat";
@@ -164,6 +165,24 @@ describe("a version's card", () => {
     expect(numbers()).toEqual(["v1", "v2"]);
     expect(useChat.getState().last?.status).toBe("stopped");
     expect(screen.queryByText(/the Boar/)).toBeNull();
+  });
+
+  it("stays when the GM renames the map between two of them, and the name stays too", async () => {
+    const answers: Array<Promise<string | null>> = [];
+    const moments = await play(
+      [reply(draft), reply(rename(1, "the Hog's Head"), rename(2, "the Boar")), reply(say("An inn."))],
+      undefined,
+      {
+        at: (m) => {
+          if (m.event === "plan:changed" && m.head === 2) answers.push(renameProject("The Crooked Inn"));
+        },
+      },
+    );
+    expect(await Promise.all(answers)).toEqual([null]);
+    expect(moments.map((m) => m.event)).toContain("project:changed");
+    expect(numbers()).toEqual(["v1", "v2", "v3"]);
+    expect(useProject.getState().snap).toMatchObject({ name: "The Crooked Inn", head: 3 });
+    expect(useProject.getState().snap?.filePath).toMatch(/The Crooked Inn\.slabyrinth$/);
   });
 
   it("stays when the connection is lost and the step tried again, and when the run fails", async () => {

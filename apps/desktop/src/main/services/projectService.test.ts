@@ -5,7 +5,6 @@ import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FIXTURE_PLAN } from "../fixturePlan";
 import { corePort, projectRig, type ProjectRig } from "./testing/helpers";
-import { sanitizeFileName } from "./projectService";
 
 let rig: ProjectRig | null = null;
 afterEach(async () => {
@@ -31,8 +30,9 @@ describe("ProjectService: files", () => {
     expect(file["format"]).toBe("slabyrinth/project@1");
     expect(JSON.stringify(file)).not.toMatch(/apiKey|sk-ant/);
     expect(rig.settings.get().projects.recent[0]).toBe(snap.filePath);
-    // A second project with the same name gets a unique file.
+    // A second project with the same name gets a free one, and the file has it too.
     const second = await rig.projects.create({ name: "The Drowned Abbey" });
+    expect(second.name).toBe("The Drowned Abbey 2");
     expect(second.filePath).toBe(path.join(rig.dir, "Projects", "The Drowned Abbey 2.slabyrinth"));
     expect(fs.existsSync(`${snap.filePath as string}.lock`)).toBe(false); // first one was closed
   });
@@ -306,12 +306,6 @@ describe("ProjectService: files", () => {
     expect(imported?.head).toBe(1);
     expect(imported?.plan?.title).toBe("The Fake Crypt");
     expect(imported?.name).toBe("The Fake Crypt");
-  });
-
-  it("sanitizes file names", () => {
-    expect(sanitizeFileName('a<b>c:"d/e\\f|g?h*')).toBe("a-b-c--d-e-f-g-h-");
-    expect(sanitizeFileName("CON")).toBe("_CON");
-    expect(sanitizeFileName("  ..  ")).toBe("Untitled map");
   });
 });
 

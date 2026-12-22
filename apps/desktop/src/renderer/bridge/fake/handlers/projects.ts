@@ -1,5 +1,6 @@
 /** The fake main's project channels: new, open, rename, copy, trash, close, list (with thumbnails), UI state. */
-import { newUntitledProject, type FakeProject } from "../fixtures";
+import { firstFreeName, nameProblem, tidyName } from "../../../../shared/mapName";
+import { fakePath, newUntitledProject, type FakeProject } from "../fixtures";
 import type { FakeState, HandlerGroup } from "../state";
 import { fail } from "../state";
 import { thumbnail } from "../thumbs";
@@ -22,12 +23,23 @@ type ProjectChannels =
 export function projectHandlers(s: FakeState): HandlerGroup<ProjectChannels> {
   const byPath = (path: string | undefined): FakeProject | undefined =>
     [...s.projects.values()].find((x) => x.path === path);
+  const names = (except?: FakeProject): string[] =>
+    [...s.projects.values()].filter((p) => p !== except).map((p) => p.name);
+  const freeName = (wanted: string): Promise<string> =>
+    firstFreeName(wanted, (name) => nameProblem(name, names()) === null);
+  const addCopy = async (src: FakeProject, wanted: string): Promise<FakeProject> => {
+    const copy: FakeProject = structuredClone(src);
+    copy.id = `${src.id}-copy-${crypto.randomUUID()}`;
+    copy.name = await freeName(wanted);
+    copy.path = fakePath(copy.name);
+    s.projects.set(copy.id, copy);
+    return copy;
+  };
   return {
-    "project:new": ({ name }) => {
-      s.untitled++;
+    "project:new": async ({ name }) => {
       const p = newUntitledProject(
-        `untitled-${Date.now().toString(36)}`,
-        name ?? (s.untitled > 1 ? `Untitled map ${s.untitled}` : "Untitled map"),
+        `untitled-${crypto.randomUUID()}`,
+        await freeName(tidyName(name ?? "") || "Untitled map"),
       );
       p.conversation.selection = { ...s.settings.defaultSelection };
       s.projects.set(p.id, p);
@@ -36,7 +48,9 @@ export function projectHandlers(s: FakeState): HandlerGroup<ProjectChannels> {
       return s.snapshot(p);
     },
     "project:open": ({ path }) => {
-      const p = byPath(path);
+      let file = path;
+      while (file !== undefined && !byPath(file) && s.movedTo.has(file)) file = s.movedTo.get(file);
+      const p = byPath(file);
       if (!p) {
         if (path === undefined) return null; // dialog cancelled
         return fail("not_found", "That file isn't a Slabyrinth project.");
@@ -44,23 +58,25 @@ export function projectHandlers(s: FakeState): HandlerGroup<ProjectChannels> {
       s.openId = p.id;
       return s.snapshot(p);
     },
-    "project:saveCopyAs": () => ({ path: `${s.open().path.replace(/\.slabyrinth$/, "")} (copy).slabyrinth` }),
+    // (the save dialog's answer is the file name it suggests)
+    "project:saveCopyAs": async () => ({ path: (await addCopy(s.open(), `${s.open().name} copy`)).path }),
     "project:rename": ({ name }) => {
       const p = s.open();
+      const clean = tidyName(name);
+      const problem = nameProblem(clean, names(p));
+      if (problem !== null) return fail("validation", problem);
       const oldPath = p.path;
-      p.name = name;
-      p.path = p.path.replace(/[^\\]+\.slabyrinth$/, `${name}.slabyrinth`);
+      p.name = clean;
+      p.path = fakePath(clean);
+      s.movedTo.delete(p.path);
+      if (p.path !== oldPath) s.movedTo.set(oldPath, p.path);
       s.recent = s.recent.map((x) => (x === oldPath ? p.path : x));
-      s.emit("project:changed", { dirty: false, filePath: p.path, name });
+      s.emit("project:changed", { dirty: false, filePath: p.path, name: clean });
     },
-    "project:duplicate": ({ path }) => {
+    "project:duplicate": async ({ path }) => {
       const src = byPath(path);
       if (!src) return fail("not_found", "Project not found.");
-      const copy: FakeProject = structuredClone(src);
-      copy.id = `${src.id}-copy-${Date.now().toString(36)}`;
-      copy.name = `${src.name} (copy)`;
-      copy.path = src.path.replace(/\.slabyrinth$/, " (copy).slabyrinth");
-      s.projects.set(copy.id, copy);
+      const copy = await addCopy(src, `${src.name} (copy)`);
       s.touch(copy);
       return { path: copy.path };
     },

@@ -470,6 +470,36 @@ textarea::placeholder {
   outline: none;
 }
 
+.input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.input[aria-invalid="true"]:focus {
+  box-shadow: 0 0 0 3px var(--danger-tint);
+}
+
+/* a map's name being typed (ui/MapNameField.tsx), and under it why the map can't have the name */
+.mapname {
+  position: relative;
+  min-width: 0;
+}
+
+.mapname__problem {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s6);
+  margin: var(--s6) 0 0;
+  font: var(--t-small);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.mapname__problem > .icon {
+  flex: none;
+  color: var(--danger);
+  margin-top: 2px;
+}
+
 .textarea {
   border: var(--line-w) solid var(--line-strong);
   border-radius: var(--r-4);

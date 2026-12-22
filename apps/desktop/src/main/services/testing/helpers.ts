@@ -75,6 +75,8 @@ export async function projectRig(
     lockEnv?: LockEnv;
     autosaveDelayMs?: number;
     dir?: string;
+    writeFile?: (file: string, data: string) => Promise<void>;
+    moveFile?: (from: string, to: string) => Promise<void>;
     /** Gets every event main sends, as it is sent. */
     window?: EmitEvent;
   } = {},
@@ -103,6 +105,8 @@ export async function projectRig(
     },
     showItemInFolder: () => undefined,
     ...(opts.lockEnv ? { lockEnv: opts.lockEnv } : {}),
+    ...(opts.writeFile ? { writeFile: opts.writeFile } : {}),
+    ...(opts.moveFile ? { moveFile: opts.moveFile } : {}),
     autosaveDelayMs: opts.autosaveDelayMs ?? 20,
   });
   return { dir, settings, projects, emit, dialogs, logger, trashed };

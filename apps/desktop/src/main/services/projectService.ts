@@ -13,11 +13,12 @@ import {
 import type { ApplyResult, DesignBrief, LevelId, MapPlan, PlanDiff, PlanOp } from "@slabyrinth/core";
 import type { ChatItem, Cost, ModelSelection, Usage } from "../agent/provider/types";
 import type { IpcRequests, ProjectSnapshot } from "../../shared/ipc";
+import { firstFreeName, nameProblem, sanitizeFileName, tidyName } from "../../shared/mapName";
 import type { BuildRecord, ChatMessageMeta, Conversation, ProjectFile } from "../../shared/project";
 import type { Logger } from "../logger";
 import type { PlanCorePort } from "../ports/core";
 import type { CommitVersionInput } from "../ports/engine";
-import { writeFileAtomic } from "../util/atomicWrite";
+import { moveFile, nodeAtomicFs, writeFileAtomic } from "../util/atomicWrite";
 import { checkLocalPath, pathKey } from "../util/safePath";
 import { AppFailure, isNodeError } from "../util/errors";
 import { PROJECT_FILTER, type Dialogs } from "./dialogs";
@@ -64,6 +65,8 @@ export interface ProjectServiceDeps {
   autosaveDelayMs?: number;
   /** Injected for crash tests; default writeFileAtomic with `.bak` rotation. */
   writeFile?: (file: string, data: string) => Promise<void>;
+  /** Injected for tests of a file that can't be moved, or moves slowly; default moveFile. */
+  moveFile?: (from: string, to: string) => Promise<void>;
   now?: () => Date;
 }
 
@@ -95,22 +98,9 @@ export interface EngineHooks {
   conversationDefaults(selection: ModelSelection): ConversationDefaults;
 }
 
-const WINDOWS_RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)$/i;
-
-export function sanitizeFileName(name: string): string {
-  let s = name
-    .replace(/[<>:"/\\|?*]/g, "-")
-    .split("")
-    .filter((ch) => ch.charCodeAt(0) >= 32)
-    .join("")
-    .replace(/\s+/g, " ")
-    .trim()
-    .replace(/^[.\s]+|[.\s]+$/g, "");
-  if (s.length === 0) s = "Untitled map";
-  if (s.length > 80) s = s.slice(0, 80).trim();
-  if (WINDOWS_RESERVED.test(s)) s = `_${s}`;
-  return s;
-}
+/** The file a map called `name` has in `folder`. */
+const projectFileFor = (folder: string, name: string): string =>
+  path.join(folder, `${sanitizeFileName(name)}${PROJECT_EXT}`);
 
 export class ProjectService {
   private state: OpenState | null = null;
@@ -122,7 +112,12 @@ export class ProjectService {
   private rendererProjectId: string | null = null;
   /** Project paths main has handed to the renderer (list, recents, dialogs, create/duplicate results). */
   private readonly knownPaths = new Set<string>();
-  /** open/new/close/duplicate/trash/import run one at a time, so a lock is never replaced without release(). */
+  /** Where a rename took a map's file, by its old path: a list drawn before the rename still opens the map. */
+  private readonly movedTo = new Map<string, string>();
+  /**
+   * open/new/close/rename/duplicate/trash/import run one at a time: a lock is never replaced without release(), and no
+   * two maps are given the same free name.
+   */
   private lifecycleChain: Promise<unknown> = Promise.resolve();
 
   private lifecycle<T>(fn: () => Promise<T>): Promise<T> {
@@ -186,7 +181,9 @@ export class ProjectService {
   private async createInner(req: IpcRequests["project:new"]["req"]): Promise<ProjectSnapshot> {
     await this.closeInner({});
     const settings = this.deps.settings.get();
-    const name = (req.name ?? "").trim() || "Untitled map";
+    const folder = this.projectsFolder();
+    await fsp.mkdir(folder, { recursive: true });
+    const name = await this.freeName(folder, tidyName(req.name ?? "") || "Untitled map");
     const selection = req.selection ?? settings.defaultSelection;
     const project = newProjectFile({
       name,
@@ -197,9 +194,7 @@ export class ProjectService {
     // The default game system from settings (UX setup step 3) starts the brief as the GM's own value.
     if (settings.defaultSystem !== null)
       project.brief.system = { value: settings.defaultSystem.system, source: "user" };
-    const folder = this.projectsFolder();
-    await fsp.mkdir(folder, { recursive: true });
-    const file = await this.uniquePath(folder, sanitizeFileName(name));
+    const file = projectFileFor(folder, name);
     const lock = await ProjectLock.acquire(file, this.deps.lockEnv ?? defaultLockEnv());
     if (!lock.ok) throw new AppFailure("busy", "That project file is in use by another Slabyrinth window.");
     this.state = this.openState(project, file, lock.lock);
@@ -237,6 +232,10 @@ export class ProjectService {
       file = picked;
     }
     file = path.resolve(file);
+    for (let to = this.movedTo.get(pathKey(file)); to !== undefined; to = this.movedTo.get(pathKey(file))) {
+      if (await nodeAtomicFs.exists(file)) break; // another map has the old name now
+      file = to;
+    }
     if (this.state && samePath(this.state.filePath, file)) return this.snapshot();
 
     const loaded = await this.readForOpen(file);
@@ -456,70 +455,107 @@ export class ProjectService {
     this.deps.emit("project:changed", { dirty, filePath: s.filePath, name: s.project.name });
   }
 
-  private async uniquePath(folder: string, base: string, ignore?: string): Promise<string> {
-    for (let i = 1; i < 1000; i++) {
-      const candidate = path.join(folder, `${i === 1 ? base : `${base} ${String(i)}`}${PROJECT_EXT}`);
-      if (ignore !== undefined && samePath(candidate, ignore)) return candidate;
-      try {
-        await fsp.access(candidate);
-      } catch {
-        return candidate;
+  /**
+   * The names of the maps Home lists that still exist, without the map at `except`. The open map counts with the name
+   * it has now, saved or not; the others come from the list's cache, so only files that changed are read.
+   */
+  private async mapNames(except?: string): Promise<string[]> {
+    const names: string[] = [];
+    for (const p of await this.listedPaths()) {
+      if (except !== undefined && samePath(p, except)) continue;
+      if (this.state && samePath(p, this.state.filePath)) {
+        names.push(this.state.project.name);
+        continue;
       }
+      const entry = await this.describe(p);
+      if (entry.exists) names.push(entry.name);
     }
-    return path.join(folder, `${base} ${randomUUID().slice(0, 8)}${PROJECT_EXT}`);
+    return names;
+  }
+
+  /** `wanted`, numbered when a map or a file in `folder` already has it: a name the app gives is also the file's. */
+  private async freeName(folder: string, wanted: string): Promise<string> {
+    const names = await this.mapNames();
+    return firstFreeName(
+      wanted,
+      async (name) =>
+        nameProblem(name, names) === null && !(await nodeAtomicFs.exists(projectFileFor(folder, name))),
+    );
   }
 
   // ───────────────────────────── file commands ─────────────────────────────
 
+  /** The copy is called what the GM calls its file. */
   async saveCopyAs(): Promise<{ path: string } | null> {
     const s = this.require();
+    const folder = path.dirname(s.filePath);
     const target = await this.deps.dialogs.saveFile({
       title: "Save a copy as",
-      defaultPath: path.join(
-        path.dirname(s.filePath),
-        `${sanitizeFileName(`${s.project.name} copy`)}${PROJECT_EXT}`,
-      ),
+      defaultPath: projectFileFor(folder, await this.freeName(folder, `${s.project.name} copy`)),
       filters: [PROJECT_FILTER],
     });
     if (target === null) return null;
     if (samePath(target, s.filePath))
       throw new AppFailure("validation", "Choose a different file for the copy.");
-    await writeFileAtomic(target, serializeProject(s.project));
+    const name = path.basename(target, PROJECT_EXT);
+    await writeFileAtomic(target, serializeProject({ ...s.project, name }));
     return { path: this.remember(target) };
   }
 
+  /** Renames the open map, also while a turn runs. A name another map has is refused, and nothing changes. */
   async rename(name: string): Promise<void> {
-    this.ensureNotBusy();
     const s = this.require();
-    const trimmed = name.trim();
-    if (trimmed.length === 0) throw new AppFailure("validation", "A map needs a name.");
-    this.mutate((p) => {
-      p.name = trimmed;
+    const clean = tidyName(name);
+    await this.lifecycle(async () => {
+      // the GM named the map that was open then: never one opened while this waited its turn
+      if (this.state !== s) throw new AppFailure("no_project", "That map isn't open any more.");
+      const problem = nameProblem(clean, await this.mapNames(s.filePath));
+      if (problem !== null) throw new AppFailure("validation", problem);
+      this.mutate((p) => {
+        p.name = clean;
+      });
+      this.emitChanged(true);
+      await this.moveFileToName(s);
+      this.emitChanged(true);
     });
-    // Keep the file name in step when the project lives in the projects folder.
-    if (samePath(path.dirname(s.filePath), this.projectsFolder())) {
-      const target = await this.uniquePath(path.dirname(s.filePath), sanitizeFileName(trimmed), s.filePath);
-      if (!samePath(target, s.filePath)) {
-        await this.flush();
-        // Inside the write chain: no autosave can run between the move and repointing filePath,
-        // and every later write targets the new path (never resurrects the old file).
-        const old = s.filePath;
-        const move = this.writeChain
-          .catch(() => undefined)
-          .then(async () => {
-            await fsp.rename(old, target);
-            s.filePath = target;
-            await fsp.rename(`${old}.bak`, `${target}.bak`).catch(() => undefined);
-            await s.lock?.moveTo(target);
-          });
-        this.writeChain = move.catch(() => undefined);
-        await move;
-        this.remember(target);
-        await this.deps.settings.removeRecent(old);
-        await this.deps.settings.touchRecent(target);
-      }
-    }
-    this.emitChanged(true);
+  }
+
+  /**
+   * Keeps the file name in step with the map's, when the map lives in the projects folder. The move is a link of the
+   * write chain: a save asked for meanwhile waits for it and then goes to the new file, so the old one never comes
+   * back. A file that can't have the new name (it is open elsewhere, or another file has that name) keeps its own, and
+   * the map goes on being saved there: the new name stands either way.
+   */
+  private async moveFileToName(s: OpenState): Promise<void> {
+    const old = s.filePath;
+    const folder = path.dirname(old);
+    const target = projectFileFor(folder, s.project.name);
+    if (!samePath(folder, this.projectsFolder()) || samePath(target, old)) return;
+    const move = this.deps.moveFile ?? moveFile;
+    const run = async (): Promise<void> => {
+      await move(old, target);
+      s.filePath = target;
+      this.remember(target);
+      this.movedTo.delete(pathKey(target));
+      this.movedTo.set(pathKey(old), target);
+      this.listCache.delete(old);
+      // (replaces a .bak whose map is gone, as this map's next save would)
+      await nodeAtomicFs.rename(`${old}.bak`, `${target}.bak`).catch(() => undefined);
+      await s.lock?.moveTo(target);
+      await this.deps.settings.removeRecent(old);
+      await this.deps.settings.touchRecent(target);
+    };
+    this.writeChain = this.writeChain
+      .catch(() => undefined)
+      .then(run)
+      .catch((err: unknown) => {
+        this.deps.logger.warn("a renamed map's file did not follow", {
+          file: s.filePath,
+          target,
+          error: err,
+        });
+      });
+    await this.writeChain;
   }
 
   async duplicate(file: string): Promise<{ path: string }> {
@@ -538,11 +574,12 @@ export class ProjectService {
       project = outcome.project;
     }
     project.id = randomUUID();
-    project.name = `${project.name} (copy)`;
+    const folder = path.dirname(src);
+    project.name = await this.freeName(folder, `${project.name} (copy)`);
     const now = this.now().toISOString();
     project.createdAt = now;
     project.updatedAt = now;
-    const target = await this.uniquePath(path.dirname(src), sanitizeFileName(project.name));
+    const target = projectFileFor(folder, project.name);
     await writeFileAtomic(target, serializeProject(project));
     return { path: this.remember(target) };
   }
@@ -564,8 +601,8 @@ export class ProjectService {
     this.deps.showItemInFolder(this.acceptProjectPath(file));
   }
 
-  /** Recent index + scan of the projects folder (Home / Projects dialog). */
-  async list(): Promise<ProjectListEntry[]> {
+  /** The maps Home shows: the recent index and a scan of the projects folder. (A recent one may be gone from disk.) */
+  private async listedPaths(): Promise<string[]> {
     const settings = this.deps.settings.get();
     const seen = new Map<string, string>();
     const add = (p: string): void => {
@@ -580,9 +617,13 @@ export class ProjectService {
     } catch {
       // folder not created yet
     }
+    return [...seen.values()];
+  }
+
+  async list(): Promise<ProjectListEntry[]> {
     if (this.state) await this.flush();
     const out: ProjectListEntry[] = [];
-    for (const p of seen.values()) out.push(await this.describe(this.remember(p)));
+    for (const p of await this.listedPaths()) out.push(await this.describe(this.remember(p)));
     out.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0));
     return out;
   }
