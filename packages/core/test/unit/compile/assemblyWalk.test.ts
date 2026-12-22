@@ -74,12 +74,12 @@ describe("verify_assembly_walk", () => {
 
   it("the write result says where people can go, from where it is placed; generator 8 says nothing", () => {
     const people = (p: MapPlan): string[] | undefined => checkAssemblyOnProbes(p, "shelter")?.people;
-    expect(people(plan(9))?.join(" ")).toMatch(/A floor at 0\.25, [\d.]+ square tiles: reached\./);
+    expect(people(plan(9))?.join(" ")).toMatch(/Reached: a floor at 0\.25, [\d.]+ square tiles/);
     const up = plan(9, (a, p) => {
       a.decks = deck;
       for (const s of p.levels[0]?.stamps ?? []) s.lift = 3;
     });
-    expect(people(up)?.join(" ")).toMatch(/A floor at 0\.25, .*NOT reached, nothing leads up to it\./);
+    expect(people(up)?.join(" ")).toMatch(/NOT reached: .*a floor at 0\.25, .*: nothing leads up to it/);
     expect(people(plan(8))).toBeUndefined();
   });
 });

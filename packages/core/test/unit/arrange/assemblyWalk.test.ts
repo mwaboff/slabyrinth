@@ -11,6 +11,7 @@ import type { WalkResult } from "../../../src/arrange/assemblyWalk";
 import type { Way } from "../../../src/arrange/walkWays";
 import { designWalk, peopleWords, walkFindings } from "../../../src/compile/verify/assemblyWalk";
 import type { Assembly } from "../../../src/contracts/plan";
+import { rotateXZ } from "../../../src/util/turn";
 
 const uuid = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 /** A measured prop; `low`: the end its top slopes down to, when it does. */
@@ -55,6 +56,7 @@ const PIECES = {
   lump: lumpOf(snap(11, "lump", 1.4, 1.7, 1.4)),
   side: snap(12, "side", 4, 2.8, 0.2),
   plate: snap(13, "plate", 4, 0.2, 4),
+  sill: snap(14, "sill", 1, 0.9, 0.3),
 };
 type Extra = Partial<Pick<Assembly, "decks" | "ways">>;
 
@@ -151,6 +153,29 @@ describe("closed and open places", () => {
     });
     expect(high.floors.find((f) => !f.ground)?.why).toMatch(/a step of about 1 on the way/);
   });
+
+  it("says where it is shut, and by which piece", () => {
+    /** The place and the piece that the first shut floor names. */
+    const where = (parts: AssemblyPart[], turn = 0) => {
+      const said = walk([{ op: "group", turn, parts }]).floors.find((f) => !f.reached)?.why ?? "";
+      const m = /, at \(([-\d.]+), ([-\d.]+), ([-\d.]+)\) by "(\w+)"/.exec(said);
+      const { x, z } = rotateXZ(Number(m?.[1]), Number(m?.[3]), -turn);
+      return { x, z, by: m?.[4] };
+    };
+    for (const turn of [0, 90]) {
+      const low = where([...yard("block", 2.5, 0.96), { piece: "board", at: [0, 1.6, -2.5] }], turn);
+      expect(low.by).toBe("board");
+      expect(Math.hypot(low.x, low.z + 2.5), `low ${turn}°`).toBeLessThan(1);
+      const narrow = where(yard("block", 2.5, 0.55), turn);
+      expect(narrow.by).toBe("block");
+      expect(Math.hypot(narrow.x, narrow.z + 2.5), `narrow ${turn}°`).toBeLessThan(1);
+    }
+    // (a sill in the only gap, before a floor)
+    const floor = boards(0.3, 4, 4, -1.5, -1.5);
+    const sill = where([...yard("block", 2.5, 1), floor, { piece: "sill", at: [0, 0, -2.5] }]);
+    expect(sill.by).toBe("sill");
+    expect(Math.hypot(sill.x, sill.z + 2.5)).toBeLessThan(1);
+  });
 });
 
 describe("floors", () => {
@@ -226,9 +251,10 @@ describe("what the review of this measure found", () => {
       {},
     );
     const said = peopleWords(w);
-    expect(said).toHaveLength(4);
-    for (const s of said) expect(s).toMatch(/NOT reached/);
-    expect(said.at(-1)).toMatch(/^Also NOT reached: .*a floor at 12/);
+    expect(said).toEqual([
+      expect.stringMatching(/^NOT reached: .*inside at 3.*inside at 6.*inside at 9.*the ground inside it/),
+      expect.stringMatching(/^Also NOT reached: .*a floor at 12/),
+    ]);
     const open = peopleWords(walk([boards(3, 4, 4, -1.5, -1.5)]));
     expect(open.at(-1)).toMatch(/^Also NOT reached: a floor at 3, 14(\.\d)? square tiles\.$/);
   });
@@ -451,7 +477,26 @@ describe("what is said", () => {
       "people reach none of the floor of thing at height 3: nothing leads up to it",
     );
     expect(peopleWords(w).length).toBeLessThanOrEqual(4);
-    expect(peopleWords(w)[0]).toMatch(/^The ground inside it, [\d.]+ square tiles: NOT reached, /);
+    expect(peopleWords(w)[0]).toMatch(
+      /^NOT reached: the ground inside it, [\d.]+ square tiles: .*; a floor at 3, 7.5 square tiles: nothing leads up to it\.$/,
+    );
+  });
+
+  it("people's lines name every way that holds and up to 8 floors, what is wrong first", () => {
+    const floor = (k: number, reached: boolean, meant?: boolean) =>
+      ({ lo: k, hi: k, area: 20 - k, reached, byWay: k === 2, covered: false, ground: false, at: [0, k, 0], ...(meant ? { meant, why: `shut ${k % 2}` } : {}) }) as const; // prettier-ignore
+    const way = { from: [0, 0, 0], to: [0, 3, 0] } as const;
+    const said = peopleWords({
+      floors: [...[1, 2, 3].map((k) => floor(k, true)), ...[4, 5, 6].map((k) => floor(k, false, true)), floor(7, false)], // prettier-ignore
+      ways: Array.from({ length: 8 }, (_, k) => ({ way, verdict: { ok: true, why: `held ${k}`, joins: null } })), // prettier-ignore
+      decks: [],
+    });
+    expect(said).toEqual([
+      "NOT reached: a floor at 4, 16 square tiles; a floor at 6, 14 square tiles: shut 0; a floor at 5, 15 square tiles: shut 1.",
+      "Also NOT reached: a floor at 7, 13 square tiles.",
+      "Reached: a floor at 1, 19 square tiles; a floor at 2, 18 square tiles (by a way); a floor at 3, 17 square tiles.",
+      expect.stringMatching(/^Ways that hold: (from \(0, 0, 0\) to \(0, 3, 0\), held \d(; |\.$)){8}$/),
+    ]);
   });
 
   it("the largest design a plan may have takes well under a second", () => {
