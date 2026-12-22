@@ -23,6 +23,8 @@ export interface MaterialInfo {
    * natural board outline and a rock band on its cliffs.
    */
   natural: boolean;
+  /** Natural ground people also lay (a track bed, a yard): on a level of other ground it is a made thing. */
+  laid: boolean;
   /**
    * Natural ground whose drops of a tile or more the compiler builds as rock cliffs: the natural ground above, and lava.
    * Kept apart from `natural` because lava is not ground a path winds over.
@@ -52,6 +54,7 @@ const row = (flags: Partial<MaterialInfo> = {}): MaterialInfo => ({
   liquid: false,
   hazard: false,
   natural: false,
+  laid: false,
   cliffGround: false,
   deckSpan: "arch",
   built: false,
@@ -74,7 +77,7 @@ export const MATERIAL_INFO: Record<Material, MaterialInfo> = {
   dirt: ground({ tone: "dark" }),
   grass: ground({ tone: "mid" }),
   sand: ground({ tone: "light" }),
-  gravel: ground({ tone: "mid" }),
+  gravel: ground({ tone: "mid", laid: true }),
   mud: ground({ tone: "dark" }),
   snow: ground({ tone: "light" }),
   ice: ground({ tone: "light" }),

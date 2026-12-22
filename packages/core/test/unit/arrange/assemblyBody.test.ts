@@ -6,10 +6,19 @@
  */
 import { describe, expect, it } from "vitest";
 import type { AssemblyPart, AssemblyPiece, AssemblySweep } from "../../../src/contracts/plan";
-import { expandAssembly, placedBox, type AssemblyExpansion, type Placed } from "../../../src/arrange";
+import {
+  expandAssembly,
+  libraryOf,
+  placedBox,
+  type AssemblyExpansion,
+  type Placed,
+} from "../../../src/arrange";
 import { leaks, OPEN_SHARE } from "../../../src/arrange/bodyCheck";
 import { BodyField } from "../../../src/arrange/bodyField";
+import { xOf, zOf } from "../../../src/arrange/bodyRaster";
+import type { V3 } from "../../../src/arrange/curve";
 import { createPrng } from "../../../src/util/prng";
+import { overlapArea, turnedFootprint } from "../../../src/util/turn";
 
 const uuid = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 function snap(n: number, x: number, y: number, z: number, kind: "tile" | "prop" = "prop"): AssemblyPiece {
@@ -33,6 +42,7 @@ const PIECES = {
   panel: snap(8, 2, 0.68, 0.18),
   log: snap(9, 1.06, 0.29, 0.29),
   beam: snap(10, 2, 0.64, 0.64),
+  block: snap(11, 2, 2, 1),
 };
 type Key = keyof typeof PIECES;
 type Path = AssemblySweep["path"];
@@ -175,7 +185,7 @@ describe("a body's skin", () => {
     const line = { points: path, closed: false };
     const body = new BodyField({ line, radius: [1.5, 1.5] }, [1, 1, 1]);
     const { pieces } = expand(sweep("long", path, 1.5));
-    const shut = { cuts: [], course: 0, ends: [] };
+    const shut = { cuts: [], deep: 0.45, low: -Infinity, course: 0, ends: [] };
     expect(leaks(line, body, body, pieces, shut).share).toBeLessThan(OPEN_SHARE);
     for (const x of [-5, -0.4, 0.13, 3.3]) {
       const holed = pieces.filter((p) => p.z > -1 || Math.hypot(p.x - x, p.y + 0.25 - 2) > 0.7);
@@ -228,6 +238,111 @@ describe("a body's skin", () => {
     expect(low.every((p) => p.piece.variant.uuid === PIECES.long.id)).toBe(true);
     expect(high.every((p) => p.piece.variant.uuid === PIECES.bead.id)).toBe(true);
     expect(horn.notes.join()).toMatch(/a body of \d+ long in \d+ courses, then .*bead one after another/);
+  });
+
+  it("a smaller piece in the list does not make a body dearer", () => {
+    const lying: Path = [[-5, 1.4, 0], [5, 1.4, 0]]; // prettier-ignore
+    const alone = expand(sweep("block", lying, 1.4));
+    expect(alone.problems).toEqual([]);
+    expect(expand(sweep(["block", "short", "long"], lying, 1.4)).pieces).toHaveLength(alone.pieces.length);
+    // (a small body, where finer pieces cost little, still gets the shape they give)
+    expect(count(expand(sweep(["block", "long"], [[0, 1.5, 0]], 1.5)), "long")).toBeGreaterThan(0);
+  });
+});
+
+describe("what a body says of itself", () => {
+  const lying: Path = [[-4, 2.6, 0], [4, 2.6, 0]]; // prettier-ignore
+  const floors = [{ y: 0.8, piece: "plank" }];
+
+  it("how thick its skin is, the room inside, and the piece of the design that would leave more", () => {
+    const e = expand(sweep("block", lying, 2.6, { openEnds: "start", floors }));
+    expect(e.problems).toEqual([]);
+    const said = /its skin is 1 thick; clear over its floor at 0\.8: ([\d.]+) wide, ([\d.]+) high; panel, 0\.18 thick, would leave 1\.64 more/.exec(e.notes.join()); // prettier-ignore
+    const [wide, high] = [Number(said?.[1]), Number(said?.[2])];
+    // (nothing stands in that room: a box half as long as it is wide, off its floor)
+    const at = turnedFootprint(0, 0, wide / 2, wide - 0.1, 0);
+    const inside = e.pieces.filter((p) => {
+      const s = p.piece.variant.geom.size;
+      return p.y < 1.8 && p.y + s.y > 1.8 && overlapArea(turnedFootprint(p.x, p.z, s.x, s.z, p.yaw), at) > 0;
+    });
+    expect(inside).toEqual([]);
+    expect(wide).toBeGreaterThan(1);
+    expect(wide).toBeLessThan(5.2 - 2);
+    expect(high).toBeGreaterThan(2);
+    expect(high).toBeLessThan(4.7 - 1.5);
+    // (one nobody is to get into says no more than its thickness)
+    expect(expand(sweep("long", lying, 2.6)).notes.join()).toMatch(/its skin is 0\.45 thick$/);
+  });
+
+  it("over half of a design's pieces, and too many, name the piece of the design it would take fewer of", () => {
+    const dear = expand(sweep("short", [[0, 3, 0]], 3)); // prettier-ignore
+    expect(dear.pieces.length).toBeGreaterThan(512);
+    expect(dear.notes[0]).toMatch(/; of long it would take about 4\d\d$/);
+    expect(dear.notes[1]).toMatch(/takes \d+ of the 1024 pieces a design may have: larger pieces or fewer/);
+    const refused = expand(sweep("short", [[0, 5, 0]], 5)); // prettier-ignore
+    expect(refused.problems[0]?.hint).toMatch(/; of beam it would take about 4\d\d$/);
+    // (and so it does)
+    for (const [piece, r] of [
+      ["long", 3],
+      ["beam", 5],
+    ] as const) {
+      // prettier-ignore
+      const laid = expand(sweep(piece, [[0, r, 0]], r)).pieces.length;
+      expect(laid, piece).toBeGreaterThan(300);
+      expect(laid, piece).toBeLessThan(512);
+    }
+    // (and any other part)
+    const grid = expand({ op: "grid", step: [1, 1], counts: [30, 20], parts: [{ piece: "cube", at: [0, 0, 0] }] }); // prettier-ignore
+    expect(grid.notes.join()).toMatch(/takes 600 of the 1024 pieces/);
+  });
+
+  it("a design of an older generator is not told how many of its pieces a part takes", () => {
+    const parts: AssemblyPart[] = [{ op: "grid", step: [1, 1], counts: [30, 20], parts: [{ piece: "cube", at: [0, 0, 0] }] }]; // prettier-ignore
+    const notes = (generator: 8 | 9): readonly string[] =>
+      expandAssembly(
+        "thing",
+        libraryOf({
+          generator,
+          assemblies: [{ id: "thing", name: "thing", pieces: { cube: PIECES.cube.id }, parts }],
+          pieces: { [PIECES.cube.id]: PIECES.cube },
+        }),
+      ).notes;
+    expect(notes(9).join()).toMatch(/takes 600 of the 1024 pieces/);
+    expect(notes(8).join()).not.toContain("of the 1024 pieces");
+  });
+
+  it("a big piece whose rounded ends and low sides leave little of it to cover with is not named", () => {
+    const end = (wide: number) => ({ across: [-wide / 2, wide / 2] as [number, number], lo: 0, hi: 0.35 });
+    const ends = { E: end(0.3), W: end(0.3), N: end(0.5), S: end(0.5) };
+    const lump: AssemblyPiece = { ...snap(12, 1.4, 0.7, 0.9), ends };
+    const of = (piece: string): AssemblyExpansion =>
+      expandAssembly("thing", {
+        assemblies: [
+          {
+            id: "thing",
+            name: "thing",
+            pieces: { short: PIECES.short.id, lump: lump.id },
+            parts: [{ op: "sweep", piece, path: [[0, 3, 0]], radius: 3 }],
+          },
+        ],
+        pieces: { [PIECES.short.id]: PIECES.short, [lump.id]: lump },
+      });
+    expect(of("lump").problems[0]?.message).toMatch(/takes about \d{4} pieces, over 1024/);
+    expect(of("short").pieces.length).toBeGreaterThan(512);
+    expect(of("short").notes[0]).not.toContain("lump");
+  });
+
+  it("the room in one with open ends is that of its inside, not of its mouth, at every turn", () => {
+    for (const openEnds of ["start", "both"] as const)
+      for (const turn of [0, 20, 45]) {
+        const [x, z] = [3.3 * Math.cos((turn * Math.PI) / 180), 3.3 * Math.sin((turn * Math.PI) / 180)];
+        const tube = sweep("long", [[-x, 2.4, -z], [x, 2.4, z]], 2.4, { openEnds, floors }); // prettier-ignore
+        const said = /over its floor at 0\.8: ([\d.]+) wide, ([\d.]+) high/.exec(expand(tube).notes.join());
+        // (4.8 across, less two skins 0.45 thick)
+        expect(Number(said?.[1]), `${openEnds} ${turn}`).toBeGreaterThan(3.3);
+        expect(Number(said?.[1]), `${openEnds} ${turn}`).toBeLessThan(3.9);
+        expect(Number(said?.[2]), `${openEnds} ${turn}`).toBeGreaterThan(3);
+      }
   });
 });
 
@@ -291,6 +406,12 @@ describe("what a body does not take is refused, with the way out", () => {
     ]);
   });
 
+  it("one that fits is not refused for a guess: most of a drum's pieces lie in its top and bottom", () => {
+    const drum = expand(sweep("plank", [[0, 0, 0], [0, 4, 0]], 3.4)); // prettier-ignore
+    expect(drum.problems).toEqual([]);
+    expect(drum.pieces.length).toBeGreaterThan(600);
+  });
+
   it("in good time: the biggest that is laid, and one far too big", () => {
     // (the limits leave room for a machine busy with the other test files: alone all three take about 1.6 s)
     const start = performance.now();
@@ -304,6 +425,52 @@ describe("what a body does not take is refused, with the way out", () => {
     const over = performance.now();
     expect(expand(sweep("bead", [[-60, 40, 0], [60, 40, 0]], 40)).problems).toHaveLength(1); // prettier-ignore
     expect(performance.now() - over).toBeLessThan(3000);
+  });
+
+  it("a body that did not change is not laid again, in another build or beside other parts; one that did is", () => {
+    const body = sweep("long", ball, 2.5);
+    // (each `expand` is a build of its own: laid once, the pieces' own facts are the very same objects)
+    const facts = (e: AssemblyExpansion) => e.pieces.map((p) => p.shell);
+    const first = expand(body);
+    const again = expand({ ...body, note: "words that move nothing" }, { piece: "huge", at: [20, 0, 0] });
+    expect(again.notes).toEqual(first.notes);
+    expect(first.pieces.every(({ shell }, i) => shell !== undefined && shell === facts(again)[i])).toBe(true);
+    expect(facts(expand({ ...body, radius: 2.4 }))[0]).not.toBe(facts(first)[0]);
+    // (the same words over a piece that was measured anew)
+    const wider = { ...PIECES.long, size: { ...PIECES.long.size, z: 0.6 } };
+    const { pieces } = expandAssembly("thing", {
+      assemblies: [{ id: "thing", name: "thing", pieces: { long: wider.id }, parts: [body] }],
+      pieces: { [wider.id]: wider },
+    });
+    expect(pieces[0]?.piece.variant.geom.size.z).toBe(0.6);
+    // (a refusal is told each time)
+    const refused = sweep("huge", ball, 1.2);
+    expect(expand(refused).problems).toEqual(expand(refused).problems);
+    expect(expand(refused).problems).toHaveLength(1);
+  });
+
+  it("a slice reads only the stretches near each point, and misses none", () => {
+    const field = (at: (t: number) => V3, parts: number, stretch: V3 = [1, 1, 1]): BodyField => {
+      const points = Array.from({ length: parts + 1 }, (_, i) => at(i / parts));
+      return new BodyField({ line: { points, closed: false }, radius: points.map(() => 1.4) }, stretch);
+    };
+    const straight = (t: number): V3 => [8 * t, 1 + 4 * t, 3 - 6 * t];
+    const [one, many] = [field(straight, 1), field(straight, 40)];
+    const wave = field((t) => [8 * t, 3 + Math.sin(7 * t), 3 * Math.cos(6 * t)], 40, [1, 0.7, 1.6]);
+    // (its outside corner is a ball, past the ends of both its stretches)
+    const corner = field((t) => [t > 0 ? 5 : 0, 2.5, t > 0.5 ? 5 : 0], 2);
+    // (off the round numbers of the path, so that no point lies just on a side)
+    const g = { x0: -4.03, z0: -7.07, q: 0.2, nx: 80, nz: 70 };
+    for (const y of [1.3, 2.2, 3, 3.7]) {
+      const inside = (v: Float32Array): number[] => [...v.keys()].filter((c) => (v[c] as number) < 0);
+      expect(inside(many.slice(y, g)), `straight at ${y}`).toEqual(inside(one.slice(y, g)));
+      for (const body of [wave, corner]) {
+        const all = inside(Float32Array.from({ length: g.nx * g.nz }, (_, c) => body.at(xOf(g, c), y, zOf(g, c)))); // prettier-ignore
+        expect(all.length, `at ${y}`).toBeGreaterThan(100);
+        expect(inside(body.slice(y, g)), `a slice at ${y}`).toEqual(all);
+        expect(inside(body.slice(y, g, 0)), `its sign alone at ${y}`).toEqual(all);
+      }
+    }
   });
 
   it("generator 8 has no such word", () => {

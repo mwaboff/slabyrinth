@@ -14,7 +14,14 @@ import type { MeshWorkerRequest, MeshWorkerResponse } from "../../workers/meshPr
 import { SYNTH_INSTALL, inProcessPort, syntheticInstall, tempDir } from "../testing/view3dRig";
 import { decodeFactsFile, decodeKitsFile, type BundleExtractor } from "@slabyrinth/scene3d";
 import { cacheStats } from "./diskCache";
-import { FACTS_FILE, KITS_FILE, SOURCES_FILE, cleanStaleTemp, decodeSources } from "./factsStore";
+import {
+  FACTS_FILE,
+  KITS_FILE,
+  PROBES_FILE,
+  SOURCES_FILE,
+  cleanStaleTemp,
+  decodeSources,
+} from "./factsStore";
 import { MESH_CACHE_LIMIT_BYTES, MeshService, familyUnits } from "./meshService";
 import { PieceIndexStore, RETRY_MS, catalogFamilies } from "./pieceIndexStore";
 
@@ -553,6 +560,29 @@ describe("the app's piece index", () => {
     // every kit folder measured: asked again, nothing more is started, and the same index is kept
     expect(await r.store.index()).toBe(after);
     expect(r.asked).toHaveLength(1);
+  });
+
+  it("reads what a piece's faces leave open from the kept depth maps, and does without them", async () => {
+    const r = await rig(2);
+    await r.store.index();
+    await r.store.settled();
+    const lines = async (): Promise<string[]> =>
+      (await r.store.index())?.search({ use: "a plain block" }).lines ?? [];
+    // the synthetic pieces are whole cubes: nothing open, nothing unmeasured
+    const whole = await lines();
+    expect(whole.slice(1).map((l) => l.split(" | ").at(-1))).toEqual(
+      Array.from({ length: 2 }, () => "a box, side by side both ways"),
+    );
+    // a damaged or missing file of maps: the same pieces, said to be without them
+    for (const damage of [
+      () => fsp.writeFile(path.join(r.factsDir, PROBES_FILE), "damaged"),
+      () => fsp.rm(path.join(r.factsDir, PROBES_FILE)),
+    ]) {
+      await damage();
+      const got = await lines();
+      expect(got).toHaveLength(whole.length);
+      expect(got[1]).toMatch(/; openings not measured$/);
+    }
   });
 
   it("uses a reading only on the collider the catalog gives", async () => {

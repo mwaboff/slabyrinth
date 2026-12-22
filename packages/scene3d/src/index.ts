@@ -51,6 +51,7 @@ export {
   SILHOUETTE,
   SLOPE,
   colourFamily,
+  faceFacts,
   readPieceFacts,
   readPieceShape,
 } from "./geom/pieceShape";
