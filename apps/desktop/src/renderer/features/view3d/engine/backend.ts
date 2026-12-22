@@ -64,10 +64,13 @@ export interface RenderBackend {
   deleteMesh(handle: number): void;
   draw(u: FrameUniforms, list: DrawList): void;
   /**
-   * The graphics card's time of frames finished since the last call, ms, each with the `step` it was drawn at (a time
-   * comes a few frames late). Returns how many are not finished yet, or null where the card's driver does not tell.
+   * The graphics card's time of frames finished since the last call, ms (null: done, but how long it took is not
+   * known), each with the `step` it was drawn at (a time comes a few frames late). Returns how many are not finished
+   * yet, counted up to FRAMES_AHEAD.
    */
-  frameTimes(each: (step: number, ms: number) => void): number | null;
+  frameTimes(each: (step: number, ms: number | null) => void): number;
+  /** How those times are had: from the card's timer, or only from when each frame was seen to be done. */
+  timedBy(): "timer" | "fence";
   /** Bytes of the offscreen targets (colour, id, depth). */
   framebufferBytes(): number;
   sample(): FrameSample;

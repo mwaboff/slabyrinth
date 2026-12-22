@@ -8,7 +8,7 @@ import { pushAll } from "../util/lists";
 import type { V3 } from "./curve";
 import type { Deck } from "./piece";
 import { edgeDistance, inPolygon } from "./scatter";
-import { HUMAN, lineMeets, WALK, WalkSpace, type Ground, type Limits, type Places, type WalkPiece } from "./walkSpace"; // prettier-ignore
+import { HUMAN, inWay, lineMeets, seen, WALK, WalkSpace, type Ground, type Limits, type Places, type WalkPiece } from "./walkSpace"; // prettier-ignore
 import { placeNear, WAY, wayVerdict, type Way, type WayVerdict } from "./walkWays";
 
 /** A floor of the thing: standing places joined by steps, or the ground under or inside it. */
@@ -64,16 +64,17 @@ const SIDES = [
 
 /**
  * Spreads from some spots to every spot steps join them to. A spot is a place (its index), or a cell of open ground
- * (-1 - cell). `enter` marks a spot and says whether it was new and may be entered.
+ * (-1 - cell). `enter` marks a spot (`from` another: itself, where it starts) and says whether it was new and may be
+ * entered.
  */
 export function spread(
   space: WalkSpace,
   at: Places,
   from: readonly number[],
   l: Limits,
-  enter: (spot: number) => boolean,
+  enter: (spot: number, from: number) => boolean,
 ): void {
-  const queue = from.filter(enter);
+  const queue = from.filter((spot) => enter(spot, spot));
   for (const spot of queue) {
     const place = at.all[spot];
     const cell = place?.cell ?? -1 - spot;
@@ -85,7 +86,7 @@ export function spread(
         const next = space.beside(cell, di * far, dj * far);
         if (next < 0) break;
         const spots = spotsAt(space, at, next, y, l.step);
-        for (const k of spots) if (enter(k)) queue.push(k);
+        for (const k of spots) if (enter(k, spot)) queue.push(k);
         // (what is higher than a step is in the way of a leap, however high a step is tried)
         ends ||=
           spots.length > 0 || (l.leap > HUMAN.leap && space.barred(next, y, { ...l, step: HUMAN.step }));
@@ -299,32 +300,74 @@ function deckShare(space: WalkSpace, r: Reached, deck: Deck): WalkResult["decks"
 
 const num = (v: number): string => String(Math.round(v * 100) / 100);
 
-/** What may give, one thing at a time, from the least: its values, and what a floor it opens is told. */
+/**
+ * What may give, one thing at a time, from the least: its values, and what a floor it opens is told, with `where` it
+ * gives and what clears it.
+ */
 const GIVES = [
   {
     key: "headroom",
     values: [1.9, 1.75, 1.5, 1.25],
-    says: (v: number) =>
-      `there are only about ${num(v)} tiles of headroom on the way, and people need ${num(HUMAN.headroom)}`,
+    says: (v: number, where: string) =>
+      `there are only about ${num(v)} tiles of headroom on the way${where}, and people need ${num(HUMAN.headroom)}: raise what hangs there`,
   },
   {
     key: "radius",
     values: [0.25, 0.2, 0.125],
-    says: (v: number) => `the way is only about ${num(2 * v + 0.05)} wide, and people need 0.8`,
+    says: (v: number, where: string) =>
+      `the way is only about ${num(2 * v + 0.05)} wide${where}, and people need 0.8: widen it there`,
   },
   {
     key: "step",
     values: [0.65, 0.75, 1, 1.25, 1.5, 2],
-    says: (v: number) => `there is a step of about ${num(v)} on the way, and people step ${num(WALK.step)}`,
+    says: (v: number, where: string) =>
+      `there is a step of about ${num(v)} on the way${where}, and people step ${num(WALK.step)}: lay a step there, or lower what stands there`,
   },
   {
     // (people stand up to between one and two points short of an edge, on both sides of a gap)
     key: "leap",
     values: [4, 5, 6, 7, 8, 10, 12],
-    says: (v: number) =>
-      `there is a gap of about ${num(Math.round((v - 3.4) * WALK.grid * 10) / 10)} in the floor on the way: close it, or state a way over it (ways) if it is no wider than ${num(WAY.gap)}`,
+    says: (v: number, where: string) =>
+      `there is a gap of about ${num(Math.round((v - 3.4) * WALK.grid * 10) / 10)} in the floor on the way${where}: close it, or state a way over it (ways) if it is no wider than ${num(WAY.gap)}`,
   },
 ] as const;
+
+/**
+ * Where people are stopped on the shortest way they would go under looser limits, back from a floor to the first place
+ * they do reach, and the piece that stops them there: ", at (0, 0.9, -2.5) by "log"".
+ */
+function stoppedAt(space: WalkSpace, r: Reached, loose: Reached, start: number, l: Limits): string {
+  const { all } = loose.at;
+  const pointAt = (spot: number): V3 => {
+    const [x, z] = space.pointOf(all[spot]?.cell ?? -1 - spot);
+    return [x, all[spot]?.y ?? space.ground(x, z) ?? 0, z];
+  };
+  const theirs = (spot: number): boolean => {
+    const place = all[spot];
+    if (place === undefined) return r.open[-1 - spot] === 1;
+    const over = r.at.over[space.column(place.cell)] ?? [];
+    return over.some((k) => r.places[k] !== 0 && Math.abs((r.at.all[k]?.y ?? Infinity) - place.y) < 0.05);
+  };
+  const met = new Set<number>();
+  const found: V3[] = [];
+  spread(space, loose.at, [start], l, (spot, from) => {
+    if (found.length > 0 || met.has(spot)) return false;
+    met.add(spot);
+    if (theirs(spot)) found.push(pointAt(spot), pointAt(from));
+    return found.length === 0;
+  });
+  const [there, here] = found;
+  if (there === undefined || here === undefined) return "";
+  const high = there[1] > here[1] ? there : here;
+  const by = space.solids.find((b) => {
+    const at = seen(b, high[0], high[2]);
+    // (what they would step onto, else what is in a figure's way beside the place they do reach)
+    return Math.abs(there[1] - here[1]) > HUMAN.step
+      ? at.away < 0.05 && Math.abs(at.top - high[1]) < 0.05
+      : inWay(b, at, high[1], HUMAN) || inWay(b, seen(b, here[0], here[2]), here[1], HUMAN);
+  });
+  return `, at (${high.map(num).join(", ")})${by ? ` by "${by.name}"` : ""}`;
+}
 
 /** Level lines are drawn from this many places of a floor, this many ways, at these heights over it: to a figure's own. */
 const EYES = 6;
@@ -357,10 +400,14 @@ function shutBy(
   r: Reached,
 ): (f: WalkFloor, spots: ReadonlySet<number>) => string {
   const tried = new Map<string, Reached>();
-  const opens = (f: WalkFloor, l: Limits): boolean => {
+  const reachedBy = (l: Limits): Reached => {
     const key = [l.step, l.headroom, l.radius, l.leap].join(" ");
     const got = tried.get(key) ?? reachedWith(space, ways, l);
     tried.set(key, got);
+    return got;
+  };
+  const opens = (f: WalkFloor, l: Limits): boolean => {
+    const got = reachedBy(l);
     const k = placeNear(got.at, f.at, WALK.grid / 2, 0.15);
     return k >= 0 ? got.places[k] !== 0 : f.ground && got.open[space.cellAt(f.at[0], f.at[2])] === 1;
   };
@@ -383,7 +430,12 @@ function shutBy(
         if (gives(middle)) most = middle;
         else least = middle + 1;
       }
-      return g.says(g.values[least] as number);
+      const v = g.values[least] as number;
+      const l = { ...HUMAN, [g.key]: v };
+      const loose = reachedBy(l);
+      const k = placeNear(loose.at, f.at, WALK.grid / 2, 0.15);
+      const start = k >= 0 ? k : -1 - space.cellAt(f.at[0], f.at[2]);
+      return g.says(v, stoppedAt(space, r, loose, start, l));
     }
     const door = closingPiece(space, r, f, spots);
     if (door !== null)

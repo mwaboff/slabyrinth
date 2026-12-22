@@ -3,15 +3,24 @@ import * as path from "node:path";
 import { createPieceIndex, type PieceFacts, type PieceIndex } from "@slabyrinth/core/agent";
 import { geomOf } from "@slabyrinth/core/catalog";
 import type { AssetCatalog, Palette } from "@slabyrinth/core/contracts/compiler";
-import { decodeFactsFile, decodeKitsFile, factsKey, type KitFactsEntry } from "@slabyrinth/scene3d";
-import { FACTS_FILE, KITS_FILE } from "./factsStore";
+import {
+  decodeFactsFile,
+  decodeKitsFile,
+  decodeProbes,
+  faceFacts,
+  factsKey,
+  type KitFactsEntry,
+} from "@slabyrinth/scene3d";
+import { FACTS_FILE, KITS_FILE, PROBES_FILE } from "./factsStore";
 
 /**
  * The piece index find_pieces reads (core agent/pieceIndex.ts): the user's catalog with the facts the facts pass keeps
- * in the app's data folder (factsStore.ts: facts.json, kits.json), read-only. A reading is used only while its key is
- * the one the catalog's collider gives (the mesh it was read from, that collider, the recipe): a piece the game
- * reshaped, or one read by an older recipe, counts as not measured until it is read again. The index is built again
- * when the catalog, the palettes or either file changes.
+ * in the app's data folder (factsStore.ts: facts.json, kits.json, shapes.bin), read-only. A reading is used only while
+ * its key is the one the catalog's collider gives (the mesh it was read from, that collider, the recipe): a piece the
+ * game reshaped, or one read by an older recipe, counts as not measured until it is read again. What a piece's faces
+ * leave open is worked out here from its stored depth maps; without them (an older or damaged file, another reading's
+ * maps) the piece is known by its other facts, and the search says that openings are not measured. The index is built
+ * again when the catalog, the palettes or one of the files changes.
  *
  * When the index is asked for, it starts the facts pass over the catalog in the background (MeshService.measureFamilies:
  * it plans from the index and the facts folder which pieces are new, unmeasured or changed by a game update, and reads
@@ -58,12 +67,15 @@ export function catalogFamilies(catalog: AssetCatalog): Record<string, string[]>
 export function currentFacts(
   catalog: AssetCatalog,
   entries: ReturnType<typeof decodeFactsFile>,
+  probes: ReturnType<typeof decodeProbes>,
 ): Record<string, PieceFacts> {
   const out: Record<string, PieceFacts> = {};
   for (const a of catalog.assets) {
     const id = a.uuid.toLowerCase();
     const e = Object.hasOwn(entries, id) ? entries[id] : undefined;
-    if (e && factsKey(e.mesh, geomOf(a)) === e.key) out[id] = e.shape;
+    if (!e || factsKey(e.mesh, geomOf(a)) !== e.key) continue;
+    const maps = probes.get(id);
+    out[id] = maps?.key === e.key ? { ...e.shape, faces: faceFacts(maps.probe, e.shape.visible) } : e.shape;
   }
   return out;
 }
@@ -104,16 +116,18 @@ export class PieceIndexStore {
     const palettes = this.deps.palettes();
     const factsFile = path.join(this.deps.factsDir, FACTS_FILE);
     const kitsFile = path.join(this.deps.factsDir, KITS_FILE);
-    const files = `${await stamp(factsFile)}|${await stamp(kitsFile)}`;
+    const probesFile = path.join(this.deps.factsDir, PROBES_FILE);
+    const files = `${await stamp(factsFile)}|${await stamp(kitsFile)}|${await stamp(probesFile)}`;
     let b = this.built;
     if (b?.catalog !== catalog || b.palettes !== palettes || b.files !== files) {
       const facts = decodeFactsFile(await fsp.readFile(factsFile, "utf8").catch(() => ""));
       const kits: Record<string, KitFactsEntry> = decodeKitsFile(
         await fsp.readFile(kitsFile, "utf8").catch(() => ""),
       );
+      const probes = decodeProbes(await fsp.readFile(probesFile).catch(() => new Uint8Array()));
       const index = createPieceIndex({
         assets: catalog.assets,
-        facts: currentFacts(catalog, facts),
+        facts: currentFacts(catalog, facts, probes),
         kits,
         palettes: Object.fromEntries(palettes.map((p) => [p.id, p])),
       });

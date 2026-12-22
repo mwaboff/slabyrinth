@@ -18,8 +18,8 @@ import { round2 } from "./words";
 
 export const WALK_CODE = "verify_assembly_walk" satisfies CompileDiagnosticCode;
 
-/** At most this many sentences about people (contract AssemblyCheckReport.people). */
-const PEOPLE_SHOWN = 4;
+/** At most this many floors are told in one sentence (a design states no more ways than that either). */
+const SHOWN = 8;
 /** Less of a deck than this to stand on, or of that to reach, is told. */
 const DECK_SHARE = 0.5;
 
@@ -79,31 +79,36 @@ export function walkFindings(name: string, r: WalkResult): PieceFinding[] {
 const percent = (share: number): string => `${String(Math.round(share * 100))} %`;
 
 /**
- * Where people can go, a sentence each: the floors meant for them that they do not reach, then its largest floors, then
- * the ways that hold and what they rest on. The unreached floors there is no room for share one last sentence: what the
- * model is not told of, it takes to be well.
+ * Where people can go, a sentence for each kind of answer (contract AssemblyCheckReport.people: at most four), what is
+ * wrong first: the floors meant for people that they do not reach, with why; the other floors they do not; those they
+ * do; the ways that hold, and what they rest on. What is left out is counted: what the model is not told of, it takes
+ * to be well. (A way that fails is a finding.)
  */
 export function peopleWords(r: WalkResult): string[] {
-  const ways = r.ways
-    .filter((w) => w.verdict.ok)
-    .map(({ way, verdict }) => `The way from ${point(way.from)} to ${point(way.to)} holds: ${verdict.why}.`);
-  const meant = r.floors.filter((f) => f.meant === true);
-  const floors = [...meant, ...r.floors.filter((f) => f.reached)];
   const shut = r.floors.filter((f) => !f.reached);
-  const room = PEOPLE_SHOWN - Math.min(ways.length, 2);
-  // (a sentence is kept for the rest, where there is a rest)
-  const told = floors.slice(0, shut.length > Math.min(meant.length, room) ? room - 1 : room);
-  const rest = shut.filter((f) => !told.includes(f));
+  const meant = shut.filter((f) => f.meant === true);
+  const rest = shut.filter((f) => f.meant !== true);
+  const whys = new Map<string, WalkFloor[]>();
+  for (const f of meant.slice(0, SHOWN)) {
+    const why = f.why ?? "why is not known";
+    whys.set(why, [...(whys.get(why) ?? []), f]);
+  }
+  const over = meant.length - SHOWN;
+  const missed = [...whys].map(([why, floors]) => `${listed(floors, SHOWN)}: ${why}`);
+  const holds = r.ways
+    .filter((w) => w.verdict.ok)
+    .map(({ way, verdict }) => `from ${point(way.from)} to ${point(way.to)}, ${verdict.why}`);
+  const reached = r.floors.filter((f) => f.reached);
   return [
-    ...told.map((f) => `${upper(floorName(f))}, ${sizeOf(f)}: ${reachedWords(f)}.`),
-    ...(rest.length > 0 ? [`Also NOT reached: ${listed(rest)}.`] : []),
-    ...ways,
-  ].slice(0, PEOPLE_SHOWN);
+    ...(missed.length > 0
+      ? [`NOT reached: ${missed.join("; ")}${over > 0 ? `; and ${String(over)} more` : ""}.`]
+      : []),
+    ...(rest.length > 0 ? [`Also NOT reached: ${listed(rest, 3)}.`] : []),
+    ...(reached.length > 0 ? [`Reached: ${listed(reached, SHOWN)}.`] : []),
+    ...(holds.length > 0 ? [`Ways that hold: ${holds.join("; ")}.`] : []),
+  ];
 }
 
-const reachedWords = (f: WalkFloor): string =>
-  f.reached ? `reached${f.byWay ? " by a way" : ""}` : `NOT reached, ${f.why ?? "and why is not known"}`;
-const upper = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 const sizeOf = (f: WalkFloor): string => `${String(Math.round(f.area * 10) / 10)} square tiles`;
 
 function floorName(f: WalkFloor): string {
@@ -115,9 +120,11 @@ function floorName(f: WalkFloor): string {
   return `a floor ${f.covered ? "inside " : ""}${high}`;
 }
 
-/** Up to three floors by name, and how many more. */
-function listed(floors: readonly WalkFloor[]): string {
-  const more = floors.length - 3;
-  const names = floors.slice(0, 3).map((f) => `${floorName(f)}, ${sizeOf(f)}`);
+/** Up to `most` floors by name, and how many more. */
+function listed(floors: readonly WalkFloor[], most: number): string {
+  const more = floors.length - most;
+  const names = floors
+    .slice(0, most)
+    .map((f) => `${floorName(f)}, ${sizeOf(f)}${f.byWay ? " (by a way)" : ""}`);
   return `${names.join("; ")}${more > 0 ? `; and ${String(more)} more` : ""}`;
 }

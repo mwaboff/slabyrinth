@@ -6,7 +6,7 @@
 import type { SnapshotPieces } from "./assemblyFrame";
 import type { Measured } from "./assemblyShell";
 import type { BodyField } from "./bodyField";
-import { cellsUnder, cutBetween, depthIn, gridOver, outlines, type Cut } from "./bodyRaster";
+import { cellsUnder, cutBetween, depthIn, gridOver, outlines, xOf, zOf, type Cut } from "./bodyRaster";
 import { fewestRows, INTO, movedClear, reachesInto } from "./bodySkin";
 import { PROUD } from "./fused";
 import type { Deck, Placed, XZ } from "./piece";
@@ -51,24 +51,24 @@ export function floorIn(
   const g = gridOver(plan, CELL, 0.3);
   // (its foot too: a body narrows downwards)
   const slices = [y - 0.01, Math.max(body.bottom + 0.01, y - m.height)].flatMap((h) => [
-    whole.slice(h, g),
-    body.slice(h, g),
+    whole.slice(h, g, 0),
+    body.slice(h, g, 0),
   ]);
-  const out = slices.reduce((a, b) => a.map((v, c) => Math.max(v, b[c] as number)));
-  const depth = depthIn((c) => (out[c] as number) < 0, g);
-  const above = body.slice(y + 0.1, g);
+  const depth = depthIn((c) => slices.every((v) => (v[c] as number) < 0), g);
+  const above = body.slice(y + 0.1, g, 0);
   const wall = depthIn((c) => (above[c] as number) < 0, g);
   const holes = cuts.filter((cut) => {
     const from = Math.max(cut.lo[1], body.bottom);
     if (from >= y - 1e-6 || cut.hi[1] <= y + 1e-6) return false;
     const within = cutBetween([cut], g, cut.lo[1], cut.hi[1]);
-    const opens = wall.some((d, c) => d > 0 && d <= deep && within?.(c) === true);
+    const opens = wall.some((d, c) => d > 0 && d <= deep && within?.(xOf(g, c), zOf(g, c)) === true);
     return !(opens && from >= y - STEP - 1e-6);
   });
   const hole = cutBetween(holes, g, y - m.height, y);
   const covered = new Uint8Array(g.nx * g.nz);
-  const need = (c: number): boolean => (depth[c] as number) > deep - INTO && !hole?.(c);
-  const free = (c: number): boolean => (depth[c] as number) > SHORT && !hole?.(c);
+  const unholed = (c: number): boolean => hole?.(xOf(g, c), zOf(g, c)) !== true;
+  const need = (c: number): boolean => (depth[c] as number) > deep - INTO && unholed(c);
+  const free = (c: number): boolean => (depth[c] as number) > SHORT && unholed(c);
   const shut = (c: number): boolean => !free(c);
   const inside = [...covered.keys()].filter(need);
   if (inside.length === 0) return null;
