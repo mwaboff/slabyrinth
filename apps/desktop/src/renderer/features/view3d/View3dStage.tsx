@@ -24,7 +24,8 @@ import type { PickInfo, View3dApi, View3dEvents, View3dState } from "./engine/en
 import { ipcSceneSource } from "./ipcSceneSource";
 import { levelsAbove } from "./LevelCutTabs";
 import type { SceneHeader, SceneSource, SceneTarget } from "./sceneSource";
-import { View3dCanvas, errorText, type View3dCanvasProps } from "./View3dCanvas";
+import { View3dCanvas, type View3dCanvasProps } from "./View3dCanvas";
+import { LoadingCard, NextStrip, ProblemCard } from "./View3dLoading";
 import {
   ColourKey,
   ControlsButton,
@@ -320,17 +321,6 @@ function StillPicture({
   );
 }
 
-/** Laying out, or an error with what to do: a card in the middle of the canvas. */
-function CentreCard({ children, alert }: { children: React.ReactNode; alert?: boolean }) {
-  return (
-    <div className="v3centre">
-      <div className="v3centre__card" role={alert === true ? "alert" : "status"}>
-        {children}
-      </div>
-    </div>
-  );
-}
-
 export function View3dStage({
   plan,
   version,
@@ -361,9 +351,10 @@ export function View3dStage({
   const hiddenClasses = useView3d((s) => s.hiddenClasses);
   const cutHeight = useView3d((s) => s.cutHeight);
   const hintDismissed = useView3d((s) => s.hintDismissed);
-  const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<View3dState>({ kind: "idle" });
   const [header, setHeader] = useState<SceneHeader | null>(null);
+  // the version on screen (null: none yet); another one asked for meanwhile is `state.next`
+  const [shown, setShown] = useState<number | null>(null);
   const [detail, setDetail] = useState<View3dEvents["detail"] | null>(null);
   const [far, setFar] = useState(false);
   const [seen, setSeen] = useState(0);
@@ -384,6 +375,13 @@ export function View3dStage({
   const cutIndex = cutLevelId === null ? null : levelOptions.findIndex((l) => l.id === cutLevelId);
   const cut = cutIndex === null || cutIndex < 0 ? null : cutIndex;
   const ready = state.kind === "ready" && !noGl;
+  const next = state.kind === "ready" ? state.next : undefined;
+  // a close-up is of what is on screen, and asks main for its own scene, which would stop one on its way
+  const closeUpReady = noGl || (ready && next?.kind !== "loading");
+  const closeUpTarget: SceneTarget =
+    noGl || shown === null || header === null
+      ? target
+      : { version: shown, ...(header.trueColour != null ? { colour: true } : {}) };
   const range = ready ? cutRange(header, cut) : null;
 
   // the filters follow the tab's choices (and are applied again to a new scene)
@@ -435,7 +433,9 @@ export function View3dStage({
         text: `Loading 3D pieces: ${detail.resident.toLocaleString()} of ${detail.total.toLocaleString()}. Plain boxes until they arrive.`,
       });
     if (b) notes.push(b);
-    const c = coloursNote(header, realColours);
+    // (colours that could not be changed are said by the strip)
+    const switching = (header.trueColour != null) !== realColours;
+    const c = switching && next?.kind === "failed" ? null : coloursNote(header, realColours);
     if (c) notes.push(c);
     if (header.limited !== null) notes.push({ id: "limited", text: header.limited });
     else if (far) notes.push({ id: "far", text: "This map is very large, so far parts are simplified." });
@@ -470,7 +470,14 @@ export function View3dStage({
     });
 
   const allBoxes = header !== null && header.boxes.pieces >= header.counts.instances;
-  const layoutProgress = state.kind === "loading" ? state.progress : null;
+  // what the tab describes: the version on screen, or the one asked for while there is none
+  const onScreen = noGl ? version : (shown ?? version);
+  const stop = (): void => {
+    source.cancel();
+  };
+  const retry = (): void => {
+    api.current?.show(target);
+  };
   const roofSeen = header !== null && ((seen >>> header.classes.findIndex((c) => c.id === "roof")) & 1) === 1;
   const showKey = !noGl;
   // the panels describe the colours of the scene drawn, which follow the choice once its scene is here; a scene of
@@ -532,6 +539,7 @@ export function View3dStage({
               aria-label="Close-up"
               title="A close-up of something Claude built from pieces, as Claude sees it"
               value={closeUp ?? ""}
+              disabled={!closeUpReady}
               onChange={(e) => {
                 const v = e.target.value;
                 setCloseUp(v === "" ? null : (v as View3dShot));
@@ -548,8 +556,14 @@ export function View3dStage({
         )}
         <span className="toolbar__sp" />
         <span className="toolbar__txt v3tools__what">
-          <b>v{version}</b>
-          {version !== head ? " (an older version)" : ""} as TaleSpire will get it
+          {state.kind === "loading" && !noGl ? (
+            <>Loading v{version}…</>
+          ) : (
+            <>
+              <b>v{onScreen}</b>
+              {onScreen !== head ? " (an older version)" : ""} as TaleSpire will get it
+            </>
+          )}
         </span>
         <span className="tsep" aria-hidden="true" />
         <ControlsButton />
@@ -583,16 +597,19 @@ export function View3dStage({
             />
           ) : (
             <View3dCanvas
-              key={attempt}
               ref={api}
               {...(createBackend ? { createBackend } : {})}
               source={source}
               target={target}
-              label={`3D view of v${String(version)}`}
+              label={`3D view of v${String(onScreen)}`}
               describedBy="v3-move"
               showError={false}
               onState={(s) => {
                 setState(s);
+                if (s.kind === "loading") setShown(null);
+                // (a scene on its way has its header before its first picture)
+                else if (s.kind === "ready" && s.next?.kind !== "loading")
+                  setShown(api.current?.header?.version ?? null);
                 if (s.kind === "error" && (s.error.code === "no-webgl2" || s.error.code === "init-failed"))
                   setNoGl(true);
               }}
@@ -611,65 +628,22 @@ export function View3dStage({
             />
           )}
 
-          {state.kind === "loading" && header === null && (
-            <CentreCard>
-              <span className="v3centre__t">
-                <span className="spinner" aria-hidden="true" />
-                Laying out v{version} in 3D…
-              </span>
-              {layoutProgress && layoutProgress.stage === "layout" && layoutProgress.total > 0 && (
-                <>
-                  <span
-                    className="v3bar"
-                    role="progressbar"
-                    aria-label="Laying out"
-                    aria-valuemin={0}
-                    aria-valuemax={layoutProgress.total}
-                    aria-valuenow={layoutProgress.done}
-                  >
-                    <i
-                      style={{
-                        width: `${String(Math.round((layoutProgress.done / layoutProgress.total) * 100))}%`,
-                      }}
-                    />
-                  </span>
-                  <span className="muted">
-                    {layoutProgress.done.toLocaleString()} of {layoutProgress.total.toLocaleString()} pieces
-                  </span>
-                </>
-              )}
-              <button
-                className="btn btn--sm"
-                onClick={() => {
-                  source.cancel();
-                }}
-              >
-                Stop
-              </button>
-            </CentreCard>
+          {state.kind === "loading" && !noGl && (
+            <LoadingCard version={version} progress={state.progress} onStop={stop} />
           )}
           {state.kind === "error" && state.error.code === "source" && (
-            <CentreCard alert>
-              <span>{errorText(state.error)}</span>
-              {state.error.sourceCode !== "no-plan" && (
-                <button
-                  className="btn btn--sm"
-                  onClick={() => {
-                    setState({ kind: "idle" });
-                    setHeader(null);
-                    setAttempt((n) => n + 1);
-                  }}
-                >
-                  <Icon name="retry" size="sm" />
-                  Try again
-                </button>
-              )}
-            </CentreCard>
+            <ProblemCard
+              error={state.error}
+              onRetry={() => {
+                setHeader(null);
+                retry();
+              }}
+            />
           )}
 
           {closeUp !== null && (
             <CloseUpPicture
-              target={target}
+              target={closeUpTarget}
               shot={closeUp}
               label={closeUps.find((c) => c.shot === closeUp)?.label ?? closeUp}
               onClose={() => {
@@ -678,7 +652,7 @@ export function View3dStage({
             />
           )}
           {ready && !hintDismissed && (
-            <HintCard version={version} hasKey={showKey && !keyCollapsed} realColours={drawnReal} />
+            <HintCard version={onScreen} hasKey={showKey && !keyCollapsed} realColours={drawnReal} />
           )}
           {pick && (
             <Readout
@@ -693,6 +667,10 @@ export function View3dStage({
             />
           )}
           <ul className="v3notes" role="status" aria-live="polite" aria-label="3D view status">
+            {/* (the other colours of the same version are quick: a line below says so while they are on their way) */}
+            {next && shown !== null && (next.kind === "failed" || version !== shown) && (
+              <NextStrip next={next} version={version} shown={shown} onStop={stop} onRetry={retry} />
+            )}
             {notes.map((n) => (
               <li key={n.id} className="v3notes__item">
                 {n.busy === true ? (

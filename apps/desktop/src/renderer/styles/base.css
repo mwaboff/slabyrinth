@@ -726,8 +726,87 @@ textarea::placeholder {
   }
 }
 
+/* The labyrinth walking itself (ui/MazeLoader.tsx): each line slides into its slot when its turn comes, stands, and
+   slides out at the far end. 16 steps of 0.12 s in, half a second whole, the same out. */
+.maze {
+  position: relative;
+  display: block;
+  flex: none;
+}
+
+.maze__box,
+.maze__tile,
+.maze__line,
+.maze__stone {
+  position: absolute;
+}
+
+.maze__box {
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.maze__tile {
+  background: var(--brand-tile);
+}
+
+.maze__line {
+  overflow: hidden;
+}
+
+/* the way not walked yet stays readable as the mark */
+.maze__line,
+.maze__stone {
+  background: color-mix(in srgb, var(--brand-ink) 20%, transparent);
+}
+
+.maze__line > i,
+.maze__stone > i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--brand-ink);
+  animation: maze-line 4.8s linear calc(var(--step) * 0.12s) infinite both;
+}
+
+.maze__stone > i {
+  animation-name: maze-stone;
+}
+
+@keyframes maze-line {
+  0% {
+    transform: translate(calc(var(--dx) * -101%), calc(var(--dy) * -101%));
+  }
+  2.5%,
+  50% {
+    transform: none;
+  }
+  52.5%,
+  100% {
+    transform: translate(calc(var(--dx) * 101%), calc(var(--dy) * 101%));
+  }
+}
+
+@keyframes maze-stone {
+  0%,
+  52.5%,
+  100% {
+    opacity: 0;
+  }
+  2.5%,
+  50% {
+    opacity: 1;
+  }
+}
+
 /* ───── reduced motion ───── */
 @media (prefers-reduced-motion: reduce) {
+  .maze__line > i,
+  .maze__stone > i {
+    animation: none;
+  }
+
   *,
   *::before,
   *::after {
