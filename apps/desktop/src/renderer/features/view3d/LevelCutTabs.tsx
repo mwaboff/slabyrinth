@@ -7,6 +7,7 @@ import type { MapPlan } from "@slabyrinth/core";
 import { useMap } from "../../stores/map";
 import { levelShort, orderedLevels } from "../../stores/project";
 import { useView3d } from "../../stores/view3d";
+import { LevelRow } from "../../ui/LevelRow";
 
 /** Levels whose elevation is above the given one (hidden when the view shows up to it). */
 export function levelsAbove(plan: MapPlan, levelId: string): MapPlan["levels"] {
@@ -20,7 +21,7 @@ export function LevelCutTabs({ plan }: { plan: MapPlan }) {
   const levels = orderedLevels(plan);
   const on = levels.some((l) => l.id === cut) ? cut : null;
   return (
-    <div role="tablist" aria-label="Levels shown in 3D" className="stagebar__group stagebar__levels">
+    <LevelRow label="Levels shown in 3D" on={on}>
       {levels.length > 1 && (
         <button
           role="tab"
@@ -59,6 +60,6 @@ export function LevelCutTabs({ plan }: { plan: MapPlan }) {
           </button>
         );
       })}
-    </div>
+    </LevelRow>
   );
 }

@@ -4,6 +4,7 @@ import "./stage.css";
 import type { MapPlan, PlanDiff } from "@slabyrinth/core";
 import { Icon, Mark } from "../../ui/Icon";
 import { useDismiss } from "../../ui/dismiss";
+import { LevelRow } from "../../ui/LevelRow";
 import { displayOptions, useMap, type Layers } from "../../stores/map";
 import { latestBuild, levelShort, orderedLevels, phaseOf, roomCount, useProject } from "../../stores/project";
 import { useChat } from "../../stores/chat";
@@ -136,10 +137,13 @@ function StageBar({ plan }: { plan: MapPlan | null }) {
       ) : tab === "3d" ? (
         <LevelCutTabs plan={plan} />
       ) : (
-        <div role="tablist" aria-label="Levels" className="stagebar__group stagebar__levels">
-          {levels.map((l) => (
-            <LevelTab key={l.id} id={l.id} plan={plan} on={l.id === levelId} />
-          ))}
+        <>
+          <LevelRow label="Levels" on={levelId}>
+            {levels.map((l) => (
+              <LevelTab key={l.id} id={l.id} plan={plan} on={l.id === levelId} />
+            ))}
+          </LevelRow>
+          {/* beside the row, not in it: a tower's levels scroll, this stays */}
           {tab === "map" && (
             <button
               className="tab tab--add"
@@ -155,7 +159,7 @@ function StageBar({ plan }: { plan: MapPlan | null }) {
               <Icon name="plus" />
             </button>
           )}
-        </div>
+        </>
       )}
       {plan !== null && tab === "map" && <IssuesChip plan={plan} />}
     </div>

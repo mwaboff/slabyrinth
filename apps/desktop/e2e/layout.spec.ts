@@ -7,7 +7,7 @@
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { approveSteps } from "./approveScript";
+import { approveSteps, towerSteps } from "./approveScript";
 import { cleanRun, finishSetup, launch, newRun, type Run } from "./helpers";
 import { UI_PLAN } from "./uiScript";
 
@@ -113,6 +113,50 @@ test("everything is in reach in the smallest window, and the map stays whole", a
     await tabThrough(page, 40);
   } finally {
     await app.close();
+  }
+});
+
+test("a tower's levels are all in reach in the smallest window", async () => {
+  test.setTimeout(120_000);
+  const tall = newRun("slabyrinth-e2e-tower-", towerSteps(6));
+  const { app, page } = await launch(tall);
+  try {
+    await page.setViewportSize(SMALLEST);
+    await finishSetup(page);
+    await page.getByLabel("Message Slabyrinth").fill("A hermit's tower");
+    await page.getByLabel("Message Slabyrinth").press("Enter");
+    await expect(page.getByRole("button", { name: "Approve plan v1" })).toBeEnabled({ timeout: 30_000 });
+    const row = page.getByRole("tablist", { name: "Levels" });
+    const level = (n: number) => row.getByRole("tab").nth(n - 1);
+    const inView = async (n: number): Promise<void> => {
+      await expect(level(n)).toHaveAttribute("aria-selected", "true");
+      await expect(level(n)).toBeInViewport({ ratio: 1 });
+    };
+    await inView(1);
+    await expect(level(6)).not.toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("button", { name: /^Add a level/ })).toBeInViewport({ ratio: 1 });
+
+    // ── the wheel moves the row, and the levels it brings can be pressed ──
+    await level(1).hover();
+    await page.mouse.wheel(0, 600);
+    await expect(level(6)).toBeInViewport({ ratio: 1 });
+    await level(6).click();
+    await inView(6);
+
+    // ── a level picked by the keys comes into view, on the Map and in 3D ──
+    for (let n = 0; n < 5; n++) await page.keyboard.press("PageUp");
+    await inView(1);
+    for (let n = 0; n < 5; n++) await page.keyboard.press("PageDown");
+    await inView(6);
+    await page.getByRole("tab", { name: "3D" }).click();
+    const cut = page.getByRole("tablist", { name: "Levels shown in 3D" });
+    await expect(cut.getByRole("tab", { name: "All levels" })).toBeInViewport({ ratio: 1 });
+    for (let n = 0; n < 6; n++) await page.keyboard.press("PageDown");
+    await expect(cut.getByRole("tab", { selected: true })).toContainText("L6");
+    await expect(cut.getByRole("tab", { selected: true })).toBeInViewport({ ratio: 1 });
+  } finally {
+    await app.close();
+    cleanRun(tall);
   }
 });
 
