@@ -6,7 +6,7 @@
     <title>Slabyrinth: TaleSpire maps for wherever your players wander off to</title>
     <meta
       name="description"
-      content="Your players went somewhere you haven't built. Describe it to Claude, look around in 3D, and paste the map into TaleSpire. Free, for Windows and Linux."
+      content="Your players went somewhere you haven't built. Describe the place, AI builds it, and you paste the map into TaleSpire. For Windows and Linux."
     />
     <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content="#110d0b" media="(prefers-color-scheme: dark)" />
@@ -14,7 +14,7 @@
     <meta property="og:title" content="Slabyrinth: TaleSpire maps for wherever your players wander off to" />
     <meta
       property="og:description"
-      content="Your players went somewhere you haven't built. Describe it to Claude, look around in 3D, and paste the map into TaleSpire."
+      content="Your players went somewhere you haven't built. Describe the place, AI builds it, and you paste the map into TaleSpire."
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://slabyrinth.aboff.com/" />
@@ -43,7 +43,7 @@
         <nav class="top__nav" aria-label="Page">
           <a href="#make">Examples</a>
           <a href="#how">How it works</a>
-          <a href="#know">What you need</a>
+          <a href="#requirements">Requirements</a>
           <a href="#download">Download</a>
           <button type="button" class="theme-btn" id="theme-btn" aria-pressed="false" hidden>
             <svg class="i i--sun" viewBox="0 0 24 24" aria-hidden="true">
@@ -66,8 +66,8 @@
         <div class="wrap hero__text">
           <h1>You prepped a dungeon. <span>Your players went to the carnival.</span></h1>
           <p class="lede">
-            You mentioned it once, in passing, and now you need a map. Slabyrinth is a free app for that: you
-            describe the place, an AI called Claude builds it, and you paste it into TaleSpire.
+            Slabyrinth helps you build the map you suddenly need. Describe the place, AI&nbsp;builds it, and
+            you paste it into TaleSpire.
           </p>
           <div>
             <a class="btn btn--big" href="https://github.com/mwaboff/slabyrinth/releases/latest">
@@ -76,18 +76,19 @@
               </svg>
               Download Slabyrinth
             </a>
-            <p class="fine">
-              For Windows and Linux. Claude isn't free, so you pay its maker, Anthropic, for what you use.
+            <p class="fine requirements">
+              Requirements: Windows or Linux, TaleSpire, Anthropic Claude API&nbsp;key
             </p>
           </div>
         </div>
         <figure class="wrap exhibit">
-          <blockquote class="ask">
-            <p>
+          <div class="ask">
+            <p class="ask__label">First prompt</p>
+            <blockquote>
               An abandoned carnival at night with a big ferris wheel in the middle that the party has to
               climb. A few tents and stalls around it.
-            </p>
-          </blockquote>
+            </blockquote>
+          </div>
           <a class="shot only-dark" href="assets/img/hero-dark.webp">
             <picture>
               <source
@@ -101,7 +102,7 @@
                 width="2400"
                 height="1500"
                 loading="lazy"
-                alt="The carnival in the app's 3D view: a big white ferris wheel with red and blue cars and ladders up to the highest one, and around it tents, market stalls and trees."
+                alt="The carnival in Slabyrinth's 3D view: a big white ferris wheel with red and blue cars and ladders up to the highest one, and around it tents, market stalls and trees."
               />
             </picture>
           </a>
@@ -118,11 +119,10 @@
                 width="2400"
                 height="1500"
                 loading="lazy"
-                alt="The carnival in the app's 3D view: a big white ferris wheel with red and blue cars and ladders up to the highest one, and around it tents, market stalls and trees."
+                alt="The carnival in Slabyrinth's 3D view: a big white ferris wheel with red and blue cars and ladders up to the highest one, and around it tents, market stalls and trees."
               />
             </picture>
           </a>
-          <figcaption>It took two messages: this one, and another about the wheel.</figcaption>
         </figure>
       </section>
 
@@ -131,10 +131,9 @@
           <div class="intro">
             <h2 id="make-h">There are 647&nbsp;cupboards in&nbsp;that ferris wheel</h2>
             <p>
-              TaleSpire doesn't have one, so Claude made the rim and spokes out of wall cupboards, with logs
-              for legs and rope ladders for the climb. It makes do like that whenever a piece is missing.
-              It'll build you a sensible ship or dungeon too. The pictures show the app's 3D view, not the
-              game.
+              TaleSpire has no ferris wheel, so Slabyrinth built one from wall cupboards, logs and rope
+              ladders. It does the same whenever a piece is missing, and it builds ships and dungeons too. The
+              pictures show Slabyrinth's 3D view, not the game.
             </p>
           </div>
           <div class="places">
@@ -148,7 +147,7 @@
                   alt="A large wooden sailing ship tied up at a long dock: three masts with red and gold striped sails, and a winged horse at the bow. Behind it a quay with stone houses."
                 />
               </a>
-              <figcaption>A ship at the dock, before the party steals it</figcaption>
+              <figcaption>A fantasy ship at a harbour dock</figcaption>
             </figure>
             <figure>
               <a class="shot" href="assets/img/place-dungeon.webp">
@@ -180,20 +179,21 @@
 
       <section class="how" id="how" aria-labelledby="how-h">
         <div class="wrap">
-          <h2 id="how-h">You do the talking, Claude does the cupboards</h2>
+          <h2 id="how-h">How it works</h2>
           <ol class="steps">
             <li class="step step--say">
-              <h3>Say where they've wandered off to</h3>
+              <h3>Describe the place</h3>
               <p>
-                Write the sentence or two you'd say to your players as they walk in. Claude may have a
-                question back.
+                Write the sentence or two you'd say to your players as they walk in. Slabyrinth may come back
+                with a question.
               </p>
             </li>
             <li class="step step--watch">
               <div class="step__text">
-                <h3>Watch it go up</h3>
+                <h3>Watch it take shape</h3>
                 <p>
-                  Each version turns up in the chat as it's made. If the tents are in the wrong place, say so.
+                  Each version shows up in the chat as it's built. If the tents are in the wrong place, say
+                  so.
                 </p>
               </div>
               <figure>
@@ -203,7 +203,7 @@
                     width="800"
                     height="1258"
                     loading="lazy"
-                    alt="The chat: the message about the carnival, and Claude's answer. It lays out the fairground as version 1, then builds the ferris wheel as version 2."
+                    alt="The chat: the message about the carnival, and Slabyrinth's answer. It lays out the fairground as version 1, then builds the ferris wheel as version 2."
                   />
                 </a>
                 <a class="shot only-light" href="assets/img/versions-light.webp">
@@ -212,16 +212,16 @@
                     width="800"
                     height="1258"
                     loading="lazy"
-                    alt="The chat: the message about the carnival, and Claude's answer. It lays out the fairground as version 1, then builds the ferris wheel as version 2."
+                    alt="The chat: the message about the carnival, and Slabyrinth's answer. It lays out the fairground as version 1, then builds the ferris wheel as version 2."
                   />
                 </a>
               </figure>
             </li>
             <li class="step step--look">
-              <h3>Try the doors before your players do</h3>
+              <h3>Look around before your players do</h3>
               <p>
-                Look around in 3D, or on a floor plan with GM notes. The app points out problems, like a door
-                that leads nowhere. If it was better two versions ago, you can go back.
+                See the map in 3D, or as a floor plan with GM notes. Slabyrinth points out problems, like a
+                door that leads nowhere, and you can go back to an earlier version.
               </p>
               <figure>
                 <a class="shot only-dark" href="assets/img/plan-dark.webp">
@@ -262,8 +262,10 @@
             </li>
             <li class="step step--paste">
               <div class="step__text">
-                <h3>Paste a whole carnival into TaleSpire</h3>
-                <p>Copy the map and press Ctrl+V in TaleSpire's build mode. Bigger maps take a few pastes.</p>
+                <h3>Paste it into TaleSpire</h3>
+                <p>
+                  Copy the map, then press Ctrl+V in TaleSpire's build mode. Bigger maps take a few pastes.
+                </p>
               </div>
               <figure>
                 <a class="shot only-dark" href="assets/img/build-dark.webp">
@@ -290,33 +292,21 @@
         </div>
       </section>
 
-      <section class="know" id="know" aria-labelledby="know-h">
-        <div class="wrap">
-          <h2 id="know-h">Like any good&nbsp;dungeon, it&nbsp;needs a&nbsp;key</h2>
-          <dl class="facts">
-            <div>
-              <dt>TaleSpire, on the same computer</dt>
-              <dd>
-                Slabyrinth builds with the pieces in your copy of the game, and notices when an update adds
-                new ones.
-              </dd>
-            </div>
-            <div>
-              <dt>Your own Claude key</dt>
-              <dd>
-                To talk to Claude, the app needs an API key, which you make on
-                <a href="https://console.anthropic.com/settings/keys">Anthropic's site</a>. They bill you for
-                what you use, and the app keeps count and can warn you at a limit you set. The key is saved on
-                your computer and only ever sent to Anthropic.
-              </dd>
-            </div>
-          </dl>
-        </div>
-      </section>
-
       <section class="final" id="download" aria-labelledby="final-h">
         <div class="wrap final__in">
-          <h2 id="final-h">Go on, build them their carnival</h2>
+          <div>
+            <h2 id="final-h">Go on, build them their carnival</h2>
+            <h3 id="requirements">Requirements</h3>
+            <ul class="requirements">
+              <li>Windows or Linux</li>
+              <li>TaleSpire on the same computer</li>
+              <li>
+                An Anthropic Claude API key (<a href="https://console.anthropic.com/settings/keys"
+                  >get a key</a
+                >)
+              </li>
+            </ul>
+          </div>
           <div>
             <a class="btn btn--big" href="https://github.com/mwaboff/slabyrinth/releases/latest">
               <svg class="i" viewBox="0 0 24 24" aria-hidden="true">
@@ -325,13 +315,9 @@
               Download Slabyrinth
             </a>
             <p class="fine">
-              This is my hobby project, so it's free and open source. You don't need an account with me, and I
-              don't track you.
-            </p>
-            <p class="fine">
-              Pick <strong>Setup</strong> for Windows or <strong>AppImage</strong> for Linux. Windows hasn't
-              met this app yet, so if it says “Windows protected your PC”, click <strong>More info</strong>,
-              then <strong>Run anyway</strong>.
+              Pick <strong>Setup</strong> for Windows or <strong>AppImage</strong> for Linux. Windows doesn't
+              know the app yet, so it may say “Windows protected your PC”. If it does, click
+              <strong>More info</strong>, then <strong>Run anyway</strong>.
             </p>
           </div>
         </div>
@@ -345,7 +331,7 @@
           <a href="https://github.com/mwaboff/slabyrinth/issues">Report an issue</a>
           <a href="https://github.com/mwaboff/slabyrinth/blob/main/LICENSE">MIT License</a>
         </p>
-        <p>
+        <p class="legal">
           Slabyrinth is an unofficial, fan-made tool. It is not affiliated with, endorsed by or sponsored by
           Bouncyrock Entertainment (TaleSpire) or Anthropic (Claude). TaleSpire and Claude are trademarks of
           their respective owners. The 3D pictures show Slabyrinth's own view, not the game; the pieces in
