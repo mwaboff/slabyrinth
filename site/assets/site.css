@@ -489,11 +489,11 @@ figcaption {
   grid-template-columns: subgrid;
 }
 .step--watch {
-  /* the chat stands beside the first two steps: step 1 at its message, step 2 where its versions begin */
+  /* the chat stands beside the first two steps: step 1 at its message, step 2 where Claude's answer begins */
   display: contents;
 }
 .step--say {
-  min-height: 232px;
+  min-height: 356px;
 }
 .step--watch .step__text {
   grid-column: 1;

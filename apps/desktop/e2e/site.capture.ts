@@ -9,8 +9,12 @@
  * shapes, so the app reads them from this computer's TaleSpire install, read-only, as `npm run render` does. What it
  * reads stays in .cache/site-capture/ (git-ignored) and is kept between runs; the first run takes minutes.
  *
+ * The maps are the ones Claude built for the page from a GM's words, each a project file in e2e/site/ with its real
+ * conversation, versions and times (scripts/site-capture/build-folder.ts --page writes them). To show another build of a
+ * map, put its file there and turn the camera to it. No map of a user, no community design.
+ *
  * Output: site/assets/img/*.webp (their sizes are the width and height in site/index.html) and docs/renders/site-*.png
- * (page previews, git-ignored).
+ * (page previews, git-ignored). SITE_CAPTURE_OUT=<folder> puts trial pictures there instead of in site/.
  */
 import {
   copyFileSync,
@@ -38,13 +42,13 @@ import { locateTaleSpire } from "@slabyrinth/core";
 import { hostSteamHints, nodeReadonlyFs } from "@slabyrinth/core/cli";
 import { cleanRun, invoke, newRun, unwrap, type Run } from "./helpers";
 import type { ProjectSnapshot } from "../src/shared/ipc";
-import { CARNIVAL_NAME, DUNGEON, mapFile, MEASURE_STEPS, PLACES, SESSION, SESSION_STEPS } from "./site/demo";
 
 const repo = (p: string): string => fileURLToPath(new URL(`../../../${p}`, import.meta.url));
 const mainEntry = fileURLToPath(new URL("../out-site/main/index.js", import.meta.url));
 /** Kept between runs: what the app read of the game (its catalog, shapes and measures). All else in it is new per run. */
 const KEPT = repo(".cache/site-capture");
 const KEPT_PARTS = new Set(["catalog", "meshes", "pieces"]);
+const OUT = process.env["SITE_CAPTURE_OUT"] ?? repo("site/assets/img");
 const WINDOW = { width: 1440, height: 900 };
 const THEMES = ["dark", "light"] as const;
 
@@ -128,12 +132,6 @@ async function size(s: Shoot, w: { width: number; height: number }): Promise<voi
   await s.cdp.send("Emulation.setDeviceMetricsOverride", { ...w, deviceScaleFactor: 2, mobile: false });
 }
 
-async function ask(page: Page, name: string, text: string): Promise<void> {
-  unwrap(await invoke(page, "project:rename", { name }));
-  const composer = page.getByLabel("Message Slabyrinth");
-  await composer.fill(text);
-  await composer.press("Enter");
-}
 /** What the app's file dialogs answer from now on (scripts/site-capture/world.ts). */
 async function answerDialogs(s: Shoot, files: { open?: string; saveIn?: string }): Promise<void> {
   await s.app.evaluate((_, f) => {
@@ -143,41 +141,20 @@ async function answerDialogs(s: Shoot, files: { open?: string; saveIn?: string }
     );
   }, files);
 }
-/**
- * Opens a project file, or a plan with the app's own plan import: the build Claude left, piece for piece. A project is
- * opened as a copy, since the app locks the file it opens and saves in it.
- */
-async function openMap(s: Shoot, from: { file: string; project: boolean }): Promise<ProjectSnapshot> {
-  const copy = path.join(s.run.dir, path.basename(from.file));
-  copyFileSync(from.file, copy);
+/** Where the page's own maps are. */
+const mapFile = (map: string): string => repo(`apps/desktop/e2e/site/${map}.slabyrinth`);
+/** Opens a map: a copy of its file, since the app locks the file it opens and saves in it. */
+async function openMap(s: Shoot, file: string): Promise<ProjectSnapshot> {
+  const copy = path.join(s.run.dir, path.basename(file));
+  copyFileSync(file, copy);
   await answerDialogs(s, { open: copy });
-  const opened = unwrap(
-    from.project
-      ? await invoke(s.page, "project:open", {})
-      : await invoke(s.page, "project:importPlan", undefined),
-  );
-  if (!opened?.plan) throw new Error(`the app did not open ${from.file}`);
+  const opened = unwrap(await invoke(s.page, "project:open", {}));
+  if (!opened?.plan) throw new Error(`the app did not open ${file}`);
   await expect(
     s.page.getByRole("button", { name: new RegExp(`Approve plan v${String(opened.head)}`) }),
   ).toBeEnabled({ timeout: 120_000 });
   return opened;
 }
-/** Takes the times off a chat whose map was made at once (demo.ts): they would promise a speed no real map has. */
-async function hideTimes(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    for (const e of document.querySelectorAll<HTMLElement>(".upd__m, .msg-ai .meta"))
-      e.style.display = "none";
-  });
-  await expect(page.locator(".upd__m:visible, .meta:visible")).toHaveCount(0);
-}
-/** Version `n` is there and Claude has nothing more to say. */
-async function done(page: Page, n: number): Promise<void> {
-  await expect(page.getByRole("button", { name: new RegExp(`Approve plan v${String(n)}`) })).toBeEnabled({
-    timeout: 300_000,
-  });
-  await expect(page.locator(".working")).toHaveCount(0, { timeout: 120_000 });
-}
-
 // ───────────── the camera ─────────────
 
 interface Clip {
@@ -229,8 +206,8 @@ async function shoot(s: Shoot, name: string, width: number, clip?: Clip): Promis
     [png, width] as const,
   );
   const file = Buffer.from(webp.data, "base64");
-  writeFileSync(repo(`site/assets/img/${name}.webp`), file);
-  console.log(`site/assets/img/${name}.webp ${webp.size}, ${String(Math.round(file.length / 1024))} KB`);
+  writeFileSync(path.join(OUT, `${name}.webp`), file);
+  console.log(`${name}.webp ${webp.size}, ${String(Math.round(file.length / 1024))} KB`);
 }
 /** The same picture in dark and in light: `<name>-dark`, `<name>-light`. */
 async function shootBoth(s: Shoot, name: string, width: number, clip?: Clip): Promise<void> {
@@ -305,10 +282,25 @@ async function look(
 
 // ───────────── the pictures ─────────────
 
+const usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
+const search = {
+  type: "tool_call",
+  callId: "f",
+  name: "find_pieces",
+  input: { words: "beam", kind: "prop" },
+};
+
 test("the game's pieces are read and measured (minutes, the first time)", async () => {
   test.setTimeout(60 * 60_000);
-  await withApp(MEASURE_STEPS, async ({ page }) => {
-    await ask(page, "Measuring", "Which beams are there?");
+  const steps = [search, { type: "text", text: "Found them." }].map((p) => ({
+    kind: "reply",
+    usage,
+    parts: [p],
+  }));
+  await withApp(steps, async ({ page }) => {
+    // (one question to the piece search, and the app measures them: it keeps what it measured)
+    await page.getByLabel("Message Slabyrinth").fill("Which beams are there?");
+    await page.keyboard.press("Enter");
     await page.waitForTimeout(5000);
     await expect
       .poll(async () => unwrap(await invoke(page, "meshes:info", undefined)).extracting, {
@@ -320,34 +312,26 @@ test("the game's pieces are read and measured (minutes, the first time)", async 
   });
 });
 
-test("versions as they come: the carnival's recorded session, at its own pace", async () => {
-  test.setTimeout(30 * 60_000);
-  await withApp(SESSION_STEPS, async (s) => {
-    const { page } = s;
-    // tall enough for the whole conversation so far: the request, the versions, and Claude at the next one
-    await size(s, { width: 1440, height: 1240 });
-    await ask(page, CARNIVAL_NAME, SESSION.ask);
-    await expect(page.locator(".upd")).toHaveCount(SESSION.versions, { timeout: 20 * 60_000 });
-    await expect(page.locator(".working")).toContainText(SESSION.next.words, { timeout: 60_000 });
-    await page.waitForTimeout(1500);
-    const chat = await boxOf(page.getByRole("complementary", { name: "Chat", exact: true }));
-    const first = await boxOf(page.locator(".msg-user").first());
-    const last = await boxOf(page.locator(".working").first());
-    const y = first.y - 16;
-    await shootBoth(s, "versions", 800, {
-      x: chat.x,
-      y,
-      width: chat.width,
-      height: last.y + last.height + 20 - y,
-    });
-  });
-});
+/** The chat from the GM's message number `from` (1: the first) to the card of version `to`, as it stands in the app. */
+async function shootChat(s: Shoot, name: string, from: number, to: number): Promise<void> {
+  const { page } = s;
+  await size(s, { width: WINDOW.width, height: 6000 }); // all of it on screen
+  await page.waitForTimeout(1500);
+  const chat = await boxOf(page.getByRole("complementary", { name: "Chat", exact: true }));
+  const first = await boxOf(page.locator(".msg-user").nth(from - 1));
+  const last = await boxOf(page.locator(".upd").filter({ hasText: new RegExp(`^v${String(to)}\\D`) }));
+  const y = first.y - 16;
+  await shootBoth(s, name, 800, { x: chat.x, y, width: chat.width, height: last.y + last.height + 11 - y });
+  await size(s, WINDOW);
+}
 
-test("the carnival: the 3D view, the build", async () => {
+test("the carnival: the chat, the 3D view, the build", async () => {
   test.setTimeout(30 * 60_000);
   await withApp([], async (s) => {
     const { page } = s;
     const { head } = await openMap(s, mapFile("carnival"));
+    // (the GM changes their mind, and Claude builds the wheel again)
+    await shootChat(s, "versions", 2, 17);
     await open3d(page);
     // (the top left stays empty: the page lays the request over it)
     await look(page, { bearing: 168, elevation: 15, near: 0.44, shift: [-3.5, -1, -2] });
@@ -370,28 +354,40 @@ test("the carnival: the 3D view, the build", async () => {
 
 test("the dungeon: the plan with the chat, the 3D view", async () => {
   test.setTimeout(30 * 60_000);
-  const kept = mapFile("dungeon");
-  await withApp(kept.project ? [] : DUNGEON.steps, async (s) => {
+  await withApp([], async (s) => {
     const { page } = s;
-    if (kept.project) await openMap(s, kept);
-    else {
-      await ask(page, DUNGEON.name, DUNGEON.ask);
-      await done(page, 1);
-    }
-    await page.getByRole("button", { name: /Show room key/ }).click();
+    await openMap(s, mapFile("dungeon"));
+    await page.getByRole("tab", { name: /Crypt and cells/ }).click();
+    if (!(await page.getByRole("complementary", { name: "Room key" }).isVisible()))
+      await page.getByRole("button", { name: /Show room key/ }).click();
     await page.getByRole("button", { name: "Fit level (0)" }).click();
-    await page.waitForTimeout(800);
-    if (!kept.project) await hideTimes(page);
-    await shootBoth(s, "plan", 2000);
+    // closer, about a point left of and above the rooms: that brings them into the middle
     const map = await boxOf(page.getByRole("application", { name: /^Map of / }));
+    await page.mouse.move(map.x + map.width * 0.374, map.y + map.height * 0.338);
+    await page.mouse.wheel(0, -270);
+    await page.waitForTimeout(800);
+    await shootBoth(s, "plan", 2000);
     await shootBoth(s, "plan-phone", 780, middle(map, 1));
     await open3d(page);
-    await look(page, { bearing: 205, elevation: 42, near: 0.64, shift: [-3, -3, 0] });
-    await shootPlace(s, "place-keep", 1600, 1600 / 1100);
+    // (its tab in the 3D view hides the level above, the keep)
+    await page.getByRole("tab", { name: /Crypt and cells/ }).click();
+    await look(page, { bearing: 215, elevation: 54, near: 0.5, shift: [-1, -4, 1] });
+    await shootPlace(s, "place-dungeon", 1600, 1600 / 1100);
   });
 });
 
-for (const { map, picture, view } of PLACES)
+for (const { map, picture, view } of [
+  {
+    map: "christmas-market",
+    picture: "place-market",
+    view: { bearing: 220, elevation: 28, near: 0.5, shift: [-1.5, -1.5, -2] },
+  },
+  {
+    map: "ship",
+    picture: "place-ship",
+    view: { bearing: 130, elevation: 24, near: 0.55, shift: [1, -1.5, -1] },
+  },
+] satisfies Array<{ map: string; picture: string; view: Parameters<typeof look>[1] }>)
   test(`another place: ${map}`, async () => {
     test.setTimeout(30 * 60_000);
     await withApp([], async (s) => {
@@ -419,7 +415,7 @@ test("a build folder: its floor plan, and its slabs from the app", async () => {
     .map((f) => readFileSync(path.join(folder, f), "utf8").trim());
   await withApp([], async (s) => {
     const { page, run } = s;
-    const { plan } = await openMap(s, { file: path.join(folder, `${name}.slabyrinth`), project: true });
+    const { plan } = await openMap(s, path.join(folder, `${name}.slabyrinth`));
     const levels = plan?.levels ?? [];
 
     await answerDialogs(s, { saveIn: run.dir });

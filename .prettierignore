@@ -35,5 +35,3 @@ packages/core/test/unit/gen/fixtures/*.json
 packages/core/scripts/*.json
 # The technique-card word hashes: written by packages/core/scripts/card-word-hashes.ts, committed as written.
 packages/core/test/unit/agent/cardWordHashes.json
-# The maps the landing page shows: written by apps/desktop/scripts/site-capture/build-folder.ts, committed as written.
-apps/desktop/e2e/site/*.json

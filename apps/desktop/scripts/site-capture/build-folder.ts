@@ -1,19 +1,16 @@
 /**
  * What is kept of a map made in the model's seat (scripts/seat), beside its plan.json and slab-<n>-of-<m>.txt:
  *
- *   npx tsx apps/desktop/scripts/site-capture/build-folder.ts <folder> --session <seat session> [--model <id>] [--seen <bearing>]
- *                                                              [--page [--record <versions>]]
+ *   npx tsx apps/desktop/scripts/site-capture/build-folder.ts <folder> --session <seat session> [--model <id>] [--seen <picture>=<bearing>,…]
+ *                                                              [--page]
  *
  *  - <folder name>.slabyrinth: the map as the app would have saved it, with the whole conversation and every version.
  *    The app's own engine runs the session's log again (as the seat does for each of its commands), at the times it
  *    really happened, on a project made by the app's own newProjectFile;
  *  - how-to-paste.txt: core's paste instructions for this build, the water, and where the 3D pictures are taken from.
  *
- * With --page, also what the landing page's pictures need of it, committed in e2e/site/:
- *  - <name>.json, its plan, for a picture of the map alone;
- *  - <name>.slabyrinth, the project without what the tools answered Claude (long lists of the game's pieces), for a
- *    picture with the chat: the messages, the versions and their times are the session's;
- *  - with --record <n>: <name>-session.json, the session's steps up to version n, to be played at their own pace.
+ * With --page, also e2e/site/<folder name>.slabyrinth, which the landing page's pictures are taken of: the same project
+ * without what the tools answered Claude (long lists of the game's pieces, on no screen of the app).
  *
  * The project file is then read back with the app's own parseProject and built: its slabs must be the folder's own, to
  * the letter. The floor plan (map.png) comes from the app itself: e2e/site.capture.ts, "a build folder".
@@ -35,14 +32,14 @@ import { newProjectFile, parseProject, serializeProject } from "../../src/main/s
 import type { ProjectFile } from "../../src/shared/project";
 import { readCatalog } from "../seat/host";
 import { applyEvent, newSeat, type Seat } from "../seat/seatEngine";
-import { Session, readJson, type SeatEvent, type SessionConfig } from "../seat/session";
+import { Session, readJson, type SessionConfig } from "../seat/session";
 
 const repo = (p: string): string => fileURLToPath(new URL(`../../../../${p}`, import.meta.url));
 const CAPTURE = repo(".cache/site-capture");
 const APP_VERSION = (readJson(repo("apps/desktop/package.json")) as { version: string }).version;
 
-/** The session played again in the app's engine, on a map of that name, each step when it was really made. */
-async function play(dir: string, name: string, model: string | undefined): Promise<Seat> {
+/** The session played again in the app's engine, each step when it was really made. */
+async function play(dir: string, model: string | undefined): Promise<Seat> {
   const logged = Session.open(dir);
   const config: SessionConfig = {
     ...logged.config,
@@ -54,7 +51,7 @@ async function play(dir: string, name: string, model: string | undefined): Promi
   const seat = await newSeat({ config, catalog: readCatalog(config.catalogPath ?? ""), session });
   seat.host.project = {
     ...newProjectFile({
-      name,
+      name: "Untitled map",
       selection: config.selection,
       appVersion: APP_VERSION,
       conversation: seat.engine.conversationDefaults(config.selection),
@@ -114,7 +111,7 @@ function severalPastes(files: string[], bundle: ExportBundle): string[] {
   ];
 }
 
-function howToPaste(title: string, files: string[], bundle: ExportBundle, seen: number | null): string {
+function howToPaste(title: string, files: string[], bundle: ExportBundle, seen: string[]): string {
   const water = bundle.waterLevels ?? [];
   return [
     title,
@@ -135,11 +132,15 @@ function howToPaste(title: string, files: string[], bundle: ExportBundle, seen: 
           // (the map's own label counts from the level's floor, and a ship's hold lies below that)
           "  If the note on map.png says another number, go by this one.",
         ]),
-    ...(seen === null
+    ...(seen.length === 0
       ? []
       : [
           "",
-          `Camera, to match the 3D pictures: stand to the ${SIDES[Math.round(seen / 45) % 8] ?? ""} of the map (compass bearing ${String(seen)}, north is the top of map.png) and look back at its middle, a little from above.`,
+          "Camera, to match the 3D pictures (north is the top of the floor plan). Look at the middle of the map, a little from above:",
+          ...seen.map((s) => {
+            const [picture = "", bearing = ""] = s.split("=");
+            return `  ${picture}.png: from the ${SIDES[Math.round(Number(bearing) / 45) % 8] ?? ""} (compass bearing ${bearing})`;
+          }),
         ]),
     "",
   ].join("\n");
@@ -155,38 +156,6 @@ function forThePage(p: ProjectFile): ProjectFile {
   return page;
 }
 
-/** The steps of the first message up to the one that made version `versions`, and what Claude was at after it. */
-function recorded(events: readonly SeatEvent[], project: ProjectFile, versions: number): unknown {
-  const at = Date.parse(project.history.versions.find((v) => v.number === versions)?.createdAt ?? "");
-  const steps = events.flatMap((e, i) =>
-    e.kind === "step"
-      ? [{ at: e.realAt, seconds: (e.realAt - (events[i - 1]?.realAt ?? 0)) / 1000, ...e.step }]
-      : [],
-  );
-  const last = steps.findIndex((s) => s.at === at);
-  const next = steps[last + 1];
-  const became = project.history.versions.find((v) => Date.parse(v.createdAt) === next?.at);
-  const first = events[0];
-  const second = events.findIndex((e, i) => i > 0 && e.kind !== "step");
-  if (
-    last < 0 ||
-    !next ||
-    !became ||
-    first?.kind !== "gm" ||
-    (second > 0 && (events[second]?.realAt ?? 0) < next.at)
-  )
-    throw new Error(`version ${String(versions)} is not followed by another one in the first message's turn`);
-  return {
-    ask: first.text,
-    seed: project.plan?.seed,
-    versions: project.history.versions.filter((v) => Date.parse(v.createdAt) <= at).length,
-    next: { words: became.summary, seconds: next.seconds },
-    steps: steps
-      .slice(0, last + 1)
-      .map(({ seconds, say, calls }) => ({ seconds, ...(say ? { say } : {}), calls })),
-  };
-}
-
 async function main(): Promise<void> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -195,13 +164,12 @@ async function main(): Promise<void> {
       model: { type: "string" },
       seen: { type: "string" },
       page: { type: "boolean" },
-      record: { type: "string" },
     },
   });
   const cwd = process.env["INIT_CWD"] ?? process.cwd();
   if (positionals[0] === undefined || values.session === undefined)
     throw new Error(
-      "usage: build-folder.ts <folder> --session <seat session> [--model <id>] [--seen <bearing>] [--page [--record <versions>]]",
+      "usage: build-folder.ts <folder> --session <seat session> [--model <id>] [--seen <picture>=<bearing>,…] [--page]",
     );
   const folder = resolve(cwd, positionals[0]);
   const name = basename(folder);
@@ -217,7 +185,7 @@ async function main(): Promise<void> {
     const from = resolve(cwd, values.session);
     for (const part of ["session.json", "log.jsonl", "cache"])
       if (existsSync(join(from, part))) cpSync(join(from, part), join(copy, part), { recursive: true });
-    seat = await play(copy, name, values.model);
+    seat = await play(copy, values.model);
     const made = seat.host.getProject();
     if (!made?.plan) throw new Error("the session has no plan");
     if (!isDeepStrictEqual(JSON.parse(JSON.stringify(made.plan)), wanted))
@@ -225,7 +193,10 @@ async function main(): Promise<void> {
 
     const last = Session.open(copy).events.at(-1)?.realAt ?? Date.now();
     const file = join(folder, `${name}.slabyrinth`);
-    writeFileSync(file, serializeProject({ ...made, updatedAt: new Date(last).toISOString() }));
+    writeFileSync(
+      file,
+      serializeProject({ ...made, name: made.plan.title, updatedAt: new Date(last).toISOString() }),
+    );
 
     const { project, plan } = opened(readFileSync(file), seat);
     const bundle = createCoreCompileBackend().compile(seat.host.compileInput(plan), () => undefined);
@@ -238,19 +209,14 @@ async function main(): Promise<void> {
     )
       throw new Error("the project file builds other slabs than the folder's");
 
-    const seen = values.seen === undefined ? null : Number(values.seen);
-    writeFileSync(join(folder, "how-to-paste.txt"), howToPaste(plan.title, files, bundle, seen));
+    writeFileSync(
+      join(folder, "how-to-paste.txt"),
+      howToPaste(plan.title, files, bundle, values.seen?.split(",") ?? []),
+    );
     if (values.page === true) {
-      const page = (ending: string): string => repo(`apps/desktop/e2e/site/${name}${ending}`);
       const small = gzipSync(serializeProject(forThePage(project)));
       opened(small, seat);
-      writeFileSync(page(".slabyrinth"), small);
-      writeFileSync(page(".json"), `${JSON.stringify(plan, null, 2)}\n`);
-      if (values.record !== undefined)
-        writeFileSync(
-          page("-session.json"),
-          `${JSON.stringify(recorded(Session.open(copy).events, project, Number(values.record)), null, 2)}\n`,
-        );
+      writeFileSync(repo(`apps/desktop/e2e/site/${name}.slabyrinth`), small);
     }
     const conv = project.conversations[0];
     console.log(
