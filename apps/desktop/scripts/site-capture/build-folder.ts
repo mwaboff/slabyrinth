@@ -99,17 +99,30 @@ function opened(bytes: Buffer, seat: Seat): { project: ProjectFile; plan: MapPla
 
 const SIDES = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"];
 
+/** The slabs of one map share a box, so the same cell under the cursor puts every one where it belongs. */
+function severalPastes(files: string[], bundle: ExportBundle): string[] {
+  const a = bundle.pasteAnchor;
+  if (!a) return ["", bundle.instructions.replaceAll("**", "").trim()];
+  const parts = bundle.chunks.map((c, i) => `${files[i] ?? c.id} (${c.label.toLowerCase()})`);
+  return [
+    `4. Do the same with ${files.length === 2 ? "the other file" : "the other files, in order"}, with the cursor on exactly the same cell and the camera not moved.`,
+    `5. At the end, delete the two thin pillars outside the map.`,
+    "",
+    `Order: ${parts.join(", then ")}.`,
+    `Where to click: one bare cell ${a.side} of the middle of the map, with ${String(a.clearanceCells)} empty cells between it and the map's ${a.side} edge. The map appears on the far side of the cursor, not under it.`,
+    `How they line up: every file carries the same two pillars, one beyond the north-east corner of the map and one far out to the ${a.side}-west (${String(a.farMarkerCells)} empty cells from the map, so leave room there). Pasted right, the pillars land exactly on the ones already there.`,
+  ];
+}
+
 function howToPaste(title: string, files: string[], bundle: ExportBundle, seen: number | null): string {
   const water = bundle.waterLevels ?? [];
   return [
     title,
     "",
-    files.length === 1
-      ? `1. Open ${files[0] ?? ""} and copy all of its text (Ctrl+A, Ctrl+C).`
-      : `1. ${String(files.length)} files, one paste each, in this order: ${files.join(", ")}. Open one, copy all of its text (Ctrl+A, Ctrl+C), paste it, then take the next.`,
+    `1. Open ${files[0] ?? ""} and copy all of its text (Ctrl+A, Ctrl+C).`,
     "2. In TaleSpire, on an empty board, switch to build mode and press Ctrl+V. The map follows your cursor.",
     "3. Press and hold the left mouse button to place it, then right-click to let go.",
-    ...(files.length === 1 ? [] : ["", bundle.instructions.replaceAll("**", "").trim()]),
+    ...(files.length === 1 ? [] : severalPastes(files, bundle)),
     ...(water.length === 0
       ? []
       : [
