@@ -234,6 +234,8 @@ p {
   text-wrap: pretty;
 }
 .lede,
+.fine,
+figcaption,
 .step p,
 .facts dd {
   text-wrap: balance;
@@ -380,12 +382,15 @@ figcaption {
 .hero {
   padding: 72px 0 var(--part);
 }
-/* the headline has the whole width, so that it stands on one line, or on two with a sentence each */
+/* the headline has the whole width: a second sentence, if it has one, goes in a span and gets its own line */
 .hero h1 {
   grid-column: 1 / -1;
   margin-bottom: 32px;
   font-size: clamp(26px, 4.4vw, 58px);
   line-height: 1.12;
+}
+.hero h1 span {
+  display: block;
 }
 .lede {
   max-width: 34em;
@@ -418,6 +423,12 @@ figcaption {
 }
 .intro p {
   color: var(--ink-2);
+}
+@media (min-width: 961px) {
+  /* the heading may use some of the gap beside it, so that it stands on two lines */
+  .intro h2 {
+    margin-right: -48px;
+  }
 }
 .places {
   display: grid;
@@ -591,7 +602,6 @@ figcaption {
     font-size: clamp(26px, 7.8vw, 58px);
   }
   .hero h1 span {
-    display: block;
     margin-top: 0.12em;
   }
   .step--say {
