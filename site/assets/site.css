@@ -138,8 +138,7 @@ h2,
 h3,
 p,
 ol,
-dl,
-dd,
+ul,
 figure,
 blockquote {
   margin: 0;
@@ -230,14 +229,14 @@ h3 {
 }
 
 /* no last line of a single word */
-p {
+p,
+blockquote {
   text-wrap: pretty;
 }
 .lede,
 .fine,
 figcaption,
-.step p,
-.facts dd {
+.step p {
   text-wrap: balance;
 }
 
@@ -416,6 +415,11 @@ figcaption {
   font-size: clamp(17px, 1.55vw, 20px);
   line-height: 1.5;
 }
+.ask__label {
+  margin-bottom: 6px;
+  font: 400 15px/1.5 var(--f-ui);
+  color: var(--muted);
+}
 
 /* other places */
 .make {
@@ -488,10 +492,6 @@ figcaption {
   max-width: 34em;
   color: var(--ink-2);
 }
-.step b {
-  font-weight: 600;
-  color: var(--ink);
-}
 .step--watch,
 .step--look,
 .step--paste {
@@ -529,31 +529,20 @@ figcaption {
   margin-top: 40px;
 }
 
-/* what you need */
-.know {
+/* download, and what it needs */
+.final {
   padding: 88px 0;
   background: var(--bg-2);
 }
-.facts {
-  display: grid;
-  grid-template-columns: var(--cols);
-  gap: 28px var(--col-gap);
-  margin-top: 44px;
+.final h3 {
+  margin: 32px 0 10px;
 }
-.facts dt {
-  font-weight: 600;
-  font-size: 18px;
-  line-height: 1.4;
-}
-.facts dd {
-  margin-top: 6px;
-  font-size: 16px;
+ul.requirements {
+  padding-left: 1.2em;
   color: var(--ink-2);
 }
-
-/* download */
-.final {
-  padding: var(--part) 0;
+.requirements li::marker {
+  color: var(--accent);
 }
 
 /* footer */
