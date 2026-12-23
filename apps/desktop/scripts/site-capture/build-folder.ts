@@ -132,6 +132,8 @@ function howToPaste(title: string, files: string[], bundle: ExportBundle, seen: 
             (w) =>
               `  ${String(w.aboveBase)} tiles (${String(w.aboveBase * 5)} ft) above the bottom of the map${w.min === w.max ? "" : ` (anything from ${String(w.min)} to ${String(w.max)} works)`}. Pasted on the board's ground, that is a water level of ${String(w.aboveBase)}.`,
           ),
+          // (the map's own label counts from the level's floor, and a ship's hold lies below that)
+          "  If the note on map.png says another number, go by this one.",
         ]),
     ...(seen === null
       ? []
