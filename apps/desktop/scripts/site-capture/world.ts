@@ -28,10 +28,33 @@ function only(root: string): Fs {
   };
 }
 
+/**
+ * What the capture answers in the app's file dialogs, set with electronApp.evaluate: the file to open, the folder to
+ * save in. Unset, a dialog is cancelled, as in every e2e run.
+ */
+export interface CaptureFiles {
+  open?: string;
+  saveIn?: string;
+}
+
 export function outsideWorld(...args: Parameters<typeof appWorld>): OutsideWorld {
   const install = process.env["SLABYRINTH_CAPTURE_INSTALL"];
   if (!args[0].safeMode || !install)
     throw new Error("only the site capture runs this build (SLABYRINTH_E2E, SLABYRINTH_CAPTURE_INSTALL)");
   const world = appWorld(...args);
-  return { ...world, locator: { ...world.locator, fs: only(path.resolve(install)) } };
+  const files: CaptureFiles = {};
+  (globalThis as { __slabyrinthCaptureFiles?: CaptureFiles }).__slabyrinthCaptureFiles = files;
+  return {
+    ...world,
+    dialogs: {
+      ...world.dialogs,
+      openFile: () => Promise.resolve(files.open ?? null),
+      chooseFolder: () => Promise.resolve(files.saveIn ?? null),
+      saveFile: (o) =>
+        Promise.resolve(
+          files.saveIn === undefined ? null : path.join(files.saveIn, path.basename(o.defaultPath)),
+        ),
+    },
+    locator: { ...world.locator, fs: only(path.resolve(install)) },
+  };
 }

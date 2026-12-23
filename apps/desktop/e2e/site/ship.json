@@ -1,0 +1,5763 @@
+{
+  "schema": "slabyrinth/plan@1",
+  "generator": 9,
+  "id": "cb33de3e-1533-440c-808b-52d1b0bfbe74",
+  "title": "The Silver Pegasus at Harbour",
+  "kind": "outdoor",
+  "theme": "wood_town",
+  "entryLevel": "harbour",
+  "summary": "The great three-masted Silver Pegasus lies at a long wooden dock below a small harbour town.",
+  "levels": [
+    {
+      "id": "harbour",
+      "name": "Harbour",
+      "elevation": 0,
+      "outline": "rect",
+      "bounds": {
+        "x": 0,
+        "y": 0,
+        "w": 68,
+        "h": 40
+      },
+      "base": {
+        "type": "ground",
+        "material": "cobble"
+      },
+      "stamps": [
+        {
+          "id": "bow_pegasus",
+          "assembly": "figurehead",
+          "at": [
+            54,
+            17
+          ],
+          "rot": 270,
+          "shift": [
+            -0.5,
+            0.5
+          ],
+          "lift": 3.5,
+          "claim": "none",
+          "name": "Silver pegasus figurehead",
+          "notes": "A rearing winged horse in silver."
+        },
+        {
+          "id": "stern_cabin",
+          "assembly": "sterncastle",
+          "at": [
+            20,
+            17
+          ],
+          "rot": 270,
+          "shift": [
+            0,
+            0.5
+          ],
+          "lift": 5,
+          "name": "High stern cabin",
+          "notes": "The admiral's cabin, with a lookout deck on its roof reached by the ladder."
+        },
+        {
+          "id": "sails_main",
+          "assembly": "sail_colours",
+          "at": [
+            37,
+            17
+          ],
+          "rot": 270,
+          "shift": [
+            -0.5,
+            0.5
+          ],
+          "lift": 0.25,
+          "claim": "none",
+          "name": "Striped sails"
+        },
+        {
+          "id": "crane",
+          "assembly": "dock_crane",
+          "at": [
+            44,
+            27
+          ],
+          "rot": 270,
+          "name": "Cargo crane"
+        },
+        {
+          "id": "bow_strips",
+          "assembly": "bow_seams",
+          "at": [
+            54,
+            17
+          ],
+          "rot": 270,
+          "shift": [
+            -0.5,
+            0.5
+          ],
+          "lift": 1.5,
+          "claim": "none",
+          "name": "Bow seam strips"
+        }
+      ],
+      "structures": [
+        {
+          "id": "warehouse",
+          "name": "Harbour Warehouse",
+          "key": "4",
+          "notes": "Holds the ship's next cargo under a customs seal.",
+          "style": "cottage",
+          "wings": [
+            {
+              "x": 1,
+              "y": 2,
+              "w": 6,
+              "h": 8
+            }
+          ],
+          "front": "E",
+          "use": "warehouse"
+        },
+        {
+          "id": "harbourmaster",
+          "name": "Harbour Master's Office",
+          "key": "5",
+          "notes": "Berth ledgers, manifests and the best view of the dock.",
+          "style": "cottage",
+          "wings": [
+            {
+              "x": 1,
+              "y": 15,
+              "w": 6,
+              "h": 7
+            }
+          ],
+          "front": "E",
+          "use": "office"
+        },
+        {
+          "id": "tavern",
+          "name": "The Salt Lantern",
+          "key": "6",
+          "notes": "The crew drinks here when the ship is in.",
+          "style": "cottage",
+          "wings": [
+            {
+              "x": 1,
+              "y": 29,
+              "w": 6,
+              "h": 9
+            }
+          ],
+          "front": "E",
+          "use": "tavern"
+        }
+      ],
+      "objects": [
+        {
+          "id": "rowboat",
+          "at": [
+            21,
+            33
+          ],
+          "heading": 90,
+          "condition": "worn",
+          "boardFrom": "right",
+          "body": {
+            "length": 5,
+            "form": "open"
+          },
+          "parts": [
+            {
+              "id": "shell",
+              "make": "shell"
+            },
+            {
+              "id": "thwarts",
+              "make": "fitting",
+              "opts": {
+                "fitting": "thwarts"
+              }
+            },
+            {
+              "id": "oars",
+              "make": "fitting",
+              "opts": {
+                "fitting": "oars"
+              }
+            }
+          ]
+        },
+        {
+          "id": "smack",
+          "at": [
+            44,
+            32
+          ],
+          "heading": 270,
+          "condition": "worn",
+          "boardFrom": "right",
+          "body": {
+            "length": 9,
+            "form": "open"
+          },
+          "parts": [
+            {
+              "id": "shell",
+              "make": "shell"
+            },
+            {
+              "id": "thwarts",
+              "make": "fitting",
+              "opts": {
+                "fitting": "thwarts"
+              }
+            },
+            {
+              "id": "mast",
+              "make": "mast",
+              "at": {
+                "along": 0.55
+              },
+              "opts": {
+                "sails": "furled",
+                "rig": "fore_and_aft"
+              }
+            }
+          ]
+        },
+        {
+          "id": "silver_pegasus",
+          "at": [
+            36,
+            17
+          ],
+          "heading": 90,
+          "condition": "new",
+          "boardFrom": "right",
+          "body": {
+            "length": 36,
+            "form": "deep",
+            "beam": 10,
+            "raised": [
+              "back",
+              "front"
+            ],
+            "storeys": [
+              {
+                "use": "hold"
+              },
+              {
+                "use": "gun_deck"
+              }
+            ]
+          },
+          "parts": [
+            {
+              "id": "hull",
+              "make": "shell"
+            },
+            {
+              "id": "fore",
+              "make": "mast",
+              "at": {
+                "along": 0.74
+              },
+              "opts": {
+                "sails": "set",
+                "rig": "square"
+              }
+            },
+            {
+              "id": "main",
+              "make": "mast",
+              "at": {
+                "along": 0.52
+              },
+              "opts": {
+                "sails": "set",
+                "rig": "square"
+              }
+            },
+            {
+              "id": "mizzen",
+              "make": "mast",
+              "at": {
+                "along": 0.3
+              },
+              "opts": {
+                "sails": "set",
+                "rig": "square"
+              }
+            },
+            {
+              "id": "bowsprit",
+              "make": "spar"
+            },
+            {
+              "id": "helm",
+              "make": "fitting",
+              "opts": {
+                "fitting": "helm"
+              }
+            },
+            {
+              "id": "anchor",
+              "make": "fitting",
+              "opts": {
+                "fitting": "anchor"
+              }
+            },
+            {
+              "id": "coil_fore",
+              "make": "fitting",
+              "at": {
+                "on": "fore",
+                "where": "foot"
+              },
+              "opts": {
+                "fitting": "coils"
+              }
+            },
+            {
+              "id": "coil_main",
+              "make": "fitting",
+              "at": {
+                "on": "main",
+                "where": "foot"
+              },
+              "opts": {
+                "fitting": "coils"
+              }
+            },
+            {
+              "id": "coil_mizzen",
+              "make": "fitting",
+              "at": {
+                "on": "mizzen",
+                "where": "foot"
+              },
+              "opts": {
+                "fitting": "coils"
+              }
+            },
+            {
+              "id": "shroud_fore",
+              "make": "line",
+              "opts": {
+                "side": "both"
+              },
+              "from": {
+                "on": "fore",
+                "where": "mid"
+              },
+              "to": {
+                "on": "fore",
+                "where": "rim"
+              }
+            },
+            {
+              "id": "shroud_main",
+              "make": "line",
+              "opts": {
+                "side": "both"
+              },
+              "from": {
+                "on": "main",
+                "where": "mid"
+              },
+              "to": {
+                "on": "main",
+                "where": "rim"
+              }
+            },
+            {
+              "id": "shroud_mizzen",
+              "make": "line",
+              "opts": {
+                "side": "both"
+              },
+              "from": {
+                "on": "mizzen",
+                "where": "mid"
+              },
+              "to": {
+                "on": "mizzen",
+                "where": "rim"
+              }
+            },
+            {
+              "id": "moor_aft",
+              "make": "line",
+              "from": {
+                "along": 0.1,
+                "across": -5.1,
+                "height": 1.5
+              },
+              "to": {
+                "along": 0.0306,
+                "across": -7.6,
+                "height": 0.25
+              }
+            },
+            {
+              "id": "moor_fore",
+              "make": "line",
+              "from": {
+                "along": 0.83,
+                "across": -5.1,
+                "height": 1.5
+              },
+              "to": {
+                "along": 0.8994,
+                "across": -7.6,
+                "height": 0.25
+              }
+            }
+          ]
+        }
+      ],
+      "notes": "Full day or golden late afternoon suits this harbour. The ship towers over the dock; everything else is there to serve it.",
+      "light": "bright",
+      "condition": "intact",
+      "wealth": "modest",
+      "areas": [
+        {
+          "id": "quay",
+          "kind": "zone",
+          "name": "Quayside",
+          "key": "1",
+          "shape": {
+            "type": "rect",
+            "x": 10,
+            "y": 0,
+            "w": 5,
+            "h": 40
+          },
+          "notes": "Paved quay under the town terrace. Dockhands, a customs clerk and more gulls than either."
+        },
+        {
+          "id": "sea",
+          "kind": "courtyard",
+          "name": "Harbour water",
+          "key": "7",
+          "shape": {
+            "type": "rect",
+            "x": 15,
+            "y": 0,
+            "w": 53,
+            "h": 40
+          },
+          "floor": "water_deep",
+          "floorHeight": -2,
+          "walls": "none",
+          "notes": "Deep, cold and calm. A fall from the dock is 10 feet; climb out at the small jetty."
+        },
+        {
+          "id": "dock",
+          "kind": "bridge",
+          "name": "Long Dock",
+          "key": "2",
+          "shape": {
+            "type": "rect",
+            "x": 15,
+            "y": 24,
+            "w": 43,
+            "h": 5
+          },
+          "floor": "wood_plank",
+          "floorHeight": 0,
+          "notes": "The ship is moored here. Cargo waits along the south side and the gangplank stands in the middle. Good cover among the crates, none on the gangplank.",
+          "railing": "none",
+          "span": "flat",
+          "arch": 0
+        },
+        {
+          "id": "jetty",
+          "kind": "bridge",
+          "name": "Fishers' Jetty",
+          "key": "3",
+          "shape": {
+            "type": "rect",
+            "x": 15,
+            "y": 35,
+            "w": 11,
+            "h": 2
+          },
+          "floor": "wood_plank",
+          "floorHeight": 0,
+          "notes": "A quiet way out to the ship's seaward side by rowing boat.",
+          "railing": "none",
+          "span": "flat",
+          "arch": 0
+        }
+      ],
+      "openings": [],
+      "walls": [
+        {
+          "id": "terrace_rail_a",
+          "op": "add",
+          "points": [
+            [
+              10,
+              0
+            ],
+            [
+              10,
+              12
+            ]
+          ],
+          "style": "railing_stone"
+        },
+        {
+          "id": "terrace_rail_b",
+          "op": "add",
+          "points": [
+            [
+              10,
+              14
+            ],
+            [
+              10,
+              25
+            ]
+          ],
+          "style": "railing_stone"
+        },
+        {
+          "id": "terrace_rail_c",
+          "op": "add",
+          "points": [
+            [
+              10,
+              28
+            ],
+            [
+              10,
+              40
+            ]
+          ],
+          "style": "railing_stone"
+        }
+      ],
+      "features": [
+        {
+          "id": "cargo_a1",
+          "type": "crate",
+          "at": [
+            19,
+            28
+          ]
+        },
+        {
+          "id": "cargo_a2",
+          "type": "crate",
+          "at": [
+            20,
+            28
+          ]
+        },
+        {
+          "id": "cargo_a3",
+          "type": "barrel",
+          "at": [
+            21,
+            28
+          ]
+        },
+        {
+          "id": "cargo_a4",
+          "type": "sack",
+          "at": [
+            20,
+            27
+          ]
+        },
+        {
+          "id": "cargo_b1",
+          "type": "barrel",
+          "at": [
+            47,
+            28
+          ]
+        },
+        {
+          "id": "cargo_b2",
+          "type": "barrel",
+          "at": [
+            48,
+            28
+          ]
+        },
+        {
+          "id": "cargo_b3",
+          "type": "crate",
+          "at": [
+            49,
+            28
+          ]
+        },
+        {
+          "id": "quay_c1",
+          "type": "crate",
+          "at": [
+            13,
+            6
+          ]
+        },
+        {
+          "id": "quay_c2",
+          "type": "crate",
+          "at": [
+            14,
+            6
+          ]
+        },
+        {
+          "id": "quay_c3",
+          "type": "barrel",
+          "at": [
+            14,
+            7
+          ]
+        },
+        {
+          "id": "quay_c4",
+          "type": "barrel",
+          "at": [
+            13,
+            31
+          ]
+        },
+        {
+          "id": "quay_c5",
+          "type": "barrel",
+          "at": [
+            14,
+            32
+          ]
+        },
+        {
+          "id": "quay_c6",
+          "type": "sack",
+          "at": [
+            14,
+            31
+          ]
+        },
+        {
+          "id": "quay_cart",
+          "type": "cart",
+          "at": [
+            12,
+            18
+          ]
+        },
+        {
+          "id": "lamp_d1",
+          "type": "lantern",
+          "at": [
+            17,
+            28
+          ]
+        },
+        {
+          "id": "lamp_d2",
+          "type": "lantern",
+          "at": [
+            27,
+            28
+          ]
+        },
+        {
+          "id": "lamp_d3",
+          "type": "lantern",
+          "at": [
+            37,
+            28
+          ]
+        },
+        {
+          "id": "lamp_d4",
+          "type": "lantern",
+          "at": [
+            47,
+            24
+          ]
+        },
+        {
+          "id": "lamp_d5",
+          "type": "lantern",
+          "at": [
+            57,
+            28
+          ]
+        },
+        {
+          "id": "lamp_j1",
+          "type": "lantern",
+          "at": [
+            25,
+            36
+          ]
+        },
+        {
+          "id": "lamp_q1",
+          "type": "lantern",
+          "at": [
+            14,
+            10
+          ]
+        },
+        {
+          "id": "lamp_q2",
+          "type": "lantern",
+          "at": [
+            14,
+            22
+          ]
+        },
+        {
+          "id": "lamp_q3",
+          "type": "lantern",
+          "at": [
+            14,
+            38
+          ]
+        },
+        {
+          "id": "cargo_c1",
+          "type": "crate",
+          "at": [
+            39,
+            28
+          ]
+        },
+        {
+          "id": "cargo_c2",
+          "type": "crate",
+          "at": [
+            40,
+            28
+          ]
+        },
+        {
+          "id": "cargo_c3",
+          "type": "crate",
+          "at": [
+            40,
+            27
+          ]
+        },
+        {
+          "id": "cargo_c4",
+          "type": "barrel",
+          "at": [
+            41,
+            28
+          ]
+        },
+        {
+          "id": "cargo_c5",
+          "type": "sack",
+          "at": [
+            41,
+            27
+          ]
+        },
+        {
+          "id": "cargo_d1",
+          "type": "barrel",
+          "at": [
+            25,
+            24
+          ]
+        },
+        {
+          "id": "cargo_d2",
+          "type": "barrel",
+          "at": [
+            26,
+            24
+          ]
+        },
+        {
+          "id": "cargo_d3",
+          "type": "crate",
+          "at": [
+            24,
+            24
+          ]
+        },
+        {
+          "id": "cargo_e1",
+          "type": "crate",
+          "at": [
+            54,
+            27
+          ]
+        },
+        {
+          "id": "cargo_e2",
+          "type": "crate",
+          "at": [
+            54,
+            28
+          ]
+        },
+        {
+          "id": "cargo_e3",
+          "type": "barrel",
+          "at": [
+            55,
+            28
+          ]
+        },
+        {
+          "id": "jetty_rack",
+          "type": "custom",
+          "at": [
+            18,
+            36
+          ],
+          "size": [
+            1,
+            1
+          ],
+          "hint": "harbor rack"
+        },
+        {
+          "id": "jetty_bucket",
+          "type": "custom",
+          "at": [
+            20,
+            36
+          ],
+          "size": [
+            1,
+            1
+          ],
+          "hint": "bucket"
+        },
+        {
+          "id": "jetty_barrel",
+          "type": "barrel",
+          "at": [
+            23,
+            36
+          ]
+        },
+        {
+          "id": "quay_bench",
+          "type": "bench",
+          "at": [
+            11,
+            33
+          ]
+        },
+        {
+          "id": "bollard_aft",
+          "type": "fence_post",
+          "at": [
+            19,
+            24
+          ]
+        },
+        {
+          "id": "bollard_fore",
+          "type": "fence_post",
+          "at": [
+            50,
+            24
+          ]
+        },
+        {
+          "id": "gang_lamp_a",
+          "type": "lantern",
+          "at": [
+            30,
+            24
+          ]
+        },
+        {
+          "id": "gang_lamp_b",
+          "type": "lantern",
+          "at": [
+            34,
+            24
+          ]
+        },
+        {
+          "id": "game_barrel",
+          "type": "barrel",
+          "at": [
+            36,
+            27
+          ]
+        },
+        {
+          "id": "game_stool_a",
+          "type": "stool",
+          "at": [
+            35,
+            27
+          ]
+        },
+        {
+          "id": "game_stool_b",
+          "type": "stool",
+          "at": [
+            37,
+            27
+          ]
+        },
+        {
+          "id": "fish_rack_a",
+          "type": "custom",
+          "at": [
+            51,
+            28
+          ],
+          "size": [
+            1,
+            1
+          ],
+          "hint": "harbor rack"
+        },
+        {
+          "id": "fish_rack_b",
+          "type": "custom",
+          "at": [
+            52,
+            28
+          ],
+          "size": [
+            1,
+            1
+          ],
+          "hint": "harbor rack"
+        },
+        {
+          "id": "hand_cart",
+          "type": "cart",
+          "at": [
+            53,
+            25
+          ],
+          "rot": 90
+        },
+        {
+          "id": "dock_sign",
+          "type": "signpost",
+          "at": [
+            16,
+            24
+          ]
+        },
+        {
+          "id": "fishing_rod",
+          "type": "custom",
+          "at": [
+            22,
+            35
+          ],
+          "size": [
+            1,
+            2
+          ],
+          "hint": "rod"
+        },
+        {
+          "id": "fish_stall",
+          "type": "stall",
+          "at": [
+            22,
+            27
+          ],
+          "variant": "fish"
+        },
+        {
+          "id": "fruit_stall",
+          "type": "stall",
+          "at": [
+            25,
+            27
+          ],
+          "variant": "fruit"
+        }
+      ],
+      "terrain": [
+        {
+          "id": "upper_town",
+          "op": "height",
+          "shape": {
+            "type": "rect",
+            "x": 0,
+            "y": 0,
+            "w": 10,
+            "h": 40
+          },
+          "set": 2,
+          "edge": "clean"
+        },
+        {
+          "id": "town_steps",
+          "op": "stairs",
+          "from": [
+            12,
+            26
+          ],
+          "to": [
+            9,
+            26
+          ],
+          "width": 3
+        },
+        {
+          "id": "north_steps",
+          "op": "stairs",
+          "from": [
+            12,
+            12
+          ],
+          "to": [
+            9,
+            12
+          ],
+          "width": 2
+        },
+        {
+          "id": "skerry_n",
+          "op": "outcrop",
+          "shape": {
+            "type": "blob",
+            "cx": 62,
+            "cy": 5,
+            "r": 3.2,
+            "seed": 4
+          },
+          "height": 3,
+          "material": "rock"
+        },
+        {
+          "id": "skerry_s",
+          "op": "outcrop",
+          "shape": {
+            "type": "blob",
+            "cx": 63,
+            "cy": 35,
+            "r": 2.6,
+            "seed": 9
+          },
+          "height": 2.5,
+          "material": "rock"
+        },
+        {
+          "id": "road_paving",
+          "op": "paint",
+          "shape": {
+            "type": "rect",
+            "x": 0,
+            "y": 25,
+            "w": 10,
+            "h": 3
+          },
+          "material": "flagstone"
+        }
+      ],
+      "labels": [
+        {
+          "id": "ship_name",
+          "text": "The Silver Pegasus",
+          "at": [
+            36,
+            17
+          ],
+          "size": "l"
+        }
+      ]
+    }
+  ],
+  "links": [],
+  "seed": 1839510092,
+  "relatives": {
+    "0005d272-8296-4549-acf9-b6f4b13b4a81": {
+      "of": "2cfe78b2-e95e-4739-b050-ab22ef2c31af",
+      "name": "Palace Marble floor 05",
+      "size": {
+        "x": 1,
+        "y": 0.5,
+        "z": 1
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.5,
+        "y": 0.25,
+        "z": 0.5
+      }
+    },
+    "38321ee8-7738-4dd9-8eea-284f9ba80e5a": {
+      "of": "9c0f2b51-8dd6-472a-bc96-b793e6dbd65e",
+      "name": "industrial_wall_2x1_02",
+      "size": {
+        "x": 2,
+        "y": 2,
+        "z": 0.5
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 1,
+        "y": 1,
+        "z": 0.25
+      }
+    },
+    "46e6e27f-e477-4f46-96cd-174f51475c07": {
+      "of": "c3ecbb55-438a-4e50-8b81-7734981e16b8",
+      "name": "rug_07",
+      "size": {
+        "x": 1.9061,
+        "y": 0.1227,
+        "z": 1.0131
+      },
+      "originAt": "center",
+      "boundsCenter": {
+        "x": 0.0052,
+        "y": 0.0642,
+        "z": 0.0406
+      }
+    },
+    "4cd6d063-edcb-413c-b89f-8945e870391f": {
+      "of": "6f1cd43b-6a26-4ad2-bd25-3b1381174638",
+      "name": "rug_02a",
+      "size": {
+        "x": 2.07,
+        "y": 0.1486,
+        "z": 2.0642
+      },
+      "originAt": "center",
+      "boundsCenter": {
+        "x": 0.023,
+        "y": 0.0748,
+        "z": 0.0259
+      }
+    },
+    "5d773e2c-ca2f-4c44-88d0-f9b4a7afaf5a": {
+      "of": "b6652d9a-09ac-4dd0-8d6f-32e27da28083",
+      "name": "Animal Bone 02",
+      "size": {
+        "x": 0.6151,
+        "y": 0.4447,
+        "z": 1.2381
+      },
+      "originAt": "center",
+      "boundsCenter": {
+        "x": -0.0012,
+        "y": 0.2278,
+        "z": 0.0366
+      }
+    },
+    "654a2e59-a5cf-439c-a897-59578264f3e8": {
+      "of": "db9902bc-cc36-4172-ae60-df9d5eaee4e7",
+      "name": "Rural Floor 02",
+      "size": {
+        "x": 1,
+        "y": 0.5,
+        "z": 1
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.5,
+        "y": 0.25,
+        "z": 0.5
+      }
+    },
+    "680a8f4e-6a4b-4194-beda-416be3c4ac47": {
+      "of": "cf6063bb-5c6e-4107-b3e9-9c0c5ac75768",
+      "name": "Tavern Floor 02",
+      "size": {
+        "x": 1,
+        "y": 0.5,
+        "z": 1
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.5,
+        "y": 0.25,
+        "z": 0.5
+      }
+    },
+    "71e0e333-d1b4-422d-adcf-d2ede9b7be8d": {
+      "of": "c3ecbb55-438a-4e50-8b81-7734981e16b8",
+      "name": "rug_06b",
+      "size": {
+        "x": 2.0071,
+        "y": 0.1479,
+        "z": 1.0545
+      },
+      "originAt": "center",
+      "boundsCenter": {
+        "x": 0.033,
+        "y": 0.076,
+        "z": -0.01
+      }
+    },
+    "7211dbfb-6fb7-42b6-8e6e-0a5534d3ff05": {
+      "of": "8ab38aa7-7be0-4dde-a45b-8df9acd9ca20",
+      "name": "Palace Marble floor 04",
+      "size": {
+        "x": 1,
+        "y": 0.5,
+        "z": 1
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.5,
+        "y": 0.25,
+        "z": 0.5
+      }
+    },
+    "76c70419-899f-4c6b-944b-8c208713a985": {
+      "of": "0252d209-c23c-4f72-aa8b-51ed0dc09f3a",
+      "name": "md_stairblock_02",
+      "size": {
+        "x": 1,
+        "y": 1,
+        "z": 1
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.5,
+        "y": 0.5,
+        "z": 0.5
+      }
+    },
+    "7ae9daf4-0a7c-4f45-a04a-44d4db2c3716": {
+      "of": "c40e3251-efca-4f33-afdf-4554801b4eb5",
+      "name": "wagon_ruined_02",
+      "size": {
+        "x": 2.5004,
+        "y": 2.0051,
+        "z": 3.9862
+      },
+      "originAt": "center",
+      "boundsCenter": {
+        "x": 0.0656,
+        "y": 0.9905,
+        "z": -0.0146
+      }
+    },
+    "a39051aa-b607-428e-9e8f-86ef005df986": {
+      "of": "2fa63641-2983-4e88-b393-68b52a86a359",
+      "name": "Dark Crate Small 02",
+      "size": {
+        "x": 0.5342,
+        "y": 0.531,
+        "z": 0.5386
+      },
+      "originAt": "center",
+      "boundsCenter": {
+        "x": 0,
+        "y": 0.2655,
+        "z": 0
+      }
+    },
+    "a7767419-ae61-42db-9464-c756fd9ff8e7": {
+      "of": "bfb517e6-99c0-4ccd-ba64-ad5e9f770f45",
+      "name": "Bookshelf 02",
+      "size": {
+        "x": 1.0263,
+        "y": 1.5808,
+        "z": 0.4381
+      },
+      "originAt": "center",
+      "boundsCenter": {
+        "x": 0,
+        "y": 0.7904,
+        "z": 0
+      }
+    },
+    "b332703e-6c98-4036-8f1b-09e9303e9a10": {
+      "of": "7d250dd7-bf71-414e-bb4b-dfecd7431abc",
+      "name": "SideWalk05_1x1",
+      "size": {
+        "x": 1,
+        "y": 0.5,
+        "z": 1
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.5,
+        "y": 0.25,
+        "z": 0.5
+      }
+    },
+    "b83c901e-5d5e-4eec-ac01-a541ca6bfb3f": {
+      "of": "8ab38aa7-7be0-4dde-a45b-8df9acd9ca20",
+      "name": "Palace Marble floor 03",
+      "size": {
+        "x": 1,
+        "y": 0.5,
+        "z": 1
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.5,
+        "y": 0.25,
+        "z": 0.5
+      }
+    },
+    "dc860f1a-ebeb-491d-a75d-8b87ce51a808": {
+      "of": "bdf12fe7-8fa6-4474-878e-7e5847a34407",
+      "name": "Jungle floor 1x1 02",
+      "size": {
+        "x": 1,
+        "y": 0.5,
+        "z": 1
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.5,
+        "y": 0.25,
+        "z": 0.5
+      }
+    },
+    "f5578c77-bd1d-4940-98e1-1cfc64117760": {
+      "of": "9c0f2b51-8dd6-472a-bc96-b793e6dbd65e",
+      "name": "industrial_wall_2x1_04",
+      "size": {
+        "x": 2,
+        "y": 2,
+        "z": 0.5
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 1,
+        "y": 1,
+        "z": 0.25
+      }
+    },
+    "f84b3652-90d9-4a74-a60b-f33a17444cd6": {
+      "of": "eb05fff1-f51a-4c84-9892-e1239d088a3e",
+      "name": "industrial_wall_2x1_06",
+      "size": {
+        "x": 2,
+        "y": 2,
+        "z": 0.5
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 1,
+        "y": 1,
+        "z": 0.25
+      }
+    }
+  },
+  "pieces": {
+    "c82b6b35-1746-4ffb-b1c8-cafb337bd92d": {
+      "id": "c82b6b35-1746-4ffb-b1c8-cafb337bd92d",
+      "name": "horse rearing chrome",
+      "kind": "prop",
+      "size": {
+        "x": 0.6489,
+        "y": 2.8987,
+        "z": 2.4158
+      },
+      "originAt": "other",
+      "boundsCenter": {
+        "x": -0.185,
+        "y": 1.4594,
+        "z": 0.459
+      },
+      "visible": {
+        "min": {
+          "x": -0.683,
+          "y": -0.013,
+          "z": -1.772
+        },
+        "max": {
+          "x": 1.053,
+          "y": 4.006,
+          "z": 1.224
+        }
+      },
+      "ends": {
+        "N": {
+          "lo": 1.731,
+          "hi": 1.802,
+          "across": [
+            0.124,
+            0.257
+          ]
+        },
+        "E": {
+          "lo": 3.554,
+          "hi": 3.633,
+          "across": [
+            -1.218,
+            -1.164
+          ]
+        },
+        "S": {
+          "lo": 3.395,
+          "hi": 3.453,
+          "across": [
+            -0.683,
+            -0.609
+          ]
+        },
+        "W": {
+          "lo": 3.294,
+          "hi": 3.45,
+          "across": [
+            -1.767,
+            -1.612
+          ]
+        }
+      },
+      "like": [
+        "organic",
+        "grey",
+        "metal",
+        "horse",
+        "rearing",
+        "chrome"
+      ]
+    },
+    "7e2b468d-2f8a-406c-be07-fc3a4df890a1": {
+      "id": "7e2b468d-2f8a-406c-be07-fc3a4df890a1",
+      "name": "Ship floor 2x1",
+      "kind": "tile",
+      "size": {
+        "x": 1,
+        "y": 0.5,
+        "z": 2
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.5,
+        "y": 0.25,
+        "z": 1
+      },
+      "visible": {
+        "min": {
+          "x": -0.505,
+          "y": -0.003,
+          "z": -1.004
+        },
+        "max": {
+          "x": 0.505,
+          "y": 0.502,
+          "z": 1.004
+        }
+      },
+      "ends": {
+        "N": {
+          "lo": -0.003,
+          "hi": 0.502,
+          "across": [
+            -0.505,
+            0.505
+          ]
+        },
+        "E": {
+          "lo": -0.003,
+          "hi": 0.502,
+          "across": [
+            -1.004,
+            1.004
+          ]
+        },
+        "S": {
+          "lo": -0.003,
+          "hi": 0.502,
+          "across": [
+            -0.505,
+            0.505
+          ]
+        },
+        "W": {
+          "lo": -0.003,
+          "hi": 0.502,
+          "across": [
+            -1.004,
+            1.004
+          ]
+        }
+      },
+      "like": [
+        "block",
+        "brown",
+        "wood",
+        "ship",
+        "floor"
+      ]
+    },
+    "c79b464e-17f9-4c0c-96ce-b9c18a71e0cb": {
+      "id": "c79b464e-17f9-4c0c-96ce-b9c18a71e0cb",
+      "name": "Ship wall 1x1 decor v3 window",
+      "kind": "tile",
+      "size": {
+        "x": 1,
+        "y": 2,
+        "z": 0.5
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.5,
+        "y": 1,
+        "z": 0.25
+      },
+      "visible": {
+        "min": {
+          "x": -0.504,
+          "y": -0.006,
+          "z": -0.25
+        },
+        "max": {
+          "x": 0.506,
+          "y": 2.002,
+          "z": 0.33
+        }
+      },
+      "ends": {
+        "N": {
+          "lo": -0.003,
+          "hi": 2.002,
+          "across": [
+            -0.503,
+            0.504
+          ]
+        },
+        "E": {
+          "lo": -0.006,
+          "hi": 2.002,
+          "across": [
+            -0.25,
+            0.33
+          ]
+        },
+        "S": {
+          "lo": 0,
+          "hi": 0.806,
+          "across": [
+            -0.503,
+            0.505
+          ]
+        },
+        "W": {
+          "lo": -0.006,
+          "hi": 2.002,
+          "across": [
+            -0.25,
+            0.33
+          ]
+        }
+      },
+      "kit": "Ship 2.01",
+      "like": [
+        "block",
+        "brown",
+        "wood",
+        "ship",
+        "wall",
+        "decor"
+      ]
+    },
+    "3be3545b-b154-46d8-b4aa-558daad15b27": {
+      "id": "3be3545b-b154-46d8-b4aa-558daad15b27",
+      "name": "Ship wall 1x1 decor v1",
+      "kind": "tile",
+      "size": {
+        "x": 1,
+        "y": 2,
+        "z": 0.5
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.5,
+        "y": 1,
+        "z": 0.25
+      },
+      "visible": {
+        "min": {
+          "x": -0.509,
+          "y": -0.006,
+          "z": -0.318
+        },
+        "max": {
+          "x": 0.517,
+          "y": 2.015,
+          "z": 0.315
+        }
+      },
+      "ends": {
+        "N": {
+          "lo": 0.002,
+          "hi": 2.015,
+          "across": [
+            -0.093,
+            0.498
+          ]
+        },
+        "E": {
+          "lo": -0.006,
+          "hi": 2.005,
+          "across": [
+            -0.316,
+            0.315
+          ]
+        },
+        "S": {
+          "lo": -0.006,
+          "hi": 2.013,
+          "across": [
+            -0.092,
+            0.496
+          ]
+        },
+        "W": {
+          "lo": 0,
+          "hi": 2.006,
+          "across": [
+            -0.261,
+            0.253
+          ]
+        }
+      },
+      "kit": "Ship 2.01",
+      "like": [
+        "block",
+        "brown",
+        "wood",
+        "ship",
+        "wall",
+        "decor"
+      ]
+    },
+    "c6190eb1-8027-4ac5-9038-ba0ce1f753c4": {
+      "id": "c6190eb1-8027-4ac5-9038-ba0ce1f753c4",
+      "name": "Ship wall basic corner",
+      "kind": "tile",
+      "size": {
+        "x": 1,
+        "y": 2,
+        "z": 1
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.5,
+        "y": 1,
+        "z": 0.5
+      },
+      "visible": {
+        "min": {
+          "x": -0.507,
+          "y": -0.004,
+          "z": -0.505
+        },
+        "max": {
+          "x": 0.507,
+          "y": 2.006,
+          "z": 0.509
+        }
+      },
+      "ends": {
+        "N": {
+          "lo": -0.004,
+          "hi": 2.006,
+          "across": [
+            -0.507,
+            -0.001
+          ]
+        },
+        "E": {
+          "lo": -0.004,
+          "hi": 2.006,
+          "across": [
+            -0.505,
+            -0.001
+          ]
+        },
+        "S": {
+          "lo": -0.004,
+          "hi": 2.006,
+          "across": [
+            -0.507,
+            0.507
+          ]
+        },
+        "W": {
+          "lo": -0.004,
+          "hi": 2.006,
+          "across": [
+            -0.504,
+            0.509
+          ]
+        }
+      },
+      "kit": "Ship 2.01",
+      "like": [
+        "block",
+        "brown",
+        "wood",
+        "ship",
+        "wall",
+        "basic"
+      ]
+    },
+    "d5f3bacb-01f2-4c22-9b7f-5f2627c747b3": {
+      "id": "d5f3bacb-01f2-4c22-9b7f-5f2627c747b3",
+      "name": "Ship floor 1x1",
+      "kind": "tile",
+      "size": {
+        "x": 1,
+        "y": 0.5,
+        "z": 1
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.5,
+        "y": 0.25,
+        "z": 0.5
+      },
+      "visible": {
+        "min": {
+          "x": -0.504,
+          "y": -0.002,
+          "z": -0.504
+        },
+        "max": {
+          "x": 0.505,
+          "y": 0.502,
+          "z": 0.506
+        }
+      },
+      "ends": {
+        "N": {
+          "lo": -0.002,
+          "hi": 0.502,
+          "across": [
+            -0.504,
+            0.505
+          ]
+        },
+        "E": {
+          "lo": -0.002,
+          "hi": 0.502,
+          "across": [
+            -0.504,
+            0.506
+          ]
+        },
+        "S": {
+          "lo": -0.002,
+          "hi": 0.502,
+          "across": [
+            -0.504,
+            0.505
+          ]
+        },
+        "W": {
+          "lo": -0.002,
+          "hi": 0.502,
+          "across": [
+            -0.504,
+            0.506
+          ]
+        }
+      },
+      "like": [
+        "block",
+        "brown",
+        "wood",
+        "ship",
+        "floor"
+      ]
+    },
+    "d19f0001-1c97-40ab-b62b-34e2aba2bfea": {
+      "id": "d19f0001-1c97-40ab-b62b-34e2aba2bfea",
+      "name": "Ship fence side 1x1 v2",
+      "kind": "tile",
+      "size": {
+        "x": 1,
+        "y": 1.25,
+        "z": 0.5
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.5,
+        "y": 0.625,
+        "z": 0.25
+      },
+      "visible": {
+        "min": {
+          "x": -0.513,
+          "y": -0.001,
+          "z": -0.318
+        },
+        "max": {
+          "x": 0.513,
+          "y": 1.283,
+          "z": 0.259
+        }
+      },
+      "ends": {
+        "N": {
+          "lo": 0.01,
+          "hi": 1.06,
+          "across": [
+            -0.511,
+            0.513
+          ]
+        },
+        "E": {
+          "lo": 0.005,
+          "hi": 1.278,
+          "across": [
+            -0.315,
+            0.258
+          ]
+        },
+        "S": {
+          "lo": 0.003,
+          "hi": 0.088,
+          "across": [
+            -0.499,
+            0.493
+          ]
+        },
+        "W": {
+          "lo": 0,
+          "hi": 1.283,
+          "across": [
+            -0.318,
+            0.259
+          ]
+        }
+      },
+      "kit": "Ship 1.28",
+      "like": [
+        "block",
+        "brown",
+        "wood",
+        "ship",
+        "fence",
+        "side"
+      ]
+    },
+    "ae540564-965b-4296-981b-7e5a09c56073": {
+      "id": "ae540564-965b-4296-981b-7e5a09c56073",
+      "name": "Ship fence corner",
+      "kind": "tile",
+      "size": {
+        "x": 1,
+        "y": 1.25,
+        "z": 1
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.5,
+        "y": 0.625,
+        "z": 0.5
+      },
+      "visible": {
+        "min": {
+          "x": -0.57,
+          "y": 0.002,
+          "z": -0.565
+        },
+        "max": {
+          "x": 0.517,
+          "y": 1.282,
+          "z": 0.514
+        }
+      },
+      "ends": {
+        "N": {
+          "lo": 0.002,
+          "hi": 1.25,
+          "across": [
+            -0.57,
+            0.013
+          ]
+        },
+        "E": {
+          "lo": 0.005,
+          "hi": 1.279,
+          "across": [
+            -0.565,
+            0.012
+          ]
+        },
+        "S": {
+          "lo": 0.003,
+          "hi": 0.486,
+          "across": [
+            -0.57,
+            0.493
+          ]
+        },
+        "W": {
+          "lo": 0.003,
+          "hi": 0.471,
+          "across": [
+            -0.563,
+            0.498
+          ]
+        }
+      },
+      "kit": "Ship 1.28",
+      "like": [
+        "block",
+        "brown",
+        "wood",
+        "ship",
+        "fence",
+        "corner"
+      ]
+    },
+    "71667807-3d70-4ee9-bdff-981d39381af1": {
+      "id": "71667807-3d70-4ee9-bdff-981d39381af1",
+      "name": "Ladder wood 01",
+      "kind": "prop",
+      "size": {
+        "x": 0.5037,
+        "y": 2.0016,
+        "z": 0.7585
+      },
+      "originAt": "other",
+      "boundsCenter": {
+        "x": -0.0003,
+        "y": 1.0052,
+        "z": 0.3081
+      },
+      "visible": {
+        "min": {
+          "x": -0.252,
+          "y": 0,
+          "z": -0.379
+        },
+        "max": {
+          "x": 0.252,
+          "y": 2.002,
+          "z": 0.379
+        }
+      },
+      "ends": {
+        "N": {
+          "lo": 0.123,
+          "hi": 0.221,
+          "across": [
+            -0.232,
+            0.229
+          ]
+        },
+        "E": {
+          "lo": 0.003,
+          "hi": 2.002,
+          "across": [
+            -0.378,
+            0.379
+          ]
+        },
+        "S": {
+          "lo": 1.897,
+          "hi": 2.002,
+          "across": [
+            -0.245,
+            0.249
+          ]
+        },
+        "W": {
+          "lo": 0.002,
+          "hi": 2.001,
+          "across": [
+            -0.37,
+            0.371
+          ]
+        }
+      },
+      "like": [
+        "block",
+        "brown",
+        "wood",
+        "ladder",
+        "wood"
+      ]
+    },
+    "dcdb0995-7d04-46f8-b1bd-9e7ec5246065": {
+      "id": "dcdb0995-7d04-46f8-b1bd-9e7ec5246065",
+      "name": "Red Bed",
+      "kind": "prop",
+      "size": {
+        "x": 0.913,
+        "y": 0.9241,
+        "z": 1.8667
+      },
+      "originAt": "center",
+      "boundsCenter": {
+        "x": 0,
+        "y": 0.4621,
+        "z": 0
+      },
+      "visible": {
+        "min": {
+          "x": -0.457,
+          "y": -0.013,
+          "z": -0.933
+        },
+        "max": {
+          "x": 0.457,
+          "y": 0.924,
+          "z": 0.933
+        }
+      },
+      "ends": {
+        "N": {
+          "lo": -0.011,
+          "hi": 0.487,
+          "across": [
+            -0.424,
+            0.42
+          ]
+        },
+        "E": {
+          "lo": -0.009,
+          "hi": 0.827,
+          "across": [
+            -0.914,
+            0.922
+          ]
+        },
+        "S": {
+          "lo": -0.013,
+          "hi": 0.913,
+          "across": [
+            -0.456,
+            0.442
+          ]
+        },
+        "W": {
+          "lo": -0.013,
+          "hi": 0.82,
+          "across": [
+            -0.923,
+            0.913
+          ]
+        }
+      },
+      "like": [
+        "block",
+        "brown",
+        "red",
+        "bed"
+      ]
+    },
+    "d3aa15df-8dd6-49c6-afb2-9be185262933": {
+      "id": "d3aa15df-8dd6-49c6-afb2-9be185262933",
+      "name": "table wood 01",
+      "kind": "prop",
+      "size": {
+        "x": 1.6843,
+        "y": 0.7381,
+        "z": 0.8674
+      },
+      "originAt": "center",
+      "boundsCenter": {
+        "x": 0,
+        "y": 0.379,
+        "z": 0
+      },
+      "visible": {
+        "min": {
+          "x": -0.842,
+          "y": 0,
+          "z": -0.434
+        },
+        "max": {
+          "x": 0.842,
+          "y": 0.738,
+          "z": 0.434
+        }
+      },
+      "ends": {
+        "N": {
+          "lo": 0.628,
+          "hi": 0.738,
+          "across": [
+            -0.842,
+            0.842
+          ]
+        },
+        "E": {
+          "lo": 0,
+          "hi": 0.738,
+          "across": [
+            -0.434,
+            0.434
+          ]
+        },
+        "S": {
+          "lo": 0.628,
+          "hi": 0.738,
+          "across": [
+            -0.842,
+            0.842
+          ]
+        },
+        "W": {
+          "lo": 0,
+          "hi": 0.738,
+          "across": [
+            -0.434,
+            0.434
+          ]
+        }
+      },
+      "like": [
+        "block",
+        "brown",
+        "wood",
+        "table",
+        "wood"
+      ]
+    },
+    "52ecc349-a6dd-4d78-8b3f-7b7089df788e": {
+      "id": "52ecc349-a6dd-4d78-8b3f-7b7089df788e",
+      "name": "Gold Chest",
+      "kind": "prop",
+      "size": {
+        "x": 0.7255,
+        "y": 0.5357,
+        "z": 0.5193
+      },
+      "originAt": "center",
+      "boundsCenter": {
+        "x": 0,
+        "y": 0.2679,
+        "z": 0
+      },
+      "visible": {
+        "min": {
+          "x": -0.363,
+          "y": -0.006,
+          "z": -0.259
+        },
+        "max": {
+          "x": 0.363,
+          "y": 0.533,
+          "z": 0.258
+        }
+      },
+      "ends": {
+        "N": {
+          "lo": -0.006,
+          "hi": 0.408,
+          "across": [
+            -0.34,
+            0.344
+          ]
+        },
+        "E": {
+          "lo": 0.011,
+          "hi": 0.441,
+          "across": [
+            -0.241,
+            0.245
+          ]
+        },
+        "S": {
+          "lo": -0.004,
+          "hi": 0.377,
+          "across": [
+            -0.363,
+            0.344
+          ]
+        },
+        "W": {
+          "lo": -0.002,
+          "hi": 0.439,
+          "across": [
+            -0.244,
+            0.242
+          ]
+        }
+      },
+      "like": [
+        "block",
+        "orange",
+        "metal",
+        "wood",
+        "gold",
+        "chest"
+      ]
+    },
+    "6a46f937-44a4-43b1-9864-f7d1c11514ca": {
+      "id": "6a46f937-44a4-43b1-9864-f7d1c11514ca",
+      "name": "Leather Chest",
+      "kind": "prop",
+      "size": {
+        "x": 0.8504,
+        "y": 0.4178,
+        "z": 0.5152
+      },
+      "originAt": "center",
+      "boundsCenter": {
+        "x": 0,
+        "y": 0.2089,
+        "z": 0
+      },
+      "visible": {
+        "min": {
+          "x": -0.425,
+          "y": -0.004,
+          "z": -0.258
+        },
+        "max": {
+          "x": 0.425,
+          "y": 0.418,
+          "z": 0.258
+        }
+      },
+      "ends": {
+        "N": {
+          "lo": -0.003,
+          "hi": 0.321,
+          "across": [
+            -0.407,
+            0.408
+          ]
+        },
+        "E": {
+          "lo": -0.002,
+          "hi": 0.406,
+          "across": [
+            -0.246,
+            0.237
+          ]
+        },
+        "S": {
+          "lo": -0.002,
+          "hi": 0.335,
+          "across": [
+            -0.408,
+            0.409
+          ]
+        },
+        "W": {
+          "lo": -0.003,
+          "hi": 0.408,
+          "across": [
+            -0.248,
+            0.235
+          ]
+        }
+      },
+      "like": [
+        "block",
+        "brown",
+        "wood",
+        "leather",
+        "chest"
+      ]
+    },
+    "e8740ac3-5169-42cf-8892-d1be5a1020cd": {
+      "id": "e8740ac3-5169-42cf-8892-d1be5a1020cd",
+      "name": "Lantern caged on",
+      "kind": "prop",
+      "size": {
+        "x": 0.2507,
+        "y": 1.0887,
+        "z": 0.6164
+      },
+      "originAt": "other",
+      "boundsCenter": {
+        "x": -0.0025,
+        "y": 0.0291,
+        "z": 0.3078
+      },
+      "visible": {
+        "min": {
+          "x": -0.198,
+          "y": -0.114,
+          "z": -0.309
+        },
+        "max": {
+          "x": 0.203,
+          "y": 1.313,
+          "z": 0.457
+        }
+      },
+      "ends": {
+        "N": {
+          "lo": 1.105,
+          "hi": 1.156,
+          "across": [
+            -0.124,
+            0.13
+          ]
+        },
+        "E": {
+          "lo": 0.896,
+          "hi": 1.239,
+          "across": [
+            0.143,
+            0.388
+          ]
+        },
+        "S": {
+          "lo": 0.379,
+          "hi": 0.645,
+          "across": [
+            -0.096,
+            0.109
+          ]
+        },
+        "W": {
+          "lo": 0.897,
+          "hi": 1.212,
+          "across": [
+            0.129,
+            0.386
+          ]
+        }
+      },
+      "like": [
+        "organic",
+        "brown",
+        "metal",
+        "wood",
+        "lantern",
+        "caged"
+      ]
+    },
+    "36b0bd09-ac97-4c9b-8fd5-13cdf384b4d5": {
+      "id": "36b0bd09-ac97-4c9b-8fd5-13cdf384b4d5",
+      "name": "Palace Marble deco 07 A",
+      "kind": "prop",
+      "size": {
+        "x": 2.7577,
+        "y": 1.1901,
+        "z": 0.3763
+      },
+      "originAt": "other",
+      "boundsCenter": {
+        "x": 0.0064,
+        "y": 0.5229,
+        "z": 0.1843
+      },
+      "visible": {
+        "min": {
+          "x": -1.439,
+          "y": -0.005,
+          "z": -0.291
+        },
+        "max": {
+          "x": 1.414,
+          "y": 1.176,
+          "z": 0.213
+        }
+      },
+      "ends": {
+        "N": {
+          "lo": 0.963,
+          "hi": 1.152,
+          "across": [
+            -1.439,
+            1.414
+          ]
+        },
+        "E": {
+          "lo": 1.021,
+          "hi": 1.071,
+          "across": [
+            0.148,
+            0.207
+          ]
+        },
+        "S": {
+          "lo": 0.356,
+          "hi": 0.568,
+          "across": [
+            -0.226,
+            0.202
+          ]
+        },
+        "W": {
+          "lo": 1.021,
+          "hi": 1.071,
+          "across": [
+            0.148,
+            0.207
+          ]
+        },
+        "slope": 1.335
+      },
+      "like": [
+        "slope",
+        "brown",
+        "stone",
+        "palace",
+        "marble",
+        "deco"
+      ]
+    },
+    "a105ee67-fbf6-45f6-813f-5f8048f7b0f8": {
+      "id": "a105ee67-fbf6-45f6-813f-5f8048f7b0f8",
+      "name": "Light wall 01",
+      "kind": "prop",
+      "size": {
+        "x": 0.5414,
+        "y": 0.5314,
+        "z": 0.231
+      },
+      "originAt": "other",
+      "boundsCenter": {
+        "x": -0.0025,
+        "y": -0.0011,
+        "z": 0.1148
+      },
+      "visible": {
+        "min": {
+          "x": -0.275,
+          "y": -0.001,
+          "z": -0.121
+        },
+        "max": {
+          "x": 0.28,
+          "y": 0.534,
+          "z": 0.089
+        }
+      },
+      "ends": {
+        "N": {
+          "lo": 0.115,
+          "hi": 0.433,
+          "across": [
+            -0.174,
+            0.171
+          ]
+        },
+        "E": {
+          "lo": 0.207,
+          "hi": 0.319,
+          "across": [
+            -0.12,
+            -0.018
+          ]
+        },
+        "S": {
+          "lo": -0.001,
+          "hi": 0.534,
+          "across": [
+            -0.275,
+            0.28
+          ]
+        },
+        "W": {
+          "lo": 0.207,
+          "hi": 0.332,
+          "across": [
+            -0.121,
+            -0.017
+          ]
+        },
+        "slope": -0.812
+      },
+      "like": [
+        "slope",
+        "grey",
+        "light",
+        "wall"
+      ]
+    },
+    "4e6ea0bb-509c-4cfd-b8d1-0bcfd952b857": {
+      "id": "4e6ea0bb-509c-4cfd-b8d1-0bcfd952b857",
+      "name": "banner_02",
+      "kind": "prop",
+      "size": {
+        "x": 1.2227,
+        "y": 3.3068,
+        "z": 0.3709
+      },
+      "originAt": "center",
+      "boundsCenter": {
+        "x": 0.0045,
+        "y": 1.6521,
+        "z": -0.0773
+      },
+      "visible": {
+        "min": {
+          "x": -0.598,
+          "y": -0.006,
+          "z": -0.188
+        },
+        "max": {
+          "x": 0.595,
+          "y": 3.299,
+          "z": 0.171
+        }
+      },
+      "ends": {
+        "N": {
+          "lo": -0.006,
+          "hi": 3.285,
+          "across": [
+            -0.598,
+            0.595
+          ]
+        },
+        "E": {
+          "lo": 3.132,
+          "hi": 3.246,
+          "across": [
+            0.029,
+            0.135
+          ]
+        },
+        "S": {
+          "lo": 3.048,
+          "hi": 3.275,
+          "across": [
+            -0.534,
+            0.53
+          ]
+        },
+        "W": {
+          "lo": 3.131,
+          "hi": 3.248,
+          "across": [
+            0.024,
+            0.134
+          ]
+        }
+      },
+      "like": [
+        "panel",
+        "red",
+        "metal",
+        "banner"
+      ]
+    },
+    "97882fbf-df4e-479b-b349-36e63637efcf": {
+      "id": "97882fbf-df4e-479b-b349-36e63637efcf",
+      "name": "banner_02a",
+      "kind": "prop",
+      "size": {
+        "x": 1.2282,
+        "y": 3.3463,
+        "z": 0.398
+      },
+      "originAt": "center",
+      "boundsCenter": {
+        "x": 0.0017,
+        "y": 1.6671,
+        "z": -0.0772
+      },
+      "visible": {
+        "min": {
+          "x": -0.596,
+          "y": 0.018,
+          "z": -0.188
+        },
+        "max": {
+          "x": 0.598,
+          "y": 3.324,
+          "z": 0.171
+        }
+      },
+      "ends": {
+        "N": {
+          "lo": 0.019,
+          "hi": 3.31,
+          "across": [
+            -0.596,
+            0.598
+          ]
+        },
+        "E": {
+          "lo": 3.157,
+          "hi": 3.271,
+          "across": [
+            0.029,
+            0.135
+          ]
+        },
+        "S": {
+          "lo": 3.072,
+          "hi": 3.3,
+          "across": [
+            -0.531,
+            0.533
+          ]
+        },
+        "W": {
+          "lo": 3.156,
+          "hi": 3.273,
+          "across": [
+            0.024,
+            0.134
+          ]
+        }
+      },
+      "like": [
+        "panel",
+        "yellow",
+        "metal",
+        "banner"
+      ]
+    },
+    "48d9e31f-621c-4217-b804-278bde633a5a": {
+      "id": "48d9e31f-621c-4217-b804-278bde633a5a",
+      "name": "Harbor beam 05",
+      "kind": "prop",
+      "size": {
+        "x": 0.9958,
+        "y": 0.1557,
+        "z": 0.1333
+      },
+      "originAt": "center",
+      "boundsCenter": {
+        "x": -0.0039,
+        "y": 0.0724,
+        "z": -0.0024
+      },
+      "visible": {
+        "min": {
+          "x": -0.507,
+          "y": -0.002,
+          "z": -0.075
+        },
+        "max": {
+          "x": 0.501,
+          "y": 0.153,
+          "z": 0.08
+        }
+      },
+      "ends": {
+        "N": {
+          "lo": 0.006,
+          "hi": 0.139,
+          "across": [
+            -0.506,
+            0.491
+          ]
+        },
+        "E": {
+          "lo": 0.004,
+          "hi": 0.153,
+          "across": [
+            -0.073,
+            0.077
+          ]
+        },
+        "S": {
+          "lo": 0.004,
+          "hi": 0.144,
+          "across": [
+            -0.507,
+            0.494
+          ]
+        },
+        "W": {
+          "lo": 0.011,
+          "hi": 0.143,
+          "across": [
+            -0.069,
+            0.08
+          ]
+        }
+      },
+      "like": [
+        "long",
+        "brown",
+        "wood",
+        "harbor",
+        "beam"
+      ]
+    },
+    "278b1398-f4e7-45ac-984e-42bed47b7725": {
+      "id": "278b1398-f4e7-45ac-984e-42bed47b7725",
+      "name": "Ship Bowsprit base",
+      "kind": "prop",
+      "size": {
+        "x": 1.2879,
+        "y": 2.4663,
+        "z": 4.0931
+      },
+      "originAt": "other",
+      "boundsCenter": {
+        "x": -0.0033,
+        "y": 1.2402,
+        "z": 1.3108
+      },
+      "visible": {
+        "min": {
+          "x": -0.651,
+          "y": -0.087,
+          "z": -2.055
+        },
+        "max": {
+          "x": 0.657,
+          "y": 2.464,
+          "z": 2.066
+        }
+      },
+      "ends": {
+        "N": {
+          "lo": 1.989,
+          "hi": 2.145,
+          "across": [
+            -0.18,
+            0.144
+          ]
+        },
+        "E": {
+          "lo": -0.022,
+          "hi": 0.533,
+          "across": [
+            -2.055,
+            -0.567
+          ]
+        },
+        "S": {
+          "lo": -0.022,
+          "hi": 0.253,
+          "across": [
+            -0.651,
+            0.657
+          ]
+        },
+        "W": {
+          "lo": -0.022,
+          "hi": 0.522,
+          "across": [
+            -2.055,
+            -0.567
+          ]
+        }
+      },
+      "like": [
+        "block",
+        "brown",
+        "wood",
+        "ship",
+        "bowsprit",
+        "base"
+      ]
+    },
+    "af427954-e038-491e-972c-edb2f44eaa8d": {
+      "id": "af427954-e038-491e-972c-edb2f44eaa8d",
+      "name": "Ship Bowsprit mid",
+      "kind": "prop",
+      "size": {
+        "x": 0.5038,
+        "y": 2.48,
+        "z": 3.5227
+      },
+      "originAt": "other",
+      "boundsCenter": {
+        "x": -0.0093,
+        "y": 1.247,
+        "z": 1.6146
+      },
+      "visible": {
+        "min": {
+          "x": -0.247,
+          "y": -0.211,
+          "z": -1.753
+        },
+        "max": {
+          "x": 0.266,
+          "y": 2.483,
+          "z": 1.789
+        }
+      },
+      "ends": {
+        "N": {
+          "lo": 2.062,
+          "hi": 2.135,
+          "across": [
+            -0.155,
+            0.182
+          ]
+        },
+        "E": {
+          "lo": -0.101,
+          "hi": 2.377,
+          "across": [
+            -1.652,
+            1.699
+          ]
+        },
+        "S": {
+          "lo": 0.152,
+          "hi": 0.21,
+          "across": [
+            -0.133,
+            0.154
+          ]
+        },
+        "W": {
+          "lo": -0.083,
+          "hi": 2.34,
+          "across": [
+            -1.678,
+            1.711
+          ]
+        },
+        "slope": 0.699
+      },
+      "like": [
+        "slope",
+        "brown",
+        "wood",
+        "ship",
+        "bowsprit",
+        "mid"
+      ]
+    },
+    "3bf3ed10-227c-4b13-97ff-e41178ba008b": {
+      "id": "3bf3ed10-227c-4b13-97ff-e41178ba008b",
+      "name": "rope single whip ext st",
+      "kind": "prop",
+      "size": {
+        "x": 0.1637,
+        "y": 1.9953,
+        "z": 0.1171
+      },
+      "originAt": "center",
+      "boundsCenter": {
+        "x": 0,
+        "y": 1,
+        "z": -0.0005
+      },
+      "visible": {
+        "min": {
+          "x": -0.071,
+          "y": -0.019,
+          "z": -0.072
+        },
+        "max": {
+          "x": 0.062,
+          "y": 2.003,
+          "z": 0.067
+        }
+      },
+      "ends": {
+        "N": {
+          "lo": -0.019,
+          "hi": 1.999,
+          "across": [
+            -0.064,
+            0.053
+          ]
+        },
+        "E": {
+          "lo": -0.019,
+          "hi": 2.003,
+          "across": [
+            -0.06,
+            0.06
+          ]
+        },
+        "S": {
+          "lo": -0.016,
+          "hi": 1.999,
+          "across": [
+            -0.06,
+            0.059
+          ]
+        },
+        "W": {
+          "lo": -0.014,
+          "hi": 2.001,
+          "across": [
+            -0.064,
+            0.062
+          ]
+        }
+      },
+      "like": [
+        "post",
+        "brown",
+        "rope",
+        "single",
+        "whip"
+      ]
+    },
+    "d9dcd448-2c03-4b16-a67e-54d8f4b11a04": {
+      "id": "d9dcd448-2c03-4b16-a67e-54d8f4b11a04",
+      "name": "Crate - Large",
+      "kind": "prop",
+      "size": {
+        "x": 0.9427,
+        "y": 0.9512,
+        "z": 0.9468
+      },
+      "originAt": "center",
+      "boundsCenter": {
+        "x": 0,
+        "y": 0.4756,
+        "z": 0
+      },
+      "visible": {
+        "min": {
+          "x": -0.471,
+          "y": 0,
+          "z": -0.473
+        },
+        "max": {
+          "x": 0.471,
+          "y": 0.951,
+          "z": 0.473
+        }
+      },
+      "ends": {
+        "N": {
+          "lo": 0,
+          "hi": 0.951,
+          "across": [
+            -0.471,
+            0.471
+          ]
+        },
+        "E": {
+          "lo": 0,
+          "hi": 0.951,
+          "across": [
+            -0.473,
+            0.473
+          ]
+        },
+        "S": {
+          "lo": 0,
+          "hi": 0.951,
+          "across": [
+            -0.471,
+            0.471
+          ]
+        },
+        "W": {
+          "lo": 0,
+          "hi": 0.951,
+          "across": [
+            -0.473,
+            0.473
+          ]
+        }
+      },
+      "like": [
+        "block",
+        "orange",
+        "wood",
+        "crate",
+        "large"
+      ]
+    },
+    "690fafd5-3ca8-456c-80c5-6caf6169af9c": {
+      "id": "690fafd5-3ca8-456c-80c5-6caf6169af9c",
+      "name": "Tavern beam horizontal",
+      "kind": "prop",
+      "size": {
+        "x": 2.0681,
+        "y": 0.406,
+        "z": 0.3938
+      },
+      "originAt": "center",
+      "boundsCenter": {
+        "x": -0.0017,
+        "y": 0.1998,
+        "z": 0.0036
+      },
+      "visible": {
+        "min": {
+          "x": -1.037,
+          "y": -0.002,
+          "z": -0.205
+        },
+        "max": {
+          "x": 1.039,
+          "y": 0.407,
+          "z": 0.205
+        }
+      },
+      "ends": {
+        "N": {
+          "lo": -0.002,
+          "hi": 0.407,
+          "across": [
+            -1.037,
+            1.039
+          ]
+        },
+        "E": {
+          "lo": -0.002,
+          "hi": 0.407,
+          "across": [
+            -0.205,
+            0.205
+          ]
+        },
+        "S": {
+          "lo": -0.002,
+          "hi": 0.407,
+          "across": [
+            -1.037,
+            1.039
+          ]
+        },
+        "W": {
+          "lo": -0.002,
+          "hi": 0.407,
+          "across": [
+            -0.205,
+            0.205
+          ]
+        }
+      },
+      "like": [
+        "long",
+        "brown",
+        "wood",
+        "tavern",
+        "beam",
+        "horizontal"
+      ]
+    },
+    "888de99c-97d2-4363-9b77-6327d32dcc2c": {
+      "id": "888de99c-97d2-4363-9b77-6327d32dcc2c",
+      "name": "support beam 1x1",
+      "kind": "prop",
+      "size": {
+        "x": 0.2469,
+        "y": 0.2461,
+        "z": 1
+      },
+      "originAt": "center",
+      "boundsCenter": {
+        "x": 0.0006,
+        "y": 0.123,
+        "z": 0
+      },
+      "visible": {
+        "min": {
+          "x": -0.124,
+          "y": -0.006,
+          "z": -0.509
+        },
+        "max": {
+          "x": 0.123,
+          "y": 0.248,
+          "z": 0.509
+        }
+      },
+      "ends": {
+        "N": {
+          "lo": -0.006,
+          "hi": 0.248,
+          "across": [
+            -0.124,
+            0.123
+          ]
+        },
+        "E": {
+          "lo": -0.006,
+          "hi": 0.248,
+          "across": [
+            -0.509,
+            0.509
+          ]
+        },
+        "S": {
+          "lo": -0.006,
+          "hi": 0.248,
+          "across": [
+            -0.124,
+            0.123
+          ]
+        },
+        "W": {
+          "lo": -0.006,
+          "hi": 0.248,
+          "across": [
+            -0.509,
+            0.509
+          ]
+        }
+      },
+      "like": [
+        "long",
+        "brown",
+        "wood",
+        "support",
+        "beam"
+      ]
+    },
+    "e1747e85-f52f-4593-84ab-fb69667b0106": {
+      "id": "e1747e85-f52f-4593-84ab-fb69667b0106",
+      "name": "Ship floor 2x1 edge v2",
+      "kind": "tile",
+      "size": {
+        "x": 2,
+        "y": 0.5,
+        "z": 1
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 1,
+        "y": 0.25,
+        "z": 0.5
+      },
+      "visible": {
+        "min": {
+          "x": -1.003,
+          "y": -0.005,
+          "z": -0.551
+        },
+        "max": {
+          "x": 1.005,
+          "y": 0.502,
+          "z": 0.505
+        }
+      },
+      "ends": {
+        "N": {
+          "lo": -0.004,
+          "hi": 0.502,
+          "across": [
+            -1.003,
+            1.005
+          ]
+        },
+        "E": {
+          "lo": -0.005,
+          "hi": 0.502,
+          "across": [
+            -0.551,
+            0.505
+          ]
+        },
+        "S": {
+          "lo": -0.005,
+          "hi": 0.485,
+          "across": [
+            -0.986,
+            0.988
+          ]
+        },
+        "W": {
+          "lo": -0.005,
+          "hi": 0.502,
+          "across": [
+            -0.551,
+            0.505
+          ]
+        }
+      },
+      "like": [
+        "block",
+        "brown",
+        "wood",
+        "ship",
+        "floor",
+        "edge"
+      ]
+    },
+    "6bd118b9-8c71-4e65-8014-b0c5faa8fa9f": {
+      "id": "6bd118b9-8c71-4e65-8014-b0c5faa8fa9f",
+      "name": "Ship fence stern 2x1 short",
+      "kind": "tile",
+      "size": {
+        "x": 2,
+        "y": 1.25,
+        "z": 1
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 1,
+        "y": 0.625,
+        "z": 0.5
+      },
+      "visible": {
+        "min": {
+          "x": -1.011,
+          "y": -0.002,
+          "z": -0.63
+        },
+        "max": {
+          "x": 1.006,
+          "y": 1.708,
+          "z": 0.499
+        }
+      },
+      "ends": {
+        "N": {
+          "lo": -0.002,
+          "hi": 0.501,
+          "across": [
+            -0.99,
+            0.991
+          ]
+        },
+        "E": {
+          "lo": -0.002,
+          "hi": 1.305,
+          "across": [
+            -0.559,
+            0.499
+          ]
+        },
+        "S": {
+          "lo": 0.171,
+          "hi": 0.848,
+          "across": [
+            -0.892,
+            0.916
+          ]
+        },
+        "W": {
+          "lo": -0.002,
+          "hi": 1.278,
+          "across": [
+            -0.559,
+            0.499
+          ]
+        }
+      },
+      "like": [
+        "block",
+        "brown",
+        "wood",
+        "ship",
+        "fence",
+        "stern"
+      ]
+    },
+    "c3efb244-ab3d-489e-a2a8-ece01ccd438d": {
+      "id": "c3efb244-ab3d-489e-a2a8-ece01ccd438d",
+      "name": "Ship fence side 1x1",
+      "kind": "tile",
+      "size": {
+        "x": 1,
+        "y": 1.25,
+        "z": 0.5
+      },
+      "originAt": "minCorner",
+      "boundsCenter": {
+        "x": 0.5,
+        "y": 0.625,
+        "z": 0.25
+      },
+      "visible": {
+        "min": {
+          "x": -0.513,
+          "y": -0.001,
+          "z": -0.385
+        },
+        "max": {
+          "x": 0.513,
+          "y": 1.473,
+          "z": 0.258
+        }
+      },
+      "ends": {
+        "N": {
+          "lo": 0.011,
+          "hi": 1.07,
+          "across": [
+            -0.512,
+            0.513
+          ]
+        },
+        "E": {
+          "lo": 0.004,
+          "hi": 1.283,
+          "across": [
+            -0.312,
+            0.257
+          ]
+        },
+        "S": {
+          "lo": 0.181,
+          "hi": 0.996,
+          "across": [
+            -0.164,
+            0.158
+          ]
+        },
+        "W": {
+          "lo": 0.003,
+          "hi": 1.283,
+          "across": [
+            -0.312,
+            0.257
+          ]
+        },
+        "slope": -0.543
+      },
+      "like": [
+        "slope",
+        "brown",
+        "wood",
+        "ship",
+        "fence",
+        "side"
+      ]
+    }
+  },
+  "assemblies": [
+    {
+      "id": "figurehead",
+      "name": "Silver pegasus figurehead",
+      "meant": {
+        "we": 1.75,
+        "ns": 4,
+        "tall": 4.4
+      },
+      "pieces": {
+        "horse": "c82b6b35-1746-4ffb-b1c8-cafb337bd92d",
+        "plank": "7e2b468d-2f8a-406c-be07-fc3a4df890a1"
+      },
+      "parts": [
+        {
+          "id": "all",
+          "op": "group",
+          "at": [
+            0,
+            -1.5,
+            0
+          ],
+          "parts": [
+            {
+              "id": "knee_low",
+              "piece": "plank",
+              "at": [
+                0,
+                0,
+                0.5
+              ]
+            },
+            {
+              "id": "knee_mid",
+              "piece": "plank",
+              "at": [
+                0,
+                0.5,
+                -0.5
+              ]
+            },
+            {
+              "id": "knee_top",
+              "piece": "plank",
+              "at": [
+                0,
+                1,
+                -1.5
+              ]
+            },
+            {
+              "id": "knee_back",
+              "piece": "plank",
+              "at": [
+                0,
+                1,
+                0.5
+              ]
+            },
+            {
+              "id": "pegasus",
+              "piece": "horse",
+              "at": [
+                0,
+                1.5,
+                -1.3
+              ],
+              "turn": 180
+            }
+          ]
+        }
+      ],
+      "decks": [],
+      "notes": "A rearing winged horse in silver on a timber beak under the bowsprit."
+    },
+    {
+      "id": "sterncastle",
+      "name": "High stern with window gallery",
+      "meant": {
+        "we": 10,
+        "ns": 6,
+        "tall": 11
+      },
+      "pieces": {
+        "win": "c79b464e-17f9-4c0c-96ce-b9c18a71e0cb",
+        "wall": "3be3545b-b154-46d8-b4aa-558daad15b27",
+        "corner": "c6190eb1-8027-4ac5-9038-ba0ce1f753c4",
+        "floor": "d5f3bacb-01f2-4c22-9b7f-5f2627c747b3",
+        "fence": "d19f0001-1c97-40ab-b62b-34e2aba2bfea",
+        "fcorner": "ae540564-965b-4296-981b-7e5a09c56073",
+        "ladder": "71667807-3d70-4ee9-bdff-981d39381af1",
+        "bed": "dcdb0995-7d04-46f8-b1bd-9e7ec5246065",
+        "table": "d3aa15df-8dd6-49c6-afb2-9be185262933",
+        "gchest": "52ecc349-a6dd-4d78-8b3f-7b7089df788e",
+        "lchest": "6a46f937-44a4-43b1-9864-f7d1c11514ca",
+        "caged": "e8740ac3-5169-42cf-8892-d1be5a1020cd",
+        "crest": "36b0bd09-ac97-4c9b-8fd5-13cdf384b4d5",
+        "lite": "a105ee67-fbf6-45f6-813f-5f8048f7b0f8",
+        "redban": "4e6ea0bb-509c-4cfd-b8d1-0bcfd952b857"
+      },
+      "parts": [
+        {
+          "id": "c_sw",
+          "piece": "corner",
+          "at": [
+            -3.5,
+            0,
+            -1
+          ],
+          "turn": 0
+        },
+        {
+          "id": "c_se",
+          "piece": "corner",
+          "at": [
+            3.5,
+            0,
+            -1
+          ],
+          "turn": 270
+        },
+        {
+          "id": "f_w1",
+          "piece": "win",
+          "at": [
+            -2.5,
+            0,
+            -1.2
+          ],
+          "turn": 0
+        },
+        {
+          "id": "f_w2",
+          "piece": "win",
+          "at": [
+            -1.5,
+            0,
+            -1.2
+          ],
+          "turn": 0
+        },
+        {
+          "id": "f_w3",
+          "piece": "win",
+          "at": [
+            1.5,
+            0,
+            -1.2
+          ],
+          "turn": 0
+        },
+        {
+          "id": "f_w4",
+          "piece": "win",
+          "at": [
+            2.5,
+            0,
+            -1.2
+          ],
+          "turn": 0
+        },
+        {
+          "id": "aft",
+          "op": "run",
+          "step": [
+            1,
+            0,
+            0
+          ],
+          "count": 6,
+          "parts": [
+            {
+              "piece": "win",
+              "at": [
+                -2.5,
+                0,
+                1.2
+              ],
+              "turn": 180
+            }
+          ]
+        },
+        {
+          "id": "s_w0",
+          "piece": "win",
+          "at": [
+            -3.7,
+            0,
+            0
+          ],
+          "turn": 90
+        },
+        {
+          "id": "s_e0",
+          "piece": "win",
+          "at": [
+            3.7,
+            0,
+            0
+          ],
+          "turn": 270
+        },
+        {
+          "id": "s_w1",
+          "piece": "win",
+          "at": [
+            -3.7,
+            0,
+            1
+          ],
+          "turn": 90
+        },
+        {
+          "id": "s_e1",
+          "piece": "win",
+          "at": [
+            3.7,
+            0,
+            1
+          ],
+          "turn": 270
+        },
+        {
+          "id": "s_w2",
+          "piece": "win",
+          "at": [
+            -3.7,
+            0,
+            2
+          ],
+          "turn": 90
+        },
+        {
+          "id": "s_e2",
+          "piece": "win",
+          "at": [
+            3.7,
+            0,
+            2
+          ],
+          "turn": 270
+        },
+        {
+          "id": "c_nw",
+          "piece": "corner",
+          "at": [
+            -3.5,
+            0,
+            3
+          ],
+          "turn": 90
+        },
+        {
+          "id": "c_ne",
+          "piece": "corner",
+          "at": [
+            3.5,
+            0,
+            3
+          ],
+          "turn": 180
+        },
+        {
+          "id": "g_row_c",
+          "op": "run",
+          "step": [
+            1,
+            0,
+            0
+          ],
+          "count": 6,
+          "parts": [
+            {
+              "piece": "win",
+              "at": [
+                -2.5,
+                0,
+                3.2
+              ],
+              "turn": 180
+            }
+          ]
+        },
+        {
+          "id": "roof",
+          "op": "grid",
+          "step": [
+            1,
+            1
+          ],
+          "counts": [
+            8,
+            5
+          ],
+          "parts": [
+            {
+              "piece": "floor",
+              "at": [
+                -3.5,
+                2,
+                -1
+              ]
+            }
+          ]
+        },
+        {
+          "id": "rc_sw",
+          "piece": "fcorner",
+          "at": [
+            -3.5,
+            2.5,
+            -1
+          ],
+          "turn": 0
+        },
+        {
+          "id": "rc_se",
+          "piece": "fcorner",
+          "at": [
+            3.5,
+            2.5,
+            -1
+          ],
+          "turn": 270
+        },
+        {
+          "id": "rc_nw",
+          "piece": "fcorner",
+          "at": [
+            -3.5,
+            2.5,
+            3
+          ],
+          "turn": 90
+        },
+        {
+          "id": "rc_ne",
+          "piece": "fcorner",
+          "at": [
+            3.5,
+            2.5,
+            3
+          ],
+          "turn": 180
+        },
+        {
+          "id": "r_aft",
+          "op": "run",
+          "step": [
+            1,
+            0,
+            0
+          ],
+          "count": 6,
+          "parts": [
+            {
+              "piece": "fence",
+              "at": [
+                -2.5,
+                2.5,
+                3.2
+              ],
+              "turn": 180
+            }
+          ]
+        },
+        {
+          "id": "r_front",
+          "op": "run",
+          "step": [
+            1,
+            0,
+            0
+          ],
+          "count": 5,
+          "parts": [
+            {
+              "piece": "fence",
+              "at": [
+                -1.5,
+                2.5,
+                -1.2
+              ],
+              "turn": 0
+            }
+          ]
+        },
+        {
+          "id": "r_w",
+          "op": "run",
+          "step": [
+            0,
+            0,
+            1
+          ],
+          "count": 3,
+          "parts": [
+            {
+              "piece": "fence",
+              "at": [
+                -3.7,
+                2.5,
+                0
+              ],
+              "turn": 90
+            }
+          ]
+        },
+        {
+          "id": "r_e",
+          "op": "run",
+          "step": [
+            0,
+            0,
+            1
+          ],
+          "count": 3,
+          "parts": [
+            {
+              "piece": "fence",
+              "at": [
+                3.7,
+                2.5,
+                0
+              ],
+              "turn": 270
+            }
+          ]
+        },
+        {
+          "id": "climb",
+          "op": "stack",
+          "rise": 2,
+          "height": 3,
+          "parts": [
+            {
+              "piece": "ladder",
+              "at": [
+                -2.5,
+                0,
+                -1.85
+              ],
+              "turn": 0
+            }
+          ]
+        },
+        {
+          "id": "bunk",
+          "piece": "bed",
+          "at": [
+            -2.4,
+            0,
+            0.48
+          ],
+          "turn": 90
+        },
+        {
+          "id": "chart_table",
+          "piece": "table",
+          "at": [
+            2.4,
+            0,
+            0.5
+          ],
+          "turn": 0
+        },
+        {
+          "id": "strongbox",
+          "piece": "gchest",
+          "at": [
+            3,
+            0,
+            -0.55
+          ],
+          "turn": 270
+        },
+        {
+          "id": "sea_chest",
+          "piece": "lchest",
+          "at": [
+            -3.05,
+            0,
+            -0.55
+          ],
+          "turn": 90
+        },
+        {
+          "id": "band_c",
+          "op": "run",
+          "step": [
+            1,
+            0,
+            0
+          ],
+          "count": 10,
+          "parts": [
+            {
+              "piece": "floor",
+              "at": [
+                -4.5,
+                -0.5,
+                3
+              ]
+            }
+          ]
+        },
+        {
+          "id": "row_b",
+          "op": "run",
+          "step": [
+            1,
+            0,
+            0
+          ],
+          "count": 8,
+          "parts": [
+            {
+              "piece": "win",
+              "at": [
+                -3.5,
+                -2.5,
+                3.2
+              ],
+              "turn": 180
+            }
+          ]
+        },
+        {
+          "id": "band_b",
+          "op": "run",
+          "step": [
+            1,
+            0,
+            0
+          ],
+          "count": 10,
+          "parts": [
+            {
+              "piece": "floor",
+              "at": [
+                -4.5,
+                -3,
+                3
+              ]
+            }
+          ]
+        },
+        {
+          "id": "row_a",
+          "op": "run",
+          "step": [
+            1,
+            0,
+            0
+          ],
+          "count": 8,
+          "parts": [
+            {
+              "piece": "win",
+              "at": [
+                -3.5,
+                -5,
+                3.2
+              ],
+              "turn": 180
+            }
+          ]
+        },
+        {
+          "id": "band_a",
+          "op": "run",
+          "step": [
+            1,
+            0,
+            0
+          ],
+          "count": 10,
+          "parts": [
+            {
+              "piece": "floor",
+              "at": [
+                -4.5,
+                -5.5,
+                3
+              ]
+            }
+          ]
+        },
+        {
+          "id": "cb_w",
+          "piece": "corner",
+          "at": [
+            -4.5,
+            -2.5,
+            3
+          ],
+          "turn": 90
+        },
+        {
+          "id": "cb_e",
+          "piece": "corner",
+          "at": [
+            4.5,
+            -2.5,
+            3
+          ],
+          "turn": 180
+        },
+        {
+          "id": "ca_w",
+          "piece": "corner",
+          "at": [
+            -4.5,
+            -5,
+            3
+          ],
+          "turn": 90
+        },
+        {
+          "id": "ca_e",
+          "piece": "corner",
+          "at": [
+            4.5,
+            -5,
+            3
+          ],
+          "turn": 180
+        },
+        {
+          "id": "sb_w",
+          "piece": "win",
+          "at": [
+            -4.7,
+            -2.5,
+            2
+          ],
+          "turn": 90
+        },
+        {
+          "id": "sb_e",
+          "piece": "win",
+          "at": [
+            4.7,
+            -2.5,
+            2
+          ],
+          "turn": 270
+        },
+        {
+          "id": "sa_w",
+          "piece": "win",
+          "at": [
+            -4.7,
+            -5,
+            2
+          ],
+          "turn": 90
+        },
+        {
+          "id": "sa_e",
+          "piece": "win",
+          "at": [
+            4.7,
+            -5,
+            2
+          ],
+          "turn": 270
+        },
+        {
+          "id": "sb_w1",
+          "piece": "win",
+          "at": [
+            -4.7,
+            -2.5,
+            1
+          ],
+          "turn": 90
+        },
+        {
+          "id": "sb_e1",
+          "piece": "win",
+          "at": [
+            4.7,
+            -2.5,
+            1
+          ],
+          "turn": 270
+        },
+        {
+          "id": "sa_w1",
+          "piece": "win",
+          "at": [
+            -4.7,
+            -5,
+            1
+          ],
+          "turn": 90
+        },
+        {
+          "id": "sa_e1",
+          "piece": "win",
+          "at": [
+            4.7,
+            -5,
+            1
+          ],
+          "turn": 270
+        },
+        {
+          "id": "side_bands",
+          "op": "mirror",
+          "axis": "x",
+          "line": 0,
+          "parts": [
+            {
+              "piece": "floor",
+              "at": [
+                -4.5,
+                -3,
+                2
+              ]
+            },
+            {
+              "piece": "floor",
+              "at": [
+                -4.5,
+                -3,
+                1
+              ]
+            },
+            {
+              "piece": "floor",
+              "at": [
+                -4.5,
+                -5.5,
+                2
+              ]
+            },
+            {
+              "piece": "floor",
+              "at": [
+                -4.5,
+                -5.5,
+                1
+              ]
+            },
+            {
+              "piece": "floor",
+              "at": [
+                -4.5,
+                -0.5,
+                2
+              ]
+            }
+          ]
+        },
+        {
+          "id": "crest_w",
+          "op": "mirror",
+          "axis": "x",
+          "line": 0,
+          "parts": [
+            {
+              "piece": "crest",
+              "at": [
+                -1.42,
+                2.45,
+                3.62
+              ],
+              "turn": 180
+            }
+          ]
+        },
+        {
+          "id": "lamp_mid",
+          "piece": "caged",
+          "at": [
+            0,
+            3.76,
+            3.2
+          ],
+          "turn": 0
+        },
+        {
+          "id": "lamp_top",
+          "op": "mirror",
+          "axis": "x",
+          "line": 0,
+          "parts": [
+            {
+              "piece": "caged",
+              "at": [
+                -3.5,
+                3.76,
+                3.2
+              ],
+              "turn": 0
+            }
+          ]
+        },
+        {
+          "id": "lamp_low",
+          "op": "mirror",
+          "axis": "x",
+          "line": 0,
+          "parts": [
+            {
+              "piece": "caged",
+              "at": [
+                -4.5,
+                0,
+                3.1
+              ],
+              "turn": 0
+            }
+          ]
+        },
+        {
+          "id": "wall_lights",
+          "op": "mirror",
+          "axis": "x",
+          "line": 0,
+          "parts": [
+            {
+              "piece": "lite",
+              "at": [
+                -3.5,
+                0.9,
+                3.58
+              ],
+              "turn": 0
+            }
+          ]
+        },
+        {
+          "id": "stern_banners",
+          "op": "mirror",
+          "axis": "x",
+          "line": 0,
+          "parts": [
+            {
+              "piece": "redban",
+              "at": [
+                -4.5,
+                -4.6,
+                3.66
+              ],
+              "turn": 0
+            }
+          ]
+        }
+      ],
+      "decks": [
+        {
+          "x0": -4,
+          "z0": -1.5,
+          "x1": 4,
+          "z1": 3.5,
+          "y": 2.5
+        }
+      ],
+      "ways": [
+        {
+          "from": [
+            -2.5,
+            0,
+            -2.9
+          ],
+          "to": [
+            -2.5,
+            2.5,
+            -0.6
+          ]
+        }
+      ],
+      "notes": "Three rows of stern windows, the high cabin and a railed lookout deck above, lit by stern lanterns."
+    },
+    {
+      "id": "sail_colours",
+      "name": "Red and gold striped sails",
+      "meant": {
+        "we": 6,
+        "ns": 17,
+        "tall": 25
+      },
+      "pieces": {
+        "red": "4e6ea0bb-509c-4cfd-b8d1-0bcfd952b857",
+        "gold": "97882fbf-df4e-479b-b349-36e63637efcf",
+        "lace": "48d9e31f-621c-4217-b804-278bde633a5a"
+      },
+      "parts": [
+        {
+          "id": "main1",
+          "role": "apart",
+          "op": "group",
+          "at": [
+            0,
+            9.75,
+            0
+          ],
+          "parts": [
+            {
+              "piece": "red",
+              "at": [
+                0,
+                0,
+                -1.05
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "red",
+              "at": [
+                -2.36,
+                0,
+                -1.05
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "red",
+              "at": [
+                2.36,
+                0,
+                -1.05
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "gold",
+              "at": [
+                -1.18,
+                0,
+                -1.02
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "gold",
+              "at": [
+                1.18,
+                0,
+                -1.02
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "lace",
+              "at": [
+                -0.6,
+                3.05,
+                -0.65
+              ],
+              "turn": 90
+            },
+            {
+              "piece": "lace",
+              "at": [
+                1.78,
+                3.05,
+                -0.65
+              ],
+              "turn": 90
+            },
+            {
+              "piece": "gold",
+              "at": [
+                -1,
+                0,
+                -0.4
+              ],
+              "turn": 0
+            },
+            {
+              "piece": "gold",
+              "at": [
+                1,
+                0,
+                -0.4
+              ],
+              "turn": 0
+            },
+            {
+              "piece": "red",
+              "at": [
+                -2.18,
+                0,
+                -0.43
+              ],
+              "turn": 0
+            },
+            {
+              "piece": "red",
+              "at": [
+                2.18,
+                0,
+                -0.43
+              ],
+              "turn": 0
+            }
+          ]
+        },
+        {
+          "id": "main2",
+          "role": "apart",
+          "op": "group",
+          "at": [
+            0,
+            14.95,
+            0
+          ],
+          "parts": [
+            {
+              "piece": "red",
+              "at": [
+                0,
+                0,
+                -1.05
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "red",
+              "at": [
+                -2.36,
+                0,
+                -1.05
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "red",
+              "at": [
+                2.36,
+                0,
+                -1.05
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "gold",
+              "at": [
+                -1.18,
+                0,
+                -1.02
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "gold",
+              "at": [
+                1.18,
+                0,
+                -1.02
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "lace",
+              "at": [
+                -0.6,
+                3.05,
+                -0.65
+              ],
+              "turn": 90
+            },
+            {
+              "piece": "lace",
+              "at": [
+                1.78,
+                3.05,
+                -0.65
+              ],
+              "turn": 90
+            },
+            {
+              "piece": "gold",
+              "at": [
+                -1,
+                0,
+                -0.4
+              ],
+              "turn": 0
+            },
+            {
+              "piece": "gold",
+              "at": [
+                1,
+                0,
+                -0.4
+              ],
+              "turn": 0
+            },
+            {
+              "piece": "red",
+              "at": [
+                -2.18,
+                0,
+                -0.43
+              ],
+              "turn": 0
+            },
+            {
+              "piece": "red",
+              "at": [
+                2.18,
+                0,
+                -0.43
+              ],
+              "turn": 0
+            }
+          ]
+        },
+        {
+          "id": "main3",
+          "role": "apart",
+          "op": "group",
+          "at": [
+            0,
+            20,
+            0
+          ],
+          "parts": [
+            {
+              "piece": "red",
+              "at": [
+                0,
+                0,
+                -1.05
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "red",
+              "at": [
+                -2.36,
+                0,
+                -1.05
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "red",
+              "at": [
+                2.36,
+                0,
+                -1.05
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "gold",
+              "at": [
+                -1.18,
+                0,
+                -1.02
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "gold",
+              "at": [
+                1.18,
+                0,
+                -1.02
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "lace",
+              "at": [
+                -0.6,
+                3.05,
+                -0.65
+              ],
+              "turn": 90
+            },
+            {
+              "piece": "lace",
+              "at": [
+                1.78,
+                3.05,
+                -0.65
+              ],
+              "turn": 90
+            },
+            {
+              "piece": "gold",
+              "at": [
+                -1,
+                0,
+                -0.4
+              ],
+              "turn": 0
+            },
+            {
+              "piece": "gold",
+              "at": [
+                1,
+                0,
+                -0.4
+              ],
+              "turn": 0
+            },
+            {
+              "piece": "red",
+              "at": [
+                -2.18,
+                0,
+                -0.43
+              ],
+              "turn": 0
+            },
+            {
+              "piece": "red",
+              "at": [
+                2.18,
+                0,
+                -0.43
+              ],
+              "turn": 0
+            }
+          ]
+        },
+        {
+          "id": "main4",
+          "role": "apart",
+          "op": "group",
+          "at": [
+            0,
+            25.1,
+            0
+          ],
+          "parts": [
+            {
+              "piece": "red",
+              "at": [
+                0,
+                0,
+                -1.05
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "red",
+              "at": [
+                -2.36,
+                0,
+                -1.05
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "red",
+              "at": [
+                2.36,
+                0,
+                -1.05
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "gold",
+              "at": [
+                -1.18,
+                0,
+                -1.02
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "gold",
+              "at": [
+                1.18,
+                0,
+                -1.02
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "lace",
+              "at": [
+                -0.6,
+                3.05,
+                -0.65
+              ],
+              "turn": 90
+            },
+            {
+              "piece": "lace",
+              "at": [
+                1.78,
+                3.05,
+                -0.65
+              ],
+              "turn": 90
+            },
+            {
+              "piece": "gold",
+              "at": [
+                -1,
+                0,
+                -0.4
+              ],
+              "turn": 0
+            },
+            {
+              "piece": "gold",
+              "at": [
+                1,
+                0,
+                -0.4
+              ],
+              "turn": 0
+            },
+            {
+              "piece": "red",
+              "at": [
+                -2.18,
+                0,
+                -0.43
+              ],
+              "turn": 0
+            },
+            {
+              "piece": "red",
+              "at": [
+                2.18,
+                0,
+                -0.43
+              ],
+              "turn": 0
+            }
+          ]
+        },
+        {
+          "id": "fore1",
+          "role": "apart",
+          "op": "group",
+          "at": [
+            0,
+            9.1,
+            -8
+          ],
+          "parts": [
+            {
+              "piece": "red",
+              "at": [
+                0,
+                0,
+                -1.05
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "red",
+              "at": [
+                -2.36,
+                0,
+                -1.05
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "red",
+              "at": [
+                2.36,
+                0,
+                -1.05
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "gold",
+              "at": [
+                -1.18,
+                0,
+                -1.02
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "gold",
+              "at": [
+                1.18,
+                0,
+                -1.02
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "lace",
+              "at": [
+                -0.6,
+                3.05,
+                -0.65
+              ],
+              "turn": 90
+            },
+            {
+              "piece": "lace",
+              "at": [
+                1.78,
+                3.05,
+                -0.65
+              ],
+              "turn": 90
+            },
+            {
+              "piece": "gold",
+              "at": [
+                -1,
+                0,
+                -0.4
+              ],
+              "turn": 0
+            },
+            {
+              "piece": "gold",
+              "at": [
+                1,
+                0,
+                -0.4
+              ],
+              "turn": 0
+            },
+            {
+              "piece": "red",
+              "at": [
+                -2.18,
+                0,
+                -0.43
+              ],
+              "turn": 0
+            },
+            {
+              "piece": "red",
+              "at": [
+                2.18,
+                0,
+                -0.43
+              ],
+              "turn": 0
+            }
+          ]
+        },
+        {
+          "id": "fore2",
+          "role": "apart",
+          "op": "group",
+          "at": [
+            0,
+            16.45,
+            -8
+          ],
+          "parts": [
+            {
+              "piece": "red",
+              "at": [
+                0,
+                0,
+                -1.05
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "red",
+              "at": [
+                -2.36,
+                0,
+                -1.05
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "red",
+              "at": [
+                2.36,
+                0,
+                -1.05
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "gold",
+              "at": [
+                -1.18,
+                0,
+                -1.02
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "gold",
+              "at": [
+                1.18,
+                0,
+                -1.02
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "lace",
+              "at": [
+                -0.6,
+                3.05,
+                -0.65
+              ],
+              "turn": 90
+            },
+            {
+              "piece": "lace",
+              "at": [
+                1.78,
+                3.05,
+                -0.65
+              ],
+              "turn": 90
+            },
+            {
+              "piece": "gold",
+              "at": [
+                -1,
+                0,
+                -0.4
+              ],
+              "turn": 0
+            },
+            {
+              "piece": "gold",
+              "at": [
+                1,
+                0,
+                -0.4
+              ],
+              "turn": 0
+            },
+            {
+              "piece": "red",
+              "at": [
+                -2.18,
+                0,
+                -0.43
+              ],
+              "turn": 0
+            },
+            {
+              "piece": "red",
+              "at": [
+                2.18,
+                0,
+                -0.43
+              ],
+              "turn": 0
+            }
+          ]
+        },
+        {
+          "id": "fore3",
+          "role": "apart",
+          "op": "group",
+          "at": [
+            0,
+            23.8,
+            -8
+          ],
+          "parts": [
+            {
+              "piece": "red",
+              "at": [
+                0,
+                0,
+                -1.05
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "red",
+              "at": [
+                -2.36,
+                0,
+                -1.05
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "red",
+              "at": [
+                2.36,
+                0,
+                -1.05
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "gold",
+              "at": [
+                -1.18,
+                0,
+                -1.02
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "gold",
+              "at": [
+                1.18,
+                0,
+                -1.02
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "lace",
+              "at": [
+                -0.6,
+                3.05,
+                -0.65
+              ],
+              "turn": 90
+            },
+            {
+              "piece": "lace",
+              "at": [
+                1.78,
+                3.05,
+                -0.65
+              ],
+              "turn": 90
+            },
+            {
+              "piece": "gold",
+              "at": [
+                -1,
+                0,
+                -0.4
+              ],
+              "turn": 0
+            },
+            {
+              "piece": "gold",
+              "at": [
+                1,
+                0,
+                -0.4
+              ],
+              "turn": 0
+            },
+            {
+              "piece": "red",
+              "at": [
+                -2.18,
+                0,
+                -0.43
+              ],
+              "turn": 0
+            },
+            {
+              "piece": "red",
+              "at": [
+                2.18,
+                0,
+                -0.43
+              ],
+              "turn": 0
+            }
+          ]
+        },
+        {
+          "id": "miz1",
+          "role": "apart",
+          "op": "group",
+          "at": [
+            0,
+            9.25,
+            8
+          ],
+          "parts": [
+            {
+              "piece": "red",
+              "at": [
+                0,
+                0,
+                -1.05
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "red",
+              "at": [
+                -2.36,
+                0,
+                -1.05
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "red",
+              "at": [
+                2.36,
+                0,
+                -1.05
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "gold",
+              "at": [
+                -1.18,
+                0,
+                -1.02
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "gold",
+              "at": [
+                1.18,
+                0,
+                -1.02
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "lace",
+              "at": [
+                -0.6,
+                3.05,
+                -0.65
+              ],
+              "turn": 90
+            },
+            {
+              "piece": "lace",
+              "at": [
+                1.78,
+                3.05,
+                -0.65
+              ],
+              "turn": 90
+            },
+            {
+              "piece": "gold",
+              "at": [
+                -1,
+                0,
+                -0.4
+              ],
+              "turn": 0
+            },
+            {
+              "piece": "gold",
+              "at": [
+                1,
+                0,
+                -0.4
+              ],
+              "turn": 0
+            },
+            {
+              "piece": "red",
+              "at": [
+                -2.18,
+                0,
+                -0.43
+              ],
+              "turn": 0
+            },
+            {
+              "piece": "red",
+              "at": [
+                2.18,
+                0,
+                -0.43
+              ],
+              "turn": 0
+            }
+          ]
+        },
+        {
+          "id": "miz2",
+          "role": "apart",
+          "op": "group",
+          "at": [
+            0,
+            16.75,
+            8
+          ],
+          "parts": [
+            {
+              "piece": "red",
+              "at": [
+                0,
+                0,
+                -1.05
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "red",
+              "at": [
+                -2.36,
+                0,
+                -1.05
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "red",
+              "at": [
+                2.36,
+                0,
+                -1.05
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "gold",
+              "at": [
+                -1.18,
+                0,
+                -1.02
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "gold",
+              "at": [
+                1.18,
+                0,
+                -1.02
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "lace",
+              "at": [
+                -0.6,
+                3.05,
+                -0.65
+              ],
+              "turn": 90
+            },
+            {
+              "piece": "lace",
+              "at": [
+                1.78,
+                3.05,
+                -0.65
+              ],
+              "turn": 90
+            },
+            {
+              "piece": "gold",
+              "at": [
+                -1,
+                0,
+                -0.4
+              ],
+              "turn": 0
+            },
+            {
+              "piece": "gold",
+              "at": [
+                1,
+                0,
+                -0.4
+              ],
+              "turn": 0
+            },
+            {
+              "piece": "red",
+              "at": [
+                -2.18,
+                0,
+                -0.43
+              ],
+              "turn": 0
+            },
+            {
+              "piece": "red",
+              "at": [
+                2.18,
+                0,
+                -0.43
+              ],
+              "turn": 0
+            }
+          ]
+        },
+        {
+          "id": "miz3",
+          "role": "apart",
+          "op": "group",
+          "at": [
+            0,
+            24.2,
+            8
+          ],
+          "parts": [
+            {
+              "piece": "red",
+              "at": [
+                0,
+                0,
+                -1.05
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "red",
+              "at": [
+                -2.36,
+                0,
+                -1.05
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "red",
+              "at": [
+                2.36,
+                0,
+                -1.05
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "gold",
+              "at": [
+                -1.18,
+                0,
+                -1.02
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "gold",
+              "at": [
+                1.18,
+                0,
+                -1.02
+              ],
+              "turn": 180
+            },
+            {
+              "piece": "lace",
+              "at": [
+                -0.6,
+                3.05,
+                -0.65
+              ],
+              "turn": 90
+            },
+            {
+              "piece": "lace",
+              "at": [
+                1.78,
+                3.05,
+                -0.65
+              ],
+              "turn": 90
+            },
+            {
+              "piece": "gold",
+              "at": [
+                -1,
+                0,
+                -0.4
+              ],
+              "turn": 0
+            },
+            {
+              "piece": "gold",
+              "at": [
+                1,
+                0,
+                -0.4
+              ],
+              "turn": 0
+            },
+            {
+              "piece": "red",
+              "at": [
+                -2.18,
+                0,
+                -0.43
+              ],
+              "turn": 0
+            },
+            {
+              "piece": "red",
+              "at": [
+                2.18,
+                0,
+                -0.43
+              ],
+              "turn": 0
+            }
+          ]
+        },
+        {
+          "id": "flag_fore",
+          "role": "apart",
+          "piece": "red",
+          "at": [
+            0,
+            28.3,
+            -8.3
+          ],
+          "turn": 180
+        },
+        {
+          "id": "flag_miz",
+          "role": "apart",
+          "piece": "red",
+          "at": [
+            0,
+            30.1,
+            7.7
+          ],
+          "turn": 180
+        }
+      ],
+      "notes": "Red and gold cloths laced side by side to the front and back of all ten sails, with a red banner at two mastheads."
+    },
+    {
+      "id": "dock_crane",
+      "name": "Cargo crane",
+      "meant": {
+        "we": 1.3,
+        "ns": 8,
+        "tall": 4.7
+      },
+      "pieces": {
+        "base": "278b1398-f4e7-45ac-984e-42bed47b7725",
+        "jib": "af427954-e038-491e-972c-edb2f44eaa8d",
+        "rope": "3bf3ed10-227c-4b13-97ff-e41178ba008b",
+        "crate": "d9dcd448-2c03-4b16-a67e-54d8f4b11a04",
+        "barrel": "690fafd5-3ca8-456c-80c5-6caf6169af9c"
+      },
+      "parts": [
+        {
+          "id": "foot",
+          "piece": "base",
+          "at": [
+            0,
+            0,
+            0
+          ],
+          "turn": 180
+        },
+        {
+          "id": "arm",
+          "piece": "jib",
+          "at": [
+            0,
+            1.8,
+            -3.3
+          ],
+          "turn": 180
+        },
+        {
+          "id": "fall",
+          "piece": "rope",
+          "at": [
+            0,
+            2.3,
+            -4.85
+          ]
+        },
+        {
+          "id": "load",
+          "piece": "crate",
+          "at": [
+            0,
+            1.4,
+            -4.85
+          ],
+          "turn": 15
+        }
+      ],
+      "notes": "A timber derrick swinging a crate over the dock."
+    },
+    {
+      "id": "bow_seams",
+      "name": "Bow seam strips",
+      "meant": {
+        "we": 9.9,
+        "ns": 4.5,
+        "tall": 5.8
+      },
+      "pieces": {
+        "strip": "888de99c-97d2-4363-9b77-6327d32dcc2c"
+      },
+      "parts": [
+        {
+          "id": "low",
+          "op": "group",
+          "at": [
+            0,
+            -0.12,
+            0
+          ],
+          "parts": [
+            {
+              "op": "mirror",
+              "axis": "x",
+              "line": 0,
+              "parts": [
+                {
+                  "op": "ring",
+                  "centre": [
+                    -1,
+                    4
+                  ],
+                  "count": 7,
+                  "every": 15,
+                  "face": "out",
+                  "parts": [
+                    {
+                      "piece": "strip",
+                      "at": [
+                        -1,
+                        0,
+                        0.2
+                      ],
+                      "turn": 90
+                    },
+                    {
+                      "piece": "strip",
+                      "at": [
+                        -1,
+                        0.24,
+                        0.16
+                      ],
+                      "turn": 90
+                    },
+                    {
+                      "piece": "strip",
+                      "at": [
+                        -1,
+                        0.48,
+                        0.2
+                      ],
+                      "turn": 90
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "piece": "strip",
+              "at": [
+                0,
+                0,
+                0.2
+              ],
+              "turn": 90
+            },
+            {
+              "piece": "strip",
+              "at": [
+                0,
+                0.24,
+                0.16
+              ],
+              "turn": 90
+            },
+            {
+              "piece": "strip",
+              "at": [
+                0,
+                0.48,
+                0.2
+              ],
+              "turn": 90
+            }
+          ]
+        },
+        {
+          "id": "mid",
+          "op": "group",
+          "at": [
+            0,
+            2.38,
+            0
+          ],
+          "parts": [
+            {
+              "op": "mirror",
+              "axis": "x",
+              "line": 0,
+              "parts": [
+                {
+                  "op": "ring",
+                  "centre": [
+                    -1,
+                    4
+                  ],
+                  "count": 7,
+                  "every": 15,
+                  "face": "out",
+                  "parts": [
+                    {
+                      "piece": "strip",
+                      "at": [
+                        -1,
+                        0,
+                        0.2
+                      ],
+                      "turn": 90
+                    },
+                    {
+                      "piece": "strip",
+                      "at": [
+                        -1,
+                        0.24,
+                        0.16
+                      ],
+                      "turn": 90
+                    },
+                    {
+                      "piece": "strip",
+                      "at": [
+                        -1,
+                        0.48,
+                        0.2
+                      ],
+                      "turn": 90
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "piece": "strip",
+              "at": [
+                0,
+                0,
+                0.2
+              ],
+              "turn": 90
+            },
+            {
+              "piece": "strip",
+              "at": [
+                0,
+                0.24,
+                0.16
+              ],
+              "turn": 90
+            },
+            {
+              "piece": "strip",
+              "at": [
+                0,
+                0.48,
+                0.2
+              ],
+              "turn": 90
+            }
+          ]
+        },
+        {
+          "id": "top",
+          "op": "group",
+          "at": [
+            0,
+            4.88,
+            0
+          ],
+          "parts": [
+            {
+              "op": "mirror",
+              "axis": "x",
+              "line": 0,
+              "parts": [
+                {
+                  "op": "ring",
+                  "centre": [
+                    -1,
+                    4
+                  ],
+                  "count": 7,
+                  "every": 15,
+                  "face": "out",
+                  "parts": [
+                    {
+                      "piece": "strip",
+                      "at": [
+                        -1,
+                        0,
+                        0.2
+                      ],
+                      "turn": 90
+                    },
+                    {
+                      "piece": "strip",
+                      "at": [
+                        -1,
+                        0.24,
+                        0.16
+                      ],
+                      "turn": 90
+                    },
+                    {
+                      "piece": "strip",
+                      "at": [
+                        -1,
+                        0.48,
+                        0.2
+                      ],
+                      "turn": 90
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "piece": "strip",
+              "at": [
+                0,
+                0,
+                0.2
+              ],
+              "turn": 90
+            },
+            {
+              "piece": "strip",
+              "at": [
+                0,
+                0.24,
+                0.16
+              ],
+              "turn": 90
+            },
+            {
+              "piece": "strip",
+              "at": [
+                0,
+                0.48,
+                0.2
+              ],
+              "turn": 90
+            }
+          ]
+        }
+      ],
+      "notes": "Dark timber strips set into the joints between the planked bands of the round bow."
+    }
+  ],
+  "kits": {
+    "Ship 2.01": {
+      "module": {
+        "heights": [
+          2.01,
+          0.51,
+          1.49,
+          1.28,
+          1.71
+        ],
+        "widths": [
+          1.03,
+          2.02,
+          4.11,
+          1.11,
+          4.99,
+          4.02
+        ],
+        "rises": [
+          0.52
+        ]
+      },
+      "surfaces": {
+        "straight": [
+          "c79b464e-17f9-4c0c-96ce-b9c18a71e0cb"
+        ],
+        "end": [
+          "c79b464e-17f9-4c0c-96ce-b9c18a71e0cb"
+        ]
+      },
+      "joints": {
+        "straight": [
+          {
+            "piece": "d19f0001-1c97-40ab-b62b-34e2aba2bfea",
+            "on": "c79b464e-17f9-4c0c-96ce-b9c18a71e0cb",
+            "turn": 180,
+            "offset": [
+              0,
+              2,
+              0
+            ],
+            "gap": -0.011,
+            "sunk": 0.003
+          },
+          {
+            "piece": "e1747e85-f52f-4593-84ab-fb69667b0106",
+            "on": "c79b464e-17f9-4c0c-96ce-b9c18a71e0cb",
+            "turn": 180,
+            "offset": [
+              0,
+              2,
+              -0.25
+            ],
+            "gap": -0.025,
+            "sunk": 0.007
+          },
+          {
+            "piece": "6bd118b9-8c71-4e65-8014-b0c5faa8fa9f",
+            "on": "c79b464e-17f9-4c0c-96ce-b9c18a71e0cb",
+            "turn": 180,
+            "offset": [
+              -0.5,
+              2,
+              -0.25
+            ],
+            "gap": 0.032,
+            "sunk": 0.004
+          },
+          {
+            "piece": "c3efb244-ab3d-489e-a2a8-ece01ccd438d",
+            "on": "c79b464e-17f9-4c0c-96ce-b9c18a71e0cb",
+            "turn": 180,
+            "offset": [
+              0,
+              2,
+              0
+            ],
+            "gap": -0.037,
+            "sunk": 0.003
+          }
+        ]
+      }
+    },
+    "Ship 1.28": {
+      "module": {
+        "heights": [
+          1.28
+        ],
+        "widths": []
+      },
+      "low": true,
+      "surfaces": {
+        "straight": [
+          "d19f0001-1c97-40ab-b62b-34e2aba2bfea"
+        ],
+        "end": [
+          "d19f0001-1c97-40ab-b62b-34e2aba2bfea"
+        ]
+      },
+      "joints": {}
+    }
+  }
+}

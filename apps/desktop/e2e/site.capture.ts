@@ -1,8 +1,8 @@
 /**
  * The landing page's pictures (site/) and preview shots of the page itself. NOT part of `npm run test:e2e`
  * (playwright.config.ts only matches *.spec.ts); run with `npm run capture:site` from the repo root (it builds the
- * capture's own bundle first: scripts/site-capture/). One test alone:
- * `npm run capture:site -w @slabyrinth/desktop -- -g carnival`.
+ * capture's own bundle first: scripts/site-capture/). One picture alone, by its test's name:
+ * `npm run capture:site -w @slabyrinth/desktop -- -g "another place: ship"`.
  *
  * Same safety as the e2e specs: hidden window, throwaway settings and maps, scripted provider instead of Anthropic (no
  * network, no API cost), memory clipboard, no launch of the game. One difference: the 3D view shows the pieces' real
@@ -12,7 +12,16 @@
  * Output: site/assets/img/*.webp (their sizes are the width and height in site/index.html) and docs/renders/site-*.png
  * (page previews, git-ignored).
  */
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -28,20 +37,8 @@ import {
 import { locateTaleSpire } from "@slabyrinth/core";
 import { hostSteamHints, nodeReadonlyFs } from "@slabyrinth/core/cli";
 import { cleanRun, invoke, newRun, unwrap, type Run } from "./helpers";
-import {
-  CARNIVAL_ASK,
-  CARNIVAL_NAME,
-  CARNIVAL_STEPS,
-  FERRY,
-  fixtureSteps,
-  KEEP,
-  MARKET,
-  MEASURE_STEPS,
-  SESSION_NEXT,
-  SESSION_STEPS,
-  SESSION_VERSIONS,
-  type FixtureMap,
-} from "./site/demo";
+import type { ProjectSnapshot } from "../src/shared/ipc";
+import { CARNIVAL_NAME, DUNGEON, mapFile, MEASURE_STEPS, PLACES, SESSION, SESSION_STEPS } from "./site/demo";
 
 const repo = (p: string): string => fileURLToPath(new URL(`../../../${p}`, import.meta.url));
 const mainEntry = fileURLToPath(new URL("../out-site/main/index.js", import.meta.url));
@@ -136,6 +133,34 @@ async function ask(page: Page, name: string, text: string): Promise<void> {
   const composer = page.getByLabel("Message Slabyrinth");
   await composer.fill(text);
   await composer.press("Enter");
+}
+/** What the app's file dialogs answer from now on (scripts/site-capture/world.ts). */
+async function answerDialogs(s: Shoot, files: { open?: string; saveIn?: string }): Promise<void> {
+  await s.app.evaluate((_, f) => {
+    Object.assign(
+      (globalThis as unknown as { __slabyrinthCaptureFiles: object }).__slabyrinthCaptureFiles,
+      f,
+    );
+  }, files);
+}
+/**
+ * Opens a project file, or a plan with the app's own plan import: the build Claude left, piece for piece. A project is
+ * opened as a copy, since the app locks the file it opens and saves in it.
+ */
+async function openMap(s: Shoot, from: { file: string; project: boolean }): Promise<ProjectSnapshot> {
+  const copy = path.join(s.run.dir, path.basename(from.file));
+  copyFileSync(from.file, copy);
+  await answerDialogs(s, { open: copy });
+  const opened = unwrap(
+    from.project
+      ? await invoke(s.page, "project:open", {})
+      : await invoke(s.page, "project:importPlan", undefined),
+  );
+  if (!opened?.plan) throw new Error(`the app did not open ${from.file}`);
+  await expect(
+    s.page.getByRole("button", { name: new RegExp(`Approve plan v${String(opened.head)}`) }),
+  ).toBeEnabled({ timeout: 120_000 });
+  return opened;
 }
 /** Takes the times off a chat whose map was made at once (demo.ts): they would promise a speed no real map has. */
 async function hideTimes(page: Page): Promise<void> {
@@ -301,9 +326,9 @@ test("versions as they come: the carnival's recorded session, at its own pace", 
     const { page } = s;
     // tall enough for the whole conversation so far: the request, the versions, and Claude at the next one
     await size(s, { width: 1440, height: 1240 });
-    await ask(page, CARNIVAL_NAME, CARNIVAL_ASK);
-    await expect(page.locator(".upd")).toHaveCount(SESSION_VERSIONS, { timeout: 600_000 });
-    await expect(page.locator(".working")).toContainText(SESSION_NEXT, { timeout: 60_000 });
+    await ask(page, CARNIVAL_NAME, SESSION.ask);
+    await expect(page.locator(".upd")).toHaveCount(SESSION.versions, { timeout: 20 * 60_000 });
+    await expect(page.locator(".working")).toContainText(SESSION.next.words, { timeout: 60_000 });
     await page.waitForTimeout(1500);
     const chat = await boxOf(page.getByRole("complementary", { name: "Chat", exact: true }));
     const first = await boxOf(page.locator(".msg-user").first());
@@ -320,22 +345,22 @@ test("versions as they come: the carnival's recorded session, at its own pace", 
 
 test("the carnival: the 3D view, the build", async () => {
   test.setTimeout(30 * 60_000);
-  await withApp(CARNIVAL_STEPS, async (s) => {
+  await withApp([], async (s) => {
     const { page } = s;
-    await ask(page, CARNIVAL_NAME, CARNIVAL_ASK);
-    await done(page, 5);
+    const { head } = await openMap(s, mapFile("carnival"));
     await open3d(page);
     // (the top left stays empty: the page lays the request over it)
     await look(page, { bearing: 168, elevation: 15, near: 0.44, shift: [-3.5, -1, -2] });
     await shootBoth(s, "hero", 2400);
     await shoot(s, "hero-phone", 780, middle(await boxOf(page.locator(".v3stage")), 780 / 900));
 
-    await page.getByRole("button", { name: /Approve plan v5/ }).click();
+    const v = `v${String(head)}`;
+    await page.getByRole("button", { name: new RegExp(`Approve plan ${v}`) }).click();
     await page
-      .getByRole("dialog", { name: "Approve v5" })
+      .getByRole("dialog", { name: `Approve ${v}` })
       .getByRole("button", { name: /Approve.* build/ })
       .click();
-    await expect(page.getByRole("heading", { name: "Built from v5" })).toBeVisible({ timeout: 120_000 });
+    await expect(page.getByRole("heading", { name: `Built from ${v}` })).toBeVisible({ timeout: 120_000 });
     // a smaller window: this picture stands in one column of the page, and its words should still be read
     await size(s, { width: 1040, height: 650 });
     await page.waitForTimeout(1500);
@@ -343,16 +368,20 @@ test("the carnival: the 3D view, the build", async () => {
   });
 });
 
-test(`the plan with the chat: ${KEEP.name}`, async () => {
+test("the dungeon: the plan with the chat, the 3D view", async () => {
   test.setTimeout(30 * 60_000);
-  await withApp(fixtureSteps(KEEP), async (s) => {
+  const kept = mapFile("dungeon");
+  await withApp(kept.project ? [] : DUNGEON.steps, async (s) => {
     const { page } = s;
-    await ask(page, KEEP.name, KEEP.ask);
-    await done(page, 1);
+    if (kept.project) await openMap(s, kept);
+    else {
+      await ask(page, DUNGEON.name, DUNGEON.ask);
+      await done(page, 1);
+    }
     await page.getByRole("button", { name: /Show room key/ }).click();
     await page.getByRole("button", { name: "Fit level (0)" }).click();
     await page.waitForTimeout(800);
-    await hideTimes(page);
+    if (!kept.project) await hideTimes(page);
     await shootBoth(s, "plan", 2000);
     const map = await boxOf(page.getByRole("application", { name: /^Map of / }));
     await shootBoth(s, "plan-phone", 780, middle(map, 1));
@@ -362,20 +391,58 @@ test(`the plan with the chat: ${KEEP.name}`, async () => {
   });
 });
 
-for (const [m, name, view] of [
-  [MARKET, "place-market", { bearing: 120, elevation: 38, near: 0.5 }],
-  [FERRY, "place-ferry", { bearing: 195, elevation: 24, near: 0.48, shift: [-6, 0, 0] }],
-] as const satisfies ReadonlyArray<readonly [FixtureMap, string, Parameters<typeof look>[1]]>)
-  test(`another place: ${m.name}`, async () => {
+for (const { map, picture, view } of PLACES)
+  test(`another place: ${map}`, async () => {
     test.setTimeout(30 * 60_000);
-    await withApp(fixtureSteps(m), async (s) => {
-      await ask(s.page, m.name, m.ask);
-      await done(s.page, 1);
+    await withApp([], async (s) => {
+      await openMap(s, mapFile(map));
       await open3d(s.page);
       await look(s.page, view);
-      await shootPlace(s, name, 1200, 1200 / 750);
+      await shootPlace(s, picture, 1200, 1200 / 750);
     });
   });
+
+/**
+ * A build folder (scripts/site-capture/build-folder.ts), named by SLABYRINTH_BUILD_FOLDER: its project file opened in
+ * the app, every level's floor plan exported beside it by the app (map.png, or map-<level>.png), and the slabs the app
+ * then copies compared with the folder's own.
+ */
+test("a build folder: its floor plan, and its slabs from the app", async () => {
+  const folder = process.env["SLABYRINTH_BUILD_FOLDER"];
+  test.skip(folder === undefined, "SLABYRINTH_BUILD_FOLDER names no folder");
+  if (folder === undefined) return;
+  test.setTimeout(10 * 60_000);
+  const name = path.basename(folder);
+  const slabs = readdirSync(folder)
+    .filter((f) => /^slab-\d+-of-\d+\.txt$/.test(f))
+    .sort((a, b) => Number(a.split("-")[1]) - Number(b.split("-")[1]))
+    .map((f) => readFileSync(path.join(folder, f), "utf8").trim());
+  await withApp([], async (s) => {
+    const { page, run } = s;
+    const { plan } = await openMap(s, { file: path.join(folder, `${name}.slabyrinth`), project: true });
+    const levels = plan?.levels ?? [];
+
+    await answerDialogs(s, { saveIn: run.dir });
+    await page.getByRole("button", { name: "Export PNG" }).click();
+    const png = page.getByRole("dialog", { name: "Export PNG" });
+    if (levels.length > 1) await png.getByRole("radio", { name: "All levels" }).click();
+    await png.getByLabel("Pixels per square").selectOption("50");
+    await png.getByRole("button", { name: "Export…" }).click();
+    await expect(png).toBeHidden({ timeout: 60_000 });
+    const made = readdirSync(run.dir).filter((f) => f.endsWith(".png"));
+    expect(made).toHaveLength(levels.length);
+    for (const f of made) {
+      const level = levels.find((l) => f.endsWith(`-${l.id}.png`));
+      copyFileSync(path.join(run.dir, f), path.join(folder, level ? `map-${level.id}.png` : "map.png"));
+    }
+
+    const built = unwrap(await invoke(page, "compile:run", {}));
+    expect(built.chunks.map((c) => c.slab)).toEqual(slabs);
+    console.log(
+      `${name}: ${String(made.length)} floor plan(s); the app builds the folder's ${String(slabs.length)} slab(s)`,
+    );
+  });
+});
 
 /** The 3D view alone, above its buttons. (Its ground is dark in both themes, so one picture does for both.) */
 async function shootPlace(s: Shoot, name: string, width: number, aspect: number): Promise<void> {
