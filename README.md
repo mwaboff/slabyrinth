@@ -8,7 +8,7 @@ Describe any place to Claude, look at it as a map and in 3D, and paste it into T
 
 ![Slabyrinth's 3D view of an abandoned carnival: a big white ferris wheel with red and blue cars and ladders up to the highest one, and around it tents, market stalls and trees](site/assets/img/hero-dark.webp)
 
-_What Claude built from this request, and a second one about the wheel: "An abandoned carnival at night with a big ferris wheel in the middle that the party has to climb. A few tents and stalls around it."_
+_Slabyrinth's 3D view of what Claude built from this request, and a second one about the wheel: "An abandoned carnival at night with a big ferris wheel in the middle that the party has to climb. A few tents and stalls around it."_
 
 Slabyrinth is a free, open-source desktop app for Windows and Linux. Website: <https://slabyrinth.aboff.com/>
 

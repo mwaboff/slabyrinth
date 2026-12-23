@@ -1,6 +1,6 @@
 /**
- * The build `npm run capture:site` takes its pictures of: the test build, with one module swapped so the TaleSpire
- * install can be read (world.ts). It goes to a folder of its own (out-site/), so no test ever runs it.
+ * The build `npm run capture:site` takes its pictures of: the test build, with one module swapped so the capture can
+ * answer the app's file dialogs (world.ts). It goes to a folder of its own (out-site/), so no test ever runs it.
  */
 import { fileURLToPath } from "node:url";
 import { mergeConfig, type UserConfig } from "electron-vite";
@@ -11,7 +11,7 @@ const here = (p: string): string => fileURLToPath(new URL(p, import.meta.url));
 const outDir = (part: string) => ({ build: { outDir: here(`../../out-site/${part}`) } });
 
 /** main/app.ts gets its outside world from world.ts, which wraps the app's own. */
-const readableInstall: Plugin = {
+const answeredDialogs: Plugin = {
   name: "site-capture-world",
   enforce: "pre",
   resolveId: (source, importer) =>
@@ -22,7 +22,7 @@ const readableInstall: Plugin = {
 
 export default (): UserConfig =>
   mergeConfig(testBuild({ command: "build", mode: "test" }), {
-    main: { ...outDir("main"), plugins: [readableInstall] },
+    main: { ...outDir("main"), plugins: [answeredDialogs] },
     preload: outDir("preload"),
     renderer: outDir("renderer"),
   });

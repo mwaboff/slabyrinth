@@ -94,7 +94,7 @@ async function open(steps: unknown[]): Promise<Shoot> {
       SLABYRINTH_USER_DATA: KEPT,
       SLABYRINTH_E2E_PROVIDER_SCRIPT: run.script,
       SLABYRINTH_E2E_PROVIDER_LOG: run.log,
-      SLABYRINTH_CAPTURE_INSTALL: install,
+      SLABYRINTH_TEST_INSTALL_DIR: install,
       SLABYRINTH_TEST_SYMBIOTES_DIR: symbiotes,
     },
     timeout: 60_000,
