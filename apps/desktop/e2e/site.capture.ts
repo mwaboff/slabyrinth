@@ -234,7 +234,7 @@ interface Tab {
   };
 }
 
-/** The 3D tab over the whole window (the chat hidden), with every piece's real shape in it. */
+/** The 3D tab over the whole window (the chat and the list of kinds hidden), with every piece's real shape in it. */
 async function open3d(page: Page): Promise<void> {
   await page.keyboard.press("Control+\\");
   await expect(page.getByRole("complementary", { name: "Chat (collapsed)" })).toBeVisible();
@@ -254,6 +254,7 @@ async function open3d(page: Page): Promise<void> {
     .toBe(0);
   // no box, no colour and no far part it would have to excuse
   await expect(page.getByRole("status", { name: "3D view status" })).toBeEmpty({ timeout: 60_000 });
+  await page.getByRole("button", { name: /Collapse kinds of piece/ }).click();
 }
 /**
  * Frames the whole map, then turns the camera as asked. `near`: the part of that distance; `shift`: the point looked
@@ -330,8 +331,7 @@ test("the carnival: the chat, the 3D view, the build", async () => {
   await withApp([], async (s) => {
     const { page } = s;
     const { head } = await openMap(s, mapFile("carnival"));
-    // (the GM changes their mind, and Claude builds the wheel again)
-    await shootChat(s, "versions", 2, 17);
+    await shootChat(s, "versions", 1, 2);
     await open3d(page);
     // (the top left stays empty: the page lays the request over it)
     await look(page, { bearing: 168, elevation: 15, near: 0.44, shift: [-3.5, -1, -2] });
@@ -371,30 +371,41 @@ test("the dungeon: the plan with the chat, the 3D view", async () => {
     await open3d(page);
     // (its tab in the 3D view hides the level above, the keep)
     await page.getByRole("tab", { name: /Crypt and cells/ }).click();
-    await look(page, { bearing: 215, elevation: 54, near: 0.5, shift: [-1, -4, 1] });
-    await shootPlace(s, "place-dungeon", 1600, 1600 / 1100);
+    await look(page, { bearing: 215, elevation: 54, near: 0.35, shift: [-3.5, -4, 5.5] });
+    await shootPlace(s, "place-dungeon", 1200, 1200 / 750);
   });
 });
 
-for (const { map, picture, view } of [
-  {
-    map: "christmas-market",
-    picture: "place-market",
-    view: { bearing: 220, elevation: 28, near: 0.5, shift: [-1.5, -1.5, -2] },
-  },
+// (the ship has the page's large slot, the others the small ones)
+for (const { map, picture, width, height, view } of [
   {
     map: "ship",
     picture: "place-ship",
-    view: { bearing: 130, elevation: 24, near: 0.55, shift: [1, -1.5, -1] },
+    width: 1600,
+    height: 1100,
+    view: { bearing: 137, elevation: 15, near: 0.505, shift: [4, -1.3, 3.2] },
   },
-] satisfies Array<{ map: string; picture: string; view: Parameters<typeof look>[1] }>)
+  {
+    map: "christmas-market",
+    picture: "place-market",
+    width: 1200,
+    height: 750,
+    view: { bearing: 205, elevation: 26, near: 0.55, shift: [-1.5, -3.5, -2] },
+  },
+] satisfies Array<{
+  map: string;
+  picture: string;
+  width: number;
+  height: number;
+  view: Parameters<typeof look>[1];
+}>)
   test(`another place: ${map}`, async () => {
     test.setTimeout(30 * 60_000);
     await withApp([], async (s) => {
       await openMap(s, mapFile(map));
       await open3d(s.page);
       await look(s.page, view);
-      await shootPlace(s, picture, 1200, 1200 / 750);
+      await shootPlace(s, picture, width, width / height);
     });
   });
 
