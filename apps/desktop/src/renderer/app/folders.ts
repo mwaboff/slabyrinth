@@ -1,5 +1,5 @@
 /** Native folder pickers (dialog:pickFolder) for the TaleSpire install and the projects folder. */
-import { call } from "../bridge/client";
+import { call, errorMessage } from "../bridge/client";
 import { useApp } from "../stores/app";
 import { useSettings } from "../stores/settings";
 
@@ -28,6 +28,10 @@ export async function pickProjectsFolder(): Promise<PickOutcome> {
   const r = await call("dialog:pickFolder", { purpose: "projects" });
   if (r === null) return null;
   if (!r.valid) return { ok: false, message: r.message };
-  await useSettings.getState().update({ projects: { folder: r.path } });
+  try {
+    await useSettings.getState().update({ projects: { folder: r.path } });
+  } catch (e) {
+    return { ok: false, message: errorMessage(e) };
+  }
   return { ok: true, path: r.path };
 }

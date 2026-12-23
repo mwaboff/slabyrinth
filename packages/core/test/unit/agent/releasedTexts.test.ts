@@ -35,6 +35,11 @@ const RELEASED: Readonly<Record<number, Released>> = {
     tools: ["tools-1.14.0", "68fa789c6b160c1c"],
     cards: "3bae8b1559252525",
   },
+  9: {
+    prompt: ["sp-1.19.0", "d94e9c270c29d70a"],
+    tools: ["tools-1.15.0", "d85c1ef4110fa702"],
+    cards: "5bf60bd880ff0102",
+  },
 };
 
 describe("the texts released with a generator are frozen", () => {

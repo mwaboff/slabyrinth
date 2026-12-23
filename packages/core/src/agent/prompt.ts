@@ -9,7 +9,6 @@
  * Nothing volatile (dates, installed themes, the brief) goes into the prompt; those arrive as app context items.
  */
 import type { DesignBrief, MapPlan } from "../contracts/plan";
-import { DESIGN_PRINCIPLES } from "./designPrinciples";
 import {
   DP_1_0_0,
   DP_1_1_0,
@@ -18,6 +17,7 @@ import {
   DP_1_4_0,
   DP_1_5_0,
   DP_1_6_0,
+  DP_1_7_0,
 } from "./designPrinciples.frozen";
 
 /**
@@ -26,12 +26,9 @@ import {
  * tools.frozen.v1_9_0.ts), tools-1.10.0 (0.4.0, tools.frozen.v1_10_0.ts) and tools-1.11.0 (0.5.0,
  * tools.frozen.v1_11_0.ts), tools-1.12.0 (0.6.0, tools.frozen.v1_12_0.ts) and tools-1.13.0 (0.6.1,
  * tools.frozen.v1_13_0.ts: tools-1.12.0 plus view_build_3d's `colour`, `offersColour`, opened without a generator,
- * owner 2026-12-02) and tools-1.14.0 (0.7.0 with generator 8, tools.frozen.v1_14_0.ts) are published and frozen. The
- * working TOOL_DEFINITIONS are tools-1.15.0, opened with generator 9 as a copy of tools-1.14.0 (unreleased, free to
- * edit until release). Changed so far: replace, changes, a placement's rot and a part's centre may be left out;
- * write_assembly states its limits on written parts and pieces, and says what a ring and a revolve each take; a level
- * stands on the walls below it; a room's purpose says when its name does not settle it; lines at any slope, arcs,
- * smooth curves, a list of pieces for a line, rings about a level line; the ways people go.
+ * owner 2026-12-02), tools-1.14.0 (0.7.0 with generator 8, tools.frozen.v1_14_0.ts) and tools-1.15.0 (0.8.0 with
+ * generator 9, tools.frozen.v1_15_0.ts) are published and frozen. The working TOOL_DEFINITIONS still equal
+ * tools-1.15.0; the next edit opens tools-1.16.0 with generator 10 (owner's approval).
  */
 export const TOOLS_VERSION = "tools-1.15.0";
 
@@ -694,18 +691,20 @@ const SP_1_18_0_REVISIONS: ReadonlyArray<readonly [string, string]> = [
 /**
  * sp-1.18.0 (RELEASED in 0.7.0 with generator 8, frozen; opened 2026-12-08): sp-1.17.0 with the revisions above, dp
  * still dp-1.6.0 (the frozen copy inside it). Never touch it or anything it is built from (SP_1_18_0_REVISIONS,
- * BUILDING_FROM_PIECES and what sp-1.17.0 is built from). The working prompt is sp-1.19.0 (below).
+ * BUILDING_FROM_PIECES and what sp-1.17.0 is built from). The next prompt, sp-1.19.0, is below.
  */
 const SP_1_18_0 = SP_1_18_0_REVISIONS.reduce((text, [from, to]) => revise(text, from, to), SP_1_17_0);
 
 /**
- * sp-1.19.0 (WORKING, opened with generator 9; unreleased): sp-1.18.0 with the revisions below: the working principles
- * (dp-1.7.0) for the frozen dp-1.6.0, how a room word with two meanings is read (gen/doubleWords.ts), a lifted assembly
- * is meant to hang, and the lines on where people can go. Principles go in designPrinciples.ts, how-to here, field facts
- * in tools.ts; say each thing once.
+ * sp-1.19.0 (RELEASED in 0.8.0 with generator 9, frozen; opened 2026-12-21): sp-1.18.0 with the revisions below:
+ * dp-1.7.0 (the frozen copy) for dp-1.6.0, how a room word with two meanings is read (gen/doubleWords.ts), a lifted
+ * assembly is meant to hang, and the lines on where people can go. Never touch it or anything it is built from
+ * (SP_1_19_0_REVISIONS and what sp-1.18.0 is built from). The working prompt still equals it; the next prompt is
+ * sp-1.20.0, opened together with generator 10 (owner's approval). Principles go in designPrinciples.ts, how-to here,
+ * field facts in tools.ts; say each thing once.
  */
 const SP_1_19_0_REVISIONS: ReadonlyArray<readonly [string, string]> = [
-  [DP_1_6_0, DESIGN_PRINCIPLES],
+  [DP_1_6_0, DP_1_7_0],
   [
     "mark its parts apart when it is meant to hang free, or it is reported floating)",
     "from generator 9 a lift says it is meant to hang; before, mark its parts apart too, or it is reported floating)",

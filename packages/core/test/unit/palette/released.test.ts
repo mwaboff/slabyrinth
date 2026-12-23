@@ -208,6 +208,35 @@ describe("released palettes (generator 2 is frozen)", () => {
     }
   });
 
+  it("every theme and role resolves for generator 9 as it did in 0.8.0 (generator 9 is frozen)", () => {
+    // test/fixtures/released-palettes-0.8.0.json: first-choice piece per role as generator 9 sees the bundled palettes
+    // in 0.8.0 (the same pieces generator 8 sees: generator 9 added no role; the pieces a plan remembers of the GM's
+    // install join per plan, palette/relatives.ts). A role or piece added later must carry `minGenerator: 10` (and
+    // generator 10 must be opened first).
+    const released9 = JSON.parse(
+      readFileSync(
+        fileURLToPath(new URL("../../fixtures/released-palettes-0.8.0.json", import.meta.url)),
+        "utf8",
+      ),
+    ) as Record<string, Record<string, string>>;
+    expect(Object.keys(palettes).sort()).toEqual(Object.keys(released9).sort());
+    const roles = [
+      ...new Set([
+        ...Object.values(palettes).flatMap((p) => Object.keys(p.roles)),
+        ...Object.values(released9).flatMap((r) => Object.keys(r)),
+      ]),
+    ].sort();
+    const resolve = createRoleResolver(cat, 9);
+    for (const theme of Object.keys(released9)) {
+      const now: Record<string, string> = {};
+      for (const role of roles) {
+        const v = resolve(theme, role).resolution?.variants[0];
+        if (v) now[role] = v.uuid.slice(0, 8);
+      }
+      expect(now, `${theme} @ generator 9`).toEqual(released9[theme]);
+    }
+  });
+
   it("minGenerator hides a role from older generators and lets newer ones use it", () => {
     for (const role of ["fill.rock", "cliff.rock_block"]) {
       expect(palettes["generic"]?.roles[role]?.minGenerator, role).toBe(3);

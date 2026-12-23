@@ -199,7 +199,7 @@ describe("a version's card", () => {
     expect(numbers()).toEqual(["v1", "v2"]);
     expect(useChat.getState().last?.status).toBe("failed");
     // and the words of the failure do not deny them
-    expect(screen.getByRole("alert")).toHaveTextContent("The map is at v2: every version above is saved.");
+    expect(screen.getByRole("alert")).toHaveTextContent("The map is at v2: every version above is kept.");
   });
 
   it("is the retried reply's own: the old one's cards go with it", async () => {

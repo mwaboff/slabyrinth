@@ -20,11 +20,13 @@ import {
   DP_1_4_0,
   DP_1_5_0,
   DP_1_6_0,
+  DP_1_7_0,
 } from "../../../src/agent/designPrinciples.frozen";
 import { DESIGN_PRINCIPLES_VERSION } from "../../../src/agent/designPrinciples";
 import { TOOLS_VERSION } from "../../../src/agent/prompt";
 import { TOOLS_1_13_0 } from "../../../src/agent/tools.frozen.v1_13_0";
 import { TOOLS_1_14_0 } from "../../../src/agent/tools.frozen.v1_14_0";
+import { TOOLS_1_15_0 } from "../../../src/agent/tools.frozen.v1_15_0";
 import { NO_LOOK_HEADER } from "../../../src/agent/toolRun/view3dTool";
 import { SWITCH_DECLARATIONS } from "../../../src/plan/generator";
 import { WAYS_UP } from "../../../src/resolve/level/waysUp";
@@ -45,7 +47,8 @@ describe("working tool list (published versions are pinned by hash below)", () =
     // without a generator (owner 2026-12-02: the 3D pictures' colour option only), were released in 0.6.1, dp
     // unchanged. Generator 8 (owner 2026-12-08) opened sp-1.18.0 and tools-1.14.0, dp unchanged; released in 0.7.0.
     // Generator 9 opened sp-1.19.0 and tools-1.15.0, which started equal to the released texts, and dp-1.7.0 (stacked
-    // levels stand on the walls below, not 4 apart).
+    // levels stand on the walls below, not 4 apart); released in 0.8.0. The working texts still equal them; the next
+    // edit opens sp-1.20.0 / tools-1.16.0 with generator 10.
     expect(SYSTEM_PROMPT_VERSION).toBe("sp-1.19.0");
     expect(DESIGN_PRINCIPLES_VERSION).toBe("dp-1.7.0");
     expect(TOOLS_VERSION).toBe("tools-1.15.0");
@@ -433,6 +436,26 @@ describe("released in 0.7.0: sp-1.18.0, tools-1.14.0 (dp-1.6.0; frozen with gene
     expect(names).not.toContain("view_build_3d");
     // what a tools-1.14.0 conversation gets is the frozen copy, byte for byte
     expect(serializeTools(TOOLS_1_14_0)).toBe(frozen);
+  });
+});
+
+describe("released in 0.8.0: sp-1.19.0, dp-1.7.0, tools-1.15.0 (frozen with generator 9)", () => {
+  it("sp-1.19.0 is byte-identical to the release", () => {
+    expect(h64hex(systemPromptFor("sp-1.19.0") ?? "")).toBe("d94e9c270c29d70a");
+  });
+  it("dp-1.7.0 is byte-identical to the release and sp-1.19.0 carries it", () => {
+    expect(h64hex(DP_1_7_0)).toBe("f3828c6361f86d7e");
+    expect(systemPromptFor("sp-1.19.0")).toContain(DP_1_7_0);
+  });
+  it("tools-1.15.0 is byte-identical to the release and served from its frozen copy", () => {
+    const frozen = serializeTools(toolsForConversation(true, "tools-1.15.0"));
+    expect(h64hex(frozen)).toBe("d85c1ef4110fa702");
+    expect(h64hex(serializeTools(toolsForConversation(false, "tools-1.15.0")))).toBe("904992aae65affb9");
+    const names = toolsForConversation(false, "tools-1.15.0").map((t) => t.name);
+    expect(names).not.toContain("view_map_image");
+    expect(names).not.toContain("view_build_3d");
+    // what a tools-1.15.0 conversation gets is the frozen copy, byte for byte
+    expect(serializeTools(TOOLS_1_15_0)).toBe(frozen);
   });
 });
 

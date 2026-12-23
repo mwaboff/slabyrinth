@@ -13,10 +13,11 @@ import { GENERATOR_VERSIONS, type GeneratorVersion } from "../contracts/plan";
  *   - VOCABULARY: plan words a generator understands beyond the base set.
  *
  * A switch is on in its first generator and in every later one, by construction, so the SWITCHES table read top to
- * bottom is the changelog of the generators. Generators 1 to 8 are released: what they turn on is frozen, and so is
- * their output (test/golden/generator2 to generator8). Generator 9 is open: new behaviour is a new switch that starts
- * in it. A later generator never switches an old behaviour off: it adds a new switch for the new behaviour, and the
- * code reads the new one first. How a generator is opened and released: CONTRIBUTING.md.
+ * bottom is the changelog of the generators. Generators 1 to 9 are released: what they turn on is frozen, and so is
+ * their output (test/golden/generator2 to generator9). None is open after 0.8.0: the next behaviour change first opens
+ * generator 10, and its switches start there. A later generator never switches an old behaviour off: it adds a new
+ * switch for the new behaviour, and the code reads the new one first. How a generator is opened and released:
+ * CONTRIBUTING.md.
  *
  * Palette roles carry their own first generator (`minGenerator` in the palette data, palette/resolve.ts): palettes
  * are data, generated and user-written, so they name a version rather than a switch. A test keeps the roles of the
@@ -839,7 +840,7 @@ const SWITCHES = {
     "A building whose plan states its storeys (a count, or a list) has that many storeys when its style draws a design for it (a lone wing with no roof or volumes of its own): the design is drawn with the stated count, and a design that still comes out with another (its massing adds or drops a storey) is not taken, so the building is built from the style's own profile, as one with a roof or volumes is (resolve/structure.ts drawDesigns). Before, a drawn design chose its own count and the plan's was ignored (a three-storey inn could come out with two, a four-storey wizard's tower with eight).",
   ),
 
-  // ── generator 9 (open) ──
+  // ── generator 9 (released in 0.8.0) ──
   memberOwnLine: on(
     9,
     "An assembly's member is read on the line its pieces were laid along, bent, turned or rising (arrange/joints.ts ownLineBreaks): two sections with a gap between their ends, or a piece touching none of the rest, is verify_member_broken, and it may be held anywhere along it. Before, every member had to be one straight line, so a bent path, a rising one, a path off the 15 degree turns and a run of blocky pieces were all reported as broken.",
@@ -903,6 +904,26 @@ const SWITCHES = {
   relativesJoin: on(
     9,
     "The pieces a plan remembers of the GM's install (MapPlan.relatives, written by the app when the plan is made) join the palette roles of the piece each is a relative of, at half its weight (palette/relatives.ts palettesOf), wherever that plan is resolved, built, checked, drawn or reviewed. Before, a piece no palette names was only for assemblies.",
+  ),
+  waterAsDrawn: on(
+    9,
+    "Water drawn as a line that does not cross the map is laid where it is drawn, and does not wander off it: along the map's edges, with both ends on one edge, or a ring (resolve/water.ts crosses). A crossing river is laid as before, and a feature_moved note says where, when that is not where it was drawn. Before, every such line was taken for a river, its inner points were pushed a fifth of the map inland and it was carried on to the opposite edge, and nothing said so.",
+  ),
+  courseWhole: on(
+    9,
+    "A chasm, rift or channel is cut from end to end (resolve/chasm.ts joinCourse): the cells its centre line runs through are cut and joined side by side, and only a stray cell beside it goes. Before, the chamfered corners of a narrow, slanting course cut it into pieces and only the largest was kept, so a stream two cells wide lost whole stretches, most often its ends, and nothing said so.",
+  ),
+  bridgeFindsBanks: on(
+    9,
+    "A chasm's bridge stands where there is floor beyond both its ends, the nearest such place to where it was asked for, at most 8 cells along the chasm (resolve/level/chasms.ts spanWithBanks), and the ragged outline of the map leaves those banks. Before, it was laid at the very place asked for, and ended over nothing where the chasm or stream ran along the map's edge.",
+  ),
+  waterNamed: on(
+    9,
+    'What the walk says of water is true of water (resolve/playability.ts): an area of water that lies open to the ground but below its banks, like a channel an op cuts, is nobody\'s place (WalkGraph.channel), and a place or ground only water cuts off names that water and asks for a bridge (cutByWater). Before, such an area was "walled in", with an error, and a room a river ran through could not be reached, with no word of the river.',
+  ),
+  dressingHasPiece: on(
+    9,
+    "Generated dressing is only what can be built (resolve/level/features.ts addGenerated): where its cell's theme has no piece for it (a cliff's rocks where the cliff runs on into a built theme), it is built in the first of the level's themes that has one, and left out when none has. Before, it was dropped by the build, with a warning no edit of the plan could answer.",
   ),
 } as const satisfies Record<string, SwitchDeclaration>;
 

@@ -24,6 +24,7 @@ import { useApp } from "../../stores/app";
 import { allTokens, duration, money, relativeTime, spentText } from "../../lib/format";
 import { lastReplies } from "../../stores/replies";
 import { countsText, planCheck } from "../../lib/planCheck";
+import { refusedWords } from "../../lib/refusedWords";
 import { openApprove, run } from "../../app/actions";
 import { RichText, withRefs } from "./RichText";
 import { STARTERS } from "./starters";
@@ -296,7 +297,7 @@ function errorCopy(
   actions: Array<"retry" | "settings" | "switch" | "console" | "repair">;
 } {
   const k = err.provider?.kind;
-  const kept = keptAt === null ? null : `The map is at v${keptAt}: every version above is saved.`;
+  const kept = keptAt === null ? null : `The map is at v${keptAt}: every version above is kept.`;
   if (err.code === "no_api_key")
     return {
       title: "Add your Anthropic API key to start.",
@@ -311,15 +312,17 @@ function errorCopy(
     };
   if (k === "rate_limit" || k === "overloaded")
     return {
-      title: "Anthropic is busy.",
+      title:
+        k === "overloaded" ? "Anthropic is busy." : "Your Anthropic account sent too much in a short time.",
       body: "Try again in a minute, or switch model.",
       actions: ["retry", "switch"],
     };
-  if (k === "permission")
+  const refused = err.provider ? refusedWords(err.provider) : null;
+  if (refused)
     return {
-      title: "Your Anthropic account can't make requests right now.",
-      body: "This usually means credit has run out.",
-      actions: ["console", "retry"],
+      title: refused.title,
+      body: kept === null ? refused.body : `${refused.body} ${kept}`,
+      actions: k === "permission" ? ["console", "switch", "retry"] : ["retry"],
     };
   if (k === "network" || k === "timeout")
     return {
@@ -341,7 +344,8 @@ function errorCopy(
     };
   return {
     title: "Something went wrong with that reply.",
-    body: kept ?? "Nothing was changed.",
+    // (a provider's failure says what it was: a server error, a conversation too long for the model)
+    body: [err.provider?.message, kept ?? "Nothing was changed."].filter(Boolean).join(" "),
     actions: ["retry"],
   };
 }

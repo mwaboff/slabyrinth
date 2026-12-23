@@ -8,13 +8,13 @@
  * per group of touching floating pieces.
  *
  * Sunk: a loose piece (not organic dressing, which grows out of the ground) more than `sunkShare` of whose height is
- * below the ground it stands in.
+ * below the ground it stands in. One that stands in the open under that ground (a post under a deck) is not in it.
  */
 import { minOf } from "@slabyrinth/core";
 import { objectOf } from "@slabyrinth/core/objects";
 import type { SceneInstance, Vec3 } from "../types/index";
 import { bodyPiece, findingPiece, groundPiece, hangs, organic, structural } from "./pieces";
-import type { SceneSpace } from "./space";
+import type { Hit, SceneSpace } from "./space";
 import { CHECK_THRESHOLDS as T } from "./thresholds";
 import type { CheckInput, Finding, SceneCheck } from "./types";
 import { boxOfPieces, boxesNear as near, grownBox } from "../geom/box";
@@ -124,6 +124,17 @@ export function support(input: CheckInput): Support {
           restsOn[i]?.add(h.index);
         }
       }
+    // a ground tile is laid on the box of the ground under it, whose real top may be uneven (rock): it stands there
+    // unless a snap step of air or more shows between them
+    const bed = scene.instances[under[i] ?? -1];
+    if (
+      bed &&
+      groundPiece(inst) &&
+      groundPiece(bed) &&
+      Math.abs(bottom - bed.aabb.max.y) <= T.touch &&
+      bottom - (below[i] ?? -Infinity) <= T.flushStep
+    )
+      rests.add(under[i] ?? -1);
     // what runs up through its middle carries it too (a crown on its trunk, a shade on its post): a piece whose
     // lowest points are its rim sits on what its centre line meets within its height
     const cx = (inst.aabb.min.x + inst.aabb.max.x) / 2;
@@ -332,10 +343,25 @@ export const floatingCheck: SceneCheck = {
   },
 };
 
+/** How far down the ground goes that a surface is the top of: each piece of it reaches the next, with no air between. */
+function solidTo(space: SceneSpace, x: number, z: number, hits: readonly Hit[]): number {
+  let bottom = hits[0]?.at ?? -Infinity;
+  for (const h of hits) {
+    if (h.at < bottom - T.floatGap) break;
+    // (a tile's mesh may have no underside: then its box says how thick it is)
+    const own = minOf(space.heightsOf(h.index, x, z));
+    const box = space.scene.instances[h.index]?.aabb.min.y ?? own;
+    bottom = Math.min(bottom, own < h.at - T.touch ? own : box);
+  }
+  return bottom;
+}
+
 export const sunkCheck: SceneCheck = {
   code: "sunk",
   needsPlan: false,
-  run({ scene, space, plan }) {
+  run(input) {
+    const { scene, space, plan } = input;
+    const { below } = supportOf(input);
     const out: Finding[] = [];
     scene.instances.forEach((inst, i) => {
       if (inst.role === "marker" || structural(inst, plan) || hangs(inst, plan) || organic(inst, plan))
@@ -353,6 +379,10 @@ export const sunkCheck: SceneCheck = {
       if (surface === undefined) return;
       const share = (surface - inst.aabb.min.y) / h;
       if (share <= T.sunkShare) return;
+      // a post under a deck stands in the open under it, on what is below: it is not in the deck's ground. (One that
+      // only hangs down through a floor, or whose footing cannot be told, is.)
+      const foot = below[i] ?? -Infinity;
+      if (foot >= inst.aabb.min.y - T.floatGap && foot < solidTo(space, cx, cz, hits) - T.floatGap) return;
       const ground = scene.instances[hits[0]?.index ?? -1];
       out.push({
         code: "sunk",

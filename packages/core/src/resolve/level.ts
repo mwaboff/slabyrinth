@@ -53,7 +53,7 @@ export function runPhase1(s: ResolveLevelState): void {
   stepCaveRelief(work);
   stepPathWaysUp(work, s.paths, s.relief);
   stepPavementFronts(work, s.paths);
-  stepOutline(work, s.paths);
+  stepOutline(work, s.paths, s.chasms);
   stepBridges(work, s.bridges, s.chasms);
   stepRoomFloors(work);
   stepEdges(work, s.bridges);

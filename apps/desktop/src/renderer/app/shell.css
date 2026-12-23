@@ -157,7 +157,7 @@
   color: var(--danger);
 }
 
-/* A small window: the map's name and the steps keep their place; the word beside the mark, "Saved" and the word of a
+/* A small window: the map's name and the steps keep their place; the word beside the mark, "Saved" ("Saving…") and the word of a
    run (the chat and the map say it too) are for screen readers only. */
 @media (max-width: 1179px) {
   .brand__word,

@@ -7,12 +7,12 @@ export function recoveredMessage(search: string): { lead: string; body: string }
   if (why === "oom")
     return {
       lead: "Slabyrinth ran out of memory showing this map, so it reopened the window.",
-      body: "Your work is saved. For maps this big, close other programs, or use a smaller Maximum map size in Settings for new maps.",
+      body: "Nothing was lost. For maps this big, close other programs, or use a smaller Maximum map size in Settings for new maps.",
     };
   if (why === "crash")
     return {
       lead: "Slabyrinth's window stopped unexpectedly, so it reopened.",
-      body: "Your work is saved.",
+      body: "Nothing was lost.",
     };
   return null;
 }

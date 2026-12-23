@@ -1,7 +1,8 @@
 /**
  * Which technique cards a conversation is sent, by its tools version. tools-1.14.0 (0.7.0) keeps the set it was
- * released with (cards.ts); tools-1.15.0, opened with generator 9, is sent that set with the revisions below. Ids,
- * titles and tags stay, so the index in the tool's description and what counts as sent (select.ts) are the same.
+ * released with (cards.ts); tools-1.15.0 (0.8.0) is sent that set with the revisions below, frozen too: a later tools
+ * version gets a list of its own. Ids, titles and tags stay, so the index in the tool's description and what counts as
+ * sent (select.ts) are the same.
  */
 import type { TechniqueCard } from "./card";
 import { TECHNIQUE_CARDS } from "./cards";

@@ -8,6 +8,7 @@ import { useApp } from "../../stores/app";
 import { useProject } from "../../stores/project";
 import { newProject, run } from "../../app/actions";
 import { pickTaleSpireFolder } from "../../app/folders";
+import { refusedWords } from "../../lib/refusedWords";
 import { Check, SystemPicker, UPDATE_CHECK_HELP } from "../settings/SettingsModal";
 import type { ProviderErrorInfo } from "../../../main/agent/provider/types";
 
@@ -25,9 +26,8 @@ export function keyErrorText(e: ProviderErrorInfo | null, fallback?: string): st
     return "Anthropic rejected that key. Check you copied all of it, or create a new one in the Console.";
   if (e.kind === "network" || e.kind === "timeout")
     return "Couldn't reach Anthropic. Check your connection and try again.";
-  if (e.kind === "permission")
-    return "The key is valid, but your account can't make requests right now (usually credit). Check the Anthropic Console.";
-  return e.message;
+  const refused = refusedWords(e);
+  return refused ? `${refused.title} ${refused.body}` : e.message;
 }
 
 export const UNREADABLE_KEY_TEXT =

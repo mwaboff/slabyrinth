@@ -3,11 +3,12 @@
  * (imported by agent/prompt.ts). General and theme-neutral; examples are short. Paired with the automatic design
  * review (review/), which measures several of these on each build and reports them as advice.
  *
- * This is the WORKING text, dp-1.7.0, opened with generator 9 (unreleased, free to edit until release). It is dp-1.6.0
- * with one change: stacked levels stand on each other's walls, not a set 4 tiles apart. dp-1.0.0 to dp-1.6.0 are
- * frozen in designPrinciples.frozen.ts, and every released prompt (through sp-1.18.0) is built from those copies, so an
- * edit here reaches the working prompt only (the revision [DP_1_6_0, DESIGN_PRINCIPLES] of SP_1_19_0_REVISIONS in
- * agent/prompt.ts). When it ships: freeze a copy there, build sp-1.19.0 from it, and the next edit opens dp-1.8.0.
+ * This is the WORKING text. It still equals dp-1.7.0, released in 0.8.0 inside sp-1.19.0 (generator 9) and frozen as
+ * DP_1_7_0 in designPrinciples.frozen.ts with dp-1.0.0 to dp-1.6.0; every released prompt (through sp-1.19.0) is built
+ * from those copies, so an edit here reaches no prompt by itself. The next edit opens dp-1.8.0 (with generator 10 and
+ * sp-1.20.0, owner's approval): bump DESIGN_PRINCIPLES_VERSION, and wire it into that prompt explicitly (a revision
+ * [DP_1_7_0, DESIGN_PRINCIPLES] in its revision list in agent/prompt.ts, as earlier versions did); freeze a copy when
+ * it ships.
  */
 export const DESIGN_PRINCIPLES_VERSION = "dp-1.7.0";
 

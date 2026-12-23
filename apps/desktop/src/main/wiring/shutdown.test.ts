@@ -39,6 +39,29 @@ describe("the quit sequence", () => {
     expect(Date.now() - t0).toBeLessThan(1000);
   });
 
+  it("the time a person takes to answer is not the save's, which still ends", async () => {
+    const asked = Date.now();
+    const answered = asked + 250; // (more than twice the save's own time)
+    const order: string[] = [];
+    const quit = (save: () => Promise<unknown>) =>
+      runShutdown({
+        halt: [],
+        save,
+        askedAt: () => Math.min(Date.now(), answered),
+        releaseLock: () => order.push("releaseLock"),
+        steps: [],
+        logger: memoryLogger(),
+        saveLimitMs: 100,
+      });
+    await quit(async () => {
+      await new Promise((r) => setTimeout(r, 300));
+      order.push("saved");
+    });
+    expect(order).toEqual(["saved"]);
+    await quit(never);
+    expect(order).toEqual(["saved", "releaseLock"]);
+  });
+
   it("a save that fails or hangs releases the project lock and the quit goes on", async () => {
     for (const save of [() => Promise.reject(new Error("disk full")), never]) {
       const order: string[] = [];

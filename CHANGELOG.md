@@ -7,6 +7,8 @@ Release notes, which the app shows under "What's new" when it offers that update
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-22
+
 ### Added
 
 - **Round and slanting builds.** Claude can now build wheels, balls, hollow logs, round huts, arches and rising rails in any direction, from the game's own pieces.
@@ -39,6 +41,10 @@ Release notes, which the app shows under "What's new" when it offers that update
 - A reply that was cut off can be continued with one button.
 - Leaving a map while Claude works says what was saved, and removing your API key asks first.
 - Double-clicking a map file opens it when Slabyrinth is already running.
+- In the 3D view, a part of a large map no longer goes missing when you look at it from far away.
+- In new maps, water along the edge of the map stays where it was planned, and a narrow stream no longer has gaps.
+- A map that can't be saved is no longer lost without a word: the app tells you, keeps trying, and lets you save it somewhere else.
+- When Anthropic turns a message down, the app says what is really wrong, for example a limit on your account or a key without permission, and what you can do.
 
 ## [0.7.0] - 2026-12-15
 
@@ -316,7 +322,8 @@ The first release.
   version exists, and links to its release page. You can turn the check off in Settings ▸ About.
 - Windows installer and portable build, Linux AppImage. The builds are not code-signed yet.
 
-[Unreleased]: https://github.com/mwaboff/slabyrinth/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/mwaboff/slabyrinth/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/mwaboff/slabyrinth/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/mwaboff/slabyrinth/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/mwaboff/slabyrinth/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/mwaboff/slabyrinth/compare/v0.5.0...v0.6.0

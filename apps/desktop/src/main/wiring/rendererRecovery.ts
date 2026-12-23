@@ -61,7 +61,7 @@ export function watchRenderer(
               ? "Slabyrinth keeps running out of memory showing this map."
               : "Slabyrinth's window keeps stopping.",
           detail:
-            "Your work is saved. Close other programs and reload, or close Slabyrinth. For maps this big, a smaller Maximum map size in Settings helps.",
+            "Nothing was lost. Close other programs and reload, or close Slabyrinth. For maps this big, a smaller Maximum map size in Settings helps.",
           okLabel: "Reload",
           cancelLabel: "Close Slabyrinth",
         })

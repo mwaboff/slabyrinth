@@ -136,7 +136,14 @@ const PLAN_WORDS: Record<PlanIssueCode, Sentence> = {
   line_unanchored: (a) => `${upper(a.it("an overhead line"))} couldn't be hung there, so it was left out.`,
   opening_no_floor_below: (a) =>
     `There is little or no floor to see below ${a.it("a hole in the floor")}${a.room}.`,
-  feature_moved: (a) => `${upper(a.piece())} had to be moved a little, to where it belongs.`,
+  feature_moved: (a) => {
+    if (!a.says(/is not laid as drawn/))
+      return `${upper(a.piece())} had to be moved a little, to where it belongs.`;
+    const cells = a.quoted(/up to (\d+) cells away/);
+    return cells === undefined
+      ? "The river runs on to the edge of the map, past where it was planned to end."
+      : `The river runs up to ${cells} tiles from where it was planned, because it winds and keeps off the edges of the map.`;
+  },
   object_invalid: (a) => `${upper(a.it("an object"))} can't be built as described.`,
   object_part_unbuilt: (a) =>
     a.says(/built from nothing/)
@@ -400,7 +407,8 @@ export function namer(plan: MapPlan): (id: string) => Named | undefined {
           const a = op.area === undefined ? undefined : areaOf(op.area);
           return { name: "the decoration", ...(a ? { room: areaName(a) } : {}) };
         }
-        return { name: `the ${TERRAIN_WORD[op.op]}` };
+        const floor = op.op === "chasm" ? op.floor : op.op === "path" ? op.material : undefined;
+        return { name: floor?.startsWith("water_") === true ? "the water" : `the ${TERRAIN_WORD[op.op]}` };
       }
       case "structure": {
         const s = level?.structures?.[at.index];

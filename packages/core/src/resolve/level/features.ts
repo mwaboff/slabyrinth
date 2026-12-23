@@ -8,7 +8,7 @@
  * sizes and room pieces. Writes: the features and the cells they take, the generated-feature count, and plan issues
  * for features that cannot stand where the plan put them.
  */
-import type { FeatureType, Side, Vec2 } from "../../contracts/plan";
+import type { FeatureType, Side, ThemeId, Vec2 } from "../../contracts/plan";
 import { MATERIALS } from "../../contracts/plan";
 import type { ResolvedFeature, ResolvedOpening } from "../../contracts/resolved";
 import { CELL, CELL_FLAG, EDGE } from "../../contracts/resolved";
@@ -227,6 +227,11 @@ export class FeatureWork {
    * a placer whose pieces may stand there, with the reason, written at the call site.
    */
   addGenerated(f: ResolvedFeature, opts: { occupy?: boolean; wayIn?: { mayStand: string } } = {}): boolean {
+    if (this.work.profile.dressingHasPiece) {
+      const theme = this.themeWithPiece(f);
+      if (theme === null) return false;
+      f.theme = theme;
+    }
     if (this.onObjectGround(f)) return false;
     if (
       opts.wayIn === undefined &&
@@ -241,6 +246,17 @@ export class FeatureWork {
     else this.list.push(f);
     this.count++;
     return true;
+  }
+
+  /**
+   * The theme a generated feature is built in: its cell's, else (a cliff's rocks where the cliff runs on into another
+   * theme) the first of the level's themes that has a piece for it; null when none has.
+   */
+  private themeWithPiece(f: ResolvedFeature): ThemeId | null {
+    const { palette } = this.work.ctx;
+    const has = (theme: ThemeId): boolean =>
+      featureRoles(f.type).some((role) => palette.roles.resolve(theme, role).resolution !== null);
+    return f.type === "custom" ? f.theme : ([f.theme, ...this.work.themes].find(has) ?? null);
   }
 
   /**
