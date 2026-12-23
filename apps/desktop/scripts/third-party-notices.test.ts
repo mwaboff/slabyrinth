@@ -78,6 +78,16 @@ describe("third-party notices", () => {
     }
   });
 
+  it("the landing page names Claude and Anthropic only in its requirements and its legal line", () => {
+    const page = readFileSync(path.join(REPO_ROOT, "site", "index.html"), "utf8");
+    const rest = page.replace(/<(\w+) class="[^"]*\b(?:requirements|legal)\b[^"]*">[\s\S]*?<\/\1>/g, "");
+    const named = rest.split("\n").filter((line) => /claude|anthropic/i.test(line));
+    expect(
+      named,
+      'site/index.html: say "Slabyrinth" (or "AI") here. Claude and Anthropic belong only in class="requirements" and class="legal".',
+    ).toEqual([]);
+  });
+
   it("is up to date (regenerate with: npm run notices -w @slabyrinth/desktop)", () => {
     const committed = readFileSync(NOTICES_FILE, "utf8").replace(/\r\n/g, "\n");
     expect(committed).toBe(generateNotices());
