@@ -3,19 +3,22 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Slabyrinth — describe a dungeon, paste it into TaleSpire</title>
+    <title>Slabyrinth: TaleSpire maps for wherever your players wander off to</title>
     <meta
       name="description"
-      content="A free app for TaleSpire game masters: describe a dungeon in plain words, shape it as a map with Claude, then paste the finished build straight into TaleSpire. For Windows and Linux."
+      content="Your players went somewhere you haven't built. Describe it to Claude, look around in 3D, and paste the map into TaleSpire. Free, for Windows and Linux."
     />
     <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content="#110d0b" media="(prefers-color-scheme: dark)" />
     <meta name="theme-color" content="#eae1d0" media="(prefers-color-scheme: light)" />
-    <meta property="og:title" content="Slabyrinth" />
-    <meta property="og:description" content="Describe a dungeon, see it as a map, paste it into TaleSpire." />
+    <meta property="og:title" content="Slabyrinth: TaleSpire maps for wherever your players wander off to" />
+    <meta
+      property="og:description"
+      content="Your players went somewhere you haven't built. Describe it to Claude, look around in 3D, and paste the map into TaleSpire."
+    />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://slabyrinth.aboff.com/" />
-    <meta property="og:image" content="https://slabyrinth.aboff.com/assets/img/hero.webp" />
+    <meta property="og:image" content="https://slabyrinth.aboff.com/assets/img/hero-dark.webp" />
     <link rel="canonical" href="https://slabyrinth.aboff.com/" />
     <link rel="icon" type="image/png" sizes="32x32" href="assets/img/favicon-32.png" />
     <link
@@ -38,8 +41,9 @@
           <span>Slabyrinth</span>
         </a>
         <nav class="top__nav" aria-label="Page">
+          <a href="#make">Examples</a>
           <a href="#how">How it works</a>
-          <a href="#know">Good to know</a>
+          <a href="#know">What you need</a>
           <a href="#download">Download</a>
           <button type="button" class="theme-btn" id="theme-btn" aria-pressed="false" hidden>
             <svg class="i i--sun" viewBox="0 0 24 24" aria-hidden="true">
@@ -60,199 +64,274 @@
     <main id="main">
       <section class="hero" id="top">
         <div class="wrap hero__text">
-          <p class="eyebrow">For TaleSpire game masters</p>
-          <h1>Slabyrinth</h1>
+          <h1>You prepped a dungeon. <span>Your players went to the carnival.</span></h1>
           <p class="lede">
-            Describe the dungeon you have in mind. Claude helps you draw it as a map, and Slabyrinth builds it
-            so you can paste it straight into TaleSpire.
+            You mentioned it once, in passing, and now you need a map. Slabyrinth is a free app for that: you
+            describe the place, an AI called Claude builds it, and you paste it into TaleSpire.
           </p>
-          <div class="dl">
-            <a class="btn btn--primary btn--big" href="https://github.com/mwaboff/slabyrinth/releases/latest">
+          <div>
+            <a class="btn btn--big" href="https://github.com/mwaboff/slabyrinth/releases/latest">
               <svg class="i" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" />
               </svg>
-              Download
+              Download Slabyrinth
             </a>
-            <p class="fine">Available for Windows and Linux. Free and open source.</p>
+            <p class="fine">
+              For Windows and Linux. Claude isn't free, so you pay its maker, Anthropic, for what you use.
+            </p>
           </div>
         </div>
-        <div class="wrap wrap--wide">
-          <figure class="fig">
-            <a class="shot shot--hero" href="assets/img/hero.webp">
+        <figure class="wrap exhibit">
+          <blockquote class="ask">
+            <p>
+              An abandoned carnival at night with a big ferris wheel in the middle that the party has to
+              climb. A few tents and stalls around it.
+            </p>
+          </blockquote>
+          <a class="shot only-dark" href="assets/img/hero-dark.webp">
+            <picture>
+              <source
+                media="(max-width: 600px)"
+                srcset="assets/img/hero-phone.webp"
+                width="780"
+                height="900"
+              />
               <img
-                class="only-dark"
-                src="assets/img/hero.webp"
+                src="assets/img/hero-dark.webp"
                 width="2400"
                 height="1500"
-                fetchpriority="high"
-                alt="Slabyrinth in dark mode with the map 'Hearthfire Smuggler Mineshaft'. Left: the brief (abandoned smuggler mine tunnels leading to an inn cellar, Daggerheart Tier 2, 3 levels) and the conversation with Claude. Middle: the Mine Level drawn as a 2D plan, tunnels and chambers around a dark chasm, with a flooded room in the south-west and stair markers to the other levels. Right: the room key listing 15 rooms, and the legend."
+                loading="lazy"
+                alt="The carnival in the app's 3D view: a big white ferris wheel with red and blue cars and ladders up to the highest one, and around it tents, market stalls and trees."
+              />
+            </picture>
+          </a>
+          <a class="shot only-light" href="assets/img/hero-light.webp">
+            <picture>
+              <source
+                media="(max-width: 600px)"
+                srcset="assets/img/hero-phone.webp"
+                width="780"
+                height="900"
               />
               <img
-                class="only-light"
-                src="assets/img/light.webp"
-                width="2000"
-                height="1250"
+                src="assets/img/hero-light.webp"
+                width="2400"
+                height="1500"
                 loading="lazy"
-                alt="The same Slabyrinth window in light mode: the Mine Level plan on parchment, the room key and the legend."
+                alt="The carnival in the app's 3D view: a big white ferris wheel with red and blue cars and ladders up to the highest one, and around it tents, market stalls and trees."
               />
-            </a>
-            <figcaption>
-              A real map made with Slabyrinth: three levels, from an abandoned mine up to an inn.
-            </figcaption>
-          </figure>
+            </picture>
+          </a>
+          <figcaption>It took two messages: this one, and another about the wheel.</figcaption>
+        </figure>
+      </section>
+
+      <section class="make" id="make" aria-labelledby="make-h">
+        <div class="wrap">
+          <div class="intro">
+            <h2 id="make-h">There are 647&nbsp;cupboards in&nbsp;that ferris wheel</h2>
+            <p>
+              TaleSpire doesn't have one, so Claude made the rim and spokes out of wall cupboards, with logs
+              for legs and rope ladders for the climb. It makes do like that whenever a piece is missing.
+              It'll build you a sensible ship or dungeon too. The pictures show the app's 3D view, not the
+              game.
+            </p>
+          </div>
+          <div class="places">
+            <figure>
+              <a class="shot" href="assets/img/place-ship.webp">
+                <img
+                  src="assets/img/place-ship.webp"
+                  width="1600"
+                  height="1100"
+                  loading="lazy"
+                  alt="A large wooden sailing ship tied up at a long dock: three masts with red and gold striped sails, and a winged horse at the bow. Behind it a quay with stone houses."
+                />
+              </a>
+              <figcaption>A ship at the dock, before the party steals it</figcaption>
+            </figure>
+            <figure>
+              <a class="shot" href="assets/img/place-dungeon.webp">
+                <img
+                  src="assets/img/place-dungeon.webp"
+                  width="1200"
+                  height="750"
+                  loading="lazy"
+                  alt="A stone dungeon seen from above: a crypt with tombs around a heap of rubble, and beside it stairs and a row of cells."
+                />
+              </a>
+              <figcaption>A dungeon under a ruined keep</figcaption>
+            </figure>
+            <figure>
+              <a class="shot" href="assets/img/place-market.webp">
+                <img
+                  src="assets/img/place-market.webp"
+                  width="1200"
+                  height="750"
+                  loading="lazy"
+                  alt="A big decorated Christmas tree in a snowy town, with timber houses, a tower and market stalls around it."
+                />
+              </a>
+              <figcaption>A winter market in a Christmas town</figcaption>
+            </figure>
+          </div>
         </div>
       </section>
 
       <section class="how" id="how" aria-labelledby="how-h">
         <div class="wrap">
-          <p class="eyebrow">How it works</p>
-          <h2 id="how-h">From an idea to your table in four steps</h2>
-          <p class="how__lede">Every picture here shows the same map, start to finish.</p>
+          <h2 id="how-h">You do the talking, Claude does the cupboards</h2>
+          <ol class="steps">
+            <li class="step step--say">
+              <h3>Say where they've wandered off to</h3>
+              <p>
+                Write the sentence or two you'd say to your players as they walk in. Claude may have a
+                question back.
+              </p>
+            </li>
+            <li class="step step--watch">
+              <div class="step__text">
+                <h3>Watch it go up</h3>
+                <p>
+                  Each version turns up in the chat as it's made. If the tents are in the wrong place, say so.
+                </p>
+              </div>
+              <figure>
+                <a class="shot only-dark" href="assets/img/versions-dark.webp">
+                  <img
+                    src="assets/img/versions-dark.webp"
+                    width="800"
+                    height="1258"
+                    loading="lazy"
+                    alt="The chat: the message about the carnival, and Claude's answer. It lays out the fairground as version 1, then builds the ferris wheel as version 2."
+                  />
+                </a>
+                <a class="shot only-light" href="assets/img/versions-light.webp">
+                  <img
+                    src="assets/img/versions-light.webp"
+                    width="800"
+                    height="1258"
+                    loading="lazy"
+                    alt="The chat: the message about the carnival, and Claude's answer. It lays out the fairground as version 1, then builds the ferris wheel as version 2."
+                  />
+                </a>
+              </figure>
+            </li>
+            <li class="step step--look">
+              <h3>Try the doors before your players do</h3>
+              <p>
+                Look around in 3D, or on a floor plan with GM notes. The app points out problems, like a door
+                that leads nowhere. If it was better two versions ago, you can go back.
+              </p>
+              <figure>
+                <a class="shot only-dark" href="assets/img/plan-dark.webp">
+                  <picture>
+                    <source
+                      media="(max-width: 600px)"
+                      srcset="assets/img/plan-phone-dark.webp"
+                      width="780"
+                      height="780"
+                    />
+                    <img
+                      src="assets/img/plan-dark.webp"
+                      width="2000"
+                      height="1250"
+                      loading="lazy"
+                      alt="The dungeon as a floor plan: the chat on the left, the crypt and the cells in the middle, and the rooms with their GM notes on the right."
+                    />
+                  </picture>
+                </a>
+                <a class="shot only-light" href="assets/img/plan-light.webp">
+                  <picture>
+                    <source
+                      media="(max-width: 600px)"
+                      srcset="assets/img/plan-phone-light.webp"
+                      width="780"
+                      height="780"
+                    />
+                    <img
+                      src="assets/img/plan-light.webp"
+                      width="2000"
+                      height="1250"
+                      loading="lazy"
+                      alt="The dungeon as a floor plan: the chat on the left, the crypt and the cells in the middle, and the rooms with their GM notes on the right."
+                    />
+                  </picture>
+                </a>
+              </figure>
+            </li>
+            <li class="step step--paste">
+              <div class="step__text">
+                <h3>Paste a whole carnival into TaleSpire</h3>
+                <p>Copy the map and press Ctrl+V in TaleSpire's build mode. Bigger maps take a few pastes.</p>
+              </div>
+              <figure>
+                <a class="shot only-dark" href="assets/img/build-dark.webp">
+                  <img
+                    src="assets/img/build-dark.webp"
+                    width="1600"
+                    height="1000"
+                    loading="lazy"
+                    alt="The carnival, ready to copy: a small picture of the map, a Copy button and two steps for pasting it into TaleSpire."
+                  />
+                </a>
+                <a class="shot only-light" href="assets/img/build-light.webp">
+                  <img
+                    src="assets/img/build-light.webp"
+                    width="1600"
+                    height="1000"
+                    loading="lazy"
+                    alt="The carnival, ready to copy: a small picture of the map, a Copy button and two steps for pasting it into TaleSpire."
+                  />
+                </a>
+              </figure>
+            </li>
+          </ol>
         </div>
-
-        <ol class="steps wrap wrap--wide">
-          <li class="step">
-            <div class="step__text">
-              <span class="step__n" aria-hidden="true">1</span>
-              <h3>Describe it</h3>
-              <p>
-                Tell Claude what you need, in your own words. This map began as an old smugglers' mine that
-                winds its way to the cellar of an inn, with branching paths, broken bridges and puzzles
-                instead of fights.
-              </p>
-            </div>
-            <figure class="fig">
-              <a class="shot" href="assets/img/step-talk.webp">
-                <img
-                  src="assets/img/step-talk.webp"
-                  width="2000"
-                  height="1250"
-                  loading="lazy"
-                  alt="The start of the conversation: the game master asks for an abandoned smuggler mine with branching paths, damaged bridges and puzzle-based challenges that leads to the basement of an old inn. On the right, the Gorge Floor level: a long gorge with pools, three rooms in the room key, and ladders back up to the Mine Level."
-                />
-              </a>
-              <figcaption>The first request, beside one of the levels it became.</figcaption>
-            </figure>
-          </li>
-          <li class="step">
-            <div class="step__text">
-              <span class="step__n" aria-hidden="true">2</span>
-              <h3>See the map</h3>
-              <p>
-                Your dungeon appears as an overhead map with numbered rooms and notes for the GM, one tab per
-                level. Ask for changes in plain words. Slabyrinth points out problems, like a door that leads
-                nowhere, so they get fixed before game night. Every version is kept, so you can always go
-                back.
-              </p>
-            </div>
-            <figure class="fig">
-              <a class="shot" href="assets/img/step-plan.webp">
-                <img
-                  src="assets/img/step-plan.webp"
-                  width="2000"
-                  height="1250"
-                  loading="lazy"
-                  alt="The History panel beside the Mine Level map, listing six named versions from 'First draft: smuggler mine to inn cellar, 2 levels' to 'Add front porch, drop unbuildable windows'. Version 6 is marked Current, Approved and Built."
-                />
-              </a>
-              <figcaption>Six rounds of changes, each one kept.</figcaption>
-            </figure>
-          </li>
-          <li class="step">
-            <div class="step__text">
-              <span class="step__n" aria-hidden="true">3</span>
-              <h3>Build it</h3>
-              <p>
-                When you're happy, approve the map. Slabyrinth turns it into a slab, TaleSpire's
-                copy-and-paste building block, with every level stacked at the right height.
-              </p>
-            </div>
-            <figure class="fig">
-              <a class="shot" href="assets/img/step-build.webp">
-                <img
-                  src="assets/img/step-build.webp"
-                  width="2000"
-                  height="1250"
-                  loading="lazy"
-                  alt="The Build screen: thumbnails of the Mine Level, Inn Ground Floor and Gorge Floor, 'The whole map, every level, in one slab', a Copy slab button and two short paste steps."
-                />
-              </a>
-              <figcaption>All three levels, built and ready to copy.</figcaption>
-            </figure>
-          </li>
-          <li class="step">
-            <div class="step__text">
-              <span class="step__n" aria-hidden="true">4</span>
-              <h3>Paste it into TaleSpire</h3>
-              <p>
-                Copy it, open TaleSpire's build mode, press Ctrl+V and place it. Your whole dungeon arrives in
-                one go.
-              </p>
-            </div>
-            <figure class="fig">
-              <a class="shot shot--game" href="assets/img/in-talespire.webp">
-                <img
-                  src="assets/img/in-talespire.webp"
-                  width="1480"
-                  height="833"
-                  loading="lazy"
-                  alt="The built map in TaleSpire, seen from above at an angle: stone mine tunnels and chambers with two flooded pools, joined by corridors to a timber-framed inn on the right, all on a dark background."
-                />
-              </a>
-              <figcaption>
-                The same map in TaleSpire.
-                <small>TaleSpire screenshot; TaleSpire is © Bouncyrock Entertainment.</small>
-              </figcaption>
-            </figure>
-          </li>
-        </ol>
       </section>
 
       <section class="know" id="know" aria-labelledby="know-h">
         <div class="wrap">
-          <p class="eyebrow">Before you start</p>
-          <h2 id="know-h">Good to know</h2>
-          <ul class="know__list">
-            <li>
-              <h3>You need TaleSpire</h3>
-              <p>Install it on the same computer, so Slabyrinth builds with the pieces your game has.</p>
-            </li>
-            <li>
-              <h3>You bring your own Claude key</h3>
-              <p>
-                Slabyrinth uses an API key you create at
-                <a href="https://console.anthropic.com/">Anthropic</a>, and Anthropic bills you for what you
-                use. What a map costs varies: it depends on its size, the Claude model you choose and how many
-                changes you ask for. The app keeps a running total as you go, and can warn you when a request
-                or a map passes an amount you set.
-              </p>
-            </li>
-            <li>
-              <h3>Your key stays on your computer</h3>
-              <p>It's stored securely on your PC and only ever sent to Anthropic. No sign-up, no tracking.</p>
-            </li>
-            <li>
-              <h3>Free and open source</h3>
-              <p>Slabyrinth itself costs nothing, and anyone can read its code.</p>
-            </li>
-          </ul>
+          <h2 id="know-h">Like any good&nbsp;dungeon, it&nbsp;needs a&nbsp;key</h2>
+          <dl class="facts">
+            <div>
+              <dt>TaleSpire, on the same computer</dt>
+              <dd>
+                Slabyrinth builds with the pieces in your copy of the game, and notices when an update adds
+                new ones.
+              </dd>
+            </div>
+            <div>
+              <dt>Your own Claude key</dt>
+              <dd>
+                To talk to Claude, the app needs an API key, which you make on
+                <a href="https://console.anthropic.com/settings/keys">Anthropic's site</a>. They bill you for
+                what you use, and the app keeps count and can warn you at a limit you set. The key is saved on
+                your computer and only ever sent to Anthropic.
+              </dd>
+            </div>
+          </dl>
         </div>
       </section>
 
       <section class="final" id="download" aria-labelledby="final-h">
         <div class="wrap final__in">
-          <h2 id="final-h">Draw your next dungeon tonight</h2>
-          <div class="dl">
-            <a class="btn btn--primary btn--big" href="https://github.com/mwaboff/slabyrinth/releases/latest">
+          <h2 id="final-h">Go on, build them their carnival</h2>
+          <div>
+            <a class="btn btn--big" href="https://github.com/mwaboff/slabyrinth/releases/latest">
               <svg class="i" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" />
               </svg>
-              Download
+              Download Slabyrinth
             </a>
-            <p class="fine">Available for Windows and Linux.</p>
-            <p class="fine fine--note">
-              On Windows you may see “Windows protected your PC” the first time. Click
-              <strong>More info</strong>, then <strong>Run anyway</strong>.
+            <p class="fine">
+              This is my hobby project, so it's free and open source. You don't need an account with me, and I
+              don't track you.
+            </p>
+            <p class="fine">
+              Pick <strong>Setup</strong> for Windows or <strong>AppImage</strong> for Linux. Windows hasn't
+              met this app yet, so if it says “Windows protected your PC”, click <strong>More info</strong>,
+              then <strong>Run anyway</strong>.
             </p>
           </div>
         </div>
@@ -269,8 +348,8 @@
         <p>
           Slabyrinth is an unofficial, fan-made tool. It is not affiliated with, endorsed by or sponsored by
           Bouncyrock Entertainment (TaleSpire) or Anthropic (Claude). TaleSpire and Claude are trademarks of
-          their respective owners. The in-game image is a TaleSpire screenshot; TaleSpire is © Bouncyrock
-          Entertainment.
+          their respective owners. The 3D pictures show Slabyrinth's own view, not the game; the pieces in
+          them are TaleSpire's, © Bouncyrock Entertainment.
         </p>
         <p>
           © 2026 Michael Aboff, released under the MIT License. Fonts: Cinzel, Lora and Source Sans 3 under

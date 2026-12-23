@@ -1,15 +1,31 @@
 /**
- * Marketing screenshots for the landing page (site/) and preview shots of the page itself.
- * NOT part of `npm run test:e2e` (playwright.config.ts only matches *.spec.ts); run with
- * `npm run capture:site` from the repo root (builds the test bundle first).
+ * The landing page's pictures (site/) and preview shots of the page itself. NOT part of `npm run test:e2e`
+ * (playwright.config.ts only matches *.spec.ts); run with `npm run capture:site` from the repo root (it builds the
+ * capture's own bundle first: scripts/site-capture/). One picture alone, by its test's name:
+ * `npm run capture:site -w @slabyrinth/desktop -- -g "another place: ship"`.
  *
- * Same safety as the e2e specs: hidden window, throwaway userData, scripted provider instead of Anthropic
- * (no network, no API cost), memory clipboard, no TaleSpire lookup or launch (SLABYRINTH_E2E=1).
- * Output: site/assets/img/*.webp (app, 2x, downscaled) and docs/renders/site-*.png (page previews).
- * SLABYRINTH_CAPTURE_PROJECT=<path to a .slabyrinth file> shoots that map instead of the scripted one
- * (the file is copied into the throwaway userData first; see the project test below).
+ * Same safety as the e2e specs: hidden window, throwaway settings and maps, scripted provider instead of Anthropic (no
+ * network, no API cost), memory clipboard, no launch of the game. One difference: the 3D view shows the pieces' real
+ * shapes, so the app reads them from this computer's TaleSpire install, read-only, as `npm run render` does. What it
+ * reads stays in .cache/site-capture/ (git-ignored) and is kept between runs; the first run takes minutes.
+ *
+ * The maps are the ones Claude built for the page from a GM's words, each a project file in e2e/site/ with its real
+ * conversation, versions and times (scripts/site-capture/build-folder.ts --page writes them). To show another build of a
+ * map, put its file there and turn the camera to it. No map of a user, no community design.
+ *
+ * Output: site/assets/img/*.webp (their sizes are the width and height in site/index.html) and docs/renders/site-*.png
+ * (page previews, git-ignored). SITE_CAPTURE_OUT=<folder> puts trial pictures there instead of in site/.
  */
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -19,86 +35,54 @@ import {
   test,
   type CDPSession,
   type ElectronApplication,
+  type Locator,
   type Page,
 } from "@playwright/test";
-import { cleanRun, invoke, mainEntry, newRun, unwrap, type Run } from "./helpers";
-import { UI_PLAN } from "./uiScript";
+import { locateTaleSpire } from "@slabyrinth/core";
+import { hostSteamHints, nodeReadonlyFs } from "@slabyrinth/core/cli";
+import { cleanRun, invoke, newRun, unwrap, type Run } from "./helpers";
+import type { ProjectSnapshot } from "../src/shared/ipc";
 
 const repo = (p: string): string => fileURLToPath(new URL(`../../../${p}`, import.meta.url));
+const mainEntry = fileURLToPath(new URL("../out-site/main/index.js", import.meta.url));
+/** Kept between runs: what the app read of the game (its catalog, shapes and measures). All else in it is new per run. */
+const KEPT = repo(".cache/site-capture");
+const KEPT_PARTS = new Set(["catalog", "meshes", "pieces"]);
+const OUT = process.env["SITE_CAPTURE_OUT"] ?? repo("site/assets/img");
+const WINDOW = { width: 1440, height: 900 };
+const THEMES = ["dark", "light"] as const;
 
-const call = (callId: string, name: string, input: unknown) => ({ type: "tool_call", callId, name, input });
-const say = (text: string) => ({ type: "text", text });
-const usage = { inputTokens: 1400, outputTokens: 700, cacheReadTokens: 9000, cacheWriteTokens: 300 };
+// ───────────── the app ─────────────
 
-/** Example A (two levels) with a bookshelf left in the middle of the hall, so the check has something to say. */
-const plan = structuredClone(UI_PLAN);
+interface Shoot {
+  app: ElectronApplication;
+  page: Page;
+  cdp: CDPSession;
+  run: Run;
+}
 
-const STEPS = [
-  {
-    kind: "reply",
-    usage,
-    parts: [
-      say("A crypt beneath a ruined abbey, with a flooded level below. Two quick questions first."),
-      call("tb", "update_brief", { set: { mapType: "Dungeon", system: "daggerheart" } }),
-      call("tq", "ask_questions", {
-        questions: [
-          {
-            id: "q1",
-            text: "Which tier are the players?",
-            default: "Tier 2",
-            options: ["Tier 1", "Tier 2", "Tier 3"],
-          },
-          {
-            id: "q2",
-            text: "How should the lower level feel?",
-            default: "Flooded cistern",
-            options: ["Flooded cistern", "Dry catacombs", "Natural caves"],
-          },
-        ],
-      }),
-    ],
-  },
-  {
-    kind: "reply",
-    usage,
-    parts: [
-      call("tc", "create_plan", {
-        replace: false,
-        summary: "First draft",
-        changes: ["Upper crypts with a pillared hall", "Flooded cistern and drowned chapel below"],
-        plan,
-      }),
-    ],
-  },
-  {
-    kind: "reply",
-    usage,
-    parts: [
-      say(
-        "Here's a first draft: four rooms in the upper crypts, and a flooded cistern below reached by the ossuary stairs.",
-      ),
-    ],
-  },
-  {
-    kind: "reply",
-    usage,
-    parts: [
-      call("te", "edit_plan", {
-        baseVersion: 1,
-        summary: "Cleared the hall",
-        changes: ["Moved the bookshelf from the middle of the hall to the south wall"],
-        ops: [{ op: "update", id: "shelf_mid", set: { at: [19, 13] } }],
-      }),
-    ],
-  },
-  {
-    kind: "reply",
-    usage,
-    parts: [say("Moved the stray bookshelf against the south wall. The plan check is clean now.")],
-  },
-];
-
-async function launchHiDpi(run: Run): Promise<{ app: ElectronApplication; page: Page }> {
+/** The app with a script, set up as a GM's is: hidden, 2x pixels, TaleSpire found, an empty map open. */
+async function open(steps: unknown[]): Promise<Shoot> {
+  const install = (await locateTaleSpire(nodeReadonlyFs, hostSteamHints())).install?.installPath;
+  if (install === undefined)
+    throw new Error("TaleSpire isn't on this computer: the pictures need its pieces");
+  expect(existsSync(mainEntry), `${mainEntry} missing: run npm run capture:site`).toBe(true);
+  const run = newRun("slabyrinth-site-", steps);
+  mkdirSync(KEPT, { recursive: true });
+  for (const e of readdirSync(KEPT))
+    if (!KEPT_PARTS.has(e)) rmSync(path.join(KEPT, e), { recursive: true, force: true, maxRetries: 10 });
+  // (High: a hidden window draws a frame only when asked, so Automatic never climbs to what the card can do)
+  writeFileSync(
+    path.join(KEPT, "settings.json"),
+    JSON.stringify({
+      schema: "slabyrinth/settings@1",
+      talespire: { installPath: install },
+      ui: { view3dDetail: "high" },
+    }),
+  );
+  // an empty folder in place of TaleSpire's own: the app installs and updates its add-on in the one it finds
+  const symbiotes = path.join(run.dir, "Symbiotes");
+  mkdirSync(symbiotes);
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined) env[k] = v;
   delete env["ANTHROPIC_API_KEY"];
@@ -107,100 +91,102 @@ async function launchHiDpi(run: Run): Promise<{ app: ElectronApplication; page: 
     env: {
       ...env,
       SLABYRINTH_E2E: "1",
-      SLABYRINTH_USER_DATA: run.userData,
+      SLABYRINTH_USER_DATA: KEPT,
       SLABYRINTH_E2E_PROVIDER_SCRIPT: run.script,
       SLABYRINTH_E2E_PROVIDER_LOG: run.log,
+      SLABYRINTH_TEST_INSTALL_DIR: install,
+      SLABYRINTH_TEST_SYMBIOTES_DIR: symbiotes,
     },
-    timeout: 30_000,
+    timeout: 60_000,
   });
   const page = await app.firstWindow();
+  await page.emulateMedia({ colorScheme: "dark" });
   await expect(page.locator("html")).toHaveAttribute("data-slabyrinth-ready", "true");
-  return { app, page };
+  const s = { app, page, cdp: await page.context().newCDPSession(page), run };
+  await size(s, WINDOW);
+  const setup = page.getByRole("dialog", { name: "Welcome to Slabyrinth" });
+  await setup.getByLabel("Anthropic API key").fill("sk-ant-e2e-test-0000000000000000");
+  await setup.getByRole("button", { name: "Check key" }).click();
+  await expect(setup.getByText(/Key works/)).toBeVisible({ timeout: 15_000 });
+  await setup.getByRole("button", { name: "Next" }).click();
+  await expect(setup.getByText("TaleSpire found")).toBeVisible({ timeout: 60_000 });
+  await setup.getByRole("button", { name: "Next" }).click();
+  await setup.getByRole("button", { name: "Start mapping" }).click();
+  await expect(setup).toBeHidden();
+  // (the new map opens after the dialog has closed)
+  await expect.poll(async () => (await invoke(page, "project:snapshot", undefined)).ok).toBe(true);
+  return s;
+}
+/** One map's pictures: the app opened with its script, closed whatever happens. */
+async function withApp(steps: unknown[], body: (s: Shoot) => Promise<void>): Promise<void> {
+  const s = await open(steps);
+  try {
+    await body(s);
+  } finally {
+    await s.app.close();
+    cleanRun(s.run);
+  }
+}
+async function size(s: Shoot, w: { width: number; height: number }): Promise<void> {
+  await s.page.setViewportSize(w);
+  await s.cdp.send("Emulation.setDeviceMetricsOverride", { ...w, deviceScaleFactor: 2, mobile: false });
 }
 
-/** Fit the whole level in view (after a panel opens or the level changes). */
-async function fit(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Fit level (0)" }).click();
-  await page.waitForTimeout(400);
+/** What the app's file dialogs answer from now on (scripts/site-capture/world.ts). */
+async function answerDialogs(s: Shoot, files: { open?: string; saveIn?: string }): Promise<void> {
+  await s.app.evaluate((_, f) => {
+    Object.assign(
+      (globalThis as unknown as { __slabyrinthCaptureFiles: object }).__slabyrinthCaptureFiles,
+      f,
+    );
+  }, files);
+}
+/** Where the page's own maps are. */
+const mapFile = (map: string): string => repo(`apps/desktop/e2e/site/${map}.slabyrinth`);
+/** Opens a map: a copy of its file, since the app locks the file it opens and saves in it. */
+async function openMap(s: Shoot, file: string): Promise<ProjectSnapshot> {
+  const copy = path.join(s.run.dir, path.basename(file));
+  copyFileSync(file, copy);
+  await answerDialogs(s, { open: copy });
+  const opened = unwrap(await invoke(s.page, "project:open", {}));
+  if (!opened?.plan) throw new Error(`the app did not open ${file}`);
+  await expect(
+    s.page.getByRole("button", { name: new RegExp(`Approve plan v${String(opened.head)}`) }),
+  ).toBeEnabled({ timeout: 120_000 });
+  return opened;
+}
+// ───────────── the camera ─────────────
+
+interface Clip {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+async function boxOf(l: Locator): Promise<Clip> {
+  const b = await l.boundingBox();
+  if (!b) throw new Error(`not on screen: ${l.toString()}`);
+  return b;
+}
+/** The largest part of `b` with this shape, in its middle. */
+function middle(b: Clip, aspect: number): Clip {
+  const width = Math.min(b.width, b.height * aspect);
+  const height = width / aspect;
+  return { x: b.x + (b.width - width) / 2, y: b.y + (b.height - height) / 2, width, height };
 }
 
-/**
- * Frame what is drawn on a level rather than its whole bounds (a real map rarely fills them). Fit first,
- * find the bounding box of the wall ink on the map canvas (bright pixels in dark theme, dark ones in light),
- * then zoom and centre through the map view's own navigation events. Navigation only; the project is unchanged.
- */
-async function frame(page: Page): Promise<void> {
-  await fit(page);
-  const map = page.getByRole("application", { name: /^Map of / });
-  const box = await map.boundingBox();
-  if (!box) return;
-  const ink = await page.evaluate(() => {
-    const cv = document.querySelector<HTMLCanvasElement>("canvas.canvas__el");
-    const ctx = cv?.getContext("2d");
-    if (!cv || !ctx || cv.width === 0) return null;
-    const light = document.documentElement.getAttribute("data-theme") === "light";
-    const { data, width, height } = ctx.getImageData(0, 0, cv.width, cv.height);
-    let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
-    for (let y = 0; y < height; y += 2)
-      for (let x = 0; x < width; x += 2) {
-        const i = (y * width + x) * 4;
-        const lum = 0.2126 * (data[i] ?? 0) + 0.7152 * (data[i + 1] ?? 0) + 0.0722 * (data[i + 2] ?? 0);
-        if ((data[i + 3] ?? 0) > 200 && (light ? lum < 70 : lum > 190)) {
-          if (x < x0) x0 = x;
-          if (y < y0) y0 = y;
-          if (x > x1) x1 = x;
-          if (y > y1) y1 = y;
-        }
-      }
-    if (!Number.isFinite(x0)) return null;
-    const r = cv.getBoundingClientRect();
-    const k = r.width / cv.width;
-    return { x0: r.left + x0 * k, y0: r.top + y0 * k, x1: r.left + x1 * k, y1: r.top + y1 * k };
-  });
-  if (!ink) return;
-  // Where fit() put the level (same formula as MapView: 48 px padding, 24 px per cell at zoom 1).
-  const snap = unwrap(await invoke(page, "project:snapshot", undefined));
-  const name = (await map.getAttribute("aria-label")) ?? "";
-  const level = snap.plan?.levels.find((l) => name.includes(`, ${l.name}`)) ?? snap.plan?.levels[0];
-  if (!level) return;
-  const b = level.bounds;
-  const z = Math.min((box.width - 96) / (b.w * 24), (box.height - 96) / (b.h * 24));
-  const s = 24 * z;
-  const pan = [(box.width - b.w * s) / 2 - b.x * s, (box.height - b.h * s) / 2 - b.y * s] as const;
-  const cell = [
-    ((ink.x0 + ink.x1) / 2 - box.x - pan[0]) / s,
-    ((ink.y0 + ink.y1) / 2 - box.y - pan[1]) / s,
-  ] as const;
-  const pad = 56;
-  const f = Math.min(
-    (box.width - 2 * pad) / (ink.x1 - ink.x0),
-    (box.height - 2 * pad) / (ink.y1 - ink.y0),
-    4,
-  );
-  console.log(
-    `frame ${level.name}: ink ${Math.round(ink.x1 - ink.x0)}x${Math.round(ink.y1 - ink.y0)} zoom ${z.toFixed(3)} x${f.toFixed(2)}`,
-  );
-  // The map view's own navigation events: zoom about the centre, then centre on a cell.
-  await page.evaluate((nz) => window.dispatchEvent(new CustomEvent("slab:zoom", { detail: nz })), z * f);
-  await page.waitForTimeout(300);
-  await page.evaluate((c) => window.dispatchEvent(new CustomEvent("slab:revealCell", { detail: c })), [
-    cell[0] - 0.5,
-    cell[1] - 0.5,
-  ] as const);
-  await page.waitForTimeout(400);
-}
-
-/** Screenshot → downscaled WebP (encoded by Chromium in the page; no extra dependencies). */
-async function shotWebp(page: Page, cdp: CDPSession, name: string, width = 2000): Promise<void> {
+/** A picture of the window, or of `clip` of it, as WebP `width` pixels wide (Chromium encodes it: no dependency). */
+async function shoot(s: Shoot, name: string, width: number, clip?: Clip): Promise<void> {
+  const { page, cdp } = s;
   await page.mouse.move(0, 0); // nothing hovered
   await page.evaluate(() => {
     (document.activeElement as HTMLElement | null)?.blur(); // no focus rings in frame
   });
-  // Playwright's screenshot settles transitions (animations: "disabled") but returns CSS pixels for an
-  // Electron page; the 2x capture comes straight from CDP right after it.
-  await page.screenshot({ animations: "disabled" });
-  const { data: png } = await cdp.send("Page.captureScreenshot", { format: "png" });
-  const b64 = await page.evaluate(
+  const { data: png } = await cdp.send("Page.captureScreenshot", {
+    format: "png",
+    ...(clip ? { clip: { ...clip, scale: 1 } } : {}),
+  });
+  const webp = await page.evaluate(
     async ([data, w]) => {
       const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
       const bmp = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
@@ -211,292 +197,267 @@ async function shotWebp(page: Page, cdp: CDPSession, name: string, width = 2000)
       if (!ctx) throw new Error("no 2d context");
       ctx.imageSmoothingQuality = "high";
       ctx.drawImage(bmp, 0, 0, outW, outH);
-      const blob = await cv.convertToBlob({ type: "image/webp", quality: 0.86 });
+      const blob = await cv.convertToBlob({ type: "image/webp", quality: 0.82 });
       const buf = new Uint8Array(await blob.arrayBuffer());
-      let s = "";
-      for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
-      return `${outW}x${outH}:${btoa(s)}`;
+      let str = "";
+      for (let i = 0; i < buf.length; i += 0x8000) str += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+      return { size: `${String(outW)}x${String(outH)}`, data: btoa(str) };
     },
     [png, width] as const,
   );
-  const [size, data] = b64.split(":") as [string, string];
-  writeFileSync(repo(`site/assets/img/${name}.webp`), Buffer.from(data, "base64"));
-  console.log(`site/assets/img/${name}.webp ${size}`);
+  const file = Buffer.from(webp.data, "base64");
+  writeFileSync(path.join(OUT, `${name}.webp`), file);
+  console.log(`${name}.webp ${webp.size}, ${String(Math.round(file.length / 1024))} KB`);
+}
+/** The same picture in dark and in light: `<name>-dark`, `<name>-light`. */
+async function shootBoth(s: Shoot, name: string, width: number, clip?: Clip): Promise<void> {
+  for (const t of THEMES) {
+    await s.page.emulateMedia({ colorScheme: t });
+    await expect(s.page.locator("html")).toHaveAttribute("data-theme", t);
+    await s.page.waitForTimeout(800);
+    await shoot(s, `${name}-${t}`, width, clip);
+  }
+  await s.page.emulateMedia({ colorScheme: "dark" });
 }
 
+interface View {
+  target: { x: number; y: number; z: number };
+  distance: number;
+  bearing: number;
+  elevation: number;
+}
+/** What the 3D tab gives a test build (View3dStage.tsx). */
+interface Tab {
+  __slabyrinthView3dTab?: {
+    state: string;
+    api: { header: { pendingDetail: number } | null; getCamera(): View; setCamera(v: View): void } | null;
+  };
+}
+
+/** The 3D tab over the whole window (the chat and the list of kinds hidden), with every piece's real shape in it. */
+async function open3d(page: Page): Promise<void> {
+  await page.keyboard.press("Control+\\");
+  await expect(page.getByRole("complementary", { name: "Chat (collapsed)" })).toBeVisible();
+  await page.getByRole("tab", { name: "3D", exact: true }).click();
+  const hint = page.getByRole("button", { name: "Got it" });
+  await expect(hint).toBeVisible({ timeout: 120_000 });
+  await hint.click();
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const t = (window as unknown as Tab).__slabyrinthView3dTab;
+          return t?.state === "ready" ? (t.api?.header?.pendingDetail ?? -1) : -1;
+        }),
+      { timeout: 600_000 },
+    )
+    .toBe(0);
+  // no box, no colour and no far part it would have to excuse
+  await expect(page.getByRole("status", { name: "3D view status" })).toBeEmpty({ timeout: 60_000 });
+  await page.getByRole("button", { name: /Collapse kinds of piece/ }).click();
+}
 /**
- * Launch hidden at 1440×900 CSS px with 2x pixels, walk the first-run setup (no real key: the scripted
- * provider accepts any). Its "Continue without it" also keeps the "TaleSpire wasn't found" banner away (e2e runs never
- * look for the game). Setup leaves an empty untitled map open.
+ * Frames the whole map, then turns the camera as asked. `near`: the part of that distance; `shift`: the point looked
+ * at, moved in tiles (east, up, north).
  */
-async function prepare(run: Run): Promise<{ app: ElectronApplication; page: Page; cdp: CDPSession }> {
-  const { app, page } = await launchHiDpi(run);
-  await page.setViewportSize({ width: 1440, height: 900 });
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Emulation.setDeviceMetricsOverride", {
-    width: 1440,
-    height: 900,
-    deviceScaleFactor: 2,
-    mobile: false,
+async function look(
+  page: Page,
+  o: { bearing: number; elevation: number; near: number; shift?: [east: number, up: number, north: number] },
+): Promise<void> {
+  await page.getByRole("button", { name: "Frame all" }).click();
+  await page.waitForTimeout(1500);
+  await page.evaluate((o) => {
+    const api = (window as unknown as Tab).__slabyrinthView3dTab?.api;
+    if (!api) throw new Error("no 3D view");
+    const { target: t, distance } = api.getCamera();
+    const [east, up, north] = o.shift ?? [0, 0, 0];
+    api.setCamera({
+      target: { x: t.x + east, y: t.y + up, z: t.z + north },
+      distance: distance * o.near,
+      bearing: o.bearing,
+      elevation: o.elevation,
+    });
+  }, o);
+  await page.waitForTimeout(2500);
+}
+
+// ───────────── the pictures ─────────────
+
+const usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
+const search = {
+  type: "tool_call",
+  callId: "f",
+  name: "find_pieces",
+  input: { words: "beam", kind: "prop" },
+};
+
+test("the game's pieces are read and measured (minutes, the first time)", async () => {
+  test.setTimeout(60 * 60_000);
+  const steps = [search, { type: "text", text: "Found them." }].map((p) => ({
+    kind: "reply",
+    usage,
+    parts: [p],
+  }));
+  await withApp(steps, async ({ page }) => {
+    // (one question to the piece search, and the app measures them: it keeps what it measured)
+    await page.getByLabel("Message Slabyrinth").fill("Which beams are there?");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(5000);
+    await expect
+      .poll(async () => unwrap(await invoke(page, "meshes:info", undefined)).extracting, {
+        timeout: 55 * 60_000,
+        intervals: [5000],
+      })
+      .toBe(false);
+    console.log(unwrap(await invoke(page, "meshes:info", undefined)).message);
   });
-  const setup = page.getByRole("dialog", { name: "Welcome to Slabyrinth" });
-  await setup.getByLabel("Anthropic API key").fill("sk-ant-e2e-test-0000000000000000");
-  await setup.getByRole("button", { name: "Check key" }).click();
-  await expect(setup.getByText(/Key works/)).toBeVisible({ timeout: 15_000 });
-  await setup.getByRole("button", { name: "Next" }).click();
-  await setup.getByRole("button", { name: "Continue without it" }).click();
-  await setup.getByRole("radio", { name: "Daggerheart" }).click();
-  await setup.getByRole("button", { name: "Start mapping" }).click();
-  await expect(setup).toBeHidden();
-  return { app, page, cdp };
-}
-
-/**
- * Optional: shoot an existing project instead of the scripted map. The file is COPIED into the throwaway
- * userData's projects folder (safe mode uses <userData>/Projects), so the original is never opened or changed.
- * Its conversation, versions and builds are already in the file: no provider calls are made.
- */
-const CAPTURE_PROJECT = process.env["SLABYRINTH_CAPTURE_PROJECT"];
-
-test("app screenshots for the landing page (scripted map)", async () => {
-  test.skip(Boolean(CAPTURE_PROJECT), "SLABYRINTH_CAPTURE_PROJECT is set: the project capture runs instead");
-  test.setTimeout(240_000);
-  const run = newRun("slabyrinth-site-", STEPS);
-  const { app, page, cdp } = await prepare(run);
-  try {
-    unwrap(await invoke(page, "project:rename", { name: "The Drowned Abbey" }));
-
-    // 1 · Talk
-    const composer = page.getByLabel("Message Slabyrinth");
-    await composer.fill("A two-level crypt under a ruined abbey for four players");
-    await composer.press("Enter");
-    const card = page.getByRole("group", { name: "Clarifying questions" });
-    await expect(card.getByText("Which tier are the players?")).toBeVisible({ timeout: 20_000 });
-    await card.getByRole("button", { name: "Tier 2" }).click();
-    await card.getByRole("button", { name: "Flooded cistern" }).click();
-    await shotWebp(page, cdp, "step-talk");
-    await card.getByRole("button", { name: "Send answers" }).click();
-    const approve1 = page.getByRole("button", { name: /Approve plan v1/ });
-    await expect(approve1).toBeVisible({ timeout: 30_000 });
-    await expect(approve1).toBeEnabled({ timeout: 10_000 });
-
-    // 3 · Check (v1 has a warning)
-    await page.getByRole("button", { name: /warning/ }).click();
-    const issues = page.getByRole("dialog", { name: "Plan issues" });
-    await expect(issues.getByText(/bookshelf "shelf_mid"/)).toBeVisible();
-    await shotWebp(page, cdp, "step-check");
-    await page.keyboard.press("Escape");
-    await expect(issues).toBeHidden();
-
-    // Fix it through chat → v2, issue-free
-    await composer.fill("Fix the issue in the hall");
-    await composer.press("Enter");
-    const approve2 = page.getByRole("button", { name: /Approve plan v2/ });
-    await expect(approve2).toBeVisible({ timeout: 30_000 });
-    await expect(approve2).toBeEnabled({ timeout: 10_000 });
-    await expect(page.getByRole("button", { name: /warning/ })).toHaveCount(0);
-
-    // Hero · L1, clean, room key open
-    const showKey = page.getByRole("button", { name: /Show room key/ });
-    if (await showKey.isVisible()) await showKey.click();
-    const key = page.getByRole("complementary", { name: "Room key" });
-    await expect(key).toBeVisible();
-    await fit(page);
-    await shotWebp(page, cdp, "hero", 2400);
-
-    // 2 · Plan · L2 with a room selected
-    await page.getByRole("tab", { name: /L2 Cistern Depths/ }).click();
-    const map2 = page.getByRole("application", { name: /Map of L2, Cistern Depths/ });
-    await expect(map2).toBeVisible();
-    await key.getByRole("button", { name: /Flooded Cistern/ }).click();
-    await expect(key.getByRole("button", { name: /Flooded Cistern/, expanded: true })).toBeVisible();
-    await fit(page);
-    await shotWebp(page, cdp, "step-plan");
-
-    // Light mode · L1 with the hall selected
-    await page.getByRole("tab", { name: /L1 Upper Crypts/ }).click();
-    await page.getByRole("button", { name: /^Settings/ }).click();
-    const settings = page.getByRole("dialog", { name: "Settings" });
-    await settings.getByRole("button", { name: "Appearance" }).click();
-    await settings.getByRole("radio", { name: "Light" }).click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-    await settings.getByRole("button", { name: "Done" }).click();
-    await expect(settings).toBeHidden();
-    await key.getByRole("button", { name: /Hall of Pillars/ }).click();
-    await expect(key.getByText("GM notes")).toBeVisible();
-    await fit(page);
-    await shotWebp(page, cdp, "light");
-
-    // Back to dark → 4 · Build
-    await page.getByRole("button", { name: /^Settings/ }).click();
-    await settings.getByRole("button", { name: "Appearance" }).click();
-    await settings.getByRole("radio", { name: "Dark" }).click();
-    await settings.getByRole("button", { name: "Done" }).click();
-    await approve2.click();
-    const dlg = page.getByRole("dialog", { name: "Approve v2" });
-    await dlg.getByRole("button", { name: "Approve & build" }).click();
-    await expect(page.getByRole("heading", { name: "Built from v2" })).toBeVisible({ timeout: 60_000 });
-    await expect(page.getByText("Build check passed")).toBeVisible();
-    await shotWebp(page, cdp, "step-build");
-  } finally {
-    await app.close();
-    cleanRun(run);
-  }
 });
 
-const esc = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/**
- * Scroll the conversation like a user would (mouse wheel over the thread): to the top, the bottom, or until
- * the message matching `target` sits near the top. The thread keeps itself pinned against programmatic scrolls.
- */
-async function scrollChat(page: Page, target: "top" | "bottom" | RegExp): Promise<void> {
-  const thread = page.getByRole("log", { name: "Conversation" });
-  const tb = await thread.boundingBox();
-  if (!tb) return;
-  await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2);
-  if (typeof target === "string") {
-    for (let i = 0; i < 40; i++) await page.mouse.wheel(0, target === "top" ? -2000 : 2000);
-    await page.waitForTimeout(300);
-    return;
-  }
-  // Approach from the bottom (newest first), as a reader scrolling back would.
-  for (let i = 0; i < 40; i++) await page.mouse.wheel(0, 2000);
-  await page.waitForTimeout(300);
-  const msg = thread.getByText(target).last();
-  for (let i = 0; i < 80; i++) {
-    const mb = await msg.boundingBox();
-    if (!mb) break;
-    const off = mb.y - (tb.y + 16);
-    if (Math.abs(off) < 40) break;
-    await page.mouse.wheel(0, Math.max(-400, Math.min(400, off)));
-    await page.waitForTimeout(60);
-  }
-  await page.waitForTimeout(300);
+/** The chat from the GM's message number `from` (1: the first) to the card of version `to`, as it stands in the app. */
+async function shootChat(s: Shoot, name: string, from: number, to: number): Promise<void> {
+  const { page } = s;
+  await size(s, { width: WINDOW.width, height: 6000 }); // all of it on screen
+  await page.waitForTimeout(1500);
+  const chat = await boxOf(page.getByRole("complementary", { name: "Chat", exact: true }));
+  const first = await boxOf(page.locator(".msg-user").nth(from - 1));
+  const last = await boxOf(page.locator(".upd").filter({ hasText: new RegExp(`^v${String(to)}\\D`) }));
+  const y = first.y - 16;
+  await shootBoth(s, name, 800, { x: chat.x, y, width: chat.width, height: last.y + last.height + 11 - y });
+  await size(s, WINDOW);
 }
 
+test("the carnival: the chat, the 3D view, the build", async () => {
+  test.setTimeout(30 * 60_000);
+  await withApp([], async (s) => {
+    const { page } = s;
+    const { head } = await openMap(s, mapFile("carnival"));
+    await shootChat(s, "versions", 1, 2);
+    await open3d(page);
+    // (the top left stays empty: the page lays the request over it)
+    await look(page, { bearing: 168, elevation: 15, near: 0.44, shift: [-3.5, -1, -2] });
+    await shootBoth(s, "hero", 2400);
+    await shoot(s, "hero-phone", 780, middle(await boxOf(page.locator(".v3stage")), 780 / 900));
+
+    const v = `v${String(head)}`;
+    await page.getByRole("button", { name: new RegExp(`Approve plan ${v}`) }).click();
+    await page
+      .getByRole("dialog", { name: `Approve ${v}` })
+      .getByRole("button", { name: /Approve.* build/ })
+      .click();
+    await expect(page.getByRole("heading", { name: `Built from ${v}` })).toBeVisible({ timeout: 120_000 });
+    // a smaller window: this picture stands in one column of the page, and its words should still be read
+    await size(s, { width: 1040, height: 650 });
+    await page.waitForTimeout(1500);
+    await shootBoth(s, "build", 1600);
+  });
+});
+
+test("the dungeon: the plan with the chat, the 3D view", async () => {
+  test.setTimeout(30 * 60_000);
+  await withApp([], async (s) => {
+    const { page } = s;
+    await openMap(s, mapFile("dungeon"));
+    await page.getByRole("tab", { name: /Crypt and cells/ }).click();
+    if (!(await page.getByRole("complementary", { name: "Room key" }).isVisible()))
+      await page.getByRole("button", { name: /Show room key/ }).click();
+    await page.getByRole("button", { name: "Fit level (0)" }).click();
+    // closer, about a point left of and above the rooms: that brings them into the middle
+    const map = await boxOf(page.getByRole("application", { name: /^Map of / }));
+    await page.mouse.move(map.x + map.width * 0.374, map.y + map.height * 0.338);
+    await page.mouse.wheel(0, -270);
+    await page.waitForTimeout(800);
+    await shootBoth(s, "plan", 2000);
+    await shootBoth(s, "plan-phone", 780, middle(map, 1));
+    await open3d(page);
+    // (its tab in the 3D view hides the level above, the keep)
+    await page.getByRole("tab", { name: /Crypt and cells/ }).click();
+    await look(page, { bearing: 215, elevation: 54, near: 0.35, shift: [-3.5, -4, 5.5] });
+    await shootPlace(s, "place-dungeon", 1200, 1200 / 750);
+  });
+});
+
+// (the ship has the page's large slot, the others the small ones)
+for (const { map, picture, width, height, view } of [
+  {
+    map: "ship",
+    picture: "place-ship",
+    width: 1600,
+    height: 1100,
+    view: { bearing: 137, elevation: 15, near: 0.505, shift: [4, -1.3, 3.2] },
+  },
+  {
+    map: "christmas-market",
+    picture: "place-market",
+    width: 1200,
+    height: 750,
+    view: { bearing: 205, elevation: 26, near: 0.55, shift: [-1.5, -3.5, -2] },
+  },
+] satisfies Array<{
+  map: string;
+  picture: string;
+  width: number;
+  height: number;
+  view: Parameters<typeof look>[1];
+}>)
+  test(`another place: ${map}`, async () => {
+    test.setTimeout(30 * 60_000);
+    await withApp([], async (s) => {
+      await openMap(s, mapFile(map));
+      await open3d(s.page);
+      await look(s.page, view);
+      await shootPlace(s, picture, width, width / height);
+    });
+  });
+
 /**
- * Shot list for an existing project (one map end to end; every frame 1440×900 CSS px at 2x, map framed
- * on what is drawn, room key open, chat at its latest message unless noted):
- *   hero        Map · L1
- *   step-plan   Map · L1 · History panel open (named versions)
- *   step-talk   Map · L3 · chat scrolled to the first message
- *   step-check  Plan issues popover if the head version has findings; otherwise Map · L2 with the chat
- *               scrolled to the message matching SLABYRINTH_CAPTURE_CHECK (regex), or skipped
- *   export      Map · L1 · Export PNG dialog open (print-light preview)
- *   step-build  Build tab of the latest build
- *   light       Light theme · Map · L1
+ * A build folder (scripts/site-capture/build-folder.ts), named by SLABYRINTH_BUILD_FOLDER: its project file opened in
+ * the app, every level's floor plan exported beside it by the app (map.png, or map-<level>.png), and the slabs the app
+ * then copies compared with the folder's own.
  */
-test("app screenshots for the landing page (existing project)", async () => {
-  test.skip(!CAPTURE_PROJECT, "set SLABYRINTH_CAPTURE_PROJECT to a .slabyrinth file to use this capture");
-  test.setTimeout(300_000);
-  const source = CAPTURE_PROJECT ?? "";
-  const run = newRun("slabyrinth-site-project-", STEPS);
-  const projects = path.join(run.userData, "Projects");
-  mkdirSync(projects, { recursive: true });
-  const copy = path.join(projects, path.basename(source));
-  copyFileSync(source, copy); // the original is only read, never opened by the app
-  const { app, page, cdp } = await prepare(run);
-  try {
-    // Home → the copied project.
-    await page.getByRole("button", { name: /^Slabyrinth$/ }).click();
-    const listed = unwrap(await invoke(page, "project:list", undefined)).find(
-      (p) => path.basename(p.path) === path.basename(copy),
-    );
-    if (!listed) throw new Error("copied project not listed on Home");
-    const cont = page.getByRole("region", { name: "Continue" });
-    if (await cont.getByRole("heading", { name: listed.name, exact: true }).isVisible()) {
-      await cont.getByRole("button", { name: /Continue/ }).click();
-    } else {
-      await page
-        .getByRole("group", { name: new RegExp(`^${esc(listed.name)},`) })
-        .getByRole("button", { name: listed.name, exact: true })
-        .first()
-        .click();
-    }
-    await expect(page.getByRole("application", { name: /Map of L1/ })).toBeVisible({ timeout: 20_000 });
+test("a build folder: its floor plan, and its slabs from the app", async () => {
+  const folder = process.env["SLABYRINTH_BUILD_FOLDER"];
+  test.skip(folder === undefined, "SLABYRINTH_BUILD_FOLDER names no folder");
+  if (folder === undefined) return;
+  test.setTimeout(10 * 60_000);
+  const name = path.basename(folder);
+  const slabs = readdirSync(folder)
+    .filter((f) => /^slab-\d+-of-\d+\.txt$/.test(f))
+    .sort((a, b) => Number(a.split("-")[1]) - Number(b.split("-")[1]))
+    .map((f) => readFileSync(path.join(folder, f), "utf8").trim());
+  await withApp([], async (s) => {
+    const { page, run } = s;
+    const { plan } = await openMap(s, path.join(folder, `${name}.slabyrinth`));
+    const levels = plan?.levels ?? [];
 
-    const levelTab = (n: number) => page.getByRole("tab", { name: new RegExp(`^L${n}\\b`) });
-    const showKey = async () => {
-      const btn = page.getByRole("button", { name: /Show room key/ });
-      if (await btn.isVisible()) await btn.click();
-    };
-
-    // hero
-    await page.getByRole("tab", { name: "Map", exact: true }).click();
-    await levelTab(1).click();
-    await showKey();
-    await frame(page);
-    await shotWebp(page, cdp, "hero", 2400);
-
-    // step-plan: history
-    await page.getByRole("button", { name: /^History · \d+/ }).click();
-    await expect(page.getByRole("complementary", { name: "Version history" })).toBeVisible();
-    await frame(page);
-    await shotWebp(page, cdp, "step-plan");
-    await page.getByRole("button", { name: "Close history (H)" }).click();
-
-    // step-talk: the conversation from its first message, next to the level drawn last (L3)
-    await levelTab(3).click();
-    await showKey();
-    await frame(page);
-    await scrollChat(page, "top");
-    await shotWebp(page, cdp, "step-talk");
-
-    // step-check: open findings on the head version if any; else the chat message matching
-    // SLABYRINTH_CAPTURE_CHECK (e.g. where the plan check's findings were handed back to Claude), on L2
-    await levelTab(2).click();
-    await showKey();
-    await frame(page);
-    const chip = page.getByRole("button", { name: /\d+ (warning|error|issue|blocking)/i });
-    const check = process.env["SLABYRINTH_CAPTURE_CHECK"];
-    if (await chip.isVisible()) {
-      await chip.click();
-      await expect(page.getByRole("dialog", { name: "Plan issues" })).toBeVisible();
-      await shotWebp(page, cdp, "step-check");
-      await page.keyboard.press("Escape");
-    } else if (check) {
-      await scrollChat(page, new RegExp(check));
-      await shotWebp(page, cdp, "step-check");
-    } else {
-      console.log("step-check: no open findings and no SLABYRINTH_CAPTURE_CHECK, not captured");
-    }
-    await scrollChat(page, "bottom");
-
-    // export
-    await levelTab(1).click();
-    await frame(page);
-    // export
-    await page.getByRole("button", { name: /Export PNG/ }).click();
+    await answerDialogs(s, { saveIn: run.dir });
+    await page.getByRole("button", { name: "Export PNG" }).click();
     const png = page.getByRole("dialog", { name: "Export PNG" });
-    await expect(png).toBeVisible();
-    await page.waitForTimeout(800); // preview render
-    await shotWebp(page, cdp, "export");
-    await png.getByRole("button", { name: "Cancel" }).click();
+    if (levels.length > 1) await png.getByRole("radio", { name: "All levels" }).click();
+    await png.getByLabel("Pixels per square").selectOption("50");
+    await png.getByRole("button", { name: "Export…" }).click();
+    await expect(png).toBeHidden({ timeout: 60_000 });
+    const made = readdirSync(run.dir).filter((f) => f.endsWith(".png"));
+    expect(made).toHaveLength(levels.length);
+    for (const f of made) {
+      const level = levels.find((l) => f.endsWith(`-${l.id}.png`));
+      copyFileSync(path.join(run.dir, f), path.join(folder, level ? `map-${level.id}.png` : "map.png"));
+    }
 
-    // step-build
-    await page.getByRole("tab", { name: "Build", exact: true }).click();
-    await expect(page.getByRole("heading", { name: /^Built from v\d+/ })).toBeVisible({ timeout: 60_000 });
-    await shotWebp(page, cdp, "step-build");
-
-    // light
-    await page.getByRole("button", { name: /^Settings/ }).click();
-    const settings = page.getByRole("dialog", { name: "Settings" });
-    await settings.getByRole("button", { name: "Appearance" }).click();
-    await settings.getByRole("radio", { name: "Light" }).click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-    await settings.getByRole("button", { name: "Done" }).click();
-    await expect(settings).toBeHidden();
-    await page.getByRole("tab", { name: "Map", exact: true }).click();
-    await levelTab(1).click();
-    await showKey();
-    await frame(page);
-    await shotWebp(page, cdp, "light");
-  } finally {
-    await app.close();
-    cleanRun(run); // removes the copy too
-  }
+    const built = unwrap(await invoke(page, "compile:run", {}));
+    expect(built.chunks.map((c) => c.slab)).toEqual(slabs);
+    console.log(
+      `${name}: ${String(made.length)} floor plan(s); the app builds the folder's ${String(slabs.length)} slab(s)`,
+    );
+  });
 });
+
+/** The 3D view alone, above its buttons. (Its ground is dark in both themes, so one picture does for both.) */
+async function shootPlace(s: Shoot, name: string, width: number, aspect: number): Promise<void> {
+  const b = await boxOf(s.page.locator(".v3stage"));
+  await shoot(s, name, width, middle({ ...b, height: b.height - 64 }, aspect));
+}
+
+// ───────────── the page itself ─────────────
 
 const PREVIEW_MAIN = `
 import { app, BrowserWindow } from "electron";
@@ -520,21 +481,42 @@ test("landing page previews", async () => {
     const page = await app.firstWindow();
     await page.waitForLoadState("load");
     for (const [label, size] of [
-      ["desktop", { width: 1440, height: 900 }],
       ["phone", { width: 390, height: 844 }],
+      ["1280", { width: 1280, height: 800 }],
+      ["1920", { width: 1920, height: 1080 }],
     ] as const) {
-      for (const scheme of ["dark", "light"] as const) {
+      for (const scheme of THEMES) {
         await page.emulateMedia({ colorScheme: scheme });
         await page.setViewportSize(size);
         await page.evaluate(() => document.fonts.ready);
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
         expect(overflow, `${label}-${scheme} horizontal overflow`).toBeLessThanOrEqual(0);
+        // what a visitor sees first
+        await page.screenshot({
+          path: repo(`docs/renders/site-${label}-${scheme}-top.png`),
+          animations: "disabled",
+        });
         // fullPage repeats the first viewport in Electron: make the viewport as tall as the page instead.
         const height = await page.evaluate(() => document.documentElement.scrollHeight);
         await page.setViewportSize({ width: size.width, height });
         await page.waitForFunction(() =>
-          Array.from(document.images).every((i) => i.complete || getComputedStyle(i).display === "none"),
+          Array.from(document.images).every(
+            (i) => i.complete || i.closest("picture, a")?.checkVisibility() === false,
+          ),
         );
+        // the width and height the page gives each picture keep its place while it loads: they must be its own shape
+        const wrong = await page.evaluate(() =>
+          Array.from(document.images)
+            .filter((i) => i.checkVisibility())
+            .filter((i) => {
+              const sources = Array.from(i.closest("picture")?.querySelectorAll("source") ?? []);
+              const told = sources.find((x) => i.currentSrc.endsWith(x.srcset)) ?? i;
+              const shape = Number(told.getAttribute("width")) / Number(told.getAttribute("height"));
+              return !(Math.abs(shape / (i.naturalWidth / i.naturalHeight) - 1) < 0.005);
+            })
+            .map((i) => `${i.currentSrc} is ${String(i.naturalWidth)}x${String(i.naturalHeight)}`),
+        );
+        expect(wrong, `${label}-${scheme}: pictures of another shape than the page says`).toEqual([]);
         await page.screenshot({
           path: repo(`docs/renders/site-${label}-${scheme}.png`),
           animations: "disabled",

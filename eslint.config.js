@@ -755,6 +755,7 @@ export default tseslint.config(
       "**/dist/**",
       "**/out/**",
       "**/out-test/**",
+      "**/out-site/**",
       "**/release/**",
       "**/coverage/**",
       "**/.tsbuild/**",

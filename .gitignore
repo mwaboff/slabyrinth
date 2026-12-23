@@ -5,6 +5,7 @@ node_modules/
 dist/
 out/
 out-test/
+out-site/
 release/
 .tsbuild/
 *.tsbuildinfo
