@@ -3,7 +3,15 @@
  * are, what people meet on foot solid and what is over their heads dashed; what sits on a roof is not drawn.
  */
 import { describe, expect, it } from "vitest";
-import type { AssemblyPart, AssemblyPiece, MapPlan, StampRef, Structure } from "../../../src/contracts/plan";
+import type {
+  Area,
+  AssemblyPart,
+  AssemblyPiece,
+  Level,
+  MapPlan,
+  StampRef,
+  Structure,
+} from "../../../src/contracts/plan";
 import type { DisplayItem } from "../../../src/contracts/resolved";
 import { bundledPalettes } from "../../../src/palette";
 import { buildPlanDisplayList } from "../../../src/render";
@@ -22,6 +30,12 @@ const PIECES = {
   beam: piece(2, "beam", 9, 0.5, 1),
   slab: piece(3, "slab", 4, 0.5, 3),
   pole: piece(4, "pole", 0.1, 4, 0.1),
+  rope: piece(5, "rope", 6, 0.1, 0.1),
+  // drawn from half a tile west of its middle to two and a half east of it
+  arm: {
+    ...piece(6, "arm", 3, 1, 1),
+    visible: { min: { x: -0.5, y: 0, z: -0.5 }, max: { x: 2.5, y: 1, z: 0.5 } },
+  },
 };
 const DESIGNS: Record<string, AssemblyPart[]> = {
   gantry: [
@@ -35,10 +49,16 @@ const DESIGNS: Record<string, AssemblyPart[]> = {
     { piece: "leg", at: [0, 4, 0] },
   ],
   lamp: [{ piece: "pole", at: [0, 0, 0] }],
+  gibbet: [
+    { piece: "leg", at: [0, 0, 0] },
+    { piece: "arm", at: [0, 3, -1], turn: 90 },
+  ],
+  turned_lamp: [{ piece: "pole", at: [0, 0, 0], turn: 45 }],
+  slanting_rope: [{ piece: "rope", at: [0, 0, 0], turn: 45 }],
 };
 
-/** A yard of open grass, 20 by 14, with these placements. */
-function yard(stamps: Array<Partial<StampRef>>, structures: Structure[] = []): MapPlan {
+/** A yard of open grass, 20 by 14, with these placements and what else its level holds. */
+function yard(stamps: Array<Partial<StampRef>>, level: Partial<Level> = {}): MapPlan {
   return {
     schema: "slabyrinth/plan@1",
     generator: 9,
@@ -61,8 +81,8 @@ function yard(stamps: Array<Partial<StampRef>>, structures: Structure[] = []): M
         features: [],
         terrain: [],
         labels: [],
-        structures,
         stamps: stamps.map((s, i) => ({ id: `s${i}`, at: [10, 6], rot: 0, ...s })),
+        ...level,
       },
     ],
     links: [],
@@ -76,9 +96,14 @@ function yard(stamps: Array<Partial<StampRef>>, structures: Structure[] = []): M
   } as unknown as MapPlan;
 }
 
+/** The display items of placement `id`. */
+const itemsOf = (plan: MapPlan, id = "s0"): DisplayItem[] =>
+  (buildPlanDisplayList(resolvePlan(plan, bundledPalettes()), "yard")?.items ?? []).filter(
+    (it) => it.ref === id,
+  );
+
 /** What is drawn of placement `id`, by style: the box of each ring as [x0, y0, x1, y1], sorted. */
 function drawn(plan: MapPlan, id = "s0"): Record<string, number[][]> {
-  const list = buildPlanDisplayList(resolvePlan(plan, bundledPalettes()), "yard");
   const boxOf = (ring: number[]): number[] => {
     const xs = ring.filter((_, i) => i % 2 === 0);
     const ys = ring.filter((_, i) => i % 2 === 1);
@@ -86,9 +111,7 @@ function drawn(plan: MapPlan, id = "s0"): Record<string, number[][]> {
   };
   const boxes = (it: DisplayItem): number[][] =>
     (it.geom?.rings ?? []).map(boxOf).sort((p, q) => (p[0] ?? 0) - (q[0] ?? 0) || (p[1] ?? 0) - (q[1] ?? 0));
-  return Object.fromEntries(
-    (list?.items ?? []).filter((it) => it.ref === id).map((it) => [it.style, boxes(it)]),
-  );
+  return Object.fromEntries(itemsOf(plan, id).map((it) => [it.style, boxes(it)]));
 }
 
 describe("a plan's own designs on the 2D map", () => {
@@ -102,14 +125,43 @@ describe("a plan's own designs on the 2D map", () => {
     });
   });
 
-  it("turned and shifted as the build places it", () => {
-    expect(drawn(yard([{ assembly: "gantry", rot: 90, shift: [0.5, 0] }]))).toEqual({
-      "object-hull": [
-        [10.5, 2, 11.5, 3],
-        [10.5, 10, 11.5, 11],
-      ],
-      "object-overhead": [[10.5, 2, 11.5, 11]],
+  it("turned and shifted as the build places it: an arm to the south goes west at a quarter turn", () => {
+    expect(drawn(yard([{ assembly: "gibbet" }]))).toEqual({
+      "object-hull": [[10, 6, 11, 7]],
+      "object-overhead": [[10, 6, 11, 10]],
     });
+    expect(drawn(yard([{ assembly: "gibbet", rot: 90, shift: [0.5, 0] }]))).toEqual({
+      "object-hull": [[10.5, 6, 11.5, 7]],
+      "object-overhead": [[7.5, 6, 11.5, 7]],
+    });
+  });
+
+  it("a thin thing between the quarter turns: a post still shows, a rope is one line from north-west to south-east", () => {
+    expect(Object.keys(drawn(yard([{ assembly: "turned_lamp" }])))).toEqual(["object-hull"]);
+    const rings = itemsOf(yard([{ assembly: "slanting_rope" }])).flatMap((it) => it.geom?.rings ?? []);
+    expect(rings).toHaveLength(1);
+    const [rope = []] = rings;
+    expect(Math.max(...rope) - Math.min(...rope)).toBeGreaterThan(4);
+    for (let i = 0; i < rope.length; i += 2)
+      expect(Math.abs((rope[i] ?? 0) - 10.5 - ((rope[i + 1] ?? 0) - 6.5))).toBeLessThanOrEqual(0.75);
+  });
+
+  it("a wreck on the bed under deep water is drawn; what is sunk in the ground is not", () => {
+    // (a beach along the east edge, which sets the water's surface near the ground's own height)
+    const sea = {
+      id: "sea",
+      kind: "courtyard",
+      shape: { type: "rect", x: 0, y: 0, w: 16, h: 14 },
+      floor: "water_deep",
+      walls: "none",
+      floorHeight: -3,
+    } as unknown as Area;
+    const plan = yard([{ assembly: "raft" }], { areas: [sea] });
+    const [level] = resolvePlan(plan, bundledPalettes()).levels;
+    const [wreck] = level?.arrangements ?? [];
+    expect((wreck?.base ?? 0) + 0.5).toBeLessThan(level?.waterLevel ?? -Infinity);
+    expect(drawn(plan)).toEqual({ "object-hull": [[8.5, 5, 12.5, 8]] });
+    expect(drawn(yard([{ assembly: "raft", lift: -1 }]))).toEqual({});
   });
 
   it("a low thing is one solid outline; a post thinner than the raster still shows", () => {
@@ -134,7 +186,7 @@ describe("a plan's own designs on the 2D map", () => {
       roof: { type: "flat" },
       openings: [{ kind: "door", side: "S" }],
     } as unknown as Structure;
-    expect(drawn(yard([{ assembly: "raft", lift: 6 }], [house]))).toEqual({});
+    expect(drawn(yard([{ assembly: "raft", lift: 6 }], { structures: [house] }))).toEqual({});
   });
 
   it("less than a square of overhang is not worth a line", () => {

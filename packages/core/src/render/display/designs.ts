@@ -32,10 +32,11 @@ function placement(c: DisplayCtx, grid: LevelGrid, a: ResolvedArrangement): Disp
   for (const p of a.pieces) {
     const { bottom, top, samples } = seenFromAbove(c, a, p);
     for (const [gx, gy] of samples) {
-      const floor = standingHeight(grid, ...cellOf(c, gx, gy));
-      if (top <= floor) continue;
+      const [x, y] = cellOf(c, gx, gy);
+      // (sunk in the ground; what lies under water is drawn)
+      if (top <= grid.top(x, y)) continue;
       whole.add(gy * W + gx);
-      if (bottom < floor + WALK.headroom) onFoot.add(gy * W + gx);
+      if (bottom < standingHeight(grid, x, y) + WALK.headroom) onFoot.add(gy * W + gx);
     }
   }
   const carried = (): boolean => {
@@ -75,12 +76,13 @@ function seenFromAbove(
     min: { x: -s.size.x / 2, y: 0, z: -s.size.z / 2 },
     max: { x: s.size.x / 2, y: s.size.y, z: s.size.z / 2 },
   };
-  // the drawn box's middle in the plan and its half sides (a post thinner than a sample still covers one)
+  // the drawn box's middle in the plan and its half sides, none less than a sample's diagonal: so a thin post covers a
+  // sample and a rope is one line however they are turned
   const middle = rotateXZ((min.x + max.x) / 2, (min.z + max.z) / 2, p.yaw);
   const [px, py] = planPointOf(a.at, a.turn, p.x + middle.x, p.z + middle.z);
   const turn = p.yaw + a.turn;
-  const hx = Math.max(max.x - min.x, 1 / RASTER) / 2;
-  const hz = Math.max(max.z - min.z, 1 / RASTER) / 2;
+  const hx = Math.max(max.x - min.x, Math.SQRT2 / RASTER) / 2;
+  const hz = Math.max(max.z - min.z, Math.SQRT2 / RASTER) / 2;
   const reach = turnedHalfExtents(2 * hx, 2 * hz, turn);
   const first = (at: number, size: number): number => Math.max(0, Math.floor((at - size) * RASTER));
   const last = (at: number, size: number, n: number): number =>
