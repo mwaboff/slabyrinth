@@ -308,6 +308,21 @@ describe("PNG export layout", () => {
   });
 });
 
+describe("things built on the map", () => {
+  it.each(["object-hull", "object-overhead"])(
+    "%s: washed and outlined in ink, dashed only overhead",
+    (style) => {
+      const theme = getMapTheme("print");
+      const geom = { rings: [[0, 0, 2, 0, 2, 2, 0, 2]], closed: true };
+      const ctx = record({ ...listA, items: [{ layer: "area_outline", style, geom }] }, theme);
+      expect(ctx.fills).toEqual([theme.colors["ink"]]);
+      expect(ctx.strokes).toEqual([theme.colors["ink"]]);
+      const dashes = ctx.calls.filter((c) => c.op === "setLineDash" && (c.args[0] as number[]).length > 0);
+      expect(dashes.length > 0).toBe(style === "object-overhead");
+    },
+  );
+});
+
 describe("depth: chasm, cliffs and bridges", () => {
   const plan: MapPlan = {
     schema: "slabyrinth/plan@1",
