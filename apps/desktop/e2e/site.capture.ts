@@ -376,10 +376,15 @@ test("the floor plan: the carnival with its room key", async () => {
     await expect(page.getByRole("complementary", { name: "Room key" }).or(closed)).toBeVisible();
     if (await closed.isVisible()) await closed.click();
     await page.getByRole("button", { name: "Fit level (0)" }).click();
+    // closer, so that the names show: from the tents in the north to the ticket booth in the south
+    const map = await boxOf(page.getByRole("application", { name: /^Map of / }));
+    await page.mouse.move(map.x + map.width * 0.5, map.y + map.height * 0.46);
+    await page.mouse.wheel(0, -190);
     await page.waitForTimeout(800);
     await shootBoth(s, "plan", 2000);
-    const map = await boxOf(page.getByRole("application", { name: /^Map of / }));
-    await shootBoth(s, "plan-phone", 780, middle(map, 1));
+    // (a phone gets the square from the map's west edge: the tents, the wheel and the stalls)
+    const square = { x: map.x + map.width * 0.124, y: map.y, width: map.height, height: map.height };
+    await shootBoth(s, "plan-phone", 780, square);
   });
 });
 
