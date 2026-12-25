@@ -234,14 +234,22 @@ interface Tab {
   };
 }
 
-/** The 3D tab over the whole window (the chat and the list of kinds hidden), with every piece's real shape in it. */
-async function open3d(page: Page): Promise<void> {
+async function hideChat(page: Page): Promise<void> {
   await page.keyboard.press("Control+\\");
   await expect(page.getByRole("complementary", { name: "Chat (collapsed)" })).toBeVisible();
+}
+/** The 3D tab over the whole window (the chat and the list of kinds hidden), with every piece's real shape in it. */
+async function open3d(page: Page): Promise<void> {
+  await hideChat(page);
   await page.getByRole("tab", { name: "3D", exact: true }).click();
   const hint = page.getByRole("button", { name: "Got it" });
   await expect(hint).toBeVisible({ timeout: 120_000 });
   await hint.click();
+  await everyShape(page);
+  await page.getByRole("button", { name: /Collapse kinds of piece/ }).click();
+}
+/** Waits until the 3D view draws every piece's real shape. */
+async function everyShape(page: Page): Promise<void> {
   await expect
     .poll(
       () =>
@@ -254,31 +262,37 @@ async function open3d(page: Page): Promise<void> {
     .toBe(0);
   // no box, no colour and no far part it would have to excuse
   await expect(page.getByRole("status", { name: "3D view status" })).toBeEmpty({ timeout: 60_000 });
-  await page.getByRole("button", { name: /Collapse kinds of piece/ }).click();
+}
+/** Puts the camera where `to` says, if it says so, and gives where it stands once it is still. */
+async function camera(page: Page, to?: View): Promise<View> {
+  const step = (to?: View): Promise<View> =>
+    page.evaluate((to) => {
+      const api = (window as unknown as Tab).__slabyrinthView3dTab?.api;
+      if (!api) throw new Error("no 3D view");
+      if (to) api.setCamera(to);
+      return api.getCamera();
+    }, to);
+  if (to) await step(to);
+  await page.waitForTimeout(2500);
+  return step();
 }
 /**
- * Frames the whole map, then turns the camera as asked. `near`: the part of that distance; `shift`: the point looked
- * at, moved in tiles (east, up, north).
+ * Frames the whole map, then turns the camera as asked, and gives where it stands. `near`: the part of that distance;
+ * `shift`: the point looked at, moved in tiles (east, up, north).
  */
 async function look(
   page: Page,
   o: { bearing: number; elevation: number; near: number; shift?: [east: number, up: number, north: number] },
-): Promise<void> {
+): Promise<View> {
   await page.getByRole("button", { name: "Frame all" }).click();
-  await page.waitForTimeout(1500);
-  await page.evaluate((o) => {
-    const api = (window as unknown as Tab).__slabyrinthView3dTab?.api;
-    if (!api) throw new Error("no 3D view");
-    const { target: t, distance } = api.getCamera();
-    const [east, up, north] = o.shift ?? [0, 0, 0];
-    api.setCamera({
-      target: { x: t.x + east, y: t.y + up, z: t.z + north },
-      distance: distance * o.near,
-      bearing: o.bearing,
-      elevation: o.elevation,
-    });
-  }, o);
-  await page.waitForTimeout(2500);
+  const { target: t, distance } = await camera(page);
+  const [east, up, north] = o.shift ?? [0, 0, 0];
+  return camera(page, {
+    target: { x: t.x + east, y: t.y + up, z: t.z + north },
+    distance: distance * o.near,
+    bearing: o.bearing,
+    elevation: o.elevation,
+  });
 }
 
 // ───────────── the pictures ─────────────
@@ -352,32 +366,46 @@ test("the carnival: the chat, the 3D view, the build", async () => {
   });
 });
 
-test("the dungeon: the plan with the chat, the 3D view", async () => {
+test("the floor plan: the carnival with its room key", async () => {
+  test.setTimeout(10 * 60_000);
+  await withApp([], async (s) => {
+    const { page } = s;
+    await openMap(s, mapFile("carnival"));
+    await hideChat(page);
+    const closed = page.getByRole("button", { name: /Show room key/ });
+    await expect(page.getByRole("complementary", { name: "Room key" }).or(closed)).toBeVisible();
+    if (await closed.isVisible()) await closed.click();
+    await page.getByRole("button", { name: "Fit level (0)" }).click();
+    await page.waitForTimeout(800);
+    await shootBoth(s, "plan", 2000);
+    const map = await boxOf(page.getByRole("application", { name: /^Map of / }));
+    await shootBoth(s, "plan-phone", 780, middle(map, 1));
+  });
+});
+
+/** The version before the GM's second message; the map as it stands (v20) is the one after it. */
+const BEFORE_THE_CHANGE = 14;
+
+test("a change: the message that asks for it, the map before and after", async () => {
   test.setTimeout(30 * 60_000);
   await withApp([], async (s) => {
     const { page } = s;
-    await openMap(s, mapFile("dungeon"));
-    await page.getByRole("tab", { name: /Crypt and cells/ }).click();
-    if (!(await page.getByRole("complementary", { name: "Room key" }).isVisible()))
-      await page.getByRole("button", { name: /Show room key/ }).click();
-    await page.getByRole("button", { name: "Fit level (0)" }).click();
-    // closer, about a point left of and above the rooms: that brings them into the middle
-    const map = await boxOf(page.getByRole("application", { name: /^Map of / }));
-    await page.mouse.move(map.x + map.width * 0.374, map.y + map.height * 0.338);
-    await page.mouse.wheel(0, -270);
-    await page.waitForTimeout(800);
-    await shootBoth(s, "plan", 2000);
-    await shootBoth(s, "plan-phone", 780, middle(map, 1));
+    await openMap(s, mapFile("carnival"));
+    await shootChat(s, "change", 2, BEFORE_THE_CHANGE + 1);
     await open3d(page);
-    // (its tab in the 3D view hides the level above, the keep)
-    await page.getByRole("tab", { name: /Crypt and cells/ }).click();
-    await look(page, { bearing: 215, elevation: 54, near: 0.35, shift: [-3.5, -4, 5.5] });
-    await shootPlace(s, "place-dungeon", 1200, 1200 / 750);
+    const from = await look(page, { bearing: 150, elevation: 18, near: 0.42 });
+    await shootPlace(s, "change-after", 1400, 16 / 9);
+    // the app goes back to the old version, and the camera stands where it stood: the ground is in the same place
+    const { head } = unwrap(await invoke(page, "plan:restore", { version: BEFORE_THE_CHANGE }));
+    await expect(page.locator(".v3tools__what")).toHaveText(`v${String(head)} as TaleSpire will get it`);
+    await everyShape(page);
+    await camera(page, from);
+    await shootPlace(s, "change-before", 1400, 16 / 9);
   });
 });
 
 // (the ship has the page's large slot, the others the small ones)
-for (const { map, picture, width, height, view } of [
+for (const { map, level, picture, width, height, view } of [
   {
     map: "ship",
     picture: "place-ship",
@@ -386,14 +414,24 @@ for (const { map, picture, width, height, view } of [
     view: { bearing: 137, elevation: 15, near: 0.505, shift: [4, -1.3, 3.2] },
   },
   {
+    map: "dungeon",
+    // (its tab hides the level above, the keep)
+    level: "Crypt and cells",
+    picture: "place-dungeon",
+    width: 1200,
+    height: 750,
+    view: { bearing: 215, elevation: 54, near: 0.35, shift: [-3.5, -4, 5.5] },
+  },
+  {
     map: "christmas-market",
     picture: "place-market",
     width: 1200,
     height: 750,
     view: { bearing: 205, elevation: 26, near: 0.55, shift: [-1.5, -3.5, -2] },
   },
-] satisfies Array<{
+] as Array<{
   map: string;
+  level?: string;
   picture: string;
   width: number;
   height: number;
@@ -404,6 +442,7 @@ for (const { map, picture, width, height, view } of [
     await withApp([], async (s) => {
       await openMap(s, mapFile(map));
       await open3d(s.page);
+      if (level !== undefined) await s.page.getByRole("tab", { name: level }).click();
       await look(s.page, view);
       await shootPlace(s, picture, width, width / height);
     });
@@ -482,6 +521,7 @@ test("landing page previews", async () => {
     await page.waitForLoadState("load");
     for (const [label, size] of [
       ["phone", { width: 390, height: 844 }],
+      ["800", { width: 800, height: 1100 }],
       ["1280", { width: 1280, height: 800 }],
       ["1920", { width: 1920, height: 1080 }],
     ] as const) {
