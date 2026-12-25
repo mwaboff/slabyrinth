@@ -265,13 +265,13 @@ async function everyShape(page: Page): Promise<void> {
 }
 /** Puts the camera where `to` says, if it says so, and gives where it stands once it is still. */
 async function camera(page: Page, to?: View): Promise<View> {
-  const step = (to?: View): Promise<View> =>
-    page.evaluate((to) => {
+  const step = (next?: View): Promise<View> =>
+    page.evaluate((view) => {
       const api = (window as unknown as Tab).__slabyrinthView3dTab?.api;
       if (!api) throw new Error("no 3D view");
-      if (to) api.setCamera(to);
+      if (view) api.setCamera(view);
       return api.getCamera();
-    }, to);
+    }, next);
   if (to) await step(to);
   await page.waitForTimeout(2500);
   return step();
@@ -409,8 +409,17 @@ test("a change: the message that asks for it, the map before and after", async (
   });
 });
 
+interface Place {
+  map: string;
+  level?: string;
+  picture: string;
+  width: number;
+  height: number;
+  view: Parameters<typeof look>[1];
+}
+
 // (the ship has the page's large slot, the others the small ones)
-for (const { map, level, picture, width, height, view } of [
+const PLACES: Place[] = [
   {
     map: "ship",
     picture: "place-ship",
@@ -434,14 +443,9 @@ for (const { map, level, picture, width, height, view } of [
     height: 750,
     view: { bearing: 205, elevation: 26, near: 0.55, shift: [-1.5, -3.5, -2] },
   },
-] as Array<{
-  map: string;
-  level?: string;
-  picture: string;
-  width: number;
-  height: number;
-  view: Parameters<typeof look>[1];
-}>)
+];
+
+for (const { map, level, picture, width, height, view } of PLACES)
   test(`another place: ${map}`, async () => {
     test.setTimeout(30 * 60_000);
     await withApp([], async (s) => {
