@@ -7,6 +7,10 @@ Release notes, which the app shows under "What's new" when it offers that update
 
 ## [Unreleased]
 
+### Fixed
+
+- The 2D map shows the things Claude designs itself, like a ferris wheel, a tent or a sleigh. A solid line is what stands in your way; a dashed line is what hangs over your heads.
+
 ## [0.8.0] - 2026-12-22
 
 ### Added

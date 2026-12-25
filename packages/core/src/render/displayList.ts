@@ -20,6 +20,7 @@ import type {
   ResolvedPlan,
 } from "../contracts/resolved";
 import { createDisplayCtx } from "./display/context";
+import { designItems } from "./display/designs";
 import { bridgeItems, cliffItems, gridItems, ledgeItems } from "./display/edges";
 import { planLabelItems, roomLabelItems, waterLevelItems, zoneItems } from "./display/labels";
 import { featureItems, linkItems, openingItems, stepItems } from "./display/marks";
@@ -114,6 +115,7 @@ export function buildDisplayList(
     ...featureItems(c),
     ...roofItems(c),
     ...objectItems(c),
+    ...designItems(c),
     ...zoneItems(c),
     ...roomLabelItems(c),
     ...waterLevelItems(c),
