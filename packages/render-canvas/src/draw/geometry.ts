@@ -283,22 +283,25 @@ const drawWall: GeomPainter = (d, st, { rings }, b) => {
 const drawAreaOutline: GeomPainter = (d, st, { rings, closed }) => {
   const { ctx, u } = d;
   d.ringsPath(rings, closed);
-  // a composed object's body (a hull): a faint ink wash and a solid ink outline, so it reads over the water
-  if (st === "object-hull") {
+  // a composed object's body (a hull) or a design of the plan's own: a faint ink wash, so it reads over the water, and
+  // a solid ink outline; what hangs over people's heads a fainter wash and the dashed outline of a roof
+  if (st === "object-hull" || st === "object-overhead") {
     ctx.fillStyle = d.col("ink");
-    withAlpha(ctx, 0.12, () => {
+    withAlpha(ctx, st === "object-hull" ? 0.12 : 0.06, () => {
       ctx.fill();
     });
+  }
+  if (st === "object-hull") {
     ctx.strokeStyle = d.col("ink");
     ctx.lineWidth = d.baseLw * 1.2;
     ctx.stroke();
     return;
   }
   // building roof plans: the ridge solid in ink, the roof edge dashed in ink; zones dashed in the zone colour
-  const roof = st === "roof-outline" || st === "roof-ridge";
+  const overhead = st === "roof-outline" || st === "roof-ridge" || st === "object-overhead";
   ctx.setLineDash(st === "roof-ridge" ? [] : [Math.max(4, u * 0.33), Math.max(3, u * 0.17)]);
-  ctx.strokeStyle = d.col(roof ? "ink" : "zone");
-  ctx.lineWidth = roof ? d.baseLw * 0.8 : d.baseLw;
+  ctx.strokeStyle = d.col(overhead ? "ink" : "zone");
+  ctx.lineWidth = overhead ? d.baseLw * 0.8 : d.baseLw;
   withAlpha(ctx, 0.75, () => {
     ctx.stroke();
   });

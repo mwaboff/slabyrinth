@@ -1,6 +1,7 @@
 /** Tracing cell masks into display rings (cell units, global coords). */
 import type { ResolvedLevel } from "../../contracts/resolved";
 import { traceRings } from "../../resolve/trace";
+import { maxOf, minOf } from "../../util/lists";
 
 /** A ring of points as the flat [x0, y0, x1, y1, ...] list a display item carries. */
 export const flat = (ring: ReadonlyArray<readonly [number, number]>): number[] => {
@@ -46,6 +47,27 @@ export function cellRings(level: ResolvedLevel, pred: (i: number) => boolean): n
     (ux, uy) => pred((y0 + uy) * w + x0 + ux),
     bx + x0,
     by + y0,
+  ).map(flat);
+}
+
+/**
+ * Rings of marks on a raster of `per` samples per cell side over the level (local index gy * bounds.w * per + gx), for
+ * shapes finer than a cell; restricted to the marks' bbox (cell units, global).
+ */
+export function rasterRings(level: ResolvedLevel, marks: ReadonlySet<number>, per: number): number[][] {
+  if (marks.size === 0) return [];
+  const { x: bx, y: by, w } = level.bounds;
+  const W = w * per;
+  const xs = [...marks].map((k) => k % W);
+  const ys = [...marks].map((k) => Math.floor(k / W));
+  const [x0, y0] = [minOf(xs), minOf(ys)];
+  return traceRings(
+    maxOf(xs) - x0 + 1,
+    maxOf(ys) - y0 + 1,
+    (ux, uy) => marks.has((y0 + uy) * W + x0 + ux),
+    bx + x0 / per,
+    by + y0 / per,
+    1 / per,
   ).map(flat);
 }
 
