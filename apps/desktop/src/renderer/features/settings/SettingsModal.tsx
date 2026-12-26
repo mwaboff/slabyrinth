@@ -119,16 +119,22 @@ function AiSection({ s }: { s: AppSettings }) {
   const [snapped, setSnapped] = useState<null | NonNullable<AppSettings["defaultSelection"]["effort"]>>(null);
   useEffect(() => {
     if (sec?.hasKey !== true) return;
+    // (an answer that comes after the key was removed or Settings closed is about nothing on the screen)
+    let alive = true;
     void run(
       "providers:check",
       { providerId: s.defaultSelection.providerId },
       "Couldn't check the key.",
       (r) => {
+        if (!alive) return;
         setCheck(
           r.ok ? { ok: true, text: "Key works · checked just now" } : { ok: false, text: r.error.message },
         );
       },
     );
+    return () => {
+      alive = false;
+    };
   }, [sec?.hasKey, s.defaultSelection.providerId]);
   const askRemoveKey = (providerId: string): void => {
     useApp.getState().askConfirm({

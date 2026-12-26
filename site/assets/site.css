@@ -494,6 +494,7 @@ figcaption {
 }
 .step--watch,
 .step--look,
+.step--change,
 .step--paste {
   display: grid;
   grid-column: 1 / -1;
@@ -515,6 +516,7 @@ figcaption {
   width: min(100%, 420px);
 }
 .step--look,
+.step--change,
 .step--paste {
   margin-top: 104px;
 }
@@ -527,6 +529,36 @@ figcaption {
 .step--look figure {
   grid-column: 1 / -1;
   margin-top: 40px;
+}
+/* the message under the step's words, and beside both what it changed: one view, twice */
+.step--change {
+  grid-template-rows: auto 1fr;
+}
+.change__chat {
+  width: min(100%, 420px);
+  margin-top: 32px;
+}
+.change__maps {
+  display: grid;
+  align-content: start;
+  gap: 20px;
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+.change__maps figure {
+  position: relative;
+}
+/* (the sky is empty there) */
+.change__maps figcaption {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  margin: 0;
+  padding: 3px 12px;
+  border-radius: 6px;
+  background: var(--bubble);
+  color: var(--ink);
+  pointer-events: none;
 }
 
 /* download, and what it needs */
@@ -617,6 +649,21 @@ ul.requirements {
   .step figure {
     margin-top: 28px;
   }
+  /* half and half, the message is as tall as the two pictures */
+  .step--change {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 28px 20px;
+    margin-top: 64px;
+  }
+  .step--change .step__text {
+    grid-column: 1 / -1;
+  }
+  .change__maps {
+    grid-row: auto;
+  }
+  .step--change figure {
+    margin-top: 0;
+  }
 }
 /* the menu goes before it would touch the name beside it */
 @media (max-width: 760px) {
@@ -643,5 +690,11 @@ ul.requirements {
   }
   .places figure:first-child {
     grid-row: auto;
+  }
+  .step--change {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .change__maps {
+    grid-column: 1;
   }
 }

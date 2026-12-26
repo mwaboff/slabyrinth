@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { SlabyrinthApi } from "../../../shared/ipc";
 import type { AppSettings } from "../../../shared/project";
@@ -86,6 +86,39 @@ describe("Settings controls save through main's request schema", () => {
       expect(await hasKey()).toBe(false);
     });
     expect(await screen.findByText("Not set up")).toBeInTheDocument();
+  });
+
+  it("AI ▸ a check that answers after its key was removed says nothing about the next key", async () => {
+    const fake = createFakeBridge({ speed: 0 });
+    const answers: Array<(value: unknown) => void> = [];
+    setBridge({
+      ...fake,
+      invoke: (channel: string, req: unknown) =>
+        channel === "providers:check"
+          ? new Promise((resolve) => answers.push(resolve))
+          : (fake.invoke as (c: string, r: unknown) => Promise<unknown>)(channel, req),
+    } as unknown as SlabyrinthApi);
+    await useSettings.getState().load();
+    useApp.setState({ settingsOpen: "ai" });
+    render(<SettingsModal />);
+    const setKey = (hasKey: boolean): void => {
+      act(() => {
+        useSettings.setState({ secrets: { anthropic: { hasKey, backend: "os", hint: null } } });
+      });
+    };
+    const answer = async (i: number, message: string): Promise<void> => {
+      await act(async () => {
+        answers[i]?.({ ok: true, value: { ok: false, error: { message } } });
+        await Promise.resolve();
+      });
+    };
+    setKey(false);
+    await answer(0, "The old key was refused.");
+    setKey(true);
+    expect(answers).toHaveLength(2);
+    expect(screen.queryByText("The old key was refused.")).toBeNull();
+    await answer(1, "The new key was refused.");
+    expect(await screen.findByText("The new key was refused.")).toBeInTheDocument();
   });
 
   it("AI ▸ Map changes per message sticks, and the rest of the group stays", async () => {
