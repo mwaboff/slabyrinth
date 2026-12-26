@@ -103,9 +103,7 @@ describe("Settings controls save through main's request schema", () => {
     render(<SettingsModal />);
     const setKey = (hasKey: boolean): void => {
       act(() => {
-        useSettings.setState(({ secrets }) => ({
-          secrets: { ...secrets, anthropic: { ...secrets["anthropic"], hasKey } },
-        }));
+        useSettings.setState({ secrets: { anthropic: { hasKey, backend: "os", hint: null } } });
       });
     };
     const answer = async (i: number, message: string): Promise<void> => {
