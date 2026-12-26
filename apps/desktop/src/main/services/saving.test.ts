@@ -12,6 +12,8 @@ import { FIXTURE_PLAN } from "../fixturePlan";
 import { projectRig, type ProjectRig } from "./testing/helpers";
 
 const RETRY = 40;
+/** The time limit of a file step where the drive hangs. The steps that do answer have it too, on CI's slow disks. */
+const STEP = 500;
 const rigs: ProjectRig[] = [];
 afterEach(async () => {
   for (const r of rigs.splice(0)) {
@@ -297,14 +299,14 @@ describe("leaving a map that can't be saved", () => {
   });
 
   it("a drive that never answers is asked about as well, and can be left", async () => {
-    const { rig } = await drawnOn("hangs", { stepLimitMs: 60 });
+    const { rig } = await drawnOn("hangs", { stepLimitMs: STEP });
     const seen = answer(rig, () => DROP);
     await rig.projects.close({});
     expect(seen[0]?.detail).toContain("Slabyrinth can't reach");
   });
 
   it("New map on a drive that hangs ends, and so does the quit behind it: it asks, and the changes are rescued", async () => {
-    const { rig, disk, file, elsewhere } = await drawnOn("hangs", { stepLimitMs: 100 });
+    const { rig, disk, file, elsewhere } = await drawnOn("hangs", { stepLimitMs: STEP });
     const begun = Date.now();
     const making = rig.projects.create({ name: "Crypt" }).catch((e: unknown) => (e as Error).message);
     const seen = answer(rig, to(rig, elsewhere));
@@ -313,7 +315,7 @@ describe("leaving a map that can't be saved", () => {
     expect(seen).toHaveLength(1);
     expect(await headIn(elsewhere)).toBe(1);
     // one time limit for the drive, not one for each step
-    expect(Date.now() - begun).toBeLessThan(1000);
+    expect(Date.now() - begun).toBeLessThan(3 * STEP);
     expect(disk.tried).toHaveLength(1);
     expect(await headIn(file)).toBe(0);
   });
@@ -382,7 +384,7 @@ describe("file commands on a folder that can't be written", () => {
   });
 
   it("a copy on a drive that hangs fails after its time, and the queue goes on", async () => {
-    const { rig, disk, elsewhere, file } = await drawnOn("hangs", { times: 0, stepLimitMs: 60 });
+    const { rig, disk, elsewhere, file } = await drawnOn("hangs", { times: 0, stepLimitMs: STEP });
     await rig.projects.flush();
     disk.bad = path.join(rig.dir, "Gone");
     disk.times = Infinity;
@@ -396,10 +398,13 @@ describe("file commands on a folder that can't be written", () => {
   });
 
   it("a write that comes back late never lands on a newer one, nor where the map has moved to", async () => {
-    const { rig, disk, file, heard, elsewhere } = await drawnOn("hangs", { stepLimitMs: 60 });
-    await vi.waitFor(() => {
-      expect(heard().length).toBeGreaterThan(1); // told, though the write never answered
-    });
+    const { rig, disk, file, heard, elsewhere } = await drawnOn("hangs", { stepLimitMs: STEP });
+    await vi.waitFor(
+      () => {
+        expect(heard().length).toBeGreaterThan(1); // told, though the write never answered
+      },
+      { timeout: 6 * STEP },
+    );
     rig.projects.updateBrief({ tone: "newer" });
     await rig.projects.flush().catch(() => undefined);
     expect(disk.tried).toHaveLength(1); // no second write is begun beside the one that hangs
@@ -410,10 +415,13 @@ describe("file commands on a folder that can't be written", () => {
     expect(await fsp.readFile(file, "utf8")).toContain("newer");
 
     // again, and the map goes on somewhere else while the write hangs
-    const second = await drawnOn("hangs", { stepLimitMs: 60 });
-    await vi.waitFor(() => {
-      expect(second.heard().length).toBeGreaterThan(1);
-    });
+    const second = await drawnOn("hangs", { stepLimitMs: STEP });
+    await vi.waitFor(
+      () => {
+        expect(second.heard().length).toBeGreaterThan(1);
+      },
+      { timeout: 6 * STEP },
+    );
     second.rig.dialogs.next.saveFile = second.elsewhere;
     await second.rig.projects.saveCopyAs();
     second.rig.projects.updateBrief({ tone: "newest" });
@@ -428,7 +436,7 @@ describe("file commands on a folder that can't be written", () => {
   });
 
   it("a rename whose move comes back late is undone: the map and its file keep their name", async () => {
-    const { rig, disk, file } = await drawnOn("hangs", { times: 0, stepLimitMs: 60 });
+    const { rig, disk, file } = await drawnOn("hangs", { times: 0, stepLimitMs: STEP });
     await rig.projects.flush();
     disk.times = 1;
     expect(await plain(rig.projects.rename("Crypt"))).toMatch(
