@@ -7,6 +7,8 @@ Release notes, which the app shows under "What's new" when it offers that update
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-26
+
 ### Fixed
 
 - The 2D map shows the things Slabyrinth designs itself, like a ferris wheel, a tent or a sleigh. A solid line is what stands in your way; a dashed line is what hangs over your heads.
@@ -326,7 +328,8 @@ The first release.
   version exists, and links to its release page. You can turn the check off in Settings ▸ About.
 - Windows installer and portable build, Linux AppImage. The builds are not code-signed yet.
 
-[Unreleased]: https://github.com/mwaboff/slabyrinth/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/mwaboff/slabyrinth/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/mwaboff/slabyrinth/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/mwaboff/slabyrinth/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/mwaboff/slabyrinth/compare/v0.6.1...v0.7.0
 [0.6.1]: https://github.com/mwaboff/slabyrinth/compare/v0.6.0...v0.6.1
